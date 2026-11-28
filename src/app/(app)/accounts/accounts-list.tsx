@@ -29,6 +29,7 @@ import {
 import { AccountDrawer, type OverviewState } from "./account-drawer";
 import type { ContactsState } from "./contacts-tab";
 import type { ServicesState } from "./services-tab";
+import type { TimelineState } from "./timeline-tab";
 
 const GROUPS: FilterGroup[] = [
   {
@@ -122,6 +123,7 @@ export function AccountsList({
   section,
   contacts,
   services,
+  timeline,
   canEdit,
 }: {
   params: AccountListParams;
@@ -131,6 +133,7 @@ export function AccountsList({
   section: Section;
   contacts: ContactsState | null;
   services: ServicesState | null;
+  timeline: TimelineState | null;
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -269,6 +272,7 @@ export function AccountsList({
         sectionLoading={sectionPending && sectionView !== section}
         contacts={contacts}
         services={services}
+        timeline={timeline}
         canEdit={canEdit}
       />
     </DockedSplit>

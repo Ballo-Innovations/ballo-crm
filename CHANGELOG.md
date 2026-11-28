@@ -17,6 +17,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E2-05: Timeline tab in Account 360 (`&section=timeline`): every engagement event newest first,
+  grouped This week / Last week / by month in Lusaka time, with engagement points (+25 tour, +20
+  demo...), type filter chips (`&types=`) and Show older (`&events=`).
+
 - E2-04: Services tab in Account 360 (`&section=services`): active services biggest first with
   annual value, start date and a usage bar (near capacity / low use / no data), ended services,
   and the whitespace - catalogue products not bought, at list price, with their total.

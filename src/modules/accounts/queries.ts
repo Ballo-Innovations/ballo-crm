@@ -5,18 +5,26 @@
 
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
+import type { EngagementType, Prisma } from "@prisma/client";
 
 import { db } from "@/lib/db";
 import { accountReadFilter, can, canEditRecord, type RbacUser } from "@/lib/rbac";
 
-import { paginate, sortRows, toAccountOverview, toAccountRow, toServices } from "./service";
+import {
+  eventPoints,
+  paginate,
+  sortRows,
+  toAccountOverview,
+  toAccountRow,
+  toServices,
+} from "./service";
 import type {
   AccountListParams,
   AccountListResult,
   AccountOverview,
   ContactRow,
   ServicesView,
+  TimelineView,
 } from "./types";
 
 /** Every word must appear in the name, the city or a contact's first or last name. */
@@ -169,4 +177,59 @@ export async function listServices(
     db.product.findMany({ select: { code: true, name: true, category: true, listPrice: true } }),
   ]);
   return account ? toServices(account.subscriptions, catalogue) : null;
+}
+
+/**
+ * The Timeline tab (E2-05): the account's engagement events, newest first, optionally of some
+ * types, `limit` at a time. Null when the account is not visible.
+ */
+export async function listTimeline(
+  user: RbacUser,
+  accountId: string,
+  opts: { types: EngagementType[]; limit: number },
+): Promise<TimelineView | null> {
+  const visible = await db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id: accountId }] },
+    select: { id: true },
+  });
+  if (!visible) return null;
+
+  const where = { accountId, ...(opts.types.length ? { type: { in: opts.types } } : {}) };
+  const [rows, byType] = await Promise.all([
+    db.engagementEvent.findMany({
+      where,
+      orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+      take: opts.limit + 1,
+      select: {
+        id: true,
+        type: true,
+        title: true,
+        body: true,
+        occurredAt: true,
+        createdById: true,
+        contact: { select: { firstName: true, lastName: true } },
+      },
+    }),
+    db.engagementEvent.groupBy({ by: ["type"], where: { accountId }, _count: { _all: true } }),
+  ]);
+  const authorIds = [...new Set(rows.map((r) => r.createdById).filter((id): id is string => !!id))];
+  const authors = new Map(
+    (
+      await db.user.findMany({ where: { id: { in: authorIds } }, select: { id: true, name: true } })
+    ).map((u) => [u.id, u.name]),
+  );
+  return {
+    events: rows.slice(0, opts.limit).map((r) => ({
+      id: r.id,
+      type: r.type,
+      title: r.title,
+      body: r.body,
+      occurredAt: r.occurredAt,
+      points: eventPoints(r.type),
+      createdBy: r.createdById ? (authors.get(r.createdById) ?? null) : null,
+      contact: r.contact ? `${r.contact.firstName} ${r.contact.lastName}` : null,
+    })),
+    hasMore: rows.length > opts.limit,
+    counts: Object.fromEntries(byType.map((g) => [g.type, g._count._all])),
+  };
 }

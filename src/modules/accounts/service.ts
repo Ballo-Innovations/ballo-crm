@@ -4,11 +4,14 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`service.test.ts`).
 
-import type { Lifecycle, Sector, Tier } from "@prisma/client";
+import type { EngagementType, Lifecycle, Sector, Tier } from "@prisma/client";
 import { Stage } from "@prisma/client";
+
+import { toISODate } from "@/lib/dates";
 
 import {
   ACCOUNT_SORTS,
+  EVENT_TYPES,
   LIFECYCLES,
   SECTORS,
   TIERS,
@@ -250,4 +253,80 @@ export function usageLevel(pct: number | null): "unknown" | "low" | "normal" | "
   if (pct >= 80) return "high";
   if (pct >= 40) return "normal";
   return "low";
+}
+
+// ---------- Timeline (E2-05) ----------
+
+/** Engagement weights from the scoring spec ("Engagement score"): what each event adds. */
+const EVENT_POINTS: Partial<Record<EngagementType, number>> = {
+  DC_TOUR: 25,
+  DEMO: 20,
+  EVENT: 10,
+  MEETING: 8,
+  EMAIL_IN: 3, // "Email replied"
+};
+
+export function eventPoints(type: EngagementType): number {
+  return EVENT_POINTS[type] ?? 0;
+}
+
+/** The timeline's `?types=` filter: known types only, each once. */
+export function parseEventTypes(raw: string | string[] | undefined): EngagementType[] {
+  return list(raw, EVENT_TYPES);
+}
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const DAY_MS = 86_400_000;
+
+/** Midnight UTC of the event's calendar day in Lusaka, and the Monday of its week. */
+function lusakaDay(d: Date) {
+  const iso = toISODate(d);
+  const day = Date.parse(`${iso}T00:00:00Z`);
+  const weekday = (new Date(day).getUTCDay() + 6) % 7; // Monday 0
+  return {
+    day,
+    monday: day - weekday * DAY_MS,
+    year: Number(iso.slice(0, 4)),
+    month: Number(iso.slice(5, 7)),
+  };
+}
+
+/**
+ * Newest first, grouped "This week", "Last week", then by month ("November 2026"), in Lusaka
+ * time (design system, "Activity timeline": weekly log).
+ */
+export function groupTimeline<T extends { occurredAt: Date }>(
+  items: T[],
+  now: Date = new Date(),
+): { label: string; items: T[] }[] {
+  const thisMonday = lusakaDay(now).monday;
+  const lastMonday = thisMonday - 7 * DAY_MS;
+  const groups: { label: string; items: T[] }[] = [];
+  const sorted = [...items].sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+  for (const item of sorted) {
+    const d = lusakaDay(item.occurredAt);
+    const label =
+      d.day >= thisMonday
+        ? "This week"
+        : d.day >= lastMonday
+          ? "Last week"
+          : `${MONTH_NAMES[d.month - 1]} ${d.year}`;
+    const last = groups.at(-1);
+    if (last?.label === label) last.items.push(item);
+    else groups.push({ label, items: [item] });
+  }
+  return groups;
 }
