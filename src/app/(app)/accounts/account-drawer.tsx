@@ -16,6 +16,7 @@ import {
 
 import { ContactsTab, type ContactsState } from "./contacts-tab";
 import { ServicesTab, type ServicesState } from "./services-tab";
+import { TimelineTab, type TimelineState } from "./timeline-tab";
 
 /** What the page loaded for `?open=`: the account, null (missing or not visible), or an error. */
 export type OverviewState = AccountOverview | null | "error";
@@ -31,7 +32,7 @@ import {
 
 /**
  * Account 360 in the docked drawer (E2-02): header (name, sector, tier, lifecycle, owner) and
- * the Overview tab, and the Contacts (E2-03) and Services (E2-04) tabs. The selected tab is in the URL
+ * the Overview tab, and the Contacts (E2-03), Services (E2-04) and Timeline (E2-05) tabs. The selected tab is in the URL
  * (`section`). The other tabs arrive with their tickets (E2-04, E2-05 and on).
  */
 export function AccountDrawer({
@@ -45,6 +46,7 @@ export function AccountDrawer({
   sectionLoading,
   contacts,
   services,
+  timeline,
   canEdit,
 }: {
   open: boolean;
@@ -59,6 +61,7 @@ export function AccountDrawer({
   sectionLoading: boolean;
   contacts: ContactsState | null;
   services: ServicesState | null;
+  timeline: TimelineState | null;
   canEdit: boolean;
 }) {
   const account = overview && overview !== "error" && !loading ? overview : null;
@@ -108,6 +111,10 @@ export function AccountDrawer({
           text="It may have been removed, or it belongs to another team."
           actions={null}
         />
+      ) : section === "timeline" ? (
+        <div role="tabpanel" aria-label="Timeline">
+          <TimelineTab timeline={timeline} loading={sectionLoading} onRetry={onRetry} />
+        </div>
       ) : section === "services" ? (
         <div role="tabpanel" aria-label="Services">
           <ServicesTab services={services} loading={sectionLoading} onRetry={onRetry} />

@@ -4,7 +4,7 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
-import { Lifecycle, Sector, Stance, Tier } from "@prisma/client";
+import { EngagementType, Lifecycle, Sector, Stance, Tier } from "@prisma/client";
 import { z } from "zod";
 
 import { normalizePhone } from "./phone";
@@ -210,5 +210,43 @@ export const ACCOUNT_SECTIONS = [
   { key: "overview", label: "Overview" },
   { key: "contacts", label: "Contacts" },
   { key: "services", label: "Services" },
+  { key: "timeline", label: "Timeline" },
 ] as const;
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number]["key"];
+
+// ---------- Timeline (E2-05) ----------
+
+export const EVENT_TYPES = Object.values(EngagementType);
+
+export const EVENT_TYPE_LABEL: Record<EngagementType, string> = {
+  DC_TOUR: "Data-centre tour",
+  DEMO: "Demo",
+  EVENT: "Event",
+  MEETING: "Meeting",
+  CALL: "Call",
+  EMAIL_IN: "Email received",
+  EMAIL_OUT: "Email sent",
+  SMS: "SMS",
+  NOTE: "Note",
+};
+
+export type TimelineEvent = {
+  id: string;
+  type: EngagementType;
+  title: string;
+  body: string | null;
+  occurredAt: Date;
+  /** Engagement points this event adds (scoring spec), 0 when it adds none. */
+  points: number;
+  createdBy: string | null;
+  contact: string | null;
+};
+
+export type TimelineView = {
+  events: TimelineEvent[];
+  hasMore: boolean;
+  /** Events per type on the account, for the filter chips. */
+  counts: Partial<Record<EngagementType, number>>;
+};
+
+export const TIMELINE_PAGE = 20;

@@ -9,10 +9,11 @@ import {
   listAccounts,
   listContacts,
   listServices,
+  listTimeline,
 } from "@/modules/accounts/queries";
+import { parseEventTypes, parseListParams } from "@/modules/accounts/service";
 
-import { ACCOUNT_SECTIONS, type AccountSection } from "@/modules/accounts/types";
-import { parseListParams } from "@/modules/accounts/service";
+import { ACCOUNT_SECTIONS, TIMELINE_PAGE, type AccountSection } from "@/modules/accounts/types";
 
 import { AccountsList } from "./accounts-list";
 
@@ -22,7 +23,8 @@ export const metadata: Metadata = { title: "Accounts" };
  * Accounts list (E2-01): search, sector/tier/lifecycle filters, sortable columns and pages,
  * all in the URL so a view can be shared. Reps see their team's accounts only (TC-03).
  * `?open=<id>` opens the account in the docked drawer: header and Overview tab (E2-02);
- * `&section=contacts|services` shows its Contacts (E2-03) or Services (E2-04) tab.
+ * `&section=contacts|services|timeline` shows the Contacts (E2-03), Services (E2-04) or
+ * Timeline (E2-05, `&types=&events=`) tab.
  */
 export default async function AccountsPage({
   searchParams,
@@ -38,7 +40,8 @@ export default async function AccountsPage({
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
   const section: AccountSection =
     (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
-  const [result, overview, contacts, services, canEdit] = await Promise.all([
+  const eventLimit = Math.min(Math.max(Number(raw.events) || TIMELINE_PAGE, TIMELINE_PAGE), 500);
+  const [result, overview, contacts, services, timeline, canEdit] = await Promise.all([
     listAccounts(user, params),
     // A failed drawer load shows its own error; it must not take the list down with it.
     openId ? getAccountOverview(user, openId).catch(() => "error" as const) : null,
@@ -49,6 +52,12 @@ export default async function AccountsPage({
       : null,
     openId && section === "services"
       ? listServices(user, openId).catch(() => "error" as const)
+      : null,
+    openId && section === "timeline"
+      ? listTimeline(user, openId, {
+          types: parseEventTypes(raw.types),
+          limit: eventLimit,
+        }).catch(() => "error" as const)
       : null,
     openId ? canEditAccount(user, openId).catch(() => false) : false,
   ]);
@@ -64,6 +73,7 @@ export default async function AccountsPage({
         section={section}
         contacts={contacts}
         services={services}
+        timeline={timeline}
         canEdit={canEdit}
       />
     </>
