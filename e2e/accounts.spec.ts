@@ -141,8 +141,11 @@ test("a sales rep sees only their team's accounts (TC-03)", async ({ page }) => 
 
 // E2-02: Account 360 header + Overview tab, in the docked drawer (?open=<id>).
 async function openAccount(page: Page, name: string) {
-  await page.locator("[data-account-name]:visible", { hasText: name }).click();
-  await expect(page).toHaveURL(/open=/);
+  // A click that lands before hydration does nothing on a fast production build: retry it.
+  await expect(async () => {
+    await page.locator("[data-account-name]:visible", { hasText: name }).click();
+    await expect(page).toHaveURL(/open=/, { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   const drawer = page.getByRole("complementary", { name });
   await expect(drawer.getByRole("heading", { name })).toBeVisible();
   return drawer;
