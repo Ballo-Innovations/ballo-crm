@@ -3,9 +3,9 @@
 //
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file.
 
-import type { Role } from "@prisma/client";
+import type { Role, Stage } from "@prisma/client";
 
-import { scopeFor } from "@/lib/rbac";
+import { canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
 
 import { LEAD_SECTORS, LEAD_STATUSES, type LeadListParams } from "./types";
 
@@ -64,4 +64,50 @@ export function canEditLead(
   const scope = scopeFor(user.role, "records.edit");
   if (scope === "all") return true;
   return scope === "own" && (lead.ownerId === null || lead.ownerId === user.id);
+}
+
+// ---------- Opportunities (E1-03) ----------
+
+/** Stage probability `p_stage`, from the scoring spec's Inputs table. */
+export const STAGE_PROBABILITY: Record<Stage, number> = {
+  QUALIFY: 0.1,
+  DISCOVER: 0.25,
+  PROPOSE: 0.5,
+  NEGOTIATE: 0.75,
+  CLOSED_WON: 1,
+  CLOSED_LOST: 0,
+};
+
+/**
+ * amount x p_stage, in whole ngwee. A stand-in until the scoring engine (E4) writes the full
+ * weighted value (which also lifts it by the score); it overwrites this when it recomputes.
+ */
+export function provisionalWeightedValue(amount: number, stage: Stage): number {
+  return Math.round(amount * STAGE_PROBABILITY[stage]);
+}
+
+/** "Price", or "Timing: Budget moves to Q3" when a note is given. */
+export function formatLostReason(reason: string, note: string | null | undefined): string {
+  const n = (note ?? "").trim();
+  return n ? `${reason}: ${n}` : reason;
+}
+
+/** The close details that go with a stage: won stamps wonAt, lost keeps the reason, open clears both. */
+export function closeFields(
+  change: { stage: Stage; lostReason?: string | null; lostNote?: string | null },
+  now: Date,
+): { wonAt: Date | null; lostReason: string | null } {
+  if (change.stage === "CLOSED_WON") return { wonAt: now, lostReason: null };
+  if (change.stage === "CLOSED_LOST") {
+    return {
+      wonAt: null,
+      lostReason: formatLostReason(change.lostReason ?? "Other", change.lostNote),
+    };
+  }
+  return { wonAt: null, lostReason: null };
+}
+
+/** Owners, managers and admins change a deal; teammates and read-only roles do not. */
+export function canEditOpportunity(user: RbacUser, opp: { ownerId: string }): boolean {
+  return canEditRecord(user, opp);
 }

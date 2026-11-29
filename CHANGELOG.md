@@ -17,6 +17,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E1-03: Opportunity create, edit and stage change (server side). A stage change updates
+  `lastActivityAt` and a provisional weighted value (amount x stage probability); Closed won stamps
+  `wonAt`; Closed lost needs a reason (Price, Chose a competitor, No budget, Timing, No decision,
+  Other) and takes a note. Owners, managers and admins change deals; every change is audited.
+
 - E1-01: Leads at `/leads`: list with search (company, contact, email), status and sector filters,
   age and pages; Add lead and edit in the drawer with inline validation and status (New, Contacted,
   Qualified, Disqualified). Reps see their team's leads and the unassigned pool and change their own

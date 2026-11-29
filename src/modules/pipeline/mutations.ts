@@ -4,16 +4,18 @@
 
 import "server-only";
 
+import type { Prisma } from "@prisma/client";
+
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { assertCan } from "@/lib/rbac";
+import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 
 import { leadReadFilter } from "./queries";
-import { canEditLead } from "./service";
-import { leadInputSchema } from "./types";
+import { canEditLead, canEditOpportunity, closeFields, provisionalWeightedValue } from "./service";
+import { leadInputSchema, opportunityInputSchema, stageChangeSchema } from "./types";
 
 const LEAD_FIELDS = {
   id: true,
@@ -75,5 +77,126 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
     },
     () =>
       db.lead.update({ where: { id: leadId }, data: { ...data, ownerId }, select: LEAD_FIELDS }),
+  );
+}
+
+// ---------- Opportunities (E1-03) ----------
+
+const OPP_FIELDS = {
+  id: true,
+  accountId: true,
+  name: true,
+  productCodes: true,
+  amount: true,
+  stage: true,
+  closeDate: true,
+  ownerId: true,
+  competitorPresent: true,
+  budgetConfirmed: true,
+  weightedValue: true,
+  lastActivityAt: true,
+  wonAt: true,
+  lostReason: true,
+} as const;
+
+type SavedOpportunity = Prisma.OpportunityGetPayload<{ select: typeof OPP_FIELDS }>;
+
+function findOpportunity(user: SessionUser, id: string): Promise<SavedOpportunity | null> {
+  return db.opportunity.findFirst({
+    where: { id, account: accountReadFilter(user) },
+    select: OPP_FIELDS,
+  });
+}
+
+async function editableOpportunity(user: SessionUser, id: string) {
+  const before = await findOpportunity(user, id);
+  if (!before) throw new AppError("NOT_FOUND", "That deal isn't available.");
+  if (!canEditOpportunity(user, before)) {
+    throw new AppError("FORBIDDEN", "Only the deal's owner or a manager can change it.");
+  }
+  return before;
+}
+
+async function assertAccountVisible(user: SessionUser, accountId: string) {
+  const account = await db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id: accountId }] },
+    select: { id: true },
+  });
+  if (!account) throw new AppError("NOT_FOUND", "That account isn't available.");
+}
+
+export async function createOpportunity(user: SessionUser, raw: unknown) {
+  assertCan(user, "records.edit");
+  const data = parseInput(opportunityInputSchema, raw);
+  await assertAccountVisible(user, data.accountId);
+  return withAudit<SavedOpportunity>(
+    {
+      actor: user,
+      entity: "Opportunity",
+      entityId: (o) => o.id,
+      action: "CREATE",
+      after: (o: SavedOpportunity) => o,
+    },
+    () =>
+      db.opportunity.create({
+        data: {
+          ...data,
+          ownerId: user.id,
+          weightedValue: provisionalWeightedValue(data.amount, "QUALIFY"),
+        },
+        select: OPP_FIELDS,
+      }),
+  );
+}
+
+export async function updateOpportunity(user: SessionUser, id: string, raw: unknown) {
+  assertCan(user, "records.edit");
+  const before = await editableOpportunity(user, id);
+  const data = parseInput(opportunityInputSchema, raw);
+  if (data.accountId !== before.accountId) await assertAccountVisible(user, data.accountId);
+  return withAudit<SavedOpportunity>(
+    {
+      actor: user,
+      entity: "Opportunity",
+      entityId: id,
+      action: "UPDATE",
+      before,
+      after: (o: SavedOpportunity) => o,
+    },
+    () =>
+      db.opportunity.update({
+        where: { id },
+        data: { ...data, weightedValue: provisionalWeightedValue(data.amount, before.stage) },
+        select: OPP_FIELDS,
+      }),
+  );
+}
+
+/** Moves a deal; every move counts as activity (lastActivityAt) and is audited. */
+export async function changeOpportunityStage(user: SessionUser, id: string, raw: unknown) {
+  assertCan(user, "records.edit");
+  const before = await editableOpportunity(user, id);
+  const change = parseInput(stageChangeSchema, raw);
+  const now = new Date();
+  return withAudit<SavedOpportunity>(
+    {
+      actor: user,
+      entity: "Opportunity",
+      entityId: id,
+      action: "UPDATE",
+      before,
+      after: (o: SavedOpportunity) => o,
+    },
+    () =>
+      db.opportunity.update({
+        where: { id },
+        data: {
+          stage: change.stage,
+          lastActivityAt: now,
+          weightedValue: provisionalWeightedValue(before.amount, change.stage),
+          ...closeFields(change, now),
+        },
+        select: OPP_FIELDS,
+      }),
   );
 }

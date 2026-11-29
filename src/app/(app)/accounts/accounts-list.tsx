@@ -1,6 +1,6 @@
 "use client";
 
-import { useOptimistic, useTransition } from "react";
+import { useOptimistic, useTransition, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { DataTable, type Column } from "@/components/shared/data-table";
@@ -147,7 +147,21 @@ export function AccountsList({
   const [sectionView, setSectionView] = useOptimistic(section);
   const [sectionPending, startSection] = useTransition();
 
-  function href(list: AccountListParams, open: string | null, tab: Section = sectionView) {
+  // The latest list, drawer and tab the user asked for, updated at once, so separate
+  // navigations (close the drawer, change a filter) build on each other's newest value
+  // instead of on a render that is about to be replaced.
+  const latest = useRef({ view: params, open: openId, tab: section });
+  const seen = useRef({ params, openId, section });
+  if (
+    seen.current.params !== params ||
+    seen.current.openId !== openId ||
+    seen.current.section !== section
+  ) {
+    seen.current = { params, openId, section };
+    latest.current = { view: params, open: openId, tab: section };
+  }
+
+  function href(list: AccountListParams, open: string | null, tab: Section) {
     const query = listParamsToQuery(list);
     if (open) query.open = open;
     if (open && tab !== "overview") query.section = tab;
@@ -156,24 +170,31 @@ export function AccountsList({
   }
 
   function go(next: Partial<AccountListParams>, keepPage = false) {
-    const merged = { ...view, ...next, page: keepPage ? (next.page ?? view.page) : 1 };
+    const base = latest.current.view;
+    const merged = { ...base, ...next, page: keepPage ? (next.page ?? base.page) : 1 };
+    latest.current = { ...latest.current, view: merged };
+    const url = href(merged, latest.current.open, latest.current.tab);
     startTransition(() => {
       setView(merged);
-      router.replace(href(merged, openView), { scroll: false });
+      router.replace(url, { scroll: false });
     });
   }
 
   function setOpen(id: string | null) {
+    latest.current = { ...latest.current, open: id };
+    const url = href(latest.current.view, id, latest.current.tab);
     startDrawer(() => {
       setOpenView(id);
-      router.replace(href(view, id), { scroll: false });
+      router.replace(url, { scroll: false });
     });
   }
 
   function setSection(tab: Section) {
+    latest.current = { ...latest.current, tab };
+    const url = href(latest.current.view, latest.current.open, tab);
     startSection(() => {
       setSectionView(tab);
-      router.replace(href(view, openView, tab), { scroll: false });
+      router.replace(url, { scroll: false });
     });
   }
 

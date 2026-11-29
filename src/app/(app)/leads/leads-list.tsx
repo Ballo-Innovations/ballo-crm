@@ -111,17 +111,31 @@ export function LeadsList({
     const qs = new URLSearchParams(query).toString();
     return qs ? `${pathname}?${qs}` : pathname;
   }
+  // The latest list and drawer the user asked for, updated at once. Closing the drawer and
+  // changing a filter are separate navigations; each must build on the other's newest value,
+  // not on a render that is about to be replaced, or one undoes the other.
+  const latest = useRef({ view: params, open: openId });
+  const seen = useRef({ params, openId });
+  if (seen.current.params !== params || seen.current.openId !== openId) {
+    seen.current = { params, openId };
+    latest.current = { view: params, open: openId };
+  }
   function go(next: Partial<LeadListParams>, keepPage = false) {
-    const merged = { ...view, ...next, page: keepPage ? (next.page ?? view.page) : 1 };
+    const base = latest.current.view;
+    const merged = { ...base, ...next, page: keepPage ? (next.page ?? base.page) : 1 };
+    latest.current = { ...latest.current, view: merged };
+    const url = href(merged, latest.current.open);
     startTransition(() => {
       setView(merged);
-      router.replace(href(merged, openView), { scroll: false });
+      router.replace(url, { scroll: false });
     });
   }
   function setOpen(id: string | null) {
+    latest.current = { ...latest.current, open: id };
+    const url = href(latest.current.view, id);
     startDrawer(() => {
       setOpenView(id);
-      router.replace(href(view, id), { scroll: false });
+      router.replace(url, { scroll: false });
     });
   }
   const clearAll = () => go({ q: "", status: [], sector: [] });

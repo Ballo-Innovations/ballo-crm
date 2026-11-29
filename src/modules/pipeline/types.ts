@@ -4,7 +4,7 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
-import { LeadStatus, Sector } from "@prisma/client";
+import { LeadStatus, Sector, Stage } from "@prisma/client";
 import { z } from "zod";
 
 import { normalizePhone } from "@/modules/accounts/phone";
@@ -102,3 +102,97 @@ export type LeadListResult = {
   page: number;
   pageCount: number;
 };
+
+// ---------- Opportunities (E1-03) ----------
+
+export const STAGES = Object.values(Stage);
+
+export const STAGE_LABEL: Record<Stage, string> = {
+  QUALIFY: "Qualify",
+  DISCOVER: "Discover",
+  PROPOSE: "Propose",
+  NEGOTIATE: "Negotiate",
+  CLOSED_WON: "Closed won",
+  CLOSED_LOST: "Closed lost",
+};
+
+/** The reasons offered by "Mark as lost" (design system, dialogs). */
+export const LOST_REASONS = [
+  "Price",
+  "Chose a competitor",
+  "No budget",
+  "Timing",
+  "No decision",
+  "Other",
+] as const;
+export type LostReason = (typeof LOST_REASONS)[number];
+
+const flag = z.preprocess((v) => v === true || v === "true" || v === "on", z.boolean());
+
+/** Kwacha as typed ("1,250,000" or "1250000.50") -> integer ngwee. */
+const kwachaToNgwee = z.preprocess(
+  (v) => {
+    if (typeof v === "number") return Math.round(v * 100);
+    if (typeof v !== "string") return NaN;
+    const clean = v.replace(/[,\s]/g, "").replace(/^K/i, "");
+    return /^\d+(\.\d{1,2})?$/.test(clean) ? Math.round(Number(clean) * 100) : NaN;
+  },
+  z
+    .number({ error: "Enter the annual value in kwacha, like 250,000." })
+    .int()
+    .min(0, "Enter the annual value in kwacha, like 250,000.")
+    .max(1e13, "That value is too large."),
+);
+
+/** Add or edit an opportunity's details. The stage moves only through stageChangeSchema. */
+export const opportunityInputSchema = z.object({
+  accountId: z.string({ error: "Pick the account." }).trim().min(1, "Pick the account."),
+  name: z
+    .string({ error: "Enter a name for the deal." })
+    .trim()
+    .min(1, "Enter a name for the deal.")
+    .max(120, "Keep it under 120 characters."),
+  amount: kwachaToNgwee,
+  closeDate: z.preprocess(
+    (v) =>
+      typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00Z`) : v,
+    z.date({ error: "Pick an expected close date." }),
+  ),
+  productCodes: z.preprocess(
+    (v) =>
+      Array.isArray(v)
+        ? v
+        : typeof v === "string"
+          ? v
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [],
+    z.array(z.string().max(40)).max(20),
+  ),
+  competitorPresent: flag,
+  budgetConfirmed: flag,
+});
+
+export type OpportunityInput = z.output<typeof opportunityInputSchema>;
+
+/** Move a deal. Losing it needs one of LOST_REASONS; the note is optional. */
+export const stageChangeSchema = z
+  .object({
+    stage: z.enum(Stage, { error: "Pick a stage." }),
+    lostReason: z.preprocess(blankToNull, z.string().nullable().optional()),
+    lostNote: z.preprocess(
+      blankToNull,
+      z.string().max(500, "Keep the note under 500 characters.").nullable().optional(),
+    ),
+  })
+  .superRefine((v, ctx) => {
+    if (
+      v.stage === Stage.CLOSED_LOST &&
+      !(LOST_REASONS as readonly string[]).includes(v.lostReason ?? "")
+    ) {
+      ctx.addIssue({ code: "custom", path: ["lostReason"], message: "Pick a reason." });
+    }
+  });
+
+export type StageChange = z.output<typeof stageChangeSchema>;
