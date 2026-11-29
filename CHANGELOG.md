@@ -17,6 +17,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E1-01: Leads at `/leads`: list with search (company, contact, email), status and sector filters,
+  age and pages; Add lead and edit in the drawer with inline validation and status (New, Contacted,
+  Qualified, Disqualified). Reps see their team's leads and the unassigned pool and change their own
+  and the pool; every create and change is audited.
+
 - E2-05: Timeline tab in Account 360 (`&section=timeline`): every engagement event newest first,
   grouped This week / Last week / by month in Lusaka time, with engagement points (+25 tour, +20
   demo...), type filter chips (`&types=`) and Show older (`&events=`).
