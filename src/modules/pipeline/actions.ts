@@ -11,7 +11,13 @@ import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
-import { createLead, updateLead } from "./mutations";
+import {
+  changeOpportunityStage,
+  createLead,
+  createOpportunity,
+  updateLead,
+  updateOpportunity,
+} from "./mutations";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -21,6 +27,7 @@ async function run<T>(work: (user: SessionUser) => Promise<T>): Promise<ActionRe
     if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
     const data = await work(user);
     revalidatePath("/leads");
+    revalidatePath("/pipeline");
     return { ok: true, data };
   } catch (err) {
     return { ok: false, ...errorResponse(err).body };
@@ -33,4 +40,22 @@ export async function createLeadAction(input: Record<string, string>) {
 
 export async function updateLeadAction(leadId: string, input: Record<string, string>) {
   return run(async (user) => (await updateLead(user, leadId, input)).id);
+}
+
+export async function createOpportunityAction(input: Record<string, string>) {
+  return run(async (user) => (await createOpportunity(user, input)).id);
+}
+
+export async function updateOpportunityAction(id: string, input: Record<string, string>) {
+  return run(async (user) => (await updateOpportunity(user, id, input)).id);
+}
+
+export async function changeStageAction(
+  id: string,
+  input: { stage: string; lostReason?: string; lostNote?: string },
+) {
+  return run(async (user) => {
+    const o = await changeOpportunityStage(user, id, input);
+    return { id: o.id, stage: o.stage };
+  });
 }
