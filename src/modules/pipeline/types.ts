@@ -4,7 +4,7 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
-import { LeadStatus, Sector, Stage } from "@prisma/client";
+import { Grade, LeadStatus, Sector, Stage } from "@prisma/client";
 import { z } from "zod";
 
 import { normalizePhone } from "@/modules/accounts/phone";
@@ -196,3 +196,41 @@ export const stageChangeSchema = z
   });
 
 export type StageChange = z.output<typeof stageChangeSchema>;
+
+// ---------- Board (E1-04) ----------
+
+/** The board's columns: the open stages. Won and Lost are drop zones, not columns. */
+export const OPEN_STAGES = [Stage.QUALIFY, Stage.DISCOVER, Stage.PROPOSE, Stage.NEGOTIATE] as const;
+export type OpenStage = (typeof OPEN_STAGES)[number];
+export const GRADES = Object.values(Grade);
+
+export type BoardParams = { q: string; owner: string[]; grade: Grade[]; sector: Sector[] };
+
+export type BoardCard = {
+  id: string;
+  name: string;
+  account: string;
+  stage: Stage;
+  amount: number;
+  weightedValue: number;
+  grade: Grade;
+  score: number;
+  ownerId: string;
+};
+
+export type BoardColumn = {
+  stage: OpenStage;
+  cards: BoardCard[];
+  count: number;
+  total: number;
+  weighted: number;
+  /** This column's share of the open pipeline value, 0-1. */
+  share: number;
+};
+
+export type BoardResult = {
+  cards: BoardCard[];
+  /** Open deals before search and filters, for "6 of 9". */
+  grandTotal: number;
+  owners: { id: string; name: string }[];
+};

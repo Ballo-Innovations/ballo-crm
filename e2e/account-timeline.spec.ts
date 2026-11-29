@@ -15,12 +15,18 @@ test.describe.configure({ mode: "serial" });
 test.beforeAll(async () => {
   const account = await db.account.findFirstOrThrow({ where: { name: "SolarZed" } });
   accountId = account.id;
-  const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000);
+  // Minutes, not hours: early on a Monday (Lusaka) "2 hours ago" is last week.
+  const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
   await db.engagementEvent.createMany({
     data: [
-      { accountId, type: "DC_TOUR", title: `${TAG} Data-centre tour`, occurredAt: hoursAgo(2) },
-      { accountId, type: "NOTE", title: `${TAG} Asked about DRaaS`, occurredAt: hoursAgo(1) },
-      { accountId, type: "MEETING", title: `${TAG} Budget meeting`, occurredAt: hoursAgo(60 * 24) },
+      { accountId, type: "DC_TOUR", title: `${TAG} Data-centre tour`, occurredAt: minutesAgo(2) },
+      { accountId, type: "NOTE", title: `${TAG} Asked about DRaaS`, occurredAt: minutesAgo(1) },
+      {
+        accountId,
+        type: "MEETING",
+        title: `${TAG} Budget meeting`,
+        occurredAt: minutesAgo(60 * 24 * 60),
+      },
     ],
   });
 });

@@ -8,9 +8,16 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import { db } from "@/lib/db";
-import { scopeFor, type RbacUser } from "@/lib/rbac";
+import { accountReadFilter, scopeFor, type RbacUser } from "@/lib/rbac";
 
-import type { LeadListParams, LeadListResult, LeadRow } from "./types";
+import {
+  OPEN_STAGES,
+  type BoardParams,
+  type BoardResult,
+  type LeadListParams,
+  type LeadListResult,
+  type LeadRow,
+} from "./types";
 
 /**
  * Which leads a user may see (security doc: "View all accounts/opps", team only for reps).
@@ -99,4 +106,58 @@ export async function getLead(user: RbacUser, id: string): Promise<LeadRow | nul
     select: LEAD_FIELDS,
   });
   return lead ? (await withOwners([lead]))[0]! : null;
+}
+
+// ---------- Board (E1-04) ----------
+
+/** Open deals the user can see, searched (name or account) and filtered, for the board. */
+export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardResult> {
+  const visible: Prisma.OpportunityWhereInput = {
+    stage: { in: [...OPEN_STAGES] },
+    account: accountReadFilter(user),
+  };
+  const words = p.q.split(/\s+/).filter(Boolean);
+  const where: Prisma.OpportunityWhereInput = {
+    AND: [
+      visible,
+      ...words.map((w) => ({
+        OR: [
+          { name: { contains: w, mode: "insensitive" as const } },
+          { account: { name: { contains: w, mode: "insensitive" as const } } },
+        ],
+      })),
+      p.owner.length ? { ownerId: { in: p.owner } } : {},
+      p.grade.length ? { grade: { in: p.grade } } : {},
+      p.sector.length ? { account: { sector: { in: p.sector } } } : {},
+    ],
+  };
+  const [rows, grandTotal, owners] = await Promise.all([
+    db.opportunity.findMany({
+      where,
+      orderBy: { amount: "desc" },
+      take: 500,
+      select: {
+        id: true,
+        name: true,
+        stage: true,
+        amount: true,
+        weightedValue: true,
+        grade: true,
+        score: true,
+        ownerId: true,
+        account: { select: { name: true } },
+      },
+    }),
+    db.opportunity.count({ where: visible }),
+    db.user.findMany({
+      where: { ownedOpps: { some: visible } },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+  return {
+    cards: rows.map(({ account, ...r }) => ({ ...r, account: account.name })),
+    grandTotal,
+    owners,
+  };
 }

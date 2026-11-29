@@ -24,6 +24,7 @@ export function ConfirmDialog({
   icon: Icon = destructive ? Trash2 : undefined,
   busy,
   onConfirm,
+  children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -37,6 +38,8 @@ export function ConfirmDialog({
   icon?: LucideIcon;
   busy?: boolean;
   onConfirm: () => void;
+  /** Inputs the action needs, e.g. the reason for "Mark as lost". */
+  children?: React.ReactNode;
 }) {
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
@@ -67,6 +70,7 @@ export function ConfirmDialog({
           <AlertDialog.Description className="text-mute mt-1.5 text-sm">
             {description}
           </AlertDialog.Description>
+          {children}
           <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
             <AlertDialog.Cancel asChild disabled={busy}>
               <AppButton variant="secondary">Cancel</AppButton>
