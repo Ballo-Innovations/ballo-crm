@@ -7,7 +7,17 @@ import type { Role, Stage } from "@prisma/client";
 
 import { canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
 
-import { LEAD_SECTORS, LEAD_STATUSES, type LeadListParams } from "./types";
+import {
+  GRADES,
+  LEAD_SECTORS,
+  LEAD_STATUSES,
+  OPEN_STAGES,
+  type BoardCard,
+  type BoardColumn,
+  type BoardParams,
+  type LeadListParams,
+  type OpenStage,
+} from "./types";
 
 export const LEAD_PAGE_SIZE = 25;
 
@@ -110,4 +120,66 @@ export function closeFields(
 /** Owners, managers and admins change a deal; teammates and read-only roles do not. */
 export function canEditOpportunity(user: RbacUser, opp: { ownerId: string }): boolean {
   return canEditRecord(user, opp);
+}
+
+// ---------- Board (E1-04) ----------
+
+function ids(v: string | string[] | undefined): string[] {
+  const values = (Array.isArray(v) ? v : [v ?? ""]).flatMap((s) => s.split(","));
+  return [...new Set(values.map((s) => s.trim()).filter((s) => /^[\w-]{1,40}$/.test(s)))];
+}
+
+/** The board's URL state; unknown values are dropped, never an error. */
+export function parseBoardParams(raw: Raw): BoardParams {
+  return {
+    q: (first(raw.q) ?? "").trim().slice(0, 100),
+    owner: ids(raw.owner),
+    grade: list(raw.grade, GRADES),
+    sector: list(raw.sector, LEAD_SECTORS),
+  };
+}
+
+export function boardToQuery(p: BoardParams): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (p.q) out.q = p.q;
+  if (p.owner.length) out.owner = p.owner.join(",");
+  if (p.grade.length) out.grade = p.grade.join(",");
+  if (p.sector.length) out.sector = p.sector.join(",");
+  return out;
+}
+
+const isOpen = (s: Stage): s is OpenStage => (OPEN_STAGES as readonly Stage[]).includes(s);
+
+/** Columns for the open stages: biggest deals first, count, totals and share of the whole. */
+export function buildBoard(cards: BoardCard[]): BoardColumn[] {
+  const open = cards.filter((c) => isOpen(c.stage));
+  const whole = open.reduce((n, c) => n + c.amount, 0);
+  return OPEN_STAGES.map((stage) => {
+    const here = open.filter((c) => c.stage === stage).sort((a, b) => b.amount - a.amount);
+    const total = here.reduce((n, c) => n + c.amount, 0);
+    return {
+      stage,
+      cards: here,
+      count: here.length,
+      total,
+      weighted: here.reduce((n, c) => n + provisionalWeightedValue(c.amount, stage), 0),
+      share: whole ? total / whole : 0,
+    };
+  });
+}
+
+/** The next open stage left (-1) or right (+1), or null at either end. */
+export function stageStep(stage: Stage, dir: -1 | 1): OpenStage | null {
+  const i = (OPEN_STAGES as readonly Stage[]).indexOf(stage);
+  if (i < 0) return null;
+  return OPEN_STAGES[i + dir] ?? null;
+}
+
+/** The board after a move, before the server answers. Closing a deal takes it off the board. */
+export function moveOnBoard(cards: BoardCard[], id: string, stage: Stage): BoardCard[] {
+  return cards.flatMap((c) => {
+    if (c.id !== id) return [c];
+    if (!isOpen(stage)) return [];
+    return [{ ...c, stage, weightedValue: provisionalWeightedValue(c.amount, stage) }];
+  });
 }

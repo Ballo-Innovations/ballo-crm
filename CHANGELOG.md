@@ -17,6 +17,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E1-04: Pipeline board at `/pipeline`: the open stages as columns with count, total, weighted
+  total and share of the pipeline; drag a deal (or focus it and press the arrow keys) to move it,
+  with Undo; drop on Won or Lost to close it (Lost asks for a reason); search and owner, grade and
+  sector filters in the URL.
+
 - E1-03: Opportunity create, edit and stage change (server side). A stage change updates
   `lastActivityAt` and a provisional weighted value (amount x stage probability); Closed won stamps
   `wonAt`; Closed lost needs a reason (Price, Chose a competitor, No budget, Timing, No decision,
