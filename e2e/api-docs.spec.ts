@@ -48,8 +48,8 @@ test("Swagger UI renders the document and runs a request with an API key", async
     .first()
     .click();
   await page.locator(".auth-container input").first().fill(key);
-  await page.locator(".auth-btn-wrapper").getByRole("button", { name: "Authorize" }).click();
-  await page.getByRole("button", { name: "Close" }).first().click();
+  await page.locator(".modal-ux button.authorize").click();
+  await page.locator(".modal-ux button.btn-done").click();
 
   const op = ui.locator("#operations-Accounts-getAccounts");
   await op.locator(".opblock-summary").click();
