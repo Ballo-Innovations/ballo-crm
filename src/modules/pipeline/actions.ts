@@ -15,6 +15,7 @@ import {
   changeOpportunityStage,
   createLead,
   createOpportunity,
+  logActivity,
   updateLead,
   updateOpportunity,
 } from "./mutations";
@@ -58,4 +59,8 @@ export async function changeStageAction(
     const o = await changeOpportunityStage(user, id, input);
     return { id: o.id, stage: o.stage };
   });
+}
+
+export async function logActivityAction(opportunityId: string, input: Record<string, string>) {
+  return run(async (user) => (await logActivity(user, opportunityId, input)).id);
 }

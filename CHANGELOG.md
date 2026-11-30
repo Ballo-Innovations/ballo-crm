@@ -17,6 +17,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E1-06: Log activity in the deal drawer: a note, call or meeting with a summary, optional notes,
+  contact and date (not in the future). It is saved as an EngagementEvent on the deal and its
+  account, so it also shows on the account Timeline; it moves the deal's last activity forward
+  and is audited.
+
 - E1-05: Opportunity drawer on the pipeline board: a card opens it in place (`?open=<id>`) with
   the value, stage switch, Edit, Mark as won and Mark as lost, the facts (weighted value, close
   date countdown, owner, products, budget, competitor), the buying committee with missing roles,

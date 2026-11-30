@@ -15,7 +15,12 @@ import { parseInput } from "@/lib/validation";
 
 import { leadReadFilter } from "./queries";
 import { canEditLead, canEditOpportunity, closeFields, provisionalWeightedValue } from "./service";
-import { leadInputSchema, opportunityInputSchema, stageChangeSchema } from "./types";
+import {
+  activityInputSchema,
+  leadInputSchema,
+  opportunityInputSchema,
+  stageChangeSchema,
+} from "./types";
 
 const LEAD_FIELDS = {
   id: true,
@@ -202,6 +207,61 @@ export async function changeOpportunityStage(user: SessionUser, id: string, raw:
           ...closeFields(change, now),
         },
         select: OPP_FIELDS,
+      }),
+  );
+}
+
+// ---------- Activities (E1-06) ----------
+
+/**
+ * Logs a note, call or meeting on a deal as an EngagementEvent on the deal and its account, so
+ * it shows in both timelines. Moves the deal's last activity forward (never back).
+ */
+export async function logActivity(user: SessionUser, opportunityId: string, raw: unknown) {
+  assertCan(user, "records.edit");
+  const opp = await editableOpportunity(user, opportunityId);
+  const data = parseInput(activityInputSchema, raw);
+  if (data.contactId) {
+    const contact = await db.contact.findFirst({
+      where: { id: data.contactId, accountId: opp.accountId },
+      select: { id: true },
+    });
+    if (!contact) {
+      throw new AppError("VALIDATION", "Pick someone at this account.", {
+        contactId: "Pick someone at this account.",
+      });
+    }
+  }
+  const occurredAt = data.occurredAt ?? new Date();
+  return withAudit(
+    {
+      actor: user,
+      entity: "EngagementEvent",
+      entityId: (e: { id: string }) => e.id,
+      action: "CREATE",
+      after: (e: Record<string, unknown>) => e,
+    },
+    () =>
+      db.$transaction(async (tx) => {
+        const event = await tx.engagementEvent.create({
+          data: {
+            accountId: opp.accountId,
+            opportunityId,
+            type: data.type,
+            title: data.title,
+            body: data.body,
+            contactId: data.contactId,
+            occurredAt,
+            createdById: user.id,
+          },
+        });
+        if (occurredAt > opp.lastActivityAt) {
+          await tx.opportunity.update({
+            where: { id: opportunityId },
+            data: { lastActivityAt: occurredAt },
+          });
+        }
+        return event;
       }),
   );
 }

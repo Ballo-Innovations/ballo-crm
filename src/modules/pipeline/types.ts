@@ -4,9 +4,10 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
-import { CommitteeRole, Grade, LeadStatus, Sector, Stage } from "@prisma/client";
+import { CommitteeRole, EngagementType, Grade, LeadStatus, Sector, Stage } from "@prisma/client";
 import { z } from "zod";
 
+import { toISODate } from "@/lib/dates";
 import { normalizePhone } from "@/modules/accounts/phone";
 import type { TimelineEvent } from "@/modules/accounts/types";
 
@@ -294,4 +295,51 @@ export type OpportunityDetail = {
   lostReason: string | null;
   committee: CommitteeEntry[];
   events: TimelineEvent[];
+  /** People at the deal's account, for "who was it with" when logging an activity. */
+  contacts: { id: string; name: string }[];
 };
+
+// ---------- Activities (E1-06) ----------
+
+/** What a rep logs by hand on a deal; tours, demos and events have their own forms (E3). */
+export const ACTIVITY_TYPES = [
+  EngagementType.NOTE,
+  EngagementType.CALL,
+  EngagementType.MEETING,
+] as const;
+
+/**
+ * Log a note, call or meeting. A date is a Lusaka calendar day: today means now, an earlier day
+ * means noon that day (so it never slips into the next or previous day). Blank means now.
+ */
+export const activityInputSchema = z.object({
+  type: z.enum(ACTIVITY_TYPES, { error: "Pick note, call or meeting." }),
+  title: z
+    .string({ error: "Say what happened, in a few words." })
+    .trim()
+    .min(1, "Say what happened, in a few words.")
+    .max(160, "Keep the summary under 160 characters."),
+  body: z.preprocess(
+    blankToNull,
+    z.string().max(4000, "Keep notes under 4,000 characters.").nullable(),
+  ),
+  contactId: z.preprocess(blankToNull, z.string().max(40).nullable()),
+  occurredAt: z.preprocess(
+    blankToNull,
+    z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.")
+      .nullable()
+      .transform((v, ctx) => {
+        if (v === null) return null;
+        const today = toISODate(new Date());
+        if (v > today) {
+          ctx.addIssue({ code: "custom", message: "Pick today or an earlier date." });
+          return z.NEVER;
+        }
+        return v === today ? new Date() : new Date(`${v}T10:00:00Z`);
+      }),
+  ),
+});
+
+export type ActivityInput = z.output<typeof activityInputSchema>;
