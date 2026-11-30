@@ -3,12 +3,15 @@
 //
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file.
 
-import type { Role, Stage } from "@prisma/client";
+import type { CommitteeRole, Role, Stage } from "@prisma/client";
+
+import { toISODate } from "@/lib/dates";
 
 import { canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
 
 import {
   GRADES,
+  KEY_COMMITTEE_ROLES,
   LEAD_SECTORS,
   LEAD_STATUSES,
   OPEN_STAGES,
@@ -182,4 +185,23 @@ export function moveOnBoard(cards: BoardCard[], id: string, stage: Stage): Board
     if (!isOpen(stage)) return [];
     return [{ ...c, stage, weightedValue: provisionalWeightedValue(c.amount, stage) }];
   });
+}
+
+// ---------- Drawer (E1-05) ----------
+
+/** The scoring roles nobody on the committee holds yet, most important first. */
+export function missingCommitteeRoles(members: { role: CommitteeRole }[]): CommitteeRole[] {
+  const held = new Set(members.map((m) => m.role));
+  return KEY_COMMITTEE_ROLES.filter((r) => !held.has(r));
+}
+
+/** "Closes in 12 days", "Closes today", "3 days overdue", counted in Lusaka calendar days. */
+export function closeDateLabel(closeDate: Date, now: Date = new Date()): string {
+  const today = Date.parse(`${toISODate(now)}T00:00:00Z`);
+  const close = Date.parse(`${closeDate.toISOString().slice(0, 10)}T00:00:00Z`);
+  const days = Math.round((close - today) / 86_400_000);
+  if (days === 0) return "Closes today";
+  if (days === 1) return "Closes tomorrow";
+  if (days > 1) return `Closes in ${days} days`;
+  return days === -1 ? "1 day overdue" : `${-days} days overdue`;
 }

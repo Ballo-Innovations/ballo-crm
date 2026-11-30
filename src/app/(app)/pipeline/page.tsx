@@ -3,8 +3,9 @@ import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
 import { can, scopeFor } from "@/lib/rbac";
-import { listBoard } from "@/modules/pipeline/queries";
-import { parseBoardParams } from "@/modules/pipeline/service";
+import { getOpportunity, listAccountOptions, listBoard } from "@/modules/pipeline/queries";
+import { canEditOpportunity, parseBoardParams } from "@/modules/pipeline/service";
+import { OPEN_STAGES, type OpenStage } from "@/modules/pipeline/types";
 
 import { PipelineBoard } from "./pipeline-board";
 
@@ -24,8 +25,19 @@ export default async function PipelinePage({
   if (!user) redirect("/login?callbackUrl=%2Fpipeline");
   if (!can(user, "records.view")) forbidden();
 
-  const params = parseBoardParams(await searchParams);
-  const result = await listBoard(user, params).catch(() => "error" as const);
+  const raw = await searchParams;
+  const params = parseBoardParams(raw);
+  const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
+  const preset = (OPEN_STAGES as readonly string[]).includes(String(raw.stage))
+    ? (raw.stage as OpenStage)
+    : "QUALIFY";
+  const canCreate = can(user, "records.edit");
+  const [result, deal, accounts] = await Promise.all([
+    listBoard(user, params).catch(() => "error" as const),
+    openId && openId !== "new" ? getOpportunity(user, openId).catch(() => "error" as const) : null,
+    openId && canCreate ? listAccountOptions(user) : [],
+  ]);
+  const canEditDeal = !!deal && deal !== "error" && canEditOpportunity(user, deal);
 
   return (
     <>
@@ -35,6 +47,12 @@ export default async function PipelinePage({
         result={result}
         userId={user.id}
         editScope={scopeFor(user.role, "records.edit")}
+        openId={openId}
+        deal={deal}
+        preset={preset}
+        accounts={accounts}
+        canCreate={canCreate}
+        canEditDeal={canEditDeal}
       />
     </>
   );

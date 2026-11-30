@@ -141,8 +141,9 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
       db.opportunity.create({
         data: {
           ...data,
+          stage: data.stage ?? "QUALIFY",
           ownerId: user.id,
-          weightedValue: provisionalWeightedValue(data.amount, "QUALIFY"),
+          weightedValue: provisionalWeightedValue(data.amount, data.stage ?? "QUALIFY"),
         },
         select: OPP_FIELDS,
       }),
@@ -166,7 +167,11 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
     () =>
       db.opportunity.update({
         where: { id },
-        data: { ...data, weightedValue: provisionalWeightedValue(data.amount, before.stage) },
+        data: {
+          ...data,
+          stage: undefined, // the stage moves only through changeOpportunityStage
+          weightedValue: provisionalWeightedValue(data.amount, before.stage),
+        },
         select: OPP_FIELDS,
       }),
   );
