@@ -21,6 +21,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E8-03: Settings, API keys (admins only): make a named key that acts as a chosen user; the full
+  key (`bcrm_...`) is shown once and only its SHA-256 is stored; last used is recorded; revoke it
+  (audited). `Authorization: Bearer <key>` works on `/api/v1` with the owner's role and row
+  filters; an unknown or revoked key, or a deactivated owner's, gets 401. New
+  `GET /api/v1/accounts` and `/api/v1/admin/api-keys`; the admin user and audit routes take keys too.
+
 - E8-02: Settings, Audit log (admins only): newest first, 25 a page; filters by record type, by who
   and by a Lusaka date range, combined, plus a search on the record id, all in the URL; a row
   expands to its before/after values. `GET /api/v1/admin/audit` answers 403 to non-admins.

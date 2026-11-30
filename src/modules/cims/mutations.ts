@@ -4,6 +4,7 @@
 
 import "server-only";
 
+import { generateApiKey, hashApiKey } from "@/lib/api-key";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -14,7 +15,7 @@ import { parseInput } from "@/lib/validation";
 
 import { USER_FIELDS } from "./queries";
 import { leavesNoAdmin } from "./service";
-import { newUserSchema, userChangeSchema, type UserRow } from "./types";
+import { newApiKeySchema, newUserSchema, userChangeSchema, type UserRow } from "./types";
 
 /** Adds a user (ADMIN only). The password is stored hashed and never audited. */
 export async function createUser(actor: SessionUser, raw: unknown): Promise<UserRow> {
@@ -55,5 +56,48 @@ export async function changeUser(actor: SessionUser, id: string, raw: unknown): 
   return withAudit<UserRow>(
     { actor, entity: "User", entityId: id, action: "UPDATE", before, after: (u: UserRow) => u },
     () => db.user.update({ where: { id }, data: change, select: USER_FIELDS }),
+  );
+}
+
+// ---------- API keys (E8-03) ----------
+
+type SavedKey = { id: string; name: string; userId: string; createdAt: Date };
+const KEY_FIELDS = { id: true, name: true, userId: true, createdAt: true } as const;
+
+/**
+ * Makes an API key (ADMIN only) for the admin or another active user; calls with it carry that
+ * user's role and row filters. The full key is returned once; only its hash is stored, and
+ * neither is audited.
+ */
+export async function createApiKey(
+  actor: SessionUser,
+  raw: unknown,
+): Promise<{ key: string; apiKey: SavedKey }> {
+  assertCan(actor, "admin.manage");
+  const data = parseInput(newApiKeySchema, raw);
+  const userId = data.userId ?? actor.id;
+  const owner = await db.user.findUnique({ where: { id: userId }, select: { active: true } });
+  if (!owner?.active) {
+    throw new AppError("VALIDATION", "Pick an active user.", { userId: "Pick an active user." });
+  }
+  const key = generateApiKey();
+  const apiKey = await withAudit<SavedKey>(
+    { actor, entity: "ApiKey", entityId: (k) => k.id, action: "CREATE", after: (k: SavedKey) => k },
+    () =>
+      db.apiKey.create({
+        data: { name: data.name, userId, hash: hashApiKey(key) },
+        select: KEY_FIELDS,
+      }),
+  );
+  return { key, apiKey };
+}
+
+/** Revokes a key (ADMIN only): it is deleted, so it answers 401 from then on. Audited. */
+export async function revokeApiKey(actor: SessionUser, id: string): Promise<void> {
+  assertCan(actor, "admin.manage");
+  const before = await db.apiKey.findUnique({ where: { id }, select: KEY_FIELDS });
+  if (!before) throw new AppError("NOT_FOUND", "That key isn't available.");
+  await withAudit({ actor, entity: "ApiKey", entityId: id, action: "DELETE", before }, () =>
+    db.apiKey.delete({ where: { id }, select: { id: true } }),
   );
 }

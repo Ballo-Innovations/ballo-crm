@@ -1,17 +1,10 @@
 import { NextResponse } from "next/server";
 
-import { getSessionUser } from "@/lib/auth";
-import { AppError } from "@/lib/errors";
+import { requireApiUser } from "@/lib/api-auth";
 import { errorResponse } from "@/lib/validation";
 import { changeUser } from "@/modules/cims/mutations";
 
 export const dynamic = "force-dynamic";
-
-async function signedIn() {
-  const user = await getSessionUser();
-  if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
-  return user;
-}
 
 function fail(err: unknown) {
   const { status, body } = errorResponse(err);
@@ -23,7 +16,7 @@ type Ctx = { params: Promise<{ id: string }> };
 /** PATCH /api/v1/admin/users/{id}: `{role?, active?}`. ADMIN only. */
 export async function PATCH(req: Request, { params }: Ctx) {
   try {
-    const user = await signedIn();
+    const user = await requireApiUser(req);
     const body: unknown = await req.json().catch(() => ({}));
     return NextResponse.json({ data: await changeUser(user, (await params).id, body) });
   } catch (err) {
@@ -32,9 +25,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 
 /** DELETE /api/v1/admin/users/{id}: deactivates the user (kept for the audit trail). ADMIN only. */
-export async function DELETE(_req: Request, { params }: Ctx) {
+export async function DELETE(req: Request, { params }: Ctx) {
   try {
-    const user = await signedIn();
+    const user = await requireApiUser(req);
     return NextResponse.json({
       data: await changeUser(user, (await params).id, { active: false }),
     });

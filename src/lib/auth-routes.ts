@@ -20,10 +20,25 @@ export function isPublicPath(pathname: string): boolean {
 export type RouteDecision =
   { kind: "next" } | { kind: "redirect"; to: string } | { kind: "unauthorized" };
 
-/** What to do with a request, given whether it carries a valid session. */
-export function guardRoute(pathname: string, search: string, signedIn: boolean): RouteDecision {
+/** The key from `Authorization: Bearer <key>`, or null (E8-03). Pure and edge-safe. */
+export function bearerToken(header: string | null | undefined): string | null {
+  const match = /^Bearer\s+(\S+)\s*$/i.exec(header ?? "");
+  return match ? match[1]! : null;
+}
+
+/**
+ * What to do with a request, given whether it carries a valid session. An `/api/v1` request with
+ * a Bearer key goes on to its route, which checks the key and answers 401 itself (E8-03).
+ */
+export function guardRoute(
+  pathname: string,
+  search: string,
+  signedIn: boolean,
+  hasBearer = false,
+): RouteDecision {
   if (pathname === LOGIN_PATH && signedIn) return { kind: "redirect", to: HOME_PATH };
   if (signedIn || isPublicPath(pathname)) return { kind: "next" };
+  if (hasBearer && pathname.startsWith("/api/v1/")) return { kind: "next" };
   if (pathname.startsWith("/api/")) return { kind: "unauthorized" };
   const callbackUrl = encodeURIComponent(`${pathname}${search}`);
   return { kind: "redirect", to: `${LOGIN_PATH}?callbackUrl=${callbackUrl}` };

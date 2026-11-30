@@ -84,3 +84,13 @@ describe("safeCallbackUrl", () => {
     expect(safeCallbackUrl("/login")).toBe("/dashboard");
   });
 });
+
+// E8-03: an API request with a Bearer key goes on to the route, which checks the key.
+describe("guardRoute with an API key", () => {
+  it("lets /api/v1 requests with a Bearer key through without a session", () => {
+    expect(guardRoute("/api/v1/accounts", "", false, true)).toEqual({ kind: "next" });
+  });
+  it("still sends a page request with only a Bearer key to the login page", () => {
+    expect(guardRoute("/accounts", "", false, true).kind).toBe("redirect");
+  });
+});
