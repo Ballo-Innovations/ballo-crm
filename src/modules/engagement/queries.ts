@@ -3,4 +3,130 @@
 //
 // Read queries (Prisma). Apply row-level filters here: reps see own + team records.
 
-export {};
+import "server-only";
+
+import { Stage, type Prisma } from "@prisma/client";
+
+import { db } from "@/lib/db";
+import { accountReadFilter, type RbacUser } from "@/lib/rbac";
+
+import { engagementWeight, pageCount } from "./service";
+import {
+  ENGAGEMENT_PAGE_SIZE,
+  type AccountChoice,
+  type EngagementListParams,
+  type EngagementListResult,
+} from "./types";
+
+/** Every word must appear in the title, the account name or the contact's name. */
+function searchFilter(q: string): Prisma.EngagementEventWhereInput[] {
+  return q
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => {
+      const contains = { contains: word, mode: "insensitive" as const };
+      return {
+        OR: [
+          { title: contains },
+          { account: { name: contains } },
+          { contact: { OR: [{ firstName: contains }, { lastName: contains }] } },
+        ],
+      };
+    });
+}
+
+/**
+ * The /engagement event log (E3-01): events on accounts the user may see (reps: their team's),
+ * newest first, filtered by type and search, a page at a time.
+ */
+export async function listEngagementEvents(
+  user: RbacUser,
+  params: EngagementListParams,
+): Promise<EngagementListResult> {
+  const scope: Prisma.EngagementEventWhereInput = { account: accountReadFilter(user) };
+  const where: Prisma.EngagementEventWhereInput = {
+    AND: [
+      scope,
+      ...(params.types.length ? [{ type: { in: params.types } }] : []),
+      ...searchFilter(params.q),
+    ],
+  };
+  const [total, grandTotal] = await Promise.all([
+    db.engagementEvent.count({ where }),
+    db.engagementEvent.count({ where: scope }),
+  ]);
+  const pages = pageCount(total);
+  const page = Math.min(params.page, pages);
+  const rows = await db.engagementEvent.findMany({
+    where,
+    orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * ENGAGEMENT_PAGE_SIZE,
+    take: ENGAGEMENT_PAGE_SIZE,
+    select: {
+      id: true,
+      type: true,
+      title: true,
+      body: true,
+      productCode: true,
+      occurredAt: true,
+      createdById: true,
+      account: { select: { id: true, name: true } },
+      contact: { select: { firstName: true, lastName: true } },
+      opportunity: { select: { name: true } },
+    },
+  });
+  const authorIds = [...new Set(rows.map((r) => r.createdById).filter((id): id is string => !!id))];
+  const authors = new Map(
+    (
+      await db.user.findMany({ where: { id: { in: authorIds } }, select: { id: true, name: true } })
+    ).map((u) => [u.id, u.name]),
+  );
+  return {
+    rows: rows.map((r) => ({
+      id: r.id,
+      type: r.type,
+      title: r.title,
+      body: r.body,
+      productCode: r.productCode,
+      occurredAt: r.occurredAt,
+      accountId: r.account.id,
+      accountName: r.account.name,
+      contact: r.contact ? `${r.contact.firstName} ${r.contact.lastName}` : null,
+      opportunity: r.opportunity?.name ?? null,
+      createdBy: r.createdById ? (authors.get(r.createdById) ?? null) : null,
+      points: engagementWeight(r.type),
+    })),
+    total,
+    grandTotal,
+    page,
+    pageCount: pages,
+  };
+}
+
+/** Accounts the user may log against, with their contacts and open deals, for the form. */
+export async function listAccountChoices(user: RbacUser): Promise<AccountChoice[]> {
+  const accounts = await db.account.findMany({
+    where: accountReadFilter(user),
+    orderBy: { name: "asc" },
+    take: 1000,
+    select: {
+      id: true,
+      name: true,
+      contacts: {
+        select: { id: true, firstName: true, lastName: true },
+        orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+      },
+      opportunities: {
+        where: { stage: { notIn: [Stage.CLOSED_WON, Stage.CLOSED_LOST] } },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      },
+    },
+  });
+  return accounts.map((a) => ({
+    id: a.id,
+    name: a.name,
+    contacts: a.contacts.map((c) => ({ id: c.id, name: `${c.firstName} ${c.lastName}` })),
+    opportunities: a.opportunities,
+  }));
+}
