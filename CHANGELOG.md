@@ -21,6 +21,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E10-01: Seed v1 (`prisma/seed-demo.ts`): 60 accounts, 180 contacts, 110 subscriptions, 150 deals
+  with every grade (the Zambezi Commercial Bank - DRaaS worked example at 58/GOLD), 600 engagement
+  events (DC-tour accounts win more often) and 25 contracts (6 ending within 90 days). Deterministic,
+  dates relative to today. `pnpm db:seed --minimal` keeps the 5 starter accounts; CI uses it.
+
 - E8-05: Data protection (admins only): Settings, Data protection tab with per-account marketing
   consent, JSON export (account, contacts, deals, contracts) and erase (contacts anonymised, deals
   and contracts kept; confirm by typing the account name), plus the policy text. Consent also shows
