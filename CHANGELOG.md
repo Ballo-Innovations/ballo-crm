@@ -21,6 +21,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E9-03: Inbound email webhook `POST /api/v1/webhooks/email/inbound`. Signed with
+  `x-signature: sha256=<HMAC-SHA256 of the raw body>` keyed by `EMAIL_WEBHOOK_SECRET` (checked in
+  constant time); a bad or missing signature is 401 and writes nothing. An email from a known
+  contact becomes an EMAIL_IN event on that contact's account timeline and recomputes the
+  account engagement score (+3); an unknown sender is logged in IntegrationLog with no event; a
+  repeated `messageId` is logged once. Rate-limited to 60 calls a minute per IP (in memory).
+
 - E3-01: Engagement log at `/engagement`: log a DC tour, demo, event or meeting against an account
   (optional contact, open deal and product, date up to today, notes) from the drawer, then search
   and filter the event log by type. Logging recomputes and stores the account engagement score
