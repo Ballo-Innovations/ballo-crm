@@ -26,6 +26,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                 role: true,
                 teamId: true,
                 password: true,
+                active: true,
               },
             }),
           verifyPassword,
