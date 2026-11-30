@@ -1,0 +1,69 @@
+// cims module - RBAC admin, audit log, API keys, data protection.
+// Owner: Dev A | Epic: E8 (docs/04-delivery/03-tickets.csv)
+//
+// Types and zod schemas for this module. Enums come from Prisma.
+
+import { Role } from "@prisma/client";
+import { z } from "zod";
+
+// ---------- Users & Roles (E8-01) ----------
+
+export const ROLE_OPTIONS = Object.values(Role);
+
+export const ROLE_LABEL: Record<Role, string> = {
+  ADMIN: "Admin",
+  MANAGER: "Manager",
+  REP: "Sales rep",
+  MARKETING: "Marketing",
+  LEGAL: "Legal",
+  READONLY: "Read only",
+};
+
+const blankToNull = (v: unknown) =>
+  typeof v === "string" ? (v.trim() === "" ? null : v.trim()) : (v ?? null);
+
+const role = z.enum(Role, { error: "Pick a role." });
+
+/** Add a user. The admin sets a first password and passes it on; it is stored hashed. */
+export const newUserSchema = z.object({
+  name: z
+    .string({ error: "Enter the person's name." })
+    .trim()
+    .min(1, "Enter the person's name.")
+    .max(120, "Keep it under 120 characters."),
+  email: z
+    .string({ error: "Enter a valid email, like name@company.zm." })
+    .trim()
+    .toLowerCase()
+    .pipe(z.email({ error: "Enter a valid email, like name@company.zm." })),
+  role,
+  teamId: z.preprocess(blankToNull, z.string().max(40, "Keep the team short.").nullable()),
+  password: z
+    .string({ error: "Use at least 10 characters." })
+    .min(10, "Use at least 10 characters.")
+    .max(200, "Keep it under 200 characters."),
+});
+
+export type NewUserInput = z.output<typeof newUserSchema>;
+
+/** Change a user's role, or deactivate / reactivate them. */
+export const userChangeSchema = z
+  .object({
+    role: role.optional(),
+    active: z
+      .preprocess((v) => (v === "true" ? true : v === "false" ? false : v), z.boolean())
+      .optional(),
+  })
+  .refine((v) => v.role !== undefined || v.active !== undefined, "Nothing to change.");
+
+export type UserChange = z.output<typeof userChangeSchema>;
+
+export type UserRow = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  teamId: string | null;
+  active: boolean;
+  createdAt: Date;
+};

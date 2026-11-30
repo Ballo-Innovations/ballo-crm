@@ -7,6 +7,163 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Changed
+
+- Colour palette: navy and sky blue, carried over from the earlier BalloCRM site, replaces black
+  and white. Only the design tokens change (`src/app/globals.css`, the kit's `tokens.css`), plus
+  the login sign-in island, the landing CTA and the favicon; dark mode is dark navy. The design
+  system doc and `AGENTS.md` describe the new palette.
+- Landing page redesigned in the app's own monochrome look: white shell, grey rounded panels,
+  white cards, the app's buttons and "b" mark. The hero preview is built from `KpiCard`,
+  `GradeBadge` and `EntityAvatar`; a new Grading section shows the spec's worked example
+  (Gold · 58) with its factors; the Modules section is generated from `primaryNav`. Gradients,
+  glows and the blue accent are gone. Playwright spec in `e2e/landing.spec.ts`.
+
+### Added
+
+- E9-08: BalloAds live adapters for SMS and email (`INTEGRATION_MODE=live`), with the API key
+  sent as `x-api-key`; outside prod only a `ba_test_` key is used. New public webhook
+  `POST /api/v1/webhooks/balloads` checks an HMAC-SHA256 signature (401 and no writes when bad or
+  missing), records delivery status on the sent message and turns replies into SMS or EMAIL_IN
+  events on the matching contact's account. Every call and webhook writes an `IntegrationLog`
+  row; errors and timeouts are logged as failed and never thrown. The assumed BalloAds formats are
+  written up in the integrations spec.
+
+- E9-01: Integration adapters in `src/modules/integrations/`: SMS, telephony, ERP, eSPF and email
+  interfaces per the integrations spec, mock adapters for the mock-integrations service, and
+  `getAdapter(name)`, which picks the mock or BalloAds (SMS and email, live mode) by
+  `INTEGRATION_MODE`. Every call, including failures, writes an `IntegrationLog` row and resolves
+  to a typed `AdapterResult` instead of throwing.
+- E8-01: Settings, Users & Roles (admins only): list users with role, team and status; add a user
+  with a first password (stored hashed, never audited); change a role; deactivate or reactivate.
+  Deactivated users cannot sign in (new `User.active`, migration `user_active`). The last active
+  admin can be neither demoted nor deactivated. `/api/v1/admin/users` (GET, POST) and
+  `/api/v1/admin/users/{id}` (PATCH, DELETE = deactivate) answer 403 to non-admins. All audited.
+
+- E1-02: Convert a lead from its drawer: to a new account named after the lead (with a sector) or
+  an existing one, plus the deal (name, value, close date, products). One transaction adds the
+  contact (unless the account has that email already) and a Qualify deal, marks the lead
+  CONVERTED with links to both, and opens the deal on the board. A converted lead links to its deal.
+
+- E1-06: Log activity in the deal drawer: a note, call or meeting with a summary, optional notes,
+  contact and date (not in the future). It is saved as an EngagementEvent on the deal and its
+  account, so it also shows on the account Timeline; it moves the deal's last activity forward
+  and is audited.
+
+- E1-05: Opportunity drawer on the pipeline board: a card opens it in place (`?open=<id>`) with
+  the value, stage switch, Edit, Mark as won and Mark as lost, the facts (weighted value, close
+  date countdown, owner, products, budget, competitor), the buying committee with missing roles,
+  and the deal's activity. Add opportunity at the foot of each column creates a deal in that stage.
+
+- E1-04: Pipeline board at `/pipeline`: the open stages as columns with count, total, weighted
+  total and share of the pipeline; drag a deal (or focus it and press the arrow keys) to move it,
+  with Undo; drop on Won or Lost to close it (Lost asks for a reason); search and owner, grade and
+  sector filters in the URL.
+
+- E1-03: Opportunity create, edit and stage change (server side). A stage change updates
+  `lastActivityAt` and a provisional weighted value (amount x stage probability); Closed won stamps
+  `wonAt`; Closed lost needs a reason (Price, Chose a competitor, No budget, Timing, No decision,
+  Other) and takes a note. Owners, managers and admins change deals; every change is audited.
+
+- E1-01: Leads at `/leads`: list with search (company, contact, email), status and sector filters,
+  age and pages; Add lead and edit in the drawer with inline validation and status (New, Contacted,
+  Qualified, Disqualified). Reps see their team's leads and the unassigned pool and change their own
+  and the pool; every create and change is audited.
+
+- E2-05: Timeline tab in Account 360 (`&section=timeline`): every engagement event newest first,
+  grouped This week / Last week / by month in Lusaka time, with engagement points (+25 tour, +20
+  demo...), type filter chips (`&types=`) and Show older (`&events=`).
+
+- E2-04: Services tab in Account 360 (`&section=services`): active services biggest first with
+  annual value, start date and a usage bar (near capacity / low use / no data), ended services,
+  and the whitespace - catalogue products not bought, at list price, with their total.
+
+- E2-03: Contacts tab in Account 360 (`&section=contacts`): add, edit and delete contacts with
+  title, email, phone (stored E.164, shown +260 97 123 4567), influence 1-5 and stance (badge with
+  a coloured dot). Inline field errors; delete asks first (new shared `ConfirmDialog`). Owners and
+  managers can change contacts; teammates see them read-only; every change is audited.
+
+- E2-02: Account 360 in the docked drawer (`/accounts?open=<id>`): header with name, sector,
+  tier, lifecycle and owner, and an Overview tab with ARR, open pipeline (value and weighted),
+  engagement and health scores. Unknown or other-team accounts show "Account not available".
+
+- E2-01: accounts list at `/accounts` with search (name, city, contact), Sector / Tier /
+  Lifecycle filters, sortable columns (ARR highest first by default) and pages, all in the URL.
+  Reps see their team's accounts only (TC-03). New shared `FilterBar`, `Pagination` and
+  `KitCheckbox`; `DataTable` gains optional sortable headers.
+
+- E0-06: audit trail. `withAudit` runs a mutating action and then writes one `AuditLog` row
+  with the actor, entity, id, action and a before/after diff (only changed fields on an update;
+  passwords, key hashes and tokens redacted). The id and after snapshot can come from the
+  action's result, and a failed action writes nothing. The diff is a pure function in
+  `src/lib/audit-diff.ts`. Integration tests can now import `server-only` modules.
+- Date helpers in `src/lib/dates.ts` (`formatDate`, `formatWeekday`, `formatTime`,
+  `formatDateTime`, `formatRelative`, `formatDateRange`, `toISODate`) that show UTC dates in
+  Lusaka time per the design system, and zod error mapping in `src/lib/validation.ts`
+  (`parseInput`, `fieldErrors`, `errorResponse`) for server actions and the API (E0-12).
+- E0-05: role-based access. The security doc's permission matrix is one table in
+  `src/lib/rbac.ts` (`can`, `scopeFor`); `requireCan(capability)` and `requireRole` guard server
+  actions; `accountReadFilter` limits reps to their team's accounts and `canEditRecord` to their
+  own. The nav and command palette show only permitted modules; Settings is admin-only with a
+  real 403 page. The session now carries `teamId`; the seed puts the reps in two teams.
+- Testing standards for AI-assisted work (`docs/05-qa/01-test-strategy.md`): tests are written
+  first from each ticket's acceptance criteria, every criterion maps to a named test in the PR,
+  bug fixes start with a failing test. Playwright is set up (`e2e/`, `pnpm test:e2e`) and runs
+  on every pull request instead of nightly; each UI ticket adds its own spec. CI gained a
+  Postgres service for integration tests (`pnpm test:int`) and a coverage floor on
+  `src/modules/**/service.ts` (`pnpm test:coverage`).
+- E0-10: seed v0 - the 8 demo users from the seed spec (password `Compass!2026`, demo only), the
+  product catalogue and 5 fictional accounts with subscriptions. `pnpm db:seed` and
+  `pnpm db:seed --reset` give the same result however often they run.
+- E0-04: sign in with email and password (Auth.js credentials, bcrypt, JWT session in an
+  httpOnly cookie), the role in the session, sign out from the sidebar, and every route behind
+  login except the landing page, `/login`, health, `/sign/*`, `/openapi.json` and webhooks
+  (pages redirect to `/login`, the API answers 401). New shared `PillField` form field.
+- E0-03: initial Prisma migration (`prisma/migrations/20261125000000_init`) for schema v1, 20 tables
+  and 12 enums, plus a test that every model and enum has its migration.
+- `docs/01-product/00-goals-and-success-metrics.md`: the Challenge 2 problem statement, seven
+  goals with metrics, a project scorecard and a capability-to-ticket coverage table. Tickets gained
+  a `Goal` column; forecast definitions added to the dashboards spec.
+
+### Changed
+
+- MinIO image switched to `cgr.dev/chainguard/minio` in both compose files; the official
+  `minio/minio` image is no longer published.
+
+- Git workflow: promotion flow `dev` → `stage` → `main` replaces trunk-based. Ticket E0-11
+  rewritten for the new hosting; E0-13 (prod host) added.
+
+- Re-scaffolded the repo to match the Compass project kit: code moved under `src/`, one folder
+  per module in `src/modules/` (`actions` / `queries` / `service` / `types`), navigation renamed
+  to the kit's nine modules with placeholder routes, npm replaced by pnpm.
+- Docs replaced by the kit (`docs/00-executive` to `docs/07-dev-setup`); the earlier docs and
+  task files moved to `docs/_archive/ballocrm-firebase/`.
+
+### Added
+
+- Environments: dev / stage / prod from the `dev` / `stage` / `main` branches. `Dockerfile`,
+  `deploy/` (compose file behind Traefik, deploy and backup scripts), a Deploy workflow (GHCR
+  image, SSH deploy, health check) and `GET /api/v1/health`. Nothing is deployed yet.
+- Runbook `docs/07-dev-setup/environments-and-deployment.md`, ADR-004 (hosting and backend),
+  `docs/04-delivery/06-working-with-claude.md`, shared `.claude/` settings and skills, `.mcp.json`.
+- Restricted SSH access for the team: `deploy/host/` (the `ballocrm` host command, forced SSH
+  command, sudo rule, admin script). Installed on the dev/staging VM with dev and stage
+  databases running.
+- `APP_ENV` variable; `db:seed --reset` refuses to run when it is `prod`.
+
+- Prisma schema v1 from the kit (`prisma/schema.prisma`), seed inputs and a seed entry point,
+  `docker-compose.yml` (Postgres 16 + MinIO), kit `.env.example`.
+- `src/lib` stubs: `db`, `auth` (`requireRole`), `audit` (`withAudit`), `errors`, `llm`, `money`
+  (`formatZMW`).
+- Vitest and a GitHub Actions CI workflow (lint, typecheck, test, build).
+
+### Removed
+
+- Firebase (Auth, Firestore, rules, indexes), Redux Toolkit, TanStack Query, the session-cookie
+  middleware, and the README-only layer folders.
+
+## Earlier foundation (superseded by the re-scaffold above)
+
 ### Added
 
 - Project foundation: Next.js 15 (App Router, TypeScript strict) scaffolded with Tailwind CSS v4

@@ -1,0 +1,127 @@
+# Integration Adapters
+
+## Pattern
+
+```ts
+export interface SmsAdapter {
+  send(to: string, body: string): Promise<{ id: string; status: "QUEUED" | "SENT" | "FAILED" }>;
+}
+export interface TelephonyAdapter {
+  call(to: string, from: string): Promise<{ callId: string }>;
+}
+export interface ErpAdapter {
+  pushOrder(order: ErpOrder): Promise<{ erpOrderId: string }>;
+}
+export interface EspfAdapter {
+  syncAccount(acc: EspfAccountPayload): Promise<{ espfId: string }>;
+  pullStatus(espfId: string): Promise<EspfStatus>;
+}
+export interface EmailAdapter {
+  send(msg: OutboundEmail): Promise<{ messageId: string }>;
+}
+```
+
+Resolved by `getAdapter('sms')` reading `INTEGRATION_MODE=mock|live`. Every call logged to `IntegrationLog`. Every inbound creates an `EngagementEvent`.
+
+## Mock integrations service (`mock-integrations/`, Express, port 4100)
+
+| Endpoint                                                                                                              | Behaviour                                                                           |
+| --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| POST /sms                                                                                                             | returns QUEUED, 2s later POSTs delivery receipt to app webhook                      |
+| POST /telephony/call                                                                                                  | returns callId; emits CALL event with random 1–6 min duration                       |
+| POST /erp/orders                                                                                                      | returns `ERP-xxxx`; echoes line items                                               |
+| POST /espf/accounts                                                                                                   | returns `ESPF-xxxx`; GET /espf/accounts/:id returns status cycling ACTIVE/SUSPENDED |
+| POST /email/send                                                                                                      | logs; returns messageId                                                             |
+| Mock UI page `/settings/integrations` shows last 20 IntegrationLog rows live (polling) - this is what we show judges. |
+
+## eSPF (internal, unknown)
+
+We don't know its API. Document an _assumed_ contract (`EspfAccountPayload: {externalRef, name, sector, services[]}`) and state explicitly on stage: "adapter boundary is defined; the mapping is a 1-day task once Infratel shares the spec."
+
+## Live provider: BalloAds (SMS and email)
+
+Outbound and inbound comms go through the **BalloAds API**. It replaces the earlier
+Africa's Talking and Resend options. Owner: Dev C (Chisowa).
+
+- **Modes:** `INTEGRATION_MODE=mock` (local, CI, demo fallback) uses `mock-integrations`;
+  `INTEGRATION_MODE=live` uses the BalloAds adapters. Telephony, ERP and eSPF stay on the mock.
+- **Adapters:** `BalloAdsSmsAdapter` implements `SmsAdapter` and `BalloAdsEmailAdapter` implements
+  `EmailAdapter`, in `src/modules/integrations/adapters/balloads/`. Callers never import them
+  directly; they use `getAdapter('sms' | 'email')`.
+- **Inbound:** BalloAds delivery receipts and replies arrive at
+  `POST /api/v1/webhooks/balloads`, verified with `BALLOADS_WEBHOOK_SECRET`. A bad or missing
+  signature returns 401 and writes nothing. Each verified event writes an `IntegrationLog` row and,
+  for replies, an `EngagementEvent` on the matching contact's account.
+- **Failures:** a BalloAds error or timeout is logged as a failed `IntegrationLog` row and never
+  crashes the calling action. Retry is manual from the Integrations tab.
+- **Mock parity:** `mock-integrations` mirrors the BalloAds request and response shapes, so
+  switching modes changes no calling code.
+
+| Variable                  | Purpose                                 |
+| ------------------------- | --------------------------------------- |
+| `BALLOADS_API_URL`        | Base URL of the BalloAds API            |
+| `BALLOADS_API_KEY`        | API key, sent on every request          |
+| `BALLOADS_WEBHOOK_SECRET` | Verifies inbound webhooks from BalloAds |
+
+**Where the key lives:** local, in your own `.env` (copied from the team's private access doc);
+deployed, in `/var/apps/ballocrm-<env>/deploy/.env` on the host and in the Vercel project's
+environment variables. Never in the repo, chat, tickets or PR descriptions.
+
+**What we know** (from the BalloAds backend README, checked Nov 2026):
+
+| Item     | Value                                                                                                                                                                                               |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Base URL | prod `https://app-api.balloads.com`, staging `https://app-api-staging.balloads.com`, dev `https://app-api-dev.balloads.com`. Keys are per environment: a key only works on the host that issued it. |
+| Auth     | header `x-api-key: <key>`                                                                                                                                                                           |
+| Keys     | `ba_live_...` sends for real; `ba_test_...` sends with a ` [TRIAL]` suffix. Use a test key for dev and stage.                                                                                       |
+| SMS      | `POST /v1/messaging/sms/send` with `{ "message": "...", "recipients": ["097..."] }`. Sender ID is the company's own; it cannot be set per message.                                                  |
+| Email    | `POST /v1/messaging/email/send` with one of `templateId`, `htmlBody` or `message`, plus optional `variables`.                                                                                       |
+| Credits  | Charged only for successful dispatches; failures are logged and free. Optional per-key rate limit.                                                                                                  |
+| Errors   | `401 {"error":"Invalid API key."}`; `400` problem JSON with `detail` (for example "At least one recipient is required.")                                                                            |
+
+**Open questions and what E9-08 implemented.** BalloAds has not confirmed any of these yet.
+Everything marked **assumed** is our guess, built so that changing it touches one function in
+`src/modules/integrations/service.ts`. The mock-integrations service (E9-02) uses the same
+assumed shapes, so mock and live mode behave alike.
+
+1. **Success response shape for SMS and email.** _Assumed:_ SMS returns
+   `{ id, status, ... }` and email `{ messageId, status, ... }`. The parsers
+   (`parseSmsResponse`, `parseEmailResponse`) are tolerant: the id may be `id`, `messageId` (or
+   `batchId` for SMS), at the top level or under `data`. Status words map to ours (`mapSmsStatus`):
+   QUEUED/ACCEPTED/PENDING/SCHEDULED to `QUEUED`, SENT/DELIVERED/SUCCESS to `SENT`,
+   FAILED/REJECTED/UNDELIVERED/ERROR to `FAILED`, anything else to `QUEUED`. A 2xx reply without
+   an id is logged as a failed call (`INVALID_RESPONSE`). _Assumed:_ the email recipient field is
+   `recipients[]`, the same as SMS (the README does not name it).
+2. **Delivery receipts and replies.** _Assumed:_ BalloAds pushes them to
+   `POST /api/v1/webhooks/balloads`; no polling is built. Signature (_assumed_): header
+   `x-balloads-signature: sha256=<hex>`, the HMAC-SHA256 of the raw body keyed with
+   `BALLOADS_WEBHOOK_SECRET` (the `sha256=` prefix is optional). No secret configured means every
+   request is rejected. There is no timestamp, so replay protection is a follow-up once BalloAds
+   says what it sends. Payloads (_assumed_, `?` marks optional fields):
+
+   ```text
+   delivery receipt: { event: "sms.status" | "email.status", id: <message id from the send call>,
+                       status: "SENT", recipients?: [...], error?: string, occurredAt?: ISO 8601 }
+   reply:            { event: "sms.reply" | "email.reply", id?: <inbound message id>,
+                       from: <phone or email>, message: string, subject?: string,
+                       inReplyTo?: <our message id>, occurredAt?: ISO 8601 }
+   ```
+
+   What the app does: a bad or missing signature returns 401 and writes nothing. A signed body we
+   do not recognise returns 400 and writes a FAILED `IntegrationLog` row. A receipt stores the
+   status in `EngagementEvent.meta.status` (plus `providerStatus`, `statusAt`, `statusError`) on
+   every event whose `meta.messageId` is that message id, and in `payload.deliveryStatus` of the
+   outbound `IntegrationLog` row; there is no status column (callers that log an SMS or email
+   event, such as E9-06, must put the returned id in `meta.messageId`). A failed delivery writes a
+   FAILED `IntegrationLog` row. A reply becomes an `EngagementEvent` (`SMS` or `EMAIL_IN`) on the
+   account of the first contact whose phone (E.164, local forms normalised) or email
+   (case-insensitive) matches; an unknown sender is logged with `matched: false` and creates no
+   event. A reply with an `id` already recorded (`meta.providerEventId`) is logged but not
+   duplicated. Every verified request writes one `IntegrationLog` row with direction `IN`.
+
+3. **A `ba_test_` key for dev and stage.** Still needed from BalloAds. Enforced in code
+   (`checkBalloAdsSettings`): unless `APP_ENV=prod`, only a key starting `ba_test_` is used; a
+   live or unrecognised key fails the call as a logged `CONFIG` error before any request is
+   sent. A missing URL or key fails the same way. Callers never see an exception: every call
+   resolves to an `AdapterResult` (`ok: false` with `CONFIG`, `HTTP`, `TIMEOUT`, `NETWORK`,
+   `INVALID_REQUEST` or `INVALID_RESPONSE`). Calls time out after 10 seconds.

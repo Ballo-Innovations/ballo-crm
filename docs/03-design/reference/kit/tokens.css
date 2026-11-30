@@ -1,0 +1,97 @@
+/*
+ * BalloCRM design tokens — the single source of truth for colour, type, shape and motion.
+ * Decided in docs/03-design/01-design-system.md. Light is the default; dark applies with
+ * prefers-color-scheme or the .dark / [data-theme="dark"] class (the app uses .dark).
+ */
+:root {
+  /* colour */
+  --shell: oklch(0.994 0.004 247); /* app background, sidebar */
+  --main: oklch(0.95 0.02 244); /* the rounded content panel */
+  --card: oklch(1 0 0); /* cards, drawer, modal, controls on the panel */
+  --ink: oklch(0.3 0.14 268); /* navy: text, active nav, primary buttons, primary series */
+  --mute: oklch(0.52 0.038 262); /* secondary text, axis labels */
+  --soft: oklch(0.965 0.014 244); /* icon circles, rows, neutral pills, fields */
+  --line: oklch(0.902 0.016 244); /* borders, grid lines, row hover */
+  --bar2: oklch(0.8 0.125 226); /* unchecked controls, quiet fills (charts use --chart-2/3) */
+  --danger: oklch(0.577 0.245 27.325); /* at-risk, lost, destructive only */
+  --chart-2: oklch(0.66 0.14 238); /* chart comparison series (blue ramp) */
+  --chart-3: oklch(0.53 0.15 254); /* chart third series */
+  --scrim: rgb(0 0 0 / 0.32);
+
+  /* type */
+  --font: "Urbanist", ui-sans-serif, system-ui, sans-serif;
+  --fs-label: 12px;
+  --fs-small: 13px;
+  --fs-body: 15px;
+  --fs-card-title: 22px;
+  --fs-kpi: 24px;
+  --fs-page-title: 26px;
+
+  /* shape */
+  --r-panel: 32px;
+  --r-card: 28px;
+  --r-kpi: 26px;
+  --r-drawer: 22px;
+  --r-row: 16px;
+  --r-pill: 999px;
+
+  /* spacing */
+  --gap-panel: 16px; /* gap between window edge and the content panel */
+  --pad-card: 26px;
+  --pad-card-phone: 18px;
+  --gap-cards: 22px;
+
+  /* sizes */
+  --h-btn-sm: 34px;
+  --h-btn: 44px;
+  --h-btn-lg: 52px;
+  --h-field: 50px;
+  --w-sidebar: 248px;
+  --w-sidebar-mini: 84px;
+  --w-drawer: 400px;
+  --w-modal: 440px;
+
+  /* motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast: 150ms;
+  --t-base: 220ms;
+  --t-slow: 300ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not(.light) {
+    --shell: oklch(0.15 0.012 266);
+    --main: oklch(0.175 0.014 266);
+    --card: oklch(0.205 0.016 266);
+    --ink: oklch(0.92 0.045 232);
+    --mute: oklch(0.68 0.028 250);
+    --soft: oklch(0.235 0.02 264);
+    --line: oklch(0.28 0.025 262);
+    --bar2: oklch(0.49 0.14 260);
+    --danger: oklch(0.704 0.191 22.216);
+    --chart-2: oklch(0.69 0.13 236);
+    --chart-3: oklch(0.59 0.14 250);
+  }
+}
+:root[data-theme="dark"],
+.dark {
+  --shell: oklch(0.15 0.012 266);
+  --main: oklch(0.175 0.014 266);
+  --card: oklch(0.205 0.016 266);
+  --ink: oklch(0.92 0.045 232);
+  --mute: oklch(0.68 0.028 250);
+  --soft: oklch(0.235 0.02 264);
+  --line: oklch(0.28 0.025 262);
+  --bar2: oklch(0.49 0.14 260);
+  --danger: oklch(0.704 0.191 22.216);
+  --chart-2: oklch(0.69 0.13 236);
+  --chart-3: oklch(0.59 0.14 250);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t-base: 0ms;
+    --t-slow: 0ms;
+  }
+}

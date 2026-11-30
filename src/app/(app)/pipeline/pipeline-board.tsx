@@ -1,0 +1,650 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  DndContext,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { Plus, Trophy, XCircle } from "lucide-react";
+
+import { notify } from "@/components/feedback/notify";
+import { AppButton } from "@/components/shared/app-button";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
+import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
+import { EmptyState, ErrorState, GhostRows, NoResults } from "@/components/shared/page-states";
+import { GradeBadge } from "@/components/shared/pills";
+import type { Scope } from "@/lib/rbac";
+import { formatZMWCompact } from "@/lib/money";
+import { cn } from "@/lib/utils";
+import { SECTOR_LABEL } from "@/modules/accounts/types";
+import { changeStageAction } from "@/modules/pipeline/actions";
+import { boardToQuery, buildBoard, moveOnBoard, stageStep } from "@/modules/pipeline/service";
+import {
+  GRADES,
+  LEAD_SECTORS,
+  LOST_REASONS,
+  STAGE_LABEL,
+  type BoardCard,
+  type BoardParams,
+  type BoardResult,
+  type LostReason,
+  type OpenStage,
+  type OpportunityDetail,
+} from "@/modules/pipeline/types";
+
+import { OpportunityDrawerBody } from "./opportunity-drawer";
+
+import type { Stage } from "@prisma/client";
+
+const GRADE_LABEL = { PLATINUM: "Platinum", GOLD: "Gold", SILVER: "Silver", BRONZE: "Bronze" };
+const WON = "CLOSED_WON";
+const LOST = "CLOSED_LOST";
+
+/**
+ * The pipeline board (E1-04) and the deal drawer (E1-05). Filters and the open deal live in the
+ * URL; moves show at once, then save.
+ */
+export function PipelineBoard({
+  params,
+  result,
+  userId,
+  editScope,
+  openId,
+  deal,
+  preset,
+  accounts,
+  canCreate,
+  canEditDeal,
+}: {
+  params: BoardParams;
+  result: BoardResult | "error";
+  userId: string;
+  editScope: Scope;
+  openId: string | null;
+  deal: OpportunityDetail | "error" | null;
+  preset: OpenStage;
+  accounts: { id: string; name: string }[];
+  canCreate: boolean;
+  canEditDeal: boolean;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [, startTransition] = useTransition();
+  const [view, setView] = useState(params);
+  const latest = useRef(params);
+  // The drawer the user asked for, ahead of the server: `new` with the column's stage, or an id.
+  const [openView, setOpenView] = useState(openId);
+  const latestOpen = useRef<{ id: string | null; stage: OpenStage }>({ id: openId, stage: preset });
+  const serverCards = result === "error" ? [] : result.cards;
+  const [cards, setCards] = useState(serverCards);
+  const [announce, setAnnounce] = useState("");
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [closing, setClosing] = useState<{
+    card: BoardCard;
+    stage: typeof WON | typeof LOST;
+  } | null>(null);
+
+  // A fresh server answer (new filters, or a saved move) replaces the local board.
+  const [seenResult, setSeenResult] = useState(result);
+  if (seenResult !== result) {
+    setSeenResult(result);
+    setCards(serverCards);
+  }
+  const [seenParams, setSeenParams] = useState(params);
+  if (seenParams !== params) {
+    setSeenParams(params);
+    setView(params);
+  }
+  const [seenOpen, setSeenOpen] = useState(openId);
+  if (seenOpen !== openId) {
+    setSeenOpen(openId);
+    setOpenView(openId);
+  }
+  useEffect(() => {
+    latest.current = params;
+    latestOpen.current = { id: openId, stage: preset };
+  }, [params, openId, preset]);
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+
+  const canMove = (c: BoardCard) =>
+    editScope === "all" || (editScope === "own" && c.ownerId === userId);
+
+  // Each navigation builds on the latest list and drawer the user asked for, not on a render
+  // that is about to be replaced, so closing the drawer and filtering never undo each other.
+  function navigate() {
+    const query = boardToQuery(latest.current);
+    const open = latestOpen.current;
+    if (open.id) query.open = open.id;
+    if (open.id === "new" && open.stage !== "QUALIFY") query.stage = open.stage;
+    const qs = new URLSearchParams(query).toString();
+    startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
+  }
+
+  function go(next: Partial<BoardParams>) {
+    const merged = { ...latest.current, ...next };
+    latest.current = merged;
+    setView(merged);
+    navigate();
+  }
+
+  function setOpen(id: string | null, stage: OpenStage = "QUALIFY") {
+    latestOpen.current = { id, stage };
+    setOpenView(id);
+    navigate();
+  }
+
+  /** Moves a card, saves it, and offers Undo. Losing passes the reason and note. */
+  async function move(
+    card: BoardCard,
+    stage: Stage,
+    extra: { lostReason?: string; lostNote?: string } = {},
+    undoable = true,
+  ): Promise<boolean> {
+    const from = card.stage;
+    setCards((cs) => moveOnBoard(cs, card.id, stage));
+    const res = await changeStageAction(card.id, { stage, ...extra });
+    if (!res.ok) {
+      setCards((cs) =>
+        cs.some((c) => c.id === card.id)
+          ? cs.map((c) => (c.id === card.id ? card : c))
+          : [...cs, card],
+      );
+      notify.error(res.error.message);
+      return false;
+    }
+    const message =
+      stage === WON
+        ? "Marked as won"
+        : stage === LOST
+          ? "Marked as lost"
+          : `Moved to ${STAGE_LABEL[stage]}`;
+    setAnnounce(`${card.name} ${message.toLowerCase()}.`);
+    if (undoable) {
+      notify.undoable(message, () => {
+        setCards((cs) => [...cs.filter((c) => c.id !== card.id), card]);
+        void changeStageAction(card.id, { stage: from }).then((r) => {
+          if (!r.ok) notify.error(r.error.message);
+          router.refresh();
+        });
+      });
+    } else {
+      notify.success(message);
+    }
+    router.refresh();
+    return true;
+  }
+
+  function onDragEnd(e: DragEndEvent) {
+    setDragging(null);
+    const card = cards.find((c) => c.id === e.active.id);
+    const target = e.over?.id as Stage | undefined;
+    if (!card || !target || target === card.stage) return;
+    if (target === WON || target === LOST) {
+      setClosing({ card, stage: target });
+      return;
+    }
+    void move(card, target);
+  }
+
+  function onKey(card: BoardCard, e: React.KeyboardEvent) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    if (!canMove(card)) {
+      setAnnounce("Only the deal's owner or a manager can move it.");
+      return;
+    }
+    const next = stageStep(card.stage, e.key === "ArrowRight" ? 1 : -1);
+    if (next) void move(card, next);
+  }
+
+  // Keep focus on a card after a keyboard move re-renders it in another column.
+  const focusId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusId.current) return;
+    document.querySelector<HTMLElement>(`[data-deal-id="${focusId.current}"]`)?.focus();
+  });
+
+  const dealCard: BoardCard | null =
+    deal && deal !== "error"
+      ? {
+          id: deal.id,
+          name: deal.name,
+          account: deal.account.name,
+          stage: deal.stage,
+          amount: deal.amount,
+          weightedValue: deal.weightedValue,
+          grade: deal.grade,
+          score: deal.score,
+          ownerId: deal.ownerId,
+        }
+      : null;
+  const drawerDeal = openView === openId ? deal : null;
+  const drawerTitle =
+    openView === "new"
+      ? "New opportunity"
+      : drawerDeal && drawerDeal !== "error"
+        ? drawerDeal.name
+        : "Deal";
+
+  if (result === "error") {
+    return (
+      <section className="bg-card rounded-card p-4 md:p-[26px]">
+        <ErrorState title="Couldn't load the pipeline" onRetry={() => router.refresh()} />
+      </section>
+    );
+  }
+
+  const groups: FilterGroup[] = [
+    {
+      key: "owner",
+      label: "Owner",
+      options: result.owners.map((o) => ({ value: o.id, label: o.name })),
+    },
+    {
+      key: "grade",
+      label: "Grade",
+      options: GRADES.map((g) => ({ value: g, label: GRADE_LABEL[g] })),
+    },
+    {
+      key: "sector",
+      label: "Sector",
+      options: LEAD_SECTORS.map((s) => ({ value: s, label: SECTOR_LABEL[s] })),
+    },
+  ];
+  const columns = buildBoard(cards);
+  const shown = columns.reduce((n, c) => n + c.count, 0);
+  const filtered = !!(view.q || view.owner.length || view.grade.length || view.sector.length);
+
+  return (
+    <DockedSplit>
+      <section className="flex min-w-0 flex-1 flex-col gap-4">
+        <p aria-live="polite" className="sr-only">
+          {announce}
+        </p>
+        {result.grandTotal === 0 ? (
+          <div className="bg-card rounded-card p-4 md:p-[26px]">
+            <EmptyState
+              title="No deals yet"
+              text="Convert a qualified lead, or add an opportunity from an account, and it lands here."
+              actions={
+                canCreate ? (
+                  <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
+                    Add opportunity
+                  </AppButton>
+                ) : (
+                  <AppButton variant="secondary" onClick={() => router.push("/leads")}>
+                    Go to leads
+                  </AppButton>
+                )
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <FilterBar
+              searchLabel="Search deals"
+              searchPlaceholder="Search deal or account"
+              search={view.q}
+              onSearchChange={(q) => go({ q })}
+              groups={groups}
+              selected={{ owner: view.owner, grade: view.grade, sector: view.sector }}
+              onSelectedChange={(key, values) => go({ [key]: values })}
+              shown={shown}
+              total={result.grandTotal}
+              onClearAll={() => go({ q: "", owner: [], grade: [], sector: [] })}
+            />
+            {shown === 0 && filtered ? (
+              <div className="bg-card rounded-card p-4 md:p-[26px]">
+                <NoResults
+                  title="No deals match"
+                  text="Try another name, or clear the filters."
+                  onClear={() => go({ q: "", owner: [], grade: [], sector: [] })}
+                />
+              </div>
+            ) : (
+              <DndContext
+                sensors={sensors}
+                onDragStart={(e) => setDragging(String(e.active.id))}
+                onDragCancel={() => setDragging(null)}
+                onDragEnd={onDragEnd}
+              >
+                <div
+                  className={cn(
+                    "-mx-4 grid snap-x snap-mandatory scroll-px-4 auto-cols-[82%] grid-flow-col gap-3 overflow-x-auto px-4 pb-1",
+                    "md:mx-0 md:snap-none md:scroll-px-0 md:grid-flow-row md:grid-cols-[repeat(4,minmax(240px,1fr))] md:px-0",
+                  )}
+                >
+                  {columns.map((col) => (
+                    <Column key={col.stage} stage={col.stage} label={STAGE_LABEL[col.stage]}>
+                      <div className="flex items-center justify-between px-1.5 pt-1">
+                        <h2 className="text-[15px] font-semibold">
+                          {STAGE_LABEL[col.stage]}
+                          <span
+                            data-testid="column-count"
+                            className="bg-card ml-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
+                          >
+                            {col.count}
+                          </span>
+                        </h2>
+                        <span
+                          data-testid="column-totals"
+                          className="text-mute text-xs tabular-nums"
+                        >
+                          {formatZMWCompact(col.total)} · w {formatZMWCompact(col.weighted)}
+                        </span>
+                      </div>
+                      <div
+                        aria-hidden
+                        className="bg-line mx-1.5 mt-0.5 mb-1 h-1 overflow-hidden rounded-[4px]"
+                      >
+                        <i
+                          className="bg-ink block h-full rounded-[4px] transition-[width] duration-500"
+                          style={{ width: `${Math.round(col.share * 100)}%` }}
+                        />
+                      </div>
+                      <div className="flex flex-1 flex-col gap-2">
+                        {col.cards.map((c) => (
+                          <DealCard
+                            key={c.id}
+                            card={c}
+                            movable={canMove(c)}
+                            dragging={dragging === c.id}
+                            selected={openView === c.id}
+                            onOpen={() => setOpen(c.id)}
+                            onKeyDown={(e) => {
+                              focusId.current = c.id;
+                              onKey(c, e);
+                            }}
+                          />
+                        ))}
+                      </div>
+                      {canCreate && (
+                        <button
+                          type="button"
+                          onClick={() => setOpen("new", col.stage)}
+                          className="border-bar2 text-mute hover:border-ink hover:text-ink rounded-[16px] border-[1.5px] border-dashed p-2.5 text-[13px] transition-colors"
+                        >
+                          Add opportunity
+                        </button>
+                      )}
+                    </Column>
+                  ))}
+                </div>
+                {dragging && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <CloseZone id={WON} label="Drop here to mark as won" icon={Trophy} text="Won" />
+                    <CloseZone
+                      id={LOST}
+                      label="Drop here to mark as lost"
+                      icon={XCircle}
+                      text="Lost"
+                      danger
+                    />
+                  </div>
+                )}
+              </DndContext>
+            )}
+          </>
+        )}
+      </section>
+
+      <DockedDrawer
+        open={!!openView}
+        onClose={() => setOpen(null)}
+        title={drawerTitle}
+        subtitle={
+          drawerDeal && drawerDeal !== "error"
+            ? `${drawerDeal.account.name} · ${STAGE_LABEL[drawerDeal.stage]}`
+            : undefined
+        }
+      >
+        {openView && (openView === "new" || openView === openId) ? (
+          <OpportunityDrawerBody
+            key={openView}
+            openId={openView}
+            deal={drawerDeal}
+            preset={latestOpen.current.stage}
+            accounts={accounts}
+            canCreate={canCreate}
+            canEdit={canEditDeal}
+            onMove={(stage) => dealCard && void move(dealCard, stage)}
+            onCloseDeal={(stage) => dealCard && setClosing({ card: dealCard, stage })}
+            onSaved={(id) => (openView === "new" ? setOpen(id) : router.refresh())}
+            onCancel={() => (openView === "new" ? setOpen(null) : undefined)}
+            onRetry={() => router.refresh()}
+          />
+        ) : (
+          openView && <GhostRows count={4} />
+        )}
+      </DockedDrawer>
+
+      {closing?.stage === WON && (
+        <ConfirmDialog
+          open
+          onOpenChange={(o) => !o && setClosing(null)}
+          icon={Trophy}
+          title={`Mark ${closing.card.name} as won?`}
+          description={`${formatZMWCompact(closing.card.amount)} moves from the pipeline to won deals.`}
+          actionLabel="Mark as won"
+          onConfirm={() => {
+            const card = closing.card;
+            setClosing(null);
+            void move(card, WON);
+          }}
+        />
+      )}
+      {closing?.stage === LOST && (
+        <LostDialog
+          card={closing.card}
+          onCancel={() => setClosing(null)}
+          onConfirm={async (reason, note) => {
+            const ok = await move(
+              closing.card,
+              LOST,
+              { lostReason: reason, lostNote: note },
+              false,
+            );
+            if (ok) setClosing(null);
+          }}
+        />
+      )}
+    </DockedSplit>
+  );
+}
+
+function Column({
+  stage,
+  label,
+  children,
+}: {
+  stage: Stage;
+  label: string;
+  children: React.ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: stage });
+  return (
+    <section
+      ref={setNodeRef}
+      aria-label={label}
+      className={cn(
+        "flex min-h-[360px] snap-start flex-col gap-2 rounded-[22px] p-2.5 outline-2 -outline-offset-2 outline-transparent transition-colors outline-dashed",
+        "bg-[color-mix(in_srgb,var(--card)_35%,transparent)]",
+        isOver && "outline-ink bg-[color-mix(in_srgb,var(--card)_50%,transparent)]",
+      )}
+    >
+      {children}
+    </section>
+  );
+}
+
+function DealCard({
+  card,
+  movable,
+  dragging,
+  selected,
+  onOpen,
+  onKeyDown,
+}: {
+  card: BoardCard;
+  movable: boolean;
+  dragging: boolean;
+  selected: boolean;
+  onOpen: () => void;
+  onKeyDown: (e: React.KeyboardEvent) => void;
+}) {
+  const { setNodeRef, listeners, attributes, transform } = useDraggable({
+    id: card.id,
+    disabled: !movable,
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      role="button"
+      tabIndex={0}
+      data-deal-id={card.id}
+      aria-roledescription="deal"
+      aria-label={`${card.name}, ${card.account}, ${formatZMWCompact(card.amount)}`}
+      aria-describedby={undefined}
+      aria-pressed={selected}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen();
+          return;
+        }
+        onKeyDown(e);
+      }}
+      style={transform ? { transform: `translate(${transform.x}px, ${transform.y}px)` } : undefined}
+      className={cn(
+        "bg-card focus-visible:outline-ink relative flex flex-col gap-2 rounded-[18px] px-3.5 py-3 transition-[box-shadow,opacity] select-none focus-visible:outline-2",
+        movable ? "cursor-grab" : "cursor-pointer",
+        selected && "outline-ink outline-2",
+        dragging
+          ? "z-10 opacity-35"
+          : "hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgb(0_0_0/0.07)]",
+      )}
+    >
+      <span className="text-sm leading-tight font-semibold">{card.name}</span>
+      <span className="text-mute text-xs">{card.account}</span>
+      <span className="flex items-center justify-between">
+        <GradeBadge grade={card.grade} score={card.score || undefined} />
+        <span className="text-sm font-bold tabular-nums">{formatZMWCompact(card.amount)}</span>
+      </span>
+    </div>
+  );
+}
+
+function CloseZone({
+  id,
+  label,
+  text,
+  icon: Icon,
+  danger,
+}: {
+  id: string;
+  label: string;
+  text: string;
+  icon: typeof Trophy;
+  danger?: boolean;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return (
+    <section
+      ref={setNodeRef}
+      aria-label={label}
+      className={cn(
+        "flex h-20 items-center justify-center gap-2 rounded-[22px] border-2 border-dashed text-sm font-semibold transition-colors",
+        danger ? "border-danger/50 text-danger" : "border-ink/40",
+        isOver && (danger ? "bg-danger/10 border-danger" : "bg-soft border-ink"),
+      )}
+    >
+      <Icon aria-hidden className="size-4" />
+      {text}
+    </section>
+  );
+}
+
+/** "Mark as lost": a reason is required (design system, Modals), the note is optional. */
+function LostDialog({
+  card,
+  onCancel,
+  onConfirm,
+}: {
+  card: BoardCard;
+  onCancel: () => void;
+  onConfirm: (reason: LostReason, note: string) => Promise<void>;
+}) {
+  const [reason, setReason] = useState<LostReason | null>(null);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(o) => !o && onCancel()}
+      destructive
+      icon={XCircle}
+      title={`Mark ${card.name} as lost?`}
+      description="It leaves the pipeline. You can reopen it from the deal later."
+      actionLabel="Mark as lost"
+      busyLabel="Marking as lost"
+      busy={busy}
+      onConfirm={async () => {
+        if (!reason) {
+          setError(true);
+          return;
+        }
+        setBusy(true);
+        await onConfirm(reason, note);
+        setBusy(false);
+      }}
+    >
+      <div className="mt-4 flex flex-col gap-3">
+        <div role="radiogroup" aria-label="Reason" className="flex flex-wrap gap-1.5">
+          {LOST_REASONS.map((r) => (
+            <button
+              key={r}
+              type="button"
+              role="radio"
+              aria-checked={reason === r}
+              onClick={() => {
+                setReason(r);
+                setError(false);
+              }}
+              className={cn(
+                "rounded-full border px-3 py-1.5 text-[13px] transition-colors",
+                reason === r
+                  ? "bg-ink text-shell border-ink"
+                  : "bg-soft border-line hover:border-ink",
+              )}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+        {error && <p className="text-danger text-[13px]">Pick a reason.</p>}
+        <label className="flex flex-col gap-1.5 text-[13px] font-medium">
+          Note (optional)
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={500}
+            rows={2}
+            className="bg-soft border-line focus:border-ink rounded-[16px] border px-3.5 py-2.5 text-sm font-normal outline-none"
+          />
+        </label>
+      </div>
+    </ConfirmDialog>
+  );
+}

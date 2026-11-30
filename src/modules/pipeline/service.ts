@@ -1,0 +1,215 @@
+// pipeline module - Leads, opportunities, stages, Kanban.
+// Owner: Dev A | Epic: E1 (docs/04-delivery/03-tickets.csv)
+//
+// Pure business logic - no DB access, no I/O. Unit tests live next to this file.
+
+import type { CommitteeRole, Role, Stage } from "@prisma/client";
+
+import { toISODate } from "@/lib/dates";
+
+import { canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
+
+import {
+  GRADES,
+  KEY_COMMITTEE_ROLES,
+  LEAD_SECTORS,
+  LEAD_STATUSES,
+  OPEN_STAGES,
+  type BoardCard,
+  type BoardColumn,
+  type BoardParams,
+  type LeadListParams,
+  type OpenStage,
+} from "./types";
+
+export const LEAD_PAGE_SIZE = 25;
+
+type Raw = Record<string, string | string[] | undefined>;
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+function list<T extends string>(v: string | string[] | undefined, allowed: readonly T[]): T[] {
+  const values = (Array.isArray(v) ? v : [v ?? ""]).flatMap((s) => s.split(","));
+  return [...new Set(values)].filter((s): s is T => (allowed as readonly string[]).includes(s));
+}
+
+function int(v: string | undefined, fallback: number, max = Number.MAX_SAFE_INTEGER): number {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 ? Math.min(n, max) : fallback;
+}
+
+/** The leads list's URL state; unknown values are dropped, never an error. */
+export function parseLeadListParams(raw: Raw): LeadListParams {
+  return {
+    q: (first(raw.q) ?? "").trim().slice(0, 100),
+    status: list(raw.status, LEAD_STATUSES),
+    sector: list(raw.sector, LEAD_SECTORS),
+    page: int(first(raw.page), 1),
+    pageSize: int(first(raw.pageSize), LEAD_PAGE_SIZE, 100),
+  };
+}
+
+export function leadListToQuery(p: LeadListParams): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (p.q) out.q = p.q;
+  if (p.status.length) out.status = p.status.join(",");
+  if (p.sector.length) out.sector = p.sector.join(",");
+  if (p.page !== 1) out.page = String(p.page);
+  if (p.pageSize !== LEAD_PAGE_SIZE) out.pageSize = String(p.pageSize);
+  return out;
+}
+
+/** How long a lead has waited: "Today", "1 day", "14 days". */
+export function leadAge(createdAt: Date, now: Date = new Date()): string {
+  const days = Math.floor((now.getTime() - createdAt.getTime()) / 86_400_000);
+  if (days < 1) return "Today";
+  return days === 1 ? "1 day" : `${days} days`;
+}
+
+/**
+ * Reps edit their own leads and the unassigned pool; managers and admins edit any; other roles
+ * none. A converted lead is closed (edit its opportunity instead).
+ */
+export function canEditLead(
+  user: { id: string; role: Role },
+  lead: { ownerId: string | null; status?: string },
+): boolean {
+  if (lead.status === "CONVERTED") return false;
+  const scope = scopeFor(user.role, "records.edit");
+  if (scope === "all") return true;
+  return scope === "own" && (lead.ownerId === null || lead.ownerId === user.id);
+}
+
+// ---------- Opportunities (E1-03) ----------
+
+/** Stage probability `p_stage`, from the scoring spec's Inputs table. */
+export const STAGE_PROBABILITY: Record<Stage, number> = {
+  QUALIFY: 0.1,
+  DISCOVER: 0.25,
+  PROPOSE: 0.5,
+  NEGOTIATE: 0.75,
+  CLOSED_WON: 1,
+  CLOSED_LOST: 0,
+};
+
+/**
+ * amount x p_stage, in whole ngwee. A stand-in until the scoring engine (E4) writes the full
+ * weighted value (which also lifts it by the score); it overwrites this when it recomputes.
+ */
+export function provisionalWeightedValue(amount: number, stage: Stage): number {
+  return Math.round(amount * STAGE_PROBABILITY[stage]);
+}
+
+/** "Price", or "Timing: Budget moves to Q3" when a note is given. */
+export function formatLostReason(reason: string, note: string | null | undefined): string {
+  const n = (note ?? "").trim();
+  return n ? `${reason}: ${n}` : reason;
+}
+
+/** The close details that go with a stage: won stamps wonAt, lost keeps the reason, open clears both. */
+export function closeFields(
+  change: { stage: Stage; lostReason?: string | null; lostNote?: string | null },
+  now: Date,
+): { wonAt: Date | null; lostReason: string | null } {
+  if (change.stage === "CLOSED_WON") return { wonAt: now, lostReason: null };
+  if (change.stage === "CLOSED_LOST") {
+    return {
+      wonAt: null,
+      lostReason: formatLostReason(change.lostReason ?? "Other", change.lostNote),
+    };
+  }
+  return { wonAt: null, lostReason: null };
+}
+
+/** Owners, managers and admins change a deal; teammates and read-only roles do not. */
+export function canEditOpportunity(user: RbacUser, opp: { ownerId: string }): boolean {
+  return canEditRecord(user, opp);
+}
+
+// ---------- Board (E1-04) ----------
+
+function ids(v: string | string[] | undefined): string[] {
+  const values = (Array.isArray(v) ? v : [v ?? ""]).flatMap((s) => s.split(","));
+  return [...new Set(values.map((s) => s.trim()).filter((s) => /^[\w-]{1,40}$/.test(s)))];
+}
+
+/** The board's URL state; unknown values are dropped, never an error. */
+export function parseBoardParams(raw: Raw): BoardParams {
+  return {
+    q: (first(raw.q) ?? "").trim().slice(0, 100),
+    owner: ids(raw.owner),
+    grade: list(raw.grade, GRADES),
+    sector: list(raw.sector, LEAD_SECTORS),
+  };
+}
+
+export function boardToQuery(p: BoardParams): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (p.q) out.q = p.q;
+  if (p.owner.length) out.owner = p.owner.join(",");
+  if (p.grade.length) out.grade = p.grade.join(",");
+  if (p.sector.length) out.sector = p.sector.join(",");
+  return out;
+}
+
+const isOpen = (s: Stage): s is OpenStage => (OPEN_STAGES as readonly Stage[]).includes(s);
+
+/** Columns for the open stages: biggest deals first, count, totals and share of the whole. */
+export function buildBoard(cards: BoardCard[]): BoardColumn[] {
+  const open = cards.filter((c) => isOpen(c.stage));
+  const whole = open.reduce((n, c) => n + c.amount, 0);
+  return OPEN_STAGES.map((stage) => {
+    const here = open.filter((c) => c.stage === stage).sort((a, b) => b.amount - a.amount);
+    const total = here.reduce((n, c) => n + c.amount, 0);
+    return {
+      stage,
+      cards: here,
+      count: here.length,
+      total,
+      weighted: here.reduce((n, c) => n + provisionalWeightedValue(c.amount, stage), 0),
+      share: whole ? total / whole : 0,
+    };
+  });
+}
+
+/** The next open stage left (-1) or right (+1), or null at either end. */
+export function stageStep(stage: Stage, dir: -1 | 1): OpenStage | null {
+  const i = (OPEN_STAGES as readonly Stage[]).indexOf(stage);
+  if (i < 0) return null;
+  return OPEN_STAGES[i + dir] ?? null;
+}
+
+/** The board after a move, before the server answers. Closing a deal takes it off the board. */
+export function moveOnBoard(cards: BoardCard[], id: string, stage: Stage): BoardCard[] {
+  return cards.flatMap((c) => {
+    if (c.id !== id) return [c];
+    if (!isOpen(stage)) return [];
+    return [{ ...c, stage, weightedValue: provisionalWeightedValue(c.amount, stage) }];
+  });
+}
+
+// ---------- Drawer (E1-05) ----------
+
+/** The scoring roles nobody on the committee holds yet, most important first. */
+export function missingCommitteeRoles(members: { role: CommitteeRole }[]): CommitteeRole[] {
+  const held = new Set(members.map((m) => m.role));
+  return KEY_COMMITTEE_ROLES.filter((r) => !held.has(r));
+}
+
+/** "Closes in 12 days", "Closes today", "3 days overdue", counted in Lusaka calendar days. */
+export function closeDateLabel(closeDate: Date, now: Date = new Date()): string {
+  const today = Date.parse(`${toISODate(now)}T00:00:00Z`);
+  const close = Date.parse(`${closeDate.toISOString().slice(0, 10)}T00:00:00Z`);
+  const days = Math.round((close - today) / 86_400_000);
+  if (days === 0) return "Closes today";
+  if (days === 1) return "Closes tomorrow";
+  if (days > 1) return `Closes in ${days} days`;
+  return days === -1 ? "1 day overdue" : `${-days} days overdue`;
+}
+
+// ---------- Lead convert (E1-02) ----------
+
+/** "Mary Jane Banda" -> Mary / Jane Banda; a single name has an empty last name. */
+export function splitContactName(full: string): { firstName: string; lastName: string } {
+  const [firstName = "", ...rest] = full.trim().split(/\s+/);
+  return { firstName, lastName: rest.join(" ") };
+}
