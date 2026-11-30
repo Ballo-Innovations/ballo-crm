@@ -67,3 +67,41 @@ export type UserRow = {
   active: boolean;
   createdAt: Date;
 };
+
+// ---------- Audit log (E8-02) ----------
+
+export const AUDIT_PAGE_SIZE = 25;
+
+export type AuditParams = {
+  /** Part of a record id. */
+  q: string;
+  entity: string[];
+  actor: string[];
+  /** Lusaka calendar days, YYYY-MM-DD, both inclusive. */
+  from: string | null;
+  to: string | null;
+  page: number;
+};
+
+export type AuditJson = Record<string, unknown> | null;
+
+export type AuditRow = {
+  id: string;
+  at: Date;
+  actorId: string | null;
+  actor: string | null;
+  entity: string;
+  entityId: string;
+  action: string;
+  before: AuditJson;
+  after: AuditJson;
+};
+
+export type AuditResult = {
+  rows: AuditRow[];
+  total: number;
+  page: number;
+  pageCount: number;
+  entities: string[];
+  actors: { id: string; name: string }[];
+};

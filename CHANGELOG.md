@@ -17,6 +17,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E8-02: Settings, Audit log (admins only): newest first, 25 a page; filters by record type, by who
+  and by a Lusaka date range, combined, plus a search on the record id, all in the URL; a row
+  expands to its before/after values. `GET /api/v1/admin/audit` answers 403 to non-admins.
+
+### Fixed
+
+- Moving a deal to the stage it is already in no longer writes an update or an audit row.
+
 - E8-01: Settings, Users & Roles (admins only): list users with role, team and status; add a user
   with a first password (stored hashed, never audited); change a role; deactivate or reactivate.
   Deactivated users cannot sign in (new `User.active`, migration `user_active`). The last active

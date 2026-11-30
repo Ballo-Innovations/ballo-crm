@@ -194,6 +194,9 @@ export async function changeOpportunityStage(user: SessionUser, id: string, raw:
   assertCan(user, "records.edit");
   const before = await editableOpportunity(user, id);
   const change = parseInput(stageChangeSchema, raw);
+  // Already there (a double click, or a second tab): nothing changes, so nothing is written.
+  // Closed lost is the exception: marking it again may change the reason.
+  if (change.stage === before.stage && change.stage !== "CLOSED_LOST") return before;
   const now = new Date();
   return withAudit<SavedOpportunity>(
     {
