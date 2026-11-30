@@ -21,6 +21,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E8-06: ⌘K / Ctrl+K search: accounts, contacts, opportunities and contracts in the command
+  palette, grouped, five a group, only records the user may see; Enter opens the record.
+  `GET /api/v1/search?q=`.
+
 - E10-01: Seed v1 (`prisma/seed-demo.ts`): 60 accounts, 180 contacts, 110 subscriptions, 150 deals
   with every grade (the Zambezi Commercial Bank - DRaaS worked example at 58/GOLD), 600 engagement
   events (DC-tour accounts win more often) and 25 contracts (6 ending within 90 days). Deterministic,
