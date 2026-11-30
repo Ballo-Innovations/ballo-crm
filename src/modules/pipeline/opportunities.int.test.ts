@@ -176,6 +176,16 @@ describe("changeOpportunityStage", () => {
     expect(reopened).toMatchObject({ stage: "NEGOTIATE", lostReason: null, wonAt: null });
   });
 
+  it("does nothing, and audits nothing, when the deal is already in that stage", async () => {
+    const o = await createOpportunity(rep, input({ name: `${TAG} Stay put` }));
+    await changeOpportunityStage(rep, o.id, { stage: "DISCOVER" });
+    await changeOpportunityStage(rep, o.id, { stage: "DISCOVER" });
+    const updates = await db.auditLog.count({
+      where: { entity: "Opportunity", entityId: o.id, action: "UPDATE" },
+    });
+    expect(updates).toBe(1);
+  });
+
   it("does not let a teammate move another rep's deal", async () => {
     const o = await createOpportunity(rep, input({ name: `${TAG} Not yours` }));
     expect((await caught(changeOpportunityStage(teammate, o.id, { stage: "DISCOVER" }))).code).toBe(

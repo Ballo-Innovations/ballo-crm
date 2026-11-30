@@ -21,6 +21,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E8-02: Settings, Audit log (admins only): newest first, 25 a page; filters by record type, by who
+  and by a Lusaka date range, combined, plus a search on the record id, all in the URL; a row
+  expands to its before/after values. `GET /api/v1/admin/audit` answers 403 to non-admins.
 - E9-03: Inbound email webhook `POST /api/v1/webhooks/email/inbound`. Signed with
   `x-signature: sha256=<HMAC-SHA256 of the raw body>` keyed by `EMAIL_WEBHOOK_SECRET` (checked in
   constant time); a bad or missing signature is 401 and writes nothing. An email from a known
@@ -161,6 +164,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - `docs/01-product/00-goals-and-success-metrics.md`: the Challenge 2 problem statement, seven
   goals with metrics, a project scorecard and a capability-to-ticket coverage table. Tickets gained
   a `Goal` column; forecast definitions added to the dashboards spec.
+
+### Fixed
+
+- Moving a deal to the stage it is already in no longer writes an update or an audit row.
 
 ### Changed
 
