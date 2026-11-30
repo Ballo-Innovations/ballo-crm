@@ -353,6 +353,7 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
         {label("accountId", "Account")}
         <select
           name="accountId"
+          aria-label="Account"
           value={accountId}
           onChange={(e) => setAccountId(e.target.value)}
           className={cn(SELECT_CLASS, errors.accountId && "border-danger")}
@@ -372,6 +373,7 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
         <select
           key={`c-${accountId}`}
           name="contactId"
+          aria-label="Contact (optional)"
           defaultValue=""
           disabled={!account?.contacts.length}
           className={cn(SELECT_CLASS, errors.contactId && "border-danger")}
@@ -391,6 +393,7 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
         <select
           key={`o-${accountId}`}
           name="opportunityId"
+          aria-label="Deal (optional)"
           defaultValue=""
           disabled={!account?.opportunities.length}
           className={cn(SELECT_CLASS, errors.opportunityId && "border-danger")}
