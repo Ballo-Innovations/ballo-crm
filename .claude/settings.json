@@ -9,15 +9,18 @@
       "Bash(pnpm db:generate:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
-      "Bash(git log:*)"
+      "Bash(git log:*)",
+      "Bash(ssh crm *)",
+      "Bash(ssh crm-*)"
     ],
     "ask": [
       "Bash(git push:*)",
       "Bash(pnpm db:seed:*)",
       "Bash(pnpm db:deploy:*)",
-      "Bash(ssh:*)",
       "Bash(scp:*)",
-      "Bash(gh workflow run:*)"
+      "Bash(gh workflow run:*)",
+      "Bash(ssh * prod *)",
+      "Bash(ssh * stage seed --reset*)"
     ],
     "deny": [
       "Bash(git push --force:*)",
