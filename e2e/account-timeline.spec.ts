@@ -7,7 +7,7 @@ import { signIn } from "./helpers";
 // week then month, filterable by type. Seed v0 has no events, so this spec adds its own
 // (on SolarZed) and removes them afterwards.
 const db = new PrismaClient();
-const TAG = `e2e-tl-${Date.now().toString(36)}`;
+const TAG = `e2e-tl-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 let accountId = "";
 
 test.describe.configure({ mode: "serial" });

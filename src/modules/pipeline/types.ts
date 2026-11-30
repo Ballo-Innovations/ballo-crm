@@ -4,10 +4,11 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
-import { Grade, LeadStatus, Sector, Stage } from "@prisma/client";
+import { CommitteeRole, Grade, LeadStatus, Sector, Stage } from "@prisma/client";
 import { z } from "zod";
 
 import { normalizePhone } from "@/modules/accounts/phone";
+import type { TimelineEvent } from "@/modules/accounts/types";
 
 // ---------- Leads (E1-01) ----------
 
@@ -172,6 +173,17 @@ export const opportunityInputSchema = z.object({
   ),
   competitorPresent: flag,
   budgetConfirmed: flag,
+  /** Create only: the column the deal was added from. Closed stages are not offered. */
+  stage: z.preprocess(
+    blankToNull,
+    z
+      .enum([Stage.QUALIFY, Stage.DISCOVER, Stage.PROPOSE, Stage.NEGOTIATE], {
+        error: "Pick an open stage.",
+      })
+      .nullable()
+      .optional()
+      .transform((v) => v ?? undefined),
+  ),
 });
 
 export type OpportunityInput = z.output<typeof opportunityInputSchema>;
@@ -233,4 +245,53 @@ export type BoardResult = {
   /** Open deals before search and filters, for "6 of 9". */
   grandTotal: number;
   owners: { id: string; name: string }[];
+};
+
+// ---------- Drawer (E1-05) ----------
+
+export const COMMITTEE_ROLE_LABEL: Record<CommitteeRole, string> = {
+  ECONOMIC_BUYER: "Economic buyer",
+  CHAMPION: "Champion",
+  TECHNICAL_BUYER: "Technical buyer",
+  PROCUREMENT: "Procurement",
+  USER: "User",
+  INFLUENCER: "Influencer",
+  BLOCKER: "Blocker",
+};
+
+/** The roles the scoring spec weighs for committee coverage, most important first. */
+export const KEY_COMMITTEE_ROLES = [
+  CommitteeRole.ECONOMIC_BUYER,
+  CommitteeRole.CHAMPION,
+  CommitteeRole.TECHNICAL_BUYER,
+  CommitteeRole.PROCUREMENT,
+] as const;
+
+export type CommitteeEntry = {
+  id: string;
+  name: string;
+  title: string | null;
+  role: CommitteeRole;
+  engaged: boolean;
+};
+
+export type OpportunityDetail = {
+  id: string;
+  name: string;
+  account: { id: string; name: string };
+  ownerId: string;
+  owner: string;
+  stage: Stage;
+  amount: number;
+  weightedValue: number;
+  closeDate: Date;
+  productCodes: string[];
+  competitorPresent: boolean;
+  budgetConfirmed: boolean;
+  grade: Grade;
+  score: number;
+  lastActivityAt: Date;
+  lostReason: string | null;
+  committee: CommitteeEntry[];
+  events: TimelineEvent[];
 };

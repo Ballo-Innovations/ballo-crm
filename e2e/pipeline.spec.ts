@@ -6,7 +6,7 @@ import { expectNoHorizontalScroll, signIn } from "./helpers";
 // E1-04: the Kanban board. Each test builds its own account and deals under a tag, and the
 // board is searched by that tag so other data never interferes.
 const db = new PrismaClient();
-const TAG = `e2e-kb-${Date.now().toString(36)}`;
+const TAG = `e2e-kb-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
   const ids = (

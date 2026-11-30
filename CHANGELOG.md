@@ -17,6 +17,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E1-05: Opportunity drawer on the pipeline board: a card opens it in place (`?open=<id>`) with
+  the value, stage switch, Edit, Mark as won and Mark as lost, the facts (weighted value, close
+  date countdown, owner, products, budget, competitor), the buying committee with missing roles,
+  and the deal's activity. Add opportunity at the foot of each column creates a deal in that stage.
+
 - E1-04: Pipeline board at `/pipeline`: the open stages as columns with count, total, weighted
   total and share of the pipeline; drag a deal (or focus it and press the arrow keys) to move it,
   with Undo; drop on Won or Lost to close it (Lost asks for a reason); search and owner, grade and

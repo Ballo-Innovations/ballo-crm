@@ -5,7 +5,7 @@ import { expectNoHorizontalScroll, signIn } from "./helpers";
 
 // E1-01: leads list + create/edit + status. Each run adds its own lead and removes it.
 const db = new PrismaClient();
-const TAG = `e2e-ld-${Date.now().toString(36)}`;
+const TAG = `e2e-ld-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
   await db.lead.deleteMany({ where: { company: { startsWith: TAG } } });

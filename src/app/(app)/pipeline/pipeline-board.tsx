@@ -11,13 +11,14 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { Trophy, XCircle } from "lucide-react";
+import { Plus, Trophy, XCircle } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
-import { EmptyState, ErrorState, NoResults } from "@/components/shared/page-states";
+import { EmptyState, ErrorState, GhostRows, NoResults } from "@/components/shared/page-states";
 import { GradeBadge } from "@/components/shared/pills";
 import type { Scope } from "@/lib/rbac";
 import { formatZMWCompact } from "@/lib/money";
@@ -34,7 +35,11 @@ import {
   type BoardParams,
   type BoardResult,
   type LostReason,
+  type OpenStage,
+  type OpportunityDetail,
 } from "@/modules/pipeline/types";
+
+import { OpportunityDrawerBody } from "./opportunity-drawer";
 
 import type { Stage } from "@prisma/client";
 
@@ -42,23 +47,41 @@ const GRADE_LABEL = { PLATINUM: "Platinum", GOLD: "Gold", SILVER: "Silver", BRON
 const WON = "CLOSED_WON";
 const LOST = "CLOSED_LOST";
 
-/** The pipeline board (E1-04). Filters live in the URL; moves show at once, then save. */
+/**
+ * The pipeline board (E1-04) and the deal drawer (E1-05). Filters and the open deal live in the
+ * URL; moves show at once, then save.
+ */
 export function PipelineBoard({
   params,
   result,
   userId,
   editScope,
+  openId,
+  deal,
+  preset,
+  accounts,
+  canCreate,
+  canEditDeal,
 }: {
   params: BoardParams;
   result: BoardResult | "error";
   userId: string;
   editScope: Scope;
+  openId: string | null;
+  deal: OpportunityDetail | "error" | null;
+  preset: OpenStage;
+  accounts: { id: string; name: string }[];
+  canCreate: boolean;
+  canEditDeal: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const [, startTransition] = useTransition();
   const [view, setView] = useState(params);
   const latest = useRef(params);
+  // The drawer the user asked for, ahead of the server: `new` with the column's stage, or an id.
+  const [openView, setOpenView] = useState(openId);
+  const latestOpen = useRef<{ id: string | null; stage: OpenStage }>({ id: openId, stage: preset });
   const serverCards = result === "error" ? [] : result.cards;
   const [cards, setCards] = useState(serverCards);
   const [announce, setAnnounce] = useState("");
@@ -79,21 +102,43 @@ export function PipelineBoard({
     setSeenParams(params);
     setView(params);
   }
+  const [seenOpen, setSeenOpen] = useState(openId);
+  if (seenOpen !== openId) {
+    setSeenOpen(openId);
+    setOpenView(openId);
+  }
   useEffect(() => {
     latest.current = params;
-  }, [params]);
+    latestOpen.current = { id: openId, stage: preset };
+  }, [params, openId, preset]);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   const canMove = (c: BoardCard) =>
     editScope === "all" || (editScope === "own" && c.ownerId === userId);
 
+  // Each navigation builds on the latest list and drawer the user asked for, not on a render
+  // that is about to be replaced, so closing the drawer and filtering never undo each other.
+  function navigate() {
+    const query = boardToQuery(latest.current);
+    const open = latestOpen.current;
+    if (open.id) query.open = open.id;
+    if (open.id === "new" && open.stage !== "QUALIFY") query.stage = open.stage;
+    const qs = new URLSearchParams(query).toString();
+    startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
+  }
+
   function go(next: Partial<BoardParams>) {
     const merged = { ...latest.current, ...next };
     latest.current = merged;
     setView(merged);
-    const qs = new URLSearchParams(boardToQuery(merged)).toString();
-    startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
+    navigate();
+  }
+
+  function setOpen(id: string | null, stage: OpenStage = "QUALIFY") {
+    latestOpen.current = { id, stage };
+    setOpenView(id);
+    navigate();
   }
 
   /** Moves a card, saves it, and offers Undo. Losing passes the reason and note. */
@@ -167,6 +212,28 @@ export function PipelineBoard({
     document.querySelector<HTMLElement>(`[data-deal-id="${focusId.current}"]`)?.focus();
   });
 
+  const dealCard: BoardCard | null =
+    deal && deal !== "error"
+      ? {
+          id: deal.id,
+          name: deal.name,
+          account: deal.account.name,
+          stage: deal.stage,
+          amount: deal.amount,
+          weightedValue: deal.weightedValue,
+          grade: deal.grade,
+          score: deal.score,
+          ownerId: deal.ownerId,
+        }
+      : null;
+  const drawerDeal = openView === openId ? deal : null;
+  const drawerTitle =
+    openView === "new"
+      ? "New opportunity"
+      : drawerDeal && drawerDeal !== "error"
+        ? drawerDeal.name
+        : "Deal";
+
   if (result === "error") {
     return (
       <section className="bg-card rounded-card p-4 md:p-[26px]">
@@ -197,115 +264,167 @@ export function PipelineBoard({
   const filtered = !!(view.q || view.owner.length || view.grade.length || view.sector.length);
 
   return (
-    <section className="flex min-w-0 flex-col gap-4">
-      <p aria-live="polite" className="sr-only">
-        {announce}
-      </p>
-      {result.grandTotal === 0 ? (
-        <div className="bg-card rounded-card p-4 md:p-[26px]">
-          <EmptyState
-            title="No deals yet"
-            text="Convert a qualified lead, or add an opportunity from an account, and it lands here."
-            actions={
-              <AppButton variant="secondary" onClick={() => router.push("/leads")}>
-                Go to leads
-              </AppButton>
-            }
-          />
-        </div>
-      ) : (
-        <>
-          <FilterBar
-            searchLabel="Search deals"
-            searchPlaceholder="Search deal or account"
-            search={view.q}
-            onSearchChange={(q) => go({ q })}
-            groups={groups}
-            selected={{ owner: view.owner, grade: view.grade, sector: view.sector }}
-            onSelectedChange={(key, values) => go({ [key]: values })}
-            shown={shown}
-            total={result.grandTotal}
-            onClearAll={() => go({ q: "", owner: [], grade: [], sector: [] })}
-          />
-          {shown === 0 && filtered ? (
-            <div className="bg-card rounded-card p-4 md:p-[26px]">
-              <NoResults
-                title="No deals match"
-                text="Try another name, or clear the filters."
-                onClear={() => go({ q: "", owner: [], grade: [], sector: [] })}
-              />
-            </div>
-          ) : (
-            <DndContext
-              sensors={sensors}
-              onDragStart={(e) => setDragging(String(e.active.id))}
-              onDragCancel={() => setDragging(null)}
-              onDragEnd={onDragEnd}
-            >
-              <div
-                className={cn(
-                  "-mx-4 grid snap-x snap-mandatory scroll-px-4 auto-cols-[82%] grid-flow-col gap-3 overflow-x-auto px-4 pb-1",
-                  "md:mx-0 md:snap-none md:scroll-px-0 md:grid-flow-row md:grid-cols-[repeat(4,minmax(240px,1fr))] md:px-0",
-                )}
-              >
-                {columns.map((col) => (
-                  <Column key={col.stage} stage={col.stage} label={STAGE_LABEL[col.stage]}>
-                    <div className="flex items-center justify-between px-1.5 pt-1">
-                      <h2 className="text-[15px] font-semibold">
-                        {STAGE_LABEL[col.stage]}
-                        <span
-                          data-testid="column-count"
-                          className="bg-card ml-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
-                        >
-                          {col.count}
-                        </span>
-                      </h2>
-                      <span data-testid="column-totals" className="text-mute text-xs tabular-nums">
-                        {formatZMWCompact(col.total)} · w {formatZMWCompact(col.weighted)}
-                      </span>
-                    </div>
-                    <div
-                      aria-hidden
-                      className="bg-line mx-1.5 mt-0.5 mb-1 h-1 overflow-hidden rounded-[4px]"
-                    >
-                      <i
-                        className="bg-ink block h-full rounded-[4px] transition-[width] duration-500"
-                        style={{ width: `${Math.round(col.share * 100)}%` }}
-                      />
-                    </div>
-                    <div className="flex flex-1 flex-col gap-2">
-                      {col.cards.map((c) => (
-                        <DealCard
-                          key={c.id}
-                          card={c}
-                          movable={canMove(c)}
-                          dragging={dragging === c.id}
-                          onKeyDown={(e) => {
-                            focusId.current = c.id;
-                            onKey(c, e);
-                          }}
-                        />
-                      ))}
-                    </div>
-                  </Column>
-                ))}
+    <DockedSplit>
+      <section className="flex min-w-0 flex-1 flex-col gap-4">
+        <p aria-live="polite" className="sr-only">
+          {announce}
+        </p>
+        {result.grandTotal === 0 ? (
+          <div className="bg-card rounded-card p-4 md:p-[26px]">
+            <EmptyState
+              title="No deals yet"
+              text="Convert a qualified lead, or add an opportunity from an account, and it lands here."
+              actions={
+                canCreate ? (
+                  <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
+                    Add opportunity
+                  </AppButton>
+                ) : (
+                  <AppButton variant="secondary" onClick={() => router.push("/leads")}>
+                    Go to leads
+                  </AppButton>
+                )
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <FilterBar
+              searchLabel="Search deals"
+              searchPlaceholder="Search deal or account"
+              search={view.q}
+              onSearchChange={(q) => go({ q })}
+              groups={groups}
+              selected={{ owner: view.owner, grade: view.grade, sector: view.sector }}
+              onSelectedChange={(key, values) => go({ [key]: values })}
+              shown={shown}
+              total={result.grandTotal}
+              onClearAll={() => go({ q: "", owner: [], grade: [], sector: [] })}
+            />
+            {shown === 0 && filtered ? (
+              <div className="bg-card rounded-card p-4 md:p-[26px]">
+                <NoResults
+                  title="No deals match"
+                  text="Try another name, or clear the filters."
+                  onClear={() => go({ q: "", owner: [], grade: [], sector: [] })}
+                />
               </div>
-              {dragging && (
-                <div className="grid grid-cols-2 gap-3">
-                  <CloseZone id={WON} label="Drop here to mark as won" icon={Trophy} text="Won" />
-                  <CloseZone
-                    id={LOST}
-                    label="Drop here to mark as lost"
-                    icon={XCircle}
-                    text="Lost"
-                    danger
-                  />
+            ) : (
+              <DndContext
+                sensors={sensors}
+                onDragStart={(e) => setDragging(String(e.active.id))}
+                onDragCancel={() => setDragging(null)}
+                onDragEnd={onDragEnd}
+              >
+                <div
+                  className={cn(
+                    "-mx-4 grid snap-x snap-mandatory scroll-px-4 auto-cols-[82%] grid-flow-col gap-3 overflow-x-auto px-4 pb-1",
+                    "md:mx-0 md:snap-none md:scroll-px-0 md:grid-flow-row md:grid-cols-[repeat(4,minmax(240px,1fr))] md:px-0",
+                  )}
+                >
+                  {columns.map((col) => (
+                    <Column key={col.stage} stage={col.stage} label={STAGE_LABEL[col.stage]}>
+                      <div className="flex items-center justify-between px-1.5 pt-1">
+                        <h2 className="text-[15px] font-semibold">
+                          {STAGE_LABEL[col.stage]}
+                          <span
+                            data-testid="column-count"
+                            className="bg-card ml-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
+                          >
+                            {col.count}
+                          </span>
+                        </h2>
+                        <span
+                          data-testid="column-totals"
+                          className="text-mute text-xs tabular-nums"
+                        >
+                          {formatZMWCompact(col.total)} · w {formatZMWCompact(col.weighted)}
+                        </span>
+                      </div>
+                      <div
+                        aria-hidden
+                        className="bg-line mx-1.5 mt-0.5 mb-1 h-1 overflow-hidden rounded-[4px]"
+                      >
+                        <i
+                          className="bg-ink block h-full rounded-[4px] transition-[width] duration-500"
+                          style={{ width: `${Math.round(col.share * 100)}%` }}
+                        />
+                      </div>
+                      <div className="flex flex-1 flex-col gap-2">
+                        {col.cards.map((c) => (
+                          <DealCard
+                            key={c.id}
+                            card={c}
+                            movable={canMove(c)}
+                            dragging={dragging === c.id}
+                            selected={openView === c.id}
+                            onOpen={() => setOpen(c.id)}
+                            onKeyDown={(e) => {
+                              focusId.current = c.id;
+                              onKey(c, e);
+                            }}
+                          />
+                        ))}
+                      </div>
+                      {canCreate && (
+                        <button
+                          type="button"
+                          onClick={() => setOpen("new", col.stage)}
+                          className="border-bar2 text-mute hover:border-ink hover:text-ink rounded-[16px] border-[1.5px] border-dashed p-2.5 text-[13px] transition-colors"
+                        >
+                          Add opportunity
+                        </button>
+                      )}
+                    </Column>
+                  ))}
                 </div>
-              )}
-            </DndContext>
-          )}
-        </>
-      )}
+                {dragging && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <CloseZone id={WON} label="Drop here to mark as won" icon={Trophy} text="Won" />
+                    <CloseZone
+                      id={LOST}
+                      label="Drop here to mark as lost"
+                      icon={XCircle}
+                      text="Lost"
+                      danger
+                    />
+                  </div>
+                )}
+              </DndContext>
+            )}
+          </>
+        )}
+      </section>
+
+      <DockedDrawer
+        open={!!openView}
+        onClose={() => setOpen(null)}
+        title={drawerTitle}
+        subtitle={
+          drawerDeal && drawerDeal !== "error"
+            ? `${drawerDeal.account.name} · ${STAGE_LABEL[drawerDeal.stage]}`
+            : undefined
+        }
+      >
+        {openView && (openView === "new" || openView === openId) ? (
+          <OpportunityDrawerBody
+            key={openView}
+            openId={openView}
+            deal={drawerDeal}
+            preset={latestOpen.current.stage}
+            accounts={accounts}
+            canCreate={canCreate}
+            canEdit={canEditDeal}
+            onMove={(stage) => dealCard && void move(dealCard, stage)}
+            onCloseDeal={(stage) => dealCard && setClosing({ card: dealCard, stage })}
+            onSaved={(id) => (openView === "new" ? setOpen(id) : router.refresh())}
+            onCancel={() => (openView === "new" ? setOpen(null) : undefined)}
+            onRetry={() => router.refresh()}
+          />
+        ) : (
+          openView && <GhostRows count={4} />
+        )}
+      </DockedDrawer>
 
       {closing?.stage === WON && (
         <ConfirmDialog
@@ -337,7 +456,7 @@ export function PipelineBoard({
           }}
         />
       )}
-    </section>
+    </DockedSplit>
   );
 }
 
@@ -370,11 +489,15 @@ function DealCard({
   card,
   movable,
   dragging,
+  selected,
+  onOpen,
   onKeyDown,
 }: {
   card: BoardCard;
   movable: boolean;
   dragging: boolean;
+  selected: boolean;
+  onOpen: () => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
 }) {
   const { setNodeRef, listeners, attributes, transform } = useDraggable({
@@ -392,11 +515,21 @@ function DealCard({
       aria-roledescription="deal"
       aria-label={`${card.name}, ${card.account}, ${formatZMWCompact(card.amount)}`}
       aria-describedby={undefined}
-      onKeyDown={onKeyDown}
+      aria-pressed={selected}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen();
+          return;
+        }
+        onKeyDown(e);
+      }}
       style={transform ? { transform: `translate(${transform.x}px, ${transform.y}px)` } : undefined}
       className={cn(
         "bg-card focus-visible:outline-ink relative flex flex-col gap-2 rounded-[18px] px-3.5 py-3 transition-[box-shadow,opacity] select-none focus-visible:outline-2",
-        movable ? "cursor-grab" : "cursor-default",
+        movable ? "cursor-grab" : "cursor-pointer",
+        selected && "outline-ink outline-2",
         dragging
           ? "z-10 opacity-35"
           : "hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgb(0_0_0/0.07)]",
