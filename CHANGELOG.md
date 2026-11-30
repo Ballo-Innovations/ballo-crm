@@ -22,6 +22,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   `getAdapter(name)`, which picks the mock or BalloAds (SMS and email, live mode) by
   `INTEGRATION_MODE`. Every call, including failures, writes an `IntegrationLog` row and resolves
   to a typed `AdapterResult` instead of throwing.
+- E8-01: Settings, Users & Roles (admins only): list users with role, team and status; add a user
+  with a first password (stored hashed, never audited); change a role; deactivate or reactivate.
+  Deactivated users cannot sign in (new `User.active`, migration `user_active`). The last active
+  admin can be neither demoted nor deactivated. `/api/v1/admin/users` (GET, POST) and
+  `/api/v1/admin/users/{id}` (PATCH, DELETE = deactivate) answer 403 to non-admins. All audited.
 
 - E1-02: Convert a lead from its drawer: to a new account named after the lead (with a sector) or
   an existing one, plus the deal (name, value, close date, products). One transaction adds the

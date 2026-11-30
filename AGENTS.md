@@ -101,8 +101,12 @@ Full rules: `docs/05-qa/01-test-strategy.md`. In short:
   push to or open a ticket PR against `stage` or `main`; never merge a PR yourself.
 - Hosts are reached only through the restricted `ballocrm` command
   (`ssh crm-<name>@<host> <env> <action>`); it is the only way to touch a deployed environment.
-- Deploys happen through `.github/workflows/deploy.yml` only. Do not SSH to a host, run the
-  Deploy workflow or change `deploy/` unless the developer asks for exactly that in this session.
+- Deploys happen through `.github/workflows/deploy.yml` only. Do not run the Deploy workflow or
+  change `deploy/` unless the developer asks for exactly that in this session.
+- Agents may SSH to **dev and stage** without asking, as the developer's own `crm-<name>` account,
+  and run `ballocrm dev|stage <action>` (status, health, logs, migrate, seed, backup, restart,
+  rollback); say afterwards what ran. Still ask first for anything on prod, and for
+  `stage seed --reset` (run `stage backup` before it). Never use another person's key.
 - Deployed databases only get `prisma migrate deploy`. Never run `db:seed --reset` or
   `prisma migrate dev` against anything but a local database. A laptop may point at the shared
   dev database through the SSH tunnel (runbook, "Using dev data from your laptop"); then it is

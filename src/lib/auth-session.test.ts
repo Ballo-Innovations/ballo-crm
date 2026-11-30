@@ -116,3 +116,16 @@ describe("role claim", () => {
     expect(sessionUserFromToken(token)).toBeNull();
   });
 });
+
+// E8-01: a deactivated user cannot log in.
+describe("authorizeCredentials for a deactivated user", () => {
+  it("refuses the right email and password once the user is deactivated", async () => {
+    const d = {
+      findUserByEmail: vi.fn(async () => ({ ...george, active: false })),
+      verifyPassword: vi.fn(async () => true),
+    };
+    await expect(
+      authorizeCredentials({ email: "george@ballo.test", password: "secret" }, d),
+    ).resolves.toBeNull();
+  });
+});

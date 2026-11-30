@@ -120,6 +120,7 @@ model User {
   password      String
   role          Role          @default(REP)
   teamId        String?
+  active        Boolean       @default(true) // deactivated users cannot sign in (E8-01)
   createdAt     DateTime      @default(now())
   ownedAccounts Account[]     @relation("owner")
   ownedOpps     Opportunity[] @relation("oppOwner")
