@@ -24,7 +24,8 @@ export const credentialsSchema = z.object({
   password: z.string().min(1),
 });
 
-type StoredUser = SessionUser & { password: string };
+/** `active: false` (E8-01) refuses the sign-in; older callers without the flag count as active. */
+type StoredUser = SessionUser & { password: string; active?: boolean };
 
 export type AuthorizeDeps = {
   findUserByEmail: (email: string) => Promise<StoredUser | null>;
@@ -40,7 +41,7 @@ export async function authorizeCredentials(
   if (!parsed.success) return null;
 
   const user = await deps.findUserByEmail(parsed.data.email);
-  if (!user) return null;
+  if (!user || user.active === false) return null;
   if (!(await deps.verifyPassword(parsed.data.password, user.password))) return null;
 
   return { id: user.id, email: user.email, name: user.name, role: user.role, teamId: user.teamId };
