@@ -1,9 +1,31 @@
-import { IntegrationError } from "../../service";
-import type { EmailAdapter, HttpClient, SmsAdapter } from "../../types";
+import {
+  assertOk,
+  BALLOADS_PATHS,
+  buildEmailRequest,
+  buildSmsRequest,
+  checkBalloAdsSettings,
+  joinUrl,
+  parseEmailResponse,
+  parseSmsResponse,
+} from "../../service";
+import type {
+  AppEnvName,
+  EmailAdapter,
+  HttpClient,
+  OutboundEmail,
+  SmsAdapter,
+  SmsStatus,
+} from "../../types";
+
+/**
+ * Live BalloAds adapters (E9-08). Callers never import these: they use `getAdapter('sms' |
+ * 'email')`, which returns them when INTEGRATION_MODE=live. Request and response shapes are the
+ * same as the mock's (`buildSmsRequest`, `buildEmailRequest` in service.ts).
+ */
 
 /** BalloAds settings, from `src/lib/env.ts`. */
 export type BalloAdsSettings = {
-  appEnv: "local" | "dev" | "stage" | "prod";
+  appEnv: AppEnvName;
   apiUrl?: string;
   apiKey?: string;
   webhookSecret?: string;
@@ -15,21 +37,34 @@ export type BalloAdsAdapterOptions = {
   timeoutMs?: number;
 };
 
-const notYet = () =>
-  new IntegrationError("CONFIG", "The BalloAds live adapter is not available yet (E9-08).");
+abstract class BalloAdsBase {
+  constructor(protected readonly opts: BalloAdsAdapterOptions) {}
 
-/** Placeholder until E9-08: live mode fails every call as a logged CONFIG error. */
-export class BalloAdsSmsAdapter implements SmsAdapter {
-  constructor(readonly opts: BalloAdsAdapterOptions) {}
-  async send(): Promise<{ id: string; status: "QUEUED" | "SENT" | "FAILED" }> {
-    throw notYet();
+  /** Checks the settings (test key outside prod) before every request, then posts. */
+  protected async post(path: string, body: unknown): Promise<unknown> {
+    const { apiUrl, apiKey } = checkBalloAdsSettings(this.opts.settings);
+    const res = await this.opts.http({
+      method: "POST",
+      url: joinUrl(apiUrl, path),
+      headers: { "x-api-key": apiKey },
+      body,
+      timeoutMs: this.opts.timeoutMs,
+    });
+    assertOk(res);
+    return res.body;
   }
 }
 
-/** Placeholder until E9-08: live mode fails every call as a logged CONFIG error. */
-export class BalloAdsEmailAdapter implements EmailAdapter {
-  constructor(readonly opts: BalloAdsAdapterOptions) {}
-  async send(): Promise<{ messageId: string }> {
-    throw notYet();
+export class BalloAdsSmsAdapter extends BalloAdsBase implements SmsAdapter {
+  async send(to: string, body: string): Promise<{ id: string; status: SmsStatus }> {
+    const request = buildSmsRequest(to, body);
+    return parseSmsResponse(await this.post(BALLOADS_PATHS.sms, request));
+  }
+}
+
+export class BalloAdsEmailAdapter extends BalloAdsBase implements EmailAdapter {
+  async send(msg: OutboundEmail): Promise<{ messageId: string }> {
+    const request = buildEmailRequest(msg);
+    return parseEmailResponse(await this.post(BALLOADS_PATHS.email, request));
   }
 }

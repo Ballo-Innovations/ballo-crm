@@ -9,6 +9,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- Colour palette: navy and sky blue, carried over from the earlier BalloCRM site, replaces black
+  and white. Only the design tokens change (`src/app/globals.css`, the kit's `tokens.css`), plus
+  the login sign-in island, the landing CTA and the favicon; dark mode is dark navy. The design
+  system doc and `AGENTS.md` describe the new palette.
 - Landing page redesigned in the app's own monochrome look: white shell, grey rounded panels,
   white cards, the app's buttons and "b" mark. The hero preview is built from `KpiCard`,
   `GradeBadge` and `EntityAvatar`; a new Grading section shows the spec's worked example
@@ -24,6 +28,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   3, last 90 days, capped at 100); `recomputeAccountEngagementScore` in
   `src/modules/engagement/mutations.ts` is the hook for other modules. Reps, marketing, managers
   and admins can log, on accounts they can see. Playwright spec in `e2e/engagement.spec.ts`.
+- E9-08: BalloAds live adapters for SMS and email (`INTEGRATION_MODE=live`), with the API key
+  sent as `x-api-key`; outside prod only a `ba_test_` key is used. New public webhook
+  `POST /api/v1/webhooks/balloads` checks an HMAC-SHA256 signature (401 and no writes when bad or
+  missing), records delivery status on the sent message and turns replies into SMS or EMAIL_IN
+  events on the matching contact's account. Every call and webhook writes an `IntegrationLog`
+  row; errors and timeouts are logged as failed and never thrown. The assumed BalloAds formats are
+  written up in the integrations spec.
+
 - E9-01: Integration adapters in `src/modules/integrations/`: SMS, telephony, ERP, eSPF and email
   interfaces per the integrations spec, mock adapters for the mock-integrations service, and
   `getAdapter(name)`, which picks the mock or BalloAds (SMS and email, live mode) by
