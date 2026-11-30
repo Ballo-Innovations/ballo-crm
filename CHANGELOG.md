@@ -24,6 +24,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   3, last 90 days, capped at 100); `recomputeAccountEngagementScore` in
   `src/modules/engagement/mutations.ts` is the hook for other modules. Reps, marketing, managers
   and admins can log, on accounts they can see. Playwright spec in `e2e/engagement.spec.ts`.
+- E9-01: Integration adapters in `src/modules/integrations/`: SMS, telephony, ERP, eSPF and email
+  interfaces per the integrations spec, mock adapters for the mock-integrations service, and
+  `getAdapter(name)`, which picks the mock or BalloAds (SMS and email, live mode) by
+  `INTEGRATION_MODE`. Every call, including failures, writes an `IntegrationLog` row and resolves
+  to a typed `AdapterResult` instead of throwing.
 - E8-01: Settings, Users & Roles (admins only): list users with role, team and status; add a user
   with a first password (stored hashed, never audited); change a role; deactivate or reactivate.
   Deactivated users cannot sign in (new `User.active`, migration `user_active`). The last active
