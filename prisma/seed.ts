@@ -2,13 +2,17 @@
  * Seed entry point: `pnpm db:seed` (add `--reset` to wipe first).
  *
  * Seed v0 (E0-10): the 8 demo users, the product catalogue and 5 accounts with their
- * subscriptions. Safe to run again: without `--reset` it updates in place, with `--reset` it
- * wipes every table first. Either way the result is the same.
- * TODO(E10-01): seed v1 per docs/05-qa/03-demo-data-seed-spec.md.
+ * subscriptions. Seed v1 (E10-01, prisma/seed-demo.ts) adds the demo around them: 60 accounts in
+ * all, 180 contacts, 110 subscriptions, 150 deals, 600 engagement events and 25 contracts.
+ *
+ * `--minimal` stops after v0: the end-to-end tests (CI) are written against those 5 accounts.
+ * Safe to run again: without `--reset` it updates v0 in place and adds the demo only once; with
+ * `--reset` it wipes every table first. Either way the result is the same.
  */
 import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+import { buildDemo, SEED_TODAY } from "./seed-demo";
 import { DEMO_PASSWORD, seedAccounts, seedProducts, seedUsers } from "./seed-data";
 
 const db = new PrismaClient();
@@ -73,9 +77,162 @@ async function main() {
     });
   }
 
+  if (process.argv.includes("--minimal")) {
+    process.stdout.write(
+      `Seeded ${users.size} users, ${products.length} products, ${accounts.length} accounts` +
+        ` (minimal${reset ? ", after reset" : ""}).\n`,
+    );
+    return;
+  }
+  const started = Date.now();
+  const summary = await seedDemo(users, prices);
   process.stdout.write(
-    `Seeded ${users.size} users, ${products.length} products, ${accounts.length} accounts` +
-      `${reset ? " (after reset)" : ""}.\n`,
+    `Seeded ${users.size} users, ${products.length} products, ${summary}` +
+      `${reset ? " (after reset)" : ""} in ${((Date.now() - started) / 1000).toFixed(1)}s.\n`,
+  );
+}
+
+const POINTS: Partial<Record<string, number>> = {
+  DC_TOUR: 25,
+  DEMO: 20,
+  EVENT: 10,
+  MEETING: 8,
+  EMAIL_IN: 3,
+};
+const HEALTH: Record<string, number> = {
+  ACTIVE: 1,
+  ONBOARDING: 0.9,
+  PROSPECT: 0.8,
+  AT_RISK: 0.5,
+  CHURNED: 0.2,
+};
+
+/** Seed v1 (E10-01). Adds the demo once; a second run without --reset leaves it as it is. */
+async function seedDemo(users: Map<string, string>, prices: Map<string, number>): Promise<string> {
+  const demo = buildDemo();
+  const marker = demo.accounts[0]!.name;
+  if (await db.account.findFirst({ where: { name: marker }, select: { id: true } })) {
+    const total = await db.account.count();
+    return `${total} accounts (demo data already there; use --reset to rebuild it)`;
+  }
+
+  // Accounts, with subscriptions; the v0 accounts already exist.
+  const accountId = new Map(
+    (await db.account.findMany({ select: { id: true, name: true } })).map((a) => [a.name, a.id]),
+  );
+  for (const { subscriptions, usage, ownerEmail, ...fields } of demo.accounts) {
+    const saved = await db.account.create({
+      data: { ...fields, ownerId: users.get(ownerEmail)!, healthScore: HEALTH[fields.lifecycle] },
+    });
+    accountId.set(saved.name, saved.id);
+    await db.subscription.createMany({
+      data: subscriptions.map((productCode) => ({
+        accountId: saved.id,
+        productCode,
+        annualValue: prices.get(productCode) ?? 0,
+        startDate: SUBSCRIPTION_START,
+        usagePct: usage[productCode] ?? null,
+      })),
+    });
+  }
+
+  // Contacts, three an account; remember them by account and position.
+  await db.contact.createMany({
+    data: demo.contacts.map(({ account, ...c }) => ({ ...c, accountId: accountId.get(account)! })),
+  });
+  const contactIds = new Map<string, string[]>();
+  for (const c of await db.contact.findMany({
+    where: { email: { in: demo.contacts.map((c) => c.email) } },
+    select: { id: true, accountId: true, email: true },
+  })) {
+    contactIds.set(c.accountId, [...(contactIds.get(c.accountId) ?? []), c.id]);
+  }
+  const byEmail = new Map(demo.contacts.map((c, i) => [c.email, i]));
+  for (const [acc, ids] of contactIds) {
+    const emails = await db.contact.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, email: true },
+    });
+    contactIds.set(
+      acc,
+      emails
+        .sort((a, b) => (byEmail.get(a.email ?? "") ?? 0) - (byEmail.get(b.email ?? "") ?? 0))
+        .map((e) => e.id),
+    );
+  }
+  const contactAt = (account: string, i: number | null) =>
+    i === null ? null : (contactIds.get(accountId.get(account)!)?.[i] ?? null);
+
+  // Opportunities with their committees.
+  const oppId = new Map<string, string>();
+  for (const { account, ownerEmail, committee, ...o } of demo.opportunities) {
+    const saved = await db.opportunity.create({
+      data: {
+        ...o,
+        accountId: accountId.get(account)!,
+        ownerId: users.get(ownerEmail)!,
+        committee: {
+          create: committee.map((m) => ({
+            contactId: contactAt(account, m.contact)!,
+            role: m.role,
+            engaged: m.engaged,
+          })),
+        },
+        scoreHistory: { create: { score: o.score, grade: o.grade } },
+      },
+      select: { id: true },
+    });
+    oppId.set(o.name, saved.id);
+  }
+
+  // Engagement events, then each account's engagement score (points in the last 90 days, capped).
+  await db.engagementEvent.createMany({
+    data: demo.events.map((e) => ({
+      accountId: accountId.get(e.account)!,
+      opportunityId: e.opportunity ? (oppId.get(e.opportunity) ?? null) : null,
+      contactId: contactAt(e.account, e.contact),
+      type: e.type,
+      title: e.title,
+      occurredAt: e.occurredAt,
+    })),
+  });
+  const since = SEED_TODAY.getTime() - 90 * 86_400_000;
+  const points = new Map<string, number>();
+  for (const e of demo.events) {
+    if (e.occurredAt.getTime() < since) continue;
+    points.set(e.account, (points.get(e.account) ?? 0) + (POINTS[e.type] ?? 0));
+  }
+  for (const [name, id] of accountId) {
+    await db.account.update({
+      where: { id },
+      data: { engagementScore: Math.min(100, points.get(name) ?? 0) },
+    });
+  }
+
+  // Contracts on one master services agreement template.
+  const template = await db.contractTemplate.create({
+    data: {
+      name: "Master Services Agreement",
+      body: "Agreement between Infratel and {{accountName}} for {{services}}, {{annualValue}} a year.",
+    },
+  });
+  await db.contract.createMany({
+    data: demo.contracts.map((c) => ({
+      accountId: accountId.get(c.account)!,
+      opportunityId: c.opportunity ? (oppId.get(c.opportunity) ?? null) : null,
+      templateId: template.id,
+      title: c.title,
+      status: c.status,
+      annualValue: c.annualValue,
+      startDate: c.startDate,
+      endDate: c.endDate,
+      mergeData: { accountName: c.account },
+    })),
+  });
+
+  return (
+    `${accountId.size} accounts, ${demo.contacts.length} contacts, ${demo.opportunities.length} deals, ` +
+    `${demo.events.length} events, ${demo.contracts.length} contracts`
   );
 }
 
