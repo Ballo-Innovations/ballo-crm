@@ -7,8 +7,83 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Changed
+
+- Landing page redesigned in the app's own monochrome look: white shell, grey rounded panels,
+  white cards, the app's buttons and "b" mark. The hero preview is built from `KpiCard`,
+  `GradeBadge` and `EntityAvatar`; a new Grading section shows the spec's worked example
+  (Gold · 58) with its factors; the Modules section is generated from `primaryNav`. Gradients,
+  glows and the blue accent are gone. Playwright spec in `e2e/landing.spec.ts`.
+
 ### Added
 
+- E8-01: Settings, Users & Roles (admins only): list users with role, team and status; add a user
+  with a first password (stored hashed, never audited); change a role; deactivate or reactivate.
+  Deactivated users cannot sign in (new `User.active`, migration `user_active`). The last active
+  admin can be neither demoted nor deactivated. `/api/v1/admin/users` (GET, POST) and
+  `/api/v1/admin/users/{id}` (PATCH, DELETE = deactivate) answer 403 to non-admins. All audited.
+
+- E1-02: Convert a lead from its drawer: to a new account named after the lead (with a sector) or
+  an existing one, plus the deal (name, value, close date, products). One transaction adds the
+  contact (unless the account has that email already) and a Qualify deal, marks the lead
+  CONVERTED with links to both, and opens the deal on the board. A converted lead links to its deal.
+
+- E1-06: Log activity in the deal drawer: a note, call or meeting with a summary, optional notes,
+  contact and date (not in the future). It is saved as an EngagementEvent on the deal and its
+  account, so it also shows on the account Timeline; it moves the deal's last activity forward
+  and is audited.
+
+- E1-05: Opportunity drawer on the pipeline board: a card opens it in place (`?open=<id>`) with
+  the value, stage switch, Edit, Mark as won and Mark as lost, the facts (weighted value, close
+  date countdown, owner, products, budget, competitor), the buying committee with missing roles,
+  and the deal's activity. Add opportunity at the foot of each column creates a deal in that stage.
+
+- E1-04: Pipeline board at `/pipeline`: the open stages as columns with count, total, weighted
+  total and share of the pipeline; drag a deal (or focus it and press the arrow keys) to move it,
+  with Undo; drop on Won or Lost to close it (Lost asks for a reason); search and owner, grade and
+  sector filters in the URL.
+
+- E1-03: Opportunity create, edit and stage change (server side). A stage change updates
+  `lastActivityAt` and a provisional weighted value (amount x stage probability); Closed won stamps
+  `wonAt`; Closed lost needs a reason (Price, Chose a competitor, No budget, Timing, No decision,
+  Other) and takes a note. Owners, managers and admins change deals; every change is audited.
+
+- E1-01: Leads at `/leads`: list with search (company, contact, email), status and sector filters,
+  age and pages; Add lead and edit in the drawer with inline validation and status (New, Contacted,
+  Qualified, Disqualified). Reps see their team's leads and the unassigned pool and change their own
+  and the pool; every create and change is audited.
+
+- E2-05: Timeline tab in Account 360 (`&section=timeline`): every engagement event newest first,
+  grouped This week / Last week / by month in Lusaka time, with engagement points (+25 tour, +20
+  demo...), type filter chips (`&types=`) and Show older (`&events=`).
+
+- E2-04: Services tab in Account 360 (`&section=services`): active services biggest first with
+  annual value, start date and a usage bar (near capacity / low use / no data), ended services,
+  and the whitespace - catalogue products not bought, at list price, with their total.
+
+- E2-03: Contacts tab in Account 360 (`&section=contacts`): add, edit and delete contacts with
+  title, email, phone (stored E.164, shown +260 97 123 4567), influence 1-5 and stance (badge with
+  a coloured dot). Inline field errors; delete asks first (new shared `ConfirmDialog`). Owners and
+  managers can change contacts; teammates see them read-only; every change is audited.
+
+- E2-02: Account 360 in the docked drawer (`/accounts?open=<id>`): header with name, sector,
+  tier, lifecycle and owner, and an Overview tab with ARR, open pipeline (value and weighted),
+  engagement and health scores. Unknown or other-team accounts show "Account not available".
+
+- E2-01: accounts list at `/accounts` with search (name, city, contact), Sector / Tier /
+  Lifecycle filters, sortable columns (ARR highest first by default) and pages, all in the URL.
+  Reps see their team's accounts only (TC-03). New shared `FilterBar`, `Pagination` and
+  `KitCheckbox`; `DataTable` gains optional sortable headers.
+
+- E0-06: audit trail. `withAudit` runs a mutating action and then writes one `AuditLog` row
+  with the actor, entity, id, action and a before/after diff (only changed fields on an update;
+  passwords, key hashes and tokens redacted). The id and after snapshot can come from the
+  action's result, and a failed action writes nothing. The diff is a pure function in
+  `src/lib/audit-diff.ts`. Integration tests can now import `server-only` modules.
+- Date helpers in `src/lib/dates.ts` (`formatDate`, `formatWeekday`, `formatTime`,
+  `formatDateTime`, `formatRelative`, `formatDateRange`, `toISODate`) that show UTC dates in
+  Lusaka time per the design system, and zod error mapping in `src/lib/validation.ts`
+  (`parseInput`, `fieldErrors`, `errorResponse`) for server actions and the API (E0-12).
 - E0-05: role-based access. The security doc's permission matrix is one table in
   `src/lib/rbac.ts` (`can`, `scopeFor`); `requireCan(capability)` and `requireRole` guard server
   actions; `accountReadFilter` limits reps to their team's accounts and `canEditRecord` to their

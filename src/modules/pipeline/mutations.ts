@@ -1,0 +1,372 @@
+// pipeline module - writes. Each takes the signed-in user explicitly so it can be tested
+// against a real database; `actions.ts` wraps them as server actions with the session user.
+// Order per AGENTS.md: role check -> zod parse -> withAudit.
+
+import "server-only";
+
+import type { Prisma } from "@prisma/client";
+
+import { withAudit } from "@/lib/audit";
+import type { SessionUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { accountReadFilter, assertCan } from "@/lib/rbac";
+import { parseInput } from "@/lib/validation";
+
+import { leadReadFilter } from "./queries";
+import {
+  canEditLead,
+  canEditOpportunity,
+  closeFields,
+  provisionalWeightedValue,
+  splitContactName,
+} from "./service";
+import {
+  activityInputSchema,
+  convertLeadSchema,
+  leadInputSchema,
+  opportunityInputSchema,
+  stageChangeSchema,
+} from "./types";
+
+const LEAD_FIELDS = {
+  id: true,
+  company: true,
+  contactName: true,
+  email: true,
+  phone: true,
+  sector: true,
+  source: true,
+  status: true,
+  notes: true,
+  ownerId: true,
+  createdAt: true,
+} as const;
+
+type SavedLead = { id: string; status: string; ownerId: string | null } & Record<string, unknown>;
+
+export async function createLead(user: SessionUser, raw: unknown) {
+  assertCan(user, "records.edit");
+  const data = parseInput(leadInputSchema, raw);
+  // A rep's new lead is theirs; a manager's goes to the pool until assigned.
+  const ownerId = user.role === "REP" ? user.id : null;
+  return withAudit<SavedLead>(
+    {
+      actor: user,
+      entity: "Lead",
+      entityId: (l) => l.id,
+      action: "CREATE",
+      after: (l: SavedLead) => l,
+    },
+    () => db.lead.create({ data: { ...data, ownerId }, select: LEAD_FIELDS }),
+  );
+}
+
+export async function updateLead(user: SessionUser, leadId: string, raw: unknown) {
+  assertCan(user, "records.edit");
+  const before = await db.lead.findFirst({
+    where: { AND: [await leadReadFilter(user), { id: leadId }] },
+    select: LEAD_FIELDS,
+  });
+  if (!before) throw new AppError("NOT_FOUND", "That lead isn't available.");
+  if (before.status === "CONVERTED") {
+    throw new AppError("CONFLICT", "This lead has been converted; edit the opportunity instead.");
+  }
+  if (!canEditLead(user, { ownerId: before.ownerId })) {
+    throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can change it.");
+  }
+  const data = parseInput(leadInputSchema, raw);
+  // Picking up an unassigned lead makes it the rep's.
+  const ownerId = before.ownerId ?? (user.role === "REP" ? user.id : null);
+  return withAudit<SavedLead>(
+    {
+      actor: user,
+      entity: "Lead",
+      entityId: leadId,
+      action: "UPDATE",
+      before,
+      after: (l: SavedLead) => l,
+    },
+    () =>
+      db.lead.update({ where: { id: leadId }, data: { ...data, ownerId }, select: LEAD_FIELDS }),
+  );
+}
+
+// ---------- Opportunities (E1-03) ----------
+
+const OPP_FIELDS = {
+  id: true,
+  accountId: true,
+  name: true,
+  productCodes: true,
+  amount: true,
+  stage: true,
+  closeDate: true,
+  ownerId: true,
+  competitorPresent: true,
+  budgetConfirmed: true,
+  weightedValue: true,
+  lastActivityAt: true,
+  wonAt: true,
+  lostReason: true,
+} as const;
+
+type SavedOpportunity = Prisma.OpportunityGetPayload<{ select: typeof OPP_FIELDS }>;
+
+function findOpportunity(user: SessionUser, id: string): Promise<SavedOpportunity | null> {
+  return db.opportunity.findFirst({
+    where: { id, account: accountReadFilter(user) },
+    select: OPP_FIELDS,
+  });
+}
+
+async function editableOpportunity(user: SessionUser, id: string) {
+  const before = await findOpportunity(user, id);
+  if (!before) throw new AppError("NOT_FOUND", "That deal isn't available.");
+  if (!canEditOpportunity(user, before)) {
+    throw new AppError("FORBIDDEN", "Only the deal's owner or a manager can change it.");
+  }
+  return before;
+}
+
+async function assertAccountVisible(user: SessionUser, accountId: string) {
+  const account = await db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id: accountId }] },
+    select: { id: true },
+  });
+  if (!account) throw new AppError("NOT_FOUND", "That account isn't available.");
+}
+
+export async function createOpportunity(user: SessionUser, raw: unknown) {
+  assertCan(user, "records.edit");
+  const data = parseInput(opportunityInputSchema, raw);
+  await assertAccountVisible(user, data.accountId);
+  return withAudit<SavedOpportunity>(
+    {
+      actor: user,
+      entity: "Opportunity",
+      entityId: (o) => o.id,
+      action: "CREATE",
+      after: (o: SavedOpportunity) => o,
+    },
+    () =>
+      db.opportunity.create({
+        data: {
+          ...data,
+          stage: data.stage ?? "QUALIFY",
+          ownerId: user.id,
+          weightedValue: provisionalWeightedValue(data.amount, data.stage ?? "QUALIFY"),
+        },
+        select: OPP_FIELDS,
+      }),
+  );
+}
+
+export async function updateOpportunity(user: SessionUser, id: string, raw: unknown) {
+  assertCan(user, "records.edit");
+  const before = await editableOpportunity(user, id);
+  const data = parseInput(opportunityInputSchema, raw);
+  if (data.accountId !== before.accountId) await assertAccountVisible(user, data.accountId);
+  return withAudit<SavedOpportunity>(
+    {
+      actor: user,
+      entity: "Opportunity",
+      entityId: id,
+      action: "UPDATE",
+      before,
+      after: (o: SavedOpportunity) => o,
+    },
+    () =>
+      db.opportunity.update({
+        where: { id },
+        data: {
+          ...data,
+          stage: undefined, // the stage moves only through changeOpportunityStage
+          weightedValue: provisionalWeightedValue(data.amount, before.stage),
+        },
+        select: OPP_FIELDS,
+      }),
+  );
+}
+
+/** Moves a deal; every move counts as activity (lastActivityAt) and is audited. */
+export async function changeOpportunityStage(user: SessionUser, id: string, raw: unknown) {
+  assertCan(user, "records.edit");
+  const before = await editableOpportunity(user, id);
+  const change = parseInput(stageChangeSchema, raw);
+  const now = new Date();
+  return withAudit<SavedOpportunity>(
+    {
+      actor: user,
+      entity: "Opportunity",
+      entityId: id,
+      action: "UPDATE",
+      before,
+      after: (o: SavedOpportunity) => o,
+    },
+    () =>
+      db.opportunity.update({
+        where: { id },
+        data: {
+          stage: change.stage,
+          lastActivityAt: now,
+          weightedValue: provisionalWeightedValue(before.amount, change.stage),
+          ...closeFields(change, now),
+        },
+        select: OPP_FIELDS,
+      }),
+  );
+}
+
+// ---------- Activities (E1-06) ----------
+
+/**
+ * Logs a note, call or meeting on a deal as an EngagementEvent on the deal and its account, so
+ * it shows in both timelines. Moves the deal's last activity forward (never back).
+ */
+export async function logActivity(user: SessionUser, opportunityId: string, raw: unknown) {
+  assertCan(user, "records.edit");
+  const opp = await editableOpportunity(user, opportunityId);
+  const data = parseInput(activityInputSchema, raw);
+  if (data.contactId) {
+    const contact = await db.contact.findFirst({
+      where: { id: data.contactId, accountId: opp.accountId },
+      select: { id: true },
+    });
+    if (!contact) {
+      throw new AppError("VALIDATION", "Pick someone at this account.", {
+        contactId: "Pick someone at this account.",
+      });
+    }
+  }
+  const occurredAt = data.occurredAt ?? new Date();
+  return withAudit(
+    {
+      actor: user,
+      entity: "EngagementEvent",
+      entityId: (e: { id: string }) => e.id,
+      action: "CREATE",
+      after: (e: Record<string, unknown>) => e,
+    },
+    () =>
+      db.$transaction(async (tx) => {
+        const event = await tx.engagementEvent.create({
+          data: {
+            accountId: opp.accountId,
+            opportunityId,
+            type: data.type,
+            title: data.title,
+            body: data.body,
+            contactId: data.contactId,
+            occurredAt,
+            createdById: user.id,
+          },
+        });
+        if (occurredAt > opp.lastActivityAt) {
+          await tx.opportunity.update({
+            where: { id: opportunityId },
+            data: { lastActivityAt: occurredAt },
+          });
+        }
+        return event;
+      }),
+  );
+}
+
+// ---------- Lead convert (E1-02) ----------
+
+/**
+ * Lead -> account + contact + Qualify deal, in one transaction (UX flow 1). The account is an
+ * existing one the user can see, or a new one named after the lead. The lead's contact is added
+ * unless the account already has someone with that email. The lead becomes CONVERTED and points
+ * at both. Audited as an update of the lead.
+ */
+export async function convertLead(user: SessionUser, leadId: string, raw: unknown) {
+  assertCan(user, "records.edit");
+  const before = await db.lead.findFirst({
+    where: { AND: [await leadReadFilter(user), { id: leadId }] },
+    select: LEAD_FIELDS,
+  });
+  if (!before) throw new AppError("NOT_FOUND", "That lead isn't available.");
+  if (before.status === "CONVERTED") {
+    throw new AppError("CONFLICT", "This lead has been converted already.");
+  }
+  if (!canEditLead(user, { ownerId: before.ownerId })) {
+    throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can convert it.");
+  }
+  const data = parseInput(convertLeadSchema, raw);
+  if (data.accountId) {
+    await assertAccountVisible(user, data.accountId);
+  } else if (!data.sector && !before.sector) {
+    throw new AppError("VALIDATION", "Pick a sector for the new account.", {
+      sector: "Pick a sector for the new account.",
+    });
+  }
+
+  type Converted = SavedLead & { convertedAccountId: string; convertedOpportunityId: string };
+  const saved = await withAudit<Converted>(
+    {
+      actor: user,
+      entity: "Lead",
+      entityId: leadId,
+      action: "UPDATE",
+      before,
+      after: (l: Converted) => l,
+    },
+    () =>
+      db.$transaction(async (tx) => {
+        const accountId =
+          data.accountId ??
+          (
+            await tx.account.create({
+              data: {
+                name: before.company,
+                sector: data.sector ?? before.sector!,
+                ownerId: user.id,
+              },
+              select: { id: true },
+            })
+          ).id;
+        const sameEmail = before.email
+          ? await tx.contact.findFirst({
+              where: { accountId, email: { equals: before.email, mode: "insensitive" } },
+              select: { id: true },
+            })
+          : null;
+        if (!sameEmail) {
+          await tx.contact.create({
+            data: {
+              accountId,
+              ...splitContactName(before.contactName),
+              email: before.email,
+              phone: before.phone,
+            },
+          });
+        }
+        const opp = await tx.opportunity.create({
+          data: {
+            accountId,
+            name: data.name,
+            amount: data.amount,
+            closeDate: data.closeDate,
+            productCodes: data.productCodes,
+            stage: "QUALIFY",
+            ownerId: user.id,
+            weightedValue: provisionalWeightedValue(data.amount, "QUALIFY"),
+          },
+          select: { id: true },
+        });
+        return tx.lead.update({
+          where: { id: leadId },
+          data: {
+            status: "CONVERTED",
+            ownerId: before.ownerId ?? user.id,
+            convertedAccountId: accountId,
+            convertedOpportunityId: opp.id,
+          },
+          select: { ...LEAD_FIELDS, convertedAccountId: true, convertedOpportunityId: true },
+        }) as Promise<Converted>;
+      }),
+  );
+  return { accountId: saved.convertedAccountId, opportunityId: saved.convertedOpportunityId };
+}

@@ -3,4 +3,271 @@
 //
 // Read queries (Prisma). Apply row-level filters here: reps see own + team records.
 
-export {};
+import "server-only";
+
+import type { Prisma } from "@prisma/client";
+
+import { db } from "@/lib/db";
+import { accountReadFilter, scopeFor, type RbacUser } from "@/lib/rbac";
+
+import { eventPoints } from "@/modules/accounts/service";
+
+import {
+  OPEN_STAGES,
+  type OpportunityDetail,
+  type BoardParams,
+  type BoardResult,
+  type LeadListParams,
+  type LeadListResult,
+  type LeadRow,
+} from "./types";
+
+/**
+ * Which leads a user may see (security doc: "View all accounts/opps", team only for reps).
+ * Leads have a plain ownerId, so a rep's team is resolved to its member ids; reps also see the
+ * unassigned pool so new leads can be picked up.
+ */
+export async function leadReadFilter(user: RbacUser): Promise<Prisma.LeadWhereInput> {
+  const scope = scopeFor(user.role, "records.view");
+  if (scope === "all") return {};
+  if (scope === "none") return { id: { in: [] } };
+  const members =
+    scope === "team" && user.teamId
+      ? (await db.user.findMany({ where: { teamId: user.teamId }, select: { id: true } })).map(
+          (u) => u.id,
+        )
+      : [user.id];
+  return { OR: [{ ownerId: { in: members } }, { ownerId: null }] };
+}
+
+const LEAD_FIELDS = {
+  id: true,
+  company: true,
+  contactName: true,
+  email: true,
+  phone: true,
+  sector: true,
+  source: true,
+  status: true,
+  notes: true,
+  ownerId: true,
+  createdAt: true,
+  convertedOpportunityId: true,
+} as const;
+
+async function withOwners<T extends { ownerId: string | null }>(rows: T[]) {
+  const ids = [...new Set(rows.map((r) => r.ownerId).filter((id): id is string => !!id))];
+  const names = new Map(
+    (await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map(
+      (u) => [u.id, u.name],
+    ),
+  );
+  return rows.map((r) => ({ ...r, owner: r.ownerId ? (names.get(r.ownerId) ?? null) : null }));
+}
+
+/** Every word must appear in the company, the contact name or the email. */
+function searchFilter(q: string): Prisma.LeadWhereInput[] {
+  return q
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => {
+      const contains = { contains: word, mode: "insensitive" as const };
+      return { OR: [{ company: contains }, { contactName: contains }, { email: contains }] };
+    });
+}
+
+/** The leads list (E1-01): newest first, paged, scoped to what the user may see. */
+export async function listLeads(user: RbacUser, p: LeadListParams): Promise<LeadListResult> {
+  const scope = await leadReadFilter(user);
+  const where: Prisma.LeadWhereInput = {
+    AND: [
+      scope,
+      ...(p.status.length ? [{ status: { in: p.status } }] : []),
+      ...(p.sector.length ? [{ sector: { in: p.sector } }] : []),
+      ...searchFilter(p.q),
+    ],
+  };
+  const [total, grandTotal] = await Promise.all([
+    db.lead.count({ where }),
+    db.lead.count({ where: scope }),
+  ]);
+  const pageCount = Math.max(1, Math.ceil(total / p.pageSize));
+  const page = Math.min(p.page, pageCount);
+  const rows = await db.lead.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * p.pageSize,
+    take: p.pageSize,
+    select: LEAD_FIELDS,
+  });
+  return { rows: await withOwners(rows), total, grandTotal, page, pageCount };
+}
+
+/** One lead for the drawer; null when it does not exist or is not visible. */
+export async function getLead(user: RbacUser, id: string): Promise<LeadRow | null> {
+  const lead = await db.lead.findFirst({
+    where: { AND: [await leadReadFilter(user), { id }] },
+    select: LEAD_FIELDS,
+  });
+  return lead ? (await withOwners([lead]))[0]! : null;
+}
+
+// ---------- Board (E1-04) ----------
+
+/** Open deals the user can see, searched (name or account) and filtered, for the board. */
+export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardResult> {
+  const visible: Prisma.OpportunityWhereInput = {
+    stage: { in: [...OPEN_STAGES] },
+    account: accountReadFilter(user),
+  };
+  const words = p.q.split(/\s+/).filter(Boolean);
+  const where: Prisma.OpportunityWhereInput = {
+    AND: [
+      visible,
+      ...words.map((w) => ({
+        OR: [
+          { name: { contains: w, mode: "insensitive" as const } },
+          { account: { name: { contains: w, mode: "insensitive" as const } } },
+        ],
+      })),
+      p.owner.length ? { ownerId: { in: p.owner } } : {},
+      p.grade.length ? { grade: { in: p.grade } } : {},
+      p.sector.length ? { account: { sector: { in: p.sector } } } : {},
+    ],
+  };
+  const [rows, grandTotal, owners] = await Promise.all([
+    db.opportunity.findMany({
+      where,
+      orderBy: { amount: "desc" },
+      take: 500,
+      select: {
+        id: true,
+        name: true,
+        stage: true,
+        amount: true,
+        weightedValue: true,
+        grade: true,
+        score: true,
+        ownerId: true,
+        account: { select: { name: true } },
+      },
+    }),
+    db.opportunity.count({ where: visible }),
+    db.user.findMany({
+      where: { ownedOpps: { some: visible } },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+  return {
+    cards: rows.map(({ account, ...r }) => ({ ...r, account: account.name })),
+    grandTotal,
+    owners,
+  };
+}
+
+// ---------- Drawer (E1-05) ----------
+
+/** One deal for the drawer, or null when it does not exist or the user cannot see it. */
+export async function getOpportunity(
+  user: RbacUser,
+  id: string,
+): Promise<OpportunityDetail | null> {
+  const o = await db.opportunity.findFirst({
+    where: { id, account: accountReadFilter(user) },
+    select: {
+      id: true,
+      name: true,
+      ownerId: true,
+      owner: { select: { name: true } },
+      account: {
+        select: {
+          id: true,
+          name: true,
+          contacts: {
+            select: { id: true, firstName: true, lastName: true },
+            orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+            take: 200,
+          },
+        },
+      },
+      stage: true,
+      amount: true,
+      weightedValue: true,
+      closeDate: true,
+      productCodes: true,
+      competitorPresent: true,
+      budgetConfirmed: true,
+      grade: true,
+      score: true,
+      lastActivityAt: true,
+      lostReason: true,
+      committee: {
+        select: {
+          id: true,
+          role: true,
+          engaged: true,
+          contact: { select: { firstName: true, lastName: true, title: true } },
+        },
+      },
+      events: {
+        orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+        take: 50,
+        select: {
+          id: true,
+          type: true,
+          title: true,
+          body: true,
+          occurredAt: true,
+          createdById: true,
+          contact: { select: { firstName: true, lastName: true } },
+        },
+      },
+    },
+  });
+  if (!o) return null;
+  const authorIds = [
+    ...new Set(o.events.map((e) => e.createdById).filter((x): x is string => !!x)),
+  ];
+  const authors = new Map(
+    (
+      await db.user.findMany({ where: { id: { in: authorIds } }, select: { id: true, name: true } })
+    ).map((u) => [u.id, u.name]),
+  );
+  const { owner, committee, events, account, ...rest } = o;
+  return {
+    ...rest,
+    account: { id: account.id, name: account.name },
+    contacts: account.contacts.map((c) => ({ id: c.id, name: `${c.firstName} ${c.lastName}` })),
+    owner: owner.name,
+    committee: committee
+      .map((m) => ({
+        id: m.id,
+        name: `${m.contact.firstName} ${m.contact.lastName}`,
+        title: m.contact.title,
+        role: m.role,
+        engaged: m.engaged,
+      }))
+      .sort((a, b) => a.role.localeCompare(b.role) || a.name.localeCompare(b.name)),
+    events: events.map((e) => ({
+      id: e.id,
+      type: e.type,
+      title: e.title,
+      body: e.body,
+      occurredAt: e.occurredAt,
+      points: eventPoints(e.type),
+      createdBy: e.createdById ? (authors.get(e.createdById) ?? null) : null,
+      contact: e.contact ? `${e.contact.firstName} ${e.contact.lastName}` : null,
+    })),
+  };
+}
+
+/** Accounts a new deal can belong to: the ones the user can see, by name. */
+export async function listAccountOptions(user: RbacUser): Promise<{ id: string; name: string }[]> {
+  return db.account.findMany({
+    where: accountReadFilter(user),
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+    take: 1000,
+  });
+}

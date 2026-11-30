@@ -4,4 +4,249 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
-export {};
+import { EngagementType, Lifecycle, Sector, Stance, Tier } from "@prisma/client";
+import { z } from "zod";
+
+import { normalizePhone } from "./phone";
+
+export const SECTORS = Object.values(Sector);
+export const TIERS = Object.values(Tier);
+export const LIFECYCLES = Object.values(Lifecycle);
+
+/** Sentence-case labels for the UI (design system, "Text"). */
+export const SECTOR_LABEL: Record<Sector, string> = {
+  BANKING: "Banking",
+  MINING: "Mining",
+  TELECOMS: "Telecoms",
+  GOVERNMENT: "Government",
+  NGO: "NGO",
+  RETAIL: "Retail",
+  ENERGY: "Energy",
+  EDUCATION_HEALTH: "Education & health",
+};
+
+export const TIER_LABEL: Record<Tier, string> = {
+  TIER1: "Tier 1",
+  TIER2: "Tier 2",
+  TIER3: "Tier 3",
+};
+
+export const LIFECYCLE_LABEL: Record<Lifecycle, string> = {
+  PROSPECT: "Prospect",
+  ONBOARDING: "Onboarding",
+  ACTIVE: "Active",
+  AT_RISK: "At risk",
+  CHURNED: "Churned",
+};
+
+export const ACCOUNT_SORTS = [
+  "name",
+  "sector",
+  "tier",
+  "lifecycle",
+  "owner",
+  "arr",
+  "pipeline",
+  "engagement",
+] as const;
+export type AccountSortKey = (typeof ACCOUNT_SORTS)[number];
+export type SortDir = "asc" | "desc";
+
+/** The accounts list's URL state: `?q&sector&tier&lifecycle&sort&page&pageSize`. */
+export type AccountListParams = {
+  q: string;
+  sector: Sector[];
+  tier: Tier[];
+  lifecycle: Lifecycle[];
+  sort: AccountSortKey;
+  dir: SortDir;
+  page: number;
+  pageSize: number;
+};
+
+/** One row of the accounts list. Money is integer ngwee. */
+export type AccountRow = {
+  id: string;
+  name: string;
+  city: string | null;
+  sector: Sector;
+  tier: Tier;
+  lifecycle: Lifecycle;
+  owner: string;
+  engagementScore: number;
+  /** Annual recurring revenue: the sum of active subscriptions. */
+  arr: number;
+  /** Open pipeline: the amount of every deal not yet won or lost. */
+  pipeline: number;
+};
+
+export type AccountListResult = {
+  rows: AccountRow[];
+  /** Accounts matching the search and filters. */
+  total: number;
+  /** Accounts this user may see at all, for "6 of 9" and the empty state. */
+  grandTotal: number;
+  page: number;
+  pageCount: number;
+};
+
+/** Account 360 header and Overview tab (E2-02). Money is integer ngwee. */
+export type AccountOverview = {
+  id: string;
+  name: string;
+  city: string | null;
+  sector: Sector;
+  tier: Tier;
+  lifecycle: Lifecycle;
+  owner: string;
+  /** Sum of active subscriptions. */
+  arr: number;
+  /** Amount of every deal not yet won or lost. */
+  pipeline: number;
+  /** Weighted value of the same open deals (scoring spec). */
+  weightedPipeline: number;
+  openDeals: number;
+  /** 0 to 100 (scoring spec, "Account engagement score"). */
+  engagementScore: number;
+  /** 0 to 1. */
+  healthScore: number;
+};
+
+// ---------- Contacts (E2-03) ----------
+
+export const STANCES = Object.values(Stance);
+
+export const STANCE_LABEL: Record<Stance, string> = {
+  SUPPORTER: "Supporter",
+  NEUTRAL: "Neutral",
+  SKEPTIC: "Skeptic",
+};
+
+const blankToNull = (v: unknown) =>
+  typeof v === "string" ? (v.trim() === "" ? null : v.trim()) : (v ?? null);
+
+const required = (message: string) =>
+  z.string({ error: message }).trim().min(1, message).max(80, "Keep it under 80 characters.");
+
+/** Add or edit a contact. Phones become E.164; blank optional fields become null. */
+export const contactInputSchema = z.object({
+  firstName: required("Enter a first name."),
+  lastName: required("Enter a last name."),
+  title: z.preprocess(
+    blankToNull,
+    z.string().max(120, "Keep the title under 120 characters.").nullable(),
+  ),
+  email: z.preprocess(
+    blankToNull,
+    z.email({ error: "Enter a valid email, like name@company.zm." }).nullable(),
+  ),
+  phone: z.preprocess(
+    blankToNull,
+    z
+      .string()
+      .nullable()
+      .transform((v, ctx) => {
+        if (v === null) return null;
+        const e164 = normalizePhone(v);
+        if (!e164) {
+          ctx.addIssue({ code: "custom", message: "Enter a phone number, like 97 123 4567." });
+          return z.NEVER;
+        }
+        return e164;
+      }),
+  ),
+  influence: z.coerce
+    .number({ error: "Pick an influence from 1 to 5." })
+    .int("Pick an influence from 1 to 5.")
+    .min(1, "Pick an influence from 1 to 5.")
+    .max(5, "Pick an influence from 1 to 5."),
+  stance: z.enum(Stance, { error: "Pick a stance." }),
+});
+
+export type ContactInput = z.output<typeof contactInputSchema>;
+
+export type ContactRow = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  title: string | null;
+  email: string | null;
+  phone: string | null;
+  influence: number;
+  stance: Stance;
+};
+
+// ---------- Services (E2-04) ----------
+
+export type ServiceRow = {
+  id: string;
+  code: string;
+  name: string;
+  category: string | null;
+  annualValue: number;
+  /** 0 to 100, or null when the account has no usage figure. */
+  usagePct: number | null;
+  startDate: Date;
+  endDate: Date | null;
+};
+
+export type WhitespaceProduct = { code: string; name: string; category: string; listPrice: number };
+
+/** The Services tab: what the account buys and the whitespace it leaves. Money is ngwee. */
+export type ServicesView = {
+  active: ServiceRow[];
+  ended: ServiceRow[];
+  arr: number;
+  /** Catalogue products the account does not buy, most valuable first. */
+  whitespace: WhitespaceProduct[];
+  /** Σ list price of the whitespace products. */
+  whitespaceValue: number;
+};
+
+// ---------- Account 360 drawer ----------
+
+/** The drawer's tabs, in order; the selected one is `?section=` in the URL. */
+export const ACCOUNT_SECTIONS = [
+  { key: "overview", label: "Overview" },
+  { key: "contacts", label: "Contacts" },
+  { key: "services", label: "Services" },
+  { key: "timeline", label: "Timeline" },
+] as const;
+export type AccountSection = (typeof ACCOUNT_SECTIONS)[number]["key"];
+
+// ---------- Timeline (E2-05) ----------
+
+export const EVENT_TYPES = Object.values(EngagementType);
+
+export const EVENT_TYPE_LABEL: Record<EngagementType, string> = {
+  DC_TOUR: "Data-centre tour",
+  DEMO: "Demo",
+  EVENT: "Event",
+  MEETING: "Meeting",
+  CALL: "Call",
+  EMAIL_IN: "Email received",
+  EMAIL_OUT: "Email sent",
+  SMS: "SMS",
+  NOTE: "Note",
+};
+
+export type TimelineEvent = {
+  id: string;
+  type: EngagementType;
+  title: string;
+  body: string | null;
+  occurredAt: Date;
+  /** Engagement points this event adds (scoring spec), 0 when it adds none. */
+  points: number;
+  createdBy: string | null;
+  contact: string | null;
+};
+
+export type TimelineView = {
+  events: TimelineEvent[];
+  hasMore: boolean;
+  /** Events per type on the account, for the filter chips. */
+  counts: Partial<Record<EngagementType, number>>;
+};
+
+export const TIMELINE_PAGE = 20;

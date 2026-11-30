@@ -3,4 +3,233 @@
 //
 // Read queries (Prisma). Apply row-level filters here: reps see own + team records.
 
-export {};
+import "server-only";
+
+import type { EngagementType, Prisma } from "@prisma/client";
+
+import { db } from "@/lib/db";
+import { accountReadFilter, can, canEditRecord, type RbacUser } from "@/lib/rbac";
+
+import {
+  eventPoints,
+  paginate,
+  sortRows,
+  toAccountOverview,
+  toAccountRow,
+  toServices,
+} from "./service";
+import type {
+  AccountListParams,
+  AccountListResult,
+  AccountOverview,
+  ContactRow,
+  ServicesView,
+  TimelineView,
+} from "./types";
+
+/** Every word must appear in the name, the city or a contact's first or last name. */
+function searchFilter(q: string): Prisma.AccountWhereInput[] {
+  return q
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => {
+      const contains = { contains: word, mode: "insensitive" as const };
+      return {
+        OR: [
+          { name: contains },
+          { city: contains },
+          { contacts: { some: { OR: [{ firstName: contains }, { lastName: contains }] } } },
+        ],
+      };
+    });
+}
+
+/**
+ * The accounts list (E2-01), scoped to what the user may see (TC-03). ARR and pipeline are
+ * aggregates across relations, so rows are sorted and paged in memory: fine at the PRD's
+ * scale (about 200 accounts); move to SQL if that grows by an order of magnitude.
+ */
+export async function listAccounts(
+  user: RbacUser,
+  params: AccountListParams,
+): Promise<AccountListResult> {
+  const scope = accountReadFilter(user);
+  const where: Prisma.AccountWhereInput = {
+    AND: [
+      scope,
+      ...(params.sector.length ? [{ sector: { in: params.sector } }] : []),
+      ...(params.tier.length ? [{ tier: { in: params.tier } }] : []),
+      ...(params.lifecycle.length ? [{ lifecycle: { in: params.lifecycle } }] : []),
+      ...searchFilter(params.q),
+    ],
+  };
+
+  const [accounts, grandTotal] = await Promise.all([
+    db.account.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        city: true,
+        sector: true,
+        tier: true,
+        lifecycle: true,
+        engagementScore: true,
+        owner: { select: { name: true } },
+        subscriptions: { select: { annualValue: true, active: true } },
+        opportunities: { select: { amount: true, stage: true } },
+      },
+    }),
+    db.account.count({ where: scope }),
+  ]);
+
+  const sorted = sortRows(accounts.map(toAccountRow), params.sort, params.dir);
+  return { ...paginate(sorted, params.page, params.pageSize), grandTotal };
+}
+
+/**
+ * Account 360 header and Overview (E2-02). Null when the account does not exist or the user
+ * may not see it (TC-03), so the page shows the same "not available" either way.
+ */
+export async function getAccountOverview(
+  user: RbacUser,
+  id: string,
+): Promise<AccountOverview | null> {
+  const account = await db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id }] },
+    select: {
+      id: true,
+      name: true,
+      city: true,
+      sector: true,
+      tier: true,
+      lifecycle: true,
+      engagementScore: true,
+      healthScore: true,
+      owner: { select: { name: true } },
+      subscriptions: { select: { annualValue: true, active: true } },
+      opportunities: { select: { amount: true, weightedValue: true, stage: true } },
+    },
+  });
+  return account ? toAccountOverview(account) : null;
+}
+
+const CONTACT_FIELDS = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  title: true,
+  email: true,
+  phone: true,
+  influence: true,
+  stance: true,
+} as const;
+
+/** The Contacts tab (E2-03): most influential first. Null when the account is not visible. */
+export async function listContacts(
+  user: RbacUser,
+  accountId: string,
+): Promise<ContactRow[] | null> {
+  const account = await db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id: accountId }] },
+    select: {
+      contacts: {
+        select: CONTACT_FIELDS,
+        orderBy: [{ influence: "desc" }, { lastName: "asc" }, { firstName: "asc" }],
+      },
+    },
+  });
+  return account ? account.contacts : null;
+}
+
+/** Whether the user may change this account's records (REP: own accounts only). */
+export async function canEditAccount(user: RbacUser, accountId: string): Promise<boolean> {
+  if (!can(user, "records.edit")) return false;
+  const account = await db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id: accountId }] },
+    select: { ownerId: true },
+  });
+  return !!account && canEditRecord(user, account);
+}
+
+/** The Services tab (E2-04). Null when the account is not visible. */
+export async function listServices(
+  user: RbacUser,
+  accountId: string,
+): Promise<ServicesView | null> {
+  const [account, catalogue] = await Promise.all([
+    db.account.findFirst({
+      where: { AND: [accountReadFilter(user), { id: accountId }] },
+      select: {
+        subscriptions: {
+          select: {
+            id: true,
+            productCode: true,
+            annualValue: true,
+            usagePct: true,
+            active: true,
+            startDate: true,
+            endDate: true,
+          },
+        },
+      },
+    }),
+    db.product.findMany({ select: { code: true, name: true, category: true, listPrice: true } }),
+  ]);
+  return account ? toServices(account.subscriptions, catalogue) : null;
+}
+
+/**
+ * The Timeline tab (E2-05): the account's engagement events, newest first, optionally of some
+ * types, `limit` at a time. Null when the account is not visible.
+ */
+export async function listTimeline(
+  user: RbacUser,
+  accountId: string,
+  opts: { types: EngagementType[]; limit: number },
+): Promise<TimelineView | null> {
+  const visible = await db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id: accountId }] },
+    select: { id: true },
+  });
+  if (!visible) return null;
+
+  const where = { accountId, ...(opts.types.length ? { type: { in: opts.types } } : {}) };
+  const [rows, byType] = await Promise.all([
+    db.engagementEvent.findMany({
+      where,
+      orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+      take: opts.limit + 1,
+      select: {
+        id: true,
+        type: true,
+        title: true,
+        body: true,
+        occurredAt: true,
+        createdById: true,
+        contact: { select: { firstName: true, lastName: true } },
+      },
+    }),
+    db.engagementEvent.groupBy({ by: ["type"], where: { accountId }, _count: { _all: true } }),
+  ]);
+  const authorIds = [...new Set(rows.map((r) => r.createdById).filter((id): id is string => !!id))];
+  const authors = new Map(
+    (
+      await db.user.findMany({ where: { id: { in: authorIds } }, select: { id: true, name: true } })
+    ).map((u) => [u.id, u.name]),
+  );
+  return {
+    events: rows.slice(0, opts.limit).map((r) => ({
+      id: r.id,
+      type: r.type,
+      title: r.title,
+      body: r.body,
+      occurredAt: r.occurredAt,
+      points: eventPoints(r.type),
+      createdBy: r.createdById ? (authors.get(r.createdById) ?? null) : null,
+      contact: r.contact ? `${r.contact.firstName} ${r.contact.lastName}` : null,
+    })),
+    hasMore: rows.length > opts.limit,
+    counts: Object.fromEntries(byType.map((g) => [g.type, g._count._all])),
+  };
+}

@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+
+import { AppError } from "@/lib/errors";
+import { parseInput } from "@/lib/validation";
+
+import {
+  STAGE_PROBABILITY,
+  canEditOpportunity,
+  closeFields,
+  formatLostReason,
+  provisionalWeightedValue,
+} from "./service";
+import { LOST_REASONS, opportunityInputSchema, stageChangeSchema } from "./types";
+
+// E1-03, from the scoring spec's stage table and the design system's "Mark as lost" rules.
+
+function fields(fn: () => unknown): Record<string, string> {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof AppError) return e.fields ?? {};
+    throw e;
+  }
+  throw new Error("expected a validation error");
+}
+
+const valid = {
+  accountId: "acc1",
+  name: "Colocation, 2 racks",
+  amount: "1,250,000",
+  closeDate: "2027-03-31",
+  productCodes: "COLO,XCONN",
+  competitorPresent: "false",
+  budgetConfirmed: "true",
+};
+
+describe("stage probability (scoring spec, Inputs)", () => {
+  it("matches the spec table", () => {
+    expect(STAGE_PROBABILITY).toEqual({
+      QUALIFY: 0.1,
+      DISCOVER: 0.25,
+      PROPOSE: 0.5,
+      NEGOTIATE: 0.75,
+      CLOSED_WON: 1,
+      CLOSED_LOST: 0,
+    });
+  });
+
+  it("weights the amount by the stage, in whole ngwee", () => {
+    expect(provisionalWeightedValue(100_000_00, "PROPOSE")).toBe(50_000_00);
+    expect(provisionalWeightedValue(333, "DISCOVER")).toBe(83);
+    expect(provisionalWeightedValue(100_000_00, "CLOSED_LOST")).toBe(0);
+  });
+});
+
+describe("opportunityInputSchema", () => {
+  it("reads kwacha with separators into integer ngwee, and the flags and products", () => {
+    const v = parseInput(opportunityInputSchema, valid);
+    expect(v.amount).toBe(125_000_000);
+    expect(v.productCodes).toEqual(["COLO", "XCONN"]);
+    expect(v.competitorPresent).toBe(false);
+    expect(v.budgetConfirmed).toBe(true);
+    expect(v.closeDate.toISOString()).toBe("2027-03-31T00:00:00.000Z");
+  });
+
+  it("explains each bad field", () => {
+    const f = fields(() =>
+      parseInput(opportunityInputSchema, { ...valid, name: " ", amount: "-5", closeDate: "soon" }),
+    );
+    expect(f.name).toBe("Enter a name for the deal.");
+    expect(f.amount).toBe("Enter the annual value in kwacha, like 250,000.");
+    expect(f.closeDate).toBe("Pick an expected close date.");
+  });
+
+  it("needs an account", () => {
+    expect(
+      fields(() => parseInput(opportunityInputSchema, { ...valid, accountId: "" })).accountId,
+    ).toBe("Pick the account.");
+  });
+});
+
+describe("stageChangeSchema", () => {
+  it("accepts an open stage alone", () => {
+    expect(parseInput(stageChangeSchema, { stage: "PROPOSE" })).toMatchObject({ stage: "PROPOSE" });
+  });
+
+  it("needs a reason to mark a deal lost", () => {
+    expect(fields(() => parseInput(stageChangeSchema, { stage: "CLOSED_LOST" })).lostReason).toBe(
+      "Pick a reason.",
+    );
+  });
+
+  it("only takes reasons from the list", () => {
+    expect(
+      fields(() => parseInput(stageChangeSchema, { stage: "CLOSED_LOST", lostReason: "Bad luck" }))
+        .lostReason,
+    ).toBe("Pick a reason.");
+  });
+
+  it("refuses an unknown stage", () => {
+    expect(fields(() => parseInput(stageChangeSchema, { stage: "WON" })).stage).toBe(
+      "Pick a stage.",
+    );
+  });
+});
+
+describe("lost reasons (design system, Mark as lost)", () => {
+  it("lists the six reasons in order", () => {
+    expect(LOST_REASONS).toEqual([
+      "Price",
+      "Chose a competitor",
+      "No budget",
+      "Timing",
+      "No decision",
+      "Other",
+    ]);
+  });
+
+  it("stores the reason with the note when there is one", () => {
+    expect(formatLostReason("Price", "")).toBe("Price");
+    expect(formatLostReason("Timing", "  Budget moves to Q3 ")).toBe("Timing: Budget moves to Q3");
+  });
+});
+
+describe("closeFields", () => {
+  const now = new Date("2026-11-29T10:00:00Z");
+
+  it("stamps the win date when won", () => {
+    expect(closeFields({ stage: "CLOSED_WON" }, now)).toEqual({ wonAt: now, lostReason: null });
+  });
+
+  it("keeps the reason when lost", () => {
+    expect(closeFields({ stage: "CLOSED_LOST", lostReason: "Price", lostNote: "" }, now)).toEqual({
+      wonAt: null,
+      lostReason: "Price",
+    });
+  });
+
+  it("clears both when reopened", () => {
+    expect(closeFields({ stage: "NEGOTIATE" }, now)).toEqual({ wonAt: null, lostReason: null });
+  });
+});
+
+describe("canEditOpportunity", () => {
+  it("lets the owner and managers edit; not a teammate or read-only roles", () => {
+    expect(canEditOpportunity({ id: "u1", role: "REP", teamId: "t" }, { ownerId: "u1" })).toBe(
+      true,
+    );
+    expect(canEditOpportunity({ id: "u2", role: "REP", teamId: "t" }, { ownerId: "u1" })).toBe(
+      false,
+    );
+    expect(canEditOpportunity({ id: "m", role: "MANAGER", teamId: null }, { ownerId: "u1" })).toBe(
+      true,
+    );
+    expect(
+      canEditOpportunity({ id: "k", role: "MARKETING", teamId: null }, { ownerId: "u1" }),
+    ).toBe(false);
+  });
+});
