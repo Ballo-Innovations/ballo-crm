@@ -17,6 +17,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E3-03: ABM tab in Accounts (`/accounts?tab=abm`, with `/abm` as a shortcut): strategic Tier 1
+  and Tier 2 accounts with sector, tier, owner, ARR, engagement and open pipeline, searchable,
+  tier filter and sortable columns, all in the URL. A row opens the drawer with each open deal's
+  buying committee map and a read-only account plan. Only ADMIN, MANAGER and MARKETING see the
+  tab; anyone else gets 403. Aggregation in `src/modules/abm/service.ts` (unit tests), query int
+  tests, Playwright spec in `e2e/abm.spec.ts`.
 - E1-02: Convert a lead from its drawer: to a new account named after the lead (with a sector) or
   an existing one, plus the deal (name, value, close date, products). One transaction adds the
   contact (unless the account has that email already) and a Qualify deal, marks the lead

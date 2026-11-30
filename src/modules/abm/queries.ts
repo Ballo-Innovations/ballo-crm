@@ -3,4 +3,130 @@
 //
 // Read queries (Prisma). Apply row-level filters here: reps see own + team records.
 
-export {};
+import "server-only";
+
+import { Stage, type Prisma } from "@prisma/client";
+
+import { db } from "@/lib/db";
+import { accountReadFilter, assertCan, type RbacUser } from "@/lib/rbac";
+
+import {
+  filterStrategic,
+  parsePlaybook,
+  sortStrategic,
+  toMemberView,
+  toStrategicRow,
+} from "./service";
+import {
+  STRATEGIC_TIERS,
+  type AbmAccountDetail,
+  type AbmParams,
+  type StrategicListResult,
+} from "./types";
+
+type AbmUser = RbacUser;
+
+function strategicScope(user: AbmUser): Prisma.AccountWhereInput {
+  return { AND: [accountReadFilter(user), { tier: { in: [...STRATEGIC_TIERS] } }] };
+}
+
+/**
+ * The ABM tab's strategic accounts (E3-03): Tier 1 and Tier 2 only, for the roles that run ABM
+ * (ADMIN, MANAGER, MARKETING; anyone else is FORBIDDEN). Aggregates come from service.ts, and
+ * search and sort run in memory: strategic accounts are a few dozen at most.
+ */
+export async function listStrategicAccounts(
+  user: AbmUser,
+  params: AbmParams,
+): Promise<StrategicListResult> {
+  assertCan(user, "abm.manage");
+  const accounts = await db.account.findMany({
+    where: strategicScope(user),
+    select: {
+      id: true,
+      name: true,
+      city: true,
+      sector: true,
+      tier: true,
+      engagementScore: true,
+      owner: { select: { name: true } },
+      subscriptions: { select: { annualValue: true, active: true } },
+      opportunities: { select: { amount: true, stage: true } },
+    },
+  });
+  const all = accounts.map(toStrategicRow);
+  const rows = sortStrategic(filterStrategic(all, params), params.sort, params.dir);
+  return { rows, total: rows.length, grandTotal: all.length };
+}
+
+const MEMBER_SELECT = {
+  id: true,
+  contactId: true,
+  role: true,
+  engaged: true,
+  contact: { select: { firstName: true, lastName: true, title: true, stance: true } },
+} as const;
+
+/**
+ * The ABM drawer (E3-03): a strategic account's open deals with their buying committees, and
+ * its account plan. Null when the account is missing, not visible, or not Tier 1 or 2.
+ */
+export async function getAbmAccount(
+  user: AbmUser,
+  accountId: string,
+): Promise<AbmAccountDetail | null> {
+  assertCan(user, "abm.manage");
+  const a = await db.account.findFirst({
+    where: { AND: [strategicScope(user), { id: accountId }] },
+    select: {
+      id: true,
+      name: true,
+      sector: true,
+      tier: true,
+      owner: { select: { name: true } },
+      accountPlan: {
+        select: { objectives: true, strategy: true, playbook: true, updatedAt: true },
+      },
+      contacts: {
+        select: { id: true, firstName: true, lastName: true },
+        orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+      },
+      opportunities: {
+        where: { stage: { notIn: [Stage.CLOSED_WON, Stage.CLOSED_LOST] } },
+        orderBy: [{ amount: "desc" }, { name: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          stage: true,
+          amount: true,
+          ownerId: true,
+          committee: { select: MEMBER_SELECT },
+        },
+      },
+    },
+  });
+  if (!a) return null;
+  const contacts = a.contacts.map((c) => ({ id: c.id, name: `${c.firstName} ${c.lastName}` }));
+  return {
+    id: a.id,
+    name: a.name,
+    sector: a.sector,
+    tier: a.tier,
+    owner: a.owner.name,
+    plan: a.accountPlan
+      ? {
+          objectives: a.accountPlan.objectives,
+          strategy: a.accountPlan.strategy,
+          playbook: parsePlaybook(a.accountPlan.playbook),
+          updatedAt: a.accountPlan.updatedAt,
+        }
+      : null,
+    deals: a.opportunities.map((o) => ({
+      id: o.id,
+      name: o.name,
+      stage: o.stage,
+      amount: o.amount,
+      committee: { opportunityId: o.id, members: o.committee.map(toMemberView), contacts },
+    })),
+  };
+}
