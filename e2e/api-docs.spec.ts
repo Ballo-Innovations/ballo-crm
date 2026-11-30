@@ -57,5 +57,7 @@ test("Swagger UI renders the document and runs a request with an API key", async
   const sent = page.waitForRequest((r) => r.url().includes("/api/v1/accounts"));
   await op.getByRole("button", { name: "Execute" }).click();
   expect((await sent).headers()["authorization"]).toBe(`Bearer ${key}`);
-  await expect(op.locator(".live-responses-table .response-col_status").first()).toHaveText("200");
+  await expect(op.locator(".live-responses-table tbody .response-col_status").first()).toHaveText(
+    "200",
+  );
 });
