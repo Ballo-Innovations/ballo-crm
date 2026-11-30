@@ -39,6 +39,8 @@ import {
   type OpportunityDetail,
 } from "@/modules/pipeline/types";
 
+import type { CommitteeView } from "@/modules/abm/types";
+
 import { OpportunityDrawerBody } from "./opportunity-drawer";
 
 import type { Stage } from "@prisma/client";
@@ -62,6 +64,7 @@ export function PipelineBoard({
   accounts,
   canCreate,
   canEditDeal,
+  committee = null,
 }: {
   params: BoardParams;
   result: BoardResult | "error";
@@ -73,6 +76,8 @@ export function PipelineBoard({
   accounts: { id: string; name: string }[];
   canCreate: boolean;
   canEditDeal: boolean;
+  /** The open deal's buying committee with its editor (E3-02). */
+  committee?: CommitteeView | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -415,6 +420,7 @@ export function PipelineBoard({
             accounts={accounts}
             canCreate={canCreate}
             canEdit={canEditDeal}
+            committee={committee}
             onMove={(stage) => dealCard && void move(dealCard, stage)}
             onCloseDeal={(stage) => dealCard && setClosing({ card: dealCard, stage })}
             onSaved={(id) => (openView === "new" ? setOpen(id) : router.refresh())}

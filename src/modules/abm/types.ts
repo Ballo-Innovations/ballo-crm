@@ -4,8 +4,9 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
-import { Tier } from "@prisma/client";
-import type { CommitteeRole, Sector, Stage, Stance } from "@prisma/client";
+import { CommitteeRole, Tier } from "@prisma/client";
+import type { Sector, Stage, Stance } from "@prisma/client";
+import { z } from "zod";
 
 // ---------- Strategic accounts (E3-03) ----------
 
@@ -72,7 +73,28 @@ export type CommitteeView = {
   opportunityId: string;
   members: CommitteeMemberView[];
   contacts: { id: string; name: string }[];
+  /** 0 to 1 (scoring spec, `c_bc`). */
+  coverage: number;
+  /** Whether this user may add, change or remove members (records.edit on the deal). */
+  canEdit: boolean;
 };
+
+const flag = z.preprocess((v) => v === true || v === "true" || v === "on", z.boolean());
+
+/** Add a contact to a deal's committee (E3-02). */
+export const committeeAddSchema = z.object({
+  contactId: z.string({ error: "Pick a contact." }).trim().min(1, "Pick a contact."),
+  role: z.enum(CommitteeRole, { error: "Pick a role." }),
+  engaged: flag,
+});
+export type CommitteeAddInput = z.output<typeof committeeAddSchema>;
+
+/** Change a member's role or engaged flag (E3-02). */
+export const committeeUpdateSchema = z.object({
+  role: z.enum(CommitteeRole, { error: "Pick a role." }),
+  engaged: flag,
+});
+export type CommitteeUpdateInput = z.output<typeof committeeUpdateSchema>;
 
 // ---------- Account plan (read-only here; the editor is E3-04) ----------
 

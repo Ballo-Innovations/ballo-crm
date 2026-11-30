@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
+import { getCommitteeView } from "@/modules/abm/queries";
 import { can, scopeFor } from "@/lib/rbac";
 import { getOpportunity, listAccountOptions, listBoard } from "@/modules/pipeline/queries";
 import { canEditOpportunity, parseBoardParams } from "@/modules/pipeline/service";
@@ -32,10 +33,12 @@ export default async function PipelinePage({
     ? (raw.stage as OpenStage)
     : "QUALIFY";
   const canCreate = can(user, "records.edit");
-  const [result, deal, accounts] = await Promise.all([
+  const [result, deal, accounts, committee] = await Promise.all([
     listBoard(user, params).catch(() => "error" as const),
     openId && openId !== "new" ? getOpportunity(user, openId).catch(() => "error" as const) : null,
     openId && canCreate ? listAccountOptions(user) : [],
+    // E3-02: the committee map and its editor; on failure the drawer keeps its read-only list.
+    openId && openId !== "new" ? getCommitteeView(user, openId).catch(() => null) : null,
   ]);
   const canEditDeal = !!deal && deal !== "error" && canEditOpportunity(user, deal);
 
@@ -53,6 +56,7 @@ export default async function PipelinePage({
         accounts={accounts}
         canCreate={canCreate}
         canEditDeal={canEditDeal}
+        committee={committee}
       />
     </>
   );

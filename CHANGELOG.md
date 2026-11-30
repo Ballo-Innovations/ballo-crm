@@ -21,6 +21,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E3-02: Buying committee per opportunity: add, edit (role, engaged) and remove members from the
+  deal drawer and the ABM account drawer, through audited server actions (deal owner, MANAGER or
+  ADMIN). The CommitteeMap shows roles as columns, contacts as chips by stance, a Blocker column
+  when someone blocks, coverage and the missing scoring roles. `committeeCoverage()` in
+  `src/modules/abm/service.ts` computes the scoring spec's `c_bc` (0.4 / 0.3 / 0.2 / 0.1) for the
+  scoring engine (E4-02). Unit, int and Playwright (`e2e/committee.spec.ts`) tests.
 - E3-03: ABM tab in Accounts (`/accounts?tab=abm`, with `/abm` as a shortcut): strategic Tier 1
   and Tier 2 accounts with sector, tier, owner, ARR, engagement and open pipeline, searchable,
   tier filter and sortable columns, all in the URL. A row opens the drawer with each open deal's
