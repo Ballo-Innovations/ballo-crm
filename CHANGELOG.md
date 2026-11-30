@@ -35,6 +35,17 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   3, last 90 days, capped at 100); `recomputeAccountEngagementScore` in
   `src/modules/engagement/mutations.ts` is the hook for other modules. Reps, marketing, managers
   and admins can log, on accounts they can see. Playwright spec in `e2e/engagement.spec.ts`.
+- E0-02: `docker compose up` boots the whole local stack with no profile: db, MinIO,
+  mock-integrations, a one-off `migrate` job (migrations, then the seed) and the app on :3000.
+  MinIO, mock-integrations and the app now have healthchecks (db already had one), and the app
+  waits for all of them plus a successful `migrate`. `.env.example` explains which values compose
+  overrides and its `AUTH_SECRET` placeholder now meets the 32-character minimum.
+
+- E9-02: `mock-integrations` Express service on port 4100 with a `/health` healthcheck and its
+  own Dockerfile: SMS (QUEUED, then a delivery receipt to the app webhook 2s later), telephony
+  (callId, 1 to 6 minute duration), ERP (`ERP-xxxx`, line items echoed), eSPF (`ESPF-xxxx`,
+  status alternating ACTIVE/SUSPENDED) and email (messageId). SMS and email accept the BalloAds
+  paths, bodies and error shape, so switching `INTEGRATION_MODE` changes no calling code.
 - E9-08: BalloAds live adapters for SMS and email (`INTEGRATION_MODE=live`), with the API key
   sent as `x-api-key`; outside prod only a `ba_test_` key is used. New public webhook
   `POST /api/v1/webhooks/balloads` checks an HMAC-SHA256 signature (401 and no writes when bad or
