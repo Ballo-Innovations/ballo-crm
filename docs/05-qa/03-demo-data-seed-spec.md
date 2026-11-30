@@ -8,16 +8,16 @@ admin@compass.zm (ADMIN) · chanda@ (MANAGER) · mutale@, bwalya@, nkandu@, lomb
 
 ## Accounts (60): by sector
 
-| Sector                                                                                                                                   | Count | Example names (fictional)                                       | Tier 1 |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------- | ------ |
-| Banking                                                                                                                                  | 10    | Zambezi Commercial Bank, Copperbelt Savings, Kafue Microfinance | 3      |
-| Mining                                                                                                                                   | 9     | Konkola Copper Resources, Lumwana Metals, Kalumbila Holdings    | 3      |
-| Telecoms                                                                                                                                 | 6     | ZedMobile, Lusaka Fibre Co, Northern ISP                        | 2      |
-| Government                                                                                                                               | 10    | Ministry of Health, ZRA Analytics Unit, Lusaka City Council     | 2      |
-| NGO                                                                                                                                      | 7     | Hope Zambia, Water4All, UN Lusaka Office                        | 1      |
-| Retail                                                                                                                                   | 7     | Shoprite-style "MegaMart Zambia", PickBuy, Lusaka Agro Supplies | 1      |
-| Energy                                                                                                                                   | 6     | ZESCO Distribution Unit, SolarZed, Kariba Power Services        | 2      |
-| Education/Health                                                                                                                         | 5     | UNZA ICT, Levy Mwanawasa Hospital, Cavendish College            | 0      |
+| Sector                                                                                                                                   | Count | Example names (fictional)                                                            | Tier 1 |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------ | ------ |
+| Banking                                                                                                                                  | 10    | Zambezi Commercial Bank, Copperbelt Savings, Kafue Microfinance                      | 3      |
+| Mining                                                                                                                                   | 9     | Konkola Copper Resources, Lumwana Metals, Kalumbila Holdings                         | 3      |
+| Telecoms                                                                                                                                 | 6     | ZedMobile, Lusaka Fibre Co, Northern ISP                                             | 2      |
+| Government                                                                                                                               | 10    | Mwembeshi Health Directorate, Revenue Analytics Agency, Lukanga Municipal Council    | 2      |
+| NGO                                                                                                                                      | 7     | Bright Futures Trust, Clean Springs Foundation, Regional Development Partners Office | 1      |
+| Retail                                                                                                                                   | 7     | MegaMart Zambia, PickBuy, Lusaka Agro Supplies                                       | 1      |
+| Energy                                                                                                                                   | 6     | GridLine Power Distribution, SolarZed, Kariba Power Services                         | 2      |
+| Education/Health                                                                                                                         | 5     | Kalingalinga University ICT, Riverside General Hospital, Meridian College            | 0      |
 | Lifecycle mix: 35 ACTIVE, 10 ONBOARDING, 10 PROSPECT, 4 AT_RISK, 1 CHURNED. Cities: Lusaka, Kitwe, Ndola, Solwezi, Livingstone, Chipata. |
 
 ## Contacts (180): 3 per account avg; Zambian names (Mutale, Chanda, Bwalya, Mwila, Nkonde, Chileshe, Zulu, Phiri, Banda, Tembo, Mwanza, Sakala); titles CIO, CFO, Head of IT, Procurement Manager, Operations Director.
