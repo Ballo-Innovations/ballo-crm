@@ -16,6 +16,7 @@ import { parseEventTypes, parseListParams } from "@/modules/accounts/service";
 import { ACCOUNT_SECTIONS, TIMELINE_PAGE, type AccountSection } from "@/modules/accounts/types";
 
 import { AccountsList } from "./accounts-list";
+import { AccountsTabs } from "./accounts-tabs";
 
 export const metadata: Metadata = { title: "Accounts" };
 
@@ -36,8 +37,10 @@ export default async function AccountsPage({
   if (!can(user, "records.view")) forbidden();
 
   const raw = await searchParams;
-  const params = parseListParams(raw);
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
+  // The ABM tab (`?tab=abm`) is rewritten to src/app/(app)/abm (next.config.ts).
+  const showAbm = can(user, "abm.manage");
+  const params = parseListParams(raw);
   const section: AccountSection =
     (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
   const eventLimit = Math.min(Math.max(Number(raw.events) || TIMELINE_PAGE, TIMELINE_PAGE), 500);
@@ -65,6 +68,7 @@ export default async function AccountsPage({
   return (
     <>
       <h1 className="text-[26px] font-bold tracking-tight">Accounts</h1>
+      {showAbm && <AccountsTabs current="all" />}
       <AccountsList
         params={params}
         result={result}
