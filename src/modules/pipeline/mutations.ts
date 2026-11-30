@@ -14,9 +14,16 @@ import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 
 import { leadReadFilter } from "./queries";
-import { canEditLead, canEditOpportunity, closeFields, provisionalWeightedValue } from "./service";
+import {
+  canEditLead,
+  canEditOpportunity,
+  closeFields,
+  provisionalWeightedValue,
+  splitContactName,
+} from "./service";
 import {
   activityInputSchema,
+  convertLeadSchema,
   leadInputSchema,
   opportunityInputSchema,
   stageChangeSchema,
@@ -264,4 +271,102 @@ export async function logActivity(user: SessionUser, opportunityId: string, raw:
         return event;
       }),
   );
+}
+
+// ---------- Lead convert (E1-02) ----------
+
+/**
+ * Lead -> account + contact + Qualify deal, in one transaction (UX flow 1). The account is an
+ * existing one the user can see, or a new one named after the lead. The lead's contact is added
+ * unless the account already has someone with that email. The lead becomes CONVERTED and points
+ * at both. Audited as an update of the lead.
+ */
+export async function convertLead(user: SessionUser, leadId: string, raw: unknown) {
+  assertCan(user, "records.edit");
+  const before = await db.lead.findFirst({
+    where: { AND: [await leadReadFilter(user), { id: leadId }] },
+    select: LEAD_FIELDS,
+  });
+  if (!before) throw new AppError("NOT_FOUND", "That lead isn't available.");
+  if (before.status === "CONVERTED") {
+    throw new AppError("CONFLICT", "This lead has been converted already.");
+  }
+  if (!canEditLead(user, { ownerId: before.ownerId })) {
+    throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can convert it.");
+  }
+  const data = parseInput(convertLeadSchema, raw);
+  if (data.accountId) {
+    await assertAccountVisible(user, data.accountId);
+  } else if (!data.sector && !before.sector) {
+    throw new AppError("VALIDATION", "Pick a sector for the new account.", {
+      sector: "Pick a sector for the new account.",
+    });
+  }
+
+  type Converted = SavedLead & { convertedAccountId: string; convertedOpportunityId: string };
+  const saved = await withAudit<Converted>(
+    {
+      actor: user,
+      entity: "Lead",
+      entityId: leadId,
+      action: "UPDATE",
+      before,
+      after: (l: Converted) => l,
+    },
+    () =>
+      db.$transaction(async (tx) => {
+        const accountId =
+          data.accountId ??
+          (
+            await tx.account.create({
+              data: {
+                name: before.company,
+                sector: data.sector ?? before.sector!,
+                ownerId: user.id,
+              },
+              select: { id: true },
+            })
+          ).id;
+        const sameEmail = before.email
+          ? await tx.contact.findFirst({
+              where: { accountId, email: { equals: before.email, mode: "insensitive" } },
+              select: { id: true },
+            })
+          : null;
+        if (!sameEmail) {
+          await tx.contact.create({
+            data: {
+              accountId,
+              ...splitContactName(before.contactName),
+              email: before.email,
+              phone: before.phone,
+            },
+          });
+        }
+        const opp = await tx.opportunity.create({
+          data: {
+            accountId,
+            name: data.name,
+            amount: data.amount,
+            closeDate: data.closeDate,
+            productCodes: data.productCodes,
+            stage: "QUALIFY",
+            ownerId: user.id,
+            weightedValue: provisionalWeightedValue(data.amount, "QUALIFY"),
+          },
+          select: { id: true },
+        });
+        return tx.lead.update({
+          where: { id: leadId },
+          data: {
+            status: "CONVERTED",
+            ownerId: before.ownerId ?? user.id,
+            convertedAccountId: accountId,
+            convertedOpportunityId: opp.id,
+          },
+          select: { ...LEAD_FIELDS, convertedAccountId: true, convertedOpportunityId: true },
+        }) as Promise<Converted>;
+      }),
+  );
+  return { accountId: saved.convertedAccountId, opportunityId: saved.convertedOpportunityId };
 }

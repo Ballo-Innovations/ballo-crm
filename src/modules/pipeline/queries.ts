@@ -52,6 +52,7 @@ const LEAD_FIELDS = {
   notes: true,
   ownerId: true,
   createdAt: true,
+  convertedOpportunityId: true,
 } as const;
 
 async function withOwners<T extends { ownerId: string | null }>(rows: T[]) {

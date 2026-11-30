@@ -205,3 +205,11 @@ export function closeDateLabel(closeDate: Date, now: Date = new Date()): string 
   if (days > 1) return `Closes in ${days} days`;
   return days === -1 ? "1 day overdue" : `${-days} days overdue`;
 }
+
+// ---------- Lead convert (E1-02) ----------
+
+/** "Mary Jane Banda" -> Mary / Jane Banda; a single name has an empty last name. */
+export function splitContactName(full: string): { firstName: string; lastName: string } {
+  const [firstName = "", ...rest] = full.trim().split(/\s+/);
+  return { firstName, lastName: rest.join(" ") };
+}

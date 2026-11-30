@@ -17,6 +17,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E1-02: Convert a lead from its drawer: to a new account named after the lead (with a sector) or
+  an existing one, plus the deal (name, value, close date, products). One transaction adds the
+  contact (unless the account has that email already) and a Qualify deal, marks the lead
+  CONVERTED with links to both, and opens the deal on the board. A converted lead links to its deal.
+
 - E1-06: Log activity in the deal drawer: a note, call or meeting with a summary, optional notes,
   contact and date (not in the future). It is saved as an EngagementEvent on the deal and its
   account, so it also shows on the account Timeline; it moves the deal's last activity forward
