@@ -127,3 +127,27 @@ export type ApiKeyRow = {
   lastUsed: Date | null;
   createdAt: Date;
 };
+
+// ---------- Data protection (E8-05) ----------
+
+export const consentSchema = z.object({
+  consent: z.preprocess(
+    (v) => (v === "true" ? true : v === "false" ? false : v),
+    z.boolean({ error: "Say yes or no." }),
+  ),
+});
+
+/** What "Export" hands over: the account's personal and commercial data, as JSON. */
+export type AccountExport = {
+  exportedAt: string;
+  account: Record<string, unknown>;
+  contacts: Record<string, unknown>[];
+  opportunities: Record<string, unknown>[];
+  contracts: Record<string, unknown>[];
+};
+
+/** The text erased contacts keep in place of their name (security doc, "Data protection"). */
+export const ERASED_NAME = "Erased";
+
+/** Shown on the Data protection page. */
+export const RETENTION_DAYS = 2555;

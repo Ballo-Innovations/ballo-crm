@@ -17,6 +17,7 @@ import { ACCOUNT_SECTIONS, TIMELINE_PAGE, type AccountSection } from "@/modules/
 
 import { AccountsList } from "./accounts-list";
 import { AccountsTabs } from "./accounts-tabs";
+import { getMarketingConsent } from "@/modules/cims/queries";
 
 export const metadata: Metadata = { title: "Accounts" };
 
@@ -44,7 +45,7 @@ export default async function AccountsPage({
   const section: AccountSection =
     (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
   const eventLimit = Math.min(Math.max(Number(raw.events) || TIMELINE_PAGE, TIMELINE_PAGE), 500);
-  const [result, overview, contacts, services, timeline, canEdit] = await Promise.all([
+  const [result, overview, contacts, services, timeline, canEdit, consent] = await Promise.all([
     listAccounts(user, params),
     // A failed drawer load shows its own error; it must not take the list down with it.
     openId ? getAccountOverview(user, openId).catch(() => "error" as const) : null,
@@ -63,6 +64,7 @@ export default async function AccountsPage({
         }).catch(() => "error" as const)
       : null,
     openId ? canEditAccount(user, openId).catch(() => false) : false,
+    openId && section === "overview" ? getMarketingConsent(user, openId).catch(() => null) : null,
   ]);
 
   return (
@@ -79,6 +81,7 @@ export default async function AccountsPage({
         services={services}
         timeline={timeline}
         canEdit={canEdit}
+        consent={consent}
       />
     </>
   );

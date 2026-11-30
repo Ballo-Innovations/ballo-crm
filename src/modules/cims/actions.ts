@@ -11,7 +11,15 @@ import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
-import { changeUser, createApiKey, createUser, revokeApiKey } from "./mutations";
+import {
+  changeUser,
+  createApiKey,
+  createUser,
+  eraseAccount,
+  exportAccount,
+  revokeApiKey,
+  setMarketingConsent,
+} from "./mutations";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -21,6 +29,7 @@ async function run<T>(work: (user: SessionUser) => Promise<T>): Promise<ActionRe
     if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
     const data = await work(user);
     revalidatePath("/settings");
+    revalidatePath("/accounts");
     return { ok: true, data };
   } catch (err) {
     return { ok: false, ...errorResponse(err).body };
@@ -45,4 +54,20 @@ export async function createApiKeyAction(input: { name: string; userId?: string 
 
 export async function revokeApiKeyAction(id: string) {
   return run((user) => revokeApiKey(user, id));
+}
+
+export async function setMarketingConsentAction(accountId: string, consent: boolean) {
+  return run(
+    async (user) =>
+      (await setMarketingConsent(user, accountId, { consent: String(consent) })).consentMarketing,
+  );
+}
+
+/** The export bundle as JSON text, for the page to download. */
+export async function exportAccountAction(accountId: string) {
+  return run(async (user) => JSON.stringify(await exportAccount(user, accountId), null, 2));
+}
+
+export async function eraseAccountAction(accountId: string) {
+  return run((user) => eraseAccount(user, accountId));
 }

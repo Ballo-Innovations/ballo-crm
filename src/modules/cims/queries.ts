@@ -7,7 +7,7 @@ import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { assertCan } from "@/lib/rbac";
+import { accountReadFilter, assertCan, can } from "@/lib/rbac";
 
 import type { Prisma } from "@prisma/client";
 
@@ -119,4 +119,32 @@ export async function listApiKeys(user: SessionUser): Promise<ApiKeyRow[]> {
     },
   });
   return keys.map(({ user: owner, ...k }) => ({ ...k, owner: owner.name, ownerRole: owner.role }));
+}
+
+// ---------- Data protection (E8-05) ----------
+
+/** An account's marketing consent for its Overview, if the user can see it; admins may change it. */
+export async function getMarketingConsent(
+  user: SessionUser,
+  accountId: string,
+): Promise<{ value: boolean; canEdit: boolean } | null> {
+  const a = await db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id: accountId }] },
+    select: { consentMarketing: true },
+  });
+  return a ? { value: a.consentMarketing, canEdit: can(user, "admin.manage") } : null;
+}
+
+/** Accounts to pick from on the Data protection tab. ADMIN only. */
+export async function listAccountsForPrivacy(user: SessionUser) {
+  assertCan(user, "admin.manage");
+  return db.account.findMany({
+    select: {
+      id: true,
+      name: true,
+      consentMarketing: true,
+      _count: { select: { contacts: true } },
+    },
+    orderBy: { name: "asc" },
+  });
 }

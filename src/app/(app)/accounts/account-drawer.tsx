@@ -29,6 +29,7 @@ import {
   ACCOUNT_SECTIONS as SECTIONS,
   type AccountSection as Section,
 } from "@/modules/accounts/types";
+import { ConsentToggle } from "./consent-toggle";
 
 /**
  * Account 360 in the docked drawer (E2-02): header (name, sector, tier, lifecycle, owner) and
@@ -48,6 +49,7 @@ export function AccountDrawer({
   services,
   timeline,
   canEdit,
+  consent = null,
 }: {
   open: boolean;
   /** Another account was picked and is on its way. */
@@ -63,6 +65,8 @@ export function AccountDrawer({
   services: ServicesState | null;
   timeline: TimelineState | null;
   canEdit: boolean;
+  /** Marketing consent (E8-05), when the user can see the account. */
+  consent?: { value: boolean; canEdit: boolean } | null;
 }) {
   const account = overview && overview !== "error" && !loading ? overview : null;
 
@@ -166,6 +170,14 @@ export function AccountDrawer({
             />
             {account.city && <Stat label="City" value={account.city} />}
           </dl>
+          {consent && (
+            <ConsentToggle
+              key={account.id}
+              accountId={account.id}
+              value={consent.value}
+              canEdit={consent.canEdit}
+            />
+          )}
         </div>
       )}
     </DockedDrawer>

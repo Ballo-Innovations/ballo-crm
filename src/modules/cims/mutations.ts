@@ -15,7 +15,15 @@ import { parseInput } from "@/lib/validation";
 
 import { USER_FIELDS } from "./queries";
 import { leavesNoAdmin } from "./service";
-import { newApiKeySchema, newUserSchema, userChangeSchema, type UserRow } from "./types";
+import {
+  type AccountExport,
+  consentSchema,
+  ERASED_NAME,
+  newApiKeySchema,
+  newUserSchema,
+  userChangeSchema,
+  type UserRow,
+} from "./types";
 
 /** Adds a user (ADMIN only). The password is stored hashed and never audited. */
 export async function createUser(actor: SessionUser, raw: unknown): Promise<UserRow> {
@@ -99,5 +107,105 @@ export async function revokeApiKey(actor: SessionUser, id: string): Promise<void
   if (!before) throw new AppError("NOT_FOUND", "That key isn't available.");
   await withAudit({ actor, entity: "ApiKey", entityId: id, action: "DELETE", before }, () =>
     db.apiKey.delete({ where: { id }, select: { id: true } }),
+  );
+}
+
+// ---------- Data protection (E8-05) ----------
+
+async function accountOrThrow(id: string) {
+  const account = await db.account.findUnique({ where: { id }, select: { id: true } });
+  if (!account) throw new AppError("NOT_FOUND", "That account isn't available.");
+}
+
+/**
+ * Data-protection export (TC-71, ADMIN only): the account with its contacts, opportunities and
+ * contracts as JSON. Audited as EXPORT with counts only, so the log holds no personal data.
+ */
+export async function exportAccount(actor: SessionUser, accountId: string): Promise<AccountExport> {
+  assertCan(actor, "admin.manage");
+  await accountOrThrow(accountId);
+  return withAudit<AccountExport>(
+    {
+      actor,
+      entity: "Account",
+      entityId: accountId,
+      action: "EXPORT",
+      after: (b: AccountExport) => ({
+        contacts: b.contacts.length,
+        opportunities: b.opportunities.length,
+        contracts: b.contracts.length,
+      }),
+    },
+    async () => {
+      const { contacts, opportunities, contracts, ...account } = await db.account.findUniqueOrThrow(
+        {
+          where: { id: accountId },
+          include: {
+            contacts: true,
+            opportunities: { include: { committee: true } },
+            contracts: { include: { signers: { omit: { token: true } } } },
+          },
+        },
+      );
+      return { exportedAt: new Date().toISOString(), account, contacts, opportunities, contracts };
+    },
+  );
+}
+
+/**
+ * Data-protection erase (TC-72, ADMIN only): every contact at the account becomes "Erased" with
+ * no email, phone or title. Deals, contracts and the account itself stay, as do contract
+ * signers (the signed record). Audited as ERASE with counts only.
+ */
+export async function eraseAccount(
+  actor: SessionUser,
+  accountId: string,
+): Promise<{ contactsErased: number }> {
+  assertCan(actor, "admin.manage");
+  await accountOrThrow(accountId);
+  const before = { contacts: await db.contact.count({ where: { accountId } }) };
+  return withAudit(
+    {
+      actor,
+      entity: "Account",
+      entityId: accountId,
+      action: "ERASE",
+      before,
+      after: (r: { contactsErased: number }) => r,
+    },
+    async () => {
+      const { count } = await db.contact.updateMany({
+        where: { accountId },
+        data: { firstName: ERASED_NAME, lastName: "", email: null, phone: null, title: null },
+      });
+      return { contactsErased: count };
+    },
+  );
+}
+
+/** Turns marketing consent on or off for an account (ADMIN only). Audited. */
+export async function setMarketingConsent(actor: SessionUser, accountId: string, raw: unknown) {
+  assertCan(actor, "admin.manage");
+  const { consent } = parseInput(consentSchema, raw);
+  const before = await db.account.findUnique({
+    where: { id: accountId },
+    select: { id: true, consentMarketing: true },
+  });
+  if (!before) throw new AppError("NOT_FOUND", "That account isn't available.");
+  return withAudit(
+    {
+      actor,
+      entity: "Account",
+      entityId: accountId,
+      action: "UPDATE",
+      before,
+      after: (a: { id: string; consentMarketing: boolean }) => a,
+    },
+    () =>
+      db.account.update({
+        where: { id: accountId },
+        data: { consentMarketing: consent },
+        select: { id: true, consentMarketing: true },
+      }),
   );
 }

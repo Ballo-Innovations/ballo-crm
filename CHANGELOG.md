@@ -21,6 +21,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E8-05: Data protection (admins only): Settings, Data protection tab with per-account marketing
+  consent, JSON export (account, contacts, deals, contracts) and erase (contacts anonymised, deals
+  and contracts kept; confirm by typing the account name), plus the policy text. Consent also shows
+  on the account Overview, switchable by admins. EXPORT and ERASE are audited with counts only.
+  `POST /api/v1/admin/data/export/{id}` and `/erase/{id}`.
+
 - E8-03: Settings, API keys (admins only): make a named key that acts as a chosen user; the full
   key (`bcrm_...`) is shown once and only its SHA-256 is stored; last used is recorded; revoke it
   (audited). `Authorization: Bearer <key>` works on `/api/v1` with the owner's role and row
