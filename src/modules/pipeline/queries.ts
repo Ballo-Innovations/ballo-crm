@@ -179,7 +179,17 @@ export async function getOpportunity(
       name: true,
       ownerId: true,
       owner: { select: { name: true } },
-      account: { select: { id: true, name: true } },
+      account: {
+        select: {
+          id: true,
+          name: true,
+          contacts: {
+            select: { id: true, firstName: true, lastName: true },
+            orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+            take: 200,
+          },
+        },
+      },
       stage: true,
       amount: true,
       weightedValue: true,
@@ -223,9 +233,11 @@ export async function getOpportunity(
       await db.user.findMany({ where: { id: { in: authorIds } }, select: { id: true, name: true } })
     ).map((u) => [u.id, u.name]),
   );
-  const { owner, committee, events, ...rest } = o;
+  const { owner, committee, events, account, ...rest } = o;
   return {
     ...rest,
+    account: { id: account.id, name: account.name },
+    contacts: account.contacts.map((c) => ({ id: c.id, name: `${c.firstName} ${c.lastName}` })),
     owner: owner.name,
     committee: committee
       .map((m) => ({
