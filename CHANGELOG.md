@@ -22,6 +22,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   (callId, 1 to 6 minute duration), ERP (`ERP-xxxx`, line items echoed), eSPF (`ESPF-xxxx`,
   status alternating ACTIVE/SUSPENDED) and email (messageId). SMS and email accept the BalloAds
   paths, bodies and error shape, so switching `INTEGRATION_MODE` changes no calling code.
+- E9-01: Integration adapters in `src/modules/integrations/`: SMS, telephony, ERP, eSPF and email
+  interfaces per the integrations spec, mock adapters for the mock-integrations service, and
+  `getAdapter(name)`, which picks the mock or BalloAds (SMS and email, live mode) by
+  `INTEGRATION_MODE`. Every call, including failures, writes an `IntegrationLog` row and resolves
+  to a typed `AdapterResult` instead of throwing.
 - E8-01: Settings, Users & Roles (admins only): list users with role, team and status; add a user
   with a first password (stored hashed, never audited); change a role; deactivate or reactivate.
   Deactivated users cannot sign in (new `User.active`, migration `user_active`). The last active
