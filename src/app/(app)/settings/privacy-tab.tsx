@@ -68,6 +68,7 @@ export function PrivacyTab({ accounts }: { accounts: PrivacyAccount[] }) {
             <label className="flex max-w-[420px] flex-col gap-1.5">
               <span className="text-[13px] font-semibold">Account</span>
               <select
+                aria-label="Account"
                 value={accountId}
                 onChange={(e) => {
                   setAccountId(e.target.value);
