@@ -1,0 +1,245 @@
+import { getEnv } from "@/lib/env";
+
+import {
+  BalloAdsEmailAdapter,
+  BalloAdsSmsAdapter,
+  type BalloAdsSettings,
+} from "./adapters/balloads";
+import {
+  MockEmailAdapter,
+  MockErpAdapter,
+  MockEspfAdapter,
+  MockSmsAdapter,
+  MockTelephonyAdapter,
+  type MockAdapterOptions,
+} from "./adapters/mock";
+import { createFetchHttpClient } from "./http";
+import { prismaLogWriter } from "./log";
+import { IntegrationError, toFailure } from "./service";
+import {
+  LOG_ADAPTER,
+  LOG_DIRECTION,
+  LOG_STATUS,
+  type AdapterFailure,
+  type AdapterMap,
+  type AdapterName,
+  type AdapterProvider,
+  type AdapterResult,
+  type HttpClient,
+  type IntegrationLogWriter,
+  type IntegrationMode,
+  type SafeAdapter,
+} from "./types";
+
+export type RegistryConfig = {
+  mode: IntegrationMode;
+  /** Base URL of the mock-integrations service. */
+  integrationsUrl: string;
+  balloads: BalloAdsSettings;
+  timeoutMs?: number;
+};
+
+export type RegistryDeps = {
+  config: RegistryConfig;
+  http: HttpClient;
+  log: IntegrationLogWriter;
+  now: () => number;
+};
+
+/** Which backend serves an adapter: BalloAds for SMS and email in live mode, else the mock. */
+export function providerFor(name: AdapterName, mode: IntegrationMode): AdapterProvider {
+  return mode === "live" && (name === "sms" || name === "email") ? "balloads" : "mock";
+}
+
+export function configFromEnv(): RegistryConfig {
+  const env = getEnv();
+  return {
+    mode: env.INTEGRATION_MODE,
+    integrationsUrl: env.INTEGRATIONS_URL,
+    balloads: {
+      appEnv: env.APP_ENV,
+      apiUrl: env.BALLOADS_API_URL,
+      apiKey: env.BALLOADS_API_KEY,
+      webhookSecret: env.BALLOADS_WEBHOOK_SECRET,
+    },
+  };
+}
+
+function resolveDeps(overrides: Partial<RegistryDeps>): RegistryDeps {
+  return {
+    config: overrides.config ?? configFromEnv(),
+    http: overrides.http ?? createFetchHttpClient(),
+    log: overrides.log ?? prismaLogWriter,
+    now: overrides.now ?? Date.now,
+  };
+}
+
+/** The raw implementation behind an adapter name (no logging, may throw). */
+export function createAdapter<N extends AdapterName>(name: N, deps: RegistryDeps): AdapterMap[N] {
+  const { config, http } = deps;
+  if (providerFor(name, config.mode) === "balloads") {
+    const opts = { settings: config.balloads, http, timeoutMs: config.timeoutMs };
+    const live: Pick<AdapterMap, "sms" | "email"> = {
+      sms: new BalloAdsSmsAdapter(opts),
+      email: new BalloAdsEmailAdapter(opts),
+    };
+    return live[name as "sms" | "email"] as AdapterMap[N];
+  }
+  const opts: MockAdapterOptions = {
+    baseUrl: config.integrationsUrl,
+    http,
+    timeoutMs: config.timeoutMs,
+  };
+  const mocks: AdapterMap = {
+    sms: new MockSmsAdapter(opts),
+    telephony: new MockTelephonyAdapter(opts),
+    erp: new MockErpAdapter(opts),
+    espf: new MockEspfAdapter(opts),
+    email: new MockEmailAdapter(opts),
+  };
+  return mocks[name];
+}
+
+type CallContext = {
+  name: AdapterName;
+  provider: AdapterProvider;
+  log: IntegrationLogWriter;
+  now: () => number;
+};
+
+/** A successful SMS that the provider reports as FAILED is logged as failed. */
+function reportsFailure(data: unknown): boolean {
+  return typeof data === "object" && data !== null && "status" in data && data.status === "FAILED";
+}
+
+/** Message id to index a log row by, so delivery receipts can find the outbound call. */
+function messageIdOf(data: unknown): string | undefined {
+  if (typeof data !== "object" || data === null) return undefined;
+  const rec = data as Record<string, unknown>;
+  const id = rec.messageId ?? rec.id;
+  return typeof id === "string" ? id : undefined;
+}
+
+/**
+ * Runs one adapter call: never rejects, always tries to write one IntegrationLog row (OK or
+ * FAILED). A failed log write does not change the call's result; `logId` is then null.
+ */
+export async function invoke<R>(
+  ctx: CallContext,
+  op: string,
+  request: Record<string, unknown>,
+  fn: () => Promise<R>,
+): Promise<AdapterResult<R>> {
+  const started = ctx.now();
+  let outcome: { ok: true; data: R } | { ok: false; error: AdapterFailure };
+  try {
+    outcome = { ok: true, data: await fn() };
+  } catch (err) {
+    outcome = { ok: false, error: toFailure(err) };
+  }
+
+  const failed = !outcome.ok || reportsFailure(outcome.data);
+  const payload: Record<string, unknown> = {
+    op,
+    provider: ctx.provider,
+    request,
+    durationMs: Math.max(0, ctx.now() - started),
+  };
+  if (outcome.ok) {
+    payload.response = outcome.data;
+    if (ctx.name === "sms" || ctx.name === "email") payload.messageId = messageIdOf(outcome.data);
+  } else {
+    payload.error = outcome.error;
+  }
+
+  let logId: string | null = null;
+  try {
+    logId = (
+      await ctx.log({
+        adapter: LOG_ADAPTER[ctx.name],
+        direction: LOG_DIRECTION.out,
+        status: failed ? LOG_STATUS.failed : LOG_STATUS.ok,
+        payload,
+      })
+    ).id;
+  } catch {
+    // The log is best effort: losing a row must not fail the business action.
+    logId = null;
+  }
+
+  return outcome.ok
+    ? { ok: true, data: outcome.data, logId }
+    : { ok: false, error: outcome.error, logId };
+}
+
+function wrap<N extends AdapterName>(
+  name: N,
+  impl: AdapterMap[N],
+  provider: AdapterProvider,
+  deps: Pick<RegistryDeps, "log" | "now">,
+): SafeAdapter<N> {
+  const ctx: CallContext = { name, provider, log: deps.log, now: deps.now };
+  const base = { name, provider, impl };
+  const all = {
+    sms: (a: AdapterMap["sms"]) => ({
+      send: (to: string, body: string) => invoke(ctx, "send", { to, body }, () => a.send(to, body)),
+    }),
+    telephony: (a: AdapterMap["telephony"]) => ({
+      call: (to: string, from: string) => invoke(ctx, "call", { to, from }, () => a.call(to, from)),
+    }),
+    erp: (a: AdapterMap["erp"]) => ({
+      pushOrder: (order: Parameters<AdapterMap["erp"]["pushOrder"]>[0]) =>
+        invoke(ctx, "pushOrder", { order }, () => a.pushOrder(order)),
+    }),
+    espf: (a: AdapterMap["espf"]) => ({
+      syncAccount: (acc: Parameters<AdapterMap["espf"]["syncAccount"]>[0]) =>
+        invoke(ctx, "syncAccount", { account: acc }, () => a.syncAccount(acc)),
+      pullStatus: (espfId: string) =>
+        invoke(ctx, "pullStatus", { espfId }, () => a.pullStatus(espfId)),
+    }),
+    email: (a: AdapterMap["email"]) => ({
+      send: (msg: Parameters<AdapterMap["email"]["send"]>[0]) =>
+        invoke(ctx, "send", { email: msg }, () => a.send(msg)),
+    }),
+  } satisfies { [K in AdapterName]: (a: AdapterMap[K]) => unknown };
+
+  const methods = (all[name] as (a: AdapterMap[N]) => object)(impl);
+  return { ...base, ...methods } as SafeAdapter<N>;
+}
+
+/** Implementation used when the registry itself cannot be configured: every call fails, logged. */
+function unavailable<N extends AdapterName>(name: N, message: string): AdapterMap[N] {
+  const fail = async (): Promise<never> => {
+    throw new IntegrationError("CONFIG", message);
+  };
+  const stubs: AdapterMap = {
+    sms: { send: fail },
+    telephony: { call: fail },
+    erp: { pushOrder: fail },
+    espf: { syncAccount: fail, pullStatus: fail },
+    email: { send: fail },
+  };
+  return stubs[name];
+}
+
+/**
+ * The adapter for `name`, chosen by INTEGRATION_MODE: the mock-integrations service, or BalloAds
+ * for SMS and email in live mode. Every call writes an IntegrationLog row and resolves to an
+ * `AdapterResult`; it never throws, also when the configuration is broken. Tests pass `deps`.
+ */
+export function getAdapter<N extends AdapterName>(
+  name: N,
+  deps: Partial<RegistryDeps> = {},
+): SafeAdapter<N> {
+  const log = deps.log ?? prismaLogWriter;
+  const now = deps.now ?? Date.now;
+  try {
+    const resolved = resolveDeps({ ...deps, log, now });
+    const provider = providerFor(name, resolved.config.mode);
+    return wrap(name, createAdapter(name, resolved), provider, resolved);
+  } catch (err) {
+    const provider = deps.config ? providerFor(name, deps.config.mode) : "mock";
+    const message = `Integrations are not configured: ${toFailure(err).message}`;
+    return wrap(name, unavailable(name, message), provider, { log, now });
+  }
+}

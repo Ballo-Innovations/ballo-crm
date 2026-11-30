@@ -16,11 +16,11 @@ export const metadata: Metadata = { title: "Sign in" };
  */
 const ISLAND_TOKENS = {
   "--ink": "#ffffff",
-  "--shell": "#0d0d0d",
-  "--card": "#1a1a1a",
-  "--soft": "#222222",
-  "--line": "#5a5a5a",
-  "--mute": "#c4c4c4",
+  "--shell": "oklch(0.24 0.12 270)",
+  "--card": "oklch(0.29 0.11 268)",
+  "--soft": "oklch(0.33 0.1 266)",
+  "--line": "oklch(0.5 0.08 262)",
+  "--mute": "oklch(0.84 0.04 245)",
   "--danger": "#fca5a5",
 } as React.CSSProperties;
 
@@ -55,7 +55,7 @@ export default async function LoginPage({
 
       <section
         style={ISLAND_TOKENS}
-        className="text-ink lg:rounded-card relative m-2.5 flex flex-col justify-center gap-8 overflow-hidden rounded-3xl bg-[#0d0d0d] px-[22px] py-8 lg:m-3.5 lg:justify-between lg:px-10 dark:bg-[#050505] dark:ring-1 dark:ring-[#2a2a2a]"
+        className="text-ink lg:rounded-card relative m-2.5 flex flex-col justify-center gap-8 overflow-hidden rounded-3xl bg-[oklch(0.24_0.12_270)] px-[22px] py-8 lg:m-3.5 lg:justify-between lg:px-10 dark:bg-[oklch(0.19_0.08_270)] dark:ring-1 dark:ring-[oklch(0.3_0.06_262)]"
       >
         <div
           aria-hidden

@@ -1,0 +1,100 @@
+import {
+  assertOk,
+  buildEmailRequest,
+  buildSmsRequest,
+  joinUrl,
+  mapEspfStatus,
+  parseEmailResponse,
+  parseSmsResponse,
+  pickString,
+  requireString,
+} from "../service";
+import type {
+  EmailAdapter,
+  ErpAdapter,
+  ErpOrder,
+  EspfAccountPayload,
+  EspfAdapter,
+  EspfStatus,
+  HttpClient,
+  OutboundEmail,
+  SmsAdapter,
+  SmsStatus,
+  TelephonyAdapter,
+} from "../types";
+
+/**
+ * Adapters for the mock-integrations service (`INTEGRATIONS_URL`, port 4100). Endpoints are in
+ * docs/02-architecture/04-integrations-adapters.md. SMS and email use the BalloAds wire format.
+ */
+export type MockAdapterOptions = { baseUrl: string; http: HttpClient; timeoutMs?: number };
+
+abstract class MockBase {
+  constructor(protected readonly opts: MockAdapterOptions) {}
+
+  protected async post(path: string, body: unknown): Promise<unknown> {
+    const res = await this.opts.http({
+      method: "POST",
+      url: joinUrl(this.opts.baseUrl, path),
+      body,
+      timeoutMs: this.opts.timeoutMs,
+    });
+    assertOk(res);
+    return res.body;
+  }
+
+  protected async get(path: string): Promise<unknown> {
+    const res = await this.opts.http({
+      method: "GET",
+      url: joinUrl(this.opts.baseUrl, path),
+      timeoutMs: this.opts.timeoutMs,
+    });
+    assertOk(res);
+    return res.body;
+  }
+}
+
+export class MockSmsAdapter extends MockBase implements SmsAdapter {
+  async send(to: string, body: string): Promise<{ id: string; status: SmsStatus }> {
+    return parseSmsResponse(await this.post("/sms", buildSmsRequest(to, body)));
+  }
+}
+
+export class MockTelephonyAdapter extends MockBase implements TelephonyAdapter {
+  async call(to: string, from: string): Promise<{ callId: string; durationSeconds?: number }> {
+    const body = await this.post("/telephony/call", { to, from });
+    const callId = requireString(body, ["callId", "id"], "call id");
+    const seconds = Number(pickString(body, ["durationSeconds"]));
+    return Number.isFinite(seconds) && seconds >= 0
+      ? { callId, durationSeconds: seconds }
+      : { callId };
+  }
+}
+
+export class MockErpAdapter extends MockBase implements ErpAdapter {
+  async pushOrder(order: ErpOrder): Promise<{ erpOrderId: string }> {
+    const body = await this.post("/erp/orders", order);
+    return { erpOrderId: requireString(body, ["erpOrderId", "orderId", "id"], "ERP order id") };
+  }
+}
+
+export class MockEspfAdapter extends MockBase implements EspfAdapter {
+  async syncAccount(acc: EspfAccountPayload): Promise<{ espfId: string }> {
+    const body = await this.post("/espf/accounts", acc);
+    return { espfId: requireString(body, ["espfId", "id"], "eSPF id") };
+  }
+
+  async pullStatus(espfId: string): Promise<EspfStatus> {
+    const body = await this.get(`/espf/accounts/${encodeURIComponent(espfId)}`);
+    return {
+      espfId: pickString(body, ["espfId", "id"]) ?? espfId,
+      status: mapEspfStatus(pickString(body, ["status"])),
+    };
+  }
+}
+
+export class MockEmailAdapter extends MockBase implements EmailAdapter {
+  async send(msg: OutboundEmail): Promise<{ messageId: string }> {
+    return parseEmailResponse(await this.post("/email/send", buildEmailRequest(msg)));
+  }
+}

@@ -56,7 +56,7 @@ adding anything that is not on it.
 - Every mutating server action: `requireRole([...])` → zod parse → `withAudit(...)`.
 - Money is integer ngwee; format with `formatZMW`. Dates UTC in DB; display Africa/Lusaka.
 - Enums come from Prisma; never string-literal a stage/grade/role.
-- UI: the monochrome design in `docs/03-design/01-design-system.md`. Use the built components
+- UI: the navy design in `docs/03-design/01-design-system.md`. Use the built components
   first (list below); `src/components/ui/` holds shadcn primitives (dialog, select, popover,
   tabs, tooltip, inputs…) as bases to style to the kit, and `ui/button` and `ui/card` are for
   the marketing site only.

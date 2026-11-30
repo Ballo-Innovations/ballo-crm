@@ -9,6 +9,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- Colour palette: navy and sky blue, carried over from the earlier BalloCRM site, replaces black
+  and white. Only the design tokens change (`src/app/globals.css`, the kit's `tokens.css`), plus
+  the login sign-in island, the landing CTA and the favicon; dark mode is dark navy. The design
+  system doc and `AGENTS.md` describe the new palette.
 - Landing page redesigned in the app's own monochrome look: white shell, grey rounded panels,
   white cards, the app's buttons and "b" mark. The hero preview is built from `KpiCard`,
   `GradeBadge` and `EntityAvatar`; a new Grading section shows the spec's worked example
@@ -20,11 +24,42 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - E8-02: Settings, Audit log (admins only): newest first, 25 a page; filters by record type, by who
   and by a Lusaka date range, combined, plus a search on the record id, all in the URL; a row
   expands to its before/after values. `GET /api/v1/admin/audit` answers 403 to non-admins.
+- E3-02: Buying committee per opportunity: add, edit (role, engaged) and remove members from the
+  deal drawer and the ABM account drawer, through audited server actions (deal owner, MANAGER or
+  ADMIN). The CommitteeMap shows roles as columns, contacts as chips by stance, a Blocker column
+  when someone blocks, coverage and the missing scoring roles. `committeeCoverage()` in
+  `src/modules/abm/service.ts` computes the scoring spec's `c_bc` (0.4 / 0.3 / 0.2 / 0.1) for the
+  scoring engine (E4-02). Unit, int and Playwright (`e2e/committee.spec.ts`) tests.
+- E3-03: ABM tab in Accounts (`/accounts?tab=abm`, with `/abm` as a shortcut): strategic Tier 1
+  and Tier 2 accounts with sector, tier, owner, ARR, engagement and open pipeline, searchable,
+  tier filter and sortable columns, all in the URL. A row opens the drawer with each open deal's
+  buying committee map and a read-only account plan. Only ADMIN, MANAGER and MARKETING see the
+  tab; anyone else gets 403. Aggregation in `src/modules/abm/service.ts` (unit tests), query int
+  tests, Playwright spec in `e2e/abm.spec.ts`.
+- E0-02: `docker compose up` boots the whole local stack with no profile: db, MinIO,
+  mock-integrations, a one-off `migrate` job (migrations, then the seed) and the app on :3000.
+  MinIO, mock-integrations and the app now have healthchecks (db already had one), and the app
+  waits for all of them plus a successful `migrate`. `.env.example` explains which values compose
+  overrides and its `AUTH_SECRET` placeholder now meets the 32-character minimum.
 
-### Fixed
+- E9-02: `mock-integrations` Express service on port 4100 with a `/health` healthcheck and its
+  own Dockerfile: SMS (QUEUED, then a delivery receipt to the app webhook 2s later), telephony
+  (callId, 1 to 6 minute duration), ERP (`ERP-xxxx`, line items echoed), eSPF (`ESPF-xxxx`,
+  status alternating ACTIVE/SUSPENDED) and email (messageId). SMS and email accept the BalloAds
+  paths, bodies and error shape, so switching `INTEGRATION_MODE` changes no calling code.
+- E9-08: BalloAds live adapters for SMS and email (`INTEGRATION_MODE=live`), with the API key
+  sent as `x-api-key`; outside prod only a `ba_test_` key is used. New public webhook
+  `POST /api/v1/webhooks/balloads` checks an HMAC-SHA256 signature (401 and no writes when bad or
+  missing), records delivery status on the sent message and turns replies into SMS or EMAIL_IN
+  events on the matching contact's account. Every call and webhook writes an `IntegrationLog`
+  row; errors and timeouts are logged as failed and never thrown. The assumed BalloAds formats are
+  written up in the integrations spec.
 
-- Moving a deal to the stage it is already in no longer writes an update or an audit row.
-
+- E9-01: Integration adapters in `src/modules/integrations/`: SMS, telephony, ERP, eSPF and email
+  interfaces per the integrations spec, mock adapters for the mock-integrations service, and
+  `getAdapter(name)`, which picks the mock or BalloAds (SMS and email, live mode) by
+  `INTEGRATION_MODE`. Every call, including failures, writes an `IntegrationLog` row and resolves
+  to a typed `AdapterResult` instead of throwing.
 - E8-01: Settings, Users & Roles (admins only): list users with role, team and status; add a user
   with a first password (stored hashed, never audited); change a role; deactivate or reactivate.
   Deactivated users cannot sign in (new `User.active`, migration `user_active`). The last active
@@ -115,6 +150,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - `docs/01-product/00-goals-and-success-metrics.md`: the Challenge 2 problem statement, seven
   goals with metrics, a project scorecard and a capability-to-ticket coverage table. Tickets gained
   a `Goal` column; forecast definitions added to the dashboards spec.
+
+### Fixed
+
+- Moving a deal to the stage it is already in no longer writes an update or an audit row.
 
 ### Changed
 

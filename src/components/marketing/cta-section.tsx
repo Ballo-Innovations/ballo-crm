@@ -8,11 +8,11 @@ import { WaveBackground } from "./wave-background";
  */
 const ISLAND_TOKENS = {
   "--ink": "#ffffff",
-  "--shell": "#0d0d0d",
-  "--card": "#1a1a1a",
-  "--soft": "#222222",
-  "--line": "#3a3a3a",
-  "--mute": "#c4c4c4",
+  "--shell": "oklch(0.24 0.12 270)",
+  "--card": "oklch(0.29 0.11 268)",
+  "--soft": "oklch(0.33 0.1 266)",
+  "--line": "oklch(0.42 0.08 262)",
+  "--mute": "oklch(0.84 0.04 245)",
 } as React.CSSProperties;
 
 export function CtaSection() {
@@ -20,7 +20,7 @@ export function CtaSection() {
     <section id="sign-in" className="mx-auto w-full max-w-[1180px] scroll-mt-24 px-2 md:px-4">
       <div
         style={ISLAND_TOKENS}
-        className="text-ink md:rounded-panel relative isolate overflow-hidden rounded-[28px] bg-[#0d0d0d] px-6 py-14 text-center md:px-14 md:py-[72px] dark:bg-[#050505] dark:ring-1 dark:ring-[#2a2a2a]"
+        className="text-ink md:rounded-panel relative isolate overflow-hidden rounded-[28px] bg-[oklch(0.24_0.12_270)] px-6 py-14 text-center md:px-14 md:py-[72px] dark:bg-[oklch(0.19_0.08_270)] dark:ring-1 dark:ring-[oklch(0.3_0.06_262)]"
       >
         <WaveBackground strength={0.8} flip />
         <div className="mx-auto flex max-w-xl flex-col items-center gap-5">
