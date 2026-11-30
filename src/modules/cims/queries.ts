@@ -13,6 +13,7 @@ import type { Prisma } from "@prisma/client";
 
 import { lusakaDayStart } from "./service";
 import {
+  type ApiKeyRow,
   AUDIT_PAGE_SIZE,
   type AuditJson,
   type AuditParams,
@@ -99,4 +100,23 @@ export async function listAudit(user: SessionUser, p: AuditParams): Promise<Audi
     entities: entities.map((e) => e.entity),
     actors,
   };
+}
+
+// ---------- API keys (E8-03) ----------
+
+/** Every key: name, owner, when made and last used. Never the hash. ADMIN only. */
+export async function listApiKeys(user: SessionUser): Promise<ApiKeyRow[]> {
+  assertCan(user, "admin.manage");
+  const keys = await db.apiKey.findMany({
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      name: true,
+      userId: true,
+      lastUsed: true,
+      createdAt: true,
+      user: { select: { name: true, role: true } },
+    },
+  });
+  return keys.map(({ user: owner, ...k }) => ({ ...k, owner: owner.name, ownerRole: owner.role }));
 }

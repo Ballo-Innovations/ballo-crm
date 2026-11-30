@@ -105,3 +105,25 @@ export type AuditResult = {
   entities: string[];
   actors: { id: string; name: string }[];
 };
+
+// ---------- API keys (E8-03) ----------
+
+/** Make a key for yourself, or (an admin) for another user whose role it then carries. */
+export const newApiKeySchema = z.object({
+  name: z
+    .string({ error: 'Name the key, like "ERP sync".' })
+    .trim()
+    .min(1, 'Name the key, like "ERP sync".')
+    .max(80, "Keep the name under 80 characters."),
+  userId: z.preprocess(blankToNull, z.string().max(40).nullable().optional()),
+});
+
+export type ApiKeyRow = {
+  id: string;
+  name: string;
+  userId: string;
+  owner: string;
+  ownerRole: Role;
+  lastUsed: Date | null;
+  createdAt: Date;
+};

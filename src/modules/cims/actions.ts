@@ -11,7 +11,7 @@ import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
-import { changeUser, createUser } from "./mutations";
+import { changeUser, createApiKey, createUser, revokeApiKey } from "./mutations";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -33,4 +33,16 @@ export async function createUserAction(input: Record<string, string>) {
 
 export async function changeUserAction(id: string, input: { role?: string; active?: string }) {
   return run(async (user) => (await changeUser(user, id, input)).id);
+}
+
+/** Returns the full key once, for the page to show; it is never readable again. */
+export async function createApiKeyAction(input: { name: string; userId?: string }) {
+  return run(async (user) => {
+    const { key, apiKey } = await createApiKey(user, input);
+    return { id: apiKey.id, key };
+  });
+}
+
+export async function revokeApiKeyAction(id: string) {
+  return run((user) => revokeApiKey(user, id));
 }

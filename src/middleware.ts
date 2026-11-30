@@ -1,7 +1,7 @@
 import { getToken } from "next-auth/jwt";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { guardRoute } from "@/lib/auth-routes";
+import { bearerToken, guardRoute } from "@/lib/auth-routes";
 import { sessionUserFromToken } from "@/lib/auth-session";
 
 /**
@@ -21,7 +21,12 @@ export default async function middleware(request: NextRequest) {
   });
 
   const { pathname, search } = request.nextUrl;
-  const decision = guardRoute(pathname, search, sessionUserFromToken(token) !== null);
+  const decision = guardRoute(
+    pathname,
+    search,
+    sessionUserFromToken(token) !== null,
+    bearerToken(request.headers.get("authorization")) !== null,
+  );
 
   if (decision.kind === "redirect") {
     return NextResponse.redirect(new URL(decision.to, request.nextUrl));
