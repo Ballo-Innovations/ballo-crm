@@ -17,6 +17,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E3-01: Engagement log at `/engagement`: log a DC tour, demo, event or meeting against an account
+  (optional contact, open deal and product, date up to today, notes) from the drawer, then search
+  and filter the event log by type. Logging recomputes and stores the account engagement score
+  in the same transaction (scoring spec: DC tour 25, Demo 20, Event 10, Meeting 8, Email replied
+  3, last 90 days, capped at 100); `recomputeAccountEngagementScore` in
+  `src/modules/engagement/mutations.ts` is the hook for other modules. Reps, marketing, managers
+  and admins can log, on accounts they can see. Playwright spec in `e2e/engagement.spec.ts`.
+
 - E1-02: Convert a lead from its drawer: to a new account named after the lead (with a sector) or
   an existing one, plus the deal (name, value, close date, products). One transaction adds the
   contact (unless the account has that email already) and a Qualify deal, marks the lead
