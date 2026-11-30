@@ -15,10 +15,6 @@ import { parseEventTypes, parseListParams } from "@/modules/accounts/service";
 
 import { ACCOUNT_SECTIONS, TIMELINE_PAGE, type AccountSection } from "@/modules/accounts/types";
 
-import { getAbmAccount, listStrategicAccounts } from "@/modules/abm/queries";
-import { parseAbmParams } from "@/modules/abm/service";
-
-import { AbmView } from "./abm-view";
 import { AccountsList } from "./accounts-list";
 import { AccountsTabs } from "./accounts-tabs";
 
@@ -42,25 +38,8 @@ export default async function AccountsPage({
 
   const raw = await searchParams;
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
+  // The ABM tab (`?tab=abm`) is rewritten to src/app/(app)/abm (next.config.ts).
   const showAbm = can(user, "abm.manage");
-
-  // ABM tab (E3-03): strategic accounts for ADMIN, MANAGER and MARKETING only; others get 403.
-  if (raw.tab === "abm") {
-    if (!showAbm) forbidden();
-    const abmParams = parseAbmParams(raw);
-    const [abmResult, detail] = await Promise.all([
-      listStrategicAccounts(user, abmParams).catch(() => "error" as const),
-      openId ? getAbmAccount(user, openId).catch(() => "error" as const) : null,
-    ]);
-    return (
-      <>
-        <h1 className="text-[26px] font-bold tracking-tight">Accounts</h1>
-        <AccountsTabs current="abm" />
-        <AbmView params={abmParams} result={abmResult} openId={openId} detail={detail} />
-      </>
-    );
-  }
-
   const params = parseListParams(raw);
   const section: AccountSection =
     (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
