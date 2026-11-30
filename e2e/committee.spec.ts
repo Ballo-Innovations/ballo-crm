@@ -9,7 +9,10 @@ import { expectNoHorizontalScroll, signIn } from "./helpers";
 const db = new PrismaClient();
 const TAG = `e2e-cm-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-test.afterAll(async () => {
+// Each worker has its own TAG and runs one test at a time: remove its data after every test,
+// so specs that count accounts in parallel (accounts.spec.ts) see it as briefly as possible.
+// Tier 3, so the deals never show in the ABM tab either.
+test.afterEach(async () => {
   const accounts = await db.account.findMany({
     where: { name: { startsWith: TAG } },
     select: { id: true },
@@ -31,6 +34,9 @@ test.afterAll(async () => {
   });
   await db.opportunity.deleteMany({ where: { accountId: { in: ids } } });
   await db.account.deleteMany({ where: { id: { in: ids } } });
+});
+
+test.afterAll(async () => {
   await db.$disconnect();
 });
 
@@ -38,7 +44,7 @@ test("adds, edits and removes committee members from the deal drawer", async ({ 
   const prefix = `${TAG}-${info.project.name}-${info.repeatEachIndex}${info.retry}`;
   const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
   const account = await db.account.create({
-    data: { name: `${prefix} Kafue Foods`, sector: "RETAIL", tier: "TIER1", ownerId: admin.id },
+    data: { name: `${prefix} Kafue Foods`, sector: "RETAIL", tier: "TIER3", ownerId: admin.id },
   });
   const opp = await db.opportunity.create({
     data: {
@@ -122,7 +128,7 @@ test("a read-only role sees the map without edit controls", async ({ page }, inf
   const prefix = `${TAG}-ro-${info.project.name}-${info.repeatEachIndex}${info.retry}`;
   const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
   const account = await db.account.create({
-    data: { name: `${prefix} Lusaka Mills`, sector: "RETAIL", tier: "TIER2", ownerId: admin.id },
+    data: { name: `${prefix} Lusaka Mills`, sector: "RETAIL", tier: "TIER3", ownerId: admin.id },
   });
   const opp = await db.opportunity.create({
     data: {
