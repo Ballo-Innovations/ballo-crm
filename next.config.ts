@@ -8,11 +8,27 @@ const nextConfig: NextConfig = {
   // Old module URLs from before the nav followed the design system.
   async redirects() {
     return [
-      { source: "/abm", destination: "/accounts", permanent: true },
+      { source: "/abm", destination: "/accounts?tab=abm", permanent: true },
       { source: "/vsi", destination: "/forecast", permanent: true },
       { source: "/insights", destination: "/intelligence", permanent: true },
       { source: "/admin", destination: "/settings", permanent: true },
     ];
+  },
+  // The ABM tab (E3-03) is served by src/app/(app)/(abm)/accounts/abm, outside the accounts
+  // segment's loading.tsx: a streamed page cannot change its status, so forbidden() would
+  // answer 200 instead of 403.
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/accounts",
+          has: [{ type: "query", key: "tab", value: "abm" }],
+          destination: "/accounts/abm",
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
 };
 

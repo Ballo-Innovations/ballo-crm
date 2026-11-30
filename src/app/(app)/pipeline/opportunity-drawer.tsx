@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { Trophy, XCircle } from "lucide-react";
 
+import { CommitteeEditor } from "@/components/abm/committee-map";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
@@ -18,6 +19,7 @@ import {
   logActivityAction,
   updateOpportunityAction,
 } from "@/modules/pipeline/actions";
+import type { CommitteeView } from "@/modules/abm/types";
 import { closeDateLabel, missingCommitteeRoles } from "@/modules/pipeline/service";
 import {
   ACTIVITY_TYPES,
@@ -40,6 +42,7 @@ export function OpportunityDrawerBody({
   accounts,
   canCreate,
   canEdit,
+  committee = null,
   onMove,
   onCloseDeal,
   onSaved,
@@ -52,6 +55,8 @@ export function OpportunityDrawerBody({
   accounts: { id: string; name: string }[];
   canCreate: boolean;
   canEdit: boolean;
+  /** The buying committee map and editor (E3-02); without it the drawer lists the committee. */
+  committee?: CommitteeView | null;
   onMove: (stage: Stage) => void;
   onCloseDeal: (stage: "CLOSED_WON" | "CLOSED_LOST") => void;
   onSaved: (id: string) => void;
@@ -106,6 +111,7 @@ export function OpportunityDrawerBody({
   return (
     <DealSummary
       deal={deal}
+      committee={committee?.opportunityId === deal.id ? committee : null}
       canEdit={canEdit}
       onEdit={() => setEditing(true)}
       onMove={onMove}
@@ -116,12 +122,14 @@ export function OpportunityDrawerBody({
 
 function DealSummary({
   deal,
+  committee,
   canEdit,
   onEdit,
   onMove,
   onCloseDeal,
 }: {
   deal: OpportunityDetail;
+  committee: CommitteeView | null;
   canEdit: boolean;
   onEdit: () => void;
   onMove: (stage: Stage) => void;
@@ -242,7 +250,9 @@ function DealSummary({
         <h3 id="committee-h" className="text-[15px] font-semibold">
           Buying committee
         </h3>
-        {deal.committee.length ? (
+        {committee ? (
+          <CommitteeEditor committee={committee} />
+        ) : deal.committee.length ? (
           <ul className="flex flex-col gap-1">
             {deal.committee.map((m) => (
               <li
@@ -263,7 +273,7 @@ function DealSummary({
         ) : (
           <p className="text-mute text-sm">No one on the buying committee yet.</p>
         )}
-        {missing.length > 0 && (
+        {!committee && missing.length > 0 && (
           <p className="text-mute text-xs">
             Missing: {missing.map((r) => COMMITTEE_ROLE_LABEL[r]).join(", ")}
           </p>
