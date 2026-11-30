@@ -204,3 +204,32 @@ export function groupByRole(
     members: members.filter((m) => m.role === role).sort((a, b) => text(a.name, b.name)),
   }));
 }
+
+// ---------- Committee coverage (scoring spec, `c_bc`) ----------
+
+/**
+ * Weight of each committee role in the coverage factor (docs/01-product/02-scoring-and-grading-
+ * spec.md, "Inputs"): Economic buyer 0.4, Champion 0.3, Technical 0.2, Procurement 0.1. Other
+ * roles are tracked on the map but do not add coverage.
+ */
+export const COMMITTEE_ROLE_WEIGHT: Readonly<Record<CommitteeRole, number>> = {
+  ECONOMIC_BUYER: 0.4,
+  CHAMPION: 0.3,
+  TECHNICAL_BUYER: 0.2,
+  PROCUREMENT: 0.1,
+  USER: 0,
+  INFLUENCER: 0,
+  BLOCKER: 0,
+};
+
+/**
+ * Buying committee coverage `c_bc`, 0 to 1: the sum of the weights of the distinct roles held on
+ * the opportunity's committee (a role counts once however many contacts hold it). Rounded to two
+ * decimals so 0.4 + 0.3 is exactly 0.7. The scoring engine (E4-02) multiplies the score by
+ * `0.6 + 0.4 * c_bc`.
+ */
+export function committeeCoverage(members: readonly { role: CommitteeRole }[]): number {
+  const held = new Set(members.map((m) => m.role));
+  const sum = [...held].reduce((total, role) => total + COMMITTEE_ROLE_WEIGHT[role], 0);
+  return Math.min(1, Math.round(sum * 100) / 100);
+}
