@@ -40,6 +40,53 @@ describe("parseAuditParams", () => {
     expect(auditToQuery(p)).toEqual({ q: "cmx1", entity: "Lead", to: "2026-11-30" });
     expect(parseAuditParams(auditToQuery(p))).toEqual(p);
   });
+
+  it("round trips every filter, including actors, a start date and a later page", () => {
+    const p = parseAuditParams({
+      entity: "Opportunity,User",
+      actor: "u1,u2",
+      from: "2026-11-01",
+      to: "2026-11-30",
+      page: "3",
+    });
+    expect(auditToQuery(p)).toEqual({
+      entity: "Opportunity,User",
+      actor: "u1,u2",
+      from: "2026-11-01",
+      to: "2026-11-30",
+      page: "3",
+    });
+    expect(parseAuditParams(auditToQuery(p))).toEqual(p);
+  });
+
+  it("reads repeated query values, drops duplicates and keeps the first of a repeated single value", () => {
+    expect(
+      parseAuditParams({
+        entity: ["Lead", "Lead,User"],
+        actor: ["u1", "u1"],
+        from: ["2026-11-01", "2026-12-01"],
+        page: ["2", "5"],
+      }),
+    ).toEqual({
+      q: "",
+      entity: ["Lead", "User"],
+      actor: ["u1"],
+      from: "2026-11-01",
+      to: null,
+      page: 2,
+    });
+  });
+
+  it("trims the record id search and caps it at 60 characters", () => {
+    expect(parseAuditParams({ q: "  cmx1  " }).q).toBe("cmx1");
+    expect(parseAuditParams({ q: "x".repeat(80) }).q).toHaveLength(60);
+  });
+});
+
+describe("lusakaDayStart (date filters are Lusaka calendar days)", () => {
+  it("is midnight in Lusaka, 22:00 UTC the day before", () => {
+    expect(lusakaDayStart("2026-11-30").toISOString()).toBe("2026-11-29T22:00:00.000Z");
+  });
 });
 
 describe("diffRows (expanded row)", () => {
