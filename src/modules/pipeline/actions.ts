@@ -13,6 +13,7 @@ import { errorResponse, type ErrorBody } from "@/lib/validation";
 
 import {
   changeOpportunityStage,
+  convertLead,
   createLead,
   createOpportunity,
   logActivity,
@@ -63,4 +64,8 @@ export async function changeStageAction(
 
 export async function logActivityAction(opportunityId: string, input: Record<string, string>) {
   return run(async (user) => (await logActivity(user, opportunityId, input)).id);
+}
+
+export async function convertLeadAction(leadId: string, input: Record<string, string>) {
+  return run((user) => convertLead(user, leadId, input));
 }

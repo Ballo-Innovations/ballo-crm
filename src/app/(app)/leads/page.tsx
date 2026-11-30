@@ -3,7 +3,7 @@ import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
-import { getLead, listLeads } from "@/modules/pipeline/queries";
+import { getLead, listAccountOptions, listLeads } from "@/modules/pipeline/queries";
 import { canEditLead, parseLeadListParams } from "@/modules/pipeline/service";
 
 import { LeadsList } from "./leads-list";
@@ -34,6 +34,7 @@ export default async function LeadsPage({
   const canCreate = can(user, "records.edit");
   const canEdit =
     openId === "new" ? canCreate : !!lead && lead !== "error" && canEditLead(user, lead);
+  const accounts = canEdit && openId !== "new" ? await listAccountOptions(user) : [];
 
   return (
     <>
@@ -45,6 +46,7 @@ export default async function LeadsPage({
         lead={lead}
         canCreate={canCreate}
         canEdit={canEdit}
+        accounts={accounts}
       />
     </>
   );

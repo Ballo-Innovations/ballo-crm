@@ -87,6 +87,8 @@ export type LeadRow = {
   ownerId: string | null;
   owner: string | null;
   createdAt: Date;
+  /** Set once the lead is converted (E1-02). */
+  convertedOpportunityId: string | null;
 };
 
 export type LeadListParams = {
@@ -343,3 +345,21 @@ export const activityInputSchema = z.object({
 });
 
 export type ActivityInput = z.output<typeof activityInputSchema>;
+
+// ---------- Lead convert (E1-02) ----------
+
+/**
+ * Convert a lead: to an existing account (`accountId`) or a new one named after the lead (blank
+ * id, with a sector when the lead has none), plus the deal, which starts in Qualify.
+ */
+export const convertLeadSchema = opportunityInputSchema
+  .pick({ name: true, amount: true, closeDate: true, productCodes: true })
+  .extend({
+    accountId: z.preprocess(blankToNull, z.string().max(40).nullable()),
+    sector: z.preprocess(
+      blankToNull,
+      z.enum(Sector, { error: "Pick a sector for the new account." }).nullable(),
+    ),
+  });
+
+export type ConvertLeadInput = z.output<typeof convertLeadSchema>;

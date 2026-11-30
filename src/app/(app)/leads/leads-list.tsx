@@ -22,7 +22,7 @@ import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/modules/accounts/phone";
 import { SECTOR_LABEL } from "@/modules/accounts/types";
-import { createLeadAction, updateLeadAction } from "@/modules/pipeline/actions";
+import { convertLeadAction, createLeadAction, updateLeadAction } from "@/modules/pipeline/actions";
 import { leadAge, leadListToQuery } from "@/modules/pipeline/service";
 import {
   EDITABLE_LEAD_STATUSES,
@@ -90,6 +90,7 @@ export function LeadsList({
   lead,
   canCreate,
   canEdit,
+  accounts,
 }: {
   params: LeadListParams;
   result: LeadListResult;
@@ -97,6 +98,7 @@ export function LeadsList({
   lead: LeadState;
   canCreate: boolean;
   canEdit: boolean;
+  accounts: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -238,11 +240,12 @@ export function LeadsList({
             actions={null}
           />
         ) : canEdit ? (
-          <LeadForm
+          <LeadEditor
             key={openView ?? "none"}
             lead={current}
+            accounts={accounts}
             onDone={() => setOpen(null)}
-            onCancel={() => setOpen(null)}
+            onConverted={(oppId) => router.push(`/pipeline?open=${oppId}`)}
           />
         ) : (
           current && <LeadDetails lead={current} />
@@ -272,7 +275,19 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
             <dd className="whitespace-pre-line">{v}</dd>
           </div>
         ))}
-      <p className="text-mute text-xs">Only the owner or a manager can change this lead.</p>
+      {lead.convertedOpportunityId ? (
+        <p className="text-sm">
+          Converted.{" "}
+          <a
+            href={`/pipeline?open=${lead.convertedOpportunityId}`}
+            className="font-semibold underline underline-offset-2"
+          >
+            Open the deal
+          </a>
+        </p>
+      ) : (
+        <p className="text-mute text-xs">Only the owner or a manager can change this lead.</p>
+      )}
     </dl>
   );
 }
@@ -438,6 +453,177 @@ function LeadForm({
         </AppButton>
         <AppButton type="submit" variant="primary" size="sm" loading={saving}>
           {saving ? "Saving…" : "Save lead"}
+        </AppButton>
+      </div>
+    </form>
+  );
+}
+
+/** An existing lead's drawer: edit it, or convert it to an account and a deal (E1-02). */
+function LeadEditor({
+  lead,
+  accounts,
+  onDone,
+  onConverted,
+}: {
+  lead: LeadRow | null;
+  accounts: { id: string; name: string }[];
+  onDone: () => void;
+  onConverted: (opportunityId: string) => void;
+}) {
+  const [converting, setConverting] = useState(false);
+  if (!lead) return <LeadForm lead={null} onDone={onDone} onCancel={onDone} />;
+  if (converting) {
+    return (
+      <ConvertForm
+        lead={lead}
+        accounts={accounts}
+        onConverted={onConverted}
+        onCancel={() => setConverting(false)}
+      />
+    );
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <AppButton variant="hero" onClick={() => setConverting(true)}>
+        Convert to opportunity
+      </AppButton>
+      <LeadForm lead={lead} onDone={onDone} onCancel={onDone} />
+    </div>
+  );
+}
+
+const CONVERT_TOAST = "convert-form-errors";
+
+/** UX flow 1: pick or create the account, then the deal; it lands in Qualify. */
+function ConvertForm({
+  lead,
+  accounts,
+  onConverted,
+  onCancel,
+}: {
+  lead: LeadRow;
+  accounts: { id: string; name: string }[];
+  onConverted: (opportunityId: string) => void;
+  onCancel: () => void;
+}) {
+  const match = accounts.find((a) => a.name.toLowerCase() === lead.company.toLowerCase());
+  const [target, setTarget] = useState<"new" | "existing">(match ? "existing" : "new");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, startSaving] = useTransition();
+  const selectClass =
+    "bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none";
+
+  function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const input = {
+      accountId: target === "existing" ? String(fd.get("accountId") ?? "") : "",
+      sector: target === "new" ? String(fd.get("sector") ?? "") : "",
+      name: String(fd.get("name") ?? ""),
+      amount: String(fd.get("amount") ?? ""),
+      closeDate: String(fd.get("closeDate") ?? ""),
+      productCodes: String(fd.get("productCodes") ?? ""),
+    };
+    if (target === "existing" && !input.accountId) {
+      setErrors({ accountId: "Pick the account." });
+      return;
+    }
+    startSaving(async () => {
+      const res = await convertLeadAction(lead.id, input);
+      if (res.ok) {
+        notify.dismiss(CONVERT_TOAST);
+        notify.success("Lead converted. The deal is in Qualify.");
+        onConverted(res.data.opportunityId);
+        return;
+      }
+      setErrors(res.error.fields ?? {});
+      if (res.error.fields) notify.error("Fix the highlighted fields", { id: CONVERT_TOAST });
+      else notify.error(res.error.message);
+    });
+  }
+
+  return (
+    <form onSubmit={submit} noValidate aria-label="Convert lead" className="flex flex-col gap-1">
+      <p className="text-mute text-sm">
+        {lead.contactName} becomes a contact at the account, and the deal starts in Qualify.
+      </p>
+      <div role="radiogroup" aria-label="Account" className="flex flex-col gap-1.5 pt-3">
+        <span className="text-[13px] font-semibold">Account</span>
+        {(
+          [
+            ["new", `New account: ${lead.company}`],
+            ["existing", "An existing account"],
+          ] as const
+        ).map(([v, label]) => (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={target === v}
+            onClick={() => setTarget(v)}
+            className={cn(
+              "rounded-2xl border px-4 py-3 text-left text-sm transition-colors",
+              target === v ? "border-ink bg-soft font-semibold" : "border-line hover:border-ink",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {target === "existing" ? (
+        <label className="flex flex-col gap-1.5 pt-3">
+          <span className={cn("text-[13px] font-semibold", errors.accountId && "text-danger")}>
+            Which account
+          </span>
+          <select
+            name="accountId"
+            defaultValue={match?.id ?? ""}
+            className={cn(selectClass, errors.accountId && "border-danger")}
+          >
+            <option value="">Pick the account</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          {errors.accountId && <span className="text-danger pl-1 text-xs">{errors.accountId}</span>}
+        </label>
+      ) : (
+        <label className="flex flex-col gap-1.5 pt-3">
+          <span className={cn("text-[13px] font-semibold", errors.sector && "text-danger")}>
+            Sector
+          </span>
+          <select
+            name="sector"
+            defaultValue={lead.sector ?? ""}
+            className={cn(selectClass, errors.sector && "border-danger")}
+          >
+            <option value="">Pick a sector</option>
+            {LEAD_SECTORS.map((s) => (
+              <option key={s} value={s}>
+                {SECTOR_LABEL[s]}
+              </option>
+            ))}
+          </select>
+          {errors.sector && <span className="text-danger pl-1 text-xs">{errors.sector}</span>}
+        </label>
+      )}
+      <PillField name="name" label="Deal name" defaultValue={lead.company} error={errors.name} />
+      <PillField name="amount" inputMode="decimal" label="Annual value (K)" error={errors.amount} />
+      <PillField name="closeDate" type="date" label="Expected close" error={errors.closeDate} />
+      <PillField
+        name="productCodes"
+        label="Products (optional, comma separated)"
+        error={errors.productCodes}
+      />
+      <div className="mt-4 flex gap-2">
+        <AppButton type="submit" loading={saving}>
+          Convert
+        </AppButton>
+        <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>
+          Cancel
         </AppButton>
       </div>
     </form>
