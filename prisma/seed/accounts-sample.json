@@ -27,7 +27,7 @@
     "subscriptions": ["COLO", "DRAAS", "MSEC"]
   },
   {
-    "name": "Ministry of Health",
+    "name": "Mwembeshi Health Directorate",
     "sector": "GOVERNMENT",
     "tier": "TIER2",
     "lifecycle": "ONBOARDING",
@@ -36,7 +36,7 @@
     "subscriptions": ["FIB"]
   },
   {
-    "name": "Hope Zambia",
+    "name": "Bright Futures Trust",
     "sector": "NGO",
     "tier": "TIER3",
     "lifecycle": "ACTIVE",
@@ -63,7 +63,7 @@
     "subscriptions": []
   },
   {
-    "name": "UNZA ICT",
+    "name": "Kalingalinga University ICT",
     "sector": "EDUCATION_HEALTH",
     "tier": "TIER3",
     "lifecycle": "ACTIVE",
