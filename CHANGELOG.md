@@ -21,6 +21,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E8-06: ⌘K / Ctrl+K search: accounts, contacts, opportunities and contracts in the command
+  palette, grouped, five a group, only records the user may see; Enter opens the record.
+  `GET /api/v1/search?q=`.
+
 - E8-05: Data protection (admins only): Settings, Data protection tab with per-account marketing
   consent, JSON export (account, contacts, deals, contracts) and erase (contacts anonymised, deals
   and contracts kept; confirm by typing the account name), plus the policy text. Consent also shows

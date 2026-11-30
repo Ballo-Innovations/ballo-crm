@@ -1,0 +1,111 @@
+import "server-only";
+
+import type { Prisma } from "@prisma/client";
+
+import { db } from "@/lib/db";
+import { accountReadFilter, can, type RbacUser } from "@/lib/rbac";
+
+import { initialsOf, searchTerm } from "./service";
+import { SEARCH_PER_GROUP, type SearchResult } from "./types";
+
+/**
+ * ⌘K search (E8-06): accounts, contacts, opportunities and contracts whose name matches, at most
+ * five a group, only on accounts the user may see (a rep: their team's).
+ */
+export async function searchRecords(user: RbacUser, raw: string): Promise<SearchResult[]> {
+  const q = searchTerm(raw);
+  if (!q || !can(user, "records.view")) return [];
+  const has = { contains: q, mode: "insensitive" as const };
+  const account: Prisma.AccountWhereInput = accountReadFilter(user);
+  const words = q.split(" ");
+  const contactWhere: Prisma.ContactWhereInput = {
+    account,
+    OR: [
+      { firstName: has },
+      { lastName: has },
+      { email: has },
+      ...(words.length > 1
+        ? [
+            {
+              AND: [
+                { firstName: { contains: words[0]!, mode: "insensitive" as const } },
+                { lastName: { contains: words.slice(1).join(" "), mode: "insensitive" as const } },
+              ],
+            },
+          ]
+        : []),
+    ],
+  };
+  const take = SEARCH_PER_GROUP;
+  const [accounts, contacts, opps, contracts] = await Promise.all([
+    db.account.findMany({
+      where: { AND: [account, { name: has }] },
+      select: { id: true, name: true, city: true, sector: true },
+      orderBy: { name: "asc" },
+      take,
+    }),
+    db.contact.findMany({
+      where: contactWhere,
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        title: true,
+        accountId: true,
+        account: { select: { name: true } },
+      },
+      orderBy: { lastName: "asc" },
+      take,
+    }),
+    db.opportunity.findMany({
+      where: { account, name: has },
+      select: { id: true, name: true, stage: true, account: { select: { name: true } } },
+      orderBy: { updatedAt: "desc" },
+      take,
+    }),
+    db.contract.findMany({
+      where: { account, title: has },
+      select: { id: true, title: true, status: true, account: { select: { name: true } } },
+      orderBy: { endDate: "asc" },
+      take,
+    }),
+  ]);
+  const cap = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
+  return [
+    ...accounts.map((a) => ({
+      id: a.id,
+      group: "Accounts" as const,
+      title: a.name,
+      subtitle: [cap(a.sector), a.city].filter(Boolean).join(" · "),
+      initials: initialsOf(a.name),
+      href: `/accounts?open=${a.id}`,
+    })),
+    ...contacts.map((c) => {
+      const name = `${c.firstName} ${c.lastName}`.trim();
+      return {
+        id: c.id,
+        group: "Contacts" as const,
+        title: name,
+        subtitle: [c.title, c.account.name].filter(Boolean).join(" · "),
+        initials: initialsOf(name),
+        href: `/accounts?open=${c.accountId}&section=contacts`,
+      };
+    }),
+    ...opps.map((o) => ({
+      id: o.id,
+      group: "Opportunities" as const,
+      title: o.name,
+      subtitle: `${o.account.name} · ${cap(o.stage)}`,
+      initials: initialsOf(o.name),
+      href: `/pipeline?open=${o.id}`,
+    })),
+    ...contracts.map((c) => ({
+      id: c.id,
+      group: "Contracts" as const,
+      title: c.title,
+      subtitle: `${c.account.name} · ${cap(c.status)}`,
+      initials: initialsOf(c.title),
+      href: `/contracts?open=${c.id}`,
+    })),
+  ];
+}
