@@ -22,6 +22,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   (callId, 1 to 6 minute duration), ERP (`ERP-xxxx`, line items echoed), eSPF (`ESPF-xxxx`,
   status alternating ACTIVE/SUSPENDED) and email (messageId). SMS and email accept the BalloAds
   paths, bodies and error shape, so switching `INTEGRATION_MODE` changes no calling code.
+- E9-08: BalloAds live adapters for SMS and email (`INTEGRATION_MODE=live`), with the API key
+  sent as `x-api-key`; outside prod only a `ba_test_` key is used. New public webhook
+  `POST /api/v1/webhooks/balloads` checks an HMAC-SHA256 signature (401 and no writes when bad or
+  missing), records delivery status on the sent message and turns replies into SMS or EMAIL_IN
+  events on the matching contact's account. Every call and webhook writes an `IntegrationLog`
+  row; errors and timeouts are logged as failed and never thrown. The assumed BalloAds formats are
+  written up in the integrations spec.
+
 - E9-01: Integration adapters in `src/modules/integrations/`: SMS, telephony, ERP, eSPF and email
   interfaces per the integrations spec, mock adapters for the mock-integrations service, and
   `getAdapter(name)`, which picks the mock or BalloAds (SMS and email, live mode) by
