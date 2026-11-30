@@ -8,9 +8,10 @@ import "server-only";
 import { Stage, type Prisma } from "@prisma/client";
 
 import { db } from "@/lib/db";
-import { accountReadFilter, assertCan, type RbacUser } from "@/lib/rbac";
+import { accountReadFilter, assertCan, can, canEditRecord, type RbacUser } from "@/lib/rbac";
 
 import {
+  committeeCoverage,
   filterStrategic,
   parsePlaybook,
   sortStrategic,
@@ -21,6 +22,7 @@ import {
   STRATEGIC_TIERS,
   type AbmAccountDetail,
   type AbmParams,
+  type CommitteeView,
   type StrategicListResult,
 } from "./types";
 
@@ -126,7 +128,53 @@ export async function getAbmAccount(
       name: o.name,
       stage: o.stage,
       amount: o.amount,
-      committee: { opportunityId: o.id, members: o.committee.map(toMemberView), contacts },
+      committee: committeeView(user, o, contacts),
     })),
   };
+}
+
+function committeeView(
+  user: AbmUser,
+  o: { id: string; ownerId: string; committee: Parameters<typeof toMemberView>[0][] },
+  contacts: { id: string; name: string }[],
+): CommitteeView {
+  return {
+    opportunityId: o.id,
+    members: o.committee.map(toMemberView),
+    contacts,
+    coverage: committeeCoverage(o.committee),
+    canEdit: can(user, "records.edit") && canEditRecord(user, o),
+  };
+}
+
+/**
+ * One deal's buying committee for the opportunity drawer (E3-02), with the account's contacts
+ * to add from. Null when the deal is missing or not visible to this user.
+ */
+export async function getCommitteeView(
+  user: AbmUser,
+  opportunityId: string,
+): Promise<CommitteeView | null> {
+  const o = await db.opportunity.findFirst({
+    where: { id: opportunityId, account: accountReadFilter(user) },
+    select: {
+      id: true,
+      ownerId: true,
+      committee: { select: MEMBER_SELECT },
+      account: {
+        select: {
+          contacts: {
+            select: { id: true, firstName: true, lastName: true },
+            orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+          },
+        },
+      },
+    },
+  });
+  if (!o) return null;
+  const contacts = o.account.contacts.map((c) => ({
+    id: c.id,
+    name: `${c.firstName} ${c.lastName}`,
+  }));
+  return committeeView(user, o, contacts);
 }

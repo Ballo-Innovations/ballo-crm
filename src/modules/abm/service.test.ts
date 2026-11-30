@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   abmParamsToQuery,
   annualRecurringRevenue,
+  COMMITTEE_ROLE_WEIGHT,
+  committeeCoverage,
   filterStrategic,
   groupByRole,
   isStrategicTier,
@@ -232,6 +234,51 @@ describe("toMemberView", () => {
       role: "TECHNICAL_BUYER",
       engaged: true,
     });
+  });
+});
+
+// E3-02: committee coverage feeds scoring (spec: EB 0.4, Champion 0.3, Technical 0.2,
+// Procurement 0.1). The spec's worked example has coverage 0.7 (no Technical buyer).
+describe("committeeCoverage", () => {
+  it("is 0 for an empty committee", () => {
+    expect(committeeCoverage([])).toBe(0);
+  });
+
+  it("is 0.7 for the worked example: economic buyer and champion, no technical buyer", () => {
+    expect(committeeCoverage([{ role: "ECONOMIC_BUYER" }, { role: "CHAMPION" }])).toBe(0.7);
+    // Feeds the score: 75 * (0.6 + 0.4 * 0.7) = 66 before engagement (spec: x 0.88).
+    expect(
+      0.6 + 0.4 * committeeCoverage([{ role: "ECONOMIC_BUYER" }, { role: "CHAMPION" }]),
+    ).toBeCloseTo(0.88, 10);
+  });
+
+  it("weighs each scoring role per the spec", () => {
+    expect(committeeCoverage([{ role: "ECONOMIC_BUYER" }])).toBe(0.4);
+    expect(committeeCoverage([{ role: "CHAMPION" }])).toBe(0.3);
+    expect(committeeCoverage([{ role: "TECHNICAL_BUYER" }])).toBe(0.2);
+    expect(committeeCoverage([{ role: "PROCUREMENT" }])).toBe(0.1);
+  });
+
+  it("is 1 with all four scoring roles, and never more", () => {
+    expect(
+      committeeCoverage([
+        { role: "ECONOMIC_BUYER" },
+        { role: "CHAMPION" },
+        { role: "TECHNICAL_BUYER" },
+        { role: "PROCUREMENT" },
+        { role: "BLOCKER" },
+      ]),
+    ).toBe(1);
+  });
+
+  it("counts a role once however many people hold it, and other roles add nothing", () => {
+    expect(committeeCoverage([{ role: "CHAMPION" }, { role: "CHAMPION" }, { role: "USER" }])).toBe(
+      0.3,
+    );
+    expect(committeeCoverage([{ role: "USER" }, { role: "INFLUENCER" }, { role: "BLOCKER" }])).toBe(
+      0,
+    );
+    expect(Object.values(COMMITTEE_ROLE_WEIGHT).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
   });
 });
 

@@ -4,7 +4,7 @@ import { useOptimistic, useRef, useTransition } from "react";
 import { Tier } from "@prisma/client";
 import { usePathname, useRouter } from "next/navigation";
 
-import { CommitteeMap } from "@/components/abm/committee-map";
+import { CommitteeEditor } from "@/components/abm/committee-map";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
@@ -277,7 +277,7 @@ function AbmDrawer({
                       {STAGE_LABEL[d.stage]} - {formatZMWCompact(d.amount)}
                     </span>
                   </div>
-                  <CommitteeMap committee={d.committee} />
+                  <CommitteeEditor committee={d.committee} />
                 </article>
               ))
             )}
