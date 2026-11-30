@@ -17,6 +17,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E9-02: `mock-integrations` Express service on port 4100 with a `/health` healthcheck and its
+  own Dockerfile: SMS (QUEUED, then a delivery receipt to the app webhook 2s later), telephony
+  (callId, 1 to 6 minute duration), ERP (`ERP-xxxx`, line items echoed), eSPF (`ESPF-xxxx`,
+  status alternating ACTIVE/SUSPENDED) and email (messageId). SMS and email accept the BalloAds
+  paths, bodies and error shape, so switching `INTEGRATION_MODE` changes no calling code.
+
 - E1-02: Convert a lead from its drawer: to a new account named after the lead (with a sector) or
   an existing one, plus the deal (name, value, close date, products). One transaction adds the
   contact (unless the account has that email already) and a Qualify deal, marks the lead

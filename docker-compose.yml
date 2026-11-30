@@ -22,8 +22,21 @@ services:
   mock-integrations:
     profiles: ["full"]
     build: ./mock-integrations
-    environment: { APP_WEBHOOK_URL: http://app:3000/api/v1/webhooks }
+    environment:
+      # SMS delivery receipts go to ${APP_WEBHOOK_URL}/balloads, signed with the secret if set.
+      APP_WEBHOOK_URL: http://app:3000/api/v1/webhooks
+      BALLOADS_WEBHOOK_SECRET: ${BALLOADS_WEBHOOK_SECRET:-}
     ports: ["4100:4100"]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4100/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
   app:
     profiles: ["full"]
     build: .

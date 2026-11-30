@@ -62,7 +62,7 @@ src/
   lib/              db, auth, audit, errors, env, money, llm, site nav
   components/ui/    shadcn primitives
 prisma/             schema.prisma, seed.ts, seed/*.json
-mock-integrations/  mock SMS / telephony / ERP / eSPF service (not built yet)
+mock-integrations/  mock SMS / telephony / ERP / eSPF / email service (Express, port 4100)
 deploy/             compose file, deploy and backup scripts for dev / stage / prod
 docs/               the project kit: specs, architecture, tickets, QA, pitch
 ```
