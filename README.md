@@ -26,11 +26,15 @@ Prerequisites: Node.js 22+, pnpm 10, Docker.
 ```bash
 pnpm install
 cp .env.example .env
-docker compose up -d      # Postgres + MinIO
+docker compose up -d db minio mock-integrations   # backing services
 pnpm exec prisma db push  # create the schema (see the note below)
 pnpm db:seed              # product catalogue only, until E0-10
 pnpm dev                  # http://localhost:3000
 ```
+
+To run the whole stack in containers instead (db, MinIO, mock-integrations, migrations and seed,
+then the app on http://localhost:3000), run `docker compose up` after `cp .env.example .env`.
+Every service has a healthcheck; `docker compose ps` should show them all as healthy.
 
 Until the first migration is merged (ticket E0-03) use `prisma db push` as shown, and do not
 commit a migration you generate locally. After E0-03, use `pnpm db:migrate` instead.

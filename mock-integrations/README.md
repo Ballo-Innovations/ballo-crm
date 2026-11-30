@@ -16,7 +16,8 @@ pnpm start          # http://localhost:4100
 pnpm test           # node:test, no extra dependencies
 ```
 
-Or with the rest of the stack: `docker compose --profile full up` from the repo root.
+Or in a container from the repo root: `docker compose up mock-integrations` (alone) or
+`docker compose up` (the whole stack). Compose runs its healthcheck against `GET /health`.
 
 | Variable                  | Default                       | Purpose                                                       |
 | ------------------------- | ----------------------------- | ------------------------------------------------------------- |

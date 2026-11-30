@@ -17,6 +17,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E0-02: `docker compose up` boots the whole local stack with no profile: db, MinIO,
+  mock-integrations, a one-off `migrate` job (migrations, then the seed) and the app on :3000.
+  MinIO, mock-integrations and the app now have healthchecks (db already had one), and the app
+  waits for all of them plus a successful `migrate`. `.env.example` explains which values compose
+  overrides and its `AUTH_SECRET` placeholder now meets the 32-character minimum.
+
 - E9-02: `mock-integrations` Express service on port 4100 with a `/health` healthcheck and its
   own Dockerfile: SMS (QUEUED, then a delivery receipt to the app webhook 2s later), telephony
   (callId, 1 to 6 minute duration), ERP (`ERP-xxxx`, line items echoed), eSPF (`ESPF-xxxx`,

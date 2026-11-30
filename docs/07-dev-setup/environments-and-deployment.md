@@ -66,7 +66,9 @@ Each environment is one Docker Compose project made from [deploy/compose.yml](..
 | `minio`   | `cgr.dev/chainguard/minio`                          | 256 MB     | Not published outside the Docker network    |
 | `migrate` | `ghcr.io/ballo-innovations/ballo-crm-migrate:<sha>` | -          | One-off: `prisma migrate deploy`, `db:seed` |
 
-`mock-integrations` joins this file when ticket E9-02 builds it.
+`mock-integrations` is built (ticket E9-02, `mock-integrations/Dockerfile`) and runs in the local
+`docker-compose.yml`, but is not in this file yet: adding it needs a `deploy/` change and an image
+for the Deploy workflow to publish.
 
 MinIO stopped publishing its own images on Docker Hub and Quay, so both compose files use
 Chainguard's build of the same server. The `contracts` bucket is not created by the deploy; the
@@ -203,7 +205,9 @@ The passwords are in the team's private access doc. Everyone shares this data, s
 - Test destructive changes (deleting, bulk edits) locally first.
 - If dev data gets into a bad state, ask before resetting it: `ssh crm dev seed --reset`.
 
-To go back to fully local, start `docker compose up` and use the values in `.env.example`.
+To go back to fully local, start `docker compose up -d db minio mock-integrations` and use the
+values in `.env.example`. (`docker compose up` with no service names also starts the app in a
+container on port 3000, which clashes with `pnpm dev`.)
 
 How it is set up: `DB_PUBLISH` and `S3_PUBLISH` in dev's server `.env` publish the two services
 on the host's loopback only, and `ballocrm-admin add-user` grants `port-forwarding` with
