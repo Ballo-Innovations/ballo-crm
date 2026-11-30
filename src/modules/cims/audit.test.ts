@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { auditToQuery, diffRows, parseAuditParams } from "./service";
+import { auditToQuery, diffRows, lusakaDayStart, parseAuditParams } from "./service";
 
 // E8-02: the audit log page's URL state and the expanded before/after view.
 
@@ -59,5 +59,32 @@ describe("diffRows (expanded row)", () => {
     expect(diffRows({ email: "a@b.zm" }, null)).toEqual([
       { field: "email", before: "a@b.zm", after: null },
     ]);
+  });
+});
+
+describe("audit URL state, more shapes", () => {
+  it("reads repeated parameters and keeps every filter in the URL", () => {
+    const p = parseAuditParams({
+      entity: ["Lead", "Opportunity,Lead"],
+      actor: ["u1", "u2"],
+      from: ["2026-11-01", "2026-11-09"],
+      page: "3",
+    });
+    expect(p).toMatchObject({
+      entity: ["Lead", "Opportunity"],
+      actor: ["u1", "u2"],
+      from: "2026-11-01",
+      page: 3,
+    });
+    expect(auditToQuery(p)).toEqual({
+      entity: "Lead,Opportunity",
+      actor: "u1,u2",
+      from: "2026-11-01",
+      page: "3",
+    });
+  });
+
+  it("starts a Lusaka day at 22:00 UTC the day before", () => {
+    expect(lusakaDayStart("2026-11-30").toISOString()).toBe("2026-11-29T22:00:00.000Z");
   });
 });
