@@ -17,6 +17,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E9-01: Integration adapters in `src/modules/integrations/`: SMS, telephony, ERP, eSPF and email
+  interfaces per the integrations spec, mock adapters for the mock-integrations service, and
+  `getAdapter(name)`, which picks the mock or BalloAds (SMS and email, live mode) by
+  `INTEGRATION_MODE`. Every call, including failures, writes an `IntegrationLog` row and resolves
+  to a typed `AdapterResult` instead of throwing.
+
 - E1-02: Convert a lead from its drawer: to a new account named after the lead (with a sector) or
   an existing one, plus the deal (name, value, close date, products). One transaction adds the
   contact (unless the account has that email already) and a Qualify deal, marks the lead
