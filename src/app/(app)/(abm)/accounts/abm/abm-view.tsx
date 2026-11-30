@@ -2,7 +2,7 @@
 
 import { useOptimistic, useRef, useTransition } from "react";
 import { Tier } from "@prisma/client";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 import { CommitteeEditor } from "@/components/abm/committee-map";
 import { DataTable, type Column } from "@/components/shared/data-table";
@@ -107,7 +107,6 @@ export function AbmView({
   detail: AbmDetailState;
 }) {
   const router = useRouter();
-  const pathname = usePathname();
   const [pending, startTransition] = useTransition();
   const [drawerPending, startDrawer] = useTransition();
   const [view, setView] = useOptimistic(params);
@@ -122,7 +121,8 @@ export function AbmView({
   function href(p: AbmParams, open: string | null) {
     const query = abmParamsToQuery(p);
     if (open) query.open = open;
-    return `${pathname}?${new URLSearchParams(query).toString()}`;
+    // The visible URL is /accounts?tab=abm (next.config.ts rewrites it to this route).
+    return `/accounts?${new URLSearchParams(query).toString()}`;
   }
 
   function go(next: Partial<AbmParams>) {
