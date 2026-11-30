@@ -125,6 +125,7 @@ export function AccountsList({
   services,
   timeline,
   canEdit,
+  consent = null,
 }: {
   params: AccountListParams;
   result: AccountListResult;
@@ -135,6 +136,7 @@ export function AccountsList({
   services: ServicesState | null;
   timeline: TimelineState | null;
   canEdit: boolean;
+  consent?: { value: boolean; canEdit: boolean } | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -295,6 +297,7 @@ export function AccountsList({
         services={services}
         timeline={timeline}
         canEdit={canEdit}
+        consent={consent}
       />
     </DockedSplit>
   );
