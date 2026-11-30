@@ -1,0 +1,90 @@
+import "server-only";
+
+import { EngagementType, type Prisma } from "@prisma/client";
+
+import { db } from "@/lib/db";
+
+import { toJson } from "./log";
+import { LOG_DIRECTION } from "./types";
+import type { WebhookStore } from "./webhook";
+
+function asObject(value: Prisma.JsonValue | null): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+}
+
+/**
+ * Prisma storage for the BalloAds webhook. Message status has no column of its own: it is kept
+ * in `EngagementEvent.meta.status` (the SMS or email event a caller logged with
+ * `meta.messageId`, E9-06) and in the outbound IntegrationLog row's `payload.deliveryStatus`.
+ */
+export const prismaWebhookStore: WebhookStore = {
+  async recordDelivery(update) {
+    const delivery = {
+      status: update.status,
+      providerStatus: update.providerStatus,
+      statusAt: update.at.toISOString(),
+      ...(update.error ? { statusError: update.error } : {}),
+    };
+    return db.$transaction(async (tx) => {
+      const events = await tx.engagementEvent.findMany({
+        where: { meta: { path: ["messageId"], equals: update.messageId } },
+        select: { id: true, meta: true },
+      });
+      for (const e of events) {
+        await tx.engagementEvent.update({
+          where: { id: e.id },
+          data: { meta: toJson({ ...asObject(e.meta), ...delivery }) },
+        });
+      }
+      const logs = await tx.integrationLog.findMany({
+        where: {
+          direction: LOG_DIRECTION.out,
+          payload: { path: ["messageId"], equals: update.messageId },
+        },
+        select: { id: true, payload: true },
+      });
+      for (const l of logs) {
+        await tx.integrationLog.update({
+          where: { id: l.id },
+          data: { payload: toJson({ ...asObject(l.payload), deliveryStatus: delivery }) },
+        });
+      }
+      return events.length + logs.length;
+    });
+  },
+
+  async findReplySender(match) {
+    const contact = await db.contact.findFirst({
+      where:
+        "email" in match
+          ? { email: { equals: match.email, mode: "insensitive" } }
+          : { phone: { in: match.phones } },
+      orderBy: { id: "asc" },
+      select: { id: true, accountId: true },
+    });
+    return contact ? { contactId: contact.id, accountId: contact.accountId } : null;
+  },
+
+  async replyAlreadyRecorded(providerEventId) {
+    const found = await db.engagementEvent.findFirst({
+      where: { meta: { path: ["providerEventId"], equals: providerEventId } },
+      select: { id: true },
+    });
+    return found !== null;
+  },
+
+  async createReplyEvent(input) {
+    return db.engagementEvent.create({
+      data: {
+        accountId: input.accountId,
+        contactId: input.contactId,
+        type: input.channel === "sms" ? EngagementType.SMS : EngagementType.EMAIL_IN,
+        title: input.title,
+        body: input.body,
+        occurredAt: input.occurredAt,
+        meta: toJson(input.meta),
+      },
+      select: { id: true },
+    });
+  },
+};
