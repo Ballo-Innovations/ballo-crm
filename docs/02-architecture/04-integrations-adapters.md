@@ -125,3 +125,37 @@ assumed shapes, so mock and live mode behave alike.
    sent. A missing URL or key fails the same way. Callers never see an exception: every call
    resolves to an `AdapterResult` (`ok: false` with `CONFIG`, `HTTP`, `TIMEOUT`, `NETWORK`,
    `INVALID_REQUEST` or `INVALID_RESPONSE`). Calls time out after 10 seconds.
+
+## Lead intake (E9-09)
+
+Leads come in on their own through four channels. Each hands its item to one function,
+`ingestLead` in `src/modules/pipeline/intake/handler.ts`, so the rules are the same everywhere.
+
+| Channel                        | Entry point                                   | `Lead.channel`        | Dedupe reference        |
+| ------------------------------ | --------------------------------------------- | --------------------- | ----------------------- |
+| Website form                   | `/enquiry` (public page, server action)       | `WEB_FORM`            | none (matched by email) |
+| Inbound email, unknown sender  | `POST /api/v1/webhooks/email/inbound` (E9-03) | `EMAIL`               | `messageId`             |
+| BalloAds reply, unknown sender | `POST /api/v1/webhooks/balloads` (E9-08)      | `SMS` or `EMAIL`      | provider event `id`     |
+| Another system                 | `POST /api/v1/leads/intake` with an API key   | `API` (or `WEB_FORM`) | `externalId`            |
+
+Rules, in order:
+
+1. Build the lead fields. What the person typed wins; gaps are filled from the email address
+   (company from a business domain, never from free mail such as Gmail; name from the display
+   name or the address), the first valid phone number in the message, and a sector guessed from
+   keywords. An item with no email and no phone is refused.
+2. The same channel reference seen before is a duplicate: no new lead (webhook retries).
+3. A sender who is already a contact gets a `NOTE` engagement event on their account, not a lead.
+4. A sender with an open lead (New, Contacted, Qualified) gets the message added to its notes.
+5. Otherwise a new lead: owned by the API key's rep, else by the owner of the account whose
+   website matches the email domain, else unassigned (the pool reps pick up from).
+
+Every write is audited (actor null for public and webhook channels). The raw item is kept on
+`Lead.intake` (capped at 10 KB). A failed intake never fails a webhook: the webhook still logs
+the item, with the intake error.
+
+Not built yet, and why: Gmail mailbox sync (OAuth and Google's restricted-scope review; forward a
+shared inbox to the email webhook instead), social platform DMs and lead forms (Meta and LinkedIn
+app review), and likes, follows or mentions (an engagement signal for known accounts, not a lead).
+Field extraction is rule-based today; once Brutus narration lands (E5-02) it can add a structured
+extraction step behind the same `buildLeadDraft` contract.

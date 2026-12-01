@@ -5,7 +5,8 @@
  * the login page and Auth.js's own endpoints.
  */
 
-const PUBLIC_EXACT = new Set(["/", "/login", "/api/v1/health", "/openapi.json"]);
+// "/enquiry" is the public website form (E9-09); it rate-limits and checks a honeypot itself.
+const PUBLIC_EXACT = new Set(["/", "/login", "/enquiry", "/api/v1/health", "/openapi.json"]);
 const PUBLIC_PREFIXES = ["/api/auth/", "/sign/", "/api/v1/webhooks/"];
 
 export const LOGIN_PATH = "/login";

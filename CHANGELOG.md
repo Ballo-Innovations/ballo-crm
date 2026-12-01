@@ -7,6 +7,18 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Added
+
+- E9-09: lead intake. Leads now come in on their own from four channels, all through one set of
+  rules in `src/modules/pipeline/intake/` (`ingestLead`): the public website form at `/enquiry`
+  (honeypot and rate limit), inbound email from an unknown sender (E9-03), BalloAds SMS and
+  email replies from an unknown sender (E9-08), and `POST /api/v1/leads/intake` with an API key.
+  Repeats are not new leads, contacts get an engagement event instead, a second message from the
+  same person is added to their open lead, and company, name, phone and sector are filled from
+  the email address and message. New `Lead.channel` (enum `LeadChannel`), `channelRef` and
+  `intake` columns (additive migration); `/leads` shows and filters by "Came in via".
+  `POST /api/v1/leads` (plain create) and `GET /api/v1/leads` are implemented too.
+
 ### Changed
 
 - Colour palette: navy and sky blue, carried over from the earlier BalloCRM site, replaces black

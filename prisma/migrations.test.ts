@@ -31,7 +31,8 @@ describe("prisma migrations", () => {
 
   it("reads the schema", () => {
     expect(models).toHaveLength(20);
-    expect(enums).toHaveLength(12);
+    // 13 since E9-09 added LeadChannel (migration 20261201120000_lead_intake_channel).
+    expect(enums).toHaveLength(13);
   });
 
   it("are locked to PostgreSQL", () => {

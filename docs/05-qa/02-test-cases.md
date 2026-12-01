@@ -58,6 +58,10 @@
 - [ ] TC-72 Erase anonymises contacts; audit ERASE row; commercial data intact
 - [ ] TC-73 Integrations tab shows ERP push after marking opp WON (mock)
 - [ ] TC-74 Inbound email webhook (curl with HMAC) creates EMAIL_IN event on timeline
+- [ ] TC-75 Submit the public /enquiry form; the lead appears on /leads as "Website form" with the message in its notes
+- [ ] TC-76 Inbound email (curl with HMAC) from an unknown sender creates an EMAIL lead; sending the same messageId again does not create a second one
+- [ ] TC-77 A BalloAds SMS reply from an unknown number creates an SMS lead with that phone
+- [ ] TC-78 POST /api/v1/leads/intake with an API key creates a lead; a second message from the same email is added to that lead, and one from an existing contact is logged on their account instead
 
 ## Non-functional
 

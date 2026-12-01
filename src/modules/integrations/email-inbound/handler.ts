@@ -9,11 +9,13 @@ import type { Prisma } from "@prisma/client";
 import { withAudit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { ingestLead } from "@/modules/pipeline/intake/handler";
 
 import { emailTitle, senderEmail, verifySignature } from "./service";
 import {
   INBOUND_STATUS,
   inboundEmailSchema,
+  type InboundEmail,
   type InboundStatus,
   type WebhookResponse,
 } from "./types";
@@ -31,6 +33,28 @@ export async function logInboundEmail(status: InboundStatus, payload: unknown): 
       payload: (payload ?? {}) as Prisma.InputJsonValue,
     },
   });
+}
+
+/** The lead intake's answer for an unknown sender, in the shape logged and returned. */
+async function intakeUnknownSender(
+  email: InboundEmail,
+  now: Date,
+): Promise<{ outcome: string; leadId?: string; error?: string }> {
+  try {
+    const out = await ingestLead(
+      {
+        channel: "EMAIL",
+        channelRef: email.messageId ?? null,
+        from: email.from,
+        message: [email.subject, email.text].filter((s) => s?.trim()).join("\n\n"),
+        raw: { from: email.from, subject: email.subject, messageId: email.messageId ?? null },
+      },
+      { actor: null, now },
+    );
+    return { outcome: out.kind, ...("leadId" in out ? { leadId: out.leadId } : {}) };
+  } catch (err) {
+    return { outcome: "FAILED", error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 function parseJson(raw: string): unknown {
@@ -85,8 +109,14 @@ export async function handleInboundEmail({
     orderBy: { id: "asc" },
   });
   if (contacts.length === 0) {
-    await logInboundEmail(INBOUND_STATUS.unknownSender, logged);
-    return { status: 202, body: { data: { status: "ignored", reason: "unknown sender" } } };
+    // E9-09: someone who is not a contact yet is a lead. The intake dedupes by messageId and by
+    // an open lead from the same address. A failed intake never fails the webhook.
+    const lead = await intakeUnknownSender(email, now);
+    await logInboundEmail(INBOUND_STATUS.unknownSender, { ...logged, ...lead });
+    return {
+      status: 202,
+      body: { data: { status: "lead", reason: "unknown sender", ...lead } },
+    };
   }
 
   if (email.messageId) {
