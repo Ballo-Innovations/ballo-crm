@@ -4,9 +4,12 @@
 
 import "server-only";
 
-import type { EngagementType, Prisma, Sector } from "@prisma/client";
+import { Prisma, Sector, type EngagementType } from "@prisma/client";
 
+import { withAudit } from "@/lib/audit";
+import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { assertCan } from "@/lib/rbac";
 import { accountEngagementScore, engagementWindowStart } from "@/modules/engagement/service";
 import { OPEN_STAGES } from "@/modules/pipeline/types";
 
@@ -190,4 +193,82 @@ export async function rollUpAccountHealth(
     changed += 1;
   }
   return { accounts: accounts.length, changed };
+}
+
+// ---------- Nightly job (E4-05) ----------
+
+export const NIGHTLY_JOB = "nightly-recompute";
+
+export type NightlyResult = {
+  /** Open opportunities recomputed. */
+  opportunities: number;
+  /** How many of them changed score or grade (each gets a ScoreHistory point). */
+  changed: number;
+  /** Accounts whose stored health changed in the roll-up (E2-06). */
+  healthChanged: number;
+  ranAt: string;
+};
+
+/**
+ * The nightly job, also run by hand (TC-23): rolls up account health, then recomputes every
+ * open opportunity. A deal quiet for more than 30 days drops a grade through the same scoring
+ * rules, so a second run finds nothing to change. ADMIN only when a person runs it; the
+ * scheduler passes no actor. Every run leaves an audit row.
+ */
+export async function runNightlyJob(opts: {
+  actor: SessionUser | null;
+  now?: Date;
+}): Promise<NightlyResult> {
+  if (opts.actor) assertCan(opts.actor, "admin.manage");
+  const now = opts.now ?? new Date();
+  return withAudit<NightlyResult>(
+    {
+      actor: opts.actor,
+      entity: "Job",
+      entityId: NIGHTLY_JOB,
+      action: "UPDATE",
+      after: (r: NightlyResult) => r,
+    },
+    async () => {
+      const health = await rollUpAccountHealth({ now });
+      // One query per sector for the medians, instead of one per deal.
+      const medians = new Map<Sector, number | null>();
+      for (const sector of Object.values(Sector)) {
+        medians.set(sector, await sectorMedianAmount(db, sector));
+      }
+      const deals = await db.opportunity.findMany({
+        where: { stage: { in: [...OPEN_STAGES] } },
+        select: { id: true, score: true, grade: true },
+        orderBy: { id: "asc" },
+      });
+      let changed = 0;
+      for (const d of deals) {
+        const out = await recomputeOpportunity(d.id, { now, medians });
+        if (out && (out.score !== d.score || out.grade !== d.grade)) changed += 1;
+      }
+      return {
+        opportunities: deals.length,
+        changed,
+        healthChanged: health.changed,
+        ranAt: now.toISOString(),
+      };
+    },
+  );
+}
+
+/** When the job last ran (by the scheduler or by hand), from its audit rows. */
+export async function lastNightlyRun(): Promise<Date | null> {
+  const row = await db.auditLog.findFirst({
+    where: { entity: "Job", entityId: NIGHTLY_JOB },
+    orderBy: { at: "desc" },
+    select: { at: true },
+  });
+  return row?.at ?? null;
+}
+
+/** Open deals the engine has never scored (for example straight after a seed). */
+export function countUnscoredDeals(): Promise<number> {
+  return db.opportunity.count({
+    where: { stage: { in: [...OPEN_STAGES] }, explanation: { equals: Prisma.DbNull } },
+  });
 }

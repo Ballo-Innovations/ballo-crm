@@ -410,8 +410,11 @@ export function gradeNoteFor(
   e: Pick<ScoreExplanation, "score" | "grade" | "downgradedFrom">,
   facts?: Pick<ScoreInput, "committee" | "budgetConfirmed" | "daysSinceActivity">,
 ): string {
-  if (e.downgradedFrom && facts) {
-    return `Lowered one grade: no activity for ${Math.floor(facts.daysSinceActivity)} days`;
+  if (facts && facts.daysSinceActivity > STALE_DOWNGRADE_DAYS) {
+    const days = Math.floor(facts.daysSinceActivity);
+    return e.downgradedFrom
+      ? `Lowered one grade: no activity for ${days} days`
+      : `No activity for ${days} days: grades drop one level after ${STALE_DOWNGRADE_DAYS} (Bronze stays Bronze)`;
   }
   const earned = e.downgradedFrom ?? e.grade;
   const i = GRADE_THRESHOLDS.findIndex((t) => t.grade === earned);
@@ -524,4 +527,32 @@ export function toScoreView(
     ).slice(0, 3),
     history: sorted,
   };
+}
+
+// ---------- Nightly job (E4-05) ----------
+
+/** The nightly recompute runs after this hour, UTC: 00:00 UTC is 02:00 in Lusaka. */
+export const NIGHTLY_HOUR_UTC = 0;
+
+/**
+ * Whether the nightly job should run now: the most recent run time (today's, or yesterday's
+ * when today's has not come yet) has passed and no run has happened since. A manual run counts,
+ * and an app that was down at the hour catches up when it is back.
+ */
+export function nightlyDue(now: Date, lastRunAt: Date | null): boolean {
+  const slot = new Date(now);
+  slot.setUTCHours(NIGHTLY_HOUR_UTC, 0, 0, 0);
+  if (slot.getTime() > now.getTime()) slot.setUTCDate(slot.getUTCDate() - 1);
+  return !lastRunAt || lastRunAt.getTime() < slot.getTime();
+}
+
+/**
+ * Scheduled jobs run on deployed environments and stay off on a laptop and in CI, where a job
+ * that rescores records in the middle of a test would make it flaky. `JOBS_ENABLED=true|false`
+ * overrides either way (docker compose turns it on for the offline demo).
+ */
+export function jobsEnabled(env: { APP_ENV?: string; JOBS_ENABLED?: string }): boolean {
+  if (env.JOBS_ENABLED === "true") return true;
+  if (env.JOBS_ENABLED === "false") return false;
+  return env.APP_ENV === "dev" || env.APP_ENV === "stage" || env.APP_ENV === "prod";
 }
