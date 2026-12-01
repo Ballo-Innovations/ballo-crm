@@ -135,3 +135,14 @@ describe("the spread of grades the engine gives the seeded open deals", () => {
     }
   });
 });
+
+describe("deal age, for the average deal cycle (E6-01)", () => {
+  it("every deal was opened 25 to 119 days before it was won or last touched", () => {
+    for (const o of demo.opportunities) {
+      const end = (o.wonAt ?? o.lastActivityAt).getTime();
+      const days = (end - o.createdAt.getTime()) / DAY;
+      expect(days).toBeGreaterThanOrEqual(25);
+      expect(days).toBeLessThanOrEqual(119);
+    }
+  });
+});

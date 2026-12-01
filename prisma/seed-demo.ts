@@ -442,6 +442,8 @@ export type DemoOpportunity = {
   grade: Grade;
   weightedValue: number;
   lastActivityAt: Date;
+  /** When the deal was opened: 25 to 119 days before it was won or last touched. */
+  createdAt: Date;
   wonAt: Date | null;
   lostReason: string | null;
   /** Indexes into the account's contacts. */
@@ -575,8 +577,19 @@ export function buildDemo(): Demo {
 
   const opportunities: DemoOpportunity[] = [];
   const profileOf = new Map<DemoOpportunity, Profile>();
-  const add = (o: Omit<DemoOpportunity, "score" | "grade" | "weightedValue">, profile: Profile) => {
-    const deal: DemoOpportunity = { ...o, score: 0, grade: "BRONZE", weightedValue: 0 };
+  const add = (
+    o: Omit<DemoOpportunity, "score" | "grade" | "weightedValue" | "createdAt">,
+    profile: Profile,
+  ) => {
+    // Opened some weeks before it was won or last touched, so the deal cycle is a real number.
+    const age = 25 + ((opportunities.length * 17) % 95);
+    const deal: DemoOpportunity = {
+      ...o,
+      createdAt: new Date((o.wonAt ?? o.lastActivityAt).getTime() - age * DAY),
+      score: 0,
+      grade: "BRONZE",
+      weightedValue: 0,
+    };
     opportunities.push(deal);
     profileOf.set(deal, profile);
   };

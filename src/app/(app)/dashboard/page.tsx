@@ -1,9 +1,136 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Banknote, CalendarRange, Crosshair, Percent, Timer, TrendingUp } from "lucide-react";
 
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { ForecastChart } from "@/components/charts/forecast-chart";
+import { KpiCard } from "@/components/shared/kpi-card";
+import { getSessionUser } from "@/lib/auth";
+import { formatZMWCompact } from "@/lib/money";
+import { can } from "@/lib/rbac";
+import { getExecutiveDashboard } from "@/modules/dashboards/queries";
+import { formatCycle, formatRate } from "@/modules/dashboards/service";
+
+import { DashboardLoadError } from "./dashboard-error";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-export default function DashboardPage() {
-  return <ModulePlaceholder href="/dashboard" />;
+/**
+ * Executive dashboard (E6-01): the KPI strip (total ARR, weighted pipeline, this quarter's
+ * forecast, win rate, average deal cycle) and the monthly forecast of closed, commit and best
+ * case. Roles without "Dashboards: executive" (sales reps, legal) get the way into their own
+ * work instead.
+ */
+export default async function DashboardPage() {
+  const user = await getSessionUser();
+  if (!user) redirect("/login?callbackUrl=%2Fdashboard");
+
+  if (!can(user, "dashboards.executive")) {
+    return (
+      <>
+        <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
+        <section className="bg-card rounded-card flex flex-col items-start gap-3 p-4 md:p-[26px]">
+          <h2 className="text-lg font-semibold">Your day starts in the pipeline</h2>
+          <p className="text-mute max-w-[56ch] text-sm">
+            The executive dashboard is for managers. Your Focus List ranks the deals to work today,
+            and Pipeline shows everything you and your team have open.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/pipeline/focus"
+              className="bg-ink text-shell inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold hover:opacity-90"
+            >
+              <Crosshair aria-hidden className="size-4" />
+              Focus List
+            </Link>
+            <Link
+              href="/pipeline"
+              className="border-ink hover:bg-soft inline-flex h-11 items-center rounded-full border-[1.5px] px-5 text-sm font-semibold"
+            >
+              Pipeline
+            </Link>
+          </div>
+        </section>
+      </>
+    );
+  }
+
+  const data = await getExecutiveDashboard(user).catch(() => "error" as const);
+  if (data === "error") {
+    return (
+      <>
+        <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
+        <DashboardLoadError />
+      </>
+    );
+  }
+  const { kpis, forecast } = data;
+
+  return (
+    <>
+      <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
+      <section
+        aria-label="Key figures"
+        className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"
+      >
+        <div data-testid="kpi-arr">
+          <KpiCard icon={Banknote} highlight value={formatZMWCompact(kpis.arr)} label="Total ARR" />
+        </div>
+        <div data-testid="kpi-pipeline">
+          <KpiCard
+            icon={TrendingUp}
+            value={formatZMWCompact(kpis.weightedPipeline)}
+            label={`Weighted pipeline, ${kpis.openDeals} open ${kpis.openDeals === 1 ? "deal" : "deals"}`}
+            href="/pipeline"
+          />
+        </div>
+        <div data-testid="kpi-forecast">
+          <KpiCard
+            icon={CalendarRange}
+            value={
+              <>
+                {formatZMWCompact(kpis.quarter.commit)}
+                <span className="text-mute text-base font-semibold">
+                  {" "}
+                  / {formatZMWCompact(kpis.quarter.best)}
+                </span>
+              </>
+            }
+            label={`Forecast ${kpis.quarter.label}: commit / best case`}
+          />
+        </div>
+        <div data-testid="kpi-winrate">
+          <KpiCard
+            icon={Percent}
+            value={formatRate(kpis.winRate)}
+            label={`Win rate, ${kpis.closedLast12Months.won} won of ${kpis.closedLast12Months.won + kpis.closedLast12Months.lost} closed in 12 months`}
+          />
+        </div>
+        <div data-testid="kpi-cycle" className="col-span-2 md:col-span-1">
+          <KpiCard
+            icon={Timer}
+            value={formatCycle(kpis.avgCycleDays)}
+            label="Average deal cycle, created to won"
+          />
+        </div>
+      </section>
+
+      <section
+        aria-labelledby="forecast-h"
+        className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
+      >
+        <div>
+          <h2 id="forecast-h" className="text-lg font-semibold">
+            Forecast by month
+          </h2>
+          <p className="text-mute max-w-[70ch] text-sm">
+            Kwacha a year, by expected close month. Closed is what was won. Commit is the weighted
+            value of open Gold and Platinum deals; best case is the weighted value of every open
+            deal, so commit is always part of it.
+          </p>
+        </div>
+        <ForecastChart months={forecast} />
+      </section>
+    </>
+  );
 }
