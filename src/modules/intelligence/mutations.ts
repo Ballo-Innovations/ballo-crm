@@ -22,6 +22,7 @@ import {
   daysBetween,
   ESCALATION_META_KEY,
   ESCALATION_OPEN,
+  isOpenEscalation,
   median,
 } from "./service";
 import {
@@ -32,7 +33,9 @@ import {
   recommendationFallback,
   type RecommendationFacts,
 } from "./narrative/service";
-import { peerAdoption, topRecommendations } from "./recommender/service";
+import { generateInsights, planInsightSync } from "./insights/service";
+import type { InsightSnapshot } from "./insights/types";
+import { buildWhitespaceMatrix, peerAdoption, topRecommendations } from "./recommender/service";
 import type { RecommendationResult } from "./recommender/types";
 import type { FocusList, RecommendationCard, ScoreExplanation } from "./types";
 
@@ -219,6 +222,8 @@ export type NightlyResult = {
   changed: number;
   /** Accounts whose stored health changed in the roll-up (E2-06). */
   healthChanged: number;
+  /** Insights in the feed after this run (E5-06). */
+  insights?: number;
   ranAt: string;
 };
 
@@ -259,10 +264,13 @@ export async function runNightlyJob(opts: {
         const out = await recomputeOpportunity(d.id, { now, medians });
         if (out && (out.score !== d.score || out.grade !== d.grade)) changed += 1;
       }
+      // The feed is rebuilt from the freshly scored deals (E5-06).
+      const insights = await refreshInsights(now);
       return {
         opportunities: deals.length,
         changed,
         healthChanged: health.changed,
+        insights: insights.total,
         ranAt: now.toISOString(),
       };
     },
@@ -540,4 +548,203 @@ export async function withFocusOneLiners(
     }),
   );
   return { ...list, items };
+}
+
+// ---------- Insights feed (E5-06) ----------
+
+/** Reads everything the insight rules need, in a handful of queries. */
+export async function loadInsightSnapshot(now: Date = new Date()): Promise<InsightSnapshot> {
+  const [deals, accounts, catalogue] = await Promise.all([
+    db.opportunity.findMany({
+      select: {
+        id: true,
+        stage: true,
+        grade: true,
+        amount: true,
+        weightedValue: true,
+        budgetConfirmed: true,
+        closeDate: true,
+        lastActivityAt: true,
+        accountId: true,
+        account: { select: { sector: true } },
+        committee: { where: { role: "ECONOMIC_BUYER" }, select: { id: true }, take: 1 },
+      },
+    }),
+    db.account.findMany({
+      select: {
+        id: true,
+        name: true,
+        sector: true,
+        sites: true,
+        lifecycle: true,
+        subscriptions: {
+          where: { active: true },
+          select: { productCode: true, annualValue: true },
+        },
+        events: {
+          where: {
+            OR: [
+              { type: "DC_TOUR", occurredAt: { lte: now } },
+              { type: "DEMO", productCode: { not: null }, occurredAt: { lte: now } },
+              OPEN_ESCALATION,
+            ],
+          },
+          select: { type: true, productCode: true, occurredAt: true, meta: true },
+        },
+        contracts: {
+          where: {
+            status: { in: ["ACTIVE", "SIGNED"] },
+            endDate: { gte: now, lte: new Date(now.getTime() + 90 * DAY_MS) },
+          },
+          orderBy: { endDate: "asc" },
+          select: { endDate: true },
+          take: 1,
+        },
+        opportunities: {
+          where: { stage: { in: [...OPEN_STAGES] }, committee: { some: { role: "CHAMPION" } } },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    }),
+    db.product.findMany({ select: { code: true, name: true, category: true, listPrice: true } }),
+  ]);
+
+  const tourSince = now.getTime() - 180 * DAY_MS;
+  const facts = accounts.map((a) => ({
+    id: a.id,
+    name: a.name,
+    facts: {
+      sector: a.sector,
+      sites: a.sites,
+      lifecycle: a.lifecycle,
+      owned: a.subscriptions.map((s) => s.productCode),
+      dcTourWithin180d: a.events.some(
+        (e) => e.type === "DC_TOUR" && e.occurredAt.getTime() >= tourSince,
+      ),
+      demoedProducts: a.events.flatMap((e) =>
+        e.type === "DEMO" && e.productCode ? [e.productCode] : [],
+      ),
+      championExists: a.opportunities.length > 0,
+      openEscalations: a.events.filter((e) => isOpenEscalation(e.meta)).length,
+      renewalWithin90d: a.contracts.length > 0,
+    },
+  }));
+  // One matrix per sector gives each account its recommendations with its sector peers.
+  const bySector = new Map<string, typeof facts>();
+  for (const f of facts) {
+    bySector.set(f.facts.sector, [...(bySector.get(f.facts.sector) ?? []), f]);
+  }
+  const reco = new Map<
+    string,
+    { whitespaceValue: number; top: { code: string; p: number } | null }
+  >();
+  for (const group of bySector.values()) {
+    for (const row of buildWhitespaceMatrix(group, catalogue).rows) {
+      const best = row.cells
+        .flatMap((c) => (c.state === "recommended" ? [{ code: c.code, p: c.probability }] : []))
+        .sort((x, y) => y.p - x.p)[0];
+      reco.set(row.id, { whitespaceValue: row.whitespaceValue, top: best ?? null });
+    }
+  }
+  const productName = new Map(catalogue.map((p) => [p.code, p.name]));
+
+  return {
+    now,
+    deals: deals.map(({ account, committee, ...d }) => ({
+      ...d,
+      sector: account.sector,
+      hasEconomicBuyer: committee.length > 0,
+    })),
+    accounts: accounts.map((a) => {
+      const r = reco.get(a.id);
+      const ends = a.contracts[0]?.endDate;
+      return {
+        id: a.id,
+        name: a.name,
+        sector: a.sector,
+        lifecycle: a.lifecycle,
+        arr: a.subscriptions.reduce((n, s) => n + s.annualValue, 0),
+        toured: a.events.some((e) => e.type === "DC_TOUR"),
+        renewsInDays: ends ? Math.ceil((ends.getTime() - now.getTime()) / DAY_MS) : null,
+        topRecommendation: r?.top
+          ? { productName: productName.get(r.top.code) ?? r.top.code, probability: r.top.p }
+          : null,
+        whitespaceValue: r?.whitespaceValue ?? 0,
+      };
+    }),
+  };
+}
+
+/**
+ * Rebuilds the insights feed from the current data (nightly, on seed, and when the feed is
+ * empty). An insight that is still true keeps its row, so a dismissed one stays dismissed.
+ */
+export async function refreshInsights(
+  now: Date = new Date(),
+): Promise<{ total: number; created: number; updated: number; removed: number }> {
+  const drafts = generateInsights(await loadInsightSnapshot(now));
+  const stored = await db.insight.findMany({
+    select: {
+      id: true,
+      type: true,
+      accountId: true,
+      linkHref: true,
+      title: true,
+      body: true,
+      severity: true,
+    },
+  });
+  const plan = planInsightSync(drafts, stored);
+  await db.$transaction([
+    db.insight.deleteMany({ where: { id: { in: plan.remove } } }),
+    ...plan.update.map((u) => db.insight.update({ where: { id: u.id }, data: u.data })),
+    db.insight.createMany({ data: plan.create.map((c) => ({ ...c, createdAt: now })) }),
+  ]);
+  return {
+    total: drafts.length,
+    created: plan.create.length,
+    updated: plan.update.length,
+    removed: plan.remove.length,
+  };
+}
+
+/** Dismisses (or restores) an insight for everyone. Roles that can edit records may; audited. */
+export async function setInsightDismissed(
+  user: SessionUser,
+  id: string,
+  dismissed: boolean,
+): Promise<{ id: string; dismissed: boolean }> {
+  assertCan(user, "records.edit");
+  if (typeof id !== "string" || !/^[\w-]{1,40}$/.test(id) || typeof dismissed !== "boolean") {
+    throw new AppError("VALIDATION", "That insight isn't available.");
+  }
+  const before = await db.insight.findUnique({
+    where: { id },
+    select: { id: true, dismissed: true, accountId: true },
+  });
+  if (!before) throw new AppError("NOT_FOUND", "That insight isn't available.");
+  if (before.accountId) {
+    const visible = await db.account.findFirst({
+      where: { AND: [accountReadFilter(user), { id: before.accountId }] },
+      select: { id: true },
+    });
+    if (!visible) throw new AppError("NOT_FOUND", "That insight isn't available.");
+  }
+  return withAudit(
+    {
+      actor: user,
+      entity: "Insight",
+      entityId: id,
+      action: "UPDATE",
+      before: { dismissed: before.dismissed },
+      after: (r: { dismissed: boolean }) => ({ dismissed: r.dismissed }),
+    },
+    () =>
+      db.insight.update({
+        where: { id },
+        data: { dismissed },
+        select: { id: true, dismissed: true },
+      }),
+  );
 }

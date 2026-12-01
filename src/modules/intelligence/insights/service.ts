@@ -1,0 +1,258 @@
+// intelligence module, insights - the automated insights feed (E5-06).
+// Spec: docs/01-product/04-cross-sell-recommender-spec.md, "Automated insights feed": generated
+// by rules (nightly and on seed), each with a type, severity, link target and dismiss.
+//
+// Pure business logic - no DB access, no I/O. Unit tests: `insights.test.ts`. Every rule is one
+// entry in RULES; the thresholds are the constants below.
+
+import type { InsightSeverity, Sector } from "@prisma/client";
+
+import { formatZMWCompact } from "@/lib/money";
+import { SECTOR_LABEL } from "@/modules/accounts/types";
+
+import type { InsightDraft, InsightSnapshot } from "./types";
+
+export const INSIGHT_THRESHOLDS = {
+  /** A Gold or Platinum deal is "going quiet" after this many days without activity. */
+  quietDays: 10,
+  /** A deal is stale, and its grade drops, after more than this many days (scoring spec). */
+  staleDays: 30,
+  /** "Closing soon" is a close date under this many days away. */
+  closingDays: 30,
+  maxRenewals: 5,
+  maxAtRisk: 3,
+} as const;
+
+const DAY_MS = 86_400_000;
+const OPEN = new Set(["QUALIFY", "DISCOVER", "PROPOSE", "NEGOTIATE"]);
+const HIGH = new Set(["GOLD", "PLATINUM"]);
+
+type Deal = InsightSnapshot["deals"][number];
+const isOpen = (d: Deal) => OPEN.has(d.stage);
+const quietFor = (d: Deal, now: Date) => (now.getTime() - d.lastActivityAt.getTime()) / DAY_MS;
+const sum = <T>(xs: readonly T[], f: (x: T) => number) => xs.reduce((n, x) => n + f(x), 0);
+const pct = (n: number) => `${Math.round(n * 100)}%`;
+/** "1 deal has" / "3 deals have". */
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+type Rule = (s: InsightSnapshot) => InsightDraft[];
+
+const RULES: readonly Rule[] = [
+  // "4 Platinum deals have no activity in 10+ days." A Platinum deal cannot be quiet under the
+  // scoring spec (it drops below 75 after 7 days), so this watches Gold and Platinum together.
+  function quietHighGrade({ deals, now }) {
+    const quiet = deals.filter(
+      (d) => isOpen(d) && HIGH.has(d.grade) && quietFor(d, now) >= INSIGHT_THRESHOLDS.quietDays,
+    );
+    if (!quiet.length) return [];
+    return [
+      {
+        type: "QUIET_HIGH_GRADE",
+        severity: "WARNING",
+        title: `${count(quiet.length, "Gold or Platinum deal has", "Gold or Platinum deals have")} had no activity in ${INSIGHT_THRESHOLDS.quietDays}+ days`,
+        body: `${formatZMWCompact(sum(quiet, (d) => d.weightedValue))} of weighted pipeline is going quiet. Log a call or a meeting to keep the grades.`,
+        linkHref: "/pipeline?view=list&grade=GOLD%2CPLATINUM",
+        accountId: null,
+      },
+    ];
+  },
+  function staleDeals({ deals, now }) {
+    const stale = deals.filter((d) => isOpen(d) && quietFor(d, now) > INSIGHT_THRESHOLDS.staleDays);
+    if (!stale.length) return [];
+    return [
+      {
+        type: "STALE_DEALS",
+        severity: "WARNING",
+        title: `${count(stale.length, "open deal has", "open deals have")} had no activity for over ${INSIGHT_THRESHOLDS.staleDays} days`,
+        body: `${stale.length === 1 ? "It has" : "Each has"} dropped a grade. ${stale.length === 1 ? "It holds" : "They hold"} ${formatZMWCompact(sum(stale, (d) => d.amount))} of pipeline.`,
+        linkHref: "/pipeline?view=list",
+        accountId: null,
+      },
+    ];
+  },
+  function closingWithoutBudget({ deals, now }) {
+    const due = deals.filter(
+      (d) =>
+        isOpen(d) &&
+        !d.budgetConfirmed &&
+        (d.closeDate.getTime() - now.getTime()) / DAY_MS < INSIGHT_THRESHOLDS.closingDays,
+    );
+    if (!due.length) return [];
+    return [
+      {
+        type: "CLOSING_WITHOUT_BUDGET",
+        severity: "WARNING",
+        title: `${count(due.length, "deal closes", "deals close")} within ${INSIGHT_THRESHOLDS.closingDays} days without a confirmed budget`,
+        body: `${formatZMWCompact(sum(due, (d) => d.amount))} is due to close. Confirm the budget owner on each.`,
+        linkHref: "/pipeline?view=list",
+        accountId: null,
+      },
+    ];
+  },
+  function noEconomicBuyer({ deals }) {
+    const bare = deals.filter((d) => d.stage === "NEGOTIATE" && !d.hasEconomicBuyer);
+    if (!bare.length) return [];
+    return [
+      {
+        type: "NO_ECONOMIC_BUYER",
+        severity: "WARNING",
+        title: `${count(bare.length, "deal in Negotiate has", "deals in Negotiate have")} no economic buyer on ${bare.length === 1 ? "its" : "their"} committee`,
+        body: `${formatZMWCompact(sum(bare, (d) => d.amount))} is being negotiated without the person who signs. Identify the economic buyer.`,
+        linkHref: "/pipeline?view=list",
+        accountId: null,
+      },
+    ];
+  },
+  // "Mining sector pipeline up 32% QoQ - 3 Gold+ deals in Negotiate." Nothing stores last
+  // quarter's pipeline yet, so this states the share instead of a change.
+  function sectorPipeline({ deals }) {
+    const open = deals.filter(isOpen);
+    const total = sum(open, (d) => d.weightedValue);
+    if (!total) return [];
+    const bySector = new Map<Sector, Deal[]>();
+    for (const d of open) bySector.set(d.sector, [...(bySector.get(d.sector) ?? []), d]);
+    const [sector, mine] = [...bySector].sort(
+      (a, b) =>
+        sum(b[1], (d) => d.weightedValue) - sum(a[1], (d) => d.weightedValue) ||
+        a[0].localeCompare(b[0]),
+    )[0]!;
+    const weighted = sum(mine, (d) => d.weightedValue);
+    const strong = mine.filter((d) => d.stage === "NEGOTIATE" && HIGH.has(d.grade)).length;
+    return [
+      {
+        type: "SECTOR_PIPELINE",
+        severity: "INFO",
+        title: `${SECTOR_LABEL[sector]} holds ${pct(weighted / total)} of the weighted pipeline`,
+        body: `${formatZMWCompact(weighted)} across ${count(mine.length, "open deal", "open deals")}, ${strong} of them Gold or better in Negotiate.`,
+        linkHref: `/pipeline?view=list&sector=${sector}`,
+        accountId: null,
+      },
+    ];
+  },
+  // "Zanaco contract renews in 42 days; DRAAS recommendation 74%."
+  function renewalCrossSell({ accounts }) {
+    return accounts
+      .filter((a) => a.renewsInDays !== null && a.topRecommendation)
+      .sort((a, b) => a.renewsInDays! - b.renewsInDays! || a.name.localeCompare(b.name))
+      .slice(0, INSIGHT_THRESHOLDS.maxRenewals)
+      .map((a) => ({
+        type: "RENEWAL_CROSS_SELL" as const,
+        severity: "OPPORTUNITY" as const,
+        title: `${a.name}: contract renews in ${count(a.renewsInDays!, "day", "days")}`,
+        body: `${a.topRecommendation!.productName} is recommended at ${pct(a.topRecommendation!.probability)}. Bring it to the renewal conversation.`,
+        linkHref: `/accounts?open=${a.id}`,
+        accountId: a.id,
+      }));
+  },
+  // "DC tour attendees convert 2.1x more often this quarter."
+  function tourConversion({ deals, accounts }) {
+    const toured = new Set(accounts.filter((a) => a.toured).map((a) => a.id));
+    const closed = deals.filter((d) => d.stage === "CLOSED_WON" || d.stage === "CLOSED_LOST");
+    const rate = (xs: Deal[]) =>
+      xs.length ? xs.filter((d) => d.stage === "CLOSED_WON").length / xs.length : null;
+    const withTour = rate(closed.filter((d) => toured.has(d.accountId)));
+    const without = rate(closed.filter((d) => !toured.has(d.accountId)));
+    if (withTour === null || without === null || withTour <= without) return [];
+    const times = without > 0 ? `${Math.round((withTour / without) * 10) / 10}x ` : "";
+    return [
+      {
+        type: "TOUR_CONVERSION",
+        severity: "INFO",
+        title: `Data-centre tour attendees convert ${times}more often`,
+        body: `${pct(withTour)} of closed deals on accounts that toured were won, against ${pct(without)} on those that did not.`,
+        linkHref: "/engagement",
+        accountId: null,
+      },
+    ];
+  },
+  function atRiskAccounts({ accounts }) {
+    return accounts
+      .filter((a) => a.lifecycle === "AT_RISK" && a.arr > 0)
+      .sort((a, b) => b.arr - a.arr || a.name.localeCompare(b.name))
+      .slice(0, INSIGHT_THRESHOLDS.maxAtRisk)
+      .map((a) => ({
+        type: "AT_RISK_ACCOUNT" as const,
+        severity: "WARNING" as const,
+        title: `${a.name} is at risk`,
+        body: `${formatZMWCompact(a.arr)} of annual recurring revenue depends on it. Check its health and open issues.`,
+        linkHref: `/accounts?open=${a.id}`,
+        accountId: a.id,
+      }));
+  },
+  function sectorWhitespace({ accounts }) {
+    const bySector = new Map<Sector, typeof accounts>();
+    for (const a of accounts) {
+      if (a.whitespaceValue > 0) bySector.set(a.sector, [...(bySector.get(a.sector) ?? []), a]);
+    }
+    const top = [...bySector].sort(
+      (a, b) =>
+        sum(b[1], (x) => x.whitespaceValue) - sum(a[1], (x) => x.whitespaceValue) ||
+        a[0].localeCompare(b[0]),
+    )[0];
+    if (!top) return [];
+    const [sector, mine] = top;
+    return [
+      {
+        type: "SECTOR_WHITESPACE",
+        severity: "OPPORTUNITY",
+        title: `${SECTOR_LABEL[sector]} has ${formatZMWCompact(sum(mine, (a) => a.whitespaceValue))} of whitespace`,
+        body: `${count(mine.length, "account has", "accounts have")} recommended products they do not have yet, at list price.`,
+        linkHref: `/forecast/vsi/${sector.toLowerCase()}`,
+        accountId: null,
+      },
+    ];
+  },
+];
+
+const SEVERITY_ORDER: Record<InsightSeverity, number> = { WARNING: 0, OPPORTUNITY: 1, INFO: 2 };
+
+/** Every insight the rules find in the snapshot: warnings first, then opportunities, then info. */
+export function generateInsights(snapshot: InsightSnapshot): InsightDraft[] {
+  return RULES.flatMap((rule) => rule(snapshot))
+    .map((insight, i) => ({ insight, i }))
+    .sort(
+      (a, b) =>
+        SEVERITY_ORDER[a.insight.severity] - SEVERITY_ORDER[b.insight.severity] || a.i - b.i,
+    )
+    .map(({ insight }) => insight);
+}
+
+type Keyed = { type: string; accountId: string | null; linkHref: string | null };
+
+/** What makes two runs' insights "the same one": its type, its account and where it links. */
+export function insightKey(i: Keyed): string {
+  return `${i.type}|${i.accountId ?? ""}|${i.linkHref ?? ""}`;
+}
+
+type Stored = Keyed & { id: string; title: string; body: string; severity: InsightSeverity };
+
+/**
+ * How to bring the stored feed in line with a new run without losing a dismissal: an insight
+ * that is still true keeps its row (and so its dismissed flag) and gets the new wording, a new
+ * one is created, and one that is no longer true is removed.
+ */
+export function planInsightSync(
+  drafts: readonly InsightDraft[],
+  stored: readonly Stored[],
+): {
+  create: InsightDraft[];
+  update: { id: string; data: Pick<InsightDraft, "title" | "body" | "severity"> }[];
+  remove: string[];
+} {
+  const existing = new Map(stored.map((s) => [insightKey(s), s]));
+  const wanted = new Set(drafts.map(insightKey));
+  const create: InsightDraft[] = [];
+  const update: { id: string; data: Pick<InsightDraft, "title" | "body" | "severity"> }[] = [];
+  for (const d of drafts) {
+    const row = existing.get(insightKey(d));
+    if (!row) create.push(d);
+    else if (row.title !== d.title || row.body !== d.body || row.severity !== d.severity) {
+      update.push({ id: row.id, data: { title: d.title, body: d.body, severity: d.severity } });
+    }
+  }
+  return {
+    create,
+    update,
+    remove: stored.filter((s) => !wanted.has(insightKey(s))).map((s) => s.id),
+  };
+}
