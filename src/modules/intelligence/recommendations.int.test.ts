@@ -6,6 +6,7 @@ import { AppError } from "@/lib/errors";
 import type { Transport } from "@/lib/narrative-client";
 import { logEngagementEvent } from "@/modules/engagement/mutations";
 import { lusakaDate } from "@/modules/engagement/service";
+import { ensureCatalogue } from "@/test/catalogue";
 
 import { regenerateRecommendations } from "./mutations";
 import { getOpportunityPrefill, listRecommendations } from "./queries";
@@ -21,6 +22,7 @@ const silent = { warn: () => {} };
 const env = { url: "https://brutus.test", apiKey: "test-key" };
 
 beforeAll(async () => {
+  await ensureCatalogue();
   const mk = async (suffix: string, role: "REP" | "MANAGER", teamId: string | null) => {
     const u = await db.user.create({
       data: { email: `${TAG}-${suffix}@test.local`, name: TAG, password: "x", role, teamId },
