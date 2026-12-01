@@ -29,8 +29,14 @@ export function useOpenParam() {
 }
 
 /** List + docked drawer side by side; the list shrinks to make room. */
-export function DockedSplit({ children }: { children: React.ReactNode }) {
-  return <div className="relative flex min-h-0 gap-0">{children}</div>;
+export function DockedSplit({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return <div className={cn("relative flex min-h-0 gap-0", className)}>{children}</div>;
 }
 
 /**
