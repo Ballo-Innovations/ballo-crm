@@ -1,0 +1,63 @@
+// intelligence module, insights - types for the automated insights feed (E5-06).
+// Spec: docs/01-product/04-cross-sell-recommender-spec.md, "Automated insights feed".
+
+import type { Grade, InsightSeverity, Lifecycle, Sector, Stage } from "@prisma/client";
+
+export const INSIGHT_TYPES = [
+  "QUIET_HIGH_GRADE",
+  "STALE_DEALS",
+  "CLOSING_WITHOUT_BUDGET",
+  "NO_ECONOMIC_BUYER",
+  "SECTOR_PIPELINE",
+  "RENEWAL_CROSS_SELL",
+  "TOUR_CONVERSION",
+  "AT_RISK_ACCOUNT",
+  "SECTOR_WHITESPACE",
+] as const;
+export type InsightType = (typeof INSIGHT_TYPES)[number];
+
+/** One generated insight, before it is stored. `key` identifies it from one run to the next. */
+export type InsightDraft = {
+  type: InsightType;
+  severity: InsightSeverity;
+  title: string;
+  body: string;
+  linkHref: string;
+  accountId: string | null;
+};
+
+/** Everything the rules read, as plain values, so the generator stays pure. */
+export type InsightSnapshot = {
+  now: Date;
+  deals: {
+    id: string;
+    stage: Stage;
+    grade: Grade;
+    amount: number;
+    weightedValue: number;
+    budgetConfirmed: boolean;
+    closeDate: Date;
+    lastActivityAt: Date;
+    accountId: string;
+    sector: Sector;
+    hasEconomicBuyer: boolean;
+  }[];
+  accounts: {
+    id: string;
+    name: string;
+    sector: Sector;
+    lifecycle: Lifecycle;
+    /** Sum of active subscriptions, ngwee. */
+    arr: number;
+    /** Attended a data-centre tour at any time. */
+    toured: boolean;
+    /** Days until the nearest active contract ends, when that is within 90 days. */
+    renewsInDays: number | null;
+    /** The account's best recommendation, if it has one. */
+    topRecommendation: { productName: string; probability: number } | null;
+    /** List price of everything recommended to the account. */
+    whitespaceValue: number;
+  }[];
+};
+
+export type InsightRow = InsightDraft & { id: string; createdAt: Date };

@@ -9,6 +9,16 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E5-06: automated insights feed at `/intelligence`. Nine rules
+  (`src/modules/intelligence/insights/service.ts`, pure) read the pipeline, accounts, engagement
+  and contracts: quiet Gold or Platinum deals, stale deals, deals closing without a budget,
+  Negotiate deals with no economic buyer, the sector holding the most pipeline, renewals with a
+  cross-sell recommendation, tour against no-tour conversion, at-risk accounts and sector
+  whitespace. Each insight has a type, severity, link and dismiss. The nightly job rebuilds the
+  feed (`refreshInsights`); an insight that is still true keeps its row, so a dismissal
+  persists (TC-44). The page filters by severity (in the URL) and dismissing is audited and can
+  be undone. Playwright spec in `e2e/insights.spec.ts`.
+
 - E5-05: whitespace matrix. `buildWhitespaceMatrix` (pure) turns a sector's accounts and the
   catalogue into accounts x products, each cell owned, recommended (with the rule engine's
   probability) or neither, with the whitespace value (recommended products x list price) per
