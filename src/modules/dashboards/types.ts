@@ -3,7 +3,7 @@
 //
 // Types for this module. Enums come from Prisma - never string-literal a stage, grade or role.
 
-import type { Grade, Stage } from "@prisma/client";
+import type { Grade, Sector, Stage } from "@prisma/client";
 
 // ---------- Executive dashboard (E6-01) ----------
 
@@ -53,3 +53,37 @@ export type ForecastMonth = {
 };
 
 export type ExecutiveDashboard = { kpis: ExecutiveKpis; forecast: ForecastMonth[] };
+
+// ---------- Vertical Sales Index (E6-02) ----------
+
+export type VsiSubscription = {
+  annualValue: number;
+  startDate: Date;
+  endDate: Date | null;
+  active: boolean;
+};
+
+export type VsiAccount = { id: string; sector: Sector; subscriptions: VsiSubscription[] };
+
+export type VsiRow = {
+  sector: Sector;
+  /** 1 is the sector with the most ARR. */
+  rank: number;
+  /** Rank at the start of this quarter; null when the sector had no ARR then. */
+  priorRank: number | null;
+  /** Places gained (positive) or lost (negative) since last quarter; null when new. */
+  movement: number | null;
+  /** Sum of active subscriptions, ngwee. */
+  arr: number;
+  /** (ARR now - ARR at the start of the quarter) / ARR then; null when there was none. */
+  growthQoQ: number | null;
+  /** The same against the same day last year. */
+  growthYoY: number | null;
+  /** Weighted value of the sector's open deals. */
+  pipeline: number;
+  accounts: number;
+  /** Accounts with at least one active subscription. */
+  customers: number;
+  /** customers / accounts; null for a sector with no accounts. */
+  penetration: number | null;
+};

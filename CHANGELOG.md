@@ -9,6 +9,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E6-02: Vertical Sales Index. `buildVsi` (`src/modules/dashboards/service.ts`, pure) ranks the
+  eight sectors by annual recurring revenue and gives each its growth against the start of the
+  quarter and against a year ago, weighted pipeline, rank movement since last quarter and
+  penetration. `/forecast` shows the table (with an ARR bar per sector and the movement in words
+  and an arrow) above the monthly forecast; the dashboard carries the same table. Roles without
+  the executive dashboard are told where their own figures are. The seed staggers subscription
+  start dates so the index shows growth and movement. Playwright spec in `e2e/vsi.spec.ts`.
+
 - E6-01: executive dashboard at `/dashboard`. KPI strip: total ARR, weighted pipeline, this
   quarter's forecast (commit / best case), win rate over 12 months and average deal cycle. Below
   it, the monthly forecast of closed, commit and best case as a bar chart (Recharts) with a
