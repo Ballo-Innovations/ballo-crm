@@ -98,7 +98,8 @@ Full rules: `docs/05-qa/01-test-strategy.md`. In short:
 - One backend: this Next.js app (server actions + REST under `/api/v1`). No separate service.
   `api.<app host>/v1/...` is a proxy route to `/api/v1/...` (ADR-004).
 - `dev` → dev, `stage` → stage, `main` → prod. Branch from `dev`, open PRs against `dev`. Never
-  push to or open a ticket PR against `stage` or `main`; never merge a PR yourself.
+  push to or open a ticket PR against `stage` or `main`. Once its checks are green, a ticket PR
+  may be merged into `dev` (squash).
 - Hosts are reached only through the restricted `ballocrm` command
   (`ssh crm-<name>@<host> <env> <action>`); it is the only way to touch a deployed environment.
 - Deploys happen through `.github/workflows/deploy.yml` only. Do not run the Deploy workflow or
