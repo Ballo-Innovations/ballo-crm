@@ -9,6 +9,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E5-05: whitespace matrix. `buildWhitespaceMatrix` (pure) turns a sector's accounts and the
+  catalogue into accounts x products, each cell owned, recommended (with the rule engine's
+  probability) or neither, with the whitespace value (recommended products x list price) per
+  account and in total. `getSectorWhitespace` loads it for the accounts a user may see, and the
+  `WhitespaceMatrix` component (`src/components/intelligence/`) draws it. The sector drilldown
+  (E6-03) is the screen that uses it.
+
 - Landing header: see-through over the hero, then a floating frosted pill once the page scrolls
   (option B in `header-scroll-options.html`).
 - Login page: "something." in the greeting gets the lime line shadow, and the logo settles on load.
