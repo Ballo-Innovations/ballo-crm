@@ -40,6 +40,7 @@ Personal preferences go in `.claude/settings.local.json`, which is gitignored.
 6. **Claude never touches prod.** It does not merge PRs, push to `stage` or `main`, run the
    Deploy workflow against prod, or touch prod over SSH without being asked in that session. It
    may use `ssh crm ...` on dev and stage without asking (AGENTS.md, "Environments & branches").
+   `git push` (never to `stage` or `main`, never forced) and `pnpm db:seed` run without a prompt.
    The shared settings enforce most of this; the rest is on the developer.
 7. **No secrets in prompts.** Never paste a `.env`, key or password into a session, ticket or PR.
    Claude is denied read access to `.env` files.
