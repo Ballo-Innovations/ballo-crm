@@ -35,6 +35,25 @@ before any non-trivial change.
 
 `docs/_archive/` holds the earlier Firebase-based plan. It is superseded - do not follow it.
 
+## Locked design decisions (do not undo)
+
+The owner chose these one by one; they are guarded by tests in `e2e/landing.spec.ts`. Do not
+change, revert or "tidy" them unless the developer asks for exactly that in this session. If a
+ticket or another branch seems to need a different colour, ask first. When resolving merge
+conflicts, keep these.
+
+- Monochrome design plus one accent: lime `--signal` `#C6F25A` with black `--signal-fg` on it,
+  for the one strong element per area. No navy/blue brand colour (reverted in #75).
+- Warm stone neutrals (`--main` `#F5F4F0` etc. in `src/app/globals.css` and the kit's
+  `tokens.css`), not flat greys.
+- Logo "Lime north" (`CompassMark`, `src/app/icon.svg`): ink ring and south needle, lime north.
+- Logo motion: needle settles on load and turns with scroll in the landing header, wobbles on
+  hover, spins in `LoaderPill`, `pulse` is for Brutus thinking.
+- Landing headings: one word per heading in `LineShadowText` with lime stripes.
+- Self-hosted fonts (no `next/font/google`).
+
+Source of truth: `docs/03-design/01-design-system.md`.
+
 ## Stack (do not change)
 
 Next.js 15 App Router · TypeScript strict · Tailwind + shadcn/ui · Prisma + PostgreSQL 16 ·

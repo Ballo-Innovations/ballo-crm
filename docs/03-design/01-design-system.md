@@ -30,6 +30,10 @@ Reference: option C in `docs/03-design/reference/colour-options.html`, made stro
 - **Logo ("Lime north", option B in `docs/03-design/reference/logo-options.html`):** the
   compass ring and the south half of the needle are ink (`currentColor`), the north half is lime.
   `CompassMark` and `src/app/icon.svg` draw it.
+- **Logo motion** (reference `logo-motion` options 1, 2, 3, 6, 7; all off under reduced motion):
+  the landing header needle settles on north on load and turns once over the page scroll; any
+  logo wobbles on hover (`data-logo-hover`); `LoaderPill` uses the spinning needle ("finding
+  north"); `motion="pulse"` (lime half breathes with a halo) is reserved for Brutus thinking.
 - Never for status (won, at risk, lost keep their meaning; grade pills stay black and white),
   body text or large areas.
 

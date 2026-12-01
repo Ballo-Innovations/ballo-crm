@@ -167,3 +167,20 @@ test("the logo's needle points north in lime", async ({ page }) => {
   const north = page.getByRole("banner").locator("[data-needle-north]").first();
   await expect(north).toHaveCSS("fill", "rgb(198, 242, 90)");
 });
+
+test("the logo's needle settles on load and turns as the page scrolls", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const banner = page.getByRole("banner");
+  const needle = banner.locator("[data-needle]").first();
+  expect(await needle.evaluate((el) => getComputedStyle(el).animationName)).toBe("needle-settle");
+  const logo = banner.getByRole("link").first();
+  await page.mouse.wheel(0, 2000);
+  await expect
+    .poll(() => logo.evaluate((el) => el.style.getPropertyValue("--needle-turn")))
+    .not.toBe("0deg");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect
+    .poll(() => logo.evaluate((el) => el.style.getPropertyValue("--needle-turn")))
+    .toBe("0deg");
+});
