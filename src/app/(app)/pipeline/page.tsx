@@ -65,6 +65,7 @@ export default async function PipelinePage({
         committee={committee}
         score={score}
         dealTab={raw.tab === "score" ? "score" : "overview"}
+        layout={raw.view === "list" ? "list" : "board"}
       />
     </>
   );

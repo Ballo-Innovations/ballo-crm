@@ -9,6 +9,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E4-04: grade badges everywhere a deal shows. Pipeline has a Board | List switch (`?view=list`):
+  the list shows each open deal with its stage, grade badge, value, weighted value, owner and
+  close date, uses the same search and owner, grade and sector filters, and opens the same
+  drawer. Account 360's Overview lists the account's open deals with their grade badges, one
+  click from the deal. Kanban badges update without a reload after a recompute. Playwright spec
+  in `e2e/grade-badges.spec.ts` (TC-13).
+
 - E4-03: score explanation in the deal drawer. A new Score tab (the tab is in the URL,
   `?tab=score`) shows the summary card, where the points went (waterfall), all eight factors
   with their impact sign and multiplier, the grade scale with the points or rule to the next
