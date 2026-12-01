@@ -87,3 +87,36 @@ export type VsiRow = {
   /** customers / accounts; null for a sector with no accounts. */
   penetration: number | null;
 };
+
+// ---------- Sector drilldown (E6-03) ----------
+
+export type TrendPoint = { key: string; label: string; current: boolean; arr: number };
+
+export type MixSlice = { code: string; name: string; arr: number; /** 0 to 1. */ share: number };
+
+export type SectorDrilldown = {
+  sector: Sector;
+  /** The sector's row of the index. */
+  vsi: VsiRow;
+  accounts: {
+    id: string;
+    name: string;
+    city: string | null;
+    lifecycle: string;
+    arr: number;
+    openDeals: number;
+    pipeline: number;
+  }[];
+  trend: TrendPoint[];
+  mix: MixSlice[];
+  topDeals: {
+    id: string;
+    name: string;
+    account: string;
+    stage: Stage;
+    grade: Grade;
+    score: number;
+    amount: number;
+    weightedValue: number;
+  }[];
+};

@@ -9,6 +9,15 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E6-03: sector drilldown at `/forecast/vsi/[sector]`, opened from a row of the Vertical Sales
+  Index (on Forecast and on the dashboard). It shows the sector's place on the index, its ARR
+  trend over twelve months (line), product mix (donut), accounts by ARR (each opens in Account
+  360), top five open deals with grade badges, and the whitespace matrix with owned and
+  recommended products and their probability (TC-52). An unknown sector is a real 404 and a role
+  without the executive dashboard a real 403, so the Forecast index moved into a route group to
+  keep its loading state from covering this page. Playwright spec in
+  `e2e/sector-drilldown.spec.ts`.
+
 - E6-02: Vertical Sales Index. `buildVsi` (`src/modules/dashboards/service.ts`, pure) ranks the
   eight sectors by annual recurring revenue and gives each its growth against the start of the
   quarter and against a year ago, weighted pipeline, rank movement since last quarter and

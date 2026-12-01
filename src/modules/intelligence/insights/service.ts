@@ -197,7 +197,7 @@ const RULES: readonly Rule[] = [
         severity: "OPPORTUNITY",
         title: `${SECTOR_LABEL[sector]} has ${formatZMWCompact(sum(mine, (a) => a.whitespaceValue))} of whitespace`,
         body: `${count(mine.length, "account has", "accounts have")} recommended products they do not have yet, at list price.`,
-        linkHref: `/forecast/vsi/${sector.toLowerCase()}`,
+        linkHref: `/forecast/vsi/${sector.toLowerCase().replace(/_/g, "-")}`,
         accountId: null,
       },
     ];

@@ -155,7 +155,7 @@ export default async function DashboardPage() {
             Open Forecast
           </Link>
         </div>
-        <VsiTable rows={vsi} />
+        <VsiTable rows={vsi} linkToSector />
       </section>
     </>
   );

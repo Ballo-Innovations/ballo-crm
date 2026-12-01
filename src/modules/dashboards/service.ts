@@ -10,7 +10,9 @@ import type {
   ExecutiveKpis,
   ForecastDeal,
   ForecastMonth,
+  MixSlice,
   Quarter,
+  TrendPoint,
   VsiAccount,
   VsiRow,
   VsiSubscription,
@@ -222,4 +224,64 @@ export function formatGrowth(g: number | null): string {
   if (g === null) return "New";
   const pct = Math.round(g * 100);
   return pct > 0 ? `+${pct}%` : `${pct}%`;
+}
+
+// ---------- Sector drilldown (E6-03) ----------
+
+/** How many months the ARR trend shows. */
+export const TREND_MONTHS = 12;
+
+/**
+ * ARR over the last `months` months: each past point is the ARR at the end of that month, the
+ * last point is the ARR now.
+ */
+export function arrTrend(
+  subs: readonly VsiSubscription[],
+  now: Date,
+  months: number = TREND_MONTHS,
+): TrendPoint[] {
+  const points: TrendPoint[] = [];
+  for (let back = months - 1; back >= 0; back--) {
+    const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
+    const monthEnd = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 1) - 1);
+    const month = MONTHS[first.getUTCMonth()]!;
+    points.push({
+      key: monthKey(first),
+      label:
+        first.getUTCMonth() === 0 && back !== months - 1
+          ? `${month} ${String(first.getUTCFullYear()).slice(2)}`
+          : month,
+      current: back === 0,
+      arr: arrAsOf(subs, back === 0 ? now : monthEnd, now),
+    });
+  }
+  return points;
+}
+
+/** Active recurring revenue by product, biggest first, each with its share of the total. */
+export function productMix(
+  subs: readonly (VsiSubscription & { productCode: string })[],
+  names: ReadonlyMap<string, string>,
+  now: Date,
+): MixSlice[] {
+  const byCode = new Map<string, number>();
+  for (const s of subs) {
+    const value = arrAsOf([s], now, now);
+    if (value > 0) byCode.set(s.productCode, (byCode.get(s.productCode) ?? 0) + value);
+  }
+  const total = sum([...byCode.values()], (v) => v);
+  return [...byCode]
+    .map(([code, arr]) => ({ code, name: names.get(code) ?? code, arr, share: arr / total }))
+    .sort((a, b) => b.arr - a.arr || a.code.localeCompare(b.code));
+}
+
+/** "EDUCATION_HEALTH" -> "education-health", for /forecast/vsi/[sector]. */
+export function sectorSlug(sector: Sector): string {
+  return sector.toLowerCase().replace(/_/g, "-");
+}
+
+/** The sector a URL segment names, or null. */
+export function parseSector(slug: string): Sector | null {
+  const wanted = slug.toUpperCase().replace(/-/g, "_");
+  return Object.values(Sector).find((s) => s === wanted) ?? null;
 }

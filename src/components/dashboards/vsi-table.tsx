@@ -4,15 +4,15 @@ import { ArrowDown, ArrowUp, Minus, Sparkle } from "lucide-react";
 import { formatZMWCompact } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { SECTOR_LABEL } from "@/modules/accounts/types";
-import { formatGrowth, formatRate } from "@/modules/dashboards/service";
+import { formatGrowth, formatRate, sectorSlug } from "@/modules/dashboards/service";
 import type { VsiRow } from "@/modules/dashboards/types";
 
 /**
  * The Vertical Sales Index table (E6-02): sectors ranked by ARR, with a bar for the ARR, growth
  * against last quarter and last year, weighted pipeline, rank movement and penetration. The
- * movement is an arrow with words, never colour alone. `hrefFor` makes the sector a link.
+ * movement is an arrow with words, never colour alone. `linkToSector` makes each sector a link to its drilldown (E6-03).
  */
-export function VsiTable({ rows, hrefFor }: { rows: VsiRow[]; hrefFor?: (row: VsiRow) => string }) {
+export function VsiTable({ rows, linkToSector }: { rows: VsiRow[]; linkToSector?: boolean }) {
   const top = Math.max(1, ...rows.map((r) => r.arr));
   if (rows.every((r) => r.accounts === 0)) {
     return <p className="text-mute text-sm">No accounts yet, so there is no index to rank.</p>;
@@ -60,8 +60,8 @@ export function VsiTable({ rows, hrefFor }: { rows: VsiRow[]; hrefFor?: (row: Vs
                 </span>
               </td>
               <th scope="row" className="px-3 py-2.5 text-left font-semibold">
-                {hrefFor ? (
-                  <Link href={hrefFor(r)} className="hover:underline">
+                {linkToSector ? (
+                  <Link href={`/forecast/vsi/${sectorSlug(r.sector)}`} className="hover:underline">
                     {SECTOR_LABEL[r.sector]}
                   </Link>
                 ) : (
