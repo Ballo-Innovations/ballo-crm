@@ -9,6 +9,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E2-06: account health roll-up. `accountHealth` (lifecycle x (1 - open escalations x 0.1), per
+  the scoring spec) and the `rollUpAccountHealth` job in `src/modules/intelligence/`, which stores
+  `Account.healthScore` and rescores the open deals of every account whose health changed. An
+  open escalation is an engagement event with `meta.escalation = "OPEN"`. The opportunity score's
+  health factor now uses this value and names the open escalations in its label.
+
 - E4-02: `recomputeOpportunity` and `recomputeAccountOpportunities` in
   `src/modules/intelligence/mutations.ts` store the score, grade, weighted value and explanation
   and add a `ScoreHistory` point whenever the score or grade changes. A change to a deal (create,

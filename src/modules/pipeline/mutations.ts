@@ -13,7 +13,7 @@ import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
-import { recomputeOpportunity } from "@/modules/intelligence/mutations";
+import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
 
 import { leadReadFilter } from "./queries";
 import {
@@ -383,6 +383,8 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
         }) as Promise<Converted>;
       }),
   );
+  // A new account starts at the column default; store its real health (E2-06) before scoring.
+  await rollUpAccountHealth({ accountIds: [saved.convertedAccountId] });
   await recomputeOpportunity(saved.convertedOpportunityId);
   return { accountId: saved.convertedAccountId, opportunityId: saved.convertedOpportunityId };
 }

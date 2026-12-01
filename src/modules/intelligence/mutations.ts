@@ -10,7 +10,14 @@ import { db } from "@/lib/db";
 import { accountEngagementScore, engagementWindowStart } from "@/modules/engagement/service";
 import { OPEN_STAGES } from "@/modules/pipeline/types";
 
-import { computeScore, daysBetween, median } from "./service";
+import {
+  accountHealth,
+  computeScore,
+  daysBetween,
+  ESCALATION_META_KEY,
+  ESCALATION_OPEN,
+  median,
+} from "./service";
 import type { ScoreExplanation } from "./types";
 
 type Tx = Prisma.TransactionClient;
@@ -38,6 +45,11 @@ const DEAL_FACTS = {
   _count: { select: { scoreHistory: true } },
 } as const;
 
+/** Engagement events that are open escalations (see `isOpenEscalation`). */
+const OPEN_ESCALATION = {
+  meta: { path: [ESCALATION_META_KEY], equals: ESCALATION_OPEN },
+} satisfies Prisma.EngagementEventWhereInput;
+
 /**
  * Median amount of the sector's deals that are open or won (lost deals say nothing about what
  * a normal deal looks like). Null when the sector has none.
@@ -64,7 +76,7 @@ export async function recomputeOpportunity(
   const deal = await client.opportunity.findUnique({ where: { id }, select: DEAL_FACTS });
   if (!deal) return null;
 
-  const [events, lastLinked, sectorMedian] = await Promise.all([
+  const [events, lastLinked, sectorMedian, openEscalations] = await Promise.all([
     client.engagementEvent.findMany({
       where: {
         accountId: deal.account.id,
@@ -80,6 +92,7 @@ export async function recomputeOpportunity(
     opts.medians?.has(deal.account.sector)
       ? Promise.resolve(opts.medians.get(deal.account.sector) ?? null)
       : sectorMedianAmount(client, deal.account.sector),
+    client.engagementEvent.count({ where: { accountId: deal.account.id, ...OPEN_ESCALATION } }),
   ]);
 
   // An event logged against the deal is activity on it, whichever screen it was logged from.
@@ -99,6 +112,9 @@ export async function recomputeOpportunity(
     daysSinceActivity: daysBetween(lastActivityAt, now),
     sectorMedianAmount: sectorMedian,
     lifecycle: deal.account.lifecycle,
+    // Live, not the stored roll-up: a deal scored between two runs of the job is still right.
+    healthScore: accountHealth(deal.account.lifecycle, openEscalations),
+    openEscalations,
     competitorPresent: deal.competitorPresent,
     budgetConfirmed: deal.budgetConfirmed,
   });
@@ -140,4 +156,38 @@ export async function recomputeAccountOpportunities(
   });
   for (const d of deals) await recomputeOpportunity(d.id, opts);
   return deals.length;
+}
+
+// ---------- Account health roll-up (E2-06) ----------
+
+/**
+ * The roll-up job: stores `Account.healthScore = lifecycle x (1 - open escalations x 0.1)` for
+ * every account (or the ones given) and rescores the open deals of each account whose health
+ * changed. Safe to run as often as you like; a second run changes nothing.
+ */
+export async function rollUpAccountHealth(
+  opts: { accountIds?: string[]; now?: Date } = {},
+): Promise<{ accounts: number; changed: number }> {
+  const where = opts.accountIds ? { id: { in: opts.accountIds } } : {};
+  const [accounts, escalations] = await Promise.all([
+    db.account.findMany({ where, select: { id: true, lifecycle: true, healthScore: true } }),
+    db.engagementEvent.groupBy({
+      by: ["accountId"],
+      where: {
+        ...OPEN_ESCALATION,
+        ...(opts.accountIds ? { accountId: { in: opts.accountIds } } : {}),
+      },
+      _count: { _all: true },
+    }),
+  ]);
+  const open = new Map(escalations.map((e) => [e.accountId, e._count._all]));
+  let changed = 0;
+  for (const a of accounts) {
+    const health = accountHealth(a.lifecycle, open.get(a.id) ?? 0);
+    if (health === a.healthScore) continue;
+    await db.account.update({ where: { id: a.id }, data: { healthScore: health } });
+    await recomputeAccountOpportunities(a.id, { now: opts.now });
+    changed += 1;
+  }
+  return { accounts: accounts.length, changed };
 }
