@@ -101,3 +101,43 @@ test("a sales rep gets the way into their own work, not the executive figures", 
   await page.getByRole("link", { name: "Focus List" }).click();
   await expect(page).toHaveURL(/\/pipeline\/focus$/, { timeout: 15_000 });
 });
+
+// E6-04
+test("top accounts link to Account 360 and the tour chart explains itself", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/dashboard");
+  const top = page.getByRole("region", { name: "Top accounts" });
+  const rows = top.getByTestId("top-account");
+  expect(await rows.count()).toBeGreaterThanOrEqual(1);
+  expect(await rows.count()).toBeLessThanOrEqual(10);
+  // Highest ARR first: the first row's account has the biggest active subscription total.
+  const biggest = await db.subscription.groupBy({
+    by: ["accountId"],
+    where: { active: true },
+    _sum: { annualValue: true },
+    orderBy: { _sum: { annualValue: "desc" } },
+    take: 1,
+  });
+  await expect(rows.first()).toContainText(compact(biggest[0]!._sum.annualValue ?? 0));
+
+  const chart = page.getByRole("region", { name: "Data-centre tours and win rate" });
+  await expect(chart).toContainText("Share of closed deals that were won (%)");
+  // With closed deals there are two bars and a "what this means" line; without, a clear note.
+  if (await chart.getByTestId("tour-with").count()) {
+    await expect(chart.getByTestId("tour-with")).toContainText("Toured the data centre");
+    await expect(chart.getByTestId("tour-without")).toContainText("No tour");
+    await expect(chart.getByTestId("tour-meaning")).toContainText("What this means");
+    await expect(chart.getByTestId("tour-with")).toHaveAttribute(
+      "title",
+      /won and \d+ lost of \d+ closed deals/,
+    );
+  } else {
+    await expect(chart.getByText("No deals have closed yet.")).toBeVisible();
+  }
+  await expectNoHorizontalScroll(page);
+
+  const name = (await rows.first().locator("span.font-semibold").first().innerText()).trim();
+  await rows.first().click();
+  await expect(page).toHaveURL(/\/accounts\?open=/, { timeout: 15_000 });
+  await expect(page.getByRole("complementary", { name })).toBeVisible();
+});

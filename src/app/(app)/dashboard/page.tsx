@@ -5,10 +5,13 @@ import { Banknote, CalendarRange, Crosshair, Percent, Timer, TrendingUp } from "
 
 import { ForecastChart } from "@/components/charts/forecast-chart";
 import { VsiTable } from "@/components/dashboards/vsi-table";
+import { TourChart } from "@/components/charts/tour-chart";
 import { KpiCard } from "@/components/shared/kpi-card";
+import { GradeBadge } from "@/components/shared/pills";
 import { getSessionUser } from "@/lib/auth";
 import { formatZMWCompact } from "@/lib/money";
 import { can } from "@/lib/rbac";
+import { SECTOR_LABEL } from "@/modules/accounts/types";
 import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
 import { formatCycle, formatRate } from "@/modules/dashboards/service";
 
@@ -67,7 +70,7 @@ export default async function DashboardPage() {
       </>
     );
   }
-  const { kpis, forecast, vsi } = data;
+  const { kpis, forecast, vsi, topAccounts, tour } = data;
 
   return (
     <>
@@ -157,6 +160,73 @@ export default async function DashboardPage() {
         </div>
         <VsiTable rows={vsi} linkToSector />
       </section>
+
+      <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+        <section
+          aria-labelledby="top-h"
+          className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
+        >
+          <div>
+            <h2 id="top-h" className="text-lg font-semibold">
+              Top accounts
+            </h2>
+            <p className="text-mute text-sm">
+              By annual recurring revenue, with the grade of each account&apos;s biggest open deal.
+            </p>
+          </div>
+          {topAccounts.length ? (
+            <ol className="flex flex-col gap-1.5">
+              {topAccounts.map((a) => (
+                <li key={a.id}>
+                  <Link
+                    href={`/accounts?open=${a.id}`}
+                    data-testid="top-account"
+                    className="bg-soft hover:bg-line flex items-center gap-3 rounded-2xl px-3.5 py-2.5 transition-colors"
+                  >
+                    <span className="bg-card grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums">
+                      {a.rank}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{a.name}</span>
+                      <span className="text-mute block truncate text-xs">
+                        {SECTOR_LABEL[a.sector]}
+                        {a.biggestDeal ? ` · ${a.biggestDeal.name}` : " · no open deal"}
+                      </span>
+                    </span>
+                    {a.biggestDeal && (
+                      <GradeBadge
+                        grade={a.biggestDeal.grade}
+                        score={a.biggestDeal.score || undefined}
+                      />
+                    )}
+                    <span className="w-16 shrink-0 text-right text-sm font-bold tabular-nums">
+                      {formatZMWCompact(a.arr)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-mute text-sm">No account has recurring revenue yet.</p>
+          )}
+        </section>
+
+        <section
+          aria-labelledby="tour-h"
+          className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
+        >
+          <div>
+            <h2 id="tour-h" className="text-lg font-semibold">
+              Data-centre tours and win rate
+            </h2>
+            <p className="text-mute text-sm">
+              Share of closed deals that were won (%), on accounts that toured the data centre
+              against accounts that did not.
+            </p>
+          </div>
+          <TourChart tour={tour} />
+        </section>
+      </div>
     </>
   );
 }

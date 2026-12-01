@@ -63,6 +63,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await db.engagementEvent.deleteMany({ where: { accountId } });
   await db.opportunity.deleteMany({ where: { accountId } });
   await db.account.deleteMany({ where: { id: accountId } });
   await db.user.deleteMany({ where: { id: { in: [manager.id, rep.id] } } });
@@ -127,5 +128,51 @@ describe("getExecutiveDashboard", () => {
     }
     expect(err).toBeInstanceOf(AppError);
     expect((err as AppError).code).toBe("FORBIDDEN");
+  });
+
+  // E6-04
+  it("top accounts are the ten biggest by ARR, each equal to its SQL sum, with a deal grade", async () => {
+    const { topAccounts } = await getExecutiveDashboard(manager, NOW);
+    expect(topAccounts.length).toBeLessThanOrEqual(10);
+    expect(topAccounts.map((a) => a.rank)).toEqual(topAccounts.map((_, i) => i + 1));
+    const arrs = topAccounts.map((a) => a.arr);
+    expect(arrs).toEqual([...arrs].sort((x, y) => y - x));
+    for (const a of topAccounts.slice(0, 3)) {
+      expect(a.arr).toBe(
+        await sql(
+          `SELECT SUM("annualValue") AS v FROM "Subscription" WHERE active = true AND "startDate" <= NOW() AND "accountId" = '${a.id}'`,
+        ),
+      );
+    }
+    const top = await sql(
+      `SELECT MAX(t.v) AS v FROM (SELECT SUM("annualValue") AS v FROM "Subscription" WHERE active = true AND "startDate" <= NOW() GROUP BY "accountId") t`,
+    );
+    expect(topAccounts[0]!.arr).toBe(top);
+  });
+
+  it("the tour comparison equals SQL counts of won and lost deals by tour attendance", async () => {
+    await db.engagementEvent.create({
+      data: { accountId, type: "DC_TOUR", title: `${TAG} tour` },
+    });
+    const { tour } = await getExecutiveDashboard(manager, new Date());
+    const count = (stage: string, toured: boolean) =>
+      sql(
+        `SELECT COUNT(*) AS v FROM "Opportunity" o WHERE o.stage = '${stage}' AND ${toured ? "" : "NOT "}EXISTS (SELECT 1 FROM "EngagementEvent" e WHERE e."accountId" = o."accountId" AND e.type = 'DC_TOUR' AND e."occurredAt" <= NOW())`,
+      );
+    expect(tour.withTour).toMatchObject({
+      won: await count("CLOSED_WON", true),
+      lost: await count("CLOSED_LOST", true),
+    });
+    expect(tour.withoutTour).toMatchObject({
+      won: await count("CLOSED_WON", false),
+      lost: await count("CLOSED_LOST", false),
+    });
+    // This test's account toured and has one won and one lost deal.
+    expect(tour.withTour.won).toBeGreaterThanOrEqual(1);
+    expect(tour.withTour.lost).toBeGreaterThanOrEqual(1);
+    expect(tour.withTour.rate).toBeCloseTo(
+      tour.withTour.won / (tour.withTour.won + tour.withTour.lost),
+      10,
+    );
   });
 });
