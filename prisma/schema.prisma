@@ -284,6 +284,8 @@ model EngagementEvent {
   meta          Json?
 
   @@index([accountId, occurredAt])
+  // The deal drawer's activity list (E1-05, E1-06); found by E10-06.
+  @@index([opportunityId, occurredAt])
 }
 
 model AccountPlan {
