@@ -27,7 +27,7 @@ import {
 } from "@/modules/accounts/types";
 
 import { AccountDrawer, type OverviewState } from "./account-drawer";
-import type { AccountDeal } from "@/modules/intelligence/types";
+import type { AccountDeal, RecommendationCard } from "@/modules/intelligence/types";
 
 import type { ContactsState } from "./contacts-tab";
 import type { ServicesState } from "./services-tab";
@@ -129,6 +129,9 @@ export function AccountsList({
   canEdit,
   consent = null,
   deals = [],
+  recommendations = null,
+  canCreateDeal = false,
+  canRegenerate = false,
 }: {
   params: AccountListParams;
   result: AccountListResult;
@@ -142,6 +145,10 @@ export function AccountsList({
   consent?: { value: boolean; canEdit: boolean } | null;
   /** The open account's open deals, for their grade badges (E4-04). */
   deals?: AccountDeal[];
+  /** The open account's recommendations (E5-03); null hides the section. */
+  recommendations?: RecommendationCard[] | null;
+  canCreateDeal?: boolean;
+  canRegenerate?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -304,6 +311,9 @@ export function AccountsList({
         canEdit={canEdit}
         consent={consent}
         deals={deals}
+        recommendations={recommendations}
+        canCreateDeal={canCreateDeal}
+        canRegenerate={canRegenerate}
       />
     </DockedSplit>
   );

@@ -6,7 +6,7 @@ import { Crosshair } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { getCommitteeView } from "@/modules/abm/queries";
 import { can, scopeFor } from "@/lib/rbac";
-import { getScoreView } from "@/modules/intelligence/queries";
+import { getOpportunityPrefill, getScoreView } from "@/modules/intelligence/queries";
 import { getOpportunity, listAccountOptions, listBoard } from "@/modules/pipeline/queries";
 import { canEditOpportunity, parseBoardParams } from "@/modules/pipeline/service";
 import { OPEN_STAGES, type OpenStage } from "@/modules/pipeline/types";
@@ -48,6 +48,14 @@ export default async function PipelinePage({
     // E3-02: the committee map and its editor; on failure the drawer keeps its read-only list.
     openId && openId !== "new" ? getCommitteeView(user, openId).catch(() => null) : null,
   ]);
+  // E5-03: "Create opportunity" on a recommendation opens the new-deal form prefilled (TC-42).
+  const prefill =
+    openId === "new" &&
+    canCreate &&
+    typeof raw.account === "string" &&
+    typeof raw.product === "string"
+      ? await getOpportunityPrefill(user, raw.account, raw.product).catch(() => null)
+      : null;
   const canEditDeal = !!deal && deal !== "error" && canEditOpportunity(user, deal);
 
   return (
@@ -75,6 +83,7 @@ export default async function PipelinePage({
         canEditDeal={canEditDeal}
         committee={committee}
         score={score}
+        prefill={prefill}
         dealTab={raw.tab === "score" ? "score" : "overview"}
         layout={raw.view === "list" ? "list" : "board"}
       />

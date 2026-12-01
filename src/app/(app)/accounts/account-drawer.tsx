@@ -9,7 +9,7 @@ import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-stat
 import { GradeBadge, Pill } from "@/components/shared/pills";
 import { formatZMW, formatZMWCompact } from "@/lib/money";
 import { formatHealth } from "@/modules/accounts/service";
-import type { AccountDeal } from "@/modules/intelligence/types";
+import type { AccountDeal, RecommendationCard } from "@/modules/intelligence/types";
 import { STAGE_LABEL } from "@/modules/pipeline/types";
 import {
   LIFECYCLE_LABEL,
@@ -34,6 +34,7 @@ import {
   type AccountSection as Section,
 } from "@/modules/accounts/types";
 import { ConsentToggle } from "./consent-toggle";
+import { RecommendationCards } from "./recommendation-cards";
 
 /**
  * Account 360 in the docked drawer (E2-02): header (name, sector, tier, lifecycle, owner) and
@@ -55,6 +56,9 @@ export function AccountDrawer({
   canEdit,
   consent = null,
   deals = [],
+  recommendations = null,
+  canCreateDeal = false,
+  canRegenerate = false,
 }: {
   open: boolean;
   /** Another account was picked and is on its way. */
@@ -74,6 +78,10 @@ export function AccountDrawer({
   consent?: { value: boolean; canEdit: boolean } | null;
   /** The account's open deals with their grade badges (E4-04). */
   deals?: AccountDeal[];
+  /** The open account's recommendations (E5-03); null hides the section. */
+  recommendations?: RecommendationCard[] | null;
+  canCreateDeal?: boolean;
+  canRegenerate?: boolean;
 }) {
   const account = overview && overview !== "error" && !loading ? overview : null;
 
@@ -201,6 +209,14 @@ export function AccountDrawer({
                 ))}
               </ul>
             </section>
+          )}
+          {recommendations && (
+            <RecommendationCards
+              accountId={account.id}
+              cards={recommendations}
+              canCreate={canCreateDeal}
+              canRegenerate={canRegenerate}
+            />
           )}
           {consent && (
             <ConsentToggle

@@ -1,3 +1,4 @@
+import { Role } from "@prisma/client";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
@@ -15,7 +16,7 @@ import { parseEventTypes, parseListParams } from "@/modules/accounts/service";
 
 import { ACCOUNT_SECTIONS, TIMELINE_PAGE, type AccountSection } from "@/modules/accounts/types";
 
-import { listAccountDeals } from "@/modules/intelligence/queries";
+import { listAccountDeals, listRecommendations } from "@/modules/intelligence/queries";
 import { AccountsList } from "./accounts-list";
 import { AccountsTabs } from "./accounts-tabs";
 import { getMarketingConsent } from "@/modules/cims/queries";
@@ -46,7 +47,7 @@ export default async function AccountsPage({
   const section: AccountSection =
     (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
   const eventLimit = Math.min(Math.max(Number(raw.events) || TIMELINE_PAGE, TIMELINE_PAGE), 500);
-  const [result, overview, contacts, services, timeline, canEdit, consent, deals] =
+  const [result, overview, contacts, services, timeline, canEdit, consent, deals, recommendations] =
     await Promise.all([
       listAccounts(user, params),
       // A failed drawer load shows its own error; it must not take the list down with it.
@@ -69,6 +70,8 @@ export default async function AccountsPage({
       openId && section === "overview" ? getMarketingConsent(user, openId).catch(() => null) : null,
       // E4-04: the account's open deals with their grade badges; without them the tab still works.
       openId && section === "overview" ? listAccountDeals(user, openId).catch(() => []) : [],
+      // E5-03: the top three recommendations; null hides the section (not visible, or it failed).
+      openId && section === "overview" ? listRecommendations(user, openId).catch(() => null) : null,
     ]);
 
   return (
@@ -87,6 +90,9 @@ export default async function AccountsPage({
         canEdit={canEdit}
         consent={consent}
         deals={deals}
+        recommendations={recommendations}
+        canCreateDeal={can(user, "records.edit")}
+        canRegenerate={user.role === Role.ADMIN || user.role === Role.MANAGER}
       />
     </>
   );

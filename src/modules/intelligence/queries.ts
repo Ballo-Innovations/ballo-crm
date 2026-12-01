@@ -10,9 +10,17 @@ import { accountReadFilter, type RbacUser } from "@/lib/rbac";
 
 import { OPEN_STAGES } from "@/modules/pipeline/types";
 
-import { recomputeOpportunity } from "./mutations";
+import { computeRecommendations, RECO_KIND, recomputeOpportunity } from "./mutations";
+import { buildRecommendationPrompt, recommendationFallback } from "./narrative/service";
 import { focusLimit, rankFocus, toScoreView } from "./service";
-import type { AccountDeal, FocusList, ScoreExplanation, ScoreView } from "./types";
+import type {
+  AccountDeal,
+  FocusList,
+  OpportunityPrefill,
+  RecommendationCard,
+  ScoreExplanation,
+  ScoreView,
+} from "./types";
 
 /** How many history points the sparkline gets: the most recent ones. */
 const HISTORY_POINTS = 30;
@@ -100,4 +108,73 @@ export async function listFocus(user: RbacUser, now: Date = new Date()): Promise
     nextBestActions: (explanation as unknown as ScoreExplanation | null)?.nextBestActions ?? [],
   }));
   return { items: rankFocus(deals, now, limit), limit };
+}
+
+/**
+ * The account's top three recommendations for Account 360 (E5-03). The rules run on every read,
+ * so a demo logged a second ago already counts (TC-41). The words come from the cache when
+ * Brutus has written them for these exact facts, else from the template (TC-43): reading never
+ * calls Brutus. Null when the user cannot see the account.
+ */
+export async function listRecommendations(
+  user: RbacUser,
+  accountId: string,
+  now: Date = new Date(),
+): Promise<RecommendationCard[] | null> {
+  const visible = await db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id: accountId }] },
+    select: { id: true },
+  });
+  if (!visible) return null;
+  const computed = await computeRecommendations(accountId, now);
+  if (!computed) return null;
+  const prompts = computed.results.map((r) =>
+    buildRecommendationPrompt(computed.facts.get(r.productCode)!),
+  );
+  const cached = await db.aiArtifact.findMany({
+    where: { kind: RECO_KIND, prompt: { in: prompts } },
+    orderBy: { createdAt: "desc" },
+    select: { prompt: true, output: true },
+  });
+  return computed.results.map((r, i) => {
+    const hit = cached.find((c) => c.prompt === prompts[i]);
+    return {
+      productCode: r.productCode,
+      productName: r.productName,
+      probability: r.probability,
+      estimatedValue: r.estimatedValue,
+      reasons: r.reasons,
+      narrative: hit?.output ?? recommendationFallback(computed.facts.get(r.productCode)!),
+      narrativeSource: hit ? "ai" : "template",
+    };
+  });
+}
+
+/**
+ * What the new-deal form starts with when it is opened from a recommendation (TC-42): the
+ * account, "<account> - <product>", the product's list price and the product. Null when the
+ * account is not visible or the product is not in the catalogue.
+ */
+export async function getOpportunityPrefill(
+  user: RbacUser,
+  accountId: string,
+  productCode: string,
+): Promise<OpportunityPrefill | null> {
+  const [account, product] = await Promise.all([
+    db.account.findFirst({
+      where: { AND: [accountReadFilter(user), { id: accountId }] },
+      select: { id: true, name: true },
+    }),
+    db.product.findUnique({
+      where: { code: productCode },
+      select: { code: true, name: true, listPrice: true },
+    }),
+  ]);
+  if (!account || !product) return null;
+  return {
+    accountId: account.id,
+    name: `${account.name} - ${product.name}`.slice(0, 120),
+    amount: product.listPrice,
+    productCodes: [product.code],
+  };
 }

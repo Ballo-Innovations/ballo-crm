@@ -171,3 +171,28 @@ export type FocusItem = FocusDeal & {
 };
 
 export type FocusList = { items: FocusItem[]; limit: number };
+
+// ---------- Recommendations on Account 360 (E5-03) ----------
+
+/** One recommendation card: the rule engine's output plus the words around it. */
+export type RecommendationCard = {
+  productCode: string;
+  productName: string;
+  /** 0.05 to 0.95. */
+  probability: number;
+  /** The product's annual list price, in ngwee. */
+  estimatedValue: number;
+  reasons: string[];
+  narrative: string;
+  /** "ai" when the text is a cached Brutus reply, "template" when it is the fallback. */
+  narrativeSource: "ai" | "template";
+};
+
+/** What a new deal form starts with when it is opened from a recommendation (TC-42). */
+export type OpportunityPrefill = {
+  accountId: string;
+  name: string;
+  /** Annual value in ngwee. */
+  amount: number;
+  productCodes: string[];
+};
