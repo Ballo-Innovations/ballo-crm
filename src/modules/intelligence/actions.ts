@@ -11,7 +11,7 @@ import { getSessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
-import { regenerateRecommendations, setInsightDismissed } from "./mutations";
+import { generatePlaybook, regenerateRecommendations, setInsightDismissed } from "./mutations";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -44,6 +44,21 @@ export async function dismissInsightAction(
     const data = await setInsightDismissed(user, id, dismissed);
     revalidatePath("/intelligence");
     revalidatePath("/dashboard");
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+/** ABM account plan, "Generate from deal gaps": playbook tasks from the deals' next best actions. */
+export async function generatePlaybookAction(
+  accountId: string,
+): Promise<ActionResult<{ added: number; total: number }>> {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+    const data = await generatePlaybook(user, accountId);
+    revalidatePath("/accounts");
     return { ok: true, data };
   } catch (err) {
     return { ok: false, ...errorResponse(err).body };

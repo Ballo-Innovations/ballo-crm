@@ -14,6 +14,7 @@ import { generateNarrativeResult } from "@/lib/llm";
 import type { NarrativeDeps } from "@/lib/narrative-client";
 import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { accountEngagementScore, engagementWindowStart } from "@/modules/engagement/service";
+import { parsePlaybook } from "@/modules/abm/service";
 import { OPEN_STAGES, STAGE_LABEL } from "@/modules/pipeline/types";
 
 import {
@@ -24,6 +25,7 @@ import {
   ESCALATION_OPEN,
   isOpenEscalation,
   median,
+  playbookFromGaps,
 } from "./service";
 import {
   acceptNarrative,
@@ -747,4 +749,70 @@ export async function setInsightDismissed(
         select: { id: true, dismissed: true },
       }),
   );
+}
+
+// ---------- Playbook from grade gaps (E3-05) ----------
+
+/**
+ * "Generate from deal gaps" on the ABM account plan: adds a playbook task for each next best
+ * action of the account's open deals (read from each deal's score explanation; a deal that was
+ * never scored is scored first). Creates the plan when the account has none. Needs
+ * "abm.manage" (admin, manager, marketing). Audited.
+ */
+export async function generatePlaybook(
+  user: SessionUser,
+  accountId: string,
+  now: Date = new Date(),
+): Promise<{ added: number; total: number }> {
+  assertCan(user, "abm.manage");
+  if (typeof accountId !== "string" || !/^[\w-]{1,40}$/.test(accountId)) {
+    throw new AppError("VALIDATION", "That account isn't available.");
+  }
+  const account = await db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id: accountId }] },
+    select: {
+      id: true,
+      accountPlan: { select: { id: true, playbook: true } },
+      opportunities: {
+        where: { stage: { in: [...OPEN_STAGES] } },
+        orderBy: [{ amount: "desc" }, { id: "asc" }],
+        select: { id: true, name: true, explanation: true },
+      },
+    },
+  });
+  if (!account) throw new AppError("NOT_FOUND", "That account isn't available.");
+
+  const deals = [];
+  for (const o of account.opportunities) {
+    const explanation =
+      (o.explanation as unknown as ScoreExplanation | null) ??
+      (await recomputeOpportunity(o.id, { now }));
+    deals.push({ name: o.name, nextBestActions: explanation?.nextBestActions ?? [] });
+  }
+  const before = parsePlaybook(account.accountPlan?.playbook);
+  const { playbook, added } = playbookFromGaps(deals, before, now);
+
+  await withAudit(
+    {
+      actor: user,
+      entity: "AccountPlan",
+      entityId: accountId,
+      action: account.accountPlan ? "UPDATE" : "CREATE",
+      before: account.accountPlan ? { playbook: before } : undefined,
+      after: () => ({ playbook }),
+    },
+    () =>
+      db.accountPlan.upsert({
+        where: { accountId },
+        update: { playbook },
+        create: {
+          accountId,
+          objectives: "Not set yet.",
+          strategy: "Not set yet.",
+          playbook,
+        },
+        select: { id: true },
+      }),
+  );
+  return { added, total: playbook.length };
 }

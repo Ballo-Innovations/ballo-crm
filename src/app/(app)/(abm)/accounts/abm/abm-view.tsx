@@ -30,6 +30,7 @@ import {
 } from "@/modules/abm/types";
 import { SECTOR_LABEL, TIER_LABEL } from "@/modules/accounts/types";
 import { STAGE_LABEL } from "@/modules/pipeline/types";
+import { GeneratePlaybookButton } from "./generate-playbook";
 
 /** What the page loaded for `?open=`: the account, null (missing, hidden or Tier 3), or an error. */
 export type AbmDetailState = AbmAccountDetail | null | "error";
@@ -284,9 +285,12 @@ function AbmDrawer({
           </section>
 
           <section aria-labelledby="abm-plan-h" className="flex flex-col gap-2">
-            <h3 id="abm-plan-h" className="text-[15px] font-semibold">
-              Account plan
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="abm-plan-h" className="text-[15px] font-semibold">
+                Account plan
+              </h3>
+              <GeneratePlaybookButton accountId={account.id} />
+            </div>
             {account.plan ? (
               <div className="flex flex-col gap-3 text-sm">
                 <div>

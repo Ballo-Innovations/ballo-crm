@@ -9,6 +9,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E3-05: playbook tasks from grade gaps. "Generate from deal gaps" on the ABM account plan adds
+  a playbook task for each next best action of the account's open deals (taken from each deal's
+  score explanation), due in a week, for example "Add a technical stakeholder (Kafue Bank -
+  DRaaS)". Tasks already on the playbook stay as they are and nothing is added twice; the plan is
+  created when the account has none. `playbookFromGaps` is pure; `generatePlaybook` needs
+  "abm.manage" and is audited.
+
 - E6-05: sales dashboard at `/dashboard/sales`, with Executive | Sales tabs on both dashboards.
   Pipeline by stage (count, value, weighted: computed by the kanban's own `buildBoard`, so the
   totals equal the board's columns), the conversion funnel, stale deals (no activity for more
