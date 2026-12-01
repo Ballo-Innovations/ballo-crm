@@ -9,6 +9,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E4-05: nightly recompute job. `runNightlyJob` rolls up account health and recomputes every open
+  opportunity, writing a `ScoreHistory` point where the score or grade changed. A deal with no
+  activity for more than 30 days drops a grade through the scoring rules, its explanation says
+  why, and a second run changes nothing. An in-process scheduler (`src/instrumentation.ts`,
+  `src/modules/intelligence/scheduler.ts`) runs it after 02:00 Lusaka on dev, stage and prod, and
+  also whenever there are open deals the engine has never scored (straight after a seed). Run it
+  by hand with `POST /api/v1/admin/jobs/nightly` (ADMIN). New optional `JOBS_ENABLED` variable.
+
 - E4-04: grade badges everywhere a deal shows. Pipeline has a Board | List switch (`?view=list`):
   the list shows each open deal with its stage, grade badge, value, weighted value, owner and
   close date, uses the same search and owner, grade and sector filters, and opens the same
