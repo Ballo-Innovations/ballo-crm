@@ -4,6 +4,7 @@ import { forbidden, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getCommitteeView } from "@/modules/abm/queries";
 import { can, scopeFor } from "@/lib/rbac";
+import { getScoreView } from "@/modules/intelligence/queries";
 import { getOpportunity, listAccountOptions, listBoard } from "@/modules/pipeline/queries";
 import { canEditOpportunity, parseBoardParams } from "@/modules/pipeline/service";
 import { OPEN_STAGES, type OpenStage } from "@/modules/pipeline/types";
@@ -33,6 +34,11 @@ export default async function PipelinePage({
     ? (raw.stage as OpenStage)
     : "QUALIFY";
   const canCreate = can(user, "records.edit");
+  // E4-03: the Score tab. Loaded first because a deal that has never been scored is scored
+  // here, and the board and drawer below must show that same score. On failure the tab says
+  // there is no score rather than breaking the page.
+  const score =
+    openId && openId !== "new" ? await getScoreView(user, openId).catch(() => null) : null;
   const [result, deal, accounts, committee] = await Promise.all([
     listBoard(user, params).catch(() => "error" as const),
     openId && openId !== "new" ? getOpportunity(user, openId).catch(() => "error" as const) : null,
@@ -57,6 +63,8 @@ export default async function PipelinePage({
         canCreate={canCreate}
         canEditDeal={canEditDeal}
         committee={committee}
+        score={score}
+        dealTab={raw.tab === "score" ? "score" : "overview"}
       />
     </>
   );

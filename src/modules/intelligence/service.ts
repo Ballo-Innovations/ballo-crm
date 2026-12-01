@@ -10,7 +10,18 @@ import { COMMITTEE_ROLE_WEIGHT, committeeCoverage } from "@/modules/abm/service"
 import { ENGAGEMENT_CAP } from "@/modules/engagement/service";
 import { STAGE_PROBABILITY } from "@/modules/pipeline/service";
 
-import type { CommitteeFact, FactorKey, ScoreExplanation, ScoreFactor, ScoreInput } from "./types";
+import type {
+  ActionTarget,
+  CommitteeFact,
+  FactorKey,
+  ScoreAction,
+  ScoreExplanation,
+  ScoreFactor,
+  ScoreHistoryPoint,
+  ScoreInput,
+  ScoreView,
+  WaterfallRow,
+} from "./types";
 
 export type { ScoreInput } from "./types";
 
@@ -129,14 +140,17 @@ const ROLE_ACTION: Partial<Record<CommitteeRole, string>> = {
   PROCUREMENT: "Bring procurement into the deal",
 };
 
-/** What to do when a factor holds the score down. Committee actions come from ROLE_ACTION. */
-const FACTOR_ACTION: Partial<Record<FactorKey, string>> = {
-  engagement: "Book a data-centre tour or demo",
-  recency: "Log a call or meeting this week",
-  health: "Resolve the account's open issues",
-  competitor: "Position against the competitor",
-  budget: "Confirm budget owner",
+/** What to do when a factor holds the score down, and which form does it. */
+const FACTOR_ACTION: Partial<Record<FactorKey, { label: string; target: ActionTarget }>> = {
+  engagement: { label: "Book a data-centre tour or demo", target: "engagement" },
+  recency: { label: "Log a call or meeting this week", target: "activity" },
+  health: { label: "Resolve the account's open issues", target: "account" },
+  competitor: { label: "Position against the competitor", target: "activity" },
+  budget: { label: "Confirm budget owner", target: "edit" },
 };
+
+/** A data-centre tour is the biggest single engagement event; the what-if for that action. */
+const TOUR_POINTS = 25;
 
 const ENGAGEMENT_NOUN: Partial<Record<EngagementType, [string, string]>> = {
   DC_TOUR: ["DC tour", "DC tours"],
@@ -309,25 +323,205 @@ export function computeScore(input: ScoreInput): ScoreExplanation {
     },
   ];
 
-  const actions: string[] = missing.map((m) => ROLE_ACTION[m]!);
+  // Next best actions, in factor order, each with the points it would add: the same formula
+  // with that one factor repaired (a missing role added, a tour logged, the budget confirmed).
+  const product = (over: Partial<Record<FactorKey, number>>) =>
+    clamp(
+      Math.round(
+        100 *
+          pStage *
+          (over.committee ?? committeeFactor) *
+          (over.engagement ?? engagementFactor) *
+          (over.recency ?? r) *
+          s *
+          (over.health ?? h) *
+          (over.competitor ?? k) *
+          (over.budget ?? b),
+      ),
+      0,
+      100,
+    );
+  const repaired: Partial<Record<FactorKey, number>> = {
+    engagement: 0.7 + (0.3 * Math.min(ENGAGEMENT_CAP, e + TOUR_POINTS)) / 100,
+    recency: RECENCY_BANDS[0]!.factor,
+    health: HEALTH_FACTOR[input.lifecycle],
+    competitor: COMPETITOR_FACTOR.none,
+    budget: BUDGET_FACTOR.confirmed,
+  };
+  const actions: ScoreAction[] = missing.map((m) => ({
+    label: ROLE_ACTION[m]!,
+    gain:
+      product({ committee: 0.6 + 0.4 * Math.min(1, coverage + COMMITTEE_ROLE_WEIGHT[m]) }) - score,
+    target: "committee",
+  }));
   // Only worth saying when it is the thing between this deal and Platinum.
   const buyerEngaged = input.committee.some((m) => m.role === "ECONOMIC_BUYER" && m.engaged);
   if (score >= GRADE_THRESHOLDS[0]!.min && held.has("ECONOMIC_BUYER") && !buyerEngaged) {
-    actions.push("Engage the economic buyer");
+    actions.push({ label: "Engage the economic buyer", gain: 0, target: "committee" });
   }
   for (const f of factors) {
     const action = FACTOR_ACTION[f.key];
-    if (f.impact === "-" && action) actions.push(action);
+    if (f.impact === "-" && action) {
+      actions.push({
+        label: action.label,
+        gain: Math.max(0, product({ [f.key]: repaired[f.key] }) - score),
+        target: action.target,
+      });
+    }
   }
 
   const earned = earnedGrade(score, input);
   const grade = gradeFor(score, input, days);
-  return {
+  const explanation: ScoreExplanation = {
     score,
     grade,
     weightedValue: weightedValue(input.amount, input.stage, score),
     factors,
-    nextBestActions: actions,
+    nextBestActions: actions.map((a) => a.label),
     ...(grade !== earned ? { downgradedFrom: earned } : {}),
+    // Stable sort: equal gains keep their factor order.
+    actions: [...actions].sort((x, y) => y.gain - x.gain),
+  };
+  return { ...explanation, gradeNote: gradeNoteFor(explanation, input) };
+}
+
+// ---------- Score tab (E4-03) ----------
+
+const GRADE_NAME: Record<Grade, string> = {
+  PLATINUM: "Platinum",
+  GOLD: "Gold",
+  SILVER: "Silver",
+  BRONZE: "Bronze",
+};
+
+/** What each grade's extra rule needs, in words. */
+const GRADE_RULE_NEEDS: Partial<Record<Grade, string>> = {
+  PLATINUM: "the economic buyer engaged",
+  GOLD: "a champion",
+};
+
+const points = (n: number) => `${n} ${n === 1 ? "point" : "points"}`;
+
+/**
+ * The line above the grade scale: why the grade was lowered, "Top grade", the rule that is
+ * missing when the score is already high enough, or the points to the next grade.
+ */
+export function gradeNoteFor(
+  e: Pick<ScoreExplanation, "score" | "grade" | "downgradedFrom">,
+  facts?: Pick<ScoreInput, "committee" | "budgetConfirmed" | "daysSinceActivity">,
+): string {
+  if (e.downgradedFrom && facts) {
+    return `Lowered one grade: no activity for ${Math.floor(facts.daysSinceActivity)} days`;
+  }
+  const earned = e.downgradedFrom ?? e.grade;
+  const i = GRADE_THRESHOLDS.findIndex((t) => t.grade === earned);
+  if (i <= 0) return "Top grade";
+  const next = GRADE_THRESHOLDS[i - 1]!;
+  if (e.score < next.min) return `${points(next.min - e.score)} to ${GRADE_NAME[next.grade]}`;
+  const needs =
+    next.grade === "PLATINUM" && facts && !facts.budgetConfirmed
+      ? `${GRADE_RULE_NEEDS.PLATINUM} and budget confirmed`
+      : GRADE_RULE_NEEDS[next.grade];
+  return `Needs ${needs} for ${GRADE_NAME[next.grade]}`;
+}
+
+const FACTOR_SHORT: Record<FactorKey, string> = {
+  stage: "Stage",
+  committee: "Committee",
+  engagement: "Engagement",
+  recency: "Recency",
+  size: "Deal size",
+  health: "Health",
+  competitor: "Competitor",
+  budget: "Budget",
+};
+
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+const DAY_MS = 86_400_000;
+
+/**
+ * The Score tab's view model, built from the stored explanation and the deal's score history:
+ * summary sentence parts, the waterfall, all eight factors, the grade note, the top three
+ * actions and the history for the sparkline.
+ */
+export function toScoreView(
+  e: ScoreExplanation,
+  history: readonly ScoreHistoryPoint[],
+  now: Date,
+): ScoreView {
+  const stage = e.factors.find((f) => f.key === "stage");
+  const start = Math.round(100 * (stage?.value ?? 0));
+
+  // Walk the factors in order, keeping the running product and its rounded value, so the
+  // drops always add up to start minus score.
+  const waterfall: WaterfallRow[] = [
+    { key: "stage", label: FACTOR_SHORT.stage, kind: "start", points: start, from: 0, to: start },
+  ];
+  let exact = 100 * (stage?.value ?? 0);
+  let shown = start;
+  const rest = e.factors.filter((f) => f.key !== "stage");
+  rest.forEach((f, i) => {
+    exact *= f.value;
+    const next = i === rest.length - 1 ? e.score : Math.min(shown, Math.round(exact));
+    if (next < shown) {
+      waterfall.push({
+        key: f.key,
+        label: FACTOR_SHORT[f.key],
+        kind: "drop",
+        points: next - shown,
+        from: next,
+        to: shown,
+      });
+    }
+    shown = next;
+  });
+  waterfall.push({
+    key: "score",
+    label: "Score",
+    kind: "total",
+    points: e.score,
+    from: 0,
+    to: e.score,
+  });
+
+  const drops = waterfall.filter((r) => r.kind === "drop");
+  const worstRow = drops.reduce<WaterfallRow | null>(
+    (worst, r) => (!worst || r.points < worst.points ? r : worst),
+    null,
+  );
+  const worst = worstRow ? e.factors.find((f) => f.key === worstRow.key)! : null;
+
+  const sorted = [...history].sort((a, b) => a.at.getTime() - b.at.getTime());
+  const dayAgo = now.getTime() - DAY_MS;
+  const before = sorted.filter((h) => h.at.getTime() <= dayAgo).at(-1);
+  const change = before && before.score !== e.score ? e.score - before.score : null;
+
+  return {
+    score: e.score,
+    grade: e.grade,
+    weightedValue: e.weightedValue,
+    summary: {
+      stage: (stage?.label ?? "").replace(/^Stage: /, ""),
+      start,
+      worst: worst ? lowerFirst(worst.label) : null,
+      others: Math.max(0, drops.length - 1),
+    },
+    change,
+    waterfall,
+    waterfallText: waterfall
+      .map((r) =>
+        r.kind === "drop"
+          ? `${r.label.toLowerCase()} minus ${-r.points}`
+          : `${r.label} ${r.points}`,
+      )
+      .join(", ")
+      .replace(", Score ", ", score "),
+    factors: e.factors.map((f) => ({ ...f, multiplier: f.value.toFixed(2) })),
+    gradeNote: e.gradeNote ?? gradeNoteFor(e),
+    actions: (
+      e.actions ??
+      e.nextBestActions.map((label) => ({ label, gain: 0, target: "committee" as ActionTarget }))
+    ).slice(0, 3),
+    history: sorted,
   };
 }

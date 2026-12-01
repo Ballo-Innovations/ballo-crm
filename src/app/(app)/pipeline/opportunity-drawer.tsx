@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Trophy, XCircle } from "lucide-react";
 
 import { CommitteeEditor } from "@/components/abm/committee-map";
@@ -20,6 +20,7 @@ import {
   updateOpportunityAction,
 } from "@/modules/pipeline/actions";
 import type { CommitteeView } from "@/modules/abm/types";
+import type { ActionTarget, ScoreView } from "@/modules/intelligence/types";
 import { closeDateLabel, missingCommitteeRoles } from "@/modules/pipeline/service";
 import {
   ACTIVITY_TYPES,
@@ -32,6 +33,8 @@ import {
 
 import type { Stage } from "@prisma/client";
 
+import { ScorePanel } from "./score-panel";
+
 const FIX_TOAST = "deal-form-errors";
 
 /** The opportunity drawer's body (E1-05): summary and actions, committee, activity; or the form. */
@@ -43,6 +46,8 @@ export function OpportunityDrawerBody({
   canCreate,
   canEdit,
   committee = null,
+  score = null,
+  initialTab = "overview",
   onMove,
   onCloseDeal,
   onSaved,
@@ -57,6 +62,10 @@ export function OpportunityDrawerBody({
   canEdit: boolean;
   /** The buying committee map and editor (E3-02); without it the drawer lists the committee. */
   committee?: CommitteeView | null;
+  /** The score explanation for the Score tab (E4-03). */
+  score?: ScoreView | null;
+  /** The tab the URL asked for (`?tab=score`). */
+  initialTab?: DealTab;
   onMove: (stage: Stage) => void;
   onCloseDeal: (stage: "CLOSED_WON" | "CLOSED_LOST") => void;
   onSaved: (id: string) => void;
@@ -112,6 +121,8 @@ export function OpportunityDrawerBody({
     <DealSummary
       deal={deal}
       committee={committee?.opportunityId === deal.id ? committee : null}
+      score={score}
+      initialTab={initialTab}
       canEdit={canEdit}
       onEdit={() => setEditing(true)}
       onMove={onMove}
@@ -120,9 +131,25 @@ export function OpportunityDrawerBody({
   );
 }
 
+export const DEAL_TABS = [
+  { key: "overview", label: "Overview" },
+  { key: "score", label: "Score" },
+] as const;
+export type DealTab = (typeof DEAL_TABS)[number]["key"];
+
+/** Keeps `?tab=` in step with the drawer's tab without asking the server for the page again. */
+function writeTabToUrl(tab: DealTab) {
+  const url = new URL(window.location.href);
+  if (tab === "overview") url.searchParams.delete("tab");
+  else url.searchParams.set("tab", tab);
+  window.history.replaceState(null, "", url);
+}
+
 function DealSummary({
   deal,
   committee,
+  score,
+  initialTab,
   canEdit,
   onEdit,
   onMove,
@@ -130,12 +157,45 @@ function DealSummary({
 }: {
   deal: OpportunityDetail;
   committee: CommitteeView | null;
+  score: ScoreView | null;
+  initialTab: DealTab;
   canEdit: boolean;
   onEdit: () => void;
   onMove: (stage: Stage) => void;
   onCloseDeal: (stage: "CLOSED_WON" | "CLOSED_LOST") => void;
 }) {
   const [logging, setLogging] = useState(false);
+  const [tab, setTab] = useState<DealTab>(initialTab);
+  /** The section a next best action sent the rep to; scrolled into view once it is on screen. */
+  const [goTo, setGoTo] = useState<"committee-h" | "activity-h" | null>(null);
+  const tabRefs = useRef<Partial<Record<DealTab, HTMLButtonElement | null>>>({});
+
+  function pickTab(next: DealTab, focus = false) {
+    setTab(next);
+    writeTabToUrl(next);
+    if (focus) tabRefs.current[next]?.focus();
+  }
+
+  useEffect(() => {
+    if (tab !== "overview" || !goTo) return;
+    document.getElementById(goTo)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    setGoTo(null);
+  }, [tab, goTo]);
+
+  /** A next best action opens the form that does it (design system, "Score explanation"). */
+  function act(target: ActionTarget) {
+    if (target === "edit") return onEdit();
+    if (target === "committee" || target === "activity") {
+      if (target === "activity") setLogging(true);
+      setGoTo(target === "committee" ? "committee-h" : "activity-h");
+      pickTab("overview");
+    }
+  }
+  const actionHref: Partial<Record<ActionTarget, string>> = {
+    engagement: "/engagement",
+    account: `/accounts?open=${deal.account.id}`,
+  };
+
   const open = (OPEN_STAGES as readonly Stage[]).includes(deal.stage);
   const missing = missingCommitteeRoles(deal.committee);
   const facts: [string, React.ReactNode][] = [
@@ -171,160 +231,225 @@ function DealSummary({
         )}
       </div>
 
-      {open ? (
-        <div
-          role="radiogroup"
-          aria-label="Stage"
-          className="bg-soft grid grid-cols-4 gap-1 rounded-full p-1"
-        >
-          {OPEN_STAGES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="radio"
-              aria-checked={deal.stage === s}
-              disabled={!canEdit}
-              onClick={() => deal.stage !== s && onMove(s)}
-              className={cn(
-                "rounded-full px-1 py-2 text-xs font-semibold transition-colors disabled:cursor-default",
-                deal.stage === s ? "bg-ink text-shell" : "text-mute hover:text-ink",
-              )}
-            >
-              {STAGE_LABEL[s]}
-            </button>
-          ))}
+      <div role="tablist" aria-label="Deal sections" className="flex gap-1.5">
+        {DEAL_TABS.map((t, i) => (
+          <button
+            key={t.key}
+            ref={(el) => {
+              tabRefs.current[t.key] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`deal-tab-${t.key}`}
+            aria-selected={tab === t.key}
+            aria-controls={`deal-panel-${t.key}`}
+            tabIndex={tab === t.key ? 0 : -1}
+            onClick={() => pickTab(t.key)}
+            onKeyDown={(e) => {
+              const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+              const to =
+                e.key === "Home"
+                  ? DEAL_TABS[0]
+                  : e.key === "End"
+                    ? DEAL_TABS.at(-1)
+                    : step
+                      ? DEAL_TABS[(i + step + DEAL_TABS.length) % DEAL_TABS.length]
+                      : null;
+              if (!to) return;
+              e.preventDefault();
+              pickTab(to.key, true);
+            }}
+            className={cn(
+              "h-9 rounded-full px-4 text-sm font-semibold transition-colors",
+              tab === t.key ? "bg-ink text-shell" : "bg-soft hover:bg-line",
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "score" ? (
+        <div role="tabpanel" id="deal-panel-score" aria-labelledby="deal-tab-score">
+          <ScorePanel score={score} onAction={canEdit ? act : null} actionHref={actionHref} />
         </div>
       ) : (
-        <div className="flex items-center justify-between gap-2">
-          <Pill strong>{STAGE_LABEL[deal.stage]}</Pill>
-          {canEdit && (
-            <AppButton variant="secondary" onClick={() => onMove("NEGOTIATE")}>
-              Reopen
-            </AppButton>
-          )}
-        </div>
-      )}
-
-      {canEdit && (
-        <div className="flex flex-wrap gap-2">
-          <AppButton variant="secondary" size="sm" onClick={onEdit}>
-            Edit deal
-          </AppButton>
-          {open && (
-            <>
-              <AppButton
-                variant="secondary"
-                icon={Trophy}
-                onClick={() => onCloseDeal("CLOSED_WON")}
-              >
-                Mark as won
-              </AppButton>
-              <AppButton
-                variant="destructive"
-                size="sm"
-                icon={XCircle}
-                onClick={() => onCloseDeal("CLOSED_LOST")}
-              >
-                Mark as lost
-              </AppButton>
-            </>
-          )}
-        </div>
-      )}
-
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-        {facts
-          .filter(([, v]) => v)
-          .map(([k, v]) => (
+        <OverviewPanel>
+          {open ? (
             <div
-              key={k}
-              className={cn(k === "Expected close" || k === "Lost because" ? "col-span-2" : "")}
+              role="radiogroup"
+              aria-label="Stage"
+              className="bg-soft grid grid-cols-4 gap-1 rounded-full p-1"
             >
-              <dt className="text-mute text-xs">{k}</dt>
-              <dd>{v}</dd>
+              {OPEN_STAGES.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  role="radio"
+                  aria-checked={deal.stage === s}
+                  disabled={!canEdit}
+                  onClick={() => deal.stage !== s && onMove(s)}
+                  className={cn(
+                    "rounded-full px-1 py-2 text-xs font-semibold transition-colors disabled:cursor-default",
+                    deal.stage === s ? "bg-ink text-shell" : "text-mute hover:text-ink",
+                  )}
+                >
+                  {STAGE_LABEL[s]}
+                </button>
+              ))}
             </div>
-          ))}
-      </dl>
-
-      <section aria-labelledby="committee-h" className="flex flex-col gap-2">
-        <h3 id="committee-h" className="text-[15px] font-semibold">
-          Buying committee
-        </h3>
-        {committee ? (
-          <CommitteeEditor committee={committee} />
-        ) : deal.committee.length ? (
-          <ul className="flex flex-col gap-1">
-            {deal.committee.map((m) => (
-              <li
-                key={m.id}
-                className="bg-soft flex items-center justify-between gap-2 rounded-2xl px-3 py-2"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{m.name}</span>
-                  {m.title && <span className="text-mute block truncate text-xs">{m.title}</span>}
-                </span>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  <Pill>{COMMITTEE_ROLE_LABEL[m.role]}</Pill>
-                  {m.engaged && <Pill strong>Engaged</Pill>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-mute text-sm">No one on the buying committee yet.</p>
-        )}
-        {!committee && missing.length > 0 && (
-          <p className="text-mute text-xs">
-            Missing: {missing.map((r) => COMMITTEE_ROLE_LABEL[r]).join(", ")}
-          </p>
-        )}
-      </section>
-
-      <section aria-labelledby="activity-h" className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 id="activity-h" className="text-[15px] font-semibold">
-            Activity
-          </h3>
-          {canEdit && !logging && (
-            <AppButton variant="tertiary" size="sm" onClick={() => setLogging(true)}>
-              Log activity
-            </AppButton>
+          ) : (
+            <div className="flex items-center justify-between gap-2">
+              <Pill strong>{STAGE_LABEL[deal.stage]}</Pill>
+              {canEdit && (
+                <AppButton variant="secondary" onClick={() => onMove("NEGOTIATE")}>
+                  Reopen
+                </AppButton>
+              )}
+            </div>
           )}
-        </div>
-        {logging && (
-          <ActivityForm
-            dealId={deal.id}
-            contacts={deal.contacts}
-            onDone={() => setLogging(false)}
-          />
-        )}
-        {deal.events.length ? (
-          groupTimeline(deal.events).map((g) => (
-            <div key={g.label} className="flex flex-col gap-1">
-              <h4 className="text-mute text-xs font-semibold">{g.label}</h4>
+
+          {canEdit && (
+            <div className="flex flex-wrap gap-2">
+              <AppButton variant="secondary" size="sm" onClick={onEdit}>
+                Edit deal
+              </AppButton>
+              {open && (
+                <>
+                  <AppButton
+                    variant="secondary"
+                    icon={Trophy}
+                    onClick={() => onCloseDeal("CLOSED_WON")}
+                  >
+                    Mark as won
+                  </AppButton>
+                  <AppButton
+                    variant="destructive"
+                    size="sm"
+                    icon={XCircle}
+                    onClick={() => onCloseDeal("CLOSED_LOST")}
+                  >
+                    Mark as lost
+                  </AppButton>
+                </>
+              )}
+            </div>
+          )}
+
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+            {facts
+              .filter(([, v]) => v)
+              .map(([k, v]) => (
+                <div
+                  key={k}
+                  className={cn(k === "Expected close" || k === "Lost because" ? "col-span-2" : "")}
+                >
+                  <dt className="text-mute text-xs">{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+          </dl>
+
+          <section aria-labelledby="committee-h" className="flex flex-col gap-2">
+            <h3 id="committee-h" className="scroll-mt-4 text-[15px] font-semibold">
+              Buying committee
+            </h3>
+            {committee ? (
+              <CommitteeEditor committee={committee} />
+            ) : deal.committee.length ? (
               <ul className="flex flex-col gap-1">
-                {g.items.map((e) => (
-                  <li key={e.id} className="flex items-start justify-between gap-3 py-1">
+                {deal.committee.map((m) => (
+                  <li
+                    key={m.id}
+                    className="bg-soft flex items-center justify-between gap-2 rounded-2xl px-3 py-2"
+                  >
                     <span className="min-w-0">
-                      <span className="block text-sm font-medium">{e.title}</span>
-                      <span className="text-mute block text-xs">
-                        {[EVENT_TYPE_LABEL[e.type], e.contact, e.createdBy && `by ${e.createdBy}`]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
+                      <span className="block truncate text-sm font-medium">{m.name}</span>
+                      {m.title && (
+                        <span className="text-mute block truncate text-xs">{m.title}</span>
+                      )}
                     </span>
-                    <span className="text-mute shrink-0 text-xs">
-                      {formatRelative(e.occurredAt)}
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      <Pill>{COMMITTEE_ROLE_LABEL[m.role]}</Pill>
+                      {m.engaged && <Pill strong>Engaged</Pill>}
                     </span>
                   </li>
                 ))}
               </ul>
+            ) : (
+              <p className="text-mute text-sm">No one on the buying committee yet.</p>
+            )}
+            {!committee && missing.length > 0 && (
+              <p className="text-mute text-xs">
+                Missing: {missing.map((r) => COMMITTEE_ROLE_LABEL[r]).join(", ")}
+              </p>
+            )}
+          </section>
+
+          <section aria-labelledby="activity-h" className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 id="activity-h" className="scroll-mt-4 text-[15px] font-semibold">
+                Activity
+              </h3>
+              {canEdit && !logging && (
+                <AppButton variant="tertiary" size="sm" onClick={() => setLogging(true)}>
+                  Log activity
+                </AppButton>
+              )}
             </div>
-          ))
-        ) : (
-          <p className="text-mute text-sm">No activity on this deal yet.</p>
-        )}
-      </section>
+            {logging && (
+              <ActivityForm
+                dealId={deal.id}
+                contacts={deal.contacts}
+                onDone={() => setLogging(false)}
+              />
+            )}
+            {deal.events.length ? (
+              groupTimeline(deal.events).map((g) => (
+                <div key={g.label} className="flex flex-col gap-1">
+                  <h4 className="text-mute text-xs font-semibold">{g.label}</h4>
+                  <ul className="flex flex-col gap-1">
+                    {g.items.map((e) => (
+                      <li key={e.id} className="flex items-start justify-between gap-3 py-1">
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium">{e.title}</span>
+                          <span className="text-mute block text-xs">
+                            {[
+                              EVENT_TYPE_LABEL[e.type],
+                              e.contact,
+                              e.createdBy && `by ${e.createdBy}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </span>
+                        <span className="text-mute shrink-0 text-xs">
+                          {formatRelative(e.occurredAt)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))
+            ) : (
+              <p className="text-mute text-sm">No activity on this deal yet.</p>
+            )}
+          </section>
+        </OverviewPanel>
+      )}
+    </div>
+  );
+}
+
+function OverviewPanel({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      role="tabpanel"
+      id="deal-panel-overview"
+      aria-labelledby="deal-tab-overview"
+      className="flex flex-col gap-6"
+    >
+      {children}
     </div>
   );
 }
