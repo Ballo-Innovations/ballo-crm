@@ -119,3 +119,16 @@ export type ScoreInput = {
   competitorPresent: boolean;
   budgetConfirmed: boolean;
 };
+
+// ---------- Grade badges (E4-04) ----------
+
+/** One open deal on Account 360, with what its grade badge needs. */
+export type AccountDeal = {
+  id: string;
+  name: string;
+  stage: Stage;
+  grade: Grade;
+  score: number;
+  /** Annual value in ngwee. */
+  amount: number;
+};

@@ -8,9 +8,11 @@ import "server-only";
 import { db } from "@/lib/db";
 import { accountReadFilter, type RbacUser } from "@/lib/rbac";
 
+import { OPEN_STAGES } from "@/modules/pipeline/types";
+
 import { recomputeOpportunity } from "./mutations";
 import { toScoreView } from "./service";
-import type { ScoreExplanation, ScoreView } from "./types";
+import type { AccountDeal, ScoreExplanation, ScoreView } from "./types";
 
 /** How many history points the sparkline gets: the most recent ones. */
 const HISTORY_POINTS = 30;
@@ -42,4 +44,21 @@ export async function getScoreView(
     if (!deal?.explanation) return null;
   }
   return toScoreView(deal.explanation as unknown as ScoreExplanation, deal.scoreHistory, now);
+}
+
+/**
+ * The account's open deals for Account 360 (E4-04), biggest first, each with the grade and
+ * score for its badge. Empty when the account is not visible to the user.
+ */
+export async function listAccountDeals(user: RbacUser, accountId: string): Promise<AccountDeal[]> {
+  return db.opportunity.findMany({
+    where: {
+      accountId,
+      stage: { in: [...OPEN_STAGES] },
+      account: accountReadFilter(user),
+    },
+    orderBy: [{ amount: "desc" }, { id: "asc" }],
+    take: 20,
+    select: { id: true, name: true, stage: true, grade: true, score: true, amount: true },
+  });
 }

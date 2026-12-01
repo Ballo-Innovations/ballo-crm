@@ -27,6 +27,8 @@ import {
 } from "@/modules/accounts/types";
 
 import { AccountDrawer, type OverviewState } from "./account-drawer";
+import type { AccountDeal } from "@/modules/intelligence/types";
+
 import type { ContactsState } from "./contacts-tab";
 import type { ServicesState } from "./services-tab";
 import type { TimelineState } from "./timeline-tab";
@@ -126,6 +128,7 @@ export function AccountsList({
   timeline,
   canEdit,
   consent = null,
+  deals = [],
 }: {
   params: AccountListParams;
   result: AccountListResult;
@@ -137,6 +140,8 @@ export function AccountsList({
   timeline: TimelineState | null;
   canEdit: boolean;
   consent?: { value: boolean; canEdit: boolean } | null;
+  /** The open account's open deals, for their grade badges (E4-04). */
+  deals?: AccountDeal[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -298,6 +303,7 @@ export function AccountsList({
         timeline={timeline}
         canEdit={canEdit}
         consent={consent}
+        deals={deals}
       />
     </DockedSplit>
   );
