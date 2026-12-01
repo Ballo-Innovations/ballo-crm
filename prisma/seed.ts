@@ -60,11 +60,16 @@ async function main() {
     const ownerId = users.get(ownerEmail);
     if (!ownerId) throw new Error(`No seeded user ${ownerEmail}`);
 
+    // Health follows the lifecycle (scoring spec); the roll-up job keeps it current afterwards.
+    const healthScore = HEALTH[fields.lifecycle];
     // Account names are not unique in the schema, so match the seeded one by name.
     const existing = await db.account.findFirst({ where: { name: fields.name } });
     const account = existing
-      ? await db.account.update({ where: { id: existing.id }, data: { ...fields, ownerId } })
-      : await db.account.create({ data: { ...fields, ownerId } });
+      ? await db.account.update({
+          where: { id: existing.id },
+          data: { ...fields, ownerId, healthScore },
+        })
+      : await db.account.create({ data: { ...fields, ownerId, healthScore } });
 
     await db.subscription.deleteMany({ where: { accountId: account.id } });
     await db.subscription.createMany({

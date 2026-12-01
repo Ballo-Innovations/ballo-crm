@@ -61,6 +61,15 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- Seed: every seeded deal's score, grade and weighted value is now computed from its seeded
+  facts with the scoring spec's formula (it used to be a hand-picked number), and the facts are
+  shaped so the result is a sensible spread: 6 Platinum, 16 Gold, 18 Silver and 95 Bronze open
+  deals, with the worked example "Zambezi Commercial Bank - DRaaS" really computing to 58 / GOLD
+  (TC-20). `prisma/seed-engine.test.ts` runs the real engine over every seeded deal and fails if
+  one number differs. Events were all landing on five accounts; they are now spread over every
+  account. The seed spec's "stale Platinum" line is replaced by quiet Gold deals, because a
+  stale Platinum deal cannot exist under the scoring spec.
+
 - Landing page redesigned in the app's own monochrome look: white shell, grey rounded panels,
   white cards, the app's buttons and "b" mark. The hero preview is built from `KpiCard`,
   `GradeBadge` and `EntityAvatar`; a new Grading section shows the spec's worked example
