@@ -48,6 +48,7 @@ const LEAD_FIELDS = {
   phone: true,
   sector: true,
   source: true,
+  channel: true,
   status: true,
   notes: true,
   ownerId: true,
@@ -84,6 +85,7 @@ export async function listLeads(user: RbacUser, p: LeadListParams): Promise<Lead
       scope,
       ...(p.status.length ? [{ status: { in: p.status } }] : []),
       ...(p.sector.length ? [{ sector: { in: p.sector } }] : []),
+      ...(p.channel?.length ? [{ channel: { in: p.channel } }] : []),
       ...searchFilter(p.q),
     ],
   };

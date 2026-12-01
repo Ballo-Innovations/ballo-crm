@@ -24,8 +24,10 @@ import { formatPhone } from "@/modules/accounts/phone";
 import { SECTOR_LABEL } from "@/modules/accounts/types";
 import { convertLeadAction, createLeadAction, updateLeadAction } from "@/modules/pipeline/actions";
 import { leadAge, leadListToQuery } from "@/modules/pipeline/service";
+import { CHANNEL_LABEL } from "@/modules/pipeline/intake/types";
 import {
   EDITABLE_LEAD_STATUSES,
+  LEAD_CHANNELS,
   LEAD_SECTORS,
   LEAD_STATUS_LABEL,
   LEAD_STATUSES,
@@ -45,7 +47,18 @@ const GROUPS: FilterGroup[] = [
     label: "Sector",
     options: LEAD_SECTORS.map((v) => ({ value: v, label: SECTOR_LABEL[v] })),
   },
+  {
+    key: "channel",
+    label: "Came in via",
+    options: LEAD_CHANNELS.map((v) => ({ value: v, label: CHANNEL_LABEL[v] })),
+  },
 ];
+
+/** "Website form", "Email", ...: shown on leads that came in on their own (E9-09). */
+function ChannelPill({ lead }: { lead: Pick<LeadRow, "channel"> }) {
+  if (lead.channel === "MANUAL") return <span className="text-mute">By hand</span>;
+  return <Pill>{CHANNEL_LABEL[lead.channel]}</Pill>;
+}
 
 const COLUMNS: Column<LeadRow>[] = [
   {
@@ -66,6 +79,12 @@ const COLUMNS: Column<LeadRow>[] = [
     cell: (r) => <Pill strong={r.status === "QUALIFIED"}>{LEAD_STATUS_LABEL[r.status]}</Pill>,
   },
   { key: "sector", header: "Sector", cell: (r) => (r.sector ? SECTOR_LABEL[r.sector] : "-") },
+  {
+    key: "channel",
+    header: "Came in via",
+    lowPriority: true,
+    cell: (r) => <ChannelPill lead={r} />,
+  },
   { key: "source", header: "Source", lowPriority: true, cell: (r) => r.source ?? "-" },
   { key: "owner", header: "Owner", lowPriority: true, cell: (r) => r.owner ?? "Unassigned" },
   {
@@ -140,7 +159,7 @@ export function LeadsList({
       router.replace(url, { scroll: false });
     });
   }
-  const clearAll = () => go({ q: "", status: [], sector: [] });
+  const clearAll = () => go({ q: "", status: [], sector: [], channel: [] });
   const isNew = openView === "new";
   const loadingDrawer = drawerPending && openView !== openId;
   const current = !isNew && lead && lead !== "error" && !loadingDrawer ? lead : null;
@@ -170,7 +189,11 @@ export function LeadsList({
                   search={view.q}
                   onSearchChange={(q) => go({ q })}
                   groups={GROUPS}
-                  selected={{ status: view.status, sector: view.sector }}
+                  selected={{
+                    status: view.status,
+                    sector: view.sector,
+                    channel: view.channel ?? [],
+                  }}
                   onSelectedChange={(key, values) => go({ [key]: values })}
                   shown={result.total}
                   total={result.grandTotal}
@@ -261,6 +284,7 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
     ["Email", lead.email],
     ["Phone", lead.phone && formatPhone(lead.phone)],
     ["Sector", lead.sector && SECTOR_LABEL[lead.sector]],
+    ["Came in via", CHANNEL_LABEL[lead.channel]],
     ["Source", lead.source],
     ["Owner", lead.owner ?? "Unassigned"],
     ["Notes", lead.notes],
@@ -488,6 +512,13 @@ function LeadEditor({
       <AppButton variant="hero" onClick={() => setConverting(true)}>
         Convert to opportunity
       </AppButton>
+      {lead.channel !== "MANUAL" && (
+        <p className="text-mute flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="whitespace-nowrap">Came in via</span>
+          <ChannelPill lead={lead} />
+          <span>Their message is in the notes.</span>
+        </p>
+      )}
       <LeadForm lead={lead} onDone={onDone} onCancel={onDone} />
     </div>
   );

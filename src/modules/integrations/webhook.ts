@@ -53,6 +53,20 @@ export type WebhookStore = {
   ): Promise<{ contactId: string; accountId: string } | null>;
   replyAlreadyRecorded(providerEventId: string): Promise<boolean>;
   createReplyEvent(input: ReplyEventInput): Promise<{ id: string }>;
+  /**
+   * A reply from someone who is not a contact becomes a lead (E9-09). Optional: without it an
+   * unknown sender is only logged, as before.
+   */
+  intakeLead?(input: ReplyLeadInput): Promise<{ outcome: string; leadId?: string }>;
+};
+
+export type ReplyLeadInput = {
+  channel: BalloAdsReply["channel"];
+  from: string;
+  body: string;
+  subject?: string;
+  providerEventId?: string;
+  at: Date;
 };
 
 export type WebhookResponse = {
@@ -111,7 +125,25 @@ async function handleReply(
     return { ...base, duplicate: true, engagementEventId: null };
   }
   const sender = await store.findReplySender(replySenderMatch(event));
-  if (!sender) return { ...base, matched: false, engagementEventId: null };
+  if (!sender) {
+    const unmatched = { ...base, matched: false, engagementEventId: null };
+    if (!store.intakeLead) return unmatched;
+    try {
+      const lead = await store.intakeLead({
+        channel: event.channel,
+        from: event.from,
+        body: event.body,
+        subject: event.subject,
+        providerEventId: event.eventId,
+        at: event.at ? new Date(event.at) : now,
+      });
+      return { ...unmatched, lead };
+    } catch (err) {
+      // The reply is still logged; a failed lead never fails the webhook.
+      const error = err instanceof Error ? err.message : String(err);
+      return { ...unmatched, lead: { outcome: "FAILED", error } };
+    }
+  }
 
   const created = await store.createReplyEvent({
     accountId: sender.accountId,

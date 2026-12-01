@@ -5,6 +5,7 @@ import { contactInputSchema } from "@/modules/accounts/types";
 import { newApiKeySchema, newUserSchema, userChangeSchema } from "@/modules/cims/types";
 import { logEventInputSchema } from "@/modules/engagement/types";
 import { inboundEmailSchema } from "@/modules/integrations/email-inbound/types";
+import { apiLeadSchema } from "@/modules/pipeline/intake/types";
 import { balloAdsWebhookSchema } from "@/modules/integrations/service";
 import {
   activityInputSchema,
@@ -50,6 +51,7 @@ const espfSyncSchema = z.object({ accountId: z.string().min(1).optional() });
 /** Named schemas: the key is the component name in the document. */
 const SCHEMAS = {
   LeadInput: leadInputSchema,
+  LeadIntake: apiLeadSchema,
   ConvertLead: convertLeadSchema,
   AccountInput: accountInputSchema,
   ContactInput: contactInputSchema,
@@ -97,6 +99,13 @@ interface RouteDef {
 const ROUTES: RouteDef[] = [
   { method: "get", path: "/leads", summary: "List leads", role: "REP+", list: true },
   { method: "post", path: "/leads", summary: "Create a lead", role: "REP+", body: "LeadInput" },
+  {
+    method: "post",
+    path: "/leads/intake",
+    summary: "Send in a lead from another system (deduped and matched to contacts)",
+    role: "REP+",
+    body: "LeadIntake",
+  },
   {
     method: "post",
     path: "/leads/{id}/convert",
