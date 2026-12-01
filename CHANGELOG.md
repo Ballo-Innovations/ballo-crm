@@ -9,6 +9,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E5-05: whitespace matrix. `buildWhitespaceMatrix` (pure) turns a sector's accounts and the
+  catalogue into accounts x products, each cell owned, recommended (with the rule engine's
+  probability) or neither, with the whitespace value (recommended products x list price) per
+  account and in total. `getSectorWhitespace` loads it for the accounts a user may see, and the
+  `WhitespaceMatrix` component (`src/components/intelligence/`) draws it. The sector drilldown
+  (E6-03) is the screen that uses it.
+
 - E5-04: Focus List AI one-liners. Every row's one-line reason now comes from `src/lib/llm.ts`
   (`withFocusOneLiners`): the cached `FOCUS_ONELINER` text when the row's facts were described
   before, so a reload makes no call; a new Brutus reply when they were not; and the row's

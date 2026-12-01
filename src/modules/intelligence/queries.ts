@@ -6,12 +6,17 @@
 import "server-only";
 
 import { db } from "@/lib/db";
+import type { Sector } from "@prisma/client";
+
 import { accountReadFilter, type RbacUser } from "@/lib/rbac";
 
 import { OPEN_STAGES } from "@/modules/pipeline/types";
 
 import { computeRecommendations, RECO_KIND, recomputeOpportunity } from "./mutations";
 import { buildRecommendationPrompt, recommendationFallback } from "./narrative/service";
+import { buildWhitespaceMatrix } from "./recommender/service";
+import type { WhitespaceMatrix } from "./recommender/types";
+import { ESCALATION_META_KEY, ESCALATION_OPEN } from "./service";
 import { focusLimit, rankFocus, toScoreView } from "./service";
 import type {
   AccountDeal,
@@ -178,4 +183,88 @@ export async function getOpportunityPrefill(
     amount: product.listPrice,
     productCodes: [product.code],
   };
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The whitespace matrix for one sector (E5-05): every account the user can see in it against
+ * the catalogue, each cell owned, recommended (with the rule engine's probability) or neither.
+ * One query for the accounts and their facts, whatever the number of accounts.
+ */
+export async function getSectorWhitespace(
+  user: RbacUser,
+  sector: Sector,
+  now: Date = new Date(),
+): Promise<WhitespaceMatrix> {
+  const [catalogue, accounts] = await Promise.all([
+    db.product.findMany({
+      select: { code: true, name: true, category: true, listPrice: true },
+      orderBy: [{ category: "asc" }, { code: "asc" }],
+    }),
+    db.account.findMany({
+      where: { AND: [accountReadFilter(user), { sector }] },
+      take: 500,
+      select: {
+        id: true,
+        name: true,
+        sector: true,
+        sites: true,
+        lifecycle: true,
+        subscriptions: { where: { active: true }, select: { productCode: true } },
+        events: {
+          where: {
+            OR: [
+              {
+                type: "DC_TOUR",
+                occurredAt: { gte: new Date(now.getTime() - 180 * DAY_MS), lte: now },
+              },
+              { type: "DEMO", productCode: { not: null }, occurredAt: { lte: now } },
+              { meta: { path: [ESCALATION_META_KEY], equals: ESCALATION_OPEN } },
+            ],
+          },
+          select: { type: true, productCode: true, meta: true },
+        },
+        contracts: {
+          where: {
+            status: { in: ["ACTIVE", "SIGNED"] },
+            endDate: { gte: now, lte: new Date(now.getTime() + 90 * DAY_MS) },
+          },
+          select: { id: true },
+          take: 1,
+        },
+        opportunities: {
+          where: { stage: { in: [...OPEN_STAGES] }, committee: { some: { role: "CHAMPION" } } },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    }),
+  ]);
+  return buildWhitespaceMatrix(
+    accounts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      facts: {
+        sector: a.sector,
+        sites: a.sites,
+        lifecycle: a.lifecycle,
+        owned: a.subscriptions.map((s) => s.productCode),
+        dcTourWithin180d: a.events.some((e) => e.type === "DC_TOUR"),
+        demoedProducts: a.events.flatMap((e) =>
+          e.type === "DEMO" && e.productCode ? [e.productCode] : [],
+        ),
+        championExists: a.opportunities.length > 0,
+        openEscalations: a.events.filter(
+          (e) =>
+            !!e.meta &&
+            typeof e.meta === "object" &&
+            !Array.isArray(e.meta) &&
+            (e.meta as Record<string, unknown>)[ESCALATION_META_KEY] === ESCALATION_OPEN,
+        ).length,
+        renewalWithin90d: a.contracts.length > 0,
+      },
+    })),
+    catalogue,
+  );
 }
