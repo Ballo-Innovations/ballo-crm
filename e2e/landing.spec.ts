@@ -161,3 +161,9 @@ test("the warm stone neutrals are in use", async ({ page }) => {
   );
   expect(main).toBe("#f5f4f0");
 });
+
+test("the logo's needle points north in lime", async ({ page }) => {
+  await page.goto("/");
+  const north = page.getByRole("banner").locator("[data-needle-north]").first();
+  await expect(north).toHaveCSS("fill", "rgb(198, 242, 90)");
+});

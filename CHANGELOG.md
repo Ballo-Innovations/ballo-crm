@@ -9,6 +9,7 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Logo "Lime north": the compass needle's north half is lime, in the header, sidebar and favicon.
 - Warm stone neutrals replace the flat greys (light and dark), and one key word per landing
   heading gets a lime striped line shadow (`LineShadowText`).
 - Lime signal colour (`--signal`) as the one strong element: hero buttons and Quick add, the

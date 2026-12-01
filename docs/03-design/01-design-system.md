@@ -27,6 +27,9 @@ Reference: option C in `docs/03-design/reference/colour-options.html`, made stro
   the shell's Quick add; its icon circle is black with a lime glyph), the active nav item and the
   active preview tab, the highlighted KPI's icon circle, the highlighted bar in a chart, the "New"
   tag, and a tint in the nebula's wisps. The same in light and dark.
+- **Logo ("Lime north", option B in `docs/03-design/reference/logo-options.html`):** the
+  compass ring and the south half of the needle are ink (`currentColor`), the north half is lime.
+  `CompassMark` and `src/app/icon.svg` draw it.
 - Never for status (won, at risk, lost keep their meaning; grade pills stay black and white),
   body text or large areas.
 
