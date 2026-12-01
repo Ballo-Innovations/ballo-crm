@@ -13,8 +13,9 @@ app's shadcn variables (`README.md`). Coding agents build from the kit.
 Monochrome, soft and calm. Black, white and greys do the work; colour is rare and always means
 something. Big rounded shapes, generous spacing, one strong black element per area to draw the
 eye (the active nav pill, the highlighted KPI, the primary button). No gradients, no drop
-shadows except a faint lift on hover. The one exception is the marketing site's subtle gradient
-waves (see "Landing page").
+shadows except a faint lift on hover. The exceptions are the nebula backdrop behind the landing
+hero and the login greeting, and the waves in the landing page's closing island (see "Landing
+page").
 
 ## Tokens (Tailwind / CSS variables)
 
@@ -90,7 +91,8 @@ Reference: option F in `docs/03-design/reference/login-options.html`.
 - **Two columns on desktop** (1.15fr / 1fr) on `--shell`. Left: logo and wordmark at the top; a
   large greeting set in Urbanist 700 with tight tracking ("Good afternoon." in `--ink`, then
   "Let's close something." in `--mute` at 60%), by the clock in Africa/Lusaka; a one-line intro
-  below; a small footer line.
+  below; a small footer line. The left column sits on the nebula backdrop at 0.4 strength (see
+  "Landing page").
 - **Right: the sign-in island.** A rounded (28px) near-black panel inset 14px from the window
   edges, always dark in both themes (`#0D0D0D`; `#050505` with a 1px `#2A2A2A` ring in dark
   mode). It re-points the tokens inside it (`--ink` white, `--mute` `#C4C4C4`, `--line`
@@ -489,9 +491,10 @@ kit.
 - Every avatar has the full name as its accessible label and tooltip. Inside a row on `--soft`,
   circles switch to `--card` so they stay visible.
 
-## Landing page (decided: product stage, gradient waves)
+## Landing page (decided: product stage, nebula hero)
 
-Reference: option A with "Gradient waves" in `docs/03-design/reference/landing-options.html`.
+Reference: option A in `docs/03-design/reference/landing-options.html`, with the nebula backdrop
+behind the hero instead of the waves.
 Built in `src/app/page.tsx` and `src/components/marketing/`.
 
 - **Order:** sticky header, hero, product preview, numbers strip, features, who it's for, dark
@@ -512,12 +515,21 @@ Built in `src/app/page.tsx` and `src/components/marketing/`.
 - **Closing island:** the login page's always-dark panel (`#0D0D0D`, `#050505` with a `#2A2A2A`
   ring in dark mode), re-pointing the tokens inside it; "Your pipeline is waiting." and one Sign in
   button.
-- **Gradient waves (marketing site only):** soft layered swells behind the hero and the closing
-  island (`WaveBackground`). Drawn in `currentColor` from `--ink` at 3.5 to 5.5% opacity, blurred,
+- **Nebula backdrop (landing hero and login greeting only):** `NebulaBackdrop` in
+  `src/components/marketing/`, built on `components/ui/nebula-space-background.tsx` (WebGL, MIT).
+  Slow domain-warped clouds and a few faint stars, tinted from the tokens: clouds `--ink`, wisps
+  `--mute`, stars `--ink`, on `--shell`. So it is soft grey on white in light mode and glowing
+  white cloud on near-black in dark mode, never a colour. Strength 0.55 behind the hero (fading
+  out towards the product preview) and 0.4 on the login page, where muted text sits on it. It
+  drifts for 10 seconds and then rests; after that only a few stars twinkle, at a low frame rate.
+  No pointer glow. Reduced motion draws one still frame. Decorative only (`aria-hidden`).
+- **Gradient waves (closing island only):** soft layered swells behind the closing island
+  (`WaveBackground`). Drawn in `currentColor` from `--ink` at 3.5 to 5.5% opacity, blurred,
   fading out towards the bottom, so they stay monochrome in both themes and turn white inside the
   island. Each wave has 2 or 3 rounded crests per width, never peaks. They drift slowly (40 to 70
   seconds per loop) and stop under reduced motion. Decorative only (`aria-hidden`). Together with
-  the login island's glow these are the only gradients allowed; never use them inside the app.
+  the nebula and the login island's glow these are the only gradients allowed; never use them
+  inside the app.
 
 ## Accessibility (rules)
 

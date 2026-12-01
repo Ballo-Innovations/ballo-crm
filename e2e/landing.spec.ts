@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { expectNoHorizontalScroll } from "./helpers";
 
-// Landing page, option A "Product stage" with gradient waves
+// Landing page, option A "Product stage" with the nebula hero
 // (docs/03-design/01-design-system.md "Landing page"). Public, every section reachable,
 // the product preview switches screens, no sideways scroll on phones.
 
@@ -52,13 +52,18 @@ test("the product preview switches between Dashboard, Pipeline and Accounts", as
   await expect(preview.getByRole("tabpanel")).toContainText("Buying committee");
 });
 
-test("the wave backgrounds are decorative and hidden from screen readers", async ({ page }) => {
+test("the hero sits on the nebula, and the backgrounds are hidden from screen readers", async ({
+  page,
+}) => {
   await page.goto("/");
-  const waves = page.locator("[data-wave]");
-  expect(await waves.count()).toBeGreaterThanOrEqual(2);
-  for (const wave of await waves.all()) {
-    await expect(wave).toHaveAttribute("aria-hidden", "true");
-  }
+  const nebula = page.locator("section:has(h1) [data-nebula]");
+  await expect(nebula).toHaveCount(1);
+  await expect(nebula).toHaveAttribute("aria-hidden", "true");
+  await expect(nebula.locator("canvas")).toBeVisible();
+  // the closing island keeps its waves
+  const waves = page.locator("#sign-in [data-wave]");
+  await expect(waves).toHaveCount(1);
+  await expect(waves).toHaveAttribute("aria-hidden", "true");
 });
 
 test("Sign in in the header goes to the login page", async ({ page }) => {

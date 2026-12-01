@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ShieldCheck } from "lucide-react";
 
+import { NebulaBackdrop } from "@/components/marketing/nebula-backdrop";
 import { CompassMark } from "@/components/shared/compass-mark";
 import { safeCallbackUrl } from "@/lib/auth-routes";
 import { siteConfig } from "@/lib/site";
@@ -34,7 +35,8 @@ export default async function LoginPage({
 
   return (
     <main className="bg-shell text-ink grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
-      <section className="flex min-w-0 flex-col justify-between gap-8 px-5 pt-6 pb-2 lg:py-8 lg:pr-6 lg:pl-10">
+      <section className="relative isolate flex min-w-0 flex-col justify-between gap-8 overflow-hidden px-5 pt-6 pb-2 lg:py-8 lg:pr-6 lg:pl-10">
+        <NebulaBackdrop fade={false} seed={3} intensity={0.4} />
         <div className="flex items-center gap-2.5 text-2xl font-bold">
           <CompassMark label={siteConfig.name} />
           <span aria-hidden>{siteConfig.name}</span>
