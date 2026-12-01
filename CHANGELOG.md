@@ -9,6 +9,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E5-01: cross-sell rule engine in `src/modules/intelligence/recommender/`. `recommend` applies
+  the spec's six rules (a table in code), adds the six modifiers (another table), clamps the
+  probability to 0.05 to 0.95 and returns each product with its probability, estimated value and
+  reasons; `topRecommendations` keeps the top three. `peerAdoption` feeds rule 6 and
+  `recommendationTemplate` is the spec's fallback sentence. A test keeps the code tables equal
+  to `prisma/seed/recommendation-rules.json`.
+
 - E4-06: Focus List at `/pipeline/focus`, one click from Pipeline. Open deals are ranked by
   priority = weighted value x urgency (1.5 when the close date is under 30 days away, 1.2 when
   the deal has been quiet for more than 14 days, else 1.0). A rep sees their own top 5, a manager
