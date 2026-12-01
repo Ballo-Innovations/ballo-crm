@@ -16,6 +16,86 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   heading gets a lime striped line shadow (`LineShadowText`).
 - Lime signal colour (`--signal`) as the one strong element: hero buttons and Quick add, the
   active nav item and tabs, the highlighted KPI and chart bar, the "New" tag and a nebula tint.
+- E5-04: Focus List AI one-liners. Every row's one-line reason now comes from `src/lib/llm.ts`
+  (`withFocusOneLiners`): the cached `FOCUS_ONELINER` text when the row's facts were described
+  before, so a reload makes no call; a new Brutus reply when they were not; and the row's
+  template reason when `BRUTUS_API_KEY` is unset, Brutus fails or the reply does not pass
+  `acceptOneLiner` (the same checks as recommendation narratives, with a shorter limit). Rows
+  are asked for together, so the page waits 5 seconds at most.
+
+- E5-03: recommendation cards on Account 360. The Overview tab shows the account's top three
+  cross-sell recommendations (product, adoption probability, list price, reasons and one or two
+  sentences). The rules run on every read, so a demo logged a moment ago already counts; the
+  words come from the `AiArtifact` cache or the template, and reading never calls Brutus.
+  "Regenerate" (managers and admins, audited) asks Brutus again and stores the result in
+  `Recommendation`. "Create opportunity" opens the new-deal form prefilled with the account, a
+  name, the product and its list price (TC-42). Playwright spec in `e2e/recommendations.spec.ts`.
+
+- E5-02: Brutus narrative service. `generateNarrative` in `src/lib/llm.ts` posts the prompt to
+  `{BRUTUS_API_URL}/brutus/v1/tasks` with the Bearer key, caches every accepted reply in
+  `AiArtifact` (a repeat makes no call; a changed prompt or "regenerate" calls again and replaces
+  the row), and returns the template when the key is unset, Brutus errors, takes over 5 seconds,
+  sends something unreadable or sends text the checker rejects. It never throws. The logic is in
+  `src/lib/narrative-client.ts` with the transport, store and environment passed in, so no test
+  calls Brutus. `buildRecommendationPrompt` and `acceptNarrative`
+  (`src/modules/intelligence/narrative/`) are pure: the prompt holds only the rule engine's
+  facts, and a reply with a number or product that is not in them is rejected.
+
+- E5-01: cross-sell rule engine in `src/modules/intelligence/recommender/`. `recommend` applies
+  the spec's six rules (a table in code), adds the six modifiers (another table), clamps the
+  probability to 0.05 to 0.95 and returns each product with its probability, estimated value and
+  reasons; `topRecommendations` keeps the top three. `peerAdoption` feeds rule 6 and
+  `recommendationTemplate` is the spec's fallback sentence. A test keeps the code tables equal
+  to `prisma/seed/recommendation-rules.json`.
+
+- E4-06: Focus List at `/pipeline/focus`, one click from Pipeline. Open deals are ranked by
+  priority = weighted value x urgency (1.5 when the close date is under 30 days away, 1.2 when
+  the deal has been quiet for more than 14 days, else 1.0). A rep sees their own top 5, a manager
+  the top 10 across owners. Each row has the rank, deal, account, grade badge, weighted value, an
+  urgency chip, a one-line reason with the next step, and Open, which shows the deal's drawer.
+  `rankFocus`, `urgencyFor` and `focusReason` are pure functions in
+  `src/modules/intelligence/service.ts`. Playwright spec in `e2e/focus-list.spec.ts`.
+
+- E4-05: nightly recompute job. `runNightlyJob` rolls up account health and recomputes every open
+  opportunity, writing a `ScoreHistory` point where the score or grade changed. A deal with no
+  activity for more than 30 days drops a grade through the scoring rules, its explanation says
+  why, and a second run changes nothing. An in-process scheduler (`src/instrumentation.ts`,
+  `src/modules/intelligence/scheduler.ts`) runs it after 02:00 Lusaka on dev, stage and prod, and
+  also whenever there are open deals the engine has never scored (straight after a seed). Run it
+  by hand with `POST /api/v1/admin/jobs/nightly` (ADMIN). New optional `JOBS_ENABLED` variable.
+
+- E4-04: grade badges everywhere a deal shows. Pipeline has a Board | List switch (`?view=list`):
+  the list shows each open deal with its stage, grade badge, value, weighted value, owner and
+  close date, uses the same search and owner, grade and sector filters, and opens the same
+  drawer. Account 360's Overview lists the account's open deals with their grade badges, one
+  click from the deal. Kanban badges update without a reload after a recompute. Playwright spec
+  in `e2e/grade-badges.spec.ts` (TC-13).
+
+- E4-03: score explanation in the deal drawer. A new Score tab (the tab is in the URL,
+  `?tab=score`) shows the summary card, where the points went (waterfall), all eight factors
+  with their impact sign and multiplier, the grade scale with the points or rule to the next
+  grade, up to three next best actions with the points each would add (clicking one opens the
+  form that does it) and the score history as a sparkline. Everything is built on the server by
+  `toScoreView` and `getScoreView` in `src/modules/intelligence/`; a deal that was never scored
+  is scored on first view. Playwright spec in `e2e/score-explanation.spec.ts`.
+
+- E2-06: account health roll-up. `accountHealth` (lifecycle x (1 - open escalations x 0.1), per
+  the scoring spec) and the `rollUpAccountHealth` job in `src/modules/intelligence/`, which stores
+  `Account.healthScore` and rescores the open deals of every account whose health changed. An
+  open escalation is an engagement event with `meta.escalation = "OPEN"`. The opportunity score's
+  health factor now uses this value and names the open escalations in its label.
+
+- E4-02: `recomputeOpportunity` and `recomputeAccountOpportunities` in
+  `src/modules/intelligence/mutations.ts` store the score, grade, weighted value and explanation
+  and add a `ScoreHistory` point whenever the score or grade changes. A change to a deal (create,
+  edit, stage move, lead convert), its buying committee, or an engagement event on its account
+  (logged, inbound email, reply webhook, intake) recomputes inside the same request.
+
+- E4-01: `computeScore` in `src/modules/intelligence/service.ts`, a pure function that returns the
+  opportunity score, grade, weighted value, the eight factors with their impact sign and the
+  next best actions, exactly per the scoring spec. Every band is a table in code. The spec's
+  worked example (Negotiate, committee 0.7, engagement 60) gives 58 / GOLD in a unit test.
+
 - E9-09: lead intake. Leads now come in on their own from four channels, all through one set of
   rules in `src/modules/pipeline/intake/` (`ingestLead`): the public website form at `/enquiry`
   (honeypot and rate limit), inbound email from an unknown sender (E9-03), BalloAds SMS and
@@ -27,6 +107,15 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   `POST /api/v1/leads` (plain create) and `GET /api/v1/leads` are implemented too.
 
 ### Changed
+
+- Seed: every seeded deal's score, grade and weighted value is now computed from its seeded
+  facts with the scoring spec's formula (it used to be a hand-picked number), and the facts are
+  shaped so the result is a sensible spread: 6 Platinum, 16 Gold, 18 Silver and 95 Bronze open
+  deals, with the worked example "Zambezi Commercial Bank - DRaaS" really computing to 58 / GOLD
+  (TC-20). `prisma/seed-engine.test.ts` runs the real engine over every seeded deal and fails if
+  one number differs. Events were all landing on five accounts; they are now spread over every
+  account. The seed spec's "stale Platinum" line is replaced by quiet Gold deals, because a
+  stale Platinum deal cannot exist under the scoring spec.
 
 - Landing page redesigned in the app's own monochrome look: white shell, grey rounded panels,
   white cards, the app's buttons and "b" mark. The hero preview is built from `KpiCard`,

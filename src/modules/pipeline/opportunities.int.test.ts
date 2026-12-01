@@ -105,6 +105,15 @@ describe("createOpportunity", () => {
 describe("updateOpportunity", () => {
   it("changes the fields, reweights, and audits only what changed", async () => {
     const o = await createOpportunity(rep, input({ name: `${TAG} Fibre link` }));
+    // Since E4-02 the scoring engine scores a new deal and replaces the stage-only stand-in, so
+    // the value the edit starts from is the engine's (amount x p_stage x (0.8 + 0.4 x score/100)).
+    const scored = await db.opportunity.findUniqueOrThrow({
+      where: { id: o.id },
+      select: { weightedValue: true, score: true },
+    });
+    expect(scored.weightedValue).toBe(
+      Math.round(100_000_000 * 0.1 * (0.8 + (0.4 * scored.score) / 100)),
+    );
     const u = await updateOpportunity(
       rep,
       o.id,
@@ -114,7 +123,10 @@ describe("updateOpportunity", () => {
     const audit = await db.auditLog.findFirst({
       where: { entity: "Opportunity", entityId: o.id, action: "UPDATE" },
     });
-    expect(audit?.before).toEqual({ amount: 100_000_000, weightedValue: 10_000_000 });
+    expect(audit?.before).toEqual({
+      amount: 100_000_000,
+      weightedValue: scored.weightedValue,
+    });
     expect(audit?.after).toEqual({ amount: 200_000_000, weightedValue: 20_000_000 });
   });
 

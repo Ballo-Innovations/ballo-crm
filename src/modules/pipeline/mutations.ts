@@ -12,6 +12,8 @@ import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
+import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
 
 import { leadReadFilter } from "./queries";
 import {
@@ -141,7 +143,7 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
   assertCan(user, "records.edit");
   const data = parseInput(opportunityInputSchema, raw);
   await assertAccountVisible(user, data.accountId);
-  return withAudit<SavedOpportunity>(
+  const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
       entity: "Opportunity",
@@ -160,6 +162,9 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
         select: OPP_FIELDS,
       }),
   );
+  // E4-02: the engine scores the new deal and replaces the stand-in weighted value.
+  await recomputeOpportunity(saved.id);
+  return saved;
 }
 
 export async function updateOpportunity(user: SessionUser, id: string, raw: unknown) {
@@ -167,7 +172,7 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
   const before = await editableOpportunity(user, id);
   const data = parseInput(opportunityInputSchema, raw);
   if (data.accountId !== before.accountId) await assertAccountVisible(user, data.accountId);
-  return withAudit<SavedOpportunity>(
+  const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
       entity: "Opportunity",
@@ -187,6 +192,8 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
         select: OPP_FIELDS,
       }),
   );
+  await recomputeOpportunity(id);
+  return saved;
 }
 
 /** Moves a deal; every move counts as activity (lastActivityAt) and is audited. */
@@ -198,7 +205,7 @@ export async function changeOpportunityStage(user: SessionUser, id: string, raw:
   // Closed lost is the exception: marking it again may change the reason.
   if (change.stage === before.stage && change.stage !== "CLOSED_LOST") return before;
   const now = new Date();
-  return withAudit<SavedOpportunity>(
+  const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
       entity: "Opportunity",
@@ -219,6 +226,8 @@ export async function changeOpportunityStage(user: SessionUser, id: string, raw:
         select: OPP_FIELDS,
       }),
   );
+  await recomputeOpportunity(id, { now });
+  return saved;
 }
 
 // ---------- Activities (E1-06) ----------
@@ -271,6 +280,9 @@ export async function logActivity(user: SessionUser, opportunityId: string, raw:
             data: { lastActivityAt: occurredAt },
           });
         }
+        // E4-02: a meeting adds engagement points; this also rescores the account's open deals.
+        await recomputeAccountEngagementScore(opp.accountId, { tx });
+        await recomputeOpportunity(opportunityId, { tx });
         return event;
       }),
   );
@@ -371,5 +383,8 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
         }) as Promise<Converted>;
       }),
   );
+  // A new account starts at the column default; store its real health (E2-06) before scoring.
+  await rollUpAccountHealth({ accountIds: [saved.convertedAccountId] });
+  await recomputeOpportunity(saved.convertedOpportunityId);
   return { accountId: saved.convertedAccountId, opportunityId: saved.convertedOpportunityId };
 }

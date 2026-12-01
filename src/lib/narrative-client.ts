@@ -1,0 +1,160 @@
+// The Brutus client's logic (E5-02), with everything it touches passed in: the transport, the
+// cache store, the environment and the warning log. `src/lib/llm.ts` wires the real ones;
+// tests pass fakes, so no test ever calls Brutus (docs/05-qa/01-test-strategy.md, "AI features").
+
+export type NarrativeKind = "RECO_NARRATIVE" | "FOCUS_ONELINER";
+
+export type ReplyCheck = { ok: true; text: string } | { ok: false; reason: string };
+
+export type NarrativeRequest = {
+  kind: NarrativeKind;
+  /** What the text is about, for example `<accountId>:<productCode>`. */
+  refId: string;
+  prompt: string;
+  /** Deterministic text used when no API key is set, the call fails or the reply is rejected. */
+  fallback: string;
+  /** Checks the reply against the facts and returns the tidied text (`acceptNarrative`). */
+  accept?: (reply: string) => ReplyCheck;
+  /** Skip the cache, call again and replace the stored text. */
+  regenerate?: boolean;
+};
+
+export type StoredNarrative = {
+  kind: NarrativeKind;
+  refId: string;
+  prompt: string;
+  output: string;
+  model: string;
+};
+
+export type Transport = (call: {
+  url: string;
+  apiKey: string;
+  body: unknown;
+  timeoutMs: number;
+}) => Promise<{ status: number; body: unknown }>;
+
+export type NarrativeDeps = {
+  env: { url: string | undefined; apiKey: string | undefined };
+  transport: Transport;
+  store: {
+    /**
+     * The cached text for this kind and prompt, if there is one. The cache key is the kind plus
+     * the prompt: the test strategy says "a hash of the prompt", and equal text is equal hash,
+     * so the store matches on the prompt it already keeps instead of adding a hash column.
+     */
+    find: (kind: NarrativeKind, prompt: string) => Promise<StoredNarrative | null>;
+    /** Stores the text, replacing whatever was stored for the same kind and refId. */
+    save: (row: StoredNarrative) => Promise<void>;
+  };
+  warn: (message: string) => void;
+  timeoutMs?: number;
+};
+
+export type NarrativeResult = { text: string; source: "cache" | "brutus" | "fallback" };
+
+/** Brutus gets five seconds; after that the template is shown. */
+export const BRUTUS_TIMEOUT_MS = 5000;
+/** How BalloCRM identifies itself to Brutus (its usage and billing key). */
+export const BRUTUS_PRODUCT_ID = "ballocrm";
+/** ADR-002: start with content-generation; E5-07 may add a crm-narrative task. */
+export const BRUTUS_TASK = "content-generation";
+
+/** The text in a Brutus reply: `data.text` or `data.narrative`, else the first copy variation. */
+function replyText(body: unknown): { text: string; model: string } | null {
+  if (!body || typeof body !== "object") return null;
+  const { success, data, metadata } = body as {
+    success?: unknown;
+    data?: {
+      text?: unknown;
+      narrative?: unknown;
+      variations?: { bodyText?: unknown }[];
+    } | null;
+    metadata?: { model?: unknown } | null;
+  };
+  if (success !== true || !data || typeof data !== "object") return null;
+  const text = data.text ?? data.narrative ?? data.variations?.[0]?.bodyText;
+  if (typeof text !== "string") return null;
+  return { text, model: typeof metadata?.model === "string" ? metadata.model : "brutus" };
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err: unknown) => {
+        clearTimeout(timer);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      },
+    );
+  });
+}
+
+/**
+ * One narrative: from the cache when the same prompt was answered before, else from Brutus
+ * (`POST {url}/brutus/v1/tasks`, `Authorization: Bearer {key}`), checked and cached. With no
+ * key, on any error, on a timeout, on a reply that cannot be read or one the checker rejects,
+ * it returns the fallback, stores nothing and logs a warning. It never throws.
+ */
+export async function narrate(
+  request: NarrativeRequest,
+  deps: NarrativeDeps,
+): Promise<NarrativeResult> {
+  const fallback: NarrativeResult = { text: request.fallback, source: "fallback" };
+  const fail = (why: string): NarrativeResult => {
+    deps.warn(`[llm] ${request.kind} ${request.refId}: ${why}; showing the template`);
+    return fallback;
+  };
+  try {
+    if (!request.regenerate) {
+      const cached = await deps.store.find(request.kind, request.prompt);
+      if (cached) return { text: cached.output, source: "cache" };
+    }
+    const { url, apiKey } = deps.env;
+    if (!apiKey) return fail("BRUTUS_API_KEY is not set");
+    if (!url) return fail("BRUTUS_API_URL is not set");
+
+    const timeoutMs = deps.timeoutMs ?? BRUTUS_TIMEOUT_MS;
+    const res = await withTimeout(
+      deps.transport({
+        url: `${url.replace(/\/+$/, "")}/brutus/v1/tasks`,
+        apiKey,
+        timeoutMs,
+        body: {
+          productId: BRUTUS_PRODUCT_ID,
+          taskType: BRUTUS_TASK,
+          payload: { intent: request.prompt, customPrompt: request.prompt, variationCount: 1 },
+        },
+      }),
+      timeoutMs,
+    );
+    if (res.status < 200 || res.status >= 300) return fail(`Brutus answered ${res.status}`);
+    const reply = replyText(res.body);
+    if (!reply) return fail("Brutus sent a reply that could not be read");
+
+    const checked = request.accept
+      ? request.accept(reply.text)
+      : { ok: true as const, text: reply.text.trim() };
+    if (!checked.ok) return fail(`reply rejected (${checked.reason})`);
+    if (!checked.text) return fail("reply rejected (empty)");
+
+    try {
+      await deps.store.save({
+        kind: request.kind,
+        refId: request.refId,
+        prompt: request.prompt,
+        output: checked.text,
+        model: reply.model,
+      });
+    } catch (err) {
+      deps.warn(`[llm] ${request.kind} ${request.refId}: could not cache the text: ${String(err)}`);
+    }
+    return { text: checked.text, source: "brutus" };
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : String(err));
+  }
+}

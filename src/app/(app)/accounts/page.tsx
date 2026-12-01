@@ -1,3 +1,4 @@
+import { Role } from "@prisma/client";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
@@ -15,6 +16,7 @@ import { parseEventTypes, parseListParams } from "@/modules/accounts/service";
 
 import { ACCOUNT_SECTIONS, TIMELINE_PAGE, type AccountSection } from "@/modules/accounts/types";
 
+import { listAccountDeals, listRecommendations } from "@/modules/intelligence/queries";
 import { AccountsList } from "./accounts-list";
 import { AccountsTabs } from "./accounts-tabs";
 import { getMarketingConsent } from "@/modules/cims/queries";
@@ -45,27 +47,32 @@ export default async function AccountsPage({
   const section: AccountSection =
     (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
   const eventLimit = Math.min(Math.max(Number(raw.events) || TIMELINE_PAGE, TIMELINE_PAGE), 500);
-  const [result, overview, contacts, services, timeline, canEdit, consent] = await Promise.all([
-    listAccounts(user, params),
-    // A failed drawer load shows its own error; it must not take the list down with it.
-    openId ? getAccountOverview(user, openId).catch(() => "error" as const) : null,
-    openId && section === "contacts"
-      ? listContacts(user, openId)
-          .then((c) => c ?? [])
-          .catch(() => "error" as const)
-      : null,
-    openId && section === "services"
-      ? listServices(user, openId).catch(() => "error" as const)
-      : null,
-    openId && section === "timeline"
-      ? listTimeline(user, openId, {
-          types: parseEventTypes(raw.types),
-          limit: eventLimit,
-        }).catch(() => "error" as const)
-      : null,
-    openId ? canEditAccount(user, openId).catch(() => false) : false,
-    openId && section === "overview" ? getMarketingConsent(user, openId).catch(() => null) : null,
-  ]);
+  const [result, overview, contacts, services, timeline, canEdit, consent, deals, recommendations] =
+    await Promise.all([
+      listAccounts(user, params),
+      // A failed drawer load shows its own error; it must not take the list down with it.
+      openId ? getAccountOverview(user, openId).catch(() => "error" as const) : null,
+      openId && section === "contacts"
+        ? listContacts(user, openId)
+            .then((c) => c ?? [])
+            .catch(() => "error" as const)
+        : null,
+      openId && section === "services"
+        ? listServices(user, openId).catch(() => "error" as const)
+        : null,
+      openId && section === "timeline"
+        ? listTimeline(user, openId, {
+            types: parseEventTypes(raw.types),
+            limit: eventLimit,
+          }).catch(() => "error" as const)
+        : null,
+      openId ? canEditAccount(user, openId).catch(() => false) : false,
+      openId && section === "overview" ? getMarketingConsent(user, openId).catch(() => null) : null,
+      // E4-04: the account's open deals with their grade badges; without them the tab still works.
+      openId && section === "overview" ? listAccountDeals(user, openId).catch(() => []) : [],
+      // E5-03: the top three recommendations; null hides the section (not visible, or it failed).
+      openId && section === "overview" ? listRecommendations(user, openId).catch(() => null) : null,
+    ]);
 
   return (
     <>
@@ -82,6 +89,10 @@ export default async function AccountsPage({
         timeline={timeline}
         canEdit={canEdit}
         consent={consent}
+        deals={deals}
+        recommendations={recommendations}
+        canCreateDeal={can(user, "records.edit")}
+        canRegenerate={user.role === Role.ADMIN || user.role === Role.MANAGER}
       />
     </>
   );

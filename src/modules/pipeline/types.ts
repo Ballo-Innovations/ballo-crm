@@ -245,6 +245,8 @@ export type BoardCard = {
   grade: Grade;
   score: number;
   ownerId: string;
+  /** For the list view (E4-04). */
+  closeDate?: Date;
 };
 
 export type BoardColumn = {
