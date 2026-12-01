@@ -6,13 +6,19 @@
 import "server-only";
 
 import { db } from "@/lib/db";
-import type { Sector } from "@prisma/client";
+import { InsightSeverity, type Sector } from "@prisma/client";
 
 import { accountReadFilter, type RbacUser } from "@/lib/rbac";
 
 import { OPEN_STAGES } from "@/modules/pipeline/types";
 
-import { computeRecommendations, RECO_KIND, recomputeOpportunity } from "./mutations";
+import { INSIGHT_TYPES, type InsightRow, type InsightType } from "./insights/types";
+import {
+  computeRecommendations,
+  RECO_KIND,
+  recomputeOpportunity,
+  refreshInsights,
+} from "./mutations";
 import { buildRecommendationPrompt, recommendationFallback } from "./narrative/service";
 import { buildWhitespaceMatrix } from "./recommender/service";
 import type { WhitespaceMatrix } from "./recommender/types";
@@ -267,4 +273,71 @@ export async function getSectorWhitespace(
     })),
     catalogue,
   );
+}
+
+// ---------- Insights feed (E5-06) ----------
+
+export type InsightFilter = { severity: InsightSeverity | null };
+
+export function parseInsightFilter(
+  raw: Record<string, string | string[] | undefined>,
+): InsightFilter {
+  const v = Array.isArray(raw.severity) ? raw.severity[0] : raw.severity;
+  const severity = Object.values(InsightSeverity).find((s) => s === String(v ?? "").toUpperCase());
+  return { severity: severity ?? null };
+}
+
+export type InsightFeed = {
+  items: InsightRow[];
+  /** Open (not dismissed) insights per severity, before the filter, for the filter pills. */
+  counts: Record<InsightSeverity, number>;
+  /** Distinct insight types in the open feed. */
+  types: InsightType[];
+};
+
+const SEVERITY_ORDER: Record<InsightSeverity, number> = { WARNING: 0, OPPORTUNITY: 1, INFO: 2 };
+
+/**
+ * The insights feed: what is not dismissed, warnings first. Insights about one account show
+ * only to users who can see that account. When the feed has never been generated (a fresh
+ * database before the first nightly run) it is generated on this first read.
+ */
+export async function listInsights(
+  user: RbacUser,
+  filter: InsightFilter = { severity: null },
+  now: Date = new Date(),
+): Promise<InsightFeed> {
+  if ((await db.insight.count()) === 0) await refreshInsights(now);
+  const rows = await db.insight.findMany({
+    where: {
+      dismissed: false,
+      OR: [{ accountId: null }, { account: { is: accountReadFilter(user) } }],
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    select: {
+      id: true,
+      type: true,
+      severity: true,
+      title: true,
+      body: true,
+      linkHref: true,
+      accountId: true,
+      createdAt: true,
+    },
+  });
+  const known = rows.filter((r): r is typeof r & { type: InsightType } =>
+    (INSIGHT_TYPES as readonly string[]).includes(r.type),
+  );
+  const counts: Record<InsightSeverity, number> = { WARNING: 0, OPPORTUNITY: 0, INFO: 0 };
+  for (const r of known) counts[r.severity] += 1;
+  const items = known
+    .filter((r) => !filter.severity || r.severity === filter.severity)
+    .map((r) => ({ ...r, linkHref: r.linkHref ?? "/intelligence" }))
+    .sort(
+      (a, b) =>
+        SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
+        INSIGHT_TYPES.indexOf(a.type) - INSIGHT_TYPES.indexOf(b.type) ||
+        a.title.localeCompare(b.title),
+    );
+  return { items, counts, types: [...new Set(known.map((r) => r.type))] };
 }
