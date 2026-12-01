@@ -9,6 +9,15 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E6-01: executive dashboard at `/dashboard`. KPI strip: total ARR, weighted pipeline, this
+  quarter's forecast (commit / best case), win rate over 12 months and average deal cycle. Below
+  it, the monthly forecast of closed, commit and best case as a bar chart (Recharts) with a
+  legend, an explanation and a "View as table" switch. Definitions follow the dashboards spec
+  and live in `src/modules/dashboards/service.ts` (`executiveKpis`, `forecastByMonth`); commit is
+  a subset of best case, so it can never exceed it. Sales reps and legal, who do not have the
+  executive dashboard, get links to the Focus List and Pipeline. Seeded deals now have a
+  realistic created date. Playwright spec in `e2e/dashboard.spec.ts`.
+
 - E5-06: automated insights feed at `/intelligence`. Nine rules
   (`src/modules/intelligence/insights/service.ts`, pure) read the pipeline, accounts, engagement
   and contracts: quiet Gold or Platinum deals, stale deals, deals closing without a budget,
