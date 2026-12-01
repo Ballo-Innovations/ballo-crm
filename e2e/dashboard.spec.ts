@@ -108,6 +108,8 @@ test("top accounts link to Account 360 and the tour chart explains itself", asyn
   await page.goto("/dashboard");
   const top = page.getByRole("region", { name: "Top accounts" });
   const rows = top.getByTestId("top-account");
+  // Wait for the list before counting it: a count taken at once can be zero.
+  await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeGreaterThanOrEqual(1);
   expect(await rows.count()).toBeLessThanOrEqual(10);
   // Highest ARR first: the first row's account has the biggest active subscription total.
