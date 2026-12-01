@@ -117,7 +117,7 @@ test("a VSI row opens the sector: summary, trend, mix, accounts, deals and white
   await page.getByTestId("sector-account").filter({ hasText: prefix }).click();
   await expect(page).toHaveURL(new RegExp(`/accounts\\?open=${account.id}`), { timeout: 15_000 });
   await expect(
-    page.getByRole("complementary", { name: `${prefix} Clean Water Trust` }),
+    page.getByRole("dialog", { name: `${prefix} Clean Water Trust` }),
   ).toBeVisible();
 });
 
