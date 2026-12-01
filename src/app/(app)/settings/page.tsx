@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { listAccountsForPrivacy, listApiKeys, listAudit, listUsers } from "@/modules/cims/queries";
 import { parseAuditParams } from "@/modules/cims/service";
 
+import { ApiDocsTab } from "./api-docs-tab";
 import { ApiKeysTab } from "./api-keys-tab";
 import { AuditTab } from "./audit-tab";
 import { PrivacyTab } from "./privacy-tab";
@@ -20,6 +21,7 @@ const TABS = [
   { key: "users", label: "Users & Roles" },
   { key: "audit", label: "Audit log" },
   { key: "keys", label: "API keys" },
+  { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
 ] as const;
 
@@ -53,7 +55,9 @@ export default async function SettingsPage({
         ))}
       </nav>
       <Suspense>
-        {tab === "privacy" ? (
+        {tab === "api" ? (
+          <ApiDocsTab />
+        ) : tab === "privacy" ? (
           <PrivacyTab accounts={await listAccountsForPrivacy(user)} />
         ) : tab === "keys" ? (
           <ApiKeysTab

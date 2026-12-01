@@ -21,6 +21,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E8-04: `/openapi.json` (public, OpenAPI 3.1) generated from the zod schemas with `z.toJSONSchema`,
+  covering every route in the API spec; Settings, API docs shows it in Swagger UI with Authorize
+  for an API key.
 - E8-06: ⌘K / Ctrl+K search: accounts, contacts, opportunities and contracts in the command
   palette, grouped, five a group, only records the user may see; Enter opens the record.
   `GET /api/v1/search?q=`.
