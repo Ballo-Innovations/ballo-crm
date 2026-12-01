@@ -34,6 +34,7 @@
     ]
   },
   "dependencies": {
+    "@chatwoot/captain-avatar": "0.2.0",
     "@dnd-kit/core": "6.3.1",
     "@hookform/resolvers": "^5.4.0",
     "@prisma/client": "^6.19.3",

@@ -9,6 +9,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Brutus copilot shell: an "Ask Brutus" launcher (⌘J) opens a docked island beside the content
+  panel (a bottom sheet on phones), lime glow in light mode and ink in dark, with the animated
+  Brutus avatar. Chat answers are not wired yet.
 - Landing header: see-through over the hero, then a floating frosted pill once the page scrolls
   (option B in `header-scroll-options.html`).
 - Login page: "something." in the greeting gets the lime line shadow, and the logo settles on load.
