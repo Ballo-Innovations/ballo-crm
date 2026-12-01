@@ -9,6 +9,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E5-04: Focus List AI one-liners. Every row's one-line reason now comes from `src/lib/llm.ts`
+  (`withFocusOneLiners`): the cached `FOCUS_ONELINER` text when the row's facts were described
+  before, so a reload makes no call; a new Brutus reply when they were not; and the row's
+  template reason when `BRUTUS_API_KEY` is unset, Brutus fails or the reply does not pass
+  `acceptOneLiner` (the same checks as recommendation narratives, with a shorter limit). Rows
+  are asked for together, so the page waits 5 seconds at most.
+
 - E5-03: recommendation cards on Account 360. The Overview tab shows the account's top three
   cross-sell recommendations (product, adoption probability, list price, reasons and one or two
   sentences). The rules run on every read, so a demo logged a moment ago already counts; the

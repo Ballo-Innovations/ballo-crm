@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   acceptNarrative,
+  acceptOneLiner,
+  buildFocusPrompt,
   buildRecommendationPrompt,
   recommendationFallback,
+  type FocusFacts,
   type RecommendationFacts,
 } from "./service";
 
@@ -170,5 +173,90 @@ describe("recommendationFallback: what a judge sees when Brutus is down", () => 
 
   it("passes its own check, so the fallback can never be rejected", () => {
     expect(acceptNarrative(recommendationFallback(facts), facts)).toMatchObject({ ok: true });
+  });
+});
+
+// E5-04: Focus List one-liners go through the same rules.
+describe("Focus List one-liners", () => {
+  const focus: FocusFacts = {
+    dealName: "Zambezi Commercial Bank - DRaaS",
+    accountName: "Zambezi Commercial Bank",
+    stage: "Negotiate",
+    grade: "Gold",
+    score: 58,
+    weightedValue: 928_800_00,
+    urgency: "Closes in 12 days",
+    nextStep: "Add a technical stakeholder",
+    productCodes: ["DRAAS"],
+    catalogue: facts.catalogue,
+  };
+
+  it("the prompt holds what the row shows and asks for one sentence", () => {
+    const prompt = buildFocusPrompt(focus);
+    for (const fact of [
+      "Deal: Zambezi Commercial Bank - DRaaS",
+      "Account: Zambezi Commercial Bank",
+      "Stage: Negotiate",
+      "Grade: Gold (score 58)",
+      "Weighted value: K928.8K",
+      "Urgency: Closes in 12 days",
+      "Next step: Add a technical stakeholder",
+    ]) {
+      expect(prompt).toContain(fact);
+    }
+    expect(prompt).toMatch(/one short plain sentence/i);
+    expect(prompt).toMatch(/do not add any number, price, percentage, date or product/i);
+    expect(buildFocusPrompt({ ...focus })).toBe(prompt);
+    expect(buildFocusPrompt({ ...focus, urgency: null, nextStep: null })).toContain(
+      "Urgency: none\nNext step: none",
+    );
+  });
+
+  it("includes nothing else, even when more is passed in", () => {
+    const leaky = { ...focus, ownerEmail: "mutale@compass.zm", amount: 1_200_000_00 } as FocusFacts;
+    expect(buildFocusPrompt(leaky)).toBe(buildFocusPrompt(focus));
+  });
+
+  it("accepts a sentence built from the facts", () => {
+    for (const reply of [
+      "This Gold deal closes in 12 days, so add a technical stakeholder now.",
+      "K928.8K weighted and closing in 12 days: bring in a technical stakeholder.",
+      "Score 58 in Negotiate, closing in 12 days. Add a technical stakeholder.",
+      "The DRaaS deal at Zambezi Commercial Bank closes in 12 days.",
+    ]) {
+      expect(acceptOneLiner(reply, focus), reply).toMatchObject({ ok: true });
+    }
+  });
+
+  it.each<[string, string, string]>([
+    ["empty", " ", "empty"],
+    [
+      "over 200 characters",
+      "Add a technical stakeholder to this Gold deal today. ".repeat(5),
+      "too long",
+    ],
+    ["three sentences", "It closes soon. Add a stakeholder. Call them.", "too many sentences"],
+    [
+      "a day count that is not in the facts",
+      "It closes in 5 days, so move now.",
+      "number not in the facts",
+    ],
+    [
+      "a value that is not in the facts",
+      "Worth K2M weighted, closing in 12 days.",
+      "number not in the facts",
+    ],
+    [
+      "a probability nobody computed",
+      "There is an 80% chance it closes in 12 days.",
+      "number not in the facts",
+    ],
+    [
+      "another product",
+      "Closes in 12 days, and pitch Managed Security too.",
+      "product not in the facts",
+    ],
+  ])("rejects a one-liner with %s", (_name, reply, reason) => {
+    expect(acceptOneLiner(reply, focus)).toEqual({ ok: false, reason });
   });
 });

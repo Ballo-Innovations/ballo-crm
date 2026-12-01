@@ -119,6 +119,11 @@ test("a rep sees their own top 5, ranked by weighted value x urgency, with chips
   await expect(first.getByTestId("focus-reason")).toHaveText(
     "Closes in 10 days. Next: add a technical stakeholder.",
   );
+  // E5-04: with no BRUTUS_API_KEY the template shows on every row, with no error (TC-43).
+  for (const reason of await rows.getByTestId("focus-reason").all()) {
+    await expect(reason).toHaveAttribute("data-source", "template");
+    await expect(reason).not.toBeEmpty();
+  }
   await expect(rows.nth(1).getByTestId("urgency-chip")).toHaveText("Quiet 20 days");
   await expect(rows.nth(2).getByTestId("urgency-chip")).toHaveCount(0);
   await expectNoHorizontalScroll(page);

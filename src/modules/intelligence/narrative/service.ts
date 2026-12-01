@@ -5,7 +5,7 @@
 //
 // Pure business logic - no DB access, no I/O. Unit tests: `narrative.test.ts`.
 
-import { formatZMW } from "@/lib/money";
+import { formatZMW, formatZMWCompact } from "@/lib/money";
 
 import { recommendationTemplate } from "../recommender/service";
 
@@ -93,24 +93,27 @@ function tidy(reply: string): string {
     .trim();
 }
 
-/**
- * Checks a model reply against the facts. Rejects one that is empty, longer than 300 characters
- * or three sentences, contains a number (percentage, amount or count) that is not in the facts,
- * or names a catalogue product the facts do not mention. Returns the tidied text when it passes.
- */
-export function acceptNarrative(reply: string, f: RecommendationFacts): Accepted {
+type CheckFacts = {
+  /** Every string the model was given; numbers and product names in them are allowed. */
+  texts: readonly string[];
+  /** Numbers that are facts but are not spelled out in `texts` the way a reply would say them. */
+  numbers: readonly number[];
+  /** Products the text is about; these may be named freely. */
+  ownProducts: readonly string[];
+  catalogue: readonly { code: string; name: string }[];
+  limits: { maxChars: number; maxSentences: number };
+};
+
+/** The checks shared by every kind of narrative. */
+function checkReply(reply: string, f: CheckFacts): Accepted {
   const text = tidy(reply ?? "");
   if (!text) return { ok: false, reason: "empty" };
-  if (text.length > NARRATIVE_LIMITS.maxChars) return { ok: false, reason: "too long" };
+  if (text.length > f.limits.maxChars) return { ok: false, reason: "too long" };
   const sentences = text.match(/[.!?]+(?=\s|$)/g)?.length ?? 0;
-  if (sentences > NARRATIVE_LIMITS.maxSentences) return { ok: false, reason: "too many sentences" };
+  if (sentences > f.limits.maxSentences) return { ok: false, reason: "too many sentences" };
 
-  const factsText = [f.accountName, f.productName, f.productCode, ...f.reasons].join(" \n ");
-  const allowed = new Set([
-    percent(f.probability),
-    f.estimatedValue / 100,
-    ...numbersIn(factsText),
-  ]);
+  const factsText = f.texts.join(" \n ");
+  const allowed = new Set([...f.numbers, ...numbersIn(factsText)]);
   if (/[$€£]|\bUSD\b/.test(text) || numbersIn(text).some((n) => !allowed.has(n))) {
     return { ok: false, reason: "number not in the facts" };
   }
@@ -118,9 +121,83 @@ export function acceptNarrative(reply: string, f: RecommendationFacts): Accepted
   const lower = text.toLowerCase();
   const known = factsText.toLowerCase();
   const stray = f.catalogue
-    .filter((p) => p.code !== f.productCode)
+    .filter((p) => !f.ownProducts.includes(p.code))
     .some((p) => productTerms(p).some((term) => mentions(lower, term) && !mentions(known, term)));
   if (stray) return { ok: false, reason: "product not in the facts" };
 
   return { ok: true, text };
+}
+
+/**
+ * Checks a model reply against the facts. Rejects one that is empty, longer than 300 characters
+ * or three sentences, contains a number (percentage, amount or count) that is not in the facts,
+ * or names a catalogue product the facts do not mention. Returns the tidied text when it passes.
+ */
+export function acceptNarrative(reply: string, f: RecommendationFacts): Accepted {
+  return checkReply(reply, {
+    texts: [f.accountName, f.productName, f.productCode, ...f.reasons],
+    numbers: [percent(f.probability), f.estimatedValue / 100],
+    ownProducts: [f.productCode],
+    catalogue: f.catalogue,
+    limits: NARRATIVE_LIMITS,
+  });
+}
+
+// ---------- Focus List one-liners (E5-04) ----------
+
+/** What the model is told about one Focus List row, and what its reply is checked against. */
+export type FocusFacts = {
+  dealName: string;
+  accountName: string;
+  stage: string;
+  grade: string;
+  score: number;
+  /** Weighted value in ngwee. */
+  weightedValue: number;
+  /** "Closes in 12 days", "Quiet 18 days", or null when nothing is urgent. */
+  urgency: string | null;
+  /** The first next best action, or null. */
+  nextStep: string | null;
+  productCodes: readonly string[];
+  catalogue: readonly { code: string; name: string }[];
+};
+
+/** A one-liner is one sentence; two short ones are let through. */
+export const ONELINER_LIMITS = { maxChars: 200, maxSentences: 2 } as const;
+
+/** The prompt for one Focus List row: only what the row already shows. */
+export function buildFocusPrompt(f: FocusFacts): string {
+  return [
+    "You are helping a B2B sales rep at a data-centre and connectivity provider in Zambia decide what to work on today.",
+    "Write one short plain sentence, under 160 characters, saying why this deal deserves attention today and what to do next. Write nothing else: no greeting, no list, no quotation marks.",
+    "Use only the facts below. Do not add any number, price, percentage, date or product that is not listed.",
+    "",
+    `Deal: ${f.dealName}`,
+    `Account: ${f.accountName}`,
+    `Stage: ${f.stage}`,
+    `Grade: ${f.grade} (score ${f.score})`,
+    `Weighted value: ${formatZMWCompact(f.weightedValue)}`,
+    `Urgency: ${f.urgency ?? "none"}`,
+    `Next step: ${f.nextStep ?? "none"}`,
+  ].join("\n");
+}
+
+/** `acceptNarrative` for a Focus List one-liner: the same checks, with a shorter limit. */
+export function acceptOneLiner(reply: string, f: FocusFacts): Accepted {
+  return checkReply(reply, {
+    texts: [
+      f.dealName,
+      f.accountName,
+      f.stage,
+      f.grade,
+      f.urgency ?? "",
+      f.nextStep ?? "",
+      formatZMWCompact(f.weightedValue),
+      ...f.productCodes,
+    ],
+    numbers: [f.score, f.weightedValue / 100],
+    ownProducts: f.productCodes,
+    catalogue: f.catalogue,
+    limits: ONELINER_LIMITS,
+  });
 }

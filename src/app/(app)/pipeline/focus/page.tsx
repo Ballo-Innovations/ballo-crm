@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
+import { withFocusOneLiners } from "@/modules/intelligence/mutations";
 import { listFocus } from "@/modules/intelligence/queries";
 import { URGENCY } from "@/modules/intelligence/service";
 
@@ -22,7 +23,10 @@ export default async function FocusPage() {
   if (!user) redirect("/login?callbackUrl=%2Fpipeline%2Ffocus");
   if (!can(user, "records.view")) forbidden();
 
-  const list = await listFocus(user).catch(() => "error" as const);
+  // E5-04: each row's one-liner comes from the AI cache, a new Brutus reply or the template.
+  const list = await listFocus(user)
+    .then((ranked) => withFocusOneLiners(ranked))
+    .catch(() => "error" as const);
   const mine = user.role === "REP";
 
   return (

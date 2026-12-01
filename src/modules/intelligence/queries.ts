@@ -96,6 +96,7 @@ export async function listFocus(user: RbacUser, now: Date = new Date()): Promise
       weightedValue: true,
       closeDate: true,
       lastActivityAt: true,
+      productCodes: true,
       explanation: true,
       account: { select: { name: true } },
       owner: { select: { name: true } },

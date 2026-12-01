@@ -159,6 +159,8 @@ export type FocusDeal = {
   closeDate: Date;
   lastActivityAt: Date;
   nextBestActions: string[];
+  /** The deal's products; the one-liner may name these (E5-04). */
+  productCodes?: string[];
 };
 
 export type FocusItem = FocusDeal & {
@@ -166,8 +168,10 @@ export type FocusItem = FocusDeal & {
   /** weightedValue x urgency, in whole ngwee. */
   priority: number;
   urgency: Urgency;
-  /** One line on why this deal is on the list (template; AI text replaces it in E5-04). */
+  /** One line on why this deal is on the list: the cached AI one-liner, else the template. */
   reason: string;
+  /** "ai" when `reason` is a cached Brutus reply (E5-04); the template otherwise. */
+  reasonSource?: "ai" | "template";
 };
 
 export type FocusList = { items: FocusItem[]; limit: number };

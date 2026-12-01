@@ -14,7 +14,7 @@ import { generateNarrativeResult } from "@/lib/llm";
 import type { NarrativeDeps } from "@/lib/narrative-client";
 import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { accountEngagementScore, engagementWindowStart } from "@/modules/engagement/service";
-import { OPEN_STAGES } from "@/modules/pipeline/types";
+import { OPEN_STAGES, STAGE_LABEL } from "@/modules/pipeline/types";
 
 import {
   accountHealth,
@@ -26,13 +26,15 @@ import {
 } from "./service";
 import {
   acceptNarrative,
+  acceptOneLiner,
+  buildFocusPrompt,
   buildRecommendationPrompt,
   recommendationFallback,
   type RecommendationFacts,
 } from "./narrative/service";
 import { peerAdoption, topRecommendations } from "./recommender/service";
 import type { RecommendationResult } from "./recommender/types";
-import type { RecommendationCard, ScoreExplanation } from "./types";
+import type { FocusList, RecommendationCard, ScoreExplanation } from "./types";
 
 type Tx = Prisma.TransactionClient;
 type Client = Tx | typeof db;
@@ -481,4 +483,61 @@ export async function regenerateRecommendations(
     },
     () => refreshRecommendations(accountId, { regenerate: true, deps }),
   );
+}
+
+// ---------- Focus List one-liners (E5-04) ----------
+
+export const FOCUS_KIND = "FOCUS_ONELINER";
+const GRADE_WORD = {
+  PLATINUM: "Platinum",
+  GOLD: "Gold",
+  SILVER: "Silver",
+  BRONZE: "Bronze",
+} as const;
+
+/**
+ * Gives every Focus List row its one-line reason from `src/lib/llm.ts`: the cached text when
+ * the row's facts were described before (a reload makes no call), a new Brutus reply when they
+ * were not, and the row's template reason when there is no key, Brutus fails or the reply does
+ * not pass `acceptOneLiner`. The rows are asked for together, so the page waits for the slowest
+ * one (5 seconds at most), not the sum.
+ */
+export async function withFocusOneLiners(
+  list: FocusList,
+  deps?: Partial<NarrativeDeps>,
+): Promise<FocusList> {
+  if (!list.items.length) return list;
+  const catalogue = await db.product.findMany({ select: { code: true, name: true } });
+  const items = await Promise.all(
+    list.items.map(async (item) => {
+      const facts = {
+        dealName: item.name,
+        accountName: item.account,
+        stage: STAGE_LABEL[item.stage],
+        grade: GRADE_WORD[item.grade],
+        score: item.score,
+        weightedValue: item.weightedValue,
+        urgency: item.urgency.label,
+        nextStep: item.nextBestActions[0] ?? null,
+        productCodes: item.productCodes ?? [],
+        catalogue,
+      };
+      const out = await generateNarrativeResult(
+        {
+          kind: FOCUS_KIND,
+          refId: item.id,
+          prompt: buildFocusPrompt(facts),
+          fallback: item.reason,
+          accept: (reply) => acceptOneLiner(reply, facts),
+        },
+        deps,
+      );
+      return {
+        ...item,
+        reason: out.text,
+        reasonSource: out.source === "fallback" ? ("template" as const) : ("ai" as const),
+      };
+    }),
+  );
+  return { ...list, items };
 }
