@@ -11,6 +11,8 @@ import type {
   PeerAdoption,
   RecommendationResult,
   Rule,
+  WhitespaceCell,
+  WhitespaceMatrix,
 } from "./types";
 
 /** `IF conditions THEN recommend product WITH base probability AND reason` (the spec's table). */
@@ -220,4 +222,55 @@ export function recommendationTemplate(
   r: Pick<RecommendationResult, "productName" | "probability"> & { reasons: readonly string[] },
 ): string {
   return `Recommend ${r.productName} (${Math.round(r.probability * 100)}%): ${r.reasons.join("; ")}.`;
+}
+
+// ---------- Whitespace matrix (E5-05) ----------
+
+/**
+ * Accounts x products for one group of accounts (a sector): each cell is owned, recommended
+ * (with the rule engine's probability) or neither. The other accounts in the group are each
+ * account's peers for rule 6. Whitespace value is the list price of every recommended product.
+ */
+export function buildWhitespaceMatrix(
+  accounts: readonly { id: string; name: string; facts: AccountFacts }[],
+  catalogue: readonly CatalogueProduct[],
+): WhitespaceMatrix {
+  const rows = accounts
+    .map((account) => {
+      const peers = peerAdoption(
+        accounts.filter((a) => a.id !== account.id).map((a) => a.facts.owned),
+      );
+      const recommended = new Map(
+        recommend(account.facts, catalogue, peers).map((r) => [r.productCode, r.probability]),
+      );
+      const owned = new Set(account.facts.owned);
+      const cells: WhitespaceCell[] = catalogue.map((p) =>
+        owned.has(p.code)
+          ? { code: p.code, state: "owned" }
+          : recommended.has(p.code)
+            ? { code: p.code, state: "recommended", probability: recommended.get(p.code)! }
+            : { code: p.code, state: "none" },
+      );
+      return {
+        id: account.id,
+        name: account.name,
+        cells,
+        whitespaceValue: catalogue.reduce(
+          (sum, p, i) => sum + (cells[i]!.state === "recommended" ? p.listPrice : 0),
+          0,
+        ),
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    products: catalogue.map((p, i) => ({
+      code: p.code,
+      name: p.name,
+      listPrice: p.listPrice,
+      owned: rows.filter((r) => r.cells[i]!.state === "owned").length,
+      recommended: rows.filter((r) => r.cells[i]!.state === "recommended").length,
+    })),
+    rows,
+    whitespaceValue: rows.reduce((sum, r) => sum + r.whitespaceValue, 0),
+  };
 }
