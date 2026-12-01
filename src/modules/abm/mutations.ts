@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, canEditRecord } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
+import { recomputeOpportunity } from "@/modules/intelligence/mutations";
 
 import { committeeAddSchema, committeeUpdateSchema } from "./types";
 
@@ -77,7 +78,7 @@ export async function addCommitteeMember(
     });
   }
   try {
-    return await withAudit<SavedMember>(
+    const saved = await withAudit<SavedMember>(
       {
         actor: user,
         entity: "CommitteeMember",
@@ -87,6 +88,8 @@ export async function addCommitteeMember(
       },
       () => db.committeeMember.create({ data: { ...data, opportunityId }, select: MEMBER_FIELDS }),
     );
+    await recomputeOpportunity(opportunityId); // E4-02: the committee changed, so the score does
+    return saved;
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       throw new AppError("CONFLICT", "That contact is already on this committee.", {
@@ -105,7 +108,7 @@ export async function updateCommitteeMember(
 ): Promise<SavedMember> {
   const before = await editableMember(user, memberId);
   const data = parseInput(committeeUpdateSchema, raw);
-  return withAudit<SavedMember>(
+  const saved = await withAudit<SavedMember>(
     {
       actor: user,
       entity: "CommitteeMember",
@@ -116,6 +119,8 @@ export async function updateCommitteeMember(
     },
     () => db.committeeMember.update({ where: { id: memberId }, data, select: MEMBER_FIELDS }),
   );
+  await recomputeOpportunity(before.opportunityId);
+  return saved;
 }
 
 /** Take someone off the committee; the contact itself stays on the account (E3-02). */
@@ -125,4 +130,5 @@ export async function removeCommitteeMember(user: SessionUser, memberId: string)
     { actor: user, entity: "CommitteeMember", entityId: memberId, action: "DELETE", before },
     () => db.committeeMember.delete({ where: { id: memberId } }),
   );
+  await recomputeOpportunity(before.opportunityId);
 }

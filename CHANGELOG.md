@@ -9,6 +9,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E4-02: `recomputeOpportunity` and `recomputeAccountOpportunities` in
+  `src/modules/intelligence/mutations.ts` store the score, grade, weighted value and explanation
+  and add a `ScoreHistory` point whenever the score or grade changes. A change to a deal (create,
+  edit, stage move, lead convert), its buying committee, or an engagement event on its account
+  (logged, inbound email, reply webhook, intake) recomputes inside the same request.
+
 - E4-01: `computeScore` in `src/modules/intelligence/service.ts`, a pure function that returns the
   opportunity score, grade, weighted value, the eight factors with their impact sign and the
   next best actions, exactly per the scoring spec. Every band is a table in code. The spec's

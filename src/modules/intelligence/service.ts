@@ -42,15 +42,15 @@ export const RECENCY_BANDS: readonly { maxDays: number; factor: number }[] = [
 export const SIZE_FIT = { min: 0.5, max: 2, inside: 1.0, outside: 0.7 } as const;
 
 /**
- * Account health `h` by lifecycle. The spec lists four stages; a churned account is treated
- * like an at-risk one.
+ * Account health `h` by lifecycle. The spec lists four stages; a churned account uses 0.2, the
+ * value the seed has always stored for it.
  */
 export const HEALTH_FACTOR: Record<Lifecycle, number> = {
   ACTIVE: 1.0,
   ONBOARDING: 0.9,
   PROSPECT: 0.8,
   AT_RISK: 0.5,
-  CHURNED: 0.5,
+  CHURNED: 0.2,
 };
 
 const LIFECYCLE_LABEL: Record<Lifecycle, string> = {
@@ -130,6 +130,19 @@ export function sizeFitFactor(amount: number, sectorMedian: number | null): numb
   if (!sectorMedian || sectorMedian <= 0) return SIZE_FIT.inside;
   const ratio = amount / sectorMedian;
   return ratio >= SIZE_FIT.min && ratio <= SIZE_FIT.max ? SIZE_FIT.inside : SIZE_FIT.outside;
+}
+
+/** Whole days from `from` to `to`; never negative. */
+export function daysBetween(from: Date, to: Date): number {
+  return Math.max(0, Math.floor((to.getTime() - from.getTime()) / 86_400_000));
+}
+
+/** The middle value (the mean of the middle two for an even count); null for an empty list. */
+export function median(values: readonly number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
 /** `amount x p_stage x (0.8 + 0.4 x score/100)`, in whole ngwee. */

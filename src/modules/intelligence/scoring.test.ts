@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   computeScore,
+  daysBetween,
   downgradeOnce,
   gradeFor,
   HEALTH_FACTOR,
+  median,
   recencyFactor,
   sizeFitFactor,
   weightedValue,
@@ -185,6 +187,7 @@ describe("account health band", () => {
     ["ONBOARDING", 0.9],
     ["PROSPECT", 0.8],
     ["AT_RISK", 0.5],
+    ["CHURNED", 0.2],
   ])("%s -> %f", (lifecycle, expected) => {
     expect(HEALTH_FACTOR[lifecycle]).toBe(expected);
     expect(score({ lifecycle }).factors.find((f) => f.key === "health")!.value).toBe(expected);
@@ -365,5 +368,21 @@ describe("next best actions come from the factors that hold the score down", () 
       engagementScore: 100,
     });
     expect(out.nextBestActions).toEqual(["Engage the economic buyer"]);
+  });
+});
+
+describe("helpers the recompute uses (E4-02)", () => {
+  it("median: the middle value, the mean of two middles, null when empty", () => {
+    expect(median([])).toBeNull();
+    expect(median([5])).toBe(5);
+    expect(median([9, 1, 5])).toBe(5);
+    expect(median([1, 3, 5, 100])).toBe(4);
+  });
+
+  it("daysBetween: whole days, never negative", () => {
+    const at = (iso: string) => new Date(iso);
+    expect(daysBetween(at("2026-11-01T10:00:00Z"), at("2026-11-04T09:59:00Z"))).toBe(2);
+    expect(daysBetween(at("2026-11-01T10:00:00Z"), at("2026-11-04T10:00:00Z"))).toBe(3);
+    expect(daysBetween(at("2026-11-05T00:00:00Z"), at("2026-11-04T00:00:00Z"))).toBe(0);
   });
 });
