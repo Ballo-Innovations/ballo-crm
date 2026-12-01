@@ -21,10 +21,6 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
-- Colour palette: navy and sky blue, carried over from the earlier BalloCRM site, replaces black
-  and white. Only the design tokens change (`src/app/globals.css`, the kit's `tokens.css`), plus
-  the login sign-in island, the landing CTA and the favicon; dark mode is dark navy. The design
-  system doc and `AGENTS.md` describe the new palette.
 - Landing page redesigned in the app's own monochrome look: white shell, grey rounded panels,
   white cards, the app's buttons and "b" mark. The hero preview is built from `KpiCard`,
   `GradeBadge` and `EntityAvatar`; a new Grading section shows the spec's worked example

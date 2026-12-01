@@ -5,17 +5,17 @@
  */
 :root {
   /* colour */
-  --shell: oklch(0.994 0.004 247); /* app background, sidebar */
-  --main: oklch(0.95 0.02 244); /* the rounded content panel */
-  --card: oklch(1 0 0); /* cards, drawer, modal, controls on the panel */
-  --ink: oklch(0.3 0.14 268); /* navy: text, active nav, primary buttons, primary series */
-  --mute: oklch(0.52 0.038 262); /* secondary text, axis labels */
-  --soft: oklch(0.965 0.014 244); /* icon circles, rows, neutral pills, fields */
-  --line: oklch(0.902 0.016 244); /* borders, grid lines, row hover */
-  --bar2: oklch(0.8 0.125 226); /* unchecked controls, quiet fills (charts use --chart-2/3) */
-  --danger: oklch(0.577 0.245 27.325); /* at-risk, lost, destructive only */
-  --chart-2: oklch(0.66 0.14 238); /* chart comparison series (blue ramp) */
-  --chart-3: oklch(0.53 0.15 254); /* chart third series */
+  --shell: #ffffff; /* app background, sidebar */
+  --main: #ececec; /* the rounded content panel */
+  --card: #ffffff; /* cards, drawer, modal, controls on the panel */
+  --ink: #0d0d0d; /* text, active nav, primary buttons, primary series */
+  --mute: #6b6b6b; /* secondary text, axis labels */
+  --soft: #f3f3f3; /* icon circles, rows, neutral pills, fields */
+  --line: #e4e4e4; /* borders, grid lines, row hover */
+  --bar2: #d4d4d4; /* unchecked controls, quiet fills (charts use --chart-2/3) */
+  --danger: #dc2626; /* at-risk, lost, destructive only */
+  --chart-2: #7a7a7a; /* chart comparison series (validated grey ramp) */
+  --chart-3: #c8c8c8; /* chart third series */
   --scrim: rgb(0 0 0 / 0.32);
 
   /* type */
@@ -60,32 +60,32 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not(.light) {
-    --shell: oklch(0.15 0.012 266);
-    --main: oklch(0.175 0.014 266);
-    --card: oklch(0.205 0.016 266);
-    --ink: oklch(0.92 0.045 232);
-    --mute: oklch(0.68 0.028 250);
-    --soft: oklch(0.235 0.02 264);
-    --line: oklch(0.28 0.025 262);
-    --bar2: oklch(0.49 0.14 260);
-    --danger: oklch(0.704 0.191 22.216);
-    --chart-2: oklch(0.69 0.13 236);
-    --chart-3: oklch(0.59 0.14 250);
+    --shell: #111111;
+    --main: #1b1b1b;
+    --card: #242424;
+    --ink: #f5f5f5;
+    --mute: #9a9a9a;
+    --soft: #2e2e2e;
+    --line: #3a3a3a;
+    --bar2: #505050;
+    --danger: #f87171;
+    --chart-2: #9a9a9a;
+    --chart-3: #505050;
   }
 }
 :root[data-theme="dark"],
 .dark {
-  --shell: oklch(0.15 0.012 266);
-  --main: oklch(0.175 0.014 266);
-  --card: oklch(0.205 0.016 266);
-  --ink: oklch(0.92 0.045 232);
-  --mute: oklch(0.68 0.028 250);
-  --soft: oklch(0.235 0.02 264);
-  --line: oklch(0.28 0.025 262);
-  --bar2: oklch(0.49 0.14 260);
-  --danger: oklch(0.704 0.191 22.216);
-  --chart-2: oklch(0.69 0.13 236);
-  --chart-3: oklch(0.59 0.14 250);
+  --shell: #111111;
+  --main: #1b1b1b;
+  --card: #242424;
+  --ink: #f5f5f5;
+  --mute: #9a9a9a;
+  --soft: #2e2e2e;
+  --line: #3a3a3a;
+  --bar2: #505050;
+  --danger: #f87171;
+  --chart-2: #9a9a9a;
+  --chart-3: #505050;
 }
 
 @media (prefers-reduced-motion: reduce) {
