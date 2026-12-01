@@ -61,6 +61,34 @@ const LIFECYCLE_LABEL: Record<Lifecycle, string> = {
   CHURNED: "Churned",
 };
 
+// ---------- Account health roll-up (E2-06) ----------
+
+/** Each open escalation takes this share off the account's health. */
+export const ESCALATION_PENALTY = 0.1;
+
+/**
+ * An escalation is an engagement event whose `meta.escalation` is "OPEN"; resolving it sets
+ * "RESOLVED". There is no ticketing model in schema v1, so this is the one place that says
+ * what counts.
+ */
+export const ESCALATION_META_KEY = "escalation";
+export const ESCALATION_OPEN = "OPEN";
+
+export function isOpenEscalation(meta: unknown): boolean {
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return false;
+  return (meta as Record<string, unknown>)[ESCALATION_META_KEY] === ESCALATION_OPEN;
+}
+
+/**
+ * Account health = lifecycle x (1 - open escalations x 0.1), from 0 to 1, to two decimals
+ * (scoring spec, "Account-level roll-ups").
+ */
+export function accountHealth(lifecycle: Lifecycle, openEscalations: number): number {
+  const open = Math.max(0, Math.floor(openEscalations));
+  const health = HEALTH_FACTOR[lifecycle] * Math.max(0, 1 - open * ESCALATION_PENALTY);
+  return Math.round(health * 100) / 100;
+}
+
 /** Competitor present `k` and budget confirmed `b`. */
 export const COMPETITOR_FACTOR = { none: 1.0, present: 0.85 } as const;
 export const BUDGET_FACTOR = { confirmed: 1.0, unconfirmed: 0.7 } as const;
@@ -191,6 +219,11 @@ function engagementLabel(e: number, mix: ScoreInput["engagementMix"]): string {
   return `Engagement ${e}/100${parts.length ? ` (${parts.join(", ")})` : ""}`;
 }
 
+function escalationNote(open: number | undefined): string {
+  if (!open || open <= 0) return "";
+  return `, ${open} open ${open === 1 ? "escalation" : "escalations"}`;
+}
+
 function recencyLabel(days: number): string {
   if (days <= 0) return "Last activity today";
   return `Last activity ${days} ${days === 1 ? "day" : "days"} ago`;
@@ -258,7 +291,7 @@ export function computeScore(input: ScoreInput): ScoreExplanation {
     },
     {
       key: "health",
-      label: `Account health: ${LIFECYCLE_LABEL[input.lifecycle]}`,
+      label: `Account health: ${LIFECYCLE_LABEL[input.lifecycle]}${escalationNote(input.openEscalations)}`,
       value: h,
       impact: sign(h >= 0.9),
     },

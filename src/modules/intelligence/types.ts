@@ -61,6 +61,8 @@ export type ScoreInput = {
   lifecycle: Lifecycle;
   /** Account health roll-up (lifecycle x escalations, E2-06); replaces the lifecycle value. */
   healthScore?: number;
+  /** Open escalations behind that health score; only used in the label. */
+  openEscalations?: number;
   competitorPresent: boolean;
   budgetConfirmed: boolean;
 };
