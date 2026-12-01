@@ -151,6 +151,7 @@ export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardRe
         grade: true,
         score: true,
         ownerId: true,
+        closeDate: true,
         account: { select: { name: true } },
       },
     }),

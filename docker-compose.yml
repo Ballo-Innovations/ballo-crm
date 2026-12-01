@@ -84,6 +84,8 @@ services:
       S3_ACCESS_KEY: minio
       S3_SECRET_KEY: minio12345
       INTEGRATIONS_URL: http://mock-integrations:4100
+      # The demo stack scores the seeded deals by itself, a minute after it starts (E4-05).
+      JOBS_ENABLED: "true"
     ports: ["3000:3000"]
     healthcheck:
       # node:22-alpine has Node's built-in fetch; GET /api/v1/health is public.

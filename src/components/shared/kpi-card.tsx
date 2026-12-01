@@ -4,7 +4,8 @@ import { ArrowUpRight, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * KPI card: icon circle, big number, two-line label. One per row may be `highlight`ed
+ * KPI card: icon circle, big number, two-line label. One per row may be `highlight`ed (lime
+ * signal icon circle)
  * (black icon) and link through with a ↗.
  */
 export function KpiCard({
@@ -23,9 +24,10 @@ export function KpiCard({
   const body = (
     <>
       <span
+        data-kpi-highlight={highlight || undefined}
         className={cn(
           "mx-auto mb-3.5 grid size-[46px] place-items-center rounded-full",
-          highlight ? "bg-ink text-shell" : "bg-soft",
+          highlight ? "bg-signal text-signal-fg" : "bg-soft",
         )}
       >
         <Icon className="size-[18px]" />

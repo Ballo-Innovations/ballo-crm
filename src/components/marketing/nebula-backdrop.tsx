@@ -34,7 +34,7 @@ export function NebulaBackdrop({
       <NebulaSpaceBackground
         baseTint="var(--shell)"
         cloudTint="var(--ink)"
-        wispTint="var(--mute)"
+        wispTint="var(--signal)"
         glowColor="var(--mute)"
         starColor="var(--ink)"
         intensity={intensity}

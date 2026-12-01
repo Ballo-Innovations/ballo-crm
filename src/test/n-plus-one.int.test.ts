@@ -26,9 +26,24 @@ let admin: SessionUser;
 const small = { account: "", deal: "" };
 const big = { account: "", deal: "" };
 
+/**
+ * Prisma delivers "query" events a moment after the query's promise resolves, so an event can
+ * arrive after the count was read (and land in the next count). Wait until no new event has
+ * arrived for a short while before starting and before reading.
+ */
+async function settled(): Promise<void> {
+  let seen = -1;
+  while (seen !== queries) {
+    seen = queries;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 async function count(run: () => Promise<unknown>): Promise<number> {
+  await settled();
   queries = 0;
   await run();
+  await settled();
   return queries;
 }
 

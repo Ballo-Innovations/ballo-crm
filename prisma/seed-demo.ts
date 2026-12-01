@@ -237,12 +237,177 @@ const STAGE_PROBABILITY: Record<Stage, number> = {
 };
 const DEAL_PRODUCTS = ["COLO", "FIB", "CLOUD", "DRAAS", "BACKUP", "MPLS", "MSEC", "VOICE"];
 const LOST_REASONS = ["Price", "Chose a competitor", "No budget", "Timing", "No decision"];
-const GRADE_BAND: Record<Grade, [number, number]> = {
-  PLATINUM: [75, 95],
-  GOLD: [55, 74],
-  SILVER: [35, 54],
-  BRONZE: [8, 34],
+const BUDGET_CONFIRMED = 60; // 40% of 150
+const COMPETITORS = 23; // 15% of 150
+const EVENT_TOTAL = 600;
+
+/** Active, well-engaged accounts that host the deals that grade well. */
+const HOT_ACCOUNTS = 12;
+const PLATINUM_DEALS = 6;
+/** Plain deals left with no activity for over 30 days, for the stale downgrade (TC-23). */
+const QUIET_PLAIN_DEALS = 6;
+const EXAMPLE_ACCOUNT = "Zambezi Commercial Bank";
+/** The worked example's engagement: 2 demos (40) + a meeting (8) + 4 replied emails (12) = 60. */
+const EXAMPLE_EVENTS: [EngagementType, number][] = [
+  ["DEMO", 12],
+  ["DEMO", 40],
+  ["MEETING", 6],
+  ["EMAIL_IN", 4],
+  ["EMAIL_IN", 9],
+  ["EMAIL_IN", 20],
+  ["EMAIL_IN", 33],
+];
+const HOT_EVENTS: EngagementType[] = [
+  "DEMO",
+  "DEMO",
+  "DEMO",
+  "EVENT",
+  "EVENT",
+  "MEETING",
+  "MEETING",
+  "MEETING",
+];
+
+/**
+ * What kind of deal this is. The profile sets the facts; the scoring rules turn them into the
+ * grade: "platinum" has all four roles with the buyer engaged, "gold" three roles, "quietGold"
+ * the same but untouched for 10 to 13 days, "silver" the buyer and a champion.
+ */
+type Profile =
+  "example" | "platinum" | "gold" | "quietGold" | "silver" | "plain" | "quiet" | "won" | "lost";
+
+type Member = { contact: number; role: CommitteeRole; engaged: boolean };
+type DealProfile = Exclude<Profile, "example" | "quiet">;
+const COMMITTEE: Record<DealProfile, Member[]> = {
+  platinum: [
+    { contact: 0, role: "ECONOMIC_BUYER", engaged: true },
+    { contact: 1, role: "CHAMPION", engaged: true },
+    { contact: 2, role: "TECHNICAL_BUYER", engaged: true },
+    { contact: 3, role: "PROCUREMENT", engaged: true },
+  ],
+  gold: [
+    { contact: 0, role: "ECONOMIC_BUYER", engaged: false },
+    { contact: 1, role: "CHAMPION", engaged: true },
+    { contact: 2, role: "TECHNICAL_BUYER", engaged: false },
+  ],
+  quietGold: [
+    { contact: 0, role: "ECONOMIC_BUYER", engaged: false },
+    { contact: 1, role: "CHAMPION", engaged: true },
+    { contact: 2, role: "TECHNICAL_BUYER", engaged: false },
+  ],
+  silver: [
+    { contact: 0, role: "ECONOMIC_BUYER", engaged: false },
+    { contact: 1, role: "CHAMPION", engaged: true },
+  ],
+  won: [
+    { contact: 0, role: "ECONOMIC_BUYER", engaged: true },
+    { contact: 1, role: "CHAMPION", engaged: true },
+    { contact: 2, role: "TECHNICAL_BUYER", engaged: true },
+  ],
+  plain: [{ contact: 1, role: "TECHNICAL_BUYER", engaged: false }],
+  lost: [],
 };
+
+// ---------- scoring ----------
+//
+// The seed runs in the migrate image, which ships prisma/ without src/, so it cannot import the
+// scoring engine. This is a copy of the formula in docs/01-product/02-scoring-and-grading-spec.md,
+// kept honest by prisma/seed-engine.test.ts: it runs the real engine over every seeded deal and
+// fails if one number differs.
+
+const ROLE_WEIGHT: Partial<Record<CommitteeRole, number>> = {
+  ECONOMIC_BUYER: 0.4,
+  CHAMPION: 0.3,
+  TECHNICAL_BUYER: 0.2,
+  PROCUREMENT: 0.1,
+};
+const EVENT_POINTS: Partial<Record<EngagementType, number>> = {
+  DC_TOUR: 25,
+  DEMO: 20,
+  EVENT: 10,
+  MEETING: 8,
+  EMAIL_IN: 3,
+};
+const HEALTH: Record<Lifecycle, number> = {
+  ACTIVE: 1,
+  ONBOARDING: 0.9,
+  PROSPECT: 0.8,
+  AT_RISK: 0.5,
+  CHURNED: 0.2,
+};
+const GRADES: Grade[] = ["PLATINUM", "GOLD", "SILVER", "BRONZE"];
+
+function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/** Scores every deal from its facts, as of SEED_TODAY, and stores score, grade, weighted value. */
+function scoreDemo(accounts: SeedAccount[], deals: DemoOpportunity[], events: DemoEvent[]): void {
+  const byName = new Map(accounts.map((a) => [a.name, a]));
+  const engagement = new Map<string, number>();
+  for (const e of events) {
+    if (SEED_TODAY.getTime() - e.occurredAt.getTime() >= 90 * DAY) continue;
+    engagement.set(e.account, (engagement.get(e.account) ?? 0) + (EVENT_POINTS[e.type] ?? 0));
+  }
+  const sectorMedian = new Map<Sector, number | null>();
+  for (const a of accounts) {
+    if (sectorMedian.has(a.sector)) continue;
+    sectorMedian.set(
+      a.sector,
+      median(
+        deals
+          .filter((d) => d.stage !== "CLOSED_LOST" && byName.get(d.account)!.sector === a.sector)
+          .map((d) => d.amount),
+      ),
+    );
+  }
+  for (const d of deals) {
+    const account = byName.get(d.account)!;
+    const roles = new Set(d.committee.map((m) => m.role));
+    const coverage = Math.min(
+      1,
+      Math.round([...roles].reduce((n, r) => n + (ROLE_WEIGHT[r] ?? 0), 0) * 100) / 100,
+    );
+    const e = Math.min(100, engagement.get(d.account) ?? 0);
+    const days = Math.floor((SEED_TODAY.getTime() - d.lastActivityAt.getTime()) / DAY);
+    const recency = days <= 7 ? 1 : days <= 14 ? 0.8 : days <= 30 ? 0.5 : 0.2;
+    const mid = sectorMedian.get(account.sector) ?? null;
+    const size = !mid || (d.amount / mid >= 0.5 && d.amount / mid <= 2) ? 1 : 0.7;
+    const p = STAGE_PROBABILITY[d.stage];
+    const score = Math.min(
+      100,
+      Math.max(
+        0,
+        Math.round(
+          100 *
+            p *
+            (0.6 + 0.4 * coverage) *
+            (0.7 + (0.3 * e) / 100) *
+            recency *
+            size *
+            HEALTH[account.lifecycle] *
+            (d.competitorPresent ? 0.85 : 1) *
+            (d.budgetConfirmed ? 1 : 0.7),
+        ),
+      ),
+    );
+    const buyerEngaged = d.committee.some((m) => m.role === "ECONOMIC_BUYER" && m.engaged);
+    const earned: Grade =
+      score >= 75 && buyerEngaged && d.budgetConfirmed
+        ? "PLATINUM"
+        : score >= 55 && roles.has("CHAMPION")
+          ? "GOLD"
+          : score >= 35
+            ? "SILVER"
+            : "BRONZE";
+    d.score = score;
+    d.grade = days > 30 ? GRADES[Math.min(GRADES.indexOf(earned) + 1, 3)]! : earned;
+    d.weightedValue = Math.round(d.amount * p * (0.8 + (0.4 * score) / 100));
+  }
+}
 
 // ---------- types ----------
 
@@ -356,13 +521,34 @@ export function buildDemo(): Demo {
   const everyAccount: SeedAccount[] = [...v0, ...accounts];
   const ownerOf = new Map(everyAccount.map((a) => [a.name, a.ownerEmail]));
 
-  // Contacts: three an account.
+  // Accounts by role in the story. "Hot" accounts are active, well engaged and host the deals
+  // that grade well; six of them host a Platinum deal and so need a fourth contact (Platinum
+  // needs all four scoring roles on the committee, one contact each).
+  const wonAccounts = everyAccount.slice(1, 11).map((a) => a.name);
+  const lostAccounts = everyAccount.slice(11, 16).map((a) => a.name);
+  const hotAccounts = everyAccount
+    .slice(16)
+    .filter((a) => a.lifecycle === "ACTIVE")
+    .slice(0, HOT_ACCOUNTS)
+    .map((a) => a.name);
+  const platinumHosts = hotAccounts.slice(0, PLATINUM_DEALS);
+  // The same number of quiet accounts have two contacts, so the total stays at 180.
+  const smallAccounts = new Set(
+    everyAccount
+      .slice(16)
+      .map((a) => a.name)
+      .filter((n) => !hotAccounts.includes(n))
+      .slice(0, platinumHosts.length),
+  );
+
+  // Contacts: three an account on average.
   const contacts: DemoContact[] = [];
   const contactsOf = new Map<string, number>();
   everyAccount.forEach((a, i) => {
     const domain = `${a.name.toLowerCase().replace(/[^a-z]+/g, "")}.example.zm`;
-    contactsOf.set(a.name, 3);
-    for (let k = 0; k < 3; k++) {
+    const n = platinumHosts.includes(a.name) ? 4 : smallAccounts.has(a.name) ? 2 : 3;
+    contactsOf.set(a.name, n);
+    for (let k = 0; k < n; k++) {
       const firstName = FIRST_NAMES[(i * 3 + k) % FIRST_NAMES.length]!;
       const lastName = SURNAMES[(i * 5 + k * 7) % SURNAMES.length]!;
       contacts.push({
@@ -371,7 +557,7 @@ export function buildDemo(): Demo {
         lastName,
         title: TITLES[(i + k) % TITLES.length]!,
         email: `${firstName}.${lastName}@${domain}`.toLowerCase(),
-        phone: `+26097${String(1_000_000 + i * 3 + k).slice(-7)}`,
+        phone: `+26097${String(1_000_000 + i * 4 + k).slice(-7)}`,
         influence: rnd.int(2, 5),
         stance: rnd.pick(["SUPPORTER", "NEUTRAL", "NEUTRAL", "SKEPTIC"] as const),
       });
@@ -379,106 +565,122 @@ export function buildDemo(): Demo {
   });
 
   // Opportunities: 150 with the stage mix. Won and lost deals sit on different accounts, so the
-  // DC-tour story below holds. The spec's worked example comes first.
+  // DC-tour story below holds. Each deal gets a profile: the facts (committee, budget, last
+  // activity, the account it sits on) that the scoring spec turns into its grade. Nothing here
+  // picks a score; `scoreDemo` computes every one from the facts at the end.
   const stages = STAGE_MIX.flatMap(([s, n]) => repeat(s, n));
-  const example = stages.indexOf("NEGOTIATE");
-  stages.splice(example, 1);
+  stages.splice(stages.indexOf("NEGOTIATE"), 1); // the worked example is added by hand
   const order = rnd.shuffle(stages);
-  const wonAccounts = everyAccount.slice(1, 11).map((a) => a.name);
-  const lostAccounts = everyAccount.slice(11, 16).map((a) => a.name);
-  const openAccounts = everyAccount.map((a) => a.name);
-  const grades: Grade[] = [
-    ...repeat<Grade>("PLATINUM", 8),
-    ...repeat<Grade>("GOLD", 24),
-    ...repeat<Grade>("SILVER", 55),
-    ...repeat<Grade>("BRONZE", order.length - 87),
-  ];
-  const gradeOrder = rnd.shuffle(grades);
+  const openAccounts = everyAccount.map((a) => a.name).filter((n) => !hotAccounts.includes(n));
 
   const opportunities: DemoOpportunity[] = [];
-  const add = (o: Omit<DemoOpportunity, "weightedValue">) =>
-    opportunities.push({
-      ...o,
-      weightedValue: Math.round(
-        o.amount * STAGE_PROBABILITY[o.stage] * (0.8 + (0.4 * o.score) / 100),
-      ),
-    });
+  const profileOf = new Map<DemoOpportunity, Profile>();
+  const add = (o: Omit<DemoOpportunity, "score" | "grade" | "weightedValue">, profile: Profile) => {
+    const deal: DemoOpportunity = { ...o, score: 0, grade: "BRONZE", weightedValue: 0 };
+    opportunities.push(deal);
+    profileOf.set(deal, profile);
+  };
 
-  add({
-    account: "Zambezi Commercial Bank",
-    name: "Zambezi Commercial Bank - DRaaS",
-    ownerEmail: ownerOf.get("Zambezi Commercial Bank")!,
-    stage: "NEGOTIATE",
-    amount: 1_200_000_00,
-    closeDate: daysAhead(45),
-    productCodes: ["DRAAS"],
-    competitorPresent: false,
-    budgetConfirmed: true,
-    score: 58,
-    grade: "GOLD",
-    lastActivityAt: daysAgo(2),
-    wonAt: null,
-    lostReason: null,
-    committee: [
-      { contact: 0, role: "ECONOMIC_BUYER", engaged: true },
-      { contact: 1, role: "CHAMPION", engaged: true },
-    ],
-  });
+  // The scoring spec's worked example: Negotiate, economic buyer + champion (0.7), engagement
+  // 60 (set by the scripted events below), everything else at 1.0 -> 58 / GOLD.
+  add(
+    {
+      account: "Zambezi Commercial Bank",
+      name: "Zambezi Commercial Bank - DRaaS",
+      ownerEmail: ownerOf.get("Zambezi Commercial Bank")!,
+      stage: "NEGOTIATE",
+      amount: 1_200_000_00,
+      closeDate: daysAhead(45),
+      productCodes: ["DRAAS"],
+      competitorPresent: false,
+      budgetConfirmed: true,
+      lastActivityAt: daysAgo(2),
+      wonAt: null,
+      lostReason: null,
+      committee: [
+        { contact: 0, role: "ECONOMIC_BUYER", engaged: true },
+        { contact: 1, role: "CHAMPION", engaged: true },
+      ],
+    },
+    "example",
+  );
+
+  // How many deals of each stage get each profile; the rest of the stage is "plain".
+  const left: Record<string, Partial<Record<DealProfile, number>>> = {
+    NEGOTIATE: { platinum: PLATINUM_DEALS, gold: 7, quietGold: 4, silver: 4 },
+    PROPOSE: { silver: 18 },
+  };
+  const nextProfile = (stage: Stage): DealProfile => {
+    if (stage === "CLOSED_WON") return "won";
+    if (stage === "CLOSED_LOST") return "lost";
+    const plan = left[stage];
+    const pick = plan && (Object.keys(plan) as DealProfile[]).find((p) => (plan[p] ?? 0) > 0);
+    if (!pick) return "plain";
+    plan![pick]! -= 1;
+    return pick;
+  };
 
   let won = 0;
   let lost = 0;
-  let stalePlatinum = 0;
+  let hot = 0;
+  let platinum = 0;
+  let quietPlain = 0;
   order.forEach((stage, i) => {
+    const profile = nextProfile(stage);
+    const strong = profile !== "plain" && profile !== "won" && profile !== "lost";
     const account =
-      stage === "CLOSED_WON"
+      profile === "won"
         ? wonAccounts[won++ % wonAccounts.length]!
-        : stage === "CLOSED_LOST"
+        : profile === "lost"
           ? lostAccounts[lost++ % lostAccounts.length]!
-          : openAccounts[(i * 7) % openAccounts.length]!;
-    const grade = gradeOrder[i]!;
-    const [lo, hi] = GRADE_BAND[grade];
+          : profile === "platinum"
+            ? platinumHosts[platinum++ % platinumHosts.length]!
+            : strong
+              ? hotAccounts[hot++ % hotAccounts.length]!
+              : openAccounts[(i * 7) % openAccounts.length]!;
+    const people = contactsOf.get(account)!;
     const product = DEAL_PRODUCTS[i % DEAL_PRODUCTS.length]!;
-    const stale = grade === "PLATINUM" && stage !== "CLOSED_WON" && stalePlatinum < 4;
-    if (stale) stalePlatinum++;
-    const amount = Math.round(rnd.int(40_000, 2_400_000) / 1000) * 1000 * 100;
-    const wonDate = daysAgo(rnd.int(10, 170));
-    const committee: DemoOpportunity["committee"] =
-      grade === "PLATINUM"
-        ? [
-            { contact: 0, role: "ECONOMIC_BUYER", engaged: true },
-            { contact: 1, role: "CHAMPION", engaged: true },
-            { contact: 2, role: "TECHNICAL_BUYER", engaged: true },
-          ]
-        : grade === "GOLD"
-          ? [
-              { contact: 1, role: "CHAMPION", engaged: true },
-              { contact: 2, role: "TECHNICAL_BUYER", engaged: rnd.next() > 0.5 },
-            ]
-          : grade === "SILVER"
-            ? [{ contact: 2, role: "TECHNICAL_BUYER", engaged: rnd.next() > 0.5 }]
-            : [];
-    add({
-      account,
-      name: `${account} - ${product}${i % 3 === 2 ? " expansion" : ""}`,
-      ownerEmail: ownerOf.get(account)!,
-      stage,
-      amount,
-      closeDate:
-        stage === "CLOSED_WON"
-          ? wonDate
-          : stage === "CLOSED_LOST"
-            ? daysAgo(rnd.int(5, 120))
-            : daysAhead(rnd.int(7, 180)),
-      productCodes: [product],
-      competitorPresent: false,
-      budgetConfirmed: grade === "PLATINUM",
-      score: rnd.int(lo, hi),
-      grade,
-      lastActivityAt: stale ? daysAgo(rnd.int(35, 60)) : daysAgo(rnd.int(0, 25)),
-      wonAt: stage === "CLOSED_WON" ? wonDate : null,
-      lostReason: stage === "CLOSED_LOST" ? LOST_REASONS[lost % LOST_REASONS.length]! : null,
-      committee,
-    });
+    // Deals that grade well are a normal size for their sector; the rest are any size.
+    const amount = strong
+      ? Math.round(rnd.int(900_000, 1_500_000) / 1000) * 1000 * 100
+      : Math.round(rnd.int(40_000, 2_400_000) / 1000) * 1000 * 100;
+    const wonDate = daysAgo(rnd.int(15, 170));
+    const quiet = profile === "plain" && quietPlain < QUIET_PLAIN_DEALS && i % 9 === 4;
+    if (quiet) quietPlain++;
+    add(
+      {
+        account,
+        name: `${account} - ${product}${i % 3 === 2 ? " expansion" : ""}`,
+        ownerEmail: ownerOf.get(account)!,
+        stage,
+        amount,
+        closeDate:
+          stage === "CLOSED_WON"
+            ? wonDate
+            : stage === "CLOSED_LOST"
+              ? daysAgo(rnd.int(5, 120))
+              : daysAhead(rnd.int(7, 180)),
+        productCodes: [product],
+        competitorPresent: false,
+        budgetConfirmed: strong,
+        lastActivityAt:
+          profile === "quietGold"
+            ? daysAgo(rnd.int(10, 13))
+            : strong
+              ? daysAgo(rnd.int(0, 5))
+              : stage === "CLOSED_WON"
+                ? wonDate
+                : quiet
+                  ? daysAgo(rnd.int(35, 60))
+                  : daysAgo(rnd.int(0, 25)),
+        wonAt: stage === "CLOSED_WON" ? wonDate : null,
+        lostReason: stage === "CLOSED_LOST" ? LOST_REASONS[lost % LOST_REASONS.length]! : null,
+        committee: COMMITTEE[profile === "plain" ? (i % 2 ? "plain" : "lost") : profile]
+          .filter((m) => m.contact < people)
+          .map((m) => ({ ...m, engaged: m.engaged || rnd.next() > 0.6 })),
+      },
+      quiet ? "quiet" : profile,
+    );
   });
 
   // Names stay unique: number repeats.
@@ -489,35 +691,29 @@ export function buildDemo(): Demo {
     if (n > 1) o.name = `${o.name} ${n}`;
   }
 
-  // 40% budget confirmed and 15% with a competitor, deterministically.
-  const budgetTarget = 60;
-  for (const o of opportunities) {
-    if (opportunities.filter((x) => x.budgetConfirmed).length >= budgetTarget) break;
-    if (!o.budgetConfirmed && o.grade !== "BRONZE") o.budgetConfirmed = true;
+  // 40% budget confirmed and 15% with a competitor, deterministically. The deals that grade
+  // well already have a budget and never a competitor; the rest are topped up from the others.
+  const plain = opportunities.filter((o) =>
+    ["plain", "quiet", "won", "lost"].includes(profileOf.get(o)!),
+  );
+  for (const o of plain) {
+    if (opportunities.filter((x) => x.budgetConfirmed).length >= BUDGET_CONFIRMED) break;
+    if (o.stage === "CLOSED_WON" || o.committee.length > 0) o.budgetConfirmed = true;
   }
-  for (const o of opportunities) {
-    if (opportunities.filter((x) => x.budgetConfirmed).length >= budgetTarget) break;
-    if (!o.budgetConfirmed) o.budgetConfirmed = true;
+  for (const o of plain) {
+    if (opportunities.filter((x) => x.budgetConfirmed).length >= BUDGET_CONFIRMED) break;
+    o.budgetConfirmed = true;
   }
-  opportunities
-    .filter((o) => o.grade !== "PLATINUM" && o.name !== "Zambezi Commercial Bank - DRaaS")
-    .filter((_, i) => i % 6 === 3)
-    .slice(0, 23)
+  plain
+    .filter((_, i) => i % 4 === 3)
+    .slice(0, COMPETITORS)
     .forEach((o) => (o.competitorPresent = true));
 
   // Engagement: 600 over the last year. DC tours go to the accounts that won (and never to those
-  // that lost), so tour attendees show the higher win rate.
-  const types: EngagementType[] = [
-    ...repeat<EngagementType>("DC_TOUR", 25),
-    ...repeat<EngagementType>("DEMO", 60),
-    ...repeat<EngagementType>("EVENT", 40),
-  ];
-  const rest: EngagementType[] = ["MEETING", "CALL", "EMAIL_IN", "EMAIL_OUT"];
-  while (types.length < 600) types.push(rest[types.length % rest.length]!);
-  const quietAccounts = everyAccount.map((a) => a.name).filter((n) => !lostAccounts.includes(n));
-  const dealsOf = new Map<string, string[]>();
-  for (const o of opportunities)
-    dealsOf.set(o.account, [...(dealsOf.get(o.account) ?? []), o.name]);
+  // that lost), so tour attendees show the higher win rate. Hot accounts get a scripted run of
+  // recent demos, events and meetings worth over 100 points; the worked example's account gets
+  // exactly 60 points in the last 90 days.
+  const pool: Record<"DC_TOUR" | "DEMO" | "EVENT", number> = { DC_TOUR: 25, DEMO: 60, EVENT: 40 };
   const TITLE: Record<string, string> = {
     DC_TOUR: "Data-centre tour",
     DEMO: "Product demo",
@@ -527,21 +723,71 @@ export function buildDemo(): Demo {
     EMAIL_IN: "Replied to the proposal email",
     EMAIL_OUT: "Sent pricing and next steps",
   };
-  const events: DemoEvent[] = types.map((type, i) => {
-    const account =
-      type === "DC_TOUR"
-        ? wonAccounts[i % wonAccounts.length]!
-        : quietAccounts[(i * 11) % quietAccounts.length]!;
-    const deals = dealsOf.get(account) ?? [];
-    return {
+  const events: DemoEvent[] = [];
+  const noLink = new Set(
+    opportunities
+      .filter((o) => ["quietGold", "quiet"].includes(profileOf.get(o)!))
+      .map((o) => o.name),
+  );
+  const dealsOf = new Map<string, string[]>();
+  for (const o of opportunities) {
+    if (noLink.has(o.name) || hotAccounts.includes(o.account) || o.account === EXAMPLE_ACCOUNT)
+      continue;
+    dealsOf.set(o.account, [...(dealsOf.get(o.account) ?? []), o.name]);
+  }
+  const log = (account: string, type: EngagementType, days: number, link = false) => {
+    const i = events.length;
+    if (type in pool) pool[type as keyof typeof pool] -= 1;
+    const deals = link ? (dealsOf.get(account) ?? []) : [];
+    events.push({
       account,
       opportunity: deals.length && i % 2 === 0 ? deals[i % deals.length]! : null,
       contact: i % 3,
       type,
       title: `${TITLE[type]} - ${account}`,
-      occurredAt: daysAgo(rnd.int(0, 364)),
-    };
-  });
+      occurredAt: daysAgo(days),
+    });
+  };
+  /** Never on the edge of the 90-day window, so the score is the same all day. */
+  const anyDay = () => {
+    const d = rnd.int(0, 364);
+    return d >= 88 && d <= 92 ? d + 6 : d;
+  };
+
+  // The worked example: 2 demos (40) + a meeting (8) + 4 replied emails (12) = 60.
+  for (const [type, days] of EXAMPLE_EVENTS) log(EXAMPLE_ACCOUNT, type, days);
+  for (const days of [120, 190, 260, 330]) log(EXAMPLE_ACCOUNT, "CALL", days);
+  // Hot accounts: 3 demos (60) + 2 events (20) + 3 meetings (24) = 104, capped at 100.
+  for (const account of hotAccounts) {
+    for (const type of HOT_EVENTS) log(account, type, rnd.int(8, 80));
+  }
+  // The tours, on the accounts that won.
+  for (let i = 0; pool.DC_TOUR > 0; i++)
+    log(wonAccounts[i % wonAccounts.length]!, "DC_TOUR", anyDay());
+  // Everything else, spread over every account that did not lose a deal.
+  const others = everyAccount
+    .map((a) => a.name)
+    .filter((n) => !lostAccounts.includes(n) && !hotAccounts.includes(n) && n !== EXAMPLE_ACCOUNT);
+  const rest: EngagementType[] = ["MEETING", "CALL", "EMAIL_IN", "EMAIL_OUT"];
+  for (let i = 0; events.length < EVENT_TOTAL; i++) {
+    const type: EngagementType =
+      pool.DEMO > 0 ? "DEMO" : pool.EVENT > 0 ? "EVENT" : rest[i % rest.length]!;
+    log(others[(i * 7) % others.length]!, type, anyDay(), true);
+  }
+
+  // A deal's last activity is never before an event logged against it (the engine reads it
+  // the same way), then every deal is scored from its facts.
+  const latest = new Map<string, number>();
+  for (const e of events) {
+    if (e.opportunity) {
+      latest.set(e.opportunity, Math.max(latest.get(e.opportunity) ?? 0, e.occurredAt.getTime()));
+    }
+  }
+  for (const o of opportunities) {
+    const at = latest.get(o.name);
+    if (at && at > o.lastActivityAt.getTime()) o.lastActivityAt = new Date(at);
+  }
+  scoreDemo(everyAccount, opportunities, events);
 
   // Contracts: 25 on active accounts; 6 end within the next 90 days.
   const statuses: ContractStatus[] = [

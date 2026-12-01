@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
 
@@ -24,12 +24,33 @@ const marketingNav = [
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const logoRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 16);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // The logo's needle turns once over the length of the page and is back on north at the top.
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const turn = max > 0 ? (window.scrollY / max) * 360 : 0;
+      logoRef.current?.style.setProperty("--needle-turn", `${turn}deg`);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
   }, []);
 
   const floating = scrolled || open;
@@ -45,8 +66,8 @@ export function SiteHeader() {
             : "h-[72px] max-w-[1180px] px-2 md:px-0",
         )}
       >
-        <Link href="/" className="rounded-full">
-          <BrandLogo />
+        <Link ref={logoRef} href="/" className="rounded-full">
+          <BrandLogo motion="settle" />
         </Link>
 
         <nav

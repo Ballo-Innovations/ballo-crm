@@ -393,6 +393,12 @@ const ROUTES: RouteDef[] = [
   },
   {
     method: "post",
+    path: "/admin/jobs/nightly",
+    summary: "Run the nightly recompute job now",
+    role: "ADMIN",
+  },
+  {
+    method: "post",
     path: "/webhooks/email/inbound",
     summary: "Inbound email (HMAC signed)",
     role: "public (HMAC)",
