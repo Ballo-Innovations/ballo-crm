@@ -9,6 +9,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Landing header: see-through over the hero, then a floating frosted pill once the page scrolls
+  (option B in `header-scroll-options.html`).
 - Login page: "something." in the greeting gets the lime line shadow, and the logo settles on load.
 - Logo "Lime north": the compass needle's north half is lime, in the header, sidebar and favicon.
 - Logo motion: the needle settles on load and turns with scroll on the landing header, wobbles

@@ -9,7 +9,7 @@ import { NebulaBackdrop } from "./nebula-backdrop";
 /** Option A "Product stage": centred headline over the nebula backdrop, then the app preview. */
 export function HeroSection() {
   return (
-    <section className="relative isolate overflow-hidden px-2 pt-12 md:px-4 md:pt-20">
+    <section className="relative isolate overflow-hidden px-2 pt-[120px] md:px-4 md:pt-[152px]">
       <NebulaBackdrop className="max-h-[1000px]" />
       <div className="mx-auto flex max-w-[960px] flex-col items-center gap-5 text-center">
         <span className="bg-soft inline-flex items-center gap-2 rounded-full py-1.5 pr-4 pl-1.5 text-[13px] font-semibold md:text-sm">

@@ -538,8 +538,13 @@ Built in `src/app/page.tsx` and `src/components/marketing/`.
 
 - **Order:** sticky header, hero, product preview, numbers strip, features, who it's for, dark
   closing island, footer. Content is 1180px wide on `--shell` (white), not grey panels.
-- **Header:** logo left; the section links (Product, Features, Who it's for) in one `--soft` pill
-  group; theme toggle and a "Sign in" hero button right. Below `lg` the links move into the menu.
+- **Header (decided: floating pill):** logo left; the section links (Product, Features, Who it's
+  for) in one `--shell` (white) pill group; theme toggle and a "Sign in" hero button right. Below `lg` the
+  links move into the menu, a solid `--shell` card under the header. At the top of the page the
+  header has no background, so the nebula runs behind it. Once the page scrolls past 16px it
+  shrinks (72 to 60px) into a frosted pill: `--shell` at 90% with blur, 960px wide, 10px below the
+  top, a 1px `--line` ring and a soft shadow; the link group loses its fill. 300ms ease.
+  Reference: option B in `docs/03-design/reference/header-scroll-options.html`.
 - **Hero:** centred. A `--soft` chip with a black "New" tag, then the headline in Urbanist 700 with
   tight tracking: "The commercial picture," in `--ink`, "in one place." in `--mute` on the next
   line. One intro line, then "Sign in to Infratel" (hero button) and "See how it works" (`--soft`
