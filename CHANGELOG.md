@@ -9,6 +9,16 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E5-02: Brutus narrative service. `generateNarrative` in `src/lib/llm.ts` posts the prompt to
+  `{BRUTUS_API_URL}/brutus/v1/tasks` with the Bearer key, caches every accepted reply in
+  `AiArtifact` (a repeat makes no call; a changed prompt or "regenerate" calls again and replaces
+  the row), and returns the template when the key is unset, Brutus errors, takes over 5 seconds,
+  sends something unreadable or sends text the checker rejects. It never throws. The logic is in
+  `src/lib/narrative-client.ts` with the transport, store and environment passed in, so no test
+  calls Brutus. `buildRecommendationPrompt` and `acceptNarrative`
+  (`src/modules/intelligence/narrative/`) are pure: the prompt holds only the rule engine's
+  facts, and a reply with a number or product that is not in them is rejected.
+
 - E5-01: cross-sell rule engine in `src/modules/intelligence/recommender/`. `recommend` applies
   the spec's six rules (a table in code), adds the six modifiers (another table), clamps the
   probability to 0.05 to 0.95 and returns each product with its probability, estimated value and

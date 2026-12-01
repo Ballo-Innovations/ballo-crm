@@ -216,6 +216,8 @@ export function peerAdoption(peersOwned: readonly (readonly string[])[]): PeerAd
 }
 
 /** "Recommend {product} ({p}%): {reasons joined}." - the spec's fallback narrative. */
-export function recommendationTemplate(r: RecommendationResult): string {
+export function recommendationTemplate(
+  r: Pick<RecommendationResult, "productName" | "probability"> & { reasons: readonly string[] },
+): string {
   return `Recommend ${r.productName} (${Math.round(r.probability * 100)}%): ${r.reasons.join("; ")}.`;
 }
