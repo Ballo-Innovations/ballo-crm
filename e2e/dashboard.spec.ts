@@ -139,5 +139,5 @@ test("top accounts link to Account 360 and the tour chart explains itself", asyn
   const name = (await rows.first().locator("span.font-semibold").first().innerText()).trim();
   await rows.first().click();
   await expect(page).toHaveURL(/\/accounts\?open=/, { timeout: 15_000 });
-  await expect(page.getByRole("complementary", { name })).toBeVisible();
+  await expect(page.getByRole("dialog", { name })).toBeVisible();
 });
