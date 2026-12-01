@@ -10,10 +10,9 @@ app's shadcn variables (`README.md`). Coding agents build from the kit.
 
 ## Principles
 
-Navy, soft and calm. Navy, white and blue-tinted greys do the work, with sky blue as the accent
-(focus rings, charts); other colour is rare and always means something. The palette comes from
-the earlier BalloCRM site. Big rounded shapes, generous spacing, one strong navy element per area
-to draw the eye (the active nav pill, the highlighted KPI, the primary button). No gradients, no drop
+Monochrome, soft and calm. Black, white and greys do the work; colour is rare and always means
+something. Big rounded shapes, generous spacing, one strong black element per area to draw the
+eye (the active nav pill, the highlighted KPI, the primary button). No gradients, no drop
 shadows except a faint lift on hover. The one exception is the marketing site's subtle gradient
 waves (see "Landing page").
 
@@ -21,28 +20,24 @@ waves (see "Landing page").
 
 Light is the default; dark is a toggle in the top bar and follows `prefers-color-scheme`.
 
-| Token       | Light                     | Dark                      | Use                                                     |
-| ----------- | ------------------------- | ------------------------- | ------------------------------------------------------- |
-| `--shell`   | `oklch(0.994 0.004 247)`  | `oklch(0.15 0.012 266)`   | app background, sidebar                                 |
-| `--main`    | `oklch(0.95 0.02 244)`    | `oklch(0.175 0.014 266)`  | the rounded content panel                               |
-| `--card`    | `oklch(1 0 0)`            | `oklch(0.205 0.016 266)`  | cards, top-bar controls on the panel                    |
-| `--ink`     | `oklch(0.3 0.14 268)`     | `oklch(0.92 0.045 232)`   | text, active nav, primary buttons, primary chart series |
-| `--mute`    | `oklch(0.52 0.038 262)`   | `oklch(0.68 0.028 250)`   | secondary text, axis labels                             |
-| `--soft`    | `oklch(0.965 0.014 244)`  | `oklch(0.235 0.02 264)`   | icon circles, table rows, neutral pills                 |
-| `--line`    | `oklch(0.902 0.016 244)`  | `oklch(0.28 0.025 262)`   | borders, grid lines, row hover                          |
-| `--bar2`    | `oklch(0.8 0.125 226)`    | `oklch(0.49 0.14 260)`    | unchecked controls, quiet fills (not chart series)      |
-| `--chart-2` | `oklch(0.66 0.14 238)`    | `oklch(0.69 0.13 236)`    | chart: comparison series, target line, hatch stripes    |
-| `--chart-3` | `oklch(0.53 0.15 254)`    | `oklch(0.59 0.14 250)`    | chart: third / remaining series                         |
-| `--danger`  | `oklch(0.577 0.245 27.3)` | `oklch(0.704 0.191 22.2)` | at-risk, lost, destructive actions only                 |
-
-Navy is light-mode `--ink`; sky blue (`oklch(0.8 0.13 226)`, `--brand`) is the accent and the
-focus ring is `oklch(0.72 0.13 230)` (dark: `oklch(0.74 0.13 231)`). The values live in
-`src/app/globals.css` and `docs/03-design/reference/kit/tokens.css`.
+| Token       | Light     | Dark      | Use                                                     |
+| ----------- | --------- | --------- | ------------------------------------------------------- |
+| `--shell`   | `#FFFFFF` | `#111111` | app background, sidebar                                 |
+| `--main`    | `#ECECEC` | `#1B1B1B` | the rounded content panel                               |
+| `--card`    | `#FFFFFF` | `#242424` | cards, top-bar controls on the panel                    |
+| `--ink`     | `#0D0D0D` | `#F5F5F5` | text, active nav, primary buttons, primary chart series |
+| `--mute`    | `#6B6B6B` | `#9A9A9A` | secondary text, axis labels                             |
+| `--soft`    | `#F3F3F3` | `#2E2E2E` | icon circles, table rows, neutral pills                 |
+| `--line`    | `#E4E4E4` | `#333333` | borders, grid lines, row hover                          |
+| `--bar2`    | `#D4D4D4` | `#505050` | unchecked controls, quiet fills (not chart series)      |
+| `--chart-2` | `#7A7A7A` | `#9A9A9A` | chart: comparison series, target line, hatch stripes    |
+| `--chart-3` | `#C8C8C8` | `#505050` | chart: third / remaining series                         |
+| `--danger`  | `#DC2626` | `#F87171` | at-risk, lost, destructive actions only                 |
 
 Semantic colour (`--danger`, and green/amber if ever needed) is used for small marks only: a dot,
 an icon, a thin badge border. Never for large fills.
 
-**Grades** are single-colour pills that always show the label and score ("Gold · 58"), so they
+**Grades** are monochrome pills that always show the label and score ("Gold · 58"), so they
 never rely on colour: Platinum and Gold = solid `--ink` pill; Silver and Bronze = `--soft` pill
 with a `--line` border.
 
