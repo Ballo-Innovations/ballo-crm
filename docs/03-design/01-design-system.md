@@ -500,7 +500,7 @@ Built in `src/app/page.tsx` and `src/components/marketing/`.
 - **Order:** sticky header, hero, product preview, numbers strip, features, who it's for, dark
   closing island, footer. Content is 1180px wide on `--shell` (white), not grey panels.
 - **Header (decided: floating pill):** logo left; the section links (Product, Features, Who it's
-  for) in one `--soft` pill group; theme toggle and a "Sign in" hero button right. Below `lg` the
+  for) in one `--shell` (white) pill group; theme toggle and a "Sign in" hero button right. Below `lg` the
   links move into the menu, a solid `--shell` card under the header. At the top of the page the
   header has no background, so the nebula runs behind it. Once the page scrolls past 16px it
   shrinks (72 to 60px) into a frosted pill: `--shell` at 90% with blur, 960px wide, 10px below the

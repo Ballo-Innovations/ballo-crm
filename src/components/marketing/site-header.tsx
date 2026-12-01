@@ -53,7 +53,7 @@ export function SiteHeader() {
           aria-label="Sections"
           className={cn(
             "hidden items-center gap-1 rounded-full p-1 transition-colors duration-300 lg:flex",
-            floating ? "bg-transparent" : "bg-soft",
+            floating ? "bg-transparent" : "bg-shell",
           )}
         >
           {marketingNav.map((item) => (
