@@ -11,25 +11,37 @@ import { assertCan, type RbacUser } from "@/lib/rbac";
 
 import type { Sector } from "@prisma/client";
 
-import { arrAsOf, arrTrend, buildVsi, executiveKpis, forecastByMonth, productMix } from "./service";
+import {
+  arrAsOf,
+  arrTrend,
+  buildVsi,
+  executiveKpis,
+  forecastByMonth,
+  productMix,
+  topAccountsByArr,
+  tourWinRates,
+} from "./service";
 import type { ExecutiveDashboard, SectorDrilldown, VsiRow } from "./types";
 
 /**
- * The executive dashboard's KPI strip and monthly forecast (E6-01). Two queries: the ARR sum
- * and every deal's forecast fields. Throws FORBIDDEN for a role without "dashboards.executive".
+ * The executive dashboard: KPI strip and monthly forecast (E6-01), top accounts by ARR and the
+ * tour comparison (E6-04). Four queries, whatever the amount of data. Throws FORBIDDEN for a role without "dashboards.executive".
  */
 export async function getExecutiveDashboard(
   user: RbacUser & { role: RbacUser["role"] },
   now: Date = new Date(),
 ): Promise<ExecutiveDashboard> {
   assertCan(user, "dashboards.executive");
-  const [arr, deals] = await Promise.all([
+  const [arr, deals, accounts, toured] = await Promise.all([
     db.subscription.aggregate({ where: { active: true }, _sum: { annualValue: true } }),
     db.opportunity.findMany({
       select: {
         id: true,
+        name: true,
+        accountId: true,
         stage: true,
         grade: true,
+        score: true,
         amount: true,
         weightedValue: true,
         closeDate: true,
@@ -37,10 +49,34 @@ export async function getExecutiveDashboard(
         wonAt: true,
       },
     }),
+    db.account.findMany({
+      where: { subscriptions: { some: { active: true } } },
+      select: {
+        id: true,
+        name: true,
+        sector: true,
+        subscriptions: {
+          select: { annualValue: true, startDate: true, endDate: true, active: true },
+        },
+      },
+    }),
+    // E6-04: accounts that have attended a data-centre tour.
+    db.engagementEvent.findMany({
+      where: { type: "DC_TOUR", occurredAt: { lte: now } },
+      distinct: ["accountId"],
+      select: { accountId: true },
+    }),
   ]);
+  const dealsOf = new Map<string, typeof deals>();
+  for (const d of deals) dealsOf.set(d.accountId, [...(dealsOf.get(d.accountId) ?? []), d]);
   return {
     kpis: executiveKpis({ arr: arr._sum.annualValue ?? 0, deals }, now),
     forecast: forecastByMonth(deals, now),
+    topAccounts: topAccountsByArr(
+      accounts.map((a) => ({ ...a, deals: dealsOf.get(a.id) ?? [] })),
+      now,
+    ),
+    tour: tourWinRates(deals, new Set(toured.map((t) => t.accountId))),
   };
 }
 

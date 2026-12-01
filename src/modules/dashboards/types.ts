@@ -52,7 +52,40 @@ export type ForecastMonth = {
   best: number;
 };
 
-export type ExecutiveDashboard = { kpis: ExecutiveKpis; forecast: ForecastMonth[] };
+export type ExecutiveDashboard = {
+  kpis: ExecutiveKpis;
+  forecast: ForecastMonth[];
+  /** Top accounts by ARR and the tour comparison (E6-04). */
+  topAccounts: TopAccount[];
+  tour: TourWinRates;
+};
+
+// ---------- Top accounts and tour conversion (E6-04) ----------
+
+export type TopAccount = {
+  rank: number;
+  id: string;
+  name: string;
+  sector: Sector;
+  /** Sum of active subscriptions, ngwee. */
+  arr: number;
+  /** The open deal with the biggest amount, for its grade badge; null with no open deal. */
+  biggestDeal: { id: string; name: string; grade: Grade; score: number; amount: number } | null;
+};
+
+export type WinRate = {
+  won: number;
+  lost: number;
+  /** Null with no closed deals. */ rate: number | null;
+};
+
+export type TourWinRates = {
+  /** Closed deals on accounts that attended a data-centre tour. */
+  withTour: WinRate;
+  withoutTour: WinRate;
+  /** How many times more often toured accounts win; null when it cannot be said. */
+  multiple: number | null;
+};
 
 // ---------- Vertical Sales Index (E6-02) ----------
 

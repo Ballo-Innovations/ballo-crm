@@ -12,10 +12,13 @@ import type {
   ForecastMonth,
   MixSlice,
   Quarter,
+  TopAccount,
+  TourWinRates,
   TrendPoint,
   VsiAccount,
   VsiRow,
   VsiSubscription,
+  WinRate,
 } from "./types";
 
 export type { ForecastDeal, VsiAccount } from "./types";
@@ -284,4 +287,76 @@ export function sectorSlug(sector: Sector): string {
 export function parseSector(slug: string): Sector | null {
   const wanted = slug.toUpperCase().replace(/-/g, "_");
   return Object.values(Sector).find((s) => s === wanted) ?? null;
+}
+
+// ---------- Top accounts and tour conversion (E6-04) ----------
+
+/** How many accounts the dashboard's top list shows. */
+export const TOP_ACCOUNTS = 10;
+
+/**
+ * The accounts with the most annual recurring revenue, each with the open deal of the biggest
+ * amount (for its grade badge). Accounts with no recurring revenue are not on the list.
+ */
+export function topAccountsByArr(
+  accounts: readonly {
+    id: string;
+    name: string;
+    sector: Sector;
+    subscriptions: readonly VsiSubscription[];
+    deals: readonly {
+      id: string;
+      name: string;
+      amount: number;
+      stage: Stage;
+      grade: Grade;
+      score: number;
+    }[];
+  }[],
+  now: Date,
+  limit: number = TOP_ACCOUNTS,
+): TopAccount[] {
+  return accounts
+    .map((a) => ({ a, arr: arrAsOf(a.subscriptions, now, now) }))
+    .filter((x) => x.arr > 0)
+    .sort((x, y) => y.arr - x.arr || x.a.name.localeCompare(y.a.name))
+    .slice(0, limit)
+    .map(({ a, arr }, i) => {
+      const big = a.deals
+        .filter((d) => OPEN_STAGES.includes(d.stage))
+        .sort((x, y) => y.amount - x.amount || x.name.localeCompare(y.name))[0];
+      return {
+        rank: i + 1,
+        id: a.id,
+        name: a.name,
+        sector: a.sector,
+        arr,
+        biggestDeal: big
+          ? { id: big.id, name: big.name, grade: big.grade, score: big.score, amount: big.amount }
+          : null,
+      };
+    });
+}
+
+function winRate(deals: readonly { stage: Stage }[]): WinRate {
+  const won = deals.filter((d) => d.stage === "CLOSED_WON").length;
+  const lost = deals.filter((d) => d.stage === "CLOSED_LOST").length;
+  return { won, lost, rate: won + lost ? won / (won + lost) : null };
+}
+
+/**
+ * Win rate (won / closed, by count) of deals on accounts that attended a data-centre tour
+ * against deals on accounts that did not, and how many times higher the first is.
+ */
+export function tourWinRates(
+  deals: readonly { accountId: string; stage: Stage }[],
+  touredAccountIds: ReadonlySet<string>,
+): TourWinRates {
+  const withTour = winRate(deals.filter((d) => touredAccountIds.has(d.accountId)));
+  const withoutTour = winRate(deals.filter((d) => !touredAccountIds.has(d.accountId)));
+  const multiple =
+    withTour.rate !== null && withoutTour.rate
+      ? Math.round((withTour.rate / withoutTour.rate) * 10) / 10
+      : null;
+  return { withTour, withoutTour, multiple };
 }

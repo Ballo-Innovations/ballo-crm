@@ -9,6 +9,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E6-04: the executive dashboard gains the top ten accounts by ARR, each with the grade badge of
+  its biggest open deal and a link to Account 360, and a chart comparing the win rate of deals on
+  accounts that toured the data centre with those that did not (title, unit, the counts on
+  hover and a "what this means" line). `topAccountsByArr` and `tourWinRates` are pure; both are
+  checked against SQL in the integration tests.
+
 - E6-03: sector drilldown at `/forecast/vsi/[sector]`, opened from a row of the Vertical Sales
   Index (on Forecast and on the dashboard). It shows the sector's place on the index, its ARR
   trend over twelve months (line), product mix (donut), accounts by ARR (each opens in Account
