@@ -297,8 +297,8 @@ export function PipelineBoard({
   const filtered = !!(view.q || view.owner.length || view.grade.length || view.sector.length);
 
   return (
-    <DockedSplit>
-      <section className="flex min-w-0 flex-1 flex-col gap-4">
+    <DockedSplit className="md:flex-1">
+      <section className="flex min-w-0 flex-1 flex-col gap-4 md:min-h-0">
         <p aria-live="polite" className="sr-only">
           {announce}
         </p>
@@ -365,6 +365,8 @@ export function PipelineBoard({
                   className={cn(
                     "-mx-4 grid snap-x snap-mandatory scroll-px-4 auto-cols-[82%] grid-flow-col gap-3 overflow-x-auto px-4 pb-1",
                     "md:mx-0 md:snap-none md:scroll-px-0 md:grid-flow-row md:grid-cols-[repeat(4,minmax(240px,1fr))] md:px-0",
+                    // Desktop: the board fills the panel and each column scrolls its own cards.
+                    "md:min-h-0 md:flex-1 md:grid-rows-1",
                   )}
                 >
                   {columns.map((col) => (
@@ -395,7 +397,10 @@ export function PipelineBoard({
                           style={{ width: `${Math.round(col.share * 100)}%` }}
                         />
                       </div>
-                      <div className="flex flex-1 flex-col gap-2">
+                      <div
+                        data-testid="column-cards"
+                        className="-mx-1 flex flex-1 flex-col gap-2 px-1 md:min-h-0 md:[scrollbar-width:thin] md:overflow-y-auto"
+                      >
                         {col.cards.map((c) => (
                           <DealCard
                             key={c.id}
@@ -524,7 +529,7 @@ function Column({
       ref={setNodeRef}
       aria-label={label}
       className={cn(
-        "flex min-h-[360px] snap-start flex-col gap-2 rounded-[22px] p-2.5 outline-2 -outline-offset-2 outline-transparent transition-colors outline-dashed",
+        "flex min-h-[360px] snap-start flex-col gap-2 rounded-[22px] p-2.5 outline-2 -outline-offset-2 outline-transparent transition-colors outline-dashed md:min-h-0",
         "bg-[color-mix(in_srgb,var(--card)_35%,transparent)]",
         isOver && "outline-ink bg-[color-mix(in_srgb,var(--card)_50%,transparent)]",
       )}

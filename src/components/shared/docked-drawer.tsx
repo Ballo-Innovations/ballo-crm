@@ -29,8 +29,14 @@ export function useOpenParam() {
 }
 
 /** Wraps the list and its detail modal. Kept for the call sites; the modal no longer docks. */
-export function DockedSplit({ children }: { children: React.ReactNode }) {
-  return <div className="relative min-h-0">{children}</div>;
+export function DockedSplit({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return <div className={cn("relative flex min-h-0 gap-0", className)}>{children}</div>;
 }
 
 /**

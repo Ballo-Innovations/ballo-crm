@@ -165,3 +165,36 @@ test("a search with no deals says so", async ({ page }, info) => {
   await page.goto(`/pipeline?q=${TAG}-nothing-matches`);
   await expect(page.getByRole("heading", { name: "No deals match" })).toBeVisible();
 });
+
+test("on desktop each column scrolls its own cards and the page stays put", async ({
+  page,
+}, info) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 768, "desktop layout only");
+  const prefix = `${TAG}-${info.project.name}-s${info.repeatEachIndex}${info.retry}`;
+  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const account = await db.account.create({
+    data: { name: `${prefix} Lusaka Rails`, sector: "RETAIL", ownerId: admin.id },
+  });
+  await db.opportunity.createMany({
+    data: Array.from({ length: 20 }, (_, i) => ({
+      name: `${prefix} Deal ${i}`,
+      accountId: account.id,
+      ownerId: admin.id,
+      stage: "QUALIFY" as const,
+      grade: "SILVER" as const,
+      amount: 1_000_000_00,
+      weightedValue: 100_000_00,
+      closeDate: new Date("2027-01-31"),
+    })),
+  });
+  await openBoard(page, prefix);
+
+  const list = column(page, "Qualify").getByTestId("column-cards");
+  const header = column(page, "Qualify").getByTestId("column-count");
+  const before = await header.boundingBox();
+  await list.hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await page.locator("#main").evaluate((el) => el.scrollTop)).toBe(0);
+  expect((await header.boundingBox())?.y).toBe(before?.y);
+});
