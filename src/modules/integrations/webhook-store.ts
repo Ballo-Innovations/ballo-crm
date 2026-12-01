@@ -1,8 +1,9 @@
 import "server-only";
 
-import { EngagementType, type Prisma } from "@prisma/client";
+import { EngagementType, LeadChannel, type Prisma } from "@prisma/client";
 
 import { db } from "@/lib/db";
+import { ingestLead } from "@/modules/pipeline/intake/handler";
 
 import { toJson } from "./log";
 import { LOG_DIRECTION } from "./types";
@@ -86,5 +87,19 @@ export const prismaWebhookStore: WebhookStore = {
       },
       select: { id: true },
     });
+  },
+  async intakeLead(input) {
+    // E9-09: someone not yet a contact replied; the lead intake dedupes by the provider event id.
+    const out = await ingestLead(
+      {
+        channel: input.channel === "sms" ? LeadChannel.SMS : LeadChannel.EMAIL,
+        channelRef: input.providerEventId ?? null,
+        ...(input.channel === "sms" ? { phone: input.from } : { from: input.from }),
+        message: [input.subject, input.body].filter((s) => s?.trim()).join("\n\n"),
+        raw: { provider: "balloads", ...input, at: input.at.toISOString() },
+      },
+      { actor: null, now: input.at },
+    );
+    return { outcome: out.kind, ...("leadId" in out ? { leadId: out.leadId } : {}) };
   },
 };

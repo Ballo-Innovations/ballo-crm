@@ -182,3 +182,43 @@ describe("POST /api/v1/webhooks/balloads", () => {
     expect(rows[0]?.payload).toMatchObject({ outcome: { matched: false } });
   });
 });
+
+// E9-09: a reply from someone who is not a contact becomes a lead instead of being dropped.
+describe("unknown repliers become leads (E9-09)", () => {
+  const STRANGER = `+26096${String(Date.now()).slice(-7)}`;
+
+  afterAll(async () => {
+    const leads = await db.lead.findMany({
+      where: { OR: [{ email: { contains: TAG } }, { phone: STRANGER }] },
+      select: { id: true },
+    });
+    await db.auditLog.deleteMany({ where: { entityId: { in: leads.map((l) => l.id) } } });
+    await db.lead.deleteMany({ where: { id: { in: leads.map((l) => l.id) } } });
+  });
+
+  it("an SMS reply from an unknown number creates an SMS lead with that phone", async () => {
+    const res = await post({
+      event: "sms.reply",
+      id: `${TAG}-sms-lead`,
+      from: STRANGER,
+      message: `${TAG} Yes, interested in fibre for my lodge`,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ data: { matched: false, lead: { outcome: "CREATED" } } });
+    const lead = await db.lead.findFirstOrThrow({ where: { phone: STRANGER } });
+    expect(lead).toMatchObject({ channel: "SMS", channelRef: `${TAG}-sms-lead`, status: "NEW" });
+    expect(lead.notes).toContain("interested in fibre for my lodge");
+  });
+
+  it("an email reply from an unknown address creates an EMAIL lead", async () => {
+    const from = `${TAG}.newco@chipata-agro.zm`;
+    await post({
+      event: "email.reply",
+      id: `${TAG}-em-lead`,
+      from,
+      message: "Send the price list",
+    });
+    const lead = await db.lead.findFirstOrThrow({ where: { email: from } });
+    expect(lead).toMatchObject({ channel: "EMAIL", company: "Chipata Agro" });
+  });
+});

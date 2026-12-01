@@ -94,3 +94,19 @@ describe("guardRoute with an API key", () => {
     expect(guardRoute("/accounts", "", false, true).kind).toBe("redirect");
   });
 });
+
+// E9-09: the website form is public; the leads API and the leads screen are not.
+describe("lead intake routes", () => {
+  it("serves the website form without a session", () => {
+    expect(isPublicPath("/enquiry")).toBe(true);
+    expect(guardRoute("/enquiry", "", false)).toEqual({ kind: "next" });
+  });
+
+  it("keeps the leads API and screen behind sign-in or an API key", () => {
+    expect(isPublicPath("/api/v1/leads/intake")).toBe(false);
+    expect(guardRoute("/api/v1/leads/intake", "", false)).toEqual({ kind: "unauthorized" });
+    expect(guardRoute("/api/v1/leads/intake", "", false, true)).toEqual({ kind: "next" });
+    expect(guardRoute("/enquiry/admin", "", false).kind).toBe("redirect");
+    expect(isPublicPath("/leads")).toBe(false);
+  });
+});

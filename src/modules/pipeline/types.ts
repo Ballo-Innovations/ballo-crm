@@ -4,7 +4,15 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
-import { CommitteeRole, EngagementType, Grade, LeadStatus, Sector, Stage } from "@prisma/client";
+import {
+  CommitteeRole,
+  EngagementType,
+  Grade,
+  LeadChannel,
+  LeadStatus,
+  Sector,
+  Stage,
+} from "@prisma/client";
 import { z } from "zod";
 
 import { toISODate } from "@/lib/dates";
@@ -17,6 +25,8 @@ export const LEAD_STATUSES = Object.values(LeadStatus);
 /** Statuses a person can pick; CONVERTED is set only by the convert flow (E1-02). */
 export const EDITABLE_LEAD_STATUSES = LEAD_STATUSES.filter((s) => s !== LeadStatus.CONVERTED);
 export const LEAD_SECTORS = Object.values(Sector);
+/** How a lead came in (E9-09). */
+export const LEAD_CHANNELS = Object.values(LeadChannel);
 
 export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
   NEW: "New",
@@ -82,6 +92,8 @@ export type LeadRow = {
   phone: string | null;
   sector: Sector | null;
   source: string | null;
+  /** How the lead came in: by hand, website form, email, SMS or API (E9-09). */
+  channel: LeadChannel;
   status: LeadStatus;
   notes: string | null;
   ownerId: string | null;
@@ -95,6 +107,8 @@ export type LeadListParams = {
   q: string;
   status: LeadStatus[];
   sector: Sector[];
+  /** Only set when filtering by how leads came in (E9-09). */
+  channel?: LeadChannel[];
   page: number;
   pageSize: number;
 };

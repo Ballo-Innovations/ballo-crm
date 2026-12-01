@@ -134,3 +134,51 @@ describe("POST /api/v1/webhooks/email/inbound", () => {
     expect((await lastLog()).status).toBe("REJECTED");
   });
 });
+
+// E9-09: an email from someone who is not a contact becomes a lead instead of being dropped.
+describe("unknown senders become leads (E9-09)", () => {
+  afterAll(async () => {
+    const leads = await db.lead.findMany({
+      where: { email: { contains: TAG } },
+      select: { id: true },
+    });
+    await db.auditLog.deleteMany({ where: { entityId: { in: leads.map((l) => l.id) } } });
+    await db.lead.deleteMany({ where: { id: { in: leads.map((l) => l.id) } } });
+  });
+
+  it("creates an EMAIL lead from an unknown sender, with name, company and message", async () => {
+    const from = `${TAG}.grace@mwanza-hardware.example`;
+    const res = await send({
+      from: `Grace Mwanza <${from}>`,
+      subject: "Internet for our shops",
+      text: "We have four shops in Lusaka. Call 0977 555 999.",
+      messageId: `${TAG}-lead-1`,
+    });
+
+    expect(res.status).toBe(202);
+    expect(res.body).toMatchObject({ data: { status: "lead", outcome: "CREATED" } });
+    const lead = await db.lead.findFirstOrThrow({ where: { email: from } });
+    expect(lead).toMatchObject({
+      channel: "EMAIL",
+      channelRef: `${TAG}-lead-1`,
+      contactName: "Grace Mwanza",
+      company: "Mwanza Hardware",
+      phone: "+260977555999",
+      status: "NEW",
+    });
+    expect(lead.notes).toContain("Internet for our shops");
+    expect(lead.notes).toContain("four shops in Lusaka");
+    const log = await lastLog();
+    expect(log.status).toBe("UNKNOWN_SENDER");
+    expect(log.payload).toMatchObject({ leadId: lead.id, outcome: "CREATED" });
+  });
+
+  it("does not make a second lead when the same message is sent again", async () => {
+    const from = `${TAG}.retry@lusaka-retry.example`;
+    const body = { from, subject: "Hello", text: "Quote please", messageId: `${TAG}-lead-2` };
+    await send(body);
+    const res = await send(body);
+    expect(res.body).toMatchObject({ data: { status: "lead", outcome: "DUPLICATE" } });
+    expect(await db.lead.count({ where: { email: from } })).toBe(1);
+  });
+});
