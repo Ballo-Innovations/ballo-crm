@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Clock, LifeBuoy } from "lucide-react";
+import { ArrowRight, Clock, LifeBuoy, Sparkles } from "lucide-react";
 
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { GradeBadge } from "@/components/shared/pills";
@@ -60,7 +60,17 @@ export function FocusList({ list, showOwner }: { list: FocusListData; showOwner:
                   .filter(Boolean)
                   .join(" · ")}
               </p>
-              <p data-testid="focus-reason" className="text-[13px] leading-snug">
+              <p
+                data-testid="focus-reason"
+                data-source={item.reasonSource ?? "template"}
+                className="text-[13px] leading-snug"
+              >
+                {item.reasonSource === "ai" && (
+                  <Sparkles
+                    aria-label="Written by AI"
+                    className="mr-1 inline size-3.5 align-[-2px]"
+                  />
+                )}
                 {item.reason}
               </p>
             </div>
