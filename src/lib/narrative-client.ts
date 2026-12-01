@@ -17,7 +17,16 @@ export type NarrativeRequest = {
   accept?: (reply: string) => ReplyCheck;
   /** Skip the cache, call again and replace the stored text. */
   regenerate?: boolean;
+  /**
+   * Demo warm-up only (E10-02): when Brutus cannot be used, store the fallback itself (model
+   * "template") so the screen has cached text with the network off. Normal calls leave this
+   * off and a failure stores nothing.
+   */
+  storeFallback?: boolean;
 };
+
+/** The `model` of a cache row that holds template text, not a Brutus reply. */
+export const TEMPLATE_MODEL = "template";
 
 export type StoredNarrative = {
   kind: NarrativeKind;
@@ -51,7 +60,12 @@ export type NarrativeDeps = {
   timeoutMs?: number;
 };
 
-export type NarrativeResult = { text: string; source: "cache" | "brutus" | "fallback" };
+export type NarrativeResult = {
+  text: string;
+  source: "cache" | "brutus" | "fallback";
+  /** True when the text is the template, whether it was just built or came from the cache. */
+  template?: boolean;
+};
 
 /** Brutus gets five seconds; after that the template is shown. */
 export const BRUTUS_TIMEOUT_MS = 5000;
@@ -104,15 +118,36 @@ export async function narrate(
   request: NarrativeRequest,
   deps: NarrativeDeps,
 ): Promise<NarrativeResult> {
-  const fallback: NarrativeResult = { text: request.fallback, source: "fallback" };
-  const fail = (why: string): NarrativeResult => {
+  const fallback: NarrativeResult = { text: request.fallback, source: "fallback", template: true };
+  const fail = async (why: string): Promise<NarrativeResult> => {
     deps.warn(`[llm] ${request.kind} ${request.refId}: ${why}; showing the template`);
+    if (request.storeFallback) {
+      try {
+        await deps.store.save({
+          kind: request.kind,
+          refId: request.refId,
+          prompt: request.prompt,
+          output: request.fallback,
+          model: TEMPLATE_MODEL,
+        });
+      } catch (err) {
+        deps.warn(
+          `[llm] ${request.kind} ${request.refId}: could not cache the template: ${String(err)}`,
+        );
+      }
+    }
     return fallback;
   };
   try {
     if (!request.regenerate) {
       const cached = await deps.store.find(request.kind, request.prompt);
-      if (cached) return { text: cached.output, source: "cache" };
+      if (cached) {
+        return {
+          text: cached.output,
+          source: "cache",
+          ...(cached.model === TEMPLATE_MODEL ? { template: true } : {}),
+        };
+      }
     }
     const { url, apiKey } = deps.env;
     if (!apiKey) return fail("BRUTUS_API_KEY is not set");

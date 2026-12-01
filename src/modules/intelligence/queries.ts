@@ -6,6 +6,7 @@
 import "server-only";
 
 import { db } from "@/lib/db";
+import { TEMPLATE_MODEL } from "@/lib/narrative-client";
 import { InsightSeverity, type Sector } from "@prisma/client";
 
 import { accountReadFilter, type RbacUser } from "@/lib/rbac";
@@ -146,7 +147,7 @@ export async function listRecommendations(
   const cached = await db.aiArtifact.findMany({
     where: { kind: RECO_KIND, prompt: { in: prompts } },
     orderBy: { createdAt: "desc" },
-    select: { prompt: true, output: true },
+    select: { prompt: true, output: true, model: true },
   });
   return computed.results.map((r, i) => {
     const hit = cached.find((c) => c.prompt === prompts[i]);
@@ -157,7 +158,8 @@ export async function listRecommendations(
       estimatedValue: r.estimatedValue,
       reasons: r.reasons,
       narrative: hit?.output ?? recommendationFallback(computed.facts.get(r.productCode)!),
-      narrativeSource: hit ? "ai" : "template",
+      // A cache row written by the demo warm-up can hold the template itself (E10-02).
+      narrativeSource: hit && hit.model !== TEMPLATE_MODEL ? "ai" : "template",
     };
   });
 }

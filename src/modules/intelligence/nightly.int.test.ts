@@ -11,6 +11,8 @@ import type { ScoreExplanation } from "./types";
 // no activity for more than 30 days drops a grade, once, and says why; it can be run by hand.
 const TAG = `nj${Date.now().toString(36)}`;
 const DAY = 86_400_000;
+// The job also warms the narrative cache (E10-02); no test may reach Brutus.
+const OFFLINE = { env: { url: undefined, apiKey: undefined }, warn: () => {} };
 const T = new Date();
 let admin: SessionUser;
 let manager: SessionUser;
@@ -109,7 +111,7 @@ describe("runNightlyJob", () => {
     const openCount = await db.opportunity.count({
       where: { stage: { notIn: ["CLOSED_WON", "CLOSED_LOST"] } },
     });
-    const out = await runNightlyJob({ actor: admin, now: T });
+    const out = await runNightlyJob({ deps: OFFLINE, actor: admin, now: T });
     expect(out.opportunities).toBe(openCount);
 
     const fresh = await deal(deals.fresh);
@@ -129,7 +131,7 @@ describe("runNightlyJob", () => {
 
   it("after more than 30 days with no activity the deal drops exactly one grade and says why (TC-23)", async () => {
     const twoDaysOn = new Date(T.getTime() + 2 * DAY); // now 31 days quiet
-    await runNightlyJob({ actor: admin, now: twoDaysOn });
+    await runNightlyJob({ deps: OFFLINE, actor: admin, now: twoDaysOn });
     const quiet = await deal(deals.quiet);
     expect(quiet.grade).toBe("BRONZE"); // Silver -> Bronze: one grade
     const explanation = quiet.explanation as unknown as ScoreExplanation;
@@ -145,7 +147,7 @@ describe("runNightlyJob", () => {
   it("running it twice does not downgrade twice, and adds no history point", async () => {
     const twoDaysOn = new Date(T.getTime() + 2 * DAY);
     const before = await deal(deals.quiet);
-    const out = await runNightlyJob({ actor: admin, now: twoDaysOn });
+    const out = await runNightlyJob({ deps: OFFLINE, actor: admin, now: twoDaysOn });
     const after = await deal(deals.quiet);
     expect(after.grade).toBe(before.grade);
     expect(after.score).toBe(before.score);
@@ -163,7 +165,7 @@ describe("runNightlyJob", () => {
   it("can be run by hand by an admin only, and leaves an audit row", async () => {
     let denied: unknown;
     try {
-      await runNightlyJob({ actor: manager, now: T });
+      await runNightlyJob({ deps: OFFLINE, actor: manager, now: T });
     } catch (e) {
       denied = e;
     }
@@ -182,7 +184,7 @@ describe("runNightlyJob", () => {
     const before = await db.auditLog.count({
       where: { actorId: null, entity: "Job", entityId: "nightly-recompute" },
     });
-    await runNightlyJob({ actor: null, now: new Date(T.getTime() + 3 * DAY) });
+    await runNightlyJob({ deps: OFFLINE, actor: null, now: new Date(T.getTime() + 3 * DAY) });
     const after = await db.auditLog.count({
       where: { actorId: null, entity: "Job", entityId: "nightly-recompute" },
     });

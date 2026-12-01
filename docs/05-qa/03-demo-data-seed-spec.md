@@ -40,6 +40,14 @@ admin@compass.zm (ADMIN) · chanda@ (MANAGER) · mutale@, bwalya@, nkandu@, lomb
 
 ## Pre-generated: recommendations (top 3 per active account), insights (~40), AI narratives cached.
 
+The seed script itself cannot do this: it runs in the migrate image, which has no `src/`, so it
+cannot run the rule engine or `src/lib/llm.ts`. The app does it straight after: the scheduler
+runs the nightly job a minute after it finds seeded deals the engine has not scored (and
+`docker compose up` turns the scheduler on), or an admin runs it with
+`POST /api/v1/admin/jobs/nightly`. That job scores the deals, rebuilds the insights (the seeded
+data gives 15 of 9 types, not about 40) and fills `Recommendation` and `AiArtifact`, with
+template text when Brutus is not reachable.
+
 ## Seed script requirements
 
 Deterministic (seeded faker), idempotent `--reset`, finishes <60s, prints summary counts.

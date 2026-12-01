@@ -25,7 +25,9 @@ import {
   ESCALATION_OPEN,
   isOpenEscalation,
   median,
+  focusLimit,
   playbookFromGaps,
+  rankFocus,
 } from "./service";
 import {
   acceptNarrative,
@@ -39,7 +41,7 @@ import { generateInsights, planInsightSync } from "./insights/service";
 import type { InsightSnapshot } from "./insights/types";
 import { buildWhitespaceMatrix, peerAdoption, topRecommendations } from "./recommender/service";
 import type { RecommendationResult } from "./recommender/types";
-import type { FocusList, RecommendationCard, ScoreExplanation } from "./types";
+import type { FocusItem, FocusList, RecommendationCard, ScoreExplanation } from "./types";
 
 type Tx = Prisma.TransactionClient;
 type Client = Tx | typeof db;
@@ -226,6 +228,9 @@ export type NightlyResult = {
   healthChanged: number;
   /** Insights in the feed after this run (E5-06). */
   insights?: number;
+  /** Recommendations stored and Focus List one-liners cached by the demo warm-up (E10-02). */
+  recommendations?: number;
+  oneLiners?: number;
   ranAt: string;
 };
 
@@ -238,6 +243,8 @@ export type NightlyResult = {
 export async function runNightlyJob(opts: {
   actor: SessionUser | null;
   now?: Date;
+  /** Tests pass a fake Brutus here; nothing else should. */
+  deps?: Partial<NarrativeDeps>;
 }): Promise<NightlyResult> {
   if (opts.actor) assertCan(opts.actor, "admin.manage");
   const now = opts.now ?? new Date();
@@ -268,11 +275,15 @@ export async function runNightlyJob(opts: {
       }
       // The feed is rebuilt from the freshly scored deals (E5-06).
       const insights = await refreshInsights(now);
+      // Recommendations and Focus List one-liners, so every screen has its text (E10-02).
+      const warmed = await warmDemoCache({ now, deps: opts.deps });
       return {
         opportunities: deals.length,
         changed,
         healthChanged: health.changed,
         insights: insights.total,
+        recommendations: warmed.recommendations,
+        oneLiners: warmed.oneLiners,
         ranAt: now.toISOString(),
       };
     },
@@ -409,7 +420,13 @@ export async function computeRecommendations(
  */
 export async function refreshRecommendations(
   accountId: string,
-  opts: { now?: Date; regenerate?: boolean; deps?: Partial<NarrativeDeps> } = {},
+  opts: {
+    now?: Date;
+    regenerate?: boolean;
+    /** Demo warm-up: cache the template when Brutus cannot be used (E10-02). */
+    storeFallback?: boolean;
+    deps?: Partial<NarrativeDeps>;
+  } = {},
 ): Promise<RecommendationCard[]> {
   const computed = await computeRecommendations(accountId, opts.now);
   if (!computed) return [];
@@ -424,6 +441,7 @@ export async function refreshRecommendations(
         fallback: recommendationFallback(facts),
         accept: (reply) => acceptNarrative(reply, facts),
         regenerate: opts.regenerate,
+        storeFallback: opts.storeFallback,
       },
       opts.deps,
     );
@@ -434,7 +452,7 @@ export async function refreshRecommendations(
       estimatedValue: r.estimatedValue,
       reasons: r.reasons,
       narrative: out.text,
-      narrativeSource: out.source === "fallback" ? "template" : "ai",
+      narrativeSource: out.template ? "template" : "ai",
     });
   }
   const dismissed = new Set(
@@ -515,6 +533,7 @@ const GRADE_WORD = {
 export async function withFocusOneLiners(
   list: FocusList,
   deps?: Partial<NarrativeDeps>,
+  opts: { storeFallback?: boolean } = {},
 ): Promise<FocusList> {
   if (!list.items.length) return list;
   const catalogue = await db.product.findMany({ select: { code: true, name: true } });
@@ -539,13 +558,14 @@ export async function withFocusOneLiners(
           prompt: buildFocusPrompt(facts),
           fallback: item.reason,
           accept: (reply) => acceptOneLiner(reply, facts),
+          storeFallback: opts.storeFallback,
         },
         deps,
       );
       return {
         ...item,
         reason: out.text,
-        reasonSource: out.source === "fallback" ? ("template" as const) : ("ai" as const),
+        reasonSource: out.template ? ("template" as const) : ("ai" as const),
       };
     }),
   );
@@ -815,4 +835,91 @@ export async function generatePlaybook(
       }),
   );
   return { added, total: playbook.length };
+}
+
+// ---------- Demo warm-up (E10-02) ----------
+
+/** How many accounts or lists are described at once; Brutus is given five seconds each. */
+const WARM_BATCH = 6;
+
+async function inBatches<T>(
+  items: readonly T[],
+  work: (item: T) => Promise<unknown>,
+): Promise<void> {
+  for (let i = 0; i < items.length; i += WARM_BATCH) {
+    await Promise.all(items.slice(i, i + WARM_BATCH).map(work));
+  }
+}
+
+/**
+ * Fills what the demo reads, so it runs with the network off (TC-43, TC-83): the top three
+ * recommendations of every account with a service (stored in `Recommendation`, their words in
+ * `AiArtifact`) and the one-liner of every row of every user's Focus List. Brutus writes the
+ * words when it is reachable; otherwise the template is cached in its place. Runs after a seed
+ * (the scheduler sees unscored deals) and every night; a second run only fills what is new.
+ */
+export async function warmDemoCache(
+  opts: { now?: Date; deps?: Partial<NarrativeDeps> } = {},
+): Promise<{ recommendations: number; oneLiners: number }> {
+  const now = opts.now ?? new Date();
+  const accounts = await db.account.findMany({
+    where: { subscriptions: { some: { active: true } } },
+    select: { id: true },
+    orderBy: { id: "asc" },
+  });
+  let recommendations = 0;
+  await inBatches(accounts, async (a) => {
+    const cards = await refreshRecommendations(a.id, { now, storeFallback: true, deps: opts.deps });
+    recommendations += cards.length;
+  });
+
+  // Every active user's Focus List: a rep's own top five, anyone else's top ten of everything.
+  const [users, deals] = await Promise.all([
+    db.user.findMany({ where: { active: true }, select: { id: true, role: true } }),
+    db.opportunity.findMany({
+      where: { stage: { in: [...OPEN_STAGES] } },
+      select: {
+        id: true,
+        name: true,
+        stage: true,
+        grade: true,
+        score: true,
+        amount: true,
+        weightedValue: true,
+        closeDate: true,
+        lastActivityAt: true,
+        productCodes: true,
+        explanation: true,
+        ownerId: true,
+        account: { select: { name: true } },
+        owner: { select: { name: true } },
+      },
+    }),
+  ]);
+  const rows = new Map<string, FocusItem>();
+  const seenLimits = new Set<number>();
+  for (const u of users) {
+    const limit = focusLimit(u.role);
+    // Everyone who is not a rep sees the same list, so it is ranked once.
+    if (u.role !== "REP" && seenLimits.has(limit)) continue;
+    if (u.role !== "REP") seenLimits.add(limit);
+    const mine = deals
+      .filter((d) => u.role !== "REP" || d.ownerId === u.id)
+      .map(({ account, owner, explanation, ...d }) => ({
+        ...d,
+        account: account.name,
+        owner: owner.name,
+        nextBestActions: (explanation as unknown as ScoreExplanation | null)?.nextBestActions ?? [],
+      }));
+    for (const item of rankFocus(mine, now, limit)) rows.set(item.id, item);
+  }
+  const items = [...rows.values()];
+  for (let i = 0; i < items.length; i += WARM_BATCH) {
+    await withFocusOneLiners(
+      { items: items.slice(i, i + WARM_BATCH), limit: WARM_BATCH },
+      opts.deps,
+      { storeFallback: true },
+    );
+  }
+  return { recommendations, oneLiners: items.length };
 }
