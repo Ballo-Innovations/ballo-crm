@@ -9,6 +9,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E4-01: `computeScore` in `src/modules/intelligence/service.ts`, a pure function that returns the
+  opportunity score, grade, weighted value, the eight factors with their impact sign and the
+  next best actions, exactly per the scoring spec. Every band is a table in code. The spec's
+  worked example (Negotiate, committee 0.7, engagement 60) gives 58 / GOLD in a unit test.
+
 - E9-09: lead intake. Leads now come in on their own from four channels, all through one set of
   rules in `src/modules/pipeline/intake/` (`ingestLead`): the public website form at `/enquiry`
   (honeypot and rate limit), inbound email from an unknown sender (E9-03), BalloAds SMS and
