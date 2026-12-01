@@ -16,9 +16,22 @@ const marketingNav = [
   { title: "Who it's for", href: "#roles" },
 ];
 
+/**
+ * Option B "Floating pill" (design system, "Landing page"): see-through over the hero, so the
+ * nebula runs behind it; once the page scrolls it shrinks into a frosted pill inset from the
+ * edges. It overlaps the hero by its own height (-mb-[72px]); the hero pads for it.
+ */
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const logoRef = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 16);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   // The logo's needle turns once over the length of the page and is back on north at the top.
   useEffect(() => {
@@ -40,16 +53,29 @@ export function SiteHeader() {
     };
   }, []);
 
+  const floating = scrolled || open;
+
   return (
-    <header className="bg-shell/90 sticky top-0 z-50 backdrop-blur-md">
-      <div className="mx-auto flex h-[72px] w-full max-w-[1180px] items-center justify-between gap-4 px-4">
+    <header data-scrolled={scrolled} className="sticky top-0 z-50 -mb-[72px] h-[72px] px-2 md:px-4">
+      <div
+        data-header-bar
+        className={cn(
+          "ease-ballo mx-auto flex w-full items-center justify-between gap-4 rounded-full transition-[max-width,height,margin,padding,background-color,box-shadow] duration-300",
+          floating
+            ? "bg-shell/90 mt-2.5 h-[60px] max-w-[960px] pr-2 pl-4 shadow-[0_0_0_1px_var(--line),0_10px_30px_rgb(0_0_0/0.08)] backdrop-blur-xl"
+            : "h-[72px] max-w-[1180px] px-2 md:px-0",
+        )}
+      >
         <Link ref={logoRef} href="/" className="rounded-full">
           <BrandLogo motion="settle" />
         </Link>
 
         <nav
           aria-label="Sections"
-          className="bg-soft hidden items-center gap-1 rounded-full p-1 lg:flex"
+          className={cn(
+            "hidden items-center gap-1 rounded-full p-1 transition-colors duration-300 lg:flex",
+            floating ? "bg-transparent" : "bg-shell",
+          )}
         >
           {marketingNav.map((item) => (
             <Link
@@ -81,8 +107,11 @@ export function SiteHeader() {
         </div>
       </div>
 
-      <div className={cn("px-4 pb-4 lg:hidden", open ? "block" : "hidden")}>
-        <nav aria-label="Sections" className="bg-main flex flex-col gap-1 rounded-3xl p-3">
+      <div className={cn("mx-auto max-w-[960px] pt-2 lg:hidden", open ? "block" : "hidden")}>
+        <nav
+          aria-label="Sections"
+          className="bg-shell flex flex-col gap-1 rounded-3xl p-3 shadow-[0_0_0_1px_var(--line),0_10px_30px_rgb(0_0_0/0.08)] backdrop-blur-md"
+        >
           {marketingNav.map((item) => (
             <Link
               key={item.href}
