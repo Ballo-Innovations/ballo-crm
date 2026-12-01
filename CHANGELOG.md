@@ -9,6 +9,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E10-07: 390px pass. `e2e/mobile-390.spec.ts` walks every screen of the app (20 routes, with
+  the tabs and switches behind them) and fails on any sideways page scroll, and checks on a
+  phone-sized screen that the nav collapses behind the menu button, wide tables scroll inside
+  their own box, detail views take the full width and the kanban scrolls column by column
+  (TC-81).
+
 - E3-05: playbook tasks from grade gaps. "Generate from deal gaps" on the ABM account plan adds
   a playbook task for each next best action of the account's open deals (taken from each deal's
   score explanation), due in a week, for example "Add a technical stakeholder (Kafue Bank -
