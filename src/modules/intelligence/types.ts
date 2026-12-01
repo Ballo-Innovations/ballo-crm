@@ -40,6 +40,59 @@ export type ScoreExplanation = {
   nextBestActions: string[];
   /** Set when the grade was lowered one level for no activity in over 30 days. */
   downgradedFrom?: Grade;
+  /** What stands between this deal and the next grade ("17 points to Platinum"). E4-03. */
+  gradeNote?: string;
+  /** The next best actions with the points each would add, biggest gain first. E4-03. */
+  actions?: ScoreAction[];
+};
+
+/** Where clicking a next best action takes the rep. */
+export type ActionTarget = "committee" | "activity" | "edit" | "engagement" | "account";
+
+export type ScoreAction = {
+  label: string;
+  /** Points the score would gain if this were done; 0 when it only unlocks a grade. */
+  gain: number;
+  target: ActionTarget;
+};
+
+// ---------- Score tab (E4-03), design system "Score explanation" ----------
+
+export type WaterfallRow = {
+  key: FactorKey | "score";
+  label: string;
+  kind: "start" | "drop" | "total";
+  /** Starting points, points removed (negative) or the final score. */
+  points: number;
+  /** Where the bar sits on the 0 to 100 track. */
+  from: number;
+  to: number;
+};
+
+export type ScoreHistoryPoint = { at: Date; score: number; grade: Grade };
+
+/** Everything the Score tab shows. Built on the server; the UI computes nothing. */
+export type ScoreView = {
+  score: number;
+  grade: Grade;
+  weightedValue: number;
+  summary: {
+    stage: string;
+    /** The stage's starting points (100 x p_stage). */
+    start: number;
+    /** The factor costing the most, in sentence case without a capital; null when none. */
+    worst: string | null;
+    /** How many other factors also hold the score down. */
+    others: number;
+  };
+  /** Score now minus the score 24 hours ago; null when it did not move or there is no history. */
+  change: number | null;
+  waterfall: WaterfallRow[];
+  waterfallText: string;
+  factors: (ScoreFactor & { multiplier: string })[];
+  gradeNote: string;
+  actions: ScoreAction[];
+  history: ScoreHistoryPoint[];
 };
 
 export type CommitteeFact = { role: CommitteeRole; engaged: boolean };

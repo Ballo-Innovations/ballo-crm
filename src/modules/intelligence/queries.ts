@@ -1,6 +1,45 @@
 // intelligence module - Scoring, grading, recommender, insights, LLM narration.
 // Owner: Dev B | Epic: E4, E5 (docs/04-delivery/03-tickets.csv)
 //
-// Read queries (Prisma). Apply row-level filters here: reps see own + team records.
+// Read queries (Prisma). Row-level filters apply here: reps see own + team records.
 
-export {};
+import "server-only";
+
+import { db } from "@/lib/db";
+import { accountReadFilter, type RbacUser } from "@/lib/rbac";
+
+import { recomputeOpportunity } from "./mutations";
+import { toScoreView } from "./service";
+import type { ScoreExplanation, ScoreView } from "./types";
+
+/** How many history points the sparkline gets: the most recent ones. */
+const HISTORY_POINTS = 30;
+
+/**
+ * The Score tab for one deal (E4-03): the stored explanation as a view model plus the score
+ * history. Null when the deal does not exist or the user cannot see it. A deal that has never
+ * been through the engine (for example one seeded with a number) is scored on first view.
+ */
+export async function getScoreView(
+  user: RbacUser,
+  opportunityId: string,
+  now: Date = new Date(),
+): Promise<ScoreView | null> {
+  const where = { id: opportunityId, account: accountReadFilter(user) };
+  const select = {
+    explanation: true,
+    scoreHistory: {
+      orderBy: [{ at: "desc" as const }, { id: "desc" as const }],
+      take: HISTORY_POINTS,
+      select: { at: true, score: true, grade: true },
+    },
+  };
+  let deal = await db.opportunity.findFirst({ where, select });
+  if (!deal) return null;
+  if (!deal.explanation) {
+    await recomputeOpportunity(opportunityId, { now });
+    deal = await db.opportunity.findFirst({ where, select });
+    if (!deal?.explanation) return null;
+  }
+  return toScoreView(deal.explanation as unknown as ScoreExplanation, deal.scoreHistory, now);
+}

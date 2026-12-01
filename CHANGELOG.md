@@ -9,6 +9,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E4-03: score explanation in the deal drawer. A new Score tab (the tab is in the URL,
+  `?tab=score`) shows the summary card, where the points went (waterfall), all eight factors
+  with their impact sign and multiplier, the grade scale with the points or rule to the next
+  grade, up to three next best actions with the points each would add (clicking one opens the
+  form that does it) and the score history as a sparkline. Everything is built on the server by
+  `toScoreView` and `getScoreView` in `src/modules/intelligence/`; a deal that was never scored
+  is scored on first view. Playwright spec in `e2e/score-explanation.spec.ts`.
+
 - E2-06: account health roll-up. `accountHealth` (lifecycle x (1 - open escalations x 0.1), per
   the scoring spec) and the `rollUpAccountHealth` job in `src/modules/intelligence/`, which stores
   `Account.healthScore` and rescores the open deals of every account whose health changed. An
