@@ -9,6 +9,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E6-05: sales dashboard at `/dashboard/sales`, with Executive | Sales tabs on both dashboards.
+  Pipeline by stage (count, value, weighted: computed by the kanban's own `buildBoard`, so the
+  totals equal the board's columns), the conversion funnel, stale deals (no activity for more
+  than 14 days), the grade distribution of open deals and the rep leaderboard. A rep sees their
+  team's deals, a manager everyone's. Playwright spec in `e2e/sales-dashboard.spec.ts`.
+
 - E6-04: the executive dashboard gains the top ten accounts by ARR, each with the grade badge of
   its biggest open deal and a link to Account 360, and a chart comparing the win rate of deals on
   accounts that toured the data centre with those that did not (title, unit, the counts on

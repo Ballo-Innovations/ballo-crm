@@ -16,6 +16,7 @@ import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
 import { formatCycle, formatRate } from "@/modules/dashboards/service";
 
 import { DashboardLoadError } from "./dashboard-error";
+import { DashboardTabs } from "./dashboard-tabs";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -53,6 +54,12 @@ export default async function DashboardPage() {
             >
               Pipeline
             </Link>
+            <Link
+              href="/dashboard/sales"
+              className="border-ink hover:bg-soft inline-flex h-11 items-center rounded-full border-[1.5px] px-5 text-sm font-semibold"
+            >
+              Sales dashboard
+            </Link>
           </div>
         </section>
       </>
@@ -74,7 +81,10 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
+      <div className="flex flex-col gap-3">
+        <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
+        <DashboardTabs current="executive" showExecutive />
+      </div>
       <section
         aria-label="Key figures"
         className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"

@@ -6,12 +6,16 @@
 
 import { Sector, type Grade, type Stage } from "@prisma/client";
 
+import { buildBoard } from "@/modules/pipeline/service";
+
 import type {
   ExecutiveKpis,
   ForecastDeal,
   ForecastMonth,
   MixSlice,
   Quarter,
+  SalesDashboard,
+  SalesDeal,
   TopAccount,
   TourWinRates,
   TrendPoint,
@@ -21,7 +25,7 @@ import type {
   WinRate,
 } from "./types";
 
-export type { ForecastDeal, VsiAccount } from "./types";
+export type { ForecastDeal, SalesDeal, VsiAccount } from "./types";
 
 // ---------- Executive dashboard (E6-01) ----------
 
@@ -359,4 +363,103 @@ export function tourWinRates(
       ? Math.round((withTour.rate / withoutTour.rate) * 10) / 10
       : null;
   return { withTour, withoutTour, multiple };
+}
+
+// ---------- Sales dashboard (E6-05) ----------
+
+/** A deal is stale after more than this many days without activity (dashboards spec). */
+export const STALE_AFTER_DAYS = 14;
+const STALE_SHOWN = 8;
+
+const FUNNEL: readonly { step: Stage; label: string }[] = [
+  { step: "QUALIFY", label: "Qualify" },
+  { step: "DISCOVER", label: "Discover" },
+  { step: "PROPOSE", label: "Propose" },
+  { step: "NEGOTIATE", label: "Negotiate" },
+  { step: "CLOSED_WON", label: "Won" },
+];
+const GRADE_ORDER: readonly Grade[] = ["PLATINUM", "GOLD", "SILVER", "BRONZE"];
+
+/**
+ * Everything on the sales dashboard, from the deals a user may see.
+ *
+ * Stage totals come from the kanban's own `buildBoard`, so the two screens cannot disagree.
+ * The funnel counts the deals that reached each step: a deal's current stage and every stage
+ * before it. Nothing records how far a lost deal got, so lost deals count at Qualify only.
+ */
+export function buildSalesDashboard(deals: readonly SalesDeal[], now: Date): SalesDashboard {
+  const open = deals.filter((d) => OPEN_STAGES.includes(d.stage));
+  const stages = buildBoard(deals.map((d) => ({ ...d }))).map((c) => ({
+    stage: c.stage as Stage,
+    count: c.count,
+    total: c.total,
+    weighted: c.weighted,
+  }));
+
+  const reached = FUNNEL.map(({ step }, i) =>
+    i === 0
+      ? deals.length
+      : deals.filter((d) => FUNNEL.findIndex((f) => f.step === d.stage) >= i).length,
+  );
+
+  const quiet = open
+    .map((d) => ({
+      d,
+      days: Math.floor((now.getTime() - d.lastActivityAt.getTime()) / DAY_MS),
+    }))
+    .filter((x) => x.days > STALE_AFTER_DAYS)
+    .sort((a, b) => b.days - a.days || b.d.amount - a.d.amount);
+
+  const owners = new Map<string, SalesDeal[]>();
+  for (const d of deals) owners.set(d.ownerId, [...(owners.get(d.ownerId) ?? []), d]);
+
+  return {
+    stages,
+    open: {
+      count: open.length,
+      total: sum(open, (d) => d.amount),
+      weighted: sum(stages, (s) => s.weighted),
+    },
+    funnel: FUNNEL.map((f, i) => ({
+      ...f,
+      count: reached[i]!,
+      fromPrevious: i > 0 && reached[i - 1]! > 0 ? reached[i]! / reached[i - 1]! : null,
+    })),
+    stale: quiet.slice(0, STALE_SHOWN).map(({ d, days }) => ({
+      id: d.id,
+      name: d.name,
+      account: d.account,
+      owner: d.owner,
+      stage: d.stage,
+      amount: d.amount,
+      daysQuiet: days,
+    })),
+    staleCount: quiet.length,
+    grades: GRADE_ORDER.map((grade) => {
+      const count = open.filter((d) => d.grade === grade).length;
+      return { grade, count, share: open.length ? count / open.length : 0 };
+    }),
+    leaderboard: [...owners]
+      .map(([ownerId, mine]) => {
+        const won = mine.filter((d) => d.stage === "CLOSED_WON");
+        const lost = mine.filter((d) => d.stage === "CLOSED_LOST");
+        const mineOpen = mine.filter((d) => OPEN_STAGES.includes(d.stage));
+        return {
+          ownerId,
+          owner: mine[0]!.owner,
+          won: sum(won, (d) => d.amount),
+          wonCount: won.length,
+          openCount: mineOpen.length,
+          weightedPipeline: sum(mineOpen, (d) => d.weightedValue),
+          winRate: won.length + lost.length ? won.length / (won.length + lost.length) : null,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.won - a.won ||
+          b.weightedPipeline - a.weightedPipeline ||
+          a.owner.localeCompare(b.owner),
+      )
+      .map((r, i) => ({ rank: i + 1, ...r })),
+  };
 }

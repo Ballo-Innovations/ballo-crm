@@ -7,13 +7,14 @@
 import "server-only";
 
 import { db } from "@/lib/db";
-import { assertCan, type RbacUser } from "@/lib/rbac";
+import { accountReadFilter, assertCan, type RbacUser } from "@/lib/rbac";
 
 import type { Sector } from "@prisma/client";
 
 import {
   arrAsOf,
   arrTrend,
+  buildSalesDashboard,
   buildVsi,
   executiveKpis,
   forecastByMonth,
@@ -21,7 +22,7 @@ import {
   topAccountsByArr,
   tourWinRates,
 } from "./service";
-import type { ExecutiveDashboard, SectorDrilldown, VsiRow } from "./types";
+import type { ExecutiveDashboard, SalesDashboard, SectorDrilldown, VsiRow } from "./types";
 
 /**
  * The executive dashboard: KPI strip and monthly forecast (E6-01), top accounts by ARR and the
@@ -181,4 +182,35 @@ export async function getSectorDrilldown(
       .sort((a, b) => b.weightedValue - a.weightedValue || a.name.localeCompare(b.name))
       .slice(0, 5),
   };
+}
+
+/**
+ * The sales dashboard (E6-05) from the deals the user may see: a rep their team's, a manager
+ * everyone's. The same row filter as the kanban, so the stage totals match it.
+ */
+export async function getSalesDashboard(
+  user: RbacUser,
+  now: Date = new Date(),
+): Promise<SalesDashboard> {
+  assertCan(user, "records.view");
+  const rows = await db.opportunity.findMany({
+    where: { account: accountReadFilter(user) },
+    select: {
+      id: true,
+      name: true,
+      stage: true,
+      grade: true,
+      score: true,
+      amount: true,
+      weightedValue: true,
+      ownerId: true,
+      lastActivityAt: true,
+      account: { select: { name: true } },
+      owner: { select: { name: true } },
+    },
+  });
+  return buildSalesDashboard(
+    rows.map(({ account, owner, ...r }) => ({ ...r, account: account.name, owner: owner.name })),
+    now,
+  );
 }
