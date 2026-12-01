@@ -91,3 +91,31 @@ test("at 390px the page never scrolls sideways and the menu opens", async ({ pag
   await menu.getByRole("link", { name: "Features" }).click();
   await expect(page.locator("#features")).toBeInViewport();
 });
+
+test("lime is the one signal colour: the New tag and the highlighted figure", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const lime = "rgb(198, 242, 90)";
+  await expect(page.getByText("New", { exact: true }).first()).toHaveCSS("background-color", lime);
+  // the highlighted KPI in the product preview
+  const preview = page.locator("#product").getByRole("tabpanel");
+  await expect(preview.locator("[data-kpi-highlight]").first()).toHaveCSS("background-color", lime);
+  // text on lime is always black
+  await expect(page.getByText("New", { exact: true }).first()).toHaveCSS(
+    "color",
+    "rgb(13, 13, 13)",
+  );
+});
+
+test("in dark mode the hero's main button turns lime", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.evaluate(() => {
+    document.documentElement.classList.remove("light");
+    document.documentElement.classList.add("dark");
+  });
+  const cta = page.getByRole("link", { name: "Sign in to Infratel" });
+  await expect(cta).toHaveCSS("background-color", "rgb(198, 242, 90)");
+  await expect(cta).toHaveCSS("color", "rgb(13, 13, 13)");
+});

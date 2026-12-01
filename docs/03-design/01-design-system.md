@@ -17,6 +17,17 @@ shadows except a faint lift on hover. The exceptions are the nebula backdrop beh
 hero and the login greeting, and the waves in the landing page's closing island (see "Landing
 page").
 
+## Signal colour (decided: lime, highlights only)
+
+Reference: option C in `docs/03-design/reference/colour-options.html`.
+
+- One accent on top of the monochrome design: lime `--signal` `#C6F25A`, always with black
+  `--signal-fg` `#0D0D0D` text or icons on it (never lime text, never lime on white as a line).
+- **Used only for highlights:** the "New" tag on the landing hero, the icon circle of the one
+  highlighted KPI per row, a faint tint in the nebula's wisps, and in dark mode the hero button
+  (`HeroLink`, `AppButton` `hero`), whose icon circle turns black with a lime arrow.
+- Never for status (won, at risk, lost keep their own meaning), body text, charts or large areas.
+
 ## Tokens (Tailwind / CSS variables)
 
 Light is the default; dark is a toggle in the top bar and follows `prefers-color-scheme`.

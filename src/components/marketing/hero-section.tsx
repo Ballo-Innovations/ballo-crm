@@ -12,7 +12,7 @@ export function HeroSection() {
       <NebulaBackdrop className="max-h-[1000px]" />
       <div className="mx-auto flex max-w-[960px] flex-col items-center gap-5 text-center">
         <span className="bg-soft inline-flex items-center gap-2 rounded-full py-1.5 pr-4 pl-1.5 text-[13px] font-semibold md:text-sm">
-          <span className="bg-ink text-shell inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs">
+          <span className="bg-signal text-signal-fg inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs">
             <Sparkles className="size-3" aria-hidden />
             New
           </span>

@@ -13,6 +13,8 @@
   --color-ink: var(--ink);
   --color-bar2: var(--bar2);
   --color-danger: var(--danger);
+  --color-signal: var(--signal);
+  --color-signal-fg: var(--signal-fg);
   --radius-panel: 32px;
   --radius-card: 28px;
   --radius-kpi: 26px;
@@ -110,6 +112,9 @@
   --ink: #0d0d0d;
   --bar2: #d4d4d4;
   --danger: #dc2626;
+  /* the one accent: lime, for highlights only, always with black text (design system, "Signal") */
+  --signal: #c6f25a;
+  --signal-fg: #0d0d0d;
   --scrim: rgb(0 0 0 / 0.32);
 }
 
@@ -157,6 +162,8 @@
   --ink: #f5f5f5;
   --bar2: #505050;
   --danger: #f87171;
+  --signal: #c6f25a;
+  --signal-fg: #0d0d0d;
   --scrim: rgb(0 0 0 / 0.5);
 }
 
