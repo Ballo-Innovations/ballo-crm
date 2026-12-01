@@ -21,6 +21,16 @@
   --radius-drawer: 22px;
   --radius-row: 16px;
   --ease-ballo: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* LineShadowText (components/ui/line-shadow-text.tsx): the stripes drift slowly */
+  --animate-line-shadow: line-shadow 15s linear infinite;
+  @keyframes line-shadow {
+    0% {
+      background-position: 0 0;
+    }
+    100% {
+      background-position: 100% -100%;
+    }
+  }
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
@@ -69,48 +79,48 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #0d0d0d;
+  --foreground: #141412;
   --card: #ffffff;
-  --card-foreground: #0d0d0d;
+  --card-foreground: #141412;
   --popover: #ffffff;
-  --popover-foreground: #0d0d0d;
-  --primary: #0d0d0d;
+  --popover-foreground: #141412;
+  --primary: #141412;
   --primary-foreground: #ffffff;
-  --secondary: #f3f3f3;
-  --secondary-foreground: #0d0d0d;
-  --muted: #ececec;
-  --muted-foreground: #6b6b6b;
-  --accent: #e4e4e4;
-  --accent-foreground: #0d0d0d;
+  --secondary: #efede6;
+  --secondary-foreground: #141412;
+  --muted: #f5f4f0;
+  --muted-foreground: #6f6b62;
+  --accent: #e7e4dc;
+  --accent-foreground: #141412;
   --destructive: #dc2626;
-  --border: #e4e4e4;
-  --input: #f3f3f3;
-  --ring: #0d0d0d;
-  --chart-1: #0d0d0d;
-  --chart-2: #7a7a7a;
-  --chart-3: #c8c8c8;
-  --chart-4: #e4e4e4;
-  --chart-5: #f3f3f3;
+  --border: #e7e4dc;
+  --input: #efede6;
+  --ring: #141412;
+  --chart-1: #141412;
+  --chart-2: #7d786e;
+  --chart-3: #d6d1c5;
+  --chart-4: #e7e4dc;
+  --chart-5: #efede6;
   --brand: oklch(0.8 0.13 226);
   --brand-foreground: oklch(0.24 0.12 270);
   --brand-muted: oklch(0.93 0.05 228);
   --radius: 1rem;
   --sidebar: #ffffff;
-  --sidebar-foreground: #0d0d0d;
-  --sidebar-primary: #0d0d0d;
+  --sidebar-foreground: #141412;
+  --sidebar-primary: #141412;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f3f3f3;
-  --sidebar-accent-foreground: #0d0d0d;
-  --sidebar-border: #e4e4e4;
-  --sidebar-ring: #0d0d0d;
-  /* design-system names (docs/03-design/reference/kit/tokens.css) */
+  --sidebar-accent: #efede6;
+  --sidebar-accent-foreground: #141412;
+  --sidebar-border: #e7e4dc;
+  --sidebar-ring: #141412;
+  /* design-system names (docs/03-design/reference/kit/tokens.css); warm stone neutrals */
   --shell: #ffffff;
-  --main: #ececec;
-  --soft: #f3f3f3;
-  --line: #e4e4e4;
-  --mute: #6b6b6b;
-  --ink: #0d0d0d;
-  --bar2: #d4d4d4;
+  --main: #f5f4f0;
+  --soft: #efede6;
+  --line: #e7e4dc;
+  --mute: #6f6b62;
+  --ink: #141412;
+  --bar2: #e2ded3;
   --danger: #dc2626;
   /* the one accent: lime, for highlights only, always with black text (design system, "Signal") */
   --signal: #c6f25a;
@@ -119,48 +129,48 @@
 }
 
 .dark {
-  --background: #111111;
-  --foreground: #f5f5f5;
-  --card: #242424;
-  --card-foreground: #f5f5f5;
-  --popover: #242424;
-  --popover-foreground: #f5f5f5;
-  --primary: #f5f5f5;
-  --primary-foreground: #111111;
-  --secondary: #2e2e2e;
-  --secondary-foreground: #f5f5f5;
-  --muted: #1b1b1b;
-  --muted-foreground: #9a9a9a;
-  --accent: #3a3a3a;
-  --accent-foreground: #f5f5f5;
+  --background: #121210;
+  --foreground: #f4f3ee;
+  --card: #23221e;
+  --card-foreground: #f4f3ee;
+  --popover: #23221e;
+  --popover-foreground: #f4f3ee;
+  --primary: #f4f3ee;
+  --primary-foreground: #121210;
+  --secondary: #2b2a25;
+  --secondary-foreground: #f4f3ee;
+  --muted: #1a1a17;
+  --muted-foreground: #a3a095;
+  --accent: #36342e;
+  --accent-foreground: #f4f3ee;
   --destructive: #f87171;
-  --border: #3a3a3a;
-  --input: #2e2e2e;
-  --ring: #f5f5f5;
-  --chart-1: #f5f5f5;
-  --chart-2: #9a9a9a;
-  --chart-3: #505050;
-  --chart-4: #3a3a3a;
-  --chart-5: #2e2e2e;
+  --border: #36342e;
+  --input: #2b2a25;
+  --ring: #f4f3ee;
+  --chart-1: #f4f3ee;
+  --chart-2: #a3a095;
+  --chart-3: #45433b;
+  --chart-4: #36342e;
+  --chart-5: #2b2a25;
   --brand: oklch(0.8 0.13 226);
   --brand-foreground: oklch(0.16 0.04 270);
   --brand-muted: oklch(0.28 0.05 248);
-  --sidebar: #111111;
-  --sidebar-foreground: #f5f5f5;
-  --sidebar-primary: #f5f5f5;
-  --sidebar-primary-foreground: #111111;
-  --sidebar-accent: #2e2e2e;
-  --sidebar-accent-foreground: #f5f5f5;
-  --sidebar-border: #3a3a3a;
-  --sidebar-ring: #f5f5f5;
+  --sidebar: #121210;
+  --sidebar-foreground: #f4f3ee;
+  --sidebar-primary: #f4f3ee;
+  --sidebar-primary-foreground: #121210;
+  --sidebar-accent: #2b2a25;
+  --sidebar-accent-foreground: #f4f3ee;
+  --sidebar-border: #36342e;
+  --sidebar-ring: #f4f3ee;
   /* design-system names (docs/03-design/reference/kit/tokens.css) */
-  --shell: #111111;
-  --main: #1b1b1b;
-  --soft: #2e2e2e;
-  --line: #3a3a3a;
-  --mute: #9a9a9a;
-  --ink: #f5f5f5;
-  --bar2: #505050;
+  --shell: #121210;
+  --main: #1a1a17;
+  --soft: #2b2a25;
+  --line: #36342e;
+  --mute: #a3a095;
+  --ink: #f4f3ee;
+  --bar2: #45433b;
   --danger: #f87171;
   --signal: #c6f25a;
   --signal-fg: #0d0d0d;

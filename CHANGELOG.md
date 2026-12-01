@@ -9,8 +9,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
-- Lime signal colour (`--signal`) for highlights only: the landing "New" tag, the highlighted
-  KPI's icon circle, a tint in the nebula, and the hero button in dark mode.
+- Warm stone neutrals replace the flat greys (light and dark), and one key word per landing
+  heading gets a lime striped line shadow (`LineShadowText`).
+- Lime signal colour (`--signal`) as the one strong element: hero buttons and Quick add, the
+  active nav item and tabs, the highlighted KPI and chart bar, the "New" tag and a nebula tint.
 - E9-09: lead intake. Leads now come in on their own from four channels, all through one set of
   rules in `src/modules/pipeline/intake/` (`ingestLead`): the public website form at `/enquiry`
   (honeypot and rate limit), inbound email from an unknown sender (E9-03), BalloAds SMS and

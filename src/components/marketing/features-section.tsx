@@ -7,6 +7,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
+import { LineShadowText } from "@/components/ui/line-shadow-text";
 
 import { SectionIntro } from "./section-intro";
 
@@ -60,7 +61,8 @@ export function FeaturesSection() {
           eyebrow="The platform"
           title={
             <>
-              Built for B2B, <span className="text-mute block">not bent into it.</span>
+              Built for <LineShadowText>B2B,</LineShadowText>{" "}
+              <span className="text-mute block">not bent into it.</span>
             </>
           }
         />

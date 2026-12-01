@@ -17,34 +17,40 @@ shadows except a faint lift on hover. The exceptions are the nebula backdrop beh
 hero and the login greeting, and the waves in the landing page's closing island (see "Landing
 page").
 
-## Signal colour (decided: lime, highlights only)
+## Signal colour (decided: lime for the one strong element)
 
-Reference: option C in `docs/03-design/reference/colour-options.html`.
+Reference: option C in `docs/03-design/reference/colour-options.html`, made stronger.
 
 - One accent on top of the monochrome design: lime `--signal` `#C6F25A`, always with black
-  `--signal-fg` `#0D0D0D` text or icons on it (never lime text, never lime on white as a line).
-- **Used only for highlights:** the "New" tag on the landing hero, the icon circle of the one
-  highlighted KPI per row, a faint tint in the nebula's wisps, and in dark mode the hero button
-  (`HeroLink`, `AppButton` `hero`), whose icon circle turns black with a lime arrow.
-- Never for status (won, at risk, lost keep their own meaning), body text, charts or large areas.
+  `--signal-fg` `#0D0D0D` text or icons on it (never lime text, never a thin lime line on white).
+- **Lime is the "one strong element per area":** the hero button (`HeroLink`, `AppButton` `hero`,
+  the shell's Quick add; its icon circle is black with a lime glyph), the active nav item and the
+  active preview tab, the highlighted KPI's icon circle, the highlighted bar in a chart, the "New"
+  tag, and a tint in the nebula's wisps. The same in light and dark.
+- Never for status (won, at risk, lost keep their meaning; grade pills stay black and white),
+  body text or large areas.
 
 ## Tokens (Tailwind / CSS variables)
 
-Light is the default; dark is a toggle in the top bar and follows `prefers-color-scheme`.
+Light is the default; dark is a toggle in the top bar and follows `prefers-color-scheme`. The
+neutrals are warm stone (option B in `docs/03-design/reference/neutral-options.html`): greys with
+a little warmth, so the lime signal reads fresh rather than neon.
 
-| Token       | Light     | Dark      | Use                                                     |
-| ----------- | --------- | --------- | ------------------------------------------------------- |
-| `--shell`   | `#FFFFFF` | `#111111` | app background, sidebar                                 |
-| `--main`    | `#ECECEC` | `#1B1B1B` | the rounded content panel                               |
-| `--card`    | `#FFFFFF` | `#242424` | cards, top-bar controls on the panel                    |
-| `--ink`     | `#0D0D0D` | `#F5F5F5` | text, active nav, primary buttons, primary chart series |
-| `--mute`    | `#6B6B6B` | `#9A9A9A` | secondary text, axis labels                             |
-| `--soft`    | `#F3F3F3` | `#2E2E2E` | icon circles, table rows, neutral pills                 |
-| `--line`    | `#E4E4E4` | `#333333` | borders, grid lines, row hover                          |
-| `--bar2`    | `#D4D4D4` | `#505050` | unchecked controls, quiet fills (not chart series)      |
-| `--chart-2` | `#7A7A7A` | `#9A9A9A` | chart: comparison series, target line, hatch stripes    |
-| `--chart-3` | `#C8C8C8` | `#505050` | chart: third / remaining series                         |
-| `--danger`  | `#DC2626` | `#F87171` | at-risk, lost, destructive actions only                 |
+| Token         | Light     | Dark      | Use                                                  |
+| ------------- | --------- | --------- | ---------------------------------------------------- |
+| `--shell`     | `#FFFFFF` | `#121210` | app background, sidebar                              |
+| `--main`      | `#F5F4F0` | `#1A1A17` | the rounded content panel                            |
+| `--card`      | `#FFFFFF` | `#23221E` | cards, top-bar controls on the panel                 |
+| `--ink`       | `#141412` | `#F4F3EE` | text, primary chart series                           |
+| `--mute`      | `#6F6B62` | `#A3A095` | secondary text, axis labels                          |
+| `--soft`      | `#EFEDE6` | `#2B2A25` | icon circles, table rows, neutral pills              |
+| `--line`      | `#E7E4DC` | `#36342E` | borders, grid lines, row hover                       |
+| `--bar2`      | `#E2DED3` | `#45433B` | unchecked controls, quiet fills (not chart series)   |
+| `--chart-2`   | `#7D786E` | `#A3A095` | chart: comparison series, target line, hatch stripes |
+| `--chart-3`   | `#D6D1C5` | `#45433B` | chart: third / remaining series                      |
+| `--signal`    | `#C6F25A` | `#C6F25A` | the one strong element (see "Signal colour")         |
+| `--signal-fg` | `#0D0D0D` | `#0D0D0D` | text and icons on `--signal`                         |
+| `--danger`    | `#DC2626` | `#F87171` | at-risk, lost, destructive actions only              |
 
 Semantic colour (`--danger`, and green/amber if ever needed) is used for small marks only: a dot,
 an icon, a thin badge border. Never for large fills.
@@ -526,6 +532,11 @@ Built in `src/app/page.tsx` and `src/components/marketing/`.
 - **Closing island:** the login page's always-dark panel (`#0D0D0D`, `#050505` with a `#2A2A2A`
   ring in dark mode), re-pointing the tokens inside it; "Your pipeline is waiting." and one Sign in
   button.
+- **Striped headline word:** one key word per landing heading ("place.", "B2B,", "board.",
+  "waiting.") uses `LineShadowText` (`components/ui/line-shadow-text.tsx`, adapted from Magic UI,
+  MIT, without the `motion` dependency): a diagonal-striped copy offset behind the word, in the
+  lime signal, drifting slowly (15 seconds per loop) and still under reduced motion. The copy has
+  empty alt text so screen readers read the word once. Landing page only; never in the app.
 - **Nebula backdrop (landing hero and login greeting only):** `NebulaBackdrop` in
   `src/components/marketing/`, built on `components/ui/nebula-space-background.tsx` (WebGL, MIT).
   Slow domain-warped clouds and a few faint stars, tinted from the tokens: clouds `--ink`, wisps

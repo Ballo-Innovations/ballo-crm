@@ -45,7 +45,7 @@ export function ProductShowcase() {
               onClick={() => setScreen(s)}
               className={cn(
                 "inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors",
-                on ? "bg-ink text-shell" : "bg-card text-mute hover:text-ink",
+                on ? "bg-signal text-signal-fg" : "bg-card text-mute hover:text-ink",
               )}
             >
               {Icon && <Icon className="size-4" aria-hidden />}
@@ -83,7 +83,7 @@ function PreviewSidebar({ active }: { active: Screen }) {
             key={item.href}
             className={cn(
               "flex items-center gap-2.5 rounded-full px-3 py-2.5 text-[13px] font-semibold",
-              on ? "bg-ink text-shell" : "text-mute",
+              on ? "bg-signal text-signal-fg" : "text-mute",
             )}
           >
             {Icon && <Icon className="size-4" />}
@@ -172,9 +172,10 @@ function DashboardScreen() {
             {FORECAST.map(([m, v]) => (
               <span
                 key={m}
+                data-bar-highlight={m === "Nov" || undefined}
                 className={cn(
                   "mx-auto w-full max-w-11 rounded-xl",
-                  m === "Nov" ? "bg-ink" : "bg-bar2",
+                  m === "Nov" ? "bg-signal" : "bg-bar2",
                 )}
                 style={{ height: `${v}%` }}
               />

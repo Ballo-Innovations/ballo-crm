@@ -105,6 +105,13 @@ test("lime is the one signal colour: the New tag and the highlighted figure", as
     "color",
     "rgb(13, 13, 13)",
   );
+  // the main buttons, the active preview tab and the highlighted bar are lime too
+  await expect(page.getByRole("link", { name: "Sign in to Infratel" })).toHaveCSS(
+    "background-color",
+    lime,
+  );
+  await expect(page.getByRole("tab", { name: "Dashboard" })).toHaveCSS("background-color", lime);
+  await expect(preview.locator("[data-bar-highlight]")).toHaveCSS("background-color", lime);
 });
 
 test("in dark mode the hero's main button turns lime", async ({ page }) => {
@@ -118,4 +125,39 @@ test("in dark mode the hero's main button turns lime", async ({ page }) => {
   const cta = page.getByRole("link", { name: "Sign in to Infratel" });
   await expect(cta).toHaveCSS("background-color", "rgb(198, 242, 90)");
   await expect(cta).toHaveCSS("color", "rgb(13, 13, 13)");
+});
+
+test("headings use the striped line shadow, and screen readers hear each word once", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "The commercial picture, in one place.",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Your pipeline is waiting.", exact: true }),
+  ).toBeVisible();
+  const shadowed = page.locator("h1 [data-text], h2 [data-text]");
+  expect(await shadowed.count()).toBeGreaterThanOrEqual(4);
+  const anim = await shadowed
+    .first()
+    .evaluate((el) => getComputedStyle(el, "::after").animationName);
+  expect(anim).toBe("line-shadow");
+  // the stripes are the lime signal
+  const stripe = await shadowed
+    .first()
+    .evaluate((el) => getComputedStyle(el, "::after").backgroundImage);
+  expect(stripe).toContain("rgb(198, 242, 90)");
+});
+
+test("the warm stone neutrals are in use", async ({ page }) => {
+  await page.goto("/");
+  const main = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--main").trim(),
+  );
+  expect(main).toBe("#f5f4f0");
 });
