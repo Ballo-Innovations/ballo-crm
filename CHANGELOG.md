@@ -9,6 +9,7 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Login page: "something." in the greeting gets the lime line shadow, and the logo settles on load.
 - Logo "Lime north": the compass needle's north half is lime, in the header, sidebar and favicon.
 - Logo motion: the needle settles on load and turns with scroll on the landing header, wobbles
   on hover, and spins in the loader pill; a pulse variant is ready for Brutus.

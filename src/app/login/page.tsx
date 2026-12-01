@@ -3,6 +3,7 @@ import { ShieldCheck } from "lucide-react";
 
 import { NebulaBackdrop } from "@/components/marketing/nebula-backdrop";
 import { CompassMark } from "@/components/shared/compass-mark";
+import { LineShadowText } from "@/components/ui/line-shadow-text";
 import { safeCallbackUrl } from "@/lib/auth-routes";
 import { siteConfig } from "@/lib/site";
 
@@ -37,14 +38,16 @@ export default async function LoginPage({
     <main className="bg-shell text-ink grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
       <section className="relative isolate flex min-w-0 flex-col justify-between gap-8 overflow-hidden px-5 pt-6 pb-2 lg:py-8 lg:pr-6 lg:pl-10">
         <NebulaBackdrop fade={false} seed={3} intensity={0.4} />
-        <div className="flex items-center gap-2.5 text-2xl font-bold">
-          <CompassMark label={siteConfig.name} />
+        <div data-logo-hover="" className="flex items-center gap-2.5 text-2xl font-bold">
+          <CompassMark label={siteConfig.name} motion="settle" />
           <span aria-hidden>{siteConfig.name}</span>
         </div>
         <div>
           <p className="text-[46px] leading-[0.92] font-bold tracking-[-0.045em] lg:text-[clamp(56px,6.4vw,104px)]">
             <span className="block">{greetingFor(now)}.</span>
-            <span className="text-mute/60 block">Let&apos;s close something.</span>
+            <span className="text-mute/60 block">
+              Let&apos;s close <LineShadowText>something.</LineShadowText>
+            </span>
           </p>
           <p className="text-mute mt-3 max-w-[420px] text-[15px] leading-normal lg:mt-6 lg:text-lg">
             Your pipeline, scores and next best actions are waiting where you left them.
