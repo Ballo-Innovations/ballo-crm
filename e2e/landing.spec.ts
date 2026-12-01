@@ -91,3 +91,30 @@ test("at 390px the page never scrolls sideways and the menu opens", async ({ pag
   await menu.getByRole("link", { name: "Features" }).click();
   await expect(page.locator("#features")).toBeInViewport();
 });
+
+test("the header is see-through over the hero and floats as a pill once scrolled", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  const bar = header.locator("[data-header-bar]");
+  await expect(header).toHaveAttribute("data-scrolled", "false");
+  await expect(bar).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  // the nebula reaches the top of the page, behind the header
+  const nebulaTop = await page
+    .locator("[data-nebula]")
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().top);
+  expect(nebulaTop).toBeLessThanOrEqual(0);
+
+  await page.mouse.wheel(0, 600);
+  await expect(header).toHaveAttribute("data-scrolled", "true");
+  await expect(bar).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const box = await bar.boundingBox();
+  expect(box!.y).toBeGreaterThan(0); // floats below the top edge
+  expect(box!.width).toBeLessThan(1440 - 32); // inset from the sides
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(header).toHaveAttribute("data-scrolled", "false");
+});

@@ -9,6 +9,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Landing header: see-through over the hero, then a floating frosted pill once the page scrolls
+  (option B in `header-scroll-options.html`).
 - E9-09: lead intake. Leads now come in on their own from four channels, all through one set of
   rules in `src/modules/pipeline/intake/` (`ingestLead`): the public website form at `/enquiry`
   (honeypot and rate limit), inbound email from an unknown sender (E9-03), BalloAds SMS and
