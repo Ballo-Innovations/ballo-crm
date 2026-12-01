@@ -161,15 +161,24 @@ describe("opportunities", () => {
     expect(ex?.committee.map((m) => m.role).sort()).toEqual(["CHAMPION", "ECONOMIC_BUYER"]);
   });
 
-  it("has every grade, at least 4 Platinum (4 of them stale) and 10 Gold", () => {
+  // Changed with the seed alignment (E4-05 follow-up): this used to ask for 8 Platinum deals, 4
+  // of them with no activity for over 30 days. The scoring spec makes that impossible: an open
+  // deal only reaches 75 in Negotiate with every factor at 1.0, and more than 7 days without
+  // activity already takes it below 75. The seed spec asks for at least 4 Platinum and 10 Gold,
+  // and for quiet high-grade deals for the insight; those are checked here against grades the
+  // scoring rules really produce (prisma/seed-engine.test.ts checks them against the engine).
+  it("has every grade, at least 4 Platinum and 10 Gold, 4 of the Gold or better quiet for 10+ days", () => {
     const grades = new Set(opps.map((o) => o.grade));
     expect([...grades].sort()).toEqual(["BRONZE", "GOLD", "PLATINUM", "SILVER"]);
     const platinum = opps.filter((o) => o.grade === "PLATINUM");
-    expect(platinum.length).toBeGreaterThanOrEqual(8);
-    expect(
-      count(platinum, (o) => SEED_TODAY.getTime() - o.lastActivityAt.getTime() > 30 * DAY),
-    ).toBeGreaterThanOrEqual(4);
+    expect(platinum.length).toBeGreaterThanOrEqual(4);
     expect(count(opps, (o) => o.grade === "GOLD")).toBeGreaterThanOrEqual(10);
+    expect(
+      count(
+        opps.filter((o) => o.grade === "PLATINUM" || o.grade === "GOLD"),
+        (o) => SEED_TODAY.getTime() - o.lastActivityAt.getTime() >= 10 * DAY,
+      ),
+    ).toBeGreaterThanOrEqual(4);
   });
 
   it("keeps each grade's score in its band (scoring spec)", () => {

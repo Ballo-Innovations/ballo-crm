@@ -27,7 +27,12 @@ admin@compass.zm (ADMIN) · chanda@ (MANAGER) · mutale@, bwalya@, nkandu@, lomb
 ## Opportunities (150): stage mix 40/35/35/25/10 won/5 lost; amounts K40k–K2.4m; close dates spread over next 2 quarters; 15% competitorPresent; 40% budgetConfirmed. Must include:
 
 - "Zambezi Commercial Bank - DRaaS" matching the spec worked example (58/GOLD).
-- ≥4 PLATINUM, ≥4 stale Platinum (for insight), ≥10 GOLD.
+- ≥4 PLATINUM, ≥10 GOLD, and ≥4 Gold-or-better deals with no activity for 10+ days (for the
+  insight). A "stale Platinum" deal cannot exist under the scoring spec (more than 7 days without
+  activity takes a Negotiate deal below 75), so the quiet deals are Gold.
+- Every seeded score, grade and weighted value is computed from the seeded facts with the scoring
+  spec's formula; `prisma/seed-engine.test.ts` checks each one against the real engine. Six
+  accounts have four contacts (Platinum needs all four committee roles) and six have two.
 
 ## Engagement events (600): over last 12 months; 25 DC tours, 60 demos, 40 events, rest meetings/calls/emails; tour attendees' deals have higher win rate (seed this bias so the chart tells a story).
 
