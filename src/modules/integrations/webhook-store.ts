@@ -3,6 +3,7 @@ import "server-only";
 import { EngagementType, LeadChannel, type Prisma } from "@prisma/client";
 
 import { db } from "@/lib/db";
+import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
 
 import { toJson } from "./log";
@@ -75,7 +76,7 @@ export const prismaWebhookStore: WebhookStore = {
   },
 
   async createReplyEvent(input) {
-    return db.engagementEvent.create({
+    const event = await db.engagementEvent.create({
       data: {
         accountId: input.accountId,
         contactId: input.contactId,
@@ -87,6 +88,9 @@ export const prismaWebhookStore: WebhookStore = {
       },
       select: { id: true },
     });
+    // E4-02: a reply is an engagement event, so the account's score and its open deals follow.
+    await recomputeAccountEngagementScore(input.accountId);
+    return event;
   },
   async intakeLead(input) {
     // E9-09: someone not yet a contact replied; the lead intake dedupes by the provider event id.

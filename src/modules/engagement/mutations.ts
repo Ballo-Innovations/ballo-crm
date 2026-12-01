@@ -13,6 +13,8 @@ import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 
+import { recomputeAccountOpportunities } from "@/modules/intelligence/mutations";
+
 import { accountEngagementScore, engagementWindowStart, occurredAtFromDate } from "./service";
 import { logEventInputSchema } from "./types";
 
@@ -21,8 +23,8 @@ type Tx = Prisma.TransactionClient;
 /**
  * Recomputes and stores `Account.engagementScore` from the account's events in the last 90
  * days (scoring spec). Call it after any change to an account's engagement events, inside the
- * same transaction when there is one. Returns the new score. Opportunity scores are recomputed
- * by the intelligence module (E4-02), which can call this first or read `accountEngagementScore`.
+ * same transaction when there is one. Returns the new score. The account's open deals are
+ * rescored in the same step (E4-02), so every caller gets that for free.
  */
 export async function recomputeAccountEngagementScore(
   accountId: string,
@@ -36,6 +38,8 @@ export async function recomputeAccountEngagementScore(
   });
   const score = accountEngagementScore(events, now);
   await client.account.update({ where: { id: accountId }, data: { engagementScore: score } });
+  // Recompute trigger (E4-02): an engagement event on the account rescores its open deals.
+  await recomputeAccountOpportunities(accountId, { now, tx: opts.tx });
   return score;
 }
 
