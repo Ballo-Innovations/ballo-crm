@@ -4,11 +4,19 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`service.test.ts`). Definitions: docs/01-product/03-vsi-and-dashboards-spec.md.
 
-import type { Grade, Stage } from "@prisma/client";
+import { Sector, type Grade, type Stage } from "@prisma/client";
 
-import type { ExecutiveKpis, ForecastDeal, ForecastMonth, Quarter } from "./types";
+import type {
+  ExecutiveKpis,
+  ForecastDeal,
+  ForecastMonth,
+  Quarter,
+  VsiAccount,
+  VsiRow,
+  VsiSubscription,
+} from "./types";
 
-export type { ForecastDeal } from "./types";
+export type { ForecastDeal, VsiAccount } from "./types";
 
 // ---------- Executive dashboard (E6-01) ----------
 
@@ -125,4 +133,93 @@ export function formatCycle(days: number | null): string {
   if (days === null) return "-";
   const n = Math.round(days);
   return `${n} ${n === 1 ? "day" : "days"}`;
+}
+
+// ---------- Vertical Sales Index (E6-02) ----------
+
+/**
+ * Annual recurring revenue on a date. Today: subscriptions that are active and have started.
+ * A past date: what was running then, including subscriptions that have since ended (their
+ * end date says when).
+ */
+export function arrAsOf(subs: readonly VsiSubscription[], at: Date, now: Date): number {
+  const today = at.getTime() >= now.getTime();
+  return sum(
+    subs.filter((s) =>
+      s.startDate > at ? false : today ? s.active : s.endDate ? s.endDate > at : s.active,
+    ),
+    (s) => s.annualValue,
+  );
+}
+
+const growth = (now: number, before: number) => (before > 0 ? (now - before) / before : null);
+
+/**
+ * The index: one row per sector, ranked by ARR (ties go to the bigger pipeline, then the
+ * sector name), with growth against the start of the quarter and against a year ago, the rank
+ * movement since last quarter, weighted pipeline and penetration.
+ */
+export function buildVsi(
+  input: {
+    accounts: readonly VsiAccount[];
+    deals: readonly { sector: Sector; stage: Stage; weightedValue: number }[];
+  },
+  now: Date,
+): VsiRow[] {
+  const quarterStart = quarterOf(now).from;
+  const yearAgo = new Date(now);
+  yearAgo.setUTCFullYear(yearAgo.getUTCFullYear() - 1);
+
+  const base = Object.values(Sector).map((sector) => {
+    const mine = input.accounts.filter((a) => a.sector === sector);
+    const subs = mine.flatMap((a) => a.subscriptions);
+    const customers = mine.filter((a) => arrAsOf(a.subscriptions, now, now) > 0).length;
+    return {
+      sector,
+      arr: arrAsOf(subs, now, now),
+      prior: arrAsOf(subs, quarterStart, now),
+      lastYear: arrAsOf(subs, yearAgo, now),
+      pipeline: sum(
+        input.deals.filter((d) => d.sector === sector && OPEN_STAGES.includes(d.stage)),
+        (d) => d.weightedValue,
+      ),
+      accounts: mine.length,
+      customers,
+    };
+  });
+
+  const byArr = [...base].sort(
+    (a, b) => b.arr - a.arr || b.pipeline - a.pipeline || a.sector.localeCompare(b.sector),
+  );
+  // Last quarter's ranking only has the sectors that had revenue then.
+  const priorOrder = base
+    .filter((r) => r.prior > 0)
+    .sort((a, b) => b.prior - a.prior || a.sector.localeCompare(b.sector))
+    .map((r) => r.sector);
+
+  return byArr.map((r, i) => {
+    const rank = i + 1;
+    const priorIndex = priorOrder.indexOf(r.sector);
+    const priorRank = priorIndex >= 0 ? priorIndex + 1 : null;
+    return {
+      sector: r.sector,
+      rank,
+      priorRank,
+      movement: priorRank === null ? null : priorRank - rank,
+      arr: r.arr,
+      growthQoQ: growth(r.arr, r.prior),
+      growthYoY: growth(r.arr, r.lastYear),
+      pipeline: r.pipeline,
+      accounts: r.accounts,
+      customers: r.customers,
+      penetration: r.accounts ? r.customers / r.accounts : null,
+    };
+  });
+}
+
+/** "+50%", "-75%", "0%", or "New" when there was nothing to grow from. */
+export function formatGrowth(g: number | null): string {
+  if (g === null) return "New";
+  const pct = Math.round(g * 100);
+  return pct > 0 ? `+${pct}%` : `${pct}%`;
 }

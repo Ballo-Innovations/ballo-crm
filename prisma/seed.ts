@@ -12,7 +12,7 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-import { buildDemo, SEED_TODAY } from "./seed-demo";
+import { buildDemo, demoSubscriptionStart, SEED_TODAY } from "./seed-demo";
 import { DEMO_PASSWORD, seedAccounts, seedProducts, seedUsers } from "./seed-data";
 
 const db = new PrismaClient();
@@ -125,17 +125,17 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
   const accountId = new Map(
     (await db.account.findMany({ select: { id: true, name: true } })).map((a) => [a.name, a.id]),
   );
-  for (const { subscriptions, usage, ownerEmail, ...fields } of demo.accounts) {
+  for (const [index, { subscriptions, usage, ownerEmail, ...fields }] of demo.accounts.entries()) {
     const saved = await db.account.create({
       data: { ...fields, ownerId: users.get(ownerEmail)!, healthScore: HEALTH[fields.lifecycle] },
     });
     accountId.set(saved.name, saved.id);
     await db.subscription.createMany({
-      data: subscriptions.map((productCode) => ({
+      data: subscriptions.map((productCode, productIndex) => ({
         accountId: saved.id,
         productCode,
         annualValue: prices.get(productCode) ?? 0,
-        startDate: SUBSCRIPTION_START,
+        startDate: demoSubscriptionStart(fields.sector, index, productIndex),
         usagePct: usage[productCode] ?? null,
       })),
     });

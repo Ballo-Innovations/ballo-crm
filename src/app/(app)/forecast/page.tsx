@@ -1,9 +1,95 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { ForecastChart } from "@/components/charts/forecast-chart";
+import { VsiTable } from "@/components/dashboards/vsi-table";
+import { getSessionUser } from "@/lib/auth";
+import { can } from "@/lib/rbac";
+import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
+
+import { DashboardLoadError } from "../dashboard/dashboard-error";
 
 export const metadata: Metadata = { title: "Forecast" };
 
-export default function ForecastPage() {
-  return <ModulePlaceholder href="/forecast" />;
+/**
+ * Forecast (E6-02): the Vertical Sales Index, sectors ranked by recurring revenue with growth,
+ * weighted pipeline, rank movement against last quarter and penetration, above the monthly
+ * forecast. Company-wide figures, so it follows the executive dashboard's permission.
+ */
+export default async function ForecastPage() {
+  const user = await getSessionUser();
+  if (!user) redirect("/login?callbackUrl=%2Fforecast");
+
+  if (!can(user, "dashboards.executive")) {
+    return (
+      <>
+        <h1 className="text-[26px] font-bold tracking-tight">Forecast</h1>
+        <section className="bg-card rounded-card flex flex-col items-start gap-3 p-4 md:p-[26px]">
+          <h2 className="text-lg font-semibold">The sector index is for managers</h2>
+          <p className="text-mute max-w-[56ch] text-sm">
+            It ranks every sector by revenue across the whole company. Your own deals and their
+            weighted values are in Pipeline.
+          </p>
+          <Link
+            href="/pipeline"
+            className="bg-ink text-shell inline-flex h-11 items-center rounded-full px-5 text-sm font-semibold hover:opacity-90"
+          >
+            Go to Pipeline
+          </Link>
+        </section>
+      </>
+    );
+  }
+
+  const data = await Promise.all([getVsi(user), getExecutiveDashboard(user)]).catch(
+    () => "error" as const,
+  );
+  if (data === "error") {
+    return (
+      <>
+        <h1 className="text-[26px] font-bold tracking-tight">Forecast</h1>
+        <DashboardLoadError />
+      </>
+    );
+  }
+  const [vsi, { forecast }] = data;
+
+  return (
+    <>
+      <h1 className="text-[26px] font-bold tracking-tight">Forecast</h1>
+      <section
+        aria-labelledby="vsi-h"
+        className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
+      >
+        <div>
+          <h2 id="vsi-h" className="text-lg font-semibold">
+            Vertical Sales Index
+          </h2>
+          <p className="text-mute max-w-[72ch] text-sm">
+            Sectors ranked by annual recurring revenue (kwacha a year). The arrow shows the change
+            in rank since the start of this quarter. Growth compares with the start of the quarter
+            (QoQ) and the same day last year (YoY). Penetration is the share of a sector&apos;s
+            accounts that already buy from us.
+          </p>
+        </div>
+        <VsiTable rows={vsi} />
+      </section>
+      <section
+        aria-labelledby="forecast-h"
+        className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
+      >
+        <div>
+          <h2 id="forecast-h" className="text-lg font-semibold">
+            Forecast by month
+          </h2>
+          <p className="text-mute max-w-[70ch] text-sm">
+            Kwacha a year, by expected close month: what was won, the weighted value of open Gold
+            and Platinum deals (commit), and of every open deal (best case).
+          </p>
+        </div>
+        <ForecastChart months={forecast} />
+      </section>
+    </>
+  );
 }

@@ -4,11 +4,12 @@ import { redirect } from "next/navigation";
 import { Banknote, CalendarRange, Crosshair, Percent, Timer, TrendingUp } from "lucide-react";
 
 import { ForecastChart } from "@/components/charts/forecast-chart";
+import { VsiTable } from "@/components/dashboards/vsi-table";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { getSessionUser } from "@/lib/auth";
 import { formatZMWCompact } from "@/lib/money";
 import { can } from "@/lib/rbac";
-import { getExecutiveDashboard } from "@/modules/dashboards/queries";
+import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
 import { formatCycle, formatRate } from "@/modules/dashboards/service";
 
 import { DashboardLoadError } from "./dashboard-error";
@@ -55,7 +56,9 @@ export default async function DashboardPage() {
     );
   }
 
-  const data = await getExecutiveDashboard(user).catch(() => "error" as const);
+  const data = await Promise.all([getExecutiveDashboard(user), getVsi(user)])
+    .then(([dashboard, vsi]) => ({ ...dashboard, vsi }))
+    .catch(() => "error" as const);
   if (data === "error") {
     return (
       <>
@@ -64,7 +67,7 @@ export default async function DashboardPage() {
       </>
     );
   }
-  const { kpis, forecast } = data;
+  const { kpis, forecast, vsi } = data;
 
   return (
     <>
@@ -130,6 +133,29 @@ export default async function DashboardPage() {
           </p>
         </div>
         <ForecastChart months={forecast} />
+      </section>
+
+      <section
+        aria-labelledby="vsi-h"
+        className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 id="vsi-h" className="text-lg font-semibold">
+              Vertical Sales Index
+            </h2>
+            <p className="text-mute text-sm">
+              Sectors ranked by annual recurring revenue, with the change in rank this quarter.
+            </p>
+          </div>
+          <Link
+            href="/forecast"
+            className="bg-soft hover:bg-line rounded-full px-3.5 py-2 text-[13px] font-semibold"
+          >
+            Open Forecast
+          </Link>
+        </div>
+        <VsiTable rows={vsi} />
       </section>
     </>
   );
