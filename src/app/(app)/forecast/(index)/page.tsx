@@ -8,7 +8,7 @@ import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
 
-import { DashboardLoadError } from "../dashboard/dashboard-error";
+import { DashboardLoadError } from "../../dashboard/dashboard-error";
 
 export const metadata: Metadata = { title: "Forecast" };
 
@@ -16,6 +16,9 @@ export const metadata: Metadata = { title: "Forecast" };
  * Forecast (E6-02): the Vertical Sales Index, sectors ranked by recurring revenue with growth,
  * weighted pipeline, rank movement against last quarter and penetration, above the monthly
  * forecast. Company-wide figures, so it follows the executive dashboard's permission.
+ *
+ * It sits in the `(index)` route group so its loading.tsx does not cover the sector drilldown:
+ * a streamed page cannot change its status, and the drilldown must answer 404 and 403.
  */
 export default async function ForecastPage() {
   const user = await getSessionUser();
@@ -73,7 +76,7 @@ export default async function ForecastPage() {
             accounts that already buy from us.
           </p>
         </div>
-        <VsiTable rows={vsi} />
+        <VsiTable rows={vsi} linkToSector />
       </section>
       <section
         aria-labelledby="forecast-h"
