@@ -91,3 +91,96 @@ test("at 390px the page never scrolls sideways and the menu opens", async ({ pag
   await menu.getByRole("link", { name: "Features" }).click();
   await expect(page.locator("#features")).toBeInViewport();
 });
+
+test("lime is the one signal colour: the New tag and the highlighted figure", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const lime = "rgb(198, 242, 90)";
+  await expect(page.getByText("New", { exact: true }).first()).toHaveCSS("background-color", lime);
+  // the highlighted KPI in the product preview
+  const preview = page.locator("#product").getByRole("tabpanel");
+  await expect(preview.locator("[data-kpi-highlight]").first()).toHaveCSS("background-color", lime);
+  // text on lime is always black
+  await expect(page.getByText("New", { exact: true }).first()).toHaveCSS(
+    "color",
+    "rgb(13, 13, 13)",
+  );
+  // the main buttons, the active preview tab and the highlighted bar are lime too
+  await expect(page.getByRole("link", { name: "Sign in to Infratel" })).toHaveCSS(
+    "background-color",
+    lime,
+  );
+  await expect(page.getByRole("tab", { name: "Dashboard" })).toHaveCSS("background-color", lime);
+  await expect(preview.locator("[data-bar-highlight]")).toHaveCSS("background-color", lime);
+});
+
+test("in dark mode the hero's main button turns lime", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.evaluate(() => {
+    document.documentElement.classList.remove("light");
+    document.documentElement.classList.add("dark");
+  });
+  const cta = page.getByRole("link", { name: "Sign in to Infratel" });
+  await expect(cta).toHaveCSS("background-color", "rgb(198, 242, 90)");
+  await expect(cta).toHaveCSS("color", "rgb(13, 13, 13)");
+});
+
+test("headings use the striped line shadow, and screen readers hear each word once", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "The commercial picture, in one place.",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Your pipeline is waiting.", exact: true }),
+  ).toBeVisible();
+  const shadowed = page.locator("h1 [data-text], h2 [data-text]");
+  expect(await shadowed.count()).toBeGreaterThanOrEqual(4);
+  const anim = await shadowed
+    .first()
+    .evaluate((el) => getComputedStyle(el, "::after").animationName);
+  expect(anim).toBe("line-shadow");
+  // the stripes are the lime signal
+  const stripe = await shadowed
+    .first()
+    .evaluate((el) => getComputedStyle(el, "::after").backgroundImage);
+  expect(stripe).toContain("rgb(198, 242, 90)");
+});
+
+test("the warm stone neutrals are in use", async ({ page }) => {
+  await page.goto("/");
+  const main = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--main").trim(),
+  );
+  expect(main).toBe("#f5f4f0");
+});
+
+test("the logo's needle points north in lime", async ({ page }) => {
+  await page.goto("/");
+  const north = page.getByRole("banner").locator("[data-needle-north]").first();
+  await expect(north).toHaveCSS("fill", "rgb(198, 242, 90)");
+});
+
+test("the logo's needle settles on load and turns as the page scrolls", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const banner = page.getByRole("banner");
+  const needle = banner.locator("[data-needle]").first();
+  expect(await needle.evaluate((el) => getComputedStyle(el).animationName)).toBe("needle-settle");
+  const logo = banner.getByRole("link").first();
+  await page.mouse.wheel(0, 2000);
+  await expect
+    .poll(() => logo.evaluate((el) => el.style.getPropertyValue("--needle-turn")))
+    .not.toBe("0deg");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect
+    .poll(() => logo.evaluate((el) => el.style.getPropertyValue("--needle-turn")))
+    .toBe("0deg");
+});

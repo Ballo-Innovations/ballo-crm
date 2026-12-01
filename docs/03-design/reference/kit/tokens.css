@@ -4,18 +4,20 @@
  * prefers-color-scheme or the .dark / [data-theme="dark"] class (the app uses .dark).
  */
 :root {
-  /* colour */
+  /* colour: monochrome on warm stone neutrals, one lime signal */
   --shell: #ffffff; /* app background, sidebar */
-  --main: #ececec; /* the rounded content panel */
+  --main: #f5f4f0; /* the rounded content panel */
   --card: #ffffff; /* cards, drawer, modal, controls on the panel */
-  --ink: #0d0d0d; /* text, active nav, primary buttons, primary series */
-  --mute: #6b6b6b; /* secondary text, axis labels */
-  --soft: #f3f3f3; /* icon circles, rows, neutral pills, fields */
-  --line: #e4e4e4; /* borders, grid lines, row hover */
-  --bar2: #d4d4d4; /* unchecked controls, quiet fills (charts use --chart-2/3) */
+  --ink: #141412; /* text, active nav, primary buttons, primary series */
+  --mute: #6f6b62; /* secondary text, axis labels */
+  --soft: #efede6; /* icon circles, rows, neutral pills, fields */
+  --line: #e7e4dc; /* borders, grid lines, row hover */
+  --bar2: #e2ded3; /* unchecked controls, quiet fills (charts use --chart-2/3) */
   --danger: #dc2626; /* at-risk, lost, destructive only */
-  --chart-2: #7a7a7a; /* chart comparison series (validated grey ramp) */
-  --chart-3: #c8c8c8; /* chart third series */
+  --signal: #c6f25a; /* lime, highlights only, always with --signal-fg on it */
+  --signal-fg: #0d0d0d;
+  --chart-2: #7d786e; /* chart comparison series (validated grey ramp) */
+  --chart-3: #d6d1c5; /* chart third series */
   --scrim: rgb(0 0 0 / 0.32);
 
   /* type */
@@ -60,32 +62,32 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not(.light) {
-    --shell: #111111;
-    --main: #1b1b1b;
-    --card: #242424;
-    --ink: #f5f5f5;
-    --mute: #9a9a9a;
-    --soft: #2e2e2e;
-    --line: #3a3a3a;
-    --bar2: #505050;
+    --shell: #121210;
+    --main: #1a1a17;
+    --card: #23221e;
+    --ink: #f4f3ee;
+    --mute: #a3a095;
+    --soft: #2b2a25;
+    --line: #36342e;
+    --bar2: #45433b;
     --danger: #f87171;
-    --chart-2: #9a9a9a;
-    --chart-3: #505050;
+    --chart-2: #a3a095;
+    --chart-3: #45433b;
   }
 }
 :root[data-theme="dark"],
 .dark {
-  --shell: #111111;
-  --main: #1b1b1b;
-  --card: #242424;
-  --ink: #f5f5f5;
-  --mute: #9a9a9a;
-  --soft: #2e2e2e;
-  --line: #3a3a3a;
-  --bar2: #505050;
+  --shell: #121210;
+  --main: #1a1a17;
+  --card: #23221e;
+  --ink: #f4f3ee;
+  --mute: #a3a095;
+  --soft: #2b2a25;
+  --line: #36342e;
+  --bar2: #45433b;
   --danger: #f87171;
-  --chart-2: #9a9a9a;
-  --chart-3: #505050;
+  --chart-2: #a3a095;
+  --chart-3: #45433b;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -159,7 +159,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
                 title={collapsed ? item.title : undefined}
                 className={cn(
                   "flex items-center gap-3.5 rounded-full p-1.5 text-[15px] font-medium whitespace-nowrap transition-colors duration-150",
-                  active ? "bg-ink text-shell" : "hover:bg-soft",
+                  active ? "bg-signal text-signal-fg" : "hover:bg-soft",
                 )}
               >
                 <span
@@ -234,9 +234,9 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
               <button
                 type="button"
                 onClick={openSearch}
-                className="bg-ink text-shell hidden h-11 items-center gap-2 rounded-full pr-5 pl-1.5 text-sm font-semibold transition-transform active:scale-[0.97] sm:flex"
+                className="bg-signal text-signal-fg hidden h-11 items-center gap-2 rounded-full pr-5 pl-1.5 text-sm font-semibold transition-transform active:scale-[0.97] sm:flex"
               >
-                <span className="bg-shell text-ink grid size-[34px] place-items-center rounded-full">
+                <span className="bg-signal-fg text-signal grid size-[34px] place-items-center rounded-full">
                   <Plus className="size-4" />
                 </span>
                 Quick add

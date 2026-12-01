@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Colour Options</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        font-family: Urbanist, system-ui, sans-serif;
+        background: #fff;
+        color: #0d0d0d;
+        padding: 32px 16px 80px;
+      }
+      .page {
+        max-width: 1280px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 34px;
+        letter-spacing: -0.03em;
+      }
+      .lede {
+        color: #666;
+        margin: 8px 0 18px;
+        font-size: 17px;
+        max-width: 760px;
+      }
+      .bar {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 26px;
+      }
+      .bar button {
+        border: 0;
+        font: inherit;
+        font-weight: 600;
+        font-size: 14px;
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: #eee;
+        cursor: pointer;
+      }
+      .bar button[aria-pressed="true"] {
+        background: #0d0d0d;
+        color: #fff;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+        gap: 28px;
+      }
+      @media (max-width: 620px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .opt h2 {
+        font-size: 21px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .opt h2 b {
+        background: #0d0d0d;
+        color: #fff;
+        border-radius: 999px;
+        font-size: 13px;
+        padding: 3px 11px;
+      }
+      .opt p {
+        color: #666;
+        margin: 6px 0 12px;
+        font-size: 15px;
+        min-height: 44px;
+      }
+      .sw {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 12px;
+        flex-wrap: wrap;
+      }
+      .sw span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: #555;
+        background: #f4f4f4;
+        padding: 3px 9px 3px 3px;
+        border-radius: 999px;
+      }
+      .sw i {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 1px rgb(0 0 0/0.12);
+      }
+
+      /* mini hero, driven by per-option tokens */
+      .hero {
+        position: relative;
+        overflow: hidden;
+        border-radius: 22px;
+        height: 400px;
+        background: var(--shell);
+        color: var(--ink);
+        box-shadow: 0 0 0 1px rgb(0 0 0/0.08);
+      }
+      .neb {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(260px 170px at 18% 28%, var(--cloud), transparent 70%),
+          radial-gradient(320px 190px at 80% 20%, var(--cloud2), transparent 70%),
+          radial-gradient(380px 200px at 52% 82%, var(--cloud), transparent 72%),
+          radial-gradient(200px 140px at 88% 70%, var(--cloud2), transparent 70%);
+        filter: blur(6px);
+      }
+      .hdr {
+        position: relative;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 20px;
+      }
+      .logo {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        font-weight: 700;
+        font-size: 16px;
+      }
+      .logo i {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid var(--ink);
+      }
+      .links {
+        display: flex;
+        background: var(--shell);
+        border-radius: 999px;
+        padding: 3px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--mute);
+      }
+      .links a {
+        padding: 6px 11px;
+      }
+      .sign {
+        background: var(--btn);
+        color: var(--btn-fg);
+        border-radius: 999px;
+        padding: 7px 14px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .body {
+        position: relative;
+        text-align: center;
+        padding: 28px 20px 0;
+      }
+      .chip {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        background: var(--soft);
+        border-radius: 999px;
+        padding: 3px 10px 3px 3px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .chip b {
+        background: var(--accent);
+        color: var(--accent-fg);
+        border-radius: 999px;
+        padding: 2px 8px;
+      }
+      .h {
+        font-size: 38px;
+        line-height: 0.96;
+        letter-spacing: -0.045em;
+        font-weight: 700;
+        margin-top: 14px;
+      }
+      .h span {
+        display: block;
+        color: var(--mute);
+      }
+      .sub {
+        color: var(--mute);
+        font-size: 13px;
+        max-width: 330px;
+        margin: 10px auto 0;
+      }
+      .ctas {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+        margin-top: 16px;
+      }
+      .cta {
+        background: var(--btn);
+        color: var(--btn-fg);
+        border-radius: 999px;
+        padding: 9px 16px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .ghost {
+        background: var(--soft);
+        border-radius: 999px;
+        padding: 9px 16px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .stage {
+        position: absolute;
+        left: 40px;
+        right: 40px;
+        bottom: -60px;
+        height: 110px;
+        background: var(--main);
+        border-radius: 18px 18px 0 0;
+        display: flex;
+        gap: 8px;
+        padding: 14px;
+      }
+      .kpi {
+        flex: 1;
+        background: var(--card);
+        border-radius: 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+      }
+      .kpi i {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--soft);
+      }
+      .kpi.hl i {
+        background: var(--accent);
+      }
+      .grade {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: var(--btn);
+        color: var(--btn-fg);
+      }
+
+      /* A: pure mono (current) */
+      .a {
+        --shell: #fff;
+        --main: #f2f2f2;
+        --card: #fff;
+        --soft: #ededed;
+        --mute: #6b6b6b;
+        --ink: #0d0d0d;
+        --cloud: rgb(0 0 0/0.1);
+        --cloud2: rgb(0 0 0/0.07);
+        --btn: #0d0d0d;
+        --btn-fg: #fff;
+        --accent: #0d0d0d;
+        --accent-fg: #fff;
+      }
+      .dark .a {
+        --shell: #111;
+        --main: #1a1a1a;
+        --card: #202020;
+        --soft: #262626;
+        --mute: #a3a3a3;
+        --ink: #f5f5f5;
+        --cloud: rgb(255 255 255/0.12);
+        --cloud2: rgb(255 255 255/0.08);
+        --btn: #f5f5f5;
+        --btn-fg: #111;
+        --accent: #f5f5f5;
+        --accent-fg: #111;
+      }
+      /* B: warm stone */
+      .b {
+        --shell: #faf8f5;
+        --main: #f1ede7;
+        --card: #fffdfa;
+        --soft: #ebe5dc;
+        --mute: #7a7065;
+        --ink: #1c1917;
+        --cloud: rgb(120 90 60/0.14);
+        --cloud2: rgb(160 130 95/0.12);
+        --btn: #1c1917;
+        --btn-fg: #faf8f5;
+        --accent: #1c1917;
+        --accent-fg: #faf8f5;
+      }
+      .dark .b {
+        --shell: #151311;
+        --main: #1c1a17;
+        --card: #23201c;
+        --soft: #2b2722;
+        --mute: #a89e92;
+        --ink: #f3eee7;
+        --cloud: rgb(230 200 160/0.12);
+        --cloud2: rgb(200 170 130/0.09);
+        --btn: #f3eee7;
+        --btn-fg: #151311;
+        --accent: #f3eee7;
+        --accent-fg: #151311;
+      }
+      /* C: mono + one signal accent (lime) */
+      .c {
+        --shell: #fff;
+        --main: #f2f2f2;
+        --card: #fff;
+        --soft: #ededed;
+        --mute: #6b6b6b;
+        --ink: #0d0d0d;
+        --cloud: rgb(0 0 0/0.09);
+        --cloud2: rgb(190 242 100/0.35);
+        --btn: #0d0d0d;
+        --btn-fg: #fff;
+        --accent: #c6f25a;
+        --accent-fg: #0d0d0d;
+      }
+      .dark .c {
+        --shell: #0f0f0f;
+        --main: #181818;
+        --card: #1f1f1f;
+        --soft: #262626;
+        --mute: #a3a3a3;
+        --ink: #f5f5f5;
+        --cloud: rgb(255 255 255/0.09);
+        --cloud2: rgb(198 242 90/0.18);
+        --btn: #c6f25a;
+        --btn-fg: #0d0d0d;
+        --accent: #c6f25a;
+        --accent-fg: #0d0d0d;
+      }
+      /* D: mono + one signal accent (orange) */
+      .d {
+        --shell: #fff;
+        --main: #f2f2f2;
+        --card: #fff;
+        --soft: #ededed;
+        --mute: #6b6b6b;
+        --ink: #0d0d0d;
+        --cloud: rgb(0 0 0/0.08);
+        --cloud2: rgb(255 106 26/0.18);
+        --btn: #0d0d0d;
+        --btn-fg: #fff;
+        --accent: #ff6a1a;
+        --accent-fg: #fff;
+      }
+      .dark .d {
+        --shell: #0f0f0f;
+        --main: #181818;
+        --card: #1f1f1f;
+        --soft: #262626;
+        --mute: #a3a3a3;
+        --ink: #f5f5f5;
+        --cloud: rgb(255 255 255/0.09);
+        --cloud2: rgb(255 106 26/0.16);
+        --btn: #ff6a1a;
+        --btn-fg: #fff;
+        --accent: #ff6a1a;
+        --accent-fg: #fff;
+      }
+      /* E: graphite (cool grey) */
+      .e {
+        --shell: #f6f7f9;
+        --main: #eceef2;
+        --card: #fff;
+        --soft: #e4e7ec;
+        --mute: #5f6672;
+        --ink: #14171c;
+        --cloud: rgb(70 80 100/0.14);
+        --cloud2: rgb(110 120 140/0.1);
+        --btn: #14171c;
+        --btn-fg: #fff;
+        --accent: #14171c;
+        --accent-fg: #fff;
+      }
+      .dark .e {
+        --shell: #0e1013;
+        --main: #15181c;
+        --card: #1b1f24;
+        --soft: #23272d;
+        --mute: #9aa2ae;
+        --ink: #eef1f5;
+        --cloud: rgb(160 175 200/0.12);
+        --cloud2: rgb(120 135 160/0.09);
+        --btn: #eef1f5;
+        --btn-fg: #0e1013;
+        --accent: #eef1f5;
+        --accent-fg: #0e1013;
+      }
+      /* F: ink + paper (high contrast editorial) */
+      .f {
+        --shell: #f4f1ea;
+        --main: #ebe6dc;
+        --card: #fbf9f4;
+        --soft: #e4ded2;
+        --mute: #6c665b;
+        --ink: #111111;
+        --cloud: rgb(17 17 17/0.12);
+        --cloud2: rgb(17 17 17/0.06);
+        --btn: #111;
+        --btn-fg: #f4f1ea;
+        --accent: #d93a2b;
+        --accent-fg: #fff;
+      }
+      .dark .f {
+        --shell: #121110;
+        --main: #1a1917;
+        --card: #201e1c;
+        --soft: #2a2724;
+        --mute: #a69f93;
+        --ink: #f4f1ea;
+        --cloud: rgb(244 241 234/0.1);
+        --cloud2: rgb(244 241 234/0.06);
+        --btn: #f4f1ea;
+        --btn-fg: #121110;
+        --accent: #e5533f;
+        --accent-fg: #fff;
+      }
+      /* G: BalloAds deep (navy hero, like the BalloAds landing) */
+      .g {
+        --shell: #020055;
+        --main: #0a0f6b;
+        --card: #111a7d;
+        --soft: rgb(255 255 255/0.1);
+        --mute: #a9b6e6;
+        --ink: #ffffff;
+        --cloud: rgb(11 77 141/0.75);
+        --cloud2: rgb(64 219 255/0.28);
+        --btn: #ffffff;
+        --btn-fg: #020055;
+        --accent: #40dbff;
+        --accent-fg: #020055;
+      }
+      .dark .g {
+        --shell: #01003a;
+        --main: #060a52;
+        --card: #0c1366;
+        --soft: rgb(255 255 255/0.08);
+        --mute: #93a2d8;
+        --ink: #ffffff;
+        --cloud: rgb(11 77 141/0.65);
+        --cloud2: rgb(64 219 255/0.22);
+        --btn: #40dbff;
+        --btn-fg: #020055;
+        --accent: #40dbff;
+        --accent-fg: #020055;
+      }
+      /* H: mono + BalloAds blue signal */
+      .bh {
+        --shell: #fff;
+        --main: #f2f2f2;
+        --card: #fff;
+        --soft: #ededed;
+        --mute: #6b6b6b;
+        --ink: #0d0d0d;
+        --cloud: rgb(0 0 0/0.08);
+        --cloud2: rgb(35 115 175/0.22);
+        --btn: #0d0d0d;
+        --btn-fg: #fff;
+        --accent: #0b4d8d;
+        --accent-fg: #fff;
+      }
+      .dark .bh {
+        --shell: #0f0f0f;
+        --main: #181818;
+        --card: #1f1f1f;
+        --soft: #262626;
+        --mute: #a3a3a3;
+        --ink: #f5f5f5;
+        --cloud: rgb(255 255 255/0.08);
+        --cloud2: rgb(64 219 255/0.16);
+        --btn: #f5f5f5;
+        --btn-fg: #0f0f0f;
+        --accent: #40dbff;
+        --accent-fg: #020055;
+      }
+      /* I: BalloAds mist (light, navy ink) */
+      .i {
+        --shell: #f5f9fb;
+        --main: #e7f0f3;
+        --card: #ffffff;
+        --soft: #dbe8ed;
+        --mute: #4d5f86;
+        --ink: #020055;
+        --cloud: rgb(189 212 220/0.9);
+        --cloud2: rgb(64 219 255/0.22);
+        --btn: #020055;
+        --btn-fg: #fff;
+        --accent: #2373af;
+        --accent-fg: #fff;
+      }
+      .dark .i {
+        --shell: #020055;
+        --main: #0a0f6b;
+        --card: #111a7d;
+        --soft: rgb(255 255 255/0.1);
+        --mute: #a9b6e6;
+        --ink: #ffffff;
+        --cloud: rgb(35 115 175/0.6);
+        --cloud2: rgb(64 219 255/0.2);
+        --btn: #40dbff;
+        --btn-fg: #020055;
+        --accent: #40dbff;
+        --accent-fg: #020055;
+      }
+      /* J: stark (white, black outlines, almost no grey) */
+      .sj {
+        --shell: #fff;
+        --main: #fff;
+        --card: #fff;
+        --soft: #fff;
+        --mute: #2b2b2b;
+        --ink: #000;
+        --cloud: rgb(0 0 0/0.16);
+        --cloud2: rgb(0 0 0/0.1);
+        --btn: #000;
+        --btn-fg: #fff;
+        --accent: #000;
+        --accent-fg: #fff;
+      }
+      .dark .sj {
+        --shell: #000;
+        --main: #000;
+        --card: #000;
+        --soft: #000;
+        --mute: #d6d6d6;
+        --ink: #fff;
+        --cloud: rgb(255 255 255/0.16);
+        --cloud2: rgb(255 255 255/0.1);
+        --btn: #fff;
+        --btn-fg: #000;
+        --accent: #fff;
+        --accent-fg: #000;
+      }
+      .sj .links,
+      .sj .ghost,
+      .sj .chip,
+      .sj .kpi,
+      .sj .stage {
+        box-shadow: inset 0 0 0 1.5px var(--ink);
+      }
+      .sj .h span {
+        font-weight: 400;
+        color: var(--ink);
+      }
+      /* K: black stage (inverted hero, white app below) */
+      .sk {
+        --shell: #000;
+        --main: #fff;
+        --card: #fff;
+        --soft: #000;
+        --mute: #e6e6e6;
+        --ink: #fff;
+        --cloud: rgb(255 255 255/0.2);
+        --cloud2: rgb(255 255 255/0.12);
+        --btn: #fff;
+        --btn-fg: #000;
+        --accent: #fff;
+        --accent-fg: #000;
+      }
+      .dark .sk {
+        --main: #111;
+        --card: #1a1a1a;
+      }
+      .sk .links,
+      .sk .ghost,
+      .sk .chip {
+        box-shadow: inset 0 0 0 1.5px #fff;
+      }
+      .sk .stage {
+        box-shadow: none;
+      }
+      .sk .kpi {
+        color: #000;
+        box-shadow: inset 0 0 0 1.5px #000;
+      }
+      .dark .sk .kpi {
+        color: #fff;
+        box-shadow: inset 0 0 0 1.5px #fff;
+      }
+      .sk .kpi i {
+        background: #000;
+      }
+      .dark .sk .kpi i {
+        background: #fff;
+      }
+      .sk .h span {
+        color: #fff;
+        opacity: 0.55;
+      }
+      /* L: newsprint (black + white, one mid grey only for secondary text) */
+      .sl {
+        --shell: #fff;
+        --main: #000;
+        --card: #fff;
+        --soft: #f4f4f4;
+        --mute: #5c5c5c;
+        --ink: #000;
+        --cloud: rgb(0 0 0/0.13);
+        --cloud2: rgb(0 0 0/0.08);
+        --btn: #000;
+        --btn-fg: #fff;
+        --accent: #000;
+        --accent-fg: #fff;
+      }
+      .dark .sl {
+        --shell: #000;
+        --main: #fff;
+        --card: #000;
+        --soft: #141414;
+        --mute: #a8a8a8;
+        --ink: #fff;
+        --cloud: rgb(255 255 255/0.14);
+        --cloud2: rgb(255 255 255/0.08);
+        --btn: #fff;
+        --btn-fg: #000;
+        --accent: #fff;
+        --accent-fg: #000;
+      }
+      .sl .links,
+      .sl .ghost {
+        box-shadow: inset 0 0 0 1.5px var(--ink);
+        background: transparent;
+      }
+      .sl .kpi i {
+        background: var(--ink);
+      }
+      .sl .kpi.hl i {
+        background: var(--shell);
+        box-shadow: inset 0 0 0 2px var(--ink);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <h1>Colour options</h1>
+      <p class="lede">
+        Each card is the landing hero in one palette, nebula included. A to F keep the
+        black-and-white feel; G to I use the BalloAds palette (navy #020055, indigo #0B4D8D, blue
+        #2373AF, sky #40DBFF, mist #BDD4DC). Switch Light / Dark to compare both themes.
+      </p>
+      <div class="bar">
+        <button data-t="light" aria-pressed="true">Light</button><button data-t="dark">Dark</button>
+      </div>
+      <div class="grid" id="grid"></div>
+    </div>
+    <template id="tpl">
+      <div class="hero">
+        <div class="neb"></div>
+        <div class="hdr">
+          <span class="logo"><i></i>BalloCRM</span
+          ><span class="links"><a>Product</a><a>Features</a><a>Who it's for</a></span
+          ><span class="sign">→ Sign in</span>
+        </div>
+        <div class="body">
+          <span class="chip"><b>New</b>Brutus now explains every grade</span>
+          <div class="h">The commercial picture,<span>in one place.</span></div>
+          <p class="sub">Accounts, pipeline, contracts and engagement in one CRM.</p>
+          <div class="ctas">
+            <span class="cta">→ Sign in to Infratel</span
+            ><span class="ghost">See how it works</span>
+          </div>
+        </div>
+        <div class="stage">
+          <div class="kpi hl"><i></i><b>K48.6M</b></div>
+          <div class="kpi"><i></i><b>34%</b></div>
+          <div class="kpi"><i></i><span class="grade">Gold · 58</span></div>
+        </div>
+      </div>
+    </template>
+    <script>
+      const OPTS = [
+        [
+          "a",
+          "Pure monochrome (current)",
+          "True black, white and neutral greys. The most restrained; the nebula is plain grey smoke.",
+          [
+            ["#ffffff", "Shell"],
+            ["#ededed", "Soft"],
+            ["#6b6b6b", "Mute"],
+            ["#0d0d0d", "Ink"],
+          ],
+        ],
+        [
+          "b",
+          "Warm stone",
+          "Off-white paper and warm greys with a brown-black ink. Feels softer and more premium; the nebula turns to warm sand.",
+          [
+            ["#faf8f5", "Shell"],
+            ["#ebe5dc", "Soft"],
+            ["#7a7065", "Mute"],
+            ["#1c1917", "Ink"],
+          ],
+        ],
+        [
+          "c",
+          "Mono + lime signal",
+          "Black and white everywhere, with one electric lime used only for highlights: the New tag, the highlighted KPI, a lime tint in the nebula. In dark mode the main button turns lime.",
+          [
+            ["#ffffff", "Shell"],
+            ["#0d0d0d", "Ink"],
+            ["#c6f25a", "Signal"],
+          ],
+        ],
+        [
+          "d",
+          "Mono + orange signal",
+          "Same idea with a warm signal orange. Energetic and easy to spot, still mostly black and white.",
+          [
+            ["#ffffff", "Shell"],
+            ["#0d0d0d", "Ink"],
+            ["#ff6a1a", "Signal"],
+          ],
+        ],
+        [
+          "e",
+          "Graphite",
+          "Cool blue-grey neutrals: still monochrome, a touch more technical and calm than pure grey, without being 'blue'.",
+          [
+            ["#f6f7f9", "Shell"],
+            ["#e4e7ec", "Soft"],
+            ["#5f6672", "Mute"],
+            ["#14171c", "Ink"],
+          ],
+        ],
+        [
+          "f",
+          "Ink and paper",
+          "Cream paper, near-black ink and one editorial red for highlights only. Like a printed annual report.",
+          [
+            ["#f4f1ea", "Shell"],
+            ["#111111", "Ink"],
+            ["#d93a2b", "Signal"],
+          ],
+        ],
+        [
+          "g",
+          "BalloAds deep",
+          "The BalloAds look: a deep navy hero with indigo clouds and sky-blue wisps, white text, a white main button and sky highlights. Ties the two products together; this is the closest to the navy we just reverted.",
+          [
+            ["#020055", "Navy"],
+            ["#0B4D8D", "Indigo"],
+            ["#2373AF", "Blue"],
+            ["#40DBFF", "Sky"],
+          ],
+        ],
+        [
+          "bh",
+          "Mono + BalloAds blue",
+          "Black and white like today, with BalloAds indigo as the one highlight colour (New tag, highlighted KPI) and a hint of BalloAds blue in the nebula. Sky blue takes over in dark mode.",
+          [
+            ["#ffffff", "Shell"],
+            ["#0d0d0d", "Ink"],
+            ["#0B4D8D", "Indigo"],
+            ["#40DBFF", "Sky"],
+          ],
+        ],
+        [
+          "i",
+          "BalloAds mist",
+          "Light and airy: BalloAds mist-blue surfaces, navy text and buttons, blue highlights. Dark mode becomes the BalloAds navy.",
+          [
+            ["#f5f9fb", "Shell"],
+            ["#BDD4DC", "Mist"],
+            ["#020055", "Navy"],
+            ["#2373AF", "Blue"],
+          ],
+        ],
+        [
+          "sj",
+          "Stark",
+          "Pure white and pure black. Grey fills are replaced by thin black outlines (nav, chips, buttons, cards); secondary text is near-black, separated by weight instead of colour. The nebula is the only grey on the page.",
+          [
+            ["#ffffff", "White"],
+            ["#000000", "Black"],
+            ["#2b2b2b", "Text 2"],
+          ],
+        ],
+        [
+          "sk",
+          "Black stage",
+          "The hero is solid black with a white nebula, white text and white outlined controls; the app preview below stays white with black outlines. Maximum contrast, very bold.",
+          [
+            ["#000000", "Stage"],
+            ["#ffffff", "Ink"],
+            ["#ffffff", "App"],
+          ],
+        ],
+        [
+          "sl",
+          "Newsprint",
+          "Black and white with exactly one grey, for secondary text only. Controls are outlined, the product stage is a black slab under white cards. Crisp and printed-looking.",
+          [
+            ["#ffffff", "White"],
+            ["#000000", "Black"],
+            ["#5c5c5c", "Text 2"],
+          ],
+        ],
+      ];
+      const grid = document.getElementById("grid"),
+        tpl = document.getElementById("tpl");
+      OPTS.forEach(([k, name, why, sw], i) => {
+        const s = document.createElement("section");
+        s.className = "opt";
+        s.innerHTML = `<h2><b>${String.fromCharCode(65 + i)}</b>${name}</h2><p>${why}</p><div class="sw">${sw.map(([c, l]) => `<span><i style="background:${c}"></i>${l} ${c}</span>`).join("")}</div>`;
+        const h = tpl.content.firstElementChild.cloneNode(true);
+        h.classList.add(k);
+        s.appendChild(h);
+        grid.appendChild(s);
+      });
+      document.querySelectorAll(".bar button").forEach(
+        (b) =>
+          (b.onclick = () => {
+            document.body.classList.toggle("dark", b.dataset.t === "dark");
+            document
+              .querySelectorAll(".bar button")
+              .forEach((x) => x.setAttribute("aria-pressed", x === b));
+          }),
+      );
+    </script>
+  </body>
+</html>

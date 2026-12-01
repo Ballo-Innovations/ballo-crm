@@ -9,6 +9,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Logo "Lime north": the compass needle's north half is lime, in the header, sidebar and favicon.
+- Logo motion: the needle settles on load and turns with scroll on the landing header, wobbles
+  on hover, and spins in the loader pill; a pulse variant is ready for Brutus.
+- Warm stone neutrals replace the flat greys (light and dark), and one key word per landing
+  heading gets a lime striped line shadow (`LineShadowText`).
+- Lime signal colour (`--signal`) as the one strong element: hero buttons and Quick add, the
+  active nav item and tabs, the highlighted KPI and chart bar, the "New" tag and a nebula tint.
 - E5-04: Focus List AI one-liners. Every row's one-line reason now comes from `src/lib/llm.ts`
   (`withFocusOneLiners`): the cached `FOCUS_ONELINER` text when the row's facts were described
   before, so a reload makes no call; a new Brutus reply when they were not; and the row's

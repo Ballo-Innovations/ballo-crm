@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
  * `components/ui/button`.
  */
 const VARIANT = {
-  hero: "bg-ink text-shell hover:opacity-90",
+  hero: "bg-signal text-signal-fg hover:opacity-90",
   primary: "bg-ink text-shell hover:opacity-90",
   secondary: "border-[1.5px] border-ink hover:bg-soft",
   tertiary: "bg-soft hover:bg-line",
@@ -61,7 +61,7 @@ export function AppButton({
       {hero && glyph ? (
         <span
           className={cn(
-            "bg-shell text-ink grid place-items-center rounded-full transition-transform duration-200 group-hover:rotate-[-8deg]",
+            "bg-signal-fg text-signal grid place-items-center rounded-full transition-transform duration-200 group-hover:rotate-[-8deg]",
             size === "sm" ? "size-[26px]" : size === "lg" ? "size-10" : "size-[34px]",
           )}
         >

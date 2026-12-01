@@ -20,14 +20,14 @@ export function HeroLink({
       href={href}
       className={cn(
         "group inline-flex h-11 items-center gap-2 rounded-full pr-5 pl-1.5 text-sm font-semibold whitespace-nowrap transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]",
-        inverted ? "bg-shell text-ink" : "bg-ink text-shell",
+        inverted ? "bg-shell text-ink" : "bg-signal text-signal-fg",
         className,
       )}
     >
       <span
         className={cn(
           "grid size-[34px] place-items-center rounded-full transition-transform duration-200 group-hover:-rotate-[8deg]",
-          inverted ? "bg-ink text-shell" : "bg-shell text-ink",
+          inverted ? "bg-ink text-shell" : "bg-signal-fg text-signal",
         )}
       >
         <ArrowRight className="size-4" />

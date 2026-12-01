@@ -1,4 +1,4 @@
-import { CompassMark } from "@/components/shared/compass-mark";
+import { CompassMark, type CompassMotion } from "@/components/shared/compass-mark";
 import { cn } from "@/lib/utils";
 import { siteConfig } from "@/lib/site";
 
@@ -9,13 +9,19 @@ import { siteConfig } from "@/lib/site";
 export function BrandLogo({
   className,
   showWordmark = true,
+  motion,
 }: {
   className?: string;
   showWordmark?: boolean;
+  motion?: CompassMotion;
 }) {
   return (
-    <span className={cn("inline-flex items-center gap-2", className)}>
-      <CompassMark className="size-7" label={showWordmark ? undefined : siteConfig.name} />
+    <span data-logo-hover="" className={cn("inline-flex items-center gap-2", className)}>
+      <CompassMark
+        className="size-7"
+        motion={motion}
+        label={showWordmark ? undefined : siteConfig.name}
+      />
       {showWordmark && (
         <span className="text-lg font-semibold tracking-tight">{siteConfig.name}</span>
       )}

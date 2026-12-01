@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Neutral Options</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        font-family: Urbanist, system-ui, sans-serif;
+        background: #fff;
+        color: #0d0d0d;
+        padding: 32px 16px 80px;
+      }
+      .page {
+        max-width: 1280px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 34px;
+        letter-spacing: -0.03em;
+      }
+      .lede {
+        color: #666;
+        margin: 8px 0 18px;
+        font-size: 17px;
+        max-width: 780px;
+      }
+      .bar {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 26px;
+      }
+      .bar button {
+        border: 0;
+        font: inherit;
+        font-weight: 600;
+        font-size: 14px;
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: #eee;
+        cursor: pointer;
+      }
+      .bar button[aria-pressed="true"] {
+        background: #0d0d0d;
+        color: #fff;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(580px, 1fr));
+        gap: 30px;
+      }
+      @media (max-width: 640px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .opt h2 {
+        font-size: 21px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .opt h2 b {
+        background: #0d0d0d;
+        color: #fff;
+        border-radius: 999px;
+        font-size: 13px;
+        padding: 3px 11px;
+      }
+      .opt p {
+        color: #666;
+        margin: 6px 0 12px;
+        font-size: 15px;
+        min-height: 44px;
+      }
+      .sw {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 12px;
+        flex-wrap: wrap;
+      }
+      .sw span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: #555;
+        background: #f6f6f6;
+        padding: 3px 9px 3px 3px;
+        border-radius: 999px;
+      }
+      .sw i {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 1px rgb(0 0 0/0.12);
+      }
+
+      /* mini dashboard */
+      .dash {
+        --signal: #c6f25a;
+        --signal-fg: #0d0d0d;
+        background: var(--shell);
+        color: var(--ink);
+        border-radius: 22px;
+        padding: 14px;
+        box-shadow: 0 0 0 1px rgb(0 0 0/0.08);
+        display: grid;
+        grid-template-columns: 150px 1fr;
+        gap: 12px;
+        font-size: 13px;
+      }
+      .side {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .side span {
+        padding: 8px 10px;
+        border-radius: 999px;
+        font-weight: 600;
+        color: var(--mute);
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .side span i {
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+        border: 1.5px solid currentColor;
+      }
+      .side span.on {
+        background: var(--signal);
+        color: var(--signal-fg);
+      }
+      .main {
+        background: var(--main);
+        border-radius: 18px;
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .top b {
+        font-size: 17px;
+      }
+      .top small {
+        display: block;
+        color: var(--mute);
+        font-size: 12px;
+      }
+      .search {
+        background: var(--card);
+        border-radius: 999px;
+        padding: 7px 12px;
+        color: var(--mute);
+        font-size: 12px;
+        box-shadow: 0 0 0 1px var(--line);
+      }
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+      }
+      .kpi {
+        background: var(--card);
+        border-radius: 16px;
+        padding: 12px 6px;
+        text-align: center;
+        box-shadow: 0 0 0 1px var(--line);
+      }
+      .kpi i {
+        display: block;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--soft);
+        margin: 0 auto 6px;
+      }
+      .kpi.hl i {
+        background: var(--signal);
+      }
+      .kpi b {
+        display: block;
+        font-size: 16px;
+      }
+      .kpi small {
+        color: var(--mute);
+        font-size: 11px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1.3fr 1fr;
+        gap: 8px;
+      }
+      .card {
+        background: var(--card);
+        border-radius: 16px;
+        padding: 12px;
+        box-shadow: 0 0 0 1px var(--line);
+      }
+      .card b {
+        font-size: 14px;
+      }
+      .card small {
+        display: block;
+        color: var(--mute);
+        font-size: 11px;
+        margin-bottom: 8px;
+      }
+      .bars {
+        display: flex;
+        align-items: flex-end;
+        gap: 7px;
+        height: 90px;
+      }
+      .bars span {
+        flex: 1;
+        border-radius: 8px;
+        background: var(--bar2);
+      }
+      .bars span.hl {
+        background: var(--signal);
+      }
+      .li {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin-top: 7px;
+      }
+      .li i {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--soft);
+        font-style: normal;
+        font-size: 9px;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+      }
+      .li em {
+        margin-left: auto;
+        font-style: normal;
+        background: var(--ink);
+        color: var(--shell);
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 8px;
+      }
+      .li span {
+        font-weight: 600;
+        font-size: 12px;
+      }
+
+      .a {
+        --shell: #ffffff;
+        --main: #ececec;
+        --card: #ffffff;
+        --soft: #f3f3f3;
+        --line: transparent;
+        --bar2: #d4d4d4;
+        --mute: #6b6b6b;
+        --ink: #0d0d0d;
+      }
+      .dark .a {
+        --shell: #111111;
+        --main: #1b1b1b;
+        --card: #222;
+        --soft: #2e2e2e;
+        --line: transparent;
+        --bar2: #505050;
+        --mute: #9a9a9a;
+        --ink: #f5f5f5;
+      }
+      .b {
+        --shell: #ffffff;
+        --main: #f5f4f0;
+        --card: #ffffff;
+        --soft: #efede6;
+        --line: transparent;
+        --bar2: #e2ded3;
+        --mute: #6f6b62;
+        --ink: #141412;
+      }
+      .dark .b {
+        --shell: #121210;
+        --main: #1a1a17;
+        --card: #21211d;
+        --soft: #2b2a25;
+        --line: transparent;
+        --bar2: #45433b;
+        --mute: #a3a095;
+        --ink: #f4f3ee;
+      }
+      .c {
+        --shell: #ffffff;
+        --main: #f1f3f6;
+        --card: #ffffff;
+        --soft: #e9edf2;
+        --line: transparent;
+        --bar2: #d5dbe3;
+        --mute: #5f6875;
+        --ink: #0f1318;
+      }
+      .dark .c {
+        --shell: #0e1114;
+        --main: #151a1f;
+        --card: #1b2127;
+        --soft: #252c34;
+        --line: transparent;
+        --bar2: #3c4651;
+        --mute: #98a2ae;
+        --ink: #eef2f6;
+      }
+      .d {
+        --shell: #ffffff;
+        --main: #f2f4ee;
+        --card: #ffffff;
+        --soft: #e9ede2;
+        --line: transparent;
+        --bar2: #d8decd;
+        --mute: #626a5a;
+        --ink: #12150f;
+      }
+      .dark .d {
+        --shell: #0f110d;
+        --main: #161a13;
+        --card: #1c2018;
+        --soft: #262b20;
+        --line: transparent;
+        --bar2: #3f4736;
+        --mute: #9ca393;
+        --ink: #f0f3ea;
+      }
+      .e {
+        --shell: #fafafa;
+        --main: #fafafa;
+        --card: #ffffff;
+        --soft: #f2f2f2;
+        --line: #e8e8e8;
+        --bar2: #e6e6e6;
+        --mute: #737373;
+        --ink: #0a0a0a;
+      }
+      .dark .e {
+        --shell: #0a0a0a;
+        --main: #0a0a0a;
+        --card: #141414;
+        --soft: #1f1f1f;
+        --line: #262626;
+        --bar2: #333;
+        --mute: #8f8f8f;
+        --ink: #fafafa;
+      }
+      .f {
+        --shell: #f7f7f5;
+        --main: #efefec;
+        --card: #ffffff;
+        --soft: #e8e8e4;
+        --line: transparent;
+        --bar2: #1f1f1d;
+        --mute: #6c6c68;
+        --ink: #0d0d0d;
+      }
+      .f .bars span:not(.hl) {
+        opacity: 0.14;
+      }
+      .dark .f {
+        --shell: #111;
+        --main: #191919;
+        --card: #202020;
+        --soft: #2a2a2a;
+        --line: transparent;
+        --bar2: #f5f5f5;
+        --mute: #9a9a9a;
+        --ink: #f5f5f5;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <h1>Neutral (grey) options</h1>
+      <p class="lede">
+        The same dashboard slice with the lime signal, in six neutral sets. They change the page
+        background, panels, chips, chart bars and muted text; black text and the lime stay the same.
+        Switch Light / Dark to compare.
+      </p>
+      <div class="bar">
+        <button data-t="light" aria-pressed="true">Light</button><button data-t="dark">Dark</button>
+      </div>
+      <div class="grid" id="grid"></div>
+    </div>
+    <template id="tpl">
+      <div class="dash">
+        <div class="side">
+          <span class="on"><i></i>Dashboard</span><span><i></i>Pipeline</span
+          ><span><i></i>Accounts</span><span><i></i>Leads</span><span><i></i>Forecast</span
+          ><span><i></i>Contracts</span>
+        </div>
+        <div class="main">
+          <div class="top">
+            <div><b>Commercial overview</b><small>Infratel, November</small></div>
+            <span class="search">Search or ask Brutus</span>
+          </div>
+          <div class="kpis">
+            <div class="kpi hl"><i></i><b>K48.6M</b><small>Open pipeline</small></div>
+            <div class="kpi"><i></i><b>K21.3M</b><small>Weighted</small></div>
+            <div class="kpi"><i></i><b>34%</b><small>Win rate</small></div>
+            <div class="kpi"><i></i><b>6</b><small>At risk</small></div>
+          </div>
+          <div class="row">
+            <div class="card">
+              <b>Forecast</b><small>Committed, K millions</small>
+              <div class="bars">
+                <span style="height: 40%"></span><span style="height: 55%"></span
+                ><span style="height: 48%"></span><span style="height: 66%"></span
+                ><span style="height: 72%"></span><span class="hl" style="height: 90%"></span
+                ><span style="height: 60%"></span>
+              </div>
+            </div>
+            <div class="card">
+              <b>Focus list</b><small>Ranked by score</small>
+              <div class="li"><i>KP</i><span>Kariba Power Co.</span><em>Platinum · 82</em></div>
+              <div class="li"><i>MB</i><span>Mutual Bank</span><em>Gold · 58</em></div>
+              <div class="li"><i>ZN</i><span>Zedcell</span><em>Gold · 66</em></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+    <script>
+      const OPTS = [
+        [
+          "a",
+          "Neutral grey (current)",
+          "Flat mid greys: a #ECECEC panel and #D4D4D4 bars. Can read a little dull and heavy next to lime.",
+          [
+            ["#ececec", "Panel"],
+            ["#f3f3f3", "Chip"],
+            ["#d4d4d4", "Bars"],
+            ["#6b6b6b", "Muted text"],
+          ],
+        ],
+        [
+          "b",
+          "Warm stone",
+          "Greys with a little warmth, like paper. Softer and friendlier; lime looks fresh on it rather than neon.",
+          [
+            ["#f5f4f0", "Panel"],
+            ["#efede6", "Chip"],
+            ["#e2ded3", "Bars"],
+            ["#6f6b62", "Muted text"],
+          ],
+        ],
+        [
+          "c",
+          "Cool slate",
+          "Greys with a hint of blue. Crisp, technical and calm; the most 'software' feel. Lime pops hardest here.",
+          [
+            ["#f1f3f6", "Panel"],
+            ["#e9edf2", "Chip"],
+            ["#d5dbe3", "Bars"],
+            ["#5f6875", "Muted text"],
+          ],
+        ],
+        [
+          "d",
+          "Sage",
+          "Greys with a faint green, in the same family as the lime. The most harmonious with lime; organic and calm.",
+          [
+            ["#f2f4ee", "Panel"],
+            ["#e9ede2", "Chip"],
+            ["#d8decd", "Bars"],
+            ["#626a5a", "Muted text"],
+          ],
+        ],
+        [
+          "e",
+          "Near-white with hairlines",
+          "Almost no grey fill: white cards on a near-white page, separated by 1px hairlines. The lightest and airiest, like Linear or Vercel.",
+          [
+            ["#fafafa", "Page"],
+            ["#ffffff", "Card"],
+            ["#e8e8e8", "Hairline"],
+            ["#737373", "Muted text"],
+          ],
+        ],
+        [
+          "f",
+          "Ink tints",
+          "Light warm-white panels, and the chart bars are faint black (14%) instead of a grey, so the data reads as one colour plus lime.",
+          [
+            ["#efefec", "Panel"],
+            ["#e8e8e4", "Chip"],
+            ["#1f1f1d", "Bars at 14%"],
+            ["#6c6c68", "Muted text"],
+          ],
+        ],
+      ];
+      const grid = document.getElementById("grid"),
+        tpl = document.getElementById("tpl");
+      OPTS.forEach(([k, name, why, sw], i) => {
+        const s = document.createElement("section");
+        s.className = "opt";
+        s.innerHTML = `<h2><b>${String.fromCharCode(65 + i)}</b>${name}</h2><p>${why}</p><div class="sw">${sw.map(([c, l]) => `<span><i style="background:${c}"></i>${l} ${c}</span>`).join("")}</div>`;
+        const d = tpl.content.firstElementChild.cloneNode(true);
+        d.classList.add(k);
+        s.appendChild(d);
+        grid.appendChild(s);
+      });
+      document.querySelectorAll(".bar button").forEach(
+        (b) =>
+          (b.onclick = () => {
+            document.body.classList.toggle("dark", b.dataset.t === "dark");
+            document
+              .querySelectorAll(".bar button")
+              .forEach((x) => x.setAttribute("aria-pressed", x === b));
+          }),
+      );
+    </script>
+  </body>
+</html>
