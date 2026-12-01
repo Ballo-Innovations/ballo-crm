@@ -9,6 +9,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E10-02: demo data generation. The nightly job (which also runs a minute after a seed, when
+  the scheduler finds deals the engine has not scored) now ends with `warmDemoCache`: it stores
+  the top three recommendations of every account with a service in `Recommendation`, and caches
+  their narratives and the one-liner of every row of every user's Focus List in `AiArtifact`.
+  Brutus writes the words when it is reachable; otherwise the template is cached in its place
+  (model `template`), so the demo's screens show text with the network off (TC-43, TC-83) and
+  still mark only real AI text as AI. Insights were already rebuilt by the job (E5-06);
+  `prisma/seed-insights.test.ts` proves the seeded data gives at least six insight types.
 - E10-07: 390px pass. `e2e/mobile-390.spec.ts` walks every screen of the app (20 routes, with
   the tabs and switches behind them) and fails on any sideways page scroll, and checks on a
   phone-sized screen that the nav collapses behind the menu button, wide tables scroll inside
