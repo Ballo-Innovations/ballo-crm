@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
-import { e2eUser, expectNoHorizontalScroll, signIn } from "./helpers";
+import { e2eUser, expectNoHorizontalScroll } from "./helpers";
 
 // E4-06: the Focus List ranks open deals by weighted value x urgency and shows the top 5 to a
 // rep (their own) and the top 10 to a manager, with an urgency chip and a one-line reason.
