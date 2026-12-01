@@ -11,8 +11,8 @@ import { accountReadFilter, type RbacUser } from "@/lib/rbac";
 import { OPEN_STAGES } from "@/modules/pipeline/types";
 
 import { recomputeOpportunity } from "./mutations";
-import { toScoreView } from "./service";
-import type { AccountDeal, ScoreExplanation, ScoreView } from "./types";
+import { focusLimit, rankFocus, toScoreView } from "./service";
+import type { AccountDeal, FocusList, ScoreExplanation, ScoreView } from "./types";
 
 /** How many history points the sparkline gets: the most recent ones. */
 const HISTORY_POINTS = 30;
@@ -61,4 +61,43 @@ export async function listAccountDeals(user: RbacUser, accountId: string): Promi
     take: 20,
     select: { id: true, name: true, stage: true, grade: true, score: true, amount: true },
   });
+}
+
+/**
+ * The Focus List (E4-06): the open deals to work today, ranked by weighted value x urgency. A
+ * rep gets their own top 5; a manager (and any other role that can see deals) the top 10 of
+ * everything they can see.
+ */
+export async function listFocus(user: RbacUser, now: Date = new Date()): Promise<FocusList> {
+  const limit = focusLimit(user.role);
+  const rows = await db.opportunity.findMany({
+    where: {
+      stage: { in: [...OPEN_STAGES] },
+      account: accountReadFilter(user),
+      ...(user.role === "REP" ? { ownerId: user.id } : {}),
+    },
+    // The ranking needs every open deal, not a page: urgency can lift a smaller deal.
+    take: 2000,
+    select: {
+      id: true,
+      name: true,
+      stage: true,
+      grade: true,
+      score: true,
+      amount: true,
+      weightedValue: true,
+      closeDate: true,
+      lastActivityAt: true,
+      explanation: true,
+      account: { select: { name: true } },
+      owner: { select: { name: true } },
+    },
+  });
+  const deals = rows.map(({ account, owner, explanation, ...r }) => ({
+    ...r,
+    account: account.name,
+    owner: owner.name,
+    nextBestActions: (explanation as unknown as ScoreExplanation | null)?.nextBestActions ?? [],
+  }));
+  return { items: rankFocus(deals, now, limit), limit };
 }

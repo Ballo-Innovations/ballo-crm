@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
+import { Crosshair } from "lucide-react";
 
 import { getSessionUser } from "@/lib/auth";
 import { getCommitteeView } from "@/modules/abm/queries";
@@ -50,7 +52,16 @@ export default async function PipelinePage({
 
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Pipeline</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-[26px] font-bold tracking-tight">Pipeline</h1>
+        <Link
+          href="/pipeline/focus"
+          className="bg-card hover:bg-line inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors"
+        >
+          <Crosshair aria-hidden className="size-4" />
+          Focus List
+        </Link>
+      </div>
       <PipelineBoard
         params={params}
         result={result}
