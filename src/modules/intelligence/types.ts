@@ -4,4 +4,63 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
-export {};
+import type { CommitteeRole, EngagementType, Grade, Lifecycle, Stage } from "@prisma/client";
+
+// ---------- Scoring (E4-01), docs/01-product/02-scoring-and-grading-spec.md ----------
+
+export const FACTOR_KEYS = [
+  "stage",
+  "committee",
+  "engagement",
+  "recency",
+  "size",
+  "health",
+  "competitor",
+  "budget",
+] as const;
+export type FactorKey = (typeof FACTOR_KEYS)[number];
+
+/** One line of the explanation: what the factor is, its multiplier, and whether it helps. */
+export type ScoreFactor = {
+  key: FactorKey;
+  label: string;
+  /** The multiplier applied to the score (stage: `p_stage`). */
+  value: number;
+  /** "+" when the factor is where it should be, "-" when it holds the score down. */
+  impact: "+" | "-";
+};
+
+/** The explanation payload from the spec; stored as JSON on `Opportunity.explanation`. */
+export type ScoreExplanation = {
+  score: number;
+  grade: Grade;
+  /** Whole ngwee. */
+  weightedValue: number;
+  factors: ScoreFactor[];
+  nextBestActions: string[];
+  /** Set when the grade was lowered one level for no activity in over 30 days. */
+  downgradedFrom?: Grade;
+};
+
+export type CommitteeFact = { role: CommitteeRole; engaged: boolean };
+
+/** Everything the score is computed from. Plain values only, so the function stays pure. */
+export type ScoreInput = {
+  stage: Stage;
+  /** Annual value in ngwee. */
+  amount: number;
+  committee: readonly CommitteeFact[];
+  /** Account engagement score `e`, 0 to 100 (events in the last 90 days, capped). */
+  engagementScore: number;
+  /** How many events of each type are behind the engagement score; only used in the label. */
+  engagementMix?: Partial<Record<EngagementType, number>>;
+  /** Whole days since the deal's last activity. */
+  daysSinceActivity: number;
+  /** Median amount of the sector's deals, or null when there is nothing to compare with. */
+  sectorMedianAmount: number | null;
+  lifecycle: Lifecycle;
+  /** Account health roll-up (lifecycle x escalations, E2-06); replaces the lifecycle value. */
+  healthScore?: number;
+  competitorPresent: boolean;
+  budgetConfirmed: boolean;
+};
