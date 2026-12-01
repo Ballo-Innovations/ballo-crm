@@ -127,7 +127,7 @@ test("only Tier 1 and 2 are listed; a row opens the committee map and the accoun
       await names(page).filter({ hasText: name }).click();
       await expect(page).toHaveURL(/open=/, { timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
-    const drawer = page.getByRole("complementary", { name });
+    const drawer = page.getByRole("dialog", { name });
     await expect(drawer.getByRole("heading", { name })).toBeVisible();
     await expect(drawer.getByText(`${prefix} Racks`)).toBeVisible();
     const map = drawer.getByTestId("committee-map");

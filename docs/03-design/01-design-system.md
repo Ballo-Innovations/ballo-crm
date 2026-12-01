@@ -92,7 +92,7 @@ KPI numbers 24px/700, body 15px, secondary 13px, labels 12px. Money right-aligne
 - **Top bar** sits inside the panel, pinned above the scrolling content: search (⌘K) on the
   left; Quick add (black), notifications, theme toggle and user menu on the right. Controls are
   `--card` on the grey panel.
-- **Detail views** open in the right-side Drawer, never a new page (see Drawer below).
+- **Detail views** open in the centred detail modal, never a new page (see Detail modal below).
 - **Phone (≤720px)**: sidebar becomes a slide-in drawer with a scrim (menu button top left);
   top bar is menu · logo · round icon buttons, with search on its own full-width row; KPIs in a
   2-column grid; tables turn into stacked cards; no horizontal page scroll.
@@ -130,7 +130,22 @@ Reference: option F in `docs/03-design/reference/login-options.html`.
 - **Phone (≤1024px):** stacks: logo and a smaller greeting on top, the island fills the rest
   with a 10px inset and 24px radius.
 
-## Drawer (decided: docked side panel)
+## Detail modal (decided: replaces the docked drawer)
+
+Every detail view (deal, account, lead, engagement, user and the "new" forms) opens in a centred
+modal, chosen by the owner over the docked side panel. `DockedDrawer` renders it, so the API and
+the call sites are unchanged.
+
+- A `--card` panel, 24px radius, up to 720px wide and 86% of the viewport tall, over a black 30%
+  scrim with a light blur. The page behind is locked from scrolling.
+- Same structure as before: header (avatar, title, subtitle, ✕), pill tabs, scrolling body,
+  footer with actions.
+- Closes with ✕, Esc or a click on the scrim; focus moves in on open and back to the opener on
+  close. It is a `role="dialog"` named by its title (tests use `getByRole("dialog", { name })`).
+- Deep link unchanged: `?open=<id>`.
+- Phone: fills the screen inset by 8px.
+
+## Drawer (superseded by the detail modal above, kept for history)
 
 Reference: option B in `docs/03-design/reference/drawer-options.html` (click a row to open it).
 

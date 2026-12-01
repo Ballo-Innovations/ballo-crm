@@ -39,7 +39,7 @@ test.afterAll(async () => {
 test("the Timeline tab lists events newest first and filters by type", async ({ page }) => {
   await signIn(page);
   await page.goto(`/accounts?open=${accountId}&section=timeline`);
-  const drawer = page.getByRole("complementary", { name: "SolarZed" });
+  const drawer = page.getByRole("dialog", { name: "SolarZed" });
   const titles = () =>
     drawer.getByRole("listitem").filter({ hasText: TAG }).getByRole("heading").allTextContents();
 

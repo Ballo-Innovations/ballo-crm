@@ -20,7 +20,7 @@ test("adds a lead, finds it, and moves it to Qualified", async ({ page }, info) 
   await expect(page.getByRole("heading", { level: 1, name: "Leads" })).toBeVisible();
 
   await page.getByRole("button", { name: "Add lead" }).click();
-  const drawer = page.getByRole("complementary", { name: "New lead" });
+  const drawer = page.getByRole("dialog", { name: "New lead" });
   await drawer.getByRole("button", { name: "Save lead" }).click();
   await expect(drawer.getByText("Enter the company name.")).toBeVisible();
 
@@ -37,7 +37,7 @@ test("adds a lead, finds it, and moves it to Qualified", async ({ page }, info) 
   await expect(name).toHaveCount(1);
 
   await name.click();
-  const edit = page.getByRole("complementary", { name: company });
+  const edit = page.getByRole("dialog", { name: company });
   await edit.getByRole("radio", { name: "Qualified", exact: true }).click();
   await edit.getByRole("button", { name: "Save lead" }).click();
   await expect(page.getByText("Lead saved")).toBeVisible();

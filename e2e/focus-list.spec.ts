@@ -131,7 +131,7 @@ test("a rep sees their own top 5, ranked by weighted value x urgency, with chips
   // Open goes to the deal's drawer on Pipeline.
   await first.getByRole("link", { name: `Open ${prefix} Closing` }).click();
   await expect(page).toHaveURL(new RegExp(`/pipeline\\?open=${closing.id}`));
-  await expect(page.getByRole("complementary", { name: `${prefix} Closing` })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: `${prefix} Closing` })).toBeVisible();
 });
 
 test("a manager sees the top 10 across owners, with each deal's owner", async ({ page }, info) => {
