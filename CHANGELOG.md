@@ -9,6 +9,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E4-06: Focus List at `/pipeline/focus`, one click from Pipeline. Open deals are ranked by
+  priority = weighted value x urgency (1.5 when the close date is under 30 days away, 1.2 when
+  the deal has been quiet for more than 14 days, else 1.0). A rep sees their own top 5, a manager
+  the top 10 across owners. Each row has the rank, deal, account, grade badge, weighted value, an
+  urgency chip, a one-line reason with the next step, and Open, which shows the deal's drawer.
+  `rankFocus`, `urgencyFor` and `focusReason` are pure functions in
+  `src/modules/intelligence/service.ts`. Playwright spec in `e2e/focus-list.spec.ts`.
+
 - E4-05: nightly recompute job. `runNightlyJob` rolls up account health and recomputes every open
   opportunity, writing a `ScoreHistory` point where the score or grade changed. A deal with no
   activity for more than 30 days drops a grade through the scoring rules, its explanation says

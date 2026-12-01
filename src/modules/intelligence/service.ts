@@ -4,26 +4,31 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`scoring.test.ts`).
 
-import type { CommitteeRole, EngagementType, Grade, Lifecycle, Stage } from "@prisma/client";
+import type { CommitteeRole, EngagementType, Grade, Lifecycle, Role, Stage } from "@prisma/client";
+
+import { formatZMWCompact } from "@/lib/money";
 
 import { COMMITTEE_ROLE_WEIGHT, committeeCoverage } from "@/modules/abm/service";
 import { ENGAGEMENT_CAP } from "@/modules/engagement/service";
-import { STAGE_PROBABILITY } from "@/modules/pipeline/service";
+import { closeDateLabel, STAGE_PROBABILITY } from "@/modules/pipeline/service";
 
 import type {
   ActionTarget,
   CommitteeFact,
   FactorKey,
+  FocusDeal,
+  FocusItem,
   ScoreAction,
   ScoreExplanation,
   ScoreFactor,
   ScoreHistoryPoint,
   ScoreInput,
   ScoreView,
+  Urgency,
   WaterfallRow,
 } from "./types";
 
-export type { ScoreInput } from "./types";
+export type { FocusDeal, ScoreInput } from "./types";
 
 // ---------- Scoring (E4-01) ----------
 //
@@ -555,4 +560,86 @@ export function jobsEnabled(env: { APP_ENV?: string; JOBS_ENABLED?: string }): b
   if (env.JOBS_ENABLED === "true") return true;
   if (env.JOBS_ENABLED === "false") return false;
   return env.APP_ENV === "dev" || env.APP_ENV === "stage" || env.APP_ENV === "prod";
+}
+
+// ---------- Focus List (E4-06) ----------
+//
+// Recommender spec, "Opportunity ranking": priority = weightedValue x urgency.
+
+/** Urgency rules, most urgent first; the first that applies wins. */
+export const URGENCY = {
+  /** The close date is under this many days away (or already past). */
+  closingSoon: { underDays: 30, factor: 1.5 },
+  /** No activity for more than this many days: the deal needs rescue. */
+  needsRescue: { overDays: 14, factor: 1.2 },
+  none: { factor: 1.0 },
+} as const;
+
+/** How many deals the list shows: the top 5 for a rep, the top 10 for everyone else. */
+export const FOCUS_LIMIT = { rep: 5, manager: 10 } as const;
+
+export function focusLimit(role: Role): number {
+  return role === "REP" ? FOCUS_LIMIT.rep : FOCUS_LIMIT.manager;
+}
+
+export function urgencyFor(
+  deal: Pick<FocusDeal, "closeDate" | "lastActivityAt">,
+  now: Date,
+): Urgency {
+  const closesIn = (deal.closeDate.getTime() - now.getTime()) / DAY_MS;
+  if (closesIn < URGENCY.closingSoon.underDays) {
+    return {
+      kind: "CLOSING_SOON",
+      factor: URGENCY.closingSoon.factor,
+      label: closeDateLabel(deal.closeDate, now),
+    };
+  }
+  const quiet = daysBetween(deal.lastActivityAt, now);
+  if (quiet > URGENCY.needsRescue.overDays) {
+    return {
+      kind: "NEEDS_RESCUE",
+      factor: URGENCY.needsRescue.factor,
+      label: `Quiet ${quiet} days`,
+    };
+  }
+  return { kind: "NONE", factor: URGENCY.none.factor, label: null };
+}
+
+const sentenceCase = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/**
+ * The one line on a Focus List row: why the deal is here and what to do next. Deterministic
+ * text; E5-04 swaps in the AI one-liner and keeps this as its fallback.
+ */
+export function focusReason(deal: FocusDeal, now: Date): string {
+  const urgency = urgencyFor(deal, now);
+  const why =
+    urgency.kind === "CLOSING_SOON"
+      ? `${urgency.label}.`
+      : urgency.kind === "NEEDS_RESCUE"
+        ? `Quiet for ${daysBetween(deal.lastActivityAt, now)} days, needs rescue.`
+        : `${GRADE_NAME[deal.grade]} deal in ${STAGE_LABEL[deal.stage]}, ${formatZMWCompact(deal.weightedValue)} weighted.`;
+  const next = deal.nextBestActions[0];
+  return next ? `${why} Next: ${sentenceCase(next)}.` : why;
+}
+
+/**
+ * The ranked list: every open deal's priority (weighted value x urgency), highest first, cut
+ * to the top `limit`. Ties go to the bigger weighted value, then the name, so the order is
+ * stable from one load to the next.
+ */
+export function rankFocus(deals: readonly FocusDeal[], now: Date, limit: number): FocusItem[] {
+  return deals
+    .map((d) => {
+      const urgency = urgencyFor(d, now);
+      return { ...d, urgency, priority: Math.round(d.weightedValue * urgency.factor) };
+    })
+    .sort(
+      (a, b) =>
+        b.priority - a.priority ||
+        b.weightedValue - a.weightedValue ||
+        a.name.localeCompare(b.name),
+    )
+    .slice(0, limit)
+    .map((d, i) => ({ ...d, rank: i + 1, reason: focusReason(d, now) }));
 }

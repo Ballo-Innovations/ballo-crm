@@ -132,3 +132,42 @@ export type AccountDeal = {
   /** Annual value in ngwee. */
   amount: number;
 };
+
+// ---------- Focus List (E4-06), recommender spec "Opportunity ranking" ----------
+
+export type UrgencyKind = "CLOSING_SOON" | "NEEDS_RESCUE" | "NONE";
+
+export type Urgency = {
+  kind: UrgencyKind;
+  /** What the weighted value is multiplied by: 1.5, 1.2 or 1.0. */
+  factor: number;
+  /** The chip: "Closes in 12 days", "Quiet 18 days"; null when there is nothing urgent. */
+  label: string | null;
+};
+
+/** An open deal as the ranking needs it. */
+export type FocusDeal = {
+  id: string;
+  name: string;
+  account: string;
+  owner: string;
+  stage: Stage;
+  grade: Grade;
+  score: number;
+  amount: number;
+  weightedValue: number;
+  closeDate: Date;
+  lastActivityAt: Date;
+  nextBestActions: string[];
+};
+
+export type FocusItem = FocusDeal & {
+  rank: number;
+  /** weightedValue x urgency, in whole ngwee. */
+  priority: number;
+  urgency: Urgency;
+  /** One line on why this deal is on the list (template; AI text replaces it in E5-04). */
+  reason: string;
+};
+
+export type FocusList = { items: FocusItem[]; limit: number };
