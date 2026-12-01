@@ -41,7 +41,7 @@ import {
 } from "@/modules/pipeline/types";
 
 import type { CommitteeView } from "@/modules/abm/types";
-import type { ScoreView } from "@/modules/intelligence/types";
+import type { OpportunityPrefill, ScoreView } from "@/modules/intelligence/types";
 
 import { OpportunityDrawerBody, type DealTab } from "./opportunity-drawer";
 
@@ -70,6 +70,7 @@ export function PipelineBoard({
   score = null,
   dealTab = "overview",
   layout = "board",
+  prefill = null,
 }: {
   params: BoardParams;
   result: BoardResult | "error";
@@ -88,6 +89,8 @@ export function PipelineBoard({
   dealTab?: DealTab;
   /** Board or list (E4-04); in the URL as `?view=list`. */
   layout?: DealLayout;
+  /** What the new-deal form starts with when opened from a recommendation (E5-03). */
+  prefill?: OpportunityPrefill | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -460,6 +463,7 @@ export function PipelineBoard({
             committee={committee}
             score={score}
             initialTab={dealTab}
+            prefill={prefill}
             onMove={(stage) => dealCard && void move(dealCard, stage)}
             onCloseDeal={(stage) => dealCard && setClosing({ card: dealCard, stage })}
             onSaved={(id) => (openView === "new" ? setOpen(id) : router.refresh())}

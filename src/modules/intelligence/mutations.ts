@@ -9,7 +9,10 @@ import { Prisma, Sector, type EngagementType } from "@prisma/client";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { assertCan } from "@/lib/rbac";
+import { AppError } from "@/lib/errors";
+import { generateNarrativeResult } from "@/lib/llm";
+import type { NarrativeDeps } from "@/lib/narrative-client";
+import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { accountEngagementScore, engagementWindowStart } from "@/modules/engagement/service";
 import { OPEN_STAGES } from "@/modules/pipeline/types";
 
@@ -21,7 +24,15 @@ import {
   ESCALATION_OPEN,
   median,
 } from "./service";
-import type { ScoreExplanation } from "./types";
+import {
+  acceptNarrative,
+  buildRecommendationPrompt,
+  recommendationFallback,
+  type RecommendationFacts,
+} from "./narrative/service";
+import { peerAdoption, topRecommendations } from "./recommender/service";
+import type { RecommendationResult } from "./recommender/types";
+import type { RecommendationCard, ScoreExplanation } from "./types";
 
 type Tx = Prisma.TransactionClient;
 type Client = Tx | typeof db;
@@ -271,4 +282,203 @@ export function countUnscoredDeals(): Promise<number> {
   return db.opportunity.count({
     where: { stage: { in: [...OPEN_STAGES] }, explanation: { equals: Prisma.DbNull } },
   });
+}
+
+// ---------- Recommendations (E5-03) ----------
+
+const DAY_MS = 86_400_000;
+export const RECO_KIND = "RECO_NARRATIVE";
+
+export type AccountRecommendations = {
+  accountId: string;
+  accountName: string;
+  results: RecommendationResult[];
+  /** The facts each narrative is built from and checked against, by product code. */
+  facts: Map<string, RecommendationFacts>;
+};
+
+/**
+ * Runs the rule engine for one account from what the database says now: its services, sector
+ * and sites, tours and demos, champions, escalations, renewals, and what its sector peers own.
+ * Reads only. Null when the account does not exist.
+ */
+export async function computeRecommendations(
+  accountId: string,
+  now: Date = new Date(),
+): Promise<AccountRecommendations | null> {
+  const account = await db.account.findUnique({
+    where: { id: accountId },
+    select: {
+      id: true,
+      name: true,
+      sector: true,
+      sites: true,
+      lifecycle: true,
+      subscriptions: { where: { active: true }, select: { productCode: true } },
+      events: {
+        where: {
+          OR: [
+            {
+              type: "DC_TOUR",
+              occurredAt: { gte: new Date(now.getTime() - 180 * DAY_MS), lte: now },
+            },
+            { type: "DEMO", productCode: { not: null }, occurredAt: { lte: now } },
+          ],
+        },
+        select: { type: true, productCode: true },
+      },
+      contracts: {
+        where: {
+          status: { in: ["ACTIVE", "SIGNED"] },
+          endDate: { gte: now, lte: new Date(now.getTime() + 90 * DAY_MS) },
+        },
+        select: { id: true },
+        take: 1,
+      },
+      opportunities: {
+        where: { stage: { in: [...OPEN_STAGES] }, committee: { some: { role: "CHAMPION" } } },
+        select: { id: true },
+        take: 1,
+      },
+    },
+  });
+  if (!account) return null;
+  const [catalogue, openEscalations, peers] = await Promise.all([
+    db.product.findMany({ select: { code: true, name: true, category: true, listPrice: true } }),
+    db.engagementEvent.count({ where: { accountId, ...OPEN_ESCALATION } }),
+    db.account.findMany({
+      where: { sector: account.sector, id: { not: accountId } },
+      select: { subscriptions: { where: { active: true }, select: { productCode: true } } },
+    }),
+  ]);
+  const results = topRecommendations(
+    {
+      sector: account.sector,
+      sites: account.sites,
+      lifecycle: account.lifecycle,
+      owned: account.subscriptions.map((s) => s.productCode),
+      dcTourWithin180d: account.events.some((e) => e.type === "DC_TOUR"),
+      demoedProducts: account.events.flatMap((e) =>
+        e.type === "DEMO" && e.productCode ? [e.productCode] : [],
+      ),
+      championExists: account.opportunities.length > 0,
+      openEscalations,
+      renewalWithin90d: account.contracts.length > 0,
+    },
+    catalogue,
+    peerAdoption(peers.map((p) => p.subscriptions.map((s) => s.productCode))),
+  );
+  const names = catalogue.map(({ code, name }) => ({ code, name }));
+  return {
+    accountId,
+    accountName: account.name,
+    results,
+    facts: new Map(
+      results.map((r) => [
+        r.productCode,
+        {
+          accountName: account.name,
+          productCode: r.productCode,
+          productName: r.productName,
+          probability: r.probability,
+          estimatedValue: r.estimatedValue,
+          reasons: r.reasons,
+          catalogue: names,
+        },
+      ]),
+    ),
+  };
+}
+
+/**
+ * Recomputes an account's recommendations, asks Brutus for the words (cached; the template when
+ * Brutus is not available) and stores the result in `Recommendation`. Dismissed products stay
+ * dismissed. `regenerate` asks Brutus again even when the facts have not changed.
+ */
+export async function refreshRecommendations(
+  accountId: string,
+  opts: { now?: Date; regenerate?: boolean; deps?: Partial<NarrativeDeps> } = {},
+): Promise<RecommendationCard[]> {
+  const computed = await computeRecommendations(accountId, opts.now);
+  if (!computed) return [];
+  const cards: RecommendationCard[] = [];
+  for (const r of computed.results) {
+    const facts = computed.facts.get(r.productCode)!;
+    const out = await generateNarrativeResult(
+      {
+        kind: RECO_KIND,
+        refId: `${accountId}:${r.productCode}`,
+        prompt: buildRecommendationPrompt(facts),
+        fallback: recommendationFallback(facts),
+        accept: (reply) => acceptNarrative(reply, facts),
+        regenerate: opts.regenerate,
+      },
+      opts.deps,
+    );
+    cards.push({
+      productCode: r.productCode,
+      productName: r.productName,
+      probability: r.probability,
+      estimatedValue: r.estimatedValue,
+      reasons: r.reasons,
+      narrative: out.text,
+      narrativeSource: out.source === "fallback" ? "template" : "ai",
+    });
+  }
+  const dismissed = new Set(
+    (
+      await db.recommendation.findMany({
+        where: { accountId, dismissed: true },
+        select: { productCode: true },
+      })
+    ).map((d) => d.productCode),
+  );
+  await db.$transaction([
+    db.recommendation.deleteMany({ where: { accountId } }),
+    db.recommendation.createMany({
+      data: cards.map((c) => ({
+        accountId,
+        productCode: c.productCode,
+        probability: c.probability,
+        estimatedValue: c.estimatedValue,
+        reasons: c.reasons,
+        narrative: c.narrative,
+        dismissed: dismissed.has(c.productCode),
+        generatedAt: opts.now ?? new Date(),
+      })),
+    }),
+  ]);
+  return cards;
+}
+
+/**
+ * "Regenerate" on Account 360: a manager or admin asks Brutus for fresh words. Audited.
+ */
+export async function regenerateRecommendations(
+  user: SessionUser,
+  accountId: string,
+  deps?: Partial<NarrativeDeps>,
+): Promise<RecommendationCard[]> {
+  assertRole(user, ["ADMIN", "MANAGER"]);
+  if (typeof accountId !== "string" || !/^[\w-]{1,40}$/.test(accountId)) {
+    throw new AppError("VALIDATION", "That account isn't available.");
+  }
+  const visible = await db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id: accountId }] },
+    select: { id: true },
+  });
+  if (!visible) throw new AppError("NOT_FOUND", "That account isn't available.");
+  return withAudit<RecommendationCard[]>(
+    {
+      actor: user,
+      entity: "Recommendation",
+      entityId: accountId,
+      action: "UPDATE",
+      after: (cards: RecommendationCard[]) => ({
+        products: cards.map((c) => c.productCode),
+        sources: cards.map((c) => c.narrativeSource),
+      }),
+    },
+    () => refreshRecommendations(accountId, { regenerate: true, deps }),
+  );
 }

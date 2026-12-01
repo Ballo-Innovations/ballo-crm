@@ -9,6 +9,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E5-03: recommendation cards on Account 360. The Overview tab shows the account's top three
+  cross-sell recommendations (product, adoption probability, list price, reasons and one or two
+  sentences). The rules run on every read, so a demo logged a moment ago already counts; the
+  words come from the `AiArtifact` cache or the template, and reading never calls Brutus.
+  "Regenerate" (managers and admins, audited) asks Brutus again and stores the result in
+  `Recommendation`. "Create opportunity" opens the new-deal form prefilled with the account, a
+  name, the product and its list price (TC-42). Playwright spec in `e2e/recommendations.spec.ts`.
+
 - E5-02: Brutus narrative service. `generateNarrative` in `src/lib/llm.ts` posts the prompt to
   `{BRUTUS_API_URL}/brutus/v1/tasks` with the Bearer key, caches every accepted reply in
   `AiArtifact` (a repeat makes no call; a changed prompt or "regenerate" calls again and replaces

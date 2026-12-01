@@ -20,7 +20,7 @@ import {
   updateOpportunityAction,
 } from "@/modules/pipeline/actions";
 import type { CommitteeView } from "@/modules/abm/types";
-import type { ActionTarget, ScoreView } from "@/modules/intelligence/types";
+import type { ActionTarget, OpportunityPrefill, ScoreView } from "@/modules/intelligence/types";
 import { closeDateLabel, missingCommitteeRoles } from "@/modules/pipeline/service";
 import {
   ACTIVITY_TYPES,
@@ -48,6 +48,7 @@ export function OpportunityDrawerBody({
   committee = null,
   score = null,
   initialTab = "overview",
+  prefill = null,
   onMove,
   onCloseDeal,
   onSaved,
@@ -66,6 +67,8 @@ export function OpportunityDrawerBody({
   score?: ScoreView | null;
   /** The tab the URL asked for (`?tab=score`). */
   initialTab?: DealTab;
+  /** A new deal opened from a recommendation starts with these (E5-03). */
+  prefill?: OpportunityPrefill | null;
   onMove: (stage: Stage) => void;
   onCloseDeal: (stage: "CLOSED_WON" | "CLOSED_LOST") => void;
   onSaved: (id: string) => void;
@@ -78,6 +81,7 @@ export function OpportunityDrawerBody({
     return canCreate ? (
       <DealForm
         deal={null}
+        prefill={prefill}
         preset={preset}
         accounts={accounts}
         onSaved={onSaved}
@@ -459,12 +463,14 @@ const kwacha = (ngwee: number) =>
 
 function DealForm({
   deal,
+  prefill = null,
   preset,
   accounts,
   onSaved,
   onCancel,
 }: {
   deal: OpportunityDetail | null;
+  prefill?: OpportunityPrefill | null;
   preset: OpenStage;
   accounts: { id: string; name: string }[];
   onSaved: (id: string) => void;
@@ -531,6 +537,12 @@ function DealForm({
       noValidate
       className="flex flex-col gap-1"
     >
+      {!deal && prefill && (
+        <p data-testid="prefill-note" className="bg-soft rounded-2xl px-3.5 py-2.5 text-[13px]">
+          Started from a recommendation: the product and its list price are filled in. Change
+          anything before you save.
+        </p>
+      )}
       {!deal && (
         <p className="text-mute text-sm">
           Starts in <span className="text-ink font-semibold">{STAGE_LABEL[preset]}</span>.
@@ -542,7 +554,7 @@ function DealForm({
         </span>
         <select
           name="accountId"
-          defaultValue={deal?.account.id ?? ""}
+          defaultValue={deal?.account.id ?? prefill?.accountId ?? ""}
           className={cn(select, errors.accountId && "border-danger")}
         >
           <option value="">Pick the account</option>
@@ -560,7 +572,7 @@ function DealForm({
       <PillField
         name="name"
         label="Deal name"
-        defaultValue={deal?.name}
+        defaultValue={deal?.name ?? prefill?.name}
         error={errors.name}
         autoFocus={!deal}
       />
@@ -568,7 +580,7 @@ function DealForm({
         name="amount"
         inputMode="decimal"
         label="Annual value (K)"
-        defaultValue={deal ? kwacha(deal.amount) : ""}
+        defaultValue={deal ? kwacha(deal.amount) : prefill ? kwacha(prefill.amount) : ""}
         error={errors.amount}
       />
       <PillField
@@ -581,7 +593,7 @@ function DealForm({
       <PillField
         name="productCodes"
         label="Products (optional, comma separated)"
-        defaultValue={deal?.productCodes.join(", ") ?? ""}
+        defaultValue={(deal?.productCodes ?? prefill?.productCodes ?? []).join(", ")}
         error={errors.productCodes}
       />
       <div className="flex flex-col gap-2 pt-3 text-sm">
