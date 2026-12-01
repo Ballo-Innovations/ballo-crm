@@ -153,3 +153,50 @@ export type SectorDrilldown = {
     weightedValue: number;
   }[];
 };
+
+// ---------- Sales dashboard (E6-05) ----------
+
+export type SalesDeal = {
+  id: string;
+  name: string;
+  account: string;
+  stage: Stage;
+  grade: Grade;
+  score: number;
+  amount: number;
+  weightedValue: number;
+  ownerId: string;
+  owner: string;
+  lastActivityAt: Date;
+};
+
+export type SalesDashboard = {
+  /** The four open stages with the same count, total and weighted as the kanban's columns. */
+  stages: { stage: Stage; count: number; total: number; weighted: number }[];
+  open: { count: number; total: number; weighted: number };
+  /** Deals that reached each step, and the share that moved on from the step before. */
+  funnel: { step: Stage; label: string; count: number; fromPrevious: number | null }[];
+  /** Open deals with no activity for more than 14 days, quietest first (the first eight). */
+  stale: {
+    id: string;
+    name: string;
+    account: string;
+    owner: string;
+    stage: Stage;
+    amount: number;
+    daysQuiet: number;
+  }[];
+  staleCount: number;
+  grades: { grade: Grade; count: number; share: number }[];
+  leaderboard: {
+    rank: number;
+    ownerId: string;
+    owner: string;
+    /** Amount of deals won. */
+    won: number;
+    wonCount: number;
+    openCount: number;
+    weightedPipeline: number;
+    winRate: number | null;
+  }[];
+};
