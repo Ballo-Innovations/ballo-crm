@@ -146,7 +146,7 @@ async function openAccount(page: Page, name: string) {
     await page.locator("[data-account-name]:visible", { hasText: name }).click();
     await expect(page).toHaveURL(/open=/, { timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
-  const drawer = page.getByRole("complementary", { name });
+  const drawer = page.getByRole("dialog", { name });
   await expect(drawer.getByRole("heading", { name })).toBeVisible();
   return drawer;
 }
@@ -181,7 +181,7 @@ test("the drawer is a deep link and closes with Esc", async ({ page }) => {
   const url = page.url();
 
   await page.goto(url);
-  const drawer = page.getByRole("complementary", { name: "ZedMobile" });
+  const drawer = page.getByRole("dialog", { name: "ZedMobile" });
   await expect(drawer.getByTestId("overview-arr")).toHaveText("K510,000");
 
   // The drawer takes focus once the page is interactive; Esc before that has no listener.

@@ -44,7 +44,7 @@ test("a website enquiry becomes a lead that a rep can find by channel", async ({
   await expectNoHorizontalScroll(page);
 
   await name.click();
-  const drawer = page.getByRole("complementary", { name: company });
+  const drawer = page.getByRole("dialog", { name: company });
   await expect(drawer.getByText("Came in via")).toBeVisible();
   await expect(drawer.getByText("Website form").first()).toBeVisible();
   await expect(drawer.getByLabel("Notes (optional)")).toHaveValue(/Internet for our four shops/);

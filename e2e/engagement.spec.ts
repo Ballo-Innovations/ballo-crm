@@ -37,7 +37,7 @@ test("logs a DC tour, recomputes the engagement score and lists the event", asyn
   await expect(page.getByRole("heading", { level: 1, name: "Engagement" })).toBeVisible();
 
   await page.getByRole("button", { name: "Log engagement" }).first().click();
-  const drawer = page.getByRole("complementary", { name: "Log engagement" });
+  const drawer = page.getByRole("dialog", { name: "Log engagement" });
   await drawer.getByRole("button", { name: "Save event" }).click();
   await expect(drawer.getByText("Pick the account.")).toBeVisible();
 
@@ -56,7 +56,7 @@ test("logs a DC tour, recomputes the engagement score and lists the event", asyn
   const row = page.locator("[data-event-title]:visible", { hasText: `${TAG} Tour` });
   await expect(row).toHaveCount(1);
   await row.click();
-  const details = page.getByRole("complementary", { name: `${TAG} Tour of the Lusaka DC` });
+  const details = page.getByRole("dialog", { name: `${TAG} Tour of the Lusaka DC` });
   await expect(details.getByText("Chanda Mulenga")).toBeVisible();
   await expect(details.getByText("+25")).toBeVisible();
   await expectNoHorizontalScroll(page);

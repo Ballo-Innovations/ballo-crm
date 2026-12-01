@@ -50,6 +50,7 @@ conflicts, keep these.
 - Logo motion: needle settles on load and turns with scroll in the landing header, wobbles on
   hover, spins in `LoaderPill`, `pulse` is for Brutus thinking.
 - Landing headings: one word per heading in `LineShadowText` with lime stripes.
+- Detail views open in a centred modal (`DockedDrawer`), not a docked side drawer.
 - Self-hosted fonts (no `next/font/google`).
 
 Source of truth: `docs/03-design/01-design-system.md`.
@@ -81,7 +82,7 @@ adding anything that is not on it.
   the marketing site only.
   Build from the UI kit in `docs/03-design/reference/kit/` (tokens, component CSS, live
   showcase and the shadcn variable mapping in its README); the `*-options.html` pages contain
-  rejected designs and are background only. Detail views open in the right Drawer, not a new
+  rejected designs and are background only. Detail views open in the centred detail modal (`DockedDrawer`), not a new
   page.
 - Reuse the built components before writing new ones (all shown on `/kit`): `AppShell`,
   `CommandPalette`, `KpiCard`, `AppButton`, `Pill`, `GradeBadge`, `EntityAvatar`, `DataTable`,

@@ -127,7 +127,7 @@ test("kanban cards and the opportunity list both show the grade badge", async ({
 
   // A row opens the same drawer.
   await racks.getByRole("button", { name: `${prefix} Racks` }).click();
-  await expect(page.getByRole("complementary", { name: `${prefix} Racks` })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: `${prefix} Racks` })).toBeVisible();
 
   // The view survives a reload.
   await page.reload();
@@ -194,7 +194,7 @@ test("Account 360 lists the account's open deals with their grade badges", async
   const { retail, racks } = await seed(prefix);
   await signIn(page);
   await page.goto(`/accounts?q=${encodeURIComponent(prefix)}&open=${retail.id}`);
-  const drawer = page.getByRole("complementary", { name: `${prefix} Kafue Foods` });
+  const drawer = page.getByRole("dialog", { name: `${prefix} Kafue Foods` });
   const deals = drawer.getByRole("region", { name: "Open deals" });
   const row = deals.getByRole("link", { name: new RegExp(`${prefix} Racks`) });
   await expect(row).toContainText("Silver · 50");
@@ -204,5 +204,5 @@ test("Account 360 lists the account's open deals with their grade badges", async
   // The deal is one click away.
   await row.click();
   await expect(page).toHaveURL(new RegExp(`/pipeline\\?open=${racks.id}`));
-  await expect(page.getByRole("complementary", { name: `${prefix} Racks` })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: `${prefix} Racks` })).toBeVisible();
 });

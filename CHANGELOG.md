@@ -109,6 +109,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- Detail views across the app (deals, accounts, leads, engagement, users) open in a centred
+  modal instead of the docked side drawer.
 - Seed: every seeded deal's score, grade and weighted value is now computed from its seeded
   facts with the scoring spec's formula (it used to be a hand-picked number), and the facts are
   shaped so the result is a sensible spread: 6 Platinum, 16 Gold, 18 Silver and 95 Bronze open
