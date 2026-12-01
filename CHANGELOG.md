@@ -9,6 +9,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E5-05: whitespace matrix. `buildWhitespaceMatrix` (pure) turns a sector's accounts and the
+  catalogue into accounts x products, each cell owned, recommended (with the rule engine's
+  probability) or neither, with the whitespace value (recommended products x list price) per
+  account and in total. `getSectorWhitespace` loads it for the accounts a user may see, and the
+  `WhitespaceMatrix` component (`src/components/intelligence/`) draws it. The sector drilldown
+  (E6-03) is the screen that uses it.
+
 - Logo "Lime north": the compass needle's north half is lime, in the header, sidebar and favicon.
 - Logo motion: the needle settles on load and turns with scroll on the landing header, wobbles
   on hover, and spins in the loader pill; a pulse variant is ready for Brutus.

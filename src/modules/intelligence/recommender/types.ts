@@ -75,3 +75,19 @@ export type RecommendationResult = {
   baseProbability: number;
   modifiers: { key: ModifierKey; delta: number }[];
 };
+
+// ---------- Whitespace matrix (E5-05) ----------
+
+export type WhitespaceCell =
+  | { code: string; state: "owned" }
+  | { code: string; state: "recommended"; probability: number }
+  | { code: string; state: "none" };
+
+export type WhitespaceMatrix = {
+  /** One column per catalogue product, with how many of the accounts own or are recommended it. */
+  products: { code: string; name: string; listPrice: number; owned: number; recommended: number }[];
+  /** One row per account, by name; `cells` are in the same order as `products`. */
+  rows: { id: string; name: string; cells: WhitespaceCell[]; whitespaceValue: number }[];
+  /** Sum of the list price of every recommended product (VSI spec, "Whitespace value"). */
+  whitespaceValue: number;
+};
