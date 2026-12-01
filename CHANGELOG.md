@@ -17,6 +17,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Nebula backdrop behind the landing hero (replacing the waves there) and the login greeting:
+  `NebulaBackdrop` on the MIT `components/ui/nebula-space-background.tsx`, tinted from the
+  monochrome tokens, drifts for 10 seconds then rests.
 - E10-06: Index on engagement events by deal (the deal drawer's activity list); an integration test
   proves the Kanban, deal drawer and Account 360 loaders run a fixed number of queries (no N+1).
 - E8-04: `/openapi.json` (public, OpenAPI 3.1) generated from the zod schemas with `z.toJSONSchema`,

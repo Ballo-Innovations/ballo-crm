@@ -69,6 +69,19 @@ test("the login page shows the BalloCRM logo, a time-of-day greeting and the sig
   await expect(page.getByLabel("Password")).toBeVisible();
 });
 
+test("the greeting side of the login page sits on the nebula, hidden from screen readers", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  const nebula = page.locator("section:has-text('close something') [data-nebula]");
+  await expect(nebula).toHaveCount(1);
+  await expect(nebula).toHaveAttribute("aria-hidden", "true");
+  await expect(nebula.locator("canvas")).toBeVisible();
+  // the form still works on top of it
+  await page.getByLabel("Work email").fill("someone@example.com");
+  await expect(page.getByLabel("Work email")).toHaveValue("someone@example.com");
+});
+
 test("the password can be shown and hidden again", async ({ page }) => {
   await page.goto("/login");
   const field = page.getByLabel("Password");

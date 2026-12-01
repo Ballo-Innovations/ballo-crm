@@ -3,13 +3,13 @@ import { Sparkles } from "lucide-react";
 
 import { HeroLink } from "./hero-link";
 import { ProductShowcase } from "./product-showcase";
-import { WaveBackground } from "./wave-background";
+import { NebulaBackdrop } from "./nebula-backdrop";
 
-/** Option A "Product stage": centred headline over gradient waves, then the app preview. */
+/** Option A "Product stage": centred headline over the nebula backdrop, then the app preview. */
 export function HeroSection() {
   return (
     <section className="relative isolate overflow-hidden px-2 pt-12 md:px-4 md:pt-20">
-      <WaveBackground />
+      <NebulaBackdrop className="max-h-[1000px]" />
       <div className="mx-auto flex max-w-[960px] flex-col items-center gap-5 text-center">
         <span className="bg-soft inline-flex items-center gap-2 rounded-full py-1.5 pr-4 pl-1.5 text-[13px] font-semibold md:text-sm">
           <span className="bg-ink text-shell inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs">
