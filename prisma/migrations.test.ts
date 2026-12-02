@@ -33,19 +33,22 @@ describe("prisma migrations", () => {
     // 21 since Notification; 25 with multi-tenancy (ADR-005): Organisation, Membership, Invite
     // and PipelineStage; 26 with PasswordResetToken (self-service reset); 36 with the lead
     // engine (E13-02): LeadEvidence, LeadMessage, LeadIdentity, LeadSource, LeadSourceRun,
-    // ChannelConnection, IntakeLink, WatchedPage, LeadProfile and DoNotContact; 37 with
-    // Payment (E12-10); 38 with WebhookSecret (E12-19); 39 with SectorOption (E12-15); 48 with
-    // follow-up (E14-01): Task, MessageTemplate, Sequence, SequenceStep, SequenceEnrolment,
-    // SequenceEvent, AutomationRule, AutomationRun and QueueSnooze.
-    expect(models).toHaveLength(48);
+    // ChannelConnection, IntakeLink, WatchedPage, LeadProfile and DoNotContact; plus Payment, WebhookSecret and SectorOption on dev (E12-10, E12-19, E12-15); 45 with follow-up
+    // (E14-01): Task, MessageTemplate, Sequence, SequenceStep, SequenceEnrolment, SequenceEvent,
+    // AutomationRule, AutomationRun and QueueSnooze; 68 with quoting (E15-01): ProductFaq,
+    // Competitor, OpportunityCompetitor, Objection, DiscoveryGuide, DiscoveryAnswer, SalesAsset,
+    // Attachment, PriceRule, Quote, QuoteLine, QuoteApproval, DiscountLimit, BookingPage,
+    // MeetingType, Availability, Booking, DealRoom, DealRoomStep, DealRoomView, TrackedLink,
+    // MessageEvent and LearningProgress.
+    expect(models).toHaveLength(71);
     // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005); 26 with the lead
     // engine's LeadKind, LeadLawfulBasis, LeadTriage, MessageDirection, IdentityKind,
     // LeadSourceRunStatus, ChannelProvider, ConnectionStatus, IntakeLinkKind, DoNotContactKind;
-    // 28 with billing's PaymentStatus and PaymentKind (E12-10); 29 with WebhookKind (E12-19);
-    // 28 once Sector became each organisation's own list (E12-15); 35 with follow-up (E14-01):
-    // TaskKind, TaskSource, TemplateChannel, SequenceAction, EnrolmentStatus, SequenceEventKind
-    // and AutomationRunStatus.
-    expect(enums).toHaveLength(35);
+    // 33 with follow-up (E14-01): TaskKind, TaskSource, TemplateChannel, SequenceAction,
+    // EnrolmentStatus, SequenceEventKind and AutomationRunStatus; 41 with quoting (E15-01):
+    // SalesAssetKind, PriceRuleKind, QuoteStatus, ApprovalStatus, MeetingPlace, BookingStatus,
+    // PlanSide and MessageEventKind.
+    expect(enums).toHaveLength(43);
   });
 
   it("are locked to PostgreSQL", () => {

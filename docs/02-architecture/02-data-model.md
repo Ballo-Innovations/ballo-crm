@@ -161,6 +161,39 @@ Added in one migration by E14-01 (`20261203000000_follow_up`). Every table below
 A record's next step is its earliest open task, read from `Task`, so `Opportunity` and `Lead`
 carry no next-step columns that could drift from the tasks.
 
+## Product knowledge and quoting (E15)
+
+Added in one migration by E15-01 (`20261203100000_quoting`). Every new table has
+`organisationId`; row-level security comes with E12-09 for all tables at once.
+
+| Table / change          | What it holds                                                                                                                                                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Product` (new fields)  | Knowledge: `summary`, `audience`, `benefits`, `specs` (name and value rows), `sla`, `prerequisites`, `availability`, `knowledgeUpdatedAt`/`ById`; `setupFee` (ngwee)                                                                          |
+| `ProductFaq`            | A product's common question and approved answer, in order                                                                                                                                                                                     |
+| `Competitor`            | A named competitor and its battlecard: `strengths`, `weaknesses`, `positioning`, `questions`; name unique per organisation                                                                                                                    |
+| `OpportunityCompetitor` | Which competitors are named on a deal; `Opportunity.competitorPresent` stays and is derived from it. `Opportunity.lostToCompetitorId` is new                                                                                                  |
+| `Objection`             | An objection and its approved answer, optionally for a product and a sector                                                                                                                                                                   |
+| `DiscoveryGuide`        | The questions to ask for a product at a stage (unique per organisation, product and stage)                                                                                                                                                    |
+| `DiscoveryAnswer`       | A guide question answered on a deal                                                                                                                                                                                                           |
+| `SalesAsset`            | Proof material (`CASE_STUDY DATASHEET PRESENTATION OTHER`) with sector, products, the stored file, a send count and `retiredAt`                                                                                                               |
+| `Attachment`            | A file on exactly one lead, deal or account (database check), stored under the organisation's prefix                                                                                                                                          |
+| `PriceRule`             | A pricing rule on a product: `kind` (`TIER TERM VOLUME BUNDLE`), `config`, `active`                                                                                                                                                           |
+| `Quote`                 | A priced offer on a deal: `number` and `version` (unique per organisation), `status` (`DRAFT PENDING_APPROVAL APPROVED SENT VIEWED ACCEPTED DECLINED EXPIRED`), `validUntil`, totals in ngwee, `tokenHash` (the public token is never stored) |
+| `QuoteLine`             | One product on a quote: quantity, term, unit price, rule and manual discounts, setup fee, total and the rules applied                                                                                                                         |
+| `QuoteApproval`         | A request to send a quote over the sender's discount limit (`PENDING APPROVED REJECTED`), with reason and comment                                                                                                                             |
+| `DiscountLimit`         | The largest discount a role may give without approval, in basis points                                                                                                                                                                        |
+| `BookingPage`           | A user's public booking page: `handle` (unique), time zone                                                                                                                                                                                    |
+| `MeetingType`           | A kind of meeting a user offers: name, minutes, place (`IN_PERSON CALL VIDEO`)                                                                                                                                                                |
+| `Availability`          | A user's working hours per weekday, in minutes from midnight                                                                                                                                                                                  |
+| `Booking`               | A booked meeting with the visitor's details, `status` (`CONFIRMED CANCELLED`) and a hashed manage token                                                                                                                                       |
+| `DealRoom`              | One buyer page per deal: hashed token, welcome note, `sections`, `closedAt`                                                                                                                                                                   |
+| `DealRoomStep`          | A mutual action plan step: `side` (`BUYER SELLER`), owner name, due date, done                                                                                                                                                                |
+| `DealRoomView`          | Who opened a deal room, when and which section                                                                                                                                                                                                |
+| `TrackedLink`           | A link sent in a message: a short `code` (unique) and the only target it redirects to                                                                                                                                                         |
+| `MessageEvent`          | An `OPEN`, `CLICK` or `VIEW` of something sent                                                                                                                                                                                                |
+| `LearningProgress`      | A user's progress through a product on the Learn the catalogue page                                                                                                                                                                           |
+| `NotificationKind`      | gains `QUOTE_VIEWED QUOTE_ACCEPTED APPROVAL_REQUESTED MEETING_BOOKED`                                                                                                                                                                         |
+
 ## Key design decisions
 
 - **One database, an `organisationId` on every business table** (ADR-005), read and written only through the tenant client. No schema or database per tenant, no row-level security yet (E12-09).

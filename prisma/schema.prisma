@@ -232,12 +232,12 @@ enum OrganisationStatus {
 
 /// A customer company (tenant). Every business record belongs to exactly one (ADR-005).
 model Organisation {
-  id                 String              @id @default(cuid())
+  id                 String                  @id @default(cuid())
   name               String
   /// Short name for links that have no signed-in user: the enquiry form, webhooks.
-  slug               String              @unique
-  plan               Plan                @default(STARTER)
-  status             OrganisationStatus  @default(TRIALING)
+  slug               String                  @unique
+  plan               Plan                    @default(STARTER)
+  status             OrganisationStatus      @default(TRIALING)
   /// The status it had when the platform suspended it; reactivating gives it back (E12-14).
   suspendedFrom      OrganisationStatus?
   trialEndsAt        DateTime?
@@ -253,6 +253,7 @@ model Organisation {
   /// Its own retention periods for lead data, days per kind (E13-46); null uses the defaults.
   leadRetention      Json?
   createdAt          DateTime            @default(now())
+  createdAt          DateTime                @default(now())
   memberships        Membership[]
   invites            Invite[]
   accounts           Account[]
@@ -298,6 +299,29 @@ model Organisation {
   automationRules    AutomationRule[]
   automationRuns     AutomationRun[]
   queueSnoozes       QueueSnooze[]
+  productFaqs        ProductFaq[]
+  competitors        Competitor[]
+  dealCompetitors    OpportunityCompetitor[]
+  objections         Objection[]
+  discoveryGuides    DiscoveryGuide[]
+  discoveryAnswers   DiscoveryAnswer[]
+  salesAssets        SalesAsset[]
+  attachments        Attachment[]
+  priceRules         PriceRule[]
+  quotes             Quote[]
+  quoteLines         QuoteLine[]
+  quoteApprovals     QuoteApproval[]
+  discountLimits     DiscountLimit[]
+  bookingPages       BookingPage[]
+  meetingTypes       MeetingType[]
+  availability       Availability[]
+  bookings           Booking[]
+  dealRooms          DealRoom[]
+  dealRoomSteps      DealRoomStep[]
+  dealRoomViews      DealRoomView[]
+  trackedLinks       TrackedLink[]
+  messageEvents      MessageEvent[]
+  learningProgress   LearningProgress[]
 }
 
 /// A user's place in one organisation. One person (email) may belong to several.
@@ -402,6 +426,7 @@ model Account {
   leads            Lead[]
   watchedPages     WatchedPage[]
   tasks            Task[]
+  attachments      Attachment[]
 
   @@index([organisationId, sector])
   @@index([ownerId])
@@ -492,6 +517,8 @@ model Lead {
   nurtureReason          String?
   tasks                  Task[]
   enrolments             SequenceEnrolment[]
+  attachments            Attachment[]
+  bookings               Booking[]
 
   @@unique([organisationId, channel, channelRef])
   @@index([organisationId, sector])
@@ -502,38 +529,45 @@ model Lead {
 }
 
 model Opportunity {
-  id                String            @id @default(cuid())
-  organisationId    String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation      Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  accountId         String
-  account           Account           @relation(fields: [accountId], references: [id])
-  name              String
-  productCodes      String[]
-  amount            Int // ngwee, annual value
-  stage             Stage             @default(QUALIFY)
-  closeDate         DateTime
-  ownerId           String
-  owner             User              @relation("oppOwner", fields: [ownerId], references: [id])
-  competitorPresent Boolean           @default(false)
-  budgetConfirmed   Boolean           @default(false)
-  score             Int               @default(0)
-  grade             Grade             @default(BRONZE)
-  weightedValue     Int               @default(0)
-  explanation       Json?
-  lastActivityAt    DateTime          @default(now())
-  wonAt             DateTime?
-  lostReason        String?
+  id                 String                  @id @default(cuid())
+  organisationId     String                  @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation       Organisation            @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId          String
+  account            Account                 @relation(fields: [accountId], references: [id])
+  name               String
+  productCodes       String[]
+  amount             Int // ngwee, annual value
+  stage              Stage                   @default(QUALIFY)
+  closeDate          DateTime
+  ownerId            String
+  owner              User                    @relation("oppOwner", fields: [ownerId], references: [id])
+  competitorPresent  Boolean                 @default(false)
+  budgetConfirmed    Boolean                 @default(false)
+  score              Int                     @default(0)
+  grade              Grade                   @default(BRONZE)
+  weightedValue      Int                     @default(0)
+  explanation        Json?
+  lastActivityAt     DateTime                @default(now())
+  wonAt              DateTime?
+  lostReason         String?
   /// E9-05: set when the won deal's order is claimed for the ERP push, so it is pushed once.
-  erpPushedAt       DateTime?
+  erpPushedAt        DateTime?
   /// E9-05: the order id the ERP returned for this deal.
-  erpOrderId        String?
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
-  committee         CommitteeMember[]
-  events            EngagementEvent[]
-  scoreHistory      ScoreHistory[]
-  contracts         Contract[]
-  tasks             Task[]
+  erpOrderId         String?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  committee          CommitteeMember[]
+  events             EngagementEvent[]
+  scoreHistory       ScoreHistory[]
+  contracts          Contract[]
+  tasks              Task[]
+  /// E15-07: the competitor a lost deal went to.
+  lostToCompetitorId String?
+  competitors        OpportunityCompetitor[]
+  discoveryAnswers   DiscoveryAnswer[]
+  attachments        Attachment[]
+  quotes             Quote[]
+  dealRoom           DealRoom?
 
   @@index([accountId])
   @@index([stage])
@@ -609,14 +643,29 @@ model ScoreHistory {
 
 /// The catalogue of one organisation; `code` is unique inside it, not across the platform.
 model Product {
-  id             String         @id @default(cuid())
-  code           String
-  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  name           String
-  category       String
-  listPrice      Int // ngwee / yr
-  subscriptions  Subscription[]
+  id                   String         @id @default(cuid())
+  code                 String
+  organisationId       String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation         Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  name                 String
+  category             String
+  listPrice            Int // ngwee / yr
+  subscriptions        Subscription[]
+  // Product knowledge (E15-02). Blank means not written yet; nothing is ever made up.
+  summary              String?
+  audience             String?
+  benefits             String[]       @default([])
+  /// Technical specs as [{ name, value }] rows.
+  specs                Json?
+  sla                  String?
+  prerequisites        String?
+  availability         String?
+  /// One-off setup fee in ngwee (E15-03); 0 means none.
+  setupFee             Int            @default(0)
+  knowledgeUpdatedAt   DateTime?
+  knowledgeUpdatedById String?
+  faqs                 ProductFaq[]
+  priceRules           PriceRule[]
 
   @@unique([organisationId, code])
 }
@@ -872,6 +921,10 @@ enum NotificationKind {
   MESSAGE_FAILED
   TASK_DUE
   TASK_ASSIGNED
+  QUOTE_VIEWED
+  QUOTE_ACCEPTED
+  APPROVAL_REQUESTED
+  MEETING_BOOKED
 }
 
 /// In-app notifications for one user (bell in the top bar).
@@ -1366,4 +1419,475 @@ model QueueSnooze {
   reason         String?
   createdAt      DateTime     @default(now())
   @@unique([organisationId, userId, itemKey])
+}
+
+// ---------- E15: product knowledge and quoting (E15-01) ----------
+
+/// A common question about a product and its approved answer (E15-02).
+model ProductFaq {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  productCode    String
+  product        Product      @relation(fields: [organisationId, productCode], references: [organisationId, code], onDelete: Cascade)
+  question       String
+  answer         String
+  position       Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organisationId, productCode])
+}
+
+/// A named competitor with its battlecard (E15-07).
+model Competitor {
+  id             String                  @id @default(cuid())
+  organisationId String                  @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation            @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  name           String
+  strengths      String?
+  weaknesses     String?
+  positioning    String?
+  /// Questions to ask when this competitor is in the deal.
+  questions      String?
+  active         Boolean                 @default(true)
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+  deals          OpportunityCompetitor[]
+
+  @@unique([organisationId, name])
+}
+
+/// Which competitors are named on a deal (E15-07). Opportunity.competitorPresent is derived.
+model OpportunityCompetitor {
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  opportunityId  String
+  opportunity    Opportunity  @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  competitorId   String
+  competitor     Competitor   @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@id([opportunityId, competitorId])
+  @@index([organisationId])
+}
+
+/// An objection and the approved answer, optionally for one product and sector (E15-08).
+model Objection {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  text           String
+  answer         String
+  productCode    String?
+  sector         Sector?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organisationId])
+}
+
+/// The questions to ask for a product at a stage (E15-08). `questions` is a list of strings.
+model DiscoveryGuide {
+  id             String            @id @default(cuid())
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  productCode    String
+  stageKey       Stage
+  questions      Json
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  answers        DiscoveryAnswer[]
+
+  @@unique([organisationId, productCode, stageKey])
+}
+
+/// A discovery question answered on a deal (E15-08).
+model DiscoveryAnswer {
+  id             String          @id @default(cuid())
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  opportunityId  String
+  opportunity    Opportunity     @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  guideId        String?
+  guide          DiscoveryGuide? @relation(fields: [guideId], references: [id], onDelete: SetNull)
+  question       String
+  answer         String
+  answeredById   String?
+  answeredAt     DateTime        @default(now())
+
+  @@unique([opportunityId, question])
+  @@index([organisationId])
+}
+
+enum SalesAssetKind {
+  CASE_STUDY
+  DATASHEET
+  PRESENTATION
+  OTHER
+}
+
+/// Proof material to send: case studies, datasheets, presentations (E15-09).
+model SalesAsset {
+  id             String         @id @default(cuid())
+  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  title          String
+  kind           SalesAssetKind
+  sector         Sector?
+  productCodes   String[]       @default([])
+  storageKey     String
+  size           Int
+  mime           String
+  sentCount      Int            @default(0)
+  /// Retired material is no longer offered; links already sent still work.
+  retiredAt      DateTime?
+  createdById    String?
+  createdAt      DateTime       @default(now())
+
+  @@index([organisationId])
+}
+
+/// A file on exactly one lead, deal or account (E15-06), stored under the organisation's prefix.
+model Attachment {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  storageKey     String
+  name           String
+  size           Int
+  mime           String
+  uploadedById   String?
+  leadId         String?
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  opportunityId  String?
+  opportunity    Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  accountId      String?
+  account        Account?     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@index([leadId])
+  @@index([opportunityId])
+  @@index([accountId])
+  @@index([organisationId])
+}
+
+enum PriceRuleKind {
+  TIER
+  TERM
+  VOLUME
+  BUNDLE
+}
+
+/// A pricing rule on a product (E15-03); `config` holds the kind's settings.
+model PriceRule {
+  id             String        @id @default(cuid())
+  organisationId String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  productCode    String
+  product        Product       @relation(fields: [organisationId, productCode], references: [organisationId, code], onDelete: Cascade)
+  kind           PriceRuleKind
+  config         Json
+  active         Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([organisationId, productCode])
+}
+
+enum QuoteStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SENT
+  VIEWED
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+/// A priced offer on a deal (E15-04). A sent quote never changes: a change is a new version.
+model Quote {
+  id             String          @id @default(cuid())
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  number         Int
+  version        Int             @default(1)
+  opportunityId  String
+  opportunity    Opportunity     @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  status         QuoteStatus     @default(DRAFT)
+  validUntil     DateTime
+  notes          String?
+  /// Totals in ngwee; total = sum of the lines' totals.
+  listTotal      Int             @default(0)
+  discountTotal  Int             @default(0)
+  setupTotal     Int             @default(0)
+  total          Int             @default(0)
+  /// SHA-256 of the public link's token; the token itself is never stored.
+  tokenHash      String?         @unique
+  createdById    String?
+  sentAt         DateTime?
+  viewedAt       DateTime?
+  decidedAt      DateTime?
+  decidedByName  String?
+  declineReason  String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  lines          QuoteLine[]
+  approvals      QuoteApproval[]
+
+  @@unique([organisationId, number, version])
+  @@index([opportunityId])
+}
+
+/// One product on a quote, with the rules that priced it (E15-03, E15-04).
+model QuoteLine {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  quoteId        String
+  quote          Quote        @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  position       Int          @default(0)
+  productCode    String
+  description    String
+  quantity       Int          @default(1)
+  termMonths     Int          @default(12)
+  unitPrice      Int
+  listTotal      Int
+  ruleDiscount   Int          @default(0)
+  manualDiscount Int          @default(0)
+  setupFee       Int          @default(0)
+  total          Int
+  /// [{ rule, label, amount }] as priceQuoteLine returned them.
+  appliedRules   Json         @default("[]")
+
+  @@index([quoteId])
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// A request to send a quote over the sender's discount limit (E15-05).
+model QuoteApproval {
+  id             String         @id @default(cuid())
+  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  quoteId        String
+  quote          Quote          @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  requestedById  String
+  reason         String
+  /// The discount asked for, in basis points of the priced total (1500 = 15%).
+  discountBps    Int
+  status         ApprovalStatus @default(PENDING)
+  decidedById    String?
+  comment        String?
+  createdAt      DateTime       @default(now())
+  decidedAt      DateTime?
+
+  @@index([quoteId])
+  @@index([organisationId])
+}
+
+/// The largest discount a role may give without approval, in basis points (E15-05).
+model DiscountLimit {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  role           Role
+  maxBps         Int
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organisationId, role])
+}
+
+/// A user's public booking page, /book/[handle] (E15-10).
+model BookingPage {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId         String
+  handle         String       @unique
+  timeZone       String       @default("Africa/Lusaka")
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+
+  @@unique([organisationId, userId])
+}
+
+enum MeetingPlace {
+  IN_PERSON
+  CALL
+  VIDEO
+}
+
+/// A kind of meeting a user offers: name, length and where (E15-10).
+model MeetingType {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId         String
+  name           String
+  minutes        Int
+  place          MeetingPlace @default(VIDEO)
+  location       String?
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  bookings       Booking[]
+
+  @@index([organisationId, userId])
+}
+
+/// A user's working hours: minutes from midnight in their booking page's time zone (E15-10).
+model Availability {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId         String
+  /// 0 Sunday to 6 Saturday.
+  weekday        Int
+  startMinute    Int
+  endMinute      Int
+
+  @@index([organisationId, userId])
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+/// A booked meeting (E15-10). The visitor moves or cancels it with a link whose token is hashed.
+model Booking {
+  id              String        @id @default(cuid())
+  organisationId  String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation    Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  meetingTypeId   String
+  meetingType     MeetingType   @relation(fields: [meetingTypeId], references: [id], onDelete: Cascade)
+  hostId          String
+  startsAt        DateTime
+  endsAt          DateTime
+  name            String
+  email           String?
+  phone           String?
+  leadId          String?
+  lead            Lead?         @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  status          BookingStatus @default(CONFIRMED)
+  manageTokenHash String        @unique
+  createdAt       DateTime      @default(now())
+
+  @@index([organisationId, hostId, startsAt])
+}
+
+/// One page for the buyer: quote, files and a mutual plan (E15-12). The token is hashed.
+model DealRoom {
+  id             String         @id @default(cuid())
+  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  opportunityId  String         @unique
+  opportunity    Opportunity    @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  tokenHash      String         @unique
+  welcome        String?
+  /// Which quote, files and material the room shows.
+  sections       Json           @default("{}")
+  closedAt       DateTime?
+  createdById    String?
+  createdAt      DateTime       @default(now())
+  steps          DealRoomStep[]
+  views          DealRoomView[]
+}
+
+enum PlanSide {
+  BUYER
+  SELLER
+}
+
+/// A step of a deal room's mutual action plan (E15-12).
+model DealRoomStep {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  roomId         String
+  room           DealRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  position       Int          @default(0)
+  title          String
+  side           PlanSide
+  ownerName      String?
+  dueAt          DateTime?
+  doneAt         DateTime?
+
+  @@index([roomId])
+}
+
+/// Who opened a deal room, when and which section (E15-12).
+model DealRoomView {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  roomId         String
+  room           DealRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  email          String
+  section        String?
+  at             DateTime     @default(now())
+
+  @@index([roomId, at])
+}
+
+/// A link sent in a message that records a click and redirects to the stored target (E15-11).
+model TrackedLink {
+  id             String         @id @default(cuid())
+  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// The short code in the link.
+  code           String         @unique
+  targetUrl      String
+  leadId         String?
+  contactId      String?
+  opportunityId  String?
+  quoteId        String?
+  assetId        String?
+  createdById    String?
+  createdAt      DateTime       @default(now())
+  events         MessageEvent[]
+
+  @@index([organisationId])
+}
+
+enum MessageEventKind {
+  OPEN
+  CLICK
+  VIEW
+}
+
+/// An open, click or view of something that was sent (E15-11).
+model MessageEvent {
+  id             String           @id @default(cuid())
+  organisationId String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  kind           MessageEventKind
+  linkId         String?
+  link           TrackedLink?     @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  quoteId        String?
+  assetId        String?
+  messageRef     String?
+  at             DateTime         @default(now())
+
+  @@index([organisationId, at])
+  @@index([linkId])
+}
+
+/// A user's progress through a product on the Learn the catalogue page (E15-13).
+model LearningProgress {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId         String
+  productCode    String
+  readAt         DateTime?
+  checkPassedAt  DateTime?
+  score          Int?
+
+  @@unique([organisationId, userId, productCode])
 }
