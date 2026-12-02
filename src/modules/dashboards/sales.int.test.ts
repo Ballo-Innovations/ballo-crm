@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { listBoard } from "@/modules/pipeline/queries";
 import { buildBoard, parseBoardParams } from "@/modules/pipeline/service";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { getSalesDashboard } from "./queries";
 
@@ -12,34 +12,22 @@ import { getSalesDashboard } from "./queries";
 const TAG = `sd${Date.now().toString(36)}`;
 const NOW = new Date();
 const DAY = 86_400_000;
+let org: TestOrg;
 let rep: SessionUser;
 let teammate: SessionUser;
 let outsider: SessionUser;
 let manager: SessionUser;
-const accountIds: string[] = [];
 
 beforeAll(async () => {
-  const mk = async (suffix: string, role: "REP" | "MANAGER", teamId: string | null) => {
-    const u = await db.user.create({
-      data: {
-        email: `${TAG}-${suffix}@test.local`,
-        name: `${TAG} ${suffix}`,
-        password: "x",
-        role,
-        teamId,
-      },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  rep = await mk("rep", "REP", `${TAG}-a`);
-  teammate = await mk("mate", "REP", `${TAG}-a`);
-  outsider = await mk("out", "REP", `${TAG}-b`);
-  manager = await mk("manager", "MANAGER", null);
+  org = await createTestOrg(TAG);
+  rep = await org.user("rep", "REP", `${TAG}-a`);
+  teammate = await org.user("mate", "REP", `${TAG}-a`);
+  outsider = await org.user("out", "REP", `${TAG}-b`);
+  manager = await org.user("manager", "MANAGER", null);
   const account = async (owner: SessionUser) => {
-    const a = await db.account.create({
+    const a = await org.db.account.create({
       data: { name: `${TAG} ${owner.name}`, sector: "RETAIL", ownerId: owner.id },
     });
-    accountIds.push(a.id);
     return a.id;
   };
   const mine = await account(rep);
@@ -53,7 +41,7 @@ beforeAll(async () => {
     amount: number,
     quietDays = 1,
   ) =>
-    db.opportunity.create({
+    org.db.opportunity.create({
       data: {
         accountId,
         ownerId,
@@ -74,11 +62,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.opportunity.deleteMany({ where: { accountId: { in: accountIds } } });
-  await db.account.deleteMany({ where: { id: { in: accountIds } } });
-  await db.user.deleteMany({
-    where: { id: { in: [rep.id, teammate.id, outsider.id, manager.id] } },
-  });
+  await org.remove();
 });
 
 const kanban = async (user: SessionUser) =>

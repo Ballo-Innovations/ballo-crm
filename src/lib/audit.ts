@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 
 import { auditDiff } from "./audit-diff";
 import type { SessionUser } from "./auth";
-import { db } from "./db";
+import { tenantDb } from "./tenant-db";
 
 export type AuditAction = "CREATE" | "UPDATE" | "DELETE" | "EXPORT" | "ERASE";
 
@@ -13,6 +13,12 @@ type FromResult<T, V> = V | ((result: T) => V);
 
 export type AuditEntry<T = unknown> = {
   actor: SessionUser | null;
+  /**
+   * The organisation the change belongs to. Taken from the actor; required when there is no
+   * actor (a webhook, the public form, a scheduled job). When given it wins over the actor's,
+   * for the one change that is about another organisation: creating a new one.
+   */
+  organisationId?: FromResult<T, string>;
   entity: string;
   entityId: FromResult<T, string>;
   action: AuditAction;
@@ -34,8 +40,13 @@ function resolve<T, V>(value: FromResult<T, V>, result: T): V {
 export async function withAudit<T>(entry: AuditEntry<T>, run: () => Promise<T>): Promise<T> {
   const result = await run();
 
+  const organisationId =
+    (entry.organisationId === undefined ? undefined : resolve(entry.organisationId, result)) ??
+    entry.actor?.organisationId;
+  if (!organisationId) throw new Error("An audit entry needs an actor or an organisation.");
+
   const diff = auditDiff(entry.before, resolve(entry.after, result));
-  await db.auditLog.create({
+  await tenantDb(organisationId).auditLog.create({
     data: {
       actorId: entry.actor?.id ?? null,
       entity: entry.entity,

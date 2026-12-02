@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { CtaSection } from "@/components/marketing/cta-section";
 import { FeaturesSection } from "@/components/marketing/features-section";
 import { HeroSection } from "@/components/marketing/hero-section";
+import { PricingSection } from "@/components/marketing/pricing-section";
 import { RolesSection } from "@/components/marketing/roles-section";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
@@ -27,6 +28,7 @@ export default function Home() {
         <StatsStrip />
         <FeaturesSection />
         <RolesSection />
+        <PricingSection />
         <CtaSection />
       </main>
       <SiteFooter />

@@ -7,7 +7,12 @@ import { getSessionUser } from "@/lib/auth";
 import { getCommitteeView } from "@/modules/abm/queries";
 import { can, scopeFor } from "@/lib/rbac";
 import { getOpportunityPrefill, getScoreView } from "@/modules/intelligence/queries";
-import { getOpportunity, listAccountOptions, listBoard } from "@/modules/pipeline/queries";
+import {
+  getOpportunity,
+  listAccountOptions,
+  listBoard,
+  listLeadOwnerOptions,
+} from "@/modules/pipeline/queries";
 import { canEditOpportunity, parseBoardParams } from "@/modules/pipeline/service";
 import { OPEN_STAGES, type OpenStage } from "@/modules/pipeline/types";
 
@@ -57,6 +62,8 @@ export default async function PipelinePage({
       ? await getOpportunityPrefill(user, raw.account, raw.product).catch(() => null)
       : null;
   const canEditDeal = !!deal && deal !== "error" && canEditOpportunity(user, deal);
+  // Managers and admins may hand an open deal to someone else; reps get an empty list.
+  const owners = canEditDeal ? await listLeadOwnerOptions(user).catch(() => []) : [];
 
   return (
     <>
@@ -79,7 +86,9 @@ export default async function PipelinePage({
         deal={deal}
         preset={preset}
         accounts={accounts}
+        owners={owners}
         canCreate={canCreate}
+        canContract={can(user, "contracts.send")}
         canEditDeal={canEditDeal}
         committee={committee}
         score={score}

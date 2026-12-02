@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { signInWait } from "./helpers";
+
 // E0-05: each role sees only what it may (TC-01) and a rep cannot open Settings by URL (TC-02).
 // Signs in as seeded users (E0-10); all share the demo password.
 const password = process.env.E2E_PASSWORD ?? "Compass!2026";
@@ -9,7 +11,7 @@ async function signInAs(page: Page, email: string) {
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
 }
 
 async function navLinks(page: Page) {

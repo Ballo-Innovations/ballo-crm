@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "@/lib/db";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
+import { prismaLogWriter } from "./log";
 import { signWebhookBody } from "./service";
 import { handleBalloAdsWebhook } from "./webhook";
 import { prismaWebhookStore } from "./webhook-store";
@@ -13,7 +15,7 @@ const SECRET = `${TAG}-secret`;
 // A phone no other test uses: +260 97 then seven digits from the clock.
 const PHONE = `+26097${String(Date.now()).slice(-7)}`;
 const MESSAGE_ID = `sms_${TAG}`;
-let ownerId: string;
+let org: TestOrg;
 let accountId: string;
 let contactId: string;
 let outboundEventId: string;
@@ -22,33 +24,30 @@ function post(body: unknown, signed = true) {
   const rawBody = JSON.stringify(body);
   return handleBalloAdsWebhook(
     { rawBody, signature: signed ? `sha256=${signWebhookBody(rawBody, SECRET)}` : null },
-    { secret: SECRET, store: prismaWebhookStore },
+    { secret: SECRET, store: prismaWebhookStore(org.id), log: prismaLogWriter(org.id) },
   );
 }
 
 const countRows = async () => ({
-  logs: await db.integrationLog.count(),
-  events: await db.engagementEvent.count(),
+  logs: await org.db.integrationLog.count(),
+  events: await org.db.engagementEvent.count(),
 });
 
 /** IN log rows whose payload mentions `text`. */
 async function inboundLogsWith(text: string) {
   const rows = await db.$queryRaw<{ id: string }[]>`
-    SELECT id FROM "IntegrationLog" WHERE direction = 'IN' AND payload::text LIKE ${`%${text}%`}`;
-  return db.integrationLog.findMany({ where: { id: { in: rows.map((r) => r.id) } } });
+    SELECT id FROM "IntegrationLog" WHERE "organisationId" = ${org.id} AND direction = 'IN' AND payload::text LIKE ${`%${text}%`}`;
+  return org.db.integrationLog.findMany({ where: { id: { in: rows.map((r) => r.id) } } });
 }
 
 beforeAll(async () => {
-  ownerId = (
-    await db.user.create({
-      data: { email: `${TAG}@test.local`, name: TAG, password: "x", role: "REP" },
-    })
-  ).id;
+  org = await createTestOrg(TAG);
+  const ownerId = (await org.user("owner", "REP")).id;
   accountId = (
-    await db.account.create({ data: { name: `${TAG} Kafue Foods`, sector: "RETAIL", ownerId } })
+    await org.db.account.create({ data: { name: `${TAG} Kafue Foods`, sector: "RETAIL", ownerId } })
   ).id;
   contactId = (
-    await db.contact.create({
+    await org.db.contact.create({
       data: {
         accountId,
         firstName: "Ruth",
@@ -59,7 +58,7 @@ beforeAll(async () => {
     })
   ).id;
   outboundEventId = (
-    await db.engagementEvent.create({
+    await org.db.engagementEvent.create({
       data: {
         accountId,
         contactId,
@@ -69,7 +68,7 @@ beforeAll(async () => {
       },
     })
   ).id;
-  await db.integrationLog.create({
+  await org.db.integrationLog.create({
     data: {
       adapter: "SMS",
       direction: "OUT",
@@ -80,9 +79,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.$executeRaw`DELETE FROM "IntegrationLog" WHERE payload::text LIKE ${`%${TAG}%`}`;
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: ownerId } });
+  await org.remove();
 });
 
 describe("POST /api/v1/webhooks/balloads", () => {
@@ -94,7 +91,7 @@ describe("POST /api/v1/webhooks/balloads", () => {
     const rawBody = JSON.stringify(reply);
     const forged = await handleBalloAdsWebhook(
       { rawBody, signature: `sha256=${signWebhookBody(rawBody, "wrong-secret")}` },
-      { secret: SECRET, store: prismaWebhookStore },
+      { secret: SECRET, store: prismaWebhookStore(org.id), log: prismaLogWriter(org.id) },
     );
     expect(forged.status).toBe(401);
     expect(await countRows()).toEqual(before);
@@ -110,14 +107,16 @@ describe("POST /api/v1/webhooks/balloads", () => {
     });
     expect(res.status).toBe(200);
 
-    const event = await db.engagementEvent.findUniqueOrThrow({ where: { id: outboundEventId } });
+    const event = await org.db.engagementEvent.findUniqueOrThrow({
+      where: { id: outboundEventId },
+    });
     expect(event.meta).toMatchObject({
       messageId: MESSAGE_ID,
       status: "SENT",
       providerStatus: "SENT",
       statusAt: "2026-11-30T08:00:00.000Z",
     });
-    const out = await db.integrationLog.findFirstOrThrow({
+    const out = await org.db.integrationLog.findFirstOrThrow({
       where: { direction: "OUT", payload: { path: ["messageId"], equals: MESSAGE_ID } },
     });
     expect(out.payload).toMatchObject({ deliveryStatus: { status: "SENT" } });
@@ -135,7 +134,7 @@ describe("POST /api/v1/webhooks/balloads", () => {
     };
     expect((await post(reply)).status).toBe(200);
 
-    const events = await db.engagementEvent.findMany({
+    const events = await org.db.engagementEvent.findMany({
       where: { accountId, body: `${TAG} yes please` },
     });
     expect(events).toHaveLength(1);
@@ -145,7 +144,7 @@ describe("POST /api/v1/webhooks/balloads", () => {
     // A redelivery of the same event creates no second event but is still logged.
     expect((await post(reply)).status).toBe(200);
     expect(
-      await db.engagementEvent.count({ where: { accountId, body: `${TAG} yes please` } }),
+      await org.db.engagementEvent.count({ where: { accountId, body: `${TAG} yes please` } }),
     ).toBe(1);
     expect(await inboundLogsWith(`${TAG}-evt1`)).toHaveLength(2);
   });
@@ -158,7 +157,7 @@ describe("POST /api/v1/webhooks/balloads", () => {
       message: `${TAG} email body`,
     });
     expect(res.status).toBe(200);
-    const event = await db.engagementEvent.findFirstOrThrow({
+    const event = await org.db.engagementEvent.findFirstOrThrow({
       where: { accountId, body: `${TAG} email body` },
     });
     expect(event).toMatchObject({
@@ -169,14 +168,14 @@ describe("POST /api/v1/webhooks/balloads", () => {
   });
 
   it("a reply from an unknown sender is logged but creates no event", async () => {
-    const before = await db.engagementEvent.count();
+    const before = await org.db.engagementEvent.count();
     const res = await post({
       event: "email.reply",
       from: `${TAG}.nobody@nowhere.zm`,
       message: `${TAG} stranger`,
     });
     expect(res.status).toBe(200);
-    expect(await db.engagementEvent.count()).toBe(before);
+    expect(await org.db.engagementEvent.count()).toBe(before);
     const rows = await inboundLogsWith(`${TAG}.nobody`);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.payload).toMatchObject({ outcome: { matched: false } });
@@ -187,15 +186,6 @@ describe("POST /api/v1/webhooks/balloads", () => {
 describe("unknown repliers become leads (E9-09)", () => {
   const STRANGER = `+26096${String(Date.now()).slice(-7)}`;
 
-  afterAll(async () => {
-    const leads = await db.lead.findMany({
-      where: { OR: [{ email: { contains: TAG } }, { phone: STRANGER }] },
-      select: { id: true },
-    });
-    await db.auditLog.deleteMany({ where: { entityId: { in: leads.map((l) => l.id) } } });
-    await db.lead.deleteMany({ where: { id: { in: leads.map((l) => l.id) } } });
-  });
-
   it("an SMS reply from an unknown number creates an SMS lead with that phone", async () => {
     const res = await post({
       event: "sms.reply",
@@ -205,7 +195,7 @@ describe("unknown repliers become leads (E9-09)", () => {
     });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ data: { matched: false, lead: { outcome: "CREATED" } } });
-    const lead = await db.lead.findFirstOrThrow({ where: { phone: STRANGER } });
+    const lead = await org.db.lead.findFirstOrThrow({ where: { phone: STRANGER } });
     expect(lead).toMatchObject({ channel: "SMS", channelRef: `${TAG}-sms-lead`, status: "NEW" });
     expect(lead.notes).toContain("interested in fibre for my lodge");
   });
@@ -218,7 +208,7 @@ describe("unknown repliers become leads (E9-09)", () => {
       from,
       message: "Send the price list",
     });
-    const lead = await db.lead.findFirstOrThrow({ where: { email: from } });
+    const lead = await org.db.lead.findFirstOrThrow({ where: { email: from } });
     expect(lead).toMatchObject({ channel: "EMAIL", company: "Chipata Agro" });
   });
 });

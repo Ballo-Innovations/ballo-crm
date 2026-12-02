@@ -1,63 +1,362 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Logo Motion</title>
-<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<style>
-*{box-sizing:border-box;margin:0}
-body{font-family:Urbanist,system-ui,sans-serif;background:#fff;color:#141412;padding:32px 16px 80px}
-.page{max-width:1240px;margin:0 auto}h1{font-size:34px;letter-spacing:-.03em}
-.lede{color:#666;margin:8px 0 26px;font-size:17px;max-width:800px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:26px}
-@media(max-width:640px){.grid{grid-template-columns:1fr}}
-.opt h2{font-size:20px;display:flex;gap:10px;align-items:center}.opt h2 b{background:#141412;color:#fff;border-radius:999px;font-size:13px;padding:3px 11px}
-.opt p{color:#666;margin:6px 0 4px;font-size:15px}.opt .use{font-size:13px;color:#141412;font-weight:600;margin-bottom:10px}
-.stage{height:220px;border-radius:20px;background:#f5f4f0;display:grid;place-items:center;position:relative;color:#141412;overflow:hidden}
-.stage.dk{background:#121210;color:#f4f3ee}
-.stage button.replay{position:absolute;right:12px;bottom:12px;border:0;font:inherit;font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;background:rgb(0 0 0/.07);color:inherit;cursor:pointer}
-.dk button.replay{background:rgb(255 255 255/.1)}
-.mk{width:96px;height:96px;overflow:visible}.needle{transform-origin:15px 15px;transform-box:view-box}
-.lock{display:inline-flex;align-items:center;gap:10px;font-size:26px;font-weight:600;letter-spacing:-.02em;cursor:pointer}.lock .mk{width:40px;height:40px}
-/* 1 settle */
-.settle .needle{animation:settle 1.6s cubic-bezier(.2,.7,.3,1) both}
-@keyframes settle{0%{transform:rotate(-160deg)}35%{transform:rotate(28deg)}55%{transform:rotate(-14deg)}72%{transform:rotate(6deg)}86%{transform:rotate(-2deg)}100%{transform:rotate(0)}}
-/* 2 hover */
-.wob:hover .needle{animation:wob .7s ease-in-out}
-@keyframes wob{0%,100%{transform:rotate(0)}25%{transform:rotate(-18deg)}50%{transform:rotate(12deg)}75%{transform:rotate(-5deg)}}
-/* 3 spinner */
-.spin .needle{animation:spin 1.1s cubic-bezier(.6,.1,.4,.9) infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.spin small{display:block;text-align:center;margin-top:10px;font-weight:600;font-size:14px;opacity:.6}
-/* 5 draw */
-.draw .ring{stroke-dasharray:82;stroke-dashoffset:82;animation:draw 1s .1s ease-out forwards}
-.draw .needle{opacity:0;animation:drop .6s 1s cubic-bezier(.3,1.6,.5,1) forwards}
-@keyframes draw{to{stroke-dashoffset:0}}@keyframes drop{from{opacity:0;transform:scale(.3) rotate(-90deg)}to{opacity:1;transform:none}}
-/* 6 pulse */
-.pulse .north{animation:pulse 1.4s ease-in-out infinite}
-.pulse .halo{fill:#c6f25a;transform-origin:15px 9px;transform-box:view-box;animation:halo 1.4s ease-out infinite}
-@keyframes pulse{50%{opacity:.55}}@keyframes halo{0%{opacity:.5;transform:scale(.4)}100%{opacity:0;transform:scale(2.4)}}
-.pill{display:inline-flex;align-items:center;gap:10px;background:#fff;border-radius:999px;padding:8px 18px 8px 8px;font-weight:600;box-shadow:0 0 0 1px #e7e4dc}.pill .mk{width:30px;height:30px}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body><div class="page">
-<h1>Logo motion options (Lime north)</h1>
-<p class="lede">Seven ways the compass can move, each with where it would earn its place. All are subtle, short and switched off for people who ask their device for reduced motion. Hover, move the mouse or press Replay.</p>
-<div class="grid" id="g"></div></div>
-<script>
-const mark=(extra="",cls="")=>`<svg class="mk ${cls}" viewBox="0 0 30 30"><circle class="ring" cx="15" cy="15" r="13" fill="none" stroke="currentColor" stroke-width="3"/>${extra}<g class="needle"><path class="north" d="M15 6l4 9h-8z" fill="#c6f25a"/><path d="M11 15h8l-4 9z" fill="currentColor"/></g></svg>`;
-const O=[
- ["settle","Needle settles north","On load the needle swings in from the side, overshoots and settles on north with a damped wobble, like a real compass finding its bearing.","Use: header logo on first landing visit, and the login page once.",`<div class="settle">${mark()}</div>`,1],
- ["wob","Hover wobble","The needle gives a small shake when you hover the logo. A tiny moment of life with no cost.","Use: the header and sidebar logo on hover.",`<span class="lock wob">${mark()}BalloCRM</span>`,0],
- ["spin","Finding north (loader)","The needle spins with an ease in and out, so it reads as searching rather than a generic spinner.","Use: the app's loading state, page loads and Brutus generating.",`<div class="spin">${mark()}<small>Loading pipeline...</small></div>`,0],
- ["track","Points at the cursor","The needle turns smoothly to point at the pointer, then eases back north when it leaves. Playful and very 'compass'.","Use: the big mark on the login page's left panel only (one place, not the header).",`<div class="track">${mark()}</div>`,0,1],
- ["draw","Ring draws, needle drops in","The ring draws itself in, then the needle pops in with a small bounce.","Use: the splash on first sign-in, or the empty state when there's nothing yet.",`<div class="draw">${mark()}</div>`,1],
- ["pulse","North glows","The lime half breathes and sends a soft halo, a 'live' signal.","Use: next to Brutus while it thinks, or a 'live' tag. Never in the header.",`<span class="pill pulse">${mark('<circle class="halo" cx="15" cy="10" r="3"/>')}Brutus is thinking</span>`,0],
- ["scroll","Turns with scroll","The header logo's needle rotates as you scroll the landing page, a full turn top to bottom, and back to north at the top.","Use: landing page header only, gently. Scroll inside the box.",`<div class="scrollbox" style="position:absolute;inset:0;overflow:auto"><div style="position:sticky;top:0;height:220px;display:grid;place-items:center"><span class="lock">${mark()}BalloCRM</span></div><div style="height:900px"></div></div>`,0],
-];
-const g=document.getElementById("g");
-O.forEach(([k,n,why,use,html,replay,dark],i)=>{const s=document.createElement("section");s.className="opt";
- s.innerHTML=`<h2><b>${i+1}</b>${n}</h2><p>${why}</p><div class="use">${use}</div><div class="stage ${dark?"dk":""}" data-k="${k}">${html}${replay?'<button class="replay">Replay</button>':""}</div>`;g.appendChild(s)});
-document.querySelectorAll(".replay").forEach(b=>b.onclick=()=>{const st=b.parentElement,el=st.firstElementChild,c=el.cloneNode(true);el.replaceWith(c)});
-const t=document.querySelector('[data-k="track"]'),tn=t.querySelector(".needle");tn.style.transition="transform .35s cubic-bezier(.2,.8,.3,1)";
-t.addEventListener("pointermove",e=>{const r=t.querySelector("svg").getBoundingClientRect();const a=Math.atan2(e.clientX-(r.left+r.width/2),-(e.clientY-(r.top+r.height/2)))*180/Math.PI;tn.style.transform=`rotate(${a}deg)`});
-t.addEventListener("pointerleave",()=>tn.style.transform="rotate(0deg)");
-const sb=document.querySelector(".scrollbox"),sn=sb.querySelector(".needle");
-sb.addEventListener("scroll",()=>{sn.style.transform=`rotate(${sb.scrollTop/(sb.scrollHeight-sb.clientHeight)*360}deg)`});
-</script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Logo Motion</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        font-family: Urbanist, system-ui, sans-serif;
+        background: #fff;
+        color: #141412;
+        padding: 32px 16px 80px;
+      }
+      .page {
+        max-width: 1240px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 34px;
+        letter-spacing: -0.03em;
+      }
+      .lede {
+        color: #666;
+        margin: 8px 0 26px;
+        font-size: 17px;
+        max-width: 800px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+        gap: 26px;
+      }
+      @media (max-width: 640px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .opt h2 {
+        font-size: 20px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .opt h2 b {
+        background: #141412;
+        color: #fff;
+        border-radius: 999px;
+        font-size: 13px;
+        padding: 3px 11px;
+      }
+      .opt p {
+        color: #666;
+        margin: 6px 0 4px;
+        font-size: 15px;
+      }
+      .opt .use {
+        font-size: 13px;
+        color: #141412;
+        font-weight: 600;
+        margin-bottom: 10px;
+      }
+      .stage {
+        height: 220px;
+        border-radius: 20px;
+        background: #f5f4f0;
+        display: grid;
+        place-items: center;
+        position: relative;
+        color: #141412;
+        overflow: hidden;
+      }
+      .stage.dk {
+        background: #121210;
+        color: #f4f3ee;
+      }
+      .stage button.replay {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        border: 0;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgb(0 0 0/0.07);
+        color: inherit;
+        cursor: pointer;
+      }
+      .dk button.replay {
+        background: rgb(255 255 255/0.1);
+      }
+      .mk {
+        width: 96px;
+        height: 96px;
+        overflow: visible;
+      }
+      .needle {
+        transform-origin: 15px 15px;
+        transform-box: view-box;
+      }
+      .lock {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 26px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        cursor: pointer;
+      }
+      .lock .mk {
+        width: 40px;
+        height: 40px;
+      }
+      /* 1 settle */
+      .settle .needle {
+        animation: settle 1.6s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+      }
+      @keyframes settle {
+        0% {
+          transform: rotate(-160deg);
+        }
+        35% {
+          transform: rotate(28deg);
+        }
+        55% {
+          transform: rotate(-14deg);
+        }
+        72% {
+          transform: rotate(6deg);
+        }
+        86% {
+          transform: rotate(-2deg);
+        }
+        100% {
+          transform: rotate(0);
+        }
+      }
+      /* 2 hover */
+      .wob:hover .needle {
+        animation: wob 0.7s ease-in-out;
+      }
+      @keyframes wob {
+        0%,
+        100% {
+          transform: rotate(0);
+        }
+        25% {
+          transform: rotate(-18deg);
+        }
+        50% {
+          transform: rotate(12deg);
+        }
+        75% {
+          transform: rotate(-5deg);
+        }
+      }
+      /* 3 spinner */
+      .spin .needle {
+        animation: spin 1.1s cubic-bezier(0.6, 0.1, 0.4, 0.9) infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .spin small {
+        display: block;
+        text-align: center;
+        margin-top: 10px;
+        font-weight: 600;
+        font-size: 14px;
+        opacity: 0.6;
+      }
+      /* 5 draw */
+      .draw .ring {
+        stroke-dasharray: 82;
+        stroke-dashoffset: 82;
+        animation: draw 1s 0.1s ease-out forwards;
+      }
+      .draw .needle {
+        opacity: 0;
+        animation: drop 0.6s 1s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+      }
+      @keyframes draw {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes drop {
+        from {
+          opacity: 0;
+          transform: scale(0.3) rotate(-90deg);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      /* 6 pulse */
+      .pulse .north {
+        animation: pulse 1.4s ease-in-out infinite;
+      }
+      .pulse .halo {
+        fill: #c6f25a;
+        transform-origin: 15px 9px;
+        transform-box: view-box;
+        animation: halo 1.4s ease-out infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.55;
+        }
+      }
+      @keyframes halo {
+        0% {
+          opacity: 0.5;
+          transform: scale(0.4);
+        }
+        100% {
+          opacity: 0;
+          transform: scale(2.4);
+        }
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        background: #fff;
+        border-radius: 999px;
+        padding: 8px 18px 8px 8px;
+        font-weight: 600;
+        box-shadow: 0 0 0 1px #e7e4dc;
+      }
+      .pill .mk {
+        width: 30px;
+        height: 30px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <h1>Logo motion options (Lime north)</h1>
+      <p class="lede">
+        Seven ways the compass can move, each with where it would earn its place. All are subtle,
+        short and switched off for people who ask their device for reduced motion. Hover, move the
+        mouse or press Replay.
+      </p>
+      <div class="grid" id="g"></div>
+    </div>
+    <script>
+      const mark = (extra = "", cls = "") =>
+        `<svg class="mk ${cls}" viewBox="0 0 30 30"><circle class="ring" cx="15" cy="15" r="13" fill="none" stroke="currentColor" stroke-width="3"/>${extra}<g class="needle"><path class="north" d="M15 6l4 9h-8z" fill="#c6f25a"/><path d="M11 15h8l-4 9z" fill="currentColor"/></g></svg>`;
+      const O = [
+        [
+          "settle",
+          "Needle settles north",
+          "On load the needle swings in from the side, overshoots and settles on north with a damped wobble, like a real compass finding its bearing.",
+          "Use: header logo on first landing visit, and the login page once.",
+          `<div class="settle">${mark()}</div>`,
+          1,
+        ],
+        [
+          "wob",
+          "Hover wobble",
+          "The needle gives a small shake when you hover the logo. A tiny moment of life with no cost.",
+          "Use: the header and sidebar logo on hover.",
+          `<span class="lock wob">${mark()}BalloCRM</span>`,
+          0,
+        ],
+        [
+          "spin",
+          "Finding north (loader)",
+          "The needle spins with an ease in and out, so it reads as searching rather than a generic spinner.",
+          "Use: the app's loading state, page loads and Brutus generating.",
+          `<div class="spin">${mark()}<small>Loading pipeline...</small></div>`,
+          0,
+        ],
+        [
+          "track",
+          "Points at the cursor",
+          "The needle turns smoothly to point at the pointer, then eases back north when it leaves. Playful and very 'compass'.",
+          "Use: the big mark on the login page's left panel only (one place, not the header).",
+          `<div class="track">${mark()}</div>`,
+          0,
+          1,
+        ],
+        [
+          "draw",
+          "Ring draws, needle drops in",
+          "The ring draws itself in, then the needle pops in with a small bounce.",
+          "Use: the splash on first sign-in, or the empty state when there's nothing yet.",
+          `<div class="draw">${mark()}</div>`,
+          1,
+        ],
+        [
+          "pulse",
+          "North glows",
+          "The lime half breathes and sends a soft halo, a 'live' signal.",
+          "Use: next to Brutus while it thinks, or a 'live' tag. Never in the header.",
+          `<span class="pill pulse">${mark('<circle class="halo" cx="15" cy="10" r="3"/>')}Brutus is thinking</span>`,
+          0,
+        ],
+        [
+          "scroll",
+          "Turns with scroll",
+          "The header logo's needle rotates as you scroll the landing page, a full turn top to bottom, and back to north at the top.",
+          "Use: landing page header only, gently. Scroll inside the box.",
+          `<div class="scrollbox" style="position:absolute;inset:0;overflow:auto"><div style="position:sticky;top:0;height:220px;display:grid;place-items:center"><span class="lock">${mark()}BalloCRM</span></div><div style="height:900px"></div></div>`,
+          0,
+        ],
+      ];
+      const g = document.getElementById("g");
+      O.forEach(([k, n, why, use, html, replay, dark], i) => {
+        const s = document.createElement("section");
+        s.className = "opt";
+        s.innerHTML = `<h2><b>${i + 1}</b>${n}</h2><p>${why}</p><div class="use">${use}</div><div class="stage ${dark ? "dk" : ""}" data-k="${k}">${html}${replay ? '<button class="replay">Replay</button>' : ""}</div>`;
+        g.appendChild(s);
+      });
+      document.querySelectorAll(".replay").forEach(
+        (b) =>
+          (b.onclick = () => {
+            const st = b.parentElement,
+              el = st.firstElementChild,
+              c = el.cloneNode(true);
+            el.replaceWith(c);
+          }),
+      );
+      const t = document.querySelector('[data-k="track"]'),
+        tn = t.querySelector(".needle");
+      tn.style.transition = "transform .35s cubic-bezier(.2,.8,.3,1)";
+      t.addEventListener("pointermove", (e) => {
+        const r = t.querySelector("svg").getBoundingClientRect();
+        const a =
+          (Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) *
+            180) /
+          Math.PI;
+        tn.style.transform = `rotate(${a}deg)`;
+      });
+      t.addEventListener("pointerleave", () => (tn.style.transform = "rotate(0deg)"));
+      const sb = document.querySelector(".scrollbox"),
+        sn = sb.querySelector(".needle");
+      sb.addEventListener("scroll", () => {
+        sn.style.transform = `rotate(${(sb.scrollTop / (sb.scrollHeight - sb.clientHeight)) * 360}deg)`;
+      });
+    </script>
+  </body>
+</html>

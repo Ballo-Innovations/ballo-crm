@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import type { AppError } from "@/lib/errors";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { convertLead } from "./mutations";
 
 // E1-02 against a real database.
 const TAG = `cv${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-const userIds: string[] = [];
+let org: TestOrg;
 let rep: SessionUser;
 let teammate: SessionUser;
 let otherTeam: SessionUser;
@@ -24,7 +24,7 @@ const deal = (over: Record<string, string> = {}) => ({
   ...over,
 });
 const lead = (company: string, over: Record<string, unknown> = {}) =>
-  db.lead.create({
+  org.db.lead.create({
     data: {
       company: `${TAG} ${company}`,
       contactName: "Ruth Phiri",
@@ -38,63 +38,41 @@ const lead = (company: string, over: Record<string, unknown> = {}) =>
   });
 
 beforeAll(async () => {
-  const mk = async (s: string, team: string) => {
-    const u = await db.user.create({
-      data: {
-        email: `${TAG}-${s}@test.local`,
-        name: `${TAG} ${s}`,
-        password: "x",
-        role: "REP",
-        teamId: `${TAG}-${team}`,
-      },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  rep = await mk("rep", "a");
-  teammate = await mk("mate", "a");
-  otherTeam = await mk("other", "b");
+  org = await createTestOrg(TAG);
+  rep = await org.user("rep", "REP", `${TAG}-a`);
+  teammate = await org.user("mate", "REP", `${TAG}-a`);
+  otherTeam = await org.user("other", "REP", `${TAG}-b`);
   existingId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Existing Co`, sector: "MINING", ownerId: rep.id },
     })
   ).id;
   farAccountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Far Co`, sector: "MINING", ownerId: otherTeam.id },
     })
   ).id;
 });
 
-afterAll(async () => {
-  const accounts = (
-    await db.account.findMany({ where: { name: { startsWith: TAG } }, select: { id: true } })
-  ).map((a) => a.id);
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.opportunity.deleteMany({ where: { accountId: { in: accounts } } });
-  await db.contact.deleteMany({ where: { accountId: { in: accounts } } });
-  await db.lead.deleteMany({ where: { company: { startsWith: TAG } } });
-  await db.account.deleteMany({ where: { id: { in: accounts } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-});
+afterAll(() => org.remove());
 
 describe("convertLead", () => {
   it("to a new account: creates the account, the contact and a Qualify deal, and marks the lead CONVERTED", async () => {
     const l = await lead("Kafue Valley Foods");
     const r = await convertLead(rep, l.id, deal());
-    const account = await db.account.findUniqueOrThrow({ where: { id: r.accountId } });
+    const account = await org.db.account.findUniqueOrThrow({ where: { id: r.accountId } });
     expect(account).toMatchObject({
       name: `${TAG} Kafue Valley Foods`,
       sector: "RETAIL",
       ownerId: rep.id,
     });
-    const contact = await db.contact.findFirstOrThrow({ where: { accountId: r.accountId } });
+    const contact = await org.db.contact.findFirstOrThrow({ where: { accountId: r.accountId } });
     expect(contact).toMatchObject({
       firstName: "Ruth",
       lastName: "Phiri",
       email: "ruth@example.zm",
     });
-    const opp = await db.opportunity.findUniqueOrThrow({ where: { id: r.opportunityId } });
+    const opp = await org.db.opportunity.findUniqueOrThrow({ where: { id: r.opportunityId } });
     expect(opp).toMatchObject({
       stage: "QUALIFY",
       grade: "BRONZE",
@@ -102,20 +80,20 @@ describe("convertLead", () => {
       ownerId: rep.id,
       accountId: r.accountId,
     });
-    const after = await db.lead.findUniqueOrThrow({ where: { id: l.id } });
+    const after = await org.db.lead.findUniqueOrThrow({ where: { id: l.id } });
     expect(after).toMatchObject({
       status: "CONVERTED",
       convertedAccountId: r.accountId,
       convertedOpportunityId: r.opportunityId,
     });
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Lead", entityId: l.id, action: "UPDATE" },
     });
     expect(audit?.after).toMatchObject({ status: "CONVERTED" });
   });
 
   it("to an existing account: adds the deal there and does not duplicate a contact with the same email", async () => {
-    await db.contact.create({
+    await org.db.contact.create({
       data: {
         accountId: existingId,
         firstName: "Ruth",
@@ -126,7 +104,7 @@ describe("convertLead", () => {
     const l = await lead("Existing branch");
     const r = await convertLead(rep, l.id, deal({ accountId: existingId }));
     expect(r.accountId).toBe(existingId);
-    expect(await db.contact.count({ where: { accountId: existingId } })).toBe(1);
+    expect(await org.db.contact.count({ where: { accountId: existingId } })).toBe(1);
   });
 
   it("needs a sector for a new account when the lead has none", async () => {

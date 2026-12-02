@@ -1,12 +1,11 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db, withRole } from "./db";
 
 // E4-03: the deal drawer's Score tab explains the score: every factor with its impact sign,
 // where the points went, the grade scale, next best actions and the score history. UX flow 2:
 // drawer -> Score -> "Add a technical stakeholder" -> add the member -> the score updates.
-const db = new PrismaClient();
 const TAG = `e2e-sx-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -27,7 +26,7 @@ test.afterAll(async () => {
 
 /** The spec's worked example: Negotiate, economic buyer + champion, engagement 60, budget. */
 async function seed(prefix: string) {
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: {
       name: `${prefix} Zambezi Bank`,

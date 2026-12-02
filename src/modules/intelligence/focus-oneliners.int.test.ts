@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import type { Transport } from "@/lib/narrative-client";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { withFocusOneLiners } from "./mutations";
 import { listFocus } from "./queries";
@@ -12,6 +12,7 @@ import { listFocus } from "./queries";
 const TAG = `fo${Date.now().toString(36)}`;
 const DAY = 86_400_000;
 const NOW = new Date(`${new Date().toISOString().slice(0, 10)}T10:00:00Z`);
+let org: TestOrg;
 let rep: SessionUser;
 let accountId = "";
 const dealIds: string[] = [];
@@ -22,27 +23,26 @@ function fakeBrutus(reply: (prompt: string) => string) {
   let calls = 0;
   const transport: Transport = async ({ body }) => {
     calls += 1;
-    const prompt = (body as { payload: { intent: string } }).payload.intent;
+    // E5-07: the crm-narrative task is sent the facts as a list, not one prompt string.
+    const prompt = (body as { payload: { facts: string[] } }).payload.facts.join("\n");
     return { status: 200, body: { success: true, data: { text: reply(prompt) } } };
   };
   return { transport, calls: () => calls };
 }
 const artifacts = () =>
-  db.aiArtifact.findMany({ where: { kind: "FOCUS_ONELINER", refId: { in: dealIds } } });
+  org.db.aiArtifact.findMany({ where: { kind: "FOCUS_ONELINER", refId: { in: dealIds } } });
 
 beforeAll(async () => {
-  const u = await db.user.create({
-    data: { email: `${TAG}@test.local`, name: TAG, password: "x", role: "REP" },
-  });
-  rep = { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
+  org = await createTestOrg(TAG);
+  rep = await org.user("rep", "REP");
   accountId = (
-    await db.account.create({ data: { name: `${TAG} Co`, sector: "MINING", ownerId: u.id } })
+    await org.db.account.create({ data: { name: `${TAG} Co`, sector: "MINING", ownerId: rep.id } })
   ).id;
   for (const [name, closeIn] of [
     ["Alpha", 10],
     ["Beta", 90],
   ] as const) {
-    const d = await db.opportunity.create({
+    const d = await org.db.opportunity.create({
       data: {
         accountId,
         name: `${TAG} ${name}`,
@@ -52,7 +52,7 @@ beforeAll(async () => {
         grade: "GOLD",
         score: 60,
         productCodes: ["COLO"],
-        ownerId: u.id,
+        ownerId: rep.id,
         closeDate: new Date(NOW.getTime() + closeIn * DAY),
         lastActivityAt: new Date(NOW.getTime() - DAY),
         explanation: { nextBestActions: ["Add a technical stakeholder"] },
@@ -63,15 +63,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.aiArtifact.deleteMany({ where: { refId: { in: dealIds } } });
-  await db.opportunity.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: rep.id } });
+  await org?.remove();
 });
 
 describe("withFocusOneLiners", () => {
   it("with BRUTUS_API_KEY unset every row shows its template, nothing is stored, nothing throws", async () => {
-    const list = await withFocusOneLiners(await listFocus(rep, NOW), {
+    const list = await withFocusOneLiners(org.db, await listFocus(rep, NOW), {
       env: { url: env.url, apiKey: undefined },
       ...silent,
     });
@@ -92,7 +89,7 @@ describe("withFocusOneLiners", () => {
         ? "Closes in 10 days, so add a technical stakeholder today."
         : "A Gold deal in Negotiate: add a technical stakeholder to keep it moving.",
     );
-    const list = await withFocusOneLiners(await listFocus(rep, NOW), {
+    const list = await withFocusOneLiners(org.db, await listFocus(rep, NOW), {
       env,
       transport: brutus.transport,
       ...silent,
@@ -109,7 +106,7 @@ describe("withFocusOneLiners", () => {
 
   it("a reload makes no new call, even with Brutus gone", async () => {
     const brutus = fakeBrutus(() => "should not be asked");
-    const again = await withFocusOneLiners(await listFocus(rep, NOW), {
+    const again = await withFocusOneLiners(org.db, await listFocus(rep, NOW), {
       env,
       transport: brutus.transport,
       ...silent,
@@ -119,7 +116,7 @@ describe("withFocusOneLiners", () => {
       reason: "Closes in 10 days, so add a technical stakeholder today.",
       reasonSource: "ai",
     });
-    const offline = await withFocusOneLiners(await listFocus(rep, NOW), {
+    const offline = await withFocusOneLiners(org.db, await listFocus(rep, NOW), {
       env: { url: undefined, apiKey: undefined },
       ...silent,
     });
@@ -127,9 +124,9 @@ describe("withFocusOneLiners", () => {
   });
 
   it("a one-liner with a number that is not in the facts is replaced by the template", async () => {
-    await db.aiArtifact.deleteMany({ where: { refId: { in: dealIds } } });
+    await org.db.aiArtifact.deleteMany({ where: { refId: { in: dealIds } } });
     const brutus = fakeBrutus(() => "There is a 90% chance this closes in 3 days.");
-    const list = await withFocusOneLiners(await listFocus(rep, NOW), {
+    const list = await withFocusOneLiners(org.db, await listFocus(rep, NOW), {
       env,
       transport: brutus.transport,
       ...silent,
@@ -140,6 +137,9 @@ describe("withFocusOneLiners", () => {
   });
 
   it("an empty list is returned as it is", async () => {
-    expect(await withFocusOneLiners({ items: [], limit: 5 })).toEqual({ items: [], limit: 5 });
+    expect(await withFocusOneLiners(org.db, { items: [], limit: 5 })).toEqual({
+      items: [],
+      limit: 5,
+    });
   });
 });

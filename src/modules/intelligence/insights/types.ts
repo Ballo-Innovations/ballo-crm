@@ -13,6 +13,7 @@ export const INSIGHT_TYPES = [
   "TOUR_CONVERSION",
   "AT_RISK_ACCOUNT",
   "SECTOR_WHITESPACE",
+  "CONTRACT_RENEWAL",
 ] as const;
 export type InsightType = (typeof INSIGHT_TYPES)[number];
 
@@ -57,6 +58,14 @@ export type InsightSnapshot = {
     topRecommendation: { productName: string; probability: number } | null;
     /** List price of everything recommended to the account. */
     whitespaceValue: number;
+  }[];
+  /** Signed or active contracts ending within 90 days (E7-06). */
+  renewals?: {
+    contractId: string;
+    title: string;
+    accountId: string;
+    accountName: string;
+    endDate: Date;
   }[];
 };
 

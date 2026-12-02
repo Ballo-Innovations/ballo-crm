@@ -8,7 +8,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
-import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
+import { DockedDrawer, DockedSplit, DrawerActions } from "@/components/shared/docked-drawer";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import { EmptyState, LoadingVeil, NoResults } from "@/components/shared/page-states";
 import { Pagination } from "@/components/shared/pagination";
@@ -433,14 +433,14 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
         {fieldError("body")}
       </label>
 
-      <div className="mt-4 flex justify-between gap-2.5">
-        <AppButton type="button" variant="secondary" size="sm" onClick={onDone} disabled={saving}>
+      <DrawerActions>
+        <AppButton type="button" variant="secondary" onClick={onDone} disabled={saving}>
           Cancel
         </AppButton>
-        <AppButton type="submit" variant="primary" size="sm" loading={saving}>
-          {saving ? "Saving..." : "Save event"}
+        <AppButton type="submit" variant="primary" loading={saving}>
+          {saving ? "Saving…" : "Save event"}
         </AppButton>
-      </div>
+      </DrawerActions>
     </form>
   );
 }

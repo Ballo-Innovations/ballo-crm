@@ -1,11 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
-import { e2eUser, expectNoHorizontalScroll } from "./helpers";
+import { e2eUser, expectNoHorizontalScroll, signInWait } from "./helpers";
+import { DEMO_ORG_ID, db } from "./db";
 
 // E4-06: the Focus List ranks open deals by weighted value x urgency and shows the top 5 to a
 // rep (their own) and the top 10 to a manager, with an urgency chip and a one-line reason.
-const db = new PrismaClient();
 const TAG = `e2e-fl-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const DAY = 86_400_000;
 // Mid-morning UTC today, so "closes in N days" does not depend on the hour the test runs.
@@ -39,8 +38,10 @@ async function makeUser(prefix: string, role: "REP" | "MANAGER") {
       email: `${prefix}@test.local`.toLowerCase(),
       name: `${prefix} ${role === "REP" ? "Rep" : "Manager"}`,
       password: admin.password,
-      role,
-      teamId: role === "REP" ? prefix : null,
+      lastOrganisationId: DEMO_ORG_ID,
+      memberships: {
+        create: { organisationId: DEMO_ORG_ID, role, teamId: role === "REP" ? prefix : null },
+      },
     },
   });
 }
@@ -65,7 +66,8 @@ async function makeDeals(prefix: string, ownerId: string, count: number) {
         grade: "GOLD",
         score: 60,
         closeDate: new Date(TODAY.getTime() + (over.closeIn ?? 90) * DAY),
-        lastActivityAt: new Date(TODAY.getTime() - (over.quietFor ?? 1) * DAY),
+        // From now, not TODAY: before 10:00 UTC a TODAY-based date is a day short of quiet.
+        lastActivityAt: new Date(Date.now() - (over.quietFor ?? 1) * DAY),
         explanation: { nextBestActions: ["Add a technical stakeholder"] },
       },
     });
@@ -82,7 +84,7 @@ async function signInAs(page: Page, email: string) {
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(e2eUser.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
 }
 
 test("a rep sees their own top 5, ranked by weighted value x urgency, with chips and reasons", async ({

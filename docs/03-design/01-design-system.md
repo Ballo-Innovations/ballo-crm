@@ -232,8 +232,9 @@ Reference: option A in `docs/03-design/reference/toast-options.html` (press the 
   (white with a black check for success, red with a white ⓘ for errors, a spinner while
   loading). Right: optional action as a translucent pill (Undo, Retry, Download) and a faint ✕.
 - **Position:** bottom centre of the window, 22px up; newest at the bottom, up to 3 stacked
-  with 8px gaps (the oldest leaves first). On phones it spans the width minus 14px each side
-  and may wrap to two lines.
+  with 8px gaps (the oldest leaves first). On phones it sits at the top centre instead, so an
+  error toast never covers a drawer's Save or Convert button; it spans the width minus 14px
+  each side and may wrap to two lines.
 - **Motion:** rises 20px and fades in over 320ms; drops and fades out over 250ms.
 - **Timing:** success 4s; with Undo 6s; errors stay until dismissed; loading stays until it
   resolves and then turns into the success or error toast in place. Hover pauses the timer.
@@ -547,7 +548,7 @@ Built in `src/app/page.tsx` and `src/components/marketing/`.
   Reference: option B in `docs/03-design/reference/header-scroll-options.html`.
 - **Hero:** centred. A `--soft` chip with a black "New" tag, then the headline in Urbanist 700 with
   tight tracking: "The commercial picture," in `--ink`, "in one place." in `--mute` on the next
-  line. One intro line, then "Sign in to Infratel" (hero button) and "See how it works" (`--soft`
+  line. One intro line, then "Start free trial" (hero button) and "See how it works" (`--soft`
   pill).
 - **Product preview:** a `--main` stage with rounded top corners holding a slice of the app (the
   real sidebar, `KpiCard`, `GradeBadge`, `EntityAvatar`). Pill tabs switch Dashboard, Pipeline and
@@ -579,6 +580,29 @@ Built in `src/app/page.tsx` and `src/components/marketing/`.
   seconds per loop) and stop under reduced motion. Decorative only (`aria-hidden`). Together with
   the nebula and the login island's glow these are the only gradients allowed; never use them
   inside the app.
+
+## Brutus copilot (decided: docked island, lime glow / ink)
+
+Brutus, the Ballo AI hub, has a copilot in every app page. Options were compared in
+`brutus-docked.html` (scratch options page); George chose this on 2026-12-01.
+
+- **Launcher:** a frosted pill bottom-right with a lime ring, the small Brutus avatar, "Ask
+  Brutus" and ⌘J. On phones only the avatar shows. It hides while Brutus is open.
+- **Docked island:** on desktop Brutus opens as a 400px rounded island in its own column to the
+  right of the content panel; the panel shrinks, nothing is covered. On phones it is a bottom
+  sheet, 88% of the screen tall. Close with the X, Escape or ⌘J.
+- **Light mode (lime glow):** white island with a lime wash fading in from the top, lime Beta
+  badge, lime send button, and the lime avatar (lime shell, black headset and face).
+- **Dark mode (ink):** near-black island, and the ink avatar (black shell, lime face lights).
+- **Messages:** Brutus replies in a dark bubble; the user's messages are lime bubbles.
+- **Empty state:** the large avatar centred, "Ask Brutus", one line on what it can do, and
+  suggested questions as pills above the input.
+- **Working:** a small avatar above the input animates through thinking, searching and typing,
+  with a status line beside it.
+- **Avatar:** `@chatwoot/captain-avatar` (MIT, WebGL2, the same one the Ballo helpdesk copilot
+  uses), loaded lazily. Without WebGL2 it draws nothing.
+- Chat answers are not wired yet: Brutus says so. When they are, every reply must pass
+  `acceptNarrative` or fall back to the template (test strategy, "AI features").
 
 ## Accessibility (rules)
 

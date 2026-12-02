@@ -10,17 +10,21 @@ import { toISODate } from "@/lib/dates";
 import { canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
 
 import {
+  type BoardCard,
+  type BoardColumn,
+  type BoardParams,
   GRADES,
   KEY_COMMITTEE_ROLES,
   LEAD_CHANNELS,
   LEAD_SECTORS,
   LEAD_STATUSES,
-  OPEN_STAGES,
-  type BoardCard,
-  type BoardColumn,
-  type BoardParams,
   type LeadListParams,
+  OPEN_STAGES,
   type OpenStage,
+  STAGE_LABEL,
+  type StageConfig,
+  STAGES,
+  type StageSetting,
 } from "./types";
 
 export const LEAD_PAGE_SIZE = 25;
@@ -77,6 +81,36 @@ export function leadAge(createdAt: Date, now: Date = new Date()): string {
  * Reps edit their own leads and the unassigned pool; managers and admins edit any; other roles
  * none. A converted lead is closed (edit its opportunity instead).
  */
+/**
+ * The lead's owner after a save. A rep's new lead is theirs and a rep picking up a pool lead owns
+ * it; a rep cannot hand a lead to someone else. Managers and admins (edit scope "all") may set
+ * the owner or send it back to the pool; when they say nothing, a new lead goes to the pool and
+ * an existing one keeps its owner. `current` is undefined for a new lead.
+ */
+export function resolveLeadOwner(
+  user: { id: string; role: Role },
+  current: string | null | undefined,
+  requested: string | null | undefined,
+): string | null {
+  const canAssign = scopeFor(user.role, "records.edit") === "all";
+  if (canAssign && requested !== undefined) return requested;
+  if (current === undefined) return user.role === "REP" ? user.id : null;
+  return current ?? (user.role === "REP" ? user.id : null);
+}
+
+/**
+ * The deal's owner after an edit. Managers and admins (edit scope "all") may hand it to someone
+ * else; anyone else's request, or no request, keeps the current owner. A deal always has one.
+ */
+export function resolveDealOwner(
+  user: { id: string; role: Role },
+  current: string,
+  requested: string | null | undefined,
+): string {
+  if (!requested) return current;
+  return scopeFor(user.role, "records.edit") === "all" ? requested : current;
+}
+
 export function canEditLead(
   user: { id: string; role: Role },
   lead: { ownerId: string | null; status?: string },
@@ -99,12 +133,57 @@ export const STAGE_PROBABILITY: Record<Stage, number> = {
   CLOSED_LOST: 0,
 };
 
+// ---------- Stage settings (ADR-005) ----------
+
+/** The scoring spec's names and probabilities: what an organisation has until it changes them. */
+export const DEFAULT_STAGE_CONFIG: StageConfig = Object.fromEntries(
+  STAGES.map((stage) => [
+    stage,
+    { stage, name: STAGE_LABEL[stage], probability: STAGE_PROBABILITY[stage], enabled: true },
+  ]),
+) as StageConfig;
+
+/**
+ * An organisation's saved settings over the defaults. Won is always 100% and lost 0%, and
+ * neither can be switched off: only their names are the organisation's to choose.
+ */
+export function buildStageConfig(saved: readonly StageSetting[]): StageConfig {
+  const config = { ...DEFAULT_STAGE_CONFIG };
+  for (const setting of saved) {
+    const closed = !isOpen(setting.stage);
+    config[setting.stage] = {
+      stage: setting.stage,
+      name: setting.name,
+      probability: closed ? STAGE_PROBABILITY[setting.stage] : setting.probability,
+      enabled: closed ? true : setting.enabled,
+    };
+  }
+  return config;
+}
+
+/** The open stages this organisation uses, in pipeline order: its board columns. */
+export function enabledOpenStages(config: StageConfig): OpenStage[] {
+  return OPEN_STAGES.filter((stage) => config[stage].enabled);
+}
+
+/** Every stage's name in this organisation. */
+export function stageLabels(config: StageConfig): Record<Stage, string> {
+  return Object.fromEntries(STAGES.map((stage) => [stage, config[stage].name])) as Record<
+    Stage,
+    string
+  >;
+}
+
 /**
  * amount x p_stage, in whole ngwee. A stand-in until the scoring engine (E4) writes the full
  * weighted value (which also lifts it by the score); it overwrites this when it recomputes.
  */
-export function provisionalWeightedValue(amount: number, stage: Stage): number {
-  return Math.round(amount * STAGE_PROBABILITY[stage]);
+export function provisionalWeightedValue(
+  amount: number,
+  stage: Stage,
+  config: StageConfig = DEFAULT_STAGE_CONFIG,
+): number {
+  return Math.round(amount * config[stage].probability);
 }
 
 /** "Price", or "Timing: Budget moves to Q3" when a note is given. */
@@ -159,13 +238,25 @@ export function boardToQuery(p: BoardParams): Record<string, string> {
   return out;
 }
 
-const isOpen = (s: Stage): s is OpenStage => (OPEN_STAGES as readonly Stage[]).includes(s);
+function isOpen(s: Stage): s is OpenStage {
+  return (OPEN_STAGES as readonly Stage[]).includes(s);
+}
 
-/** Columns for the open stages: biggest deals first, count, totals and share of the whole. */
-export function buildBoard(cards: BoardCard[]): BoardColumn[] {
+/**
+ * Columns for the open stages the organisation uses: biggest deals first, count, totals and
+ * share of the whole. A stage that was switched off while it still held deals keeps its column,
+ * so no deal disappears from the board.
+ */
+export function buildBoard(
+  cards: BoardCard[],
+  config: StageConfig = DEFAULT_STAGE_CONFIG,
+): BoardColumn[] {
   const open = cards.filter((c) => isOpen(c.stage));
   const whole = open.reduce((n, c) => n + c.amount, 0);
-  return OPEN_STAGES.map((stage) => {
+  const columns = OPEN_STAGES.filter(
+    (stage) => config[stage].enabled || open.some((c) => c.stage === stage),
+  );
+  return columns.map((stage) => {
     const here = open.filter((c) => c.stage === stage).sort((a, b) => b.amount - a.amount);
     const total = here.reduce((n, c) => n + c.amount, 0);
     return {
@@ -181,10 +272,16 @@ export function buildBoard(cards: BoardCard[]): BoardColumn[] {
 }
 
 /** The next open stage left (-1) or right (+1), or null at either end. */
-export function stageStep(stage: Stage, dir: -1 | 1): OpenStage | null {
-  const i = (OPEN_STAGES as readonly Stage[]).indexOf(stage);
+export function stageStep(
+  stage: Stage,
+  dir: -1 | 1,
+  config: StageConfig = DEFAULT_STAGE_CONFIG,
+): OpenStage | null {
+  // Among the stages in use, plus the deal's own if it sits in one that was switched off.
+  const steps = OPEN_STAGES.filter((s) => config[s].enabled || s === stage);
+  const i = (steps as readonly Stage[]).indexOf(stage);
   if (i < 0) return null;
-  return OPEN_STAGES[i + dir] ?? null;
+  return steps[i + dir] ?? null;
 }
 
 /** The board after a move, before the server answers. Closing a deal takes it off the board. */

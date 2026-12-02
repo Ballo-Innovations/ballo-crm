@@ -1,15 +1,24 @@
 import type { CommitteeRole, Grade, Lifecycle, Stage } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 
+import { COMMITTEE_ROLE_WEIGHT } from "@/modules/abm/service";
+import { STAGE_PROBABILITY } from "@/modules/pipeline/service";
+
 import {
+  BUDGET_FACTOR,
+  COMPETITOR_FACTOR,
   computeScore,
   daysBetween,
   downgradeOnce,
+  GRADE_THRESHOLDS,
   gradeFor,
   HEALTH_FACTOR,
   median,
+  RECENCY_BANDS,
   recencyFactor,
+  SIZE_FIT,
   sizeFitFactor,
+  STALE_DOWNGRADE_DAYS,
   weightedValue,
   type ScoreInput,
 } from "./service";
@@ -384,5 +393,164 @@ describe("helpers the recompute uses (E4-02)", () => {
     expect(daysBetween(at("2026-11-01T10:00:00Z"), at("2026-11-04T09:59:00Z"))).toBe(2);
     expect(daysBetween(at("2026-11-01T10:00:00Z"), at("2026-11-04T10:00:00Z"))).toBe(3);
     expect(daysBetween(at("2026-11-05T00:00:00Z"), at("2026-11-04T00:00:00Z"))).toBe(0);
+  });
+});
+
+// ADR-005: an organisation can rename its stages and set their win probabilities.
+describe("computeScore with an organisation's own stage settings", () => {
+  const base = {
+    stage: "NEGOTIATE" as const,
+    amount: 50_000_000,
+    committee: [
+      { role: "ECONOMIC_BUYER" as const, engaged: true },
+      { role: "CHAMPION" as const, engaged: true },
+    ],
+    engagementScore: 60,
+    daysSinceActivity: 0,
+    sectorMedianAmount: null,
+    lifecycle: "ACTIVE" as const,
+    competitorPresent: false,
+    budgetConfirmed: true,
+  };
+
+  it("scores with the organisation's probability instead of the spec's", () => {
+    const standard = computeScore(base);
+    const cautious = computeScore({ ...base, stageProbability: 0.5 });
+    expect(cautious.score).toBeLessThan(standard.score);
+    expect(cautious.factors.find((f) => f.key === "stage")?.value).toBe(0.5);
+    // Weighted value follows the same probability: amount x p x (0.8 + 0.4 x score/100).
+    expect(cautious.weightedValue).toBe(
+      Math.round(base.amount * 0.5 * (0.8 + (0.4 * cautious.score) / 100)),
+    );
+  });
+
+  it("explains the stage by the organisation's name for it", () => {
+    const out = computeScore({ ...base, stageLabel: "Contract review" });
+    expect(out.factors.find((f) => f.key === "stage")?.label).toBe("Stage: Contract review");
+  });
+
+  it("is unchanged when no settings are passed (the spec's values)", () => {
+    expect(computeScore({ ...base, stageProbability: 0.75, stageLabel: "Negotiate" })).toEqual(
+      computeScore(base),
+    );
+  });
+});
+
+// E10-03: gap-fill against the spec. The tables below restate the spec's Inputs table, grade
+// table and worked example so that every band is proven both as a constant and end to end.
+
+describe("the factor tables in code are the spec's Inputs table", () => {
+  it.each<[Stage, number]>([
+    ["QUALIFY", 0.1],
+    ["DISCOVER", 0.25],
+    ["PROPOSE", 0.5],
+    ["NEGOTIATE", 0.75],
+    ["CLOSED_WON", 1],
+    ["CLOSED_LOST", 0],
+  ])("p_stage for %s is %f", (stage, p) => {
+    expect(STAGE_PROBABILITY[stage]).toBe(p);
+  });
+
+  it.each<[CommitteeRole, number]>([
+    ["ECONOMIC_BUYER", 0.4],
+    ["CHAMPION", 0.3],
+    ["TECHNICAL_BUYER", 0.2],
+    ["PROCUREMENT", 0.1],
+  ])("committee weight for %s is %f", (role, w) => {
+    expect(COMMITTEE_ROLE_WEIGHT[role]).toBe(w);
+  });
+
+  it.each<[Lifecycle, number]>([
+    ["ACTIVE", 1],
+    ["ONBOARDING", 0.9],
+    ["PROSPECT", 0.8],
+    ["AT_RISK", 0.5],
+  ])("health for %s is %f", (lifecycle, h) => {
+    expect(HEALTH_FACTOR[lifecycle]).toBe(h);
+  });
+
+  it("recency bands are 0-7d 1.0, 8-14 0.8, 15-30 0.5, over 30 0.2", () => {
+    expect(RECENCY_BANDS.map((b) => [b.maxDays, b.factor])).toEqual([
+      [7, 1],
+      [14, 0.8],
+      [30, 0.5],
+      [Number.POSITIVE_INFINITY, 0.2],
+    ]);
+  });
+
+  it("size fit, competitor and budget factors are the spec's", () => {
+    expect(SIZE_FIT).toEqual({ min: 0.5, max: 2, inside: 1, outside: 0.7 });
+    expect(COMPETITOR_FACTOR).toEqual({ none: 1, present: 0.85 });
+    expect(BUDGET_FACTOR).toEqual({ confirmed: 1, unconfirmed: 0.7 });
+  });
+
+  it("grade thresholds are Platinum 75, Gold 55, Silver 35, Bronze below; downgrade after 30 days", () => {
+    expect(GRADE_THRESHOLDS.map((t) => [t.grade, t.min])).toEqual([
+      ["PLATINUM", 75],
+      ["GOLD", 55],
+      ["SILVER", 35],
+      ["BRONZE", 0],
+    ]);
+    expect(STALE_DOWNGRADE_DAYS).toBe(30);
+  });
+});
+
+describe("every factor band end to end: the worked example (58.08 before rounding) with one change", () => {
+  // Worked example: 75 x 0.88 x 0.88 = 58.08, GOLD (champion on the committee).
+  it.each<[string, Partial<ScoreInput>, number, Grade]>([
+    ["recency 7 days (1.0)", { daysSinceActivity: 7 }, 58, "GOLD"],
+    ["recency 8 days (0.8)", { daysSinceActivity: 8 }, 46, "SILVER"], // 46.46
+    ["recency 14 days (0.8)", { daysSinceActivity: 14 }, 46, "SILVER"],
+    ["recency 15 days (0.5)", { daysSinceActivity: 15 }, 29, "BRONZE"], // 29.04
+    ["recency 30 days (0.5)", { daysSinceActivity: 30 }, 29, "BRONZE"],
+    ["recency 31 days (0.2)", { daysSinceActivity: 31 }, 12, "BRONZE"], // 11.62
+    ["size at 0.5x the median (1.0)", { amount: 250_000_00 }, 58, "GOLD"],
+    ["size at 2x the median (1.0)", { amount: 1_000_000_00 }, 58, "GOLD"],
+    ["size below 0.5x the median (0.7)", { amount: 249_999_00 }, 41, "SILVER"], // 40.66
+    ["size above 2x the median (0.7)", { amount: 1_000_001_00 }, 41, "SILVER"],
+    ["health Onboarding (0.9)", { lifecycle: "ONBOARDING" }, 52, "SILVER"], // 52.27
+    ["health Prospect (0.8)", { lifecycle: "PROSPECT" }, 46, "SILVER"],
+    ["health At-risk (0.5)", { lifecycle: "AT_RISK" }, 29, "BRONZE"],
+    ["competitor present (0.85)", { competitorPresent: true }, 49, "SILVER"], // 49.37
+    ["budget not confirmed (0.7)", { budgetConfirmed: false }, 41, "SILVER"],
+    [
+      "competitor and no budget (0.85 x 0.7)",
+      { competitorPresent: true, budgetConfirmed: false },
+      35, // 34.56
+      "SILVER",
+    ],
+  ])("%s -> %i / %s", (_name, over, expectedScore, expectedGrade) => {
+    const out = score(over);
+    expect(out.score).toBe(expectedScore);
+    expect(out.grade).toBe(expectedGrade);
+  });
+});
+
+describe("grade rules at every threshold, with and without the 30-day downgrade", () => {
+  const platinumFacts = {
+    committee: [member("ECONOMIC_BUYER", true), member("CHAMPION")],
+    budgetConfirmed: true,
+  };
+  const championOnly = { committee: [member("CHAMPION")], budgetConfirmed: false };
+  const nobody = { committee: [], budgetConfirmed: false };
+
+  it.each<[string, number, Parameters<typeof gradeFor>[1], number, Grade]>([
+    // Platinum's extra rule is the economic buyer and budget; the spec asks nothing more.
+    [
+      "80, buyer engaged and budget, no champion",
+      80,
+      { committee: [member("ECONOMIC_BUYER", true)], budgetConfirmed: true },
+      0,
+      "PLATINUM",
+    ],
+    ["74 without a champion", 74, nobody, 0, "SILVER"],
+    ["Platinum at 75, active today", 75, platinumFacts, 0, "PLATINUM"],
+    ["Platinum at 75, quiet 30 days", 75, platinumFacts, 30, "PLATINUM"],
+    ["Platinum at 75, quiet 31 days", 75, platinumFacts, 31, "GOLD"],
+    ["Gold at 55, quiet 31 days", 55, championOnly, 31, "SILVER"],
+    ["Silver at 35, quiet 31 days", 35, nobody, 31, "BRONZE"],
+    ["Bronze at 34, quiet 31 days", 34, nobody, 31, "BRONZE"],
+  ])("%s -> %s", (_name, s, facts, days, expected) => {
+    expect(gradeFor(s, facts, days)).toBe(expected);
   });
 });

@@ -7,6 +7,7 @@ import { ProductShowcase } from "./product-showcase";
 import { NebulaBackdrop } from "./nebula-backdrop";
 
 /** Option A "Product stage": centred headline over the nebula backdrop, then the app preview. */
+// Sign in lives in the header; the hero's main button starts a trial (ADR-005, SaaS).
 export function HeroSection() {
   return (
     <section className="relative isolate overflow-hidden px-2 pt-[120px] md:px-4 md:pt-[152px]">
@@ -30,8 +31,8 @@ export function HeroSection() {
           forecast you can defend.
         </p>
         <div className="mt-2 flex flex-col items-center gap-3 sm:flex-row">
-          <HeroLink href="/login" className="h-[52px] text-[15px]">
-            Sign in to Infratel
+          <HeroLink href="/signup" className="h-[52px] text-[15px]">
+            Start free trial
           </HeroLink>
           <Link
             href="#features"

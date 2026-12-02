@@ -1,5 +1,7 @@
 # Pitch Deck Outline (12 slides, 8 minutes)
 
+> This folder describes the hackathon pitch (iHub Hackathon 2026, Challenge 2, for Infratel) and is kept as history. The product has since become a multi-tenant SaaS: see `docs/02-architecture/adr/ADR-005-multi-tenancy.md`.
+
 1. **Title**: "Compass, Infratel's Commercial Operating System". Team names.
 2. **The problem in Infratel's words**: fragmentation across spreadsheets/emails; no pipeline visibility; no forecasting; no cross-sell intelligence. (Quote challenge doc.)
 3. **What we built (one picture)**: architecture diagram with the 9 modules and the intelligence layer in the middle.

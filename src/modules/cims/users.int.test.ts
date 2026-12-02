@@ -4,34 +4,25 @@ import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { AppError } from "@/lib/errors";
 import { verifyPassword } from "@/lib/password";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { changeUser, createUser } from "./mutations";
 import { listUsers } from "./queries";
 
 // E8-01 against a real database.
 const TAG = `us${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+let org: TestOrg;
 let admin: SessionUser;
 let rep: SessionUser;
 
 beforeAll(async () => {
-  const mk = async (s: string, role: SessionUser["role"]) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${s}@test.local`, name: `${TAG} ${s}`, password: "x", role },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  admin = await mk("admin", "ADMIN");
-  rep = await mk("rep", "REP");
+  org = await createTestOrg(TAG);
+  admin = await org.user("admin", "ADMIN");
+  rep = await org.user("rep", "REP");
 });
 
 afterAll(async () => {
-  const ids = (
-    await db.user.findMany({ where: { email: { startsWith: TAG } }, select: { id: true } })
-  ).map((u) => u.id);
-  await db.auditLog.deleteMany({
-    where: { OR: [{ actorId: { in: ids } }, { entityId: { in: ids } }] },
-  });
-  await db.user.deleteMany({ where: { id: { in: ids } } });
+  await org.remove();
 });
 
 const caught = async (p: Promise<unknown>) => (await p.catch((e: unknown) => e)) as AppError;
@@ -49,7 +40,7 @@ describe("createUser", () => {
     const saved = await db.user.findUniqueOrThrow({ where: { id: u.id } });
     expect(saved.password).not.toBe("long-enough-1");
     expect(await verifyPassword("long-enough-1", saved.password)).toBe(true);
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "User", entityId: u.id, action: "CREATE" },
     });
     expect(audit?.actorId).toBe(admin.id);
@@ -86,7 +77,7 @@ describe("changeUser", () => {
     });
     expect((await changeUser(admin, u.id, { role: "MANAGER" })).role).toBe("MANAGER");
     expect((await changeUser(admin, u.id, { active: "false" })).active).toBe(false);
-    const audits = await db.auditLog.findMany({
+    const audits = await org.db.auditLog.findMany({
       where: { entity: "User", entityId: u.id, action: "UPDATE" },
     });
     expect(audits.map((a) => a.after)).toEqual(

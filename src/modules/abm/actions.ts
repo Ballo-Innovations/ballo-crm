@@ -11,7 +11,14 @@ import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
-import { addCommitteeMember, removeCommitteeMember, updateCommitteeMember } from "./mutations";
+import {
+  addCommitteeMember,
+  removeCommitteeMember,
+  saveAccountPlan,
+  setPlaybookTaskDone,
+  updateCommitteeMember,
+  type SavedPlan,
+} from "./mutations";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -48,4 +55,20 @@ export async function removeCommitteeMemberAction(memberId: string): Promise<Act
     await removeCommitteeMember(user, memberId);
     return null;
   });
+}
+
+/** Save the account plan editor (E3-04). */
+export async function saveAccountPlanAction(
+  accountId: string,
+  input: unknown,
+): Promise<ActionResult<SavedPlan>> {
+  return run((user) => saveAccountPlan(user, accountId, input));
+}
+
+/** Tick or untick a playbook task (E3-04). */
+export async function setPlaybookTaskDoneAction(
+  accountId: string,
+  input: unknown,
+): Promise<ActionResult<SavedPlan>> {
+  return run((user) => setPlaybookTaskDone(user, accountId, input));
 }

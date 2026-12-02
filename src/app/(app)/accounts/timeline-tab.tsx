@@ -41,6 +41,12 @@ const ICON: Record<TimelineEvent["type"], LucideIcon> = {
   NOTE: StickyNote,
 };
 
+const DELIVERY_LABEL: Record<string, string> = {
+  QUEUED: "Queued",
+  SENT: "Sent",
+  FAILED: "Failed",
+};
+
 function Row({ e }: { e: TimelineEvent }) {
   const Icon = ICON[e.type];
   const summary = [EVENT_TYPE_LABEL[e.type], e.contact, e.createdBy && `by ${e.createdBy}`, e.body]
@@ -68,6 +74,21 @@ function Row({ e }: { e: TimelineEvent }) {
         >
           {formatRelative(e.occurredAt)}
         </time>
+        {e.deliveryStatus && (
+          <span
+            data-testid="delivery-status"
+            className={cn(
+              "rounded-full border px-2 py-px text-[11px] font-semibold",
+              e.deliveryStatus === "FAILED"
+                ? "border-danger text-danger"
+                : e.deliveryStatus === "SENT"
+                  ? "border-ink"
+                  : "border-line text-mute",
+            )}
+          >
+            {DELIVERY_LABEL[e.deliveryStatus] ?? e.deliveryStatus}
+          </span>
+        )}
         {e.points > 0 && (
           <span className="bg-ink text-shell rounded-full px-2 py-px text-[11px] font-semibold tabular-nums">
             +{e.points}

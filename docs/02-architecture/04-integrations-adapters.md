@@ -23,6 +23,28 @@ export interface EmailAdapter {
 
 Resolved by `getAdapter('sms')` reading `INTEGRATION_MODE=mock|live`. Every call logged to `IntegrationLog`. Every inbound creates an `EngagementEvent`.
 
+## Organisations (ADR-005)
+
+BalloCRM is multi-tenant, so every adapter call and every inbound item belongs to one
+organisation:
+
+- **Outbound** calls are made for the signed-in user's organisation; the `IntegrationLog` row is
+  written there. A call that names no organisation is refused, not logged somewhere else.
+- **Inbound webhooks name the organisation in the URL:** `?org=<slug>` on
+  `POST /api/v1/webhooks/balloads` and `POST /api/v1/webhooks/email/inbound`. A missing, unknown
+  or suspended slug is answered 401, exactly like a bad signature, and writes nothing.
+  Contacts, open leads and message ids are matched inside that organisation only: the same
+  phone, email or message id in another organisation is not a match and not a duplicate.
+- **The public form** is `/enquiry?org=<slug>` for a customer's own website. Without `org` it is
+  BalloCRM's own "talk to sales" form and writes to the organisation named by
+  `PLATFORM_ORG_SLUG`.
+- **API keys** belong to an organisation; `POST /api/v1/leads/intake` creates the lead in the
+  key's organisation.
+- **Webhook secrets are still one per environment** (`EMAIL_WEBHOOK_SECRET`,
+  `BALLOADS_WEBHOOK_SECRET`), shared by every organisation. Per-organisation secrets are not
+  built (E12 tickets), and neither is a BalloAds key per organisation: every organisation sends
+  through the environment's one BalloAds key.
+
 ## Mock integrations service (`mock-integrations/`, Express, port 4100)
 
 | Endpoint                                                                                                              | Behaviour                                                                           |
@@ -36,7 +58,53 @@ Resolved by `getAdapter('sms')` reading `INTEGRATION_MODE=mock|live`. Every call
 
 ## eSPF (internal, unknown)
 
-We don't know its API. Document an _assumed_ contract (`EspfAccountPayload: {externalRef, name, sector, services[]}`) and state explicitly on stage: "adapter boundary is defined; the mapping is a 1-day task once Infratel shares the spec."
+We don't know its API. Document an _assumed_ contract (`EspfAccountPayload: {externalRef, name, sector, services[]}`) and state explicitly on stage: "adapter boundary is defined; the mapping is a 1-day task once Infratel shares the spec." (eSPF is an internal system of Infratel, the first customer; for any other organisation it is an example of a customer-specific adapter.)
+
+### Assumed eSPF contract (E9-07)
+
+**Everything in this section is assumed.** Infratel has not shared the eSPF API. The adapter
+boundary (`EspfAdapter` in `src/modules/integrations/types.ts`) is fixed; only the mock
+(`MockEspfAdapter`) and the mock-integrations service implement it today. When the real spec
+arrives, the change is one live adapter class plus the mapping in `buildEspfPayload`.
+
+| Item          | Assumed value                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------- |
+| Sync          | `POST /espf/accounts` with `EspfAccountPayload` (below); the same `externalRef` again updates it  |
+| Response      | `200/201 { espfId: "ESPF-xxxx", status: "ACTIVE" or "SUSPENDED" }` (`id` accepted for `espfId`)   |
+| Status        | `GET /espf/accounts/:espfId` returns `{ espfId, status }`                                         |
+| Errors        | non-2xx with problem JSON `{ detail }`; the call is logged as FAILED and the user sees the detail |
+| Auth, retries | unknown; nothing is sent today. Retry is manual (press the button again)                          |
+
+```text
+EspfAccountPayload (assumed) {
+  externalRef: string   // our Account.id, the key eSPF stores us under
+  name:        string   // Account.name
+  sector:      Sector   // our enum: BANKING MINING TELECOMS GOVERNMENT NGO RETAIL ENERGY EDUCATION_HEALTH
+  services:    string[] // product codes of the account's active subscriptions, unique, sorted
+}
+```
+
+In the app: **[Sync to eSPF]** on the Account 360 Overview tab, for MANAGER and ADMIN only
+(`syncAccountToEspf` in `src/modules/integrations/mutations.ts`). Each sync writes one `ESPF`
+row in `IntegrationLog` with the returned id and status (shown in Settings, Integrations) and an
+`EXPORT` audit row on the account.
+
+## Built on the adapters (E9-04 to E9-07)
+
+- **Settings, Integrations (E9-04, ADMIN):** the last 20 `IntegrationLog` rows, newest first,
+  polled every 3 seconds without a reload; failed rows carry a red "Failed" badge and icon. One
+  test button per adapter sends a harmless sample call (fictional number and address).
+- **ERP push on won (E9-05):** `changeOpportunityStage` calls `pushWonOrder` after a move to
+  `CLOSED_WON` is saved. The order is `{ externalRef: opportunity id, accountRef, accountName,
+lineItems[], total }`: one line per product code, quantity 1, the deal amount split by list
+  price (assumed: deals carry no quantities). Idempotency: `Opportunity.erpPushedAt` is claimed
+  with a conditional update, so a deal is pushed once; `erpOrderId` keeps the ERP id. A failed
+  push is logged as FAILED, releases the claim and never blocks or undoes the move.
+- **Call and SMS from a contact (E9-06):** on the Account 360 Contacts tab, for roles with
+  `engagement.log`; disabled without a phone. A call (mock telephony) writes a `CALL` event with
+  `meta.durationSeconds`; an SMS writes an `SMS` event with `meta.messageId` and
+  `meta.status: QUEUED`, which the delivery receipt webhook moves to `SENT`. The timeline shows
+  the status. Both calls write `IntegrationLog` rows.
 
 ## Live provider: BalloAds (SMS and email)
 
@@ -49,8 +117,8 @@ Africa's Talking and Resend options. Owner: Dev C (Chisowa).
   `EmailAdapter`, in `src/modules/integrations/adapters/balloads/`. Callers never import them
   directly; they use `getAdapter('sms' | 'email')`.
 - **Inbound:** BalloAds delivery receipts and replies arrive at
-  `POST /api/v1/webhooks/balloads`, verified with `BALLOADS_WEBHOOK_SECRET`. A bad or missing
-  signature returns 401 and writes nothing. Each verified event writes an `IntegrationLog` row and,
+  `POST /api/v1/webhooks/balloads?org=<slug>`, verified with `BALLOADS_WEBHOOK_SECRET`. A bad or
+  missing signature, or an unknown `org`, returns 401 and writes nothing. Each verified event writes an `IntegrationLog` row and,
   for replies, an `EngagementEvent` on the matching contact's account.
 - **Failures:** a BalloAds error or timeout is logged as a failed `IntegrationLog` row and never
   crashes the calling action. Retry is manual from the Integrations tab.
@@ -131,12 +199,15 @@ assumed shapes, so mock and live mode behave alike.
 Leads come in on their own through four channels. Each hands its item to one function,
 `ingestLead` in `src/modules/pipeline/intake/handler.ts`, so the rules are the same everywhere.
 
-| Channel                        | Entry point                                   | `Lead.channel`        | Dedupe reference        |
-| ------------------------------ | --------------------------------------------- | --------------------- | ----------------------- |
-| Website form                   | `/enquiry` (public page, server action)       | `WEB_FORM`            | none (matched by email) |
-| Inbound email, unknown sender  | `POST /api/v1/webhooks/email/inbound` (E9-03) | `EMAIL`               | `messageId`             |
-| BalloAds reply, unknown sender | `POST /api/v1/webhooks/balloads` (E9-08)      | `SMS` or `EMAIL`      | provider event `id`     |
-| Another system                 | `POST /api/v1/leads/intake` with an API key   | `API` (or `WEB_FORM`) | `externalId`            |
+| Channel                        | Entry point                                              | `Lead.channel`        | Dedupe reference        |
+| ------------------------------ | -------------------------------------------------------- | --------------------- | ----------------------- |
+| Website form                   | `/enquiry?org=<slug>` (public page, server action)       | `WEB_FORM`            | none (matched by email) |
+| Inbound email, unknown sender  | `POST /api/v1/webhooks/email/inbound?org=<slug>` (E9-03) | `EMAIL`               | `messageId`             |
+| BalloAds reply, unknown sender | `POST /api/v1/webhooks/balloads?org=<slug>` (E9-08)      | `SMS` or `EMAIL`      | provider event `id`     |
+| Another system                 | `POST /api/v1/leads/intake` with an API key              | `API` (or `WEB_FORM`) | `externalId`            |
+
+Each channel names its organisation (the slug, or the API key); every rule below is applied
+inside that organisation only.
 
 Rules, in order:
 
@@ -150,7 +221,8 @@ Rules, in order:
 5. Otherwise a new lead: owned by the API key's rep, else by the owner of the account whose
    website matches the email domain, else unassigned (the pool reps pick up from).
 
-Every write is audited (actor null for public and webhook channels). The raw item is kept on
+Every write is audited (actor null for public and webhook channels, with the organisation passed
+to `withAudit`). The raw item is kept on
 `Lead.intake` (capped at 10 KB). A failed intake never fails a webhook: the webhook still logs
 the item, with the intake error.
 
@@ -159,3 +231,63 @@ shared inbox to the email webhook instead), social platform DMs and lead forms (
 app review), and likes, follows or mentions (an engagement signal for known accounts, not a lead).
 Field extraction is rule-based today; once Brutus narration lands (E5-02) it can add a structured
 extraction step behind the same `buildLeadDraft` contract.
+
+## Web search and page fetch for the lead engine (E13-07)
+
+Code: `src/modules/integrations/web/`. The lead engine's sources and enrichers read the public web
+only through these two functions; neither ever throws.
+
+**`webSearch()(query, options, { scope, dailyLimit })`** (`search.ts`) returns
+`{ results, provider, cached, capped }`.
+
+- Providers, in order: **Brave Search API** (`BRAVE_SEARCH_API_KEY`), then **Google Programmable
+  Search** (`GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_ENGINE_ID`) when Brave fails or is not set
+  up. With `INTEGRATION_MODE=mock`, or no key at all, the mock answers from recorded fixtures
+  (`web/fixtures/search-results.ts`, fictional organisations), so the engine runs offline.
+- Options: `region` (country code), `since` (days), `limit` (at most 20; Google returns 10).
+- Results are cached per scope (the organisation) per query per UTC day, so a repeat makes no
+  call. Each scope has a daily allowance (`dailyLimit`, from its plan); once used, `capped` is
+  true and no provider is called. Cache and allowance live in the server process; the lead
+  engine's run log records use per organisation (E13-04).
+- Every provider call writes an `IntegrationLog` row with adapter `SEARCH` (query, provider,
+  result count or error, duration). Results with the same URL are kept once.
+
+**`fetchPage(url)`** (`fetch-page.ts`) returns `{ ok: true, page }` with `title`, readable `text`,
+`contentHash` (sha256, to tell when a watched page changed), `kind` (html, text or pdf) and
+`finalUrl`, or `{ ok: false, reason }`.
+
+- **Refused before any request:** anything but http and https, URLs with credentials, and the
+  networks whose terms forbid automated access (LinkedIn, Facebook, Instagram, X, TikTok, with
+  their subdomains), whatever robots.txt says.
+- **Private addresses:** the host is resolved first and refused when any address is loopback,
+  private, link-local, carrier-grade NAT, multicast or reserved (IPv4, IPv6 and IPv4-mapped).
+  The connection then uses exactly those checked addresses, so DNS cannot be switched between
+  the check and the request. Every redirect hop is checked again.
+- **robots.txt** is read once per site per day and obeyed for `BalloCRMBot` (the group naming us
+  wins over `*`; the longest matching rule wins). A missing file allows everything; a file that
+  cannot be read, or answers 5xx, means stay out (RFC 9309).
+- **Limits:** one request per host every 2 seconds, 4 requests at once across all hosts, 15 s per
+  request, 10 MB per response, 5 redirects. Sent as `BalloCRMBot/1.0`, with nothing about the user.
+- **Content:** HTML is cleaned to text (scripts, styles and navigation markup dropped, one line per
+  block); plain text as it is; PDF text through `pdfjs-dist` (a scanned PDF has no text, and a
+  broken one answers `UNREADABLE`). Other types answer `UNSUPPORTED_TYPE`.
+- Every call writes one `IntegrationLog` row with adapter `WEB`: URL, final URL, status, size,
+  kind and duration, or the reason it was refused. The page text is never copied into the log.
+
+## Lead engine channels (E13)
+
+The lead engine's sources live in `src/modules/leadgen/` (E13-04), not in the adapter registry;
+they reach providers through these pieces in `src/modules/integrations/`:
+
+- **Lead webhook receiver** (E13-05): `/api/v1/webhooks/leads/{source}`, one verifier per source
+  (HMAC-SHA256 headers including Meta's `X-Hub-Signature-256`, and the GET verify-token
+  challenge). One Meta callback is routed by object and field to `whatsapp`,
+  `facebook-messenger`, `instagram-dm`, `meta-comments` or `meta-lead-ads`.
+- **ConversationAdapter** (E13-05): `sendReply(person, channel, text)` for WhatsApp, Messenger,
+  Instagram, SMS and email, with a mock for each; SMS and email map to the BalloAds adapters.
+  Writes outbound `LeadMessage` rows.
+- **Web search and page fetch** (E13-07, above).
+- **Brutus extraction and classification** (E13-06): `extractStructured` and `classifyText` in
+  `src/lib/llm.ts`, every value checked against its source text.
+- **Mock feeds:** mock-integrations serves each source's recorded fixtures, so the engine runs
+  with the network off.

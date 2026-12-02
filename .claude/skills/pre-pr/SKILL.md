@@ -26,5 +26,5 @@ description: Check a BalloCRM branch before opening a pull request. Use when ask
    secrets and no edited committed migration.
 5. Add a line under `[Unreleased]` in `CHANGELOG.md`.
 6. Open the PR against `dev` (never `stage` or `main`) using the PR template: what, why,
-   ticket ID, the acceptance-criteria-to-test table, screenshots for UI changes, test notes. Once its checks are green it may be merged into `dev`
+   ticket ID, the acceptance-criteria-to-test table, screenshots for UI changes, test notes. Once the local checks pass (there is no CI) it may be merged into `dev`
    (squash).

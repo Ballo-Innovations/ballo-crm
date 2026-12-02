@@ -13,7 +13,7 @@ import { LIFECYCLE_LABEL, SECTOR_LABEL } from "@/modules/accounts/types";
 import { getSectorDrilldown } from "@/modules/dashboards/queries";
 import { formatGrowth, formatRate, parseSector } from "@/modules/dashboards/service";
 import { getSectorWhitespace } from "@/modules/intelligence/queries";
-import { STAGE_LABEL } from "@/modules/pipeline/types";
+import { getStageLabels } from "@/modules/pipeline/queries";
 
 import { DashboardLoadError } from "../../../dashboard/dashboard-error";
 
@@ -38,6 +38,8 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
     getSectorDrilldown(user, sector),
     getSectorWhitespace(user, sector),
   ]).catch(() => "error" as const);
+
+  const STAGE_LABEL = await getStageLabels(user);
 
   const back = (
     <Link

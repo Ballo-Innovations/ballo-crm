@@ -113,7 +113,7 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
  * Login-only field: label above, underlined input. The rest of the app uses PillField; the login
  * island is the one exception (docs/03-design/01-design-system.md "Login page").
  */
-function LineField({
+export function LineField({
   label,
   error,
   trailing,

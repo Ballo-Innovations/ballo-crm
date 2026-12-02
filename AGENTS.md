@@ -6,8 +6,10 @@ This version has breaking changes - APIs, conventions, and file structure may al
 
 ## What this is
 
-A B2B CRM and commercial intelligence platform for the iHub Hackathon 2026, Challenge 2, built
-for Infratel. The problem, the seven goals and how each is measured are in
+A multi-tenant B2B CRM and commercial intelligence SaaS: any B2B sales team signs up, gets its
+own organisation and works in it (ADR-005). It began as the iHub Hackathon 2026, Challenge 2
+entry for Infratel, whose seven goals still define the product's outcomes for every customer
+organisation. The problem, the goals and how each is measured are in
 `docs/01-product/00-goals-and-success-metrics.md`; every ticket names the goal it serves. Work
 that serves no goal is out of scope. Specs live in `/docs` (copied from the Compass project kit, which calls the product
 "Compass" - same product, our name is BalloCRM). Read `docs/01-product/01-PRD.md`,
@@ -27,6 +29,7 @@ before any non-trivial change.
 | Team rules for AI-assisted work        | `docs/04-delivery/06-working-with-claude.md`        |
 | Environments, deploys, server access   | `docs/07-dev-setup/environments-and-deployment.md`  |
 | Data model, API, security              | `docs/02-architecture/`                             |
+| Tenancy (organisations, isolation)     | `docs/02-architecture/adr/ADR-005-multi-tenancy.md` |
 | Design system and wireframes           | `docs/03-design/`                                   |
 
 `CLAUDE.md` imports this file, so Claude Code loads it in every session; other agents read
@@ -74,6 +77,21 @@ adding anything that is not on it.
 - Modules under `src/modules/<name>/{actions,queries,service,types}.ts`. Business logic only in
   `service.ts` as pure functions; tests next to them.
 - Every mutating server action: `requireRole([...])` → zod parse → `withAudit(...)`.
+- Tenancy (ADR-005). Every business row belongs to one organisation:
+  - Every module query and mutation goes through `tenantDb(user.organisationId)`
+    (`src/lib/tenant-db.ts`), never plain `db`. Plain `db` is only for the platform lookups:
+    sign-in, sign-up, the `Organisation` and `Membership` tables themselves, resolving an API
+    key, slug or token to its organisation (`src/lib/organisation.ts`, `src/lib/api-auth.ts`),
+    and jobs that walk every organisation. A write that skips the tenant client fails.
+  - `SessionUser` carries `organisationId`. Role, team and active live on `Membership`, not on
+    `User`: the same person may hold another role in another organisation.
+  - A mutation with no actor (webhook, public form, job) passes `organisationId` to `withAudit`.
+  - Public routes resolve the organisation from an API key or `?org=<slug>`; never trust an
+    organisation id sent by the browser.
+  - Stage names and probabilities come from the organisation's stage settings
+    (`getStageConfig`, `getStageLabels` in `src/modules/pipeline/queries.ts`), not from the
+    `STAGE_LABEL` and `STAGE_PROBABILITY` constants, which are only the defaults.
+  - Plans, prices and seat limits are one table in `src/lib/plans.ts`; change them only there.
 - Money is integer ngwee; format with `formatZMW`. Dates UTC in DB; display Africa/Lusaka.
 - Enums come from Prisma; never string-literal a stage/grade/role.
 - UI: the monochrome design in `docs/03-design/01-design-system.md`. Use the built components
@@ -89,7 +107,8 @@ adding anything that is not on it.
   `DockedDrawer` + `useOpenParam`, and the page states in `src/components/shared/page-states.tsx`.
   Toasts only through `notify` (`src/components/feedback/notify.tsx`). Compact money with
   `formatZMWCompact`. App routes: `/dashboard /pipeline /accounts /leads /forecast /engagement
-/contracts /intelligence /settings` (`src/lib/site.ts`).
+/contracts /intelligence /settings` (`src/lib/site.ts`). Outside the app shell: `/signup`,
+  `/pricing`, `/onboarding` (and `/login`, `/enquiry`).
 - Loading, empty, error states are mandatory on every list/page.
 - No `any`. No console.log in committed code.
 - Never use em dashes (the long dash) anywhere: code, comments, UI copy, docs, commit messages
@@ -105,10 +124,20 @@ Full rules: `docs/05-qa/01-test-strategy.md`. In short:
 - Unit tests (`*.test.ts`) for `service.ts`; integration tests (`*.int.test.ts`) for server
   actions and queries against a real database (never mock Prisma); a Playwright spec in `e2e/`
   for every new or changed screen, in the same PR.
+- Integration tests build their own organisation with `createTestOrg` (`src/test/tenant.ts`)
+  and remove it afterwards; they never rely on the seed. Every module keeps an
+  `isolation.int.test.ts` (the same data in two organisations, neither can read or change the
+  other's); a new query or mutation extends it.
+- End-to-end specs use the database client in `e2e/db.ts`, which writes into the seeded demo
+  organisation (`withRole`, `demoMembership` for role and team lookups).
 - A bug fix starts with a test that reproduces the bug.
 - Never edit, skip or delete a test, loosen an assertion or lower a threshold to get to green.
   If a test looks wrong, check the spec and tell the developer.
 - Walk a UI change in the running app at desktop and 390px before the PR.
+- Test as a real user: every implementation is followed by a Playwright walkthrough as a real
+  user (sign in, navigate through the menu, click, type, submit, reload, error paths) at desktop
+  and 390px, taking screenshots and reviewing them. Audit the UI, UX and functionality along the
+  way: fix what is in the change's scope, and report the other findings.
 - AI text (Brutus): no live call in any test; every reply passes `acceptNarrative` (no number
   or product that is not in the rule output) or falls back to the template. See "AI features" in
   the test strategy.
@@ -118,11 +147,15 @@ Full rules: `docs/05-qa/01-test-strategy.md`. In short:
 - One backend: this Next.js app (server actions + REST under `/api/v1`). No separate service.
   `api.<app host>/v1/...` is a proxy route to `/api/v1/...` (ADR-004).
 - `dev` → dev, `stage` → stage, `main` → prod. Branch from `dev`, open PRs against `dev`. Never
-  push to or open a ticket PR against `stage` or `main`. Once its checks are green, a ticket PR
+  push to or open a ticket PR against `stage` or `main`. There is no CI: once the local checks pass
+  (`pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm test:int && pnpm build`, plus
+  the e2e specs it touches), a ticket PR
   may be merged into `dev` (squash).
 - Hosts are reached only through the restricted `ballocrm` command
   (`ssh crm-<name>@<host> <env> <action>`); it is the only way to touch a deployed environment.
-- Deploys happen through `.github/workflows/deploy.yml` only. Do not run the Deploy workflow or
+- Deploys run directly from a checkout with `pnpm deploy:env <env> [ref]` (`scripts/deploy.sh`),
+  never through GitHub Actions: it builds on the host and runs `ballocrm build/sync/deploy`.
+  Agents may deploy dev and stage this way without asking. Do not deploy prod or
   change `deploy/` unless the developer asks for exactly that in this session.
 - Agents may SSH to **dev and stage** without asking, as the developer's own `crm-<name>` account,
   and run `ballocrm dev|stage <action>` (status, health, logs, migrate, seed, backup, restart,
@@ -134,7 +167,9 @@ Full rules: `docs/05-qa/01-test-strategy.md`. In short:
   read and write for app use only: create migrations with `prisma migrate dev --create-only`
   against a local database, ship them in a PR, and let the deploy apply them.
 - Never read, print or commit `.env` files or secrets. New variables go in `.env.example`,
-  `deploy/.env.example` and `src/lib/env.ts` together.
+  `deploy/.env.example` and `src/lib/env.ts` together. `PLATFORM_ORG_SLUG` (default `ballo`)
+  names BalloCRM's own organisation, where the "talk to sales" form (`/enquiry` without `?org=`)
+  writes its leads.
 - `GET /api/v1/health` must stay public.
 - Runbook: `docs/07-dev-setup/environments-and-deployment.md`. Team rules for AI-assisted work:
   `docs/04-delivery/06-working-with-claude.md`.
@@ -164,5 +199,5 @@ See `docs/04-delivery/04-definition-of-done.md`. Ask before adding dependencies.
 
 Work ticket by ticket from `docs/04-delivery/03-tickets.csv`, one ticket per session and branch
 (`/start-ticket <id>`). Before starting one, restate its acceptance criteria and the goal it serves. Stay inside the
-ticket's module; ask before changing `prisma/schema.prisma`, `src/lib/`, CI or `deploy/`. After
+ticket's module; ask before changing `prisma/schema.prisma`, `src/lib/` or `deploy/`. After
 finishing, run `pnpm typecheck && pnpm test:coverage` and summarise what changed.

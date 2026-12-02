@@ -4,11 +4,11 @@
 
 import "server-only";
 
-import type { EngagementEvent, Prisma } from "@prisma/client";
+import type { EngagementEvent } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
@@ -18,8 +18,6 @@ import { recomputeAccountOpportunities } from "@/modules/intelligence/mutations"
 import { accountEngagementScore, engagementWindowStart, occurredAtFromDate } from "./service";
 import { logEventInputSchema } from "./types";
 
-type Tx = Prisma.TransactionClient;
-
 /**
  * Recomputes and stores `Account.engagementScore` from the account's events in the last 90
  * days (scoring spec). Call it after any change to an account's engagement events, inside the
@@ -27,11 +25,11 @@ type Tx = Prisma.TransactionClient;
  * rescored in the same step (E4-02), so every caller gets that for free.
  */
 export async function recomputeAccountEngagementScore(
+  client: TenantClient,
   accountId: string,
-  opts: { now?: Date; tx?: Tx } = {},
+  opts: { now?: Date } = {},
 ): Promise<number> {
   const now = opts.now ?? new Date();
-  const client = opts.tx ?? db;
   const events = await client.engagementEvent.findMany({
     where: { accountId, occurredAt: { gte: engagementWindowStart(now), lte: now } },
     select: { type: true, occurredAt: true },
@@ -39,7 +37,7 @@ export async function recomputeAccountEngagementScore(
   const score = accountEngagementScore(events, now);
   await client.account.update({ where: { id: accountId }, data: { engagementScore: score } });
   // Recompute trigger (E4-02): an engagement event on the account rescores its open deals.
-  await recomputeAccountOpportunities(accountId, { now, tx: opts.tx });
+  await recomputeAccountOpportunities(client, accountId, { now });
   return score;
 }
 
@@ -55,6 +53,7 @@ export async function logEngagementEvent(
   raw: unknown,
   now: Date = new Date(),
 ): Promise<LoggedEvent> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "engagement.log");
   const input = parseInput(logEventInputSchema, raw);
   const occurredAt = occurredAtFromDate(input.date, now);
@@ -119,7 +118,7 @@ export async function logEngagementEvent(
             createdById: user.id,
           },
         });
-        const engagementScore = await recomputeAccountEngagementScore(account.id, { now, tx });
+        const engagementScore = await recomputeAccountEngagementScore(tx, account.id, { now });
         return { event, engagementScore };
       }),
   );

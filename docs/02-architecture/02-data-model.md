@@ -1,9 +1,16 @@
 # Data Model
 
-Full schema: `prisma/schema.prisma`. Entity relationship summary:
+Full schema: `prisma/schema.prisma`. Entity relationship summary (every business table below
+also belongs to one `ORGANISATION`; those lines are left out of the diagram to keep it readable):
 
 ```mermaid
 erDiagram
+  ORGANISATION ||--o{ MEMBERSHIP : has
+  USER ||--o{ MEMBERSHIP : holds
+  ORGANISATION ||--o{ INVITE : sends
+  ORGANISATION ||--o{ PIPELINE_STAGE : configures
+  ORGANISATION ||--o{ PRODUCT : sells
+  ORGANISATION ||--o{ ACCOUNT : owns
   USER ||--o{ ACCOUNT : owns
   USER ||--o{ OPPORTUNITY : owns
   ACCOUNT ||--o{ CONTACT : has
@@ -23,7 +30,67 @@ erDiagram
   USER ||--o{ AUDIT_LOG : acts
 ```
 
+## Tenancy (ADR-005)
+
+New tables:
+
+| Table           | What it holds                                                                                                                                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Organisation`  | A customer company (the tenant): `name`, unique `slug`, `plan` (`STARTER`, `GROWTH`, `ENTERPRISE`), `status` (`TRIALING`, `ACTIVE`, `SUSPENDED`), `trialEndsAt`, `industry` (its own description), `onboardedAt` |
+| `Membership`    | A user's place in one organisation: `role`, `teamId`, `active`. Unique per user and organisation                                                                                                                 |
+| `Invite`        | An invitation to join by link: `email`, `role`, `teamId`, unique `token`, `expiresAt`, `acceptedAt`. Table only; nothing sends or accepts one yet                                                                |
+| `PipelineStage` | One organisation's settings for one stage: `name`, `probability`, `enabled`. Unique per organisation and stage                                                                                                   |
+
+Changed tables:
+
+- **`User`** is a person, platform-wide: `email` stays unique across the platform. `role`,
+  `teamId` and `active` moved to `Membership`. New: `platformAdmin` (Ballo staff; no screen uses
+  it yet) and `lastOrganisationId` (where the next sign-in lands).
+- **Every business table has `organisationId`**, a required foreign key to `Organisation` with
+  cascade delete: `Account`, `Contact`, `Lead`, `Opportunity`, `PipelineStage`,
+  `CommitteeMember`, `ScoreHistory`, `Product`, `Subscription`, `EngagementEvent`,
+  `AccountPlan`, `Recommendation`, `Insight`, `ContractTemplate`, `Contract`, `Signer`,
+  `AuditLog`, `ApiKey`, `IntegrationLog`, `AiArtifact`.
+- **The column's default is `current_setting('app.organisation_id')`.** The app never sets that
+  session setting, so a write that does not go through `tenantDb` fails instead of landing in
+  the wrong organisation. The seed and `e2e/db.ts` set it for the demo organisation.
+- **Uniqueness is per organisation where it used to be global:** `Product` is unique on
+  `(organisationId, code)`, and `Subscription` points at its product through
+  `(organisationId, productCode)`; `Lead` is unique on `(organisationId, channel, channelRef)`;
+  `PipelineStage` on `(organisationId, stage)`. `ApiKey.hash`, `Organisation.slug`,
+  `Invite.token` and `User.email` stay unique across the platform.
+- **Migrations:** `20261202180000_multi_tenancy` adds the tables and columns and moves the
+  existing single-company data into one first organisation, "Infratel", turning each user's
+  role into a membership of it. `20261202181000_pipeline_stages` adds `PipelineStage`.
+
+## Lead engine (E13, `docs/01-product/05-lead-engine-spec.md`)
+
+Added in one migration by E13-02, with a timestamp after `20261202181000_pipeline_stages`. Every
+table below has `organisationId` and every unique key includes it, except where noted.
+
+| Table / change      | What it holds                                                                                                                                                                                                                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Lead` (new fields) | `kind` (`LeadKind`), `sourceKey`, `campaign`, `confidence`, `fitScore`, `grade`, `triage`, `enrichment` (with provenance), `accountId`, `contractId`, `lawfulBasis`, `rejectedReason`, `reviewedById`, `reviewedAt`, `assignedAt`, `slaDueAt`, `firstTouchAt`    |
+| `LeadChannel`       | gains `WHATSAPP FACEBOOK INSTAGRAM LINKEDIN X TIKTOK ADS CHAT PHONE EVENT REFERRAL IMPORT CALENDAR TENDER WEB NEWS REGISTRY SIGNAL`                                                                                                                              |
+| `LeadStatus`        | gains `SUGGESTED` (not counted until accepted) and `REJECTED` (with a reason, deleted after the retention period)                                                                                                                                                |
+| `LeadKind` (enum)   | `NEW_BUSINESS RENEWAL EXPANSION WINBACK`                                                                                                                                                                                                                         |
+| `LeadEvidence`      | Why a lead exists: `url`, `title`, `snippet` (quoted, 500 characters at most), `kind`, `capturedAt`. At most 20 per lead                                                                                                                                         |
+| `LeadMessage`       | One message of a lead's conversation: `channel`, `direction`, `externalId` (unique per organisation and channel), `body`, `sentAt`, delivery `status`                                                                                                            |
+| `LeadIdentity`      | A person's id on one channel (email, phone, WhatsApp, Messenger, Instagram, X handle), linked to one lead or contact, so a later message on any of them joins the same lead                                                                                      |
+| `LeadSource`        | One organisation's settings for one source: `key` (unique per organisation), `enabled`, `intervalMinutes`, `threshold`, `config`, encrypted `secret`, `lastRunAt`, `lastStatus`                                                                                  |
+| `LeadSourceRun`     | One run: counts fetched, created, merged, duplicate, suppressed and rejected; searches, fetches and AI calls used; `status`, `error`, timings                                                                                                                    |
+| `ChannelConnection` | A connected channel account (WhatsApp number, Facebook Page, Instagram account, LinkedIn page, TikTok account): `provider`, `externalAccountId` (**unique per provider across the platform**, so a callback maps to one organisation), encrypted token, `status` |
+| `IntakeLink`        | A public referral, event or webinar link: `kind`, hashed `token` (unique across the platform), `label`, `ownerId`, `active`, `expiresAt`                                                                                                                         |
+| `WatchedPage`       | A page watched for a lead or account: `url`, `contentHash`, `lastCheckedAt`, `lastChangedAt`                                                                                                                                                                     |
+| `LeadProfile`       | What the organisation sells, to whom and where: products, sectors, sizes, buyer roles, regions and towns, buying signals, search phrases, exclusions, example customers. One per organisation                                                                    |
+| `DoNotContact`      | An email, phone, domain or channel id the organisation must not contact, with why and when                                                                                                                                                                       |
+
+Tokens and secrets are encrypted with `LEADGEN_ENCRYPTION_KEY`.
+
 ## Key design decisions
+
+- **One database, an `organisationId` on every business table** (ADR-005), read and written only through the tenant client. No schema or database per tenant, no row-level security yet (E12-09).
+- **The six stages are fixed; their names, probabilities and use are per organisation.** The `Stage` enum stays because the scoring rules and dashboards are written against it; `PipelineStage` holds what an organisation changed, and a stage with no row uses the default.
 
 - **Lead is separate from Opportunity** (challenge: "lead vs pipeline separation"). Conversion creates Account (or links existing) + Opportunity and marks Lead CONVERTED.
 - **Buying committee is per-opportunity**, not per-account - the same contact can be Champion on one deal and Blocker on another.
@@ -31,9 +98,9 @@ erDiagram
 - **EngagementEvent is the single timeline**: emails, calls, tours, demos, notes all land here. Integrations write here too.
 - **Score fields are denormalised on Opportunity** for fast Kanban; `ScoreHistory` gives trend.
 - **Recommendation and Insight are materialised**, regenerated by jobs - the UI never computes them on request.
-- **AiArtifact caches every LLM call** so demo works offline.
+- **AiArtifact caches every LLM call** so demo works offline. The cache is per organisation: words cached for one are never served to another.
 - **Money as integers** (ngwee). Format with `formatZMW()`.
 
 ## Seed sizes
 
-8 users · 60 accounts · 180 contacts · 40 leads · 150 opportunities · 8 products · 110 subscriptions · 600 engagement events · 25 contracts · 3 templates · ~40 insights · ~120 recommendations.
+2 organisations (the demo organisation "Luangwa Networks" holds all the data below; "Ballo" is the platform's own and holds only the admin's second membership) · 8 users · 60 accounts · 180 contacts · 40 leads · 150 opportunities · 8 products · 110 subscriptions · 600 engagement events · 25 contracts · 3 templates · ~40 insights · ~120 recommendations.

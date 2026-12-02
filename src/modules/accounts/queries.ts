@@ -7,8 +7,8 @@ import "server-only";
 
 import type { EngagementType, Prisma } from "@prisma/client";
 
-import { db } from "@/lib/db";
-import { accountReadFilter, can, canEditRecord, type RbacUser } from "@/lib/rbac";
+import { tenantDb } from "@/lib/tenant-db";
+import { accountReadFilter, can, canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
 
 import {
   eventPoints,
@@ -19,6 +19,7 @@ import {
   toServices,
 } from "./service";
 import type {
+  AccountEditFields,
   AccountListParams,
   AccountListResult,
   AccountOverview,
@@ -53,6 +54,7 @@ export async function listAccounts(
   user: RbacUser,
   params: AccountListParams,
 ): Promise<AccountListResult> {
+  const db = tenantDb(user.organisationId);
   const scope = accountReadFilter(user);
   const where: Prisma.AccountWhereInput = {
     AND: [
@@ -95,6 +97,7 @@ export async function getAccountOverview(
   user: RbacUser,
   id: string,
 ): Promise<AccountOverview | null> {
+  const db = tenantDb(user.organisationId);
   const account = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id }] },
     select: {
@@ -130,6 +133,7 @@ export async function listContacts(
   user: RbacUser,
   accountId: string,
 ): Promise<ContactRow[] | null> {
+  const db = tenantDb(user.organisationId);
   const account = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
     select: {
@@ -144,6 +148,7 @@ export async function listContacts(
 
 /** Whether the user may change this account's records (REP: own accounts only). */
 export async function canEditAccount(user: RbacUser, accountId: string): Promise<boolean> {
+  const db = tenantDb(user.organisationId);
   if (!can(user, "records.edit")) return false;
   const account = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
@@ -157,6 +162,7 @@ export async function listServices(
   user: RbacUser,
   accountId: string,
 ): Promise<ServicesView | null> {
+  const db = tenantDb(user.organisationId);
   const [account, catalogue] = await Promise.all([
     db.account.findFirst({
       where: { AND: [accountReadFilter(user), { id: accountId }] },
@@ -188,6 +194,7 @@ export async function listTimeline(
   accountId: string,
   opts: { types: EngagementType[]; limit: number },
 ): Promise<TimelineView | null> {
+  const db = tenantDb(user.organisationId);
   const visible = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
     select: { id: true },
@@ -207,6 +214,7 @@ export async function listTimeline(
         body: true,
         occurredAt: true,
         createdById: true,
+        meta: true,
         contact: { select: { firstName: true, lastName: true } },
       },
     }),
@@ -228,8 +236,63 @@ export async function listTimeline(
       points: eventPoints(r.type),
       createdBy: r.createdById ? (authors.get(r.createdById) ?? null) : null,
       contact: r.contact ? `${r.contact.firstName} ${r.contact.lastName}` : null,
+      deliveryStatus: deliveryStatusOf(r.type, r.meta),
     })),
     hasMore: rows.length > opts.limit,
     counts: Object.fromEntries(byType.map((g) => [g.type, g._count._all])),
   };
+}
+
+/** An outbound SMS or email's delivery status (E9-06: QUEUED until the receipt says SENT). */
+function deliveryStatusOf(type: EngagementType, meta: unknown): string | null {
+  if (type !== "SMS" && type !== "EMAIL_OUT") return null;
+  if (typeof meta !== "object" || meta === null || !("status" in meta)) return null;
+  return typeof meta.status === "string" ? meta.status : null;
+}
+
+/** The Edit account form's starting values; null when the user cannot see the account. */
+export async function getAccountEditFields(
+  user: RbacUser,
+  id: string,
+): Promise<AccountEditFields | null> {
+  const db = tenantDb(user.organisationId);
+  return db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id }] },
+    select: {
+      id: true,
+      name: true,
+      sector: true,
+      tier: true,
+      lifecycle: true,
+      city: true,
+      website: true,
+      employees: true,
+      sites: true,
+      ownerId: true,
+    },
+  });
+}
+
+/**
+ * Who a manager or admin may hand an account to: active reps, managers and admins. Empty for
+ * anyone who cannot reassign, so the form shows no Owner field to them.
+ */
+export async function listAccountOwnerOptions(
+  user: RbacUser,
+): Promise<{ id: string; name: string }[]> {
+  const db = tenantDb(user.organisationId);
+  if (scopeFor(user.role, "records.edit") !== "all") return [];
+  return db.user.findMany({
+    where: {
+      memberships: {
+        some: {
+          organisationId: user.organisationId,
+          active: true,
+          role: { in: ["REP", "MANAGER", "ADMIN"] },
+        },
+      },
+    },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
 }

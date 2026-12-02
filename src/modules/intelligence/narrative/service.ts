@@ -6,6 +6,7 @@
 // Pure business logic - no DB access, no I/O. Unit tests: `narrative.test.ts`.
 
 import { formatZMW, formatZMWCompact } from "@/lib/money";
+import type { NarrativeTask } from "@/lib/narrative-client";
 
 import { recommendationTemplate } from "../recommender/service";
 
@@ -28,6 +29,7 @@ export type RejectReason =
   | "empty"
   | "too long"
   | "too many sentences"
+  | "unfinished"
   | "number not in the facts"
   | "product not in the facts";
 
@@ -35,6 +37,16 @@ export type RejectReason =
 export const NARRATIVE_LIMITS = { maxChars: 300, maxSentences: 3 } as const;
 
 const percent = (p: number) => Math.round(p * 100);
+
+/** The rule output as "Label: value" lines, shared by the prompt and the Brutus task. */
+function recommendationFactLines(f: RecommendationFacts): string[] {
+  return [
+    `Account: ${f.accountName}`,
+    `Recommended product: ${f.productName}`,
+    `Adoption probability: ${percent(f.probability)}%`,
+    `Estimated annual value: ${formatZMW(f.estimatedValue)}`,
+  ];
+}
 
 /**
  * The prompt for one recommendation: only the rule engine's output (account name, product,
@@ -47,10 +59,7 @@ export function buildRecommendationPrompt(f: RecommendationFacts): string {
     "Write one or two plain sentences, under 300 characters in all, telling the rep why to offer the product below to this account. Write nothing else: no greeting, no list, no quotation marks.",
     "Use only the facts below. Do not add any number, price, percentage or product that is not listed.",
     "",
-    `Account: ${f.accountName}`,
-    `Recommended product: ${f.productName}`,
-    `Adoption probability: ${percent(f.probability)}%`,
-    `Estimated annual value: ${formatZMW(f.estimatedValue)}`,
+    ...recommendationFactLines(f),
     "Reasons:",
     ...f.reasons.map((r) => `- ${r}`),
   ].join("\n");
@@ -111,6 +120,8 @@ function checkReply(reply: string, f: CheckFacts): Accepted {
   if (text.length > f.limits.maxChars) return { ok: false, reason: "too long" };
   const sentences = text.match(/[.!?]+(?=\s|$)/g)?.length ?? 0;
   if (sentences > f.limits.maxSentences) return { ok: false, reason: "too many sentences" };
+  // A reply cut off mid-sentence reads as broken on the card (seen in real output, E5-07).
+  if (!/[.!?]$/.test(text)) return { ok: false, reason: "unfinished" };
 
   const factsText = f.texts.join(" \n ");
   const allowed = new Set([...f.numbers, ...numbersIn(factsText)]);
@@ -130,7 +141,7 @@ function checkReply(reply: string, f: CheckFacts): Accepted {
 
 /**
  * Checks a model reply against the facts. Rejects one that is empty, longer than 300 characters
- * or three sentences, contains a number (percentage, amount or count) that is not in the facts,
+ * or three sentences, cut off before its full stop, contains a number (percentage, amount or count) that is not in the facts,
  * or names a catalogue product the facts do not mention. Returns the tidied text when it passes.
  */
 export function acceptNarrative(reply: string, f: RecommendationFacts): Accepted {
@@ -172,6 +183,13 @@ export function buildFocusPrompt(f: FocusFacts): string {
     "Write one short plain sentence, under 160 characters, saying why this deal deserves attention today and what to do next. Write nothing else: no greeting, no list, no quotation marks.",
     "Use only the facts below. Do not add any number, price, percentage, date or product that is not listed.",
     "",
+    ...focusFactLines(f),
+  ].join("\n");
+}
+
+/** What a Focus List row shows as "Label: value" lines, shared by the prompt and the Brutus task. */
+function focusFactLines(f: FocusFacts): string[] {
+  return [
     `Deal: ${f.dealName}`,
     `Account: ${f.accountName}`,
     `Stage: ${f.stage}`,
@@ -179,7 +197,47 @@ export function buildFocusPrompt(f: FocusFacts): string {
     `Weighted value: ${formatZMWCompact(f.weightedValue)}`,
     `Urgency: ${f.urgency ?? "none"}`,
     `Next step: ${f.nextStep ?? "none"}`,
-  ].join("\n");
+  ];
+}
+
+// ---------- The Brutus crm-narrative task (E5-07) ----------
+
+/** The task's own limits (Brutus repo, crm-narrative-schema.ts); a payload past them is a 400. */
+const TASK_LIMITS = { facts: 24, factChars: 300, avoidTerms: 80, termChars: 80 } as const;
+
+const clipFacts = (lines: string[]) =>
+  lines.slice(0, TASK_LIMITS.facts).map((line) => line.slice(0, TASK_LIMITS.factChars));
+
+/** How every catalogue product outside `own` can be named: the names the text must not use. */
+function termsToAvoid(
+  catalogue: readonly { code: string; name: string }[],
+  own: readonly string[],
+): string[] {
+  const terms = catalogue
+    .filter((p) => !own.includes(p.code))
+    .flatMap(productTerms)
+    .filter((term) => term.length <= TASK_LIMITS.termChars);
+  return [...new Set(terms)].slice(0, TASK_LIMITS.avoidTerms);
+}
+
+/** What Brutus is sent for one recommendation: the facts of `buildRecommendationPrompt`, as data. */
+export function recommendationTask(f: RecommendationFacts): NarrativeTask {
+  return {
+    kind: "recommendation",
+    facts: clipFacts([...recommendationFactLines(f), ...f.reasons.map((r) => `Reason: ${r}`)]),
+    numbers: [percent(f.probability), f.estimatedValue / 100],
+    avoidTerms: termsToAvoid(f.catalogue, [f.productCode]),
+  };
+}
+
+/** What Brutus is sent for one Focus List row: the facts of `buildFocusPrompt`, as data. */
+export function focusTask(f: FocusFacts): NarrativeTask {
+  return {
+    kind: "focus",
+    facts: clipFacts(focusFactLines(f)),
+    numbers: [f.score, f.weightedValue / 100],
+    avoidTerms: termsToAvoid(f.catalogue, f.productCodes),
+  };
 }
 
 /** `acceptNarrative` for a Focus List one-liner: the same checks, with a shorter limit. */

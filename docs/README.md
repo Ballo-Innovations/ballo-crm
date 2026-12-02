@@ -6,7 +6,7 @@ except where listed under "Where the repo differs from the kit" below. The kit c
 
 Read in this order on day 0:
 
-1. [01-product/00-goals-and-success-metrics.md](01-product/00-goals-and-success-metrics.md) - the problem, the seven goals and how each is measured
+1. [01-product/00-goals-and-success-metrics.md](01-product/00-goals-and-success-metrics.md) - the problem, the seven goals (plus G8, running as a SaaS) and how each is measured
 2. [00-executive/01-vision-and-strategy.md](00-executive/01-vision-and-strategy.md) - what we are building and why it wins
 3. [01-product/01-PRD.md](01-product/01-PRD.md) - requirements, personas, user stories, coverage matrix
 4. [02-architecture/01-architecture.md](02-architecture/01-architecture.md) and [02-data-model.md](02-architecture/02-data-model.md) - how it is built
@@ -23,7 +23,7 @@ Read in this order on day 0:
 | [03-design](03-design)             | Design system, wireframes, UX flows                                                                 |
 | [04-delivery](04-delivery)         | Team roles, sprint plan, tickets (CSV), definition of done, git workflow, Claude rules              |
 | [05-qa](05-qa)                     | Test strategy, test cases, seed data spec                                                           |
-| [06-pitch](06-pitch)               | Deck outline, demo script, one-pager                                                                |
+| [06-pitch](06-pitch)               | Deck outline, demo script, one-pager (the hackathon pitch; historical)                              |
 | [07-dev-setup](07-dev-setup)       | Day-0 checklist, environments and deployment runbook                                                |
 
 The live schema is `prisma/schema.prisma` at the repo root; seed inputs are in `prisma/seed/`.
@@ -31,6 +31,15 @@ The live schema is `prisma/schema.prisma` at the repo root; seed inputs are in `
 ## Where the repo differs from the kit
 
 - **Name:** BalloCRM, not Compass.
+- **Multi-tenant SaaS:** the kit describes a single-company product for Infratel (the hackathon
+  brief) and lists multi-tenancy as out of scope. Since
+  [ADR-005](02-architecture/adr/ADR-005-multi-tenancy.md) BalloCRM serves many organisations:
+  sign-up, plans, onboarding, per-organisation stage settings and catalogue. The product,
+  architecture, QA and runbook docs are updated for it; epic E12 holds the tickets.
+  [00-executive/02-judging-strategy-platinum.md](00-executive/02-judging-strategy-platinum.md),
+  [00-executive/03-risk-register.md](00-executive/03-risk-register.md),
+  [04-delivery/02-sprint-plan.md](04-delivery/02-sprint-plan.md) and [06-pitch](06-pitch) are
+  the hackathon record and are left as they were.
 - **Prisma is pinned to v6**, because the kit schema is written for it (`prisma-client-js`,
   `url` in the datasource block).
 - **MinIO image:** `cgr.dev/chainguard/minio`, because `minio/minio` is no longer published.

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { createLead, updateLead } from "./mutations";
 import { getLead, listLeads } from "./queries";
@@ -11,7 +12,7 @@ import { parseLeadListParams } from "./service";
 // E1-01 against a real database: builds its own users and leads (CI's database is empty)
 // under a unique tag, and removes them afterwards.
 const TAG = `ld${Date.now().toString(36)}`;
-const userIds: string[] = [];
+let org: TestOrg;
 let rep: SessionUser;
 let teammate: SessionUser;
 let otherTeam: SessionUser;
@@ -43,31 +44,21 @@ async function caught(p: Promise<unknown>): Promise<AppError> {
 }
 
 beforeAll(async () => {
-  const mk = async (s: string, role: SessionUser["role"], teamId: string | null) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${s}@test.local`, name: `User ${s}`, password: "x", role, teamId },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  rep = await mk("rep", "REP", `${TAG}-a`);
-  teammate = await mk("mate", "REP", `${TAG}-a`);
-  otherTeam = await mk("other", "REP", `${TAG}-b`);
-  manager = await mk("mgr", "MANAGER", null);
-  marketing = await mk("mkt", "MARKETING", null);
+  org = await createTestOrg(TAG);
+  rep = await org.user("rep", "REP", `${TAG}-a`);
+  teammate = await org.user("mate", "REP", `${TAG}-a`);
+  otherTeam = await org.user("other", "REP", `${TAG}-b`);
+  manager = await org.user("mgr", "MANAGER", null);
+  marketing = await org.user("mkt", "MARKETING", null);
 });
 
-afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.lead.deleteMany({ where: { company: { startsWith: TAG } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-});
+afterAll(() => org.remove());
 
 describe("createLead", () => {
   it("creates a lead owned by the rep who adds it, and audits it", async () => {
     const lead = await createLead(rep, input());
     expect(lead).toMatchObject({ status: "NEW", ownerId: rep.id, phone: "+260977123456" });
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Lead", entityId: lead.id, action: "CREATE" },
     });
     expect(audit?.actorId).toBe(rep.id);
@@ -94,7 +85,7 @@ describe("updateLead", () => {
       input({ company: `${TAG} Mwezi Fibre`, status: "QUALIFIED" }),
     );
     expect(updated.status).toBe("QUALIFIED");
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Lead", entityId: lead.id, action: "UPDATE" },
     });
     expect(audit?.before).toEqual({ status: "NEW" });
@@ -154,12 +145,52 @@ describe("listLeads", () => {
   });
 
   it("shows a rep their team's leads and the unassigned pool, not other teams'", async () => {
-    await db.lead.create({ data: { company: `${TAG} Unassigned Pool Co`, contactName: "Pat" } });
+    await org.db.lead.create({
+      data: { company: `${TAG} Unassigned Pool Co`, contactName: "Pat" },
+    });
     const other = await createLead(otherTeam, input({ company: `${TAG} Other Team Co` }));
     const seen = (await list(teammate)).rows.map((r) => r.company);
     expect(seen).toContain(`${TAG} Unassigned Pool Co`);
     expect(seen).toContain(`${TAG} Kafue Valley Foods`);
     expect(seen).not.toContain(`${TAG} Other Team Co`);
     expect((await list(manager)).rows.map((r) => r.id)).toContain(other.id);
+  });
+});
+
+// First-run audit: a manager's lead went to the pool and nothing could assign it.
+describe("assigning a lead's owner", () => {
+  it("lets a manager create a lead for a rep, and reassign it back to the pool", async () => {
+    const lead = await createLead(
+      manager,
+      input({ company: `${TAG} Assigned Co`, ownerId: rep.id }),
+    );
+    expect(lead.ownerId).toBe(rep.id);
+    const back = await updateLead(
+      manager,
+      lead.id,
+      input({ company: `${TAG} Assigned Co`, ownerId: "" }),
+    );
+    expect(back.ownerId).toBeNull();
+  });
+
+  it("ignores an owner a rep sends: the rep's lead stays theirs", async () => {
+    const lead = await createLead(
+      rep,
+      input({ company: `${TAG} Rep Keeps`, ownerId: teammate.id }),
+    );
+    expect(lead.ownerId).toBe(rep.id);
+  });
+
+  it("refuses an owner who is not an active user", async () => {
+    const gone = await org.user("gone", "REP");
+    await db.membership.update({
+      where: { userId_organisationId: { userId: gone.id, organisationId: org.id } },
+      data: { active: false },
+    });
+    const err = await caught(
+      createLead(manager, input({ company: `${TAG} Nobody`, ownerId: gone.id })),
+    );
+    expect(err.code).toBe("VALIDATION");
+    expect(err.fields?.ownerId).toBeTruthy();
   });
 });

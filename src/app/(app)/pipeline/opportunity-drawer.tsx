@@ -1,10 +1,15 @@
 "use client";
 
+import { useStageConfig } from "@/components/pipeline/stage-settings";
+import { enabledOpenStages, stageLabels } from "@/modules/pipeline/service";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Trophy, XCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { FileSignature, Plus, Trophy, XCircle } from "lucide-react";
+import Link from "next/link";
 
 import { CommitteeEditor } from "@/components/abm/committee-map";
 import { notify } from "@/components/feedback/notify";
+import { DrawerActions } from "@/components/shared/docked-drawer";
 import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
@@ -26,7 +31,6 @@ import {
   ACTIVITY_TYPES,
   COMMITTEE_ROLE_LABEL,
   OPEN_STAGES,
-  STAGE_LABEL,
   type OpenStage,
   type OpportunityDetail,
 } from "@/modules/pipeline/types";
@@ -43,8 +47,10 @@ export function OpportunityDrawerBody({
   deal,
   preset,
   accounts,
+  owners = [],
   canCreate,
   canEdit,
+  canContract = false,
   committee = null,
   score = null,
   initialTab = "overview",
@@ -59,8 +65,12 @@ export function OpportunityDrawerBody({
   deal: OpportunityDetail | "error" | null;
   preset: OpenStage;
   accounts: { id: string; name: string }[];
+  /** Managers and admins may change the owner (empty for reps, who keep their deals). */
+  owners?: { id: string; name: string }[];
   canCreate: boolean;
   canEdit: boolean;
+  /** Legal, managers and admins may turn a won deal into a contract (E7-07). */
+  canContract?: boolean;
   /** The buying committee map and editor (E3-02); without it the drawer lists the committee. */
   committee?: CommitteeView | null;
   /** The score explanation for the Score tab (E4-03). */
@@ -116,6 +126,7 @@ export function OpportunityDrawerBody({
         deal={deal}
         preset={preset}
         accounts={accounts}
+        owners={owners}
         onSaved={() => setEditing(false)}
         onCancel={() => setEditing(false)}
       />
@@ -128,6 +139,7 @@ export function OpportunityDrawerBody({
       score={score}
       initialTab={initialTab}
       canEdit={canEdit}
+      canContract={canContract}
       onEdit={() => setEditing(true)}
       onMove={onMove}
       onCloseDeal={onCloseDeal}
@@ -155,6 +167,7 @@ function DealSummary({
   score,
   initialTab,
   canEdit,
+  canContract,
   onEdit,
   onMove,
   onCloseDeal,
@@ -164,10 +177,13 @@ function DealSummary({
   score: ScoreView | null;
   initialTab: DealTab;
   canEdit: boolean;
+  canContract: boolean;
   onEdit: () => void;
   onMove: (stage: Stage) => void;
   onCloseDeal: (stage: "CLOSED_WON" | "CLOSED_LOST") => void;
 }) {
+  const stageConfig = useStageConfig();
+  const STAGE_LABEL = stageLabels(stageConfig);
   const [logging, setLogging] = useState(false);
   const [tab, setTab] = useState<DealTab>(initialTab);
   /** The section a next best action sent the rep to; scrolled into view once it is on screen. */
@@ -285,7 +301,7 @@ function DealSummary({
               aria-label="Stage"
               className="bg-soft grid grid-cols-4 gap-1 rounded-full p-1"
             >
-              {OPEN_STAGES.map((s) => (
+              {enabledOpenStages(stageConfig).map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -313,6 +329,17 @@ function DealSummary({
             </div>
           )}
 
+          {canContract && deal.stage === "CLOSED_WON" && (
+            <Link
+              href={`/contracts?open=new&account=${deal.account.id}&opportunity=${deal.id}`}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-signal text-signal-fg inline-flex h-11 items-center justify-center gap-2 self-start rounded-full px-5 text-sm font-semibold hover:opacity-90"
+            >
+              <FileSignature className="size-4" aria-hidden />
+              Generate contract
+            </Link>
+          )}
+
           {canEdit && (
             <div className="flex flex-wrap gap-2">
               <AppButton variant="secondary" size="sm" onClick={onEdit}>
@@ -322,6 +349,7 @@ function DealSummary({
                 <>
                   <AppButton
                     variant="secondary"
+                    size="sm"
                     icon={Trophy}
                     onClick={() => onCloseDeal("CLOSED_WON")}
                   >
@@ -466,6 +494,7 @@ function DealForm({
   prefill = null,
   preset,
   accounts,
+  owners = [],
   onSaved,
   onCancel,
 }: {
@@ -473,9 +502,12 @@ function DealForm({
   prefill?: OpportunityPrefill | null;
   preset: OpenStage;
   accounts: { id: string; name: string }[];
+  owners?: { id: string; name: string }[];
   onSaved: (id: string) => void;
   onCancel: () => void;
 }) {
+  const router = useRouter();
+  const STAGE_LABEL = stageLabels(useStageConfig());
   const form = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
@@ -502,6 +534,7 @@ function DealForm({
       competitorPresent: fd.get("competitorPresent") ? "true" : "false",
       budgetConfirmed: fd.get("budgetConfirmed") ? "true" : "false",
       ...(deal ? {} : { stage: preset }),
+      ...(deal && fd.has("ownerId") ? { ownerId: String(fd.get("ownerId") ?? "") } : {}),
     };
     startSaving(async () => {
       const res = deal
@@ -526,6 +559,28 @@ function DealForm({
 
   const select =
     "bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none";
+
+  // A deal needs an account, and accounts come from converting a lead: say so instead of
+  // showing an empty picker on a fresh workspace.
+  if (!deal && !prefill && accounts.length === 0) {
+    return (
+      <div data-testid="no-accounts" className="flex flex-col items-start gap-3">
+        <p className="text-[15px] font-semibold">No accounts yet</p>
+        <p className="text-mute text-sm">
+          Every deal belongs to an account, and an account is created when you convert a qualified
+          lead. Add a lead first, then convert it to open its first deal.
+        </p>
+        <div className="flex gap-2.5">
+          <AppButton variant="secondary" onClick={onCancel}>
+            Cancel
+          </AppButton>
+          <AppButton icon={Plus} onClick={() => router.push("/leads?open=new")}>
+            Add a lead
+          </AppButton>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form
@@ -596,6 +651,32 @@ function DealForm({
         defaultValue={(deal?.productCodes ?? prefill?.productCodes ?? []).join(", ")}
         error={errors.productCodes}
       />
+      {deal && owners.length > 0 && (
+        <label className="flex flex-col gap-1.5 pt-3">
+          <span className={cn("text-[13px] font-semibold", errors.ownerId && "text-danger")}>
+            Owner
+          </span>
+          <select
+            name="ownerId"
+            defaultValue={deal.ownerId}
+            className={cn(select, errors.ownerId && "border-danger")}
+          >
+            {!owners.some((o) => o.id === deal.ownerId) && (
+              <option value={deal.ownerId}>{deal.owner}</option>
+            )}
+            {owners.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+          {errors.ownerId ? (
+            <span className="text-danger pl-1 text-xs">{errors.ownerId}</span>
+          ) : (
+            <span className="text-mute pl-1 text-xs">The new owner is notified.</span>
+          )}
+        </label>
+      )}
       <div className="flex flex-col gap-2 pt-3 text-sm">
         <label className="flex items-center gap-2">
           <input
@@ -616,14 +697,14 @@ function DealForm({
           A competitor is in the running
         </label>
       </div>
-      <div className="mt-4 flex gap-2">
-        <AppButton type="submit" loading={saving}>
-          Save deal
-        </AppButton>
+      <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel
         </AppButton>
-      </div>
+        <AppButton type="submit" loading={saving}>
+          Save deal
+        </AppButton>
+      </DrawerActions>
     </form>
   );
 }

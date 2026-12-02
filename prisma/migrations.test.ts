@@ -30,9 +30,11 @@ describe("prisma migrations", () => {
   const sql = migrationsSql();
 
   it("reads the schema", () => {
-    expect(models).toHaveLength(20);
-    // 13 since E9-09 added LeadChannel (migration 20261201120000_lead_intake_channel).
-    expect(enums).toHaveLength(13);
+    // 21 since Notification; 25 with multi-tenancy (ADR-005): Organisation, Membership, Invite
+    // and PipelineStage.
+    expect(models).toHaveLength(25);
+    // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005).
+    expect(enums).toHaveLength(16);
   });
 
   it("are locked to PostgreSQL", () => {

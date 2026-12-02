@@ -2,7 +2,7 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 
-import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, can, type RbacUser } from "@/lib/rbac";
 
 import { initialsOf, searchTerm } from "./service";
@@ -13,6 +13,7 @@ import { SEARCH_PER_GROUP, type SearchResult } from "./types";
  * five a group, only on accounts the user may see (a rep: their team's).
  */
 export async function searchRecords(user: RbacUser, raw: string): Promise<SearchResult[]> {
+  const db = tenantDb(user.organisationId);
   const q = searchTerm(raw);
   if (!q || !can(user, "records.view")) return [];
   const has = { contains: q, mode: "insensitive" as const };

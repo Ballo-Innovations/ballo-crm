@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
-import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
+import { DockedDrawer, DockedSplit, DrawerActions } from "@/components/shared/docked-drawer";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import {
   EmptyState,
@@ -110,6 +110,7 @@ export function LeadsList({
   canCreate,
   canEdit,
   accounts,
+  owners,
 }: {
   params: LeadListParams;
   result: LeadListResult;
@@ -118,6 +119,8 @@ export function LeadsList({
   canCreate: boolean;
   canEdit: boolean;
   accounts: { id: string; name: string }[];
+  /** Users a manager or admin may assign; empty hides the Owner field. */
+  owners: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -267,6 +270,7 @@ export function LeadsList({
             key={openView ?? "none"}
             lead={current}
             accounts={accounts}
+            owners={owners}
             onDone={() => setOpen(null)}
             onConverted={(oppId) => router.push(`/pipeline?open=${oppId}`)}
           />
@@ -320,10 +324,12 @@ const FIX_TOAST = "lead-form-errors";
 
 function LeadForm({
   lead,
+  owners,
   onDone,
   onCancel,
 }: {
   lead: LeadRow | null;
+  owners: { id: string; name: string }[];
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -434,6 +440,31 @@ function LeadForm({
         {errors.sector && <span className="text-danger pl-1 text-xs">{errors.sector}</span>}
       </label>
 
+      {owners.length > 0 && (
+        <label className="flex flex-col gap-1.5 pt-3">
+          <span className={cn("text-[13px] font-semibold", errors.ownerId && "text-danger")}>
+            Owner
+          </span>
+          <select
+            name="ownerId"
+            defaultValue={lead?.ownerId ?? ""}
+            onChange={() => fixing("ownerId")}
+            className={cn(
+              "bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none",
+              errors.ownerId && "border-danger",
+            )}
+          >
+            <option value="">Unassigned (in the pool)</option>
+            {owners.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+          {errors.ownerId && <span className="text-danger pl-1 text-xs">{errors.ownerId}</span>}
+        </label>
+      )}
+
       <div role="radiogroup" aria-label="Status" className="flex flex-col gap-1.5 pt-3">
         <span className={cn("text-[13px] font-semibold", errors.status && "text-danger")}>
           Status
@@ -471,14 +502,14 @@ function LeadForm({
         />
       </label>
 
-      <div className="mt-4 flex justify-between gap-2.5">
-        <AppButton type="button" variant="secondary" size="sm" onClick={onCancel} disabled={saving}>
+      <DrawerActions>
+        <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel
         </AppButton>
-        <AppButton type="submit" variant="primary" size="sm" loading={saving}>
+        <AppButton type="submit" variant="primary" loading={saving}>
           {saving ? "Saving…" : "Save lead"}
         </AppButton>
-      </div>
+      </DrawerActions>
     </form>
   );
 }
@@ -487,16 +518,18 @@ function LeadForm({
 function LeadEditor({
   lead,
   accounts,
+  owners,
   onDone,
   onConverted,
 }: {
   lead: LeadRow | null;
   accounts: { id: string; name: string }[];
+  owners: { id: string; name: string }[];
   onDone: () => void;
   onConverted: (opportunityId: string) => void;
 }) {
   const [converting, setConverting] = useState(false);
-  if (!lead) return <LeadForm lead={null} onDone={onDone} onCancel={onDone} />;
+  if (!lead) return <LeadForm lead={null} owners={owners} onDone={onDone} onCancel={onDone} />;
   if (converting) {
     return (
       <ConvertForm
@@ -519,7 +552,7 @@ function LeadEditor({
           <span>Their message is in the notes.</span>
         </p>
       )}
-      <LeadForm lead={lead} onDone={onDone} onCancel={onDone} />
+      <LeadForm lead={lead} owners={owners} onDone={onDone} onCancel={onDone} />
     </div>
   );
 }
@@ -649,14 +682,14 @@ function ConvertForm({
         label="Products (optional, comma separated)"
         error={errors.productCodes}
       />
-      <div className="mt-4 flex gap-2">
-        <AppButton type="submit" loading={saving}>
-          Convert
-        </AppButton>
+      <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel
         </AppButton>
-      </div>
+        <AppButton type="submit" loading={saving}>
+          Convert
+        </AppButton>
+      </DrawerActions>
     </form>
   );
 }

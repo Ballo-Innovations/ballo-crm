@@ -6,7 +6,17 @@ Every ticket in `docs/04-delivery/03-tickets.csv` names the goal it serves in it
 
 If a change does not move one of the seven goals below, or enable one that does, do not build it.
 
+BalloCRM is now a multi-tenant SaaS (ADR-005). The seven goals came from the hackathon challenge
+the product was first built for, with Infratel as the first customer. They are kept word for
+word, and they are what the product delivers for each customer organisation: read "the company"
+below as "the customer organisation". G8, after them, is the enabler that lets many
+organisations use the product at once without seeing each other's data.
+
 **Submission deadline: 29 November 2026.** Day-by-day plan: `docs/04-delivery/02-sprint-plan.md`.
+
+> Note (2 December 2026): the hackathon submission closed on 29 November 2026. The deadline, the
+> project scorecard, the capability coverage table and the "Do not cut" section below are kept
+> as the record of that submission; they are not the current plan.
 
 ## The problem (iHub Hackathon 2026, Challenge 2)
 
@@ -60,7 +70,7 @@ anyone or opening a spreadsheet.
   - Stage totals on the kanban equal the stage totals on the sales dashboard.
   - Executive KPIs equal a SQL spot-check on the seed (TC-50).
   - From `/dashboard`, any open deal is reachable in two clicks or fewer.
-- **Tickets:** E1-01 to E1-05, E4-04, E4-06, E5-04, E6-05.
+- **Tickets:** E1-01 to E1-05, E4-04, E4-06, E5-04, E6-05; lead engine E13-08, E13-16, E13-18, E13-24, E13-44, E13-48.
 
 ### G2. Improve strategic account management
 
@@ -76,7 +86,7 @@ engaged them.
   - Logging a data-centre tour adds 25 to the account's engagement score, capped at 100 (TC-30).
   - Playbook tasks persist (TC-32) and are generated from the gaps in a deal's grade.
   - ABM view in `/accounts` lists only Tier 1 and Tier 2 accounts.
-- **Tickets:** E2-03, E3-01 to E3-05.
+- **Tickets:** E2-03, E3-01 to E3-05; lead engine E13-39, E13-42.
 
 ### G3. Strengthen pipeline forecasting
 
@@ -106,7 +116,7 @@ For every account, the product says which product to offer next, how likely adop
   - A recommendation becomes a prefilled opportunity in one click (TC-42).
   - Narratives work with no LLM key, using the template fallback (TC-43).
   - All six rules and every modifier in the recommender spec have unit tests.
-- **Tickets:** E2-04, E5-01, E5-02, E5-03, E10-02.
+- **Tickets:** E2-04, E5-01, E5-02, E5-03, E10-02; lead engine E13-40.
 
 ### G5. Enhance customer intelligence
 
@@ -120,7 +130,7 @@ The product notices things a person would miss and says them in plain language.
   - Score history shows at least two points after changes (TC-24).
   - Health matches the formula in the scoring spec.
   - The tour-versus-no-tour chart matches a SQL spot-check on the seed.
-- **Tickets:** E2-06, E3-06, E5-06, E6-04.
+- **Tickets:** E2-06, E3-06, E5-06, E6-04; lead engine E13-06, E13-07, E13-13, E13-15, E13-25, E13-28 to E13-30, E13-32, E13-35, E13-37, E13-38, E13-43, E13-45.
 
 ### G6. Reduce fragmented customer data
 
@@ -140,7 +150,7 @@ to the systems around it.
     adapter (TC-73); every adapter has a working test button.
   - `/openapi.json` is generated from the same zod schemas the app validates with.
 - **Tickets:** E0-04 to E0-06, E1-06, E2-01, E2-02, E2-05, E7-01 to E7-05, E7-07, all of E8, all
-  of E9.
+  of E9; lead engine E13-03 to E13-05, E13-09 to E13-12, E13-14, E13-20 to E13-23, E13-26, E13-27, E13-46, E13-47.
 
 ### G7. Support revenue growth strategies
 
@@ -156,15 +166,52 @@ unsold revenue is.
   - The renewals page lists contracts ending within 90 days, each with a matching insight
     (TC-64).
   - VSI growth, rank movement and penetration have unit tests.
-- **Tickets:** E5-05, E6-02, E6-03, E7-06.
+- **Tickets:** E5-05, E6-02, E6-03, E7-06; lead engine E13-17, E13-19, E13-31, E13-33, E13-34, E13-36, E13-41.
+
+### G8. Run as a multi-tenant SaaS
+
+Not one of the challenge's lines: an enabler added when the product became a SaaS (ADR-005). Any
+B2B sales team can sign up, set the product up for its own business and use it, and no
+organisation can read or change another's data.
+
+- **The product reports:** per organisation: its name and the trial days left, in the app
+  shell; its own stage names and win probabilities on the pipeline; its own product catalogue;
+  a clear message when the plan's seats are all in use.
+- **Proven when:**
+  - Each module that reads or writes data has an `isolation.int.test.ts` that builds the same
+    data in two organisations and shows that one cannot list, open or change the other's rows,
+    and that the other's rows are unchanged afterwards (accounts, abm, cims, dashboards,
+    engagement, integrations, intelligence, pipeline, search).
+  - `src/lib/tenant-scope.test.ts`: every read, update and delete on a business table is
+    filtered to the organisation, a caller cannot widen the filter by naming another
+    organisation, creates are stamped (including records created inside a parent write), and
+    user reads only see the organisation's members.
+  - `src/modules/organisations/signup.int.test.ts`: sign-up creates the person, an organisation
+    on a 14-day trial and an Admin membership; an email that already has an account is refused
+    and nothing is created; one person can hold several organisations; a deactivated membership
+    or a suspended organisation is not offered; the sixth user on Starter is refused.
+  - `src/modules/onboarding/onboarding.int.test.ts`: Brutus's draft saves nothing until the
+    admin confirms; one organisation's cached draft is never served to another; a setup that
+    breaks the stage rules is refused; deals are scored with the organisation's own win
+    probability and stage name; only an admin may change the stages.
+  - `src/lib/auth-session.test.ts`: sign-in opens the organisation used last, skips a suspended
+    organisation or a deactivated membership, and a token with no organisation is signed out.
+  - `e2e/pricing.spec.ts`: the three plans show their kwacha prices and each button goes to the
+    right place (TC-98).
+  - Manual: TC-90 to TC-98 in `docs/05-qa/02-test-cases.md`.
+- **Tickets:** E12-01 to E12-08 (built). E12-09 onward are the parts not built yet, listed in
+  ADR-005.
 
 ### Enablers
 
-E0 (foundations, except E0-04 to E0-06), E10 (data and QA, except E10-02) and E11 (pitch) serve
-no single goal.
+E0 (foundations, except E0-04 to E0-06), E10 (data and QA, except E10-02), E11 (pitch) and the
+lead engine's spec and schema (E13-01, E13-02) serve no single goal.
 They exist so the seven goals can be built, proven and shown. They are marked `Enabler`.
+E12 (SaaS) serves G8.
 
 ## Project scorecard
+
+This is the hackathon scorecard, kept as it was; G8 is not counted in it.
 
 The whole team is measured on these. Check them at the mid-point review and again 48 hours before
 submission.
@@ -274,5 +321,5 @@ decides otherwise, it goes on the roadmap slide and is not built.
 - **Starting a ticket:** read the goal in the ticket's `Goal` column, then that goal's "proven
   when" list here. The ticket's acceptance criteria are the minimum; the goal is the point.
 - **Reviewing a PR:** ask which "proven when" check the change makes pass, or keeps passing.
-- **Something new comes up:** if it serves no goal, it waits until after the hackathon.
+- **Something new comes up:** if it serves no goal, it waits.
 - **Changing a goal, target or metric:** by PR to this page, agreed by all three developers.

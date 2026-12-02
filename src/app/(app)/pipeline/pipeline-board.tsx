@@ -26,12 +26,18 @@ import { formatZMWCompact } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { SECTOR_LABEL } from "@/modules/accounts/types";
 import { changeStageAction } from "@/modules/pipeline/actions";
-import { boardToQuery, buildBoard, moveOnBoard, stageStep } from "@/modules/pipeline/service";
+import {
+  boardToQuery,
+  buildBoard,
+  moveOnBoard,
+  stageLabels,
+  stageStep,
+} from "@/modules/pipeline/service";
+import { useStageConfig } from "@/components/pipeline/stage-settings";
 import {
   GRADES,
   LEAD_SECTORS,
   LOST_REASONS,
-  STAGE_LABEL,
   type BoardCard,
   type BoardParams,
   type BoardResult,
@@ -64,8 +70,10 @@ export function PipelineBoard({
   deal,
   preset,
   accounts,
+  owners = [],
   canCreate,
   canEditDeal,
+  canContract = false,
   committee = null,
   score = null,
   dealTab = "overview",
@@ -80,8 +88,11 @@ export function PipelineBoard({
   deal: OpportunityDetail | "error" | null;
   preset: OpenStage;
   accounts: { id: string; name: string }[];
+  /** Who a manager or admin may hand the open deal to; empty for everyone else. */
+  owners?: { id: string; name: string }[];
   canCreate: boolean;
   canEditDeal: boolean;
+  canContract?: boolean;
   /** The open deal's buying committee with its editor (E3-02). */
   committee?: CommitteeView | null;
   /** The open deal's score explanation (E4-03) and the drawer tab the URL asked for. */
@@ -92,6 +103,8 @@ export function PipelineBoard({
   /** What the new-deal form starts with when opened from a recommendation (E5-03). */
   prefill?: OpportunityPrefill | null;
 }) {
+  const stageConfig = useStageConfig();
+  const STAGE_LABEL = stageLabels(stageConfig);
   const router = useRouter();
   const pathname = usePathname();
   const [, startTransition] = useTransition();
@@ -234,7 +247,7 @@ export function PipelineBoard({
       setAnnounce("Only the deal's owner or a manager can move it.");
       return;
     }
-    const next = stageStep(card.stage, e.key === "ArrowRight" ? 1 : -1);
+    const next = stageStep(card.stage, e.key === "ArrowRight" ? 1 : -1, stageConfig);
     if (next) void move(card, next);
   }
 
@@ -292,12 +305,14 @@ export function PipelineBoard({
       options: LEAD_SECTORS.map((s) => ({ value: s, label: SECTOR_LABEL[s] })),
     },
   ];
-  const columns = buildBoard(cards);
+  const columns = buildBoard(cards, stageConfig);
   const shown = columns.reduce((n, c) => n + c.count, 0);
   const filtered = !!(view.q || view.owner.length || view.grade.length || view.sector.length);
 
   return (
-    <DockedSplit className="md:flex-1">
+    // The board's columns scroll on their own, so it fits the window (min-h-0); the list grows
+    // with its rows like any other list.
+    <DockedSplit className={cn("md:flex-1", layoutView === "board" && "min-h-0")}>
       <section className="flex min-w-0 flex-1 flex-col gap-4 md:min-h-0">
         <p aria-live="polite" className="sr-only">
           {announce}
@@ -463,8 +478,10 @@ export function PipelineBoard({
             deal={drawerDeal}
             preset={latestOpen.current.stage}
             accounts={accounts}
+            owners={owners}
             canCreate={canCreate}
             canEdit={canEditDeal}
+            canContract={canContract}
             committee={committee}
             score={score}
             initialTab={dealTab}
@@ -590,7 +607,8 @@ function DealCard({
       )}
     >
       <span className="text-sm leading-tight font-semibold">{card.name}</span>
-      <span className="text-mute text-xs">{card.account}</span>
+      {/* a deal named after its company would say the same thing twice */}
+      {card.account !== card.name && <span className="text-mute text-xs">{card.account}</span>}
       <span className="flex items-center justify-between">
         <GradeBadge grade={card.grade} score={card.score || undefined} />
         <span className="text-sm font-bold tabular-nums">{formatZMWCompact(card.amount)}</span>
@@ -656,52 +674,72 @@ function DealList({
   openId: string | null;
   onOpen: (id: string) => void;
 }) {
+  const STAGE_LABEL = stageLabels(useStageConfig());
   const ownerName = new Map(owners.map((o) => [o.id, o.name]));
   const rows = [...cards].sort((a, b) => b.amount - a.amount);
+  const grid = "md:grid-cols-[minmax(0,2.2fr)_92px_124px_88px_88px_minmax(0,1fr)_92px]";
   return (
-    <ul data-testid="deal-list" aria-label="Deals" className="flex flex-col gap-2">
-      {rows.map((c) => (
-        <li
-          key={c.id}
-          data-testid="deal-row"
-          className={cn(
-            "bg-soft hover:bg-line grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 rounded-2xl px-3.5 py-3 transition-colors",
-            "md:grid-cols-[minmax(0,2.2fr)_92px_124px_88px_88px_minmax(0,1fr)_92px]",
-            openId === c.id && "outline-ink outline-2",
-          )}
-        >
-          <span className="min-w-0">
-            <button
-              type="button"
-              aria-expanded={openId === c.id}
-              onClick={() => onOpen(c.id)}
-              className="block max-w-full truncate text-left text-sm font-semibold"
-            >
-              {c.name}
-            </button>
-            <span className="text-mute block truncate text-xs">{c.account}</span>
-          </span>
-          <span className="justify-self-end md:justify-self-start">
-            <Pill>{STAGE_LABEL[c.stage]}</Pill>
-          </span>
-          <span>
-            <GradeBadge grade={c.grade} score={c.score || undefined} />
-          </span>
-          <span className="justify-self-end text-sm font-bold tabular-nums">
-            {formatZMWCompact(c.amount)}
-          </span>
-          <span className="text-mute hidden justify-self-end text-sm tabular-nums md:block">
-            <span className="sr-only">Weighted </span>w {formatZMWCompact(c.weightedValue)}
-          </span>
-          <span className="text-mute hidden truncate text-sm md:block">
-            {ownerName.get(c.ownerId) ?? ""}
-          </span>
-          <span className="text-mute hidden justify-self-end text-xs md:block">
-            {c.closeDate ? formatDate(c.closeDate, { year: false }) : ""}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-2">
+      {/* column names for the wide layout; on phones each row labels itself */}
+      <div
+        aria-hidden
+        data-testid="deal-list-head"
+        className={cn("text-mute hidden gap-x-3 px-3.5 text-xs md:grid", grid)}
+      >
+        <span>Deal</span>
+        <span>Stage</span>
+        <span>Grade</span>
+        <span className="justify-self-end">Value</span>
+        <span className="justify-self-end">Weighted</span>
+        <span>Owner</span>
+        <span className="justify-self-end">Close</span>
+      </div>
+      <ul data-testid="deal-list" aria-label="Deals" className="flex flex-col gap-2">
+        {rows.map((c) => (
+          <li
+            key={c.id}
+            data-testid="deal-row"
+            className={cn(
+              "bg-soft hover:bg-line grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 rounded-2xl px-3.5 py-3 transition-colors",
+              grid,
+              openId === c.id && "outline-ink outline-2",
+            )}
+          >
+            <span className="min-w-0">
+              <button
+                type="button"
+                aria-expanded={openId === c.id}
+                onClick={() => onOpen(c.id)}
+                className="block max-w-full truncate text-left text-sm font-semibold"
+              >
+                {c.name}
+              </button>
+              {c.account !== c.name && (
+                <span className="text-mute block truncate text-xs">{c.account}</span>
+              )}
+            </span>
+            <span className="justify-self-end md:justify-self-start">
+              <Pill>{STAGE_LABEL[c.stage]}</Pill>
+            </span>
+            <span>
+              <GradeBadge grade={c.grade} score={c.score || undefined} />
+            </span>
+            <span className="justify-self-end text-sm font-bold tabular-nums">
+              {formatZMWCompact(c.amount)}
+            </span>
+            <span className="text-mute hidden justify-self-end text-sm tabular-nums md:block">
+              <span className="sr-only">Weighted </span>w {formatZMWCompact(c.weightedValue)}
+            </span>
+            <span className="text-mute hidden truncate text-sm md:block">
+              {ownerName.get(c.ownerId) ?? ""}
+            </span>
+            <span className="text-mute hidden justify-self-end text-xs md:block">
+              {c.closeDate ? formatDate(c.closeDate, { year: false }) : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

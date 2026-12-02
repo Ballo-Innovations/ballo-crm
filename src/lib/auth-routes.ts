@@ -5,11 +5,22 @@
  * the login page and Auth.js's own endpoints.
  */
 
-// "/enquiry" is the public website form (E9-09); it rate-limits and checks a honeypot itself.
-const PUBLIC_EXACT = new Set(["/", "/login", "/enquiry", "/api/v1/health", "/openapi.json"]);
+// "/enquiry" is the public website form (E9-09): an organisation's own with "?org=<slug>",
+// BalloCRM's sales form without. It rate-limits and checks a honeypot itself. "/pricing" and "/signup" are
+// the marketing site's way in (ADR-005); sign-up rate-limits itself.
+const PUBLIC_EXACT = new Set([
+  "/",
+  "/login",
+  "/signup",
+  "/pricing",
+  "/enquiry",
+  "/api/v1/health",
+  "/openapi.json",
+]);
 const PUBLIC_PREFIXES = ["/api/auth/", "/sign/", "/api/v1/webhooks/"];
 
 export const LOGIN_PATH = "/login";
+export const SIGNUP_PATH = "/signup";
 export const HOME_PATH = "/dashboard";
 
 export function isPublicPath(pathname: string): boolean {
@@ -37,7 +48,9 @@ export function guardRoute(
   signedIn: boolean,
   hasBearer = false,
 ): RouteDecision {
-  if (pathname === LOGIN_PATH && signedIn) return { kind: "redirect", to: HOME_PATH };
+  if ((pathname === LOGIN_PATH || pathname === SIGNUP_PATH) && signedIn) {
+    return { kind: "redirect", to: HOME_PATH };
+  }
   if (signedIn || isPublicPath(pathname)) return { kind: "next" };
   if (hasBearer && pathname.startsWith("/api/v1/")) return { kind: "next" };
   if (pathname.startsWith("/api/")) return { kind: "unauthorized" };

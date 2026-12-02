@@ -17,6 +17,12 @@ Turn raw CRM data into an explainable 0–100 **Opportunity Score**, a **Weighte
 | Competitor present `k`           | Flag on opportunity                       | 1.0 none · 0.85 present                                                                     |
 | Budget confirmed `b`             | Flag                                      | 1.0 yes · 0.7 no                                                                            |
 
+**Stage probabilities are per organisation (ADR-005).** The stage table above is the default
+set. Each organisation may rename the six stages, set its own win probability for each and
+switch off open stages it does not use (`PipelineStage`; rules in the PRD, section 6.6). The
+formula below is unchanged: `p_stage` is the organisation's probability for the deal's stage.
+The worked example uses the defaults.
+
 ## Score formula
 
 ```

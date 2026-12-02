@@ -6,6 +6,7 @@
 // IntegrationLog and turns any failure into a typed `AdapterResult` instead of throwing.
 
 import type { Sector } from "@prisma/client";
+import { z } from "zod";
 
 // ---------------------------------------------------------------------------------------------
 // Interfaces (match the spec exactly)
@@ -27,7 +28,8 @@ export interface ErpAdapter {
 }
 
 export interface EspfAdapter {
-  syncAccount(acc: EspfAccountPayload): Promise<{ espfId: string }>;
+  /** `status`: the mock answers with the account's status in eSPF (E9-07). */
+  syncAccount(acc: EspfAccountPayload): Promise<{ espfId: string; status?: EspfAccountStatus }>;
   pullStatus(espfId: string): Promise<EspfStatus>;
 }
 
@@ -159,6 +161,10 @@ export const LOG_ADAPTER = {
 
 export type LogAdapter = (typeof LOG_ADAPTER)[AdapterName];
 
+/** Log rows written by the lead engine's web search and page fetcher (E13-07). */
+export const WEB_LOG_ADAPTER = { search: "SEARCH", fetch: "WEB" } as const;
+export type WebLogAdapter = (typeof WEB_LOG_ADAPTER)[keyof typeof WEB_LOG_ADAPTER];
+
 export const LOG_DIRECTION = { out: "OUT", in: "IN" } as const;
 export type LogDirection = (typeof LOG_DIRECTION)[keyof typeof LOG_DIRECTION];
 
@@ -167,7 +173,7 @@ export const LOG_STATUS = { ok: "OK", failed: "FAILED" } as const;
 export type LogStatus = (typeof LOG_STATUS)[keyof typeof LOG_STATUS];
 
 export type IntegrationLogEntry = {
-  adapter: LogAdapter;
+  adapter: LogAdapter | WebLogAdapter;
   direction: LogDirection;
   status: LogStatus;
   payload: Record<string, unknown>;
@@ -194,3 +200,48 @@ export type HttpResponse = { status: number; body: unknown };
 export type HttpClient = (req: HttpRequest) => Promise<HttpResponse>;
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
+
+// ---------------------------------------------------------------------------------------------
+// Integrations tab, contact comms and eSPF sync (E9-04, E9-06, E9-07)
+// ---------------------------------------------------------------------------------------------
+
+/** Rows the Integrations tab shows (E9-04). */
+export const LOG_TAB_LIMIT = 20;
+
+/** How often the Integrations tab asks for new rows, in ms. */
+export const LOG_POLL_MS = 3_000;
+
+/** Our outbound line for click-to-call (fictional number; the telephony side is a mock). */
+export const CALL_FROM_LINE = "+260211250000";
+
+/** Where the admin test buttons send (fictional; the mock and BalloAds test keys deliver nowhere). */
+export const TEST_TARGET = { phone: "+260970000000", email: "integrations-test@example.com" };
+
+export const ADAPTER_LABEL: Record<AdapterName, string> = {
+  sms: "SMS",
+  telephony: "Telephony",
+  erp: "ERP",
+  espf: "eSPF",
+  email: "Email",
+};
+
+export const adapterTestSchema = z.object({
+  adapter: z.enum(ADAPTER_NAMES, { error: "Pick an integration to test." }),
+});
+
+/** One SMS: 1 to 480 characters (three SMS parts). */
+export const SMS_MAX = 480;
+
+export const smsInputSchema = z.object({
+  message: z
+    .string({ error: "Write a message." })
+    .trim()
+    .min(1, { error: "Write a message." })
+    .max(SMS_MAX, { error: `Keep it under ${SMS_MAX} characters.` }),
+});
+
+export type AdapterTestResult =
+  | { adapter: AdapterName; ok: true; logId: string | null }
+  | { adapter: AdapterName; ok: false; logId: string | null; error: string };
+
+export type EspfSyncResult = { espfId: string; status: EspfAccountStatus; logId: string | null };

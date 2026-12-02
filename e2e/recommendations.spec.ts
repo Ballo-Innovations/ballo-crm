@@ -1,12 +1,11 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db, withRole } from "./db";
 
 // E5-03: Account 360 shows the account's recommendations with probability and reasons (TC-40),
 // the narrative falls back to the template with no AI key (TC-43), and "Create opportunity"
 // opens a prefilled deal (TC-42).
-const db = new PrismaClient();
 const TAG = `e2e-rc-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -29,7 +28,7 @@ const prefixFor = (
 
 /** Retail, one site, colocation only: rule 1 recommends DRaaS at 55%. */
 async function seed(prefix: string) {
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: {
       name: `${prefix} Kafue Foods`,

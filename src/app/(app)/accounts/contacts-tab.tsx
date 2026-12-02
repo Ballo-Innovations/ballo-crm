@@ -1,11 +1,12 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Mail, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { Mail, MessageSquare, Pencil, Phone, PhoneCall, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
+import { DrawerActions } from "@/components/shared/docked-drawer";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
@@ -16,6 +17,8 @@ import {
   updateContactAction,
 } from "@/modules/accounts/actions";
 import { formatPhone } from "@/modules/accounts/service";
+import { callContactAction, smsContactAction } from "@/modules/integrations/actions";
+import { SMS_MAX } from "@/modules/integrations/types";
 import { STANCE_LABEL, STANCES, type ContactRow } from "@/modules/accounts/types";
 
 /** What the page loaded for the tab: the contacts, or an error. */
@@ -62,12 +65,15 @@ export function ContactsTab({
   accountId,
   contacts,
   canEdit,
+  canContact = false,
   loading,
   onRetry,
 }: {
   accountId: string;
   contacts: ContactsState;
   canEdit: boolean;
+  /** Call and SMS (E9-06): the roles that can log engagement. */
+  canContact?: boolean;
   loading: boolean;
   onRetry: () => void;
 }) {
@@ -180,6 +186,7 @@ export function ContactsTab({
                   )}
                 </div>
               )}
+              {canContact && <ContactComms contact={c} />}
             </li>
           ))}
         </ul>
@@ -196,6 +203,132 @@ export function ContactsTab({
         busy={busy}
         onConfirm={remove}
       />
+    </div>
+  );
+}
+
+/**
+ * Call and SMS buttons (E9-06). Without a phone number both are disabled and say why. A call
+ * goes through the telephony adapter and lands on the timeline with its duration; an SMS goes
+ * through BalloAds and shows Queued until the delivery receipt marks it Sent.
+ */
+function ContactComms({ contact }: { contact: ContactRow }) {
+  const router = useRouter();
+  const [composing, setComposing] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [calling, startCall] = useTransition();
+  const [sending, startSend] = useTransition();
+  const name = fullName(contact);
+  const noPhone = !contact.phone;
+  const why = noPhone ? "Add a phone number to call or text" : undefined;
+
+  function call() {
+    startCall(async () => {
+      const res = await callContactAction(contact.id);
+      if (!res.ok) {
+        notify.error(res.error.message);
+        return;
+      }
+      const { duration } = res.data;
+      notify.success(
+        duration ? `Call with ${name} logged · ${duration}` : `Call with ${name} logged`,
+      );
+      router.refresh();
+    });
+  }
+
+  function send(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    startSend(async () => {
+      const res = await smsContactAction(contact.id, { message });
+      if (!res.ok) {
+        setError(res.error.fields?.message ?? null);
+        notify.error(res.error.fields?.message ?? res.error.message);
+        return;
+      }
+      notify.success(`SMS to ${name} queued`);
+      setMessage("");
+      setError(null);
+      setComposing(false);
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-1.5">
+        <AppButton
+          variant="tertiary"
+          size="sm"
+          icon={PhoneCall}
+          disabled={noPhone || calling}
+          loading={calling}
+          onClick={call}
+          title={why}
+          aria-label={`Call ${name}`}
+        >
+          {calling ? "Calling…" : "Call"}
+        </AppButton>
+        <AppButton
+          variant="tertiary"
+          size="sm"
+          icon={MessageSquare}
+          disabled={noPhone}
+          onClick={() => setComposing((v) => !v)}
+          title={why}
+          aria-label={`SMS ${name}`}
+          aria-expanded={composing}
+        >
+          SMS
+        </AppButton>
+        {noPhone && <span className="text-mute self-center text-xs">No phone number</span>}
+      </div>
+      {composing && (
+        <form onSubmit={send} className="flex flex-col gap-1.5" noValidate>
+          <label htmlFor={`sms-${contact.id}`} className="text-[13px] font-semibold">
+            Message to {name}
+          </label>
+          <textarea
+            id={`sms-${contact.id}`}
+            name="message"
+            rows={3}
+            maxLength={SMS_MAX}
+            value={message}
+            autoFocus
+            onChange={(e) => {
+              setMessage(e.target.value);
+              setError(null);
+            }}
+            aria-invalid={!!error}
+            aria-describedby={`sms-${contact.id}-help`}
+            className={cn(
+              "bg-card w-full resize-y rounded-2xl border px-3.5 py-2.5 text-sm outline-none focus:ring-2",
+              error ? "border-danger focus:ring-danger/30" : "border-line focus:ring-ink/20",
+            )}
+          />
+          <p
+            id={`sms-${contact.id}-help`}
+            className={cn("pl-1 text-xs", error ? "text-danger" : "text-mute")}
+          >
+            {error ?? `${message.length} / ${SMS_MAX}`}
+          </p>
+          <div className="flex justify-end gap-2">
+            <AppButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={sending}
+              onClick={() => setComposing(false)}
+            >
+              Cancel
+            </AppButton>
+            <AppButton type="submit" variant="primary" size="sm" loading={sending}>
+              {sending ? "Sending…" : "Send SMS"}
+            </AppButton>
+          </div>
+        </form>
+      )}
     </div>
   );
 }
@@ -329,14 +462,14 @@ function ContactForm({
         error={errors.stance}
       />
 
-      <div className="mt-4 flex justify-between gap-2.5">
-        <AppButton type="button" variant="secondary" size="sm" onClick={onDone} disabled={saving}>
+      <DrawerActions>
+        <AppButton type="button" variant="secondary" onClick={onDone} disabled={saving}>
           Cancel
         </AppButton>
-        <AppButton type="submit" variant="primary" size="sm" loading={saving}>
+        <AppButton type="submit" variant="primary" loading={saving}>
           {saving ? "Saving…" : "Save contact"}
         </AppButton>
-      </div>
+      </DrawerActions>
     </form>
   );
 }

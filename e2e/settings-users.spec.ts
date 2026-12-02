@@ -1,10 +1,9 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { signIn, signInWait } from "./helpers";
+import { db, demoMembership } from "./db";
 
 // E8-01: Settings, Users & Roles. Each run adds its own user and removes it afterwards.
-const db = new PrismaClient();
 const TAG = `e2e-us-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const PASSWORD = "first-password-1";
 
@@ -55,22 +54,18 @@ test("an admin adds a user, changes the role and deactivates them; they cannot s
   const drawer = page.getByRole("dialog", { name: "Lombe Tembo" });
   await drawer.getByRole("radio", { name: "Manager" }).click();
   await expect(page.getByText("Role changed to Manager", { exact: true })).toBeVisible();
-  await expect
-    .poll(async () => (await db.user.findUniqueOrThrow({ where: { email } })).role)
-    .toBe("MANAGER");
+  await expect.poll(async () => (await demoMembership(email)).role).toBe("MANAGER");
 
   // Before deactivating, the new user can sign in.
   const other = await browser.newPage();
   await signInWith(other, email, PASSWORD);
-  await other.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await other.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
   await other.close();
 
   await drawer.getByRole("button", { name: "Deactivate" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
   await expect(page.getByText("User deactivated", { exact: true })).toBeVisible();
-  await expect
-    .poll(async () => (await db.user.findUniqueOrThrow({ where: { email } })).active)
-    .toBe(false);
+  await expect.poll(async () => (await demoMembership(email)).active).toBe(false);
 
   const again = await browser.newPage();
   await signInWith(again, email, PASSWORD);
@@ -81,7 +76,7 @@ test("an admin adds a user, changes the role and deactivates them; they cannot s
 
 test("a sales rep gets 403 from the users page and the users API (TC-02)", async ({ page }) => {
   await signInWith(page, "bwalya@compass.zm", "Compass!2026");
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
   const res = await page.goto("/settings");
   expect(res?.status()).toBe(403);
   const api = await page.request.get("/api/v1/admin/users");

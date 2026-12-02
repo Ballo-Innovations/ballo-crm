@@ -18,7 +18,7 @@ async function sessionCookie(name: string) {
   const token = await encode({
     salt: name,
     secret: SECRET,
-    token: { uid: "usr_1", role: "ADMIN", email: "a@ballo.test", name: "Ada" },
+    token: { uid: "usr_1", org: "org_a", role: "ADMIN", email: "a@ballo.test", name: "Ada" },
   });
   return `${name}=${token}`;
 }

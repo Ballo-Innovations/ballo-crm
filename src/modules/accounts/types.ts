@@ -240,6 +240,8 @@ export type TimelineEvent = {
   points: number;
   createdBy: string | null;
   contact: string | null;
+  /** Outbound SMS or email: QUEUED, SENT or FAILED from the provider (E9-06), else null. */
+  deliveryStatus?: string | null;
 };
 
 export type TimelineView = {
@@ -250,3 +252,59 @@ export type TimelineView = {
 };
 
 export const TIMELINE_PAGE = 20;
+
+// ---------- Editing an account (first-run audit) ----------
+
+const optionalCount = (message: string, min: number) =>
+  z.preprocess(
+    blankToNull,
+    z.coerce
+      .number({ error: message })
+      .int(message)
+      .min(min, message)
+      .max(1_000_000, message)
+      .nullable(),
+  );
+
+/** Edit an account's details. `ownerId` left out keeps the owner; only managers and admins may set it. */
+export const accountInputSchema = z.object({
+  name: z
+    .string({ error: "Enter the account name." })
+    .trim()
+    .min(1, "Enter the account name.")
+    .max(120, "Keep it under 120 characters."),
+  sector: z.enum(Sector, { error: "Pick a sector from the list." }),
+  tier: z.enum(Tier, { error: "Pick Tier 1, 2 or 3." }),
+  lifecycle: z.enum(Lifecycle, { error: "Pick a lifecycle stage." }),
+  city: z.preprocess(blankToNull, z.string().max(80, "Keep the city short.").nullable()),
+  website: z.preprocess(blankToNull, z.string().max(200, "Keep the website short.").nullable()),
+  employees: optionalCount("Enter a whole number of employees.", 0),
+  sites: z.preprocess(
+    (v) => blankToNull(v) ?? 1,
+    z.coerce
+      .number({ error: "Enter how many sites, 1 or more." })
+      .int("Enter how many sites, 1 or more.")
+      .min(1, "Enter how many sites, 1 or more.")
+      .max(100_000, "Enter how many sites, 1 or more."),
+  ),
+  ownerId: z.preprocess(
+    (v) => (v === undefined || v === "" ? undefined : v),
+    z.string().max(40).optional(),
+  ),
+});
+
+export type AccountInput = z.output<typeof accountInputSchema>;
+
+/** What the Edit account form starts from. */
+export type AccountEditFields = {
+  id: string;
+  name: string;
+  sector: Sector;
+  tier: Tier;
+  lifecycle: Lifecycle;
+  city: string | null;
+  website: string | null;
+  employees: number | null;
+  sites: number;
+  ownerId: string;
+};

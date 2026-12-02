@@ -5,17 +5,22 @@
 import "server-only";
 
 import { Prisma, Sector, type EngagementType } from "@prisma/client";
+import { z } from "zod";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { generateNarrativeResult } from "@/lib/llm";
-import type { NarrativeDeps } from "@/lib/narrative-client";
+import { parseInput } from "@/lib/validation";
+import { createNotifications } from "@/modules/notifications/mutations";
+import { insightNotice } from "@/modules/notifications/service";
+import { createRateLimiter, type NarrativeDeps } from "@/lib/narrative-client";
 import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { accountEngagementScore, engagementWindowStart } from "@/modules/engagement/service";
-import { parsePlaybook } from "@/modules/abm/service";
-import { OPEN_STAGES, STAGE_LABEL } from "@/modules/pipeline/types";
+import { EMPTY_PLAN_TEXT, parsePlaybook } from "@/modules/abm/service";
+import { getStageConfig } from "@/modules/pipeline/queries";
+import { OPEN_STAGES, STAGE_LABEL, type StageConfig } from "@/modules/pipeline/types";
 
 import {
   accountHealth,
@@ -34,6 +39,8 @@ import {
   acceptOneLiner,
   buildFocusPrompt,
   buildRecommendationPrompt,
+  focusTask,
+  recommendationTask,
   recommendationFallback,
   type RecommendationFacts,
 } from "./narrative/service";
@@ -43,12 +50,13 @@ import { buildWhitespaceMatrix, peerAdoption, topRecommendations } from "./recom
 import type { RecommendationResult } from "./recommender/types";
 import type { FocusItem, FocusList, RecommendationCard, ScoreExplanation } from "./types";
 
-type Tx = Prisma.TransactionClient;
-type Client = Tx | typeof db;
+/** The tenant client or a transaction on it; every function here runs for one organisation. */
+type Client = TenantClient;
 
 export type RecomputeOptions = {
   now?: Date;
-  tx?: Tx;
+  /** The organisation's stage settings, loaded once by a batch run (ADR-005). */
+  stages?: StageConfig;
   /** Sector medians loaded once by a batch run, so each deal does not query them again. */
   medians?: Map<Sector, number | null>;
 };
@@ -91,11 +99,11 @@ export async function sectorMedianAmount(client: Client, sector: Sector): Promis
  * one). Returns the explanation, or null when the deal does not exist.
  */
 export async function recomputeOpportunity(
+  client: Client,
   id: string,
   opts: RecomputeOptions = {},
 ): Promise<ScoreExplanation | null> {
   const now = opts.now ?? new Date();
-  const client: Client = opts.tx ?? db;
   const deal = await client.opportunity.findUnique({ where: { id }, select: DEAL_FACTS });
   if (!deal) return null;
 
@@ -126,8 +134,11 @@ export async function recomputeOpportunity(
   const mix: Partial<Record<EngagementType, number>> = {};
   for (const e of events) mix[e.type] = (mix[e.type] ?? 0) + 1;
 
+  const stages = opts.stages ?? (await getStageConfig(client));
   const explanation = computeScore({
     stage: deal.stage,
+    stageProbability: stages[deal.stage].probability,
+    stageLabel: stages[deal.stage].name,
     amount: deal.amount,
     committee: deal.committee,
     engagementScore: accountEngagementScore(events, now),
@@ -169,15 +180,16 @@ export async function recomputeOpportunity(
  * engagement events, lifecycle or health, inside the same transaction when there is one.
  */
 export async function recomputeAccountOpportunities(
+  client: Client,
   accountId: string,
   opts: RecomputeOptions = {},
 ): Promise<number> {
-  const client: Client = opts.tx ?? db;
   const deals = await client.opportunity.findMany({
     where: { accountId, stage: { in: [...OPEN_STAGES] } },
     select: { id: true },
   });
-  for (const d of deals) await recomputeOpportunity(d.id, opts);
+  const stages = opts.stages ?? (await getStageConfig(client));
+  for (const d of deals) await recomputeOpportunity(client, d.id, { ...opts, stages });
   return deals.length;
 }
 
@@ -189,6 +201,7 @@ export async function recomputeAccountOpportunities(
  * changed. Safe to run as often as you like; a second run changes nothing.
  */
 export async function rollUpAccountHealth(
+  db: Client,
   opts: { accountIds?: string[]; now?: Date } = {},
 ): Promise<{ accounts: number; changed: number }> {
   const where = opts.accountIds ? { id: { in: opts.accountIds } } : {};
@@ -209,7 +222,7 @@ export async function rollUpAccountHealth(
     const health = accountHealth(a.lifecycle, open.get(a.id) ?? 0);
     if (health === a.healthScore) continue;
     await db.account.update({ where: { id: a.id }, data: { healthScore: health } });
-    await recomputeAccountOpportunities(a.id, { now: opts.now });
+    await recomputeAccountOpportunities(db, a.id, { now: opts.now });
     changed += 1;
   }
   return { accounts: accounts.length, changed };
@@ -242,27 +255,34 @@ export type NightlyResult = {
  */
 export async function runNightlyJob(opts: {
   actor: SessionUser | null;
+  /** The organisation to run for; the scheduler passes it, a person's run uses their own. */
+  organisationId?: string;
   now?: Date;
   /** Tests pass a fake Brutus here; nothing else should. */
   deps?: Partial<NarrativeDeps>;
 }): Promise<NightlyResult> {
   if (opts.actor) assertCan(opts.actor, "admin.manage");
+  const organisationId = opts.actor?.organisationId ?? opts.organisationId;
+  if (!organisationId) throw new Error("The nightly job needs an organisation.");
+  const db = tenantDb(organisationId);
   const now = opts.now ?? new Date();
   return withAudit<NightlyResult>(
     {
       actor: opts.actor,
+      organisationId,
       entity: "Job",
       entityId: NIGHTLY_JOB,
       action: "UPDATE",
       after: (r: NightlyResult) => r,
     },
     async () => {
-      const health = await rollUpAccountHealth({ now });
+      const health = await rollUpAccountHealth(db, { now });
       // One query per sector for the medians, instead of one per deal.
       const medians = new Map<Sector, number | null>();
       for (const sector of Object.values(Sector)) {
         medians.set(sector, await sectorMedianAmount(db, sector));
       }
+      const stages = await getStageConfig(db);
       const deals = await db.opportunity.findMany({
         where: { stage: { in: [...OPEN_STAGES] } },
         select: { id: true, score: true, grade: true },
@@ -270,13 +290,13 @@ export async function runNightlyJob(opts: {
       });
       let changed = 0;
       for (const d of deals) {
-        const out = await recomputeOpportunity(d.id, { now, medians });
+        const out = await recomputeOpportunity(db, d.id, { now, medians, stages });
         if (out && (out.score !== d.score || out.grade !== d.grade)) changed += 1;
       }
       // The feed is rebuilt from the freshly scored deals (E5-06).
-      const insights = await refreshInsights(now);
+      const insights = await refreshInsights(db, now);
       // Recommendations and Focus List one-liners, so every screen has its text (E10-02).
-      const warmed = await warmDemoCache({ now, deps: opts.deps });
+      const warmed = await warmDemoCache(db, { now, deps: opts.deps });
       return {
         opportunities: deals.length,
         changed,
@@ -290,8 +310,8 @@ export async function runNightlyJob(opts: {
   );
 }
 
-/** When the job last ran (by the scheduler or by hand), from its audit rows. */
-export async function lastNightlyRun(): Promise<Date | null> {
+/** When the job last ran for this organisation (by the scheduler or by hand), from its audit rows. */
+export async function lastNightlyRun(db: Client): Promise<Date | null> {
   const row = await db.auditLog.findFirst({
     where: { entity: "Job", entityId: NIGHTLY_JOB },
     orderBy: { at: "desc" },
@@ -301,7 +321,7 @@ export async function lastNightlyRun(): Promise<Date | null> {
 }
 
 /** Open deals the engine has never scored (for example straight after a seed). */
-export function countUnscoredDeals(): Promise<number> {
+export function countUnscoredDeals(db: Client): Promise<number> {
   return db.opportunity.count({
     where: { stage: { in: [...OPEN_STAGES] }, explanation: { equals: Prisma.DbNull } },
   });
@@ -326,6 +346,7 @@ export type AccountRecommendations = {
  * Reads only. Null when the account does not exist.
  */
 export async function computeRecommendations(
+  db: Client,
   accountId: string,
   now: Date = new Date(),
 ): Promise<AccountRecommendations | null> {
@@ -419,6 +440,7 @@ export async function computeRecommendations(
  * dismissed. `regenerate` asks Brutus again even when the facts have not changed.
  */
 export async function refreshRecommendations(
+  db: Client,
   accountId: string,
   opts: {
     now?: Date;
@@ -428,20 +450,23 @@ export async function refreshRecommendations(
     deps?: Partial<NarrativeDeps>;
   } = {},
 ): Promise<RecommendationCard[]> {
-  const computed = await computeRecommendations(accountId, opts.now);
+  const computed = await computeRecommendations(db, accountId, opts.now);
   if (!computed) return [];
   const cards: RecommendationCard[] = [];
   for (const r of computed.results) {
     const facts = computed.facts.get(r.productCode)!;
     const out = await generateNarrativeResult(
+      db.organisationId,
       {
         kind: RECO_KIND,
         refId: `${accountId}:${r.productCode}`,
         prompt: buildRecommendationPrompt(facts),
+        task: recommendationTask(facts),
         fallback: recommendationFallback(facts),
         accept: (reply) => acceptNarrative(reply, facts),
         regenerate: opts.regenerate,
         storeFallback: opts.storeFallback,
+        retryTemplate: opts.storeFallback,
       },
       opts.deps,
     );
@@ -463,23 +488,28 @@ export async function refreshRecommendations(
       })
     ).map((d) => d.productCode),
   );
-  await db.$transaction([
-    db.recommendation.deleteMany({ where: { accountId } }),
-    db.recommendation.createMany({
-      data: cards.map((c) => ({
-        accountId,
-        productCode: c.productCode,
-        probability: c.probability,
-        estimatedValue: c.estimatedValue,
-        reasons: c.reasons,
-        narrative: c.narrative,
-        dismissed: dismissed.has(c.productCode),
-        generatedAt: opts.now ?? new Date(),
-      })),
-    }),
-  ]);
+  // Replace, not append: both writes in order (the caller's transaction, when there is one).
+  await db.recommendation.deleteMany({ where: { accountId } });
+  await db.recommendation.createMany({
+    data: cards.map((c) => ({
+      accountId,
+      productCode: c.productCode,
+      probability: c.probability,
+      estimatedValue: c.estimatedValue,
+      reasons: c.reasons,
+      narrative: c.narrative,
+      dismissed: dismissed.has(c.productCode),
+      generatedAt: opts.now ?? new Date(),
+    })),
+  });
   return cards;
 }
+
+/** An account id as the UI sends it (a cuid); anything else is not an account we can show. */
+const accountIdSchema = z
+  .string({ error: "That account isn't available." })
+  .trim()
+  .regex(/^[\w-]{1,40}$/, "That account isn't available.");
 
 /**
  * "Regenerate" on Account 360: a manager or admin asks Brutus for fresh words. Audited.
@@ -489,10 +519,9 @@ export async function regenerateRecommendations(
   accountId: string,
   deps?: Partial<NarrativeDeps>,
 ): Promise<RecommendationCard[]> {
+  const db = tenantDb(user.organisationId);
   assertRole(user, ["ADMIN", "MANAGER"]);
-  if (typeof accountId !== "string" || !/^[\w-]{1,40}$/.test(accountId)) {
-    throw new AppError("VALIDATION", "That account isn't available.");
-  }
+  accountId = parseInput(accountIdSchema, accountId);
   const visible = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
     select: { id: true },
@@ -509,7 +538,7 @@ export async function regenerateRecommendations(
         sources: cards.map((c) => c.narrativeSource),
       }),
     },
-    () => refreshRecommendations(accountId, { regenerate: true, deps }),
+    () => refreshRecommendations(db, accountId, { regenerate: true, deps }),
   );
 }
 
@@ -531,18 +560,20 @@ const GRADE_WORD = {
  * one (5 seconds at most), not the sum.
  */
 export async function withFocusOneLiners(
+  db: Client,
   list: FocusList,
   deps?: Partial<NarrativeDeps>,
   opts: { storeFallback?: boolean } = {},
 ): Promise<FocusList> {
   if (!list.items.length) return list;
   const catalogue = await db.product.findMany({ select: { code: true, name: true } });
+  const stages = await getStageConfig(db);
   const items = await Promise.all(
     list.items.map(async (item) => {
       const facts = {
         dealName: item.name,
         accountName: item.account,
-        stage: STAGE_LABEL[item.stage],
+        stage: stages[item.stage].name,
         grade: GRADE_WORD[item.grade],
         score: item.score,
         weightedValue: item.weightedValue,
@@ -552,13 +583,16 @@ export async function withFocusOneLiners(
         catalogue,
       };
       const out = await generateNarrativeResult(
+        db.organisationId,
         {
           kind: FOCUS_KIND,
           refId: item.id,
           prompt: buildFocusPrompt(facts),
+          task: focusTask(facts),
           fallback: item.reason,
           accept: (reply) => acceptOneLiner(reply, facts),
           storeFallback: opts.storeFallback,
+          retryTemplate: opts.storeFallback,
         },
         deps,
       );
@@ -575,8 +609,11 @@ export async function withFocusOneLiners(
 // ---------- Insights feed (E5-06) ----------
 
 /** Reads everything the insight rules need, in a handful of queries. */
-export async function loadInsightSnapshot(now: Date = new Date()): Promise<InsightSnapshot> {
-  const [deals, accounts, catalogue] = await Promise.all([
+export async function loadInsightSnapshot(
+  db: Client,
+  now: Date = new Date(),
+): Promise<InsightSnapshot> {
+  const [deals, accounts, catalogue, renewals] = await Promise.all([
     db.opportunity.findMany({
       select: {
         id: true,
@@ -630,6 +667,20 @@ export async function loadInsightSnapshot(now: Date = new Date()): Promise<Insig
       },
     }),
     db.product.findMany({ select: { code: true, name: true, category: true, listPrice: true } }),
+    db.contract.findMany({
+      where: {
+        status: { in: ["ACTIVE", "SIGNED"] },
+        endDate: { gte: now, lte: new Date(now.getTime() + 90 * DAY_MS) },
+      },
+      orderBy: { endDate: "asc" },
+      select: {
+        id: true,
+        title: true,
+        accountId: true,
+        endDate: true,
+        account: { select: { name: true } },
+      },
+    }),
   ]);
 
   const tourSince = now.getTime() - 180 * DAY_MS;
@@ -673,6 +724,13 @@ export async function loadInsightSnapshot(now: Date = new Date()): Promise<Insig
 
   return {
     now,
+    renewals: renewals.map((c) => ({
+      contractId: c.id,
+      title: c.title,
+      accountId: c.accountId,
+      accountName: c.account.name,
+      endDate: c.endDate,
+    })),
     deals: deals.map(({ account, committee, ...d }) => ({
       ...d,
       sector: account.sector,
@@ -703,9 +761,10 @@ export async function loadInsightSnapshot(now: Date = new Date()): Promise<Insig
  * empty). An insight that is still true keeps its row, so a dismissed one stays dismissed.
  */
 export async function refreshInsights(
+  db: Client,
   now: Date = new Date(),
 ): Promise<{ total: number; created: number; updated: number; removed: number }> {
-  const drafts = generateInsights(await loadInsightSnapshot(now));
+  const drafts = generateInsights(await loadInsightSnapshot(db, now));
   const stored = await db.insight.findMany({
     select: {
       id: true,
@@ -718,11 +777,31 @@ export async function refreshInsights(
     },
   });
   const plan = planInsightSync(drafts, stored);
-  await db.$transaction([
-    db.insight.deleteMany({ where: { id: { in: plan.remove } } }),
-    ...plan.update.map((u) => db.insight.update({ where: { id: u.id }, data: u.data })),
-    db.insight.createMany({ data: plan.create.map((c) => ({ ...c, createdAt: now })) }),
-  ]);
+  await db.insight.deleteMany({ where: { id: { in: plan.remove } } });
+  for (const u of plan.update) await db.insight.update({ where: { id: u.id }, data: u.data });
+  await db.insight.createMany({ data: plan.create.map((c) => ({ ...c, createdAt: now })) });
+  // A new warning or opportunity on an account tells its owner (the bell).
+  const accountIds = [...new Set(plan.create.flatMap((c) => (c.accountId ? [c.accountId] : [])))];
+  if (accountIds.length) {
+    const owners = new Map(
+      (
+        await db.account.findMany({
+          where: { id: { in: accountIds } },
+          select: { id: true, ownerId: true },
+        })
+      ).map((a) => [a.id, a.ownerId]),
+    );
+    await createNotifications(
+      db.organisationId,
+      plan.create.map((c) =>
+        insightNotice(
+          { title: c.title, body: c.body, severity: c.severity, linkHref: c.linkHref ?? null },
+          c.accountId ? owners.get(c.accountId) : null,
+        ),
+      ),
+      null,
+    );
+  }
   return {
     total: drafts.length,
     created: plan.create.length,
@@ -737,6 +816,7 @@ export async function setInsightDismissed(
   id: string,
   dismissed: boolean,
 ): Promise<{ id: string; dismissed: boolean }> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   if (typeof id !== "string" || !/^[\w-]{1,40}$/.test(id) || typeof dismissed !== "boolean") {
     throw new AppError("VALIDATION", "That insight isn't available.");
@@ -784,6 +864,7 @@ export async function generatePlaybook(
   accountId: string,
   now: Date = new Date(),
 ): Promise<{ added: number; total: number }> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "abm.manage");
   if (typeof accountId !== "string" || !/^[\w-]{1,40}$/.test(accountId)) {
     throw new AppError("VALIDATION", "That account isn't available.");
@@ -806,7 +887,7 @@ export async function generatePlaybook(
   for (const o of account.opportunities) {
     const explanation =
       (o.explanation as unknown as ScoreExplanation | null) ??
-      (await recomputeOpportunity(o.id, { now }));
+      (await recomputeOpportunity(db, o.id, { now }));
     deals.push({ name: o.name, nextBestActions: explanation?.nextBestActions ?? [] });
   }
   const before = parsePlaybook(account.accountPlan?.playbook);
@@ -827,8 +908,7 @@ export async function generatePlaybook(
         update: { playbook },
         create: {
           accountId,
-          objectives: "Not set yet.",
-          strategy: "Not set yet.",
+          ...EMPTY_PLAN_TEXT,
           playbook,
         },
         select: { id: true },
@@ -841,6 +921,12 @@ export async function generatePlaybook(
 
 /** How many accounts or lists are described at once; Brutus is given five seconds each. */
 const WARM_BATCH = 6;
+
+/**
+ * The warm-up's Brutus calls per minute: under Brutus's default of 60 per product, with room left
+ * for people pressing Regenerate while it runs. About 135 calls take some three and a half minutes.
+ */
+export const WARM_CALLS_PER_MINUTE = 40;
 
 async function inBatches<T>(
   items: readonly T[],
@@ -859,9 +945,21 @@ async function inBatches<T>(
  * (the scheduler sees unscored deals) and every night; a second run only fills what is new.
  */
 export async function warmDemoCache(
-  opts: { now?: Date; deps?: Partial<NarrativeDeps> } = {},
+  db: Client,
+  opts: {
+    now?: Date;
+    deps?: Partial<NarrativeDeps>;
+    /** Awaited before each Brutus call; defaults to `WARM_CALLS_PER_MINUTE`, evenly spaced. */
+    pace?: () => Promise<void>;
+  } = {},
 ): Promise<{ recommendations: number; oneLiners: number }> {
   const now = opts.now ?? new Date();
+  // Brutus allows 60 calls a minute per product and answers 429 past that. The warm-up makes one
+  // call per uncached text (about 135 after a seed), so it is paced (seen on dev, 2026-12-02).
+  const deps: Partial<NarrativeDeps> = {
+    ...opts.deps,
+    beforeCall: opts.pace ?? createRateLimiter({ perMinute: WARM_CALLS_PER_MINUTE }),
+  };
   const accounts = await db.account.findMany({
     where: { subscriptions: { some: { active: true } } },
     select: { id: true },
@@ -869,13 +967,16 @@ export async function warmDemoCache(
   });
   let recommendations = 0;
   await inBatches(accounts, async (a) => {
-    const cards = await refreshRecommendations(a.id, { now, storeFallback: true, deps: opts.deps });
+    const cards = await refreshRecommendations(db, a.id, { now, storeFallback: true, deps });
     recommendations += cards.length;
   });
 
-  // Every active user's Focus List: a rep's own top five, anyone else's top ten of everything.
-  const [users, deals] = await Promise.all([
-    db.user.findMany({ where: { active: true }, select: { id: true, role: true } }),
+  // Every active member's Focus List: a rep's own top five, anyone else's top ten of everything.
+  const [members, deals] = await Promise.all([
+    db.membership.findMany({
+      where: { organisationId: db.organisationId, active: true },
+      select: { userId: true, role: true },
+    }),
     db.opportunity.findMany({
       where: { stage: { in: [...OPEN_STAGES] } },
       select: {
@@ -898,7 +999,7 @@ export async function warmDemoCache(
   ]);
   const rows = new Map<string, FocusItem>();
   const seenLimits = new Set<number>();
-  for (const u of users) {
+  for (const u of members.map((m) => ({ id: m.userId, role: m.role }))) {
     const limit = focusLimit(u.role);
     // Everyone who is not a rep sees the same list, so it is ranked once.
     if (u.role !== "REP" && seenLimits.has(limit)) continue;
@@ -916,8 +1017,9 @@ export async function warmDemoCache(
   const items = [...rows.values()];
   for (let i = 0; i < items.length; i += WARM_BATCH) {
     await withFocusOneLiners(
+      db,
       { items: items.slice(i, i + WARM_BATCH), limit: WARM_BATCH },
-      opts.deps,
+      deps,
       { storeFallback: true },
     );
   }

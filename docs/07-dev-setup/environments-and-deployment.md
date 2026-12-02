@@ -8,17 +8,22 @@ How BalloCRM gets from a laptop to dev, stage and prod. Decision record:
 | Environment | Branch  | App URL                                             | API URL                                                 | Host                                | Who deploys                          |
 | ----------- | ------- | --------------------------------------------------- | ------------------------------------------------------- | ----------------------------------- | ------------------------------------ |
 | local       | any     | `http://localhost:3000`                             | `http://localhost:3000/api/v1`                          | your laptop                         | you (`pnpm dev`)                     |
-| dev         | `dev`   | `https://dev-hackerthon-crm.balloinnovations.com`   | `https://api.dev-hackerthon-crm.balloinnovations.com`   | shared dev/staging VM               | automatic on merge                   |
-| stage       | `stage` | `https://stage-hackerthon-crm.balloinnovations.com` | `https://api.stage-hackerthon-crm.balloinnovations.com` | shared dev/staging VM               | automatic on merge                   |
+| dev         | `dev`   | `https://dev-hackerthon-crm.balloinnovations.com`   | `https://api.dev-hackerthon-crm.balloinnovations.com`   | shared dev/staging VM               | `pnpm deploy:env dev`                |
+| stage       | `stage` | `https://stage-hackerthon-crm.balloinnovations.com` | `https://api.stage-hackerthon-crm.balloinnovations.com` | shared dev/staging VM               | `pnpm deploy:env stage`              |
 | prod        | `main`  | `https://hackerthon-crm.balloinnovations.com`       | `https://api.hackerthon-crm.balloinnovations.com`       | separate host (not yet provisioned) | automatic after an approver says yes |
 
 - **dev** is where merged tickets land first. It can break. `db:seed --reset` is allowed.
 - **stage** is the rehearsal copy: the evening QA checklist, the demo script and the
   definition-of-done walk-through all run here.
-- **prod** is what the judges see. Nothing reaches it without passing stage.
+- **prod** is what customers use (during the hackathon: what the judges saw). Nothing reaches
+  it without passing stage.
 
 Every environment has its own database, MinIO bucket, secrets and containers. They share nothing
 but the VM and its reverse proxy.
+
+Each environment is one multi-tenant install (ADR-005): one database holds every customer
+organisation of that environment. There is no host, database or container per organisation, and
+no subdomain per organisation; the organisation comes from the sign-in.
 
 ## Current status (2026-11-20)
 
@@ -40,6 +45,43 @@ but the VM and its reverse proxy.
 
 To switch deploys on for dev and stage: create the DNS records, then set `DEPLOY_ENABLED` to
 `true` in the `dev` and `stage` GitHub environments.
+
+## Multi-tenancy: what the deploy of ADR-005 changes
+
+Read this before the first deploy that includes the `20261202180000_multi_tenancy` migration,
+and tell the team when it has gone out.
+
+- **Existing data is kept.** The migration moves everything already in the database into one
+  first organisation, "Infratel" (id `org_infratel`, slug `infratel`, Enterprise, active), and
+  turns each user's role, team and active flag into a membership of it. An empty database gets
+  no organisation from the migration. Take a backup first (`ballocrm <env> backup`); migrations
+  are forward-only.
+- **Everyone must sign in again.** Session tokens issued before the deploy carry no
+  organisation, and the app treats such a token as signed out. Users are sent to the sign-in
+  page once; nothing else is needed from them.
+- **Webhook URLs now need `?org=<slug>`.** Update the URL configured at each sender:
+  `https://api.<app host>/v1/webhooks/balloads?org=<slug>` and
+  `https://api.<app host>/v1/webhooks/email/inbound?org=<slug>`. A call without it, or with an
+  unknown slug, is answered 401 and writes nothing, the same as a bad signature. For data that
+  was there before the deploy the slug is `infratel`; for the seeded demo it is `luangwa`. The
+  secrets are unchanged and still one per environment.
+- **The enquiry form:** a customer's own form is `/enquiry?org=<slug>`. `/enquiry` on its own is
+  BalloCRM's "talk to sales" form.
+- **New variable `PLATFORM_ORG_SLUG`** (default `ballo`): the organisation that form writes its
+  leads to. It is in `.env.example`, `deploy/.env.example` and `src/lib/env.ts`. The `ballo`
+  organisation is created by `db:seed`; on an environment that has not been seeded since the
+  deploy, either run `ballocrm <env> seed` or set `PLATFORM_ORG_SLUG` to a slug that exists
+  (for example `infratel`), otherwise the form answers "This form is not available."
+- **Seeding after the deploy** adds the demo organisation "Luangwa Networks" (`luangwa`) and
+  "Ballo" (`ballo`) next to "Infratel". Demo users that were already there then belong to both
+  Infratel and Luangwa Networks and can switch between them. `db:seed --reset` wipes every organisation and
+  leaves only the two seeded ones.
+- **API keys keep working:** each existing key now belongs to the Infratel organisation and
+  acts with its owner's role there.
+- **The nightly job** runs once per organisation that is not suspended; its log lines name the
+  organisation when a run fails.
+- **Suspending an organisation** has no screen yet (E12 tickets): it is a change to
+  `Organisation.status` in the database, by the host admin.
 
 ## The API hostname
 
@@ -68,7 +110,7 @@ Each environment is one Docker Compose project made from [deploy/compose.yml](..
 
 `mock-integrations` is built (ticket E9-02, `mock-integrations/Dockerfile`) and runs in the local
 `docker-compose.yml`, but is not in this file yet: adding it needs a `deploy/` change and an image
-for the Deploy workflow to publish.
+for `ballocrm build` to produce.
 
 MinIO stopped publishing its own images on Docker Hub and Quay, so both compose files use
 Chainguard's build of the same server. The `contracts` bucket is not created by the deploy; the
@@ -112,20 +154,28 @@ record resolves. `<vm-ip>` is in the team's private access doc.
 
 ## How a deploy works
 
-[.github/workflows/deploy.yml](../../.github/workflows/deploy.yml) runs on every push to `dev`,
-`stage` or `main`:
+Deploys and checks do not use GitHub Actions (there is no CI). From an up-to-date checkout run:
 
-1. **Checks** - lint, typecheck, unit tests, build (the same job PRs run).
-2. **Image** - builds the `runner` and `migrate` targets of the [Dockerfile](../../Dockerfile)
-   and pushes both to GHCR, tagged with the commit SHA.
-3. **Deploy** - connects as the pipeline account `crm-ci`, which like every team account can only
-   run the `ballocrm` host command. It uploads `deploy/compose.yml` and the scripts, logs the host in to GHCR
-   with the job's short-lived token, and runs `./deploy.sh <sha>`: pull, start db and MinIO,
-   `prisma migrate deploy`, start the app and wait until it is healthy.
-4. **Smoke test** - `GET <APP_URL>/api/v1/health` must report the new SHA.
+```sh
+pnpm deploy:env dev                 # deploys origin/dev
+pnpm deploy:env stage <ref>         # a pushed branch, tag or SHA
+pnpm deploy:env prod <ref> --yes-prod
+```
 
-The deploy step is skipped until the GitHub environment has `DEPLOY_ENABLED=true`, so nothing
-deploys by accident before an environment is set up.
+[scripts/deploy.sh](../../scripts/deploy.sh) then:
+
+1. **Build** - streams `git archive <sha>` to `ballocrm <env> build <sha>`, which builds the
+   `runner` and `migrate` targets of the [Dockerfile](../../Dockerfile) on the host, tagged with
+   the SHA. No registry is involved.
+2. **Sync** - uploads `deploy/compose.yml` and the scripts (root login only; team keys skip it).
+3. **Deploy** - `ballocrm <env> deploy <sha>`: start db and MinIO, `prisma migrate deploy`, start
+   the app and wait until it is healthy.
+4. **Health** - `ballocrm <env> health` must report the new SHA.
+
+The SSH destination is `DEPLOY_SSH` (default `balloads_dev_staging`). With a team key, set
+`DEPLOY_SSH=crm-<name>@<host> DEPLOY_CMD=""`. Run the checks (`pnpm lint && pnpm typecheck &&
+pnpm test`) before deploying: nothing runs them for you on push any more. After changing
+`deploy/host/ballocrm`, install it on the host as root (`ballocrm-admin` docs below).
 
 ## SSH access for the team
 
@@ -249,8 +299,9 @@ ballocrm-admin init-env prod hackerthon-crm.balloinnovations.com
 ```
 
 `init-env` creates `/var/apps/ballocrm-<env>/deploy/.env` (mode 600) with freshly generated
-secrets, different in every environment. Edit it only to add `BRUTUS_API_KEY` or integration
-keys (`BALLOADS_API_URL`, `BALLOADS_API_KEY`, `BALLOADS_WEBHOOK_SECRET`). Then add the nightly backup to root's crontab, once per environment (not yet added on the
+secrets, different in every environment. Edit it only to add `BRUTUS_API_KEY`, integration
+keys (`BALLOADS_API_URL`, `BALLOADS_API_KEY`, `BALLOADS_WEBHOOK_SECRET`) or to change
+`PLATFORM_ORG_SLUG` from its default `ballo`. Then add the nightly backup to root's crontab, once per environment (not yet added on the
 VM):
 
 ```
@@ -314,8 +365,7 @@ contract record.
 
 ## Rollback
 
-- **App:** run the Deploy workflow by hand, choose the environment and give the last good SHA as
-  the ref. Or `ssh crm-<name>@<host> <env> rollback`.
+- **App:** `pnpm deploy:env <env> <last good SHA>`, or `ssh crm-<name>@<host> <env> rollback`.
 - **Database:** migrations are forward-only. Fix forward with a new migration; restore a backup
   only if data is damaged.
 

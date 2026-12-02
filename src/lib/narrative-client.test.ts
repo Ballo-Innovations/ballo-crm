@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   BRUTUS_TIMEOUT_MS,
+  createRateLimiter,
   narrate,
   type NarrativeDeps,
   type NarrativeRequest,
@@ -17,6 +18,12 @@ const request: NarrativeRequest = {
   refId: "acc_1:DRAAS",
   prompt: "Account: Zambezi Commercial Bank\nRecommended product: DRaaS",
   fallback: "Recommend DRaaS (70%): Colocation customers without disaster recovery.",
+  task: {
+    kind: "recommendation",
+    facts: ["Account: Zambezi Commercial Bank", "Recommended product: DRaaS"],
+    numbers: [70],
+    avoidTerms: ["colocation"],
+  },
 };
 
 type Call = { url: string; apiKey: string; body: unknown };
@@ -54,7 +61,7 @@ function harness(over: Partial<NarrativeDeps> = {}) {
 }
 
 describe("narrate: the happy path", () => {
-  it("POSTs to {BRUTUS_API_URL}/brutus/v1/tasks with the Bearer key and the prompt", async () => {
+  it("POSTs the crm-narrative task to {BRUTUS_API_URL}/brutus/v1/tasks with the Bearer key and the facts (E5-07)", async () => {
     const h = harness();
     const out = await narrate(request, h.deps);
     expect(out).toEqual({ text: "Offer DRaaS today.", source: "brutus" });
@@ -64,10 +71,13 @@ describe("narrate: the happy path", () => {
       apiKey: "key-123",
       body: {
         productId: "ballocrm",
-        taskType: "content-generation",
-        payload: { intent: request.prompt, variationCount: 1 },
+        taskType: "crm-narrative",
+        payload: request.task,
       },
     });
+    // The facts go as data. The instruction text stays here as the cache key and is not sent.
+    expect(JSON.stringify(h.calls[0]!.body)).not.toContain("intent");
+    expect((h.calls[0]!.body as { payload: unknown }).payload).toEqual(request.task);
   });
 
   it("caches the result in the store with the prompt and the model", async () => {
@@ -292,5 +302,180 @@ describe("storeFallback (demo warm-up)", () => {
     const out = await narrate({ ...request, storeFallback: true }, h.deps);
     expect(out).toEqual({ text: "Offer DRaaS today.", source: "brutus" });
     expect(h.saved[0]!.model).toBe("test-model");
+  });
+});
+
+// Found on dev, 2026-12-02: the warm-up cached templates while Brutus could not be used, and the
+// cache then kept serving them after Brutus started working.
+describe("retryTemplate (the nightly warm-up asks Brutus again for cached template text)", () => {
+  const templateRow: StoredNarrative = {
+    kind: "RECO_NARRATIVE",
+    refId: request.refId,
+    prompt: request.prompt,
+    output: request.fallback,
+    model: "template",
+  };
+
+  it("a cached template is replaced by Brutus's text when Brutus can be used", async () => {
+    const h = harness();
+    h.rows.set(`RECO_NARRATIVE:${request.prompt}`, templateRow);
+    const out = await narrate({ ...request, retryTemplate: true, storeFallback: true }, h.deps);
+    expect(out).toEqual({ text: "Offer DRaaS today.", source: "brutus" });
+    expect(h.calls).toHaveLength(1);
+    expect(h.saved.at(-1)).toMatchObject({ output: "Offer DRaaS today.", model: "test-model" });
+  });
+
+  it("without the flag a cached template is served as before, with no call", async () => {
+    const h = harness();
+    h.rows.set(`RECO_NARRATIVE:${request.prompt}`, templateRow);
+    const out = await narrate(request, h.deps);
+    expect(out).toEqual({ text: request.fallback, source: "cache", template: true });
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it("with no key the cached template is served, with no call and no warning", async () => {
+    const h = harness({ env: { url: "https://brutus.test", apiKey: undefined } });
+    h.rows.set(`RECO_NARRATIVE:${request.prompt}`, templateRow);
+    const out = await narrate({ ...request, retryTemplate: true }, h.deps);
+    expect(out).toEqual({ text: request.fallback, source: "cache", template: true });
+    expect(h.calls).toHaveLength(0);
+    expect(h.warnings).toHaveLength(0);
+  });
+
+  it("cached AI text is never asked for again", async () => {
+    const h = harness();
+    h.rows.set(`RECO_NARRATIVE:${request.prompt}`, { ...templateRow, output: "AI.", model: "m" });
+    const out = await narrate({ ...request, retryTemplate: true }, h.deps);
+    expect(out).toEqual({ text: "AI.", source: "cache" });
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it("when Brutus fails on the retry the template is still what is shown", async () => {
+    const h = harness({ transport: async () => ({ status: 503, body: null }) });
+    h.rows.set(`RECO_NARRATIVE:${request.prompt}`, templateRow);
+    const out = await narrate({ ...request, retryTemplate: true, storeFallback: true }, h.deps);
+    expect(out).toEqual({ text: request.fallback, source: "fallback", template: true });
+  });
+});
+
+// Found on dev, 2026-12-02: the warm-up made about 135 calls at once and Brutus, which allows 60 a
+// minute per product, answered 429 to 59 of them.
+describe("createRateLimiter: spaces calls evenly", () => {
+  function clock() {
+    let t = 1_000_000;
+    const waits: number[] = [];
+    return {
+      now: () => t,
+      sleep: async (ms: number) => {
+        waits.push(ms);
+        t += ms;
+      },
+      advance: (ms: number) => {
+        t += ms;
+      },
+      waits,
+    };
+  }
+
+  it("the first call goes at once; the next ones wait their turn, 60000 / perMinute apart", async () => {
+    const c = clock();
+    const pace = createRateLimiter({ perMinute: 40, now: c.now, sleep: c.sleep });
+    const starts: number[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      await pace();
+      starts.push(c.now());
+    }
+    expect(starts.map((s) => s - starts[0]!)).toEqual([0, 1500, 3000, 4500]);
+  });
+
+  it("calls made together are given separate slots, never the same one", async () => {
+    // All three ask at the same moment, so the clock does not move while they wait.
+    const waits: number[] = [];
+    const pace = createRateLimiter({
+      perMinute: 60,
+      now: () => 1_000_000,
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+    });
+    await Promise.all([pace(), pace(), pace()]);
+    expect(waits.sort((a, b) => a - b)).toEqual([1000, 2000]);
+  });
+
+  it("no more than perMinute calls start in any minute", async () => {
+    const c = clock();
+    const pace = createRateLimiter({ perMinute: 40, now: c.now, sleep: c.sleep });
+    const starts: number[] = [];
+    for (let i = 0; i < 135; i += 1) {
+      await pace();
+      starts.push(c.now());
+    }
+    for (const s of starts) {
+      expect(starts.filter((x) => x >= s && x < s + 60_000).length).toBeLessThanOrEqual(40);
+    }
+  });
+
+  it("after a quiet spell the next call goes at once", async () => {
+    const c = clock();
+    const pace = createRateLimiter({ perMinute: 40, now: c.now, sleep: c.sleep });
+    await pace();
+    c.advance(10_000);
+    await pace();
+    expect(c.waits).toEqual([]);
+  });
+});
+
+describe("narrate: beforeCall (the warm-up's pacing)", () => {
+  it("is awaited before Brutus is called, and its wait does not count against the timeout", async () => {
+    const order: string[] = [];
+    const h = harness({
+      timeoutMs: 50,
+      beforeCall: async () => {
+        order.push("wait");
+        await new Promise((r) => setTimeout(r, 120));
+      },
+    });
+    const inner = h.deps.transport;
+    h.deps.transport = async (call) => {
+      order.push("call");
+      return inner(call);
+    };
+    const out = await narrate(request, h.deps);
+    expect(order).toEqual(["wait", "call"]);
+    expect(out.source).toBe("brutus");
+  });
+
+  it("is not awaited on a cache hit or with no key", async () => {
+    let waited = 0;
+    const beforeCall = async () => {
+      waited += 1;
+    };
+    const cached = harness({ beforeCall });
+    await narrate(request, cached.deps);
+    await narrate(request, cached.deps);
+    expect(waited).toBe(1);
+    const noKey = harness({ beforeCall, env: { url: "https://brutus.test", apiKey: undefined } });
+    await narrate({ ...request, prompt: "other" }, noKey.deps);
+    expect(waited).toBe(1);
+  });
+});
+
+// ADR-005: the onboarding setup draft is free-form text, sent through the general task.
+describe("narrate: a free-form draft", () => {
+  it("POSTs the instructions through the content-generation task", async () => {
+    const h = harness();
+    await narrate(
+      {
+        ...request,
+        kind: "ONBOARDING_SETUP",
+        task: { kind: "draft", instructions: "Draft a setup." },
+      },
+      h.deps,
+    );
+    expect(h.calls[0]!.body).toEqual({
+      productId: "ballocrm",
+      taskType: "content-generation",
+      payload: { intent: "Draft a setup.", customPrompt: "Draft a setup.", variationCount: 1 },
+    });
   });
 });

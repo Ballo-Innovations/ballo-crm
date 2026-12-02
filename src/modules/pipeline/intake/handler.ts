@@ -8,10 +8,13 @@ import { Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { db as platformDb } from "@/lib/db";
+import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { assertCan } from "@/lib/rbac";
 import { fieldErrors, parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { createNotification } from "@/modules/notifications/mutations";
+import { leadAssigned } from "@/modules/notifications/service";
 
 import {
   appendNote,
@@ -34,6 +37,8 @@ import {
 type IntakeContext = {
   /** Who sent it: an API key's owner, or null for a public form or a webhook. */
   actor: SessionUser | null;
+  /** The organisation the lead is for, when there is no actor to take it from (ADR-005). */
+  organisationId?: string;
   now?: Date;
 };
 
@@ -75,7 +80,11 @@ function samePerson(email: string | null, phone: string | null) {
  * Who should own a new lead: the rep whose API key sent it, else the owner of the account whose
  * website matches the sender's email domain, else nobody (the unassigned pool reps pick up from).
  */
-async function ownerFor(email: string | null, actor: SessionUser | null): Promise<string | null> {
+async function ownerFor(
+  db: TenantClient,
+  email: string | null,
+  actor: SessionUser | null,
+): Promise<string | null> {
   if (actor?.role === "REP") return actor.id;
   const domain = email ? emailDomain(email) : null;
   if (!domain || isFreeMail(domain)) return null;
@@ -106,6 +115,9 @@ function isUniqueViolation(err: unknown): boolean {
  */
 export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<IntakeOutcome> {
   const now = ctx.now ?? new Date();
+  const organisationId = ctx.actor?.organisationId ?? ctx.organisationId;
+  if (!organisationId) throw new Error("A lead needs the organisation it is for.");
+  const db = tenantDb(organisationId);
   const built = buildLeadDraft(item, now);
   if (!built.ok) return { kind: "REJECTED", reason: built.reason };
   const { draft } = built;
@@ -113,7 +125,9 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
 
   if (channelRef) {
     const seen = await db.lead.findUnique({
-      where: { channel_channelRef: { channel: item.channel, channelRef } },
+      where: {
+        organisationId_channel_channelRef: { organisationId, channel: item.channel, channelRef },
+      },
       select: { id: true },
     });
     if (seen) return { kind: "DUPLICATE", leadId: seen.id };
@@ -129,6 +143,7 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
     const event = await withAudit(
       {
         actor: ctx.actor,
+        organisationId,
         entity: "EngagementEvent",
         entityId: (e: { id: string }) => e.id,
         action: "CREATE",
@@ -148,7 +163,7 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
               meta: { source: "lead-intake", channel: item.channel, channelRef },
             },
           });
-          await recomputeAccountEngagementScore(contact.accountId, { now, tx });
+          await recomputeAccountEngagementScore(tx, contact.accountId, { now });
           return created;
         }),
     );
@@ -174,6 +189,7 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
     await withAudit(
       {
         actor: ctx.actor,
+        organisationId,
         entity: "Lead",
         entityId: open.id,
         action: "UPDATE",
@@ -185,11 +201,12 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
     return { kind: "MERGED", leadId: open.id };
   }
 
-  const ownerId = await ownerFor(draft.email, ctx.actor);
+  const ownerId = await ownerFor(db, draft.email, ctx.actor);
   try {
     const lead = await withAudit(
       {
         actor: ctx.actor,
+        organisationId,
         entity: "Lead",
         entityId: (l: { id: string }) => l.id,
         action: "CREATE",
@@ -208,12 +225,19 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
           select: LEAD_AUDIT_FIELDS,
         }),
     );
+    await createNotification(
+      organisationId,
+      leadAssigned({ id: lead.id, company: draft.company, ownerId }, item.channel),
+      ctx.actor?.id,
+    );
     return { kind: "CREATED", leadId: lead.id };
   } catch (err) {
     // Two copies of the same item at once: the second loses the race on (channel, channelRef).
     if (channelRef && isUniqueViolation(err)) {
       const seen = await db.lead.findUniqueOrThrow({
-        where: { channel_channelRef: { channel: item.channel, channelRef } },
+        where: {
+          organisationId_channel_channelRef: { organisationId, channel: item.channel, channelRef },
+        },
         select: { id: true },
       });
       return { kind: "DUPLICATE", leadId: seen.id };
@@ -226,13 +250,20 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
 const enquiryLimiter = createRateLimiter({ limit: 5, windowMs: 10 * 60_000 });
 
 /**
- * The public website form (`/enquiry`). No sign-in, so instead of a role check it has a rate
+ * An organisation's public website form (`/enquiry?org=<slug>`; plain `/enquiry` is BalloCRM's own
+ * sales form). No sign-in, so instead of a role check it has a rate
  * limit per caller and a honeypot field; a filled honeypot gets the same "thanks" as a person,
  * so a bot learns nothing. The lead itself is written and audited by `ingestLead`.
  */
 export async function submitWebsiteEnquiry(
   raw: unknown,
-  opts: { clientKey: string; now?: Date; limiter?: RateLimiter },
+  opts: {
+    clientKey: string;
+    /** Whose form it is: the organisation's slug from the form's address (`/enquiry?org=<slug>`). */
+    organisationSlug: string;
+    now?: Date;
+    limiter?: RateLimiter;
+  },
 ): Promise<EnquiryResult> {
   const now = opts.now ?? new Date();
   const limit = (opts.limiter ?? enquiryLimiter).hit(opts.clientKey, now.getTime());
@@ -256,6 +287,16 @@ export async function submitWebsiteEnquiry(
   const form = parsed.data;
   if (form.website) return { ok: true };
 
+  // The slug names the organisation; this lookup is on the platform client because there is no
+  // tenant until it resolves. An unknown or suspended one has no form to send to.
+  const organisation = await platformDb.organisation.findUnique({
+    where: { slug: opts.organisationSlug },
+    select: { id: true, status: true },
+  });
+  if (!organisation || organisation.status === "SUSPENDED") {
+    return { ok: false, code: "NOT_FOUND", message: "This form is not available." };
+  }
+
   await ingestLead(
     {
       channel: "WEB_FORM",
@@ -272,7 +313,7 @@ export async function submitWebsiteEnquiry(
         message: form.message ?? null,
       },
     },
-    { actor: null, now },
+    { actor: null, organisationId: organisation.id, now },
   );
   return { ok: true };
 }

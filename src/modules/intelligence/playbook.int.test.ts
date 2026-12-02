@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { parsePlaybook } from "@/modules/abm/service";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { generatePlaybook } from "./mutations";
 import type { ScoreExplanation } from "./types";
@@ -10,6 +10,7 @@ import type { ScoreExplanation } from "./types";
 // E3-05: playbook tasks derived from explanation.nextBestActions.
 const TAG = `pb${Date.now().toString(36)}`;
 const NOW = new Date();
+let org: TestOrg;
 let marketing: SessionUser;
 let rep: SessionUser;
 let accountId = "";
@@ -17,27 +18,23 @@ let dealId = "";
 
 const playbook = async () =>
   parsePlaybook(
-    (await db.accountPlan.findUnique({ where: { accountId }, select: { playbook: true } }))
+    (await org.db.accountPlan.findUnique({ where: { accountId }, select: { playbook: true } }))
       ?.playbook,
   );
 
 beforeAll(async () => {
-  const mk = async (suffix: string, role: "MARKETING" | "REP") => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: TAG, password: "x", role },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
+  org = await createTestOrg(TAG);
+  const mk = org.user;
   marketing = await mk("mkt", "MARKETING");
   rep = await mk("rep", "REP");
   accountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Kafue Bank`, sector: "BANKING", tier: "TIER1", ownerId: rep.id },
     })
   ).id;
   // Never scored: generating the playbook scores it first.
   dealId = (
-    await db.opportunity.create({
+    await org.db.opportunity.create({
       data: {
         accountId,
         name: `${TAG} DRaaS`,
@@ -48,7 +45,7 @@ beforeAll(async () => {
       },
     })
   ).id;
-  await db.opportunity.create({
+  await org.db.opportunity.create({
     data: {
       accountId,
       name: `${TAG} won deal`,
@@ -61,17 +58,13 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { actorId: { in: [marketing.id, rep.id] } } });
-  await db.accountPlan.deleteMany({ where: { accountId } });
-  await db.opportunity.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: { in: [marketing.id, rep.id] } } });
+  await org?.remove();
 });
 
 describe("generatePlaybook", () => {
   it("creates the plan with one task per next best action of the open deal", async () => {
     const out = await generatePlaybook(marketing, accountId, NOW);
-    const deal = await db.opportunity.findUniqueOrThrow({ where: { id: dealId } });
+    const deal = await org.db.opportunity.findUniqueOrThrow({ where: { id: dealId } });
     const actions = (deal.explanation as unknown as ScoreExplanation).nextBestActions;
     expect(actions.length).toBeGreaterThan(0);
     expect(actions).toContain("Add a technical stakeholder");
@@ -81,12 +74,15 @@ describe("generatePlaybook", () => {
     expect(out).toEqual({ added: actions.length, total: actions.length });
     // Closed deals have no gaps to work on.
     expect(tasks.some((t) => t.task.includes("won deal"))).toBe(false);
+    // The new plan's text is left empty for a person to write, not filled with a placeholder.
+    const plan = await org.db.accountPlan.findUniqueOrThrow({ where: { accountId } });
+    expect(plan).toMatchObject({ objectives: "", strategy: "" });
   });
 
   it("adds nothing when run again, and keeps a task that was ticked", async () => {
     const tasks = await playbook();
     tasks[0]!.done = true;
-    await db.accountPlan.update({ where: { accountId }, data: { playbook: tasks } });
+    await org.db.accountPlan.update({ where: { accountId }, data: { playbook: tasks } });
     const out = await generatePlaybook(marketing, accountId, NOW);
     expect(out.added).toBe(0);
     const after = await playbook();
@@ -95,13 +91,13 @@ describe("generatePlaybook", () => {
   });
 
   it("a new gap becomes a new task; the plan's own text is untouched", async () => {
-    await db.accountPlan.update({
+    await org.db.accountPlan.update({
       where: { accountId },
       data: { objectives: "Grow colocation", strategy: "Land the CFO" },
     });
-    const deal = await db.opportunity.findUniqueOrThrow({ where: { id: dealId } });
+    const deal = await org.db.opportunity.findUniqueOrThrow({ where: { id: dealId } });
     const explanation = deal.explanation as unknown as ScoreExplanation;
-    await db.opportunity.update({
+    await org.db.opportunity.update({
       where: { id: dealId },
       data: {
         explanation: {
@@ -113,12 +109,12 @@ describe("generatePlaybook", () => {
     const out = await generatePlaybook(marketing, accountId, NOW);
     expect(out.added).toBe(1);
     expect((await playbook()).at(-1)!.task).toBe(`Position against the competitor (${TAG} DRaaS)`);
-    const plan = await db.accountPlan.findUniqueOrThrow({ where: { accountId } });
+    const plan = await org.db.accountPlan.findUniqueOrThrow({ where: { accountId } });
     expect(plan).toMatchObject({ objectives: "Grow colocation", strategy: "Land the CFO" });
   });
 
   it("is audited", async () => {
-    const rows = await db.auditLog.findMany({
+    const rows = await org.db.auditLog.findMany({
       where: { actorId: marketing.id, entity: "AccountPlan", entityId: accountId },
       orderBy: { at: "asc" },
     });

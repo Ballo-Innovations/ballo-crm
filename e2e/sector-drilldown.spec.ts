@@ -1,12 +1,11 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
-import { e2eUser, expectNoHorizontalScroll, signIn } from "./helpers";
+import { e2eUser, expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
+import { db, withRole } from "./db";
 
 // E6-03: the sector drilldown opens from a row of the Vertical Sales Index and shows the
 // sector's accounts, ARR trend, product mix, top opportunities and the whitespace matrix with
 // owned and recommended products (TC-52); an account opens in Account 360.
-const db = new PrismaClient();
 const TAG = `e2e-sd-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -25,7 +24,7 @@ const prefixFor = (
 
 /** An NGO account with colocation (so DRaaS is recommended at 55%) and one open deal. */
 async function seed(prefix: string) {
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: {
       name: `${prefix} Clean Water Trust`,
@@ -63,7 +62,7 @@ async function signInAs(page: Page, email: string) {
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(e2eUser.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
 }
 
 test("a VSI row opens the sector: summary, trend, mix, accounts, deals and whitespace", async ({
@@ -116,9 +115,7 @@ test("a VSI row opens the sector: summary, trend, mix, accounts, deals and white
   // Clicking an account opens Account 360.
   await page.getByTestId("sector-account").filter({ hasText: prefix }).click();
   await expect(page).toHaveURL(new RegExp(`/accounts\\?open=${account.id}`), { timeout: 15_000 });
-  await expect(
-    page.getByRole("dialog", { name: `${prefix} Clean Water Trust` }),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog", { name: `${prefix} Clean Water Trust` })).toBeVisible();
 });
 
 test("an unknown sector is a 404, and a sales rep gets 403", async ({ page }) => {

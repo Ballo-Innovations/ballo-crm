@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { listTimeline } from "@/modules/accounts/queries";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { logEngagementEvent, recomputeAccountEngagementScore } from "./mutations";
 import { listAccountChoices, listEngagementEvents } from "./queries";
@@ -13,7 +13,7 @@ import { parseEngagementListParams } from "./service";
 // unique tag (CI's database is empty), and removes them afterwards.
 const TAG = `eg${Date.now().toString(36)}`;
 const NOW = new Date("2026-11-30T10:00:00.000Z");
-const userIds: string[] = [];
+let org: TestOrg;
 let rep: SessionUser;
 let otherRep: SessionUser;
 let marketing: SessionUser;
@@ -46,35 +46,29 @@ async function caught(p: Promise<unknown>): Promise<AppError> {
 }
 
 const score = async (id: string) =>
-  (await db.account.findUniqueOrThrow({ where: { id }, select: { engagementScore: true } }))
+  (await org.db.account.findUniqueOrThrow({ where: { id }, select: { engagementScore: true } }))
     .engagementScore;
 
 beforeAll(async () => {
-  const mk = async (s: string, role: SessionUser["role"], teamId: string | null) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${s}@test.local`, name: `User ${s}`, password: "x", role, teamId },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  rep = await mk("rep", "REP", `${TAG}-a`);
-  otherRep = await mk("other", "REP", `${TAG}-b`);
-  marketing = await mk("mkt", "MARKETING", null);
-  legal = await mk("legal", "LEGAL", null);
+  org = await createTestOrg(TAG);
+  rep = await org.user("rep", "REP", `${TAG}-a`);
+  otherRep = await org.user("other", "REP", `${TAG}-b`);
+  marketing = await org.user("mkt", "MARKETING", null);
+  legal = await org.user("legal", "LEGAL", null);
 
-  const account = await db.account.create({
+  const account = await org.db.account.create({
     data: { name: `${TAG} Copperbelt Mining`, sector: "MINING", ownerId: rep.id },
   });
   accountId = account.id;
-  const other = await db.account.create({
+  const other = await org.db.account.create({
     data: { name: `${TAG} Other Bank`, sector: "BANKING", ownerId: otherRep.id },
   });
   otherAccountId = other.id;
-  const contact = await db.contact.create({
+  const contact = await org.db.contact.create({
     data: { accountId, firstName: "Mwila", lastName: "Banda", email: `${TAG}@mining.example` },
   });
   contactId = contact.id;
-  const opp = await db.opportunity.create({
+  const opp = await org.db.opportunity.create({
     data: {
       accountId,
       name: `${TAG} Colocation`,
@@ -86,14 +80,7 @@ beforeAll(async () => {
   opportunityId = opp.id;
 });
 
-afterAll(async () => {
-  const ids = [accountId, otherAccountId].filter(Boolean);
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.engagementEvent.deleteMany({ where: { accountId: { in: ids } } });
-  await db.opportunity.deleteMany({ where: { accountId: { in: ids } } });
-  await db.account.deleteMany({ where: { id: { in: ids } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-});
+afterAll(() => org.remove());
 
 describe("logEngagementEvent", () => {
   it("logs a DC tour and recomputes the account engagement score (TC-30: +25)", async () => {
@@ -124,7 +111,7 @@ describe("logEngagementEvent", () => {
   });
 
   it("writes an audit row for the new event", async () => {
-    const rows = await db.auditLog.findMany({
+    const rows = await org.db.auditLog.findMany({
       where: { actorId: rep.id, entity: "EngagementEvent", action: "CREATE" },
     });
     expect(rows.length).toBeGreaterThanOrEqual(1);
@@ -142,23 +129,23 @@ describe("logEngagementEvent", () => {
     expect(await score(accountId)).toBe(100);
     // 100 days later nothing is left in the window.
     const later = new Date(NOW.getTime() + 100 * 86_400_000);
-    expect(await recomputeAccountEngagementScore(accountId, { now: later })).toBe(0);
+    expect(await recomputeAccountEngagementScore(org.db, accountId, { now: later })).toBe(0);
     expect(await score(accountId)).toBe(0);
-    expect(await recomputeAccountEngagementScore(accountId, { now: NOW })).toBe(100);
+    expect(await recomputeAccountEngagementScore(org.db, accountId, { now: NOW })).toBe(100);
   });
 
   it("rejects a bad form without writing anything", async () => {
-    const before = await db.engagementEvent.count({ where: { accountId } });
+    const before = await org.db.engagementEvent.count({ where: { accountId } });
     const e = await caught(logEngagementEvent(rep, input({ type: "SMS", title: "" }), NOW));
     expect(e.code).toBe("VALIDATION");
     expect(e.fields).toMatchObject({ type: expect.any(String), title: expect.any(String) });
     const future = await caught(logEngagementEvent(rep, input({ date: "2026-12-05" }), NOW));
     expect(future.fields).toHaveProperty("date");
-    expect(await db.engagementEvent.count({ where: { accountId } })).toBe(before);
+    expect(await org.db.engagementEvent.count({ where: { accountId } })).toBe(before);
   });
 
   it("rejects a contact or deal from another account", async () => {
-    const other = await db.contact.create({
+    const other = await org.db.contact.create({
       data: { accountId: otherAccountId, firstName: "X", lastName: "Y" },
     });
     const e = await caught(logEngagementEvent(rep, input({ contactId: other.id }), NOW));
@@ -188,7 +175,7 @@ describe("listEngagementEvents", () => {
     expect(demo).toMatchObject({
       contact: "Mwila Banda",
       opportunity: `${TAG} Colocation`,
-      createdBy: "User mkt",
+      createdBy: `${TAG} mkt`,
     });
   });
 

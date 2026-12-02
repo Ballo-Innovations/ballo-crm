@@ -6,6 +6,8 @@ const envSchema = z.object({
   APP_ENV: z.enum(["local", "dev", "stage", "prod"]).default("local"),
   // Scheduled jobs (nightly recompute). Blank = on for dev, stage and prod, off for local.
   JOBS_ENABLED: z.preprocess(blankToUndefined, z.enum(["true", "false"]).optional()),
+  // The organisation BalloCRM's own "talk to sales" form writes its leads to (ADR-005).
+  PLATFORM_ORG_SLUG: z.preprocess(blankToUndefined, z.string().min(1).default("ballo")),
   DATABASE_URL: z.string().min(1),
   AUTH_SECRET: z.string().min(32),
   NEXTAUTH_URL: z.string().url(),
@@ -23,6 +25,11 @@ const envSchema = z.object({
   BALLOADS_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
   BALLOADS_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   BALLOADS_WEBHOOK_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  // Lead engine web search (E13-07), live mode only: Brave first, Google Programmable Search as
+  // the fallback. Blank keys = the fixture mock.
+  BRAVE_SEARCH_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
+  GOOGLE_SEARCH_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
+  GOOGLE_SEARCH_ENGINE_ID: z.preprocess(blankToUndefined, z.string().optional()),
 });
 
 export type Env = z.infer<typeof envSchema>;

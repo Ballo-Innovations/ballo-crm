@@ -1,21 +1,25 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { db } from "@/lib/db";
+import type { TenantDb } from "@/lib/tenant-db";
 
 type Product = { code: string; name: string; category: string; listPrice: number };
 
 /**
- * Makes sure the product catalogue is in the database. Integration tests run on a database
- * with no seed (CI), and anything that creates a subscription or reads a list price needs the
- * products to exist. The rows are the spec's catalogue (prisma/seed/products.json) and are
- * left in place afterwards: they are shared reference data, not a test's own records.
+ * Puts the sample product catalogue into a test's organisation (`org.db`). Integration tests
+ * run on a database with no seed (CI), and anything that creates a subscription or reads a list
+ * price needs the products to exist. The rows are the sample catalogue
+ * (prisma/seed/products.json); they go when the test removes its organisation.
  */
-export async function ensureCatalogue(): Promise<Product[]> {
+export async function ensureCatalogue(db: TenantDb): Promise<Product[]> {
   const path = fileURLToPath(new URL("../../prisma/seed/products.json", import.meta.url));
   const products = JSON.parse(readFileSync(path, "utf8")) as Product[];
   for (const p of products) {
-    await db.product.upsert({ where: { code: p.code }, update: {}, create: p });
+    await db.product.upsert({
+      where: { organisationId_code: { organisationId: db.organisationId, code: p.code } },
+      update: {},
+      create: p,
+    });
   }
   return products;
 }

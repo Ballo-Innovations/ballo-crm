@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { signInWait } from "./helpers";
+
 // E0-04: login, logout, role in the session, protected routes redirect.
 // Signs in as the admin that the seed creates (E0-10); override with E2E_EMAIL / E2E_PASSWORD.
 const email = process.env.E2E_EMAIL ?? "admin@compass.zm";
@@ -14,7 +16,7 @@ async function fillAndSubmit(page: Page, withPassword: string) {
 /** Signs in and waits for the redirect; the first sign-in on a cold server can take a few seconds. */
 async function signIn(page: Page) {
   await fillAndSubmit(page, password);
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
 }
 
 test("a signed-out visitor is sent to the login page, then back where they were going", async ({

@@ -3,13 +3,17 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, ChevronLeft, LayoutDashboard, LogOut, Menu, Plus, Search, X } from "lucide-react";
+import { ChevronLeft, LayoutDashboard, LogOut, Menu, Search, X } from "lucide-react";
 
 import { signOutAction } from "@/app/login/actions";
+import { OrganisationSwitcher } from "@/components/shell/organisation-switcher";
 import { CompassMark } from "@/components/shared/compass-mark";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
+import { BrutusIsland, BrutusLauncher, BrutusTopBarButton } from "@/components/brutus/brutus-dock";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
+import { NotificationBell } from "@/components/shell/notification-bell";
+import { QuickAdd } from "@/components/shell/quick-add";
 import type { Role } from "@/lib/auth-session";
 import { navFor } from "@/lib/rbac";
 import { siteConfig } from "@/lib/site";
@@ -29,18 +33,35 @@ const ROLE_LABEL: Record<Role, string> = {
 
 export type ShellUser = { name: string; role: Role };
 
+/** The organisation the session is in, and the others this person can switch to (ADR-005). */
+export type ShellOrganisation = {
+  name: string;
+  /** Days of trial left; null when the organisation is not on a trial. */
+  trialDaysLeft: number | null;
+  others: { id: string; name: string }[];
+};
+
 /**
  * App shell per docs/03-design/01-design-system.md "Layout":
  * white sidebar with pill nav (collapsible to an icon rail), one rounded grey content
  * panel that scrolls inside itself, and a top bar pinned inside the panel.
  * On phones the sidebar becomes a slide-in drawer with a scrim.
  */
-export function AppShell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
+export function AppShell({
+  user,
+  organisation,
+  children,
+}: {
+  user: ShellUser;
+  organisation: ShellOrganisation;
+  children: React.ReactNode;
+}) {
   const nav = navFor(user.role);
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [brutusOpen, setBrutusOpen] = useState(false);
   const openSearch = () => setSearchOpen(true);
 
   useEffect(() => {
@@ -66,6 +87,11 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         e.preventDefault();
         setSearchOpen((o) => !o);
       }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        setBrutusOpen((o) => !o);
+      }
+      if (e.key === "Escape") setBrutusOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -176,9 +202,11 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           })}
         </nav>
 
+        <OrganisationSwitcher organisation={organisation} collapsed={collapsed} />
+
         <div
           className={cn(
-            "mt-auto flex items-center gap-3 px-1.5 py-2.5",
+            "flex items-center gap-3 px-1.5 py-2.5",
             collapsed && "md:flex-col md:gap-2",
           )}
         >
@@ -205,8 +233,8 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col p-2 md:py-4 md:pr-4 md:pl-0">
-        <div className="bg-main md:rounded-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl">
+      <div className="flex min-w-0 flex-1 p-2 md:py-4 md:pr-4 md:pl-0">
+        <div className="bg-main md:rounded-panel flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl">
           <header className="flex flex-wrap items-center gap-3 px-3 pt-3 pb-1 md:flex-nowrap md:px-7 md:pt-5">
             <button
               type="button"
@@ -231,24 +259,13 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             </button>
 
             <div className="ml-auto flex items-center gap-2">
-              <button
-                type="button"
-                onClick={openSearch}
-                className="bg-signal text-signal-fg hidden h-11 items-center gap-2 rounded-full pr-5 pl-1.5 text-sm font-semibold transition-transform active:scale-[0.97] sm:flex"
-              >
-                <span className="bg-signal-fg text-signal grid size-[34px] place-items-center rounded-full">
-                  <Plus className="size-4" />
-                </span>
-                Quick add
-              </button>
-              <button
-                type="button"
-                aria-label="Notifications"
-                className="bg-card hover:bg-soft relative grid size-11 place-items-center rounded-full transition-colors"
-              >
-                <Bell className="size-[17px]" />
-                <span className="bg-ink border-card absolute top-2.5 right-3 size-2 rounded-full border-2" />
-              </button>
+              <BrutusTopBarButton open={brutusOpen} onOpen={() => setBrutusOpen(true)} />
+              <QuickAdd role={user.role} />
+              <NotificationBell
+                insightsHref={
+                  nav.some((item) => item.href === "/intelligence") ? "/intelligence" : null
+                }
+              />
               <div className="bg-card grid size-11 place-items-center rounded-full">
                 <ThemeToggle />
               </div>
@@ -263,8 +280,32 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             {children}
           </main>
         </div>
+        {/* scrim behind the Brutus sheet (phone only) */}
+        <div
+          aria-hidden
+          onClick={() => setBrutusOpen(false)}
+          className={cn(
+            "fixed inset-0 z-30 bg-black/30 transition-opacity duration-300 md:hidden",
+            brutusOpen ? "opacity-100" : "pointer-events-none opacity-0",
+          )}
+        />
+        {/* Brutus: docks as a column beside the panel (the board shrinks); a bottom sheet on phones. */}
+        <div
+          className={cn(
+            "ease-ballo fixed inset-x-0 bottom-0 z-40 h-[88dvh] transition-[transform,width] duration-400",
+            "md:static md:z-auto md:h-auto md:shrink-0 md:overflow-hidden md:transition-[width]",
+            brutusOpen
+              ? "translate-y-0 md:w-[414px]"
+              : "translate-y-[105%] md:w-0 md:translate-y-0",
+          )}
+        >
+          <div className="h-full md:w-[400px] md:translate-x-[14px]">
+            <BrutusIsland open={brutusOpen} onClose={() => setBrutusOpen(false)} />
+          </div>
+        </div>
       </div>
-      <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} nav={nav} />
+      <BrutusLauncher open={brutusOpen} onOpen={() => setBrutusOpen(true)} />
+      <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} nav={nav} role={user.role} />
     </div>
   );
 }

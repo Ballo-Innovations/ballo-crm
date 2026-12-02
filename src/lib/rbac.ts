@@ -52,18 +52,47 @@ export function can(user: { role: Role }, capability: Capability): boolean {
   return scopeFor(user.role, capability) !== "none";
 }
 
-export type RbacUser = { id: string; role: Role; teamId: string | null };
+export type RbacUser = { id: string; organisationId: string; role: Role; teamId: string | null };
 
 /**
  * Where-clause for reading accounts (and, through `account`, their opportunities).
  * A rep sees accounts owned by anyone in their team, or only their own without a team.
+ * This is the role filter inside one organisation; the organisation boundary itself is
+ * enforced by `tenantDb` (src/lib/tenant-db.ts), which every query goes through.
  */
 export function accountReadFilter(user: RbacUser): Prisma.AccountWhereInput {
   const scope = scopeFor(user.role, "records.view");
   if (scope === "all") return {};
-  if (scope === "team" && user.teamId) return { owner: { teamId: user.teamId } };
+  if (scope === "team" && user.teamId) {
+    // Teams belong to a membership, so the owner's team is the one they have in this organisation.
+    return {
+      owner: {
+        memberships: { some: { organisationId: user.organisationId, teamId: user.teamId } },
+      },
+    };
+  }
   if (scope === "none") return { id: { in: [] } };
   return { ownerId: user.id };
+}
+
+/**
+ * Where-clause for reading opportunities: a deal is visible through its account, and also to
+ * the person (or team) it is assigned to, so a deal handed to a rep on someone else's account
+ * still shows on their board and opens from their notification.
+ */
+export function opportunityReadFilter(user: RbacUser): Prisma.OpportunityWhereInput {
+  const scope = scopeFor(user.role, "records.view");
+  if (scope === "all") return {};
+  if (scope === "none") return { id: { in: [] } };
+  const assigned: Prisma.OpportunityWhereInput =
+    scope === "team" && user.teamId
+      ? {
+          owner: {
+            memberships: { some: { organisationId: user.organisationId, teamId: user.teamId } },
+          },
+        }
+      : { ownerId: user.id };
+  return { OR: [{ account: accountReadFilter(user) }, assigned] };
 }
 
 /** Whether the user may edit an account or opportunity with this owner. */

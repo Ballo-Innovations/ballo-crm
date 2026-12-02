@@ -2,9 +2,35 @@
 
 Realism sells. All names are fictional-but-plausible; do **not** use real company names with real data claims.
 
+## Organisations (2)
+
+BalloCRM is multi-tenant (ADR-005), so the seed builds organisations first.
+
+| Organisation     | Id          | Slug      | Plan and status    | What it holds                                                                                                       |
+| ---------------- | ----------- | --------- | ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Luangwa Networks | `org_demo`  | `luangwa` | Enterprise, active | The demo organisation: every account, contact, deal, product, event and contract below. Past onboarding             |
+| Ballo            | `org_ballo` | `ballo`   | Enterprise, active | The platform's own organisation (`PLATFORM_ORG_SLUG`): the "talk to sales" form writes its leads here. No demo data |
+
+- Luangwa Networks is a fictional company: connectivity, data-centre and cloud services for
+  banks, mines, government and large companies. Its ids are fixed so every run and every
+  environment agree.
+- The second organisation exists so the organisation switcher has something to switch to and so
+  isolation can be shown by hand (TC-95, TC-96): the admin is a member of both, everyone else
+  of Luangwa Networks only.
+- The seed writes business rows with the session setting `app.organisation_id` set to
+  `org_demo`, which is what stamps them; the app itself never sets it. The end-to-end specs do
+  the same through `e2e/db.ts`.
+- An environment that was running before multi-tenancy also has a third organisation,
+  "Infratel" (`org_infratel`), created by the migration from the data that was already there.
+  `db:seed --reset` removes it with everything else.
+
 ## Users (8)
 
 admin@compass.zm (ADMIN) · chanda@ (MANAGER) · mutale@, bwalya@, nkandu@, lombe@ (REP) · thandiwe@ (MARKETING) · legal@ (LEGAL). Password `Compass!2026` for all (demo only).
+
+A user is a person; the role and team above are on their membership of Luangwa Networks.
+admin@compass.zm also has an ADMIN membership of Ballo. Every user's last organisation is
+Luangwa Networks, so sign-in lands there.
 
 ## Accounts (60): by sector
 

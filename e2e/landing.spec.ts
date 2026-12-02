@@ -66,6 +66,33 @@ test("the hero sits on the nebula, and the backgrounds are hidden from screen re
   await expect(waves).toHaveAttribute("aria-hidden", "true");
 });
 
+test("Pricing in the header opens the pricing page", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Sections" }).first();
+  await expect(nav.getByRole("link", { name: "Pricing" })).toHaveAttribute("href", "/pricing");
+});
+
+test("the main buttons start a free trial: header, hero and closing panel", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  for (const area of [
+    page.getByRole("banner"),
+    page.locator("section:has(h1)"),
+    page.locator("#sign-in"),
+  ]) {
+    await expect(area.getByRole("link", { name: "Start free trial" }).first()).toHaveAttribute(
+      "href",
+      "/signup",
+    );
+  }
+});
+
+test("the page is for any B2B team: it names no single customer", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("body")).not.toContainText("Infratel");
+});
+
 test("Sign in in the header goes to the login page", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
@@ -133,10 +160,9 @@ test("lime is the one signal colour: the New tag and the highlighted figure", as
     "rgb(13, 13, 13)",
   );
   // the main buttons, the active preview tab and the highlighted bar are lime too
-  await expect(page.getByRole("link", { name: "Sign in to Infratel" })).toHaveCSS(
-    "background-color",
-    lime,
-  );
+  await expect(
+    page.locator("section:has(h1)").getByRole("link", { name: "Start free trial" }),
+  ).toHaveCSS("background-color", lime);
   await expect(page.getByRole("tab", { name: "Dashboard" })).toHaveCSS("background-color", lime);
   await expect(preview.locator("[data-bar-highlight]")).toHaveCSS("background-color", lime);
 });
@@ -149,7 +175,7 @@ test("in dark mode the hero's main button turns lime", async ({ page }) => {
     document.documentElement.classList.remove("light");
     document.documentElement.classList.add("dark");
   });
-  const cta = page.getByRole("link", { name: "Sign in to Infratel" });
+  const cta = page.locator("section:has(h1)").getByRole("link", { name: "Start free trial" });
   await expect(cta).toHaveCSS("background-color", "rgb(198, 242, 90)");
   await expect(cta).toHaveCSS("color", "rgb(13, 13, 13)");
 });

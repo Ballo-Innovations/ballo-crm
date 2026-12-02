@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { signIn, signInWait } from "./helpers";
 
 // E8-06: ⌘K search from any page; grouped results; keyboard; opens the record; row filters.
 
@@ -39,7 +39,7 @@ test("a rep's search never returns another team's account", async ({ page }) => 
   await page.getByLabel("Work email").fill("bwalya@compass.zm");
   await page.getByLabel("Password").fill("Compass!2026");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
   const mine = await (await page.request.get("/api/v1/accounts?pageSize=100")).json();
   const allowed = new Set(mine.data.map((a: { id: string }) => a.id));
   const res = await page.request.get("/api/v1/search?q=Zambia");

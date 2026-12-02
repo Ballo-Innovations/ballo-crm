@@ -4,11 +4,13 @@ import { POST as intakePost } from "@/app/api/v1/leads/intake/route";
 import { GET as leadsGet, POST as leadsPost } from "@/app/api/v1/leads/route";
 import { hashApiKey } from "@/lib/api-key";
 import { db } from "@/lib/db";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 // E9-09: /api/v1/leads and /api/v1/leads/intake with a real API key, against a real database.
 const TAG = `lr${Date.now().toString(36)}`;
 const KEY = `ballo_${TAG}_secretkeyvalue0123456789`;
 let userId = "";
+let org: TestOrg;
 
 const call = (
   handler: (req: Request) => Promise<Response>,
@@ -28,23 +30,13 @@ const call = (
   );
 
 beforeAll(async () => {
-  const u = await db.user.create({
-    data: { email: `${TAG}@example.test`, name: `${TAG} Rep`, password: "x", role: "REP" },
-  });
-  userId = u.id;
-  await db.apiKey.create({ data: { userId, name: "Website", hash: hashApiKey(KEY) } });
+  org = await createTestOrg(TAG);
+  userId = (await org.user("rep", "REP")).id;
+  await org.db.apiKey.create({ data: { userId, name: "Website", hash: hashApiKey(KEY) } });
 });
 
 afterAll(async () => {
-  const leads = await db.lead.findMany({
-    where: { company: { contains: TAG } },
-    select: { id: true },
-  });
-  await db.auditLog.deleteMany({ where: { entityId: { in: leads.map((l) => l.id) } } });
-  await db.lead.deleteMany({ where: { id: { in: leads.map((l) => l.id) } } });
-  await db.apiKey.deleteMany({ where: { userId } });
-  await db.auditLog.deleteMany({ where: { actorId: userId } });
-  await db.user.deleteMany({ where: { id: userId } });
+  await org.remove();
   await db.$disconnect();
 });
 
@@ -68,7 +60,7 @@ describe("POST /api/v1/leads/intake", () => {
       data: { kind: "DUPLICATE", leadId: created.data.leadId },
     });
 
-    const lead = await db.lead.findUniqueOrThrow({ where: { id: created.data.leadId } });
+    const lead = await org.db.lead.findUniqueOrThrow({ where: { id: created.data.leadId } });
     expect(lead).toMatchObject({ channel: "WEB_FORM", ownerId: userId });
   });
 
@@ -77,7 +69,7 @@ describe("POST /api/v1/leads/intake", () => {
   it("answers 401 for an unknown key and writes nothing", async () => {
     const body = { company: `${TAG} Nope`, email: `x@${TAG}-nope.zm` };
     expect((await call(intakePost, "/leads/intake", body, "ballo_wrong")).status).toBe(401);
-    expect(await db.lead.count({ where: { company: `${TAG} Nope` } })).toBe(0);
+    expect(await org.db.lead.count({ where: { company: `${TAG} Nope` } })).toBe(0);
   });
 
   it("answers 400 for a body that is not JSON or has no email or phone", async () => {

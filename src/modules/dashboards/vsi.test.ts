@@ -145,3 +145,82 @@ describe("formatGrowth", () => {
     expect(formatGrowth(g)).toBe(expected);
   });
 });
+
+// E10-03: the spec's VSI definitions as tables, including the edges (a sector that loses all
+// its ARR, accounts whose only subscription has ended or not started).
+describe("growth = (ARR now - ARR prior) / ARR prior, for one sector", () => {
+  // Prior ARR runs from 2025 and ends mid-quarter; current ARR starts this quarter.
+  const sector = (prior: number, current: number): VsiAccount[] => [
+    account("ENERGY", [
+      ...(prior > 0 ? [sub(prior, "2025-01-01", "2026-10-15", false)] : []),
+      ...(current > 0 ? [sub(current, "2026-10-10")] : []),
+    ]),
+  ];
+  it.each<[number, number, number | null]>([
+    [100, 150, 0.5],
+    [100, 100, 0],
+    [200, 50, -0.75],
+    [100, 0, -1], // lost every subscription
+    [0, 100, null], // nothing to grow from
+    [0, 0, null],
+  ])("prior %i, now %i -> QoQ and YoY %s", (prior, current, expected) => {
+    const row = buildVsi({ accounts: sector(prior, current), deals: [] }, NOW).find(
+      (r) => r.sector === "ENERGY",
+    )!;
+    expect(row.arr).toBe(current);
+    if (expected === null) {
+      expect(row.growthQoQ).toBeNull();
+      expect(row.growthYoY).toBeNull();
+    } else {
+      expect(row.growthQoQ).toBeCloseTo(expected, 10);
+      expect(row.growthYoY).toBeCloseTo(expected, 10);
+    }
+  });
+});
+
+describe("rank by ARR with movement against last quarter", () => {
+  // Start of the quarter: Mining 300, Banking 200, NGO 100.
+  // Now: NGO 400, Mining 300, Banking 0 (its only contract ended in October).
+  const vsi = buildVsi(
+    {
+      accounts: [
+        account("MINING", [sub(300, "2025-01-01")]),
+        account("BANKING", [sub(200, "2025-01-01", "2026-10-15", false)]),
+        account("NGO", [sub(100, "2025-01-01"), sub(300, "2026-10-10")]),
+      ],
+      deals: [],
+    },
+    NOW,
+  );
+  it.each<[Sector, number | null, number, number | null]>([
+    ["NGO", 3, 1, 2], // up two places
+    ["MINING", 1, 2, -1],
+    ["BANKING", 2, 3, -1], // first of the sectors with no ARR, by name
+    ["ENERGY", null, 5, null], // never had ARR: no movement to show
+  ])("%s: last quarter %s, now %i, movement %s", (sector, priorRank, rank, movement) => {
+    expect(vsi.find((r) => r.sector === sector)).toMatchObject({ priorRank, rank, movement });
+  });
+});
+
+describe("penetration counts only accounts with an active subscription", () => {
+  const vsi = buildVsi(
+    {
+      accounts: [
+        account("ENERGY", [sub(100, "2025-01-01")]), // customer
+        account("ENERGY", [sub(100, "2025-01-01", "2026-06-30", false)]), // ended
+        account("ENERGY", [sub(100, "2027-01-01")]), // not started
+        account("ENERGY", [sub(100, "2025-01-01", null, false)]), // switched off
+        account("ENERGY", []), // never bought
+      ],
+      deals: [],
+    },
+    NOW,
+  );
+  it("is 1 customer of 5 accounts", () => {
+    expect(vsi.find((r) => r.sector === "ENERGY")).toMatchObject({
+      accounts: 5,
+      customers: 1,
+      penetration: 0.2,
+    });
+  });
+});

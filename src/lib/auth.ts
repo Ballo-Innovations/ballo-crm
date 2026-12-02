@@ -9,12 +9,12 @@ import { assertCan, assertRole, type Capability } from "./rbac";
 
 export type { SessionUser };
 
-/** Current signed-in user from the Auth.js session (role and team included), or null. */
+/** Current signed-in user from the Auth.js session (organisation, role and team included), or null. */
 export async function getSessionUser(): Promise<SessionUser | null> {
   const session = await auth();
   if (!session?.user) return null;
-  const { id, role, teamId, email, name } = session.user as Record<string, unknown>;
-  return sessionUserFromToken({ uid: id, role, teamId, email, name });
+  const { id, organisationId, role, teamId, email, name } = session.user as Record<string, unknown>;
+  return sessionUserFromToken({ uid: id, org: organisationId, role, teamId, email, name });
 }
 
 /**

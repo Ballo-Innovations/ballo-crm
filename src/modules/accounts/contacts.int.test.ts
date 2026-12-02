@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { createContact, deleteContact, updateContact } from "./mutations";
 import { listContacts } from "./queries";
@@ -10,7 +10,7 @@ import { listContacts } from "./queries";
 // E2-03: contacts CRUD on the Account 360 Contacts tab. Builds its own users and account
 // (CI's database is empty) and removes them afterwards.
 const TAG = `ct${Date.now().toString(36)}`;
-const userIds: string[] = [];
+let org: TestOrg;
 let owner: SessionUser;
 let teammate: SessionUser;
 let otherTeam: SessionUser;
@@ -39,39 +39,19 @@ async function caught(p: Promise<unknown>): Promise<AppError> {
 }
 
 beforeAll(async () => {
-  const mk = async (
-    suffix: string,
-    role: SessionUser["role"],
-    teamId: string | null,
-  ): Promise<SessionUser> => {
-    const u = await db.user.create({
-      data: {
-        email: `${TAG}-${suffix}@test.local`,
-        name: `User ${suffix}`,
-        password: "x",
-        role,
-        teamId,
-      },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  owner = await mk("owner", "REP", `${TAG}-a`);
-  teammate = await mk("mate", "REP", `${TAG}-a`);
-  otherTeam = await mk("other", "REP", `${TAG}-b`);
-  manager = await mk("manager", "MANAGER", null);
-  marketing = await mk("mkt", "MARKETING", null);
-  const account = await db.account.create({
+  org = await createTestOrg(TAG);
+  owner = await org.user("owner", "REP", `${TAG}-a`);
+  teammate = await org.user("mate", "REP", `${TAG}-a`);
+  otherTeam = await org.user("other", "REP", `${TAG}-b`);
+  manager = await org.user("manager", "MANAGER", null);
+  marketing = await org.user("mkt", "MARKETING", null);
+  const account = await org.db.account.create({
     data: { name: `${TAG} Kafue Valley Foods`, sector: "RETAIL", ownerId: owner.id },
   });
   accountId = account.id;
 });
 
-afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-});
+afterAll(() => org.remove());
 
 describe("createContact", () => {
   it("adds a contact on the owner's account and audits it", async () => {
@@ -83,7 +63,7 @@ describe("createContact", () => {
       influence: 4,
       stance: "SUPPORTER",
     });
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Contact", entityId: c.id, action: "CREATE" },
     });
     expect(audit?.actorId).toBe(owner.id);
@@ -91,11 +71,11 @@ describe("createContact", () => {
   });
 
   it("rejects invalid input with field messages and writes nothing", async () => {
-    const before = await db.contact.count({ where: { accountId } });
+    const before = await org.db.contact.count({ where: { accountId } });
     const err = await caught(createContact(owner, accountId, { ...input, firstName: "" }));
     expect(err.code).toBe("VALIDATION");
     expect(err.fields?.firstName).toBe("Enter a first name.");
-    expect(await db.contact.count({ where: { accountId } })).toBe(before);
+    expect(await org.db.contact.count({ where: { accountId } })).toBe(before);
   });
 
   it("lets a manager add contacts on any account", async () => {
@@ -126,7 +106,7 @@ describe("updateContact", () => {
       influence: "2",
     });
     expect(updated).toMatchObject({ stance: "SKEPTIC", influence: 2 });
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Contact", entityId: c.id, action: "UPDATE" },
     });
     expect(audit?.before).toEqual({ stance: "SUPPORTER", influence: 4 });
@@ -147,8 +127,8 @@ describe("deleteContact", () => {
   it("removes the contact and audits what was removed", async () => {
     const c = await createContact(owner, accountId, { ...input, firstName: "Mutale" });
     await deleteContact(owner, c.id);
-    expect(await db.contact.findUnique({ where: { id: c.id } })).toBeNull();
-    const audit = await db.auditLog.findFirst({
+    expect(await org.db.contact.findUnique({ where: { id: c.id } })).toBeNull();
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Contact", entityId: c.id, action: "DELETE" },
     });
     expect(audit?.before).toMatchObject({ firstName: "Mutale" });

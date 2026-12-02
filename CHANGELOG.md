@@ -7,8 +7,160 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Changed
+
+- Deploy notes for multi-tenancy (runbook, "Multi-tenancy: what the deploy of ADR-005
+  changes"): the migration moves existing data into an organisation named "Infratel" (slug
+  `infratel`); everyone must sign in again, because old session tokens carry no organisation;
+  webhook URLs need `?org=<slug>` (`/api/v1/webhooks/balloads`,
+  `/api/v1/webhooks/email/inbound`); `User.role`, `teamId` and `active` moved to `Membership`;
+  `Product.code` is unique per organisation, no longer across the database.
+- Docs brought in line with the SaaS: AGENTS.md, README, vision, PRD (new section 6), goals (new
+  G8), architecture, data model, API spec, adapters, security, definition of done, test
+  strategy, test cases (TC-90 to TC-99), seed spec, runbook, and epic E12 in the tickets.
+
 ### Added
 
+- E12-01 to E12-08: BalloCRM is a multi-tenant SaaS (ADR-005). It was a single-company install
+  built for Infratel; now any B2B sales team can sign up and work in its own organisation.
+  - Organisations and memberships: `Organisation` is the tenant, `Membership` holds a person's
+    role, team and active flag in it (one email, several organisations), and every business
+    table carries `organisationId`. `Invite` is a table only so far.
+  - Isolation: every module reads and writes through `tenantDb(organisationId)`
+    (`src/lib/tenant-db.ts`, rule in `src/lib/tenant-scope.ts`); a write that skips it fails.
+    Each module has an `isolation.int.test.ts` proving one organisation cannot read or change
+    another's data.
+  - Session and switching: the session names one organisation (JWT claims `org`, `role`,
+    `teamId`); sign-in opens the one used last; the organisation switcher moves between them and
+    a signed-in person can set up another organisation.
+  - Sign-up at `/signup`: creates the person, their organisation on a 14-day trial and an Admin
+    membership, then goes to onboarding. Rate-limited.
+  - Plans in `src/lib/plans.ts`: Starter K450 and Growth K950 per user per month, Enterprise on
+    request. The seat limit (5, 25, unlimited) is enforced when adding or reactivating a member.
+  - Pricing at `/pricing` and on the landing page (`e2e/pricing.spec.ts`).
+  - Stage settings per organisation (`PipelineStage`): each stage's name, win probability and
+    whether it is used; the six stages stay fixed.
+  - Onboarding at `/onboarding`: the admin describes the business, Brutus drafts the stage
+    settings and a starter product list, and nothing is saved until the admin confirms. A bad
+    reply falls back to the standard template.
+  - Public entry points name their organisation: API keys belong to one, webhooks take
+    `?org=<slug>`, the lead form is `/enquiry?org=<slug>`, and the nightly job runs once per
+    organisation. New variable `PLATFORM_ORG_SLUG` (default `ballo`).
+  - Seed: the demo organisation is "Luangwa Networks" (`luangwa`); "Ballo" (`ballo`) is the
+    platform's own.
+  - Not built yet (E12-09 onward): row-level security, billing and payment, enforcing the trial
+    end, emailed invitations, a platform admin console,
+    per-organisation sectors, currency and time zone, free-form stages, a stage settings screen
+    after onboarding, per-organisation webhook secrets and recommendation rules.
+
+### Fixed
+
+- A deal reassigned to a rep on another team's account now shows on their board, opens from their "assigned to you" notification and counts in their focus list and dashboards. Deals were only visible through the account's owner.
+
+
+### Fixed
+
+- Engagement: the chart total now reads "events in the last 12 months", so it no longer looks at odds with the log's all-time count.
+- ABM: the account plan and playbook sit above the committee maps in the account modal, and "Generate from deal gaps" leaves a new plan's objectives and strategy empty instead of saving "Not set yet." (older plans with it read as empty).
+- Lists on phones: the whole row card opens the row, not only its title.
+- Renewals: its own loading state with the Renewals title.
+- Settings: the section tabs no longer collapse to nothing when a tab's content is tall, so every tab can be reached again.
+
+
+### Added
+
+- Notifications: when a contract becomes Signed, the account's owner and the person who sent it
+  for signature are told (once each, or once if they are the same person); the notification
+  opens the contract. Contracts now record who sent them (`Contract.sentById`).
+- Pipeline: managers and admins can change a deal's owner from the deal form (an active user
+  only, audited); the new owner gets a "deal assigned to you" notification that opens the deal.
+  Reps keep their deals as before.
+- CI: the e2e job runs MinIO and the mock-integrations service, so the contract generate, send
+  and sign flow and the call, SMS and eSPF spec run in CI instead of their "down" or skipped
+  paths. The e2e sign-in now waits as long as the test allows instead of a fixed 15 seconds.
+
+- Lead engine web search and page fetch (E13-07). `webSearch()` asks Brave Search first and
+  Google Programmable Search when Brave fails, or recorded fixtures with no keys or in mock mode;
+  results are cached and capped per organisation per day. `fetchPage()` reads public HTML, text
+  and PDF pages (PDF through the new `pdfjs-dist` dependency), obeys robots.txt, refuses LinkedIn,
+  Facebook, Instagram, X and TikTok and any private address (checked on every redirect and pinned
+  for the connection), throttles per host and caps time, size and redirects. Every search and
+  fetch writes an IntegrationLog row (`SEARCH` or `WEB`); neither ever throws. New variables:
+  `BRAVE_SEARCH_API_KEY`, `GOOGLE_SEARCH_API_KEY`, `GOOGLE_SEARCH_ENGINE_ID`.
+- E7 Contracts, the whole epic. Three seeded templates (Master Services Agreement, Service Level
+  Agreement, Order Form) with `{{mergeFields}}`, matched by name so reseeding never duplicates them
+  (E7-01). `/contracts` lists contracts with search and loading, empty and error states; Legal,
+  managers and admins create one from a template, with a merge form prefilled from the account and
+  a preview with nothing left in `{{ }}`, saved as an audited DRAFT (E7-02). Generate renders the
+  PDF with @react-pdf/renderer and stores it in MinIO; `/contracts/{id}/pdf` downloads it; if
+  storage is down the user sees why and the contract stays a draft (E7-03). Send creates ordered
+  signers with single-use tokens and emails each a link through the email adapter (logged in
+  IntegrationLog), with a Draft, Sent, Partially signed, Signed progress bar (E7-04). The public
+  `/sign/{token}` page has a canvas signature pad; signing stamps signature, name, time and IP on
+  a Signatures page with pdf-lib and moves the contract to PARTIALLY_SIGNED or SIGNED; a used link
+  says so (E7-05). `/contracts/renewals` lists contracts ending within 90 days with a 90/60/30
+  chip, and the insights job adds a CONTRACT_RENEWAL insight at each mark, never duplicated
+  (E7-06). Won deals get [Generate contract], prefilled with account, products and annual value
+  (E7-07). New dependencies: `@react-pdf/renderer`, `pdf-lib`, `@aws-sdk/client-s3`.
+
+### Fixed
+
+- Demo warm-up: Brutus calls are paced at 40 a minute, under Brutus's limit of 60 per product.
+  Before, the warm-up made about 135 calls at once after a seed and Brutus refused about half
+  (429), leaving template text until the next night (seen on dev).
+- Brutus: only the launcher for the current width is mounted (the hidden one ran its WebGL
+  avatar on every page), and the desktop pill sits under modal backdrops instead of above them.
+- Demo warm-up: the nightly job now asks Brutus again for narratives and one-liners whose
+  cached text is the template, when Brutus can be used. Before, text cached while Brutus was
+  not reachable stayed the template until the facts changed (seen on dev).
+- First run on an empty workspace: Accounts' empty state and New opportunity (with no accounts)
+  explain that an account comes from converting a lead and offer "Add a lead" instead of an
+  empty picker. Managers and admins can give a lead an owner (or send it back to the pool) from
+  the lead form and the API (`ownerId`); a rep's value is ignored and the owner must be an active
+  user. The bell opens the insights feed and shows its dot only when there are undismissed
+  insights (it was always on and did nothing). Phones get the black Quick add button in the top
+  bar. A deal named after its company no longer shows the name twice on its card.
+- Toasts sit at the top centre on phones, so an error toast no longer covers the Convert or
+  Save button at the foot of a drawer. The Focus List e2e test dates "quiet" deals from the
+  current time, so it no longer fails before 10:00 UTC.
+
+### Added
+
+- Notifications: a `Notification` table and `src/modules/notifications` (create, list, unread
+  count, mark one or all read, audited). The bell in the top bar shows an unread count only when
+  there is something new and opens a panel (title, body, time in Africa/Lusaka, unread styling,
+  Mark all read, loading, empty and error states), refreshed every minute and on open. Producers:
+  a deal you own moved or edited by someone else, a new deal on your account, your lead converted
+  by someone else, a lead routed to you by intake, and a new warning or opportunity insight on
+  your account. Nobody is notified about their own action. The seed adds a few per demo user.
+- Quick add is a menu of the create actions the role may use (New lead, New opportunity, Log
+  engagement), each opening the real form; on phones it is a round icon button.
+
+- Account plan editor and playbook checklist in the ABM drawer (E3-04): write and edit the
+  objectives, strategy and playbook tasks (with due dates); ticking a task saves at once, is
+  rolled back with a message if the save fails, and persists. Admin, manager and marketing only;
+  every change is audited.
+- Engagement by month chart on /engagement (E3-06): events per month for the last 12 months,
+  stacked by kind, with a "what this means" note, a table view by event type, an empty state,
+  and totals that follow the log's filters.
+
+- Edit account: the Account 360 Overview has an Edit account button that changes the name,
+  sector, tier, lifecycle, city, website, employees and sites, and (managers and admins) the
+  owner, who must be an active user. Owners and managers can edit; it is audited. Nothing could
+  change these before, so a fresh workspace could never make a Tier 1 or 2 account for ABM.
+- Settings, Products: admins add products to the catalogue (code, name, category and list price
+  in kwacha a year) and change a product's name, category or price; the code never changes.
+  Audited. The catalogue came only from the seed before, so a fresh workspace had nothing for
+  deals, services, recommendations or demos to use.
+- E5-07: narratives and Focus List one-liners now use Brutus's own `crm-narrative` task
+  instead of `content-generation`. `src/lib/llm.ts` sends the rule output as a list of facts
+  (`recommendationTask`, `focusTask`), with the numbers a reply may use and the other products'
+  names it may not; Brutus refuses its own reply when it leaves the facts, and `acceptNarrative`
+  still checks every reply here, and now also rejects one cut off before its full stop (a fault
+  seen in real output). The cache key and the template fallback are unchanged.
+- Brutus copilot shell: an "Ask Brutus" launcher (⌘J) opens a docked island beside the content
+  panel (a bottom sheet on phones), lime glow in light mode and ink in dark, with the animated
+  Brutus avatar. Chat answers are not wired yet.
 - E10-02: demo data generation. The nightly job (which also runs a minute after a seed, when
   the scheduler finds deals the engine has not scored) now ends with `warmDemoCache`: it stores
   the top three recommendations of every account with a service in `Recommendation`, and caches
@@ -384,6 +536,21 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - Pipeline: each column's weighted total now adds up the deals' scored weighted values (the
   scoring spec's `weighted_value`), so it matches the deal and the dashboard. It used to
   recompute amount x stage probability, which disagreed once a deal was scored.
+- Command palette: "New lead" and "New opportunity" open the real forms instead of placeholder
+  toasts, and appear only for roles that can create them; "Log engagement" joins them.
+- `regenerateRecommendations` validates the account id with zod (`parseInput`) like every other
+  action.
+
+- List cards (Accounts, ABM, Leads, Pipeline, Engagement, Users) now grow with their rows. The
+  split around them could shrink to the window, so the white card ended there while the rows
+  ran on below it.
+- Detail modal forms: Save is pinned to the bottom of the modal (new `DrawerActions`), with
+  Cancel on the left and the named action on the right at one size, per the design system's
+  drawer footer. A line appears under the title once the body scrolls, so cut-off content no
+  longer looks like it runs into the subtitle.
+- Pipeline list view names its columns; the deal's Edit, Mark as won and Mark as lost buttons
+  are one size; the command palette says "Searching…" once; Data protection says "1 contact";
+  a module that is not built yet says "Coming soon" without the epic and spec path.
 - Moving a deal to the stage it is already in no longer writes an update or an audit row.
 
 ### Changed

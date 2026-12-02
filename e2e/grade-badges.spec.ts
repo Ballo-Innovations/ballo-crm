@@ -1,12 +1,11 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db, withRole } from "./db";
 
 // E4-04: the grade badge shows on kanban cards, the opportunity list and Account 360; the grade
 // filter combines with owner and sector (TC-13); the badge updates without a page reload after
 // a recompute.
-const db = new PrismaClient();
 const TAG = `e2e-gb-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -32,7 +31,7 @@ test.afterAll(async () => {
  * (Energy) is a plain Bronze deal in Qualify.
  */
 async function seed(prefix: string, racksStage: "PROPOSE" | "DISCOVER" = "PROPOSE") {
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const retail = await db.account.create({
     data: {
       name: `${prefix} Kafue Foods`,

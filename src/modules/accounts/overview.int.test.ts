@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { db } from "@/lib/db";
 import type { RbacUser } from "@/lib/rbac";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { getAccountOverview } from "./queries";
 
@@ -9,27 +9,22 @@ import { getAccountOverview } from "./queries";
 // empty) under a unique tag and removes it afterwards.
 const TAG = `ov${Date.now().toString(36)}`;
 const PRODUCT = `${TAG}-SDWAN`;
-const admin: RbacUser = { id: "admin", role: "ADMIN", teamId: null };
+let admin: RbacUser;
 let owner: RbacUser;
 let otherTeamRep: RbacUser;
 let accountId = "";
-const userIds: string[] = [];
+let org: TestOrg;
 
 beforeAll(async () => {
-  const mk = async (suffix: string, teamId: string) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: `Rep ${suffix}`, password: "x", teamId },
-    });
-    userIds.push(u.id);
-    return { id: u.id, role: u.role, teamId: u.teamId };
-  };
-  owner = await mk("owner", `${TAG}-a`);
-  otherTeamRep = await mk("other", `${TAG}-b`);
+  org = await createTestOrg(TAG);
+  admin = await org.user("admin", "ADMIN");
+  owner = await org.user("owner", "REP", `${TAG}-a`);
+  otherTeamRep = await org.user("other", "REP", `${TAG}-b`);
 
-  await db.product.create({
+  await org.db.product.create({
     data: { code: PRODUCT, name: "Test SD-WAN", category: "Connectivity", listPrice: 1 },
   });
-  const account = await db.account.create({
+  const account = await org.db.account.create({
     data: {
       name: `${TAG} Kariba Power Co.`,
       sector: "ENERGY",
@@ -60,7 +55,7 @@ beforeAll(async () => {
     [50_000_000, 50_000_000, "CLOSED_WON"],
     [22_000_000, 0, "CLOSED_LOST"],
   ] as const) {
-    await db.opportunity.create({
+    await org.db.opportunity.create({
       data: {
         accountId,
         ownerId: owner.id,
@@ -74,27 +69,22 @@ beforeAll(async () => {
   }
 });
 
-afterAll(async () => {
-  await db.opportunity.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.product.deleteMany({ where: { code: PRODUCT } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-});
+afterAll(() => org.remove());
 
 describe("getAccountOverview", () => {
   it("matches a SQL spot-check of ARR, open pipeline and weighted pipeline", async () => {
-    const [sql] = await db.$queryRaw<
+    const [sql] = await org.db.$queryRaw<
       { arr: bigint; pipeline: bigint; weighted: bigint; open_deals: bigint }[]
     >`
       SELECT
         (SELECT COALESCE(SUM("annualValue"), 0) FROM "Subscription"
-          WHERE "accountId" = ${accountId} AND active) AS arr,
+          WHERE "organisationId" = ${org.id} AND "accountId" = ${accountId} AND active) AS arr,
         (SELECT COALESCE(SUM(amount), 0) FROM "Opportunity"
-          WHERE "accountId" = ${accountId} AND stage NOT IN ('CLOSED_WON', 'CLOSED_LOST')) AS pipeline,
+          WHERE "organisationId" = ${org.id} AND "accountId" = ${accountId} AND stage NOT IN ('CLOSED_WON', 'CLOSED_LOST')) AS pipeline,
         (SELECT COALESCE(SUM("weightedValue"), 0) FROM "Opportunity"
-          WHERE "accountId" = ${accountId} AND stage NOT IN ('CLOSED_WON', 'CLOSED_LOST')) AS weighted,
+          WHERE "organisationId" = ${org.id} AND "accountId" = ${accountId} AND stage NOT IN ('CLOSED_WON', 'CLOSED_LOST')) AS weighted,
         (SELECT COUNT(*) FROM "Opportunity"
-          WHERE "accountId" = ${accountId} AND stage NOT IN ('CLOSED_WON', 'CLOSED_LOST')) AS open_deals
+          WHERE "organisationId" = ${org.id} AND "accountId" = ${accountId} AND stage NOT IN ('CLOSED_WON', 'CLOSED_LOST')) AS open_deals
     `;
     const o = await getAccountOverview(admin, accountId);
     expect(o).not.toBeNull();
@@ -117,7 +107,7 @@ describe("getAccountOverview", () => {
       sector: "ENERGY",
       tier: "TIER1",
       lifecycle: "ONBOARDING",
-      owner: "Rep owner",
+      owner: `${TAG} owner`,
       engagementScore: 64,
       healthScore: 0.82,
     });

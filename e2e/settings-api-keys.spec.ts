@@ -1,10 +1,9 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, request as playwrightRequest, test } from "@playwright/test";
 
 import { signIn } from "./helpers";
+import { DEMO_ORG_ID, db } from "./db";
 
 // E8-03: make an API key in Settings, call /api/v1 with it as its owner (TC-04), revoke it.
-const db = new PrismaClient();
 const TAG = `e2e-ak-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -23,6 +22,9 @@ test("a key made in Settings works with Bearer as its owner, and stops working o
   test.slow();
   const name = `${TAG}-${info.project.name}${info.repeatEachIndex}${info.retry} ERP sync`;
   const rep = await db.user.findUniqueOrThrow({ where: { email: "bwalya@compass.zm" } });
+  const { teamId: team } = await db.membership.findFirstOrThrow({
+    where: { organisationId: DEMO_ORG_ID, userId: rep.id },
+  });
 
   await signIn(page);
   await page.goto("/settings?tab=keys");
@@ -50,7 +52,13 @@ test("a key made in Settings works with Bearer as its owner, and stops working o
   expect(ok.status()).toBe(200);
   const viaKey = (await ok.json()).data.map((a: { id: string }) => a.id).sort();
   const mine = (
-    await db.account.findMany({ where: { owner: { teamId: rep.teamId } }, select: { id: true } })
+    await db.account.findMany({
+      where: {
+        organisationId: DEMO_ORG_ID,
+        owner: { memberships: { some: { organisationId: DEMO_ORG_ID, teamId: team } } },
+      },
+      select: { id: true },
+    })
   )
     .map((a) => a.id)
     .sort();

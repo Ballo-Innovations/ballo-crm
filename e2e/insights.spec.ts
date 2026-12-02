@@ -1,11 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db } from "./db";
 
 // E5-06: the insights feed lists what the rules found, filters by severity, links to the
 // records, and a dismissed insight stays dismissed after a reload (TC-44).
-const db = new PrismaClient();
 const TAG = `e2e-in-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {

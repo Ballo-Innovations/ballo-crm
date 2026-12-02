@@ -192,9 +192,17 @@ export function median(values: readonly number[]): number | null {
   return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
-/** `amount x p_stage x (0.8 + 0.4 x score/100)`, in whole ngwee. */
-export function weightedValue(amount: number, stage: Stage, score: number): number {
-  return Math.round(amount * STAGE_PROBABILITY[stage] * (0.8 + (0.4 * score) / 100));
+/**
+ * `amount x p_stage x (0.8 + 0.4 x score/100)`, in whole ngwee. `pStage` is the organisation's
+ * probability for the stage when it has set one (ADR-005), else the spec's.
+ */
+export function weightedValue(
+  amount: number,
+  stage: Stage,
+  score: number,
+  pStage: number = STAGE_PROBABILITY[stage],
+): number {
+  return Math.round(amount * pStage * (0.8 + (0.4 * score) / 100));
 }
 
 /** One grade lower; Bronze stays Bronze. */
@@ -253,7 +261,7 @@ function recencyLabel(days: number): string {
  * scoring spec. Pure: the same input always gives the same output.
  */
 export function computeScore(input: ScoreInput): ScoreExplanation {
-  const pStage = STAGE_PROBABILITY[input.stage];
+  const pStage = input.stageProbability ?? STAGE_PROBABILITY[input.stage];
   const coverage = committeeCoverage(input.committee);
   const held = new Set(input.committee.map((m) => m.role));
   const missing = COVERAGE_ROLES.filter((r) => !held.has(r));
@@ -277,7 +285,7 @@ export function computeScore(input: ScoreInput): ScoreExplanation {
   const factors: ScoreFactor[] = [
     {
       key: "stage",
-      label: `Stage: ${STAGE_LABEL[input.stage]}`,
+      label: `Stage: ${input.stageLabel ?? STAGE_LABEL[input.stage]}`,
       value: pStage,
       impact: sign(pStage >= 0.5),
     },
@@ -380,7 +388,7 @@ export function computeScore(input: ScoreInput): ScoreExplanation {
   const explanation: ScoreExplanation = {
     score,
     grade,
-    weightedValue: weightedValue(input.amount, input.stage, score),
+    weightedValue: weightedValue(input.amount, input.stage, score, pStage),
     factors,
     nextBestActions: actions.map((a) => a.label),
     ...(grade !== earned ? { downgradedFrom: earned } : {}),

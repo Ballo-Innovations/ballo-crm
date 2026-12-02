@@ -1,14 +1,22 @@
 # Product Requirements Document: Compass
 
+BalloCRM (kit name: Compass) is a multi-tenant SaaS for any B2B sales team (ADR-005). Each
+customer company is an **organisation**; everything in sections 1 to 4 is what one organisation
+gets, with its data kept apart from every other organisation's. The product was first built for
+Infratel, the first customer and design partner, as the iHub Hackathon 2026 Challenge 2 entry;
+the coverage matrix in section 2 is that challenge's list and still defines the core product.
+Section 6 holds the SaaS requirements.
+
 ## 1. Personas
 
-| Persona                                 | Goal                                             | Primary screens                    |
-| --------------------------------------- | ------------------------------------------------ | ---------------------------------- |
-| **Enterprise Account Manager (Mutale)** | Hit quota; know which deals to push today        | Pipeline, Account 360, Insights    |
-| **Head of Commercial (Chanda)**         | Forecast accurately; grow strategic accounts     | Executive dashboard, VSI, Forecast |
-| **Marketing / ABM lead (Thandiwe)**     | Run account-based campaigns; track tours & demos | ABM, Engagement                    |
-| **Legal / Contracts (Bwalya)**          | Generate, sign, store, renew contracts           | Contracts                          |
-| **Admin / IT**                          | Control access, audit, integrate                 | CIMS Admin, Integrations           |
+| Persona                                  | Goal                                             | Primary screens                    |
+| ---------------------------------------- | ------------------------------------------------ | ---------------------------------- |
+| **Enterprise Account Manager (Mutale)**  | Hit quota; know which deals to push today        | Pipeline, Account 360, Insights    |
+| **Head of Commercial (Chanda)**          | Forecast accurately; grow strategic accounts     | Executive dashboard, VSI, Forecast |
+| **Marketing / ABM lead (Thandiwe)**      | Run account-based campaigns; track tours & demos | ABM, Engagement                    |
+| **Legal / Contracts (Bwalya)**           | Generate, sign, store, renew contracts           | Contracts                          |
+| **Admin / IT**                           | Control access, audit, integrate                 | CIMS Admin, Integrations           |
+| **Founder or sales lead (new customer)** | Sign up, set the product up for their company    | Pricing, Sign-up, Onboarding       |
 
 Goals, outcomes and metrics: [00-goals-and-success-metrics.md](00-goals-and-success-metrics.md).
 
@@ -87,10 +95,128 @@ Goals, outcomes and metrics: [00-goals-and-success-metrics.md](00-goals-and-succ
 ## 4. Non-functional
 
 - Page load < 1.5s on seeded data (~200 accounts, ~600 opportunities).
-- Mobile-responsive (judges may open on phones).
+- Mobile-responsive (usable at 390px).
 - All writes audited. All lists paginated/searchable.
 - Works fully offline from docker-compose (LLM outputs cached).
 
-## 5. Out of scope (say it on the slide)
+## 5. Out of scope
 
-Multi-tenancy, native apps, marketing automation, billing.
+Native apps, marketing automation, billing (taking payment for a plan; see 6.9).
+
+Multi-tenancy was on this list for the hackathon. It is now in scope and built: section 6 and
+`docs/02-architecture/adr/ADR-005-multi-tenancy.md`.
+
+## 6. SaaS requirements (ADR-005, epic E12)
+
+### 6.1 Organisations and memberships
+
+- An organisation is one customer company. Every business record (account, contact, lead, deal,
+  product, contract, engagement event, audit row, API key and the rest) belongs to exactly one.
+- A user is a person, with one email across the platform. A membership joins a person to an
+  organisation and holds their role, team and whether they are active there. One person may
+  belong to several organisations with a different role in each.
+- Nothing one organisation does can read or change another organisation's data.
+- An admin adds users in Settings. An email that already has a BalloCRM account is added as a
+  member and keeps its own name and password.
+- An organisation has a status: trialing, active or suspended. Nobody can open a suspended
+  organisation; a deactivated member cannot open the organisation they were deactivated in.
+
+### 6.2 Sign-up and trial
+
+- `/signup` is public. It takes a name, email, password (10 characters or more) and company
+  name, and creates the person, their organisation and an Admin membership.
+- The organisation starts on a 14-day trial, no card needed, on Starter or on Growth when the
+  link asked for it (`/signup?plan=growth`). Enterprise is arranged with sales, never picked on
+  the form.
+- An email that already has an account is refused and told to sign in; that person adds another
+  organisation from inside the app.
+- Two companies with the same name get different slugs (`acme`, `acme-2`).
+- Sign-up is rate-limited to 5 an hour per caller. After it the person is signed in and sent to
+  onboarding.
+- The trial days left are shown in the app. The end of the trial is not enforced yet (6.9).
+
+### 6.3 Plans and pricing
+
+Prices are in Zambian kwacha, per user per month. One table in `src/lib/plans.ts` drives the
+pricing page and the limits.
+
+| Plan       | Price                 | Users     | Notes                                      |
+| ---------- | --------------------- | --------- | ------------------------------------------ |
+| Starter    | K450 per user a month | Up to 5   | The core CRM                               |
+| Growth     | K950 per user a month | Up to 25  | Adds Brutus wording and API keys (see 6.9) |
+| Enterprise | On request            | Unlimited | "Talk to sales" goes to the enquiry form   |
+
+- The seat limit is enforced when an admin adds or reactivates a member: the sixth active user
+  on Starter is refused with a message naming the plan, and allowed again once someone is
+  deactivated.
+- `/pricing` and the pricing section of the landing page are public and show the three plans, a
+  comparison table and where each button goes.
+
+### 6.4 Onboarding with Brutus
+
+- An admin of an organisation that is not set up yet is sent to `/onboarding`.
+- Step 1: the admin describes what the company sells and to whom (20 to 600 characters).
+- Brutus drafts the stage settings and up to 12 starter products from that description. The
+  draft is held to the same rules a person's own entries must pass; a reply that fails them, a
+  timeout or a missing key gives the standard template instead. The draft is cached per
+  organisation.
+- Nothing is saved to the pipeline or the catalogue until the admin confirms. The admin can edit
+  the draft first, or skip onboarding and keep the standard stages and an empty catalogue.
+- Confirming twice does not duplicate products. Every step is audited. Admins only.
+
+### 6.5 Organisation switching
+
+- Sign-in opens the organisation the person used last.
+- A person who belongs to several organisations switches between them from the app; the role
+  and team change with the organisation.
+- A signed-in person can set up another organisation of their own; they become its Admin and it
+  starts its own trial and onboarding.
+- Only organisations the person can open are offered: not a suspended one, and not one they
+  were deactivated in.
+
+### 6.6 Per-organisation stage settings
+
+- The six stages (Qualify, Discover, Propose, Negotiate, Closed won, Closed lost) are fixed,
+  because the scoring rules and dashboards are written against them.
+- Each organisation sets, per stage: its name, its win probability and, for the four open
+  stages, whether it is used.
+- Rules: every stage has a different name; at least two open stages stay in use; an open
+  stage's probability is between 1% and 99% and never goes down from one stage to the next; a
+  stage that still holds open deals cannot be switched off; a deal cannot be moved into a stage
+  that is switched off.
+- Saving the settings rescores every open deal, because the probabilities feed the score.
+- Today the settings are saved through onboarding; a settings screen for later changes is not
+  built (6.9).
+
+### 6.7 Per-organisation product catalogue
+
+- Each organisation has its own products. A product code is unique inside an organisation, so
+  two organisations may use the same code.
+- Subscriptions, whitespace and recommendations work from the organisation's own catalogue.
+- The recommendation rules themselves are still one shared table (6.9).
+
+### 6.8 Public entry points
+
+Requests with no signed-in user name their organisation explicitly:
+
+- API keys belong to an organisation and act with the owner's role there.
+- Webhooks carry `?org=<slug>`: `/api/v1/webhooks/balloads` and
+  `/api/v1/webhooks/email/inbound`. An unknown slug is answered exactly like a bad signature.
+- The public lead form is `/enquiry?org=<slug>`. Without `org` it is BalloCRM's own sales form
+  and writes to the organisation named by `PLATFORM_ORG_SLUG`.
+- The nightly job runs once per organisation that is not suspended.
+
+### 6.9 Not built yet
+
+Each has a ticket in epic E12 (`docs/04-delivery/03-tickets.csv`):
+
+- Billing and payment for a plan (out of scope for now).
+- Enforcing the end of the trial.
+- Emailed invitations (the `Invite` table exists; nothing sends or accepts one).
+- A platform admin console (see every organisation, suspend one).
+- Per-organisation sectors, currency and time zone: still the fixed sector list, kwacha and
+  Lusaka time.
+- Free-form stages beyond the six.
+- A stage settings screen after onboarding.
+- Per-organisation webhook secrets and recommendation rules.
+- Postgres row-level security as a second layer of isolation (E12-09).
