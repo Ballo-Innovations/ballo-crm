@@ -31,6 +31,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   sector, tier, lifecycle, city, website, employees and sites, and (managers and admins) the
   owner, who must be an active user. Owners and managers can edit; it is audited. Nothing could
   change these before, so a fresh workspace could never make a Tier 1 or 2 account for ABM.
+- Settings, Products: admins add products to the catalogue (code, name, category and list price
+  in kwacha a year) and change a product's name, category or price; the code never changes.
+  Audited. The catalogue came only from the seed before, so a fresh workspace had nothing for
+  deals, services, recommendations or demos to use.
 - E5-07: narratives and Focus List one-liners now use Brutus's own `crm-narrative` task
   instead of `content-generation`. `src/lib/llm.ts` sends the rule output as a list of facts
   (`recommendationTask`, `focusTask`), with the numbers a reply may use and the other products'

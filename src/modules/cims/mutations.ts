@@ -21,6 +21,8 @@ import {
   ERASED_NAME,
   newApiKeySchema,
   newUserSchema,
+  productInputSchema,
+  type ProductRow,
   userChangeSchema,
   type UserRow,
 } from "./types";
@@ -207,5 +209,54 @@ export async function setMarketingConsent(actor: SessionUser, accountId: string,
         data: { consentMarketing: consent },
         select: { id: true, consentMarketing: true },
       }),
+  );
+}
+
+// ---------- Product catalogue (first-run audit) ----------
+
+const PRODUCT_FIELDS = { code: true, name: true, category: true, listPrice: true } as const;
+
+/** Adds a product to the catalogue (ADMIN only). Codes are unique and never change. */
+export async function createProduct(actor: SessionUser, raw: unknown): Promise<ProductRow> {
+  assertCan(actor, "admin.manage");
+  const data = parseInput(productInputSchema, raw);
+  const taken = await db.product.findUnique({ where: { code: data.code }, select: { code: true } });
+  if (taken) {
+    throw new AppError("VALIDATION", "Another product already uses this code.", {
+      code: "Another product already uses this code.",
+    });
+  }
+  return withAudit<ProductRow>(
+    {
+      actor,
+      entity: "Product",
+      entityId: (p) => p.code,
+      action: "CREATE",
+      after: (p: ProductRow) => p,
+    },
+    () => db.product.create({ data, select: PRODUCT_FIELDS }),
+  );
+}
+
+/** Edits a product's name, category and list price (ADMIN only); the code stays. */
+export async function updateProduct(
+  actor: SessionUser,
+  code: string,
+  raw: unknown,
+): Promise<ProductRow> {
+  assertCan(actor, "admin.manage");
+  const before = await db.product.findUnique({ where: { code }, select: PRODUCT_FIELDS });
+  if (!before) throw new AppError("NOT_FOUND", "That product isn't available.");
+  const { code: _ignored, ...data } = parseInput(productInputSchema, { ...(raw as object), code });
+  return withAudit<ProductRow>(
+    {
+      actor,
+      entity: "Product",
+      entityId: code,
+      action: "UPDATE",
+      before,
+      after: (p: ProductRow) => p,
+    },
+    () => db.product.update({ where: { code }, data, select: PRODUCT_FIELDS }),
   );
 }
