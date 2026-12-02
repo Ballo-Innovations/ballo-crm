@@ -393,3 +393,48 @@ describe("planInsightSync: a new run keeps what was dismissed", () => {
     });
   });
 });
+
+describe("CONTRACT_RENEWAL: a contract at its 90, 60 or 30 day mark (E7-06, TC-64)", () => {
+  const renewal = (days: number, id = "c1") => ({
+    contractId: id,
+    title: "Kafue Mills - Master Services Agreement",
+    accountId: "a1",
+    accountName: "Kafue Mills",
+    endDate: ahead(days),
+  });
+
+  it("links each contract to the renewals page at its mark", () => {
+    const out = ofType(
+      { renewals: [renewal(80), renewal(45, "c2"), renewal(10, "c3")] },
+      "CONTRACT_RENEWAL",
+    );
+    expect(out.map((i) => i.linkHref)).toEqual([
+      "/contracts/renewals?open=c3&mark=30",
+      "/contracts/renewals?open=c1&mark=90",
+      "/contracts/renewals?open=c2&mark=60",
+    ]);
+    expect(out[0]!.severity).toBe("WARNING");
+    expect(out[0]!.accountId).toBe("a1");
+  });
+
+  it("ignores contracts more than 90 days out or already ended", () => {
+    expect(ofType({ renewals: [renewal(91), renewal(-1)] }, "CONTRACT_RENEWAL")).toEqual([]);
+  });
+
+  it("is not duplicated on a re-run, and the next mark replaces the old insight", () => {
+    const stored = ofType({ renewals: [renewal(62)] }, "CONTRACT_RENEWAL").map((d, i) => ({
+      ...d,
+      id: `s${i}`,
+    }));
+    const again = planInsightSync(
+      ofType({ renewals: [renewal(61.5)] }, "CONTRACT_RENEWAL"),
+      stored,
+    );
+    expect(again.create).toEqual([]);
+    expect(again.remove).toEqual([]);
+    const later = planInsightSync(ofType({ renewals: [renewal(59)] }, "CONTRACT_RENEWAL"), stored);
+    expect(later.create).toHaveLength(1);
+    expect(later.create[0]!.linkHref).toContain("mark=60");
+    expect(later.remove).toEqual(["s0"]);
+  });
+});
