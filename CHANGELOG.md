@@ -9,6 +9,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Brutus: only the launcher for the current width is mounted (the hidden one ran its WebGL
+  avatar on every page), and the desktop pill sits under modal backdrops instead of above them.
 - Demo warm-up: the nightly job now asks Brutus again for narratives and one-liners whose
   cached text is the template, when Brutus can be used. Before, text cached while Brutus was
   not reachable stayed the template until the facts changed (seen on dev).
