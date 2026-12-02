@@ -78,7 +78,9 @@ test("a new workspace sees the empty state and adds the starter templates", asyn
   await expectNoHorizontalScroll(page);
   await page.getByRole("button", { name: "Add starter templates" }).click();
   await expect(page.getByText("9 starter templates added")).toBeVisible();
-  await expect(page.getByText("SMS: first hello")).toBeVisible();
+  await expect(
+    page.locator("[data-template-name]:visible", { hasText: "SMS: first hello" }),
+  ).toBeVisible();
   await expect(page.getByText("9 templates", { exact: false })).toBeVisible();
 });
 

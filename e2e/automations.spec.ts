@@ -158,7 +158,9 @@ test("a manager without rules sees the empty state and adds the starters, switch
       page.getByText(/3 starter rules added, switched off|The starter rules are already here/),
     ).toBeVisible();
   }
-  await expect(page.getByText("New lead: call within a day")).toBeVisible();
+  await expect(
+    page.locator("[data-rule-name]:visible", { hasText: "New lead: call within a day" }).first(),
+  ).toBeVisible();
   const starters = await db.automationRule.findMany({
     where: { organisationId: DEMO_ORG_ID, name: "New lead: call within a day" },
   });

@@ -51,6 +51,7 @@ import { CHANNEL_LABEL } from "@/modules/pipeline/intake/types";
 import { LEAD_STATUS_LABEL, STAGE_LABEL } from "@/modules/pipeline/types";
 
 const GRADE_LABEL: Record<string, string> = {
+  PLATINUM: "Platinum",
   GOLD: "Gold",
   SILVER: "Silver",
   BRONZE: "Bronze",
@@ -663,7 +664,7 @@ function ActionFields({
       <select
         data-field={`actions.${index}.${field}`}
         value={action[field]}
-        onChange={(e) => onChange({ [field]: e.target.value })}
+        onChange={(e) => onChange({ [field]: e.target.value } as Partial<ActionDraft>)}
         className={cn(SELECT, err(field) && "border-danger")}
       >
         {empty !== undefined && <option value="">{empty}</option>}
