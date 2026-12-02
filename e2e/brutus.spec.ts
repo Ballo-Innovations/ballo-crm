@@ -83,6 +83,8 @@ test("a starter question lists Focus List deals that open in the drawer", async 
   ).toBeVisible();
 
   await first.click();
+  // The deal opens in its drawer, and the URL names it so the view can be shared.
+  await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page).toHaveURL(new RegExp(href!.replace(/[?]/g, "\\?")));
   await expectNoHorizontalScroll(page);
 });
