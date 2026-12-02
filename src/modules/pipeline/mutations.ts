@@ -26,6 +26,7 @@ import {
 
 import { getStageConfig, leadReadFilter } from "./queries";
 import {
+  accountForConvert,
   buildStageConfig,
   canEditLead,
   canEditOpportunity,
@@ -413,10 +414,21 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
   if (before.status === "CONVERTED") {
     throw new AppError("CONFLICT", "This lead has been converted already.");
   }
+  if (before.status === "SUGGESTED" || before.status === "REJECTED") {
+    throw new AppError("CONFLICT", "Accept the suggested lead before converting it.");
+  }
   if (!canEditLead(user, { ownerId: before.ownerId })) {
     throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can convert it.");
   }
-  const data = parseInput(convertLeadSchema, raw);
+  const parsed = parseInput(convertLeadSchema, raw);
+  // A renewal, expansion or win-back lead converts onto its own account without asking (E13-03).
+  const onAccount = accountForConvert(
+    await db.lead.findUniqueOrThrow({
+      where: { id: leadId },
+      select: { kind: true, accountId: true },
+    }),
+  );
+  const data = onAccount ? { ...parsed, accountId: onAccount, sector: null } : parsed;
   if (data.accountId) {
     await assertAccountVisible(user, data.accountId);
   } else if (!data.sector && !before.sector) {

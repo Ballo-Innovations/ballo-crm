@@ -1,10 +1,11 @@
 // pipeline module - lead intake (E9-09). Every channel that can bring in a lead (website form,
 // email, SMS, API) hands its item to `ingestLead` in handler.ts, which applies one set of rules.
 
-import { LeadChannel, Sector } from "@prisma/client";
+import { LeadChannel, type LeadKind, type LeadStatus, Sector } from "@prisma/client";
 import { z } from "zod";
 
 import { normalizePhone } from "@/modules/accounts/phone";
+import type { EvidenceInput, IdentityInput, MessageInput } from "@/modules/leadgen/types";
 
 /** What a channel received, before any rule runs. Every field but `channel` is optional. */
 export type IntakeItem = {
@@ -24,6 +25,27 @@ export type IntakeItem = {
   source?: string | null;
   /** What the channel sent, kept on the lead for the record. */
   raw?: unknown;
+
+  // Lead engine (E13-03, docs/01-product/05-lead-engine-spec.md). All optional: an item from an
+  // E9-09 channel leaves them out and is handled exactly as before.
+  /** NEW_BUSINESS unless the source says renewal, expansion or win-back. */
+  kind?: LeadKind | null;
+  /** The source that produced it (`whatsapp`, `tenders`); E9-09 channels get theirs by default. */
+  sourceKey?: string | null;
+  /** The ad, form, event, webinar, partner or file it came from. */
+  campaign?: string | null;
+  /** 0 to 100 (spec section 4). Under the source's threshold the lead is Suggested. */
+  confidence?: number | null;
+  /** Why the lead exists: links and quotes (spec section 5). An item with evidence needs no
+   * email or phone: the evidence is how to follow it up. */
+  evidence?: readonly EvidenceInput[] | null;
+  /** The existing account it is about, when the source knows it (renewal, expansion). */
+  accountId?: string | null;
+  contractId?: string | null;
+  /** The conversation, when the channel has one; otherwise `message` is stored as one. */
+  messages?: readonly MessageInput[] | null;
+  /** The person's ids on other channels (WhatsApp number, Messenger id, X handle). */
+  identities?: readonly IdentityInput[] | null;
 };
 
 /** The lead fields the rules produce from an item. */
@@ -40,10 +62,12 @@ export type DraftResult = { ok: true; draft: LeadDraft } | { ok: false; reason: 
 
 /** What happened to an item. */
 export type IntakeOutcome =
-  | { kind: "CREATED"; leadId: string }
+  /** A new lead: NEW, or SUGGESTED for review, or REJECTED by triage (E13-03). */
+  | { kind: "CREATED"; leadId: string; status?: LeadStatus }
   /** The same item (channel + reference) arrived before. */
   | { kind: "DUPLICATE"; leadId: string }
-  /** Added to the open lead from the same email or phone. */
+  /** Added to the open lead from the same email, phone or channel id, or to the lead about the
+   * same company and kind from the last 30 days (E13-03). */
   | { kind: "MERGED"; leadId: string }
   /** The sender is already a contact: logged on their account as an engagement event. */
   | { kind: "EXISTING_CONTACT"; accountId: string; contactId: string; eventId: string }

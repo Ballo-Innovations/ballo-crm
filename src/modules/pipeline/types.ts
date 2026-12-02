@@ -9,6 +9,7 @@ import {
   EngagementType,
   Grade,
   LeadChannel,
+  type LeadKind,
   LeadStatus,
   Sector,
   Stage,
@@ -41,6 +42,14 @@ export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
   CONVERTED: "Converted",
   SUGGESTED: "Suggested",
   REJECTED: "Rejected",
+};
+
+/** How the lead relates to the organisation's customers (lead engine, E13-03). */
+export const LEAD_KIND_LABEL: Record<LeadKind, string> = {
+  NEW_BUSINESS: "New business",
+  RENEWAL: "Renewal",
+  EXPANSION: "Expansion",
+  WINBACK: "Win-back",
 };
 
 const blankToNull = (v: unknown) =>
@@ -116,6 +125,13 @@ export type LeadRow = {
   createdAt: Date;
   /** Set once the lead is converted (E1-02). */
   convertedOpportunityId: string | null;
+  /** NEW_BUSINESS, or RENEWAL, EXPANSION, WINBACK on an existing account (E13-03). */
+  kind: LeadKind;
+  /** The existing account (and contract) the lead is about, when known (E13-03). */
+  accountId: string | null;
+  contractId: string | null;
+  account: { name: string } | null;
+  contract: { title: string; annualValue: number } | null;
 };
 
 export type LeadListParams = {

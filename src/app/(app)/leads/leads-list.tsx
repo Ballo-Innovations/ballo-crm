@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { formatPhone } from "@/modules/accounts/phone";
 import { SECTOR_LABEL } from "@/modules/accounts/types";
 import { convertLeadAction, createLeadAction, updateLeadAction } from "@/modules/pipeline/actions";
-import { leadAge, leadListToQuery } from "@/modules/pipeline/service";
+import { accountForConvert, leadAge, leadListToQuery } from "@/modules/pipeline/service";
 import { CHANNEL_LABEL } from "@/modules/pipeline/intake/types";
 import {
   EDITABLE_LEAD_STATUSES,
@@ -32,6 +32,7 @@ import {
   LEAD_SECTORS,
   LEAD_STATUS_LABEL,
   LEAD_STATUSES,
+  LEAD_KIND_LABEL,
   type LeadListParams,
   type LeadListResult,
   type LeadRow,
@@ -300,6 +301,9 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
     ["Phone", lead.phone && formatPhone(lead.phone)],
     ["Sector", lead.sector && SECTOR_LABEL[lead.sector]],
     ["Came in via", CHANNEL_LABEL[lead.channel]],
+    ["Kind", lead.kind === "NEW_BUSINESS" ? null : LEAD_KIND_LABEL[lead.kind]],
+    ["Account", lead.account?.name ?? null],
+    ["Contract", lead.contract?.title ?? null],
     ["Source", lead.source],
     ["Owner", lead.owner ?? "Unassigned"],
     ["Notes", lead.notes],
@@ -584,6 +588,14 @@ function ConvertForm({
 }) {
   const match = accounts.find((a) => a.name.toLowerCase() === lead.company.toLowerCase());
   const [target, setTarget] = useState<"new" | "existing">(match ? "existing" : "new");
+  // A renewal, expansion or win-back lead converts onto its own account without asking (E13-03).
+  const fixedAccount = accountForConvert(lead);
+  const dealName =
+    lead.kind === "RENEWAL" && lead.contract
+      ? `Renewal: ${lead.contract.title}`.slice(0, 120)
+      : lead.company;
+  const dealAmount =
+    lead.kind === "RENEWAL" && lead.contract ? String(lead.contract.annualValue / 100) : undefined;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
   const selectClass =
@@ -593,14 +605,14 @@ function ConvertForm({
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const input = {
-      accountId: target === "existing" ? String(fd.get("accountId") ?? "") : "",
-      sector: target === "new" ? String(fd.get("sector") ?? "") : "",
+      accountId: fixedAccount ?? (target === "existing" ? String(fd.get("accountId") ?? "") : ""),
+      sector: !fixedAccount && target === "new" ? String(fd.get("sector") ?? "") : "",
       name: String(fd.get("name") ?? ""),
       amount: String(fd.get("amount") ?? ""),
       closeDate: String(fd.get("closeDate") ?? ""),
       productCodes: String(fd.get("productCodes") ?? ""),
     };
-    if (target === "existing" && !input.accountId) {
+    if (!fixedAccount && target === "existing" && !input.accountId) {
       setErrors({ accountId: "Pick the account." });
       return;
     }
@@ -623,70 +635,96 @@ function ConvertForm({
       <p className="text-mute text-sm">
         {lead.contactName} becomes a contact at the account, and the deal starts in Qualify.
       </p>
-      <div role="radiogroup" aria-label="Account" className="flex flex-col gap-1.5 pt-3">
-        <span className="text-[13px] font-semibold">Account</span>
-        {(
-          [
-            ["new", `New account: ${lead.company}`],
-            ["existing", "An existing account"],
-          ] as const
-        ).map(([v, label]) => (
-          <button
-            key={v}
-            type="button"
-            role="radio"
-            aria-checked={target === v}
-            onClick={() => setTarget(v)}
-            className={cn(
-              "rounded-2xl border px-4 py-3 text-left text-sm transition-colors",
-              target === v ? "border-ink bg-soft font-semibold" : "border-line hover:border-ink",
+      {fixedAccount ? (
+        <div className="flex flex-col gap-1.5 pt-3">
+          <span className="text-[13px] font-semibold">Account</span>
+          <p className="border-ink bg-soft rounded-2xl border px-4 py-3 text-sm font-semibold">
+            {LEAD_KIND_LABEL[lead.kind]} on {lead.account?.name ?? lead.company}
+            {lead.contract && (
+              <span className="text-mute block text-xs font-normal">
+                Contract: {lead.contract.title}
+              </span>
             )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {target === "existing" ? (
-        <label className="flex flex-col gap-1.5 pt-3">
-          <span className={cn("text-[13px] font-semibold", errors.accountId && "text-danger")}>
-            Which account
-          </span>
-          <select
-            name="accountId"
-            defaultValue={match?.id ?? ""}
-            className={cn(selectClass, errors.accountId && "border-danger")}
-          >
-            <option value="">Pick the account</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-          {errors.accountId && <span className="text-danger pl-1 text-xs">{errors.accountId}</span>}
-        </label>
+          </p>
+        </div>
       ) : (
-        <label className="flex flex-col gap-1.5 pt-3">
-          <span className={cn("text-[13px] font-semibold", errors.sector && "text-danger")}>
-            Sector
-          </span>
-          <select
-            name="sector"
-            defaultValue={lead.sector ?? ""}
-            className={cn(selectClass, errors.sector && "border-danger")}
-          >
-            <option value="">Pick a sector</option>
-            {LEAD_SECTORS.map((s) => (
-              <option key={s} value={s}>
-                {SECTOR_LABEL[s]}
-              </option>
+        <>
+          <div role="radiogroup" aria-label="Account" className="flex flex-col gap-1.5 pt-3">
+            <span className="text-[13px] font-semibold">Account</span>
+            {(
+              [
+                ["new", `New account: ${lead.company}`],
+                ["existing", "An existing account"],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={target === v}
+                onClick={() => setTarget(v)}
+                className={cn(
+                  "rounded-2xl border px-4 py-3 text-left text-sm transition-colors",
+                  target === v
+                    ? "border-ink bg-soft font-semibold"
+                    : "border-line hover:border-ink",
+                )}
+              >
+                {label}
+              </button>
             ))}
-          </select>
-          {errors.sector && <span className="text-danger pl-1 text-xs">{errors.sector}</span>}
-        </label>
+          </div>
+          {target === "existing" ? (
+            <label className="flex flex-col gap-1.5 pt-3">
+              <span className={cn("text-[13px] font-semibold", errors.accountId && "text-danger")}>
+                Which account
+              </span>
+              <select
+                name="accountId"
+                defaultValue={match?.id ?? ""}
+                className={cn(selectClass, errors.accountId && "border-danger")}
+              >
+                <option value="">Pick the account</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              {errors.accountId && (
+                <span className="text-danger pl-1 text-xs">{errors.accountId}</span>
+              )}
+            </label>
+          ) : (
+            <label className="flex flex-col gap-1.5 pt-3">
+              <span className={cn("text-[13px] font-semibold", errors.sector && "text-danger")}>
+                Sector
+              </span>
+              <select
+                name="sector"
+                defaultValue={lead.sector ?? ""}
+                className={cn(selectClass, errors.sector && "border-danger")}
+              >
+                <option value="">Pick a sector</option>
+                {LEAD_SECTORS.map((s) => (
+                  <option key={s} value={s}>
+                    {SECTOR_LABEL[s]}
+                  </option>
+                ))}
+              </select>
+              {errors.sector && <span className="text-danger pl-1 text-xs">{errors.sector}</span>}
+            </label>
+          )}
+        </>
       )}
-      <PillField name="name" label="Deal name" defaultValue={lead.company} error={errors.name} />
-      <PillField name="amount" inputMode="decimal" label="Annual value (K)" error={errors.amount} />
+      <PillField name="name" label="Deal name" defaultValue={dealName} error={errors.name} />
+      <PillField
+        name="amount"
+        inputMode="decimal"
+        label="Annual value (K)"
+        defaultValue={dealAmount}
+        error={errors.amount}
+      />
       <PillField name="closeDate" type="date" label="Expected close" error={errors.closeDate} />
       <PillField
         name="productCodes"

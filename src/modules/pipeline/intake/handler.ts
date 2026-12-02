@@ -18,12 +18,40 @@ import { createNotification } from "@/modules/notifications/mutations";
 import { leadAssigned } from "@/modules/notifications/service";
 
 import {
+  clampConfidence,
+  companySearchWord,
+  evidenceToAdd,
+  identitiesFor,
+  idsInText,
+  intakeStatus,
+  lawfulBasisFor,
+  lookAlikeReason,
+  messagesToStore,
+  sameCompany,
+  signalWindowStart,
+  sourceKeyFor,
+  withMergeSuggestions,
+} from "@/modules/leadgen/service";
+import { runSteps } from "@/modules/leadgen/steps";
+import type { Steps } from "@/modules/leadgen/steps/types";
+import {
+  findByIdentities,
+  JOINABLE_STATUSES,
+  matchAccount,
+  matchContract,
+  saveEvidence,
+  saveIdentities,
+  saveMessages,
+  sourceThreshold,
+} from "@/modules/leadgen/store";
+import type { IdentityInput, MergeSuggestion } from "@/modules/leadgen/types";
+
+import {
   appendNote,
   buildLeadDraft,
   createRateLimiter,
-  domainMatchesWebsite,
-  emailDomain,
-  isFreeMail,
+  UNKNOWN_COMPANY,
+  UNKNOWN_CONTACT,
   type RateLimiter,
 } from "./service";
 import {
@@ -41,9 +69,10 @@ type IntakeContext = {
   /** The organisation the lead is for, when there is no actor to take it from (ADR-005). */
   organisationId?: string;
   now?: Date;
+  /** The steps to run (tests pass their own); the shipped ones by default. */
+  steps?: Steps;
 };
 
-const OPEN_STATUSES = ["NEW", "CONTACTED", "QUALIFIED"] as const;
 /** The raw item kept on the lead is capped, so a large email cannot bloat the table. */
 const RAW_MAX_CHARS = 10_000;
 
@@ -59,6 +88,11 @@ const LEAD_AUDIT_FIELDS = {
   ownerId: true,
   channel: true,
   channelRef: true,
+  kind: true,
+  sourceKey: true,
+  confidence: true,
+  accountId: true,
+  contractId: true,
 } as const;
 
 function rawJson(raw: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull {
@@ -69,6 +103,8 @@ function rawJson(raw: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull {
   return JSON.parse(text) as Prisma.InputJsonValue;
 }
 
+const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
+
 /** Ways to reach the same person: their email (any case) or phone. */
 function samePerson(email: string | null, phone: string | null) {
   return [
@@ -77,42 +113,139 @@ function samePerson(email: string | null, phone: string | null) {
   ];
 }
 
-/**
- * Who should own a new lead: the rep whose API key sent it, else the owner of the account whose
- * website matches the sender's email domain, else nobody (the unassigned pool reps pick up from).
- */
-async function ownerFor(
-  db: TenantClient,
-  email: string | null,
-  actor: SessionUser | null,
-): Promise<string | null> {
-  if (actor?.role === "REP") return actor.id;
-  const domain = email ? emailDomain(email) : null;
-  if (!domain || isFreeMail(domain)) return null;
-  const labels = domain.split(".");
-  const suffixes = labels.slice(0, -1).map((_, i) => labels.slice(i).join("."));
-  const candidates = await db.account.findMany({
-    where: {
-      OR: suffixes.map((s) => ({ website: { contains: s, mode: "insensitive" as const } })),
-    },
-    select: { ownerId: true, website: true },
-    orderBy: { createdAt: "asc" },
-    take: 20,
-  });
-  return candidates.find((a) => domainMatchesWebsite(domain, a.website))?.ownerId ?? null;
-}
-
 function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
 }
 
+/** Adds what a second item brings to the lead it joins: note, evidence, messages, ids. */
+async function joinLead(
+  db: TenantClient,
+  leadId: string,
+  ctx: { actor: SessionUser | null; organisationId: string; now: Date },
+  add: {
+    item: IntakeItem;
+    notes: string;
+    email: string | null;
+    phone: string | null;
+    identities: IdentityInput[];
+  },
+): Promise<IntakeOutcome> {
+  const before = await db.lead.findUniqueOrThrow({
+    where: { id: leadId },
+    select: LEAD_AUDIT_FIELDS,
+  });
+  const data = {
+    notes: appendNote(before.notes, add.notes),
+    email: before.email ?? add.email,
+    phone: before.phone ?? add.phone,
+  };
+  await withAudit(
+    {
+      actor: ctx.actor,
+      organisationId: ctx.organisationId,
+      entity: "Lead",
+      entityId: leadId,
+      action: "UPDATE",
+      before,
+      after: (l: unknown) => l,
+    },
+    () => db.lead.update({ where: { id: leadId }, data, select: LEAD_AUDIT_FIELDS }),
+  );
+  await saveEvidence(db, leadId, add.item.evidence ?? [], ctx.now);
+  await saveMessages(db, leadId, add.item.channel, messagesToStore(add.item, ctx.now));
+  await saveIdentities(db, leadId, add.identities);
+  return { kind: "MERGED", leadId };
+}
+
+/**
+ * Open leads that look like the same person as this one (same name and company, or one of
+ * their ids written in the message). The merge is suggested on both leads, never done.
+ */
+async function suggestLookAlikes(
+  db: TenantClient,
+  lead: { id: string; contactName: string; company: string },
+  message: string | null | undefined,
+  now: Date,
+): Promise<void> {
+  const placeholders = { company: UNKNOWN_COMPANY, contactName: UNKNOWN_CONTACT };
+  const found = new Map<string, MergeSuggestion["reason"]>();
+  const word = companySearchWord(lead.company);
+  if (word && lead.contactName.trim()) {
+    const named = await db.lead.findMany({
+      where: {
+        id: { not: lead.id },
+        status: { in: [...JOINABLE_STATUSES] },
+        contactName: { equals: lead.contactName.trim(), mode: "insensitive" },
+        company: { contains: word, mode: "insensitive" },
+      },
+      select: { id: true, contactName: true, company: true },
+      take: 10,
+    });
+    for (const other of named) {
+      const reason = lookAlikeReason(lead, other, placeholders);
+      if (reason) found.set(other.id, reason);
+    }
+  }
+  const written = idsInText(message);
+  if (written.length) {
+    const held = await db.leadIdentity.findMany({
+      where: {
+        OR: written.map((i) => ({ kind: i.kind, value: i.value })),
+        leadId: { not: lead.id },
+        lead: { status: { in: [...JOINABLE_STATUSES] } },
+      },
+      select: { leadId: true },
+    });
+    for (const h of held)
+      if (h.leadId && !found.has(h.leadId)) found.set(h.leadId, "ID_IN_MESSAGE");
+  }
+  if (!found.size) return;
+  const pairs: [string, MergeSuggestion[]][] = [
+    [lead.id, [...found].map(([leadId, reason]) => ({ leadId, reason }))],
+    ...[...found].map(([other, reason]): [string, MergeSuggestion[]] => [
+      other,
+      [{ leadId: lead.id, reason }],
+    ]),
+  ];
+  for (const [id, add] of pairs) {
+    const row = await db.lead.findUniqueOrThrow({ where: { id }, select: { enrichment: true } });
+    await db.lead.update({
+      where: { id },
+      data: { enrichment: json(withMergeSuggestions(row.enrichment, add, now)) },
+    });
+  }
+}
+
+/** Steps that failed are logged on the organisation's integration log; the lead is kept. */
+async function logStepFailures(
+  db: TenantClient,
+  leadId: string,
+  failures: { step: string; error: string }[],
+): Promise<void> {
+  if (!failures.length) return;
+  await db.integrationLog.createMany({
+    data: failures.map((f) => ({
+      adapter: "LEADGEN",
+      direction: "IN",
+      status: "STEP_SKIPPED",
+      payload: { leadId, step: f.step, error: f.error.slice(0, 500) },
+    })),
+  });
+}
+
 /**
  * One item from any channel, through one set of rules:
- * 1. Build the lead fields (buildLeadDraft); refuse it with no email or phone.
+ * 1. Build the lead fields (buildLeadDraft); refuse it with no email or phone (and no evidence).
  * 2. The same channel reference seen before is a DUPLICATE (webhook retries).
- * 3. A sender who is already a contact gets an engagement event on their account, not a lead.
- * 4. A sender with an open lead gets the message added to that lead (MERGED).
- * 5. Otherwise a NEW lead, with an owner when one can be found. Every write is audited.
+ * 3. A sender who is already a contact (by email, phone or a channel id) gets an engagement
+ *    event on their account, not a lead.
+ * 4. A sender with an open or suggested lead (by email, phone or a channel id) joins that lead
+ *    (MERGED); so does a signal about the same company and kind from the last 30 days.
+ * 5. Otherwise a new lead: linked to the account it matches (named, website domain or name)
+ *    and owned by that account's owner; SUGGESTED when the source is review-first or the
+ *    confidence is under the source's threshold, else NEW. The steps (triage, enrich, score,
+ *    assign) run before it is saved; one that fails is logged and skipped. Every write is
+ *    audited, and everything is read and written inside the organisation only (ADR-005).
  */
 export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<IntakeOutcome> {
   const now = ctx.now ?? new Date();
@@ -123,6 +256,9 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
   if (!built.ok) return { kind: "REJECTED", reason: built.reason };
   const { draft } = built;
   const channelRef = item.channelRef?.trim() || null;
+  const kind = item.kind ?? "NEW_BUSINESS";
+  const identities = identitiesFor(draft, item.identities);
+  const audit = { actor: ctx.actor, organisationId, now };
 
   if (channelRef) {
     const seen = await db.lead.findUnique({
@@ -135,11 +271,14 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
   }
 
   const person = samePerson(draft.email, draft.phone);
-  const contact = await db.contact.findFirst({
-    where: { OR: person },
-    select: { id: true, accountId: true },
-    orderBy: { id: "asc" },
-  });
+  const byId = await findByIdentities(db, identities);
+  const contact = person.length
+    ? ((await db.contact.findFirst({
+        where: { OR: person },
+        select: { id: true, accountId: true },
+        orderBy: { id: "asc" },
+      })) ?? byId.contact)
+    : byId.contact;
   if (contact) {
     const event = await withAudit(
       {
@@ -176,33 +315,81 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
     };
   }
 
-  const open = await db.lead.findFirst({
-    where: { status: { in: [...OPEN_STATUSES] }, OR: person },
-    select: LEAD_AUDIT_FIELDS,
-    orderBy: { createdAt: "asc" },
-  });
-  if (open) {
-    const data = {
-      notes: appendNote(open.notes, draft.notes),
-      email: open.email ?? draft.email,
-      phone: open.phone ?? draft.phone,
-    };
-    await withAudit(
-      {
-        actor: ctx.actor,
-        organisationId,
-        entity: "Lead",
-        entityId: open.id,
-        action: "UPDATE",
-        before: open,
-        after: (l: unknown) => l,
-      },
-      () => db.lead.update({ where: { id: open.id }, data, select: LEAD_AUDIT_FIELDS }),
-    );
-    return { kind: "MERGED", leadId: open.id };
+  const open = person.length
+    ? await db.lead.findFirst({
+        where: { status: { in: [...JOINABLE_STATUSES] }, OR: person },
+        select: { id: true },
+        orderBy: { createdAt: "asc" },
+      })
+    : null;
+  const joinId = open?.id ?? byId.lead?.id;
+  const join = { item, notes: draft.notes, email: draft.email, phone: draft.phone, identities };
+  if (joinId) return joinLead(db, joinId, audit, join);
+
+  // A second signal (an item with evidence) about the same company and kind within 30 days.
+  if (item.evidence?.length) {
+    const word = companySearchWord(draft.company);
+    const recent = word
+      ? await db.lead.findMany({
+          where: {
+            status: { in: [...JOINABLE_STATUSES] },
+            kind,
+            createdAt: { gte: signalWindowStart(now) },
+            company: { contains: word, mode: "insensitive" },
+          },
+          select: { id: true, company: true },
+          orderBy: { createdAt: "asc" },
+          take: 50,
+        })
+      : [];
+    const same = recent.find((l) => sameCompany(draft.company, l.company, UNKNOWN_COMPANY));
+    if (same) return joinLead(db, same.id, audit, join);
   }
 
-  const ownerId = await ownerFor(db, draft.email, ctx.actor);
+  const account = await matchAccount(db, {
+    accountId: item.accountId,
+    email: draft.email,
+    company: draft.company,
+    placeholder: UNKNOWN_COMPANY,
+  });
+  const sourceKey = sourceKeyFor(item.channel, item.sourceKey);
+  const confidence = clampConfidence(item.confidence);
+  const status = intakeStatus({
+    sourceKey,
+    confidence,
+    threshold: await sourceThreshold(db, sourceKey),
+  });
+  const { lead: stepped, failures } = await runSteps(
+    {
+      ...draft,
+      // A signal about a known account with no company of its own takes the account's name.
+      company: draft.company === UNKNOWN_COMPANY && account ? account.name : draft.company,
+      channel: item.channel,
+      kind,
+      status,
+      sourceKey,
+      campaign: item.campaign?.trim().slice(0, 200) || null,
+      confidence,
+      accountId: account?.id ?? null,
+      contractId: await matchContract(db, item.contractId, account?.id ?? null),
+      // The account's owner (E13-18 rules: account owner, then the sending rep), else the pool.
+      ownerId: account?.ownerId ?? (ctx.actor?.role === "REP" ? ctx.actor.id : null),
+      triage: null,
+      rejectedReason: null,
+      fitScore: null,
+      grade: null,
+      fitFactors: null,
+      enrichment: {},
+      slaDueAt: null,
+      evidence: evidenceToAdd([], item.evidence, now),
+      messages: messagesToStore(item, now),
+      identities,
+    },
+    { organisationId, db, now, actorId: ctx.actor?.id ?? null },
+    ctx.steps,
+  );
+
+  let leadId: string;
   try {
     const lead = await withAudit(
       {
@@ -216,22 +403,41 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
       () =>
         db.lead.create({
           data: {
-            ...draft,
+            company: stepped.company,
+            contactName: stepped.contactName,
+            email: stepped.email,
+            phone: stepped.phone,
+            sector: stepped.sector,
+            notes: stepped.notes,
             source: item.source?.trim() || null,
-            ownerId,
+            ownerId: stepped.ownerId,
             channel: item.channel,
             channelRef,
             intake: rawJson(item.raw),
+            kind: stepped.kind,
+            status: stepped.status,
+            sourceKey: stepped.sourceKey,
+            campaign: stepped.campaign,
+            confidence: stepped.confidence,
+            accountId: stepped.accountId,
+            contractId: stepped.contractId,
+            lawfulBasis: lawfulBasisFor(item.channel, stepped.kind),
+            triage: stepped.triage,
+            rejectedReason: stepped.rejectedReason,
+            fitScore: stepped.fitScore,
+            grade: stepped.grade,
+            fitFactors: stepped.fitFactors ? json(stepped.fitFactors) : Prisma.DbNull,
+            enrichment: Object.keys(stepped.enrichment).length
+              ? json(stepped.enrichment)
+              : Prisma.DbNull,
+            assignedAt: stepped.ownerId ? now : null,
+            slaDueAt: stepped.slaDueAt,
+            createdAt: now,
           },
           select: LEAD_AUDIT_FIELDS,
         }),
     );
-    await createNotification(
-      organisationId,
-      leadAssigned({ id: lead.id, company: draft.company, ownerId }, item.channel),
-      ctx.actor?.id,
-    );
-    return { kind: "CREATED", leadId: lead.id };
+    leadId = lead.id;
   } catch (err) {
     // Two copies of the same item at once: the second loses the race on (channel, channelRef).
     if (channelRef && isUniqueViolation(err)) {
@@ -245,6 +451,31 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
     }
     throw err;
   }
+
+  await saveEvidence(db, leadId, stepped.evidence, now);
+  await saveMessages(db, leadId, item.channel, stepped.messages);
+  await saveIdentities(db, leadId, stepped.identities);
+  await logStepFailures(db, leadId, failures);
+  if (stepped.status !== "REJECTED") {
+    await suggestLookAlikes(
+      db,
+      { id: leadId, contactName: stepped.contactName, company: stepped.company },
+      item.message,
+      now,
+    );
+  }
+  // Suggested and rejected leads wait for review: nobody is told about them yet (E13-08).
+  if (stepped.status === "NEW") {
+    await createNotification(
+      organisationId,
+      leadAssigned(
+        { id: leadId, company: stepped.company, ownerId: stepped.ownerId },
+        item.channel,
+      ),
+      ctx.actor?.id,
+    );
+  }
+  return { kind: "CREATED", leadId, status: stepped.status };
 }
 
 /** 5 enquiries per 10 minutes per caller; per process, in memory (as the webhooks). */

@@ -71,6 +71,11 @@ const LEAD_FIELDS = {
   ownerId: true,
   createdAt: true,
   convertedOpportunityId: true,
+  kind: true,
+  accountId: true,
+  contractId: true,
+  account: { select: { name: true } },
+  contract: { select: { title: true, annualValue: true } },
 } as const;
 
 async function withOwners<T extends { ownerId: string | null }>(db: TenantClient, rows: T[]) {
@@ -82,6 +87,11 @@ async function withOwners<T extends { ownerId: string | null }>(db: TenantClient
   );
   return rows.map((r) => ({ ...r, owner: r.ownerId ? (names.get(r.ownerId) ?? null) : null }));
 }
+
+/** Leads a person works: not waiting for review (SUGGESTED) and not turned down (REJECTED). */
+export const REVIEWED_ONLY: Prisma.LeadWhereInput = {
+  status: { notIn: ["SUGGESTED", "REJECTED"] },
+};
 
 /** Every word must appear in the company, the contact name or the email. */
 function searchFilter(q: string): Prisma.LeadWhereInput[] {
@@ -101,7 +111,9 @@ export async function listLeads(user: RbacUser, p: LeadListParams): Promise<Lead
   const where: Prisma.LeadWhereInput = {
     AND: [
       scope,
-      ...(p.status.length ? [{ status: { in: p.status } }] : []),
+      // Suggested and rejected leads wait in the review queue (E13-03, E13-08): they are shown
+      // only when asked for by status, never in the default view or its counts.
+      p.status.length ? { status: { in: p.status } } : REVIEWED_ONLY,
       ...(p.sector.length ? [{ sector: { in: p.sector } }] : []),
       ...(p.channel?.length ? [{ channel: { in: p.channel } }] : []),
       ...searchFilter(p.q),
@@ -109,7 +121,7 @@ export async function listLeads(user: RbacUser, p: LeadListParams): Promise<Lead
   };
   const [total, grandTotal] = await Promise.all([
     db.lead.count({ where }),
-    db.lead.count({ where: scope }),
+    db.lead.count({ where: { AND: [scope, REVIEWED_ONLY] } }),
   ]);
   const pageCount = Math.max(1, Math.ceil(total / p.pageSize));
   const page = Math.min(p.page, pageCount);

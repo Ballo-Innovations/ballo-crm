@@ -1,0 +1,204 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { SessionUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { ingestLead } from "@/modules/pipeline/intake/handler";
+import type { IntakeItem, IntakeOutcome } from "@/modules/pipeline/intake/types";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
+
+import {
+  acceptSuggestedLead,
+  linkLeadIdentity,
+  mergeSuggestedLead,
+  rejectSuggestedLead,
+  unlinkLeadIdentity,
+} from "./mutations";
+import { getLeadReview } from "./queries";
+
+// ADR-005 for the lead engine intake (E13-03): account matching, merging and dedupe happen only
+// inside the organisation. Two organisations hold the same company, the same website, the same
+// channel id and the same signal; neither can see, change or be matched against the other's.
+const TAG = `lgi${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+const AT = new Date("2026-12-03T08:00:00.000Z");
+const PSID = `${TAG}-psid`;
+const SITE = `${TAG}-foods.zm`;
+
+type World = {
+  org: TestOrg;
+  admin: SessionUser;
+  accountId: string;
+  suggestedId: string;
+  identityId: string;
+};
+let a: World;
+let b: World;
+
+const signal = (): IntakeItem => ({
+  channel: "TENDER",
+  sourceKey: "tenders",
+  company: `${TAG} Mansa Water Trust`,
+  evidence: [{ url: `https://tenders.example.zm/${TAG}/1`, snippet: "Fibre", kind: "NOTICE" }],
+});
+const idOf = (out: IntakeOutcome) => ("leadId" in out ? out.leadId : "");
+
+async function world(suffix: string): Promise<World> {
+  const org = await createTestOrg(`${TAG}${suffix}`);
+  const admin = await org.user("admin", "ADMIN");
+  const account = await org.db.account.create({
+    data: {
+      name: `${TAG} Kafue Foods`,
+      sector: "RETAIL",
+      ownerId: admin.id,
+      website: `https://www.${SITE}`,
+    },
+  });
+  await org.db.leadSource.create({ data: { key: "chat-widget", threshold: 95 } });
+  const suggested = await ingestLead(signal(), { actor: null, organisationId: org.id, now: AT });
+  const lead = await org.db.lead.create({
+    data: { company: `${TAG} Messenger Person`, contactName: "Grace", status: "NEW" },
+  });
+  const identity = await org.db.leadIdentity.create({
+    data: { kind: "MESSENGER", value: PSID, leadId: lead.id },
+  });
+  return {
+    org,
+    admin,
+    accountId: account.id,
+    suggestedId: idOf(suggested),
+    identityId: identity.id,
+  };
+}
+
+async function snapshot(organisationId: string) {
+  const where = { organisationId };
+  const orderBy = { id: "asc" } as const;
+  return {
+    leads: await db.lead.findMany({ where, orderBy }),
+    evidence: await db.leadEvidence.findMany({ where, orderBy }),
+    messages: await db.leadMessage.findMany({ where, orderBy }),
+    identities: await db.leadIdentity.findMany({ where, orderBy }),
+    accounts: await db.account.findMany({ where, orderBy }),
+    audit: await db.auditLog.count({ where }),
+  };
+}
+
+async function code(p: Promise<unknown>): Promise<string> {
+  try {
+    await p;
+  } catch (e) {
+    if (e instanceof AppError) return e.code;
+    throw e;
+  }
+  return "NO_ERROR";
+}
+
+let before: Awaited<ReturnType<typeof snapshot>>;
+
+beforeAll(async () => {
+  a = await world("a");
+  b = await world("b");
+  before = await snapshot(b.org.id);
+});
+
+afterAll(async () => {
+  await a?.org.remove();
+  await b?.org.remove();
+  await db.$disconnect();
+});
+
+const ingestA = (item: IntakeItem) =>
+  ingestLead(item, { actor: null, organisationId: a.org.id, now: AT });
+
+describe("intake matching stays inside the organisation", () => {
+  it("lets the same company be a suggested lead in both organisations", async () => {
+    expect(a.suggestedId).not.toBe(b.suggestedId);
+    expect(await a.org.db.lead.count({ where: { id: b.suggestedId } })).toBe(0);
+  });
+
+  it("links a sender only to the caller's organisation's account with that website", async () => {
+    const out = await ingestA({ channel: "EMAIL", from: `ops@${SITE}`, channelRef: `${TAG}-1` });
+    const lead = await a.org.db.lead.findUniqueOrThrow({ where: { id: idOf(out) } });
+    expect(lead).toMatchObject({ accountId: a.accountId, ownerId: a.admin.id });
+  });
+
+  it("does not link to another organisation's account named by id", async () => {
+    const out = await ingestA({
+      channel: "SIGNAL",
+      sourceKey: "renewals",
+      kind: "RENEWAL",
+      company: `${TAG} Elsewhere`,
+      accountId: b.accountId,
+      email: `x@${TAG}-else.zm`,
+    });
+    const lead = await a.org.db.lead.findUniqueOrThrow({ where: { id: idOf(out) } });
+    expect(lead.accountId).toBeNull();
+  });
+
+  it("does not join another organisation's lead through a shared channel id", async () => {
+    const out = await ingestA({
+      channel: "FACEBOOK",
+      sourceKey: "facebook-messenger",
+      identities: [{ kind: "MESSENGER", value: `${PSID}-new` }],
+    });
+    expect(out.kind).toBe("CREATED");
+    // The same psid both organisations hold joins each one's own lead only.
+    const joined = await ingestA({
+      channel: "FACEBOOK",
+      identities: [{ kind: "MESSENGER", value: PSID }],
+      message: "Hi",
+    });
+    const own = await a.org.db.leadIdentity.findFirstOrThrow({ where: { value: PSID } });
+    expect(joined).toEqual({ kind: "MERGED", leadId: own.leadId });
+  });
+
+  it("uses the caller's organisation's threshold, not another's", async () => {
+    await a.org.db.leadSource.update({
+      where: { organisationId_key: { organisationId: a.org.id, key: "chat-widget" } },
+      data: { threshold: 70 },
+    });
+    const out = await ingestA({
+      channel: "CHAT",
+      sourceKey: "chat-widget",
+      confidence: 85,
+      email: `chat@${TAG}-a.zm`,
+    });
+    expect(out).toMatchObject({ kind: "CREATED", status: "NEW" });
+  });
+});
+
+describe("review reads and writes across organisations", () => {
+  it("does not show another organisation's lead review", async () => {
+    expect(await getLeadReview(a.admin, b.suggestedId)).toBeNull();
+    expect(await getLeadReview(b.admin, b.suggestedId)).not.toBeNull();
+  });
+
+  it("answers NOT_FOUND when reviewing another organisation's lead", async () => {
+    expect(await code(acceptSuggestedLead(a.admin, b.suggestedId))).toBe("NOT_FOUND");
+    expect(await code(rejectSuggestedLead(a.admin, b.suggestedId, { reason: "x" }))).toBe(
+      "NOT_FOUND",
+    );
+    expect(
+      await code(mergeSuggestedLead(a.admin, b.suggestedId, { intoLeadId: a.suggestedId })),
+    ).toBe("NOT_FOUND");
+    expect(
+      await code(mergeSuggestedLead(a.admin, a.suggestedId, { intoLeadId: b.suggestedId })),
+    ).toBe("NOT_FOUND");
+  });
+
+  it("cannot link or unlink ids on another organisation's lead", async () => {
+    expect(
+      await code(linkLeadIdentity(a.admin, b.suggestedId, { kind: "X", value: "taken" })),
+    ).toBe("NOT_FOUND");
+    const bLead = await b.org.db.leadIdentity.findUniqueOrThrow({ where: { id: b.identityId } });
+    expect(await code(unlinkLeadIdentity(a.admin, bLead.leadId!, b.identityId))).toBe("NOT_FOUND");
+    // An id of B's on A's own lead is not B's identity row.
+    expect(await code(unlinkLeadIdentity(a.admin, a.suggestedId, b.identityId))).toBe("NOT_FOUND");
+  });
+});
+
+describe("after all of that", () => {
+  it("the other organisation's rows are unchanged", async () => {
+    expect(await snapshot(b.org.id)).toEqual(before);
+  });
+});

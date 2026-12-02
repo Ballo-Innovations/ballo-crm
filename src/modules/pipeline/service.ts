@@ -3,7 +3,7 @@
 //
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file.
 
-import type { CommitteeRole, LeadChannel, Role, Stage } from "@prisma/client";
+import type { CommitteeRole, LeadChannel, LeadKind, Role, Stage } from "@prisma/client";
 
 import { toISODate } from "@/lib/dates";
 
@@ -339,4 +339,16 @@ export function closeDateLabel(closeDate: Date, now: Date = new Date()): string 
 export function splitContactName(full: string): { firstName: string; lastName: string } {
   const [firstName = "", ...rest] = full.trim().split(/\s+/);
   return { firstName, lastName: rest.join(" ") };
+}
+
+/**
+ * The account a lead converts onto without asking (E13-03): a RENEWAL, EXPANSION or WINBACK
+ * lead already sits on its existing account. A NEW_BUSINESS lead, or one with no account,
+ * returns null and the person picks or creates the account as before.
+ */
+export function accountForConvert(lead: {
+  kind: LeadKind;
+  accountId: string | null;
+}): string | null {
+  return lead.kind !== "NEW_BUSINESS" && lead.accountId ? lead.accountId : null;
 }

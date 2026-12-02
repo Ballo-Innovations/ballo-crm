@@ -1,0 +1,268 @@
+// leadgen module - review writes (E13-03): accept, reject and merge a suggested lead, and link
+// or unlink a person's channel ids by hand. Each takes the signed-in user explicitly so it is
+// tested against a real database; actions.ts wraps them. Order per AGENTS.md: role check ->
+// zod parse -> withAudit. Everything goes through the organisation's tenant client (ADR-005).
+
+import "server-only";
+
+import { Prisma } from "@prisma/client";
+
+import { withAudit } from "@/lib/audit";
+import type { SessionUser } from "@/lib/auth";
+import { AppError } from "@/lib/errors";
+import { assertCan } from "@/lib/rbac";
+import { tenantDb, type TenantClient } from "@/lib/tenant-db";
+import { parseInput } from "@/lib/validation";
+import { createNotification } from "@/modules/notifications/mutations";
+import { leadAssigned } from "@/modules/notifications/service";
+import { leadReadFilter } from "@/modules/pipeline/queries";
+import { canEditLead } from "@/modules/pipeline/service";
+import { appendNote } from "@/modules/pipeline/intake/service";
+
+import { normaliseIdentity, withoutMergeSuggestions } from "./service";
+import { JOINABLE_STATUSES, saveEvidence } from "./store";
+import { identitySchema, mergeLeadSchema, rejectLeadSchema } from "./types";
+
+const REVIEW_FIELDS = {
+  id: true,
+  company: true,
+  contactName: true,
+  email: true,
+  phone: true,
+  status: true,
+  notes: true,
+  ownerId: true,
+  rejectedReason: true,
+  reviewedById: true,
+  reviewedAt: true,
+  enrichment: true,
+  channel: true,
+} as const;
+
+type ReviewLead = Prisma.LeadGetPayload<{ select: typeof REVIEW_FIELDS }>;
+
+const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
+
+/** A lead the user may see and change, or NOT_FOUND / FORBIDDEN. */
+async function editableLead(
+  db: TenantClient,
+  user: SessionUser,
+  leadId: string,
+): Promise<ReviewLead> {
+  const lead = await db.lead.findFirst({
+    where: { AND: [await leadReadFilter(user), { id: leadId }] },
+    select: REVIEW_FIELDS,
+  });
+  if (!lead) throw new AppError("NOT_FOUND", "That lead isn't available.");
+  if (!canEditLead(user, lead)) {
+    throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can change it.");
+  }
+  return lead;
+}
+
+function assertSuggested(lead: ReviewLead) {
+  if (lead.status !== "SUGGESTED") {
+    throw new AppError("CONFLICT", "This lead is not waiting for review.");
+  }
+}
+
+const auditUpdate = (user: SessionUser, before: ReviewLead) => ({
+  actor: user,
+  entity: "Lead",
+  entityId: before.id,
+  action: "UPDATE" as const,
+  before,
+  after: (l: unknown) => l,
+});
+
+/** A suggested lead becomes NEW: counted, listed and worked. A rep accepting a pool lead owns it. */
+export async function acceptSuggestedLead(user: SessionUser, leadId: string) {
+  const db = tenantDb(user.organisationId);
+  assertCan(user, "records.edit");
+  const before = await editableLead(db, user, leadId);
+  assertSuggested(before);
+  const now = new Date();
+  const ownerId = before.ownerId ?? (user.role === "REP" ? user.id : null);
+  const saved = await withAudit(auditUpdate(user, before), () =>
+    db.lead.update({
+      where: { id: leadId },
+      data: {
+        status: "NEW",
+        reviewedById: user.id,
+        reviewedAt: now,
+        ownerId,
+        ...(ownerId && ownerId !== before.ownerId && { assignedAt: now }),
+      },
+      select: REVIEW_FIELDS,
+    }),
+  );
+  if (ownerId && ownerId !== user.id) {
+    await createNotification(
+      user.organisationId,
+      leadAssigned({ id: leadId, company: before.company, ownerId }, before.channel),
+      user.id,
+    );
+  }
+  return { id: saved.id, status: saved.status };
+}
+
+/** A suggested lead is turned down, with the reason kept (E13-44 counts the top reasons). */
+export async function rejectSuggestedLead(user: SessionUser, leadId: string, raw: unknown) {
+  const db = tenantDb(user.organisationId);
+  assertCan(user, "records.edit");
+  const before = await editableLead(db, user, leadId);
+  assertSuggested(before);
+  const { reason } = parseInput(rejectLeadSchema, raw);
+  const saved = await withAudit(auditUpdate(user, before), () =>
+    db.lead.update({
+      where: { id: leadId },
+      data: {
+        status: "REJECTED",
+        rejectedReason: reason,
+        reviewedById: user.id,
+        reviewedAt: new Date(),
+      },
+      select: REVIEW_FIELDS,
+    }),
+  );
+  return { id: saved.id, status: saved.status };
+}
+
+/**
+ * A suggested (or look-alike open) lead is merged into another open lead: its evidence, messages
+ * and channel ids move over, its note is added, and it is closed as REJECTED with the reason
+ * "Merged". Both changes are audited. Never done without a person asking.
+ */
+export async function mergeSuggestedLead(user: SessionUser, leadId: string, raw: unknown) {
+  const db = tenantDb(user.organisationId);
+  assertCan(user, "records.edit");
+  const { intoLeadId } = parseInput(mergeLeadSchema, raw);
+  if (intoLeadId === leadId) {
+    throw new AppError("VALIDATION", "Pick another lead to merge into.", {
+      intoLeadId: "Pick another lead to merge into.",
+    });
+  }
+  const from = await editableLead(db, user, leadId);
+  const into = await editableLead(db, user, intoLeadId);
+  const joinable = JOINABLE_STATUSES as readonly string[];
+  if (!joinable.includes(from.status) || !joinable.includes(into.status)) {
+    throw new AppError("CONFLICT", "Only open or suggested leads can be merged.");
+  }
+  const now = new Date();
+  await withAudit(auditUpdate(user, into), () =>
+    db.$transaction(async (tx) => {
+      const evidence = await tx.leadEvidence.findMany({
+        where: { leadId: from.id },
+        orderBy: { capturedAt: "asc" },
+      });
+      await saveEvidence(tx, into.id, evidence, now);
+      await tx.leadEvidence.deleteMany({ where: { leadId: from.id } });
+      await tx.leadMessage.updateMany({ where: { leadId: from.id }, data: { leadId: into.id } });
+      await tx.leadIdentity.updateMany({ where: { leadId: from.id }, data: { leadId: into.id } });
+      return tx.lead.update({
+        where: { id: into.id },
+        data: {
+          notes: from.notes ? appendNote(into.notes, from.notes) : into.notes,
+          email: into.email ?? from.email,
+          phone: into.phone ?? from.phone,
+          enrichment: json(withoutMergeSuggestions(into.enrichment, [from.id])),
+        },
+        select: REVIEW_FIELDS,
+      });
+    }),
+  );
+  await withAudit(auditUpdate(user, from), () =>
+    db.lead.update({
+      where: { id: from.id },
+      data: {
+        status: "REJECTED",
+        rejectedReason: `Merged into ${into.company}`,
+        reviewedById: user.id,
+        reviewedAt: now,
+        enrichment: json(withoutMergeSuggestions(from.enrichment, [into.id])),
+      },
+      select: REVIEW_FIELDS,
+    }),
+  );
+  return { id: into.id };
+}
+
+/**
+ * Links a channel id to the lead by hand, so a later message on it joins this lead. An id that
+ * already belongs to a contact or to another open lead is refused: merge the leads instead.
+ */
+export async function linkLeadIdentity(user: SessionUser, leadId: string, raw: unknown) {
+  const db = tenantDb(user.organisationId);
+  assertCan(user, "records.edit");
+  const lead = await editableLead(db, user, leadId);
+  const input = parseInput(identitySchema, raw);
+  const value = normaliseIdentity(input.kind, input.value);
+  if (!value) {
+    throw new AppError("VALIDATION", "That id is not valid for its kind.", {
+      value: "That id is not valid for its kind.",
+    });
+  }
+  const existing = await db.leadIdentity.findFirst({
+    where: { kind: input.kind, value },
+    select: {
+      id: true,
+      leadId: true,
+      contactId: true,
+      kind: true,
+      value: true,
+      lead: { select: { status: true } },
+    },
+  });
+  if (existing?.leadId === lead.id) return { id: existing.id, kind: existing.kind, value };
+  if (existing?.contactId) {
+    throw new AppError("CONFLICT", "That id belongs to a contact already.");
+  }
+  if (existing?.lead && (JOINABLE_STATUSES as readonly string[]).includes(existing.lead.status)) {
+    throw new AppError("CONFLICT", "That id is on another open lead. Merge the two leads instead.");
+  }
+  const saved = await withAudit(
+    {
+      actor: user,
+      entity: "LeadIdentity",
+      entityId: (r: { id: string }) => r.id,
+      action: existing ? ("UPDATE" as const) : ("CREATE" as const),
+      before: existing ?? undefined,
+      after: (r: unknown) => r,
+    },
+    () =>
+      existing
+        ? db.leadIdentity.update({
+            where: { id: existing.id },
+            data: { leadId: lead.id },
+            select: { id: true, kind: true, value: true, leadId: true },
+          })
+        : db.leadIdentity.create({
+            data: { kind: input.kind, value, leadId: lead.id },
+            select: { id: true, kind: true, value: true, leadId: true },
+          }),
+  );
+  return { id: saved.id, kind: saved.kind, value: saved.value };
+}
+
+/** Unlinks a channel id from the lead (a wrong match); a later message on it starts fresh. */
+export async function unlinkLeadIdentity(user: SessionUser, leadId: string, identityId: string) {
+  const db = tenantDb(user.organisationId);
+  assertCan(user, "records.edit");
+  const lead = await editableLead(db, user, leadId);
+  const before = await db.leadIdentity.findFirst({
+    where: { id: identityId, leadId: lead.id },
+    select: { id: true, kind: true, value: true, leadId: true },
+  });
+  if (!before) throw new AppError("NOT_FOUND", "That id isn't on this lead.");
+  await withAudit(
+    {
+      actor: user,
+      entity: "LeadIdentity",
+      entityId: before.id,
+      action: "DELETE",
+      before,
+    },
+    () => db.leadIdentity.delete({ where: { id: before.id } }),
+  );
+  return { id: before.id };
+}
