@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileSignature, Plus, Trophy, XCircle } from "lucide-react";
+import Link from "next/link";
 
 import { CommitteeEditor } from "@/components/abm/committee-map";
 import { notify } from "@/components/feedback/notify";
@@ -321,13 +322,14 @@ function DealSummary({
           )}
 
           {canContract && deal.stage === "CLOSED_WON" && (
-            <a
+            <Link
               href={`/contracts?open=new&account=${deal.account.id}&opportunity=${deal.id}`}
+              onClick={(e) => e.stopPropagation()}
               className="bg-signal text-signal-fg inline-flex h-11 items-center justify-center gap-2 self-start rounded-full px-5 text-sm font-semibold hover:opacity-90"
             >
               <FileSignature className="size-4" aria-hidden />
               Generate contract
-            </a>
+            </Link>
           )}
 
           {canEdit && (
