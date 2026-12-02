@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ArrowUp, ChevronRight, Plus, X } from "lucide-react";
@@ -67,6 +74,33 @@ function useDesktop(): boolean | null {
     onWidthChange,
     () => window.matchMedia(DESKTOP).matches,
     () => null,
+  );
+}
+
+/**
+ * Opens Brutus from anywhere inside AppShell, which provides it. Null outside the app shell
+ * (the /kit showcase, the marketing site), where there is no Brutus to open.
+ */
+export const BrutusOpener = createContext<(() => void) | null>(null);
+
+/**
+ * Phones: an open record fills the screen and covers the top-bar button, so the record's header
+ * carries its own. Brutus opens over the record and answers about it ("this deal").
+ * Renders nothing on desktop (Brutus docks beside the record there) or outside the app shell.
+ */
+export function BrutusRecordButton() {
+  const open = useContext(BrutusOpener);
+  if (useDesktop() !== false || !open) return null;
+  return (
+    <button
+      type="button"
+      onClick={open}
+      aria-label="Ask Brutus about this record"
+      aria-controls="brutus"
+      className="bg-soft ring-signal grid size-9 shrink-0 place-items-center rounded-full ring-2"
+    >
+      <BrutusAvatar size={28} />
+    </button>
   );
 }
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 
+import { BrutusRecordButton } from "@/components/brutus/brutus-dock";
 import { cn } from "@/lib/utils";
 
 /**
@@ -154,6 +155,7 @@ export function DockedDrawer({
               <h2 className="text-[22px] leading-tight font-semibold">{title}</h2>
               {subtitle && <p className="text-mute text-[13px]">{subtitle}</p>}
             </div>
+            {open && <BrutusRecordButton />}
             <button
               type="button"
               onClick={onClose}
