@@ -190,9 +190,9 @@ export function LeadsList({
           />
         ) : (
           <div className="flex flex-col gap-4">
-            {/* Phones: the action sits on its own row above, so search gets the full width. */}
-            <div className="flex flex-col-reverse items-end gap-2 sm:flex-row sm:items-start">
-              <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+            <div className="flex flex-wrap items-start gap-2">
+              {/* basis 320px: on a phone the filters take the row and the button wraps below */}
+              <div className="min-w-0 flex-[1_1_320px]">
                 <FilterBar
                   searchLabel="Search leads"
                   searchPlaceholder="Search company, contact or email"

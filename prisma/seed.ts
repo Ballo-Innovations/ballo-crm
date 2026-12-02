@@ -19,6 +19,7 @@ import {
   MSA_TEMPLATE,
   seedAccounts,
   seedContractTemplates,
+  seedLeads,
   seedProducts,
   seedUsers,
 } from "./seed-data";
@@ -164,8 +165,9 @@ async function main() {
   }
   const started = Date.now();
   const summary = await seedDemo(users, prices);
+  const leadCount = await seedDemoLeads(users);
   process.stdout.write(
-    `Seeded ${users.size} users, ${products.length} products, ${summary}` +
+    `Seeded ${users.size} users, ${products.length} products, ${summary}, ${leadCount} demo leads` +
       `${reset ? " (after reset)" : ""} in ${((Date.now() - started) / 1000).toFixed(1)}s.\n`,
   );
 }
@@ -184,6 +186,30 @@ const HEALTH: Record<string, number> = {
   AT_RISK: 0.5,
   CHURNED: 0.2,
 };
+
+/**
+ * Demo leads, so the Leads page is not empty in a demo. Keyed by channel + channelRef, so a
+ * rerun never duplicates them and leaves any a user has since worked on as they are.
+ */
+async function seedDemoLeads(users: Map<string, string>): Promise<number> {
+  for (const l of seedLeads()) {
+    const { ownerEmail, ageDays, ...fields } = l;
+    const ownerId = ownerEmail ? (users.get(ownerEmail) ?? null) : null;
+    const createdAt = new Date(SEED_TODAY.getTime() - ageDays * 86_400_000 + 9 * 3_600_000);
+    await db.lead.upsert({
+      where: {
+        organisationId_channel_channelRef: {
+          organisationId: DEMO_ORG.id,
+          channel: l.channel,
+          channelRef: l.channelRef,
+        },
+      },
+      create: { ...ORG, ...fields, ownerId, createdAt },
+      update: {},
+    });
+  }
+  return seedLeads().length;
+}
 
 /** Seed v1 (E10-01). Adds the demo once; a second run without --reset leaves it as it is. */
 async function seedDemo(users: Map<string, string>, prices: Map<string, number>): Promise<string> {

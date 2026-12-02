@@ -75,7 +75,8 @@ test.describe("list cards", () => {
 });
 
 test.describe("phone list header", () => {
-  // The add button used to share a row with search, squeezing it until its placeholder was cut.
+  // The add button used to share a row with search, squeezing it until its placeholder was cut;
+  // now the filters take the row and the button wraps below.
   test.use({ viewport: { width: 390, height: 844 } });
 
   for (const [path, label] of [

@@ -160,6 +160,34 @@ describe("answerQuestion", () => {
     );
   });
 
+  it("does not mistake an off-topic 'how is' for the open account", async () => {
+    const a = await answerQuestion(
+      rep,
+      "how is the weather?",
+      {
+        path: "/accounts",
+        openId: accountId,
+      },
+      NOW,
+    );
+    expect(a.text).toMatch(/^That's outside what I can see/);
+    expect(a.links).toEqual([]);
+  });
+
+  it("answers 'how is <account>' when it names one the user can see", async () => {
+    const a = await answerQuestion(rep, `How is ${TAG} Kafue Mills doing?`, PIPE, NOW);
+    expect(a.text.startsWith(`${TAG} Kafue Mills (Energy, Kafue) is owned by`)).toBe(true);
+    const hidden = await answerQuestion(rep, `How is ${TAG} Secret Co doing?`, PIPE, NOW);
+    expect(hidden.text).toMatch(/^That's outside what I can see/);
+  });
+
+  it("answers small talk and unknown questions without touching records", async () => {
+    expect((await answerQuestion(rep, "How are you?", PIPE, NOW)).text).toMatch(/^All good/);
+    expect((await answerQuestion(rep, "tell me a joke", PIPE, NOW)).text).toMatch(
+      /^That's outside what I can see/,
+    );
+  });
+
   it("describes the account open on Accounts", async () => {
     const w = await weighted();
     const a = await answerQuestion(

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import type { Lifecycle, Role, Sector, Tier } from "@prisma/client";
+import type { LeadChannel, LeadStatus, Lifecycle, Role, Sector, Tier } from "@prisma/client";
 
 /**
  * Seed v0 data (E0-10): the 8 demo users, the product catalogue and 5 accounts.
@@ -171,5 +171,194 @@ export function seedContractTemplates(): SeedContractTemplate[] {
         signatures,
       ].join("\n"),
     },
+  ];
+}
+
+export type SeedLead = {
+  /** Stable key so a second seed run updates the lead instead of adding another. */
+  channelRef: string;
+  channel: LeadChannel;
+  company: string;
+  contactName: string;
+  email: string | null;
+  phone: string | null;
+  sector: Sector;
+  source: string | null;
+  status: LeadStatus;
+  ownerEmail: string | null;
+  notes: string | null;
+  /** Days before the seed date the lead came in. */
+  ageDays: number;
+};
+
+/** Open demo leads for the Leads page (fictional companies, none of them an account yet). */
+export function seedLeads(): SeedLead[] {
+  const lead = (
+    n: number,
+    company: string,
+    contactName: string,
+    sector: Sector,
+    status: LeadStatus,
+    channel: LeadChannel,
+    ownerEmail: string | null,
+    ageDays: number,
+    source: string | null = null,
+    notes: string | null = null,
+  ): SeedLead => {
+    const domain = company.toLowerCase().replace(/[^a-z]+/g, "") + ".example";
+    return {
+      channelRef: `demo-lead-${n}`,
+      channel,
+      company,
+      contactName,
+      email: `${contactName.split(" ")[0]!.toLowerCase()}@${domain}`,
+      phone: `+260 97 ${String(1000000 + n * 7919)
+        .slice(-7)
+        .replace(/(\d{3})(\d{4})/, "$1 $2")}`,
+      sector,
+      source,
+      status,
+      ownerEmail,
+      notes,
+      ageDays,
+    };
+  };
+  return [
+    lead(
+      1,
+      "Mulungushi Agro Processors",
+      "Chipo Mwale",
+      "RETAIL",
+      "NEW",
+      "WEB_FORM",
+      null,
+      0,
+      "Website",
+      "Asked about colocation for their ERP.",
+    ),
+    lead(
+      2,
+      "Kasama Water Board",
+      "Joseph Lungu",
+      "GOVERNMENT",
+      "NEW",
+      "EMAIL",
+      null,
+      1,
+      "Inbound email",
+    ),
+    lead(
+      3,
+      "Luangwa Microfinance",
+      "Ruth Banda",
+      "BANKING",
+      "CONTACTED",
+      "MANUAL",
+      "mutale@compass.zm",
+      3,
+      "Referral",
+      "Wants a DR site quote.",
+    ),
+    lead(
+      4,
+      "Chingola Smelting Services",
+      "Peter Chanda",
+      "MINING",
+      "QUALIFIED",
+      "MANUAL",
+      "nkandu@compass.zm",
+      6,
+      "Mining Indaba",
+    ),
+    lead(
+      5,
+      "Lusaka Teaching Hospital Trust",
+      "Mercy Phiri",
+      "EDUCATION_HEALTH",
+      "CONTACTED",
+      "WEB_FORM",
+      "bwalya@compass.zm",
+      4,
+      "Website",
+    ),
+    lead(
+      6,
+      "Kafue Gorge Renewables",
+      "Daniel Mumba",
+      "ENERGY",
+      "NEW",
+      "SMS",
+      null,
+      2,
+      "SMS shortcode",
+    ),
+    lead(
+      7,
+      "Northern Savings Cooperative",
+      "Agnes Tembo",
+      "BANKING",
+      "QUALIFIED",
+      "MANUAL",
+      "mutale@compass.zm",
+      9,
+      "Partner",
+    ),
+    lead(
+      8,
+      "Solwezi Logistics Hub",
+      "Brian Kaunda",
+      "RETAIL",
+      "CONTACTED",
+      "API",
+      "lombe@compass.zm",
+      5,
+      "Partner portal",
+    ),
+    lead(
+      9,
+      "Zambezi Relief Network",
+      "Grace Musonda",
+      "NGO",
+      "NEW",
+      "WEB_FORM",
+      null,
+      0,
+      "Website",
+      "NGO pricing question.",
+    ),
+    lead(
+      10,
+      "Kitwe Polytechnic",
+      "Moses Zulu",
+      "EDUCATION_HEALTH",
+      "DISQUALIFIED",
+      "MANUAL",
+      "lombe@compass.zm",
+      21,
+      "Cold call",
+      "No budget this year.",
+    ),
+    lead(
+      11,
+      "Copperbelt Fibre Mesh",
+      "Esther Mulenga",
+      "TELECOMS",
+      "QUALIFIED",
+      "EMAIL",
+      "nkandu@compass.zm",
+      12,
+      "Inbound email",
+    ),
+    lead(
+      12,
+      "Livingstone Tourism Board",
+      "Patrick Sakala",
+      "GOVERNMENT",
+      "CONTACTED",
+      "MANUAL",
+      "bwalya@compass.zm",
+      8,
+      "Event",
+    ),
   ];
 }
