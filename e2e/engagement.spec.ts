@@ -100,6 +100,13 @@ test("the engagement chart counts this month's events like the log", async ({ pa
     data: [
       { accountId: account.id, type: "DEMO", title: `${TAG} chart demo`, occurredAt: now },
       { accountId: account.id, type: "CALL", title: `${TAG} chart call`, occurredAt: now },
+      // Older than the chart's 12 months: the log lists it, the chart total says why it doesn't.
+      {
+        accountId: account.id,
+        type: "MEETING",
+        title: `${TAG} chart old meeting`,
+        occurredAt: new Date(now.getTime() - 400 * 86_400_000),
+      },
     ],
   });
   await signIn(page);
@@ -110,6 +117,9 @@ test("the engagement chart counts this month's events like the log", async ({ pa
     chart.getByText("Events per month, last 12 months, matching your filters"),
   ).toBeVisible();
   await expect(chart.getByTestId("engagement-chart")).toBeVisible();
+  await expect(chart.getByTestId("engagement-chart-total")).toHaveText(
+    "2events in the last 12 months",
+  );
   await expect(chart.getByRole("list", { name: "Legend" })).toContainText("Tours and demos");
 
   await chart.getByRole("button", { name: "What this means" }).click();
@@ -120,11 +130,46 @@ test("the engagement chart counts this month's events like the log", async ({ pa
   const table = chart.getByRole("table", { name: "Engagement events by month" });
   await expect(table.locator("tbody tr")).toHaveCount(12);
   await expect(table.locator("tbody tr").last().locator("[data-total]")).toHaveText("2");
-  await expect(page.locator("[data-event-title]:visible")).toHaveCount(2); // the log agrees
+  // The log has no date window, so it also lists the older event.
+  await expect(page.locator("[data-event-title]:visible")).toHaveCount(3);
   await expectNoHorizontalScroll(page);
 
   await page.goto(`/engagement?q=${encodeURIComponent(`${TAG}-nothing-matches`)}`);
   await expect(
     page.getByText("No events in the last 12 months match these filters."),
   ).toBeVisible();
+});
+
+// Phones: the whole card of a list row opens it, not only its title, from touch and keyboard.
+test("on a phone, tapping anywhere on a row card opens it", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) >= 768, "phone cards only");
+  const admin = await db.user.findUniqueOrThrow({ where: { email: e2eUser.email } });
+  const account = await db.account.create({
+    data: { name: `${TAG} Card Holdings`, sector: "RETAIL", ownerId: admin.id },
+  });
+  await db.engagementEvent.create({
+    data: {
+      accountId: account.id,
+      type: "DEMO",
+      title: `${TAG} card demo`,
+      occurredAt: new Date(),
+    },
+  });
+  await signIn(page);
+  await page.goto(`/engagement?q=${encodeURIComponent(`${TAG} card`)}`);
+  const card = page.locator("li:visible", { hasText: `${TAG} card demo` });
+  await expect(card).toHaveCount(1);
+  // Tap the card's lower right corner, well away from the title text.
+  const box = (await card.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width - 12, box.y + box.height - 8);
+  await expect(page).toHaveURL(/open=/);
+  await expect(page.getByRole("dialog", { name: `${TAG} card demo` })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/open=/);
+
+  // One control per card, reachable from the keyboard.
+  const open = card.getByRole("button", { name: `${TAG} card demo` });
+  await open.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: `${TAG} card demo` })).toBeVisible();
 });

@@ -211,25 +211,43 @@ export function DataTable<T>({
             <li
               key={id}
               className={cn(
-                "bg-soft rounded-2xl p-3.5",
+                // The title button stretches over the whole card (its ::after), so a tap anywhere
+                // opens the row; the checkbox, menu and any link in a cell sit above it.
+                "bg-soft relative rounded-2xl p-3.5",
+                onRowClick && "active:bg-line transition-colors",
                 openId === id && "outline-ink outline-2 -outline-offset-2",
               )}
             >
               <div className="flex items-start gap-3">
                 {selectable && (
-                  <Box checked={selected!.has(id)} onChange={() => toggle(id)} label="Select row" />
+                  <span className="relative z-10 flex">
+                    <Box
+                      checked={selected!.has(id)}
+                      onChange={() => toggle(id)}
+                      label="Select row"
+                    />
+                  </span>
                 )}
                 <button
                   type="button"
                   disabled={!onRowClick}
+                  aria-expanded={onRowClick ? openId === id : undefined}
                   onClick={() => onRowClick?.(row)}
-                  className="min-w-0 flex-1 text-left text-sm font-semibold"
+                  className={cn(
+                    "min-w-0 flex-1 text-left text-sm font-semibold focus-visible:outline-none",
+                    onRowClick &&
+                      "focus-visible:after:outline-ink after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2",
+                  )}
                 >
                   {first.cell(row)}
                 </button>
-                {rowActions && <RowMenu row={row} actions={rowActions} />}
+                {rowActions && (
+                  <span className="relative z-10 flex">
+                    <RowMenu row={row} actions={rowActions} />
+                  </span>
+                )}
               </div>
-              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[13px]">
+              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[13px] [&_a]:relative [&_a]:z-10 [&_button]:relative [&_button]:z-10">
                 {columns
                   .filter((c) => c.key !== first.key)
                   .map((c) => (
