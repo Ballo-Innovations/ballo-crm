@@ -36,7 +36,16 @@ export type ShellUser = { name: string; role: Role };
  * panel that scrolls inside itself, and a top bar pinned inside the panel.
  * On phones the sidebar becomes a slide-in drawer with a scrim.
  */
-export function AppShell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
+export function AppShell({
+  user,
+  openInsights = 0,
+  children,
+}: {
+  user: ShellUser;
+  /** Undismissed insights; the bell's dot shows when there are any. */
+  openInsights?: number;
+  children: React.ReactNode;
+}) {
   const nav = navFor(user.role);
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
@@ -251,12 +260,33 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
               </button>
               <button
                 type="button"
-                aria-label="Notifications"
-                className="bg-card hover:bg-soft relative grid size-11 place-items-center rounded-full transition-colors"
+                onClick={openSearch}
+                aria-label="Quick add"
+                title="Quick add"
+                className="bg-ink text-card grid size-11 place-items-center rounded-full transition-transform active:scale-[0.97] sm:hidden"
               >
-                <Bell className="size-[17px]" />
-                <span className="bg-ink border-card absolute top-2.5 right-3 size-2 rounded-full border-2" />
+                <Plus className="size-[18px]" />
               </button>
+              {nav.some((item) => item.href === "/intelligence") && (
+                <Link
+                  href="/intelligence"
+                  aria-label={
+                    openInsights
+                      ? `Notifications: ${openInsights} new ${openInsights === 1 ? "insight" : "insights"}`
+                      : "Notifications: nothing new"
+                  }
+                  title="Insights"
+                  className="bg-card hover:bg-soft relative grid size-11 place-items-center rounded-full transition-colors"
+                >
+                  <Bell className="size-[17px]" />
+                  {openInsights > 0 && (
+                    <span
+                      data-testid="notification-dot"
+                      className="bg-ink border-card absolute top-2.5 right-3 size-2 rounded-full border-2"
+                    />
+                  )}
+                </Link>
+              )}
               <div className="bg-card grid size-11 place-items-center rounded-full">
                 <ThemeToggle />
               </div>

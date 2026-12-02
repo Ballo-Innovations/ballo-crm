@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Trophy, XCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Plus, Trophy, XCircle } from "lucide-react";
 
 import { CommitteeEditor } from "@/components/abm/committee-map";
 import { notify } from "@/components/feedback/notify";
@@ -476,6 +477,7 @@ function DealForm({
   onSaved: (id: string) => void;
   onCancel: () => void;
 }) {
+  const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
@@ -526,6 +528,28 @@ function DealForm({
 
   const select =
     "bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none";
+
+  // A deal needs an account, and accounts come from converting a lead: say so instead of
+  // showing an empty picker on a fresh workspace.
+  if (!deal && !prefill && accounts.length === 0) {
+    return (
+      <div data-testid="no-accounts" className="flex flex-col items-start gap-3">
+        <p className="text-[15px] font-semibold">No accounts yet</p>
+        <p className="text-mute text-sm">
+          Every deal belongs to an account, and an account is created when you convert a qualified
+          lead. Add a lead first, then convert it to open its first deal.
+        </p>
+        <div className="flex gap-2.5">
+          <AppButton variant="secondary" onClick={onCancel}>
+            Cancel
+          </AppButton>
+          <AppButton icon={Plus} onClick={() => router.push("/leads?open=new")}>
+            Add a lead
+          </AppButton>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form
