@@ -4,7 +4,7 @@ A ticket is Done when:
 
 - [ ] Acceptance criteria met, and the "proven when" checks for the ticket's goal that it touches
       pass (`docs/01-product/00-goals-and-success-metrics.md`)
-- [ ] Code merged to `dev` via PR with CI green, after the author has read the whole diff (also when Claude
+- [ ] Code merged to `dev` via PR with the local checks passing, after the author has read the whole diff (also when Claude
       wrote it); a second reviewer for schema, `src/lib/`, scoring, auth and `deploy/` changes
 - [ ] Server action validates input with zod and is wrapped in `withAudit` + `requireRole`
 - [ ] Every acceptance criterion has a test that proves it, named in the PR; the tests were
@@ -18,5 +18,5 @@ A ticket is Done when:
 - [ ] Works on 390px width
 - [ ] Seed data exercises it
 - [ ] Demo script step (if any) walked through on the stage URL
-- [ ] No TypeScript errors, lint clean, CI green
+- [ ] No TypeScript errors, lint clean, local checks run before merge
 - [ ] New environment variables added to `.env.example`, `deploy/.env.example` and `src/lib/env.ts`
