@@ -30,6 +30,10 @@ Usage: ssh <you>@<host> <env> <action> [argument]
                     throwaway containers (pnpm verify --server); not on prod
   verify-no-e2e <sha>   the same without e2e
   verify-fast <sha>     lint, typecheck and unit tests (the pre-push hook)
+  verify-bg <sha>   start a full `verify` of a source tar on stdin, detached from this SSH
+                    session (survives a dropped connection); follow it with verify-status
+  verify-status <sha>   RUNNING, PASSED or FAILED with the log's last lines
+                    (exit 0 passed, 1 failed, 3 running, 4 unknown)
   e2e-up <sha>      build a source tar on stdin and serve it with a fresh, minimally seeded
                     database on this host's 127.0.0.1:13100 (app) and :13101 (db), for
                     Playwright on your machine through an SSH tunnel (pnpm verify --server)
@@ -290,6 +294,43 @@ DOCKERFILE
         step e2e pnpm exec playwright test --workers=2 --reporter=line
       '
     echo "verify ($mode) $arg passed"
+    ;;
+
+  verify-bg)
+    # A full `verify`, detached from the SSH session, so a laptop that stalls or drops the
+    # connection does not kill a long run. The source is kept until the run ends; the log and
+    # exit code stay in /var/lib/ballocrm/runs for verify-status (the newest 20 runs are kept).
+    [[ "$arg" =~ ^[0-9a-f]{40}$ ]] || die "verify-bg needs a full 40-character commit SHA"
+    [ "$env" != "prod" ] || die "verify runs on dev or stage only"
+    runs=/var/lib/ballocrm/runs
+    mkdir -p "$runs"
+    rm -f "$runs/$arg.exit" "$runs/$arg.log"
+    cat >"$runs/$arg.tar"
+    tar -tf "$runs/$arg.tar" package.json >/dev/null 2>&1 || { rm -f "$runs/$arg.tar"; die "verify-bg: not a source tar"; }
+    setsid nohup bash -c '
+      /usr/local/bin/ballocrm "$1" verify "$2" <"$3/$2.tar" >"$3/$2.log" 2>&1
+      echo $? >"$3/$2.exit"
+      rm -f "$3/$2.tar"
+      ls -t "$3"/*.log 2>/dev/null | tail -n +21 | sed "s/\.log$//" | while read -r old; do rm -f "$old.log" "$old.exit"; done
+    ' _ "$env" "$arg" "$runs" </dev/null >/dev/null 2>&1 &
+    echo "verify-bg $arg started; follow with: ballocrm $env verify-status $arg"
+    ;;
+  verify-status)
+    [[ "$arg" =~ ^[0-9a-f]{40}$ ]] || die "verify-status needs a full 40-character commit SHA"
+    runs=/var/lib/ballocrm/runs
+    [ -f "$runs/$arg.log" ] || { echo "UNKNOWN: no run for $arg"; exit 4; }
+    if [ -f "$runs/$arg.exit" ]; then
+      code="$(cat "$runs/$arg.exit")"
+      grep -E '^==>|[0-9]+ (passed|failed|flaky|skipped)|Tests |Test Files|FAIL|ERROR|error TS|^ +[0-9]+\) \[' "$runs/$arg.log" | tail -40
+      if [ "$code" = 0 ]; then echo "PASSED"; exit 0; fi
+      echo "--- last lines ---"
+      tail -60 "$runs/$arg.log"
+      echo "FAILED (exit $code)"
+      exit 1
+    fi
+    grep -E '^==>' "$runs/$arg.log" | tail -3
+    echo "RUNNING"
+    exit 3
     ;;
 
   e2e-up)

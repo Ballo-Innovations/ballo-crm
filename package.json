@@ -23,6 +23,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "deploy:env": "bash scripts/deploy.sh",
     "verify": "bash scripts/verify.sh",
+    "verify:host": "bash scripts/verify-host.sh",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
     "prepare": "husky"
