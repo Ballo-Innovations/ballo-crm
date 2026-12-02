@@ -5,7 +5,8 @@ import { defineConfig, devices } from "@playwright/test";
  * extends a spec in its own PR (docs/05-qa/01-test-strategy.md).
  *
  * Set E2E_BASE_URL to point the suite at an already-running app (for example the dev URL);
- * otherwise Playwright starts the app itself.
+ * otherwise Playwright serves a production build (scripts/e2e-server.sh, which rebuilds only when
+ * the source changed). E2E_DEV=1 uses the dev server instead, for quick runs while editing.
  */
 const port = Number(process.env.PORT ?? 3000);
 const externalBaseUrl = process.env.E2E_BASE_URL;
@@ -45,11 +46,12 @@ export default defineConfig({
   webServer: externalBaseUrl
     ? undefined
     : {
-        // CI serves the production build it has just made; locally the dev server is enough.
-        command: isCi ? "node .next/standalone/server.js" : "pnpm dev",
+        // A production build: the dev server compiles each page on first visit and specs time out.
+        command: process.env.E2E_DEV ? "pnpm dev" : "bash scripts/e2e-server.sh",
         url: `${baseURL}/api/v1/health`,
         reuseExistingServer: !isCi,
-        timeout: 120_000,
+        // Room for a build when the source has changed.
+        timeout: 600_000,
         env: { PORT: String(port), HOSTNAME: "127.0.0.1" },
       },
 });
