@@ -96,7 +96,7 @@ export const committeeUpdateSchema = z.object({
 });
 export type CommitteeUpdateInput = z.output<typeof committeeUpdateSchema>;
 
-// ---------- Account plan (read-only here; the editor is E3-04) ----------
+// ---------- Account plan and playbook (E3-04) ----------
 
 export type PlaybookTask = { task: string; done: boolean; dueDate: string | null };
 
@@ -106,6 +106,56 @@ export type AccountPlanView = {
   playbook: PlaybookTask[];
   updatedAt: Date;
 };
+
+export const PLAN_TEXT_MAX = 4000;
+export const PLAYBOOK_TASK_MAX = 200;
+export const PLAYBOOK_MAX_TASKS = 50;
+
+const planText = (what: string) =>
+  z
+    .string({ error: `Write the ${what}.` })
+    .trim()
+    .min(1, `Write the ${what}.`)
+    .max(PLAN_TEXT_MAX, "Keep it under 4,000 characters.");
+
+const dueDate = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a valid date.")
+    .nullable()
+    .default(null),
+);
+
+/** One playbook task as the editor sends it. */
+export const playbookTaskSchema = z.object({
+  task: z
+    .string({ error: "Write the task." })
+    .trim()
+    .min(1, "Write the task.")
+    .max(PLAYBOOK_TASK_MAX, "Keep a task under 200 characters."),
+  done: z.boolean().default(false),
+  dueDate,
+});
+
+/** The plan editor: objectives, strategy and the whole playbook (E3-04). */
+export const accountPlanSchema = z.object({
+  objectives: planText("objectives"),
+  strategy: planText("strategy"),
+  playbook: z.array(playbookTaskSchema).max(PLAYBOOK_MAX_TASKS, "A playbook holds up to 50 tasks."),
+});
+export type AccountPlanInput = z.output<typeof accountPlanSchema>;
+
+/**
+ * Tick or untick one task. The task text travels with the index so a toggle never lands on a
+ * different task when the playbook changed in the meantime.
+ */
+export const playbookToggleSchema = z.object({
+  index: z.number().int().min(0).max(PLAYBOOK_MAX_TASKS),
+  task: z.string().trim().min(1).max(PLAYBOOK_TASK_MAX),
+  done: z.boolean(),
+});
+export type PlaybookToggleInput = z.output<typeof playbookToggleSchema>;
 
 /** The ABM drawer: the account, its open deals' committees and its plan. */
 export type AbmAccountDetail = {
