@@ -208,10 +208,7 @@ describe("returnDueNurtureLeads", () => {
     });
     expect(notes).toHaveLength(1);
     expect(notes[0]!.title).toBe(`Time to revisit ${due.company}`);
-    const audit = await org.db.auditLog.findMany({
-      where: { entityId: due.id },
-      orderBy: { createdAt: "asc" },
-    });
+    const audit = await org.db.auditLog.findMany({ where: { entityId: due.id } });
     expect(audit).toHaveLength(2);
     expect(audit.some((a) => a.actorId === null)).toBe(true);
 
