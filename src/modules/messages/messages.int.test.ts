@@ -109,7 +109,7 @@ beforeAll(async () => {
     })
   ).id;
   const otherAccount = await org.db.account.create({
-    data: { name: `${TAG} Lusaka Mills`, sector: "MANUFACTURING", ownerId: otherRep.id },
+    data: { name: `${TAG} Lusaka Mills`, sector: "ENERGY", ownerId: otherRep.id },
   });
   otherAccountContactId = (
     await org.db.contact.create({
