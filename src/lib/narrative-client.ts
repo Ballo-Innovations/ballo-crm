@@ -79,6 +79,12 @@ export type NarrativeDeps = {
   };
   warn: (message: string) => void;
   timeoutMs?: number;
+  /**
+   * Awaited just before each call to Brutus (not on a cache hit, not without a key), outside the
+   * timeout. The nightly warm-up passes `createRateLimiter` here so it stays under Brutus's
+   * per-product rate limit; page views pass nothing.
+   */
+  beforeCall?: () => Promise<void>;
 };
 
 export type NarrativeResult = {
@@ -111,6 +117,28 @@ function replyText(body: unknown): { text: string; model: string } | null {
   const text = data.text ?? data.narrative ?? data.variations?.[0]?.bodyText;
   if (typeof text !== "string") return null;
   return { text, model: typeof metadata?.model === "string" ? metadata.model : "brutus" };
+}
+
+/**
+ * Spaces calls evenly, `60000 / perMinute` ms apart, so no more than `perMinute` start in any
+ * minute. Each call reserves the next free slot before it waits, so calls made together never
+ * share one. After a quiet spell the next call goes at once. The clock is a parameter for tests.
+ */
+export function createRateLimiter(opts: {
+  perMinute: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}): () => Promise<void> {
+  const gap = 60_000 / opts.perMinute;
+  const now = opts.now ?? Date.now;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  let next = -Infinity;
+  return async () => {
+    const at = Math.max(now(), next);
+    next = at + gap;
+    const wait = at - now();
+    if (wait > 0) await sleep(wait);
+  };
 }
 
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
@@ -178,6 +206,7 @@ export async function narrate(
     if (!apiKey) return fail("BRUTUS_API_KEY is not set");
     if (!url) return fail("BRUTUS_API_URL is not set");
 
+    if (deps.beforeCall) await deps.beforeCall();
     const timeoutMs = deps.timeoutMs ?? BRUTUS_TIMEOUT_MS;
     const res = await withTimeout(
       deps.transport({

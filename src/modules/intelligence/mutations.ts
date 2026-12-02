@@ -11,7 +11,7 @@ import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { generateNarrativeResult } from "@/lib/llm";
-import type { NarrativeDeps } from "@/lib/narrative-client";
+import { createRateLimiter, type NarrativeDeps } from "@/lib/narrative-client";
 import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { accountEngagementScore, engagementWindowStart } from "@/modules/engagement/service";
 import { parsePlaybook } from "@/modules/abm/service";
@@ -848,6 +848,12 @@ export async function generatePlaybook(
 /** How many accounts or lists are described at once; Brutus is given five seconds each. */
 const WARM_BATCH = 6;
 
+/**
+ * The warm-up's Brutus calls per minute: under Brutus's default of 60 per product, with room left
+ * for people pressing Regenerate while it runs. About 135 calls take some three and a half minutes.
+ */
+export const WARM_CALLS_PER_MINUTE = 40;
+
 async function inBatches<T>(
   items: readonly T[],
   work: (item: T) => Promise<unknown>,
@@ -865,9 +871,20 @@ async function inBatches<T>(
  * (the scheduler sees unscored deals) and every night; a second run only fills what is new.
  */
 export async function warmDemoCache(
-  opts: { now?: Date; deps?: Partial<NarrativeDeps> } = {},
+  opts: {
+    now?: Date;
+    deps?: Partial<NarrativeDeps>;
+    /** Awaited before each Brutus call; defaults to `WARM_CALLS_PER_MINUTE`, evenly spaced. */
+    pace?: () => Promise<void>;
+  } = {},
 ): Promise<{ recommendations: number; oneLiners: number }> {
   const now = opts.now ?? new Date();
+  // Brutus allows 60 calls a minute per product and answers 429 past that. The warm-up makes one
+  // call per uncached text (about 135 after a seed), so it is paced (seen on dev, 2026-12-02).
+  const deps: Partial<NarrativeDeps> = {
+    ...opts.deps,
+    beforeCall: opts.pace ?? createRateLimiter({ perMinute: WARM_CALLS_PER_MINUTE }),
+  };
   const accounts = await db.account.findMany({
     where: { subscriptions: { some: { active: true } } },
     select: { id: true },
@@ -875,7 +892,7 @@ export async function warmDemoCache(
   });
   let recommendations = 0;
   await inBatches(accounts, async (a) => {
-    const cards = await refreshRecommendations(a.id, { now, storeFallback: true, deps: opts.deps });
+    const cards = await refreshRecommendations(a.id, { now, storeFallback: true, deps });
     recommendations += cards.length;
   });
 
@@ -921,11 +938,9 @@ export async function warmDemoCache(
   }
   const items = [...rows.values()];
   for (let i = 0; i < items.length; i += WARM_BATCH) {
-    await withFocusOneLiners(
-      { items: items.slice(i, i + WARM_BATCH), limit: WARM_BATCH },
-      opts.deps,
-      { storeFallback: true },
-    );
+    await withFocusOneLiners({ items: items.slice(i, i + WARM_BATCH), limit: WARM_BATCH }, deps, {
+      storeFallback: true,
+    });
   }
   return { recommendations, oneLiners: items.length };
 }
