@@ -4,7 +4,7 @@
 
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
+import { Stage, type Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
@@ -13,6 +13,7 @@ import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { pushWonOrder, type IntegrationDeps } from "@/modules/integrations/mutations";
 import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
 import {
@@ -235,8 +236,17 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
   return saved;
 }
 
-/** Moves a deal; every move counts as activity (lastActivityAt) and is audited. */
-export async function changeOpportunityStage(user: SessionUser, id: string, raw: unknown) {
+/**
+ * Moves a deal; every move counts as activity (lastActivityAt) and is audited. A move to won
+ * pushes the order to the ERP once (E9-05), after the move is saved: an ERP failure is logged
+ * in IntegrationLog and never undoes or blocks the move. `opts.integrations` is for tests.
+ */
+export async function changeOpportunityStage(
+  user: SessionUser,
+  id: string,
+  raw: unknown,
+  opts: { integrations?: IntegrationDeps } = {},
+) {
   assertCan(user, "records.edit");
   const before = await editableOpportunity(user, id);
   const change = parseInput(stageChangeSchema, raw);
@@ -267,6 +277,7 @@ export async function changeOpportunityStage(user: SessionUser, id: string, raw:
   );
   await recomputeOpportunity(id, { now });
   await createNotification(dealStageChanged(saved, before.stage, saved.stage, user), user.id);
+  if (change.stage === Stage.CLOSED_WON) await pushWonOrder(id, opts.integrations);
   return saved;
 }
 

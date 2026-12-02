@@ -14,6 +14,7 @@ import type {
   ErpAdapter,
   ErpOrder,
   EspfAccountPayload,
+  EspfAccountStatus,
   EspfAdapter,
   EspfStatus,
   HttpClient,
@@ -79,9 +80,13 @@ export class MockErpAdapter extends MockBase implements ErpAdapter {
 }
 
 export class MockEspfAdapter extends MockBase implements EspfAdapter {
-  async syncAccount(acc: EspfAccountPayload): Promise<{ espfId: string }> {
+  async syncAccount(
+    acc: EspfAccountPayload,
+  ): Promise<{ espfId: string; status?: EspfAccountStatus }> {
     const body = await this.post("/espf/accounts", acc);
-    return { espfId: requireString(body, ["espfId", "id"], "eSPF id") };
+    const espfId = requireString(body, ["espfId", "id"], "eSPF id");
+    const status = pickString(body, ["status"]);
+    return status ? { espfId, status: mapEspfStatus(status) } : { espfId };
   }
 
   async pullStatus(espfId: string): Promise<EspfStatus> {

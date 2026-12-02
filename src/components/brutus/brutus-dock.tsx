@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUp, Plus, X } from "lucide-react";
 
 import { BrutusAvatar, type BrutusState } from "@/components/brutus/brutus-avatar";
@@ -21,8 +21,27 @@ const STEPS: Array<[BrutusState, string]> = [
   ["typing", "Writing the answer…"],
 ];
 
+const DESKTOP = "(min-width: 768px)";
+const onWidthChange = (cb: () => void) => {
+  const mq = window.matchMedia(DESKTOP);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+/**
+ * True on desktop, false on phones, null while rendering on the server. Only one launcher is
+ * mounted at a time, so a hidden one never runs its WebGL avatar in the background.
+ */
+function useDesktop(): boolean | null {
+  return useSyncExternalStore(
+    onWidthChange,
+    () => window.matchMedia(DESKTOP).matches,
+    () => null,
+  );
+}
+
 /** The desktop ⌘J launcher and the Brutus island. Rendered by AppShell; `open` is owned there. */
 export function BrutusLauncher({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+  if (useDesktop() !== true) return null;
   return (
     <button
       type="button"
@@ -31,7 +50,7 @@ export function BrutusLauncher({ open, onOpen }: { open: boolean; onOpen: () => 
       aria-expanded={open}
       aria-controls="brutus"
       className={cn(
-        "bg-shell/80 text-ink ring-signal fixed right-4 bottom-4 z-40 hidden md:flex items-center gap-2 rounded-full p-1 text-sm font-semibold shadow-lg ring-2 backdrop-blur-lg transition-[opacity,transform] duration-300 md:right-7 md:bottom-7 md:pr-4",
+        "bg-shell/80 text-ink ring-signal fixed right-4 bottom-4 z-30 flex items-center gap-2 rounded-full p-1 text-sm font-semibold shadow-lg ring-2 backdrop-blur-lg transition-[opacity,transform] duration-300 md:right-7 md:bottom-7 md:pr-4",
         open && "pointer-events-none translate-y-2 opacity-0",
       )}
     >
@@ -44,6 +63,7 @@ export function BrutusLauncher({ open, onOpen }: { open: boolean; onOpen: () => 
 
 /** Phones: Brutus lives in the top bar so it never covers page controls. */
 export function BrutusTopBarButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+  if (useDesktop() !== false) return null;
   return (
     <button
       type="button"
@@ -51,7 +71,7 @@ export function BrutusTopBarButton({ open, onOpen }: { open: boolean; onOpen: ()
       aria-label="Ask Brutus"
       aria-expanded={open}
       aria-controls="brutus"
-      className="bg-card ring-signal grid size-11 place-items-center rounded-full ring-2 md:hidden"
+      className="bg-card ring-signal grid size-11 place-items-center rounded-full ring-2"
     >
       <BrutusAvatar size={34} />
     </button>

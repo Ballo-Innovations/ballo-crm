@@ -12,6 +12,7 @@ import { parseAuditParams } from "@/modules/cims/service";
 import { ApiDocsTab } from "./api-docs-tab";
 import { ApiKeysTab } from "./api-keys-tab";
 import { AuditTab } from "./audit-tab";
+import { IntegrationsTab } from "./integrations-tab";
 import { PrivacyTab } from "./privacy-tab";
 import { UsersTab } from "./users-tab";
 
@@ -23,6 +24,7 @@ const TABS = [
   { key: "keys", label: "API keys" },
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
+  { key: "integrations", label: "Integrations" },
 ] as const;
 
 /** Settings holds users, the audit log and API keys: admins only (security doc, TC-02). */
@@ -55,7 +57,9 @@ export default async function SettingsPage({
         ))}
       </nav>
       <Suspense>
-        {tab === "api" ? (
+        {tab === "integrations" ? (
+          <IntegrationsTab />
+        ) : tab === "api" ? (
           <ApiDocsTab />
         ) : tab === "privacy" ? (
           <PrivacyTab accounts={await listAccountsForPrivacy(user)} />

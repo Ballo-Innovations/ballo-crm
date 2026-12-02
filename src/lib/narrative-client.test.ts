@@ -303,3 +303,56 @@ describe("storeFallback (demo warm-up)", () => {
     expect(h.saved[0]!.model).toBe("test-model");
   });
 });
+
+// Found on dev, 2026-12-02: the warm-up cached templates while Brutus could not be used, and the
+// cache then kept serving them after Brutus started working.
+describe("retryTemplate (the nightly warm-up asks Brutus again for cached template text)", () => {
+  const templateRow: StoredNarrative = {
+    kind: "RECO_NARRATIVE",
+    refId: request.refId,
+    prompt: request.prompt,
+    output: request.fallback,
+    model: "template",
+  };
+
+  it("a cached template is replaced by Brutus's text when Brutus can be used", async () => {
+    const h = harness();
+    h.rows.set(`RECO_NARRATIVE:${request.prompt}`, templateRow);
+    const out = await narrate({ ...request, retryTemplate: true, storeFallback: true }, h.deps);
+    expect(out).toEqual({ text: "Offer DRaaS today.", source: "brutus" });
+    expect(h.calls).toHaveLength(1);
+    expect(h.saved.at(-1)).toMatchObject({ output: "Offer DRaaS today.", model: "test-model" });
+  });
+
+  it("without the flag a cached template is served as before, with no call", async () => {
+    const h = harness();
+    h.rows.set(`RECO_NARRATIVE:${request.prompt}`, templateRow);
+    const out = await narrate(request, h.deps);
+    expect(out).toEqual({ text: request.fallback, source: "cache", template: true });
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it("with no key the cached template is served, with no call and no warning", async () => {
+    const h = harness({ env: { url: "https://brutus.test", apiKey: undefined } });
+    h.rows.set(`RECO_NARRATIVE:${request.prompt}`, templateRow);
+    const out = await narrate({ ...request, retryTemplate: true }, h.deps);
+    expect(out).toEqual({ text: request.fallback, source: "cache", template: true });
+    expect(h.calls).toHaveLength(0);
+    expect(h.warnings).toHaveLength(0);
+  });
+
+  it("cached AI text is never asked for again", async () => {
+    const h = harness();
+    h.rows.set(`RECO_NARRATIVE:${request.prompt}`, { ...templateRow, output: "AI.", model: "m" });
+    const out = await narrate({ ...request, retryTemplate: true }, h.deps);
+    expect(out).toEqual({ text: "AI.", source: "cache" });
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it("when Brutus fails on the retry the template is still what is shown", async () => {
+    const h = harness({ transport: async () => ({ status: 503, body: null }) });
+    h.rows.set(`RECO_NARRATIVE:${request.prompt}`, templateRow);
+    const out = await narrate({ ...request, retryTemplate: true, storeFallback: true }, h.deps);
+    expect(out).toEqual({ text: request.fallback, source: "fallback", template: true });
+  });
+});

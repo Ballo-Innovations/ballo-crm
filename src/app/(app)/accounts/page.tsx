@@ -93,6 +93,8 @@ export default async function AccountsPage({
         recommendations={recommendations}
         canCreateDeal={can(user, "records.edit")}
         canRegenerate={user.role === Role.ADMIN || user.role === Role.MANAGER}
+        canContact={can(user, "engagement.log")}
+        canSyncEspf={user.role === Role.ADMIN || user.role === Role.MANAGER}
       />
     </>
   );

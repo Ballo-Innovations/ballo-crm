@@ -135,6 +135,8 @@ export function AccountsList({
   recommendations = null,
   canCreateDeal = false,
   canRegenerate = false,
+  canContact = false,
+  canSyncEspf = false,
 }: {
   params: AccountListParams;
   result: AccountListResult;
@@ -152,6 +154,10 @@ export function AccountsList({
   recommendations?: RecommendationCard[] | null;
   canCreateDeal?: boolean;
   canRegenerate?: boolean;
+  /** Call and SMS a contact (E9-06). */
+  canContact?: boolean;
+  /** Sync the account to eSPF (E9-07). */
+  canSyncEspf?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -331,6 +337,8 @@ export function AccountsList({
         recommendations={recommendations}
         canCreateDeal={canCreateDeal}
         canRegenerate={canRegenerate}
+        canContact={canContact}
+        canSyncEspf={canSyncEspf}
       />
     </DockedSplit>
   );

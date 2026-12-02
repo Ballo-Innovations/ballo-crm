@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
-import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
+import { DockedDrawer, DockedSplit, DrawerActions } from "@/components/shared/docked-drawer";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import {
   EmptyState,
@@ -502,14 +502,14 @@ function LeadForm({
         />
       </label>
 
-      <div className="mt-4 flex justify-between gap-2.5">
-        <AppButton type="button" variant="secondary" size="sm" onClick={onCancel} disabled={saving}>
+      <DrawerActions>
+        <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel
         </AppButton>
-        <AppButton type="submit" variant="primary" size="sm" loading={saving}>
+        <AppButton type="submit" variant="primary" loading={saving}>
           {saving ? "Saving…" : "Save lead"}
         </AppButton>
-      </div>
+      </DrawerActions>
     </form>
   );
 }
@@ -682,14 +682,14 @@ function ConvertForm({
         label="Products (optional, comma separated)"
         error={errors.productCodes}
       />
-      <div className="mt-4 flex gap-2">
-        <AppButton type="submit" loading={saving}>
-          Convert
-        </AppButton>
+      <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel
         </AppButton>
-      </div>
+        <AppButton type="submit" loading={saving}>
+          Convert
+        </AppButton>
+      </DrawerActions>
     </form>
   );
 }
