@@ -30,9 +30,18 @@ test.beforeAll(async () => {
       closeDate: new Date("2027-01-31"),
     },
   });
+  await db.engagementEvent.create({
+    data: {
+      accountId: account.id,
+      type: "CALL",
+      title: `${TAG} Intro call`,
+      occurredAt: new Date(),
+    },
+  });
 });
 
 test.afterAll(async () => {
+  await db.engagementEvent.deleteMany({ where: { title: { startsWith: TAG } } });
   await db.opportunity.deleteMany({ where: { name: { startsWith: TAG } } });
   await db.account.deleteMany({ where: { name: { startsWith: TAG } } });
   await db.lead.deleteMany({ where: { company: { startsWith: TAG } } });
@@ -61,6 +70,29 @@ test.describe("list cards", () => {
       await page.goto(path);
       await expect(page.getByRole("table").first()).toBeVisible();
       expect(await overflowOfListCard(page)).toBeLessThanOrEqual(1);
+    });
+  }
+});
+
+test.describe("phone list header", () => {
+  // The add button used to share a row with search, squeezing it until its placeholder was cut;
+  // now the filters take the row and the button wraps below.
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  for (const [path, label] of [
+    ["/leads", "Search leads"],
+    ["/engagement", "Search engagement"],
+  ] as const) {
+    test(`search on ${path} gets the full width on a phone`, async ({ page }) => {
+      await signIn(page);
+      await page.goto(path);
+      const box = await page
+        .getByRole("searchbox", { name: label })
+        .or(page.getByLabel(label))
+        .first();
+      await expect(box).toBeVisible();
+      const pill = await box.evaluate((el) => el.closest("label")!.getBoundingClientRect().width);
+      expect(pill).toBeGreaterThanOrEqual(300);
     });
   }
 });
