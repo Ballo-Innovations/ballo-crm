@@ -1,0 +1,72 @@
+# Deploy on Woodpecker (replaces .github/workflows/deploy.yml).
+# Branch -> environment: dev -> dev, stage -> stage. Prod is never automatic: run this pipeline
+# by hand in the Woodpecker UI with DEPLOY_ENV=prod (that click is the approval).
+# Runbook: docs/07-dev-setup/ci-woodpecker.md
+when:
+  - event: push
+    branch: [dev, stage]
+  - event: manual
+
+depends_on: [ci]
+
+steps:
+  - name: image
+    image: woodpeckerci/plugin-docker-buildx:6
+    settings:
+      registry: ghcr.io
+      repo: ghcr.io/ballo-innovations/ballo-crm
+      target: runner
+      tags: ${CI_COMMIT_SHA}
+      username: { from_secret: ghcr_user }
+      password: { from_secret: ghcr_token }
+
+  - name: migrate-image
+    image: woodpeckerci/plugin-docker-buildx:6
+    settings:
+      registry: ghcr.io
+      repo: ghcr.io/ballo-innovations/ballo-crm-migrate
+      target: migrate
+      tags: ${CI_COMMIT_SHA}
+      username: { from_secret: ghcr_user }
+      password: { from_secret: ghcr_token }
+
+  - name: deploy
+    image: alpine:3.20
+    depends_on: [image, migrate-image]
+    environment:
+      DEPLOY_HOST: { from_secret: deploy_host }
+      DEPLOY_USER: { from_secret: deploy_user }
+      DEPLOY_SSH_KEY: { from_secret: deploy_ssh_key }
+      DEPLOY_KNOWN_HOSTS: { from_secret: deploy_known_hosts }
+      GHCR_USER: { from_secret: ghcr_user }
+      GHCR_TOKEN: { from_secret: ghcr_token }
+    commands:
+      - apk add --no-cache openssh-client tar curl
+      - |
+        case "${DEPLOY_ENV:-$CI_COMMIT_BRANCH}" in
+          dev) ENVIRONMENT=dev; APP_URL=https://dev-hackerthon-crm.balloinnovations.com ;;
+          stage) ENVIRONMENT=stage; APP_URL=https://stage-hackerthon-crm.balloinnovations.com ;;
+          prod) ENVIRONMENT=prod; APP_URL=https://hackerthon-crm.balloinnovations.com ;;
+          *) echo "No environment for ${DEPLOY_ENV:-$CI_COMMIT_BRANCH}" >&2; exit 1 ;;
+        esac
+        mkdir -p ~/.ssh
+        printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+        printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+        chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+        # The deploy key can only run the `ballocrm` host command (deploy/host/ballocrm).
+        target="$DEPLOY_USER@$DEPLOY_HOST"
+        ssh_opts="-i $HOME/.ssh/deploy_key -o StrictHostKeyChecking=yes"
+        tar -C deploy -cf - compose.yml deploy.sh backup.sh | ssh $ssh_opts "$target" "$ENVIRONMENT sync"
+        printf '%s' "$GHCR_TOKEN" | ssh $ssh_opts "$target" "$ENVIRONMENT login $GHCR_USER"
+        status=0
+        ssh $ssh_opts "$target" "$ENVIRONMENT deploy $CI_COMMIT_SHA" || status=$?
+        ssh $ssh_opts "$target" "$ENVIRONMENT logout"
+        [ $status -eq 0 ] || exit $status
+        for attempt in $(seq 1 12); do
+          if curl -fsS "$APP_URL/api/v1/health" | grep -q "\"release\":\"$CI_COMMIT_SHA\""; then
+            echo "Healthy on $CI_COMMIT_SHA"; exit 0
+          fi
+          sleep 5
+        done
+        echo "Health check did not report release $CI_COMMIT_SHA" >&2
+        exit 1

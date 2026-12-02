@@ -1,0 +1,71 @@
+# CI on Woodpecker (replaces .github/workflows/ci.yml). Runs on every pull request and on
+# pushes to dev / stage / main; deploy.yaml waits for it on those pushes.
+# Runbook: docs/07-dev-setup/ci-woodpecker.md
+when:
+  - event: pull_request
+  - event: push
+    branch: [dev, stage, main]
+
+services:
+  # Integration and e2e tests run against a real database.
+  - name: postgres
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: compass
+      POSTGRES_PASSWORD: compass
+      POSTGRES_DB: compass
+  # A second, clean database for e2e: the integration tests leave rows behind.
+  - name: postgres-e2e
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: compass
+      POSTGRES_PASSWORD: compass
+      POSTGRES_DB: compass
+
+steps:
+  - name: install
+    image: node:22-bookworm
+    environment:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    commands:
+      - corepack enable
+      - pnpm config set store-dir /woodpecker/pnpm-store
+      - pnpm install --frozen-lockfile
+
+  - name: wait-for-db
+    image: postgres:16-alpine
+    commands:
+      - until pg_isready -h postgres -U compass && pg_isready -h postgres-e2e -U compass; do sleep 2; done
+
+  # Lint, typecheck, unit tests with the coverage floor, integration tests, production build.
+  - name: check
+    image: node:22-bookworm
+    depends_on: [install, wait-for-db]
+    environment:
+      DATABASE_URL: postgresql://compass:compass@postgres:5432/compass
+    commands:
+      - corepack enable
+      - pnpm lint
+      - pnpm typecheck
+      - pnpm test:coverage
+      - pnpm db:deploy
+      - pnpm test:int
+      - pnpm build
+
+  # End-to-end tests run on every pull request: a UI ticket ships with its spec.
+  # The Playwright image must match @playwright/test in pnpm-lock.yaml.
+  - name: e2e
+    image: mcr.microsoft.com/playwright:v1.65.1-noble
+    depends_on: [check]
+    environment:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    commands:
+      - corepack enable
+      # The app validates its environment at runtime; the example values are enough for tests.
+      - set -a && . ./.env.example && set +a
+      - export DATABASE_URL=postgresql://compass:compass@postgres-e2e:5432/compass
+      - pnpm db:deploy
+      # Specs sign in as the seeded admin (E0-10).
+      - pnpm db:seed --minimal
+      - cp -r .next/static .next/standalone/.next/static && cp -r public .next/standalone/public
+      - pnpm test:e2e
