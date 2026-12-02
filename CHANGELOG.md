@@ -408,6 +408,16 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- List cards (Accounts, ABM, Leads, Pipeline, Engagement, Users) now grow with their rows. The
+  split around them could shrink to the window, so the white card ended there while the rows
+  ran on below it.
+- Detail modal forms: Save is pinned to the bottom of the modal (new `DrawerActions`), with
+  Cancel on the left and the named action on the right at one size, per the design system's
+  drawer footer. A line appears under the title once the body scrolls, so cut-off content no
+  longer looks like it runs into the subtitle.
+- Pipeline list view names its columns; the deal's Edit, Mark as won and Mark as lost buttons
+  are one size; the command palette says "Searching…" once; Data protection says "1 contact";
+  a module that is not built yet says "Coming soon" without the epic and spec path.
 - Moving a deal to the stage it is already in no longer writes an update or an audit row.
 
 ### Changed

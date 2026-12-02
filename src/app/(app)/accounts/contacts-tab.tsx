@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
+import { DrawerActions } from "@/components/shared/docked-drawer";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
@@ -461,14 +462,14 @@ function ContactForm({
         error={errors.stance}
       />
 
-      <div className="mt-4 flex justify-between gap-2.5">
-        <AppButton type="button" variant="secondary" size="sm" onClick={onDone} disabled={saving}>
+      <DrawerActions>
+        <AppButton type="button" variant="secondary" onClick={onDone} disabled={saving}>
           Cancel
         </AppButton>
-        <AppButton type="submit" variant="primary" size="sm" loading={saving}>
+        <AppButton type="submit" variant="primary" loading={saving}>
           {saving ? "Saving…" : "Save contact"}
         </AppButton>
-      </div>
+      </DrawerActions>
     </form>
   );
 }
