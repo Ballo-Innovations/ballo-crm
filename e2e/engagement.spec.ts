@@ -87,3 +87,44 @@ test("works at phone width", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Engagement" })).toBeVisible();
   await expectNoHorizontalScroll(page);
 });
+
+// E3-06: events per month split by type for the last 12 months, totals that match the log, a
+// title, unit and "what this means" note, and an empty state when no event matches.
+test("the engagement chart counts this month's events like the log", async ({ page }) => {
+  const admin = await db.user.findUniqueOrThrow({ where: { email: e2eUser.email } });
+  const account = await db.account.create({
+    data: { name: `${TAG} Chart Holdings`, sector: "RETAIL", ownerId: admin.id },
+  });
+  const now = new Date();
+  await db.engagementEvent.createMany({
+    data: [
+      { accountId: account.id, type: "DEMO", title: `${TAG} chart demo`, occurredAt: now },
+      { accountId: account.id, type: "CALL", title: `${TAG} chart call`, occurredAt: now },
+    ],
+  });
+  await signIn(page);
+  await page.goto(`/engagement?q=${encodeURIComponent(`${TAG} chart`)}`);
+
+  const chart = page.getByRole("region", { name: "Engagement by month" });
+  await expect(
+    chart.getByText("Events per month, last 12 months, matching your filters"),
+  ).toBeVisible();
+  await expect(chart.getByTestId("engagement-chart")).toBeVisible();
+  await expect(chart.getByRole("list", { name: "Legend" })).toContainText("Tours and demos");
+
+  await chart.getByRole("button", { name: "What this means" }).click();
+  await expect(page.getByText(/Tours and demos move the engagement score most/)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await chart.getByRole("button", { name: "View as table" }).click();
+  const table = chart.getByRole("table", { name: "Engagement events by month" });
+  await expect(table.locator("tbody tr")).toHaveCount(12);
+  await expect(table.locator("tbody tr").last().locator("[data-total]")).toHaveText("2");
+  await expect(page.locator("[data-event-title]:visible")).toHaveCount(2); // the log agrees
+  await expectNoHorizontalScroll(page);
+
+  await page.goto(`/engagement?q=${encodeURIComponent(`${TAG}-nothing-matches`)}`);
+  await expect(
+    page.getByText("No events in the last 12 months match these filters."),
+  ).toBeVisible();
+});

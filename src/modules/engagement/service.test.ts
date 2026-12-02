@@ -15,6 +15,9 @@ import {
   occurredAtFromDate,
   pageCount,
   parseEngagementListParams,
+  chartMonthKeys,
+  chartWindowStart,
+  monthlyEngagement,
 } from "./service";
 import { logEventInputSchema } from "./types";
 
@@ -179,5 +182,69 @@ describe("list params", () => {
     expect(pageCount(0)).toBe(1);
     expect(pageCount(20)).toBe(1);
     expect(pageCount(21)).toBe(2);
+  });
+});
+
+// E3-06: events per month split by type for the last 12 months; monthly totals match the log.
+describe("events per month", () => {
+  // 1 Dec 2026, 01:00 in Lusaka (30 Nov 23:00 UTC): already December in Lusaka.
+  const now = new Date("2026-11-30T23:00:00.000Z");
+
+  it("covers the last 12 months in Lusaka, oldest first", () => {
+    const keys = chartMonthKeys(now);
+    expect(keys).toHaveLength(12);
+    expect(keys[0]).toBe("2026-01");
+    expect(keys[11]).toBe("2026-12");
+    expect(chartMonthKeys(new Date("2026-03-15T10:00:00Z"))).toEqual([
+      "2025-04",
+      "2025-05",
+      "2025-06",
+      "2025-07",
+      "2025-08",
+      "2025-09",
+      "2025-10",
+      "2025-11",
+      "2025-12",
+      "2026-01",
+      "2026-02",
+      "2026-03",
+    ]);
+  });
+
+  it("starts the window at midnight Lusaka on the first of the oldest month", () => {
+    expect(chartWindowStart(now).toISOString()).toBe("2025-12-31T22:00:00.000Z");
+  });
+
+  it("counts each event once in its Lusaka month, by type and group", () => {
+    const events = [
+      { type: EngagementType.DC_TOUR, occurredAt: new Date("2026-11-30T23:30:00Z") }, // Dec
+      { type: EngagementType.DEMO, occurredAt: new Date("2026-11-30T21:00:00Z") }, // Nov 23:00
+      { type: EngagementType.CALL, occurredAt: new Date("2026-11-10T09:00:00Z") },
+      { type: EngagementType.NOTE, occurredAt: new Date("2026-11-11T09:00:00Z") },
+      { type: EngagementType.EMAIL_IN, occurredAt: new Date("2026-01-01T00:00:00Z") }, // Jan
+      { type: EngagementType.MEETING, occurredAt: new Date("2025-12-31T21:00:00Z") }, // too old
+      { type: EngagementType.EVENT, occurredAt: new Date("2027-01-02T09:00:00Z") }, // future
+    ];
+    const months = monthlyEngagement(events, now);
+    const dec = months[11]!;
+    const nov = months[10]!;
+    expect(dec).toMatchObject({ key: "2026-12", label: "Dec", total: 1 });
+    expect(dec.byType.DC_TOUR).toBe(1);
+    expect(dec.byGroup).toEqual({ tours: 1, meetings: 0, contact: 0, notes: 0 });
+    expect(nov.total).toBe(3);
+    expect(nov.byGroup).toEqual({ tours: 1, meetings: 0, contact: 1, notes: 1 });
+    expect(months[0]).toMatchObject({ key: "2026-01", total: 1 });
+    expect(months.reduce((n, m) => n + m.total, 0)).toBe(5);
+    for (const m of months) {
+      expect(Object.values(m.byType).reduce((a, b) => a + b, 0)).toBe(m.total);
+      expect(Object.values(m.byGroup).reduce((a, b) => a + b, 0)).toBe(m.total);
+    }
+  });
+
+  it("labels months of the earlier year with the year when the chart spans two", () => {
+    const months = monthlyEngagement([], new Date("2026-03-15T10:00:00Z"));
+    expect(months[0]?.label).toBe("Apr 25");
+    expect(months[11]?.label).toBe("Mar");
+    expect(months.every((m) => m.total === 0)).toBe(true);
   });
 });

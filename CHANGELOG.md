@@ -27,6 +27,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Account plan editor and playbook checklist in the ABM drawer (E3-04): write and edit the
+  objectives, strategy and playbook tasks (with due dates); ticking a task saves at once, is
+  rolled back with a message if the save fails, and persists. Admin, manager and marketing only;
+  every change is audited.
+- Engagement by month chart on /engagement (E3-06): events per month for the last 12 months,
+  stacked by kind, with a "what this means" note, a table view by event type, an empty state,
+  and totals that follow the log's filters.
+
 - Edit account: the Account 360 Overview has an Edit account button that changes the name,
   sector, tier, lifecycle, city, website, employees and sites, and (managers and admins) the
   owner, who must be an active user. Owners and managers can edit; it is audited. Nothing could
