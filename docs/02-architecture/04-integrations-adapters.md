@@ -205,3 +205,45 @@ shared inbox to the email webhook instead), social platform DMs and lead forms (
 app review), and likes, follows or mentions (an engagement signal for known accounts, not a lead).
 Field extraction is rule-based today; once Brutus narration lands (E5-02) it can add a structured
 extraction step behind the same `buildLeadDraft` contract.
+
+## Web search and page fetch for the lead engine (E13-07)
+
+Code: `src/modules/integrations/web/`. The lead engine's sources and enrichers read the public web
+only through these two functions; neither ever throws.
+
+**`webSearch()(query, options, { scope, dailyLimit })`** (`search.ts`) returns
+`{ results, provider, cached, capped }`.
+
+- Providers, in order: **Brave Search API** (`BRAVE_SEARCH_API_KEY`), then **Google Programmable
+  Search** (`GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_ENGINE_ID`) when Brave fails or is not set
+  up. With `INTEGRATION_MODE=mock`, or no key at all, the mock answers from recorded fixtures
+  (`web/fixtures/search-results.ts`, fictional organisations), so the engine runs offline.
+- Options: `region` (country code), `since` (days), `limit` (at most 20; Google returns 10).
+- Results are cached per scope (the organisation) per query per UTC day, so a repeat makes no
+  call. Each scope has a daily allowance (`dailyLimit`, from its plan); once used, `capped` is
+  true and no provider is called. Cache and allowance live in the server process; the lead
+  engine's run log records use per organisation (E13-04).
+- Every provider call writes an `IntegrationLog` row with adapter `SEARCH` (query, provider,
+  result count or error, duration). Results with the same URL are kept once.
+
+**`fetchPage(url)`** (`fetch-page.ts`) returns `{ ok: true, page }` with `title`, readable `text`,
+`contentHash` (sha256, to tell when a watched page changed), `kind` (html, text or pdf) and
+`finalUrl`, or `{ ok: false, reason }`.
+
+- **Refused before any request:** anything but http and https, URLs with credentials, and the
+  networks whose terms forbid automated access (LinkedIn, Facebook, Instagram, X, TikTok, with
+  their subdomains), whatever robots.txt says.
+- **Private addresses:** the host is resolved first and refused when any address is loopback,
+  private, link-local, carrier-grade NAT, multicast or reserved (IPv4, IPv6 and IPv4-mapped).
+  The connection then uses exactly those checked addresses, so DNS cannot be switched between
+  the check and the request. Every redirect hop is checked again.
+- **robots.txt** is read once per site per day and obeyed for `BalloCRMBot` (the group naming us
+  wins over `*`; the longest matching rule wins). A missing file allows everything; a file that
+  cannot be read, or answers 5xx, means stay out (RFC 9309).
+- **Limits:** one request per host every 2 seconds, 4 requests at once across all hosts, 15 s per
+  request, 10 MB per response, 5 redirects. Sent as `BalloCRMBot/1.0`, with nothing about the user.
+- **Content:** HTML is cleaned to text (scripts, styles and navigation markup dropped, one line per
+  block); plain text as it is; PDF text through `pdfjs-dist` (a scanned PDF has no text, and a
+  broken one answers `UNREADABLE`). Other types answer `UNSUPPORTED_TYPE`.
+- Every call writes one `IntegrationLog` row with adapter `WEB`: URL, final URL, status, size,
+  kind and duration, or the reason it was refused. The page text is never copied into the log.
