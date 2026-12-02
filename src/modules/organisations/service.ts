@@ -2,6 +2,8 @@
 //
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file.
 
+import { createHash } from "node:crypto";
+
 import type { Plan } from "@prisma/client";
 
 import { seatLimit, TRIAL_DAYS } from "@/lib/plans";
@@ -45,4 +47,51 @@ export function trialDaysLeft(endsAt: Date | null, now: Date): number | null {
 export function seatsLeft(plan: Plan, activeMembers: number): number | null {
   const limit = seatLimit(plan);
   return limit === null ? null : Math.max(0, limit - activeMembers);
+}
+
+// ---------- Invitations (E12-13) ----------
+
+/** How long the link in an invitation email works. */
+export const INVITE_DAYS = 7;
+
+/** When an invitation sent now stops working. */
+export function inviteExpiresAt(now: Date): Date {
+  return new Date(now.getTime() + INVITE_DAYS * DAY_MS);
+}
+
+export type InviteState = "open" | "expired" | "used";
+
+/** Where an invitation stands. Used wins over expired: the person did join. */
+export function inviteState(
+  invite: { acceptedAt: Date | null; expiresAt: Date },
+  now: Date,
+): InviteState {
+  if (invite.acceptedAt) return "used";
+  return invite.expiresAt.getTime() > now.getTime() ? "open" : "expired";
+}
+
+/**
+ * What is stored for an invitation's token: its SHA-256. The token itself exists only in the
+ * emailed link, so a copy of the Invite table cannot be used to join an organisation.
+ */
+export function hashInviteToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/** The invitation email, as plain text. */
+export function inviteEmail(input: {
+  organisationName: string;
+  inviterName: string;
+  roleLabel: string;
+  link: string;
+}): { subject: string; text: string } {
+  return {
+    subject: `Join ${input.organisationName} on BalloCRM`,
+    text: [
+      "Hello,",
+      `${input.inviterName} has invited you to join ${input.organisationName} on BalloCRM as ${input.roleLabel}.`,
+      `Open this link to accept: ${input.link}`,
+      `The link works once and expires in ${INVITE_DAYS} days. If you were not expecting this, you can ignore this email.`,
+    ].join("\n\n"),
+  };
 }

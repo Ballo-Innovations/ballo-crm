@@ -4,6 +4,8 @@
 
 import "server-only";
 
+import { randomBytes } from "node:crypto";
+
 import type { Plan } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
@@ -11,10 +13,34 @@ import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { hashPassword } from "@/lib/password";
+import { PLANS, seatLimit } from "@/lib/plans";
+import { assertCan } from "@/lib/rbac";
+import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { ROLE_LABEL } from "@/modules/cims/types";
+import { appUrl } from "@/modules/contracts/links";
+import { getAdapter } from "@/modules/integrations/registry";
+import type { SafeAdapter } from "@/modules/integrations/types";
 
-import { slugify, trialEndsAt, uniqueSlug } from "./service";
-import { newOrganisationSchema, signupSchema } from "./types";
+import { INVITE_FIELDS, toInviteRow } from "./queries";
+import {
+  hashInviteToken,
+  inviteEmail,
+  inviteExpiresAt,
+  inviteState,
+  seatsLeft,
+  slugify,
+  trialEndsAt,
+  uniqueSlug,
+} from "./service";
+import {
+  acceptInviteSchema,
+  type AcceptedInvite,
+  inviteSchema,
+  type InviteRow,
+  newOrganisationSchema,
+  signupSchema,
+} from "./types";
 
 export type NewOrganisation = { id: string; name: string; slug: string; plan: Plan };
 
@@ -119,5 +145,320 @@ export async function createOrganisation(
         },
         select: ORG_FIELDS,
       }),
+  );
+}
+
+// ---------- Seats ----------
+
+/** Whether the organisation's plan has room for one more active member (ADR-005). */
+async function seatUse(organisationId: string): Promise<{ plan: Plan; free: boolean }> {
+  const [org, active] = await Promise.all([
+    db.organisation.findUniqueOrThrow({ where: { id: organisationId }, select: { plan: true } }),
+    db.membership.count({ where: { organisationId, active: true } }),
+  ]);
+  return { plan: org.plan, free: seatsLeft(org.plan, active) !== 0 };
+}
+
+/**
+ * Refuses with CONFLICT when every seat of the organisation's plan is taken (ADR-005). Worded
+ * for the organisation's admin: used when adding, reactivating or inviting someone.
+ */
+export async function assertSeatFree(organisationId: string): Promise<void> {
+  const { plan, free } = await seatUse(organisationId);
+  if (!free) {
+    throw new AppError(
+      "CONFLICT",
+      `Your ${PLANS[plan].name} plan has ${seatLimit(plan)} users and all are in use. Deactivate someone or move to a larger plan.`,
+    );
+  }
+}
+
+// ---------- Invitations (E12-13) ----------
+
+type EmailSender = Pick<SafeAdapter<"email">, "send">;
+type InviteDeps = { email?: EmailSender; now?: Date };
+
+/** 32 random bytes: the secret in the emailed link. Only its hash is stored. */
+const newInviteToken = () => randomBytes(32).toString("base64url");
+
+const INVITE_INVALID = "This invitation isn't valid.";
+
+/** Emails the link. The invitation is saved only once this has gone out. */
+async function sendInviteEmail(
+  actor: SessionUser,
+  invite: { email: string; role: InviteRow["role"] },
+  token: string,
+  sender: EmailSender | undefined,
+): Promise<void> {
+  const organisation = await db.organisation.findUniqueOrThrow({
+    where: { id: actor.organisationId },
+    select: { name: true },
+  });
+  const email = sender ?? getAdapter("email", { organisationId: actor.organisationId });
+  const mail = inviteEmail({
+    organisationName: organisation.name,
+    inviterName: actor.name,
+    roleLabel: ROLE_LABEL[invite.role],
+    link: `${appUrl()}/invite/${token}`,
+  });
+  const res = await email.send({ to: invite.email, ...mail });
+  if (!res.ok) {
+    throw new AppError(
+      "INTERNAL",
+      `The invitation email to ${invite.email} couldn't be sent. Nothing was saved; try again.`,
+    );
+  }
+}
+
+/**
+ * Invites an email to the admin's organisation with a role and a team (ADMIN only). Refused when
+ * that email is already a member or already holds an invitation here, or when the plan has no
+ * free seat. The emailed link carries a single-use token that expires; only its hash is stored.
+ */
+export async function inviteMember(
+  actor: SessionUser,
+  raw: unknown,
+  deps: InviteDeps = {},
+): Promise<InviteRow> {
+  assertCan(actor, "admin.manage");
+  const input = parseInput(inviteSchema, raw);
+  const now = deps.now ?? new Date();
+  const organisationId = actor.organisationId;
+  const tenant = tenantDb(organisationId);
+
+  const [member, pending] = await Promise.all([
+    db.membership.findFirst({
+      where: { organisationId, user: { email: input.email } },
+      select: { id: true },
+    }),
+    tenant.invite.findFirst({
+      where: { email: input.email, acceptedAt: null },
+      select: { id: true },
+    }),
+  ]);
+  if (member) {
+    throw new AppError("VALIDATION", "Someone already uses this email.", {
+      email: "Someone here already uses this email.",
+    });
+  }
+  if (pending) {
+    const message = "This email already has an invitation. Send it again from the list.";
+    throw new AppError("VALIDATION", message, { email: message });
+  }
+  await assertSeatFree(organisationId);
+
+  const token = newInviteToken();
+  await sendInviteEmail(actor, input, token, deps.email);
+  return withAudit<InviteRow>(
+    {
+      actor,
+      entity: "Invite",
+      entityId: (i) => i.id,
+      action: "CREATE",
+      after: (i: InviteRow) => i,
+    },
+    async () =>
+      toInviteRow(
+        await tenant.invite.create({
+          data: {
+            ...input,
+            organisationId,
+            token: hashInviteToken(token),
+            invitedById: actor.id,
+            expiresAt: inviteExpiresAt(now),
+          },
+          select: INVITE_FIELDS,
+        }),
+        now,
+      ),
+  );
+}
+
+/** A pending invitation of the admin's own organisation, or NOT_FOUND. */
+async function pendingInvite(actor: SessionUser, id: string, now: Date): Promise<InviteRow> {
+  const found = await tenantDb(actor.organisationId).invite.findFirst({
+    where: { id: String(id), acceptedAt: null },
+    select: INVITE_FIELDS,
+  });
+  if (!found) throw new AppError("NOT_FOUND", "That invitation isn't available.");
+  return toInviteRow(found, now);
+}
+
+/**
+ * Sends a pending invitation again (ADMIN only): a new link and a new expiry, so the link in
+ * the earlier email stops working. This is also how an expired invitation is renewed.
+ */
+export async function resendInvite(
+  actor: SessionUser,
+  id: string,
+  deps: InviteDeps = {},
+): Promise<InviteRow> {
+  assertCan(actor, "admin.manage");
+  const now = deps.now ?? new Date();
+  const before = await pendingInvite(actor, id, now);
+  await assertSeatFree(actor.organisationId);
+
+  const token = newInviteToken();
+  await sendInviteEmail(actor, before, token, deps.email);
+  return withAudit<InviteRow>(
+    {
+      actor,
+      entity: "Invite",
+      entityId: before.id,
+      action: "UPDATE",
+      before,
+      after: (i: InviteRow) => i,
+    },
+    async () =>
+      toInviteRow(
+        await tenantDb(actor.organisationId).invite.update({
+          where: { id: before.id },
+          data: { token: hashInviteToken(token), expiresAt: inviteExpiresAt(now) },
+          select: INVITE_FIELDS,
+        }),
+        now,
+      ),
+  );
+}
+
+/** Revokes a pending invitation (ADMIN only): it is deleted, so its link is refused. Audited. */
+export async function revokeInvite(actor: SessionUser, id: string): Promise<void> {
+  assertCan(actor, "admin.manage");
+  const before = await pendingInvite(actor, id, new Date());
+  await withAudit({ actor, entity: "Invite", entityId: before.id, action: "DELETE", before }, () =>
+    tenantDb(actor.organisationId).invite.delete({
+      where: { id: before.id },
+      select: { id: true },
+    }),
+  );
+}
+
+/**
+ * Accepts an invitation through its link. There is no role check: the token is the secret, and
+ * it names the organisation, so the lookup is on the platform client (as contract signing) and
+ * everything after it runs inside that organisation.
+ *
+ * - An email with no account yet: the person sets a name and a password and is created.
+ * - An email that already has an account: that person must be signed in; their name and
+ *   password are not touched, whatever is posted.
+ *
+ * The seat limit is checked again here, under a lock on the organisation, and the invitation is
+ * claimed in the same transaction, so a link joins one person once.
+ */
+export async function acceptInvite(
+  token: string,
+  raw: unknown,
+  sessionUser: Pick<SessionUser, "id" | "email"> | null,
+  now: Date = new Date(),
+): Promise<AcceptedInvite> {
+  const invite = token
+    ? await db.invite.findUnique({
+        where: { token: hashInviteToken(String(token)) },
+        include: { organisation: { select: { name: true, status: true } } },
+      })
+    : null;
+  if (!invite || invite.organisation.status === "SUSPENDED") {
+    throw new AppError("NOT_FOUND", INVITE_INVALID);
+  }
+  const state = inviteState(invite, now);
+  if (state === "used") {
+    throw new AppError("CONFLICT", "This invitation has already been used.");
+  }
+  if (state === "expired") {
+    throw new AppError("CONFLICT", "This invitation has expired. Ask for a new one.");
+  }
+  if (sessionUser && sessionUser.email !== invite.email) {
+    throw new AppError("FORBIDDEN", `This invitation is for ${invite.email}.`);
+  }
+
+  const organisationId = invite.organisationId;
+  const existing = await db.user.findUnique({
+    where: { email: invite.email },
+    select: {
+      id: true,
+      name: true,
+      memberships: { where: { organisationId }, select: { id: true } },
+    },
+  });
+  let person: { name: string; password: string } | null = null;
+  if (existing) {
+    if (sessionUser?.id !== existing.id) {
+      throw new AppError("UNAUTHENTICATED", `Sign in as ${invite.email} to accept.`);
+    }
+    if (existing.memberships.length) {
+      throw new AppError("CONFLICT", `You already belong to ${invite.organisation.name}.`);
+    }
+  } else {
+    const input = parseInput(acceptInviteSchema, raw);
+    person = { name: input.name, password: await hashPassword(input.password) };
+  }
+
+  const tenant = tenantDb(organisationId);
+  const userId = await tenant.$transaction(
+    async (tx) => {
+      // One acceptance at a time per organisation, so two people cannot take the last seat.
+      await tx.$queryRaw`SELECT id FROM "Organisation" WHERE id = ${organisationId} FOR UPDATE`;
+      // Counted on this transaction (the tenant client scopes it to the organisation), so the
+      // check sees what the lock protects and needs no second connection.
+      const { plan } = await tx.organisation.findUniqueOrThrow({
+        where: { id: organisationId },
+        select: { plan: true },
+      });
+      const active = await tx.membership.count({ where: { active: true } });
+      if (seatsLeft(plan, active) === 0) {
+        throw new AppError(
+          "CONFLICT",
+          `${invite.organisation.name} has no free seat on its plan right now. Ask the person who invited you to make room, then open this link again.`,
+        );
+      }
+      const claimed = await tx.invite.updateMany({
+        where: { id: invite.id, acceptedAt: null, expiresAt: { gt: now } },
+        data: { acceptedAt: now },
+      });
+      if (claimed.count !== 1) {
+        throw new AppError("CONFLICT", "This invitation has already been used.");
+      }
+      const membership = await tx.membership.create({
+        data: {
+          organisation: { connect: { id: organisationId } },
+          role: invite.role,
+          teamId: invite.teamId,
+          user: existing
+            ? { connect: { id: existing.id } }
+            : {
+                create: {
+                  name: person!.name,
+                  email: invite.email,
+                  password: person!.password,
+                  lastOrganisationId: organisationId,
+                },
+              },
+        },
+        select: { userId: true },
+      });
+      return membership.userId;
+    },
+    { maxWait: 15_000, timeout: 30_000 },
+  );
+
+  // Audited as the person who joined, in the organisation they joined.
+  const member: SessionUser = {
+    id: userId,
+    email: invite.email,
+    name: existing?.name ?? person!.name,
+    organisationId,
+    role: invite.role,
+    teamId: invite.teamId,
+  };
+  return withAudit<AcceptedInvite>(
+    {
+      actor: member,
+      entity: "Invite",
+      entityId: invite.id,
+      action: "UPDATE",
+      before: { acceptedAt: null },
+      after: { acceptedAt: now, userId, role: invite.role, teamId: invite.teamId },
+    },
+    async () => ({ organisationId, userId, email: invite.email, created: !existing }),
   );
 }

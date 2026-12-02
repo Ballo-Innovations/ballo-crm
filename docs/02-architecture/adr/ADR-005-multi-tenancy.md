@@ -15,7 +15,8 @@ stages are configurable during onboarding; onboarding is helped by Brutus.
 1. **One database, one schema, an `organisationId` on every business table.** `Organisation` is
    the tenant. `User` is a person, platform-wide (unique email). `Membership` joins the two and
    holds what used to be on the user: `role`, `teamId`, `active`. `Invite` is for joining by
-   link (table only so far).
+   an emailed link (E12-13): it holds a hash of a single-use token, an expiry and the role and
+   team the person will get; accepting it creates the membership.
 2. **Every module reads and writes through `tenantDb(organisationId)`** (`src/lib/tenant-db.ts`),
    a Prisma client extension. `src/lib/tenant-scope.ts` is the rule, as a pure function: reads,
    updates and deletes get `organisationId` in their `where`; creates are stamped with it,
@@ -69,6 +70,6 @@ interactive transactions the app uses. It remains the right second layer and is 
 - Each module has an `isolation.int.test.ts` that builds the same data in two organisations and
   shows one cannot read or change the other's. A new query or mutation extends it.
 - Integration tests build their own organisation (`src/test/tenant.ts`).
-- Not built yet (E12 tickets): billing and payment, enforcing the trial end, emailed invitations, a platform admin console, per-organisation sectors,
+- Not built yet (E12 tickets): billing and payment, enforcing the trial end, a platform admin console, per-organisation sectors,
   currency and time zone (still the fixed list, kwacha and Lusaka time), free-form stages beyond
   the six, per-organisation webhook secrets and recommendation rules, and RLS.

@@ -8,8 +8,7 @@ A company signs up at `/signup`, gets its own organisation on a 14-day trial, se
 pipeline stages and product catalogue with help from Brutus (`/onboarding`) and adds its team.
 Each organisation's data is kept apart from every other's. Plans are per user per month in
 kwacha (`/pricing`): Starter K450 (up to 5 users), Growth K950 (up to 25), Enterprise on
-request. How tenancy works, and what is not built yet (billing, trial enforcement, invitations
-and more): [ADR-005](docs/02-architecture/adr/ADR-005-multi-tenancy.md).
+request. How tenancy works, and what is not built yet (billing, trial enforcement and more): [ADR-005](docs/02-architecture/adr/ADR-005-multi-tenancy.md).
 
 BalloCRM began as the entry for the 2026 iHub Innovation Hackathon, Challenge 2, built for
 Infratel, the first customer and design partner. The seven goals of that challenge still define

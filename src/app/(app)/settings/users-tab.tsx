@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Plus, UserX } from "lucide-react";
+import { Mail, MailX, Plus, Send, UserX } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
@@ -17,9 +17,16 @@ import {
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
+import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { changeUserAction, createUserAction } from "@/modules/cims/actions";
 import { ROLE_LABEL, ROLE_OPTIONS, type UserRow } from "@/modules/cims/types";
+import {
+  inviteMemberAction,
+  resendInviteAction,
+  revokeInviteAction,
+} from "@/modules/organisations/actions";
+import type { InviteRow } from "@/modules/organisations/types";
 
 const COLUMNS: Column<UserRow>[] = [
   {
@@ -47,8 +54,19 @@ const COLUMNS: Column<UserRow>[] = [
   },
 ];
 
-/** Settings, Users & Roles (E8-01): list, add, change role, deactivate. ADMIN only. */
-export function UsersTab({ users, meId }: { users: UserRow[] | "error"; meId: string }) {
+/**
+ * Settings, Users & Roles (E8-01): list, add, change role, deactivate. Invitations by email and
+ * the list of pending ones are E12-13. ADMIN only.
+ */
+export function UsersTab({
+  users,
+  invites,
+  meId,
+}: {
+  users: UserRow[] | "error";
+  invites: InviteRow[] | "error";
+  meId: string;
+}) {
   const router = useRouter();
   const [openId, setOpenId] = useOpenParam();
 
@@ -64,13 +82,18 @@ export function UsersTab({ users, meId }: { users: UserRow[] | "error"; meId: st
   return (
     <DockedSplit>
       <section className="bg-card rounded-card min-w-0 flex-1 p-4 md:p-[26px]">
-        <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-mute text-sm">
             {users.filter((u) => u.active).length} active of {users.length}
           </p>
-          <AppButton variant="hero" icon={Plus} onClick={() => setOpenId("new")}>
-            Add user
-          </AppButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <AppButton variant="secondary" icon={Mail} onClick={() => setOpenId("invite")}>
+              Invite by email
+            </AppButton>
+            <AppButton variant="hero" icon={Plus} onClick={() => setOpenId("new")}>
+              Add user
+            </AppButton>
+          </div>
         </div>
         {users.length === 0 ? (
           <EmptyState
@@ -89,15 +112,26 @@ export function UsersTab({ users, meId }: { users: UserRow[] | "error"; meId: st
             compact={!!openId}
           />
         )}
+        <PendingInvites invites={invites} onInvite={() => setOpenId("invite")} />
       </section>
       <DockedDrawer
         open={!!openId}
         onClose={() => setOpenId(null)}
-        title={openId === "new" ? "New user" : (current?.name ?? "User")}
-        subtitle={current?.email}
+        title={
+          openId === "new"
+            ? "New user"
+            : openId === "invite"
+              ? "Invite by email"
+              : (current?.name ?? "User")
+        }
+        subtitle={
+          openId === "invite" ? "They choose their own password from the link." : current?.email
+        }
       >
         {openId === "new" ? (
           <NewUserForm onDone={() => setOpenId(null)} />
+        ) : openId === "invite" ? (
+          <InviteForm onDone={() => setOpenId(null)} />
         ) : current ? (
           <UserEditor key={current.id} user={current} isMe={current.id === meId} />
         ) : (
@@ -170,6 +204,175 @@ function NewUserForm({ onDone }: { onDone: () => void }) {
         </AppButton>
       </DrawerActions>
     </form>
+  );
+}
+
+/** Invite by email (E12-13): the person gets a link, and sets their own name and password. */
+function InviteForm({ onDone }: { onDone: () => void }) {
+  const [role, setRole] = useState("REP");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [sending, start] = useTransition();
+  return (
+    <form
+      aria-label="Invite by email"
+      noValidate
+      className="flex flex-col gap-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        const input = {
+          email: String(fd.get("email") ?? ""),
+          teamId: String(fd.get("teamId") ?? ""),
+          role,
+        };
+        start(async () => {
+          const res = await inviteMemberAction(input);
+          if (res.ok) {
+            notify.dismiss(FIX_TOAST);
+            notify.success(`Invitation sent to ${res.data}`);
+            onDone();
+            return;
+          }
+          setErrors(res.error.fields ?? {});
+          if (res.error.fields) notify.error("Fix the highlighted fields", { id: FIX_TOAST });
+          else notify.error(res.error.message);
+        });
+      }}
+    >
+      <PillField
+        name="email"
+        type="email"
+        label="Work email"
+        help="We email a link that works once, for 7 days."
+        error={errors.email}
+        autoFocus
+      />
+      <PillField name="teamId" label="Team (optional)" error={errors.teamId} />
+      <RolePicker value={role} onChange={setRole} error={errors.role} />
+      <DrawerActions>
+        <AppButton type="button" variant="secondary" onClick={onDone} disabled={sending}>
+          Cancel
+        </AppButton>
+        <AppButton type="submit" icon={Send} loading={sending}>
+          Send invitation
+        </AppButton>
+      </DrawerActions>
+    </form>
+  );
+}
+
+/** Invitations nobody has accepted yet: send again (a new link) or revoke. */
+function PendingInvites({
+  invites,
+  onInvite,
+}: {
+  invites: InviteRow[] | "error";
+  onInvite: () => void;
+}) {
+  const router = useRouter();
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<InviteRow | null>(null);
+  const [, start] = useTransition();
+
+  function resend(invite: InviteRow) {
+    setBusyId(invite.id);
+    start(async () => {
+      const res = await resendInviteAction(invite.id);
+      if (res.ok) notify.success(`Invitation sent again to ${invite.email}`);
+      else notify.error(res.error.message);
+      setBusyId(null);
+    });
+  }
+
+  function revoke(invite: InviteRow) {
+    setBusyId(invite.id);
+    start(async () => {
+      const res = await revokeInviteAction(invite.id);
+      if (res.ok) notify.success("Invitation revoked");
+      else notify.error(res.error.message);
+      setBusyId(null);
+      setRevoking(null);
+    });
+  }
+
+  return (
+    <section aria-labelledby="pending-invites" className="border-line mt-6 border-t pt-5">
+      <h2 id="pending-invites" className="text-[15px] font-semibold">
+        Pending invitations
+        {invites !== "error" && invites.length > 0 && (
+          <span className="text-mute font-normal"> · {invites.length}</span>
+        )}
+      </h2>
+      {invites === "error" ? (
+        <ErrorState title="Couldn't load the invitations" onRetry={() => router.refresh()} />
+      ) : invites.length === 0 ? (
+        <p className="text-mute mt-2 text-sm">
+          Nobody is waiting on an invitation.{" "}
+          <button
+            type="button"
+            onClick={onInvite}
+            className="text-ink font-semibold underline underline-offset-4"
+          >
+            Invite someone by email
+          </button>
+        </p>
+      ) : (
+        <ul aria-label="Pending invitations" className="divide-line mt-1 divide-y">
+          {invites.map((invite) => (
+            <li
+              key={invite.id}
+              data-invite-email={invite.email}
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3"
+            >
+              <span className="min-w-0 flex-1 basis-[220px] leading-tight">
+                <span className="block truncate text-sm font-semibold">{invite.email}</span>
+                <span className={cn("block text-xs", invite.expired ? "text-danger" : "text-mute")}>
+                  {invite.expired
+                    ? `Expired ${formatDate(invite.expiresAt)}: send it again to renew the link`
+                    : `Link works until ${formatDate(invite.expiresAt)}`}
+                  {invite.teamId ? ` · Team ${invite.teamId}` : ""}
+                </span>
+              </span>
+              <Pill strong={invite.role === "ADMIN"}>{ROLE_LABEL[invite.role]}</Pill>
+              <span className="flex items-center gap-1.5">
+                <AppButton
+                  size="sm"
+                  variant="tertiary"
+                  icon={Send}
+                  aria-label={`Send again to ${invite.email}`}
+                  loading={busyId === invite.id && !revoking}
+                  disabled={busyId !== null}
+                  onClick={() => resend(invite)}
+                >
+                  Send again
+                </AppButton>
+                <AppButton
+                  size="sm"
+                  variant="destructive"
+                  aria-label={`Revoke invitation for ${invite.email}`}
+                  disabled={busyId !== null}
+                  onClick={() => setRevoking(invite)}
+                >
+                  Revoke
+                </AppButton>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ConfirmDialog
+        open={!!revoking}
+        onOpenChange={(open) => !open && setRevoking(null)}
+        destructive
+        icon={MailX}
+        title={`Revoke the invitation for ${revoking?.email ?? ""}?`}
+        description="The link in their email stops working. You can invite them again later."
+        actionLabel="Revoke"
+        busyLabel="Revoking"
+        busy={!!revoking && busyId === revoking.id}
+        onConfirm={() => revoking && revoke(revoking)}
+      />
+    </section>
   );
 }
 
