@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import type { AppError } from "@/lib/errors";
 import { listTimeline } from "@/modules/accounts/queries";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { logActivity } from "./mutations";
 
 // E1-06 against a real database.
 const TAG = `ac${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-const userIds: string[] = [];
+let org: TestOrg;
 let rep: SessionUser;
 let teammate: SessionUser;
 let accountId: string;
@@ -19,31 +19,21 @@ let contactId: string;
 let strangerId: string;
 
 beforeAll(async () => {
-  const mk = async (s: string) => {
-    const u = await db.user.create({
-      data: {
-        email: `${TAG}-${s}@test.local`,
-        name: `${TAG} ${s}`,
-        password: "x",
-        role: "REP",
-        teamId: `${TAG}-a`,
-      },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  rep = await mk("rep");
-  teammate = await mk("mate");
+  org = await createTestOrg(TAG);
+  rep = await org.user("rep", "REP", `${TAG}-a`);
+  teammate = await org.user("mate", "REP", `${TAG}-a`);
   accountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Kafue Foods`, sector: "RETAIL", ownerId: rep.id },
     })
   ).id;
   otherAccountId = (
-    await db.account.create({ data: { name: `${TAG} Other`, sector: "RETAIL", ownerId: rep.id } })
+    await org.db.account.create({
+      data: { name: `${TAG} Other`, sector: "RETAIL", ownerId: rep.id },
+    })
   ).id;
   oppId = (
-    await db.opportunity.create({
+    await org.db.opportunity.create({
       data: {
         name: `${TAG} Racks`,
         accountId,
@@ -55,25 +45,16 @@ beforeAll(async () => {
     })
   ).id;
   contactId = (
-    await db.contact.create({ data: { accountId, firstName: "Ruth", lastName: "Phiri" } })
+    await org.db.contact.create({ data: { accountId, firstName: "Ruth", lastName: "Phiri" } })
   ).id;
   strangerId = (
-    await db.contact.create({
+    await org.db.contact.create({
       data: { accountId: otherAccountId, firstName: "Sam", lastName: "Banda" },
     })
   ).id;
 });
 
-afterAll(async () => {
-  await db.engagementEvent.deleteMany({
-    where: { accountId: { in: [accountId, otherAccountId] } },
-  });
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.opportunity.deleteMany({ where: { name: { startsWith: TAG } } });
-  await db.contact.deleteMany({ where: { accountId: { in: [accountId, otherAccountId] } } });
-  await db.account.deleteMany({ where: { name: { startsWith: TAG } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-});
+afterAll(() => org.remove());
 
 describe("logActivity", () => {
   it("records the event on the deal and its account, by the user, and audits it", async () => {
@@ -89,7 +70,7 @@ describe("logActivity", () => {
       contactId,
       createdById: rep.id,
     });
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "EngagementEvent", entityId: e.id, action: "CREATE" },
     });
     expect(audit?.actorId).toBe(rep.id);
@@ -101,14 +82,14 @@ describe("logActivity", () => {
   });
 
   it("moves the deal's last activity forward, never back", async () => {
-    const before = await db.opportunity.findUniqueOrThrow({ where: { id: oppId } });
+    const before = await org.db.opportunity.findUniqueOrThrow({ where: { id: oppId } });
     expect(before.lastActivityAt.getTime()).toBeGreaterThan(Date.parse("2026-11-01"));
     await logActivity(rep, oppId, {
       type: "NOTE",
       title: `${TAG} Old note`,
       occurredAt: "2026-02-01",
     });
-    const after = await db.opportunity.findUniqueOrThrow({ where: { id: oppId } });
+    const after = await org.db.opportunity.findUniqueOrThrow({ where: { id: oppId } });
     expect(after.lastActivityAt).toEqual(before.lastActivityAt);
   });
 

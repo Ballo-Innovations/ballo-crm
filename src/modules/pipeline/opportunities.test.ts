@@ -143,17 +143,29 @@ describe("closeFields", () => {
 
 describe("canEditOpportunity", () => {
   it("lets the owner and managers edit; not a teammate or read-only roles", () => {
-    expect(canEditOpportunity({ id: "u1", role: "REP", teamId: "t" }, { ownerId: "u1" })).toBe(
-      true,
-    );
-    expect(canEditOpportunity({ id: "u2", role: "REP", teamId: "t" }, { ownerId: "u1" })).toBe(
-      false,
-    );
-    expect(canEditOpportunity({ id: "m", role: "MANAGER", teamId: null }, { ownerId: "u1" })).toBe(
-      true,
-    );
     expect(
-      canEditOpportunity({ id: "k", role: "MARKETING", teamId: null }, { ownerId: "u1" }),
+      canEditOpportunity(
+        { id: "u1", organisationId: "o", role: "REP", teamId: "t" },
+        { ownerId: "u1" },
+      ),
+    ).toBe(true);
+    expect(
+      canEditOpportunity(
+        { id: "u2", organisationId: "o", role: "REP", teamId: "t" },
+        { ownerId: "u1" },
+      ),
+    ).toBe(false);
+    expect(
+      canEditOpportunity(
+        { id: "m", organisationId: "o", role: "MANAGER", teamId: null },
+        { ownerId: "u1" },
+      ),
+    ).toBe(true);
+    expect(
+      canEditOpportunity(
+        { id: "k", organisationId: "o", role: "MARKETING", teamId: null },
+        { ownerId: "u1" },
+      ),
     ).toBe(false);
   });
 });

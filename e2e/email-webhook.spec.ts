@@ -1,15 +1,14 @@
 import { createHmac } from "node:crypto";
 
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { e2eUser, signIn } from "./helpers";
+import { db } from "./db";
 
 // E9-03 / TC-74: a signed inbound email becomes an EMAIL_IN event on the account timeline.
 // CI loads .env.example, so the secret there is the one the server uses.
 const SECRET = process.env.EMAIL_WEBHOOK_SECRET ?? "change-me";
 const URL_PATH = "/api/v1/webhooks/email/inbound";
-const db = new PrismaClient();
 const TAG = `e2e-em-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const sign = (body: string) => `sha256=${createHmac("sha256", SECRET).update(body).digest("hex")}`;
 

@@ -142,6 +142,56 @@ export const STAGE_LABEL: Record<Stage, string> = {
   CLOSED_LOST: "Closed lost",
 };
 
+// ---------- Stage settings (ADR-005) ----------
+
+/**
+ * How one organisation names and weights a stage. The six stages are fixed (the scoring rules
+ * and the dashboards are written against them); what an organisation sets is each one's name,
+ * its win probability and, for the four open stages, whether it is used at all.
+ */
+export type StageSetting = { stage: Stage; name: string; probability: number; enabled: boolean };
+export type StageConfig = Record<Stage, StageSetting>;
+
+const OPEN_STAGE_KEYS: readonly Stage[] = [
+  Stage.QUALIFY,
+  Stage.DISCOVER,
+  Stage.PROPOSE,
+  Stage.NEGOTIATE,
+];
+
+const stageSettingSchema = z.object({
+  stage: z.enum(Stage),
+  name: z
+    .string({ error: "Give the stage a name." })
+    .trim()
+    .min(1, "Give the stage a name.")
+    .max(40, "Keep the name under 40 characters."),
+  probability: z.coerce.number({ error: "Enter a win probability." }).min(0).max(1),
+  enabled: z.boolean().default(true),
+});
+
+/** The whole set, as onboarding saves it: every stage once, and the rules that keep it usable. */
+export const stageSettingsSchema = z.array(stageSettingSchema).superRefine((settings, ctx) => {
+  const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  const stages = settings.map((s) => s.stage);
+  if (stages.length !== STAGES.length || new Set(stages).size !== STAGES.length) {
+    return issue("Send every stage once.");
+  }
+  const names = settings.map((s) => s.name.toLowerCase());
+  if (new Set(names).size !== names.length) issue("Give each stage a different name.");
+
+  const open = OPEN_STAGE_KEYS.map((key) => settings.find((s) => s.stage === key)!).filter(
+    (s) => s.enabled,
+  );
+  if (open.length < 2) issue("Keep at least two open stages in use.");
+  if (open.some((s) => s.probability <= 0 || s.probability >= 1)) {
+    issue("An open stage's win probability is between 1% and 99%.");
+  }
+  if (open.some((s, i) => i > 0 && s.probability < open[i - 1]!.probability)) {
+    issue("A later stage cannot be less likely to win than an earlier one.");
+  }
+});
+
 /** The reasons offered by "Mark as lost" (design system, dialogs). */
 export const LOST_REASONS = [
   "Price",

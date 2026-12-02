@@ -7,13 +7,17 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 
-import { db } from "@/lib/db";
+import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { accountReadFilter, scopeFor, type RbacUser } from "@/lib/rbac";
+
+import type { Stage } from "@prisma/client";
 
 import { eventPoints } from "@/modules/accounts/service";
 
+import { buildStageConfig, stageLabels } from "./service";
 import {
   OPEN_STAGES,
+  type StageConfig,
   type OpportunityDetail,
   type BoardParams,
   type BoardResult,
@@ -28,14 +32,18 @@ import {
  * unassigned pool so new leads can be picked up.
  */
 export async function leadReadFilter(user: RbacUser): Promise<Prisma.LeadWhereInput> {
+  const db = tenantDb(user.organisationId);
   const scope = scopeFor(user.role, "records.view");
   if (scope === "all") return {};
   if (scope === "none") return { id: { in: [] } };
   const members =
     scope === "team" && user.teamId
-      ? (await db.user.findMany({ where: { teamId: user.teamId }, select: { id: true } })).map(
-          (u) => u.id,
-        )
+      ? (
+          await db.membership.findMany({
+            where: { teamId: user.teamId, active: true },
+            select: { userId: true },
+          })
+        ).map((m) => m.userId)
       : [user.id];
   return { OR: [{ ownerId: { in: members } }, { ownerId: null }] };
 }
@@ -56,7 +64,7 @@ const LEAD_FIELDS = {
   convertedOpportunityId: true,
 } as const;
 
-async function withOwners<T extends { ownerId: string | null }>(rows: T[]) {
+async function withOwners<T extends { ownerId: string | null }>(db: TenantClient, rows: T[]) {
   const ids = [...new Set(rows.map((r) => r.ownerId).filter((id): id is string => !!id))];
   const names = new Map(
     (await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map(
@@ -79,6 +87,7 @@ function searchFilter(q: string): Prisma.LeadWhereInput[] {
 
 /** The leads list (E1-01): newest first, paged, scoped to what the user may see. */
 export async function listLeads(user: RbacUser, p: LeadListParams): Promise<LeadListResult> {
+  const db = tenantDb(user.organisationId);
   const scope = await leadReadFilter(user);
   const where: Prisma.LeadWhereInput = {
     AND: [
@@ -102,22 +111,24 @@ export async function listLeads(user: RbacUser, p: LeadListParams): Promise<Lead
     take: p.pageSize,
     select: LEAD_FIELDS,
   });
-  return { rows: await withOwners(rows), total, grandTotal, page, pageCount };
+  return { rows: await withOwners(db, rows), total, grandTotal, page, pageCount };
 }
 
 /** One lead for the drawer; null when it does not exist or is not visible. */
 export async function getLead(user: RbacUser, id: string): Promise<LeadRow | null> {
+  const db = tenantDb(user.organisationId);
   const lead = await db.lead.findFirst({
     where: { AND: [await leadReadFilter(user), { id }] },
     select: LEAD_FIELDS,
   });
-  return lead ? (await withOwners([lead]))[0]! : null;
+  return lead ? (await withOwners(db, [lead]))[0]! : null;
 }
 
 // ---------- Board (E1-04) ----------
 
 /** Open deals the user can see, searched (name or account) and filtered, for the board. */
 export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardResult> {
+  const db = tenantDb(user.organisationId);
   const visible: Prisma.OpportunityWhereInput = {
     stage: { in: [...OPEN_STAGES] },
     account: accountReadFilter(user),
@@ -157,7 +168,8 @@ export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardRe
     }),
     db.opportunity.count({ where: visible }),
     db.user.findMany({
-      where: { ownedOpps: { some: visible } },
+      // Users are platform-wide: name the organisation, or owners of other tenants' deals match.
+      where: { ownedOpps: { some: { AND: [visible, { organisationId: user.organisationId }] } } },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
@@ -176,6 +188,7 @@ export async function getOpportunity(
   user: RbacUser,
   id: string,
 ): Promise<OpportunityDetail | null> {
+  const db = tenantDb(user.organisationId);
   const o = await db.opportunity.findFirst({
     where: { id, account: accountReadFilter(user) },
     select: {
@@ -282,10 +295,26 @@ export async function listLeadOwnerOptions(
 }
 
 export async function listAccountOptions(user: RbacUser): Promise<{ id: string; name: string }[]> {
+  const db = tenantDb(user.organisationId);
   return db.account.findMany({
     where: accountReadFilter(user),
     select: { id: true, name: true },
     orderBy: { name: "asc" },
     take: 1000,
   });
+}
+
+// ---------- Stage settings (ADR-005) ----------
+
+/** The organisation's stage settings: what it saved, over the defaults for the rest. */
+export async function getStageConfig(db: TenantClient): Promise<StageConfig> {
+  const saved = await db.pipelineStage.findMany({
+    select: { stage: true, name: true, probability: true, enabled: true },
+  });
+  return buildStageConfig(saved);
+}
+
+/** Every stage's name in the user's organisation, for server-rendered pages. */
+export async function getStageLabels(user: RbacUser): Promise<Record<Stage, string>> {
+  return stageLabels(await getStageConfig(tenantDb(user.organisationId)));
 }

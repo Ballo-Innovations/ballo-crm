@@ -1,10 +1,9 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { signIn } from "./helpers";
+import { db, withRole } from "./db";
 
 // E1-06: log a call on a deal from its drawer; it shows on the deal and on the account timeline.
-const db = new PrismaClient();
 const TAG = `e2e-da-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -22,7 +21,7 @@ test("a call logged on a deal shows on the deal and on the account timeline", as
   page,
 }, info) => {
   const prefix = `${TAG}-${info.project.name}${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: { name: `${prefix} Kafue Foods`, sector: "RETAIL", ownerId: admin.id },
   });

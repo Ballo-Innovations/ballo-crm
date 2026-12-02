@@ -1,11 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, request as playwrightRequest, test } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db } from "./db";
 
 // E8-04: /openapi.json is public, and Settings, API docs renders it in Swagger UI and runs a
 // request with an API key.
-const db = new PrismaClient();
 const TAG = `e2e-docs-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {

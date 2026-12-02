@@ -13,7 +13,8 @@ import { GradeBadge, Pill } from "@/components/shared/pills";
 import { formatZMW, formatZMWCompact } from "@/lib/money";
 import { formatHealth } from "@/modules/accounts/service";
 import type { AccountDeal, RecommendationCard } from "@/modules/intelligence/types";
-import { STAGE_LABEL } from "@/modules/pipeline/types";
+import { useStageConfig } from "@/components/pipeline/stage-settings";
+import { stageLabels } from "@/modules/pipeline/service";
 import {
   LIFECYCLE_LABEL,
   SECTOR_LABEL,
@@ -102,6 +103,7 @@ export function AccountDrawer({
   /** Who a manager or admin may hand the account to; empty hides the Owner field. */
   owners?: { id: string; name: string }[];
 }) {
+  const STAGE_LABEL = stageLabels(useStageConfig());
   const account = overview && overview !== "error" && !loading ? overview : null;
   // Which account the form is open for, so moving to another account closes it.
   const [editing, setEditing] = useState<string | null>(null);

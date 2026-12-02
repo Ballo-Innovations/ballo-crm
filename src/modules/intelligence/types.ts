@@ -100,6 +100,10 @@ export type CommitteeFact = { role: CommitteeRole; engaged: boolean };
 /** Everything the score is computed from. Plain values only, so the function stays pure. */
 export type ScoreInput = {
   stage: Stage;
+  /** The organisation's win probability for that stage (ADR-005); the spec's when left out. */
+  stageProbability?: number;
+  /** The organisation's name for that stage; the spec's when left out. Only used in the label. */
+  stageLabel?: string;
   /** Annual value in ngwee. */
   amount: number;
   committee: readonly CommitteeFact[];

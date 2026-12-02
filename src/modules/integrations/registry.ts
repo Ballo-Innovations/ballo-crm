@@ -69,9 +69,15 @@ function resolveDeps(overrides: Partial<RegistryDeps>): RegistryDeps {
   return {
     config: overrides.config ?? configFromEnv(),
     http: overrides.http ?? createFetchHttpClient(),
-    log: overrides.log ?? prismaLogWriter,
+    log: overrides.log ?? orgLog(undefined),
     now: overrides.now ?? Date.now,
   };
+}
+
+/** The database log writer for an organisation. A call with neither a writer nor one is a bug. */
+function orgLog(organisationId: string | undefined): IntegrationLogWriter {
+  if (!organisationId) throw new Error("getAdapter needs the organisation the call is for.");
+  return prismaLogWriter(organisationId);
 }
 
 /** The raw implementation behind an adapter name (no logging, may throw). */
@@ -225,13 +231,14 @@ function unavailable<N extends AdapterName>(name: N, message: string): AdapterMa
 /**
  * The adapter for `name`, chosen by INTEGRATION_MODE: the mock-integrations service, or BalloAds
  * for SMS and email in live mode. Every call writes an IntegrationLog row and resolves to an
- * `AdapterResult`; it never throws, also when the configuration is broken. Tests pass `deps`.
+ * `AdapterResult`; it never throws, also when the configuration is broken. The log row belongs
+ * to `organisationId` (ADR-005). Tests pass `deps` with their own log writer instead.
  */
 export function getAdapter<N extends AdapterName>(
   name: N,
-  deps: Partial<RegistryDeps> = {},
+  deps: Partial<RegistryDeps> & { organisationId?: string } = {},
 ): SafeAdapter<N> {
-  const log = deps.log ?? prismaLogWriter;
+  const log = deps.log ?? orgLog(deps.organisationId);
   const now = deps.now ?? Date.now;
   try {
     const resolved = resolveDeps({ ...deps, log, now });

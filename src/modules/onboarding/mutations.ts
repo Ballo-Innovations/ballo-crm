@@ -1,0 +1,145 @@
+// onboarding module - writes. Each takes the signed-in user explicitly so it can be tested
+// against a real database; `actions.ts` wraps them as server actions with the session user.
+// Order per AGENTS.md: role check -> zod parse -> withAudit.
+
+import "server-only";
+
+import { withAudit } from "@/lib/audit";
+import type { SessionUser } from "@/lib/auth";
+import { db as platformDb } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { generateNarrativeResult } from "@/lib/llm";
+import type { NarrativeDeps } from "@/lib/narrative-client";
+import { assertCan } from "@/lib/rbac";
+import { tenantDb } from "@/lib/tenant-db";
+import { parseInput } from "@/lib/validation";
+import { saveStageSettings } from "@/modules/pipeline/mutations";
+
+import { acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
+import { businessProfileSchema, setupSchema, type Setup, type SetupDraft } from "./types";
+
+export const SETUP_KIND = "ONBOARDING_SETUP";
+/** A whole setup takes Brutus longer than a sentence does; after this the template is shown. */
+const SETUP_TIMEOUT_MS = 20_000;
+
+async function organisationOf(user: SessionUser) {
+  const org = await platformDb.organisation.findUnique({
+    where: { id: user.organisationId },
+    select: { id: true, name: true, industry: true, onboardedAt: true },
+  });
+  if (!org) throw new AppError("NOT_FOUND", "That organisation isn't available.");
+  return org;
+}
+
+/**
+ * Step 1 of onboarding (ADMIN only): keeps the company's description of its business and asks
+ * Brutus to draft the pipeline stages and a starter product list from it. Brutus only drafts:
+ * nothing is saved to the pipeline or the catalogue until the admin confirms
+ * (`completeOnboarding`). A reply that fails `acceptSetupReply`, a timeout or a missing key
+ * gives the standard template; this never throws for a Brutus failure.
+ */
+export async function draftSetup(
+  user: SessionUser,
+  raw: unknown,
+  deps: Partial<NarrativeDeps> = {},
+): Promise<SetupDraft> {
+  assertCan(user, "admin.manage");
+  const { industry } = parseInput(businessProfileSchema, raw);
+  const org = await organisationOf(user);
+  await withAudit(
+    {
+      actor: user,
+      entity: "Organisation",
+      entityId: org.id,
+      action: "UPDATE",
+      before: { industry: org.industry },
+      after: { industry },
+    },
+    () => platformDb.organisation.update({ where: { id: org.id }, data: { industry } }),
+  );
+
+  const fallback = JSON.stringify(templateSetup());
+  const out = await generateNarrativeResult(
+    org.id,
+    {
+      kind: SETUP_KIND,
+      refId: org.id,
+      prompt: buildSetupPrompt({ company: org.name, industry }),
+      fallback,
+      accept: acceptSetupReply,
+    },
+    { timeoutMs: SETUP_TIMEOUT_MS, ...deps },
+  );
+  // The cache holds text this module wrote; parse it again all the same, and fall back if not.
+  const parsed = setupSchema.safeParse(safeJson(out.text));
+  if (out.template || !parsed.success) return { setup: templateSetup(), source: "template" };
+  return { setup: parsed.data, source: "ai" };
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The last step (ADMIN only): saves the stage settings and the starter products the admin
+ * confirmed, and marks the organisation as set up. Products already in the catalogue with the
+ * same code are updated, so running it twice changes nothing. Audited.
+ */
+export async function completeOnboarding(
+  user: SessionUser,
+  raw: unknown,
+  now: Date = new Date(),
+): Promise<Setup> {
+  assertCan(user, "admin.manage");
+  const setup = parseInput(setupSchema, raw);
+  const org = await organisationOf(user);
+  const db = tenantDb(org.id);
+
+  await saveStageSettings(user, setup.stages);
+  return withAudit<Setup>(
+    {
+      actor: user,
+      entity: "Organisation",
+      entityId: org.id,
+      action: "UPDATE",
+      before: { onboarded: org.onboardedAt !== null },
+      after: { onboarded: true, products: setup.products.map((p) => p.code) },
+    },
+    async () => {
+      for (const { code, ...product } of setup.products) {
+        await db.product.upsert({
+          where: { organisationId_code: { organisationId: org.id, code } },
+          update: product,
+          create: { code, ...product },
+        });
+      }
+      await platformDb.organisation.update({
+        where: { id: org.id },
+        data: { onboardedAt: org.onboardedAt ?? now },
+      });
+      return setup;
+    },
+  );
+}
+
+/** "Skip for now" (ADMIN only): the organisation keeps the standard stages and no products. */
+export async function skipOnboarding(user: SessionUser, now: Date = new Date()): Promise<void> {
+  assertCan(user, "admin.manage");
+  const org = await organisationOf(user);
+  if (org.onboardedAt) return;
+  await withAudit(
+    {
+      actor: user,
+      entity: "Organisation",
+      entityId: org.id,
+      action: "UPDATE",
+      before: { onboarded: false },
+      after: { onboarded: true, skipped: true },
+    },
+    () => platformDb.organisation.update({ where: { id: org.id }, data: { onboardedAt: now } }),
+  );
+}

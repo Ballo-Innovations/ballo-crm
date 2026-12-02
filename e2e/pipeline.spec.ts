@@ -1,11 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db, withRole } from "./db";
 
 // E1-04: the Kanban board. Each test builds its own account and deals under a tag, and the
 // board is searched by that tag so other data never interferes.
-const db = new PrismaClient();
 const TAG = `e2e-kb-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -20,7 +19,7 @@ test.afterAll(async () => {
 
 /** One account with two deals: a Gold one in Qualify and a Bronze one in Propose. */
 async function seed(prefix: string) {
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: { name: `${prefix} Kafue Foods`, sector: "RETAIL", ownerId: admin.id },
   });
@@ -171,7 +170,7 @@ test("on desktop each column scrolls its own cards and the page stays put", asyn
 }, info) => {
   test.skip((page.viewportSize()?.width ?? 0) < 768, "desktop layout only");
   const prefix = `${TAG}-${info.project.name}-s${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: { name: `${prefix} Lusaka Rails`, sector: "RETAIL", ownerId: admin.id },
   });

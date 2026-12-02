@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { db } from "@/lib/db";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { createLeadFromApi, ingestLead, submitWebsiteEnquiry } from "./handler";
 import { createRateLimiter } from "./service";
@@ -11,30 +12,23 @@ import { createRateLimiter } from "./service";
 // unique tag (CI's database is empty) and removes them afterwards.
 const TAG = `in${Date.now().toString(36)}`;
 const AT = new Date("2026-12-01T08:30:00.000Z");
-// A phone no other run uses: SMS leads have no email or company to clean them up by.
+// A phone no other run uses.
 const SMS_PHONE = `+26097${String(Date.now()).slice(-7)}`;
-const userIds: string[] = [];
+let org: TestOrg;
 let owner: SessionUser;
 let rep: SessionUser;
 let readonly: SessionUser;
 let accountId: string;
 let contactId: string;
 
-async function makeUser(role: SessionUser["role"], name: string): Promise<SessionUser> {
-  const u = await db.user.create({
-    data: { email: `${TAG}.${name}@example.test`, name: `${TAG} ${name}`, password: "x", role },
-  });
-  userIds.push(u.id);
-  return { id: u.id, role: u.role, teamId: null, email: u.email, name: u.name };
-}
-
-const leadsByEmail = (email: string) => db.lead.findMany({ where: { email } });
+const leadsByEmail = (email: string) => org.db.lead.findMany({ where: { email } });
 
 beforeAll(async () => {
-  owner = await makeUser("REP", "owner");
-  rep = await makeUser("REP", "rep");
-  readonly = await makeUser("READONLY", "ro");
-  const account = await db.account.create({
+  org = await createTestOrg(TAG);
+  owner = await org.user("owner", "REP");
+  rep = await org.user("rep", "REP");
+  readonly = await org.user("ro", "READONLY");
+  const account = await org.db.account.create({
     data: {
       name: `${TAG} Chongwe Millers`,
       sector: "RETAIL",
@@ -43,7 +37,7 @@ beforeAll(async () => {
     },
   });
   accountId = account.id;
-  const contact = await db.contact.create({
+  const contact = await org.db.contact.create({
     data: {
       accountId,
       firstName: "Mary",
@@ -55,20 +49,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  const leads = await db.lead.findMany({
-    where: {
-      OR: [{ company: { contains: TAG } }, { email: { contains: TAG } }, { phone: SMS_PHONE }],
-    },
-    select: { id: true },
-  });
-  await db.auditLog.deleteMany({ where: { entityId: { in: leads.map((l) => l.id) } } });
-  await db.lead.deleteMany({ where: { id: { in: leads.map((l) => l.id) } } });
-  await db.engagementEvent.deleteMany({ where: { accountId } });
-  await db.contact.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.lead.deleteMany({ where: { ownerId: { in: userIds } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
+  await org.remove();
   await db.$disconnect();
 });
 
@@ -83,11 +64,11 @@ describe("ingestLead", () => {
         message: "Please quote 50 Mbps fibre for our supermarket.",
         raw: { subject: "Fibre quote" },
       },
-      { actor: null, now: AT },
+      { actor: null, organisationId: org.id, now: AT },
     );
 
     expect(out.kind).toBe("CREATED");
-    const lead = await db.lead.findUniqueOrThrow({
+    const lead = await org.db.lead.findUniqueOrThrow({
       where: { id: out.kind === "CREATED" ? out.leadId : "" },
     });
     expect(lead).toMatchObject({
@@ -101,7 +82,7 @@ describe("ingestLead", () => {
       intake: { subject: "Fibre quote" },
     });
     expect(lead.notes).toContain("Please quote 50 Mbps fibre");
-    const audit = await db.auditLog.findFirst({ where: { entity: "Lead", entityId: lead.id } });
+    const audit = await org.db.auditLog.findFirst({ where: { entity: "Lead", entityId: lead.id } });
     expect(audit).toMatchObject({ action: "CREATE", actorId: null });
   });
 
@@ -112,15 +93,17 @@ describe("ingestLead", () => {
       phone: SMS_PHONE,
       message: `${TAG} interested`,
     };
-    const first = await ingestLead(input, { actor: null, now: AT });
-    const again = await ingestLead(input, { actor: null, now: AT });
+    const first = await ingestLead(input, { actor: null, organisationId: org.id, now: AT });
+    const again = await ingestLead(input, { actor: null, organisationId: org.id, now: AT });
 
     expect(first.kind).toBe("CREATED");
     expect(again).toEqual({
       kind: "DUPLICATE",
       leadId: first.kind === "CREATED" ? first.leadId : "",
     });
-    expect(await db.lead.count({ where: { channel: "SMS", channelRef: `${TAG}-sms-1` } })).toBe(1);
+    expect(await org.db.lead.count({ where: { channel: "SMS", channelRef: `${TAG}-sms-1` } })).toBe(
+      1,
+    );
   });
 
   it("adds to the open lead from the same person instead of making another", async () => {
@@ -133,11 +116,11 @@ describe("ingestLead", () => {
         email,
         message: "First",
       },
-      { actor: null, now: AT },
+      { actor: null, organisationId: org.id, now: AT },
     );
     const b = await ingestLead(
       { channel: "EMAIL", from: email, message: "Second", channelRef: `${TAG}-msg-2` },
-      { actor: null, now: AT },
+      { actor: null, organisationId: org.id, now: AT },
     );
 
     expect(a.kind).toBe("CREATED");
@@ -145,7 +128,7 @@ describe("ingestLead", () => {
     const rows = await leadsByEmail(email);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.notes).toMatch(/First[\s\S]*Second/);
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Lead", entityId: rows[0]!.id, action: "UPDATE" },
     });
     expect(audit).not.toBeNull();
@@ -153,15 +136,12 @@ describe("ingestLead", () => {
 
   it("starts a new lead when the person's earlier lead is already converted", async () => {
     const email = `lucy@${TAG}-agro.zm`;
-    await db.lead.create({
+    await org.db.lead.create({
       data: { company: `${TAG} Agro`, contactName: "Lucy", email, status: "CONVERTED" },
     });
     const out = await ingestLead(
       { channel: "WEB_FORM", company: `${TAG} Agro`, email },
-      {
-        actor: null,
-        now: AT,
-      },
+      { actor: null, organisationId: org.id, now: AT },
     );
     expect(out.kind).toBe("CREATED");
     expect(await leadsByEmail(email)).toHaveLength(2);
@@ -175,12 +155,12 @@ describe("ingestLead", () => {
         email: `MARY@${TAG}-millers.zm`,
         message: "Upgrade?",
       },
-      { actor: null, now: AT },
+      { actor: null, organisationId: org.id, now: AT },
     );
 
     expect(out).toMatchObject({ kind: "EXISTING_CONTACT", accountId, contactId });
     expect(await leadsByEmail(`mary@${TAG}-millers.zm`)).toHaveLength(0);
-    const event = await db.engagementEvent.findFirstOrThrow({
+    const event = await org.db.engagementEvent.findFirstOrThrow({
       where: { accountId, contactId, type: "NOTE" },
     });
     expect(event.title).toBe("Website form enquiry");
@@ -190,10 +170,10 @@ describe("ingestLead", () => {
   it("gives a lead from a known company's domain to that account's owner", async () => {
     const out = await ingestLead(
       { channel: "EMAIL", from: `new.person@${TAG}-millers.zm`, channelRef: `${TAG}-msg-3` },
-      { actor: null, now: AT },
+      { actor: null, organisationId: org.id, now: AT },
     );
     expect(out.kind).toBe("CREATED");
-    const lead = await db.lead.findFirstOrThrow({
+    const lead = await org.db.lead.findFirstOrThrow({
       where: { email: `new.person@${TAG}-millers.zm` },
     });
     expect(lead.ownerId).toBe(owner.id);
@@ -216,13 +196,13 @@ describe("ingestLead", () => {
   });
 
   it("refuses an item with no email or phone, and writes nothing", async () => {
-    const before = await db.lead.count();
+    const before = await org.db.lead.count();
     const out = await ingestLead(
       { channel: "API", company: `${TAG} Ghost` },
-      { actor: null, now: AT },
+      { actor: null, organisationId: org.id, now: AT },
     );
     expect(out).toEqual({ kind: "REJECTED", reason: "NO_CONTACT" });
-    expect(await db.lead.count()).toBe(before);
+    expect(await org.db.lead.count()).toBe(before);
   });
 });
 
@@ -238,9 +218,15 @@ describe("submitWebsiteEnquiry", () => {
   });
 
   it("turns a website form into a WEB_FORM lead", async () => {
-    const r = await submitWebsiteEnquiry(form(), { clientKey: `${TAG}-ip1`, now: AT });
+    const r = await submitWebsiteEnquiry(form(), {
+      clientKey: `${TAG}-ip1`,
+      organisationSlug: org.slug,
+      now: AT,
+    });
     expect(r).toEqual({ ok: true });
-    const lead = await db.lead.findFirstOrThrow({ where: { email: `grace@${TAG}-hardware.zm` } });
+    const lead = await org.db.lead.findFirstOrThrow({
+      where: { email: `grace@${TAG}-hardware.zm` },
+    });
     expect(lead).toMatchObject({
       channel: "WEB_FORM",
       company: `${TAG} Mwanza Hardware`,
@@ -253,6 +239,7 @@ describe("submitWebsiteEnquiry", () => {
       form({ email: `bot@${TAG}-spam.zm`, website: "http://spam" }),
       {
         clientKey: `${TAG}-ip2`,
+        organisationSlug: org.slug,
         now: AT,
       },
     );
@@ -263,6 +250,7 @@ describe("submitWebsiteEnquiry", () => {
   it("gives one plain message per bad field", async () => {
     const r = await submitWebsiteEnquiry(form({ company: "", email: "nope", phone: "" }), {
       clientKey: `${TAG}-ip3`,
+      organisationSlug: org.slug,
       now: AT,
     });
     expect(r.ok).toBe(false);
@@ -277,11 +265,13 @@ describe("submitWebsiteEnquiry", () => {
     const key = `${TAG}-ip4`;
     await submitWebsiteEnquiry(form({ email: `a@${TAG}-rl.zm` }), {
       clientKey: key,
+      organisationSlug: org.slug,
       now: AT,
       limiter,
     });
     const r = await submitWebsiteEnquiry(form({ email: `b@${TAG}-rl.zm` }), {
       clientKey: key,
+      organisationSlug: org.slug,
       now: AT,
       limiter,
     });
@@ -299,9 +289,9 @@ describe("createLeadFromApi", () => {
       externalId: "crm-42",
     });
     expect(out).toMatchObject({ kind: "CREATED" });
-    const lead = await db.lead.findFirstOrThrow({ where: { email: `ben@${TAG}-ndola.zm` } });
+    const lead = await org.db.lead.findFirstOrThrow({ where: { email: `ben@${TAG}-ndola.zm` } });
     expect(lead).toMatchObject({ channel: "API", channelRef: "crm-42", ownerId: rep.id });
-    const audit = await db.auditLog.findFirst({ where: { entity: "Lead", entityId: lead.id } });
+    const audit = await org.db.auditLog.findFirst({ where: { entity: "Lead", entityId: lead.id } });
     expect(audit?.actorId).toBe(rep.id);
   });
 
@@ -311,7 +301,7 @@ describe("createLeadFromApi", () => {
       company: `${TAG} Kitwe Bakers`,
       email: `info@${TAG}-kitwe.zm`,
     });
-    const lead = await db.lead.findFirstOrThrow({ where: { email: `info@${TAG}-kitwe.zm` } });
+    const lead = await org.db.lead.findFirstOrThrow({ where: { email: `info@${TAG}-kitwe.zm` } });
     expect(lead.channel).toBe("WEB_FORM");
   });
 
@@ -333,7 +323,7 @@ describe("the leads list by channel", () => {
   it("lists only the leads that came in through the chosen channel", async () => {
     const { listLeads } = await import("../queries");
     const { parseLeadListParams } = await import("../service");
-    const admin = { id: owner.id, role: "ADMIN" as const, teamId: null };
+    const admin = { ...owner, role: "ADMIN" as const };
     const sms = await listLeads(admin, parseLeadListParams({ channel: "SMS", pageSize: "100" }));
     const all = await listLeads(admin, parseLeadListParams({ q: TAG, pageSize: "100" }));
     expect(all.rows.some((r) => r.channel === "WEB_FORM")).toBe(true);

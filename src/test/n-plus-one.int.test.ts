@@ -6,7 +6,7 @@ import type { SessionUser } from "@/lib/auth";
 // E10-06: no N+1 queries on the Kanban, the deal drawer or Account 360. Each loader must run
 // the same number of queries for a record with one of everything as for one with many.
 //
-// A query-logging client is installed where src/lib/db.ts looks for its singleton, before
+// A query-logging client is installed where src/lib/org.db.ts looks for its singleton, before
 // anything imports it, so the app's own queries are counted without changing src/lib.
 const logged = new PrismaClient({ log: [{ emit: "event", level: "query" }] });
 let queries = 0;
@@ -15,13 +15,16 @@ logged.$on("query", () => {
 });
 (globalThis as unknown as { prisma?: PrismaClient }).prisma = logged;
 
-const { db } = await import("@/lib/db");
+// Imported after the logging client is in place: both reach src/lib/org.db.ts.
+const { createTestOrg } = await import("@/test/tenant");
+const { ensureCatalogue } = await import("@/test/catalogue");
 const { listBoard, getOpportunity } = await import("@/modules/pipeline/queries");
 const { parseBoardParams } = await import("@/modules/pipeline/service");
 const { getCommitteeView } = await import("@/modules/abm/queries");
 const accounts = await import("@/modules/accounts/queries");
 
 const TAG = `np1${Date.now().toString(36)}`;
+let org: Awaited<ReturnType<typeof createTestOrg>>;
 let admin: SessionUser;
 const small = { account: "", deal: "" };
 const big = { account: "", deal: "" };
@@ -48,17 +51,17 @@ async function count(run: () => Promise<unknown>): Promise<number> {
 }
 
 async function makeAccount(n: number, ownerId: string, productCodes: string[]) {
-  const account = await db.account.create({
+  const account = await org.db.account.create({
     data: { name: `${TAG} ${n}`, sector: "BANKING", ownerId },
   });
   const contacts = await Promise.all(
     Array.from({ length: n }, (_, i) =>
-      db.contact.create({ data: { accountId: account.id, firstName: `C${i}`, lastName: TAG } }),
+      org.db.contact.create({ data: { accountId: account.id, firstName: `C${i}`, lastName: TAG } }),
     ),
   );
   const deals = await Promise.all(
     Array.from({ length: n }, (_, i) =>
-      db.opportunity.create({
+      org.db.opportunity.create({
         data: {
           accountId: account.id,
           name: `${TAG} deal ${n}-${i}`,
@@ -70,10 +73,10 @@ async function makeAccount(n: number, ownerId: string, productCodes: string[]) {
     ),
   );
   const deal = deals[0]!;
-  await db.committeeMember.createMany({
+  await org.db.committeeMember.createMany({
     data: contacts.map((c) => ({ opportunityId: deal.id, contactId: c.id, role: "USER" as const })),
   });
-  await db.engagementEvent.createMany({
+  await org.db.engagementEvent.createMany({
     data: contacts.map((c, i) => ({
       accountId: account.id,
       opportunityId: deal.id,
@@ -83,7 +86,7 @@ async function makeAccount(n: number, ownerId: string, productCodes: string[]) {
       createdById: ownerId,
     })),
   });
-  await db.subscription.createMany({
+  await org.db.subscription.createMany({
     data: productCodes.slice(0, n).map((productCode) => ({
       accountId: account.id,
       productCode,
@@ -95,26 +98,15 @@ async function makeAccount(n: number, ownerId: string, productCodes: string[]) {
 }
 
 beforeAll(async () => {
-  const u = await db.user.create({
-    data: { email: `${TAG}@test.local`, name: TAG, password: "x", role: "ADMIN" },
-  });
-  admin = { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  const codes = (await db.product.findMany({ select: { code: true } })).map((p) => p.code);
-  Object.assign(small, await makeAccount(1, u.id, codes));
-  Object.assign(big, await makeAccount(8, u.id, codes));
+  org = await createTestOrg(TAG);
+  admin = await org.user("admin", "ADMIN");
+  const codes = (await ensureCatalogue(org.db)).map((p) => p.code);
+  Object.assign(small, await makeAccount(1, admin.id, codes));
+  Object.assign(big, await makeAccount(8, admin.id, codes));
 });
 
 afterAll(async () => {
-  const accountIds = [small.account, big.account].filter(Boolean);
-  await db.engagementEvent.deleteMany({ where: { accountId: { in: accountIds } } });
-  await db.committeeMember.deleteMany({
-    where: { opportunity: { accountId: { in: accountIds } } },
-  });
-  await db.opportunity.deleteMany({ where: { accountId: { in: accountIds } } });
-  await db.subscription.deleteMany({ where: { accountId: { in: accountIds } } });
-  await db.contact.deleteMany({ where: { accountId: { in: accountIds } } });
-  await db.account.deleteMany({ where: { id: { in: accountIds } } });
-  await db.user.deleteMany({ where: { email: `${TAG}@test.local` } });
+  await org?.remove();
   await logged.$disconnect();
 });
 

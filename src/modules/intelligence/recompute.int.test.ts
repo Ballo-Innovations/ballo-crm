@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import {
   addCommitteeMember,
   removeCommitteeMember,
@@ -15,6 +14,7 @@ import {
   logActivity,
   updateOpportunity,
 } from "@/modules/pipeline/mutations";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { recomputeOpportunity } from "./mutations";
 import type { ScoreExplanation } from "./types";
@@ -23,6 +23,7 @@ import type { ScoreExplanation } from "./types";
 // ScoreHistory; a change to the deal, its committee or an engagement event on its account
 // recomputes it inside the same request.
 const TAG = `rc${Date.now().toString(36)}`;
+let org: TestOrg;
 let rep: SessionUser;
 let accountId = "";
 let oppId = "";
@@ -33,7 +34,7 @@ const NOW = new Date();
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * DAY);
 
 const opp = () =>
-  db.opportunity.findUniqueOrThrow({
+  org.db.opportunity.findUniqueOrThrow({
     where: { id: oppId },
     select: {
       score: true,
@@ -44,42 +45,39 @@ const opp = () =>
     },
   });
 const history = () =>
-  db.scoreHistory.findMany({
+  org.db.scoreHistory.findMany({
     where: { opportunityId: oppId },
     orderBy: [{ at: "asc" }, { id: "asc" }],
     select: { score: true, grade: true },
   });
 
 beforeAll(async () => {
-  const u = await db.user.create({
-    data: { email: `${TAG}@test.local`, name: TAG, password: "x", role: "REP" },
-  });
-  rep = { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  // A sector of its own would be ideal; the deal's amount is the sector median of this test's
-  // only deal unless other rows exist, so size fit is asserted from the explanation, not assumed.
-  const account = await db.account.create({
+  org = await createTestOrg(TAG);
+  rep = await org.user("rep", "REP");
+  // The organisation has no other deal, so this one is its sector's median and size fit is 1.
+  const account = await org.db.account.create({
     data: {
       name: `${TAG} Zambezi Test Bank`,
       sector: "BANKING",
       lifecycle: "ACTIVE",
-      ownerId: u.id,
+      ownerId: rep.id,
     },
   });
   accountId = account.id;
   const mk = (firstName: string) =>
-    db.contact.create({ data: { accountId, firstName, lastName: TAG } });
+    org.db.contact.create({ data: { accountId, firstName, lastName: TAG } });
   contacts.cfo = (await mk("Ruth")).id;
   contacts.champ = (await mk("Peter")).id;
   contacts.tech = (await mk("Tech")).id;
   // The spec's worked example: Negotiate, economic buyer + champion (0.7), engagement 60
   // (a DC tour 25, a demo 20 and five replied emails 15, all in the last 90 days).
-  const deal = await db.opportunity.create({
+  const deal = await org.db.opportunity.create({
     data: {
       accountId,
       name: `${TAG} DRaaS`,
       amount: 1_200_000_00,
       stage: "NEGOTIATE",
-      ownerId: u.id,
+      ownerId: rep.id,
       budgetConfirmed: true,
       closeDate: new Date(NOW.getTime() + 45 * DAY),
       lastActivityAt: daysAgo(3),
@@ -92,7 +90,7 @@ beforeAll(async () => {
     },
   });
   oppId = deal.id;
-  await db.engagementEvent.createMany({
+  await org.db.engagementEvent.createMany({
     data: [
       { accountId, type: "DC_TOUR", title: "tour", occurredAt: daysAgo(20) },
       { accountId, type: "DEMO", title: "demo", occurredAt: daysAgo(15) },
@@ -109,18 +107,14 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.engagementEvent.deleteMany({ where: { accountId } });
-  await db.auditLog.deleteMany({ where: { actorId: rep.id } });
-  await db.opportunity.deleteMany({ where: { accountId } });
-  await db.contact.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: rep.id } });
+  await org?.remove();
 });
 
 describe("recomputeOpportunity", () => {
   it("stores score, grade, weighted value and the explanation for the worked example", async () => {
-    const out = await recomputeOpportunity(oppId, { now: NOW });
-    const size = out!.factors.find((f) => f.key === "size")!.value; // depends on other rows
+    const out = await recomputeOpportunity(org.db, oppId, { now: NOW });
+    const size = out!.factors.find((f) => f.key === "size")!.value;
+    expect(size).toBe(1); // the only deal of its sector in the organisation
     const expected = Math.round(58.08 * size);
     expect(out).toMatchObject({ score: expected, grade: size === 1 ? "GOLD" : "SILVER" });
     const saved = await opp();
@@ -152,12 +146,12 @@ describe("recomputeOpportunity", () => {
   it("writes the first ScoreHistory point, and no second one when nothing changed", async () => {
     const first = await history();
     expect(first).toHaveLength(1);
-    await recomputeOpportunity(oppId, { now: NOW });
+    await recomputeOpportunity(org.db, oppId, { now: NOW });
     expect(await history()).toHaveLength(1);
   });
 
   it("returns null for a deal that does not exist", async () => {
-    expect(await recomputeOpportunity("nope", { now: NOW })).toBeNull();
+    expect(await recomputeOpportunity(org.db, "nope", { now: NOW })).toBeNull();
   });
 });
 
@@ -210,8 +204,11 @@ describe("recompute triggers: the score changes inside the request", () => {
   });
 
   it("an activity logged on the deal counts as its last activity and recomputes", async () => {
-    await db.opportunity.update({ where: { id: oppId }, data: { lastActivityAt: daysAgo(20) } });
-    await recomputeOpportunity(oppId);
+    await org.db.opportunity.update({
+      where: { id: oppId },
+      data: { lastActivityAt: daysAgo(20) },
+    });
+    await recomputeOpportunity(org.db, oppId);
     const quiet = await opp();
     expect((quiet.explanation as unknown as ScoreExplanation).factors[3]!.value).toBe(0.5);
     await logActivity(rep, oppId, { type: "CALL", title: `${TAG} call` });
@@ -222,7 +219,7 @@ describe("recompute triggers: the score changes inside the request", () => {
 
   it("editing the deal (competitor flag) recomputes", async () => {
     const before = await opp();
-    const current = await db.opportunity.findUniqueOrThrow({ where: { id: oppId } });
+    const current = await org.db.opportunity.findUniqueOrThrow({ where: { id: oppId } });
     await updateOpportunity(rep, oppId, {
       accountId,
       name: current.name,
@@ -258,7 +255,7 @@ describe("recompute triggers: the score changes inside the request", () => {
       amount: "500000",
       closeDate: new Date(NOW.getTime() + 30 * DAY).toISOString().slice(0, 10),
     });
-    const saved = await db.opportunity.findUniqueOrThrow({
+    const saved = await org.db.opportunity.findUniqueOrThrow({
       where: { id: created.id },
       select: { score: true, grade: true, explanation: true, scoreHistory: true },
     });

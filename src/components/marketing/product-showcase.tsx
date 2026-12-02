@@ -158,7 +158,7 @@ const FOCUS: { name: string; stage: string; grade: Grade; score: number }[] = [
 function DashboardScreen() {
   return (
     <>
-      <ScreenHeader title="Commercial overview" sub="Infratel, November" />
+      <ScreenHeader title="Commercial overview" sub="All teams, November" />
       <div className="grid grid-cols-2 gap-2.5 md:gap-3 lg:grid-cols-4">
         <KpiCard icon={Coins} value={K(48_600_000)} label="Open pipeline" highlight />
         <KpiCard icon={Layers} value={K(21_300_000)} label="Weighted pipeline" />
@@ -218,14 +218,14 @@ const PIPELINE: Record<
   Qualify: [
     {
       name: "Kalulu Retail",
-      product: "Fleet tracking",
+      product: "Starter package",
       value: 420_000,
       grade: "BRONZE",
       score: 28,
     },
     {
-      name: "Mwezi Fibre",
-      product: "Dark fibre lease",
+      name: "Mwezi Logistics",
+      product: "Annual licence, 40 seats",
       value: 1_100_000,
       grade: "SILVER",
       score: 41,
@@ -234,14 +234,14 @@ const PIPELINE: Record<
   Discover: [
     {
       name: "Kafue Valley Foods",
-      product: "SD-WAN, 14 sites",
+      product: "Rollout, 14 sites",
       value: 860_000,
       grade: "SILVER",
       score: 44,
     },
     {
       name: "Lusaka Medical Trust",
-      product: "Cloud backup",
+      product: "Support renewal",
       value: 310_000,
       grade: "BRONZE",
       score: 31,
@@ -250,14 +250,14 @@ const PIPELINE: Record<
   Propose: [
     {
       name: "Zedcell Networks",
-      product: "Tower co-location",
+      product: "Three-year service plan",
       value: 2_400_000,
       grade: "GOLD",
       score: 66,
     },
     {
       name: "Copperbelt Haulage",
-      product: "IoT telematics",
+      product: "Add-on module",
       value: 690_000,
       grade: "SILVER",
       score: 47,
@@ -266,14 +266,14 @@ const PIPELINE: Record<
   Negotiate: [
     {
       name: "Mutual Bank of Lusaka",
-      product: "Managed security",
+      product: "Managed service",
       value: 3_200_000,
       grade: "GOLD",
       score: 58,
     },
     {
       name: "Kariba Power Co.",
-      product: "Grid comms backbone",
+      product: "Enterprise agreement",
       value: 5_800_000,
       grade: "PLATINUM",
       score: 82,
@@ -361,8 +361,8 @@ function AccountsScreen() {
               <Sparkles className="size-4" aria-hidden />
             </span>
             <span>
-              <b className="font-semibold">Cross-sell: SD-WAN.</b> 3 of 4 banks this size bought it
-              within a year of managed security.
+              <b className="font-semibold">Cross-sell: Premium support.</b> 3 of 4 banks this size
+              added it within a year of a managed service.
             </span>
           </p>
         </Card>

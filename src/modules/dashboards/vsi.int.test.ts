@@ -4,6 +4,7 @@ import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { ensureCatalogue } from "@/test/catalogue";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { getVsi } from "./queries";
 
@@ -12,30 +13,24 @@ import { getVsi } from "./queries";
 const TAG = `vsi${Date.now().toString(36)}`;
 const NOW = new Date();
 const DAY = 86_400_000;
+let org: TestOrg;
 let manager: SessionUser;
 let rep: SessionUser;
-const ids: string[] = [];
 
 beforeAll(async () => {
-  await ensureCatalogue();
-  const mk = async (suffix: string, role: "MANAGER" | "REP") => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: TAG, password: "x", role },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  manager = await mk("manager", "MANAGER");
-  rep = await mk("rep", "REP");
+  org = await createTestOrg(TAG);
+  await ensureCatalogue(org.db);
+  manager = await org.user("manager", "MANAGER");
+  rep = await org.user("rep", "REP");
   const account = async (name: string) => {
-    const a = await db.account.create({
+    const a = await org.db.account.create({
       data: { name: `${TAG} ${name}`, sector: "EDUCATION_HEALTH", ownerId: rep.id },
     });
-    ids.push(a.id);
     return a.id;
   };
   const customer = await account("College");
   await account("Prospect School");
-  await db.subscription.createMany({
+  await org.db.subscription.createMany({
     data: [
       {
         accountId: customer,
@@ -53,7 +48,7 @@ beforeAll(async () => {
       },
     ],
   });
-  await db.opportunity.create({
+  await org.db.opportunity.create({
     data: {
       accountId: customer,
       name: `${TAG} deal`,
@@ -67,9 +62,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.opportunity.deleteMany({ where: { accountId: { in: ids } } });
-  await db.account.deleteMany({ where: { id: { in: ids } } });
-  await db.user.deleteMany({ where: { id: { in: [manager.id, rep.id] } } });
+  await org.remove();
 });
 
 const sql = async (query: string): Promise<number> => {
@@ -90,19 +83,19 @@ describe("getVsi", () => {
     const row = (await getVsi(manager, NOW)).find((r) => r.sector === "EDUCATION_HEALTH")!;
     expect(row.arr).toBe(
       await sql(
-        `SELECT SUM(s."annualValue") AS v FROM "Subscription" s JOIN "Account" a ON a.id = s."accountId" WHERE a.sector = 'EDUCATION_HEALTH' AND s.active = true AND s."startDate" <= NOW()`,
+        `SELECT SUM(s."annualValue") AS v FROM "Subscription" s JOIN "Account" a ON a.id = s."accountId" WHERE a."organisationId" = '${org.id}' AND a.sector = 'EDUCATION_HEALTH' AND s.active = true AND s."startDate" <= NOW()`,
       ),
     );
     expect(row.pipeline).toBe(
       await sql(
-        `SELECT SUM(o."weightedValue") AS v FROM "Opportunity" o JOIN "Account" a ON a.id = o."accountId" WHERE a.sector = 'EDUCATION_HEALTH' AND o.stage NOT IN ('CLOSED_WON', 'CLOSED_LOST')`,
+        `SELECT SUM(o."weightedValue") AS v FROM "Opportunity" o JOIN "Account" a ON a.id = o."accountId" WHERE a."organisationId" = '${org.id}' AND a.sector = 'EDUCATION_HEALTH' AND o.stage NOT IN ('CLOSED_WON', 'CLOSED_LOST')`,
       ),
     );
     const accounts = await sql(
-      `SELECT COUNT(*) AS v FROM "Account" WHERE sector = 'EDUCATION_HEALTH'`,
+      `SELECT COUNT(*) AS v FROM "Account" WHERE "organisationId" = '${org.id}' AND sector = 'EDUCATION_HEALTH'`,
     );
     const customers = await sql(
-      `SELECT COUNT(DISTINCT a.id) AS v FROM "Account" a JOIN "Subscription" s ON s."accountId" = a.id WHERE a.sector = 'EDUCATION_HEALTH' AND s.active = true AND s."startDate" <= NOW()`,
+      `SELECT COUNT(DISTINCT a.id) AS v FROM "Account" a JOIN "Subscription" s ON s."accountId" = a.id WHERE a."organisationId" = '${org.id}' AND a.sector = 'EDUCATION_HEALTH' AND s.active = true AND s."startDate" <= NOW()`,
     );
     expect(row).toMatchObject({ accounts, customers });
     expect(row.penetration).toBeCloseTo(customers / accounts, 10);

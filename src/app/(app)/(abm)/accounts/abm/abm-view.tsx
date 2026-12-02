@@ -28,7 +28,8 @@ import {
   type StrategicRow,
 } from "@/modules/abm/types";
 import { SECTOR_LABEL, TIER_LABEL } from "@/modules/accounts/types";
-import { STAGE_LABEL } from "@/modules/pipeline/types";
+import { useStageConfig } from "@/components/pipeline/stage-settings";
+import { stageLabels } from "@/modules/pipeline/service";
 
 import { AccountPlan } from "./account-plan";
 
@@ -234,6 +235,7 @@ function AbmDrawer({
   onClose: () => void;
   onRetry: () => void;
 }) {
+  const STAGE_LABEL = stageLabels(useStageConfig());
   const account = detail && detail !== "error" && !loading ? detail : null;
   return (
     <DockedDrawer

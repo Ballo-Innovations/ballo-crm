@@ -7,13 +7,16 @@ import "server-only";
 import { generateApiKey, hashApiKey } from "@/lib/api-key";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { db as platformDb } from "@/lib/db";
+import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { hashPassword } from "@/lib/password";
 import { assertCan } from "@/lib/rbac";
+import { PLANS, seatLimit } from "@/lib/plans";
 import { parseInput } from "@/lib/validation";
+import { seatsLeft } from "@/modules/organisations/service";
 
-import { USER_FIELDS } from "./queries";
+import { MEMBER_FIELDS, toUserRow } from "./queries";
 import { leavesNoAdmin } from "./service";
 import {
   type AccountExport,
@@ -27,36 +30,84 @@ import {
   type UserRow,
 } from "./types";
 
-/** Adds a user (ADMIN only). The password is stored hashed and never audited. */
+/** Refuses with CONFLICT when every seat of the organisation's plan is taken (ADR-005). */
+async function assertSeatFree(organisationId: string): Promise<void> {
+  const [org, active] = await Promise.all([
+    platformDb.organisation.findUniqueOrThrow({
+      where: { id: organisationId },
+      select: { plan: true },
+    }),
+    platformDb.membership.count({ where: { organisationId, active: true } }),
+  ]);
+  if (seatsLeft(org.plan, active) === 0) {
+    throw new AppError(
+      "CONFLICT",
+      `Your ${PLANS[org.plan].name} plan has ${seatLimit(org.plan)} users and all are in use. Deactivate someone or move to a larger plan.`,
+    );
+  }
+}
+
+/**
+ * Adds a user to the admin's organisation (ADMIN only). The password is stored hashed and never
+ * audited. An email that already has a BalloCRM account (in another organisation) is added as a
+ * member here and keeps its own name and password: one person, several organisations (ADR-005).
+ * Users and memberships are platform tables, so these writes name the organisation themselves.
+ */
 export async function createUser(actor: SessionUser, raw: unknown): Promise<UserRow> {
   assertCan(actor, "admin.manage");
-  const { password, ...data } = parseInput(newUserSchema, raw);
-  const taken = await db.user.findUnique({ where: { email: data.email }, select: { id: true } });
-  if (taken) {
+  const { password, name, email, role, teamId } = parseInput(newUserSchema, raw);
+  const organisationId = actor.organisationId;
+  const existing = await platformDb.user.findUnique({
+    where: { email },
+    select: { id: true, memberships: { where: { organisationId }, select: { id: true } } },
+  });
+  if (existing?.memberships.length) {
     throw new AppError("VALIDATION", "Someone already uses this email.", {
       email: "Someone already uses this email.",
     });
   }
-  const hash = await hashPassword(password);
+  await assertSeatFree(organisationId);
+  const hash = existing ? null : await hashPassword(password);
   return withAudit<UserRow>(
     { actor, entity: "User", entityId: (u) => u.id, action: "CREATE", after: (u: UserRow) => u },
-    () => db.user.create({ data: { ...data, password: hash }, select: USER_FIELDS }),
+    async () => {
+      const membership = await platformDb.membership.create({
+        data: {
+          organisation: { connect: { id: organisationId } },
+          role,
+          teamId,
+          user: existing
+            ? { connect: { id: existing.id } }
+            : { create: { name, email, password: hash!, lastOrganisationId: organisationId } },
+        },
+        select: MEMBER_FIELDS,
+      });
+      return toUserRow(membership);
+    },
   );
 }
 
 /**
- * Changes a user's role or active status (ADMIN only). The last active ADMIN can be neither
- * demoted nor deactivated, so nobody is ever locked out of Settings.
+ * Changes a user's role or active status in the admin's organisation (ADMIN only). The last
+ * active ADMIN can be neither demoted nor deactivated, so nobody is ever locked out of Settings.
+ * Someone who is not a member of this organisation is NOT_FOUND, whoever they are elsewhere.
  */
 export async function changeUser(actor: SessionUser, id: string, raw: unknown): Promise<UserRow> {
   assertCan(actor, "admin.manage");
   const change = parseInput(userChangeSchema, raw);
-  const before = await db.user.findUnique({ where: { id }, select: USER_FIELDS });
-  if (!before) throw new AppError("NOT_FOUND", "That user isn't available.");
-  const admins = await db.user.findMany({
-    where: { OR: [{ role: "ADMIN" }, { id }] },
-    select: { id: true, role: true, active: true },
-  });
+  const organisationId = actor.organisationId;
+  const key = { userId_organisationId: { userId: id, organisationId } };
+  const found = await platformDb.membership.findUnique({ where: key, select: MEMBER_FIELDS });
+  if (!found) throw new AppError("NOT_FOUND", "That user isn't available.");
+  const before = toUserRow(found);
+  const admins = (
+    await platformDb.membership.findMany({
+      where: { organisationId, OR: [{ role: "ADMIN" }, { userId: id }] },
+      select: { userId: true, role: true, active: true },
+    })
+  ).map(({ userId, ...m }) => ({ id: userId, ...m }));
+  // Bringing someone back takes a seat, exactly as adding them did.
+  if (change.active === true && !before.active) await assertSeatFree(organisationId);
   if (leavesNoAdmin(admins, id, change)) {
     throw new AppError(
       "CONFLICT",
@@ -65,7 +116,10 @@ export async function changeUser(actor: SessionUser, id: string, raw: unknown): 
   }
   return withAudit<UserRow>(
     { actor, entity: "User", entityId: id, action: "UPDATE", before, after: (u: UserRow) => u },
-    () => db.user.update({ where: { id }, data: change, select: USER_FIELDS }),
+    async () =>
+      toUserRow(
+        await platformDb.membership.update({ where: key, data: change, select: MEMBER_FIELDS }),
+      ),
   );
 }
 
@@ -83,10 +137,15 @@ export async function createApiKey(
   actor: SessionUser,
   raw: unknown,
 ): Promise<{ key: string; apiKey: SavedKey }> {
+  const db = tenantDb(actor.organisationId);
   assertCan(actor, "admin.manage");
   const data = parseInput(newApiKeySchema, raw);
   const userId = data.userId ?? actor.id;
-  const owner = await db.user.findUnique({ where: { id: userId }, select: { active: true } });
+  // The owner must be an active member of this organisation; the key acts with their role here.
+  const owner = await platformDb.membership.findUnique({
+    where: { userId_organisationId: { userId, organisationId: actor.organisationId } },
+    select: { active: true },
+  });
   if (!owner?.active) {
     throw new AppError("VALIDATION", "Pick an active user.", { userId: "Pick an active user." });
   }
@@ -104,6 +163,7 @@ export async function createApiKey(
 
 /** Revokes a key (ADMIN only): it is deleted, so it answers 401 from then on. Audited. */
 export async function revokeApiKey(actor: SessionUser, id: string): Promise<void> {
+  const db = tenantDb(actor.organisationId);
   assertCan(actor, "admin.manage");
   const before = await db.apiKey.findUnique({ where: { id }, select: KEY_FIELDS });
   if (!before) throw new AppError("NOT_FOUND", "That key isn't available.");
@@ -114,7 +174,7 @@ export async function revokeApiKey(actor: SessionUser, id: string): Promise<void
 
 // ---------- Data protection (E8-05) ----------
 
-async function accountOrThrow(id: string) {
+async function accountOrThrow(db: TenantClient, id: string) {
   const account = await db.account.findUnique({ where: { id }, select: { id: true } });
   if (!account) throw new AppError("NOT_FOUND", "That account isn't available.");
 }
@@ -124,8 +184,9 @@ async function accountOrThrow(id: string) {
  * contracts as JSON. Audited as EXPORT with counts only, so the log holds no personal data.
  */
 export async function exportAccount(actor: SessionUser, accountId: string): Promise<AccountExport> {
+  const db = tenantDb(actor.organisationId);
   assertCan(actor, "admin.manage");
-  await accountOrThrow(accountId);
+  await accountOrThrow(db, accountId);
   return withAudit<AccountExport>(
     {
       actor,
@@ -163,8 +224,9 @@ export async function eraseAccount(
   actor: SessionUser,
   accountId: string,
 ): Promise<{ contactsErased: number }> {
+  const db = tenantDb(actor.organisationId);
   assertCan(actor, "admin.manage");
-  await accountOrThrow(accountId);
+  await accountOrThrow(db, accountId);
   const before = { contacts: await db.contact.count({ where: { accountId } }) };
   return withAudit(
     {
@@ -187,6 +249,7 @@ export async function eraseAccount(
 
 /** Turns marketing consent on or off for an account (ADMIN only). Audited. */
 export async function setMarketingConsent(actor: SessionUser, accountId: string, raw: unknown) {
+  const db = tenantDb(actor.organisationId);
   assertCan(actor, "admin.manage");
   const { consent } = parseInput(consentSchema, raw);
   const before = await db.account.findUnique({

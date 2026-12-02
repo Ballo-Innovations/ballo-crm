@@ -8,7 +8,7 @@ import { formatZMWCompact } from "@/lib/money";
 import { can } from "@/lib/rbac";
 import { getSalesDashboard } from "@/modules/dashboards/queries";
 import { formatRate, STALE_AFTER_DAYS } from "@/modules/dashboards/service";
-import { STAGE_LABEL } from "@/modules/pipeline/types";
+import { getStageLabels } from "@/modules/pipeline/queries";
 
 import { DashboardLoadError } from "../dashboard-error";
 import { DashboardTabs } from "../dashboard-tabs";
@@ -28,6 +28,7 @@ export default async function SalesDashboardPage() {
   if (!can(user, "records.view")) forbidden();
 
   const data = await getSalesDashboard(user).catch(() => "error" as const);
+  const STAGE_LABEL = await getStageLabels(user);
   const heading = (
     <div className="flex flex-col gap-3">
       <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>

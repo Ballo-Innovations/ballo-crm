@@ -1,0 +1,170 @@
+import type { Plan } from "@prisma/client";
+
+import { formatZMW } from "./money";
+
+/**
+ * Plans and their limits (ADR-005). One table drives the pricing page, the seat limit when
+ * inviting people and the two feature gates. Pure and client-safe: only the `Plan` type comes
+ * from Prisma. Prices are integer ngwee per user per month (ADR-003); change them here only.
+ */
+
+/** Days a new organisation can use the product before it needs a paid plan. No card needed. */
+export const TRIAL_DAYS = 14;
+
+/** What a plan can switch on. `ai` = wording by Brutus; `api` = API keys and webhooks. */
+export type PlanFeature = "ai" | "api";
+
+export type PlanDef = {
+  name: string;
+  /** One line under the plan name. */
+  summary: string;
+  /** Ngwee per user per month; null = priced on request. */
+  pricePerSeat: number | null;
+  /** Most active members allowed; null = no limit. */
+  seats: number | null;
+  features: Record<PlanFeature, boolean>;
+  recommended: boolean;
+  /** The bullet list on the plan card. */
+  highlights: string[];
+  cta: string;
+  href: string;
+};
+
+export const PLANS: Record<Plan, PlanDef> = {
+  STARTER: {
+    name: "Starter",
+    summary: "The core CRM for a small sales team.",
+    pricePerSeat: 45_000,
+    seats: 5,
+    features: { ai: false, api: false },
+    recommended: false,
+    highlights: [
+      "Up to 5 users",
+      "Pipeline board and leads",
+      "Accounts and contacts",
+      "Engagement log",
+      "Dashboards",
+    ],
+    cta: "Start free trial",
+    href: "/signup?plan=starter",
+  },
+  GROWTH: {
+    name: "Growth",
+    summary: "Scoring, forecasting and contracts for a growing team.",
+    pricePerSeat: 95_000,
+    seats: 25,
+    features: { ai: true, api: true },
+    recommended: true,
+    highlights: [
+      "Up to 25 users",
+      "Everything in Starter",
+      "Deal scores and grades, explained by Brutus AI",
+      "Cross-sell recommendations",
+      "Forecast and account-based marketing",
+      "Contracts",
+      "API keys and webhooks",
+    ],
+    cta: "Start free trial",
+    href: "/signup?plan=growth",
+  },
+  ENTERPRISE: {
+    name: "Enterprise",
+    summary: "For larger teams that want us alongside them.",
+    pricePerSeat: null,
+    seats: null,
+    features: { ai: true, api: true },
+    recommended: false,
+    highlights: [
+      "Unlimited users",
+      "Everything in Growth",
+      "Guided onboarding",
+      "Priority support",
+    ],
+    cta: "Talk to sales",
+    href: "/enquiry",
+  },
+};
+
+/** Cheapest first: the order of the plan cards and the comparison columns. */
+export const PLAN_ORDER: readonly Plan[] = ["STARTER", "GROWTH", "ENTERPRISE"];
+
+/** Most active members a plan allows, or null for no limit. */
+export function seatLimit(plan: Plan): number | null {
+  return PLANS[plan].seats;
+}
+
+export function planAllows(plan: Plan, feature: PlanFeature): boolean {
+  return PLANS[plan].features[feature];
+}
+
+/** "K450" for a listed price, "Talk to us" when the plan is priced on request. */
+export function planPriceLabel(plan: Plan): string {
+  const price = PLANS[plan].pricePerSeat;
+  return price === null ? "Talk to us" : formatZMW(price);
+}
+
+/** The plan named in a signup link (`/signup?plan=growth`). Anything else starts on Starter. */
+export function planFromParam(value: string | null | undefined): Plan {
+  return value?.toUpperCase() === "GROWTH" ? "GROWTH" : "STARTER";
+}
+
+/** One row of the comparison table: a text per plan, or true/false for a tick or a dash. */
+export type ComparisonRow = { label: string; values: Record<Plan, string | boolean> };
+
+const all = (value: string | boolean): Record<Plan, string | boolean> => ({
+  STARTER: value,
+  GROWTH: value,
+  ENTERPRISE: value,
+});
+const fromGrowth: Record<Plan, boolean> = { STARTER: false, GROWTH: true, ENTERPRISE: true };
+const enterpriseOnly: Record<Plan, boolean> = { STARTER: false, GROWTH: false, ENTERPRISE: true };
+
+export const PLAN_COMPARISON: { group: string; rows: ComparisonRow[] }[] = [
+  {
+    group: "Team",
+    rows: [
+      {
+        label: "Users",
+        values: { STARTER: "Up to 5", GROWTH: "Up to 25", ENTERPRISE: "Unlimited" },
+      },
+      { label: "Roles and permissions", values: all(true) },
+      { label: "Audit log", values: all(true) },
+    ],
+  },
+  {
+    group: "Core CRM",
+    rows: [
+      { label: "Pipeline board and leads", values: all(true) },
+      { label: "Accounts and contacts", values: all(true) },
+      { label: "Engagement log", values: all(true) },
+      { label: "Dashboards", values: all(true) },
+    ],
+  },
+  {
+    group: "Intelligence",
+    rows: [
+      { label: "Deal scores and grades", values: all(true) },
+      {
+        label: "Score explanations",
+        values: { STARTER: "Standard wording", GROWTH: "Brutus AI", ENTERPRISE: "Brutus AI" },
+      },
+      { label: "Cross-sell recommendations", values: fromGrowth },
+      { label: "Forecast", values: fromGrowth },
+      { label: "Account-based marketing", values: fromGrowth },
+    ],
+  },
+  {
+    group: "Contracts and integrations",
+    rows: [
+      { label: "Contracts", values: fromGrowth },
+      { label: "API keys and webhooks", values: fromGrowth },
+    ],
+  },
+  {
+    group: "Support",
+    rows: [
+      { label: "Guided onboarding", values: enterpriseOnly },
+      { label: "Priority support", values: enterpriseOnly },
+    ],
+  },
+];

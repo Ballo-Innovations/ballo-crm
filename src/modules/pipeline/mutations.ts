@@ -8,7 +8,7 @@ import { Stage, type Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
@@ -23,11 +23,13 @@ import {
   leadConverted,
 } from "@/modules/notifications/service";
 
-import { leadReadFilter } from "./queries";
+import { getStageConfig, leadReadFilter } from "./queries";
 import {
+  buildStageConfig,
   canEditLead,
   canEditOpportunity,
   closeFields,
+  enabledOpenStages,
   provisionalWeightedValue,
   resolveLeadOwner,
   splitContactName,
@@ -36,8 +38,11 @@ import {
   activityInputSchema,
   convertLeadSchema,
   leadInputSchema,
+  OPEN_STAGES,
   opportunityInputSchema,
   stageChangeSchema,
+  stageSettingsSchema,
+  type StageConfig,
 } from "./types";
 
 const LEAD_FIELDS = {
@@ -71,6 +76,7 @@ async function assertCanOwnLead(ownerId: string | null) {
 }
 
 export async function createLead(user: SessionUser, raw: unknown) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const { ownerId: requested, ...data } = parseInput(leadInputSchema, raw);
   // A rep's new lead is theirs; a manager's goes to the pool unless they pick an owner.
@@ -89,6 +95,7 @@ export async function createLead(user: SessionUser, raw: unknown) {
 }
 
 export async function updateLead(user: SessionUser, leadId: string, raw: unknown) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const before = await db.lead.findFirst({
     where: { AND: [await leadReadFilter(user), { id: leadId }] },
@@ -141,6 +148,7 @@ const OPP_FIELDS = {
 type SavedOpportunity = Prisma.OpportunityGetPayload<{ select: typeof OPP_FIELDS }>;
 
 function findOpportunity(user: SessionUser, id: string): Promise<SavedOpportunity | null> {
+  const db = tenantDb(user.organisationId);
   return db.opportunity.findFirst({
     where: { id, account: accountReadFilter(user) },
     select: OPP_FIELDS,
@@ -157,6 +165,7 @@ async function editableOpportunity(user: SessionUser, id: string) {
 }
 
 async function assertAccountVisible(user: SessionUser, accountId: string) {
+  const db = tenantDb(user.organisationId);
   const account = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
     select: { id: true },
@@ -178,9 +187,13 @@ async function notifyAccountOwner(
 }
 
 export async function createOpportunity(user: SessionUser, raw: unknown) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const data = parseInput(opportunityInputSchema, raw);
   await assertAccountVisible(user, data.accountId);
+  // A new deal starts in the first stage the organisation uses, unless one was picked.
+  const stage = data.stage ?? (await firstStage(db));
+  await assertStageInUse(db, stage);
   const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
@@ -193,20 +206,21 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
       db.opportunity.create({
         data: {
           ...data,
-          stage: data.stage ?? "QUALIFY",
+          stage,
           ownerId: user.id,
-          weightedValue: provisionalWeightedValue(data.amount, data.stage ?? "QUALIFY"),
+          weightedValue: provisionalWeightedValue(data.amount, stage),
         },
         select: OPP_FIELDS,
       }),
   );
   // E4-02: the engine scores the new deal and replaces the stand-in weighted value.
-  await recomputeOpportunity(saved.id);
+  await recomputeOpportunity(db, saved.id);
   await notifyAccountOwner(user, saved, saved.accountId);
   return saved;
 }
 
 export async function updateOpportunity(user: SessionUser, id: string, raw: unknown) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const before = await editableOpportunity(user, id);
   const data = parseInput(opportunityInputSchema, raw);
@@ -231,7 +245,7 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
         select: OPP_FIELDS,
       }),
   );
-  await recomputeOpportunity(id);
+  await recomputeOpportunity(db, id);
   await createNotification(dealUpdated(saved, user), user.id);
   return saved;
 }
@@ -247,12 +261,14 @@ export async function changeOpportunityStage(
   raw: unknown,
   opts: { integrations?: IntegrationDeps } = {},
 ) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const before = await editableOpportunity(user, id);
   const change = parseInput(stageChangeSchema, raw);
   // Already there (a double click, or a second tab): nothing changes, so nothing is written.
   // Closed lost is the exception: marking it again may change the reason.
   if (change.stage === before.stage && change.stage !== "CLOSED_LOST") return before;
+  await assertStageInUse(db, change.stage);
   const now = new Date();
   const saved = await withAudit<SavedOpportunity>(
     {
@@ -275,7 +291,7 @@ export async function changeOpportunityStage(
         select: OPP_FIELDS,
       }),
   );
-  await recomputeOpportunity(id, { now });
+  await recomputeOpportunity(db, id, { now });
   await createNotification(dealStageChanged(saved, before.stage, saved.stage, user), user.id);
   if (change.stage === Stage.CLOSED_WON) await pushWonOrder(id, opts.integrations);
   return saved;
@@ -288,6 +304,7 @@ export async function changeOpportunityStage(
  * it shows in both timelines. Moves the deal's last activity forward (never back).
  */
 export async function logActivity(user: SessionUser, opportunityId: string, raw: unknown) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const opp = await editableOpportunity(user, opportunityId);
   const data = parseInput(activityInputSchema, raw);
@@ -332,8 +349,8 @@ export async function logActivity(user: SessionUser, opportunityId: string, raw:
           });
         }
         // E4-02: a meeting adds engagement points; this also rescores the account's open deals.
-        await recomputeAccountEngagementScore(opp.accountId, { tx });
-        await recomputeOpportunity(opportunityId, { tx });
+        await recomputeAccountEngagementScore(tx, opp.accountId);
+        await recomputeOpportunity(tx, opportunityId);
         return event;
       }),
   );
@@ -348,6 +365,7 @@ export async function logActivity(user: SessionUser, opportunityId: string, raw:
  * at both. Audited as an update of the lead.
  */
 export async function convertLead(user: SessionUser, leadId: string, raw: unknown) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const before = await db.lead.findFirst({
     where: { AND: [await leadReadFilter(user), { id: leadId }] },
@@ -370,6 +388,7 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
   }
 
   type Converted = SavedLead & { convertedAccountId: string; convertedOpportunityId: string };
+  const startStage = await firstStage(db);
   const saved = await withAudit<Converted>(
     {
       actor: user,
@@ -416,9 +435,9 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
             amount: data.amount,
             closeDate: data.closeDate,
             productCodes: data.productCodes,
-            stage: "QUALIFY",
+            stage: startStage,
             ownerId: user.id,
-            weightedValue: provisionalWeightedValue(data.amount, "QUALIFY"),
+            weightedValue: provisionalWeightedValue(data.amount, startStage),
           },
           select: { id: true },
         });
@@ -435,8 +454,8 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
       }),
   );
   // A new account starts at the column default; store its real health (E2-06) before scoring.
-  await rollUpAccountHealth({ accountIds: [saved.convertedAccountId] });
-  await recomputeOpportunity(saved.convertedOpportunityId);
+  await rollUpAccountHealth(db, { accountIds: [saved.convertedAccountId] });
+  await recomputeOpportunity(db, saved.convertedOpportunityId);
   await createNotification(
     leadConverted(
       { company: before.company, ownerId: before.ownerId },
@@ -453,4 +472,85 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
     );
   }
   return { accountId: saved.convertedAccountId, opportunityId: saved.convertedOpportunityId };
+}
+
+// ---------- Stage settings (ADR-005) ----------
+
+/** Where a new deal starts: the first open stage the organisation uses. */
+async function firstStage(db: TenantClient): Promise<Stage> {
+  return enabledOpenStages(await getStageConfig(db))[0] ?? "QUALIFY";
+}
+
+/** A deal cannot be put in a stage the organisation has switched off. */
+async function assertStageInUse(db: TenantClient, stage: Stage): Promise<void> {
+  const config = await getStageConfig(db);
+  if (!config[stage].enabled) {
+    throw new AppError(
+      "VALIDATION",
+      `Your pipeline does not use the ${config[stage].name} stage.`,
+      {
+        stage: "Pick a stage your pipeline uses.",
+      },
+    );
+  }
+}
+
+/**
+ * Saves the organisation's stage settings (ADMIN only): each stage's name, its win probability
+ * and whether it is used. A stage that still holds open deals cannot be switched off. Every
+ * open deal is rescored afterwards, because the probabilities feed the score. Audited.
+ */
+export async function saveStageSettings(user: SessionUser, raw: unknown): Promise<StageConfig> {
+  const db = tenantDb(user.organisationId);
+  assertCan(user, "admin.manage");
+  const settings = parseInput(stageSettingsSchema, raw);
+  const before = await getStageConfig(db);
+
+  const off = settings.filter((s) => !s.enabled).map((s) => s.stage);
+  if (off.length) {
+    const held = await db.opportunity.groupBy({
+      by: ["stage"],
+      where: { stage: { in: off } },
+      _count: { _all: true },
+    });
+    const busy = held.find((h) => (OPEN_STAGES as readonly Stage[]).includes(h.stage));
+    if (busy) {
+      throw new AppError(
+        "CONFLICT",
+        `${before[busy.stage].name} still has ${busy._count._all} open ${busy._count._all === 1 ? "deal" : "deals"}. Move them first.`,
+      );
+    }
+  }
+
+  const saved = await withAudit<StageConfig>(
+    {
+      actor: user,
+      entity: "PipelineStage",
+      entityId: user.organisationId,
+      action: "UPDATE",
+      before,
+      after: (c: StageConfig) => c,
+    },
+    async () => {
+      const config = buildStageConfig(settings);
+      for (const s of Object.values(config)) {
+        const data = { name: s.name, probability: s.probability, enabled: s.enabled };
+        await db.pipelineStage.upsert({
+          where: {
+            organisationId_stage: { organisationId: user.organisationId, stage: s.stage },
+          },
+          update: data,
+          create: { stage: s.stage, ...data },
+        });
+      }
+      return config;
+    },
+  );
+
+  const open = await db.opportunity.findMany({
+    where: { stage: { in: [...OPEN_STAGES] } },
+    select: { id: true },
+  });
+  for (const deal of open) await recomputeOpportunity(db, deal.id, { stages: saved });
+  return saved;
 }

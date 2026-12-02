@@ -6,8 +6,9 @@
 
 import "server-only";
 
-import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, assertCan, type RbacUser } from "@/lib/rbac";
+import { getStageConfig } from "@/modules/pipeline/queries";
 
 import type { Sector } from "@prisma/client";
 
@@ -32,6 +33,7 @@ export async function getExecutiveDashboard(
   user: RbacUser & { role: RbacUser["role"] },
   now: Date = new Date(),
 ): Promise<ExecutiveDashboard> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "dashboards.executive");
   const [arr, deals, accounts, toured] = await Promise.all([
     db.subscription.aggregate({ where: { active: true }, _sum: { annualValue: true } }),
@@ -87,6 +89,7 @@ export async function getExecutiveDashboard(
  * "dashboards.executive" (API spec: /vsi is for managers and above).
  */
 export async function getVsi(user: RbacUser, now: Date = new Date()): Promise<VsiRow[]> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "dashboards.executive");
   const [accounts, deals] = await Promise.all([
     db.account.findMany({
@@ -126,6 +129,7 @@ export async function getSectorDrilldown(
   sector: Sector,
   now: Date = new Date(),
 ): Promise<SectorDrilldown> {
+  const db = tenantDb(user.organisationId);
   const [vsi, accounts, products] = await Promise.all([
     getVsi(user, now),
     db.account.findMany({
@@ -192,6 +196,7 @@ export async function getSalesDashboard(
   user: RbacUser,
   now: Date = new Date(),
 ): Promise<SalesDashboard> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.view");
   const rows = await db.opportunity.findMany({
     where: { account: accountReadFilter(user) },
@@ -212,5 +217,6 @@ export async function getSalesDashboard(
   return buildSalesDashboard(
     rows.map(({ account, owner, ...r }) => ({ ...r, account: account.name, owner: owner.name })),
     now,
+    await getStageConfig(db),
   );
 }

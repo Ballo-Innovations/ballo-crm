@@ -1,33 +1,29 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 
 import { ensureCatalogue } from "@/test/catalogue";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { getSectorWhitespace } from "./queries";
 
 // E5-05: the sector's whitespace matrix from the database, scoped to what the user may see.
 const TAG = `ws${Date.now().toString(36)}`;
+let org: TestOrg;
 let rep: SessionUser;
 let stranger: SessionUser;
 const ids = { colo: "", none: "" };
 
 beforeAll(async () => {
-  await ensureCatalogue();
-  const mk = async (suffix: string, teamId: string) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: TAG, password: "x", role: "REP", teamId },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  rep = await mk("rep", `${TAG}-a`);
-  stranger = await mk("stranger", `${TAG}-b`);
+  org = await createTestOrg(TAG);
+  await ensureCatalogue(org.db);
+  rep = await org.user("rep", "REP", `${TAG}-a`);
+  stranger = await org.user("stranger", "REP", `${TAG}-b`);
   const account = async (name: string, products: string[]) => {
-    const a = await db.account.create({
+    const a = await org.db.account.create({
       data: { name: `${TAG} ${name}`, sector: "NGO", lifecycle: "ACTIVE", ownerId: rep.id },
     });
-    await db.subscription.createMany({
+    await org.db.subscription.createMany({
       data: products.map((productCode) => ({
         accountId: a.id,
         productCode,
@@ -39,16 +35,13 @@ beforeAll(async () => {
   };
   ids.colo = await account("Colo Trust", ["COLO"]);
   ids.none = await account("Empty Trust", []);
-  await db.engagementEvent.create({
+  await org.db.engagementEvent.create({
     data: { accountId: ids.colo, type: "DEMO", title: `${TAG} demo`, productCode: "DRAAS" },
   });
 });
 
 afterAll(async () => {
-  const accountIds = Object.values(ids);
-  await db.engagementEvent.deleteMany({ where: { accountId: { in: accountIds } } });
-  await db.account.deleteMany({ where: { id: { in: accountIds } } });
-  await db.user.deleteMany({ where: { id: { in: [rep.id, stranger.id] } } });
+  await org?.remove();
 });
 
 describe("getSectorWhitespace", () => {

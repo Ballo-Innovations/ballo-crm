@@ -4,6 +4,7 @@ import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { ensureCatalogue } from "@/test/catalogue";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { getExecutiveDashboard } from "./queries";
 
@@ -12,24 +13,20 @@ import { getExecutiveDashboard } from "./queries";
 const TAG = `ex${Date.now().toString(36)}`;
 const NOW = new Date();
 const DAY = 86_400_000;
+let org: TestOrg;
 let manager: SessionUser;
 let rep: SessionUser;
 let accountId = "";
 
 beforeAll(async () => {
-  await ensureCatalogue();
-  const mk = async (suffix: string, role: "MANAGER" | "REP") => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: TAG, password: "x", role },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  manager = await mk("manager", "MANAGER");
-  rep = await mk("rep", "REP");
+  org = await createTestOrg(TAG);
+  await ensureCatalogue(org.db);
+  manager = await org.user("manager", "MANAGER");
+  rep = await org.user("rep", "REP");
   accountId = (
-    await db.account.create({ data: { name: `${TAG} Co`, sector: "MINING", ownerId: rep.id } })
+    await org.db.account.create({ data: { name: `${TAG} Co`, sector: "MINING", ownerId: rep.id } })
   ).id;
-  await db.subscription.createMany({
+  await org.db.subscription.createMany({
     data: [
       { accountId, productCode: "COLO", annualValue: 150_000_00, startDate: NOW },
       { accountId, productCode: "FIB", annualValue: 180_000_00, startDate: NOW, active: false },
@@ -42,7 +39,7 @@ beforeAll(async () => {
     weightedValue: number,
     closeIn: number,
   ) =>
-    db.opportunity.create({
+    org.db.opportunity.create({
       data: {
         accountId,
         name: `${TAG} ${name}`,
@@ -63,10 +60,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.engagementEvent.deleteMany({ where: { accountId } });
-  await db.opportunity.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: { in: [manager.id, rep.id] } } });
+  await org.remove();
 });
 
 const sql = async (query: string): Promise<number> => {
@@ -78,16 +72,18 @@ describe("getExecutiveDashboard", () => {
   it("total ARR and weighted pipeline equal sums computed by SQL (TC-50)", async () => {
     const { kpis } = await getExecutiveDashboard(manager, NOW);
     expect(kpis.arr).toBe(
-      await sql('SELECT SUM("annualValue") AS v FROM "Subscription" WHERE active = true'),
+      await sql(
+        `SELECT SUM("annualValue") AS v FROM "Subscription" WHERE "organisationId" = '${org.id}' AND active = true`,
+      ),
     );
     expect(kpis.weightedPipeline).toBe(
       await sql(
-        `SELECT SUM("weightedValue") AS v FROM "Opportunity" WHERE stage NOT IN ('CLOSED_WON', 'CLOSED_LOST')`,
+        `SELECT SUM("weightedValue") AS v FROM "Opportunity" WHERE "organisationId" = '${org.id}' AND stage NOT IN ('CLOSED_WON', 'CLOSED_LOST')`,
       ),
     );
     expect(kpis.openDeals).toBe(
       await sql(
-        `SELECT COUNT(*) AS v FROM "Opportunity" WHERE stage NOT IN ('CLOSED_WON', 'CLOSED_LOST')`,
+        `SELECT COUNT(*) AS v FROM "Opportunity" WHERE "organisationId" = '${org.id}' AND stage NOT IN ('CLOSED_WON', 'CLOSED_LOST')`,
       ),
     );
     // This test's own rows are in those sums: the inactive subscription is not.
@@ -98,10 +94,10 @@ describe("getExecutiveDashboard", () => {
   it("win rate equals the SQL count of won over closed in the last 12 months", async () => {
     const { kpis } = await getExecutiveDashboard(manager, NOW);
     const won = await sql(
-      `SELECT COUNT(*) AS v FROM "Opportunity" WHERE stage = 'CLOSED_WON' AND "closeDate" >= NOW() - INTERVAL '12 months' AND "closeDate" <= NOW()`,
+      `SELECT COUNT(*) AS v FROM "Opportunity" WHERE "organisationId" = '${org.id}' AND stage = 'CLOSED_WON' AND "closeDate" >= NOW() - INTERVAL '12 months' AND "closeDate" <= NOW()`,
     );
     const lost = await sql(
-      `SELECT COUNT(*) AS v FROM "Opportunity" WHERE stage = 'CLOSED_LOST' AND "closeDate" >= NOW() - INTERVAL '12 months' AND "closeDate" <= NOW()`,
+      `SELECT COUNT(*) AS v FROM "Opportunity" WHERE "organisationId" = '${org.id}' AND stage = 'CLOSED_LOST' AND "closeDate" >= NOW() - INTERVAL '12 months' AND "closeDate" <= NOW()`,
     );
     expect(kpis.closedLast12Months).toEqual({ won, lost });
     expect(kpis.winRate).toBeCloseTo(won / (won + lost), 10);
@@ -140,24 +136,24 @@ describe("getExecutiveDashboard", () => {
     for (const a of topAccounts.slice(0, 3)) {
       expect(a.arr).toBe(
         await sql(
-          `SELECT SUM("annualValue") AS v FROM "Subscription" WHERE active = true AND "startDate" <= NOW() AND "accountId" = '${a.id}'`,
+          `SELECT SUM("annualValue") AS v FROM "Subscription" WHERE "organisationId" = '${org.id}' AND active = true AND "startDate" <= NOW() AND "accountId" = '${a.id}'`,
         ),
       );
     }
     const top = await sql(
-      `SELECT MAX(t.v) AS v FROM (SELECT SUM("annualValue") AS v FROM "Subscription" WHERE active = true AND "startDate" <= NOW() GROUP BY "accountId") t`,
+      `SELECT MAX(t.v) AS v FROM (SELECT SUM("annualValue") AS v FROM "Subscription" WHERE "organisationId" = '${org.id}' AND active = true AND "startDate" <= NOW() GROUP BY "accountId") t`,
     );
     expect(topAccounts[0]!.arr).toBe(top);
   });
 
   it("the tour comparison equals SQL counts of won and lost deals by tour attendance", async () => {
-    await db.engagementEvent.create({
+    await org.db.engagementEvent.create({
       data: { accountId, type: "DC_TOUR", title: `${TAG} tour` },
     });
     const { tour } = await getExecutiveDashboard(manager, new Date());
     const count = (stage: string, toured: boolean) =>
       sql(
-        `SELECT COUNT(*) AS v FROM "Opportunity" o WHERE o.stage = '${stage}' AND ${toured ? "" : "NOT "}EXISTS (SELECT 1 FROM "EngagementEvent" e WHERE e."accountId" = o."accountId" AND e.type = 'DC_TOUR' AND e."occurredAt" <= NOW())`,
+        `SELECT COUNT(*) AS v FROM "Opportunity" o WHERE o."organisationId" = '${org.id}' AND o.stage = '${stage}' AND ${toured ? "" : "NOT "}EXISTS (SELECT 1 FROM "EngagementEvent" e WHERE e."accountId" = o."accountId" AND e.type = 'DC_TOUR' AND e."occurredAt" <= NOW())`,
       );
     expect(tour.withTour).toMatchObject({
       won: await count("CLOSED_WON", true),

@@ -1,12 +1,11 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db, withRole } from "./db";
 
 // E3-02: add, edit and remove buying committee members on a deal from the opportunity drawer;
 // the committee map shows roles as columns with stance, a blocker is visible (TC-31), and the
 // coverage follows the scoring spec weights.
-const db = new PrismaClient();
 const TAG = `e2e-cm-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 // Each worker has its own TAG and runs one test at a time: remove its data after every test,
@@ -42,7 +41,7 @@ test.afterAll(async () => {
 
 test("adds, edits and removes committee members from the deal drawer", async ({ page }, info) => {
   const prefix = `${TAG}-${info.project.name}-${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: { name: `${prefix} Kafue Foods`, sector: "RETAIL", tier: "TIER3", ownerId: admin.id },
   });
@@ -126,7 +125,7 @@ test("adds, edits and removes committee members from the deal drawer", async ({ 
 
 test("a read-only role sees the map without edit controls", async ({ page }, info) => {
   const prefix = `${TAG}-ro-${info.project.name}-${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: { name: `${prefix} Lusaka Mills`, sector: "RETAIL", tier: "TIER3", ownerId: admin.id },
   });

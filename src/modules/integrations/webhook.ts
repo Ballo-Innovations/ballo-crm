@@ -1,4 +1,3 @@
-import { prismaLogWriter } from "./log";
 import {
   mapSmsStatus,
   parseBalloAdsWebhook,
@@ -76,8 +75,9 @@ export type WebhookResponse = {
 
 export type WebhookDeps = {
   secret: string | undefined;
+  /** Storage and log for the organisation the webhook URL names (ADR-005). */
   store: WebhookStore;
-  log?: IntegrationLogWriter;
+  log: IntegrationLogWriter;
   now?: () => Date;
 };
 
@@ -176,7 +176,7 @@ export async function handleBalloAdsWebhook(
     };
   }
 
-  const log = deps.log ?? prismaLogWriter;
+  const log = deps.log;
   const now = (deps.now ?? (() => new Date()))();
   const writeLog = async (adapter: LogAdapter, ok: boolean, payload: Record<string, unknown>) => {
     try {

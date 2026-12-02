@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ChevronLeft, LayoutDashboard, LogOut, Menu, Search, X } from "lucide-react";
 
 import { signOutAction } from "@/app/login/actions";
+import { OrganisationSwitcher } from "@/components/shell/organisation-switcher";
 import { CompassMark } from "@/components/shared/compass-mark";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { BrutusIsland, BrutusLauncher, BrutusTopBarButton } from "@/components/brutus/brutus-dock";
@@ -32,13 +33,29 @@ const ROLE_LABEL: Record<Role, string> = {
 
 export type ShellUser = { name: string; role: Role };
 
+/** The organisation the session is in, and the others this person can switch to (ADR-005). */
+export type ShellOrganisation = {
+  name: string;
+  /** Days of trial left; null when the organisation is not on a trial. */
+  trialDaysLeft: number | null;
+  others: { id: string; name: string }[];
+};
+
 /**
  * App shell per docs/03-design/01-design-system.md "Layout":
  * white sidebar with pill nav (collapsible to an icon rail), one rounded grey content
  * panel that scrolls inside itself, and a top bar pinned inside the panel.
  * On phones the sidebar becomes a slide-in drawer with a scrim.
  */
-export function AppShell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
+export function AppShell({
+  user,
+  organisation,
+  children,
+}: {
+  user: ShellUser;
+  organisation: ShellOrganisation;
+  children: React.ReactNode;
+}) {
   const nav = navFor(user.role);
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
@@ -185,9 +202,11 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           })}
         </nav>
 
+        <OrganisationSwitcher organisation={organisation} collapsed={collapsed} />
+
         <div
           className={cn(
-            "mt-auto flex items-center gap-3 px-1.5 py-2.5",
+            "flex items-center gap-3 px-1.5 py-2.5",
             collapsed && "md:flex-col md:gap-2",
           )}
         >

@@ -99,10 +99,10 @@ describe("permission matrix (security doc)", () => {
   });
 });
 
-const rep = { id: "usr_rep", role: "REP" as const, teamId: "lusaka" };
-const loneRep = { id: "usr_solo", role: "REP" as const, teamId: null };
-const manager = { id: "usr_mgr", role: "MANAGER" as const, teamId: null };
-const legal = { id: "usr_legal", role: "LEGAL" as const, teamId: null };
+const rep = { id: "usr_rep", organisationId: "org_a", role: "REP" as const, teamId: "lusaka" };
+const loneRep = { id: "usr_solo", organisationId: "org_a", role: "REP" as const, teamId: null };
+const manager = { id: "usr_mgr", organisationId: "org_a", role: "MANAGER" as const, teamId: null };
+const legal = { id: "usr_legal", organisationId: "org_a", role: "LEGAL" as const, teamId: null };
 
 describe("row filter for viewing accounts and opportunities", () => {
   it("lets roles with full view see everything", () => {
@@ -111,7 +111,9 @@ describe("row filter for viewing accounts and opportunities", () => {
   });
 
   it("limits a rep to accounts owned by their team", () => {
-    expect(accountReadFilter(rep)).toEqual({ owner: { teamId: "lusaka" } });
+    expect(accountReadFilter(rep)).toEqual({
+      owner: { memberships: { some: { organisationId: "org_a", teamId: "lusaka" } } },
+    });
   });
 
   it("limits a rep without a team to their own accounts", () => {
@@ -131,9 +133,12 @@ describe("who may edit a record", () => {
 
   it("never lets view-only roles edit, even their own record", () => {
     expect(canEditRecord(legal, { ownerId: "usr_legal" })).toBe(false);
-    expect(canEditRecord({ id: "m", role: "MARKETING", teamId: null }, { ownerId: "m" })).toBe(
-      false,
-    );
+    expect(
+      canEditRecord(
+        { id: "m", organisationId: "org_a", role: "MARKETING", teamId: null },
+        { ownerId: "m" },
+      ),
+    ).toBe(false);
   });
 });
 

@@ -4,6 +4,9 @@
 
 import "server-only";
 
+import { activeOrganisationIds } from "@/lib/organisation";
+import { tenantDb } from "@/lib/tenant-db";
+
 import { countUnscoredDeals, lastNightlyRun, runNightlyJob } from "./mutations";
 import { jobsEnabled, nightlyDue } from "./service";
 
@@ -13,19 +16,37 @@ const FIRST_TICK_MS = 60 * 1000;
 const state = globalThis as unknown as { balloScheduler?: { running: boolean } };
 
 /**
- * One tick: run the nightly job when it is due, or when there are open deals the engine has
- * never scored (straight after a seed). Never throws; a failed run is retried on the next tick.
+ * One tick, for every organisation in turn (ADR-005): run its nightly job when it is due, or
+ * when it has open deals the engine has never scored (straight after a seed or an import).
+ * Never throws; a failed run is retried on the next tick and does not stop the other
+ * organisations. "ran" when any ran, "failed" when any failed and none ran.
  */
 export async function schedulerTick(now: Date = new Date()): Promise<"ran" | "idle" | "failed"> {
+  let ran = false;
+  let failed = false;
+  let organisationIds: string[] = [];
   try {
-    const due = nightlyDue(now, await lastNightlyRun()) || (await countUnscoredDeals()) > 0;
-    if (!due) return "idle";
-    await runNightlyJob({ actor: null, now });
-    return "ran";
+    organisationIds = await activeOrganisationIds();
   } catch (err) {
     process.stderr.write(`[jobs] nightly recompute failed: ${String(err)}\n`);
     return "failed";
   }
+  for (const organisationId of organisationIds) {
+    try {
+      const db = tenantDb(organisationId);
+      const due = nightlyDue(now, await lastNightlyRun(db)) || (await countUnscoredDeals(db)) > 0;
+      if (!due) continue;
+      await runNightlyJob({ actor: null, organisationId, now });
+      ran = true;
+    } catch (err) {
+      failed = true;
+      process.stderr.write(
+        `[jobs] nightly recompute failed for ${organisationId}: ${String(err)}\n`,
+      );
+    }
+  }
+  if (ran) return "ran";
+  return failed ? "failed" : "idle";
 }
 
 /** Starts the timer once per process, on environments where jobs are enabled. */

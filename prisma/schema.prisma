@@ -1,4 +1,7 @@
-// BalloCRM (kit codename: Compass) - Prisma schema v1.
+// BalloCRM (kit codename: Compass) - Prisma schema v2: multi-tenant (ADR-005).
+// Every business table carries organisationId. Its database default reads the session setting
+// app.organisation_id, which is never set, so a write that skips the tenant client
+// (src/lib/tenant-db.ts) fails loudly instead of landing in the wrong organisation.
 // Source: docs/02-architecture/prisma/schema.prisma (reformatted only - same models and fields).
 // Money in ngwee (ZMW * 100). Dates UTC. See docs/02-architecture/02-data-model.md.
 
@@ -122,24 +125,111 @@ enum InsightSeverity {
   OPPORTUNITY
 }
 
+enum Plan {
+  STARTER
+  GROWTH
+  ENTERPRISE
+}
+
+enum OrganisationStatus {
+  TRIALING
+  ACTIVE
+  SUSPENDED
+}
+
+/// A customer company (tenant). Every business record belongs to exactly one (ADR-005).
+model Organisation {
+  id                String             @id @default(cuid())
+  name              String
+  /// Short name for links that have no signed-in user: the enquiry form, webhooks.
+  slug              String             @unique
+  plan              Plan               @default(STARTER)
+  status            OrganisationStatus @default(TRIALING)
+  trialEndsAt       DateTime?
+  /// What the company sells and to whom, in its own words (onboarding; context for Brutus).
+  industry          String?
+  /// Set when the onboarding wizard is finished or skipped; null sends an admin back to it.
+  onboardedAt       DateTime?
+  createdAt         DateTime           @default(now())
+  memberships       Membership[]
+  invites           Invite[]
+  accounts          Account[]
+  contacts          Contact[]
+  leads             Lead[]
+  opportunitys      Opportunity[]
+  committeeMembers  CommitteeMember[]
+  scoreHistorys     ScoreHistory[]
+  products          Product[]
+  subscriptions     Subscription[]
+  engagementEvents  EngagementEvent[]
+  accountPlans      AccountPlan[]
+  recommendations   Recommendation[]
+  insights          Insight[]
+  contractTemplates ContractTemplate[]
+  contracts         Contract[]
+  signers           Signer[]
+  auditLogs         AuditLog[]
+  apiKeys           ApiKey[]
+  integrationLogs   IntegrationLog[]
+  aiArtifacts       AiArtifact[]
+  pipelineStages    PipelineStage[]
+}
+
+/// A user's place in one organisation. One person (email) may belong to several.
+model Membership {
+  id             String       @id @default(cuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organisationId String
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  role           Role         @default(REP)
+  teamId         String?
+  active         Boolean      @default(true) // a deactivated member cannot open this organisation
+  createdAt      DateTime     @default(now())
+
+  @@unique([userId, organisationId])
+  @@index([organisationId])
+}
+
+/// An emailed invitation to join an organisation; accepted through its token.
+model Invite {
+  id             String       @id @default(cuid())
+  organisationId String
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  email          String
+  role           Role         @default(REP)
+  teamId         String?
+  token          String       @unique
+  invitedById    String?
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([organisationId])
+}
+
 model User {
-  id            String         @id @default(cuid())
-  email         String         @unique
-  name          String
-  password      String
-  role          Role           @default(REP)
-  teamId        String?
-  active        Boolean        @default(true) // deactivated users cannot sign in (E8-01)
-  createdAt     DateTime       @default(now())
-  ownedAccounts Account[]      @relation("owner")
-  ownedOpps     Opportunity[]  @relation("oppOwner")
-  audits        AuditLog[]
-  apiKeys       ApiKey[]
-  notifications Notification[]
+  id                 String        @id @default(cuid())
+  email              String        @unique
+  name               String
+  password           String
+  /// Ballo staff who run the platform itself (see every organisation, suspend one).
+  platformAdmin      Boolean       @default(false)
+  /// The organisation opened at the last sign-in or switch; the next sign-in lands there.
+  lastOrganisationId String?
+  memberships        Membership[]
+  createdAt          DateTime      @default(now())
+  ownedAccounts      Account[]     @relation("owner")
+  ownedOpps          Opportunity[] @relation("oppOwner")
+  audits             AuditLog[]
+  apiKeys            ApiKey[]
+  notifications      Notification[]
 }
 
 model Account {
   id               String            @id @default(cuid())
+  organisationId   String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation     Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   name             String
   sector           Sector
   tier             Tier              @default(TIER3)
@@ -166,10 +256,13 @@ model Account {
 
   @@index([sector])
   @@index([ownerId])
+  @@index([organisationId])
 }
 
 model Contact {
   id                   String            @id @default(cuid())
+  organisationId       String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation         Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   accountId            String
   account              Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
   firstName            String
@@ -183,35 +276,40 @@ model Contact {
   events               EngagementEvent[]
 
   @@index([accountId])
+  @@index([organisationId])
 }
 
 model Lead {
-  id                     String      @id @default(cuid())
+  id                     String       @id @default(cuid())
+  organisationId         String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation           Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   company                String
   contactName            String
   email                  String?
   phone                  String?
   sector                 Sector?
   source                 String?
-  status                 LeadStatus  @default(NEW)
+  status                 LeadStatus   @default(NEW)
   notes                  String?
   ownerId                String?
   convertedAccountId     String?
   convertedOpportunityId String?
-  createdAt              DateTime    @default(now())
+  createdAt              DateTime     @default(now())
   /// How the lead entered the system (lead intake, E9-09). `source` stays the rep's own note.
-  channel                LeadChannel @default(MANUAL)
+  channel                LeadChannel  @default(MANUAL)
   /// The sender's id for the item (message id, provider event id), so a retry is not a new lead.
   channelRef             String?
   /// What the channel sent, trimmed, for the record.
   intake                 Json?
 
-  @@unique([channel, channelRef])
+  @@unique([organisationId, channel, channelRef])
   @@index([channel])
 }
 
 model Opportunity {
   id                String            @id @default(cuid())
+  organisationId    String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation      Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   accountId         String
   account           Account           @relation(fields: [accountId], references: [id])
   name              String
@@ -244,121 +342,173 @@ model Opportunity {
   @@index([accountId])
   @@index([stage])
   @@index([ownerId])
+  @@index([organisationId])
+}
+
+/// How one organisation names and weights a pipeline stage (ADR-005). The six stages are fixed;
+/// a row here changes one stage's name, win probability and whether the organisation uses it.
+/// No row means the default for that stage.
+model PipelineStage {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  stage          Stage
+  name           String
+  probability    Float
+  enabled        Boolean      @default(true)
+
+  @@unique([organisationId, stage])
 }
 
 model CommitteeMember {
-  id            String        @id @default(cuid())
-  opportunityId String
-  opportunity   Opportunity   @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
-  contactId     String
-  contact       Contact       @relation(fields: [contactId], references: [id])
-  role          CommitteeRole
-  engaged       Boolean       @default(false)
+  id             String        @id @default(cuid())
+  organisationId String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  opportunityId  String
+  opportunity    Opportunity   @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  contactId      String
+  contact        Contact       @relation(fields: [contactId], references: [id])
+  role           CommitteeRole
+  engaged        Boolean       @default(false)
 
   @@unique([opportunityId, contactId])
+  @@index([organisationId])
 }
 
 model ScoreHistory {
-  id            String      @id @default(cuid())
-  opportunityId String
-  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
-  score         Int
-  grade         Grade
-  at            DateTime    @default(now())
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  opportunityId  String
+  opportunity    Opportunity  @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  score          Int
+  grade          Grade
+  at             DateTime     @default(now())
+
+  @@index([organisationId])
 }
 
+/// The catalogue of one organisation; `code` is unique inside it, not across the platform.
 model Product {
-  code          String         @id
-  name          String
-  category      String
-  listPrice     Int // ngwee / yr
-  subscriptions Subscription[]
+  id             String         @id @default(cuid())
+  code           String
+  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  name           String
+  category       String
+  listPrice      Int // ngwee / yr
+  subscriptions  Subscription[]
+
+  @@unique([organisationId, code])
 }
 
 model Subscription {
-  id          String    @id @default(cuid())
-  accountId   String
-  account     Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  productCode String
-  product     Product   @relation(fields: [productCode], references: [code])
-  annualValue Int
-  startDate   DateTime
-  endDate     DateTime?
-  usagePct    Int? // 0-100 utilisation signal
-  active      Boolean   @default(true)
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  productCode    String
+  product        Product      @relation(fields: [organisationId, productCode], references: [organisationId, code])
+  annualValue    Int
+  startDate      DateTime
+  endDate        DateTime?
+  usagePct       Int? // 0-100 utilisation signal
+  active         Boolean      @default(true)
 
   @@index([accountId])
+  @@index([organisationId])
 }
 
 model EngagementEvent {
-  id            String         @id @default(cuid())
-  accountId     String
-  account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  opportunityId String?
-  opportunity   Opportunity?   @relation(fields: [opportunityId], references: [id])
-  contactId     String?
-  contact       Contact?       @relation(fields: [contactId], references: [id])
-  type          EngagementType
-  title         String
-  body          String?
-  productCode   String? // for demos
-  occurredAt    DateTime       @default(now())
-  createdById   String?
-  meta          Json?
+  id             String         @id @default(cuid())
+  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  opportunityId  String?
+  opportunity    Opportunity?   @relation(fields: [opportunityId], references: [id])
+  contactId      String?
+  contact        Contact?       @relation(fields: [contactId], references: [id])
+  type           EngagementType
+  title          String
+  body           String?
+  productCode    String? // for demos
+  occurredAt     DateTime       @default(now())
+  createdById    String?
+  meta           Json?
 
   @@index([accountId, occurredAt])
   // The deal drawer's activity list (E1-05, E1-06); found by E10-06.
   @@index([opportunityId, occurredAt])
+  @@index([organisationId])
 }
 
 model AccountPlan {
-  id         String   @id @default(cuid())
-  accountId  String   @unique
-  account    Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  objectives String
-  strategy   String
-  playbook   Json // [{task, done, dueDate}]
-  updatedAt  DateTime @updatedAt
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId      String       @unique
+  account        Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  objectives     String
+  strategy       String
+  playbook       Json // [{task, done, dueDate}]
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organisationId])
 }
 
 model Recommendation {
-  id             String   @id @default(cuid())
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   accountId      String
-  account        Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account        Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
   productCode    String
   probability    Float
   estimatedValue Int
   reasons        String[]
   narrative      String?
-  generatedAt    DateTime @default(now())
-  dismissed      Boolean  @default(false)
+  generatedAt    DateTime     @default(now())
+  dismissed      Boolean      @default(false)
 
   @@index([accountId])
+  @@index([organisationId])
 }
 
 model Insight {
-  id        String          @id @default(cuid())
-  type      String
-  severity  InsightSeverity
-  title     String
-  body      String
-  linkHref  String?
-  accountId String?
-  account   Account?        @relation(fields: [accountId], references: [id])
-  dismissed Boolean         @default(false)
-  createdAt DateTime        @default(now())
+  id             String          @id @default(cuid())
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  type           String
+  severity       InsightSeverity
+  title          String
+  body           String
+  linkHref       String?
+  accountId      String?
+  account        Account?        @relation(fields: [accountId], references: [id])
+  dismissed      Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+
+  @@index([organisationId])
 }
 
 model ContractTemplate {
-  id        String     @id @default(cuid())
-  name      String
-  body      String // markdown with {{mergeFields}}
-  version   Int        @default(1)
-  contracts Contract[]
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  name           String
+  body           String // markdown with {{mergeFields}}
+  version        Int          @default(1)
+  contracts      Contract[]
+
+  @@index([organisationId])
 }
 
 model Contract {
   id                String           @id @default(cuid())
+  organisationId    String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation      Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   accountId         String
   account           Account          @relation(fields: [accountId], references: [id])
   opportunityId     String?
@@ -379,65 +529,84 @@ model Contract {
   updatedAt         DateTime         @updatedAt
 
   @@index([endDate])
+  @@index([organisationId])
 }
 
 model Signer {
-  id           String    @id @default(cuid())
-  contractId   String
-  contract     Contract  @relation(fields: [contractId], references: [id], onDelete: Cascade)
-  name         String
-  email        String
-  order        Int
-  token        String    @unique
-  signedAt     DateTime?
-  signatureKey String?
-  ip           String?
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  contractId     String
+  contract       Contract     @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  name           String
+  email          String
+  order          Int
+  token          String       @unique
+  signedAt       DateTime?
+  signatureKey   String?
+  ip             String?
+
+  @@index([organisationId])
 }
 
 model AuditLog {
-  id       String   @id @default(cuid())
-  actorId  String?
-  actor    User?    @relation(fields: [actorId], references: [id])
-  entity   String
-  entityId String
-  action   String // CREATE UPDATE DELETE EXPORT ERASE
-  before   Json?
-  after    Json?
-  at       DateTime @default(now())
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  actorId        String?
+  actor          User?        @relation(fields: [actorId], references: [id])
+  entity         String
+  entityId       String
+  action         String // CREATE UPDATE DELETE EXPORT ERASE
+  before         Json?
+  after          Json?
+  at             DateTime     @default(now())
 
   @@index([entity, entityId])
   @@index([at])
+  @@index([organisationId])
 }
 
 model ApiKey {
-  id        String    @id @default(cuid())
-  userId    String
-  user      User      @relation(fields: [userId], references: [id])
-  name      String
-  hash      String    @unique
-  lastUsed  DateTime?
-  createdAt DateTime  @default(now())
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id])
+  name           String
+  hash           String       @unique
+  lastUsed       DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([organisationId])
 }
 
 model IntegrationLog {
-  id        String   @id @default(cuid())
-  adapter   String // ESPF ERP SMS TELEPHONY EMAIL
-  direction String // IN OUT
-  payload   Json
-  status    String
-  at        DateTime @default(now())
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  adapter        String // ESPF ERP SMS TELEPHONY EMAIL
+  direction      String // IN OUT
+  payload        Json
+  status         String
+  at             DateTime     @default(now())
+
+  @@index([organisationId])
 }
 
 model AiArtifact {
-  id        String   @id @default(cuid())
-  kind      String // RECO_NARRATIVE FOCUS_ONELINER
-  refId     String
-  prompt    String
-  output    String
-  model     String
-  createdAt DateTime @default(now())
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  kind           String // RECO_NARRATIVE FOCUS_ONELINER
+  refId          String
+  prompt         String
+  output         String
+  model          String
+  createdAt      DateTime     @default(now())
 
   @@index([kind, refId])
+  @@index([organisationId])
 }
 
 enum NotificationKind {
@@ -451,8 +620,10 @@ enum NotificationKind {
 
 /// In-app notifications for one user (bell in the top bar).
 model Notification {
-  id        String           @id @default(cuid())
-  userId    String
+  id             String           @id @default(cuid())
+  organisationId String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId         String
   user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   kind      NotificationKind
   title     String
@@ -463,4 +634,5 @@ model Notification {
 
   @@index([userId, createdAt])
   @@index([userId, readAt])
+  @@index([organisationId])
 }

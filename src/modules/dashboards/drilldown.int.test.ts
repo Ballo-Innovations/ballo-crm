@@ -1,33 +1,29 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { ensureCatalogue } from "@/test/catalogue";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { getSectorDrilldown } from "./queries";
 
 // E6-03: the sector drilldown from the database.
 const TAG = `dd${Date.now().toString(36)}`;
 const NOW = new Date();
+let org: TestOrg;
 let manager: SessionUser;
 let rep: SessionUser;
 const ids = { big: "", small: "" };
 
 beforeAll(async () => {
-  await ensureCatalogue();
-  const mk = async (suffix: string, role: "MANAGER" | "REP") => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: TAG, password: "x", role },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  manager = await mk("manager", "MANAGER");
-  rep = await mk("rep", "REP");
+  org = await createTestOrg(TAG);
+  await ensureCatalogue(org.db);
+  manager = await org.user("manager", "MANAGER");
+  rep = await org.user("rep", "REP");
   const account = async (name: string, value: number) => {
-    const a = await db.account.create({
+    const a = await org.db.account.create({
       data: { name: `${TAG} ${name}`, sector: "TELECOMS", city: "Kitwe", ownerId: rep.id },
     });
-    await db.subscription.create({
+    await org.db.subscription.create({
       data: {
         accountId: a.id,
         productCode: "FIB",
@@ -39,7 +35,7 @@ beforeAll(async () => {
   };
   ids.big = await account("Big ISP", 2_000_000_000);
   ids.small = await account("Small ISP", 1);
-  await db.opportunity.createMany({
+  await org.db.opportunity.createMany({
     data: [
       { name: `${TAG} huge`, weightedValue: 2_000_000_000, stage: "NEGOTIATE" as const },
       { name: `${TAG} won`, weightedValue: 2_100_000_000, stage: "CLOSED_WON" as const },
@@ -54,10 +50,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  const accountIds = Object.values(ids);
-  await db.opportunity.deleteMany({ where: { accountId: { in: accountIds } } });
-  await db.account.deleteMany({ where: { id: { in: accountIds } } });
-  await db.user.deleteMany({ where: { id: { in: [manager.id, rep.id] } } });
+  await org.remove();
 });
 
 describe("getSectorDrilldown", () => {

@@ -25,7 +25,8 @@ export const authConfig = {
     jwt({ token, user }) {
       return withUserClaims(
         token,
-        user as { id?: string; role?: Role; teamId?: string | null } | undefined,
+        user as
+          { id?: string; organisationId?: string; role?: Role; teamId?: string | null } | undefined,
       );
     },
     session({ session, token }) {

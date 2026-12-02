@@ -7,7 +7,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
-import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
 
@@ -24,8 +24,12 @@ import {
  * Writes one IntegrationLog row (adapter EMAIL, direction IN). A local helper on purpose: switch
  * to the shared IntegrationLog helper from the adapter registry (E9-01) once that is merged.
  */
-export async function logInboundEmail(status: InboundStatus, payload: unknown): Promise<void> {
-  await db.integrationLog.create({
+export async function logInboundEmail(
+  organisationId: string,
+  status: InboundStatus,
+  payload: unknown,
+): Promise<void> {
+  await tenantDb(organisationId).integrationLog.create({
     data: {
       adapter: "EMAIL",
       direction: "IN",
@@ -37,6 +41,7 @@ export async function logInboundEmail(status: InboundStatus, payload: unknown): 
 
 /** The lead intake's answer for an unknown sender, in the shape logged and returned. */
 async function intakeUnknownSender(
+  organisationId: string,
   email: InboundEmail,
   now: Date,
 ): Promise<{ outcome: string; leadId?: string; error?: string }> {
@@ -49,7 +54,7 @@ async function intakeUnknownSender(
         message: [email.subject, email.text].filter((s) => s?.trim()).join("\n\n"),
         raw: { from: email.from, subject: email.subject, messageId: email.messageId ?? null },
       },
-      { actor: null, now },
+      { actor: null, organisationId, now },
     );
     return { outcome: out.kind, ...("leadId" in out ? { leadId: out.leadId } : {}) };
   } catch (err) {
@@ -73,28 +78,35 @@ function parseJson(raw: string): unknown {
  * recomputed, and the call is logged as PROCESSED (201). A repeated `messageId` is DUPLICATE.
  */
 export async function handleInboundEmail({
+  organisationId,
   rawBody,
   signature,
   secret,
   now = new Date(),
 }: {
+  /** The organisation the webhook URL names; null when it names none that exists. */
+  organisationId: string | null;
   rawBody: string;
   signature: string | null;
   secret: string;
   now?: Date;
 }): Promise<WebhookResponse> {
-  if (!verifySignature(secret, rawBody, signature)) {
+  // An unknown organisation gets the same answer as a bad signature: nothing to learn from it.
+  if (!organisationId || !verifySignature(secret, rawBody, signature)) {
     return {
       status: 401,
       body: { error: { code: "UNAUTHENTICATED", message: "Invalid or missing signature." } },
     };
   }
+  const db = tenantDb(organisationId);
+  const logInbound = (status: InboundStatus, payload: unknown) =>
+    logInboundEmail(organisationId, status, payload);
 
   const json = parseJson(rawBody);
   const parsed = inboundEmailSchema.safeParse(json);
   const from = parsed.success ? senderEmail(parsed.data.from) : null;
   if (!parsed.success || !from) {
-    await logInboundEmail(INBOUND_STATUS.rejected, { body: json ?? rawBody.slice(0, 2000) });
+    await logInbound(INBOUND_STATUS.rejected, { body: json ?? rawBody.slice(0, 2000) });
     return {
       status: 400,
       body: { error: { code: "VALIDATION", message: "Expected { from, subject, text }." } },
@@ -111,8 +123,8 @@ export async function handleInboundEmail({
   if (contacts.length === 0) {
     // E9-09: someone who is not a contact yet is a lead. The intake dedupes by messageId and by
     // an open lead from the same address. A failed intake never fails the webhook.
-    const lead = await intakeUnknownSender(email, now);
-    await logInboundEmail(INBOUND_STATUS.unknownSender, { ...logged, ...lead });
+    const lead = await intakeUnknownSender(organisationId, email, now);
+    await logInbound(INBOUND_STATUS.unknownSender, { ...logged, ...lead });
     return {
       status: 202,
       body: { data: { status: "lead", reason: "unknown sender", ...lead } },
@@ -125,7 +137,7 @@ export async function handleInboundEmail({
       select: { id: true },
     });
     if (seen) {
-      await logInboundEmail(INBOUND_STATUS.duplicate, logged);
+      await logInbound(INBOUND_STATUS.duplicate, logged);
       return { status: 200, body: { data: { status: "duplicate", eventIds: [seen.id] } } };
     }
   }
@@ -136,6 +148,7 @@ export async function handleInboundEmail({
     const event = await withAudit(
       {
         actor: null,
+        organisationId,
         entity: "EngagementEvent",
         entityId: (e: { id: string }) => e.id,
         action: "CREATE",
@@ -154,12 +167,12 @@ export async function handleInboundEmail({
               meta: { source: "email-webhook", from, messageId: email.messageId ?? null },
             },
           });
-          await recomputeAccountEngagementScore(contact.accountId, { now, tx });
+          await recomputeAccountEngagementScore(tx, contact.accountId, { now });
           return created;
         }),
     );
     eventIds.push(event.id);
   }
-  await logInboundEmail(INBOUND_STATUS.processed, { ...logged, eventIds });
+  await logInbound(INBOUND_STATUS.processed, { ...logged, eventIds });
   return { status: 201, body: { data: { status: "created", eventIds } } };
 }

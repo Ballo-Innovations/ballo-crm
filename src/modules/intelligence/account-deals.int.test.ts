@@ -1,27 +1,23 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { listAccountDeals } from "./queries";
 
 // E4-04: Account 360 shows the grade badge of each open deal on the account.
 const TAG = `ad${Date.now().toString(36)}`;
+let org: TestOrg;
 let owner: SessionUser;
 let stranger: SessionUser;
 let accountId = "";
 
 beforeAll(async () => {
-  const mk = async (suffix: string, teamId: string) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: TAG, password: "x", role: "REP", teamId },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  owner = await mk("owner", `${TAG}-a`);
-  stranger = await mk("stranger", `${TAG}-b`);
+  org = await createTestOrg(TAG);
+  owner = await org.user("owner", "REP", `${TAG}-a`);
+  stranger = await org.user("stranger", "REP", `${TAG}-b`);
   accountId = (
-    await db.account.create({ data: { name: `${TAG} Co`, sector: "NGO", ownerId: owner.id } })
+    await org.db.account.create({ data: { name: `${TAG} Co`, sector: "NGO", ownerId: owner.id } })
   ).id;
   const deal = (
     name: string,
@@ -30,7 +26,7 @@ beforeAll(async () => {
     grade: "BRONZE" | "GOLD" | "PLATINUM",
     score: number,
   ) =>
-    db.opportunity.create({
+    org.db.opportunity.create({
       data: {
         accountId,
         name: `${TAG} ${name}`,
@@ -49,9 +45,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.opportunity.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: { in: [owner.id, stranger.id] } } });
+  await org?.remove();
 });
 
 describe("listAccountDeals", () => {

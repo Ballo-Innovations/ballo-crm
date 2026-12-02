@@ -1,12 +1,11 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { e2eUser, expectNoHorizontalScroll, signIn } from "./helpers";
+import { DEMO_ORG_ID, db } from "./db";
 
 // E6-05: the sales dashboard shows pipeline by stage, the funnel, stale deals, the grade
 // distribution and the leaderboard; its stage totals equal the kanban column totals; a rep
 // sees their own team's data.
-const db = new PrismaClient();
 const TAG = `e2e-sa-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const DAY = 86_400_000;
 
@@ -36,8 +35,8 @@ async function seed(prefix: string) {
       email: `${prefix}@test.local`.toLowerCase(),
       name: `${prefix} Rep`,
       password: admin.password,
-      role: "REP",
-      teamId: prefix,
+      lastOrganisationId: DEMO_ORG_ID,
+      memberships: { create: { organisationId: DEMO_ORG_ID, role: "REP", teamId: prefix } },
     },
   });
   const account = await db.account.create({

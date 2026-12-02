@@ -1,12 +1,11 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { e2eUser, expectNoHorizontalScroll, signIn } from "./helpers";
+import { db, withRole } from "./db";
 
 // E6-03: the sector drilldown opens from a row of the Vertical Sales Index and shows the
 // sector's accounts, ARR trend, product mix, top opportunities and the whitespace matrix with
 // owned and recommended products (TC-52); an account opens in Account 360.
-const db = new PrismaClient();
 const TAG = `e2e-sd-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -25,7 +24,7 @@ const prefixFor = (
 
 /** An NGO account with colocation (so DRaaS is recommended at 55%) and one open deal. */
 async function seed(prefix: string) {
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: {
       name: `${prefix} Clean Water Trust`,

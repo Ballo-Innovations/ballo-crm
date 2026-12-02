@@ -52,16 +52,25 @@ export function can(user: { role: Role }, capability: Capability): boolean {
   return scopeFor(user.role, capability) !== "none";
 }
 
-export type RbacUser = { id: string; role: Role; teamId: string | null };
+export type RbacUser = { id: string; organisationId: string; role: Role; teamId: string | null };
 
 /**
  * Where-clause for reading accounts (and, through `account`, their opportunities).
  * A rep sees accounts owned by anyone in their team, or only their own without a team.
+ * This is the role filter inside one organisation; the organisation boundary itself is
+ * enforced by `tenantDb` (src/lib/tenant-db.ts), which every query goes through.
  */
 export function accountReadFilter(user: RbacUser): Prisma.AccountWhereInput {
   const scope = scopeFor(user.role, "records.view");
   if (scope === "all") return {};
-  if (scope === "team" && user.teamId) return { owner: { teamId: user.teamId } };
+  if (scope === "team" && user.teamId) {
+    // Teams belong to a membership, so the owner's team is the one they have in this organisation.
+    return {
+      owner: {
+        memberships: { some: { organisationId: user.organisationId, teamId: user.teamId } },
+      },
+    };
+  }
   if (scope === "none") return { id: { in: [] } };
   return { ownerId: user.id };
 }

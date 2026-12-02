@@ -1,12 +1,11 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { signIn } from "./helpers";
+import { db, withRole } from "./db";
 
 // E10-02: with Brutus unreachable (this suite runs with no BRUTUS_API_KEY) the screens the demo
 // script shows AI text on still show text, and nothing errors (TC-43, TC-83): the
 // recommendations on Account 360, the Focus List and the insights feed.
-const db = new PrismaClient();
 const TAG = `e2e-off-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -22,7 +21,7 @@ test("recommendations, the Focus List and insights all show text with Brutus unr
   page,
 }, info) => {
   const prefix = `${TAG}-${info.project.name}-${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: {
       name: `${prefix} Kafue Foods`,

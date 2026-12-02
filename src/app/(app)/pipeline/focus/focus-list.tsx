@@ -9,13 +9,15 @@ import { GradeBadge } from "@/components/shared/pills";
 import { formatZMWCompact } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { FocusList as FocusListData, Urgency } from "@/modules/intelligence/types";
-import { STAGE_LABEL } from "@/modules/pipeline/types";
+import { useStageConfig } from "@/components/pipeline/stage-settings";
+import { stageLabels } from "@/modules/pipeline/service";
 
 const pillLink =
   "inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors";
 
 /** The ranked rows: rank, deal, account, grade, weighted value, urgency chip, reason, Open. */
 export function FocusList({ list, showOwner }: { list: FocusListData; showOwner: boolean }) {
+  const STAGE_LABEL = stageLabels(useStageConfig());
   if (!list.items.length) {
     return (
       <section className="bg-card rounded-card p-4 md:p-[26px]">

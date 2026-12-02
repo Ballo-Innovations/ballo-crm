@@ -6,7 +6,7 @@ import "server-only";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, canEditRecord } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
@@ -31,6 +31,7 @@ const CONTACT_FIELDS = {
  * a missing one, so ids do not leak); visible but not theirs to edit is FORBIDDEN.
  */
 async function editableAccount(user: SessionUser, accountId: string) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const account = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
@@ -44,6 +45,7 @@ async function editableAccount(user: SessionUser, accountId: string) {
 }
 
 async function editableContact(user: SessionUser, contactId: string) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const contact = await db.contact.findUnique({ where: { id: contactId }, select: CONTACT_FIELDS });
   if (!contact) throw new AppError("NOT_FOUND", "That contact isn't available.");
@@ -56,6 +58,7 @@ export async function createContact(
   accountId: string,
   raw: unknown,
 ): Promise<ContactRow> {
+  const db = tenantDb(user.organisationId);
   await editableAccount(user, accountId);
   const data = parseInput(contactInputSchema, raw);
   return withAudit<ContactRow & { accountId: string }>(
@@ -75,6 +78,7 @@ export async function updateContact(
   contactId: string,
   raw: unknown,
 ): Promise<ContactRow> {
+  const db = tenantDb(user.organisationId);
   const before = await editableContact(user, contactId);
   const data = parseInput(contactInputSchema, raw);
   return withAudit<ContactRow & { accountId: string }>(
@@ -91,6 +95,7 @@ export async function updateContact(
 }
 
 export async function deleteContact(user: SessionUser, contactId: string): Promise<void> {
+  const db = tenantDb(user.organisationId);
   const before = await editableContact(user, contactId);
   await withAudit(
     { actor: user, entity: "Contact", entityId: contactId, action: "DELETE", before },

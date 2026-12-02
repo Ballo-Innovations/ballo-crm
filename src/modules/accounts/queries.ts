@@ -7,7 +7,7 @@ import "server-only";
 
 import type { EngagementType, Prisma } from "@prisma/client";
 
-import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, can, canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
 
 import {
@@ -54,6 +54,7 @@ export async function listAccounts(
   user: RbacUser,
   params: AccountListParams,
 ): Promise<AccountListResult> {
+  const db = tenantDb(user.organisationId);
   const scope = accountReadFilter(user);
   const where: Prisma.AccountWhereInput = {
     AND: [
@@ -96,6 +97,7 @@ export async function getAccountOverview(
   user: RbacUser,
   id: string,
 ): Promise<AccountOverview | null> {
+  const db = tenantDb(user.organisationId);
   const account = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id }] },
     select: {
@@ -131,6 +133,7 @@ export async function listContacts(
   user: RbacUser,
   accountId: string,
 ): Promise<ContactRow[] | null> {
+  const db = tenantDb(user.organisationId);
   const account = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
     select: {
@@ -145,6 +148,7 @@ export async function listContacts(
 
 /** Whether the user may change this account's records (REP: own accounts only). */
 export async function canEditAccount(user: RbacUser, accountId: string): Promise<boolean> {
+  const db = tenantDb(user.organisationId);
   if (!can(user, "records.edit")) return false;
   const account = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
@@ -158,6 +162,7 @@ export async function listServices(
   user: RbacUser,
   accountId: string,
 ): Promise<ServicesView | null> {
+  const db = tenantDb(user.organisationId);
   const [account, catalogue] = await Promise.all([
     db.account.findFirst({
       where: { AND: [accountReadFilter(user), { id: accountId }] },
@@ -189,6 +194,7 @@ export async function listTimeline(
   accountId: string,
   opts: { types: EngagementType[]; limit: number },
 ): Promise<TimelineView | null> {
+  const db = tenantDb(user.organisationId);
   const visible = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
     select: { id: true },

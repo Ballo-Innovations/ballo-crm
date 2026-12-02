@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { changeOpportunityStage, createOpportunity, updateOpportunity } from "./mutations";
 
 // E1-03 against a real database. Builds its own users and accounts under a unique tag.
 const TAG = `op${Date.now().toString(36)}`;
-const userIds: string[] = [];
+let org: TestOrg;
 let rep: SessionUser;
 let teammate: SessionUser;
 let otherTeam: SessionUser;
@@ -39,36 +39,25 @@ async function caught(p: Promise<unknown>): Promise<AppError> {
 }
 
 beforeAll(async () => {
-  const mk = async (s: string, role: SessionUser["role"], teamId: string | null) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${s}@test.local`, name: `User ${s}`, password: "x", role, teamId },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  rep = await mk("rep", "REP", `${TAG}-a`);
-  teammate = await mk("mate", "REP", `${TAG}-a`);
-  otherTeam = await mk("other", "REP", `${TAG}-b`);
-  manager = await mk("mgr", "MANAGER", null);
-  marketing = await mk("mkt", "MARKETING", null);
+  org = await createTestOrg(TAG);
+  rep = await org.user("rep", "REP", `${TAG}-a`);
+  teammate = await org.user("mate", "REP", `${TAG}-a`);
+  otherTeam = await org.user("other", "REP", `${TAG}-b`);
+  manager = await org.user("mgr", "MANAGER", null);
+  marketing = await org.user("mkt", "MARKETING", null);
   accountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Kafue Foods`, sector: "RETAIL", ownerId: rep.id },
     })
   ).id;
   otherAccountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Ndola Mines`, sector: "MINING", ownerId: otherTeam.id },
     })
   ).id;
 });
 
-afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.opportunity.deleteMany({ where: { name: { startsWith: TAG } } });
-  await db.account.deleteMany({ where: { name: { startsWith: TAG } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-});
+afterAll(() => org.remove());
 
 describe("createOpportunity", () => {
   it("creates a Qualify deal owned by the rep, weighted by stage, and audits it", async () => {
@@ -79,7 +68,7 @@ describe("createOpportunity", () => {
       amount: 100_000_000,
       weightedValue: 10_000_000,
     });
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Opportunity", entityId: o.id, action: "CREATE" },
     });
     expect(audit?.actorId).toBe(rep.id);
@@ -107,7 +96,7 @@ describe("updateOpportunity", () => {
     const o = await createOpportunity(rep, input({ name: `${TAG} Fibre link` }));
     // Since E4-02 the scoring engine scores a new deal and replaces the stage-only stand-in, so
     // the value the edit starts from is the engine's (amount x p_stage x (0.8 + 0.4 x score/100)).
-    const scored = await db.opportunity.findUniqueOrThrow({
+    const scored = await org.db.opportunity.findUniqueOrThrow({
       where: { id: o.id },
       select: { weightedValue: true, score: true },
     });
@@ -120,7 +109,7 @@ describe("updateOpportunity", () => {
       input({ name: `${TAG} Fibre link`, amount: "2,000,000" }),
     );
     expect(u).toMatchObject({ amount: 200_000_000, weightedValue: 20_000_000 });
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Opportunity", entityId: o.id, action: "UPDATE" },
     });
     expect(audit?.before).toEqual({
@@ -147,12 +136,12 @@ describe("changeOpportunityStage", () => {
   it("moves the stage, updates lastActivityAt and the weighted value, and audits it", async () => {
     const o = await createOpportunity(rep, input({ name: `${TAG} Move me` }));
     const old = new Date("2026-01-01T00:00:00Z");
-    await db.opportunity.update({ where: { id: o.id }, data: { lastActivityAt: old } });
+    await org.db.opportunity.update({ where: { id: o.id }, data: { lastActivityAt: old } });
     const moved = await changeOpportunityStage(rep, o.id, { stage: "PROPOSE" });
     expect(moved.stage).toBe("PROPOSE");
     expect(moved.weightedValue).toBe(50_000_000);
     expect(moved.lastActivityAt.getTime()).toBeGreaterThan(old.getTime());
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Opportunity", entityId: o.id, action: "UPDATE" },
     });
     expect(audit?.before).toMatchObject({ stage: "QUALIFY" });
@@ -192,7 +181,7 @@ describe("changeOpportunityStage", () => {
     const o = await createOpportunity(rep, input({ name: `${TAG} Stay put` }));
     await changeOpportunityStage(rep, o.id, { stage: "DISCOVER" });
     await changeOpportunityStage(rep, o.id, { stage: "DISCOVER" });
-    const updates = await db.auditLog.count({
+    const updates = await org.db.auditLog.count({
       where: { entity: "Opportunity", entityId: o.id, action: "UPDATE" },
     });
     expect(updates).toBe(1);
