@@ -8,7 +8,7 @@ import { Bell, ChevronLeft, LayoutDashboard, LogOut, Menu, Plus, Search, X } fro
 import { signOutAction } from "@/app/login/actions";
 import { CompassMark } from "@/components/shared/compass-mark";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
-import { BrutusIsland, BrutusLauncher } from "@/components/brutus/brutus-dock";
+import { BrutusIsland, BrutusLauncher, BrutusTopBarButton } from "@/components/brutus/brutus-dock";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
 import type { Role } from "@/lib/auth-session";
@@ -238,6 +238,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             </button>
 
             <div className="ml-auto flex items-center gap-2">
+              <BrutusTopBarButton open={brutusOpen} onOpen={() => setBrutusOpen(true)} />
               <button
                 type="button"
                 onClick={openSearch}

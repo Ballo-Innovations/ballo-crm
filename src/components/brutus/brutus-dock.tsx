@@ -21,7 +21,7 @@ const STEPS: Array<[BrutusState, string]> = [
   ["typing", "Writing the answer…"],
 ];
 
-/** The ⌘J launcher and the Brutus island. Rendered by AppShell; `open` is owned there. */
+/** The desktop ⌘J launcher and the Brutus island. Rendered by AppShell; `open` is owned there. */
 export function BrutusLauncher({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   return (
     <button
@@ -31,13 +31,29 @@ export function BrutusLauncher({ open, onOpen }: { open: boolean; onOpen: () => 
       aria-expanded={open}
       aria-controls="brutus"
       className={cn(
-        "bg-shell/80 text-ink ring-signal fixed right-4 bottom-4 z-40 flex items-center gap-2 rounded-full p-1 text-sm font-semibold shadow-lg ring-2 backdrop-blur-lg transition-[opacity,transform] duration-300 md:right-7 md:bottom-7 md:pr-4",
+        "bg-shell/80 text-ink ring-signal fixed right-4 bottom-4 z-40 hidden md:flex items-center gap-2 rounded-full p-1 text-sm font-semibold shadow-lg ring-2 backdrop-blur-lg transition-[opacity,transform] duration-300 md:right-7 md:bottom-7 md:pr-4",
         open && "pointer-events-none translate-y-2 opacity-0",
       )}
     >
       <BrutusAvatar size={38} />
-      <span className="hidden md:inline">Ask Brutus</span>
-      <kbd className="text-mute hidden font-sans text-[11px] md:inline">⌘J</kbd>
+      <span>Ask Brutus</span>
+      <kbd className="text-mute font-sans text-[11px]">⌘J</kbd>
+    </button>
+  );
+}
+
+/** Phones: Brutus lives in the top bar so it never covers page controls. */
+export function BrutusTopBarButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label="Ask Brutus"
+      aria-expanded={open}
+      aria-controls="brutus"
+      className="bg-card ring-signal grid size-11 place-items-center rounded-full ring-2 md:hidden"
+    >
+      <BrutusAvatar size={34} />
     </button>
   );
 }
