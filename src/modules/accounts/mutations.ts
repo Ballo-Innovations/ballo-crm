@@ -11,7 +11,8 @@ import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, canEditRecord } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 
-import { contactInputSchema, type ContactRow } from "./types";
+import { resolveAccountOwner } from "./service";
+import { accountInputSchema, contactInputSchema, type ContactRow } from "./types";
 
 const CONTACT_FIELDS = {
   id: true,
@@ -37,7 +38,7 @@ async function editableAccount(user: SessionUser, accountId: string) {
   });
   if (!account) throw new AppError("NOT_FOUND", "That account isn't available.");
   if (!canEditRecord(user, account)) {
-    throw new AppError("FORBIDDEN", "Only the account owner or a manager can change contacts.");
+    throw new AppError("FORBIDDEN", "Only the account owner or a manager can change this account.");
   }
   return account;
 }
@@ -96,5 +97,61 @@ export async function deleteContact(user: SessionUser, contactId: string): Promi
     async () => {
       await db.contact.delete({ where: { id: contactId } });
     },
+  );
+}
+
+// ---------- Account details (first-run audit) ----------
+
+const ACCOUNT_EDIT_FIELDS = {
+  id: true,
+  name: true,
+  sector: true,
+  tier: true,
+  lifecycle: true,
+  city: true,
+  website: true,
+  employees: true,
+  sites: true,
+  ownerId: true,
+} as const;
+
+/**
+ * Edit an account's name, sector, tier, lifecycle, city, website, size and (managers and admins
+ * only) owner. The owner must be an active user. Audited with before and after.
+ */
+export async function updateAccount(user: SessionUser, accountId: string, raw: unknown) {
+  await editableAccount(user, accountId);
+  const { ownerId: requested, ...data } = parseInput(accountInputSchema, raw);
+  const before = await db.account.findUniqueOrThrow({
+    where: { id: accountId },
+    select: ACCOUNT_EDIT_FIELDS,
+  });
+  const ownerId = resolveAccountOwner(user, before.ownerId, requested);
+  if (ownerId !== before.ownerId) {
+    const owner = await db.user.findFirst({
+      where: { id: ownerId, active: true },
+      select: { id: true },
+    });
+    if (!owner) {
+      throw new AppError("VALIDATION", "Pick an active user to own the account.", {
+        ownerId: "Pick an active user to own the account.",
+      });
+    }
+  }
+  return withAudit(
+    {
+      actor: user,
+      entity: "Account",
+      entityId: accountId,
+      action: "UPDATE",
+      before,
+      after: (a: typeof before) => a,
+    },
+    () =>
+      db.account.update({
+        where: { id: accountId },
+        data: { ...data, ownerId },
+        select: ACCOUNT_EDIT_FIELDS,
+      }),
   );
 }

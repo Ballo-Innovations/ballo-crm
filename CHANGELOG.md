@@ -27,6 +27,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Edit account: the Account 360 Overview has an Edit account button that changes the name,
+  sector, tier, lifecycle, city, website, employees and sites, and (managers and admins) the
+  owner, who must be an active user. Owners and managers can edit; it is audited. Nothing could
+  change these before, so a fresh workspace could never make a Tier 1 or 2 account for ABM.
 - E5-07: narratives and Focus List one-liners now use Brutus's own `crm-narrative` task
   instead of `content-generation`. `src/lib/llm.ts` sends the rule output as a list of facts
   (`recommendationTask`, `focusTask`), with the numbers a reply may use and the other products'
