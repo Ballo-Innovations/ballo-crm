@@ -4,12 +4,13 @@ import { signOutAction } from "@/app/login/actions";
 import { AppButton } from "@/components/shared/app-button";
 import { StageSettingsProvider } from "@/components/pipeline/stage-settings";
 import { AppShell } from "@/components/shell/app-shell";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionIdentity } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { can } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { getStageConfig } from "@/modules/pipeline/queries";
 import { getCurrentOrganisation, listMyOrganisations } from "@/modules/organisations/queries";
+import { isPlatformAdmin } from "@/modules/platform/queries";
 
 /**
  * App shell: sidebar, rounded content panel and top bar (E0-07), signed-in users only (E0-04).
@@ -20,12 +21,15 @@ import { getCurrentOrganisation, listMyOrganisations } from "@/modules/organisat
  * sent to onboarding.
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const user = await getSessionUser();
+  // The identity, not `getSessionUser`: that one is null for a suspended organisation, and its
+  // members must reach the notice below instead of bouncing between here and the login page.
+  const user = await getSessionIdentity();
   if (!user) redirect("/login");
-  const [organisation, mine, stageConfig] = await Promise.all([
+  const [organisation, mine, stageConfig, platformAdmin] = await Promise.all([
     getCurrentOrganisation(user),
     listMyOrganisations(user),
     getStageConfig(tenantDb(user.organisationId)),
+    isPlatformAdmin(user.id),
   ]);
   if (!organisation || organisation.status === "SUSPENDED") {
     return <OrganisationUnavailable name={organisation?.name ?? null} />;
@@ -33,7 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!organisation.onboarded && can(user, "admin.manage")) redirect("/onboarding");
   return (
     <AppShell
-      user={{ name: user.name, role: user.role }}
+      user={{ name: user.name, role: user.role, platformAdmin }}
       organisation={{
         name: organisation.name,
         trialDaysLeft: organisation.trialDaysLeft,

@@ -245,6 +245,8 @@ model Organisation {
   slug               String              @unique
   plan               Plan                @default(STARTER)
   status             OrganisationStatus  @default(TRIALING)
+  /// The status it had when the platform suspended it; reactivating gives it back (E12-14).
+  suspendedFrom      OrganisationStatus?
   trialEndsAt        DateTime?
   /// What the company sells and to whom, in its own words (onboarding; context for Brutus).
   industry           String?

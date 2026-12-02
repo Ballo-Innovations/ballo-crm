@@ -1,0 +1,151 @@
+// platform module - the platform admin console (E12-14): Ballo staff see every organisation
+// and suspend, reactivate, re-plan or re-date one.
+//
+// Pure business logic - no DB access, no I/O. Unit tests live next to this file.
+
+import { OrganisationStatus, type Plan } from "@prisma/client";
+
+const DAY_MS = 86_400_000;
+
+/** The most days one extension may add to a trial. */
+export const TRIAL_EXTENSION_MAX_DAYS = 90;
+
+/** What the console knows about an organisation when it decides whether a command applies. */
+export type OrganisationState = {
+  status: OrganisationStatus;
+  plan: Plan;
+  trialEndsAt: Date | null;
+  /** The status it had when it was suspended; what reactivating gives back. */
+  suspendedFrom: OrganisationStatus | null;
+  /** BalloCRM's own organisation (PLATFORM_ORG_SLUG): the sales form writes to it. */
+  isPlatformOrganisation: boolean;
+};
+
+export type ConsoleCommand =
+  | { action: "suspend" }
+  | { action: "reactivate" }
+  | { action: "activate" }
+  | { action: "endTrial" }
+  | { action: "extendTrial"; days: number }
+  | { action: "changePlan"; plan: Plan };
+
+export type ConsoleAction = ConsoleCommand["action"];
+
+export type OrganisationPatch = Partial<
+  Pick<OrganisationState, "status" | "plan" | "trialEndsAt" | "suspendedFrom">
+>;
+
+export type CommandOutcome =
+  { ok: true; patch: OrganisationPatch } | { ok: false; message: string };
+
+const refuse = (message: string): CommandOutcome => ({ ok: false, message });
+const change = (patch: OrganisationPatch): CommandOutcome => ({ ok: true, patch });
+
+/** A trial that is still running: trialing, with no end date or one still ahead. */
+function trialRunning(org: OrganisationState, now: Date): boolean {
+  return (
+    org.status === OrganisationStatus.TRIALING &&
+    (org.trialEndsAt === null || org.trialEndsAt.getTime() > now.getTime())
+  );
+}
+
+/**
+ * The new end of a trial extended by `days`: counted from the current end while the trial is
+ * still running, and from now once it has ended, so "7 more days" always means seven usable days.
+ */
+export function extendedTrialEnd(trialEndsAt: Date | null, days: number, now: Date): Date {
+  const from = Math.max(trialEndsAt?.getTime() ?? 0, now.getTime());
+  return new Date(from + days * DAY_MS);
+}
+
+/** One rule per command: what it changes, or why it does not apply to this organisation. */
+const RULES: {
+  [A in ConsoleAction]: (
+    org: OrganisationState,
+    command: Extract<ConsoleCommand, { action: A }>,
+    now: Date,
+  ) => CommandOutcome;
+} = {
+  suspend: (org) => {
+    if (org.status === OrganisationStatus.SUSPENDED) return refuse("It is already suspended.");
+    if (org.isPlatformOrganisation) {
+      return refuse("This is BalloCRM's own organisation. It cannot be suspended.");
+    }
+    return change({ status: OrganisationStatus.SUSPENDED, suspendedFrom: org.status });
+  },
+  reactivate: (org) => {
+    if (org.status !== OrganisationStatus.SUSPENDED) return refuse("It is not suspended.");
+    // Back to what it was. One suspended by hand in the database has nothing recorded: active.
+    return change({
+      status: org.suspendedFrom ?? OrganisationStatus.ACTIVE,
+      suspendedFrom: null,
+    });
+  },
+  activate: (org) => {
+    if (org.status === OrganisationStatus.SUSPENDED) return refuse("Reactivate it first.");
+    if (org.status === OrganisationStatus.ACTIVE) return refuse("It is already active.");
+    return change({ status: OrganisationStatus.ACTIVE });
+  },
+  endTrial: (org, _command, now) => {
+    if (!trialRunning(org, now)) return refuse("It has no running trial to end.");
+    return change({ trialEndsAt: now });
+  },
+  extendTrial: (org, command, now) => {
+    if (org.status === OrganisationStatus.SUSPENDED) return refuse("Reactivate it first.");
+    if (org.status === OrganisationStatus.ACTIVE) {
+      return refuse("It is active, so it has no trial to extend.");
+    }
+    return change({ trialEndsAt: extendedTrialEnd(org.trialEndsAt, command.days, now) });
+  },
+  changePlan: (org, command) => {
+    if (org.plan === command.plan) return refuse("It is already on that plan.");
+    return change({ plan: command.plan });
+  },
+};
+
+/** What a console command changes on this organisation, or why it is refused. */
+export function applyCommand(
+  org: OrganisationState,
+  command: ConsoleCommand,
+  now: Date,
+): CommandOutcome {
+  const rule = RULES[command.action] as (
+    org: OrganisationState,
+    command: ConsoleCommand,
+    now: Date,
+  ) => CommandOutcome;
+  return rule(org, command, now);
+}
+
+/** The commands the console offers for this organisation: the ones that would not be refused. */
+export function availableActions(org: OrganisationState, now: Date): ConsoleAction[] {
+  const probes: ConsoleCommand[] = [
+    { action: "suspend" },
+    { action: "reactivate" },
+    { action: "activate" },
+    { action: "extendTrial", days: 1 },
+    { action: "endTrial" },
+  ];
+  return [
+    ...probes.filter((command) => applyCommand(org, command, now).ok).map((c) => c.action),
+    "changePlan",
+  ];
+}
+
+/** Totals for the line above the table. */
+export function summarise(rows: readonly { status: OrganisationStatus; readOnly: boolean }[]): {
+  total: number;
+  trialing: number;
+  active: number;
+  suspended: number;
+  readOnly: number;
+} {
+  const count = (status: OrganisationStatus) => rows.filter((r) => r.status === status).length;
+  return {
+    total: rows.length,
+    trialing: count(OrganisationStatus.TRIALING),
+    active: count(OrganisationStatus.ACTIVE),
+    suspended: count(OrganisationStatus.SUSPENDED),
+    readOnly: rows.filter((r) => r.readOnly).length,
+  };
+}

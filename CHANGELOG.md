@@ -57,6 +57,17 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E12-14: the platform admin console, `/platform`. Users with `platformAdmin` see every
+  organisation (plan, status, trial end, active members, created date) and can suspend and
+  reactivate one, change its plan, extend or end its trial and set it active.
+  - Every command is audited in the affected organisation's log with the platform admin as
+    actor. For anyone else the console is a 404, by URL and by API.
+  - A suspended organisation is now closed everywhere: a session opened before the suspension is
+    closed on its next request, and a BalloAds delivery receipt that names no slug is refused
+    (both were gaps).
+  - Migration `20261203120000_organisation_suspended_from`: `Organisation.suspendedFrom`.
+  - The seed makes `admin@compass.zm` a platform admin on local, dev and stage, never on prod;
+    `pnpm db:seed --platform-admin=<email>` names the first one there (runbook).
 - E12-11: the end of the trial is enforced. A trialing organisation whose `trialEndsAt` has
   passed is read-only until it is ACTIVE: members sign in, read and export, and every change is
   refused with FORBIDDEN and a message that says how to continue.

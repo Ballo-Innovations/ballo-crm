@@ -113,7 +113,9 @@ adding anything that is not on it.
   Toasts only through `notify` (`src/components/feedback/notify.tsx`). Compact money with
   `formatZMWCompact`. App routes: `/dashboard /pipeline /accounts /leads /forecast /engagement
 /contracts /intelligence /settings` (`src/lib/site.ts`). Outside the app shell: `/signup`,
-  `/pricing`, `/onboarding` (and `/login`, `/enquiry`).
+  `/pricing`, `/onboarding` (and `/login`, `/enquiry`), and `/platform`, the platform admin
+  console (E12-14), which is outside any organisation: `src/modules/platform/` is the only
+  module that may read across organisations, behind `assertPlatformAdmin`.
 - Loading, empty, error states are mandatory on every list/page.
 - No `any`. No console.log in committed code.
 - Never use em dashes (the long dash) anywhere: code, comments, UI copy, docs, commit messages

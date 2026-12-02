@@ -51,9 +51,21 @@ read or change another's data.
   `IntegrationLog`, so the link is readable there by the organisation's own admins, as signing
   links are.
 - **Proof:** an `isolation.int.test.ts` in each module, and `src/lib/tenant-scope.test.ts`.
-- **Not built:** Postgres row-level security as a second layer (E12-09), per-organisation
-  webhook secrets (one secret per environment today), a platform admin console (suspending an
-  organisation is a database change today).
+- **Platform admins (E12-14).** `User.platformAdmin` marks Ballo staff who run the platform. It
+  is not a role and not in the session: every use reads it from the database. They open
+  `/platform` and `/api/v1/platform/...`, which answer 404 to everyone else. The console is the
+  only code that reads across organisations, and it reads only each organisation's own row and
+  a member count. Its commands (suspend, reactivate, change plan, extend or end a trial, set
+  active) are audited in the affected organisation's log with the platform admin as actor. The
+  flag is given by the seed to the demo admin on local, dev and stage, never on prod, and
+  otherwise only by `pnpm db:seed --platform-admin=<email>` run on the host.
+- **A suspended organisation is closed everywhere.** Sign-in and switching skip it; a session
+  opened before the suspension is treated as signed out on its next request (the status is read
+  with the session, not trusted from the token); API keys answer 401; both webhooks answer 401
+  exactly like a bad signature, including a BalloAds delivery receipt that names no slug; the
+  enquiry form is a 404; and the write gate refuses anything that still gets through.
+- **Not built:** Postgres row-level security as a second layer (E12-09) and per-organisation
+  webhook secrets (one secret per environment today).
 
 ## Roles & permissions
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronLeft, LayoutDashboard, LogOut, Menu, Search, X } from "lucide-react";
+import { ChevronLeft, LayoutDashboard, LogOut, Menu, Search, ShieldCheck, X } from "lucide-react";
 
 import { signOutAction } from "@/app/login/actions";
 import { OrganisationSwitcher } from "@/components/shell/organisation-switcher";
@@ -37,7 +37,8 @@ const ROLE_LABEL: Record<Role, string> = {
   READONLY: "Read only",
 };
 
-export type ShellUser = { name: string; role: Role };
+/** `platformAdmin`: Ballo staff, who also get the link to the platform console (E12-14). */
+export type ShellUser = { name: string; role: Role; platformAdmin?: boolean };
 
 /** The organisation the session is in, and the others this person can switch to (ADR-005). */
 export type ShellOrganisation = {
@@ -228,6 +229,20 @@ export function AppShell({
               );
             })}
           </nav>
+
+          {user.platformAdmin && (
+            <Link
+              href="/platform"
+              title={collapsed ? "Platform console" : undefined}
+              data-testid="platform-link"
+              className="hover:bg-soft mt-3 flex items-center gap-3.5 rounded-full p-1.5 text-[15px] font-medium whitespace-nowrap transition-colors duration-150"
+            >
+              <span className="bg-soft grid size-9 shrink-0 place-items-center rounded-full">
+                <ShieldCheck className="size-[17px]" strokeWidth={2} />
+              </span>
+              <span className={cn(collapsed && "md:hidden")}>Platform console</span>
+            </Link>
+          )}
 
           <OrganisationSwitcher organisation={organisation} collapsed={collapsed} />
 

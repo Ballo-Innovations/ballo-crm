@@ -248,12 +248,36 @@ Requests with no signed-in user name their organisation explicitly:
   as the person who joined. Only a hash of the token is stored.
 - Adding a user with a first password (6.3, E8-01) still works beside it.
 
-### 6.9 Not built yet
+### 6.9 Platform admin console (E12-14)
+
+- Ballo staff whose user has `platformAdmin` open `/platform`, a console outside any
+  organisation. It lists every organisation with its plan, status, trial end, active members
+  (against the plan's seats) and created date, with a search by name or slug.
+- From an organisation's detail they can: suspend it and reactivate it (it comes back with the
+  status it had), change its plan, extend its trial by 7, 14 or 30 days (up to 90 through the
+  API), end its trial now, and set it active. Only the commands that apply to its state are
+  offered; suspending and ending a trial ask for confirmation. BalloCRM's own organisation
+  (`PLATFORM_ORG_SLUG`) cannot be suspended.
+- A suspended organisation cannot be opened by anyone or anything: sign-in and switching skip
+  it, a session that was already open is closed on its next request, its API keys answer 401,
+  its webhooks answer exactly like a bad signature (also a delivery receipt that names no slug),
+  and its enquiry form is a 404.
+- Every command is written to the affected organisation's audit log with the platform admin as
+  the actor, so the organisation's own admin can see what was done and by whom.
+- For anyone without `platformAdmin` the console does not exist: 404 by URL and by API
+  (`/api/v1/platform/...`), and no link in the app. An API key is never enough; the console
+  needs a signed-in platform admin.
+- The console reads only what it shows: the organisation's own row and a count of members.
+  Nothing from inside an organisation.
+- The first platform admin: the seed makes `admin@compass.zm` one on local, dev and stage,
+  never on prod. On prod it is named once by the host admin (runbook, "The first platform
+  admin").
+
+### 6.10 Not built yet
 
 Each has a ticket in epic E12 (`docs/04-delivery/03-tickets.csv`):
 
 - Billing and payment for a plan (out of scope for now).
-- A platform admin console (see every organisation, suspend one).
 - Per-organisation sectors, currency and time zone: still the fixed sector list, kwacha and
   Lusaka time.
 - Free-form stages beyond the six.

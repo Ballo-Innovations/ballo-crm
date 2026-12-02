@@ -1,5 +1,6 @@
 /**
  * Seed entry point: `pnpm db:seed` (add `--reset` to wipe first).
+ * `pnpm db:seed --platform-admin=<email>` only makes that existing user a platform admin.
  *
  * Everything lands in one demo organisation, "Luangwa Networks" (ADR-005); a second, "Ballo", is
  * the platform's own. Seed v0 (E0-10): the 8 demo users, the product catalogue and 5 accounts with their
@@ -16,11 +17,14 @@ import bcrypt from "bcryptjs";
 import { buildDemo, demoSubscriptionStart, SEED_TODAY } from "./seed-demo";
 import {
   DEMO_PASSWORD,
+  DEMO_PLATFORM_ADMIN,
   MSA_TEMPLATE,
+  platformAdminEmailArg,
   seedAccounts,
   seedContractTemplates,
   seedLeads,
   seedProducts,
+  seedsDemoPlatformAdmin,
   seedUsers,
 } from "./seed-data";
 
@@ -64,7 +68,22 @@ async function wipe() {
   await platform.$executeRawUnsafe(`TRUNCATE TABLE ${tables.join(", ")} RESTART IDENTITY CASCADE`);
 }
 
+/**
+ * `pnpm db:seed --platform-admin=<email>`: makes one existing user a platform admin (E12-14) and
+ * does nothing else: no reset, no demo data. This is how the first platform admin is set where
+ * there is no console to do it from, prod included. The person must have signed up first.
+ */
+async function grantPlatformAdmin(email: string) {
+  const user = await platform.user.findUnique({ where: { email }, select: { id: true } });
+  if (!user) throw new Error(`No user with the email ${email}. They must sign up first.`);
+  await platform.user.update({ where: { id: user.id }, data: { platformAdmin: true } });
+  process.stdout.write(`${email} is now a platform admin. Nothing else was changed.\n`);
+}
+
 async function main() {
+  const grantTo = platformAdminEmailArg(process.argv);
+  if (grantTo) return grantPlatformAdmin(grantTo);
+
   const reset = process.argv.includes("--reset");
   // Reset wipes data: allowed locally and on dev, by hand on stage, never on prod.
   if (reset && process.env.APP_ENV === "prod") {
@@ -86,10 +105,13 @@ async function main() {
   const password = await bcrypt.hash(DEMO_PASSWORD, BCRYPT_COST);
   const users = new Map<string, string>();
   for (const { role, teamId, ...user } of seedUsers()) {
+    // The demo admin runs the platform too, except on prod (E12-14).
+    const platformAdmin =
+      user.email === DEMO_PLATFORM_ADMIN && seedsDemoPlatformAdmin(process.env.APP_ENV);
     const saved = await platform.user.upsert({
       where: { email: user.email },
-      update: { name: user.name, password },
-      create: { ...user, password, lastOrganisationId: DEMO_ORG.id },
+      update: { name: user.name, password, ...(platformAdmin ? { platformAdmin } : {}) },
+      create: { ...user, password, platformAdmin, lastOrganisationId: DEMO_ORG.id },
     });
     users.set(user.email, saved.id);
     // Role and team belong to the membership, not the person.

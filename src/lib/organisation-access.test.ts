@@ -192,6 +192,9 @@ describe("the platform client", () => {
     "modules/organisations/mutations.ts",
     "modules/organisations/queries.ts",
     "modules/pipeline/intake/handler.ts",
+    // E12-14, the platform console: the one place that reads across organisations.
+    "modules/platform/mutations.ts",
+    "modules/platform/queries.ts",
   ];
 
   function files(dir: string): string[] {
@@ -215,10 +218,10 @@ describe("the platform client", () => {
     expect(importers).toEqual(ALLOWED);
   });
 
-  it("is the only way past the check in withAudit, and nothing in the product takes it", () => {
+  it("is the only way past the check in withAudit, and only the platform console takes it", () => {
     const users = sources
       .filter(({ path, text }) => path !== "lib/audit.ts" && /asPlatform: true/.test(text))
       .map(({ path }) => path);
-    expect(users).toEqual([]);
+    expect(users).toEqual(["modules/platform/mutations.ts"]);
   });
 });

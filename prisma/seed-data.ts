@@ -28,6 +28,36 @@ export function seedUsers(): SeedUser[] {
   ];
 }
 
+/**
+ * The demo admin is also a platform admin (E12-14), so the console can be opened on local, dev
+ * and stage straight after a seed. Never on prod: there the first platform admin is named by
+ * hand (`platformAdminEmailArg`).
+ */
+export const DEMO_PLATFORM_ADMIN = "admin@compass.zm";
+
+export function seedsDemoPlatformAdmin(appEnv: string | undefined): boolean {
+  return appEnv !== "prod";
+}
+
+/**
+ * The email given to `pnpm db:seed --platform-admin=<email>` (or `--platform-admin <email>`),
+ * lower-cased; null when the flag is absent. Throws when the flag has no usable email, so a
+ * typo never silently seeds instead.
+ */
+export function platformAdminEmailArg(argv: readonly string[]): string | null {
+  const FLAG = "--platform-admin";
+  const index = argv.findIndex((arg) => arg === FLAG || arg.startsWith(`${FLAG}=`));
+  if (index === -1) return null;
+  const arg = argv[index]!;
+  const value = (arg === FLAG ? (argv[index + 1] ?? "") : arg.slice(FLAG.length + 1))
+    .trim()
+    .toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+    throw new Error("Use --platform-admin=<email> with the email of an existing user.");
+  }
+  return value;
+}
+
 export type SeedProduct = { code: string; name: string; category: string; listPrice: number };
 
 function loadJson<T>(name: string): T {

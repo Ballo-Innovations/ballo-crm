@@ -55,6 +55,25 @@ enum LeadChannel {
   EMAIL
   SMS
   API
+  // Lead engine channels (E13-02).
+  WHATSAPP
+  FACEBOOK
+  INSTAGRAM
+  LINKEDIN
+  X
+  TIKTOK
+  ADS
+  CHAT
+  PHONE
+  EVENT
+  REFERRAL
+  IMPORT
+  CALENDAR
+  TENDER
+  WEB
+  NEWS
+  REGISTRY
+  SIGNAL
 }
 
 enum LeadStatus {
@@ -63,6 +82,87 @@ enum LeadStatus {
   QUALIFIED
   DISQUALIFIED
   CONVERTED
+  /// From an automatic source, waiting for a person to accept it. Not counted anywhere (E13-03).
+  SUGGESTED
+  /// Turned down by a person or by triage, with a reason. Deleted after retention (E13-46).
+  REJECTED
+}
+
+enum LeadKind {
+  NEW_BUSINESS
+  RENEWAL
+  EXPANSION
+  WINBACK
+}
+
+/// Why the organisation may hold this lead's personal data (Data Protection Act 2021).
+enum LeadLawfulBasis {
+  ASKED_US
+  PUBLIC_BUSINESS_LISTING
+  EXISTING_CUSTOMER
+}
+
+enum LeadTriage {
+  SALES
+  SUPPORT
+  SUPPLIER
+  JOB_SEEKER
+  SPAM
+}
+
+enum MessageDirection {
+  IN
+  OUT
+}
+
+enum IdentityKind {
+  EMAIL
+  PHONE
+  WHATSAPP
+  MESSENGER
+  INSTAGRAM
+  X
+  LINKEDIN
+  TIKTOK
+}
+
+enum LeadSourceRunStatus {
+  RUNNING
+  OK
+  FAILED
+  SKIPPED
+}
+
+enum ChannelProvider {
+  WHATSAPP
+  FACEBOOK
+  INSTAGRAM
+  LINKEDIN
+  TIKTOK
+  X
+  GOOGLE_ADS
+  MAILBOX
+  CALENDAR
+  TELEPHONY
+}
+
+enum ConnectionStatus {
+  CONNECTED
+  NEEDS_ATTENTION
+  DISCONNECTED
+}
+
+enum IntakeLinkKind {
+  PARTNER
+  EVENT
+  WEBINAR
+}
+
+enum DoNotContactKind {
+  EMAIL
+  PHONE
+  DOMAIN
+  CHANNEL_ID
 }
 
 enum Stage {
@@ -139,40 +239,53 @@ enum OrganisationStatus {
 
 /// A customer company (tenant). Every business record belongs to exactly one (ADR-005).
 model Organisation {
-  id                String             @id @default(cuid())
-  name              String
+  id                 String              @id @default(cuid())
+  name               String
   /// Short name for links that have no signed-in user: the enquiry form, webhooks.
-  slug              String             @unique
-  plan              Plan               @default(STARTER)
-  status            OrganisationStatus @default(TRIALING)
-  trialEndsAt       DateTime?
+  slug               String              @unique
+  plan               Plan                @default(STARTER)
+  status             OrganisationStatus  @default(TRIALING)
+  /// The status it had when the platform suspended it; reactivating gives it back (E12-14).
+  suspendedFrom      OrganisationStatus?
+  trialEndsAt        DateTime?
   /// What the company sells and to whom, in its own words (onboarding; context for Brutus).
-  industry          String?
+  industry           String?
   /// Set when the onboarding wizard is finished or skipped; null sends an admin back to it.
-  onboardedAt       DateTime?
-  createdAt         DateTime           @default(now())
-  memberships       Membership[]
-  invites           Invite[]
-  accounts          Account[]
-  contacts          Contact[]
-  leads             Lead[]
-  opportunitys      Opportunity[]
-  committeeMembers  CommitteeMember[]
-  scoreHistorys     ScoreHistory[]
-  products          Product[]
-  subscriptions     Subscription[]
-  engagementEvents  EngagementEvent[]
-  accountPlans      AccountPlan[]
-  recommendations   Recommendation[]
-  insights          Insight[]
-  contractTemplates ContractTemplate[]
-  contracts         Contract[]
-  signers           Signer[]
-  auditLogs         AuditLog[]
-  apiKeys           ApiKey[]
-  integrationLogs   IntegrationLog[]
-  aiArtifacts       AiArtifact[]
-  pipelineStages    PipelineStage[]
+  onboardedAt        DateTime?
+  createdAt          DateTime            @default(now())
+  memberships        Membership[]
+  invites            Invite[]
+  accounts           Account[]
+  contacts           Contact[]
+  leads              Lead[]
+  opportunitys       Opportunity[]
+  committeeMembers   CommitteeMember[]
+  scoreHistorys      ScoreHistory[]
+  products           Product[]
+  subscriptions      Subscription[]
+  engagementEvents   EngagementEvent[]
+  accountPlans       AccountPlan[]
+  recommendations    Recommendation[]
+  insights           Insight[]
+  contractTemplates  ContractTemplate[]
+  contracts          Contract[]
+  signers            Signer[]
+  auditLogs          AuditLog[]
+  apiKeys            ApiKey[]
+  integrationLogs    IntegrationLog[]
+  aiArtifacts        AiArtifact[]
+  pipelineStages     PipelineStage[]
+  notifications      Notification[]
+  leadEvidence       LeadEvidence[]
+  leadMessages       LeadMessage[]
+  leadIdentities     LeadIdentity[]
+  leadSources        LeadSource[]
+  leadSourceRuns     LeadSourceRun[]
+  channelConnections ChannelConnection[]
+  intakeLinks        IntakeLink[]
+  watchedPages       WatchedPage[]
+  leadProfile        LeadProfile?
+  doNotContacts      DoNotContact[]
 }
 
 /// A user's place in one organisation. One person (email) may belong to several.
@@ -209,20 +322,37 @@ model Invite {
 }
 
 model User {
-  id                 String        @id @default(cuid())
-  email              String        @unique
+  id                 String               @id @default(cuid())
+  email              String               @unique
   name               String
   password           String
   /// Ballo staff who run the platform itself (see every organisation, suspend one).
-  platformAdmin      Boolean       @default(false)
+  platformAdmin      Boolean              @default(false)
   /// The organisation opened at the last sign-in or switch; the next sign-in lands there.
   lastOrganisationId String?
   memberships        Membership[]
-  createdAt          DateTime      @default(now())
-  ownedAccounts      Account[]     @relation("owner")
-  ownedOpps          Opportunity[] @relation("oppOwner")
+  createdAt          DateTime             @default(now())
+  ownedAccounts      Account[]            @relation("owner")
+  ownedOpps          Opportunity[]        @relation("oppOwner")
   audits             AuditLog[]
   apiKeys            ApiKey[]
+  notifications      Notification[]
+  sentContracts      Contract[]           @relation("ContractSentBy")
+  passwordResets     PasswordResetToken[]
+}
+
+/// A self-service password reset link. Only the SHA-256 of the token is stored; it works once
+/// and for 30 minutes. Not tenant data: a person resets the one password they use everywhere.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 model Account {
@@ -252,6 +382,8 @@ model Account {
   recommendations  Recommendation[]
   accountPlan      AccountPlan?
   insights         Insight[]
+  leads            Lead[]
+  watchedPages     WatchedPage[]
 
   @@index([sector])
   @@index([ownerId])
@@ -273,36 +405,73 @@ model Contact {
   stance               Stance            @default(NEUTRAL)
   committeeMemberships CommitteeMember[]
   events               EngagementEvent[]
+  identities           LeadIdentity[]
 
   @@index([accountId])
   @@index([organisationId])
 }
 
 model Lead {
-  id                     String       @id @default(cuid())
-  organisationId         String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation           Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id                     String           @id @default(cuid())
+  organisationId         String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation           Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   company                String
   contactName            String
   email                  String?
   phone                  String?
   sector                 Sector?
   source                 String?
-  status                 LeadStatus   @default(NEW)
+  status                 LeadStatus       @default(NEW)
   notes                  String?
   ownerId                String?
   convertedAccountId     String?
   convertedOpportunityId String?
-  createdAt              DateTime     @default(now())
+  createdAt              DateTime         @default(now())
   /// How the lead entered the system (lead intake, E9-09). `source` stays the rep's own note.
-  channel                LeadChannel  @default(MANUAL)
+  channel                LeadChannel      @default(MANUAL)
   /// The sender's id for the item (message id, provider event id), so a retry is not a new lead.
   channelRef             String?
   /// What the channel sent, trimmed, for the record.
   intake                 Json?
+  // Lead engine (E13-02, docs/01-product/05-lead-engine-spec.md).
+  kind                   LeadKind         @default(NEW_BUSINESS)
+  /// The lead source that produced it (`whatsapp`, `tenders`, ...); null for manual leads.
+  sourceKey              String?
+  /// Ad, form, event, webinar, partner or file the lead came from.
+  campaign               String?
+  /// 0 to 100: how sure the source is that this is a real, relevant lead (spec section 4).
+  confidence             Int?
+  /// 0 to 100, with its grade and factors (E13-30).
+  fitScore               Int?
+  grade                  Grade?
+  fitFactors             Json?
+  triage                 LeadTriage?
+  /// Values found by enrichers, each with where it came from: { field: { value, url, quote, at } }.
+  enrichment             Json?
+  /// The existing account a lead is about (renewal, expansion, a known company's new contact).
+  accountId              String?
+  account                Account?         @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  contractId             String?
+  contract               Contract?        @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  lawfulBasis            LeadLawfulBasis?
+  rejectedReason         String?
+  reviewedById           String?
+  reviewedAt             DateTime?
+  assignedAt             DateTime?
+  /// When the first response is due (E13-18).
+  slaDueAt               DateTime?
+  firstTouchAt           DateTime?
+  updatedAt              DateTime         @default(now()) @updatedAt
+  evidence               LeadEvidence[]
+  messages               LeadMessage[]
+  identities             LeadIdentity[]
+  watchedPages           WatchedPage[]
 
   @@unique([organisationId, channel, channelRef])
   @@index([channel])
+  @@index([organisationId, status, createdAt])
+  @@index([organisationId, sourceKey])
+  @@index([accountId])
 }
 
 model Opportunity {
@@ -327,6 +496,10 @@ model Opportunity {
   lastActivityAt    DateTime          @default(now())
   wonAt             DateTime?
   lostReason        String?
+  /// E9-05: set when the won deal's order is claimed for the ERP push, so it is pushed once.
+  erpPushedAt       DateTime?
+  /// E9-05: the order id the ERP returned for this deal.
+  erpOrderId        String?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
   committee         CommitteeMember[]
@@ -520,8 +693,12 @@ model Contract {
   signedPdfKey      String?
   mergeData         Json
   signers           Signer[]
+  /// Who sent it for signature; told when it is signed.
+  sentById          String?
+  sentBy            User?            @relation("ContractSentBy", fields: [sentById], references: [id], onDelete: SetNull)
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
+  leads             Lead[]
 
   @@index([endDate])
   @@index([organisationId])
@@ -602,4 +779,260 @@ model AiArtifact {
 
   @@index([kind, refId])
   @@index([organisationId])
+}
+
+enum NotificationKind {
+  ACCOUNT_DEAL_CREATED
+  DEAL_STAGE_CHANGED
+  DEAL_UPDATED
+  LEAD_ASSIGNED
+  LEAD_CONVERTED
+  INSIGHT
+  DEAL_ASSIGNED
+  CONTRACT_SIGNED
+}
+
+/// In-app notifications for one user (bell in the top bar).
+model Notification {
+  id             String           @id @default(cuid())
+  organisationId String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind           NotificationKind
+  title          String
+  body           String
+  href           String?
+  readAt         DateTime?
+  createdAt      DateTime         @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@index([organisationId])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lead engine (E13-02). docs/01-product/05-lead-engine-spec.md
+// ---------------------------------------------------------------------------------------------
+
+/// Why a lead exists: a link and a quote taken word for word from it. At most 20 per lead.
+model LeadEvidence {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  leadId         String
+  lead           Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  url            String?
+  title          String?
+  /// At most 500 characters, quoted from the source.
+  snippet        String
+  /// PAGE, NOTICE, ARTICLE, POST, MESSAGE, CONTRACT, SUBSCRIPTION, EVENT, RECOMMENDATION.
+  kind           String
+  capturedAt     DateTime     @default(now())
+
+  @@index([leadId])
+  @@index([organisationId])
+}
+
+/// One message of a lead's conversation on any channel, in or out.
+model LeadMessage {
+  id             String           @id @default(cuid())
+  organisationId String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  leadId         String
+  lead           Lead             @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  channel        LeadChannel
+  direction      MessageDirection
+  /// The provider's message id; a retry with the same id is not a second message.
+  externalId     String?
+  body           String
+  /// QUEUED, SENT, DELIVERED, READ or FAILED for outbound messages.
+  status         String?
+  sentById       String?
+  sentAt         DateTime         @default(now())
+
+  @@unique([organisationId, channel, externalId])
+  @@index([leadId, sentAt])
+}
+
+/// A person's id on one channel, linked to one lead or one contact, so a later message on any
+/// of their channels joins the same record.
+model LeadIdentity {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  kind           IdentityKind
+  /// Normalised: lower-case email, E.164 phone, provider id or handle.
+  value          String
+  leadId         String?
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?     @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@unique([organisationId, kind, value])
+  @@index([leadId])
+  @@index([contactId])
+}
+
+/// One organisation's settings for one lead source (spec section 3).
+model LeadSource {
+  id              String          @id @default(cuid())
+  organisationId  String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation    Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  key             String
+  enabled         Boolean         @default(false)
+  /// Poll sources: minutes between runs; null uses the source's default.
+  intervalMinutes Int?
+  /// Items under this confidence are Suggested (spec section 4).
+  threshold       Int             @default(70)
+  /// Source settings, checked by the source's own schema (keywords, regions, pages).
+  config          Json            @default("{}")
+  /// Encrypted with LEADGEN_ENCRYPTION_KEY. Never returned by any API.
+  secret          String?
+  lastRunAt       DateTime?
+  lastStatus      String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  runs            LeadSourceRun[]
+
+  @@unique([organisationId, key])
+}
+
+/// One run of one source, with what it did and what it used.
+model LeadSourceRun {
+  id             String              @id @default(cuid())
+  organisationId String              @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation        @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  sourceId       String
+  source         LeadSource          @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  sourceKey      String
+  status         LeadSourceRunStatus @default(RUNNING)
+  fetched        Int                 @default(0)
+  created        Int                 @default(0)
+  suggested      Int                 @default(0)
+  merged         Int                 @default(0)
+  duplicate      Int                 @default(0)
+  suppressed     Int                 @default(0)
+  rejected       Int                 @default(0)
+  searches       Int                 @default(0)
+  fetches        Int                 @default(0)
+  aiCalls        Int                 @default(0)
+  error          String?
+  /// Who pressed Run now; null for the scheduler.
+  triggeredById  String?
+  startedAt      DateTime            @default(now())
+  finishedAt     DateTime?
+
+  @@index([organisationId, sourceKey, startedAt])
+}
+
+/// A channel account an organisation connected (WhatsApp number, Facebook Page, LinkedIn page).
+model ChannelConnection {
+  id                String           @id @default(cuid())
+  organisationId    String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation      Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  provider          ChannelProvider
+  /// The provider's id for the account. Unique across the platform, so a callback for it maps
+  /// to exactly one organisation.
+  externalAccountId String
+  label             String?
+  /// Encrypted with LEADGEN_ENCRYPTION_KEY.
+  token             String?
+  tokenExpiresAt    DateTime?
+  status            ConnectionStatus @default(CONNECTED)
+  connectedById     String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([provider, externalAccountId])
+  @@index([organisationId])
+}
+
+/// A public referral, event or webinar link. The token is shown once and stored hashed.
+model IntakeLink {
+  id             String         @id @default(cuid())
+  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  kind           IntakeLinkKind
+  /// sha256 of the token; unique across the platform so a link finds its organisation.
+  tokenHash      String         @unique
+  label          String
+  ownerId        String?
+  active         Boolean        @default(true)
+  expiresAt      DateTime?
+  createdAt      DateTime       @default(now())
+
+  @@index([organisationId])
+}
+
+/// A page watched for changes on behalf of a lead or an account (E13-38).
+model WatchedPage {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  url            String
+  leadId         String?
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  accountId      String?
+  account        Account?     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  contentHash    String?
+  /// ACTIVE, GONE or ROBOTS.
+  status         String       @default("ACTIVE")
+  lastCheckedAt  DateTime?
+  lastChangedAt  DateTime?
+  createdById    String?
+  createdAt      DateTime     @default(now())
+
+  @@index([organisationId])
+  @@index([leadId])
+  @@index([accountId])
+}
+
+/// What the organisation sells, to whom and where. Every search and the fit score read it (E13-45).
+model LeadProfile {
+  id               String       @id @default(cuid())
+  organisationId   String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation     Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// Product codes from the organisation's catalogue.
+  products         String[]
+  sectors          Sector[]
+  /// Company size bands, e.g. "1-49", "50-500", "500+".
+  sizeBands        String[]
+  buyerRoles       String[]
+  countries        String[]
+  regions          String[]
+  towns            String[]
+  /// Events that mean someone needs the organisation ("new branch", "tower rollout").
+  signals          String[]
+  searchPhrases    String[]
+  keywords         String[]
+  excludedSectors  Sector[]
+  competitors      String[]
+  partners         String[]
+  exampleCustomers String[]
+  /// TEMPLATE, BRUTUS or MANUAL: who wrote the current version.
+  origin           String       @default("TEMPLATE")
+  updatedById      String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@unique([organisationId])
+}
+
+/// Someone the organisation must not contact: no lead, no reply (E13-46).
+model DoNotContact {
+  id             String           @id @default(cuid())
+  organisationId String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  kind           DoNotContactKind
+  /// Normalised like LeadIdentity.value.
+  value          String
+  reason         String?
+  /// MANUAL, STOP_REPLY or IMPORT.
+  origin         String           @default("MANUAL")
+  createdById    String?
+  createdAt      DateTime         @default(now())
+
+  @@unique([organisationId, kind, value])
 }

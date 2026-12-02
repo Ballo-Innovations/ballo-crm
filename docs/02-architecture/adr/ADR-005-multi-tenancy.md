@@ -83,10 +83,19 @@ interactive transactions the app uses. It remains the right second layer and is 
 
 **Consequences:**
 
+- **The platform console (E12-14) is the one place that reads across organisations.**
+  `src/modules/platform/` uses the plain `db` client on purpose, behind a `platformAdmin` check
+  read from the database (NOT_FOUND for everyone else), and selects only the organisation's own
+  row and a count of its members. Its commands change that row from outside the organisation
+  and are audited inside it (`withAudit` with `asPlatform`, which only this module may set).
+  `Organisation.suspendedFrom` remembers the status to give back on reactivating. A session of
+  an organisation suspended after sign-in is closed by `getSessionUser`, which reads the status
+  on every request; `getSessionIdentity` is the unchecked form, for the suspended notice and
+  the console only.
 - Each module has an `isolation.int.test.ts` that builds the same data in two organisations and
   shows one cannot read or change the other's. A new query or mutation extends it.
 - Integration tests build their own organisation (`src/test/tenant.ts`).
 - Not built yet (E12 tickets): billing and payment (until then an organisation leaves read-only
-  by being made ACTIVE from the platform console), a platform admin console, per-organisation sectors,
+  by being made ACTIVE from the platform console), per-organisation sectors,
   currency and time zone (still the fixed list, kwacha and Lusaka time), free-form stages beyond
   the six, per-organisation webhook secrets and recommendation rules, and RLS.
