@@ -108,7 +108,7 @@ describe("who owns and who may change a task", () => {
   it("gives read-only roles no way to add or change tasks", () => {
     for (const role of ["MARKETING", "LEGAL", "READONLY"] as const) {
       expect(canChangeTask({ id: "u", role }, { ownerId: "u", createdById: "u" })).toBe(false);
-      expect(canAssignTasks({ id: "u", role })).toBe(false);
+      expect(canAssignTasks({ role })).toBe(false);
     }
   });
 });
