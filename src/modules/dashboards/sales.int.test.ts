@@ -83,8 +83,15 @@ describe("getSalesDashboard", () => {
       ["PROPOSE", 1, 400_000_00],
       ["NEGOTIATE", 1, 800_000_00],
     ]);
-    // Weighted by stage probability, as on the kanban: 10%, 50% and 75%.
-    expect(d.stages.map((s) => s.weighted)).toEqual([10_000_00, 0, 200_000_00, 600_000_00]);
+    // Weighted is the sum of the deals' stored weighted values (the scoring spec's
+    // `weighted_value`, dashboards spec "Weighted value"), as on the kanban since #105. The
+    // deals above are stored with a weighted value of a third of their amount.
+    expect(d.stages.map((s) => s.weighted)).toEqual([
+      Math.round(100_000_00 / 3),
+      0,
+      Math.round(400_000_00 / 3),
+      Math.round(800_000_00 / 3),
+    ]);
   });
 
   it("a rep sees their own team's deals and nobody else's", async () => {
