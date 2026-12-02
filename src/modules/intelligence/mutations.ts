@@ -445,6 +445,7 @@ export async function refreshRecommendations(
         accept: (reply) => acceptNarrative(reply, facts),
         regenerate: opts.regenerate,
         storeFallback: opts.storeFallback,
+        retryTemplate: opts.storeFallback,
       },
       opts.deps,
     );
@@ -563,6 +564,7 @@ export async function withFocusOneLiners(
           fallback: item.reason,
           accept: (reply) => acceptOneLiner(reply, facts),
           storeFallback: opts.storeFallback,
+          retryTemplate: opts.storeFallback,
         },
         deps,
       );

@@ -39,6 +39,11 @@ export type NarrativeRequest = {
    * off and a failure stores nothing.
    */
   storeFallback?: boolean;
+  /**
+   * Nightly warm-up only: when the cached text is the template and Brutus can be used now, ask
+   * Brutus again instead of serving the template. Page views leave this off and stay on the cache.
+   */
+  retryTemplate?: boolean;
 };
 
 /** The `model` of a cache row that holds template text, not a Brutus reply. */
@@ -157,7 +162,11 @@ export async function narrate(
   try {
     if (!request.regenerate) {
       const cached = await deps.store.find(request.kind, request.prompt);
-      if (cached) {
+      const retry =
+        request.retryTemplate &&
+        cached?.model === TEMPLATE_MODEL &&
+        Boolean(deps.env.apiKey && deps.env.url);
+      if (cached && !retry) {
         return {
           text: cached.output,
           source: "cache",
