@@ -63,6 +63,12 @@ Changed tables:
   existing single-company data into one first organisation, "Infratel", turning each user's
   role into a membership of it. `20261202181000_pipeline_stages` adds `PipelineStage`.
 
+## Password reset
+
+| Table                | What it holds                                                                                                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PasswordResetToken` | A self-service reset link: `userId`, unique `tokenHash` (SHA-256; the token itself is never stored), `expiresAt` (30 minutes), `usedAt`. Not tenant data. |
+
 ## Lead engine (E13, `docs/01-product/05-lead-engine-spec.md`)
 
 Added in one migration by E13-02, with a timestamp after `20261202181000_pipeline_stages`. Every

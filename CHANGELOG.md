@@ -22,6 +22,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - E10-04: `e2e/smoke-flow.spec.ts` and `pnpm test:smoke`, a UI-only smoke test (sign in,
   Kanban drag, score drawer, e-signature) that also runs against a deployed app with
   `E2E_BASE_URL`.
+### Added
+
+- Self-service password reset: "Forgot password?" on `/login` opens `/forgot-password`, which
+  emails a single-use, 30-minute link (`/reset-password/<token>`) through the email adapter
+  (logged in `IntegrationLog`). Same answer whether or not the account exists; rate-limited per
+  email and per caller; only the token's hash is stored (new `PasswordResetToken` table); the
+  change is audited and closes every other open link. Expired, used and invalid links each say
+  so and offer a new one. Admins can still set a user's password.
 
 ### Changed
 
@@ -37,6 +45,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- CSV export and import. "Export CSV" on Leads, Accounts and Pipeline downloads the list as it is
+  filtered (all pages), through `GET /api/v1/export/{leads|accounts|opportunities}.csv` with the
+  list's own visibility rules; money in kwacha with two decimals, dates ISO 8601 UTC; each export
+  is audited. "Import CSV" on Leads previews every row against the lead form's rules, imports
+  the valid rows (up to 2,000) and lists the skipped ones by line; one audit entry per import.
+  Template at `/api/v1/import/leads-template.csv`. Cells that a spreadsheet would run as a
+  formula are written with a leading apostrophe.
 - E5-08: Brutus chat answers from the records instead of a placeholder. It names the Focus List
   deals to work first, explains a deal's grade and how to raise it, sums up the pipeline or one
   stage, describes an account, and lists contracts ending within 90 days, each with links to

@@ -18,6 +18,8 @@ describe("isPublicPath", () => {
     "/openapi.json",
     "/api/v1/webhooks/email/inbound",
     "/api/v1/webhooks/balloads",
+    "/forgot-password",
+    "/reset-password/abc123",
   ])("%s is public", (path) => {
     expect(isPublicPath(path)).toBe(true);
   });
