@@ -105,9 +105,10 @@ export function PrivacyTab({ accounts }: { accounts: PrivacyAccount[] }) {
                   </AppButton>
                 </div>
                 <p className="text-mute text-xs">
-                  Export holds the account with its {account._count.contacts} contacts, deals and
-                  contracts. Erase replaces each contact&apos;s name with &quot;Erased&quot; and
-                  removes email, phone and title; deals, contracts and the signed record stay.
+                  Export holds the account with its {account._count.contacts}{" "}
+                  {account._count.contacts === 1 ? "contact" : "contacts"}, deals and contracts.
+                  Erase replaces each contact&apos;s name with &quot;Erased&quot; and removes email,
+                  phone and title; deals, contracts and the signed record stay.
                 </p>
               </>
             )}

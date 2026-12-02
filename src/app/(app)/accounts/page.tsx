@@ -6,7 +6,9 @@ import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import {
   canEditAccount,
+  getAccountEditFields,
   getAccountOverview,
+  listAccountOwnerOptions,
   listAccounts,
   listContacts,
   listServices,
@@ -74,6 +76,15 @@ export default async function AccountsPage({
       openId && section === "overview" ? listRecommendations(user, openId).catch(() => null) : null,
     ]);
 
+  // Edit account (first-run audit): its starting values, and who it may be handed to.
+  const [editFields, owners] =
+    openId && canEdit && section === "overview"
+      ? await Promise.all([
+          getAccountEditFields(user, openId).catch(() => null),
+          listAccountOwnerOptions(user).catch(() => []),
+        ])
+      : [null, []];
+
   return (
     <>
       <h1 className="text-[26px] font-bold tracking-tight">Accounts</h1>
@@ -93,6 +104,10 @@ export default async function AccountsPage({
         recommendations={recommendations}
         canCreateDeal={can(user, "records.edit")}
         canRegenerate={user.role === Role.ADMIN || user.role === Role.MANAGER}
+        canContact={can(user, "engagement.log")}
+        canSyncEspf={user.role === Role.ADMIN || user.role === Role.MANAGER}
+        editFields={editFields}
+        owners={owners}
       />
     </>
   );

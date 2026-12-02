@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 
@@ -36,7 +36,25 @@ export function DockedSplit({
   children: React.ReactNode;
   className?: string;
 }) {
-  return <div className={cn("relative flex min-h-0 gap-0", className)}>{children}</div>;
+  // No min-h-0: inside the scrolling <main> (a flex column) it would let the split shrink to the
+  // window, and the list's card would end there while its rows ran on below it.
+  return <div className={cn("relative flex gap-0", className)}>{children}</div>;
+}
+
+/**
+ * A form's actions inside a detail modal: pinned to the bottom of the scrolling body so Save is
+ * always in reach, Cancel (outline) on the left and the named action (black) on the right, per
+ * the design system's drawer footer. Put it last inside the <form> so submit still works.
+ */
+export function DrawerActions({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      data-drawer-actions=""
+      className="bg-card border-line sticky -bottom-5 z-10 -mx-6 mt-auto -mb-5 flex justify-between gap-2.5 border-t px-6 py-4"
+    >
+      {children}
+    </div>
+  );
 }
 
 /**
@@ -66,9 +84,12 @@ export function DockedDrawer({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
+  // a line under the header once the body scrolls, so cut-off content never runs into the title
+  const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setScrolled(false);
     opener.current = document.activeElement;
     panel.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
@@ -117,23 +138,35 @@ export function DockedDrawer({
           open ? "scale-100" : "scale-[0.97]",
         )}
       >
-        <div className="flex items-start gap-3 px-6 pt-6">
-          {avatar}
-          <div className="min-w-0 flex-1">
-            <h2 className="text-[22px] leading-tight font-semibold">{title}</h2>
-            {subtitle && <p className="text-mute text-[13px]">{subtitle}</p>}
+        <div
+          data-drawer-header=""
+          className={cn(
+            "border-b px-6 pt-6 transition-colors",
+            tabs ? "pb-4" : "pb-1",
+            scrolled ? "border-line" : "border-transparent",
+          )}
+        >
+          <div className="flex items-start gap-3">
+            {avatar}
+            <div className="min-w-0 flex-1">
+              <h2 className="text-[22px] leading-tight font-semibold">{title}</h2>
+              {subtitle && <p className="text-mute text-[13px]">{subtitle}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="bg-soft hover:bg-line grid size-9 shrink-0 place-items-center rounded-full transition-colors"
+            >
+              <X className="size-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="bg-soft hover:bg-line grid size-9 shrink-0 place-items-center rounded-full transition-colors"
-          >
-            <X className="size-4" />
-          </button>
+          {tabs && <div className="pt-4">{tabs}</div>}
         </div>
-        {tabs && <div className="px-6 pt-4">{tabs}</div>}
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
+        <div
+          onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
+          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5"
+        >
           {children}
         </div>
         {footer && (

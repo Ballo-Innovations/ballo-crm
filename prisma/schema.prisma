@@ -229,6 +229,10 @@ model Opportunity {
   lastActivityAt    DateTime          @default(now())
   wonAt             DateTime?
   lostReason        String?
+  /// E9-05: set when the won deal's order is claimed for the ERP push, so it is pushed once.
+  erpPushedAt       DateTime?
+  /// E9-05: the order id the ERP returned for this deal.
+  erpOrderId        String?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
   committee         CommitteeMember[]

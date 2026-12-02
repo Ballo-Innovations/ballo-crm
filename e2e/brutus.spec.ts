@@ -13,6 +13,9 @@ test.beforeEach(async ({ page }) => {
 test("the launcher opens the Brutus island and the close button shuts it", async ({ page }) => {
   const island = page.getByRole("region", { name: "Brutus" });
   await expect(island).toBeHidden();
+  // One launcher per width (a floating pill on desktop, a top-bar button on phones): the other
+  // is not mounted, so no hidden avatar animates in the background.
+  await expect(page.getByRole("button", { name: "Ask Brutus" })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Ask Brutus" }).click();
   await expect(island).toBeVisible();
