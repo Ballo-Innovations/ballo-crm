@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
   // Contract PDFs (E7-03): @react-pdf/renderer breaks when bundled into the server build, so
   // Node loads it from node_modules instead.
   serverExternalPackages: ["@react-pdf/renderer"],
+  // pdfkit loads its standard fonts (Helvetica) with a require the tracer cannot follow, so the
+  // standalone build would ship without them.
+  outputFileTracingIncludes: {
+    "/**": ["./node_modules/.pnpm/pdfkit@*/node_modules/pdfkit/js/standard-fonts/**"],
+  },
   // Lets pages call forbidden() for a real 403 (role checks, E0-05).
   experimental: { authInterrupts: true },
   // Old module URLs from before the nav followed the design system.
