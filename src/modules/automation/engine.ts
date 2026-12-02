@@ -489,10 +489,7 @@ export async function runTimedAutomations(
       const deals = await db.opportunity.findMany({
         where: {
           stage: { in: OPEN_STAGES },
-          OR: [
-            { lastActivityAt: { lte: cutoff } },
-            { lastActivityAt: null, createdAt: { lte: cutoff } },
-          ],
+          lastActivityAt: { lte: cutoff },
         },
         select: DEAL_SELECT,
         take: BATCH,
@@ -503,7 +500,7 @@ export async function runTimedAutomations(
         deals.map((d) => d.id),
       );
       for (const deal of deals) {
-        const since = deal.lastActivityAt ?? deal.createdAt;
+        const since = deal.lastActivityAt;
         seen += 1;
         await dispatchAutomation(
           organisationId,

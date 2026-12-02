@@ -120,8 +120,8 @@ describe("ruleMatches, per condition", () => {
     expect(on({ ownerIds: ["u1"] }, { ownerId: null })).toBe(false);
   });
   it("channel", () => {
-    expect(on({ channels: ["WEBSITE"] }, { channel: "WEBSITE" })).toBe(true);
-    expect(on({ channels: ["WEBSITE"] }, { channel: "EMAIL" })).toBe(false);
+    expect(on({ channels: ["WEB_FORM"] }, { channel: "WEB_FORM" })).toBe(true);
+    expect(on({ channels: ["WEB_FORM"] }, { channel: "EMAIL" })).toBe(false);
   });
   it("lead status", () => {
     expect(on({ leadStatuses: ["QUALIFIED"] }, { leadStatus: "QUALIFIED" })).toBe(true);
