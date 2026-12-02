@@ -14,7 +14,7 @@ import { accountReadFilter, assertCan, canEditRecord } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { recomputeOpportunity } from "@/modules/intelligence/mutations";
 
-import { parsePlaybook, togglePlaybookTask } from "./service";
+import { parsePlaybook, planText, togglePlaybookTask } from "./service";
 import {
   accountPlanSchema,
   committeeAddSchema,
@@ -192,7 +192,12 @@ function toSaved(p: {
   playbook: unknown;
   updatedAt: Date;
 }): SavedPlan {
-  return { ...p, playbook: parsePlaybook(p.playbook) };
+  return {
+    ...p,
+    objectives: planText(p.objectives),
+    strategy: planText(p.strategy),
+    playbook: parsePlaybook(p.playbook),
+  };
 }
 
 /** Save the account plan from the editor: objectives, strategy and the playbook (E3-04). */
@@ -240,7 +245,10 @@ export async function setPlaybookTaskDone(
     ? togglePlaybookTask(account.plan.playbook, data.index, data.task, data.done)
     : null;
   if (!account.plan || !playbook) {
-    throw new AppError("CONFLICT", "The playbook changed since you opened it. Refresh and try again.");
+    throw new AppError(
+      "CONFLICT",
+      "The playbook changed since you opened it. Refresh and try again.",
+    );
   }
   return withAudit<SavedPlan>(
     {

@@ -9,6 +9,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Engagement: the chart total now reads "events in the last 12 months", so it no longer looks at odds with the log's all-time count.
+- ABM: the account plan and playbook sit above the committee maps in the account modal, and "Generate from deal gaps" leaves a new plan's objectives and strategy empty instead of saving "Not set yet." (older plans with it read as empty).
+- Lists on phones: the whole row card opens the row, not only its title.
+- Renewals: its own loading state with the Renewals title.
 - Settings: the section tabs no longer collapse to nothing when a tab's content is tall, so every tab can be reached again.
 
 

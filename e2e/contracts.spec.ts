@@ -123,7 +123,9 @@ test("creates a contract from a template, generates, sends and gets it signed (T
   const signer = await browser.newContext({ viewport: page.viewportSize() ?? undefined });
   const sp = await signer.newPage();
   await sp.goto(new URL(link!).pathname);
-  await expect(sp.getByRole("heading", { level: 1, name: /Master Services Agreement/ })).toBeVisible();
+  await expect(
+    sp.getByRole("heading", { level: 1, name: /Master Services Agreement/ }),
+  ).toBeVisible();
   const sign = sp.getByRole("button", { name: "Sign contract" });
   await expect(sign).toBeDisabled();
   await expect(sp.getByText("Add a signature to continue")).toBeVisible();
@@ -244,4 +246,13 @@ test("a won deal opens the new-contract flow prefilled; the contract keeps the d
         (await db.contract.findFirst({ where: { accountId: account.id } }))?.opportunityId,
     )
     .toBe(won.id);
+});
+
+// Renewals has its own loading state, not the Contracts one: the route's server payload carries
+// the "Loading renewals" boundary that shows while the list loads.
+test("renewals has its own loading state", async ({ page }) => {
+  await signIn(page);
+  const res = await page.request.get("/contracts/renewals", { headers: { RSC: "1" } });
+  expect(res.ok()).toBe(true);
+  expect(await res.text()).toContain("Loading renewals");
 });

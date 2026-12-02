@@ -263,6 +263,8 @@ function AbmDrawer({
         />
       ) : (
         <div className="flex flex-col gap-6">
+          {/* The plan and playbook come first, so they never sit below every committee map. */}
+          <AccountPlan key={account.id} accountId={account.id} plan={account.plan} />
           <section aria-labelledby="abm-committee-h" className="flex flex-col gap-3">
             <h3 id="abm-committee-h" className="text-[15px] font-semibold">
               Buying committee
@@ -283,8 +285,6 @@ function AbmDrawer({
               ))
             )}
           </section>
-
-          <AccountPlan key={account.id} accountId={account.id} plan={account.plan} />
         </div>
       )}
     </DockedDrawer>
