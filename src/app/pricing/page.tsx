@@ -18,15 +18,15 @@ export const metadata: Metadata = {
 const FAQ: { q: string; a: string }[] = [
   {
     q: "How does the free trial work?",
-    a: `Sign up, name your company and you have ${TRIAL_DAYS} days on the plan you picked. We do not ask for a card. When the trial ends, choose a plan to carry on; your data stays where it is.`,
+    a: `Sign up, name your company and you have ${TRIAL_DAYS} days on the plan you picked. We do not ask for a card. When the trial ends, tell us which plan you want to carry on with; your data stays where it is.`,
   },
   {
     q: "Can we switch plans later?",
-    a: "Yes. Move up when the team grows or you need scoring explanations, contracts or the API, and move down if you need less. Your accounts, deals and history are kept either way.",
+    a: "Yes. Ask us to move you up when the team grows or you want explanations by Brutus AI or the API, and down if you need less. Your accounts, deals and history are kept either way.",
   },
   {
     q: "How are we billed?",
-    a: "In Zambian kwacha, per active user, per month. The prices on this page are the prices on the invoice: there is no dollar conversion.",
+    a: "In Zambian kwacha, per active user, per month. The prices on this page are the prices on the invoice: there is no dollar conversion. Paying online is on its way; until then we invoice you directly.",
   },
   {
     q: "Is our data separate from other companies?",
@@ -88,7 +88,7 @@ export default function PricingPage() {
           className="mx-auto w-full max-w-[1180px] scroll-mt-24 px-2 pb-16 md:px-4 md:pb-24"
         >
           <SectionIntro eyebrow="Compare plans" title="What each plan includes" />
-          <div className="bg-main rounded-card mt-8 overflow-x-auto p-2 md:mt-10 md:p-4">
+          <div className="bg-main rounded-card relative mt-8 overflow-x-auto p-2 md:mt-10 md:p-4">
             <table className="w-full min-w-[620px] border-collapse text-left text-[15px]">
               <caption className="sr-only">Features by plan</caption>
               <thead>

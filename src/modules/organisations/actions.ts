@@ -24,8 +24,11 @@ export type SignUpState = {
   values?: { name: string; email: string; company: string };
 };
 
-/** 5 sign-ups an hour per caller; per process, in memory (as the webhooks and the public form). */
-const signupLimiter = createRateLimiter({ limit: 5, windowMs: 60 * 60_000 });
+/**
+ * 20 sign-up attempts an hour per caller; per process, in memory (as the webhooks and the public
+ * form). Generous on purpose: a whole office shares one address, and a mistyped form counts.
+ */
+const signupLimiter = createRateLimiter({ limit: 20, windowMs: 60 * 60_000 });
 
 const ONBOARDING_PATH = "/onboarding";
 

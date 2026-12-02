@@ -97,8 +97,18 @@ test("a new company signs up, sets up its pipeline and products, and lands in it
     await db.product.findFirst({ where: { organisationId: org.id, code: "MAIZE" } }),
   ).toMatchObject({ name: "Maize meal supply", listPrice: 250_000 });
 
+  expect(
+    await db.pipelineStage.findFirst({ where: { organisationId: org.id, stage: "QUALIFY" } }),
+  ).toMatchObject({ name: "New enquiry", probability: 0.05, enabled: true });
+
+  // The sidebar names the organisation and its trial (the sidebar is a drawer on a phone).
+  const menu = page.getByRole("button", { name: "Open menu" });
+  if (await menu.isVisible()) await menu.click();
+  await expect(page.getByTestId("organisation")).toContainText(company);
+  await expect(page.getByTestId("organisation")).toContainText("Trial: 14 days left");
+
   await page.goto("/pipeline");
-  await expect(page.getByText("New enquiry").first()).toBeVisible();
+  await expect(page.getByText("No deals yet")).toBeVisible();
   await page.goto("/accounts");
   await expect(page.getByText("Zambezi Commercial Bank")).toHaveCount(0);
 });
@@ -160,7 +170,9 @@ test("someone in two organisations switches between them and sees each one's rec
 
   // In the demo organisation: its accounts are there.
   await page.goto("/accounts");
-  await expect(page.getByText("Zambezi Commercial Bank").first()).toBeVisible();
+  await expect(
+    page.getByText("Zambezi Commercial Bank").locator("visible=true").first(),
+  ).toBeVisible();
 
   // Switch (the sidebar is a drawer on a phone).
   const menu = page.getByRole("button", { name: "Open menu" });
