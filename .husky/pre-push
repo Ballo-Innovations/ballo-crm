@@ -1,0 +1,4 @@
+# Fast local gate (lint, typecheck, unit tests) before anything reaches GitHub, since there is
+# no CI. Run the full gate with `pnpm verify` before opening or merging a PR.
+# A work-in-progress push to your own branch can skip it with `git push --no-verify`.
+pnpm verify --fast

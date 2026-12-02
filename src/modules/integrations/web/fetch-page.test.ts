@@ -20,6 +20,14 @@ let port = 0;
 
 let pdfBytes: Uint8Array;
 
+// Load pdfjs once, before the tests: it is large, and under coverage the first load alone takes
+// longer than a test's 5s limit. The tests then measure reading a PDF, not loading the library.
+beforeAll(async () => {
+  const holder = globalThis as { pdfjsWorker?: unknown };
+  holder.pdfjsWorker ??= await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
+  await import("pdfjs-dist/legacy/build/pdf.mjs");
+}, 60_000);
+
 beforeAll(async () => {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
