@@ -188,9 +188,13 @@ describe("the platform client", () => {
     "modules/contracts/mutations.ts",
     "modules/contracts/queries.ts",
     "modules/integrations/webhook-store.ts",
+    // The scheduler's advisory lock is one per server, not per organisation.
+    "modules/intelligence/scheduler.ts",
     "modules/onboarding/mutations.ts",
     "modules/organisations/mutations.ts",
     "modules/organisations/queries.ts",
+    // Password reset works on a person and their reset tokens, which belong to no organisation.
+    "modules/password-reset/mutations.ts",
     "modules/pipeline/intake/handler.ts",
     // E12-14, the platform console: the one place that reads across organisations.
     "modules/platform/mutations.ts",
