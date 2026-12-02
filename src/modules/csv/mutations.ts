@@ -65,7 +65,10 @@ export async function importLeads(
       entity: "Lead",
       entityId: "csv-import",
       action: "CREATE",
-      after: (r) => ({ imported: r.imported, skippedLines: r.skipped.map((s) => s.line) }),
+      after: (r: LeadImportResult) => ({
+        imported: r.imported,
+        skippedLines: r.skipped.map((s) => s.line),
+      }),
     },
     async () => {
       const { count } = await db.lead.createMany({

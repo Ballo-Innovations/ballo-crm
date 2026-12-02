@@ -35,7 +35,7 @@ test("exports each list as CSV with its filters", async ({ page }) => {
     (await page.getByRole("link", { name: "Export CSV" }).getAttribute("href"))!,
   );
   expect(accounts.headers()["content-type"]).toContain("text/csv");
-  expect(await accounts.text()).toMatch(/ARR \(ZMW\).*\r\n.*\d+\.\d{2},\d+\.\d{2}\r\n/s);
+  expect(await accounts.text()).toMatch(/ARR \(ZMW\)[\s\S]*\r\n[\s\S]*\d+\.\d{2},\d+\.\d{2}\r\n/);
 
   await page.goto("/pipeline");
   const deals = await page.request.get(
