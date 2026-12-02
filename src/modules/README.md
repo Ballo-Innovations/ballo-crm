@@ -22,6 +22,7 @@ One folder per business module; the folder is the ownership boundary
 | `tasks/`         | -     | E14    | Tasks and next steps on leads, deals and accounts; the My tasks page.   |
 | `templates/`     | -     | E14    | Message templates with merge fields; the Insert template picker.        |
 | `automation/`    | -     | E14    | "When this happens, do that" rules, their runs and the timed triggers.  |
+| `pricing/`       | -     | E15    | Price rules and the pure quote-line pricing (spec 06).                  |
 
 Each module exposes the same four files:
 

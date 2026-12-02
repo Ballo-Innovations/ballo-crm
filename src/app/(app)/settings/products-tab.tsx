@@ -14,6 +14,7 @@ import {
   useOpenParam,
 } from "@/components/shared/docked-drawer";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
+import { PricingPanel } from "@/components/pricing/pricing-panel";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
 import { formatZMW } from "@/lib/money";
@@ -96,12 +97,15 @@ export function ProductsTab({ products }: { products: ProductRow[] | "error" }) 
         subtitle={current ? `${current.code} · ${current.category}` : undefined}
       >
         {openId === "new" || current ? (
-          <ProductForm
-            key={current?.code ?? "new"}
-            product={current}
-            categories={categories}
-            onDone={() => setOpenId(null)}
-          />
+          <>
+            <ProductForm
+              key={current?.code ?? "new"}
+              product={current}
+              categories={categories}
+              onDone={() => setOpenId(null)}
+            />
+            {current && <PricingPanel key={current.code} code={current.code} />}
+          </>
         ) : (
           openId && (
             <EmptyState
