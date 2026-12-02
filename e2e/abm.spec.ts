@@ -222,3 +222,105 @@ test("Generate from deal gaps adds the deal's next best actions to the playbook,
     await removeAccounts(prefix);
   }
 });
+
+// E3-04: the account plan editor saves objectives, strategy and playbook tasks; ticking a task
+// saves at once and survives a reload.
+test("edits the account plan and ticks playbook tasks that persist", async ({ page }, info) => {
+  test.slow(); // edit, save, tick, reload round trips
+  const prefix = `${TAG}-${info.project.name}-plan${info.repeatEachIndex}${info.retry}`;
+  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  try {
+    const bank = await db.account.create({
+      data: { name: `${prefix} Kafue Bank`, sector: "BANKING", tier: "TIER1", ownerId: admin.id },
+    });
+    await signIn(page);
+    await page.goto(`/accounts?tab=abm&q=${encodeURIComponent(prefix)}&open=${bank.id}`);
+    const name = `${prefix} Kafue Bank`;
+    const drawer = page.getByRole("dialog", { name });
+    await expect(drawer.getByText(/No account plan yet/)).toBeVisible();
+
+    // Write the plan; a blank strategy is a field error, not a save.
+    await drawer.getByRole("button", { name: "Write plan" }).click();
+    const form = drawer.getByRole("form", { name: "Edit account plan" });
+    await form.getByLabel("Objectives").fill("Grow colocation to 4 racks");
+    await form.getByRole("button", { name: "Add task" }).click();
+    await form.getByLabel("Task 1", { exact: true }).fill("Book a DC tour");
+    await form.getByLabel("Task 1 due date").fill("2027-01-15");
+    await form.getByRole("button", { name: "Add task" }).click();
+    await form.getByLabel("Task 2", { exact: true }).fill("Send the DRaaS proposal");
+    await form.getByRole("button", { name: "Save plan" }).click();
+    await expect(form.getByText("Write the strategy.")).toBeVisible();
+
+    await form.getByLabel("Strategy").fill("Lead with the Tier III tour");
+    await form.getByRole("button", { name: "Save plan" }).click();
+    await expect(page.getByText("Account plan saved")).toBeVisible({ timeout: 20_000 });
+    await expect(drawer.getByText("Grow colocation to 4 racks")).toBeVisible();
+    await expect(drawer.getByText("0 of 2 done")).toBeVisible();
+    await expectNoHorizontalScroll(page);
+
+    // Tick a task: it shows at once and is stored.
+    await drawer.getByRole("checkbox", { name: "Send the DRaaS proposal" }).click();
+    await expect(drawer.getByText("1 of 2 done")).toBeVisible();
+    await expect
+      .poll(async () => {
+        const plan = await db.accountPlan.findUnique({ where: { accountId: bank.id } });
+        return (plan?.playbook as { done: boolean }[] | undefined)?.map((t) => t.done);
+      })
+      .toEqual([false, true]);
+
+    await page.reload();
+    const after = page.getByRole("dialog", { name });
+    await expect(after.getByRole("checkbox", { name: "Send the DRaaS proposal" })).toBeChecked();
+    await expect(after.getByRole("checkbox", { name: "Book a DC tour" })).not.toBeChecked();
+    await expect(after.getByText("Lead with the Tier III tour")).toBeVisible();
+
+    // Edit again: remove a task.
+    await after.getByRole("button", { name: "Edit plan" }).click();
+    await after.getByRole("button", { name: "Remove task 1" }).click();
+    await after.getByRole("button", { name: "Save plan" }).click();
+    await expect(after.getByText("1 of 1 done")).toBeVisible({ timeout: 20_000 });
+    await expect(after.getByRole("checkbox", { name: "Book a DC tour" })).toHaveCount(0);
+  } finally {
+    await db.accountPlan.deleteMany({ where: { account: { name: { startsWith: prefix } } } });
+    await removeAccounts(prefix);
+  }
+});
+
+test("a tick that fails to save is rolled back with a message", async ({ page }, info) => {
+  const prefix = `${TAG}-${info.project.name}-tick${info.repeatEachIndex}${info.retry}`;
+  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  try {
+    const bank = await db.account.create({
+      data: { name: `${prefix} Kafue Bank`, sector: "BANKING", tier: "TIER1", ownerId: admin.id },
+    });
+    await db.accountPlan.create({
+      data: {
+        accountId: bank.id,
+        objectives: "Grow colocation",
+        strategy: "Land the CFO",
+        playbook: [{ task: "Book a DC tour", done: false, dueDate: null }],
+      },
+    });
+    await signIn(page);
+    await page.goto(`/accounts?tab=abm&q=${encodeURIComponent(prefix)}&open=${bank.id}`);
+    const drawer = page.getByRole("dialog", { name: `${prefix} Kafue Bank` });
+    const box = drawer.getByRole("checkbox", { name: "Book a DC tour" });
+    await expect(box).not.toBeChecked();
+
+    // Someone else rewrote the playbook since this drawer loaded.
+    await db.accountPlan.update({
+      where: { accountId: bank.id },
+      data: { playbook: [{ task: "Call the CFO", done: false, dueDate: null }] },
+    });
+    await box.click();
+    await expect(page.getByText(/The playbook changed since you opened it/)).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(drawer.getByRole("checkbox", { name: "Call the CFO" })).not.toBeChecked({
+      timeout: 20_000,
+    });
+  } finally {
+    await db.accountPlan.deleteMany({ where: { account: { name: { startsWith: prefix } } } });
+    await removeAccounts(prefix);
+  }
+});
