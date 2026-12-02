@@ -626,7 +626,7 @@ the event log and chart; every message still becomes an EngagementEvent on the a
   with an ink dot. The open row has a 2px `--ink` outline. Sorted newest first.
 - **Thread:** one thread per contact, mixing all channels in time order with day chips. Outbound
   bubbles are `--ink`, inbound `--soft`; each shows the subject or title in bold, the channel
-  icon, time and, when outbound, status (Queued, Delivered, Failed). A failed bubble has a
+  icon, time and, when outbound, status (Queued, Sent, Failed; Sent once the BalloAds receipt arrives). A failed bubble has a
   `--danger` outline and a Retry link.
 - **Composer (under the thread):** channel pills (SMS · Email · WhatsApp), defaulting to the last
   channel used with that contact. A channel the contact cannot receive is disabled with the reason

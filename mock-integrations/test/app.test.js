@@ -355,6 +355,81 @@ describe("POST /email/send (BalloAds email shape)", () => {
   });
 });
 
+describe("POST /whatsapp/send (BalloAds WhatsApp shape)", () => {
+  const wa = {
+    message: "Your DC tour is on Thursday.",
+    subject: "DC tour",
+    recipients: ["+260971234567"],
+  };
+
+  test("queues the message with a wa_ id on both paths", async () => {
+    const { url, logs } = await startMock();
+    for (const path of ["/whatsapp/send", "/v1/messaging/whatsapp/send"]) {
+      const res = await post(`${url}${path}`, wa);
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.match(body.id, /^wa_[0-9a-f-]{36}$/);
+      assert.equal(body.status, "QUEUED");
+      assert.equal(body.subject, "DC tour");
+      assert.ok(logs.some((e) => e.event === "whatsapp.queued" && e.id === body.id));
+    }
+  });
+
+  test("400 without a message or a recipient", async () => {
+    const { url } = await startMock();
+    const noMessage = await post(`${url}/whatsapp/send`, { ...wa, message: " " });
+    assert.equal(noMessage.status, 400);
+    assert.equal((await noMessage.json()).detail, "A message is required.");
+    const noRecipient = await post(`${url}/whatsapp/send`, { ...wa, recipients: [] });
+    assert.equal(noRecipient.status, 400);
+    assert.equal((await noRecipient.json()).detail, "At least one recipient is required.");
+  });
+
+  test("posts a signed whatsapp.status receipt, and no reply unless asked", async () => {
+    const receiver = await startReceiver();
+    const secret = "test-secret";
+    const { url } = await startMock({
+      webhookUrl: receiver.url,
+      webhookSecret: secret,
+      receiptDelayMs: 10,
+    });
+    const sent = await (await post(`${url}/whatsapp/send`, wa)).json();
+    await waitFor(() => receiver.received.length === 1);
+    const receipt = receiver.received[0];
+    assert.equal(receipt.path, "/balloads");
+    assert.equal(receipt.body.event, "whatsapp.status");
+    assert.equal(receipt.body.id, sent.id);
+    assert.equal(receipt.body.status, "SENT");
+    const expected = createHmac("sha256", secret).update(receipt.raw).digest("hex");
+    assert.equal(receipt.headers["x-balloads-signature"], `sha256=${expected}`);
+    await sleep(60);
+    assert.equal(receiver.received.length, 1);
+  });
+
+  test("with autoReplyMs the recipient replies after the receipt", async () => {
+    const receiver = await startReceiver();
+    const { url } = await startMock({
+      webhookUrl: receiver.url,
+      receiptDelayMs: 10,
+      autoReplyMs: 10,
+    });
+    const sent = await (await post(`${url}/whatsapp/send`, wa)).json();
+    await waitFor(() => receiver.received.length === 2);
+    const reply = receiver.received[1].body;
+    assert.equal(reply.event, "whatsapp.reply");
+    assert.equal(reply.from, wa.recipients[0]);
+    assert.equal(reply.inReplyTo, sent.id);
+    assert.ok(reply.message.length > 0);
+  });
+
+  test("a failing receipt is logged as whatsapp.receipt_failed", async () => {
+    const receiver = await startReceiver(500);
+    const { url, logs } = await startMock({ webhookUrl: receiver.url, receiptDelayMs: 10 });
+    await post(`${url}/whatsapp/send`, wa);
+    await waitFor(() => logs.some((entry) => entry.event === "whatsapp.receipt_failed"));
+  });
+});
+
 describe("unknown routes", () => {
   test("404 problem JSON", async () => {
     const { url } = await startMock();

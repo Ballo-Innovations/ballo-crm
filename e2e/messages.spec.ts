@@ -1,0 +1,156 @@
+import { expect, test } from "@playwright/test";
+
+import { e2eUser, expectNoHorizontalScroll, signIn } from "./helpers";
+import { db } from "./db";
+
+// E9-10: the Messages page. Open a conversation from the list (its unread reply is read), filter,
+// send a WhatsApp from the composer (refused without a title), start a new message from the
+// picker. Sending answers Queued when mock-integrations is up and Failed (with Retry) when it is
+// not; both are what a rep should see. Each run adds its own account and removes it.
+const TAG = `e2e-ms-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+test.afterAll(async () => {
+  const accounts = await db.account.findMany({
+    where: { name: { startsWith: TAG } },
+    select: { id: true },
+  });
+  const ids = accounts.map((a) => a.id);
+  await db.engagementEvent.deleteMany({ where: { accountId: { in: ids } } });
+  await db.contact.deleteMany({ where: { accountId: { in: ids } } });
+  await db.account.deleteMany({ where: { id: { in: ids } } });
+  await db.$disconnect();
+});
+
+async function setup(prefix: string) {
+  const admin = await db.user.findUniqueOrThrow({ where: { email: e2eUser.email } });
+  const account = await db.account.create({
+    data: { name: `${prefix} Kafue Foods`, sector: "RETAIL", ownerId: admin.id },
+  });
+  const contact = await db.contact.create({
+    data: {
+      accountId: account.id,
+      firstName: "Mwila",
+      lastName: `Banda${prefix.slice(-4)}`,
+      phone: "+260971000222",
+      email: `${prefix.toLowerCase()}@kafue.test`,
+    },
+  });
+  const emailOnly = await db.contact.create({
+    data: {
+      accountId: account.id,
+      firstName: "Inonge",
+      lastName: `Mwale${prefix.slice(-4)}`,
+      email: `${prefix.toLowerCase()}-i@kafue.test`,
+    },
+  });
+  await db.engagementEvent.create({
+    data: {
+      accountId: account.id,
+      contactId: contact.id,
+      type: "WHATSAPP",
+      title: "WhatsApp reply",
+      body: "Can we move the survey to Friday?",
+      occurredAt: new Date(),
+      meta: { direction: "IN", channel: "whatsapp", unread: true },
+    },
+  });
+  return { account, contact, emailOnly };
+}
+
+test("opens a conversation, filters, and sends a WhatsApp from the composer", async ({
+  page,
+}, info) => {
+  test.slow();
+  const prefix = `${TAG}-${info.project.name}${info.retry}a`;
+  const { contact } = await setup(prefix);
+  const name = `${contact.firstName} ${contact.lastName}`;
+
+  await signIn(page);
+  await page.goto("/messages");
+  await expect(page.getByRole("heading", { level: 1, name: "Messages" })).toBeVisible();
+
+  // Search finds the conversation; it is unread until opened.
+  await page.getByPlaceholder("Search name or account").fill(prefix);
+  const row = page.locator(`[data-conversation="${contact.id}"]`);
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await expect(row).toContainText("Can we move the survey to Friday?");
+  await expect(row).toContainText("Unread");
+
+  // The channel filter: SMS hides it, WhatsApp shows it.
+  await page.getByRole("button", { name: "SMS", exact: true }).click();
+  await expect(page.getByText("No conversations match")).toBeVisible();
+  await page.getByRole("button", { name: "WhatsApp", exact: true }).click();
+  await expect(row).toBeVisible();
+
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`c=${contact.id}`));
+  const thread = page.getByRole("log", { name: `Messages with ${name}` });
+  await expect(thread).toContainText("Can we move the survey to Friday?");
+  await expect(row).not.toContainText("Unread", { timeout: 15_000 });
+
+  // The composer starts on WhatsApp (the last channel used) and refuses a send without a title.
+  const composer = page.getByRole("form", { name: `Message ${name}` });
+  await expect(composer.getByRole("radio", { name: "WhatsApp" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await composer.getByLabel("Message").fill("Friday at 10 works. See you then.");
+  await composer.getByRole("button", { name: "Send WhatsApp" }).click();
+  await expect(composer.getByText("Add a title.")).toBeVisible();
+  await expect(composer.getByLabel("Title")).toHaveAttribute("aria-invalid", "true");
+
+  await composer.getByLabel("Title").fill("Site survey");
+  await composer.getByLabel("Message").press("ControlOrMeta+Enter");
+  const sent = thread.locator('[data-direction="out"]').filter({ hasText: "Friday at 10 works" });
+  await expect(sent).toBeVisible({ timeout: 15_000 });
+  await expect(sent).toContainText("Site survey");
+  await expect(sent).toContainText(/Queued|Sent|Failed/);
+  if (await sent.getByText("Failed").isVisible()) {
+    await expect(sent.getByRole("button", { name: "Retry" })).toBeVisible();
+  }
+  await expect(composer.getByLabel("Message")).toHaveValue("");
+
+  // The account panel: below 1280px it is behind the Info button.
+  if ((page.viewportSize()?.width ?? 0) < 1280) {
+    await page.getByRole("button", { name: "Account details" }).click();
+  }
+  const panel = page.getByRole("complementary", { name: "Account" });
+  await expect(panel.getByRole("heading", { name: `${prefix} Kafue Foods` })).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Open account" })).toHaveAttribute(
+    "href",
+    /\/accounts\?open=/,
+  );
+  await expectNoHorizontalScroll(page);
+});
+
+test("New message opens the picker; an email-only contact gets Email with the others off", async ({
+  page,
+}, info) => {
+  test.slow();
+  const prefix = `${TAG}-${info.project.name}${info.retry}b`;
+  const { emailOnly } = await setup(prefix);
+  const name = `${emailOnly.firstName} ${emailOnly.lastName}`;
+
+  await signIn(page);
+  await page.goto("/messages");
+  await page.getByRole("button", { name: "New message" }).first().click();
+  const picker = page.getByRole("dialog", { name: "New message" });
+  await picker.getByPlaceholder("Search a contact or account").fill(emailOnly.lastName);
+  await picker.getByRole("button", { name: new RegExp(name) }).click();
+  await expect(picker).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`c=${emailOnly.id}`));
+
+  const composer = page.getByRole("form", { name: `Message ${name}` });
+  await expect(composer.getByRole("radio", { name: "Email" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(composer.getByRole("radio", { name: "SMS" })).toBeDisabled();
+  await expect(composer.getByText("No phone on file: SMS and WhatsApp are off.")).toBeVisible();
+  await expect(composer.getByLabel("Message")).toBeFocused();
+
+  // Empty send is refused with the field named.
+  await composer.getByRole("button", { name: "Send Email" }).click();
+  await expect(composer.getByText("Add a subject.")).toBeVisible();
+  await expectNoHorizontalScroll(page);
+});

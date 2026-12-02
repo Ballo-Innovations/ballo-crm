@@ -27,6 +27,7 @@ export const ENGAGEMENT_TYPE_LABEL: Record<EngagementType, string> = {
   EMAIL_IN: "Email received",
   EMAIL_OUT: "Email sent",
   SMS: "SMS",
+  WHATSAPP: "WhatsApp",
   NOTE: "Note",
 };
 
@@ -115,12 +116,13 @@ export const ENGAGEMENT_CHART_GROUPS = [
   },
   {
     key: "contact",
-    label: "Calls, email and SMS",
+    label: "Calls and messages",
     types: [
       EngagementType.CALL,
       EngagementType.EMAIL_IN,
       EngagementType.EMAIL_OUT,
       EngagementType.SMS,
+      EngagementType.WHATSAPP,
     ],
   },
   { key: "notes", label: "Notes", types: [EngagementType.NOTE] },

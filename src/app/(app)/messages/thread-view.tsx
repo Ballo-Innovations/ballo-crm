@@ -1,0 +1,432 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowUp,
+  Info,
+  Mail,
+  MessageCircle,
+  MessageSquare,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+
+import { notify } from "@/components/feedback/notify";
+import { EntityAvatar } from "@/components/shared/entity-avatar";
+import { formatTime, formatWeekday } from "@/lib/dates";
+import { cn } from "@/lib/utils";
+import { retryMessageAction, sendMessageAction } from "@/modules/messages/actions";
+import { smsCounter, unavailableReason } from "@/modules/messages/service";
+import {
+  CHANNEL_LABEL,
+  EMAIL_BODY_MAX,
+  EMAIL_SUBJECT_MAX,
+  MESSAGE_CHANNELS,
+  SMS_MAX,
+  STATUS_LABEL,
+  WHATSAPP_MAX,
+  WHATSAPP_TITLE_MAX,
+  type MessageChannel,
+  type Thread,
+  type ThreadMessage,
+} from "@/modules/messages/types";
+
+export const CHANNEL_ICON: Record<MessageChannel, LucideIcon> = {
+  sms: MessageSquare,
+  email: Mail,
+  whatsapp: MessageCircle,
+};
+
+const BODY_MAX: Record<MessageChannel, number> = {
+  sms: SMS_MAX,
+  email: EMAIL_BODY_MAX,
+  whatsapp: WHATSAPP_MAX,
+};
+
+export type Draft = {
+  channel: MessageChannel | null;
+  subject: string;
+  title: string;
+  body: string;
+};
+
+type FieldKey = "body" | "subject" | "title";
+
+/** Drafts survive switching conversations (kept per contact for this browser tab). */
+const drafts = new Map<string, Draft>();
+
+const dayKey = (d: Date) => formatWeekday(d);
+
+/** One conversation: header, the messages with day chips, and the composer. */
+export function ThreadView({
+  thread,
+  canSend,
+  focusComposer,
+  onBack,
+  onInfo,
+  onSent,
+}: {
+  thread: Thread;
+  canSend: boolean;
+  /** Put the cursor in the message box (a conversation opened from New message). */
+  focusComposer: boolean;
+  onBack: () => void;
+  /** Opens the account panel; shown below 1280px where the panel is not a column. */
+  onInfo: () => void;
+  onSent: () => void;
+}) {
+  const { contact, messages } = thread;
+  const scroller = useRef<HTMLDivElement>(null);
+  const lastId = messages.at(-1)?.id;
+
+  // Keep the newest message in view when the thread opens or a message arrives.
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lastId]);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="border-line flex items-center gap-3 border-b px-4 py-3 md:px-5">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to conversations"
+          className="bg-soft hover:bg-line grid size-9 shrink-0 place-items-center rounded-full transition-colors md:hidden"
+        >
+          <ArrowLeft className="size-4" />
+        </button>
+        <EntityAvatar name={contact.name} size={40} />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[17px] leading-tight font-semibold">{contact.name}</h2>
+          <p className="text-mute truncate text-[13px]">
+            {contact.title ? `${contact.title} · ` : ""}
+            {contact.accountName}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onInfo}
+          aria-label="Account details"
+          className="bg-soft hover:bg-line grid size-9 shrink-0 place-items-center rounded-full transition-colors xl:hidden"
+        >
+          <Info className="size-4" />
+        </button>
+      </header>
+
+      <div
+        ref={scroller}
+        role="log"
+        aria-label={`Messages with ${contact.name}`}
+        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-4 md:px-5"
+      >
+        {messages.length === 0 ? (
+          <p className="text-mute m-auto max-w-[320px] text-center text-sm">
+            No messages with {contact.name} yet. Write the first one below.
+          </p>
+        ) : (
+          messages.map((m, i) => {
+            const day = dayKey(m.at);
+            const newDay = i === 0 || dayKey(messages[i - 1]!.at) !== day;
+            return (
+              <div key={m.id} className="flex flex-col gap-2">
+                {newDay && (
+                  <span className="bg-soft text-mute mx-auto my-1 rounded-full px-3 py-1 text-xs font-medium">
+                    {day}
+                  </span>
+                )}
+                <Bubble message={m} canSend={canSend} onRetried={onSent} />
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {canSend ? (
+        <Composer thread={thread} autoFocus={focusComposer} onSent={onSent} />
+      ) : (
+        <p className="border-line text-mute border-t px-5 py-4 text-[13px]">
+          Your role can read messages but not send them.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Bubble({
+  message: m,
+  canSend,
+  onRetried,
+}: {
+  message: ThreadMessage;
+  canSend: boolean;
+  onRetried: () => void;
+}) {
+  const [pending, start] = useTransition();
+  const out = m.direction === "out";
+  const failed = m.status === "FAILED";
+  const Icon = CHANNEL_ICON[m.channel];
+
+  const retry = () =>
+    start(async () => {
+      const r = await retryMessageAction(m.id);
+      if (!r.ok) notify.error(r.error.message);
+      else if (r.data.status === "FAILED")
+        notify.error(r.data.error ?? "The message failed again.");
+      else notify.success(`${CHANNEL_LABEL[m.channel]} sent again`);
+      onRetried();
+    });
+
+  return (
+    <div
+      data-message=""
+      data-direction={m.direction}
+      className={cn(
+        "flex max-w-[78%] flex-col gap-1",
+        out ? "items-end self-end" : "items-start self-start",
+      )}
+    >
+      <div
+        className={cn(
+          "min-w-0 rounded-[18px] px-3.5 py-2.5 text-sm leading-normal [overflow-wrap:anywhere] whitespace-pre-wrap",
+          out ? "bg-ink text-shell rounded-br-md" : "bg-soft rounded-bl-md",
+          failed && "outline-danger outline-2 outline-offset-2",
+        )}
+      >
+        {m.subject && <span className="mb-0.5 block font-semibold">{m.subject}</span>}
+        {m.body}
+      </div>
+      <span className="text-mute flex flex-wrap items-center gap-1.5 text-[11px]">
+        <Icon aria-hidden className="size-3" />
+        <span className="sr-only">{CHANNEL_LABEL[m.channel]},</span>
+        {formatTime(m.at)}
+        {out && m.status && (
+          <span className={cn(failed && "text-danger font-semibold")}>
+            · {STATUS_LABEL[m.status]}
+          </span>
+        )}
+        {failed && canSend && (
+          <button
+            type="button"
+            onClick={retry}
+            disabled={pending}
+            className="text-danger font-semibold underline underline-offset-2 disabled:opacity-50"
+          >
+            {pending ? "Retrying" : "Retry"}
+          </button>
+        )}
+      </span>
+      {failed && m.error && <span className="text-danger max-w-full text-[11px]">{m.error}</span>}
+    </div>
+  );
+}
+
+function Composer({
+  thread,
+  autoFocus,
+  onSent,
+}: {
+  thread: Thread;
+  autoFocus: boolean;
+  onSent: () => void;
+}) {
+  const { contact } = thread;
+  const available = contact.channels;
+  const reason = unavailableReason(available);
+  const [draft, setDraftState] = useState<Draft>(
+    () =>
+      drafts.get(contact.id) ?? {
+        channel: thread.defaultChannel,
+        subject: "",
+        title: "",
+        body: "",
+      },
+  );
+  const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({});
+  const [pending, start] = useTransition();
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const channel = draft.channel && available[draft.channel] ? draft.channel : thread.defaultChannel;
+
+  useEffect(() => {
+    if (autoFocus) bodyRef.current?.focus();
+  }, [autoFocus]);
+
+  const setDraft = (patch: Partial<Draft>) => {
+    setDraftState((d) => {
+      const next = { ...d, ...patch };
+      drafts.set(contact.id, next);
+      return next;
+    });
+    setErrors((e) => {
+      const keys = Object.keys(patch) as FieldKey[];
+      if (!keys.some((k) => e[k])) return e;
+      const rest = { ...e };
+      for (const k of keys) delete rest[k];
+      return rest;
+    });
+  };
+
+  const send = () => {
+    if (!channel || pending) return;
+    const missing: Partial<Record<FieldKey, string>> = {};
+    if (channel === "email" && !draft.subject.trim()) missing.subject = "Add a subject.";
+    if (channel === "whatsapp" && !draft.title.trim()) missing.title = "Add a title.";
+    if (!draft.body.trim()) missing.body = "Write a message first.";
+    if (Object.keys(missing).length) {
+      setErrors(missing);
+      return;
+    }
+    const input =
+      channel === "email"
+        ? { channel, contactId: contact.id, subject: draft.subject, body: draft.body }
+        : channel === "whatsapp"
+          ? { channel, contactId: contact.id, title: draft.title, body: draft.body }
+          : { channel, contactId: contact.id, body: draft.body };
+    start(async () => {
+      const r = await sendMessageAction(input);
+      if (!r.ok) {
+        const fields = r.error.fields ?? {};
+        const next: Partial<Record<FieldKey, string>> = {};
+        for (const k of ["body", "subject", "title"] as const) if (fields[k]) next[k] = fields[k];
+        if (Object.keys(next).length) setErrors(next);
+        else notify.error(r.error.message);
+        return;
+      }
+      const cleared: Draft = { channel, subject: "", title: "", body: "" };
+      drafts.set(contact.id, cleared);
+      setDraftState(cleared);
+      if (r.data.status === "FAILED") {
+        notify.error(
+          `${CHANNEL_LABEL[channel]} failed: ${r.data.error ?? "the provider refused it"}. Retry from the thread.`,
+        );
+      } else {
+        notify.success(`${CHANNEL_LABEL[channel]} sent to ${contact.name}`);
+      }
+      onSent();
+      bodyRef.current?.focus();
+    });
+  };
+
+  if (!channel) {
+    return (
+      <p className="border-line text-mute border-t px-5 py-4 text-[13px]">
+        {reason ?? "This contact cannot receive messages."}
+      </p>
+    );
+  }
+
+  const body = draft.body;
+  const hint =
+    channel === "sms"
+      ? `${smsCounter(body.length)} · sent by SMS through BalloAds`
+      : channel === "whatsapp"
+        ? `${body.length} / ${WHATSAPP_MAX} · BalloAds fits it to an approved template`
+        : "Sent from the CRM address through BalloAds";
+  const firstError = errors.subject ?? errors.title ?? errors.body;
+  const field =
+    "bg-soft w-full rounded-2xl border-[1.5px] border-transparent px-3.5 py-2.5 text-sm outline-none focus-visible:border-ink placeholder:text-mute";
+
+  return (
+    <form
+      className="border-line flex flex-col gap-2.5 border-t px-4 py-3 md:px-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}
+      aria-label={`Message ${contact.name}`}
+    >
+      <div role="radiogroup" aria-label="Channel" className="flex flex-wrap items-center gap-1.5">
+        {MESSAGE_CHANNELS.map((c) => {
+          const on = c === channel;
+          const off = !available[c];
+          const Icon = CHANNEL_ICON[c];
+          return (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-disabled={off || undefined}
+              disabled={off}
+              title={off ? (reason ?? undefined) : undefined}
+              onClick={() => setDraft({ channel: c })}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors",
+                on ? "bg-ink text-shell border-ink" : "border-line hover:bg-soft",
+                off && "cursor-not-allowed opacity-40 hover:bg-transparent",
+              )}
+            >
+              <Icon aria-hidden className="size-3.5" />
+              {CHANNEL_LABEL[c]}
+            </button>
+          );
+        })}
+      </div>
+      {reason && <p className="text-mute text-xs">{reason}</p>}
+
+      {channel === "email" && (
+        <input
+          aria-label="Subject"
+          placeholder="Subject"
+          value={draft.subject}
+          maxLength={EMAIL_SUBJECT_MAX}
+          aria-invalid={!!errors.subject || undefined}
+          onChange={(e) => setDraft({ subject: e.target.value })}
+          className={cn(field, errors.subject && "border-danger")}
+        />
+      )}
+      {channel === "whatsapp" && (
+        <input
+          aria-label="Title"
+          placeholder="Title (the WhatsApp header)"
+          value={draft.title}
+          maxLength={WHATSAPP_TITLE_MAX}
+          aria-invalid={!!errors.title || undefined}
+          onChange={(e) => setDraft({ title: e.target.value })}
+          className={cn(field, errors.title && "border-danger")}
+        />
+      )}
+      <div className="flex items-end gap-2">
+        <textarea
+          ref={bodyRef}
+          aria-label="Message"
+          placeholder={`Write ${channel === "email" ? "an email" : `a ${CHANNEL_LABEL[channel]} message`}`}
+          rows={2}
+          value={body}
+          maxLength={BODY_MAX[channel]}
+          aria-invalid={!!errors.body || undefined}
+          aria-describedby="composer-hint"
+          onChange={(e) => setDraft({ body: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              send();
+            }
+          }}
+          className={cn(field, "max-h-48 min-h-[44px] resize-y", errors.body && "border-danger")}
+        />
+        <button
+          type="submit"
+          aria-label={pending ? "Sending" : `Send ${CHANNEL_LABEL[channel]}`}
+          disabled={pending}
+          className="bg-signal text-signal-fg grid size-11 shrink-0 place-items-center rounded-full transition-[transform,opacity] hover:opacity-90 active:scale-[0.95] disabled:opacity-50"
+        >
+          <ArrowUp className={cn("size-5", pending && "animate-pulse")} strokeWidth={2.4} />
+        </button>
+      </div>
+      <p
+        id="composer-hint"
+        aria-live="polite"
+        className={cn(
+          "flex items-center gap-1.5 text-xs",
+          firstError ? "text-danger" : "text-mute",
+        )}
+      >
+        {firstError && <AlertCircle aria-hidden className="size-3.5" />}
+        {firstError ?? hint}
+        {!firstError && <span className="ml-auto hidden md:inline">Ctrl or ⌘ + Enter to send</span>}
+      </p>
+    </form>
+  );
+}

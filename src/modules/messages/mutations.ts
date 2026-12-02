@@ -1,0 +1,272 @@
+// messages module - writes (E9-10). Each takes the signed-in user explicitly so it can be tested
+// against a real database; actions.ts wraps them as server actions. Order per AGENTS.md: role
+// check -> zod parse -> withAudit. Sends go through `getAdapter`, which logs every call to
+// IntegrationLog and never throws; tests inject `deps` to fake the HTTP side.
+
+import "server-only";
+
+import type { Prisma } from "@prisma/client";
+
+import { withAudit } from "@/lib/audit";
+import type { SessionUser } from "@/lib/auth";
+import { AppError } from "@/lib/errors";
+import { accountReadFilter, assertCan } from "@/lib/rbac";
+import { tenantDb } from "@/lib/tenant-db";
+import { parseInput } from "@/lib/validation";
+import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { getAdapter, type RegistryDeps } from "@/modules/integrations/registry";
+import type { AdapterResult } from "@/modules/integrations/types";
+
+import { channelsFor, markedRead, outboundTitle, resendContent, withDelivery } from "./service";
+import {
+  CHANNEL_LABEL,
+  MESSAGE_TYPES,
+  OUTBOUND_TYPE,
+  contactIdSchema,
+  messageIdSchema,
+  sendMessageSchema,
+  type MessageChannel,
+  type MessageStatus,
+  type SendOutcome,
+} from "./types";
+
+export type MessageDeps = Partial<RegistryDeps>;
+
+type Recipient = { name: string; phone: string | null; email: string | null };
+
+type Delivery = { status: MessageStatus; messageId: string | null; error: string | null };
+
+/** Sends through the channel's adapter and turns the result into a delivery outcome. */
+async function deliver(
+  user: SessionUser,
+  channel: MessageChannel,
+  to: Recipient,
+  content: { subject: string | null; body: string },
+  deps: MessageDeps,
+): Promise<Delivery & { logId: string | null }> {
+  const opts = { ...deps, organisationId: user.organisationId };
+  const fromResult = (
+    res: AdapterResult<{ id?: string; messageId?: string; status?: MessageStatus }>,
+  ): Delivery & { logId: string | null } => {
+    if (!res.ok) {
+      return {
+        status: "FAILED",
+        messageId: null,
+        error: res.error.message || "The service did not answer.",
+        logId: res.logId,
+      };
+    }
+    const status = res.data.status ?? "QUEUED";
+    return {
+      status,
+      messageId: res.data.messageId ?? res.data.id ?? null,
+      error: status === "FAILED" ? "The provider refused the message." : null,
+      logId: res.logId,
+    };
+  };
+
+  switch (channel) {
+    case "sms":
+      return fromResult(await getAdapter("sms", opts).send(to.phone ?? "", content.body));
+    case "whatsapp":
+      return fromResult(
+        await getAdapter("whatsapp", opts).send({
+          to: to.phone ?? "",
+          title: content.subject ?? "",
+          body: content.body,
+        }),
+      );
+    case "email":
+      return fromResult(
+        await getAdapter("email", opts).send({
+          to: to.email ?? "",
+          subject: content.subject ?? "",
+          text: content.body,
+        }),
+      );
+  }
+}
+
+/**
+ * Sends one message to a contact by SMS, email or WhatsApp and stores it as an engagement event
+ * on the contact's account, so it is on the timeline and in the thread. A send the provider
+ * refused, or that timed out, is stored too, as FAILED with the reason, so the rep can retry it.
+ */
+export async function sendMessage(
+  user: SessionUser,
+  raw: unknown,
+  deps: MessageDeps = {},
+): Promise<SendOutcome> {
+  assertCan(user, "engagement.log");
+  const input = parseInput(sendMessageSchema, raw);
+  const db = tenantDb(user.organisationId);
+  const contact = await db.contact.findFirst({
+    where: { id: input.contactId, account: accountReadFilter(user) },
+    select: {
+      id: true,
+      accountId: true,
+      firstName: true,
+      lastName: true,
+      phone: true,
+      email: true,
+    },
+  });
+  if (!contact) throw new AppError("NOT_FOUND", "That contact is not available.");
+  const name = `${contact.firstName} ${contact.lastName}`.trim();
+  if (!channelsFor(contact)[input.channel]) {
+    const missing = input.channel === "email" ? "an email address" : "a phone number";
+    throw new AppError(
+      "VALIDATION",
+      `${name} has no ${missing}, so ${CHANNEL_LABEL[input.channel]} is off.`,
+    );
+  }
+
+  const subject =
+    input.channel === "email" ? input.subject : input.channel === "whatsapp" ? input.title : null;
+  const sent = await deliver(
+    user,
+    input.channel,
+    { name, ...contact },
+    { subject, body: input.body },
+    deps,
+  );
+
+  const meta: Prisma.InputJsonObject = {
+    direction: "OUT",
+    channel: input.channel,
+    to: input.channel === "email" ? (contact.email ?? "") : (contact.phone ?? ""),
+    ...(input.channel === "email" ? { subject: input.subject } : {}),
+    ...(input.channel === "whatsapp" ? { title: input.title } : {}),
+    ...withDelivery(null, sent),
+    integrationLogId: sent.logId,
+  };
+
+  const now = new Date();
+  const event = await withAudit(
+    {
+      actor: user,
+      entity: "EngagementEvent",
+      entityId: (e: { id: string }) => e.id,
+      action: "CREATE",
+      after: (e: Record<string, unknown>) => e,
+    },
+    () =>
+      db.$transaction(async (tx) => {
+        const created = await tx.engagementEvent.create({
+          data: {
+            accountId: contact.accountId,
+            contactId: contact.id,
+            type: OUTBOUND_TYPE[input.channel],
+            title: outboundTitle(input.channel, name, subject),
+            body: input.body,
+            occurredAt: now,
+            createdById: user.id,
+            meta,
+          },
+        });
+        await recomputeAccountEngagementScore(tx, contact.accountId, { now });
+        return created;
+      }),
+  );
+  return { eventId: event.id, status: sent.status, error: sent.error };
+}
+
+/** Sends a FAILED outbound message again and records the new outcome on the same message. */
+export async function retryMessage(
+  user: SessionUser,
+  raw: unknown,
+  deps: MessageDeps = {},
+): Promise<SendOutcome> {
+  assertCan(user, "engagement.log");
+  const { eventId } = parseInput(messageIdSchema, raw);
+  const db = tenantDb(user.organisationId);
+  const event = await db.engagementEvent.findFirst({
+    where: { id: eventId, type: { in: [...MESSAGE_TYPES] }, account: accountReadFilter(user) },
+    select: {
+      id: true,
+      type: true,
+      title: true,
+      body: true,
+      occurredAt: true,
+      meta: true,
+      contactId: true,
+      contact: { select: { firstName: true, lastName: true, phone: true, email: true } },
+    },
+  });
+  if (!event || !event.contact) throw new AppError("NOT_FOUND", "That message is not available.");
+  const content = resendContent(event);
+  const status = (event.meta as { status?: unknown } | null)?.status;
+  if (!content || status !== "FAILED") {
+    throw new AppError("CONFLICT", "Only a message that failed can be sent again.");
+  }
+  const contact = event.contact;
+  const name = `${contact.firstName} ${contact.lastName}`.trim();
+  if (!channelsFor(contact)[content.channel]) {
+    throw new AppError(
+      "VALIDATION",
+      `${name} can no longer receive ${CHANNEL_LABEL[content.channel]}.`,
+    );
+  }
+  const sent = await deliver(user, content.channel, { name, ...contact }, content, deps);
+  const before = event.meta;
+  const after = {
+    ...withDelivery(event.meta, sent),
+    integrationLogId: sent.logId,
+    retriedAt: new Date().toISOString(),
+  };
+  await withAudit(
+    {
+      actor: user,
+      entity: "EngagementEvent",
+      entityId: event.id,
+      action: "UPDATE",
+      before: { meta: before },
+      after: { meta: after },
+    },
+    () =>
+      db.engagementEvent.update({
+        where: { id: event.id },
+        data: { meta: after },
+        select: { id: true },
+      }),
+  );
+  return { eventId: event.id, status: sent.status, error: sent.error };
+}
+
+/**
+ * Marks a conversation's replies as read when someone opens it. Read state is shared by the
+ * team (it lives on the message). Audited only when something changed. Returns how many messages
+ * it marked.
+ */
+export async function markConversationRead(user: SessionUser, raw: unknown): Promise<number> {
+  assertCan(user, "records.view");
+  const { contactId } = parseInput(contactIdSchema, raw);
+  const db = tenantDb(user.organisationId);
+  const unread = await db.engagementEvent.findMany({
+    where: {
+      contactId,
+      type: { in: [...MESSAGE_TYPES] },
+      account: accountReadFilter(user),
+      meta: { path: ["unread"], equals: true },
+    },
+    select: { id: true, meta: true },
+  });
+  if (unread.length === 0) return 0;
+  await withAudit(
+    {
+      actor: user,
+      entity: "Contact",
+      entityId: contactId,
+      action: "UPDATE",
+      before: { unreadMessages: unread.length },
+      after: { unreadMessages: 0 },
+    },
+    () =>
+      db.$transaction(
+        unread.map((e) =>
+          db.engagementEvent.update({ where: { id: e.id }, data: { meta: markedRead(e.meta) } }),
+        ),
+      ),
+  );
+  return unread.length;
+}

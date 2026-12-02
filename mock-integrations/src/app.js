@@ -1,7 +1,8 @@
 // Mock integrations service (ticket E9-02). Spec: docs/02-architecture/04-integrations-adapters.md
 //
-// SMS and email mirror the BalloAds API: the same paths (/v1/messaging/sms/send and
-// /v1/messaging/email/send, plus the short /sms and /email/send aliases), the same request
+// SMS, email and WhatsApp mirror the BalloAds API: the same paths (/v1/messaging/sms/send,
+// /v1/messaging/email/send and /v1/messaging/whatsapp/send, plus the short /sms, /email/send and
+// /whatsapp/send aliases), the same request
 // bodies, an accepted-and-ignored `x-api-key` header and 400 problem JSON with `detail`. Only the
 // base URL differs between INTEGRATION_MODE=mock and live. The success bodies and the receipt
 // webhook are our assumption until BalloAds confirms them (open questions in the spec).
@@ -22,6 +23,8 @@ const TITLES = { 400: "Bad Request", 404: "Not Found", 500: "Internal Server Err
  *   receipts are posted to `${webhookUrl}/balloads`. No URL: no receipts are sent.
  * @property {string} [webhookSecret] Signs receipts (HMAC-SHA256 of the body) when set.
  * @property {number} [receiptDelayMs] Defaults to RECEIPT_DELAY_MS.
+ * @property {number} [autoReplyMs] When set, a WhatsApp message gets a reply from its recipient
+ *   this many ms after its receipt (MOCK_AUTO_REPLY_MS), so a demo shows an inbound message.
  * @property {(entry: Record<string, unknown>) => void} [log] Defaults to one JSON line on stdout.
  * @property {() => number} [random] Random source in [0, 1), injectable for tests.
  */
@@ -62,6 +65,14 @@ function toPublic(account) {
   return { espfId, status, externalRef, name, sector, services };
 }
 
+/**
+ * "sms" for "sms.status", "whatsapp" for "whatsapp.reply": the channel a webhook body is about.
+ * @param {Record<string, unknown>} receipt
+ */
+function channelOf(receipt) {
+  return typeof receipt.event === "string" ? receipt.event.split(".")[0] : "sms";
+}
+
 /** @param {string} prefix */
 function sequence(prefix) {
   let next = 1000;
@@ -77,6 +88,7 @@ export function createApp(options = {}) {
     webhookUrl,
     webhookSecret,
     receiptDelayMs = RECEIPT_DELAY_MS,
+    autoReplyMs,
     log = stdoutLog,
     random = Math.random,
   } = options;
@@ -109,10 +121,10 @@ export function createApp(options = {}) {
         signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
       });
       if (!res.ok) throw new Error(`webhook answered ${res.status}`);
-      log({ event: "sms.receipt_sent", id: receipt.id, target });
+      log({ event: `${channelOf(receipt)}.receipt_sent`, id: receipt.id, target });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      log({ event: "sms.receipt_failed", id: receipt.id, target, reason });
+      log({ event: `${channelOf(receipt)}.receipt_failed`, id: receipt.id, target, reason });
     }
   }
 
@@ -214,6 +226,46 @@ export function createApp(options = {}) {
     const messageId = `email_${randomUUID()}`;
     log({ event: "email.sent", messageId, recipients, subject });
     res.json({ messageId, status: "QUEUED", recipients, createdAt: new Date().toISOString() });
+  });
+
+  // WhatsApp: BalloAds body { message, subject, recipients[] }; `subject` is the template header.
+  app.post(["/whatsapp/send", "/v1/messaging/whatsapp/send"], (req, res) => {
+    const { message, subject = null, recipients } = req.body ?? {};
+    if (!isNonEmptyString(message)) return problem(res, 400, "A message is required.");
+    if (!isRecipientList(recipients)) {
+      return problem(res, 400, "At least one recipient is required.");
+    }
+    const id = `wa_${randomUUID()}`;
+    log({ event: "whatsapp.queued", id, recipients, subject });
+    setTimeout(() => {
+      void postReceipt({
+        event: "whatsapp.status",
+        id,
+        status: "SENT",
+        recipients,
+        occurredAt: new Date().toISOString(),
+      });
+      if (autoReplyMs !== undefined && autoReplyMs >= 0) {
+        setTimeout(() => {
+          void postReceipt({
+            event: "whatsapp.reply",
+            id: `wa_in_${randomUUID()}`,
+            from: recipients[0],
+            message: "Thanks, received. I'll get back to you today.",
+            inReplyTo: id,
+            occurredAt: new Date().toISOString(),
+          });
+        }, autoReplyMs);
+      }
+    }, receiptDelayMs);
+    res.json({
+      id,
+      status: "QUEUED",
+      message,
+      subject,
+      recipients,
+      createdAt: new Date().toISOString(),
+    });
   });
 
   app.use((_req, res) => problem(res, 404, "No such endpoint."));

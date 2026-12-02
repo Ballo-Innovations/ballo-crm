@@ -1,0 +1,225 @@
+// messages module - SMS, email and WhatsApp with customer contacts (E9-10).
+// Owner: Dev A | Epic: E9 (docs/04-delivery/03-tickets.csv)
+//
+// A message is an EngagementEvent with a contact: SMS, EMAIL_OUT, EMAIL_IN or WHATSAPP. So every
+// message is on the account timeline and in the engagement log, and /messages groups them into
+// one conversation per contact. Direction, delivery status and the provider's message id live in
+// `meta`, like E9-06's SMS events. Design: "Messages page" in docs/03-design/01-design-system.md.
+
+import { EngagementType, type Grade, type Sector, type Stage, type Tier } from "@prisma/client";
+import { z } from "zod";
+
+export const MESSAGE_CHANNELS = ["sms", "email", "whatsapp"] as const;
+export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
+
+export const CHANNEL_LABEL: Record<MessageChannel, string> = {
+  sms: "SMS",
+  email: "Email",
+  whatsapp: "WhatsApp",
+};
+
+/** The event types that are messages. */
+export const MESSAGE_TYPES = [
+  EngagementType.SMS,
+  EngagementType.EMAIL_OUT,
+  EngagementType.EMAIL_IN,
+  EngagementType.WHATSAPP,
+] as const;
+
+/** The type an outbound message is stored as. */
+export const OUTBOUND_TYPE: Record<MessageChannel, EngagementType> = {
+  sms: EngagementType.SMS,
+  email: EngagementType.EMAIL_OUT,
+  whatsapp: EngagementType.WHATSAPP,
+};
+
+export type MessageDirection = "in" | "out";
+export type MessageStatus = "QUEUED" | "SENT" | "FAILED";
+
+export const STATUS_LABEL: Record<MessageStatus, string> = {
+  QUEUED: "Queued",
+  SENT: "Sent",
+  FAILED: "Failed",
+};
+
+/** One SMS part is 160 characters; a longer text is sent in parts of 153 (GSM-7). */
+export const SMS_PART = 160;
+export const SMS_MULTIPART = 153;
+/** Three SMS parts at most, as E9-06 allows. */
+export const SMS_MAX = 480;
+/** WhatsApp message body limit (BalloAds fits it to a template). */
+export const WHATSAPP_MAX = 1024;
+/** WhatsApp template headers are short. */
+export const WHATSAPP_TITLE_MAX = 60;
+export const EMAIL_SUBJECT_MAX = 200;
+export const EMAIL_BODY_MAX = 10_000;
+
+/** How many conversations and messages the page reads at most. */
+export const CONVERSATION_SCAN_LIMIT = 3_000;
+export const THREAD_LIMIT = 200;
+export const PICKER_LIMIT = 20;
+
+/** A stored message event, as the queries read it. */
+export type MessageEventRow = {
+  id: string;
+  type: EngagementType;
+  title: string;
+  body: string | null;
+  occurredAt: Date;
+  meta: unknown;
+  contactId: string | null;
+};
+
+/** One message in a thread. */
+export type ThreadMessage = {
+  id: string;
+  channel: MessageChannel;
+  direction: MessageDirection;
+  /** The email subject or WhatsApp title, when there is one. */
+  subject: string | null;
+  body: string;
+  at: Date;
+  /** Outbound only: QUEUED, SENT or FAILED; null when not known (older or imported events). */
+  status: MessageStatus | null;
+  /** The provider's reason when a send failed. */
+  error: string | null;
+};
+
+/** One row in the conversation list. */
+export type ConversationRow = {
+  contactId: string;
+  name: string;
+  accountId: string;
+  accountName: string;
+  lastAt: Date;
+  lastChannel: MessageChannel;
+  lastDirection: MessageDirection;
+  preview: string;
+  unread: boolean;
+  /** Channels used in this conversation, for the channel filter. */
+  channels: MessageChannel[];
+};
+
+export type ChannelAvailability = Record<MessageChannel, boolean>;
+
+/** The contact a thread is with, and what it can receive. */
+export type ThreadContact = {
+  id: string;
+  name: string;
+  title: string | null;
+  phone: string | null;
+  email: string | null;
+  accountId: string;
+  accountName: string;
+  channels: ChannelAvailability;
+};
+
+export type ContextDeal = {
+  id: string;
+  name: string;
+  stage: Stage;
+  amount: number;
+  grade: Grade;
+  score: number;
+};
+
+export type ContextEvent = { id: string; type: EngagementType; title: string; at: Date };
+
+/** The account panel beside the thread. */
+export type AccountContext = {
+  id: string;
+  name: string;
+  sector: Sector;
+  tier: Tier;
+  engagementScore: number;
+  deals: ContextDeal[];
+  recent: ContextEvent[];
+};
+
+export type Thread = {
+  contact: ThreadContact;
+  messages: ThreadMessage[];
+  account: AccountContext;
+  /** The channel the composer starts on: the last one used that the contact can receive. */
+  defaultChannel: MessageChannel | null;
+};
+
+/** A contact in the New message picker. */
+export type ContactChoice = {
+  id: string;
+  name: string;
+  title: string | null;
+  accountName: string;
+  channels: ChannelAvailability;
+};
+
+export type ChannelFilter = "all" | MessageChannel;
+
+export type MessagesParams = {
+  q: string;
+  channel: ChannelFilter;
+  unread: boolean;
+  /** The open conversation: a contact id. */
+  contactId: string | null;
+};
+
+const channelFilterSchema = z.enum(["all", ...MESSAGE_CHANNELS]).catch("all");
+
+/** Reads the page's search params; anything unexpected falls back to the default. */
+export const messagesParamsSchema = z.object({
+  q: z.string().trim().max(100).catch("").default(""),
+  channel: channelFilterSchema.default("all"),
+  unread: z
+    .union([z.literal("1"), z.literal("true")])
+    .transform(() => true)
+    .catch(false)
+    .default(false),
+  c: z.string().trim().min(1).max(64).nullable().catch(null).default(null),
+});
+
+const id = z.string({ error: "Pick a contact." }).trim().min(1, "Pick a contact.").max(64);
+
+const body = (max: number, what: string) =>
+  z
+    .string({ error: "Write a message first." })
+    .trim()
+    .min(1, "Write a message first.")
+    .max(max, `Keep the ${what} under ${max.toLocaleString("en-GB")} characters.`);
+
+/** What the composer sends. Email needs a subject and WhatsApp a title. */
+export const sendMessageSchema = z.discriminatedUnion("channel", [
+  z.object({ channel: z.literal("sms"), contactId: id, body: body(SMS_MAX, "SMS") }),
+  z.object({
+    channel: z.literal("email"),
+    contactId: id,
+    subject: z
+      .string({ error: "Add a subject." })
+      .trim()
+      .min(1, "Add a subject.")
+      .max(EMAIL_SUBJECT_MAX, `Keep the subject under ${EMAIL_SUBJECT_MAX} characters.`),
+    body: body(EMAIL_BODY_MAX, "email"),
+  }),
+  z.object({
+    channel: z.literal("whatsapp"),
+    contactId: id,
+    title: z
+      .string({ error: "Add a title." })
+      .trim()
+      .min(1, "Add a title.")
+      .max(WHATSAPP_TITLE_MAX, `Keep the title under ${WHATSAPP_TITLE_MAX} characters.`),
+    body: body(WHATSAPP_MAX, "message"),
+  }),
+]);
+export type SendMessageInput = z.output<typeof sendMessageSchema>;
+
+export const messageIdSchema = z.object({
+  eventId: z.string({ error: "Pick a message." }).trim().min(1).max(64),
+});
+
+export const contactIdSchema = z.object({ contactId: id });
+
+export const contactSearchSchema = z.object({
+  q: z.string().trim().max(100).catch("").default(""),
+});
+
+export type SendOutcome = { eventId: string; status: MessageStatus; error: string | null };

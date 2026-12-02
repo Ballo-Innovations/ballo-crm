@@ -3,6 +3,7 @@ import { getEnv } from "@/lib/env";
 import {
   BalloAdsEmailAdapter,
   BalloAdsSmsAdapter,
+  BalloAdsWhatsAppAdapter,
   type BalloAdsSettings,
 } from "./adapters/balloads";
 import {
@@ -11,6 +12,7 @@ import {
   MockEspfAdapter,
   MockSmsAdapter,
   MockTelephonyAdapter,
+  MockWhatsAppAdapter,
   type MockAdapterOptions,
 } from "./adapters/mock";
 import { createFetchHttpClient } from "./http";
@@ -46,9 +48,16 @@ export type RegistryDeps = {
   now: () => number;
 };
 
-/** Which backend serves an adapter: BalloAds for SMS and email in live mode, else the mock. */
+/** The adapters BalloAds serves in live mode: the message channels. */
+type BalloAdsAdapterName = "sms" | "email" | "whatsapp";
+
+function isBalloAdsAdapter(name: AdapterName): name is BalloAdsAdapterName {
+  return name === "sms" || name === "email" || name === "whatsapp";
+}
+
+/** Which backend serves an adapter: BalloAds for SMS, email and WhatsApp in live mode, else the mock. */
 export function providerFor(name: AdapterName, mode: IntegrationMode): AdapterProvider {
-  return mode === "live" && (name === "sms" || name === "email") ? "balloads" : "mock";
+  return mode === "live" && isBalloAdsAdapter(name) ? "balloads" : "mock";
 }
 
 export function configFromEnv(): RegistryConfig {
@@ -85,11 +94,12 @@ export function createAdapter<N extends AdapterName>(name: N, deps: RegistryDeps
   const { config, http } = deps;
   if (providerFor(name, config.mode) === "balloads") {
     const opts = { settings: config.balloads, http, timeoutMs: config.timeoutMs };
-    const live: Pick<AdapterMap, "sms" | "email"> = {
+    const live: Pick<AdapterMap, BalloAdsAdapterName> = {
       sms: new BalloAdsSmsAdapter(opts),
       email: new BalloAdsEmailAdapter(opts),
+      whatsapp: new BalloAdsWhatsAppAdapter(opts),
     };
-    return live[name as "sms" | "email"] as AdapterMap[N];
+    return live[name as BalloAdsAdapterName] as AdapterMap[N];
   }
   const opts: MockAdapterOptions = {
     baseUrl: config.integrationsUrl,
@@ -102,6 +112,7 @@ export function createAdapter<N extends AdapterName>(name: N, deps: RegistryDeps
     erp: new MockErpAdapter(opts),
     espf: new MockEspfAdapter(opts),
     email: new MockEmailAdapter(opts),
+    whatsapp: new MockWhatsAppAdapter(opts),
   };
   return mocks[name];
 }
@@ -113,7 +124,7 @@ type CallContext = {
   now: () => number;
 };
 
-/** A successful SMS that the provider reports as FAILED is logged as failed. */
+/** A successful SMS or WhatsApp send that the provider reports as FAILED is logged as failed. */
 function reportsFailure(data: unknown): boolean {
   return typeof data === "object" && data !== null && "status" in data && data.status === "FAILED";
 }
@@ -153,7 +164,7 @@ export async function invoke<R>(
   };
   if (outcome.ok) {
     payload.response = outcome.data;
-    if (ctx.name === "sms" || ctx.name === "email") payload.messageId = messageIdOf(outcome.data);
+    if (isBalloAdsAdapter(ctx.name)) payload.messageId = messageIdOf(outcome.data);
   } else {
     payload.error = outcome.error;
   }
@@ -207,6 +218,10 @@ function wrap<N extends AdapterName>(
       send: (msg: Parameters<AdapterMap["email"]["send"]>[0]) =>
         invoke(ctx, "send", { email: msg }, () => a.send(msg)),
     }),
+    whatsapp: (a: AdapterMap["whatsapp"]) => ({
+      send: (msg: Parameters<AdapterMap["whatsapp"]["send"]>[0]) =>
+        invoke(ctx, "send", { whatsapp: msg }, () => a.send(msg)),
+    }),
   } satisfies { [K in AdapterName]: (a: AdapterMap[K]) => unknown };
 
   const methods = (all[name] as (a: AdapterMap[N]) => object)(impl);
@@ -224,13 +239,14 @@ function unavailable<N extends AdapterName>(name: N, message: string): AdapterMa
     erp: { pushOrder: fail },
     espf: { syncAccount: fail, pullStatus: fail },
     email: { send: fail },
+    whatsapp: { send: fail },
   };
   return stubs[name];
 }
 
 /**
  * The adapter for `name`, chosen by INTEGRATION_MODE: the mock-integrations service, or BalloAds
- * for SMS and email in live mode. Every call writes an IntegrationLog row and resolves to an
+ * for SMS, email and WhatsApp in live mode. Every call writes an IntegrationLog row and resolves to an
  * `AdapterResult`; it never throws, also when the configuration is broken. The log row belongs
  * to `organisationId` (ADR-005). Tests pass `deps` with their own log writer instead.
  */

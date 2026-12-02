@@ -69,10 +69,13 @@ function openModal(): boolean {
 export function AppShell({
   user,
   organisation,
+  badges = {},
   children,
 }: {
   user: ShellUser;
   organisation: ShellOrganisation;
+  /** Counts shown beside nav items, by href (Messages: conversations with an unread reply). */
+  badges?: Partial<Record<string, number>>;
   children: React.ReactNode;
 }) {
   const nav = navFor(user.role);
@@ -225,6 +228,18 @@ export function AppShell({
                     <Icon className="size-[17px]" strokeWidth={2} />
                   </span>
                   <span className={cn(collapsed && "md:hidden")}>{item.title}</span>
+                  {badges[item.href] ? (
+                    <span
+                      aria-label={`${badges[item.href]} unread`}
+                      className={cn(
+                        "mr-2 ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+                        active ? "bg-shell text-ink" : "bg-ink text-shell",
+                        collapsed && "md:hidden",
+                      )}
+                    >
+                      {(badges[item.href] ?? 0) > 99 ? "99+" : badges[item.href]}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })}

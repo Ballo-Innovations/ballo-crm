@@ -243,9 +243,9 @@ export async function listTimeline(
   };
 }
 
-/** An outbound SMS or email's delivery status (E9-06: QUEUED until the receipt says SENT). */
+/** An outbound message's delivery status (E9-06, E9-10: QUEUED until the receipt says SENT). */
 function deliveryStatusOf(type: EngagementType, meta: unknown): string | null {
-  if (type !== "SMS" && type !== "EMAIL_OUT") return null;
+  if (type !== "SMS" && type !== "EMAIL_OUT" && type !== "WHATSAPP") return null;
   if (typeof meta !== "object" || meta === null || !("status" in meta)) return null;
   return typeof meta.status === "string" ? meta.status : null;
 }

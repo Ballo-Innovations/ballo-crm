@@ -19,24 +19,26 @@ pnpm test           # node:test, no extra dependencies
 Or in a container from the repo root: `docker compose up mock-integrations` (alone) or
 `docker compose up` (the whole stack). Compose runs its healthcheck against `GET /health`.
 
-| Variable                  | Default                       | Purpose                                                       |
-| ------------------------- | ----------------------------- | ------------------------------------------------------------- |
-| `PORT`                    | `4100`                        | Listen port                                                   |
-| `APP_WEBHOOK_URL`         | unset (no receipts are sent)  | Base URL of the app's webhooks; receipts go to `.../balloads` |
-| `BALLOADS_WEBHOOK_SECRET` | unset (receipts are unsigned) | Signs receipts the way we assume BalloAds does                |
-| `RECEIPT_DELAY_MS`        | `2000`                        | Delay before the SMS delivery receipt                         |
+| Variable                  | Default                       | Purpose                                                                             |
+| ------------------------- | ----------------------------- | ----------------------------------------------------------------------------------- |
+| `PORT`                    | `4100`                        | Listen port                                                                         |
+| `APP_WEBHOOK_URL`         | unset (no receipts are sent)  | Base URL of the app's webhooks; receipts go to `.../balloads`                       |
+| `BALLOADS_WEBHOOK_SECRET` | unset (receipts are unsigned) | Signs receipts the way we assume BalloAds does                                      |
+| `RECEIPT_DELAY_MS`        | `2000`                        | Delay before the SMS or WhatsApp delivery receipt                                   |
+| `MOCK_AUTO_REPLY_MS`      | unset (no replies)            | After this delay, a WhatsApp send gets a signed `whatsapp.reply` from its recipient |
 
 ## Endpoints
 
-| Endpoint                                                 | Behaviour                                                                                           |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `GET /health`                                            | `{ "status": "ok", "service": "mock-integrations" }`, used by the container healthcheck             |
-| `POST /sms`, also `POST /v1/messaging/sms/send`          | `{ message, recipients[] }` returns `{ id, status: "QUEUED", ... }`; 2s later POSTs a receipt       |
-| `POST /telephony/call`                                   | `{ to, from }` returns `{ callId, durationSeconds, ... }`, 60 to 360 seconds                        |
-| `POST /erp/orders`                                       | `{ externalRef, accountName, lineItems[] }` returns `ERP-xxxx` and echoes `lineItems`               |
-| `POST /espf/accounts`                                    | `{ externalRef, name, sector, services[] }` returns `ESPF-xxxx` and `status`; same ref, same id     |
-| `GET /espf/accounts`, `GET /espf/accounts/:espfId`       | All accounts, or one; reads of one account alternate ACTIVE, SUSPENDED, ACTIVE                      |
-| `POST /email/send`, also `POST /v1/messaging/email/send` | `{ recipients[], subject?, templateId or htmlBody or message, variables? }` returns `{ messageId }` |
+| Endpoint                                                       | Behaviour                                                                                                                                                               |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                                  | `{ "status": "ok", "service": "mock-integrations" }`, used by the container healthcheck                                                                                 |
+| `POST /sms`, also `POST /v1/messaging/sms/send`                | `{ message, recipients[] }` returns `{ id, status: "QUEUED", ... }`; 2s later POSTs a receipt                                                                           |
+| `POST /telephony/call`                                         | `{ to, from }` returns `{ callId, durationSeconds, ... }`, 60 to 360 seconds                                                                                            |
+| `POST /erp/orders`                                             | `{ externalRef, accountName, lineItems[] }` returns `ERP-xxxx` and echoes `lineItems`                                                                                   |
+| `POST /espf/accounts`                                          | `{ externalRef, name, sector, services[] }` returns `ESPF-xxxx` and `status`; same ref, same id                                                                         |
+| `GET /espf/accounts`, `GET /espf/accounts/:espfId`             | All accounts, or one; reads of one account alternate ACTIVE, SUSPENDED, ACTIVE                                                                                          |
+| `POST /email/send`, also `POST /v1/messaging/email/send`       | `{ recipients[], subject?, templateId or htmlBody or message, variables? }` returns `{ messageId }`                                                                     |
+| `POST /whatsapp/send`, also `POST /v1/messaging/whatsapp/send` | `{ message, subject, recipients[] }` returns `{ id: "wa_...", status: "QUEUED", ... }`; later POSTs a `whatsapp.status` receipt (and a reply with `MOCK_AUTO_REPLY_MS`) |
 
 A call comes back already completed; the app records the CALL event and its duration from this
 response (E9-06), so the mock posts nothing for calls.

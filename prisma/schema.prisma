@@ -206,6 +206,8 @@ enum EngagementType {
   EMAIL_IN
   EMAIL_OUT
   SMS
+  /// E9-10: a WhatsApp message to or from a contact, sent through BalloAds.
+  WHATSAPP
   NOTE
 }
 
@@ -757,7 +759,7 @@ model IntegrationLog {
   id             String       @id @default(cuid())
   organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  adapter        String // ESPF ERP SMS TELEPHONY EMAIL
+  adapter        String // ESPF ERP SMS TELEPHONY EMAIL WHATSAPP
   direction      String // IN OUT
   payload        Json
   status         String
