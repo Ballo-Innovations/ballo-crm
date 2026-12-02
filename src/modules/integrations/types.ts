@@ -161,6 +161,10 @@ export const LOG_ADAPTER = {
 
 export type LogAdapter = (typeof LOG_ADAPTER)[AdapterName];
 
+/** Log rows written by the lead engine's web search and page fetcher (E13-07). */
+export const WEB_LOG_ADAPTER = { search: "SEARCH", fetch: "WEB" } as const;
+export type WebLogAdapter = (typeof WEB_LOG_ADAPTER)[keyof typeof WEB_LOG_ADAPTER];
+
 export const LOG_DIRECTION = { out: "OUT", in: "IN" } as const;
 export type LogDirection = (typeof LOG_DIRECTION)[keyof typeof LOG_DIRECTION];
 
@@ -169,7 +173,7 @@ export const LOG_STATUS = { ok: "OK", failed: "FAILED" } as const;
 export type LogStatus = (typeof LOG_STATUS)[keyof typeof LOG_STATUS];
 
 export type IntegrationLogEntry = {
-  adapter: LogAdapter;
+  adapter: LogAdapter | WebLogAdapter;
   direction: LogDirection;
   status: LogStatus;
   payload: Record<string, unknown>;

@@ -18,6 +18,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Lead engine web search and page fetch (E13-07). `webSearch()` asks Brave Search first and
+  Google Programmable Search when Brave fails, or recorded fixtures with no keys or in mock mode;
+  results are cached and capped per organisation per day. `fetchPage()` reads public HTML, text
+  and PDF pages (PDF through the new `pdfjs-dist` dependency), obeys robots.txt, refuses LinkedIn,
+  Facebook, Instagram, X and TikTok and any private address (checked on every redirect and pinned
+  for the connection), throttles per host and caps time, size and redirects. Every search and
+  fetch writes an IntegrationLog row (`SEARCH` or `WEB`); neither ever throws. New variables:
+  `BRAVE_SEARCH_API_KEY`, `GOOGLE_SEARCH_API_KEY`, `GOOGLE_SEARCH_ENGINE_ID`.
 - E7 Contracts, the whole epic. Three seeded templates (Master Services Agreement, Service Level
   Agreement, Order Form) with `{{mergeFields}}`, matched by name so reseeding never duplicates them
   (E7-01). `/contracts` lists contracts with search and loading, empty and error states; Legal,

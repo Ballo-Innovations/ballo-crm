@@ -37,8 +37,8 @@ Personal preferences go in `.claude/settings.local.json`, which is gitignored.
    through in the browser before the PR. A bug fix starts with a failing test. Never accept a
    change that edits, skips or deletes a test, or lowers a threshold, to make it pass without
    checking the spec. Full rules: `docs/05-qa/01-test-strategy.md`.
-6. **Claude never touches prod.** It may merge a green PR into `dev`, but does not push to `stage` or `main`, run the
-   Deploy workflow against prod, or touch prod over SSH without being asked in that session. It
+6. **Claude never touches prod.** It may merge a green PR into `dev`, but does not push to `stage` or `main`, deploy
+   prod (`pnpm deploy:env prod`), or touch prod over SSH without being asked in that session. It
    may use `ssh crm ...` on dev and stage without asking (AGENTS.md, "Environments & branches").
    `git push` (never to `stage` or `main`, never forced) and `pnpm db:seed` run without a prompt.
    The shared settings enforce most of this; the rest is on the developer.

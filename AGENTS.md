@@ -126,7 +126,9 @@ Full rules: `docs/05-qa/01-test-strategy.md`. In short:
   may be merged into `dev` (squash).
 - Hosts are reached only through the restricted `ballocrm` command
   (`ssh crm-<name>@<host> <env> <action>`); it is the only way to touch a deployed environment.
-- Deploys happen through `.github/workflows/deploy.yml` only. Do not run the Deploy workflow or
+- Deploys run directly from a checkout with `pnpm deploy:env <env> [ref]` (`scripts/deploy.sh`),
+  never through GitHub Actions: it builds on the host and runs `ballocrm build/sync/deploy`.
+  Agents may deploy dev and stage this way without asking. Do not deploy prod or
   change `deploy/` unless the developer asks for exactly that in this session.
 - Agents may SSH to **dev and stage** without asking, as the developer's own `crm-<name>` account,
   and run `ballocrm dev|stage <action>` (status, health, logs, migrate, seed, backup, restart,

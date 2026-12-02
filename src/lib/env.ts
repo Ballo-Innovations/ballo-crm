@@ -23,6 +23,11 @@ const envSchema = z.object({
   BALLOADS_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
   BALLOADS_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   BALLOADS_WEBHOOK_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  // Lead engine web search (E13-07), live mode only: Brave first, Google Programmable Search as
+  // the fallback. Blank keys = the fixture mock.
+  BRAVE_SEARCH_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
+  GOOGLE_SEARCH_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
+  GOOGLE_SEARCH_ENGINE_ID: z.preprocess(blankToUndefined, z.string().optional()),
 });
 
 export type Env = z.infer<typeof envSchema>;
