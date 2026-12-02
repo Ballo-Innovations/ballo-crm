@@ -9,6 +9,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Demo warm-up: Brutus calls are paced at 40 a minute, under Brutus's limit of 60 per product.
+  Before, the warm-up made about 135 calls at once after a seed and Brutus refused about half
+  (429), leaving template text until the next night (seen on dev).
 - Brutus: only the launcher for the current width is mounted (the hidden one ran its WebGL
   avatar on every page), and the desktop pill sits under modal backdrops instead of above them.
 - Demo warm-up: the nightly job now asks Brutus again for narratives and one-liners whose

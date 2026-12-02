@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   BRUTUS_TIMEOUT_MS,
+  createRateLimiter,
   narrate,
   type NarrativeDeps,
   type NarrativeRequest,
@@ -354,5 +355,107 @@ describe("retryTemplate (the nightly warm-up asks Brutus again for cached templa
     h.rows.set(`RECO_NARRATIVE:${request.prompt}`, templateRow);
     const out = await narrate({ ...request, retryTemplate: true, storeFallback: true }, h.deps);
     expect(out).toEqual({ text: request.fallback, source: "fallback", template: true });
+  });
+});
+
+// Found on dev, 2026-12-02: the warm-up made about 135 calls at once and Brutus, which allows 60 a
+// minute per product, answered 429 to 59 of them.
+describe("createRateLimiter: spaces calls evenly", () => {
+  function clock() {
+    let t = 1_000_000;
+    const waits: number[] = [];
+    return {
+      now: () => t,
+      sleep: async (ms: number) => {
+        waits.push(ms);
+        t += ms;
+      },
+      advance: (ms: number) => {
+        t += ms;
+      },
+      waits,
+    };
+  }
+
+  it("the first call goes at once; the next ones wait their turn, 60000 / perMinute apart", async () => {
+    const c = clock();
+    const pace = createRateLimiter({ perMinute: 40, now: c.now, sleep: c.sleep });
+    const starts: number[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      await pace();
+      starts.push(c.now());
+    }
+    expect(starts.map((s) => s - starts[0]!)).toEqual([0, 1500, 3000, 4500]);
+  });
+
+  it("calls made together are given separate slots, never the same one", async () => {
+    // All three ask at the same moment, so the clock does not move while they wait.
+    const waits: number[] = [];
+    const pace = createRateLimiter({
+      perMinute: 60,
+      now: () => 1_000_000,
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+    });
+    await Promise.all([pace(), pace(), pace()]);
+    expect(waits.sort((a, b) => a - b)).toEqual([1000, 2000]);
+  });
+
+  it("no more than perMinute calls start in any minute", async () => {
+    const c = clock();
+    const pace = createRateLimiter({ perMinute: 40, now: c.now, sleep: c.sleep });
+    const starts: number[] = [];
+    for (let i = 0; i < 135; i += 1) {
+      await pace();
+      starts.push(c.now());
+    }
+    for (const s of starts) {
+      expect(starts.filter((x) => x >= s && x < s + 60_000).length).toBeLessThanOrEqual(40);
+    }
+  });
+
+  it("after a quiet spell the next call goes at once", async () => {
+    const c = clock();
+    const pace = createRateLimiter({ perMinute: 40, now: c.now, sleep: c.sleep });
+    await pace();
+    c.advance(10_000);
+    await pace();
+    expect(c.waits).toEqual([]);
+  });
+});
+
+describe("narrate: beforeCall (the warm-up's pacing)", () => {
+  it("is awaited before Brutus is called, and its wait does not count against the timeout", async () => {
+    const order: string[] = [];
+    const h = harness({
+      timeoutMs: 50,
+      beforeCall: async () => {
+        order.push("wait");
+        await new Promise((r) => setTimeout(r, 120));
+      },
+    });
+    const inner = h.deps.transport;
+    h.deps.transport = async (call) => {
+      order.push("call");
+      return inner(call);
+    };
+    const out = await narrate(request, h.deps);
+    expect(order).toEqual(["wait", "call"]);
+    expect(out.source).toBe("brutus");
+  });
+
+  it("is not awaited on a cache hit or with no key", async () => {
+    let waited = 0;
+    const beforeCall = async () => {
+      waited += 1;
+    };
+    const cached = harness({ beforeCall });
+    await narrate(request, cached.deps);
+    await narrate(request, cached.deps);
+    expect(waited).toBe(1);
+    const noKey = harness({ beforeCall, env: { url: "https://brutus.test", apiKey: undefined } });
+    await narrate({ ...request, prompt: "other" }, noKey.deps);
+    expect(waited).toBe(1);
   });
 });

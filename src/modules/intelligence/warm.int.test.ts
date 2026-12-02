@@ -150,10 +150,26 @@ describe("warmDemoCache with Brutus answering", () => {
           : "There is a 99% chance."; // rejected: falls back to the template
       return { status: 200, body: { success: true, data: { text }, metadata: { model: "fake" } } };
     };
+    let paced = 0;
+    let called = 0;
     await warmDemoCache({
       now: NOW,
-      deps: { env: { url: "https://brutus.test", apiKey: "k" }, transport, warn: () => {} },
+      deps: {
+        env: { url: "https://brutus.test", apiKey: "k" },
+        transport: async (call) => {
+          called += 1;
+          return transport(call);
+        },
+        warn: () => {},
+      },
+      // The real pacing spaces calls 1.5 s apart; counting is enough here.
+      pace: async () => {
+        paced += 1;
+      },
     });
+    // Every call to Brutus waited for its turn first (the warm-up is paced, E10-02).
+    expect(called).toBeGreaterThan(0);
+    expect(paced).toBe(called);
     const card = (await listRecommendations(rep, accountId, NOW))!.find(
       (c) => c.productCode === "DRAAS",
     )!;
