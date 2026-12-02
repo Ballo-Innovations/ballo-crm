@@ -33,7 +33,7 @@ the ticket asked rather than what the AI decided to build. The rules below apply
 5. **A bug fix starts with a failing test.** Reproduce the bug in a test, see it fail, then fix
    it. The test stays in the suite.
 6. **Coverage floor.** Every `src/modules/**/service.ts` must keep at least 90% line, function
-   and statement coverage and 80% branch coverage, per file. CI fails below that.
+   and statement coverage and 80% branch coverage, per file. `pnpm test:coverage` fails below that.
 7. **Scoring and recommender tests are table-driven from the spec.** A spec change requires a
    test change in the same PR.
 8. **Never weaken a test to make it pass.** Do not edit, skip or delete a failing test, lower a
@@ -44,10 +44,12 @@ the ticket asked rather than what the AI decided to build. The rules below apply
    matches itself, or that mocks the thing under test.
 10. **Integration tests use a real database.** Do not mock Prisma. Each test creates the rows it
     needs and cleans up after itself; tests never rely on seed data or on each other.
+11. **Failing checks block merge.** There is no CI: the author runs lint, typecheck, unit,
+    coverage, integration, build and the affected end-to-end specs locally before merging.
     Each test file builds its own organisation with `createTestOrg(TAG)` (`src/test/tenant.ts`),
     makes its users with `org.user(...)`, writes through `org.db` (the tenant client, so rows
     are stamped and filtered exactly as in the app) and calls `org.remove()` in `afterAll`.
-11. **CI blocks merge** on lint, typecheck, unit, coverage, integration, build or end-to-end
+12. **CI blocks merge** on lint, typecheck, unit, coverage, integration, build or end-to-end
     failures.
 
 ## Tenant isolation (ADR-005)
@@ -86,7 +88,7 @@ text: recommendation narratives (E5-02), Focus List one-liners (E5-04) and the s
 
 1. **No live AI in tests.** Unit, integration and end-to-end tests never call Brutus. The client
    in `src/lib/llm.ts` takes its transport as a parameter, and tests pass a fake that returns a
-   fixed reply, an error, a timeout or an empty body. CI has no `BRUTUS_API_KEY`.
+   fixed reply, an error, a timeout or an empty body. Tests never use `BRUTUS_API_KEY`.
 2. **The prompt is built by a pure function and tested.** It contains only facts from the rule
    engine output (account name, products, probability, reasons) and asks for one or two
    sentences. Test that every fact is present and that nothing else from the account (contacts'
@@ -122,7 +124,7 @@ facts)` rejects a reply that is empty, longer than 300 characters or three sente
 | Command              | What it runs                                                            |
 | -------------------- | ----------------------------------------------------------------------- |
 | `pnpm test`          | Unit tests                                                              |
-| `pnpm test:coverage` | Unit tests with the coverage floor (what CI runs)                       |
+| `pnpm test:coverage` | Unit tests with the coverage floor (run before every merge)             |
 | `pnpm test:int`      | Integration tests; needs `docker compose up -d db` and `pnpm db:deploy` |
 | `pnpm test:e2e`      | Playwright; starts `pnpm dev` itself, or set `E2E_BASE_URL`             |
 

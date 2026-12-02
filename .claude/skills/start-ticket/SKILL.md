@@ -21,6 +21,6 @@ description: Start work on a BalloCRM ticket from docs/04-delivery/03-tickets.cs
    gets a Playwright spec. Write those tests from the ticket and the spec, run them, and confirm
    they fail for the right reason. Only then write the code. For a bug, the first test
    reproduces the bug.
-6. Stay inside the ticket's module. A change to `prisma/schema.prisma`, `src/lib/`, CI or
+6. Stay inside the ticket's module. A change to `prisma/schema.prisma`, `src/lib/` or
    `deploy/` that the ticket does not name needs the developer's go-ahead first.
 7. When done, run the `pre-pr` skill.

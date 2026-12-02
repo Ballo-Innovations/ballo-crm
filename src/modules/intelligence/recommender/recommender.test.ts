@@ -337,6 +337,78 @@ describe("probabilities are clamped to 0.05 to 0.95", () => {
   });
 });
 
+// E10-03: every modifier on every rule, so the deltas and the clamp hold for rule 6 too.
+describe("modifiers and the clamp apply to every one of the six rules", () => {
+  // [rule, facts that fire only this rule for the product, product, peers, base p]
+  const RULE_SETUPS: [number, Partial<AccountFacts>, string, Record<string, number>, number][] = [
+    [1, { owned: ["COLO"] }, "DRAAS", {}, 0.55],
+    [2, { owned: ["CLOUD"] }, "BACKUP", {}, 0.6],
+    [3, { owned: ["FIB"], sector: "BANKING" }, "MSEC", {}, 0.5],
+    [4, { owned: ["FIB"], sites: 3 }, "MPLS", {}, 0.45],
+    [5, { owned: ["MPLS"] }, "VOICE", {}, 0.35],
+    [6, {}, "COLO", { COLO: 0.7 }, 0.4],
+  ];
+  const MODIFIER_FACTS: [ModifierKey, (code: string) => Partial<AccountFacts>, number][] = [
+    ["dcTour180d", () => ({ dcTourWithin180d: true }), 0.15],
+    ["demoOfProduct", (code) => ({ demoedProducts: [code] }), 0.2],
+    ["championExists", () => ({ championExists: true }), 0.05],
+    ["atRisk", () => ({ lifecycle: "AT_RISK" }), -0.2],
+    ["openEscalation", () => ({ openEscalations: 1 }), -0.1],
+    ["renewalWithin90d", () => ({ renewalWithin90d: true }), 0.1],
+  ];
+  const clamp = (p: number) => Math.round(Math.min(0.95, Math.max(0.05, p)) * 100) / 100;
+
+  const cases = RULE_SETUPS.flatMap(([rule, over, code, peers, base]) =>
+    MODIFIER_FACTS.map(
+      ([key, modFacts, delta]) =>
+        [
+          rule,
+          key,
+          code,
+          { ...over, ...modFacts(code) },
+          peers,
+          base,
+          clamp(base + delta),
+        ] as const,
+    ),
+  );
+
+  it.each(cases)(
+    "rule %i with %s: %s moves by the spec's delta",
+    (rule, key, code, over, peers, base, expected) => {
+      const r = pick(facts(over), code, peers)!;
+      expect(r.ruleIds).toEqual([rule]);
+      expect(r.baseProbability).toBe(base);
+      expect(r.modifiers.map((m) => m.key)).toEqual([key]);
+      expect(r.probability).toBe(expected);
+    },
+  );
+
+  const allUp = (code: string): Partial<AccountFacts> => ({
+    dcTourWithin180d: true,
+    demoedProducts: [code],
+    championExists: true,
+    renewalWithin90d: true,
+  });
+  const allDown: Partial<AccountFacts> = { lifecycle: "AT_RISK", openEscalations: 1 };
+
+  // Every lift: +0.50; every penalty: -0.30.
+  it.each<[number, Partial<AccountFacts>, string, Record<string, number>, number, number]>([
+    [1, { owned: ["COLO"] }, "DRAAS", {}, 0.95, 0.25],
+    [2, { owned: ["CLOUD"] }, "BACKUP", {}, 0.95, 0.3],
+    [3, { owned: ["FIB"], sector: "BANKING" }, "MSEC", {}, 0.95, 0.2],
+    [4, { owned: ["FIB"], sites: 3 }, "MPLS", {}, 0.95, 0.15],
+    [5, { owned: ["MPLS"] }, "VOICE", {}, 0.85, 0.05],
+    [6, {}, "COLO", { COLO: 0.7 }, 0.9, 0.1],
+  ])(
+    "rule %i: every lift gives %s at %f, every penalty %f, inside 0.05 to 0.95",
+    (_rule, over, code, peers, up, down) => {
+      expect(pick(facts({ ...over, ...allUp(code) }), code, peers)!.probability).toBe(up);
+      expect(pick(facts({ ...over, ...allDown }), code, peers)!.probability).toBe(down);
+    },
+  );
+});
+
 describe("output per account: top 3 with product, probability, estimated value and reasons", () => {
   const rich = facts({ owned: ["FIB", "COLO", "CLOUD"], sector: "BANKING", sites: 5 });
 

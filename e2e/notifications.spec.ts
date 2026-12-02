@@ -1,7 +1,7 @@
 import { type Role } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
-import { e2eUser, expectNoHorizontalScroll } from "./helpers";
+import { e2eUser, expectNoHorizontalScroll, signInWait } from "./helpers";
 import { DEMO_ORG_ID, db } from "./db";
 
 // The top bar: the notification bell, Quick add and the palette's create actions.
@@ -30,7 +30,7 @@ async function signInAs(page: Page, email: string) {
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(e2eUser.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
 }
 
 test.afterAll(async () => {

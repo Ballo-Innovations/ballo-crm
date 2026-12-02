@@ -10,11 +10,11 @@ import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
-import { accountReadFilter, assertCan, canEditRecord } from "@/lib/rbac";
+import { accountReadFilter, assertCan, canEditRecord, opportunityReadFilter } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { recomputeOpportunity } from "@/modules/intelligence/mutations";
 
-import { parsePlaybook, togglePlaybookTask } from "./service";
+import { parsePlaybook, planText, togglePlaybookTask } from "./service";
 import {
   accountPlanSchema,
   committeeAddSchema,
@@ -48,7 +48,7 @@ async function editableDeal(user: SessionUser, opportunityId: string) {
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const opp = await db.opportunity.findFirst({
-    where: { id: opportunityId, account: accountReadFilter(user) },
+    where: { id: opportunityId, ...opportunityReadFilter(user) },
     select: { id: true, ownerId: true, accountId: true },
   });
   if (!opp) throw new AppError("NOT_FOUND", "That deal isn't available.");
@@ -198,7 +198,12 @@ function toSaved(p: {
   playbook: unknown;
   updatedAt: Date;
 }): SavedPlan {
-  return { ...p, playbook: parsePlaybook(p.playbook) };
+  return {
+    ...p,
+    objectives: planText(p.objectives),
+    strategy: planText(p.strategy),
+    playbook: parsePlaybook(p.playbook),
+  };
 }
 
 /** Save the account plan from the editor: objectives, strategy and the playbook (E3-04). */

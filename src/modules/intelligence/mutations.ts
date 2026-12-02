@@ -18,9 +18,9 @@ import { insightNotice } from "@/modules/notifications/service";
 import { createRateLimiter, type NarrativeDeps } from "@/lib/narrative-client";
 import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { accountEngagementScore, engagementWindowStart } from "@/modules/engagement/service";
-import { parsePlaybook } from "@/modules/abm/service";
+import { EMPTY_PLAN_TEXT, parsePlaybook } from "@/modules/abm/service";
 import { getStageConfig } from "@/modules/pipeline/queries";
-import { OPEN_STAGES, type StageConfig } from "@/modules/pipeline/types";
+import { OPEN_STAGES, STAGE_LABEL, type StageConfig } from "@/modules/pipeline/types";
 
 import {
   accountHealth,
@@ -908,8 +908,7 @@ export async function generatePlaybook(
         update: { playbook },
         create: {
           accountId,
-          objectives: "Not set yet.",
-          strategy: "Not set yet.",
+          ...EMPTY_PLAN_TEXT,
           playbook,
         },
         select: { id: true },

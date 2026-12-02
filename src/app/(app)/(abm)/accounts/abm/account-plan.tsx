@@ -26,9 +26,6 @@ const AREA =
 const INPUT =
   "bg-soft focus:border-ink focus:bg-card h-10 min-w-0 rounded-full border-[1.5px] border-transparent px-4 text-sm outline-none";
 
-/** What "Generate from deal gaps" writes when it has to create the plan first. */
-const PLACEHOLDER = "Not set yet.";
-
 type Errors = Record<string, string>;
 
 /**
@@ -89,11 +86,19 @@ export function AccountPlan({
         <div className="flex flex-col gap-3 text-sm">
           <div>
             <p className="text-mute text-xs">Objectives</p>
-            <p className="whitespace-pre-line">{saved.objectives}</p>
+            {saved.objectives ? (
+              <p className="whitespace-pre-line">{saved.objectives}</p>
+            ) : (
+              <p className="text-mute">Not written yet. Use Edit plan to add it.</p>
+            )}
           </div>
           <div>
             <p className="text-mute text-xs">Strategy</p>
-            <p className="whitespace-pre-line">{saved.strategy}</p>
+            {saved.strategy ? (
+              <p className="whitespace-pre-line">{saved.strategy}</p>
+            ) : (
+              <p className="text-mute">Not written yet. Use Edit plan to add it.</p>
+            )}
           </div>
           <Checklist accountId={accountId} playbook={saved.playbook} onSaved={setSaved} />
           <p className="text-mute text-xs">
@@ -214,12 +219,8 @@ function PlanEditor({
   const router = useRouter();
   const [busy, start] = useTransition();
   const [errors, setErrors] = useState<Errors>({});
-  const [objectives, setObjectives] = useState(
-    plan && plan.objectives !== PLACEHOLDER ? plan.objectives : "",
-  );
-  const [strategy, setStrategy] = useState(
-    plan && plan.strategy !== PLACEHOLDER ? plan.strategy : "",
-  );
+  const [objectives, setObjectives] = useState(plan?.objectives ?? "");
+  const [strategy, setStrategy] = useState(plan?.strategy ?? "");
   const [nextKey, setNextKey] = useState(plan?.playbook.length ?? 0);
   const [tasks, setTasks] = useState<DraftTask[]>(
     (plan?.playbook ?? []).map((t, key) => ({ key, ...t, dueDate: t.dueDate ?? "" })),

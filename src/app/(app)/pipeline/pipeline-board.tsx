@@ -70,6 +70,7 @@ export function PipelineBoard({
   deal,
   preset,
   accounts,
+  owners = [],
   canCreate,
   canEditDeal,
   canContract = false,
@@ -87,6 +88,8 @@ export function PipelineBoard({
   deal: OpportunityDetail | "error" | null;
   preset: OpenStage;
   accounts: { id: string; name: string }[];
+  /** Who a manager or admin may hand the open deal to; empty for everyone else. */
+  owners?: { id: string; name: string }[];
   canCreate: boolean;
   canEditDeal: boolean;
   canContract?: boolean;
@@ -475,6 +478,7 @@ export function PipelineBoard({
             deal={drawerDeal}
             preset={latestOpen.current.stage}
             accounts={accounts}
+            owners={owners}
             canCreate={canCreate}
             canEdit={canEditDeal}
             canContract={canContract}

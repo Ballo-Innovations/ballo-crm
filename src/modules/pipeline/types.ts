@@ -248,6 +248,14 @@ export const opportunityInputSchema = z.object({
   ),
   competitorPresent: flag,
   budgetConfirmed: flag,
+  /**
+   * Edit only: hand the deal to another active user. Left out or blank: unchanged. Only managers
+   * and admins may set it (resolveDealOwner); a rep's value is ignored.
+   */
+  ownerId: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() || undefined : v),
+    z.string().max(40).optional(),
+  ),
   /** Create only: the column the deal was added from. Closed stages are not offered. */
   stage: z.preprocess(
     blankToNull,

@@ -10,7 +10,7 @@ import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
-import { accountReadFilter, assertCan } from "@/lib/rbac";
+import { accountReadFilter, assertCan, opportunityReadFilter } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { pushWonOrder, type IntegrationDeps } from "@/modules/integrations/mutations";
@@ -18,6 +18,7 @@ import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligenc
 import { createNotification } from "@/modules/notifications/mutations";
 import {
   accountDealCreated,
+  dealAssigned,
   dealStageChanged,
   dealUpdated,
   leadConverted,
@@ -31,6 +32,7 @@ import {
   closeFields,
   enabledOpenStages,
   provisionalWeightedValue,
+  resolveDealOwner,
   resolveLeadOwner,
   splitContactName,
 } from "./service";
@@ -153,7 +155,7 @@ type SavedOpportunity = Prisma.OpportunityGetPayload<{ select: typeof OPP_FIELDS
 function findOpportunity(user: SessionUser, id: string): Promise<SavedOpportunity | null> {
   const db = tenantDb(user.organisationId);
   return db.opportunity.findFirst({
-    where: { id, account: accountReadFilter(user) },
+    where: { id, ...opportunityReadFilter(user) },
     select: OPP_FIELDS,
   });
 }
@@ -191,9 +193,26 @@ async function notifyAccountOwner(
     await createNotification(user.organisationId, accountDealCreated(deal, account, user), user.id);
 }
 
+/** A deal is handed only to an active member of the organisation. */
+async function assertCanOwnDeal(db: TenantClient, ownerId: string) {
+  const owner = await db.user.findFirst({
+    where: {
+      id: ownerId,
+      memberships: { some: { organisationId: db.organisationId, active: true } },
+    },
+    select: { id: true },
+  });
+  if (!owner) {
+    throw new AppError("VALIDATION", "Pick an active user to own the deal.", {
+      ownerId: "Pick an active user to own the deal.",
+    });
+  }
+}
+
 export async function createOpportunity(user: SessionUser, raw: unknown) {
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
+  // A new deal is always the creator's: the ownerId below overrides any in the input.
   const data = parseInput(opportunityInputSchema, raw);
   await assertAccountVisible(user, data.accountId);
   // A new deal starts in the first stage the organisation uses, unless one was picked.
@@ -228,8 +247,12 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const before = await editableOpportunity(user, id);
-  const data = parseInput(opportunityInputSchema, raw);
+  const { ownerId: requested, ...data } = parseInput(opportunityInputSchema, raw);
   if (data.accountId !== before.accountId) await assertAccountVisible(user, data.accountId);
+  // Managers and admins may hand the deal on; a rep's request is ignored.
+  const ownerId = resolveDealOwner(user, before.ownerId, requested);
+  const reassigned = ownerId !== before.ownerId;
+  if (reassigned) await assertCanOwnDeal(db, ownerId);
   const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
@@ -244,6 +267,7 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
         where: { id },
         data: {
           ...data,
+          ownerId,
           stage: undefined, // the stage moves only through changeOpportunityStage
           weightedValue: provisionalWeightedValue(data.amount, before.stage),
         },
@@ -251,7 +275,12 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
       }),
   );
   await recomputeOpportunity(db, id);
-  await createNotification(user.organisationId, dealUpdated(saved, user), user.id);
+  // The new owner hears it as an assignment, not also as an edit.
+  await createNotification(
+    user.organisationId,
+    reassigned ? dealAssigned(saved, user) : dealUpdated(saved, user),
+    user.id,
+  );
   return saved;
 }
 

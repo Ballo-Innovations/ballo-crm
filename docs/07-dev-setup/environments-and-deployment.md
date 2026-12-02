@@ -8,8 +8,8 @@ How BalloCRM gets from a laptop to dev, stage and prod. Decision record:
 | Environment | Branch  | App URL                                             | API URL                                                 | Host                                | Who deploys                          |
 | ----------- | ------- | --------------------------------------------------- | ------------------------------------------------------- | ----------------------------------- | ------------------------------------ |
 | local       | any     | `http://localhost:3000`                             | `http://localhost:3000/api/v1`                          | your laptop                         | you (`pnpm dev`)                     |
-| dev         | `dev`   | `https://dev-hackerthon-crm.balloinnovations.com`   | `https://api.dev-hackerthon-crm.balloinnovations.com`   | shared dev/staging VM               | automatic on merge                   |
-| stage       | `stage` | `https://stage-hackerthon-crm.balloinnovations.com` | `https://api.stage-hackerthon-crm.balloinnovations.com` | shared dev/staging VM               | automatic on merge                   |
+| dev         | `dev`   | `https://dev-hackerthon-crm.balloinnovations.com`   | `https://api.dev-hackerthon-crm.balloinnovations.com`   | shared dev/staging VM               | `pnpm deploy:env dev`                |
+| stage       | `stage` | `https://stage-hackerthon-crm.balloinnovations.com` | `https://api.stage-hackerthon-crm.balloinnovations.com` | shared dev/staging VM               | `pnpm deploy:env stage`              |
 | prod        | `main`  | `https://hackerthon-crm.balloinnovations.com`       | `https://api.hackerthon-crm.balloinnovations.com`       | separate host (not yet provisioned) | automatic after an approver says yes |
 
 - **dev** is where merged tickets land first. It can break. `db:seed --reset` is allowed.
@@ -154,7 +154,7 @@ record resolves. `<vm-ip>` is in the team's private access doc.
 
 ## How a deploy works
 
-Deploys do not use GitHub Actions. From an up-to-date checkout run:
+Deploys and checks do not use GitHub Actions (there is no CI). From an up-to-date checkout run:
 
 ```sh
 pnpm deploy:env dev                 # deploys origin/dev

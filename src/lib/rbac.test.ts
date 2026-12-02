@@ -7,6 +7,7 @@ import {
   assertRole,
   navFor,
   accountReadFilter,
+  opportunityReadFilter,
   can,
   canEditRecord,
   scopeFor,
@@ -121,6 +122,31 @@ describe("row filter for viewing accounts and opportunities", () => {
   });
 });
 
+describe("row filter for viewing opportunities", () => {
+  it("lets roles with full view see every deal", () => {
+    expect(opportunityReadFilter(manager)).toEqual({});
+  });
+
+  it("shows a rep their team's accounts' deals and any deal assigned to their team", () => {
+    expect(opportunityReadFilter(rep)).toEqual({
+      OR: [
+        {
+          account: {
+            owner: { memberships: { some: { organisationId: "org_a", teamId: "lusaka" } } },
+          },
+        },
+        { owner: { memberships: { some: { organisationId: "org_a", teamId: "lusaka" } } } },
+      ],
+    });
+  });
+
+  it("shows a rep without a team deals on their accounts and deals assigned to them", () => {
+    expect(opportunityReadFilter(loneRep)).toEqual({
+      OR: [{ account: { ownerId: "usr_solo" } }, { ownerId: "usr_solo" }],
+    });
+  });
+});
+
 describe("who may edit a record", () => {
   it("lets a rep edit only records they own", () => {
     expect(canEditRecord(rep, { ownerId: "usr_rep" })).toBe(true);
@@ -164,6 +190,50 @@ describe("assertCan / assertRole (behind requireCan and requireRole)", () => {
   it("returns the user when allowed", () => {
     expect(assertCan(rep, "engagement.log")).toBe(rep);
     expect(assertRole(manager, ["ADMIN", "MANAGER"])).toBe(manager);
+  });
+});
+
+// E10-03: the matrix as the server enforces it, cell by cell, not only as a lookup.
+describe("assertCan enforces every cell of the matrix", () => {
+  it.each(cases)("%s for %s (%s)", (capability, role, scope) => {
+    const user = { id: "u", role, teamId: "t" };
+    if (scope === "none") {
+      expect(() => assertCan(user, capability)).toThrow(
+        expect.objectContaining({ code: "FORBIDDEN" }),
+      );
+    } else {
+      expect(assertCan(user, capability)).toBe(user);
+    }
+  });
+});
+
+describe("edit accounts/opps row by role: ✓ any record, own = only theirs, - never", () => {
+  it.each<[Role, boolean, boolean]>([
+    ["ADMIN", true, true],
+    ["MANAGER", true, true],
+    ["REP", true, false],
+    ["MARKETING", false, false],
+    ["LEGAL", false, false],
+    ["READONLY", false, false],
+  ])("%s: own record %s, someone else's %s", (role, own, other) => {
+    const user = { id: "me", organisationId: "org_a", role, teamId: "lusaka" };
+    expect(canEditRecord(user, { ownerId: "me" })).toBe(own);
+    expect(canEditRecord(user, { ownerId: "someone-else" })).toBe(other);
+  });
+});
+
+describe("view accounts/opps row by role: ✓ everything, team only for reps", () => {
+  it.each<[Role, ReturnType<typeof accountReadFilter>]>([
+    ["ADMIN", {}],
+    ["MANAGER", {}],
+    ["REP", { owner: { memberships: { some: { organisationId: "org_a", teamId: "lusaka" } } } }],
+    ["MARKETING", {}],
+    ["LEGAL", {}],
+    ["READONLY", {}],
+  ])("%s reads with %j", (role, filter) => {
+    expect(
+      accountReadFilter({ id: "me", organisationId: "org_a", role, teamId: "lusaka" }),
+    ).toEqual(filter);
   });
 });
 

@@ -75,9 +75,11 @@ export function EngagementChart({
             Events per month, last 12 months{filtered ? ", matching your filters" : ""}
           </p>
         </div>
-        <div className="text-right">
+        <div className="text-right" data-testid="engagement-chart-total">
           <p className="text-[28px] leading-none font-bold tabular-nums">{total}</p>
-          <p className="text-mute text-xs">events</p>
+          <p className="text-mute text-xs">
+            {total === 1 ? "event" : "events"} in the last 12 months
+          </p>
         </div>
       </div>
 

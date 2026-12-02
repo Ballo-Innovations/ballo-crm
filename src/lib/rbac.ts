@@ -75,6 +75,26 @@ export function accountReadFilter(user: RbacUser): Prisma.AccountWhereInput {
   return { ownerId: user.id };
 }
 
+/**
+ * Where-clause for reading opportunities: a deal is visible through its account, and also to
+ * the person (or team) it is assigned to, so a deal handed to a rep on someone else's account
+ * still shows on their board and opens from their notification.
+ */
+export function opportunityReadFilter(user: RbacUser): Prisma.OpportunityWhereInput {
+  const scope = scopeFor(user.role, "records.view");
+  if (scope === "all") return {};
+  if (scope === "none") return { id: { in: [] } };
+  const assigned: Prisma.OpportunityWhereInput =
+    scope === "team" && user.teamId
+      ? {
+          owner: {
+            memberships: { some: { organisationId: user.organisationId, teamId: user.teamId } },
+          },
+        }
+      : { ownerId: user.id };
+  return { OR: [{ account: accountReadFilter(user) }, assigned] };
+}
+
 /** Whether the user may edit an account or opportunity with this owner. */
 export function canEditRecord(user: RbacUser, record: { ownerId: string }): boolean {
   const scope = scopeFor(user.role, "records.edit");

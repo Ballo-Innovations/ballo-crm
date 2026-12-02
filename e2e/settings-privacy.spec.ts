@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { signIn, signInWait } from "./helpers";
 import { db, withRole } from "./db";
 
 // E8-05: Settings, Data protection. Consent, export (TC-71) and erase (TC-72) on a test account.
@@ -90,7 +90,7 @@ test("a sales rep cannot export (ADMIN only)", async ({ page }) => {
   await page.getByLabel("Work email").fill("bwalya@compass.zm");
   await page.getByLabel("Password").fill("Compass!2026");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
   const account = await db.account.findFirstOrThrow();
   expect((await page.request.post(`/api/v1/admin/data/export/${account.id}`)).status()).toBe(403);
 });

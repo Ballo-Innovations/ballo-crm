@@ -7,7 +7,7 @@
 import "server-only";
 
 import { tenantDb } from "@/lib/tenant-db";
-import { accountReadFilter, assertCan, type RbacUser } from "@/lib/rbac";
+import { accountReadFilter, assertCan, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
 import { getStageConfig } from "@/modules/pipeline/queries";
 
 import type { Sector } from "@prisma/client";
@@ -199,7 +199,7 @@ export async function getSalesDashboard(
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.view");
   const rows = await db.opportunity.findMany({
-    where: { account: accountReadFilter(user) },
+    where: { ...opportunityReadFilter(user) },
     select: {
       id: true,
       name: true,

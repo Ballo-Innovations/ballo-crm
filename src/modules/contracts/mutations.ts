@@ -13,6 +13,8 @@ import { assertRole } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { getAdapter } from "@/modules/integrations/registry";
 import type { SafeAdapter } from "@/modules/integrations/types";
+import { createNotifications } from "@/modules/notifications/mutations";
+import { contractSigned } from "@/modules/notifications/service";
 
 import { appUrl } from "./links";
 import { renderContractPdf, stampSignature } from "./pdf";
@@ -230,7 +232,7 @@ export async function sendContract(
         });
         return tx.contract.update({
           where: { id: contract.id },
-          data: { status: "SENT" },
+          data: { status: "SENT", sentById: user.id },
           select: { id: true, status: true },
         });
       }),
@@ -261,7 +263,7 @@ export async function signContract(input: unknown, meta: { ip: string | null }, 
       const current = await tx.signer.findUniqueOrThrow({ where: { id: signer.id } });
       const contract = await tx.contract.findUniqueOrThrow({
         where: { id: signer.contractId },
-        include: { signers: true },
+        include: { signers: true, account: { select: { name: true, ownerId: true } } },
       });
       const state = tokenState(current, contract.status);
       if (state === "used") {
@@ -306,6 +308,9 @@ export async function signContract(input: unknown, meta: { ip: string | null }, 
         before: contract.status,
         signerName: current.name,
         title: contract.title,
+        accountName: contract.account.name,
+        accountOwnerId: contract.account.ownerId,
+        sentById: contract.sentById,
       };
     },
     { timeout: 30_000, maxWait: 10_000 },
@@ -323,5 +328,16 @@ export async function signContract(input: unknown, meta: { ip: string | null }, 
     },
     async () => result,
   );
+  if (result.status === "SIGNED" && result.before !== "SIGNED") {
+    // The signer has no account, so there is no actor to leave out.
+    await createNotifications(
+      signer.organisationId,
+      contractSigned(
+        { id: result.contractId, title: result.title, accountName: result.accountName },
+        { accountOwnerId: result.accountOwnerId, sentById: result.sentById },
+      ),
+      null,
+    );
+  }
   return { status: result.status, contractId: result.contractId, title: result.title };
 }

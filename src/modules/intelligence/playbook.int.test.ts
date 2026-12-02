@@ -74,6 +74,9 @@ describe("generatePlaybook", () => {
     expect(out).toEqual({ added: actions.length, total: actions.length });
     // Closed deals have no gaps to work on.
     expect(tasks.some((t) => t.task.includes("won deal"))).toBe(false);
+    // The new plan's text is left empty for a person to write, not filled with a placeholder.
+    const plan = await org.db.accountPlan.findUniqueOrThrow({ where: { accountId } });
+    expect(plan).toMatchObject({ objectives: "", strategy: "" });
   });
 
   it("adds nothing when run again, and keeps a task that was ticked", async () => {

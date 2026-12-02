@@ -1,66 +1,237 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Logo Options</title>
-<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<style>
-*{box-sizing:border-box;margin:0}
-:root{--ink:#141412;--bg:#fff;--main:#f5f4f0;--soft:#efede6;--mute:#6f6b62;--signal:#c6f25a;--sfg:#0d0d0d}
-body{font-family:Urbanist,system-ui,sans-serif;background:#fff;color:#141412;padding:32px 16px 80px}
-.page{max-width:1280px;margin:0 auto}
-h1{font-size:34px;letter-spacing:-.03em}.lede{color:#666;margin:8px 0 26px;font-size:17px;max-width:780px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:28px}
-@media(max-width:640px){.grid{grid-template-columns:1fr}}
-.opt h2{font-size:20px;display:flex;gap:10px;align-items:center}
-.opt h2 b{background:#141412;color:#fff;border-radius:999px;font-size:13px;padding:3px 11px}
-.opt p{color:#666;margin:6px 0 12px;font-size:15px;min-height:42px}
-.stage{display:grid;grid-template-columns:1fr 1fr;border-radius:20px;overflow:hidden;box-shadow:0 0 0 1px rgb(0 0 0/.08)}
-.lt,.dk{padding:26px 18px;display:flex;flex-direction:column;gap:20px;align-items:flex-start}
-.lt{background:var(--main);color:#141412;--ink:#141412;--paper:#f5f4f0}
-.dk{background:#121210;color:#f4f3ee;--ink:#f4f3ee;--paper:#121210}
-.lock{display:inline-flex;align-items:center;gap:9px;font-size:20px;font-weight:600;letter-spacing:-.02em}
-.lock svg{width:30px;height:30px;flex-shrink:0}
-.icons{display:flex;gap:12px;align-items:center}
-.icons .app svg{width:44px;height:44px}.icons .fav svg{width:16px;height:16px}
-.icons small{font-size:11px;color:#8a867c}
-.w-light{font-weight:300}.w-bold{font-weight:800}
-</style></head><body><div class="page">
-<h1>Logo options</h1>
-<p class="lede">Each option shows the header lockup, an app icon and the 16px favicon, on warm stone (light) and near-black (dark). All keep the compass idea and use lime only as the one strong accent.</p>
-<div class="grid" id="grid"></div></div>
-<script>
-// marks: functions returning svg inner markup on a 30x30 box. Use var(--ink), var(--paper), var(--signal).
-const I="var(--ink)",P="var(--paper)",S="var(--signal)",F="var(--sfg)";
-const needle=(n,s)=>`<path d="M15 6l4 9h-8z" fill="${n}"/><path d="M11 15h8l-4 9z" fill="${s}"/>`;
-const M={
- a:()=>`<circle cx="15" cy="15" r="13" fill="none" stroke="${I}" stroke-width="3"/><path d="M15 6l4 9-4 9-4-9z" fill="${I}"/>`,
- b:()=>`<circle cx="15" cy="15" r="13" fill="none" stroke="${I}" stroke-width="3"/>${needle(S,I)}`,
- c:()=>`<circle cx="15" cy="15" r="15" fill="${I}"/>${needle(S,P)}`,
- d:()=>`<rect width="30" height="30" rx="9" fill="${S}"/><circle cx="15" cy="15" r="9.5" fill="none" stroke="${F}" stroke-width="2.4"/><path d="M15 8.5l3 6.5-3 6.5-3-6.5z" fill="${F}"/>`,
- e:()=>`<circle cx="15" cy="15" r="13" fill="none" stroke="${I}" stroke-width="2"/>${[0,90,180,270].map(r=>`<rect x="14" y="1" width="2" height="4" fill="${I}" transform="rotate(${r} 15 15)"/>`).join("")}<g transform="rotate(35 15 15)">${needle(S,I)}</g>`,
- f:()=>`<circle cx="15" cy="15" r="15" fill="${S}"/><g transform="rotate(35 15 15)"><path d="M15 5l4.5 10h-9z" fill="${F}"/><path d="M10.5 15h9L15 25z" fill="${F}" opacity=".35"/></g>`,
- g:()=>`<path d="M15 2a13 13 0 1 1 -12.4 9" fill="none" stroke="${I}" stroke-width="3" stroke-linecap="round"/><circle cx="4.2" cy="7" r="2.6" fill="${S}"/><path d="M15 8l3.5 7-3.5 7-3.5-7z" fill="${I}"/>`,
- h:()=>`<rect width="30" height="30" rx="9" fill="${I}"/><text x="15" y="21.5" text-anchor="middle" font-family="Urbanist" font-weight="800" font-size="18" fill="${P}">b</text><circle cx="21.5" cy="8" r="3" fill="${S}"/>`,
-};
-const W={
- a:`BalloCRM`, b:`BalloCRM`, c:`BalloCRM`, d:`BalloCRM`,
- e:`Ballo<span class="w-light">CRM</span>`,
- f:`<span class="w-bold">ballo</span><span class="w-light">crm</span>`,
- g:`Ballo<span class="w-light">CRM</span>`,
- h:`<span class="w-bold">ballo</span>crm`,
-};
-const OPTS=[
- ["a","Current","The ring and needle in one ink colour. Clean and safe, but nothing ties it to the lime brand."],
- ["b","Lime north","Same mark, but the north half of the needle is lime: 'this way to the deal'. Smallest change, instantly on-brand."],
- ["c","Solid disc","A filled ink disc with a lime-and-paper needle. Bolder, reads well tiny, works as an app icon as is."],
- ["d","Lime tile","A lime rounded square with a black compass. The loudest option; the logo becomes the one lime element in the header."],
- ["e","Bearing","Thin ring with N/E/S/W ticks and the needle tilted to 35°, like taking a bearing. More precise and 'instrument'; wordmark with light CRM."],
- ["f","Lime coin","A lime circle with a tilted black needle, the south half faded. Friendly and modern; lowercase ballo/crm wordmark."],
- ["g","Open ring","The ring opens like a 'C' (for CRM) with a lime dot at the start: the signal on the dial. More abstract and ownable."],
- ["h","Monogram","A black tile with a lowercase b and a lime dot, no compass. Simplest at favicon size; the compass stays only in the name."],
-];
-const svg=k=>`<svg viewBox="0 0 30 30">${M[k]()}</svg>`;
-const side=(cls,k)=>`<div class="${cls}"><span class="lock">${svg(k)}<span>${W[k]}</span></span><div class="icons"><span class="app">${svg(k)}</span><span class="fav">${svg(k)}</span><small>app · 16px</small></div></div>`;
-const g=document.getElementById("grid");
-OPTS.forEach(([k,n,why],i)=>{const s=document.createElement("section");s.className="opt";
- s.innerHTML=`<h2><b>${String.fromCharCode(65+i)}</b>${n}</h2><p>${why}</p><div class="stage">${side("lt",k)}${side("dk",k)}</div>`;g.appendChild(s)});
-</script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Logo Options</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      :root {
+        --ink: #141412;
+        --bg: #fff;
+        --main: #f5f4f0;
+        --soft: #efede6;
+        --mute: #6f6b62;
+        --signal: #c6f25a;
+        --sfg: #0d0d0d;
+      }
+      body {
+        font-family: Urbanist, system-ui, sans-serif;
+        background: #fff;
+        color: #141412;
+        padding: 32px 16px 80px;
+      }
+      .page {
+        max-width: 1280px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 34px;
+        letter-spacing: -0.03em;
+      }
+      .lede {
+        color: #666;
+        margin: 8px 0 26px;
+        font-size: 17px;
+        max-width: 780px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+        gap: 28px;
+      }
+      @media (max-width: 640px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .opt h2 {
+        font-size: 20px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .opt h2 b {
+        background: #141412;
+        color: #fff;
+        border-radius: 999px;
+        font-size: 13px;
+        padding: 3px 11px;
+      }
+      .opt p {
+        color: #666;
+        margin: 6px 0 12px;
+        font-size: 15px;
+        min-height: 42px;
+      }
+      .stage {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: 0 0 0 1px rgb(0 0 0/0.08);
+      }
+      .lt,
+      .dk {
+        padding: 26px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        align-items: flex-start;
+      }
+      .lt {
+        background: var(--main);
+        color: #141412;
+        --ink: #141412;
+        --paper: #f5f4f0;
+      }
+      .dk {
+        background: #121210;
+        color: #f4f3ee;
+        --ink: #f4f3ee;
+        --paper: #121210;
+      }
+      .lock {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .lock svg {
+        width: 30px;
+        height: 30px;
+        flex-shrink: 0;
+      }
+      .icons {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .icons .app svg {
+        width: 44px;
+        height: 44px;
+      }
+      .icons .fav svg {
+        width: 16px;
+        height: 16px;
+      }
+      .icons small {
+        font-size: 11px;
+        color: #8a867c;
+      }
+      .w-light {
+        font-weight: 300;
+      }
+      .w-bold {
+        font-weight: 800;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <h1>Logo options</h1>
+      <p class="lede">
+        Each option shows the header lockup, an app icon and the 16px favicon, on warm stone (light)
+        and near-black (dark). All keep the compass idea and use lime only as the one strong accent.
+      </p>
+      <div class="grid" id="grid"></div>
+    </div>
+    <script>
+      // marks: functions returning svg inner markup on a 30x30 box. Use var(--ink), var(--paper), var(--signal).
+      const I = "var(--ink)",
+        P = "var(--paper)",
+        S = "var(--signal)",
+        F = "var(--sfg)";
+      const needle = (n, s) =>
+        `<path d="M15 6l4 9h-8z" fill="${n}"/><path d="M11 15h8l-4 9z" fill="${s}"/>`;
+      const M = {
+        a: () =>
+          `<circle cx="15" cy="15" r="13" fill="none" stroke="${I}" stroke-width="3"/><path d="M15 6l4 9-4 9-4-9z" fill="${I}"/>`,
+        b: () =>
+          `<circle cx="15" cy="15" r="13" fill="none" stroke="${I}" stroke-width="3"/>${needle(S, I)}`,
+        c: () => `<circle cx="15" cy="15" r="15" fill="${I}"/>${needle(S, P)}`,
+        d: () =>
+          `<rect width="30" height="30" rx="9" fill="${S}"/><circle cx="15" cy="15" r="9.5" fill="none" stroke="${F}" stroke-width="2.4"/><path d="M15 8.5l3 6.5-3 6.5-3-6.5z" fill="${F}"/>`,
+        e: () =>
+          `<circle cx="15" cy="15" r="13" fill="none" stroke="${I}" stroke-width="2"/>${[0, 90, 180, 270].map((r) => `<rect x="14" y="1" width="2" height="4" fill="${I}" transform="rotate(${r} 15 15)"/>`).join("")}<g transform="rotate(35 15 15)">${needle(S, I)}</g>`,
+        f: () =>
+          `<circle cx="15" cy="15" r="15" fill="${S}"/><g transform="rotate(35 15 15)"><path d="M15 5l4.5 10h-9z" fill="${F}"/><path d="M10.5 15h9L15 25z" fill="${F}" opacity=".35"/></g>`,
+        g: () =>
+          `<path d="M15 2a13 13 0 1 1 -12.4 9" fill="none" stroke="${I}" stroke-width="3" stroke-linecap="round"/><circle cx="4.2" cy="7" r="2.6" fill="${S}"/><path d="M15 8l3.5 7-3.5 7-3.5-7z" fill="${I}"/>`,
+        h: () =>
+          `<rect width="30" height="30" rx="9" fill="${I}"/><text x="15" y="21.5" text-anchor="middle" font-family="Urbanist" font-weight="800" font-size="18" fill="${P}">b</text><circle cx="21.5" cy="8" r="3" fill="${S}"/>`,
+      };
+      const W = {
+        a: `BalloCRM`,
+        b: `BalloCRM`,
+        c: `BalloCRM`,
+        d: `BalloCRM`,
+        e: `Ballo<span class="w-light">CRM</span>`,
+        f: `<span class="w-bold">ballo</span><span class="w-light">crm</span>`,
+        g: `Ballo<span class="w-light">CRM</span>`,
+        h: `<span class="w-bold">ballo</span>crm`,
+      };
+      const OPTS = [
+        [
+          "a",
+          "Current",
+          "The ring and needle in one ink colour. Clean and safe, but nothing ties it to the lime brand.",
+        ],
+        [
+          "b",
+          "Lime north",
+          "Same mark, but the north half of the needle is lime: 'this way to the deal'. Smallest change, instantly on-brand.",
+        ],
+        [
+          "c",
+          "Solid disc",
+          "A filled ink disc with a lime-and-paper needle. Bolder, reads well tiny, works as an app icon as is.",
+        ],
+        [
+          "d",
+          "Lime tile",
+          "A lime rounded square with a black compass. The loudest option; the logo becomes the one lime element in the header.",
+        ],
+        [
+          "e",
+          "Bearing",
+          "Thin ring with N/E/S/W ticks and the needle tilted to 35°, like taking a bearing. More precise and 'instrument'; wordmark with light CRM.",
+        ],
+        [
+          "f",
+          "Lime coin",
+          "A lime circle with a tilted black needle, the south half faded. Friendly and modern; lowercase ballo/crm wordmark.",
+        ],
+        [
+          "g",
+          "Open ring",
+          "The ring opens like a 'C' (for CRM) with a lime dot at the start: the signal on the dial. More abstract and ownable.",
+        ],
+        [
+          "h",
+          "Monogram",
+          "A black tile with a lowercase b and a lime dot, no compass. Simplest at favicon size; the compass stays only in the name.",
+        ],
+      ];
+      const svg = (k) => `<svg viewBox="0 0 30 30">${M[k]()}</svg>`;
+      const side = (cls, k) =>
+        `<div class="${cls}"><span class="lock">${svg(k)}<span>${W[k]}</span></span><div class="icons"><span class="app">${svg(k)}</span><span class="fav">${svg(k)}</span><small>app · 16px</small></div></div>`;
+      const g = document.getElementById("grid");
+      OPTS.forEach(([k, n, why], i) => {
+        const s = document.createElement("section");
+        s.className = "opt";
+        s.innerHTML = `<h2><b>${String.fromCharCode(65 + i)}</b>${n}</h2><p>${why}</p><div class="stage">${side("lt", k)}${side("dk", k)}</div>`;
+        g.appendChild(s);
+      });
+    </script>
+  </body>
+</html>

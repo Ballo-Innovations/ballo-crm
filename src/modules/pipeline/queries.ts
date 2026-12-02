@@ -8,7 +8,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
-import { accountReadFilter, scopeFor, type RbacUser } from "@/lib/rbac";
+import { accountReadFilter, scopeFor, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
 
 import type { Stage } from "@prisma/client";
 
@@ -131,7 +131,7 @@ export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardRe
   const db = tenantDb(user.organisationId);
   const visible: Prisma.OpportunityWhereInput = {
     stage: { in: [...OPEN_STAGES] },
-    account: accountReadFilter(user),
+    ...opportunityReadFilter(user),
   };
   const words = p.q.split(/\s+/).filter(Boolean);
   const where: Prisma.OpportunityWhereInput = {
@@ -190,7 +190,7 @@ export async function getOpportunity(
 ): Promise<OpportunityDetail | null> {
   const db = tenantDb(user.organisationId);
   const o = await db.opportunity.findFirst({
-    where: { id, account: accountReadFilter(user) },
+    where: { id, ...opportunityReadFilter(user) },
     select: {
       id: true,
       name: true,

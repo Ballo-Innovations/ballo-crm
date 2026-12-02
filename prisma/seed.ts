@@ -291,7 +291,9 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
   }
 
   // Contracts on the master services agreement template, with every merge field filled.
-  const template = await db.contractTemplate.findFirstOrThrow({ where: { ...ORG, name: MSA_TEMPLATE } });
+  const template = await db.contractTemplate.findFirstOrThrow({
+    where: { ...ORG, name: MSA_TEMPLATE },
+  });
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   await db.contract.createMany({
     data: demo.contracts.map((c) => ({

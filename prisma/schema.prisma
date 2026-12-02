@@ -225,6 +225,7 @@ model User {
   audits             AuditLog[]
   apiKeys            ApiKey[]
   notifications      Notification[]
+  sentContracts      Contract[]     @relation("ContractSentBy")
 }
 
 model Account {
@@ -526,6 +527,9 @@ model Contract {
   signedPdfKey      String?
   mergeData         Json
   signers           Signer[]
+  /// Who sent it for signature; told when it is signed.
+  sentById          String?
+  sentBy            User?            @relation("ContractSentBy", fields: [sentById], references: [id], onDelete: SetNull)
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
@@ -617,6 +621,8 @@ enum NotificationKind {
   LEAD_ASSIGNED
   LEAD_CONVERTED
   INSIGHT
+  DEAL_ASSIGNED
+  CONTRACT_SIGNED
 }
 
 /// In-app notifications for one user (bell in the top bar).

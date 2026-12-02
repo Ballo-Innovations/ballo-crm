@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { signIn, signInWait } from "./helpers";
 import { db, withRole } from "./db";
 
 // E8-02: Settings, Audit log. A Kanban move (TC-11) shows with its stage diff (TC-70).
@@ -73,7 +73,7 @@ test("the audit API is for admins only", async ({ page }) => {
   await page.getByLabel("Work email").fill("bwalya@compass.zm");
   await page.getByLabel("Password").fill("Compass!2026");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
   const api = await page.request.get("/api/v1/admin/audit");
   expect(api.status()).toBe(403);
 });

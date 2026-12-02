@@ -304,6 +304,8 @@ describe("E7-03..E7-05 generate, send, sign", () => {
       { store },
     );
     expect(r.status).toBe("PARTIALLY_SIGNED");
+    // Not signed yet: nobody is told.
+    expect(await org.db.notification.count({ where: { kind: "CONTRACT_SIGNED" } })).toBe(0);
     const row = await org.db.contract.findUniqueOrThrow({
       where: { id },
       include: { signers: true },
@@ -368,9 +370,53 @@ describe("E7-03..E7-05 generate, send, sign", () => {
       { store },
     );
     expect(r.status).toBe("SIGNED");
+    // The account owner (rep) and the sender (legal) each hear it once; it opens the contract.
+    for (const userId of [rep.id, legal.id]) {
+      const notes = await org.db.notification.findMany({
+        where: { userId, kind: "CONTRACT_SIGNED" },
+      });
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toMatchObject({ href: `/contracts?open=${id}` });
+    }
     const signed = await PDFDocument.load(files.get(`contracts/${id}/signed.pdf`)!);
     const original = await PDFDocument.load(files.get(`contracts/${id}/contract.pdf`)!);
     expect(signed.getPageCount()).toBe(original.getPageCount() + 1);
+  });
+});
+
+describe("contract signed notification", () => {
+  it("tells one person once when the account owner sent it", async () => {
+    const manager = await org.user("mgr2", "MANAGER");
+    const mgr = manager;
+    const acc = await org.db.account.create({
+      data: { name: `${TAG} Owned Sender`, sector: "MINING", city: "Ndola", ownerId: mgr.id },
+    });
+    try {
+      const id = (
+        await createContract(manager, { templateId, accountId: acc.id, values: values() })
+      ).id;
+      await generateContractPdf(manager, id, { store });
+      await sendContract(
+        manager,
+        id,
+        { signers: [{ name: "Ruth Phiri", email: "ruth@kafue.example" }] },
+        { email },
+      );
+      const token = (await org.db.signer.findFirstOrThrow({ where: { contractId: id } })).token;
+      const r = await signContract(
+        { token, signature: pngDataUrl(), consent: true },
+        { ip: null },
+        { store },
+      );
+      expect(r.status).toBe("SIGNED");
+      const notes = await org.db.notification.findMany({
+        where: { kind: "CONTRACT_SIGNED", href: `/contracts?open=${id}` },
+      });
+      expect(notes.map((n) => n.userId)).toEqual([mgr.id]);
+    } finally {
+      await org.db.contract.deleteMany({ where: { accountId: acc.id } });
+      await org.db.account.delete({ where: { id: acc.id } });
+    }
   });
 });
 

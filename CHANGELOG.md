@@ -55,10 +55,29 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- A deal reassigned to a rep on another team's account now shows on their board, opens from their "assigned to you" notification and counts in their focus list and dashboards. Deals were only visible through the account's owner.
+
+
+### Fixed
+
+- Engagement: the chart total now reads "events in the last 12 months", so it no longer looks at odds with the log's all-time count.
+- ABM: the account plan and playbook sit above the committee maps in the account modal, and "Generate from deal gaps" leaves a new plan's objectives and strategy empty instead of saving "Not set yet." (older plans with it read as empty).
+- Lists on phones: the whole row card opens the row, not only its title.
+- Renewals: its own loading state with the Renewals title.
 - Settings: the section tabs no longer collapse to nothing when a tab's content is tall, so every tab can be reached again.
 
 
 ### Added
+
+- Notifications: when a contract becomes Signed, the account's owner and the person who sent it
+  for signature are told (once each, or once if they are the same person); the notification
+  opens the contract. Contracts now record who sent them (`Contract.sentById`).
+- Pipeline: managers and admins can change a deal's owner from the deal form (an active user
+  only, audited); the new owner gets a "deal assigned to you" notification that opens the deal.
+  Reps keep their deals as before.
+- CI: the e2e job runs MinIO and the mock-integrations service, so the contract generate, send
+  and sign flow and the call, SMS and eSPF spec run in CI instead of their "down" or skipped
+  paths. The e2e sign-in now waits as long as the test allows instead of a fixed 15 seconds.
 
 - Lead engine web search and page fetch (E13-07). `webSearch()` asks Brave Search first and
   Google Programmable Search when Brave fails, or recorded fixtures with no keys or in mock mode;

@@ -49,6 +49,35 @@ export function dealUpdated(deal: Deal, actor: Actor): NotificationDraft {
   };
 }
 
+/** A manager or admin made you the deal's owner. */
+export function dealAssigned(deal: Deal, actor: Actor): NotificationDraft {
+  return {
+    userId: deal.ownerId,
+    kind: "DEAL_ASSIGNED",
+    title: `${deal.name} was assigned to you`,
+    body: `${actor.name} made you the deal's owner.`,
+    href: `/pipeline?open=${deal.id}`,
+  };
+}
+
+/**
+ * Every signer has signed: the account's owner and whoever sent it for signature hear it, once
+ * each (one notice when they are the same person, none for a sender nobody recorded).
+ */
+export function contractSigned(
+  contract: { id: string; title: string; accountName: string },
+  people: { accountOwnerId: string | null; sentById: string | null },
+): NotificationDraft[] {
+  const ids = [people.accountOwnerId, people.sentById].filter((id): id is string => !!id);
+  return [...new Set(ids)].map((userId) => ({
+    userId,
+    kind: "CONTRACT_SIGNED",
+    title: `${contract.title} was signed`,
+    body: `Every signer has signed the contract for ${contract.accountName}. The signed PDF is ready.`,
+    href: `/contracts?open=${contract.id}`,
+  }));
+}
+
 /** Someone opened a deal on an account you own. */
 export function accountDealCreated(
   deal: { id: string; name: string },

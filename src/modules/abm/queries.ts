@@ -8,12 +8,20 @@ import "server-only";
 import { Stage, type Prisma } from "@prisma/client";
 
 import { tenantDb } from "@/lib/tenant-db";
-import { accountReadFilter, assertCan, can, canEditRecord, type RbacUser } from "@/lib/rbac";
+import {
+  accountReadFilter,
+  assertCan,
+  can,
+  canEditRecord,
+  type RbacUser,
+  opportunityReadFilter,
+} from "@/lib/rbac";
 
 import {
   committeeCoverage,
   filterStrategic,
   parsePlaybook,
+  planText,
   sortStrategic,
   toMemberView,
   toStrategicRow,
@@ -119,8 +127,8 @@ export async function getAbmAccount(
     owner: a.owner.name,
     plan: a.accountPlan
       ? {
-          objectives: a.accountPlan.objectives,
-          strategy: a.accountPlan.strategy,
+          objectives: planText(a.accountPlan.objectives),
+          strategy: planText(a.accountPlan.strategy),
           playbook: parsePlaybook(a.accountPlan.playbook),
           updatedAt: a.accountPlan.updatedAt,
         }
@@ -159,7 +167,7 @@ export async function getCommitteeView(
 ): Promise<CommitteeView | null> {
   const db = tenantDb(user.organisationId);
   const o = await db.opportunity.findFirst({
-    where: { id: opportunityId, account: accountReadFilter(user) },
+    where: { id: opportunityId, ...opportunityReadFilter(user) },
     select: {
       id: true,
       ownerId: true,

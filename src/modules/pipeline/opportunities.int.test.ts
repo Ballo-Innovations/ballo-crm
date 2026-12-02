@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
+import { db } from "@/lib/db";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { changeOpportunityStage, createOpportunity, updateOpportunity } from "./mutations";
@@ -192,5 +193,76 @@ describe("changeOpportunityStage", () => {
     expect((await caught(changeOpportunityStage(teammate, o.id, { stage: "DISCOVER" }))).code).toBe(
       "FORBIDDEN",
     );
+  });
+});
+
+describe("deal owner reassignment", () => {
+  const assigned = (userId: string, dealId: string) =>
+    org.db.notification.findMany({
+      where: { userId, kind: "DEAL_ASSIGNED", href: `/pipeline?open=${dealId}` },
+    });
+
+  it("lets a manager hand a deal to an active user, audits it and tells the new owner", async () => {
+    const o = await createOpportunity(rep, input({ name: `${TAG} reassign` }));
+    const saved = await updateOpportunity(
+      manager,
+      o.id,
+      input({ name: `${TAG} reassign`, ownerId: teammate.id }),
+    );
+    expect(saved.ownerId).toBe(teammate.id);
+    const audit = await org.db.auditLog.findFirst({
+      where: { entity: "Opportunity", entityId: o.id, actorId: manager.id, action: "UPDATE" },
+      orderBy: { at: "desc" },
+    });
+    expect(audit?.before).toMatchObject({ ownerId: rep.id });
+    expect(audit?.after).toMatchObject({ ownerId: teammate.id });
+    const notes = await assigned(teammate.id, o.id);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ title: `${TAG} reassign was assigned to you` });
+    // The new owner hears it once, as an assignment, not also as "was edited".
+    expect(
+      await org.db.notification.count({
+        where: { userId: teammate.id, kind: "DEAL_UPDATED", href: `/pipeline?open=${o.id}` },
+      }),
+    ).toBe(0);
+  });
+
+  it("refuses an inactive or unknown owner", async () => {
+    const o = await createOpportunity(rep, input({ name: `${TAG} inactive` }));
+    const membership = { userId: otherTeam.id, organisationId: org.id };
+    await db.membership.updateMany({ where: membership, data: { active: false } });
+    try {
+      const e = await caught(
+        updateOpportunity(manager, o.id, input({ name: `${TAG} inactive`, ownerId: otherTeam.id })),
+      );
+      expect(e.code).toBe("VALIDATION");
+      expect(e.fields?.ownerId).toBeTruthy();
+      const unknown = await caught(
+        updateOpportunity(manager, o.id, input({ name: `${TAG} inactive`, ownerId: "nobody" })),
+      );
+      expect(unknown.code).toBe("VALIDATION");
+    } finally {
+      await db.membership.updateMany({ where: membership, data: { active: true } });
+    }
+    expect((await org.db.opportunity.findUniqueOrThrow({ where: { id: o.id } })).ownerId).toBe(
+      rep.id,
+    );
+  });
+
+  it("ignores an owner a rep sends, and sends no assignment", async () => {
+    const o = await createOpportunity(rep, input({ name: `${TAG} rep-keeps` }));
+    const saved = await updateOpportunity(
+      rep,
+      o.id,
+      input({ name: `${TAG} rep-keeps`, ownerId: teammate.id }),
+    );
+    expect(saved.ownerId).toBe(rep.id);
+    expect(await assigned(teammate.id, o.id)).toHaveLength(0);
+  });
+
+  it("sends nothing new when the owner is unchanged", async () => {
+    const o = await createOpportunity(rep, input({ name: `${TAG} same` }));
+    await updateOpportunity(manager, o.id, input({ name: `${TAG} same`, ownerId: rep.id }));
+    expect(await assigned(rep.id, o.id)).toHaveLength(0);
   });
 });

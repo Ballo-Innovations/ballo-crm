@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { expectNoHorizontalScroll, signIn } from "./helpers";
-import { db, withRole } from "./db";
+import { e2eUser, expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
+import { DEMO_ORG_ID, db, withRole } from "./db";
 
 // E1-04: the Kanban board. Each test builds its own account and deals under a tag, and the
 // board is searched by that tag so other data never interferes.
@@ -196,4 +196,59 @@ test("on desktop each column scrolls its own cards and the page stays put", asyn
   await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   expect(await page.locator("#main").evaluate((el) => el.scrollTop)).toBe(0);
   expect((await header.boundingBox())?.y).toBe(before?.y);
+});
+
+// Deal owner reassignment: an admin hands a deal to a rep from the deal form; the rep is told
+// and the notification opens the deal.
+test("an admin reassigns a deal and the new owner's notification opens it", async ({
+  page,
+}, info) => {
+  test.slow(); // two sign-ins and a save
+  const prefix = `${TAG}-own${info.project.name.length}`;
+  const { racks } = await seed(prefix);
+  const admin = await db.user.findUniqueOrThrow({ where: { email: e2eUser.email } });
+  const rep = await db.user.create({
+    data: {
+      email: `${prefix}-rep-${process.pid}@test.local`,
+      name: `${prefix} Rep`,
+      password: admin.password,
+      lastOrganisationId: DEMO_ORG_ID,
+      memberships: { create: { organisationId: DEMO_ORG_ID, role: "REP" } },
+    },
+  });
+  try {
+    await openBoard(page, prefix);
+    await page.goto(`/pipeline?q=${encodeURIComponent(prefix)}&open=${racks.id}`);
+    const drawer = page.getByRole("dialog", { name: `${prefix} Racks` });
+    await drawer.getByRole("button", { name: "Edit deal" }).click();
+    const owner = drawer.getByLabel("Owner");
+    await expect(owner).toHaveValue(admin.id);
+    await expect(drawer.getByText("The new owner is notified.")).toBeVisible();
+    await owner.selectOption({ label: `${prefix} Rep` });
+    await drawer.getByRole("button", { name: "Save deal" }).click();
+    await expect(page.getByText("Deal saved")).toBeVisible();
+    await expect
+      .poll(
+        async () => (await db.opportunity.findUniqueOrThrow({ where: { id: racks.id } })).ownerId,
+      )
+      .toBe(rep.id);
+    await expectNoHorizontalScroll(page);
+
+    // The rep signs in, sees the notification and it opens the deal.
+    await page.context().clearCookies();
+    await page.goto("/login");
+    await page.getByLabel("Work email").fill(rep.email);
+    await page.getByLabel("Password").fill(e2eUser.password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
+    await page.getByRole("button", { name: /^Notifications/ }).click();
+    const panel = page.getByRole("dialog", { name: "Notifications" });
+    await panel.getByText(`${prefix} Racks was assigned to you`).click();
+    await expect(page).toHaveURL(new RegExp(`open=${racks.id}`));
+    await expect(page.getByRole("dialog", { name: new RegExp(`${prefix} Racks`) })).toBeVisible();
+  } finally {
+    await db.notification.deleteMany({ where: { userId: rep.id } });
+    await db.opportunity.updateMany({ where: { id: racks.id }, data: { ownerId: admin.id } });
+    await db.user.delete({ where: { id: rep.id } });
+  }
 });
