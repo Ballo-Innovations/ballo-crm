@@ -18,7 +18,9 @@ import {
   normalise,
   renewalsAnswer,
   scoreAnswer,
+  smallTalkAnswer,
   stagesAnswer,
+  unknownAnswer,
   whichDealAnswer,
 } from "./service";
 import type { PageContext } from "./types";
@@ -33,7 +35,6 @@ describe("detectIntent", () => {
   it.each([
     ["Hi Brutus", "greeting"],
     ["hello", "greeting"],
-    ["thanks", "greeting"],
     ["Which deals need attention?", "focus"],
     ["What should I work on today?", "focus"],
     ["Which deals close this month?", "focus"],
@@ -46,7 +47,16 @@ describe("detectIntent", () => {
     ["What is expiring soon", "renewals"],
     ["Tell me about Zamtel", "account"],
     ["What can you do?", "help"],
-    ["asdf qwerty", "help"],
+    ["so what can we talk about?", "help"],
+    ["What can I ask you?", "help"],
+    ["asdf qwerty", "unknown"],
+    ["how is the weather?", "account"],
+    ["tell me a joke", "unknown"],
+    ["How are you?", "smalltalk"],
+    ["thanks", "smalltalk"],
+    ["Who are you?", "smalltalk"],
+    ["ok", "smalltalk"],
+    ["bye", "smalltalk"],
   ])("%s -> %s", (q, kind) => {
     expect(detectIntent(q, PIPELINE).kind).toBe(kind);
   });
@@ -54,6 +64,50 @@ describe("detectIntent", () => {
   it("a summary asked with an account open is about that account", () => {
     expect(detectIntent("Summarise this", ACCOUNT_OPEN).kind).toBe("account");
     expect(detectIntent("Summarise my pipeline", ACCOUNT_OPEN).kind).toBe("stages");
+  });
+});
+
+describe("detectIntent: soft and small-talk details", () => {
+  it("'how is ...' is an account question only if a record turns out to be named", () => {
+    expect(detectIntent("how is the weather?", PIPELINE)).toEqual({ kind: "account", soft: true });
+    expect(detectIntent("Tell me about Zamtel", PIPELINE)).toEqual({
+      kind: "account",
+      soft: false,
+    });
+  });
+  it("says which small talk it is", () => {
+    expect(detectIntent("How are you doing?", PIPELINE)).toEqual({
+      kind: "smalltalk",
+      topic: "howareyou",
+    });
+    expect(detectIntent("thank you brutus", PIPELINE)).toEqual({
+      kind: "smalltalk",
+      topic: "thanks",
+    });
+    expect(detectIntent("who are you", PIPELINE)).toEqual({ kind: "smalltalk", topic: "who" });
+    expect(detectIntent("cool", PIPELINE)).toEqual({ kind: "smalltalk", topic: "ack" });
+    expect(detectIntent("goodbye", PIPELINE)).toEqual({ kind: "smalltalk", topic: "bye" });
+  });
+});
+
+describe("small talk and unknown answers", () => {
+  it("answers small talk briefly, with no numbers, and offers questions", () => {
+    for (const topic of ["howareyou", "thanks", "who", "ack", "bye"] as const) {
+      const a = smallTalkAnswer(topic);
+      expect(a.text.length).toBeLessThan(160);
+      expect(numbers(a.text)).toEqual([]);
+      expect(a.followUps.length).toBeGreaterThan(0);
+    }
+    expect(smallTalkAnswer("who").text).toMatch(/^I'm Brutus/);
+  });
+  it("says plainly when a question is outside the records, without the full help text", () => {
+    const a = unknownAnswer();
+    expect(a.text).toMatch(/outside what I can see/);
+    expect(a.text).not.toBe(helpAnswer().text);
+    expect(a.followUps.length).toBeGreaterThan(0);
+  });
+  it("keeps the help reply short", () => {
+    expect(helpAnswer().text.length).toBeLessThan(200);
   });
 });
 

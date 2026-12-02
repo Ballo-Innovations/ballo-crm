@@ -31,7 +31,9 @@ import {
   noDealAnswer,
   renewalsAnswer,
   scoreAnswer,
+  smallTalkAnswer,
   stagesAnswer,
+  unknownAnswer,
   whichDealAnswer,
   type DealChoice,
   type StageFact,
@@ -78,6 +80,8 @@ export async function answerQuestion(
   const intent = detectIntent(question, ctx);
   if (intent.kind === "greeting") return greetingAnswer(user.name.split(/\s+/)[0] || user.name);
   if (intent.kind === "help") return helpAnswer();
+  if (intent.kind === "smalltalk") return smallTalkAnswer(intent.topic);
+  if (intent.kind === "unknown") return unknownAnswer();
   if (!can(user, "records.view")) return noAccessAnswer();
 
   switch (intent.kind) {
@@ -94,7 +98,7 @@ export async function answerQuestion(
     case "score":
       return scoreFor(user, question, ctx, now);
     case "account":
-      return accountFor(user, question, ctx);
+      return accountFor(user, question, ctx, intent.soft);
   }
 }
 
@@ -187,15 +191,14 @@ async function accountFor(
   user: SessionUser,
   question: string,
   ctx: PageContext,
+  soft: boolean,
 ): Promise<ChatAnswer> {
   const { deals, accounts } = await visibleNames(user);
+  const named = findNamed(question, accounts)[0]?.id ?? findNamed(question, deals)[0]?.accountId;
+  // "How is the weather?" names no record: it is not about the account that happens to be open.
+  if (soft && !named) return unknownAnswer();
   const pageDeal = deals.find((d) => d.id === dealOnPage(ctx));
-  const accountId =
-    findNamed(question, accounts)[0]?.id ??
-    findNamed(question, deals)[0]?.accountId ??
-    accountOnPage(ctx) ??
-    pageDeal?.accountId ??
-    null;
+  const accountId = named ?? accountOnPage(ctx) ?? pageDeal?.accountId ?? null;
   if (!accountId) return noAccountAnswer();
   const [overview, open] = await Promise.all([
     getAccountOverview(user, accountId),

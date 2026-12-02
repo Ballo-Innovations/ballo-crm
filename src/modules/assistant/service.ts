@@ -8,7 +8,7 @@ import type { Grade, Stage } from "@prisma/client";
 
 import { formatZMWCompact } from "@/lib/money";
 
-import type { AnswerLink, ChatAnswer, Intent, PageContext } from "./types";
+import type { AnswerLink, ChatAnswer, Intent, PageContext, SmallTalk } from "./types";
 
 const GRADE_NAME: Record<Grade, string> = {
   PLATINUM: "Platinum",
@@ -31,16 +31,32 @@ export function normalise(text: string): string {
 
 const has = (q: string, pattern: RegExp) => pattern.test(q);
 
-const GREETING =
-  /^(hi|hello|hey|hiya|good (morning|afternoon|evening)|thanks|thank you)( brutus)?$/;
+const GREETING = /^(hi|hello|hey|hiya|good (morning|afternoon|evening))( brutus| there)?$/;
+/** Small talk, whole message only, so "thanks, and which deals close soon?" is still a question. */
+const SMALL_TALK: readonly [SmallTalk, RegExp][] = [
+  [
+    "howareyou",
+    /^(how are (you|things)( doing)?|how s it going|how is it going|whats up|sup|you ok|you there|are you there)( brutus)?$/,
+  ],
+  ["thanks", /^(thanks|thank you|thx|cheers|great thanks|thanks a lot)( brutus)?$/],
+  [
+    "who",
+    /^(who are you|what are you|whats your name|what is your name|are you (a bot|ai|human))( brutus)?$/,
+  ],
+  ["bye", /^(bye|goodbye|see you|later|good night)( brutus)?$/],
+  ["ack", /^(ok|okay|k|cool|nice|great|got it|alright|sure|perfect|awesome|good)( brutus)?$/],
+];
 const RENEWALS = /\b(renew\w*|contracts?|expir\w*|ending|end soon|lapse\w*)\b/;
 const FOCUS =
   /\b(attention|focus|priorit\w*|work on|first|urgent|today|this week|at risk|stuck|clos(e|es|ing))\b/;
 const SCORE =
   /\b(why|grade[ds]?|scor\w*|bronze|silver|gold|platinum|explain|improve|raise|lift|boost)\b/;
 const STAGES = /\b(summar\w*|stages?|pipeline|overview|how many|total|forecast)\b/;
-const ACCOUNT = /\b(account|customer|client|tell me about|how is|how are)\b/;
-const HELP = /\b(help|what can you|who are you|what do you)\b/;
+const ACCOUNT = /\b(account|customer|client|tell me about)\b/;
+/** "How is X?" is about an account only when X turns out to be one; the queries decide. */
+const SOFT_ACCOUNT = /\b(how is|how are|hows)\b/;
+const HELP =
+  /\b(help|what can (you|i|we)|what (do|does) (you|brutus)|how do (you|i) (work|use)|what are you for)\b/;
 
 /**
  * What the question is about. Specific asks win over general ones: "why is this deal Bronze"
@@ -50,17 +66,20 @@ const HELP = /\b(help|what can you|who are you|what do you)\b/;
 export function detectIntent(question: string, ctx: PageContext): Intent {
   const q = normalise(question);
   if (!q || GREETING.test(q)) return { kind: "greeting" };
+  const talk = SMALL_TALK.find(([, re]) => re.test(q));
+  if (talk) return { kind: "smalltalk", topic: talk[0] };
   if (has(q, HELP)) return { kind: "help" };
   if (has(q, RENEWALS)) return { kind: "renewals" };
   if (has(q, SCORE)) return { kind: "score" };
   if (has(q, FOCUS)) return { kind: "focus" };
   const onAccount = ctx.path.startsWith("/accounts") && ctx.openId !== null;
   if (has(q, STAGES)) {
-    if (onAccount && !/\b(stages?|pipeline)\b/.test(q)) return { kind: "account" };
+    if (onAccount && !/\b(stages?|pipeline)\b/.test(q)) return { kind: "account", soft: false };
     return { kind: "stages" };
   }
-  if (has(q, ACCOUNT)) return { kind: "account" };
-  return { kind: "help" };
+  if (has(q, ACCOUNT)) return { kind: "account", soft: false };
+  if (has(q, SOFT_ACCOUNT)) return { kind: "account", soft: true };
+  return { kind: "unknown" };
 }
 
 /**
@@ -114,7 +133,32 @@ export function greetingAnswer(firstName: string): ChatAnswer {
 
 export function helpAnswer(): ChatAnswer {
   return {
-    text: "I answer from your BalloCRM records: which deals to work first, why a deal has its grade and how to raise it, your pipeline by stage, an account at a glance, and contracts coming up for renewal. Name a deal or an account, or open one and ask.",
+    text: "I look things up in your records: deals to work first, why a deal has its grade, your pipeline, an account, and upcoming renewals. Pick one below or name a deal.",
+    links: [],
+    followUps: SUGGESTIONS,
+  };
+}
+
+const SMALL_TALK_REPLY: Record<SmallTalk, string> = {
+  howareyou: "All good, thanks for asking. What would you like to look at?",
+  thanks: "You're welcome. Anything else?",
+  who: "I'm Brutus, the assistant in BalloCRM. I look up your deals, scores, pipeline, accounts and renewals.",
+  ack: "Anything else I can look up?",
+  bye: "Bye for now. I'm here when you need me.",
+};
+
+export function smallTalkAnswer(topic: SmallTalk): ChatAnswer {
+  return {
+    text: SMALL_TALK_REPLY[topic],
+    links: [],
+    followUps: SUGGESTIONS,
+  };
+}
+
+/** A question about something the records do not hold (the weather, a joke, the news). */
+export function unknownAnswer(): ChatAnswer {
+  return {
+    text: "That's outside what I can see: I only know what is in BalloCRM. Try one of these, or name a deal or an account.",
     links: [],
     followUps: SUGGESTIONS,
   };

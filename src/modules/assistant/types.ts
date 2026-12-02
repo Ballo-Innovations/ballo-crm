@@ -18,11 +18,16 @@ export type PageContext = {
 export type Intent =
   | { kind: "greeting" }
   | { kind: "help" }
+  | { kind: "smalltalk"; topic: SmallTalk }
+  | { kind: "unknown" }
   | { kind: "focus" }
   | { kind: "score" }
   | { kind: "stages" }
-  | { kind: "account" }
+  /** `soft`: only a loose phrase ("how is ..."), so it counts only if a record is named or open. */
+  | { kind: "account"; soft: boolean }
   | { kind: "renewals" };
+
+export type SmallTalk = "howareyou" | "thanks" | "who" | "ack" | "bye";
 
 /** A record the reply points to; the island shows it as a link. */
 export type AnswerLink = { label: string; detail: string; href: string };
