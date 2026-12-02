@@ -63,6 +63,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- The Account 360 drawer no longer logs a React duplicate-key error: the eSPF sync and the
+  marketing consent toggle were both keyed by the account id.
 - A deal reassigned to a rep on another team's account now shows on their board, opens from their "assigned to you" notification and counts in their focus list and dashboards. Deals were only visible through the account's owner.
 
 
