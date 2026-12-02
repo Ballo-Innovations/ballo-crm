@@ -351,3 +351,30 @@ describe("focusTask", () => {
     expect(task.avoidTerms).not.toContain("draas");
   });
 });
+
+// Test strategy, AI rule 8: a fault seen in real Brutus output becomes a rejection rule.
+describe("a reply cut off before its full stop (seen on brutus-dev, 2026-12-02)", () => {
+  it("is rejected as unfinished, for a narrative and for a one-liner", () => {
+    const cut =
+      "Offer Disaster Recovery as a Service to Zambezi Commercial Bank because they are colocation";
+    expect(acceptNarrative(cut, facts)).toEqual({ ok: false, reason: "unfinished" });
+    expect(acceptNarrative(`${cut} customers.`, facts).ok).toBe(true);
+    const focus: FocusFacts = {
+      dealName: "Kafue Bank - DRaaS",
+      accountName: "Kafue Bank",
+      stage: "Negotiate",
+      grade: "Gold",
+      score: 58,
+      weightedValue: 1_500_000_00,
+      urgency: "Quiet 18 days",
+      nextStep: null,
+      productCodes: ["DRAAS"],
+      catalogue: facts.catalogue,
+    };
+    expect(acceptOneLiner("Quiet 18 days, call the", focus)).toEqual({
+      ok: false,
+      reason: "unfinished",
+    });
+    expect(acceptOneLiner("Quiet 18 days, call today!", focus).ok).toBe(true);
+  });
+});

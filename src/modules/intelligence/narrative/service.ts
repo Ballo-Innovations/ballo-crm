@@ -29,6 +29,7 @@ export type RejectReason =
   | "empty"
   | "too long"
   | "too many sentences"
+  | "unfinished"
   | "number not in the facts"
   | "product not in the facts";
 
@@ -119,6 +120,8 @@ function checkReply(reply: string, f: CheckFacts): Accepted {
   if (text.length > f.limits.maxChars) return { ok: false, reason: "too long" };
   const sentences = text.match(/[.!?]+(?=\s|$)/g)?.length ?? 0;
   if (sentences > f.limits.maxSentences) return { ok: false, reason: "too many sentences" };
+  // A reply cut off mid-sentence reads as broken on the card (seen in real output, E5-07).
+  if (!/[.!?]$/.test(text)) return { ok: false, reason: "unfinished" };
 
   const factsText = f.texts.join(" \n ");
   const allowed = new Set([...f.numbers, ...numbersIn(factsText)]);
@@ -138,7 +141,7 @@ function checkReply(reply: string, f: CheckFacts): Accepted {
 
 /**
  * Checks a model reply against the facts. Rejects one that is empty, longer than 300 characters
- * or three sentences, contains a number (percentage, amount or count) that is not in the facts,
+ * or three sentences, cut off before its full stop, contains a number (percentage, amount or count) that is not in the facts,
  * or names a catalogue product the facts do not mention. Returns the tidied text when it passes.
  */
 export function acceptNarrative(reply: string, f: RecommendationFacts): Accepted {
