@@ -200,7 +200,7 @@ describe("returnDueNurtureLeads", () => {
       ownerId: rep.id,
       source: "AUTOMATION",
       note: "Budget in March",
-      completedAt: null,
+      doneAt: null,
     });
     expect(tasks[0]!.dueAt.toISOString()).toBe(at.toISOString());
     const notes = await org.db.notification.findMany({
