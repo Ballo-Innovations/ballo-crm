@@ -279,3 +279,43 @@ describe("adapter calls across organisations", () => {
     expect(() => getAdapter("telephony", { config, http })).toThrow();
   });
 });
+
+// A delivery receipt carries no organisation: the provider only knows the message. The message
+// itself says whose it is (ADR-005), so a receipt is routed to the organisation that sent it.
+describe("organisationIdForMessage", () => {
+  it("finds the organisation whose outbound message it is, and nothing for an unknown one", async () => {
+    const { organisationIdForMessage } = await import("./webhook-store");
+    const { createTestOrg } = await import("@/test/tenant");
+    const tag = `msg${Date.now().toString(36)}`;
+    const one = await createTestOrg(`${tag}a`);
+    const two = await createTestOrg(`${tag}b`);
+    try {
+      const owner = await one.user("owner", "REP");
+      const account = await one.db.account.create({
+        data: { name: `${tag} Sender`, sector: "RETAIL", ownerId: owner.id },
+      });
+      await one.db.engagementEvent.create({
+        data: {
+          accountId: account.id,
+          type: "SMS",
+          title: "SMS out",
+          meta: { messageId: `${tag}-event` },
+        },
+      });
+      await two.db.integrationLog.create({
+        data: {
+          adapter: "SMS",
+          direction: "OUT",
+          status: "OK",
+          payload: { messageId: `${tag}-log` },
+        },
+      });
+      expect(await organisationIdForMessage(`${tag}-event`)).toBe(one.id);
+      expect(await organisationIdForMessage(`${tag}-log`)).toBe(two.id);
+      expect(await organisationIdForMessage(`${tag}-nobody`)).toBeNull();
+    } finally {
+      await one.remove();
+      await two.remove();
+    }
+  }, 120_000);
+});

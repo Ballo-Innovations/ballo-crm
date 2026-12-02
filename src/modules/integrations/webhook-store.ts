@@ -2,6 +2,7 @@ import "server-only";
 
 import { EngagementType, LeadChannel, type Prisma } from "@prisma/client";
 
+import { db as platformDb } from "@/lib/db";
 import { tenantDb } from "@/lib/tenant-db";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
@@ -12,6 +13,26 @@ import type { WebhookStore } from "./webhook";
 
 function asObject(value: Prisma.JsonValue | null): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+}
+
+/**
+ * Whose message this is: the organisation of the engagement event or outbound log row that
+ * carries the provider's `messageId`. A delivery receipt names only the message, so this is how
+ * it finds its organisation (ADR-005). A platform lookup on purpose: there is no tenant until it
+ * answers. Null when nobody sent such a message.
+ */
+export async function organisationIdForMessage(messageId: string): Promise<string | null> {
+  const match = { path: ["messageId"], equals: messageId };
+  const event = await platformDb.engagementEvent.findFirst({
+    where: { meta: match },
+    select: { organisationId: true },
+  });
+  if (event) return event.organisationId;
+  const log = await platformDb.integrationLog.findFirst({
+    where: { direction: LOG_DIRECTION.out, payload: match },
+    select: { organisationId: true },
+  });
+  return log?.organisationId ?? null;
 }
 
 /**

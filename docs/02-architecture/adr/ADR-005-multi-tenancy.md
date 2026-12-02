@@ -34,7 +34,8 @@ stages are configurable during onboarding; onboarding is helped by Brutus.
 5. **Requests with no session name their organisation explicitly.** API keys belong to an
    organisation and act with the owner's role there. Webhooks carry `?org=<slug>`
    (`/api/v1/webhooks/balloads`, `/api/v1/webhooks/email/inbound`) and answer an unknown slug
-   exactly like a bad signature. The public lead form is `/enquiry?org=<slug>`; without `org` it
+   exactly like a bad signature. A signed BalloAds delivery receipt without a slug goes to the
+   organisation that sent the message it is about. The public lead form is `/enquiry?org=<slug>`; without `org` it
    is BalloCRM's own sales form, which writes to the organisation named by `PLATFORM_ORG_SLUG`.
    The nightly job runs once per organisation.
 6. **Per-organisation configuration.** The product catalogue (`Product.code` is unique per
