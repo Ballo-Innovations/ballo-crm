@@ -227,7 +227,7 @@ test("Generate from deal gaps adds the deal's next best actions to the playbook,
 test("edits the account plan and ticks playbook tasks that persist", async ({ page }, info) => {
   test.slow(); // edit, save, tick, reload round trips
   const prefix = `${TAG}-${info.project.name}-plan${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   try {
     const bank = await db.account.create({
       data: { name: `${prefix} Kafue Bank`, sector: "BANKING", tier: "TIER1", ownerId: admin.id },
@@ -287,7 +287,7 @@ test("edits the account plan and ticks playbook tasks that persist", async ({ pa
 
 test("a tick that fails to save is rolled back with a message", async ({ page }, info) => {
   const prefix = `${TAG}-${info.project.name}-tick${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   try {
     const bank = await db.account.create({
       data: { name: `${prefix} Kafue Bank`, sector: "BANKING", tier: "TIER1", ownerId: admin.id },

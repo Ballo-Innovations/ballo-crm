@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { saveAccountPlan, setPlaybookTaskDone } from "./mutations";
 import { getAbmAccount } from "./queries";
@@ -11,7 +11,7 @@ import { getAbmAccount } from "./queries";
 // persist; only roles with abm.manage (admin, manager, marketing) may change it; every write is
 // audited; bad input is a field error, a stale toggle a conflict.
 const TAG = `ap${Date.now().toString(36)}`;
-const userIds: string[] = [];
+let org: TestOrg;
 let manager: SessionUser;
 let marketing: SessionUser;
 let rep: SessionUser;
@@ -29,32 +29,24 @@ async function caught(p: Promise<unknown>): Promise<AppError> {
 }
 
 beforeAll(async () => {
-  const mk = async (suffix: string, role: SessionUser["role"]) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: `${TAG} ${suffix}`, password: "x", role },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  manager = await mk("manager", "MANAGER");
-  marketing = await mk("mkt", "MARKETING");
-  rep = await mk("rep", "REP");
+  org = await createTestOrg(TAG);
+  manager = await org.user("manager", "MANAGER");
+  marketing = await org.user("mkt", "MARKETING");
+  rep = await org.user("rep", "REP");
   accountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Kafue Foods`, sector: "RETAIL", tier: "TIER1", ownerId: rep.id },
     })
   ).id;
   tier3Id = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Small Co`, sector: "RETAIL", tier: "TIER3", ownerId: rep.id },
     })
   ).id;
 });
 
 afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.account.deleteMany({ where: { id: { in: [accountId, tier3Id] } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
+  await org.remove();
 });
 
 const PLAN = {
@@ -73,7 +65,7 @@ describe("saveAccountPlan", () => {
       { task: "Book a DC tour", done: false, dueDate: "2026-12-10" },
       { task: "Send the DRaaS proposal", done: false, dueDate: null },
     ]);
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "AccountPlan", entityId: accountId, action: "CREATE" },
     });
     expect(audit?.actorId).toBe(manager.id);
@@ -83,7 +75,7 @@ describe("saveAccountPlan", () => {
 
   it("updates it for marketing and audits before and after", async () => {
     await saveAccountPlan(marketing, accountId, { ...PLAN, strategy: "Bundle DRaaS" });
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: {
         entity: "AccountPlan",
         entityId: accountId,
@@ -121,7 +113,7 @@ describe("setPlaybookTaskDone", () => {
     });
     const detail = await getAbmAccount(manager, accountId);
     expect(detail?.plan?.playbook.map((t) => t.done)).toEqual([false, true]);
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "AccountPlan", entityId: accountId, actorId: manager.id, action: "UPDATE" },
       orderBy: { at: "desc" },
     });
@@ -145,14 +137,14 @@ describe("setPlaybookTaskDone", () => {
   });
 
   it("is a conflict when the account has no plan yet", async () => {
-    const other = await db.account.create({
+    const other = await org.db.account.create({
       data: { name: `${TAG} No Plan`, sector: "RETAIL", tier: "TIER2", ownerId: rep.id },
     });
     try {
       const input = { index: 0, task: "x", done: true };
       expect((await caught(setPlaybookTaskDone(manager, other.id, input))).code).toBe("CONFLICT");
     } finally {
-      await db.account.delete({ where: { id: other.id } });
+      await org.db.account.delete({ where: { id: other.id } });
     }
   });
 });

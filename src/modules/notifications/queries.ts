@@ -3,7 +3,7 @@
 import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
-import { tenantDb, type TenantClient } from "@/lib/tenant-db";
+import { tenantDb } from "@/lib/tenant-db";
 
 import { FEED_LIMIT, type NotificationFeed, type NotificationView } from "./types";
 

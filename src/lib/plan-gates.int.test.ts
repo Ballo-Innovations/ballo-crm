@@ -31,6 +31,7 @@ const request = (refId: string) => ({
   kind: "FOCUS_ONELINER" as const,
   refId,
   prompt: `${TAG} prompt ${refId}`,
+  task: { kind: "focus" as const, facts: ["Deal: test"] },
   fallback: "Template wording.",
 });
 

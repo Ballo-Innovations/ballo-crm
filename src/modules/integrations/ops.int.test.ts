@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { changeOpportunityStage } from "@/modules/pipeline/mutations";
+import { ensureCatalogue } from "@/test/catalogue";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { callContact, pushWonOrder, smsContact, syncAccountToEspf, testAdapter } from "./mutations";
+import { prismaLogWriter } from "./log";
 import { listIntegrationLog } from "./queries";
 import type { RegistryConfig } from "./registry";
 import { signWebhookBody } from "./service";
@@ -16,8 +18,7 @@ import { prismaWebhookStore } from "./webhook-store";
 // E9-04 to E9-07 against a real database. The HTTP side of the adapters is faked (no service
 // needed); the IntegrationLog writer, audit and engagement events are real.
 const TAG = `io${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-const userIds: string[] = [];
-const logIds: string[] = [];
+let org: TestOrg;
 let admin: SessionUser;
 let manager: SessionUser;
 let rep: SessionUser;
@@ -66,7 +67,7 @@ async function caught(p: Promise<unknown>): Promise<AppError> {
 }
 
 async function newDeal(name: string) {
-  const o = await db.opportunity.create({
+  const o = await org.db.opportunity.create({
     data: {
       accountId,
       name: `${TAG} ${name}`,
@@ -81,41 +82,29 @@ async function newDeal(name: string) {
 }
 
 beforeAll(async () => {
-  const mk = async (s: string, role: SessionUser["role"]) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${s}@test.local`, name: `User ${s}`, password: "x", role },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  admin = await mk("admin", "ADMIN");
-  manager = await mk("mgr", "MANAGER");
-  rep = await mk("rep", "REP");
-  readonly = await mk("ro", "READONLY");
+  org = await createTestOrg(TAG);
+  await ensureCatalogue(org.db);
+  admin = await org.user("admin", "ADMIN");
+  manager = await org.user("mgr", "MANAGER");
+  rep = await org.user("rep", "REP");
+  readonly = await org.user("ro", "READONLY");
   accountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Kafue Foods`, sector: "RETAIL", ownerId: rep.id },
     })
   ).id;
   contactId = (
-    await db.contact.create({
+    await org.db.contact.create({
       data: { accountId, firstName: "Mutale", lastName: "Phiri", phone: "+260971234567" },
     })
   ).id;
-  noPhoneId = (await db.contact.create({ data: { accountId, firstName: "No", lastName: "Phone" } }))
-    .id;
+  noPhoneId = (
+    await org.db.contact.create({ data: { accountId, firstName: "No", lastName: "Phone" } })
+  ).id;
 });
 
 afterAll(async () => {
-  await db.integrationLog.deleteMany({
-    where: { OR: [{ id: { in: logIds } }, { payload: { string_contains: TAG } }] },
-  });
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.engagementEvent.deleteMany({ where: { accountId } });
-  await db.opportunity.deleteMany({ where: { name: { startsWith: TAG } } });
-  await db.account.deleteMany({ where: { name: { startsWith: TAG } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-  await db.product.deleteMany({ where: { code: `${TAG}-P` } });
+  await org.remove();
 });
 
 describe("E9-04 Integrations tab", () => {
@@ -124,7 +113,6 @@ describe("E9-04 Integrations tab", () => {
     for (const adapter of ["sms", "telephony", "erp", "espf", "email"]) {
       const r = await testAdapter(admin, { adapter }, { config, http });
       expect(r.ok).toBe(true);
-      logIds.push(r.logId as string);
       const rows = await listIntegrationLog(admin);
       expect(rows[0]?.id).toBe(r.logId);
     }
@@ -134,7 +122,6 @@ describe("E9-04 Integrations tab", () => {
     const { http } = fakeService({ fail: true });
     const r = await testAdapter(admin, { adapter: "erp" }, { config, http });
     expect(r).toMatchObject({ ok: false, error: "ERP is down." });
-    logIds.push(r.logId as string);
     const row = (await listIntegrationLog(admin)).find((x) => x.id === r.logId);
     expect(row).toMatchObject({ failed: true, adapter: "ERP", detail: "ERP is down." });
   });
@@ -166,7 +153,7 @@ describe("E9-05 ERP push on a won deal", () => {
       accountName: `${TAG} Kafue Foods`,
       lineItems: [{ quantity: 1, unitPrice: 1_000_000 }],
     });
-    const opp = await db.opportunity.findUniqueOrThrow({ where: { id } });
+    const opp = await org.db.opportunity.findUniqueOrThrow({ where: { id } });
     expect(opp.erpOrderId).toMatch(/^ERP-/);
     const row = (await listIntegrationLog(admin)).find((r) => r.ref === opp.erpOrderId);
     expect(row).toMatchObject({ adapter: "ERP", failed: false, op: "pushOrder" });
@@ -182,9 +169,9 @@ describe("E9-05 ERP push on a won deal", () => {
       { integrations: { config, http } },
     );
     expect(saved.stage).toBe("CLOSED_WON");
-    const opp = await db.opportunity.findUniqueOrThrow({ where: { id } });
+    const opp = await org.db.opportunity.findUniqueOrThrow({ where: { id } });
     expect(opp).toMatchObject({ stage: "CLOSED_WON", erpOrderId: null, erpPushedAt: null });
-    const rows = await db.integrationLog.findMany({
+    const rows = await org.db.integrationLog.findMany({
       where: {
         adapter: "ERP",
         payload: { path: ["request", "order", "externalRef"], equals: id },
@@ -202,8 +189,8 @@ describe("E9-05 ERP push on a won deal", () => {
     await changeOpportunityStage(rep, id, { stage: "NEGOTIATE" }, deps);
     await changeOpportunityStage(rep, id, { stage: "CLOSED_WON" }, deps);
     const again = await Promise.all([
-      pushWonOrder(id, { config, http }),
-      pushWonOrder(id, { config, http }),
+      pushWonOrder(org.db, id, { config, http }),
+      pushWonOrder(org.db, id, { config, http }),
     ]);
     expect(again.every((r) => !r.pushed)).toBe(true);
     expect(calls.filter((c) => c.url.endsWith("/erp/orders"))).toHaveLength(1);
@@ -212,7 +199,7 @@ describe("E9-05 ERP push on a won deal", () => {
   it("a deal that is not won is not pushed", async () => {
     const { http, calls } = fakeService();
     const id = await newDeal("Open");
-    expect(await pushWonOrder(id, { config, http })).toMatchObject({
+    expect(await pushWonOrder(org.db, id, { config, http })).toMatchObject({
       pushed: false,
       reason: "NOT_WON",
     });
@@ -225,10 +212,10 @@ describe("E9-06 call and SMS from a contact", () => {
     const { http } = fakeService();
     const r = await callContact(rep, contactId, { config, http });
     expect(r).toMatchObject({ durationSeconds: 252, duration: "4m 12s" });
-    const ev = await db.engagementEvent.findUniqueOrThrow({ where: { id: r.eventId } });
+    const ev = await org.db.engagementEvent.findUniqueOrThrow({ where: { id: r.eventId } });
     expect(ev).toMatchObject({ accountId, contactId, type: "CALL", body: "Duration 4m 12s" });
     expect(ev.meta).toMatchObject({ durationSeconds: 252, integrationLogId: r.logId });
-    const log = await db.integrationLog.findUniqueOrThrow({ where: { id: r.logId as string } });
+    const log = await org.db.integrationLog.findUniqueOrThrow({ where: { id: r.logId as string } });
     expect(log).toMatchObject({ adapter: "TELEPHONY", status: "OK" });
   });
 
@@ -241,21 +228,21 @@ describe("E9-06 call and SMS from a contact", () => {
       { config, http },
     );
     expect(r.status).toBe("QUEUED");
-    const ev = await db.engagementEvent.findUniqueOrThrow({ where: { id: r.eventId } });
+    const ev = await org.db.engagementEvent.findUniqueOrThrow({ where: { id: r.eventId } });
     expect(ev).toMatchObject({ type: "SMS", body: "See you at the DC tour" });
     expect(ev.meta).toMatchObject({ status: "QUEUED" });
     const messageId = (ev.meta as { messageId: string }).messageId;
-    const log = await db.integrationLog.findUniqueOrThrow({ where: { id: r.logId as string } });
+    const log = await org.db.integrationLog.findUniqueOrThrow({ where: { id: r.logId as string } });
     expect(log).toMatchObject({ adapter: "SMS", status: "OK" });
 
     const secret = "test-secret";
     const rawBody = JSON.stringify({ event: "sms.status", id: messageId, status: "SENT" });
     const res = await handleBalloAdsWebhook(
       { rawBody, signature: `sha256=${signWebhookBody(rawBody, secret)}` },
-      { secret, store: prismaWebhookStore },
+      { secret, store: prismaWebhookStore(org.id), log: prismaLogWriter(org.id) },
     );
     expect(res.status).toBe(200);
-    const after = await db.engagementEvent.findUniqueOrThrow({ where: { id: r.eventId } });
+    const after = await org.db.engagementEvent.findUniqueOrThrow({ where: { id: r.eventId } });
     expect(after.meta).toMatchObject({ status: "SENT" });
   });
 
@@ -272,20 +259,20 @@ describe("E9-06 call and SMS from a contact", () => {
 
   it("a failed call is logged as failed and creates no event", async () => {
     const { http } = fakeService({ fail: true });
-    const before = await db.engagementEvent.count({ where: { accountId, type: "CALL" } });
+    const before = await org.db.engagementEvent.count({ where: { accountId, type: "CALL" } });
     expect((await caught(callContact(rep, contactId, { config, http }))).code).toBe("INTERNAL");
-    expect(await db.engagementEvent.count({ where: { accountId, type: "CALL" } })).toBe(before);
+    expect(await org.db.engagementEvent.count({ where: { accountId, type: "CALL" } })).toBe(before);
   });
 });
 
 describe("E9-07 eSPF sync", () => {
   it("sends {externalRef, name, sector, services[]}; the id and status show in the log", async () => {
-    await db.subscription.create({
+    await org.db.subscription.create({
       data: {
         accountId,
         // its own product: other files create and delete theirs while this one runs
         productCode: (
-          await db.product.create({
+          await org.db.product.create({
             data: {
               code: `${TAG}-P`,
               name: `${TAG} Fibre`,

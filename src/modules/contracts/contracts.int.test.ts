@@ -4,11 +4,11 @@ import { PDFDocument } from "pdf-lib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import type { AppError } from "@/lib/errors";
 import { refreshInsights } from "@/modules/intelligence/mutations";
 import { getAdapter, type RegistryConfig } from "@/modules/integrations/registry";
 import type { HttpClient, OutboundEmail } from "@/modules/integrations/types";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { createContract, generateContractPdf, sendContract, signContract } from "./mutations";
 import { getContract, getSigningView, listRenewals, prefillFor } from "./queries";
@@ -19,7 +19,7 @@ import type { ObjectStore } from "./storage";
 
 const TAG = `ct${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const DAY = 86_400_000;
-const userIds: string[] = [];
+let org: TestOrg;
 const logIds: string[] = [];
 let legal: SessionUser;
 let rep: SessionUser;
@@ -60,7 +60,7 @@ const http: HttpClient = async (req) => {
 };
 const email = {
   async send(msg: OutboundEmail) {
-    const res = await getAdapter("email", { config, http }).send(msg);
+    const res = await getAdapter("email", { organisationId: org.id, config, http }).send(msg);
     if (res.logId) logIds.push(res.logId);
     return res;
   },
@@ -124,25 +124,19 @@ const err = async (p: Promise<unknown>) =>
   )) as AppError | null;
 
 beforeAll(async () => {
-  const mk = async (s: string, role: "LEGAL" | "REP") => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${s}@test.local`, name: `${TAG} ${s}`, password: "x", role },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  legal = await mk("legal", "LEGAL");
-  rep = await mk("rep", "REP");
+  org = await createTestOrg(TAG);
+  legal = await org.user("legal", "LEGAL");
+  rep = await org.user("rep", "REP");
   accountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Kafue Mills`, sector: "MINING", city: "Lusaka", ownerId: rep.id },
     })
   ).id;
-  await db.contact.create({
+  await org.db.contact.create({
     data: { accountId, firstName: "Ruth", lastName: "Phiri", title: "CFO", influence: 5 },
   });
   const deal = (stage: "CLOSED_WON" | "NEGOTIATE") =>
-    db.opportunity.create({
+    org.db.opportunity.create({
       data: {
         accountId,
         name: `${TAG} ${stage}`,
@@ -156,7 +150,7 @@ beforeAll(async () => {
   wonId = (await deal("CLOSED_WON")).id;
   openDealId = (await deal("NEGOTIATE")).id;
   templateId = (
-    await db.contractTemplate.create({
+    await org.db.contractTemplate.create({
       data: {
         name: `${TAG} MSA`,
         body: "# MSA\n\nInfratel and {{accountName}} of {{accountCity}}: {{services}}, {{annualValue}} from {{startDate}} to {{endDate}}, {{termMonths}} months, {{paymentTerms}}.\n\n## Signatures\n\n{{customerSignatory}}, {{customerTitle}}.",
@@ -166,15 +160,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.insight.deleteMany({ where: { accountId } });
-  await db.contract.deleteMany({ where: { accountId } });
-  await db.contractTemplate.deleteMany({ where: { id: templateId } });
-  await db.opportunity.deleteMany({ where: { accountId } });
-  await db.contact.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.integrationLog.deleteMany({ where: { id: { in: logIds } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
+  await org.remove();
 });
 
 describe("E7-02 new contract from a template", () => {
@@ -190,11 +176,11 @@ describe("E7-02 new contract from a template", () => {
 
   it("saves a DRAFT with mergeData, audited, whose text has nothing left in {{ }}", async () => {
     const c = await createContract(legal, { templateId, accountId, values: values() });
-    const row = await db.contract.findUniqueOrThrow({ where: { id: c.id } });
+    const row = await org.db.contract.findUniqueOrThrow({ where: { id: c.id } });
     expect(row).toMatchObject({ status: "DRAFT", annualValue: 25_000_000, opportunityId: null });
     expect(row.mergeData).toMatchObject({ services: "Colocation" });
     expect(row.endDate.toISOString()).toBe("2027-12-31T00:00:00.000Z");
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Contract", entityId: c.id, action: "CREATE" },
     });
     expect(audit?.actorId).toBe(legal.id);
@@ -230,7 +216,7 @@ describe("E7-07 from a won deal", () => {
       opportunityId: wonId,
       values: { ...values(), annualValue: p!.values.annualValue! },
     });
-    const row = await db.contract.findUniqueOrThrow({ where: { id: c.id } });
+    const row = await org.db.contract.findUniqueOrThrow({ where: { id: c.id } });
     expect(row).toMatchObject({ opportunityId: wonId, annualValue: 30_000_000 });
   });
 
@@ -251,7 +237,7 @@ describe("E7-03..E7-05 generate, send, sign", () => {
 
   it("a storage failure leaves the contract a DRAFT without a PDF", async () => {
     await expect(generateContractPdf(legal, id, { store: broken })).rejects.toBeTruthy();
-    expect(await db.contract.findUniqueOrThrow({ where: { id } })).toMatchObject({
+    expect(await org.db.contract.findUniqueOrThrow({ where: { id } })).toMatchObject({
       status: "DRAFT",
       pdfKey: null,
     });
@@ -266,10 +252,10 @@ describe("E7-03..E7-05 generate, send, sign", () => {
 
   it("renders a PDF, stores it and saves its key, audited (TC-61)", async () => {
     await generateContractPdf(legal, id, { store });
-    const row = await db.contract.findUniqueOrThrow({ where: { id } });
+    const row = await org.db.contract.findUniqueOrThrow({ where: { id } });
     expect(row.pdfKey).toBe(`contracts/${id}/contract.pdf`);
     expect(new TextDecoder().decode(files.get(row.pdfKey!)!.slice(0, 5))).toBe("%PDF-");
-    const audits = await db.auditLog.count({
+    const audits = await org.db.auditLog.count({
       where: { entity: "Contract", entityId: id, action: "UPDATE" },
     });
     expect(audits).toBe(1);
@@ -288,7 +274,7 @@ describe("E7-03..E7-05 generate, send, sign", () => {
       },
       { email },
     );
-    const signers = await db.signer.findMany({
+    const signers = await org.db.signer.findMany({
       where: { contractId: id },
       orderBy: { order: "asc" },
     });
@@ -301,10 +287,10 @@ describe("E7-03..E7-05 generate, send, sign", () => {
     expect(tokens[0]!.length).toBeGreaterThanOrEqual(30);
     expect(sent.length - before).toBe(2);
     expect(sent.at(-1)).toContain(`/sign/${tokens[1]}`);
-    const logs = await db.integrationLog.findMany({ where: { id: { in: logIds } } });
+    const logs = await org.db.integrationLog.findMany({ where: { id: { in: logIds } } });
     expect(logs.filter((l) => l.adapter === "EMAIL" && l.status === "OK")).toHaveLength(2);
-    expect((await db.contract.findUniqueOrThrow({ where: { id } })).status).toBe("SENT");
-    const audits = await db.auditLog.count({
+    expect((await org.db.contract.findUniqueOrThrow({ where: { id } })).status).toBe("SENT");
+    const audits = await org.db.auditLog.count({
       where: { entity: "Contract", entityId: id, action: "UPDATE" },
     });
     expect(audits).toBe(2);
@@ -318,7 +304,10 @@ describe("E7-03..E7-05 generate, send, sign", () => {
       { store },
     );
     expect(r.status).toBe("PARTIALLY_SIGNED");
-    const row = await db.contract.findUniqueOrThrow({ where: { id }, include: { signers: true } });
+    const row = await org.db.contract.findUniqueOrThrow({
+      where: { id },
+      include: { signers: true },
+    });
     expect(row.signedPdfKey).toBe(`contracts/${id}/signed.pdf`);
     const signed = await PDFDocument.load(files.get(row.signedPdfKey!)!);
     const original = await PDFDocument.load(files.get(row.pdfKey!)!);
@@ -389,7 +378,7 @@ describe("E7-06 renewals and their insights (TC-64)", () => {
   it("lists contracts ending within 90 days with their mark; one insight each, not duplicated", async () => {
     const now = new Date();
     const mk = (days: number) =>
-      db.contract.create({
+      org.db.contract.create({
         data: {
           accountId,
           templateId,
@@ -410,9 +399,11 @@ describe("E7-06 renewals and their insights (TC-64)", () => {
       [b.id, 90],
     ]);
 
-    await refreshInsights(now);
-    await refreshInsights(now);
-    const insights = await db.insight.findMany({ where: { accountId, type: "CONTRACT_RENEWAL" } });
+    await refreshInsights(org.db, now);
+    await refreshInsights(org.db, now);
+    const insights = await org.db.insight.findMany({
+      where: { accountId, type: "CONTRACT_RENEWAL" },
+    });
     expect(insights.map((i) => i.linkHref).sort()).toEqual(
       [
         `/contracts/renewals?open=${a.id}&mark=30`,

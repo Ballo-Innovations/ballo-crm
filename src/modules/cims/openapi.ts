@@ -400,7 +400,9 @@ const ROUTES: RouteDef[] = [
   {
     method: "post",
     path: "/webhooks/email/inbound",
-    summary: "Inbound email (HMAC signed)",
+    // The organisation the event is for (ADR-005); an unknown one answers 401.
+    query: ["org"],
+    summary: "Inbound email for the organisation named by ?org (HMAC signed)",
     role: "public (HMAC)",
     public: true,
     body: "InboundEmail",
@@ -408,7 +410,9 @@ const ROUTES: RouteDef[] = [
   {
     method: "post",
     path: "/webhooks/balloads",
-    summary: "BalloAds delivery and reply events (HMAC signed)",
+    // The organisation the event is for (ADR-005); an unknown one answers 401.
+    query: ["org"],
+    summary: "BalloAds delivery and reply events for the organisation named by ?org (HMAC signed)",
     role: "public (HMAC)",
     public: true,
     body: "BalloAdsWebhook",

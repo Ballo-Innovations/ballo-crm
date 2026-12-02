@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { engagementByMonth, listEngagementEvents } from "./queries";
 import { lusakaDate, parseEngagementListParams } from "./service";
@@ -10,30 +10,18 @@ import { lusakaDate, parseEngagementListParams } from "./service";
 // monthly totals that match the event log under the same filters, scoped to what the user sees.
 const TAG = `ec${Date.now().toString(36)}`;
 const NOW = new Date("2026-11-30T10:00:00.000Z");
-const userIds: string[] = [];
+let org: TestOrg;
 let rep: SessionUser;
 const accountIds: string[] = [];
 
 beforeAll(async () => {
-  const mk = async (s: string, teamId: string) => {
-    const u = await db.user.create({
-      data: {
-        email: `${TAG}-${s}@test.local`,
-        name: `User ${s}`,
-        password: "x",
-        role: "REP",
-        teamId,
-      },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  rep = await mk("rep", `${TAG}-a`);
-  const otherRep = await mk("other", `${TAG}-b`);
-  const mine = await db.account.create({
+  org = await createTestOrg(TAG);
+  rep = await org.user("rep", "REP", `${TAG}-a`);
+  const otherRep = await org.user("other", "REP", `${TAG}-b`);
+  const mine = await org.db.account.create({
     data: { name: `${TAG} Copperbelt Mining`, sector: "MINING", ownerId: rep.id },
   });
-  const theirs = await db.account.create({
+  const theirs = await org.db.account.create({
     data: { name: `${TAG} Other Bank`, sector: "BANKING", ownerId: otherRep.id },
   });
   accountIds.push(mine.id, theirs.id);
@@ -43,7 +31,7 @@ beforeAll(async () => {
     title: `${TAG} ${type}`,
     occurredAt: new Date(at),
   });
-  await db.engagementEvent.createMany({
+  await org.db.engagementEvent.createMany({
     data: [
       ev(mine.id, "DC_TOUR", "2026-11-20T09:00:00Z"),
       ev(mine.id, "DEMO", "2026-11-21T09:00:00Z"),
@@ -56,9 +44,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.engagementEvent.deleteMany({ where: { accountId: { in: accountIds } } });
-  await db.account.deleteMany({ where: { id: { in: accountIds } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
+  await org.remove();
 });
 
 describe("engagementByMonth", () => {

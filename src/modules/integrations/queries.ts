@@ -6,7 +6,7 @@
 import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
-import { tenantDb, type TenantClient } from "@/lib/tenant-db";
+import { tenantDb } from "@/lib/tenant-db";
 import { assertCan } from "@/lib/rbac";
 
 import { summariseLogRow, type IntegrationLogView } from "./service";

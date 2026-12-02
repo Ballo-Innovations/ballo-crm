@@ -59,9 +59,9 @@ Changed tables:
   `(organisationId, productCode)`; `Lead` is unique on `(organisationId, channel, channelRef)`;
   `PipelineStage` on `(organisationId, stage)`. `ApiKey.hash`, `Organisation.slug`,
   `Invite.token` and `User.email` stay unique across the platform.
-- **Migrations:** `20261202090000_multi_tenancy` adds the tables and columns and moves the
+- **Migrations:** `20261202180000_multi_tenancy` adds the tables and columns and moves the
   existing single-company data into one first organisation, "Infratel", turning each user's
-  role into a membership of it. `20261202100000_pipeline_stages` adds `PipelineStage`.
+  role into a membership of it. `20261202181000_pipeline_stages` adds `PipelineStage`.
 
 ## Key design decisions
 

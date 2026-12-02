@@ -48,7 +48,7 @@ To switch deploys on for dev and stage: create the DNS records, then set `DEPLOY
 
 ## Multi-tenancy: what the deploy of ADR-005 changes
 
-Read this before the first deploy that includes the `20261202090000_multi_tenancy` migration,
+Read this before the first deploy that includes the `20261202180000_multi_tenancy` migration,
 and tell the team when it has gone out.
 
 - **Existing data is kept.** The migration moves everything already in the database into one

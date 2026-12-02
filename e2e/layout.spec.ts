@@ -1,16 +1,15 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { signIn } from "./helpers";
+import { db, withRole } from "./db";
 
 // Layout regressions found in a first-run UX audit: list cards that ended at the window while
 // their rows ran on below them, and modal forms whose Save button scrolled out of reach.
 // CI's seed has accounts but no leads or deals, so the spec adds its own and removes them.
-const db = new PrismaClient();
 const TAG = `e2e-lay-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.beforeAll(async () => {
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   await db.lead.createMany({
     data: Array.from({ length: 12 }, (_, i) => ({
       company: `${TAG} Lead ${i}`,

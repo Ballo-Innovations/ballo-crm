@@ -182,10 +182,10 @@ describe("ingestLead", () => {
   it("tells the owner a routed lead is theirs (bell)", async () => {
     const out = await ingestLead(
       { channel: "EMAIL", from: `bell.person@${TAG}-millers.zm`, channelRef: `${TAG}-msg-bell` },
-      { actor: null, now: AT },
+      { actor: null, organisationId: org.id, now: AT },
     );
     expect(out.kind).toBe("CREATED");
-    const note = await db.notification.findFirst({
+    const note = await org.db.notification.findFirst({
       where: {
         userId: owner.id,
         kind: "LEAD_ASSIGNED",

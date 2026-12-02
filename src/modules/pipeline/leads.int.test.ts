@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
+import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
@@ -181,16 +182,11 @@ describe("assigning a lead's owner", () => {
   });
 
   it("refuses an owner who is not an active user", async () => {
-    const gone = await db.user.create({
-      data: {
-        email: `${TAG}-gone@test.local`,
-        name: "Gone",
-        password: "x",
-        role: "REP",
-        active: false,
-      },
+    const gone = await org.user("gone", "REP");
+    await db.membership.update({
+      where: { userId_organisationId: { userId: gone.id, organisationId: org.id } },
+      data: { active: false },
     });
-    userIds.push(gone.id);
     const err = await caught(
       createLead(manager, input({ company: `${TAG} Nobody`, ownerId: gone.id })),
     );

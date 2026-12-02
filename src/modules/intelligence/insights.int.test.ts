@@ -61,17 +61,19 @@ afterAll(async () => {
 
 describe("refreshInsights and listInsights", () => {
   it("tells an account's owner about a new warning on it, once", async () => {
-    await db.insight.deleteMany({ where: { accountId } });
-    await db.notification.deleteMany({ where: { userId: rep.id } });
-    await refreshInsights(NOW);
-    const notes = await db.notification.findMany({ where: { userId: rep.id, kind: "INSIGHT" } });
+    await org.db.insight.deleteMany({ where: { accountId } });
+    await org.db.notification.deleteMany({ where: { userId: rep.id } });
+    await refreshInsights(org.db, NOW);
+    const notes = await org.db.notification.findMany({
+      where: { userId: rep.id, kind: "INSIGHT" },
+    });
     expect(notes.map((n) => n.title)).toContain(`${TAG} Shaky Co is at risk`);
     expect(notes.find((n) => n.title.endsWith("is at risk"))?.href).toBe(
       `/accounts?open=${accountId}`,
     );
     // A rerun keeps the insight, so it is not news.
-    await refreshInsights(NOW);
-    expect(await db.notification.count({ where: { userId: rep.id, kind: "INSIGHT" } })).toBe(
+    await refreshInsights(org.db, NOW);
+    expect(await org.db.notification.count({ where: { userId: rep.id, kind: "INSIGHT" } })).toBe(
       notes.length,
     );
   });

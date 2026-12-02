@@ -10,17 +10,20 @@ import { createTestOrg, type TestOrg } from "@/test/tenant";
 import {
   changeUser,
   createApiKey,
+  createProduct,
   createUser,
   eraseAccount,
   exportAccount,
   revokeApiKey,
   setMarketingConsent,
+  updateProduct,
 } from "./mutations";
 import {
   getMarketingConsent,
   listAccountsForPrivacy,
   listApiKeys,
   listAudit,
+  listProducts,
   listUsers,
 } from "./queries";
 import { parseAuditParams } from "./service";
@@ -160,6 +163,48 @@ describe("cims writes by id are NOT_FOUND across organisations", () => {
     expect(await eraseAccount(adminA, accountA)).toEqual({ contactsErased: 1 });
     const contact = await orgB.db.contact.findFirstOrThrow({ where: { accountId: accountB } });
     expect(contact).toMatchObject({ firstName: "Ruth", phone: "+260977123456" });
+  });
+});
+
+describe("the product catalogue is each organisation's own", () => {
+  const CODE = `${TAG.toUpperCase()}V`;
+  const product = (name: string, listPrice: string) => ({
+    code: CODE,
+    name,
+    category: "Connectivity",
+    listPrice,
+  });
+  const rowOf = (admin: SessionUser) =>
+    listProducts(admin).then((rows) => rows.filter((p) => p.code === CODE));
+
+  it("two organisations can each have a product with the same code", async () => {
+    await createProduct(adminA, product("Voice for A", "48000"));
+    // The code is taken in A only: B may use it, A may not use it twice.
+    await createProduct(adminB, product("Voice for B", "52000"));
+    const again = await caught(createProduct(adminA, product("Another", "1")));
+    expect(again.fields?.code).toBe("Another product already uses this code.");
+
+    expect(await rowOf(adminA)).toEqual([
+      { code: CODE, name: "Voice for A", category: "Connectivity", listPrice: 4_800_000 },
+    ]);
+    expect(await rowOf(adminB)).toEqual([
+      { code: CODE, name: "Voice for B", category: "Connectivity", listPrice: 5_200_000 },
+    ]);
+    expect(await db.product.count({ where: { code: CODE } })).toBe(2);
+  });
+
+  it("updating one does not change the other", async () => {
+    const before = await orgB.db.product.findFirstOrThrow({ where: { code: CODE } });
+    const auditsB = await orgB.db.auditLog.count();
+
+    const saved = await updateProduct(adminA, CODE, product("SIP Voice for A", "60000"));
+    expect(saved).toMatchObject({ code: CODE, name: "SIP Voice for A", listPrice: 6_000_000 });
+
+    expect(await orgB.db.product.findFirstOrThrow({ where: { code: CODE } })).toEqual(before);
+    expect(before).toMatchObject({ name: "Voice for B", listPrice: 5_200_000 });
+    expect(await orgB.db.auditLog.count()).toBe(auditsB);
+    expect((await rowOf(adminA))[0]?.name).toBe("SIP Voice for A");
+    expect((await rowOf(adminB))[0]?.name).toBe("Voice for B");
   });
 });
 

@@ -1,12 +1,12 @@
-import { PrismaClient, type Role } from "@prisma/client";
+import { type Role } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { e2eUser, expectNoHorizontalScroll } from "./helpers";
+import { DEMO_ORG_ID, db } from "./db";
 
 // The top bar: the notification bell, Quick add and the palette's create actions.
 // Each test signs in as its own user (password copied from the seeded admin), so the unread
 // counts it checks are its own whatever runs in parallel.
-const db = new PrismaClient();
 const TAG = `e2entf${Date.now().toString(36)}`;
 let seq = 0;
 
@@ -14,7 +14,13 @@ async function makeUser(role: Role): Promise<{ id: string; email: string }> {
   const admin = await db.user.findUniqueOrThrow({ where: { email: e2eUser.email } });
   const email = `${TAG}-${role.toLowerCase()}-${process.pid}-${seq++}@test.local`;
   const u = await db.user.create({
-    data: { email, name: `${TAG} ${role}`, password: admin.password, role, teamId: null },
+    data: {
+      email,
+      name: `${TAG} ${role}`,
+      password: admin.password,
+      lastOrganisationId: DEMO_ORG_ID,
+      memberships: { create: { organisationId: DEMO_ORG_ID, role, teamId: null } },
+    },
   });
   return { id: u.id, email };
 }

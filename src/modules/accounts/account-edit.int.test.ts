@@ -3,13 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { updateAccount } from "./mutations";
 
 // Editing an account (first-run audit) against a real database. Builds its own users and
 // account (CI's database is empty) and removes them afterwards.
 const TAG = `ae${Date.now().toString(36)}`;
-const userIds: string[] = [];
+let org: TestOrg;
 let owner: SessionUser;
 let otherTeam: SessionUser;
 let manager: SessionUser;
@@ -39,34 +40,19 @@ async function caught(p: Promise<unknown>): Promise<AppError> {
 }
 
 beforeAll(async () => {
-  const mk = async (s: string, role: SessionUser["role"], teamId: string | null, active = true) => {
-    const u = await db.user.create({
-      data: {
-        email: `${TAG}-${s}@test.local`,
-        name: `User ${s}`,
-        password: "x",
-        role,
-        teamId,
-        active,
-      },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  owner = await mk("owner", "REP", `${TAG}-a`);
-  teammate = await mk("mate", "REP", `${TAG}-a`);
-  otherTeam = await mk("other", "REP", `${TAG}-b`);
-  manager = await mk("mgr", "MANAGER", null);
-  const account = await db.account.create({
+  org = await createTestOrg(TAG);
+  owner = await org.user("owner", "REP", `${TAG}-a`);
+  teammate = await org.user("mate", "REP", `${TAG}-a`);
+  otherTeam = await org.user("other", "REP", `${TAG}-b`);
+  manager = await org.user("mgr", "MANAGER");
+  const account = await org.db.account.create({
     data: { name: `${TAG} Chirundu Freight`, sector: "MINING", ownerId: owner.id },
   });
   accountId = account.id;
 });
 
 afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.account.deleteMany({ where: { name: { startsWith: TAG } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
+  await org.remove();
 });
 
 describe("updateAccount", () => {
@@ -82,7 +68,7 @@ describe("updateAccount", () => {
       sites: 2,
       ownerId: owner.id,
     });
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Account", entityId: accountId, action: "UPDATE", actorId: owner.id },
     });
     expect(audit?.before).toMatchObject({ sector: "MINING", tier: "TIER3" });
@@ -97,16 +83,11 @@ describe("updateAccount", () => {
   it("lets a manager hand the account to another rep, but not to an inactive user", async () => {
     const saved = await updateAccount(manager, accountId, input({ ownerId: teammate.id }));
     expect(saved.ownerId).toBe(teammate.id);
-    const gone = await db.user.create({
-      data: {
-        email: `${TAG}-gone@test.local`,
-        name: "Gone",
-        password: "x",
-        role: "REP",
-        active: false,
-      },
+    const gone = await org.user("gone", "REP");
+    await db.membership.update({
+      where: { userId_organisationId: { userId: gone.id, organisationId: org.id } },
+      data: { active: false },
     });
-    userIds.push(gone.id);
     const err = await caught(updateAccount(manager, accountId, input({ ownerId: gone.id })));
     expect(err.code).toBe("VALIDATION");
     expect(err.fields?.ownerId).toBeTruthy();
