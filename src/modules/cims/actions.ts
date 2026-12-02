@@ -14,11 +14,13 @@ import { errorResponse, type ErrorBody } from "@/lib/validation";
 import {
   changeUser,
   createApiKey,
+  createProduct,
   createUser,
   eraseAccount,
   exportAccount,
   revokeApiKey,
   setMarketingConsent,
+  updateProduct,
 } from "./mutations";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
@@ -70,4 +72,12 @@ export async function exportAccountAction(accountId: string) {
 
 export async function eraseAccountAction(accountId: string) {
   return run((user) => eraseAccount(user, accountId));
+}
+
+export async function createProductAction(input: Record<string, string>) {
+  return run((user) => createProduct(user, input));
+}
+
+export async function updateProductAction(code: string, input: Record<string, string>) {
+  return run((user) => updateProduct(user, code, input));
 }
