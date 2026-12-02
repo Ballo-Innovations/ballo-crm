@@ -8,7 +8,8 @@ import { db } from "./db";
 // E9-03 / TC-74: a signed inbound email becomes an EMAIL_IN event on the account timeline.
 // CI loads .env.example, so the secret there is the one the server uses.
 const SECRET = process.env.EMAIL_WEBHOOK_SECRET ?? "change-me";
-const URL_PATH = "/api/v1/webhooks/email/inbound";
+// The webhook names its organisation in the address (ADR-005): the seeded demo one.
+const URL_PATH = "/api/v1/webhooks/email/inbound?org=luangwa";
 const TAG = `e2e-em-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const sign = (body: string) => `sha256=${createHmac("sha256", SECRET).update(body).digest("hex")}`;
 

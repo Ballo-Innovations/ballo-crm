@@ -20,8 +20,9 @@ test("a website enquiry becomes a lead that a rep can find by channel", async ({
   test.slow(); // public form, then sign in and the leads list
   const company = `${TAG} ${info.project.name} Mwanza Hardware`;
 
-  await page.goto("/enquiry");
-  await expect(page.getByRole("heading", { level: 1, name: "Talk to our team" })).toBeVisible();
+  // The demo organisation's own public form (ADR-005); plain /enquiry is BalloCRM's sales form.
+  await page.goto("/enquiry?org=luangwa");
+  await expect(page.getByRole("heading", { level: 1, name: "Tell us what you need" })).toBeVisible();
   await expectNoHorizontalScroll(page);
 
   await page.getByRole("button", { name: "Send" }).click();
