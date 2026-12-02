@@ -14,6 +14,7 @@ import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { GradeBadge, Pill } from "@/components/shared/pills";
+import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { formatDate, formatRelative } from "@/lib/dates";
 import { formatZMW, formatZMWCompact } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -381,6 +382,8 @@ function DealSummary({
                 </div>
               ))}
           </dl>
+
+          <TasksPanel key={`tasks-${deal.id}`} type="opportunity" id={deal.id} />
 
           <section aria-labelledby="committee-h" className="flex flex-col gap-2">
             <h3 id="committee-h" className="scroll-mt-4 text-[15px] font-semibold">

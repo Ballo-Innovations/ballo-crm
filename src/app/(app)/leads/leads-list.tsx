@@ -21,6 +21,8 @@ import { Pagination } from "@/components/shared/pagination";
 import { SectorName, useSectors } from "@/components/sectors/sectors-provider";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
+import { NextStepLine } from "@/components/tasks/next-step";
+import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/modules/accounts/phone";
 import { convertLeadAction, createLeadAction, updateLeadAction } from "@/modules/pipeline/actions";
@@ -34,6 +36,7 @@ import {
   LEAD_STATUS_LABEL,
   LEAD_STATUSES,
   LEAD_KIND_LABEL,
+  OPEN_LEAD_STATUSES,
   type LeadListParams,
   type LeadListResult,
   type LeadRow,
@@ -85,6 +88,18 @@ const COLUMNS: Column<LeadRow>[] = [
     cell: (r) => <Pill strong={r.status === "QUALIFIED"}>{LEAD_STATUS_LABEL[r.status]}</Pill>,
   },
   { key: "sector", header: "Sector", cell: (r) => <SectorName sector={r.sector} /> },
+  {
+    key: "nextStep",
+    header: "Next step",
+    lowPriority: true,
+    // A closed lead needs no follow-up, so it gets no chip.
+    cell: (r) =>
+      r.nextStep || OPEN_LEAD_STATUSES.includes(r.status) ? (
+        <NextStepLine step={r.nextStep} className="max-w-[220px]" />
+      ) : (
+        "-"
+      ),
+  },
   {
     key: "channel",
     header: "Came in via",
@@ -293,7 +308,12 @@ export function LeadsList({
             onConverted={(oppId) => router.push(`/pipeline?open=${oppId}`)}
           />
         ) : (
-          current && <LeadDetails lead={current} />
+          current && (
+            <div className="flex flex-col gap-4">
+              <LeadDetails lead={current} />
+              <TasksPanel key={`tasks-${current.id}`} type="lead" id={current.id} />
+            </div>
+          )
         )}
       </DockedDrawer>
     </DockedSplit>
@@ -574,6 +594,7 @@ function LeadEditor({
           <span>Their message is in the notes.</span>
         </p>
       )}
+      <TasksPanel key={`tasks-${lead.id}`} type="lead" id={lead.id} />
       <LeadForm lead={lead} owners={owners} onDone={onDone} onCancel={onDone} />
     </div>
   );

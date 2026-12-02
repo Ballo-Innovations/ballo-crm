@@ -19,6 +19,7 @@ One folder per business module; the folder is the ownership boundary
 | `search/`        | Dev A | E8     | Global search.                                                          |
 | `platform/`      | Dev A | E12    | Platform admin console: the one module that reads across organisations. |
 | `leadgen/`       | Dev A | E13    | Lead engine: sources, run log, steps, review queue (lead engine spec).  |
+| `tasks/`         | -     | E14    | Tasks and next steps on leads, deals and accounts; the My tasks page.   |
 
 Each module exposes the same four files:
 

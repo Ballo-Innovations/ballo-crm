@@ -21,6 +21,7 @@ import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import { EmptyState, ErrorState, GhostRows, NoResults } from "@/components/shared/page-states";
 import { GradeBadge, Pill } from "@/components/shared/pills";
+import { NextStepLine } from "@/components/tasks/next-step";
 import { formatDate } from "@/lib/dates";
 import type { Scope } from "@/lib/rbac";
 import { formatZMWCompact } from "@/lib/money";
@@ -616,6 +617,7 @@ function DealCard({
         <GradeBadge grade={card.grade} score={card.score || undefined} />
         <span className="text-sm font-bold tabular-nums">{formatZMWCompact(card.amount)}</span>
       </span>
+      <NextStepLine step={card.nextStep} />
     </div>
   );
 }

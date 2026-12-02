@@ -19,6 +19,7 @@ import { toISODate } from "@/lib/dates";
 import { normalizePhone } from "@/modules/accounts/phone";
 import type { TimelineEvent } from "@/modules/accounts/types";
 import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
+import type { NextStep } from "@/modules/tasks/types";
 
 // ---------- Leads (E1-01) ----------
 
@@ -36,6 +37,12 @@ export const EDITABLE_LEAD_STATUSES = LEAD_STATUSES.filter(
     s !== LeadStatus.NURTURE,
 );
 // Sectors are each organisation's own list (E12-15): see src/modules/sectors.
+/** Leads still being worked: the ones that should have a next step (E14-02). */
+export const OPEN_LEAD_STATUSES: readonly LeadStatus[] = [
+  LeadStatus.NEW,
+  LeadStatus.CONTACTED,
+  LeadStatus.QUALIFIED,
+];
 /** How a lead came in (E9-09). */
 export const LEAD_CHANNELS = Object.values(LeadChannel);
 
@@ -136,6 +143,8 @@ export type LeadRow = {
   contractId?: string | null;
   account?: { name: string } | null;
   contract?: { title: string; annualValue: number } | null;
+  /** The earliest open task (E14-02); null when nothing is planned. */
+  nextStep?: NextStep | null;
 };
 
 export type LeadListParams = {
@@ -378,6 +387,8 @@ export type BoardCard = {
   ownerId: string;
   /** For the list view (E4-04). */
   closeDate?: Date;
+  /** The earliest open task (E14-02); null when nothing is planned. */
+  nextStep?: NextStep | null;
 };
 
 export type BoardColumn = {

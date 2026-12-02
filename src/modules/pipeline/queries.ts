@@ -19,6 +19,7 @@ import {
 import type { Stage } from "@prisma/client";
 
 import { eventPoints } from "@/modules/accounts/service";
+import { NEXT_STEP_SELECT, toNextStep } from "@/modules/tasks/service";
 
 import { buildStageConfig, stageLabels } from "./service";
 import {
@@ -76,7 +77,14 @@ const LEAD_FIELDS = {
   contractId: true,
   account: { select: { name: true } },
   contract: { select: { title: true, annualValue: true } },
+  tasks: NEXT_STEP_SELECT,
 } as const;
+
+/** The row as the screens read it: the open-task relation becomes the next step. */
+function withNextStep<T extends { tasks: { title: string; dueAt: Date }[] }>(row: T) {
+  const { tasks, ...rest } = row;
+  return { ...rest, nextStep: toNextStep(tasks) };
+}
 
 async function withOwners<T extends { ownerId: string | null }>(db: TenantClient, rows: T[]) {
   const ids = [...new Set(rows.map((r) => r.ownerId).filter((id): id is string => !!id))];
@@ -132,7 +140,13 @@ export async function listLeads(user: RbacUser, p: LeadListParams): Promise<Lead
     take: p.pageSize,
     select: LEAD_FIELDS,
   });
-  return { rows: await withOwners(db, rows), total, grandTotal, page, pageCount };
+  return {
+    rows: await withOwners(db, rows.map(withNextStep)),
+    total,
+    grandTotal,
+    page,
+    pageCount,
+  };
 }
 
 /** One lead for the drawer; null when it does not exist or is not visible. */
@@ -142,7 +156,7 @@ export async function getLead(user: RbacUser, id: string): Promise<LeadRow | nul
     where: { AND: [await leadReadFilter(user), { id }] },
     select: LEAD_FIELDS,
   });
-  return lead ? (await withOwners(db, [lead]))[0]! : null;
+  return lead ? (await withOwners(db, [withNextStep(lead)]))[0]! : null;
 }
 
 // ---------- Board (E1-04) ----------
@@ -185,6 +199,7 @@ export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardRe
         ownerId: true,
         closeDate: true,
         account: { select: { name: true } },
+        tasks: NEXT_STEP_SELECT,
       },
     }),
     db.opportunity.count({ where: visible }),
@@ -196,7 +211,11 @@ export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardRe
     }),
   ]);
   return {
-    cards: rows.map(({ account, ...r }) => ({ ...r, account: account.name })),
+    cards: rows.map(({ account, tasks, ...r }) => ({
+      ...r,
+      account: account.name,
+      nextStep: toNextStep(tasks),
+    })),
     grandTotal,
     owners,
   };

@@ -20,8 +20,9 @@ import { CommandPalette } from "@/components/shell/command-palette";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
 import { NotificationBell } from "@/components/shell/notification-bell";
 import { QuickAdd } from "@/components/shell/quick-add";
+import { TasksButton } from "@/components/shell/tasks-button";
 import type { Role } from "@/lib/auth-session";
-import { navFor } from "@/lib/rbac";
+import { can, navFor } from "@/lib/rbac";
 import { siteConfig } from "@/lib/site";
 import { initials } from "@/lib/text";
 import { cn } from "@/lib/utils";
@@ -323,6 +324,7 @@ export function AppShell({
               <div className="ml-auto flex items-center gap-2">
                 <BrutusTopBarButton open={brutusOpen} onOpen={() => setBrutusOpen(true)} />
                 <QuickAdd role={user.role} />
+                {can(user, "records.view") && <TasksButton />}
                 <NotificationBell
                   insightsHref={
                     nav.some((item) => item.href === "/intelligence") ? "/intelligence" : null
