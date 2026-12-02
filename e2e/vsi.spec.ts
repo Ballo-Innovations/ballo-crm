@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { e2eUser, expectNoHorizontalScroll, signIn } from "./helpers";
+import { e2eUser, expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
 
 // E6-02: the Vertical Sales Index table on Forecast and on the dashboard: every sector ranked
 // by ARR, with growth, weighted pipeline, rank movement against last quarter and penetration.
@@ -10,7 +10,7 @@ async function signInAs(page: Page, email: string) {
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(e2eUser.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
 }
 
 test("Forecast shows the index: eight sectors ranked, each with its movement", async ({ page }) => {

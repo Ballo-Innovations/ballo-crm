@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { signIn, signInWait } from "./helpers";
 
 // E8-01: Settings, Users & Roles. Each run adds its own user and removes it afterwards.
 const db = new PrismaClient();
@@ -62,7 +62,7 @@ test("an admin adds a user, changes the role and deactivates them; they cannot s
   // Before deactivating, the new user can sign in.
   const other = await browser.newPage();
   await signInWith(other, email, PASSWORD);
-  await other.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await other.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
   await other.close();
 
   await drawer.getByRole("button", { name: "Deactivate" }).click();
@@ -81,7 +81,7 @@ test("an admin adds a user, changes the role and deactivates them; they cannot s
 
 test("a sales rep gets 403 from the users page and the users API (TC-02)", async ({ page }) => {
   await signInWith(page, "bwalya@compass.zm", "Compass!2026");
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
   const res = await page.goto("/settings");
   expect(res?.status()).toBe(403);
   const api = await page.request.get("/api/v1/admin/users");

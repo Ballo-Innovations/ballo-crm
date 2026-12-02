@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
 
 // E2-01: accounts list - paginated, sortable, search, sector/tier/lifecycle filters (seed v0).
 const password = process.env.E2E_PASSWORD ?? "Compass!2026";
@@ -10,7 +10,7 @@ async function signInAs(page: Page, email: string) {
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
 }
 
 /** Account names in display order, from the table (desktop) or the cards (phone). */

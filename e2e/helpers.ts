@@ -33,6 +33,11 @@ function currentTestTimeout(): number {
   }
 }
 
+/** How long a sign-in in the running test may wait for its redirect (see signInTimeout). */
+export function signInWait(): number {
+  return signInTimeout(currentTestTimeout());
+}
+
 /** Signs in through the login form and waits for the redirect away from /login. */
 export async function signIn(page: Page, password = e2eUser.password) {
   if (!new URL(page.url()).pathname.startsWith("/login")) await page.goto("/login");
@@ -40,6 +45,6 @@ export async function signIn(page: Page, password = e2eUser.password) {
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL((url) => url.pathname !== "/login", {
-    timeout: signInTimeout(currentTestTimeout()),
+    timeout: signInWait(),
   });
 }

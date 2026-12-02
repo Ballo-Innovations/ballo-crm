@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
-import { e2eUser, expectNoHorizontalScroll, signIn } from "./helpers";
+import { e2eUser, expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
 
 // E6-01: the executive dashboard shows the KPI strip and the monthly forecast; the figures
 // equal sums computed straight from the database (TC-50); a sales rep does not get it.
@@ -25,7 +25,7 @@ async function signInAs(page: Page, email: string) {
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(e2eUser.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
 }
 
 test("the KPI strip shows ARR and weighted pipeline equal to the database sums (TC-50)", async ({
