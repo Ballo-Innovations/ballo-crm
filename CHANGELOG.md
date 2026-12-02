@@ -15,6 +15,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   names it may not; Brutus refuses its own reply when it leaves the facts, and `acceptNarrative`
   still checks every reply here, and now also rejects one cut off before its full stop (a fault
   seen in real output). The cache key and the template fallback are unchanged.
+- Brutus copilot shell: an "Ask Brutus" launcher (⌘J) opens a docked island beside the content
+  panel (a bottom sheet on phones), lime glow in light mode and ink in dark, with the animated
+  Brutus avatar. Chat answers are not wired yet.
 - E10-02: demo data generation. The nightly job (which also runs a minute after a seed, when
   the scheduler finds deals the engine has not scored) now ends with `warmDemoCache`: it stores
   the top three recommendations of every account with a service in `Recommendation`, and caches
