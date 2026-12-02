@@ -10,7 +10,7 @@ import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { accountReadFilter, assertCan } from "@/lib/rbac";
+import { accountReadFilter, assertCan, opportunityReadFilter } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { pushWonOrder, type IntegrationDeps } from "@/modules/integrations/mutations";
@@ -144,7 +144,7 @@ type SavedOpportunity = Prisma.OpportunityGetPayload<{ select: typeof OPP_FIELDS
 
 function findOpportunity(user: SessionUser, id: string): Promise<SavedOpportunity | null> {
   return db.opportunity.findFirst({
-    where: { id, account: accountReadFilter(user) },
+    where: { id, ...opportunityReadFilter(user) },
     select: OPP_FIELDS,
   });
 }

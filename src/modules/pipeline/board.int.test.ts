@@ -59,6 +59,8 @@ beforeAll(async () => {
   await opp("Won deal", retail, rep.id, "CLOSED_WON", "GOLD");
   await opp("Lost deal", retail, rep.id, "CLOSED_LOST", "GOLD");
   await opp("Elsewhere", far, otherTeam.id, "QUALIFY", "GOLD");
+  // assigned to the rep on another team's account (deal owner reassignment)
+  await opp("Handed over", far, rep.id, "QUALIFY", "GOLD");
 });
 
 afterAll(async () => {
@@ -69,20 +71,26 @@ afterAll(async () => {
 
 describe("listBoard", () => {
   it("shows open deals only, with the account name", async () => {
-    expect(await names(manager)).toEqual(["Elsewhere", "Fibre", "Racks"]);
+    expect(await names(manager)).toEqual(["Elsewhere", "Fibre", "Handed over", "Racks"]);
     const racks = (await board(manager)).cards.find((c) => c.name.endsWith("Racks"));
     expect(racks).toMatchObject({ account: `${TAG} Kafue Foods`, stage: "QUALIFY", grade: "GOLD" });
   });
 
   it("shows a rep their team's deals, not another team's", async () => {
-    expect(await names(rep)).toEqual(["Fibre", "Racks"]);
+    expect(await names(rep)).not.toContain("Elsewhere");
+    expect(await names(otherTeam)).toEqual(["Elsewhere", "Handed over"]);
+  });
+
+  it("shows a rep a deal assigned to them on another team's account", async () => {
+    expect(await names(rep)).toEqual(["Fibre", "Handed over", "Racks"]);
   });
 
   it("filters by owner, grade and the account's sector, ANDed together", async () => {
     expect(await names(manager, { owner: teammate.id })).toEqual(["Fibre"]);
-    expect(await names(manager, { grade: "GOLD" })).toEqual(["Elsewhere", "Racks"]);
+    expect(await names(manager, { grade: "GOLD" })).toEqual(["Elsewhere", "Handed over", "Racks"]);
     expect(await names(manager, { sector: "MINING" })).toEqual(["Fibre"]);
     expect(await names(manager, { grade: "GOLD", sector: "RETAIL", owner: rep.id })).toEqual([
+      "Handed over",
       "Racks",
     ]);
   });

@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { TEMPLATE_MODEL } from "@/lib/narrative-client";
 import { InsightSeverity, type Sector } from "@prisma/client";
 
-import { accountReadFilter, type RbacUser } from "@/lib/rbac";
+import { accountReadFilter, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
 
 import { OPEN_STAGES } from "@/modules/pipeline/types";
 
@@ -47,7 +47,7 @@ export async function getScoreView(
   opportunityId: string,
   now: Date = new Date(),
 ): Promise<ScoreView | null> {
-  const where = { id: opportunityId, account: accountReadFilter(user) };
+  const where = { id: opportunityId, ...opportunityReadFilter(user) };
   const select = {
     explanation: true,
     scoreHistory: {
@@ -75,7 +75,7 @@ export async function listAccountDeals(user: RbacUser, accountId: string): Promi
     where: {
       accountId,
       stage: { in: [...OPEN_STAGES] },
-      account: accountReadFilter(user),
+      ...opportunityReadFilter(user),
     },
     orderBy: [{ amount: "desc" }, { id: "asc" }],
     take: 20,
@@ -93,7 +93,7 @@ export async function listFocus(user: RbacUser, now: Date = new Date()): Promise
   const rows = await db.opportunity.findMany({
     where: {
       stage: { in: [...OPEN_STAGES] },
-      account: accountReadFilter(user),
+      ...opportunityReadFilter(user),
       ...(user.role === "REP" ? { ownerId: user.id } : {}),
     },
     // The ranking needs every open deal, not a page: urgency can lift a smaller deal.

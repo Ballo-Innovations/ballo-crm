@@ -8,7 +8,14 @@ import "server-only";
 import { Stage, type Prisma } from "@prisma/client";
 
 import { db } from "@/lib/db";
-import { accountReadFilter, assertCan, can, canEditRecord, type RbacUser } from "@/lib/rbac";
+import {
+  accountReadFilter,
+  assertCan,
+  can,
+  canEditRecord,
+  type RbacUser,
+  opportunityReadFilter,
+} from "@/lib/rbac";
 
 import {
   committeeCoverage,
@@ -157,7 +164,7 @@ export async function getCommitteeView(
   opportunityId: string,
 ): Promise<CommitteeView | null> {
   const o = await db.opportunity.findFirst({
-    where: { id: opportunityId, account: accountReadFilter(user) },
+    where: { id: opportunityId, ...opportunityReadFilter(user) },
     select: {
       id: true,
       ownerId: true,

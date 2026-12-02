@@ -10,7 +10,7 @@ import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { accountReadFilter, assertCan, canEditRecord } from "@/lib/rbac";
+import { accountReadFilter, assertCan, canEditRecord, opportunityReadFilter } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { recomputeOpportunity } from "@/modules/intelligence/mutations";
 
@@ -47,7 +47,7 @@ type SavedMember = {
 async function editableDeal(user: SessionUser, opportunityId: string) {
   assertCan(user, "records.edit");
   const opp = await db.opportunity.findFirst({
-    where: { id: opportunityId, account: accountReadFilter(user) },
+    where: { id: opportunityId, ...opportunityReadFilter(user) },
     select: { id: true, ownerId: true, accountId: true },
   });
   if (!opp) throw new AppError("NOT_FOUND", "That deal isn't available.");

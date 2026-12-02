@@ -7,7 +7,7 @@
 import "server-only";
 
 import { db } from "@/lib/db";
-import { accountReadFilter, assertCan, type RbacUser } from "@/lib/rbac";
+import { assertCan, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
 
 import type { Sector } from "@prisma/client";
 
@@ -194,7 +194,7 @@ export async function getSalesDashboard(
 ): Promise<SalesDashboard> {
   assertCan(user, "records.view");
   const rows = await db.opportunity.findMany({
-    where: { account: accountReadFilter(user) },
+    where: { ...opportunityReadFilter(user) },
     select: {
       id: true,
       name: true,
