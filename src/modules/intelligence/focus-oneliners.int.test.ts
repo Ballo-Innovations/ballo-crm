@@ -22,7 +22,8 @@ function fakeBrutus(reply: (prompt: string) => string) {
   let calls = 0;
   const transport: Transport = async ({ body }) => {
     calls += 1;
-    const prompt = (body as { payload: { intent: string } }).payload.intent;
+    // E5-07: the crm-narrative task is sent the facts as a list, not one prompt string.
+    const prompt = (body as { payload: { facts: string[] } }).payload.facts.join("\n");
     return { status: 200, body: { success: true, data: { text: reply(prompt) } } };
   };
   return { transport, calls: () => calls };
