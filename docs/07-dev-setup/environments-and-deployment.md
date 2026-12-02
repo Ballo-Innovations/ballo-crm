@@ -177,6 +177,32 @@ The SSH destination is `DEPLOY_SSH` (default `balloads_dev_staging`). With a tea
 pnpm test`) before deploying: nothing runs them for you on push any more. After changing
 `deploy/host/ballocrm`, install it on the host as root (`ballocrm-admin` docs below).
 
+## Checks on the host (`pnpm verify --server`)
+
+`pnpm verify --server` keeps the heavy work off laptops:
+
+1. `ballocrm dev verify-no-e2e <sha>` (source from `git archive HEAD` on stdin): lint,
+   typecheck, unit tests with coverage, `prisma migrate deploy`, integration tests and the build,
+   in a throwaway container. `verify-fast` runs lint, typecheck and unit tests only (the
+   pre-push hook with `BALLOCRM_VERIFY=server`).
+2. `ballocrm dev e2e-up <sha>`: builds the same commit and serves it with a fresh Postgres
+   seeded with `--minimal`, on the host's `127.0.0.1:13100` (app) and `127.0.0.1:13101` (db).
+3. The laptop opens an SSH tunnel to those two ports and runs Playwright there
+   (`E2E_BASE_URL=http://localhost:13100`, `DATABASE_URL` through the tunnel), so only the
+   browser runs locally; the specs write to that throwaway database, never to dev's.
+4. `ballocrm dev e2e-down` removes it all when the run ends, pass or fail; a forgotten one stops
+   by itself after 3 hours.
+
+`ballocrm dev verify <sha>` still runs everything, e2e included, on the host, for when the
+laptop cannot even run a browser.
+
+The containers use the official Playwright image matching the lockfile's `@playwright/test`, with
+dependencies installed once per lockfile and schema (`ballo-crm-verify:<hash>`, the three newest
+kept). The checks container is capped at 2 CPUs and 3.5 GB (3 GB when serving), the database at
+768 MB on tmpfs. Checks run on an internal network with no outside access. Nothing touches the
+environments' own containers, data or deploy files. One run at a time
+(`/var/lib/ballocrm/verify.lock`), 90 minutes at most. Never on prod.
+
 ## SSH access for the team
 
 Teammates reach BalloCRM on the VM without reaching the other projects on it. Each person has an
