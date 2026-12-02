@@ -7,6 +7,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Fixed
+
+- Toasts sit at the top centre on phones, so an error toast no longer covers the Convert or
+  Save button at the foot of a drawer. The Focus List e2e test dates "quiet" deals from the
+  current time, so it no longer fails before 10:00 UTC.
+
 ### Added
 
 - E5-07: narratives and Focus List one-liners now use Brutus's own `crm-narrative` task

@@ -65,9 +65,8 @@ async function makeDeals(prefix: string, ownerId: string, count: number) {
         grade: "GOLD",
         score: 60,
         closeDate: new Date(TODAY.getTime() + (over.closeIn ?? 90) * DAY),
-        // Counted back from the real clock (plus an hour's margin), because the app counts whole
-        // days from now: anchored on TODAY's 10:00 UTC, a run before 10:00 showed one day fewer.
-        lastActivityAt: new Date(Date.now() - (over.quietFor ?? 1) * DAY - 3_600_000),
+        // From now, not TODAY: before 10:00 UTC a TODAY-based date is a day short of quiet.
+        lastActivityAt: new Date(Date.now() - (over.quietFor ?? 1) * DAY),
         explanation: { nextBestActions: ["Add a technical stakeholder"] },
       },
     });
