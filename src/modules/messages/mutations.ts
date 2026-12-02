@@ -10,6 +10,7 @@ import type { Prisma } from "@prisma/client";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
+import { assertOrganisationWritable } from "@/lib/organisation";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
@@ -99,6 +100,8 @@ export async function sendMessage(
 ): Promise<SendOutcome> {
   assertCan(user, "engagement.log");
   const input = parseInput(sendMessageSchema, raw);
+  // Before the send, not only in withAudit: a read-only organisation must not message anyone.
+  await assertOrganisationWritable(user.organisationId);
   const db = tenantDb(user.organisationId);
   const contact = await db.contact.findFirst({
     where: { id: input.contactId, account: accountReadFilter(user) },
@@ -179,6 +182,7 @@ export async function retryMessage(
 ): Promise<SendOutcome> {
   assertCan(user, "engagement.log");
   const { eventId } = parseInput(messageIdSchema, raw);
+  await assertOrganisationWritable(user.organisationId);
   const db = tenantDb(user.organisationId);
   const event = await db.engagementEvent.findFirst({
     where: { id: eventId, type: { in: [...MESSAGE_TYPES] }, account: accountReadFilter(user) },

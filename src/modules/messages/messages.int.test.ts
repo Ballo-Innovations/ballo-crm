@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
+import { db as platformDb } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { prismaLogWriter } from "@/modules/integrations/log";
 import type { RegistryConfig } from "@/modules/integrations/registry";
@@ -384,5 +385,32 @@ describe("E9-10 access", () => {
         )
       ).code,
     ).toBe("NOT_FOUND");
+  });
+});
+
+describe("E9-10 read-only organisation (E12-11)", () => {
+  it("sends nothing once the trial has ended", async () => {
+    const ro = await createTestOrg(`${TAG}ro`);
+    try {
+      const roRep = await ro.user("rep", "REP");
+      const acc = await ro.db.account.create({
+        data: { name: `${TAG} Expired Co`, sector: "RETAIL", ownerId: roRep.id },
+      });
+      const c = await ro.db.contact.create({
+        data: { accountId: acc.id, firstName: "Ruth", lastName: "Zulu", phone: "+260966000333" },
+      });
+      await platformDb.organisation.update({
+        where: { id: ro.id },
+        data: { status: "TRIALING", plan: "GROWTH", trialEndsAt: new Date(Date.now() - 1000) },
+      });
+      const { http, calls } = fakeService();
+      const err = await caught(
+        sendMessage(roRep, { channel: "sms", contactId: c.id, body: "Hi" }, { config, http }),
+      );
+      expect(err.code).toBe("FORBIDDEN");
+      expect(calls).toHaveLength(0);
+    } finally {
+      await ro.remove();
+    }
   });
 });
