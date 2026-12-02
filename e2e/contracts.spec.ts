@@ -197,7 +197,7 @@ test("renewals lists contracts ending within 90 days, soonest first, with their 
   await expect(rows.nth(0)).toContainText("30 days");
   await expect(rows.nth(1)).toContainText("90 days");
   await expectNoHorizontalScroll(page);
-  await rows.nth(0).click();
+  await rows.nth(0).locator("[data-renewal-account]").click();
   await expect(page.getByRole("dialog", { name: `${TAG} ends in 20` })).toBeVisible();
 });
 
