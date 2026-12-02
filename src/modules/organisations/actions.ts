@@ -4,19 +4,28 @@
 //
 // Server actions. Sign-up is public: it is rate-limited per caller instead of role-checked.
 
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AuthError } from "next-auth";
 
-import { signIn, updateSession } from "@/auth";
-import { getSessionUser } from "@/lib/auth";
+import { signIn, signOut, updateSession } from "@/auth";
+import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { HOME_PATH } from "@/lib/auth-routes";
 import { AppError } from "@/lib/errors";
-import { errorResponse } from "@/lib/validation";
+import { errorResponse, type ErrorBody } from "@/lib/validation";
 import { clientKey, createRateLimiter } from "@/modules/integrations/email-inbound/service";
 
-import { createOrganisation, signUp } from "./mutations";
+import {
+  acceptInvite,
+  createOrganisation,
+  inviteMember,
+  resendInvite,
+  revokeInvite,
+  signUp,
+} from "./mutations";
 import { listMyOrganisations } from "./queries";
+import type { AcceptedInvite } from "./types";
 
 export type SignUpState = {
   error?: string;
@@ -99,4 +108,98 @@ export async function createOrganisationAction(
   }
   await updateSession({ organisationId } as Parameters<typeof updateSession>[0]);
   redirect(ONBOARDING_PATH);
+}
+
+// ---------- Invitations (E12-13) ----------
+
+type InviteActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
+
+/** The admin's side: the session user into the checked, validated, audited write. */
+async function asMember<T>(
+  work: (user: SessionUser) => Promise<T>,
+): Promise<InviteActionResult<T>> {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+    const data = await work(user);
+    revalidatePath("/settings");
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+export async function inviteMemberAction(input: Record<string, string>) {
+  return asMember(async (user) => (await inviteMember(user, input)).email);
+}
+
+export async function resendInviteAction(id: string) {
+  return asMember(async (user) => (await resendInvite(user, id)).email);
+}
+
+export async function revokeInviteAction(id: string) {
+  return asMember((user) => revokeInvite(user, id));
+}
+
+/**
+ * Signs out and comes back to the same invitation: for someone who opened a link meant for
+ * another email while signed in as themselves.
+ */
+export async function leaveForInviteAction(form: FormData): Promise<void> {
+  const token = encodeURIComponent(String(form.get("token") ?? ""));
+  await signOut({ redirectTo: `/invite/${token}` });
+}
+
+export type AcceptInviteState = {
+  error?: string;
+  fieldErrors?: Record<string, string>;
+  values?: { name: string };
+};
+
+/**
+ * 20 attempts an hour per caller, as sign-up: the accept page is public, and a guessed token
+ * must not be cheap to try.
+ */
+const acceptLimiter = createRateLimiter({ limit: 20, windowMs: 60 * 60_000 });
+
+/**
+ * Accepts the invitation in the link. A new person is signed in with the password they just
+ * set; someone already signed in is moved into the organisation they joined.
+ */
+export async function acceptInviteAction(
+  _prev: AcceptInviteState,
+  form: FormData,
+): Promise<AcceptInviteState> {
+  const field = (name: string) => String(form.get(name) ?? "");
+  const values = { name: field("name") };
+  const password = field("password");
+
+  if (!acceptLimiter.hit(clientKey(await headers())).ok) {
+    return { values, error: "Too many attempts from here. Try again in a little while." };
+  }
+  let accepted: AcceptedInvite;
+  try {
+    const user = await getSessionUser();
+    accepted = await acceptInvite(field("token"), { name: values.name, password }, user);
+  } catch (err) {
+    const { body } = errorResponse(err);
+    return { values, error: body.error.message, fieldErrors: body.error.fields };
+  }
+
+  if (!accepted.created) {
+    await updateSession({
+      organisationId: accepted.organisationId,
+    } as Parameters<typeof updateSession>[0]);
+    redirect(HOME_PATH);
+  }
+  try {
+    await signIn("credentials", { email: accepted.email, password, redirectTo: HOME_PATH });
+    return {};
+  } catch (error) {
+    // A successful sign-in throws Next's redirect, which must propagate.
+    if (error instanceof AuthError) {
+      return { error: "You're in. Sign in with your new password to continue." };
+    }
+    throw error;
+  }
 }

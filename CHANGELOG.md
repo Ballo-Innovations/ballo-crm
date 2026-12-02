@@ -47,6 +47,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E12-13: invitations by email. An Admin invites an email from Settings, Users & Roles with a
+  role and a team; the person gets a link (`/invite/<token>`, public) that works once, for 7
+  days. A new person sets a name and password; an email that already has an account signs in
+  and accepts, keeping its name and password. Accepting creates the membership. Pending
+  invitations are listed on the Users tab and can be sent again (a new link) or revoked. The
+  seat limit is checked when inviting and again when accepting. Only a hash of the token is
+  stored; every step is audited. No schema change: the `Invite` table was already there.
+  `assertSeatFree` moved from the cims module to `src/modules/organisations/mutations.ts`.
 - E12-18: Settings has a "Pipeline stages" tab (Admin only) to change the stage settings after
   onboarding: each stage's name, win probability and whether it is used. It saves through the
   same audited `saveStageSettings` as onboarding and uses the same editor

@@ -128,3 +128,22 @@ describe("sign-up and pricing", () => {
     expect(guardRoute("/onboarding", "", false).kind).toBe("redirect");
   });
 });
+
+// E12-13: the link in an invitation email opens without a session; the token is the secret.
+describe("invitation links", () => {
+  it("opens an invitation with or without a session", () => {
+    expect(isPublicPath("/invite/abc123")).toBe(true);
+    expect(guardRoute("/invite/abc123", "", false)).toEqual({ kind: "next" });
+    expect(guardRoute("/invite/abc123", "", true)).toEqual({ kind: "next" });
+  });
+
+  it("keeps everything else under a similar name behind sign-in", () => {
+    expect(isPublicPath("/invite")).toBe(false);
+    expect(isPublicPath("/invites")).toBe(false);
+    expect(isPublicPath("/api/v1/invite/abc")).toBe(false);
+  });
+
+  it("comes back to the invitation after signing in", () => {
+    expect(safeCallbackUrl("/invite/abc123")).toBe("/invite/abc123");
+  });
+});

@@ -14,6 +14,7 @@ import {
   listUsers,
 } from "@/modules/cims/queries";
 import { parseAuditParams } from "@/modules/cims/service";
+import { listInvites } from "@/modules/organisations/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 
 import { ApiDocsTab } from "./api-docs-tab";
@@ -92,7 +93,11 @@ export default async function SettingsPage({
             result={await listAudit(user, parseAuditParams(raw)).catch(() => "error" as const)}
           />
         ) : (
-          <UsersTab users={await listUsers(user).catch(() => "error" as const)} meId={user.id} />
+          <UsersTab
+            users={await listUsers(user).catch(() => "error" as const)}
+            invites={await listInvites(user).catch(() => "error" as const)}
+            meId={user.id}
+          />
         )}
       </Suspense>
     </>

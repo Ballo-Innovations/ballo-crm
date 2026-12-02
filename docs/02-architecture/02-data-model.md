@@ -38,7 +38,7 @@ New tables:
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Organisation`  | A customer company (the tenant): `name`, unique `slug`, `plan` (`STARTER`, `GROWTH`, `ENTERPRISE`), `status` (`TRIALING`, `ACTIVE`, `SUSPENDED`), `trialEndsAt`, `industry` (its own description), `onboardedAt` |
 | `Membership`    | A user's place in one organisation: `role`, `teamId`, `active`. Unique per user and organisation                                                                                                                 |
-| `Invite`        | An invitation to join by link: `email`, `role`, `teamId`, unique `token`, `expiresAt`, `acceptedAt`. Table only; nothing sends or accepts one yet                                                                |
+| `Invite`        | An emailed invitation to join (E12-13): `email`, `role`, `teamId`, `invitedById`, `expiresAt` (7 days), `acceptedAt`. `token` holds the SHA-256 of the link's token, never the token. Revoking deletes the row   |
 | `PipelineStage` | One organisation's settings for one stage: `name`, `probability`, `enabled`. Unique per organisation and stage                                                                                                   |
 
 Changed tables:

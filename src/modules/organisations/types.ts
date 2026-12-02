@@ -2,9 +2,11 @@
 //
 // Types and zod schemas for this module. Enums come from Prisma.
 
-import type { OrganisationStatus, Role } from "@prisma/client";
-import { Plan } from "@prisma/client";
+import type { OrganisationStatus } from "@prisma/client";
+import { Plan, Role } from "@prisma/client";
 import { z } from "zod";
+
+import type { InviteState } from "./service";
 
 const text = (min: string, max: number) =>
   z.string({ error: min }).trim().min(1, min).max(max, `Keep it under ${max} characters.`);
@@ -49,4 +51,50 @@ export type CurrentOrganisation = {
   /** Days of trial left; null when it is not on a trial. */
   trialDaysLeft: number | null;
   onboarded: boolean;
+};
+
+// ---------- Invitations (E12-13) ----------
+
+const blankToNull = (v: unknown) =>
+  typeof v === "string" ? (v.trim() === "" ? null : v.trim()) : (v ?? null);
+
+/** An admin invites an email to join with a role and, optionally, a team. */
+export const inviteSchema = z.object({
+  email: signupSchema.shape.email,
+  role: z.enum(Role, { error: "Pick a role." }),
+  teamId: z.preprocess(blankToNull, z.string().max(40, "Keep the team short.").nullable()),
+});
+
+/** What a new person sets when they accept: a name and a password. The email is the invite's. */
+export const acceptInviteSchema = signupSchema.pick({ name: true, password: true });
+
+/** A pending invitation as the Users tab lists it. The token is never read back. */
+export type InviteRow = {
+  id: string;
+  email: string;
+  role: Role;
+  teamId: string | null;
+  expiresAt: Date;
+  createdAt: Date;
+  /** Past its expiry: the link no longer works until it is sent again. */
+  expired: boolean;
+};
+
+/** What the public accept page shows for a link. */
+export type InviteView = {
+  state: InviteState;
+  organisationName: string;
+  email: string;
+  role: Role;
+  /** The email already has a BalloCRM account: they sign in to accept and keep their password. */
+  hasAccount: boolean;
+};
+
+/** Who joined through an invitation, for the action to open their session. */
+export type AcceptedInvite = {
+  organisationId: string;
+  userId: string;
+  email: string;
+  /** True when the person was new and set a name and password. */
+  created: boolean;
 };
