@@ -14,6 +14,7 @@ import {
   committeeCoverage,
   filterStrategic,
   parsePlaybook,
+  planText,
   sortStrategic,
   toMemberView,
   toStrategicRow,
@@ -117,8 +118,8 @@ export async function getAbmAccount(
     owner: a.owner.name,
     plan: a.accountPlan
       ? {
-          objectives: a.accountPlan.objectives,
-          strategy: a.accountPlan.strategy,
+          objectives: planText(a.accountPlan.objectives),
+          strategy: planText(a.accountPlan.strategy),
           playbook: parsePlaybook(a.accountPlan.playbook),
           updatedAt: a.accountPlan.updatedAt,
         }

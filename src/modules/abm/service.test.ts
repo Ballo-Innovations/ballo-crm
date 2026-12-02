@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   abmParamsToQuery,
+  EMPTY_PLAN_TEXT,
+  planText,
   annualRecurringRevenue,
   COMMITTEE_ROLE_WEIGHT,
   committeeCoverage,
@@ -358,5 +360,17 @@ describe("playbookProgress", () => {
       ]),
     ).toEqual({ done: 1, total: 2 });
     expect(playbookProgress([])).toEqual({ done: 0, total: 0 });
+  });
+});
+
+describe("planText (account plan placeholder)", () => {
+  it("a plan created from deal gaps starts with empty objectives and strategy", () => {
+    expect(EMPTY_PLAN_TEXT).toEqual({ objectives: "", strategy: "" });
+  });
+
+  it("reads the old saved placeholder as empty, never as content", () => {
+    expect(planText("Not set yet.")).toBe("");
+    expect(planText("  ")).toBe("");
+    expect(planText("Grow colocation")).toBe("Grow colocation");
   });
 });
