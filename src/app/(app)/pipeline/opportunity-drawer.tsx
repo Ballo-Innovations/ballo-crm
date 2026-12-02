@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trophy, XCircle } from "lucide-react";
+import { FileSignature, Plus, Trophy, XCircle } from "lucide-react";
 
 import { CommitteeEditor } from "@/components/abm/committee-map";
 import { notify } from "@/components/feedback/notify";
@@ -46,6 +46,7 @@ export function OpportunityDrawerBody({
   accounts,
   canCreate,
   canEdit,
+  canContract = false,
   committee = null,
   score = null,
   initialTab = "overview",
@@ -62,6 +63,8 @@ export function OpportunityDrawerBody({
   accounts: { id: string; name: string }[];
   canCreate: boolean;
   canEdit: boolean;
+  /** Legal, managers and admins may turn a won deal into a contract (E7-07). */
+  canContract?: boolean;
   /** The buying committee map and editor (E3-02); without it the drawer lists the committee. */
   committee?: CommitteeView | null;
   /** The score explanation for the Score tab (E4-03). */
@@ -129,6 +132,7 @@ export function OpportunityDrawerBody({
       score={score}
       initialTab={initialTab}
       canEdit={canEdit}
+      canContract={canContract}
       onEdit={() => setEditing(true)}
       onMove={onMove}
       onCloseDeal={onCloseDeal}
@@ -156,6 +160,7 @@ function DealSummary({
   score,
   initialTab,
   canEdit,
+  canContract,
   onEdit,
   onMove,
   onCloseDeal,
@@ -165,6 +170,7 @@ function DealSummary({
   score: ScoreView | null;
   initialTab: DealTab;
   canEdit: boolean;
+  canContract: boolean;
   onEdit: () => void;
   onMove: (stage: Stage) => void;
   onCloseDeal: (stage: "CLOSED_WON" | "CLOSED_LOST") => void;
@@ -312,6 +318,16 @@ function DealSummary({
                 </AppButton>
               )}
             </div>
+          )}
+
+          {canContract && deal.stage === "CLOSED_WON" && (
+            <a
+              href={`/contracts?open=new&account=${deal.account.id}&opportunity=${deal.id}`}
+              className="bg-signal text-signal-fg inline-flex h-11 items-center justify-center gap-2 self-start rounded-full px-5 text-sm font-semibold hover:opacity-90"
+            >
+              <FileSignature className="size-4" aria-hidden />
+              Generate contract
+            </a>
           )}
 
           {canEdit && (
