@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { CornerDownLeft, Moon, Plus, Search, Sun, type LucideIcon } from "lucide-react";
+import { CornerDownLeft, Moon, Search, Sun, type LucideIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 
-import { notify } from "@/components/feedback/notify";
+import { createActionsFor } from "@/components/shell/create-actions";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
+import { CREATE_ICONS } from "@/components/shell/quick-add";
+import type { Role } from "@/lib/auth-session";
 import { primaryNav, type NavItem } from "@/lib/site";
 import { splitMatch } from "@/lib/text";
 import { SEARCH_GROUPS, type SearchResult } from "@/modules/search/types";
@@ -32,11 +34,14 @@ export function CommandPalette({
   open,
   onOpenChange,
   nav = primaryNav,
+  role,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The modules this user may open (`navFor(role)`); defaults to all. */
   nav?: NavItem[];
+  /** Create actions follow the role; without one the palette offers none. */
+  role?: Role;
 }) {
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
@@ -75,18 +80,13 @@ export function CommandPalette({
   }
 
   const quick: PaletteAction[] = [
-    {
-      id: "new-lead",
-      title: "New lead",
-      icon: Plus,
-      run: () => notify.info("The lead form comes with E1-01"),
-    },
-    {
-      id: "new-opp",
-      title: "New opportunity",
-      icon: Plus,
-      run: () => notify.info("The opportunity form comes with the pipeline"),
-    },
+    ...(role ? createActionsFor(role) : []).map((a) => ({
+      id: a.id,
+      title: a.title,
+      icon: CREATE_ICONS[a.id],
+      keywords: a.keywords,
+      run: () => router.push(a.href),
+    })),
     {
       id: "theme",
       title: resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode",

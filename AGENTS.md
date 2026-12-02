@@ -109,6 +109,10 @@ Full rules: `docs/05-qa/01-test-strategy.md`. In short:
 - Never edit, skip or delete a test, loosen an assertion or lower a threshold to get to green.
   If a test looks wrong, check the spec and tell the developer.
 - Walk a UI change in the running app at desktop and 390px before the PR.
+- Test as a real user: every implementation is followed by a Playwright walkthrough as a real
+  user (sign in, navigate through the menu, click, type, submit, reload, error paths) at desktop
+  and 390px, taking screenshots and reviewing them. Audit the UI, UX and functionality along the
+  way: fix what is in the change's scope, and report the other findings.
 - AI text (Brutus): no live call in any test; every reply passes `acceptNarrative` (no number
   or product that is not in the rule output) or falls back to the template. See "AI features" in
   the test strategy.

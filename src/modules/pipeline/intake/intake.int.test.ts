@@ -199,6 +199,22 @@ describe("ingestLead", () => {
     expect(lead.ownerId).toBe(owner.id);
   });
 
+  it("tells the owner a routed lead is theirs (bell)", async () => {
+    const out = await ingestLead(
+      { channel: "EMAIL", from: `bell.person@${TAG}-millers.zm`, channelRef: `${TAG}-msg-bell` },
+      { actor: null, now: AT },
+    );
+    expect(out.kind).toBe("CREATED");
+    const note = await db.notification.findFirst({
+      where: {
+        userId: owner.id,
+        kind: "LEAD_ASSIGNED",
+        href: `/leads?open=${out.kind === "CREATED" ? out.leadId : ""}`,
+      },
+    });
+    expect(note?.body).toBe("It came in through email and was routed to you.");
+  });
+
   it("refuses an item with no email or phone, and writes nothing", async () => {
     const before = await db.lead.count();
     const out = await ingestLead(
