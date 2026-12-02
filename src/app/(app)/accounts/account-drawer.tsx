@@ -34,6 +34,7 @@ import {
   type AccountSection as Section,
 } from "@/modules/accounts/types";
 import { ConsentToggle } from "./consent-toggle";
+import { EspfSync } from "./espf-sync";
 import { RecommendationCards } from "./recommendation-cards";
 
 /**
@@ -59,6 +60,8 @@ export function AccountDrawer({
   recommendations = null,
   canCreateDeal = false,
   canRegenerate = false,
+  canContact = false,
+  canSyncEspf = false,
 }: {
   open: boolean;
   /** Another account was picked and is on its way. */
@@ -82,6 +85,10 @@ export function AccountDrawer({
   recommendations?: RecommendationCard[] | null;
   canCreateDeal?: boolean;
   canRegenerate?: boolean;
+  /** Call and SMS buttons on contacts (E9-06). */
+  canContact?: boolean;
+  /** The [Sync to eSPF] button (E9-07): managers and admins. */
+  canSyncEspf?: boolean;
 }) {
   const account = overview && overview !== "error" && !loading ? overview : null;
 
@@ -144,6 +151,7 @@ export function AccountDrawer({
             accountId={account.id}
             contacts={contacts ?? []}
             canEdit={canEdit}
+            canContact={canContact}
             loading={sectionLoading || contacts === null}
             onRetry={onRetry}
           />
@@ -218,6 +226,7 @@ export function AccountDrawer({
               canRegenerate={canRegenerate}
             />
           )}
+          {canSyncEspf && <EspfSync key={account.id} accountId={account.id} />}
           {consent && (
             <ConsentToggle
               key={account.id}

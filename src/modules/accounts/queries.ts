@@ -207,6 +207,7 @@ export async function listTimeline(
         body: true,
         occurredAt: true,
         createdById: true,
+        meta: true,
         contact: { select: { firstName: true, lastName: true } },
       },
     }),
@@ -228,8 +229,16 @@ export async function listTimeline(
       points: eventPoints(r.type),
       createdBy: r.createdById ? (authors.get(r.createdById) ?? null) : null,
       contact: r.contact ? `${r.contact.firstName} ${r.contact.lastName}` : null,
+      deliveryStatus: deliveryStatusOf(r.type, r.meta),
     })),
     hasMore: rows.length > opts.limit,
     counts: Object.fromEntries(byType.map((g) => [g.type, g._count._all])),
   };
+}
+
+/** An outbound SMS or email's delivery status (E9-06: QUEUED until the receipt says SENT). */
+function deliveryStatusOf(type: EngagementType, meta: unknown): string | null {
+  if (type !== "SMS" && type !== "EMAIL_OUT") return null;
+  if (typeof meta !== "object" || meta === null || !("status" in meta)) return null;
+  return typeof meta.status === "string" ? meta.status : null;
 }

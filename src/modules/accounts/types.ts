@@ -240,6 +240,8 @@ export type TimelineEvent = {
   points: number;
   createdBy: string | null;
   contact: string | null;
+  /** Outbound SMS or email: QUEUED, SENT or FAILED from the provider (E9-06), else null. */
+  deliveryStatus?: string | null;
 };
 
 export type TimelineView = {
