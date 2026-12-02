@@ -79,7 +79,7 @@ jobs:
       - run: grep -vE '^\s*(#|$)' .env.example >> "$GITHUB_ENV"
       - run: pnpm db:deploy
       # Specs sign in as the seeded admin (E0-10).
-      - run: pnpm db:seed
+      - run: pnpm db:seed --minimal
       - run: pnpm build
       # The standalone server does not include static assets; copy them the way the Dockerfile does.
       - run: cp -r .next/static .next/standalone/.next/static && cp -r public .next/standalone/public

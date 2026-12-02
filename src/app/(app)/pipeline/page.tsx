@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
+import { Crosshair } from "lucide-react";
 
 import { getSessionUser } from "@/lib/auth";
+import { getCommitteeView } from "@/modules/abm/queries";
 import { can, scopeFor } from "@/lib/rbac";
+import { getOpportunityPrefill, getScoreView } from "@/modules/intelligence/queries";
 import { getOpportunity, listAccountOptions, listBoard } from "@/modules/pipeline/queries";
 import { canEditOpportunity, parseBoardParams } from "@/modules/pipeline/service";
 import { OPEN_STAGES, type OpenStage } from "@/modules/pipeline/types";
@@ -32,16 +36,40 @@ export default async function PipelinePage({
     ? (raw.stage as OpenStage)
     : "QUALIFY";
   const canCreate = can(user, "records.edit");
-  const [result, deal, accounts] = await Promise.all([
+  // E4-03: the Score tab. Loaded first because a deal that has never been scored is scored
+  // here, and the board and drawer below must show that same score. On failure the tab says
+  // there is no score rather than breaking the page.
+  const score =
+    openId && openId !== "new" ? await getScoreView(user, openId).catch(() => null) : null;
+  const [result, deal, accounts, committee] = await Promise.all([
     listBoard(user, params).catch(() => "error" as const),
     openId && openId !== "new" ? getOpportunity(user, openId).catch(() => "error" as const) : null,
     openId && canCreate ? listAccountOptions(user) : [],
+    // E3-02: the committee map and its editor; on failure the drawer keeps its read-only list.
+    openId && openId !== "new" ? getCommitteeView(user, openId).catch(() => null) : null,
   ]);
+  // E5-03: "Create opportunity" on a recommendation opens the new-deal form prefilled (TC-42).
+  const prefill =
+    openId === "new" &&
+    canCreate &&
+    typeof raw.account === "string" &&
+    typeof raw.product === "string"
+      ? await getOpportunityPrefill(user, raw.account, raw.product).catch(() => null)
+      : null;
   const canEditDeal = !!deal && deal !== "error" && canEditOpportunity(user, deal);
 
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Pipeline</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-[26px] font-bold tracking-tight">Pipeline</h1>
+        <Link
+          href="/pipeline/focus"
+          className="bg-card hover:bg-line inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors"
+        >
+          <Crosshair aria-hidden className="size-4" />
+          Focus List
+        </Link>
+      </div>
       <PipelineBoard
         params={params}
         result={result}
@@ -53,6 +81,11 @@ export default async function PipelinePage({
         accounts={accounts}
         canCreate={canCreate}
         canEditDeal={canEditDeal}
+        committee={committee}
+        score={score}
+        prefill={prefill}
+        dealTab={raw.tab === "score" ? "score" : "overview"}
+        layout={raw.view === "list" ? "list" : "board"}
       />
     </>
   );

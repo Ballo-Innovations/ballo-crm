@@ -1,6 +1,7 @@
 import { BarChart3, Building2, Kanban, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { LineShadowText } from "@/components/ui/line-shadow-text";
 
 import { SectionIntro } from "./section-intro";
 
@@ -28,7 +29,14 @@ export function RolesSection() {
       id="roles"
       className="mx-auto w-full max-w-[1180px] scroll-mt-24 px-2 pb-16 md:px-4 md:pb-24"
     >
-      <SectionIntro eyebrow="Who it's for" title="From the rep to the board." />
+      <SectionIntro
+        eyebrow="Who it's for"
+        title={
+          <>
+            From the rep to the <LineShadowText>board.</LineShadowText>
+          </>
+        }
+      />
       <div className="mt-8 grid gap-3 md:mt-10 md:grid-cols-3 md:gap-4">
         {roles.map(({ icon: Icon, title, description }, i) => (
           <div key={title} className="border-line rounded-card flex flex-col gap-2.5 border p-6">

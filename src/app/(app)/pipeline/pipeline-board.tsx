@@ -11,7 +11,7 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { Plus, Trophy, XCircle } from "lucide-react";
+import { Columns3, List as ListIcon, Plus, Trophy, XCircle } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
@@ -19,7 +19,8 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import { EmptyState, ErrorState, GhostRows, NoResults } from "@/components/shared/page-states";
-import { GradeBadge } from "@/components/shared/pills";
+import { GradeBadge, Pill } from "@/components/shared/pills";
+import { formatDate } from "@/lib/dates";
 import type { Scope } from "@/lib/rbac";
 import { formatZMWCompact } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -39,7 +40,10 @@ import {
   type OpportunityDetail,
 } from "@/modules/pipeline/types";
 
-import { OpportunityDrawerBody } from "./opportunity-drawer";
+import type { CommitteeView } from "@/modules/abm/types";
+import type { OpportunityPrefill, ScoreView } from "@/modules/intelligence/types";
+
+import { OpportunityDrawerBody, type DealTab } from "./opportunity-drawer";
 
 import type { Stage } from "@prisma/client";
 
@@ -62,6 +66,11 @@ export function PipelineBoard({
   accounts,
   canCreate,
   canEditDeal,
+  committee = null,
+  score = null,
+  dealTab = "overview",
+  layout = "board",
+  prefill = null,
 }: {
   params: BoardParams;
   result: BoardResult | "error";
@@ -73,12 +82,23 @@ export function PipelineBoard({
   accounts: { id: string; name: string }[];
   canCreate: boolean;
   canEditDeal: boolean;
+  /** The open deal's buying committee with its editor (E3-02). */
+  committee?: CommitteeView | null;
+  /** The open deal's score explanation (E4-03) and the drawer tab the URL asked for. */
+  score?: ScoreView | null;
+  dealTab?: DealTab;
+  /** Board or list (E4-04); in the URL as `?view=list`. */
+  layout?: DealLayout;
+  /** What the new-deal form starts with when opened from a recommendation (E5-03). */
+  prefill?: OpportunityPrefill | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const [, startTransition] = useTransition();
   const [view, setView] = useState(params);
   const latest = useRef(params);
+  const [layoutView, setLayoutView] = useState(layout);
+  const latestLayout = useRef(layout);
   // The drawer the user asked for, ahead of the server: `new` with the column's stage, or an id.
   const [openView, setOpenView] = useState(openId);
   const latestOpen = useRef<{ id: string | null; stage: OpenStage }>({ id: openId, stage: preset });
@@ -102,6 +122,11 @@ export function PipelineBoard({
     setSeenParams(params);
     setView(params);
   }
+  const [seenLayout, setSeenLayout] = useState(layout);
+  if (seenLayout !== layout) {
+    setSeenLayout(layout);
+    setLayoutView(layout);
+  }
   const [seenOpen, setSeenOpen] = useState(openId);
   if (seenOpen !== openId) {
     setSeenOpen(openId);
@@ -110,7 +135,8 @@ export function PipelineBoard({
   useEffect(() => {
     latest.current = params;
     latestOpen.current = { id: openId, stage: preset };
-  }, [params, openId, preset]);
+    latestLayout.current = layout;
+  }, [params, openId, preset, layout]);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
@@ -121,6 +147,7 @@ export function PipelineBoard({
   // that is about to be replaced, so closing the drawer and filtering never undo each other.
   function navigate() {
     const query = boardToQuery(latest.current);
+    if (latestLayout.current === "list") query.view = "list";
     const open = latestOpen.current;
     if (open.id) query.open = open.id;
     if (open.id === "new" && open.stage !== "QUALIFY") query.stage = open.stage;
@@ -132,6 +159,12 @@ export function PipelineBoard({
     const merged = { ...latest.current, ...next };
     latest.current = merged;
     setView(merged);
+    navigate();
+  }
+
+  function setLayout(next: DealLayout) {
+    latestLayout.current = next;
+    setLayoutView(next);
     navigate();
   }
 
@@ -264,8 +297,8 @@ export function PipelineBoard({
   const filtered = !!(view.q || view.owner.length || view.grade.length || view.sector.length);
 
   return (
-    <DockedSplit>
-      <section className="flex min-w-0 flex-1 flex-col gap-4">
+    <DockedSplit className="md:flex-1">
+      <section className="flex min-w-0 flex-1 flex-col gap-4 md:min-h-0">
         <p aria-live="polite" className="sr-only">
           {announce}
         </p>
@@ -301,12 +334,24 @@ export function PipelineBoard({
               total={result.grandTotal}
               onClearAll={() => go({ q: "", owner: [], grade: [], sector: [] })}
             />
+            <div className="flex justify-end">
+              <LayoutSwitch value={layoutView} onChange={setLayout} />
+            </div>
             {shown === 0 && filtered ? (
               <div className="bg-card rounded-card p-4 md:p-[26px]">
                 <NoResults
                   title="No deals match"
                   text="Try another name, or clear the filters."
                   onClear={() => go({ q: "", owner: [], grade: [], sector: [] })}
+                />
+              </div>
+            ) : layoutView === "list" ? (
+              <div className="bg-card rounded-card p-3 md:p-4">
+                <DealList
+                  cards={cards}
+                  owners={result.owners}
+                  openId={openView}
+                  onOpen={(id) => setOpen(id)}
                 />
               </div>
             ) : (
@@ -320,6 +365,8 @@ export function PipelineBoard({
                   className={cn(
                     "-mx-4 grid snap-x snap-mandatory scroll-px-4 auto-cols-[82%] grid-flow-col gap-3 overflow-x-auto px-4 pb-1",
                     "md:mx-0 md:snap-none md:scroll-px-0 md:grid-flow-row md:grid-cols-[repeat(4,minmax(240px,1fr))] md:px-0",
+                    // Desktop: the board fills the panel and each column scrolls its own cards.
+                    "md:min-h-0 md:flex-1 md:grid-rows-1",
                   )}
                 >
                   {columns.map((col) => (
@@ -350,7 +397,10 @@ export function PipelineBoard({
                           style={{ width: `${Math.round(col.share * 100)}%` }}
                         />
                       </div>
-                      <div className="flex flex-1 flex-col gap-2">
+                      <div
+                        data-testid="column-cards"
+                        className="-mx-1 flex flex-1 flex-col gap-2 px-1 md:min-h-0 md:[scrollbar-width:thin] md:overflow-y-auto"
+                      >
                         {col.cards.map((c) => (
                           <DealCard
                             key={c.id}
@@ -415,6 +465,10 @@ export function PipelineBoard({
             accounts={accounts}
             canCreate={canCreate}
             canEdit={canEditDeal}
+            committee={committee}
+            score={score}
+            initialTab={dealTab}
+            prefill={prefill}
             onMove={(stage) => dealCard && void move(dealCard, stage)}
             onCloseDeal={(stage) => dealCard && setClosing({ card: dealCard, stage })}
             onSaved={(id) => (openView === "new" ? setOpen(id) : router.refresh())}
@@ -475,7 +529,7 @@ function Column({
       ref={setNodeRef}
       aria-label={label}
       className={cn(
-        "flex min-h-[360px] snap-start flex-col gap-2 rounded-[22px] p-2.5 outline-2 -outline-offset-2 outline-transparent transition-colors outline-dashed",
+        "flex min-h-[360px] snap-start flex-col gap-2 rounded-[22px] p-2.5 outline-2 -outline-offset-2 outline-transparent transition-colors outline-dashed md:min-h-0",
         "bg-[color-mix(in_srgb,var(--card)_35%,transparent)]",
         isOver && "outline-ink bg-[color-mix(in_srgb,var(--card)_50%,transparent)]",
       )}
@@ -536,12 +590,121 @@ function DealCard({
       )}
     >
       <span className="text-sm leading-tight font-semibold">{card.name}</span>
-      <span className="text-mute text-xs">{card.account}</span>
+      {/* a deal named after its company would say the same thing twice */}
+      {card.account !== card.name && <span className="text-mute text-xs">{card.account}</span>}
       <span className="flex items-center justify-between">
         <GradeBadge grade={card.grade} score={card.score || undefined} />
         <span className="text-sm font-bold tabular-nums">{formatZMWCompact(card.amount)}</span>
       </span>
     </div>
+  );
+}
+
+export type DealLayout = "board" | "list";
+
+const LAYOUTS = [
+  { key: "board", label: "Board", icon: Columns3 },
+  { key: "list", label: "List", icon: ListIcon },
+] as const;
+
+/** Board | List (design system, "Tabs and segmented controls": how you view the same thing). */
+function LayoutSwitch({
+  value,
+  onChange,
+}: {
+  value: DealLayout;
+  onChange: (next: DealLayout) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label="View" className="flex gap-1.5">
+      {LAYOUTS.map(({ key, label, icon: Icon }) => (
+        <button
+          key={key}
+          type="button"
+          role="radio"
+          aria-checked={value === key}
+          onClick={() => value !== key && onChange(key)}
+          className={cn(
+            "flex items-center gap-1.5 rounded-full py-[5px] pr-[13px] pl-[5px] text-sm font-medium transition-colors",
+            value === key ? "bg-ink text-shell" : "bg-soft hover:bg-line",
+          )}
+        >
+          <span
+            aria-hidden
+            className={cn(
+              "grid size-[22px] place-items-center rounded-full",
+              value === key ? "bg-shell text-ink" : "",
+            )}
+          >
+            <Icon className="size-3.5" />
+          </span>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The same open deals as a list (E4-04): stage, grade badge, value, weighted, owner, close. */
+function DealList({
+  cards,
+  owners,
+  openId,
+  onOpen,
+}: {
+  cards: BoardCard[];
+  owners: { id: string; name: string }[];
+  openId: string | null;
+  onOpen: (id: string) => void;
+}) {
+  const ownerName = new Map(owners.map((o) => [o.id, o.name]));
+  const rows = [...cards].sort((a, b) => b.amount - a.amount);
+  return (
+    <ul data-testid="deal-list" aria-label="Deals" className="flex flex-col gap-2">
+      {rows.map((c) => (
+        <li
+          key={c.id}
+          data-testid="deal-row"
+          className={cn(
+            "bg-soft hover:bg-line grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 rounded-2xl px-3.5 py-3 transition-colors",
+            "md:grid-cols-[minmax(0,2.2fr)_92px_124px_88px_88px_minmax(0,1fr)_92px]",
+            openId === c.id && "outline-ink outline-2",
+          )}
+        >
+          <span className="min-w-0">
+            <button
+              type="button"
+              aria-expanded={openId === c.id}
+              onClick={() => onOpen(c.id)}
+              className="block max-w-full truncate text-left text-sm font-semibold"
+            >
+              {c.name}
+            </button>
+            {c.account !== c.name && (
+              <span className="text-mute block truncate text-xs">{c.account}</span>
+            )}
+          </span>
+          <span className="justify-self-end md:justify-self-start">
+            <Pill>{STAGE_LABEL[c.stage]}</Pill>
+          </span>
+          <span>
+            <GradeBadge grade={c.grade} score={c.score || undefined} />
+          </span>
+          <span className="justify-self-end text-sm font-bold tabular-nums">
+            {formatZMWCompact(c.amount)}
+          </span>
+          <span className="text-mute hidden justify-self-end text-sm tabular-nums md:block">
+            <span className="sr-only">Weighted </span>w {formatZMWCompact(c.weightedValue)}
+          </span>
+          <span className="text-mute hidden truncate text-sm md:block">
+            {ownerName.get(c.ownerId) ?? ""}
+          </span>
+          <span className="text-mute hidden justify-self-end text-xs md:block">
+            {c.closeDate ? formatDate(c.closeDate, { year: false }) : ""}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

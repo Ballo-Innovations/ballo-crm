@@ -24,8 +24,10 @@ import { formatPhone } from "@/modules/accounts/phone";
 import { SECTOR_LABEL } from "@/modules/accounts/types";
 import { convertLeadAction, createLeadAction, updateLeadAction } from "@/modules/pipeline/actions";
 import { leadAge, leadListToQuery } from "@/modules/pipeline/service";
+import { CHANNEL_LABEL } from "@/modules/pipeline/intake/types";
 import {
   EDITABLE_LEAD_STATUSES,
+  LEAD_CHANNELS,
   LEAD_SECTORS,
   LEAD_STATUS_LABEL,
   LEAD_STATUSES,
@@ -45,7 +47,18 @@ const GROUPS: FilterGroup[] = [
     label: "Sector",
     options: LEAD_SECTORS.map((v) => ({ value: v, label: SECTOR_LABEL[v] })),
   },
+  {
+    key: "channel",
+    label: "Came in via",
+    options: LEAD_CHANNELS.map((v) => ({ value: v, label: CHANNEL_LABEL[v] })),
+  },
 ];
+
+/** "Website form", "Email", ...: shown on leads that came in on their own (E9-09). */
+function ChannelPill({ lead }: { lead: Pick<LeadRow, "channel"> }) {
+  if (lead.channel === "MANUAL") return <span className="text-mute">By hand</span>;
+  return <Pill>{CHANNEL_LABEL[lead.channel]}</Pill>;
+}
 
 const COLUMNS: Column<LeadRow>[] = [
   {
@@ -66,6 +79,12 @@ const COLUMNS: Column<LeadRow>[] = [
     cell: (r) => <Pill strong={r.status === "QUALIFIED"}>{LEAD_STATUS_LABEL[r.status]}</Pill>,
   },
   { key: "sector", header: "Sector", cell: (r) => (r.sector ? SECTOR_LABEL[r.sector] : "-") },
+  {
+    key: "channel",
+    header: "Came in via",
+    lowPriority: true,
+    cell: (r) => <ChannelPill lead={r} />,
+  },
   { key: "source", header: "Source", lowPriority: true, cell: (r) => r.source ?? "-" },
   { key: "owner", header: "Owner", lowPriority: true, cell: (r) => r.owner ?? "Unassigned" },
   {
@@ -91,6 +110,7 @@ export function LeadsList({
   canCreate,
   canEdit,
   accounts,
+  owners,
 }: {
   params: LeadListParams;
   result: LeadListResult;
@@ -99,6 +119,8 @@ export function LeadsList({
   canCreate: boolean;
   canEdit: boolean;
   accounts: { id: string; name: string }[];
+  /** Users a manager or admin may assign; empty hides the Owner field. */
+  owners: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -140,7 +162,7 @@ export function LeadsList({
       router.replace(url, { scroll: false });
     });
   }
-  const clearAll = () => go({ q: "", status: [], sector: [] });
+  const clearAll = () => go({ q: "", status: [], sector: [], channel: [] });
   const isNew = openView === "new";
   const loadingDrawer = drawerPending && openView !== openId;
   const current = !isNew && lead && lead !== "error" && !loadingDrawer ? lead : null;
@@ -170,7 +192,11 @@ export function LeadsList({
                   search={view.q}
                   onSearchChange={(q) => go({ q })}
                   groups={GROUPS}
-                  selected={{ status: view.status, sector: view.sector }}
+                  selected={{
+                    status: view.status,
+                    sector: view.sector,
+                    channel: view.channel ?? [],
+                  }}
                   onSelectedChange={(key, values) => go({ [key]: values })}
                   shown={result.total}
                   total={result.grandTotal}
@@ -244,6 +270,7 @@ export function LeadsList({
             key={openView ?? "none"}
             lead={current}
             accounts={accounts}
+            owners={owners}
             onDone={() => setOpen(null)}
             onConverted={(oppId) => router.push(`/pipeline?open=${oppId}`)}
           />
@@ -261,6 +288,7 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
     ["Email", lead.email],
     ["Phone", lead.phone && formatPhone(lead.phone)],
     ["Sector", lead.sector && SECTOR_LABEL[lead.sector]],
+    ["Came in via", CHANNEL_LABEL[lead.channel]],
     ["Source", lead.source],
     ["Owner", lead.owner ?? "Unassigned"],
     ["Notes", lead.notes],
@@ -296,10 +324,12 @@ const FIX_TOAST = "lead-form-errors";
 
 function LeadForm({
   lead,
+  owners,
   onDone,
   onCancel,
 }: {
   lead: LeadRow | null;
+  owners: { id: string; name: string }[];
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -410,6 +440,31 @@ function LeadForm({
         {errors.sector && <span className="text-danger pl-1 text-xs">{errors.sector}</span>}
       </label>
 
+      {owners.length > 0 && (
+        <label className="flex flex-col gap-1.5 pt-3">
+          <span className={cn("text-[13px] font-semibold", errors.ownerId && "text-danger")}>
+            Owner
+          </span>
+          <select
+            name="ownerId"
+            defaultValue={lead?.ownerId ?? ""}
+            onChange={() => fixing("ownerId")}
+            className={cn(
+              "bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none",
+              errors.ownerId && "border-danger",
+            )}
+          >
+            <option value="">Unassigned (in the pool)</option>
+            {owners.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+          {errors.ownerId && <span className="text-danger pl-1 text-xs">{errors.ownerId}</span>}
+        </label>
+      )}
+
       <div role="radiogroup" aria-label="Status" className="flex flex-col gap-1.5 pt-3">
         <span className={cn("text-[13px] font-semibold", errors.status && "text-danger")}>
           Status
@@ -463,16 +518,18 @@ function LeadForm({
 function LeadEditor({
   lead,
   accounts,
+  owners,
   onDone,
   onConverted,
 }: {
   lead: LeadRow | null;
   accounts: { id: string; name: string }[];
+  owners: { id: string; name: string }[];
   onDone: () => void;
   onConverted: (opportunityId: string) => void;
 }) {
   const [converting, setConverting] = useState(false);
-  if (!lead) return <LeadForm lead={null} onDone={onDone} onCancel={onDone} />;
+  if (!lead) return <LeadForm lead={null} owners={owners} onDone={onDone} onCancel={onDone} />;
   if (converting) {
     return (
       <ConvertForm
@@ -488,7 +545,14 @@ function LeadEditor({
       <AppButton variant="hero" onClick={() => setConverting(true)}>
         Convert to opportunity
       </AppButton>
-      <LeadForm lead={lead} onDone={onDone} onCancel={onDone} />
+      {lead.channel !== "MANUAL" && (
+        <p className="text-mute flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="whitespace-nowrap">Came in via</span>
+          <ChannelPill lead={lead} />
+          <span>Their message is in the notes.</span>
+        </p>
+      )}
+      <LeadForm lead={lead} owners={owners} onDone={onDone} onCancel={onDone} />
     </div>
   );
 }

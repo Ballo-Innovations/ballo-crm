@@ -1,0 +1,14 @@
+/** One ⌘K result (E8-06). */
+export type SearchGroup = "Accounts" | "Contacts" | "Opportunities" | "Contracts";
+
+export type SearchResult = {
+  id: string;
+  group: SearchGroup;
+  title: string;
+  subtitle: string;
+  initials: string;
+  href: string;
+};
+
+export const SEARCH_GROUPS: SearchGroup[] = ["Accounts", "Contacts", "Opportunities", "Contracts"];
+export const SEARCH_PER_GROUP = 5;

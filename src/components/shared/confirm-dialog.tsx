@@ -25,6 +25,7 @@ export function ConfirmDialog({
   busy,
   onConfirm,
   children,
+  actionDisabled,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -40,6 +41,8 @@ export function ConfirmDialog({
   onConfirm: () => void;
   /** Inputs the action needs, e.g. the reason for "Mark as lost". */
   children?: React.ReactNode;
+  /** Keeps the action off until the inputs allow it, e.g. a typed name that must match. */
+  actionDisabled?: boolean;
 }) {
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
@@ -78,6 +81,7 @@ export function ConfirmDialog({
             <AppButton
               variant={destructive ? "danger" : "primary"}
               loading={busy}
+              disabled={actionDisabled}
               onClick={onConfirm}
             >
               {busy ? (busyLabel ?? actionLabel) : actionLabel}

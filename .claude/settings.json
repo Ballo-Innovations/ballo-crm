@@ -11,11 +11,11 @@
       "Bash(git diff:*)",
       "Bash(git log:*)",
       "Bash(ssh crm *)",
-      "Bash(ssh crm-*)"
+      "Bash(ssh crm-*)",
+      "Bash(git push:*)",
+      "Bash(pnpm db:seed:*)"
     ],
     "ask": [
-      "Bash(git push:*)",
-      "Bash(pnpm db:seed:*)",
       "Bash(pnpm db:deploy:*)",
       "Bash(scp:*)",
       "Bash(gh workflow run:*)",

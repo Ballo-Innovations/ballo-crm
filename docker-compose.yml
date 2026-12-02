@@ -1,7 +1,12 @@
-# From the project kit (07-dev-setup/docker-compose.yml).
-# `docker compose up` starts Postgres + MinIO, which is all local dev needs today.
-# The `app` and `mock-integrations` services sit behind the "full" profile until their
-# Dockerfiles exist (tickets E0-02 and E9-02): `docker compose --profile full up`.
+# Local stack (ticket E0-02). Copy .env.example to .env first; compose reads it.
+#
+#   docker compose up                                  everything: db, minio, mock-integrations,
+#                                                      migrate (one-off) and the app on :3000
+#   docker compose up -d db minio mock-integrations    backing services only, for `pnpm dev`
+#
+# Every long-running service has a healthcheck; `docker compose ps` shows them as (healthy).
+# `migrate` applies Prisma migrations and the seed (safe to re-run), then exits; the app starts
+# only after it succeeds. The deployed environments use deploy/compose.yml instead.
 services:
   db:
     image: postgres:16-alpine
@@ -12,6 +17,7 @@ services:
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U compass"], interval: 5s, retries: 10 }
+
   minio:
     # MinIO no longer publishes images on Docker Hub or Quay; Chainguard builds the same server.
     image: cgr.dev/chainguard/minio:latest
@@ -19,22 +25,78 @@ services:
     environment: { MINIO_ROOT_USER: minio, MINIO_ROOT_PASSWORD: minio12345 }
     ports: ["9000:9000", "9001:9001"]
     volumes: [minio:/data]
+    healthcheck:
+      # The image has bash but no curl or wget, so bash's /dev/tcp asks MinIO's liveness endpoint.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000
+          && printf 'GET /minio/health/live HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          && read -r status <&3
+          && [[ $$status == *" 200 "* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
   mock-integrations:
-    profiles: ["full"]
     build: ./mock-integrations
-    environment: { APP_WEBHOOK_URL: http://app:3000/api/v1/webhooks }
+    environment:
+      # SMS delivery receipts go to <APP_WEBHOOK_URL>/balloads, signed with the secret if set.
+      APP_WEBHOOK_URL: http://app:3000/api/v1/webhooks
+      BALLOADS_WEBHOOK_SECRET: ${BALLOADS_WEBHOOK_SECRET:-}
     ports: ["4100:4100"]
-  app:
-    profiles: ["full"]
-    build: .
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4100/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  # One-off job: `prisma migrate deploy` then `pnpm db:seed`, from the Dockerfile's migrate target.
+  migrate:
+    build: { context: ., target: migrate }
     depends_on:
       db: { condition: service_healthy }
-      minio: { condition: service_started }
     env_file: .env
     environment:
       DATABASE_URL: postgresql://compass:compass@db:5432/compass
+    command: sh -c "pnpm exec prisma migrate deploy && pnpm db:seed"
+
+  app:
+    build: { context: ., target: runner }
+    depends_on:
+      db: { condition: service_healthy }
+      minio: { condition: service_healthy }
+      mock-integrations: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    env_file: .env
+    # Container addresses replace the localhost ones in .env.
+    environment:
+      DATABASE_URL: postgresql://compass:compass@db:5432/compass
       S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: minio
+      S3_SECRET_KEY: minio12345
       INTEGRATIONS_URL: http://mock-integrations:4100
+      # The demo stack scores the seeded deals by itself, a minute after it starts (E4-05).
+      JOBS_ENABLED: "true"
     ports: ["3000:3000"]
-    command: sh -c "pnpm prisma migrate deploy && pnpm db:seed && pnpm start"
+    healthcheck:
+      # node:22-alpine has Node's built-in fetch; GET /api/v1/health is public.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
 volumes: { pgdata: {}, minio: {} }

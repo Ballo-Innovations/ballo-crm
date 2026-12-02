@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Header On Scroll</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --shell: #fff;
+        --main: #f2f2f2;
+        --soft: #ededed;
+        --line: #e3e3e3;
+        --mute: #6b6b6b;
+        --ink: #0d0d0d;
+      }
+      :root[data-theme="dark"] {
+        --shell: #111;
+        --main: #1a1a1a;
+        --soft: #232323;
+        --line: #2e2e2e;
+        --mute: #a3a3a3;
+        --ink: #f5f5f5;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        font-family: Urbanist, system-ui, sans-serif;
+        background: var(--shell);
+        color: var(--ink);
+        padding: 32px 16px 80px;
+      }
+      .page {
+        max-width: 1240px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 34px;
+        letter-spacing: -0.03em;
+      }
+      .lede {
+        color: var(--mute);
+        margin: 8px 0 18px;
+        font-size: 17px;
+        max-width: 720px;
+      }
+      .bar {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 26px;
+        flex-wrap: wrap;
+      }
+      .bar button {
+        border: 0;
+        font: inherit;
+        font-weight: 600;
+        font-size: 14px;
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: var(--soft);
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .bar button[aria-pressed="true"] {
+        background: var(--ink);
+        color: var(--shell);
+      }
+      .opt {
+        margin-bottom: 44px;
+      }
+      .opt h2 {
+        font-size: 22px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .opt h2 b {
+        background: var(--ink);
+        color: var(--shell);
+        border-radius: 999px;
+        font-size: 13px;
+        padding: 3px 11px;
+      }
+      .opt p.why {
+        color: var(--mute);
+        margin: 6px 0 14px;
+        max-width: 760px;
+      }
+      .opt p.why strong {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      /* the demo window */
+      .demo {
+        position: relative;
+        height: 520px;
+        overflow: auto;
+        border-radius: 24px;
+        box-shadow: 0 0 0 1px var(--line);
+        background: var(--shell);
+      }
+      .nebula {
+        height: 640px;
+        background:
+          radial-gradient(
+            420px 260px at 18% 30%,
+            color-mix(in srgb, var(--ink) 9%, transparent),
+            transparent 70%
+          ),
+          radial-gradient(
+            520px 300px at 78% 22%,
+            color-mix(in srgb, var(--ink) 7%, transparent),
+            transparent 70%
+          ),
+          radial-gradient(
+            600px 320px at 55% 75%,
+            color-mix(in srgb, var(--ink) 8%, transparent),
+            transparent 70%
+          ),
+          var(--shell);
+        -webkit-mask-image: linear-gradient(#000 75%, transparent);
+        mask-image: linear-gradient(#000 75%, transparent);
+        position: absolute;
+        inset: 0 0 auto 0;
+      }
+      .content {
+        position: relative;
+        padding: 96px 24px 0;
+        text-align: center;
+      }
+      .content h3 {
+        font-size: clamp(34px, 5vw, 60px);
+        line-height: 0.96;
+        letter-spacing: -0.045em;
+      }
+      .content h3 span {
+        display: block;
+        color: var(--mute);
+      }
+      .content .sub {
+        color: var(--mute);
+        margin: 14px auto 0;
+        max-width: 440px;
+      }
+      .stage {
+        margin: 46px auto 0;
+        max-width: 900px;
+        height: 420px;
+        border-radius: 28px 28px 0 0;
+        background: var(--main);
+      }
+      .more {
+        height: 520px;
+      }
+
+      /* header base: transparent at the top */
+      .hdr {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        transition:
+          background-color 0.25s,
+          box-shadow 0.25s,
+          backdrop-filter 0.25s,
+          height 0.25s,
+          margin 0.25s,
+          padding 0.25s,
+          border-radius 0.25s,
+          max-width 0.25s;
+      }
+      .hdr .in {
+        height: 72px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 24px;
+        transition: height 0.25s;
+      }
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 700;
+        font-size: 19px;
+      }
+      .logo i {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        border: 2px solid var(--ink);
+        display: grid;
+        place-items: center;
+        font-style: normal;
+        font-size: 12px;
+      }
+      .links {
+        display: flex;
+        gap: 2px;
+        background: var(--soft);
+        padding: 4px;
+        border-radius: 999px;
+        transition: background-color 0.25s;
+      }
+      .links a {
+        color: var(--mute);
+        font-weight: 600;
+        font-size: 13px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        text-decoration: none;
+      }
+      .cta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .theme {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--soft);
+      }
+      .sign {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        height: 40px;
+        padding: 0 16px 0 5px;
+        border-radius: 999px;
+        background: var(--ink);
+        color: var(--shell);
+        font-weight: 600;
+        font-size: 13px;
+      }
+      .sign i {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: var(--shell);
+        color: var(--ink);
+        display: grid;
+        place-items: center;
+        font-style: normal;
+      }
+
+      /* A: frosted bar */
+      .a.scrolled {
+        background: color-mix(in srgb, var(--shell) 78%, transparent);
+        backdrop-filter: blur(14px) saturate(1.2);
+        -webkit-backdrop-filter: blur(14px) saturate(1.2);
+        box-shadow: 0 1px 0 var(--line);
+      }
+
+      /* B: floating pill */
+      .b {
+        padding: 0;
+      }
+      .b .in {
+        margin: 0 auto;
+        max-width: 100%;
+        border-radius: 999px;
+        transition:
+          height 0.25s,
+          max-width 0.25s,
+          background-color 0.25s,
+          box-shadow 0.25s,
+          margin 0.25s;
+      }
+      .b.scrolled .in {
+        height: 60px;
+        max-width: 900px;
+        margin: 10px auto 0;
+        padding: 0 10px 0 18px;
+        background: color-mix(in srgb, var(--shell) 82%, transparent);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        box-shadow:
+          0 0 0 1px var(--line),
+          0 10px 30px rgb(0 0 0 / 0.08);
+      }
+      .b.scrolled .links {
+        background: transparent;
+      }
+
+      /* C: solid, compact */
+      .c.scrolled {
+        background: var(--shell);
+        box-shadow: 0 1px 0 var(--line);
+      }
+      .c.scrolled .in {
+        height: 58px;
+      }
+
+      .hint {
+        position: absolute;
+        right: 14px;
+        bottom: 12px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--mute);
+        background: var(--shell);
+        padding: 5px 10px;
+        border-radius: 999px;
+        box-shadow: 0 0 0 1px var(--line);
+        pointer-events: none;
+      }
+      @media (max-width: 760px) {
+        .links {
+          display: none;
+        }
+        .b.scrolled .in {
+          max-width: calc(100% - 20px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <h1>Header on scroll</h1>
+      <p class="lede">
+        At the top the header is see-through, so the nebula runs behind it. Once you scroll, a
+        background appears. Scroll inside each window to compare.
+      </p>
+      <div class="bar">
+        <button data-t="light" aria-pressed="true">Light</button><button data-t="dark">Dark</button>
+      </div>
+
+      <section class="opt">
+        <h2><b>A</b> Frosted bar</h2>
+        <p class="why">
+          Full-width bar turns frosted white (78% with blur) with a hairline under it.
+          <strong>Recommended:</strong> calm, matches the app's panels, content stays faintly
+          visible behind it.
+        </p>
+        <div class="demo">
+          <div class="nebula"></div>
+          <header class="hdr a">
+            <div class="in">
+              <span class="logo"><i>◆</i>BalloCRM</span>
+              <nav class="links"><a>Product</a><a>Features</a><a>Who it's for</a></nav>
+              <span class="cta"
+                ><span class="theme"></span><span class="sign"><i>→</i>Sign in</span></span
+              >
+            </div>
+          </header>
+          <div class="content">
+            <h3>The commercial picture,<span>in one place.</span></h3>
+            <p class="sub">Accounts, pipeline, contracts and engagement in one CRM.</p>
+            <div class="stage"></div>
+            <div class="more"></div>
+          </div>
+          <span class="hint">Scroll ↓</span>
+        </div>
+      </section>
+
+      <section class="opt">
+        <h2><b>B</b> Floating pill</h2>
+        <p class="why">
+          The header shrinks into a rounded floating pill, inset from the edges, with a soft shadow.
+          More playful and modern; matches the pill buttons and nav groups.
+        </p>
+        <div class="demo">
+          <div class="nebula"></div>
+          <header class="hdr b">
+            <div class="in">
+              <span class="logo"><i>◆</i>BalloCRM</span>
+              <nav class="links"><a>Product</a><a>Features</a><a>Who it's for</a></nav>
+              <span class="cta"
+                ><span class="theme"></span><span class="sign"><i>→</i>Sign in</span></span
+              >
+            </div>
+          </header>
+          <div class="content">
+            <h3>The commercial picture,<span>in one place.</span></h3>
+            <p class="sub">Accounts, pipeline, contracts and engagement in one CRM.</p>
+            <div class="stage"></div>
+            <div class="more"></div>
+          </div>
+          <span class="hint">Scroll ↓</span>
+        </div>
+      </section>
+
+      <section class="opt">
+        <h2><b>C</b> Solid and compact</h2>
+        <p class="why">
+          Turns solid white with a hairline and gets shorter (72 to 58px). The most conventional;
+          nothing shows through.
+        </p>
+        <div class="demo">
+          <div class="nebula"></div>
+          <header class="hdr c">
+            <div class="in">
+              <span class="logo"><i>◆</i>BalloCRM</span>
+              <nav class="links"><a>Product</a><a>Features</a><a>Who it's for</a></nav>
+              <span class="cta"
+                ><span class="theme"></span><span class="sign"><i>→</i>Sign in</span></span
+              >
+            </div>
+          </header>
+          <div class="content">
+            <h3>The commercial picture,<span>in one place.</span></h3>
+            <p class="sub">Accounts, pipeline, contracts and engagement in one CRM.</p>
+            <div class="stage"></div>
+            <div class="more"></div>
+          </div>
+          <span class="hint">Scroll ↓</span>
+        </div>
+      </section>
+    </div>
+    <script>
+      document.querySelectorAll(".demo").forEach((d) => {
+        const h = d.querySelector(".hdr");
+        d.addEventListener("scroll", () => h.classList.toggle("scrolled", d.scrollTop > 16), {
+          passive: true,
+        });
+      });
+      document.querySelectorAll(".bar button").forEach(
+        (b) =>
+          (b.onclick = () => {
+            document.documentElement.dataset.theme = b.dataset.t;
+            document
+              .querySelectorAll(".bar button")
+              .forEach((x) => x.setAttribute("aria-pressed", x === b));
+          }),
+      );
+    </script>
+  </body>
+</html>

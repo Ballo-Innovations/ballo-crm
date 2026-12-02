@@ -1,0 +1,89 @@
+import { PrismaClient } from "@prisma/client";
+import { expect, test } from "@playwright/test";
+
+import { e2eUser, expectNoHorizontalScroll, signIn } from "./helpers";
+
+// E3-01: log a DC tour from /engagement, see the account engagement score recompute, find the
+// event in the log and on the account timeline. Each run adds its own account and removes it.
+const db = new PrismaClient();
+const TAG = `e2e-eg-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+test.afterAll(async () => {
+  const accounts = await db.account.findMany({
+    where: { name: { startsWith: TAG } },
+    select: { id: true },
+  });
+  const ids = accounts.map((a) => a.id);
+  await db.engagementEvent.deleteMany({ where: { accountId: { in: ids } } });
+  await db.account.deleteMany({ where: { id: { in: ids } } });
+  await db.$disconnect();
+});
+
+test("logs a DC tour, recomputes the engagement score and lists the event", async ({
+  page,
+}, info) => {
+  test.slow(); // log, validate, search, drawer round trip
+  const admin = await db.user.findUniqueOrThrow({ where: { email: e2eUser.email } });
+  const name = `${TAG} ${info.project.name} Kansanshi Copper`;
+  const account = await db.account.create({
+    data: { name, sector: "MINING", ownerId: admin.id },
+  });
+  await db.contact.create({
+    data: { accountId: account.id, firstName: "Chanda", lastName: "Mulenga" },
+  });
+
+  await signIn(page);
+  await page.goto("/engagement");
+  await expect(page.getByRole("heading", { level: 1, name: "Engagement" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Log engagement" }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Log engagement" });
+  await drawer.getByRole("button", { name: "Save event" }).click();
+  await expect(drawer.getByText("Pick the account.")).toBeVisible();
+
+  await drawer.getByRole("radio", { name: "Data-centre tour" }).click();
+  await drawer.getByLabel("Account").selectOption({ label: name });
+  await drawer.getByLabel("Contact (optional)").selectOption({ label: "Chanda Mulenga" });
+  await drawer.getByLabel("Title").fill(`${TAG} Tour of the Lusaka DC`);
+  await drawer.getByRole("button", { name: "Save event" }).click();
+  await expect(page.getByText("Engagement logged. Account score is now 25.")).toBeVisible();
+
+  const stored = await db.account.findUniqueOrThrow({ where: { id: account.id } });
+  expect(stored.engagementScore).toBe(25);
+
+  await page.getByRole("searchbox", { name: "Search engagement" }).fill(TAG);
+  await expect(page).toHaveURL(/q=/);
+  const row = page.locator("[data-event-title]:visible", { hasText: `${TAG} Tour` });
+  await expect(row).toHaveCount(1);
+  await row.click();
+  const details = page.getByRole("dialog", { name: `${TAG} Tour of the Lusaka DC` });
+  await expect(details.getByText("Chanda Mulenga")).toBeVisible();
+  await expect(details.getByText("+25")).toBeVisible();
+  await expectNoHorizontalScroll(page);
+
+  await details.getByRole("link", { name: "Open the account timeline" }).click();
+  await expect(page).toHaveURL(/section=timeline/);
+  await expect(page.getByText(`${TAG} Tour of the Lusaka DC`).first()).toBeVisible();
+});
+
+test("an empty search shows the no-results state", async ({ page }) => {
+  const admin = await db.user.findUniqueOrThrow({ where: { email: e2eUser.email } });
+  // With no events at all the page shows the empty state instead, so make sure there is one.
+  const account = await db.account.create({
+    data: { name: `${TAG} Placeholder Ltd`, sector: "RETAIL", ownerId: admin.id },
+  });
+  await db.engagementEvent.create({
+    data: { accountId: account.id, type: "MEETING", title: `${TAG} Intro meeting` },
+  });
+  await signIn(page);
+  await page.goto(`/engagement?q=${TAG}-nothing-matches`);
+  await expect(page.getByRole("heading", { name: "No events match" })).toBeVisible();
+});
+
+test("works at phone width", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.goto("/engagement");
+  await expect(page.getByRole("heading", { level: 1, name: "Engagement" })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+});

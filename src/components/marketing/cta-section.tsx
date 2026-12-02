@@ -1,3 +1,4 @@
+import { LineShadowText } from "@/components/ui/line-shadow-text";
 import { HeroLink } from "./hero-link";
 import { BrandMark } from "./brand-logo";
 import { WaveBackground } from "./wave-background";
@@ -26,7 +27,7 @@ export function CtaSection() {
         <div className="mx-auto flex max-w-xl flex-col items-center gap-5">
           <BrandMark />
           <h2 className="text-[34px] leading-[1.02] font-bold tracking-[-0.035em] text-balance md:text-[52px]">
-            Your pipeline is waiting.
+            Your pipeline is <LineShadowText>waiting.</LineShadowText>
           </h2>
           <p className="text-mute text-[17px] md:text-lg">
             Invite-only workspace. Your admin manages access.

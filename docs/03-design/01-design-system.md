@@ -13,26 +13,51 @@ app's shadcn variables (`README.md`). Coding agents build from the kit.
 Monochrome, soft and calm. Black, white and greys do the work; colour is rare and always means
 something. Big rounded shapes, generous spacing, one strong black element per area to draw the
 eye (the active nav pill, the highlighted KPI, the primary button). No gradients, no drop
-shadows except a faint lift on hover. The one exception is the marketing site's subtle gradient
-waves (see "Landing page").
+shadows except a faint lift on hover. The exceptions are the nebula backdrop behind the landing
+hero and the login greeting, and the waves in the landing page's closing island (see "Landing
+page").
+
+## Signal colour (decided: lime for the one strong element)
+
+Reference: option C in `docs/03-design/reference/colour-options.html`, made stronger.
+
+- One accent on top of the monochrome design: lime `--signal` `#C6F25A`, always with black
+  `--signal-fg` `#0D0D0D` text or icons on it (never lime text, never a thin lime line on white).
+- **Lime is the "one strong element per area":** the hero button (`HeroLink`, `AppButton` `hero`,
+  the shell's Quick add; its icon circle is black with a lime glyph), the active nav item and the
+  active preview tab, the highlighted KPI's icon circle, the highlighted bar in a chart, the "New"
+  tag, and a tint in the nebula's wisps. The same in light and dark.
+- **Logo ("Lime north", option B in `docs/03-design/reference/logo-options.html`):** the
+  compass ring and the south half of the needle are ink (`currentColor`), the north half is lime.
+  `CompassMark` and `src/app/icon.svg` draw it.
+- **Logo motion** (reference `logo-motion` options 1, 2, 3, 6, 7; all off under reduced motion):
+  the landing header needle settles on north on load and turns once over the page scroll; any
+  logo wobbles on hover (`data-logo-hover`); `LoaderPill` uses the spinning needle ("finding
+  north"); `motion="pulse"` (lime half breathes with a halo) is reserved for Brutus thinking.
+- Never for status (won, at risk, lost keep their meaning; grade pills stay black and white),
+  body text or large areas.
 
 ## Tokens (Tailwind / CSS variables)
 
-Light is the default; dark is a toggle in the top bar and follows `prefers-color-scheme`.
+Light is the default; dark is a toggle in the top bar and follows `prefers-color-scheme`. The
+neutrals are warm stone (option B in `docs/03-design/reference/neutral-options.html`): greys with
+a little warmth, so the lime signal reads fresh rather than neon.
 
-| Token       | Light     | Dark      | Use                                                     |
-| ----------- | --------- | --------- | ------------------------------------------------------- |
-| `--shell`   | `#FFFFFF` | `#111111` | app background, sidebar                                 |
-| `--main`    | `#ECECEC` | `#1B1B1B` | the rounded content panel                               |
-| `--card`    | `#FFFFFF` | `#242424` | cards, top-bar controls on the panel                    |
-| `--ink`     | `#0D0D0D` | `#F5F5F5` | text, active nav, primary buttons, primary chart series |
-| `--mute`    | `#6B6B6B` | `#9A9A9A` | secondary text, axis labels                             |
-| `--soft`    | `#F3F3F3` | `#2E2E2E` | icon circles, table rows, neutral pills                 |
-| `--line`    | `#E4E4E4` | `#333333` | borders, grid lines, row hover                          |
-| `--bar2`    | `#D4D4D4` | `#505050` | unchecked controls, quiet fills (not chart series)      |
-| `--chart-2` | `#7A7A7A` | `#9A9A9A` | chart: comparison series, target line, hatch stripes    |
-| `--chart-3` | `#C8C8C8` | `#505050` | chart: third / remaining series                         |
-| `--danger`  | `#DC2626` | `#F87171` | at-risk, lost, destructive actions only                 |
+| Token         | Light     | Dark      | Use                                                  |
+| ------------- | --------- | --------- | ---------------------------------------------------- |
+| `--shell`     | `#FFFFFF` | `#121210` | app background, sidebar                              |
+| `--main`      | `#F5F4F0` | `#1A1A17` | the rounded content panel                            |
+| `--card`      | `#FFFFFF` | `#23221E` | cards, top-bar controls on the panel                 |
+| `--ink`       | `#141412` | `#F4F3EE` | text, primary chart series                           |
+| `--mute`      | `#6F6B62` | `#A3A095` | secondary text, axis labels                          |
+| `--soft`      | `#EFEDE6` | `#2B2A25` | icon circles, table rows, neutral pills              |
+| `--line`      | `#E7E4DC` | `#36342E` | borders, grid lines, row hover                       |
+| `--bar2`      | `#E2DED3` | `#45433B` | unchecked controls, quiet fills (not chart series)   |
+| `--chart-2`   | `#7D786E` | `#A3A095` | chart: comparison series, target line, hatch stripes |
+| `--chart-3`   | `#D6D1C5` | `#45433B` | chart: third / remaining series                      |
+| `--signal`    | `#C6F25A` | `#C6F25A` | the one strong element (see "Signal colour")         |
+| `--signal-fg` | `#0D0D0D` | `#0D0D0D` | text and icons on `--signal`                         |
+| `--danger`    | `#DC2626` | `#F87171` | at-risk, lost, destructive actions only              |
 
 Semantic colour (`--danger`, and green/amber if ever needed) is used for small marks only: a dot,
 an icon, a thin badge border. Never for large fills.
@@ -67,7 +92,7 @@ KPI numbers 24px/700, body 15px, secondary 13px, labels 12px. Money right-aligne
 - **Top bar** sits inside the panel, pinned above the scrolling content: search (⌘K) on the
   left; Quick add (black), notifications, theme toggle and user menu on the right. Controls are
   `--card` on the grey panel.
-- **Detail views** open in the right-side Drawer, never a new page (see Drawer below).
+- **Detail views** open in the centred detail modal, never a new page (see Detail modal below).
 - **Phone (≤720px)**: sidebar becomes a slide-in drawer with a scrim (menu button top left);
   top bar is menu · logo · round icon buttons, with search on its own full-width row; KPIs in a
   2-column grid; tables turn into stacked cards; no horizontal page scroll.
@@ -90,7 +115,8 @@ Reference: option F in `docs/03-design/reference/login-options.html`.
 - **Two columns on desktop** (1.15fr / 1fr) on `--shell`. Left: logo and wordmark at the top; a
   large greeting set in Urbanist 700 with tight tracking ("Good afternoon." in `--ink`, then
   "Let's close something." in `--mute` at 60%), by the clock in Africa/Lusaka; a one-line intro
-  below; a small footer line.
+  below; a small footer line. The left column sits on the nebula backdrop at 0.4 strength (see
+  "Landing page").
 - **Right: the sign-in island.** A rounded (28px) near-black panel inset 14px from the window
   edges, always dark in both themes (`#0D0D0D`; `#050505` with a 1px `#2A2A2A` ring in dark
   mode). It re-points the tokens inside it (`--ink` white, `--mute` `#C4C4C4`, `--line`
@@ -104,7 +130,22 @@ Reference: option F in `docs/03-design/reference/login-options.html`.
 - **Phone (≤1024px):** stacks: logo and a smaller greeting on top, the island fills the rest
   with a 10px inset and 24px radius.
 
-## Drawer (decided: docked side panel)
+## Detail modal (decided: replaces the docked drawer)
+
+Every detail view (deal, account, lead, engagement, user and the "new" forms) opens in a centred
+modal, chosen by the owner over the docked side panel. `DockedDrawer` renders it, so the API and
+the call sites are unchanged.
+
+- A `--card` panel, 24px radius, up to 720px wide and 86% of the viewport tall, over a black 30%
+  scrim with a light blur. The page behind is locked from scrolling.
+- Same structure as before: header (avatar, title, subtitle, ✕), pill tabs, scrolling body,
+  footer with actions.
+- Closes with ✕, Esc or a click on the scrim; focus moves in on open and back to the opener on
+  close. It is a `role="dialog"` named by its title (tests use `getByRole("dialog", { name })`).
+- Deep link unchanged: `?open=<id>`.
+- Phone: fills the screen inset by 8px.
+
+## Drawer (superseded by the detail modal above, kept for history)
 
 Reference: option B in `docs/03-design/reference/drawer-options.html` (click a row to open it).
 
@@ -191,8 +232,9 @@ Reference: option A in `docs/03-design/reference/toast-options.html` (press the 
   (white with a black check for success, red with a white ⓘ for errors, a spinner while
   loading). Right: optional action as a translucent pill (Undo, Retry, Download) and a faint ✕.
 - **Position:** bottom centre of the window, 22px up; newest at the bottom, up to 3 stacked
-  with 8px gaps (the oldest leaves first). On phones it spans the width minus 14px each side
-  and may wrap to two lines.
+  with 8px gaps (the oldest leaves first). On phones it sits at the top centre instead, so an
+  error toast never covers a drawer's Save or Convert button; it spans the width minus 14px
+  each side and may wrap to two lines.
 - **Motion:** rises 20px and fades in over 320ms; drops and fades out over 250ms.
 - **Timing:** success 4s; with Undo 6s; errors stay until dismissed; loading stays until it
   resolves and then turns into the success or error toast in place. Hover pauses the timer.
@@ -489,15 +531,21 @@ kit.
 - Every avatar has the full name as its accessible label and tooltip. Inside a row on `--soft`,
   circles switch to `--card` so they stay visible.
 
-## Landing page (decided: product stage, gradient waves)
+## Landing page (decided: product stage, nebula hero)
 
-Reference: option A with "Gradient waves" in `docs/03-design/reference/landing-options.html`.
+Reference: option A in `docs/03-design/reference/landing-options.html`, with the nebula backdrop
+behind the hero instead of the waves.
 Built in `src/app/page.tsx` and `src/components/marketing/`.
 
 - **Order:** sticky header, hero, product preview, numbers strip, features, who it's for, dark
   closing island, footer. Content is 1180px wide on `--shell` (white), not grey panels.
-- **Header:** logo left; the section links (Product, Features, Who it's for) in one `--soft` pill
-  group; theme toggle and a "Sign in" hero button right. Below `lg` the links move into the menu.
+- **Header (decided: floating pill):** logo left; the section links (Product, Features, Who it's
+  for) in one `--shell` (white) pill group; theme toggle and a "Sign in" hero button right. Below `lg` the
+  links move into the menu, a solid `--shell` card under the header. At the top of the page the
+  header has no background, so the nebula runs behind it. Once the page scrolls past 16px it
+  shrinks (72 to 60px) into a frosted pill: `--shell` at 90% with blur, 960px wide, 10px below the
+  top, a 1px `--line` ring and a soft shadow; the link group loses its fill. 300ms ease.
+  Reference: option B in `docs/03-design/reference/header-scroll-options.html`.
 - **Hero:** centred. A `--soft` chip with a black "New" tag, then the headline in Urbanist 700 with
   tight tracking: "The commercial picture," in `--ink`, "in one place." in `--mute` on the next
   line. One intro line, then "Sign in to Infratel" (hero button) and "See how it works" (`--soft`
@@ -512,12 +560,49 @@ Built in `src/app/page.tsx` and `src/components/marketing/`.
 - **Closing island:** the login page's always-dark panel (`#0D0D0D`, `#050505` with a `#2A2A2A`
   ring in dark mode), re-pointing the tokens inside it; "Your pipeline is waiting." and one Sign in
   button.
-- **Gradient waves (marketing site only):** soft layered swells behind the hero and the closing
-  island (`WaveBackground`). Drawn in `currentColor` from `--ink` at 3.5 to 5.5% opacity, blurred,
+- **Striped headline word:** one key word per landing heading ("place.", "B2B,", "board.",
+  "waiting.") uses `LineShadowText` (`components/ui/line-shadow-text.tsx`, adapted from Magic UI,
+  MIT, without the `motion` dependency): a diagonal-striped copy offset behind the word, in the
+  lime signal, drifting slowly (15 seconds per loop) and still under reduced motion. The copy has
+  empty alt text so screen readers read the word once. Landing page only; never in the app.
+- **Nebula backdrop (landing hero and login greeting only):** `NebulaBackdrop` in
+  `src/components/marketing/`, built on `components/ui/nebula-space-background.tsx` (WebGL, MIT).
+  Slow domain-warped clouds and a few faint stars, tinted from the tokens: clouds `--ink`, wisps
+  `--mute`, stars `--ink`, on `--shell`. So it is soft grey on white in light mode and glowing
+  white cloud on near-black in dark mode, never a colour. Strength 0.55 behind the hero (fading
+  out towards the product preview) and 0.4 on the login page, where muted text sits on it. It
+  drifts for 10 seconds and then rests; after that only a few stars twinkle, at a low frame rate.
+  No pointer glow. Reduced motion draws one still frame. Decorative only (`aria-hidden`).
+- **Gradient waves (closing island only):** soft layered swells behind the closing island
+  (`WaveBackground`). Drawn in `currentColor` from `--ink` at 3.5 to 5.5% opacity, blurred,
   fading out towards the bottom, so they stay monochrome in both themes and turn white inside the
   island. Each wave has 2 or 3 rounded crests per width, never peaks. They drift slowly (40 to 70
   seconds per loop) and stop under reduced motion. Decorative only (`aria-hidden`). Together with
-  the login island's glow these are the only gradients allowed; never use them inside the app.
+  the nebula and the login island's glow these are the only gradients allowed; never use them
+  inside the app.
+
+## Brutus copilot (decided: docked island, lime glow / ink)
+
+Brutus, the Ballo AI hub, has a copilot in every app page. Options were compared in
+`brutus-docked.html` (scratch options page); George chose this on 2026-12-01.
+
+- **Launcher:** a frosted pill bottom-right with a lime ring, the small Brutus avatar, "Ask
+  Brutus" and ⌘J. On phones only the avatar shows. It hides while Brutus is open.
+- **Docked island:** on desktop Brutus opens as a 400px rounded island in its own column to the
+  right of the content panel; the panel shrinks, nothing is covered. On phones it is a bottom
+  sheet, 88% of the screen tall. Close with the X, Escape or ⌘J.
+- **Light mode (lime glow):** white island with a lime wash fading in from the top, lime Beta
+  badge, lime send button, and the lime avatar (lime shell, black headset and face).
+- **Dark mode (ink):** near-black island, and the ink avatar (black shell, lime face lights).
+- **Messages:** Brutus replies in a dark bubble; the user's messages are lime bubbles.
+- **Empty state:** the large avatar centred, "Ask Brutus", one line on what it can do, and
+  suggested questions as pills above the input.
+- **Working:** a small avatar above the input animates through thinking, searching and typing,
+  with a status line beside it.
+- **Avatar:** `@chatwoot/captain-avatar` (MIT, WebGL2, the same one the Ballo helpdesk copilot
+  uses), loaded lazily. Without WebGL2 it draws nothing.
+- Chat answers are not wired yet: Brutus says so. When they are, every reply must pass
+  `acceptNarrative` or fall back to the template (test strategy, "AI features").
 
 ## Accessibility (rules)
 

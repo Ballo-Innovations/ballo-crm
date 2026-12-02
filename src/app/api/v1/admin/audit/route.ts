@@ -1,0 +1,24 @@
+import { NextResponse } from "next/server";
+
+import { requireApiUser } from "@/lib/api-auth";
+import { errorResponse } from "@/lib/validation";
+import { listAudit } from "@/modules/cims/queries";
+import { parseAuditParams } from "@/modules/cims/service";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * GET /api/v1/admin/audit?entity&actor&from&to&q&page: the audit log, newest first, 25 a page.
+ * ADMIN only.
+ */
+export async function GET(req: Request) {
+  try {
+    const user = await requireApiUser(req);
+    const raw = Object.fromEntries(new URL(req.url).searchParams);
+    const { rows, total, page, pageCount } = await listAudit(user, parseAuditParams(raw));
+    return NextResponse.json({ data: rows, meta: { total, page, pageCount } });
+  } catch (err) {
+    const { status, body } = errorResponse(err);
+    return NextResponse.json(body, { status });
+  }
+}

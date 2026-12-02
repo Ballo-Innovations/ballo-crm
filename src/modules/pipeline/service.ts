@@ -3,7 +3,7 @@
 //
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file.
 
-import type { CommitteeRole, Role, Stage } from "@prisma/client";
+import type { CommitteeRole, LeadChannel, Role, Stage } from "@prisma/client";
 
 import { toISODate } from "@/lib/dates";
 
@@ -12,6 +12,7 @@ import { canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
 import {
   GRADES,
   KEY_COMMITTEE_ROLES,
+  LEAD_CHANNELS,
   LEAD_SECTORS,
   LEAD_STATUSES,
   OPEN_STAGES,
@@ -43,9 +44,15 @@ export function parseLeadListParams(raw: Raw): LeadListParams {
     q: (first(raw.q) ?? "").trim().slice(0, 100),
     status: list(raw.status, LEAD_STATUSES),
     sector: list(raw.sector, LEAD_SECTORS),
+    ...channelParam(list(raw.channel, LEAD_CHANNELS)),
     page: int(first(raw.page), 1),
     pageSize: int(first(raw.pageSize), LEAD_PAGE_SIZE, 100),
   };
+}
+
+/** The channel filter is left out of the params when empty, so old links stay the same. */
+function channelParam(channel: LeadChannel[]): Pick<LeadListParams, "channel"> {
+  return channel.length ? { channel } : {};
 }
 
 export function leadListToQuery(p: LeadListParams): Record<string, string> {
@@ -53,6 +60,7 @@ export function leadListToQuery(p: LeadListParams): Record<string, string> {
   if (p.q) out.q = p.q;
   if (p.status.length) out.status = p.status.join(",");
   if (p.sector.length) out.sector = p.sector.join(",");
+  if (p.channel?.length) out.channel = p.channel.join(",");
   if (p.page !== 1) out.page = String(p.page);
   if (p.pageSize !== LEAD_PAGE_SIZE) out.pageSize = String(p.pageSize);
   return out;
@@ -69,6 +77,23 @@ export function leadAge(createdAt: Date, now: Date = new Date()): string {
  * Reps edit their own leads and the unassigned pool; managers and admins edit any; other roles
  * none. A converted lead is closed (edit its opportunity instead).
  */
+/**
+ * The lead's owner after a save. A rep's new lead is theirs and a rep picking up a pool lead owns
+ * it; a rep cannot hand a lead to someone else. Managers and admins (edit scope "all") may set
+ * the owner or send it back to the pool; when they say nothing, a new lead goes to the pool and
+ * an existing one keeps its owner. `current` is undefined for a new lead.
+ */
+export function resolveLeadOwner(
+  user: { id: string; role: Role },
+  current: string | null | undefined,
+  requested: string | null | undefined,
+): string | null {
+  const canAssign = scopeFor(user.role, "records.edit") === "all";
+  if (canAssign && requested !== undefined) return requested;
+  if (current === undefined) return user.role === "REP" ? user.id : null;
+  return current ?? (user.role === "REP" ? user.id : null);
+}
+
 export function canEditLead(
   user: { id: string; role: Role },
   lead: { ownerId: string | null; status?: string },

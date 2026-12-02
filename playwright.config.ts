@@ -12,6 +12,16 @@ const externalBaseUrl = process.env.E2E_BASE_URL;
 const baseURL = externalBaseUrl ?? `http://localhost:${port}`;
 const isCi = Boolean(process.env.CI);
 
+const DESKTOP = { ...devices["Desktop Chrome"] };
+const MOBILE = {
+  ...devices["Desktop Chrome"],
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+};
+/** Specs that read the seed exactly and add no accounts of their own. */
+const SEED_EXACT = /accounts\.spec\.ts$/;
+const SEED_PROJECTS = ["desktop-seed", "mobile-390-seed"];
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -24,12 +34,13 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
+    // Specs that check the seed's exact records (counts, order) run first, before any spec adds
+    // records of its own; otherwise a parallel spec's test account turns "5 of 5" into "5 of 6".
+    { name: "desktop-seed", testMatch: SEED_EXACT, use: DESKTOP },
+    { name: "mobile-390-seed", testMatch: SEED_EXACT, use: MOBILE },
+    { name: "desktop", testIgnore: SEED_EXACT, dependencies: SEED_PROJECTS, use: DESKTOP },
     // The definition of done requires every screen to work at 390px, so every spec runs there too.
-    {
-      name: "mobile-390",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 }, hasTouch: true },
-    },
+    { name: "mobile-390", testIgnore: SEED_EXACT, dependencies: SEED_PROJECTS, use: MOBILE },
   ],
   webServer: externalBaseUrl
     ? undefined

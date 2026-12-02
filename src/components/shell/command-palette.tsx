@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { CornerDownLeft, Moon, Plus, Search, Sun, type LucideIcon } from "lucide-react";
@@ -10,22 +10,14 @@ import { notify } from "@/components/feedback/notify";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
 import { primaryNav, type NavItem } from "@/lib/site";
 import { splitMatch } from "@/lib/text";
+import { SEARCH_GROUPS, type SearchResult } from "@/modules/search/types";
 
 /**
  * Command palette per docs/03-design/01-design-system.md "Command palette" (centred).
- * Actions work today. Record results (Opportunities, Accounts, Leads, Contacts) plug in
- * through `PaletteRecord` once the search endpoint lands (E8-06).
+ * Record results come from `/api/v1/search` (E8-06): accounts, contacts, opportunities and
+ * contracts the user may see, grouped above the actions.
  */
-export type PaletteRecord = {
-  id: string;
-  group: "Opportunities" | "Accounts" | "Leads" | "Contacts";
-  title: string;
-  subtitle: string;
-  /** Right-hand detail, e.g. "K6.4M · Gold 58". */
-  meta?: string;
-  initials: string;
-  href: string;
-};
+export type PaletteRecord = SearchResult & { meta?: string };
 
 type PaletteAction = {
   id: string;
@@ -49,6 +41,33 @@ export function CommandPalette({
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
   const [query, setQuery] = useState("");
+  const [records, setRecords] = useState<PaletteRecord[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  // Debounced, permission-scoped record search; a newer query cancels the older request.
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || q.length < 2) {
+      setRecords([]);
+      setSearching(false);
+      return;
+    }
+    const ctrl = new AbortController();
+    setSearching(true);
+    const t = setTimeout(() => {
+      fetch(`/api/v1/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
+        .then((res) => (res.ok ? res.json() : { data: [] }))
+        .then((body: { data: PaletteRecord[] }) => setRecords(body.data))
+        .catch(() => undefined)
+        .finally(() => {
+          if (!ctrl.signal.aborted) setSearching(false);
+        });
+    }, 180);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [query, open]);
 
   function close() {
     onOpenChange(false);
@@ -83,9 +102,6 @@ export function CommandPalette({
     keywords: [item.summary],
     run: () => router.push(item.href),
   }));
-  // TODO(E8-06): fetch records for `query` (debounced, permission-scoped) and render them
-  // grouped above the actions.
-  const records: PaletteRecord[] = [];
 
   return (
     <Command.Dialog
@@ -114,12 +130,17 @@ export function CommandPalette({
       </div>
 
       <Command.List className="min-h-0 flex-1 overflow-y-auto p-2">
+        {searching && records.length === 0 && (
+          <Command.Loading className="text-mute px-3 py-2 text-xs">Searching…</Command.Loading>
+        )}
         <Command.Empty className="text-mute p-[30px] text-center text-sm">
-          No results for “{query}”. Try a company, contact or action.
+          {searching
+            ? "Searching…"
+            : `No results for “${query}”. Try a company, contact or action.`}
         </Command.Empty>
 
         {records.length > 0 &&
-          (["Opportunities", "Accounts", "Leads", "Contacts"] as const).map((group) => {
+          SEARCH_GROUPS.map((group) => {
             const rows = records.filter((r) => r.group === group);
             if (!rows.length) return null;
             return (
@@ -128,6 +149,7 @@ export function CommandPalette({
                   <Row
                     key={r.id}
                     value={r.id + " " + r.title}
+                    keywords={[query, r.subtitle]}
                     query={query}
                     title={r.title}
                     subtitle={r.subtitle}

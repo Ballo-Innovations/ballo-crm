@@ -1,12 +1,16 @@
 "use client";
 
+import Link from "next/link";
+
 import { cn } from "@/lib/utils";
 import { DockedDrawer } from "@/components/shared/docked-drawer";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
-import { Pill } from "@/components/shared/pills";
-import { formatZMW } from "@/lib/money";
+import { GradeBadge, Pill } from "@/components/shared/pills";
+import { formatZMW, formatZMWCompact } from "@/lib/money";
 import { formatHealth } from "@/modules/accounts/service";
+import type { AccountDeal, RecommendationCard } from "@/modules/intelligence/types";
+import { STAGE_LABEL } from "@/modules/pipeline/types";
 import {
   LIFECYCLE_LABEL,
   SECTOR_LABEL,
@@ -29,6 +33,8 @@ import {
   ACCOUNT_SECTIONS as SECTIONS,
   type AccountSection as Section,
 } from "@/modules/accounts/types";
+import { ConsentToggle } from "./consent-toggle";
+import { RecommendationCards } from "./recommendation-cards";
 
 /**
  * Account 360 in the docked drawer (E2-02): header (name, sector, tier, lifecycle, owner) and
@@ -48,6 +54,11 @@ export function AccountDrawer({
   services,
   timeline,
   canEdit,
+  consent = null,
+  deals = [],
+  recommendations = null,
+  canCreateDeal = false,
+  canRegenerate = false,
 }: {
   open: boolean;
   /** Another account was picked and is on its way. */
@@ -63,6 +74,14 @@ export function AccountDrawer({
   services: ServicesState | null;
   timeline: TimelineState | null;
   canEdit: boolean;
+  /** Marketing consent (E8-05), when the user can see the account. */
+  consent?: { value: boolean; canEdit: boolean } | null;
+  /** The account's open deals with their grade badges (E4-04). */
+  deals?: AccountDeal[];
+  /** The open account's recommendations (E5-03); null hides the section. */
+  recommendations?: RecommendationCard[] | null;
+  canCreateDeal?: boolean;
+  canRegenerate?: boolean;
 }) {
   const account = overview && overview !== "error" && !loading ? overview : null;
 
@@ -166,6 +185,47 @@ export function AccountDrawer({
             />
             {account.city && <Stat label="City" value={account.city} />}
           </dl>
+          {deals.length > 0 && (
+            <section aria-labelledby="open-deals-h" className="flex flex-col gap-1.5">
+              <h3 id="open-deals-h" className="text-[15px] font-semibold">
+                Open deals
+              </h3>
+              <ul className="flex flex-col gap-1.5">
+                {deals.map((d) => (
+                  <li key={d.id}>
+                    <Link
+                      href={`/pipeline?open=${d.id}`}
+                      className="bg-soft hover:bg-line flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 transition-colors"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold">{d.name}</span>
+                        <span className="text-mute block text-xs">
+                          {STAGE_LABEL[d.stage]} · {formatZMWCompact(d.amount)}
+                        </span>
+                      </span>
+                      <GradeBadge grade={d.grade} score={d.score || undefined} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {recommendations && (
+            <RecommendationCards
+              accountId={account.id}
+              cards={recommendations}
+              canCreate={canCreateDeal}
+              canRegenerate={canRegenerate}
+            />
+          )}
+          {consent && (
+            <ConsentToggle
+              key={account.id}
+              accountId={account.id}
+              value={consent.value}
+              canEdit={consent.canEdit}
+            />
+          )}
         </div>
       )}
     </DockedDrawer>

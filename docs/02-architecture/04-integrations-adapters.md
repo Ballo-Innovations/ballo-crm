@@ -79,9 +79,83 @@ environment variables. Never in the repo, chat, tickets or PR descriptions.
 | Credits  | Charged only for successful dispatches; failures are logged and free. Optional per-key rate limit.                                                                                                  |
 | Errors   | `401 {"error":"Invalid API key."}`; `400` problem JSON with `detail` (for example "At least one recipient is required.")                                                                            |
 
-**Still to confirm with BalloAds before E9-08 starts** (record the answers here):
+**Open questions and what E9-08 implemented.** BalloAds has not confirmed any of these yet.
+Everything marked **assumed** is our guess, built so that changing it touches one function in
+`src/modules/integrations/service.ts`. The mock-integrations service (E9-02) uses the same
+assumed shapes, so mock and live mode behave alike.
 
-1. Success response shape for SMS and email (message id and status values).
-2. Whether delivery receipts and replies are pushed to a webhook, and its payload and signature
-   method. If there is no webhook, E9-08 polls for status instead.
-3. A `ba_test_` key for the BalloCRM dev and stage environments.
+1. **Success response shape for SMS and email.** _Assumed:_ SMS returns
+   `{ id, status, ... }` and email `{ messageId, status, ... }`. The parsers
+   (`parseSmsResponse`, `parseEmailResponse`) are tolerant: the id may be `id`, `messageId` (or
+   `batchId` for SMS), at the top level or under `data`. Status words map to ours (`mapSmsStatus`):
+   QUEUED/ACCEPTED/PENDING/SCHEDULED to `QUEUED`, SENT/DELIVERED/SUCCESS to `SENT`,
+   FAILED/REJECTED/UNDELIVERED/ERROR to `FAILED`, anything else to `QUEUED`. A 2xx reply without
+   an id is logged as a failed call (`INVALID_RESPONSE`). _Assumed:_ the email recipient field is
+   `recipients[]`, the same as SMS (the README does not name it).
+2. **Delivery receipts and replies.** _Assumed:_ BalloAds pushes them to
+   `POST /api/v1/webhooks/balloads`; no polling is built. Signature (_assumed_): header
+   `x-balloads-signature: sha256=<hex>`, the HMAC-SHA256 of the raw body keyed with
+   `BALLOADS_WEBHOOK_SECRET` (the `sha256=` prefix is optional). No secret configured means every
+   request is rejected. There is no timestamp, so replay protection is a follow-up once BalloAds
+   says what it sends. Payloads (_assumed_, `?` marks optional fields):
+
+   ```text
+   delivery receipt: { event: "sms.status" | "email.status", id: <message id from the send call>,
+                       status: "SENT", recipients?: [...], error?: string, occurredAt?: ISO 8601 }
+   reply:            { event: "sms.reply" | "email.reply", id?: <inbound message id>,
+                       from: <phone or email>, message: string, subject?: string,
+                       inReplyTo?: <our message id>, occurredAt?: ISO 8601 }
+   ```
+
+   What the app does: a bad or missing signature returns 401 and writes nothing. A signed body we
+   do not recognise returns 400 and writes a FAILED `IntegrationLog` row. A receipt stores the
+   status in `EngagementEvent.meta.status` (plus `providerStatus`, `statusAt`, `statusError`) on
+   every event whose `meta.messageId` is that message id, and in `payload.deliveryStatus` of the
+   outbound `IntegrationLog` row; there is no status column (callers that log an SMS or email
+   event, such as E9-06, must put the returned id in `meta.messageId`). A failed delivery writes a
+   FAILED `IntegrationLog` row. A reply becomes an `EngagementEvent` (`SMS` or `EMAIL_IN`) on the
+   account of the first contact whose phone (E.164, local forms normalised) or email
+   (case-insensitive) matches; an unknown sender is logged with `matched: false` and creates no
+   event. A reply with an `id` already recorded (`meta.providerEventId`) is logged but not
+   duplicated. Every verified request writes one `IntegrationLog` row with direction `IN`.
+
+3. **A `ba_test_` key for dev and stage.** Still needed from BalloAds. Enforced in code
+   (`checkBalloAdsSettings`): unless `APP_ENV=prod`, only a key starting `ba_test_` is used; a
+   live or unrecognised key fails the call as a logged `CONFIG` error before any request is
+   sent. A missing URL or key fails the same way. Callers never see an exception: every call
+   resolves to an `AdapterResult` (`ok: false` with `CONFIG`, `HTTP`, `TIMEOUT`, `NETWORK`,
+   `INVALID_REQUEST` or `INVALID_RESPONSE`). Calls time out after 10 seconds.
+
+## Lead intake (E9-09)
+
+Leads come in on their own through four channels. Each hands its item to one function,
+`ingestLead` in `src/modules/pipeline/intake/handler.ts`, so the rules are the same everywhere.
+
+| Channel                        | Entry point                                   | `Lead.channel`        | Dedupe reference        |
+| ------------------------------ | --------------------------------------------- | --------------------- | ----------------------- |
+| Website form                   | `/enquiry` (public page, server action)       | `WEB_FORM`            | none (matched by email) |
+| Inbound email, unknown sender  | `POST /api/v1/webhooks/email/inbound` (E9-03) | `EMAIL`               | `messageId`             |
+| BalloAds reply, unknown sender | `POST /api/v1/webhooks/balloads` (E9-08)      | `SMS` or `EMAIL`      | provider event `id`     |
+| Another system                 | `POST /api/v1/leads/intake` with an API key   | `API` (or `WEB_FORM`) | `externalId`            |
+
+Rules, in order:
+
+1. Build the lead fields. What the person typed wins; gaps are filled from the email address
+   (company from a business domain, never from free mail such as Gmail; name from the display
+   name or the address), the first valid phone number in the message, and a sector guessed from
+   keywords. An item with no email and no phone is refused.
+2. The same channel reference seen before is a duplicate: no new lead (webhook retries).
+3. A sender who is already a contact gets a `NOTE` engagement event on their account, not a lead.
+4. A sender with an open lead (New, Contacted, Qualified) gets the message added to its notes.
+5. Otherwise a new lead: owned by the API key's rep, else by the owner of the account whose
+   website matches the email domain, else unassigned (the pool reps pick up from).
+
+Every write is audited (actor null for public and webhook channels). The raw item is kept on
+`Lead.intake` (capped at 10 KB). A failed intake never fails a webhook: the webhook still logs
+the item, with the intake error.
+
+Not built yet, and why: Gmail mailbox sync (OAuth and Google's restricted-scope review; forward a
+shared inbox to the email webhook instead), social platform DMs and lead forms (Meta and LinkedIn
+app review), and likes, follows or mentions (an engagement signal for known accounts, not a lead).
+Field extraction is rule-based today; once Brutus narration lands (E5-02) it can add a structured
+extraction step behind the same `buildLeadDraft` contract.

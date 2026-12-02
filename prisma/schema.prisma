@@ -45,6 +45,15 @@ enum Tier {
   TIER3
 }
 
+/// How a lead entered the system (E9-09).
+enum LeadChannel {
+  MANUAL
+  WEB_FORM
+  EMAIL
+  SMS
+  API
+}
+
 enum LeadStatus {
   NEW
   CONTACTED
@@ -176,19 +185,28 @@ model Contact {
 }
 
 model Lead {
-  id                     String     @id @default(cuid())
+  id                     String      @id @default(cuid())
   company                String
   contactName            String
   email                  String?
   phone                  String?
   sector                 Sector?
   source                 String?
-  status                 LeadStatus @default(NEW)
+  status                 LeadStatus  @default(NEW)
   notes                  String?
   ownerId                String?
   convertedAccountId     String?
   convertedOpportunityId String?
-  createdAt              DateTime   @default(now())
+  createdAt              DateTime    @default(now())
+  /// How the lead entered the system (lead intake, E9-09). `source` stays the rep's own note.
+  channel                LeadChannel @default(MANUAL)
+  /// The sender's id for the item (message id, provider event id), so a retry is not a new lead.
+  channelRef             String?
+  /// What the channel sent, trimmed, for the record.
+  intake                 Json?
+
+  @@unique([channel, channelRef])
+  @@index([channel])
 }
 
 model Opportunity {
@@ -284,6 +302,8 @@ model EngagementEvent {
   meta          Json?
 
   @@index([accountId, occurredAt])
+  // The deal drawer's activity list (E1-05, E1-06); found by E10-06.
+  @@index([opportunityId, occurredAt])
 }
 
 model AccountPlan {

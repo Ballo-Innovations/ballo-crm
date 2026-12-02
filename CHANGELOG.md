@@ -7,7 +7,218 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Fixed
+
+- First run on an empty workspace: Accounts' empty state and New opportunity (with no accounts)
+  explain that an account comes from converting a lead and offer "Add a lead" instead of an
+  empty picker. Managers and admins can give a lead an owner (or send it back to the pool) from
+  the lead form and the API (`ownerId`); a rep's value is ignored and the owner must be an active
+  user. The bell opens the insights feed and shows its dot only when there are undismissed
+  insights (it was always on and did nothing). Phones get the black Quick add button in the top
+  bar. A deal named after its company no longer shows the name twice on its card.
+- Toasts sit at the top centre on phones, so an error toast no longer covers the Convert or
+  Save button at the foot of a drawer. The Focus List e2e test dates "quiet" deals from the
+  current time, so it no longer fails before 10:00 UTC.
+
+### Added
+
+- E5-07: narratives and Focus List one-liners now use Brutus's own `crm-narrative` task
+  instead of `content-generation`. `src/lib/llm.ts` sends the rule output as a list of facts
+  (`recommendationTask`, `focusTask`), with the numbers a reply may use and the other products'
+  names it may not; Brutus refuses its own reply when it leaves the facts, and `acceptNarrative`
+  still checks every reply here, and now also rejects one cut off before its full stop (a fault
+  seen in real output). The cache key and the template fallback are unchanged.
+- Brutus copilot shell: an "Ask Brutus" launcher (⌘J) opens a docked island beside the content
+  panel (a bottom sheet on phones), lime glow in light mode and ink in dark, with the animated
+  Brutus avatar. Chat answers are not wired yet.
+- E10-02: demo data generation. The nightly job (which also runs a minute after a seed, when
+  the scheduler finds deals the engine has not scored) now ends with `warmDemoCache`: it stores
+  the top three recommendations of every account with a service in `Recommendation`, and caches
+  their narratives and the one-liner of every row of every user's Focus List in `AiArtifact`.
+  Brutus writes the words when it is reachable; otherwise the template is cached in its place
+  (model `template`), so the demo's screens show text with the network off (TC-43, TC-83) and
+  still mark only real AI text as AI. Insights were already rebuilt by the job (E5-06);
+  `prisma/seed-insights.test.ts` proves the seeded data gives at least six insight types.
+- E10-07: 390px pass. `e2e/mobile-390.spec.ts` walks every screen of the app (20 routes, with
+  the tabs and switches behind them) and fails on any sideways page scroll, and checks on a
+  phone-sized screen that the nav collapses behind the menu button, wide tables scroll inside
+  their own box, detail views take the full width and the kanban scrolls column by column
+  (TC-81).
+
+- E3-05: playbook tasks from grade gaps. "Generate from deal gaps" on the ABM account plan adds
+  a playbook task for each next best action of the account's open deals (taken from each deal's
+  score explanation), due in a week, for example "Add a technical stakeholder (Kafue Bank -
+  DRaaS)". Tasks already on the playbook stay as they are and nothing is added twice; the plan is
+  created when the account has none. `playbookFromGaps` is pure; `generatePlaybook` needs
+  "abm.manage" and is audited.
+
+- E6-05: sales dashboard at `/dashboard/sales`, with Executive | Sales tabs on both dashboards.
+  Pipeline by stage (count, value, weighted: computed by the kanban's own `buildBoard`, so the
+  totals equal the board's columns), the conversion funnel, stale deals (no activity for more
+  than 14 days), the grade distribution of open deals and the rep leaderboard. A rep sees their
+  team's deals, a manager everyone's. Playwright spec in `e2e/sales-dashboard.spec.ts`.
+
+- E6-04: the executive dashboard gains the top ten accounts by ARR, each with the grade badge of
+  its biggest open deal and a link to Account 360, and a chart comparing the win rate of deals on
+  accounts that toured the data centre with those that did not (title, unit, the counts on
+  hover and a "what this means" line). `topAccountsByArr` and `tourWinRates` are pure; both are
+  checked against SQL in the integration tests.
+
+- E6-03: sector drilldown at `/forecast/vsi/[sector]`, opened from a row of the Vertical Sales
+  Index (on Forecast and on the dashboard). It shows the sector's place on the index, its ARR
+  trend over twelve months (line), product mix (donut), accounts by ARR (each opens in Account
+  360), top five open deals with grade badges, and the whitespace matrix with owned and
+  recommended products and their probability (TC-52). An unknown sector is a real 404 and a role
+  without the executive dashboard a real 403, so the Forecast index moved into a route group to
+  keep its loading state from covering this page. Playwright spec in
+  `e2e/sector-drilldown.spec.ts`.
+
+- E6-02: Vertical Sales Index. `buildVsi` (`src/modules/dashboards/service.ts`, pure) ranks the
+  eight sectors by annual recurring revenue and gives each its growth against the start of the
+  quarter and against a year ago, weighted pipeline, rank movement since last quarter and
+  penetration. `/forecast` shows the table (with an ARR bar per sector and the movement in words
+  and an arrow) above the monthly forecast; the dashboard carries the same table. Roles without
+  the executive dashboard are told where their own figures are. The seed staggers subscription
+  start dates so the index shows growth and movement. Playwright spec in `e2e/vsi.spec.ts`.
+
+- E6-01: executive dashboard at `/dashboard`. KPI strip: total ARR, weighted pipeline, this
+  quarter's forecast (commit / best case), win rate over 12 months and average deal cycle. Below
+  it, the monthly forecast of closed, commit and best case as a bar chart (Recharts) with a
+  legend, an explanation and a "View as table" switch. Definitions follow the dashboards spec
+  and live in `src/modules/dashboards/service.ts` (`executiveKpis`, `forecastByMonth`); commit is
+  a subset of best case, so it can never exceed it. Sales reps and legal, who do not have the
+  executive dashboard, get links to the Focus List and Pipeline. Seeded deals now have a
+  realistic created date. Playwright spec in `e2e/dashboard.spec.ts`.
+
+- E5-06: automated insights feed at `/intelligence`. Nine rules
+  (`src/modules/intelligence/insights/service.ts`, pure) read the pipeline, accounts, engagement
+  and contracts: quiet Gold or Platinum deals, stale deals, deals closing without a budget,
+  Negotiate deals with no economic buyer, the sector holding the most pipeline, renewals with a
+  cross-sell recommendation, tour against no-tour conversion, at-risk accounts and sector
+  whitespace. Each insight has a type, severity, link and dismiss. The nightly job rebuilds the
+  feed (`refreshInsights`); an insight that is still true keeps its row, so a dismissal
+  persists (TC-44). The page filters by severity (in the URL) and dismissing is audited and can
+  be undone. Playwright spec in `e2e/insights.spec.ts`.
+
+- E5-05: whitespace matrix. `buildWhitespaceMatrix` (pure) turns a sector's accounts and the
+  catalogue into accounts x products, each cell owned, recommended (with the rule engine's
+  probability) or neither, with the whitespace value (recommended products x list price) per
+  account and in total. `getSectorWhitespace` loads it for the accounts a user may see, and the
+  `WhitespaceMatrix` component (`src/components/intelligence/`) draws it. The sector drilldown
+  (E6-03) is the screen that uses it.
+
+- Landing header: see-through over the hero, then a floating frosted pill once the page scrolls
+  (option B in `header-scroll-options.html`).
+- Login page: "something." in the greeting gets the lime line shadow, and the logo settles on load.
+- Logo "Lime north": the compass needle's north half is lime, in the header, sidebar and favicon.
+- Logo motion: the needle settles on load and turns with scroll on the landing header, wobbles
+  on hover, and spins in the loader pill; a pulse variant is ready for Brutus.
+- Warm stone neutrals replace the flat greys (light and dark), and one key word per landing
+  heading gets a lime striped line shadow (`LineShadowText`).
+- Lime signal colour (`--signal`) as the one strong element: hero buttons and Quick add, the
+  active nav item and tabs, the highlighted KPI and chart bar, the "New" tag and a nebula tint.
+- E5-04: Focus List AI one-liners. Every row's one-line reason now comes from `src/lib/llm.ts`
+  (`withFocusOneLiners`): the cached `FOCUS_ONELINER` text when the row's facts were described
+  before, so a reload makes no call; a new Brutus reply when they were not; and the row's
+  template reason when `BRUTUS_API_KEY` is unset, Brutus fails or the reply does not pass
+  `acceptOneLiner` (the same checks as recommendation narratives, with a shorter limit). Rows
+  are asked for together, so the page waits 5 seconds at most.
+
+- E5-03: recommendation cards on Account 360. The Overview tab shows the account's top three
+  cross-sell recommendations (product, adoption probability, list price, reasons and one or two
+  sentences). The rules run on every read, so a demo logged a moment ago already counts; the
+  words come from the `AiArtifact` cache or the template, and reading never calls Brutus.
+  "Regenerate" (managers and admins, audited) asks Brutus again and stores the result in
+  `Recommendation`. "Create opportunity" opens the new-deal form prefilled with the account, a
+  name, the product and its list price (TC-42). Playwright spec in `e2e/recommendations.spec.ts`.
+
+- E5-02: Brutus narrative service. `generateNarrative` in `src/lib/llm.ts` posts the prompt to
+  `{BRUTUS_API_URL}/brutus/v1/tasks` with the Bearer key, caches every accepted reply in
+  `AiArtifact` (a repeat makes no call; a changed prompt or "regenerate" calls again and replaces
+  the row), and returns the template when the key is unset, Brutus errors, takes over 5 seconds,
+  sends something unreadable or sends text the checker rejects. It never throws. The logic is in
+  `src/lib/narrative-client.ts` with the transport, store and environment passed in, so no test
+  calls Brutus. `buildRecommendationPrompt` and `acceptNarrative`
+  (`src/modules/intelligence/narrative/`) are pure: the prompt holds only the rule engine's
+  facts, and a reply with a number or product that is not in them is rejected.
+
+- E5-01: cross-sell rule engine in `src/modules/intelligence/recommender/`. `recommend` applies
+  the spec's six rules (a table in code), adds the six modifiers (another table), clamps the
+  probability to 0.05 to 0.95 and returns each product with its probability, estimated value and
+  reasons; `topRecommendations` keeps the top three. `peerAdoption` feeds rule 6 and
+  `recommendationTemplate` is the spec's fallback sentence. A test keeps the code tables equal
+  to `prisma/seed/recommendation-rules.json`.
+
+- E4-06: Focus List at `/pipeline/focus`, one click from Pipeline. Open deals are ranked by
+  priority = weighted value x urgency (1.5 when the close date is under 30 days away, 1.2 when
+  the deal has been quiet for more than 14 days, else 1.0). A rep sees their own top 5, a manager
+  the top 10 across owners. Each row has the rank, deal, account, grade badge, weighted value, an
+  urgency chip, a one-line reason with the next step, and Open, which shows the deal's drawer.
+  `rankFocus`, `urgencyFor` and `focusReason` are pure functions in
+  `src/modules/intelligence/service.ts`. Playwright spec in `e2e/focus-list.spec.ts`.
+
+- E4-05: nightly recompute job. `runNightlyJob` rolls up account health and recomputes every open
+  opportunity, writing a `ScoreHistory` point where the score or grade changed. A deal with no
+  activity for more than 30 days drops a grade through the scoring rules, its explanation says
+  why, and a second run changes nothing. An in-process scheduler (`src/instrumentation.ts`,
+  `src/modules/intelligence/scheduler.ts`) runs it after 02:00 Lusaka on dev, stage and prod, and
+  also whenever there are open deals the engine has never scored (straight after a seed). Run it
+  by hand with `POST /api/v1/admin/jobs/nightly` (ADMIN). New optional `JOBS_ENABLED` variable.
+
+- E4-04: grade badges everywhere a deal shows. Pipeline has a Board | List switch (`?view=list`):
+  the list shows each open deal with its stage, grade badge, value, weighted value, owner and
+  close date, uses the same search and owner, grade and sector filters, and opens the same
+  drawer. Account 360's Overview lists the account's open deals with their grade badges, one
+  click from the deal. Kanban badges update without a reload after a recompute. Playwright spec
+  in `e2e/grade-badges.spec.ts` (TC-13).
+
+- E4-03: score explanation in the deal drawer. A new Score tab (the tab is in the URL,
+  `?tab=score`) shows the summary card, where the points went (waterfall), all eight factors
+  with their impact sign and multiplier, the grade scale with the points or rule to the next
+  grade, up to three next best actions with the points each would add (clicking one opens the
+  form that does it) and the score history as a sparkline. Everything is built on the server by
+  `toScoreView` and `getScoreView` in `src/modules/intelligence/`; a deal that was never scored
+  is scored on first view. Playwright spec in `e2e/score-explanation.spec.ts`.
+
+- E2-06: account health roll-up. `accountHealth` (lifecycle x (1 - open escalations x 0.1), per
+  the scoring spec) and the `rollUpAccountHealth` job in `src/modules/intelligence/`, which stores
+  `Account.healthScore` and rescores the open deals of every account whose health changed. An
+  open escalation is an engagement event with `meta.escalation = "OPEN"`. The opportunity score's
+  health factor now uses this value and names the open escalations in its label.
+
+- E4-02: `recomputeOpportunity` and `recomputeAccountOpportunities` in
+  `src/modules/intelligence/mutations.ts` store the score, grade, weighted value and explanation
+  and add a `ScoreHistory` point whenever the score or grade changes. A change to a deal (create,
+  edit, stage move, lead convert), its buying committee, or an engagement event on its account
+  (logged, inbound email, reply webhook, intake) recomputes inside the same request.
+
+- E4-01: `computeScore` in `src/modules/intelligence/service.ts`, a pure function that returns the
+  opportunity score, grade, weighted value, the eight factors with their impact sign and the
+  next best actions, exactly per the scoring spec. Every band is a table in code. The spec's
+  worked example (Negotiate, committee 0.7, engagement 60) gives 58 / GOLD in a unit test.
+
+- E9-09: lead intake. Leads now come in on their own from four channels, all through one set of
+  rules in `src/modules/pipeline/intake/` (`ingestLead`): the public website form at `/enquiry`
+  (honeypot and rate limit), inbound email from an unknown sender (E9-03), BalloAds SMS and
+  email replies from an unknown sender (E9-08), and `POST /api/v1/leads/intake` with an API key.
+  Repeats are not new leads, contacts get an engagement event instead, a second message from the
+  same person is added to their open lead, and company, name, phone and sector are filled from
+  the email address and message. New `Lead.channel` (enum `LeadChannel`), `channelRef` and
+  `intake` columns (additive migration); `/leads` shows and filters by "Came in via".
+  `POST /api/v1/leads` (plain create) and `GET /api/v1/leads` are implemented too.
+
 ### Changed
+
+- Detail views across the app (deals, accounts, leads, engagement, users) open in a centred
+  modal instead of the docked side drawer.
+- Seed: every seeded deal's score, grade and weighted value is now computed from its seeded
+  facts with the scoring spec's formula (it used to be a hand-picked number), and the facts are
+  shaped so the result is a sensible spread: 6 Platinum, 16 Gold, 18 Silver and 95 Bronze open
+  deals, with the worked example "Zambezi Commercial Bank - DRaaS" really computing to 58 / GOLD
+  (TC-20). `prisma/seed-engine.test.ts` runs the real engine over every seeded deal and fails if
+  one number differs. Events were all landing on five accounts; they are now spread over every
+  account. The seed spec's "stale Platinum" line is replaced by quiet Gold deals, because a
+  stale Platinum deal cannot exist under the scoring spec.
 
 - Landing page redesigned in the app's own monochrome look: white shell, grey rounded panels,
   white cards, the app's buttons and "b" mark. The hero preview is built from `KpiCard`,
@@ -17,6 +228,88 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Nebula backdrop behind the landing hero (replacing the waves there) and the login greeting:
+  `NebulaBackdrop` on the MIT `components/ui/nebula-space-background.tsx`, tinted from the
+  monochrome tokens, drifts for 10 seconds then rests.
+- E10-06: Index on engagement events by deal (the deal drawer's activity list); an integration test
+  proves the Kanban, deal drawer and Account 360 loaders run a fixed number of queries (no N+1).
+- E8-04: `/openapi.json` (public, OpenAPI 3.1) generated from the zod schemas with `z.toJSONSchema`,
+  covering every route in the API spec; Settings, API docs shows it in Swagger UI with Authorize
+  for an API key.
+- E8-06: ⌘K / Ctrl+K search: accounts, contacts, opportunities and contracts in the command
+  palette, grouped, five a group, only records the user may see; Enter opens the record.
+  `GET /api/v1/search?q=`.
+
+- E10-01: Seed v1 (`prisma/seed-demo.ts`): 60 accounts, 180 contacts, 110 subscriptions, 150 deals
+  with every grade (the Zambezi Commercial Bank - DRaaS worked example at 58/GOLD), 600 engagement
+  events (DC-tour accounts win more often) and 25 contracts (6 ending within 90 days). Deterministic,
+  dates relative to today. `pnpm db:seed --minimal` keeps the 5 starter accounts; CI uses it.
+
+- E8-05: Data protection (admins only): Settings, Data protection tab with per-account marketing
+  consent, JSON export (account, contacts, deals, contracts) and erase (contacts anonymised, deals
+  and contracts kept; confirm by typing the account name), plus the policy text. Consent also shows
+  on the account Overview, switchable by admins. EXPORT and ERASE are audited with counts only.
+  `POST /api/v1/admin/data/export/{id}` and `/erase/{id}`.
+
+- E8-03: Settings, API keys (admins only): make a named key that acts as a chosen user; the full
+  key (`bcrm_...`) is shown once and only its SHA-256 is stored; last used is recorded; revoke it
+  (audited). `Authorization: Bearer <key>` works on `/api/v1` with the owner's role and row
+  filters; an unknown or revoked key, or a deactivated owner's, gets 401. New
+  `GET /api/v1/accounts` and `/api/v1/admin/api-keys`; the admin user and audit routes take keys too.
+
+- E8-02: Settings, Audit log (admins only): newest first, 25 a page; filters by record type, by who
+  and by a Lusaka date range, combined, plus a search on the record id, all in the URL; a row
+  expands to its before/after values. `GET /api/v1/admin/audit` answers 403 to non-admins.
+- E9-03: Inbound email webhook `POST /api/v1/webhooks/email/inbound`. Signed with
+  `x-signature: sha256=<HMAC-SHA256 of the raw body>` keyed by `EMAIL_WEBHOOK_SECRET` (checked in
+  constant time); a bad or missing signature is 401 and writes nothing. An email from a known
+  contact becomes an EMAIL_IN event on that contact's account timeline and recomputes the
+  account engagement score (+3); an unknown sender is logged in IntegrationLog with no event; a
+  repeated `messageId` is logged once. Rate-limited to 60 calls a minute per IP (in memory).
+
+- E3-01: Engagement log at `/engagement`: log a DC tour, demo, event or meeting against an account
+  (optional contact, open deal and product, date up to today, notes) from the drawer, then search
+  and filter the event log by type. Logging recomputes and stores the account engagement score
+  in the same transaction (scoring spec: DC tour 25, Demo 20, Event 10, Meeting 8, Email replied
+  3, last 90 days, capped at 100); `recomputeAccountEngagementScore` in
+  `src/modules/engagement/mutations.ts` is the hook for other modules. Reps, marketing, managers
+  and admins can log, on accounts they can see. Playwright spec in `e2e/engagement.spec.ts`.
+- E3-02: Buying committee per opportunity: add, edit (role, engaged) and remove members from the
+  deal drawer and the ABM account drawer, through audited server actions (deal owner, MANAGER or
+  ADMIN). The CommitteeMap shows roles as columns, contacts as chips by stance, a Blocker column
+  when someone blocks, coverage and the missing scoring roles. `committeeCoverage()` in
+  `src/modules/abm/service.ts` computes the scoring spec's `c_bc` (0.4 / 0.3 / 0.2 / 0.1) for the
+  scoring engine (E4-02). Unit, int and Playwright (`e2e/committee.spec.ts`) tests.
+- E3-03: ABM tab in Accounts (`/accounts?tab=abm`, with `/abm` as a shortcut): strategic Tier 1
+  and Tier 2 accounts with sector, tier, owner, ARR, engagement and open pipeline, searchable,
+  tier filter and sortable columns, all in the URL. A row opens the drawer with each open deal's
+  buying committee map and a read-only account plan. Only ADMIN, MANAGER and MARKETING see the
+  tab; anyone else gets 403. Aggregation in `src/modules/abm/service.ts` (unit tests), query int
+  tests, Playwright spec in `e2e/abm.spec.ts`.
+- E0-02: `docker compose up` boots the whole local stack with no profile: db, MinIO,
+  mock-integrations, a one-off `migrate` job (migrations, then the seed) and the app on :3000.
+  MinIO, mock-integrations and the app now have healthchecks (db already had one), and the app
+  waits for all of them plus a successful `migrate`. `.env.example` explains which values compose
+  overrides and its `AUTH_SECRET` placeholder now meets the 32-character minimum.
+
+- E9-02: `mock-integrations` Express service on port 4100 with a `/health` healthcheck and its
+  own Dockerfile: SMS (QUEUED, then a delivery receipt to the app webhook 2s later), telephony
+  (callId, 1 to 6 minute duration), ERP (`ERP-xxxx`, line items echoed), eSPF (`ESPF-xxxx`,
+  status alternating ACTIVE/SUSPENDED) and email (messageId). SMS and email accept the BalloAds
+  paths, bodies and error shape, so switching `INTEGRATION_MODE` changes no calling code.
+- E9-08: BalloAds live adapters for SMS and email (`INTEGRATION_MODE=live`), with the API key
+  sent as `x-api-key`; outside prod only a `ba_test_` key is used. New public webhook
+  `POST /api/v1/webhooks/balloads` checks an HMAC-SHA256 signature (401 and no writes when bad or
+  missing), records delivery status on the sent message and turns replies into SMS or EMAIL_IN
+  events on the matching contact's account. Every call and webhook writes an `IntegrationLog`
+  row; errors and timeouts are logged as failed and never thrown. The assumed BalloAds formats are
+  written up in the integrations spec.
+
+- E9-01: Integration adapters in `src/modules/integrations/`: SMS, telephony, ERP, eSPF and email
+  interfaces per the integrations spec, mock adapters for the mock-integrations service, and
+  `getAdapter(name)`, which picks the mock or BalloAds (SMS and email, live mode) by
+  `INTEGRATION_MODE`. Every call, including failures, writes an `IntegrationLog` row and resolves
+  to a typed `AdapterResult` instead of throwing.
 - E8-01: Settings, Users & Roles (admins only): list users with role, team and status; add a user
   with a first password (stored hashed, never audited); change a role; deactivate or reactivate.
   Deactivated users cannot sign in (new `User.active`, migration `user_active`). The last active
@@ -107,6 +400,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - `docs/01-product/00-goals-and-success-metrics.md`: the Challenge 2 problem statement, seven
   goals with metrics, a project scorecard and a capability-to-ticket coverage table. Tickets gained
   a `Goal` column; forecast definitions added to the dashboards spec.
+
+### Fixed
+
+- Moving a deal to the stage it is already in no longer writes an update or an audit row.
 
 ### Changed
 

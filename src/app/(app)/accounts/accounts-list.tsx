@@ -3,6 +3,9 @@
 import { useOptimistic, useTransition, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
+import { Plus } from "lucide-react";
+
+import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { DockedSplit } from "@/components/shared/docked-drawer";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
@@ -27,6 +30,8 @@ import {
 } from "@/modules/accounts/types";
 
 import { AccountDrawer, type OverviewState } from "./account-drawer";
+import type { AccountDeal, RecommendationCard } from "@/modules/intelligence/types";
+
 import type { ContactsState } from "./contacts-tab";
 import type { ServicesState } from "./services-tab";
 import type { TimelineState } from "./timeline-tab";
@@ -125,6 +130,11 @@ export function AccountsList({
   services,
   timeline,
   canEdit,
+  consent = null,
+  deals = [],
+  recommendations = null,
+  canCreateDeal = false,
+  canRegenerate = false,
 }: {
   params: AccountListParams;
   result: AccountListResult;
@@ -135,6 +145,13 @@ export function AccountsList({
   services: ServicesState | null;
   timeline: TimelineState | null;
   canEdit: boolean;
+  consent?: { value: boolean; canEdit: boolean } | null;
+  /** The open account's open deals, for their grade badges (E4-04). */
+  deals?: AccountDeal[];
+  /** The open account's recommendations (E5-03); null hides the section. */
+  recommendations?: RecommendationCard[] | null;
+  canCreateDeal?: boolean;
+  canRegenerate?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -206,8 +223,22 @@ export function AccountsList({
         {result.grandTotal === 0 ? (
           <EmptyState
             title="No accounts yet"
-            text="Accounts you or your team own will show here."
-            actions={null}
+            text={
+              canCreateDeal
+                ? "An account is created when you convert a qualified lead. Add a lead to start."
+                : "Accounts you or your team own will show here."
+            }
+            actions={
+              canCreateDeal ? (
+                <AppButton
+                  variant="hero"
+                  icon={Plus}
+                  onClick={() => router.push("/leads?open=new")}
+                >
+                  Add a lead
+                </AppButton>
+              ) : null
+            }
           />
         ) : (
           <div className="flex flex-col gap-4">
@@ -295,6 +326,11 @@ export function AccountsList({
         services={services}
         timeline={timeline}
         canEdit={canEdit}
+        consent={consent}
+        deals={deals}
+        recommendations={recommendations}
+        canCreateDeal={canCreateDeal}
+        canRegenerate={canRegenerate}
       />
     </DockedSplit>
   );

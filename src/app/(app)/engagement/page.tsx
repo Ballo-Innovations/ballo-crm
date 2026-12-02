@@ -1,9 +1,48 @@
 import type { Metadata } from "next";
+import { forbidden, redirect } from "next/navigation";
 
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { getSessionUser } from "@/lib/auth";
+import { can } from "@/lib/rbac";
+import { listAccountChoices, listEngagementEvents } from "@/modules/engagement/queries";
+import { parseEngagementListParams } from "@/modules/engagement/service";
+
+import { EngagementLog } from "./engagement-log";
 
 export const metadata: Metadata = { title: "Engagement" };
 
-export default function EngagementPage() {
-  return <ModulePlaceholder href="/engagement" />;
+/**
+ * Engagement (E3-01): the event log of DC tours, demos, events, meetings and inbound email on
+ * the accounts the user may see, with search and type filters in the URL. `?open=new` opens the
+ * drawer to log an event (roles with "engagement.log"); `?open=<id>` shows one event.
+ */
+export default async function EngagementPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const user = await getSessionUser();
+  if (!user) redirect("/login?callbackUrl=%2Fengagement");
+  if (!can(user, "records.view")) forbidden();
+
+  const raw = await searchParams;
+  const params = parseEngagementListParams(raw);
+  const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
+  const canLog = can(user, "engagement.log");
+  const [result, accounts] = await Promise.all([
+    listEngagementEvents(user, params),
+    canLog && openId === "new" ? listAccountChoices(user) : [],
+  ]);
+
+  return (
+    <>
+      <h1 className="text-[26px] font-bold tracking-tight">Engagement</h1>
+      <EngagementLog
+        params={params}
+        result={result}
+        openId={openId}
+        canLog={canLog}
+        accounts={accounts}
+      />
+    </>
+  );
 }

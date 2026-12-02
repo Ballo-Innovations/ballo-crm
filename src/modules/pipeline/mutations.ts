@@ -12,6 +12,8 @@ import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
+import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
 
 import { leadReadFilter } from "./queries";
 import {
@@ -19,6 +21,7 @@ import {
   canEditOpportunity,
   closeFields,
   provisionalWeightedValue,
+  resolveLeadOwner,
   splitContactName,
 } from "./service";
 import {
@@ -45,11 +48,26 @@ const LEAD_FIELDS = {
 
 type SavedLead = { id: string; status: string; ownerId: string | null } & Record<string, unknown>;
 
+/** A lead goes to the pool (null) or to an active user. */
+async function assertCanOwnLead(ownerId: string | null) {
+  if (ownerId === null) return;
+  const owner = await db.user.findFirst({
+    where: { id: ownerId, active: true },
+    select: { id: true },
+  });
+  if (!owner) {
+    throw new AppError("VALIDATION", "Pick an active user to own the lead.", {
+      ownerId: "Pick an active user to own the lead.",
+    });
+  }
+}
+
 export async function createLead(user: SessionUser, raw: unknown) {
   assertCan(user, "records.edit");
-  const data = parseInput(leadInputSchema, raw);
-  // A rep's new lead is theirs; a manager's goes to the pool until assigned.
-  const ownerId = user.role === "REP" ? user.id : null;
+  const { ownerId: requested, ...data } = parseInput(leadInputSchema, raw);
+  // A rep's new lead is theirs; a manager's goes to the pool unless they pick an owner.
+  const ownerId = resolveLeadOwner(user, undefined, requested);
+  await assertCanOwnLead(ownerId);
   return withAudit<SavedLead>(
     {
       actor: user,
@@ -75,9 +93,10 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
   if (!canEditLead(user, { ownerId: before.ownerId })) {
     throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can change it.");
   }
-  const data = parseInput(leadInputSchema, raw);
-  // Picking up an unassigned lead makes it the rep's.
-  const ownerId = before.ownerId ?? (user.role === "REP" ? user.id : null);
+  const { ownerId: requested, ...data } = parseInput(leadInputSchema, raw);
+  // Picking up an unassigned lead makes it the rep's; a manager or admin may reassign it.
+  const ownerId = resolveLeadOwner(user, before.ownerId, requested);
+  if (ownerId !== before.ownerId) await assertCanOwnLead(ownerId);
   return withAudit<SavedLead>(
     {
       actor: user,
@@ -141,7 +160,7 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
   assertCan(user, "records.edit");
   const data = parseInput(opportunityInputSchema, raw);
   await assertAccountVisible(user, data.accountId);
-  return withAudit<SavedOpportunity>(
+  const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
       entity: "Opportunity",
@@ -160,6 +179,9 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
         select: OPP_FIELDS,
       }),
   );
+  // E4-02: the engine scores the new deal and replaces the stand-in weighted value.
+  await recomputeOpportunity(saved.id);
+  return saved;
 }
 
 export async function updateOpportunity(user: SessionUser, id: string, raw: unknown) {
@@ -167,7 +189,7 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
   const before = await editableOpportunity(user, id);
   const data = parseInput(opportunityInputSchema, raw);
   if (data.accountId !== before.accountId) await assertAccountVisible(user, data.accountId);
-  return withAudit<SavedOpportunity>(
+  const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
       entity: "Opportunity",
@@ -187,6 +209,8 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
         select: OPP_FIELDS,
       }),
   );
+  await recomputeOpportunity(id);
+  return saved;
 }
 
 /** Moves a deal; every move counts as activity (lastActivityAt) and is audited. */
@@ -194,8 +218,11 @@ export async function changeOpportunityStage(user: SessionUser, id: string, raw:
   assertCan(user, "records.edit");
   const before = await editableOpportunity(user, id);
   const change = parseInput(stageChangeSchema, raw);
+  // Already there (a double click, or a second tab): nothing changes, so nothing is written.
+  // Closed lost is the exception: marking it again may change the reason.
+  if (change.stage === before.stage && change.stage !== "CLOSED_LOST") return before;
   const now = new Date();
-  return withAudit<SavedOpportunity>(
+  const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
       entity: "Opportunity",
@@ -216,6 +243,8 @@ export async function changeOpportunityStage(user: SessionUser, id: string, raw:
         select: OPP_FIELDS,
       }),
   );
+  await recomputeOpportunity(id, { now });
+  return saved;
 }
 
 // ---------- Activities (E1-06) ----------
@@ -268,6 +297,9 @@ export async function logActivity(user: SessionUser, opportunityId: string, raw:
             data: { lastActivityAt: occurredAt },
           });
         }
+        // E4-02: a meeting adds engagement points; this also rescores the account's open deals.
+        await recomputeAccountEngagementScore(opp.accountId, { tx });
+        await recomputeOpportunity(opportunityId, { tx });
         return event;
       }),
   );
@@ -368,5 +400,8 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
         }) as Promise<Converted>;
       }),
   );
+  // A new account starts at the column default; store its real health (E2-06) before scoring.
+  await rollUpAccountHealth({ accountIds: [saved.convertedAccountId] });
+  await recomputeOpportunity(saved.convertedOpportunityId);
   return { accountId: saved.convertedAccountId, opportunityId: saved.convertedOpportunityId };
 }

@@ -1,0 +1,305 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  BRUTUS_TIMEOUT_MS,
+  narrate,
+  type NarrativeDeps,
+  type NarrativeRequest,
+  type StoredNarrative,
+} from "./narrative-client";
+
+// E5-02: the Brutus client. No live call in any test: the transport, the store and the
+// environment are parameters, and these tests pass fakes. Failure always returns the template
+// fallback, writes nothing, logs a warning and never throws.
+
+const request: NarrativeRequest = {
+  kind: "RECO_NARRATIVE",
+  refId: "acc_1:DRAAS",
+  prompt: "Account: Zambezi Commercial Bank\nRecommended product: DRaaS",
+  fallback: "Recommend DRaaS (70%): Colocation customers without disaster recovery.",
+  task: {
+    kind: "recommendation",
+    facts: ["Account: Zambezi Commercial Bank", "Recommended product: DRaaS"],
+    numbers: [70],
+    avoidTerms: ["colocation"],
+  },
+};
+
+type Call = { url: string; apiKey: string; body: unknown };
+
+function harness(over: Partial<NarrativeDeps> = {}) {
+  const calls: Call[] = [];
+  const saved: StoredNarrative[] = [];
+  const warnings: string[] = [];
+  const rows = new Map<string, StoredNarrative>();
+  const deps: NarrativeDeps = {
+    env: { url: "https://brutus.test", apiKey: "key-123" },
+    transport: async (call) => {
+      calls.push(call);
+      return {
+        status: 200,
+        body: {
+          success: true,
+          data: { variations: [{ tone: "plain", headline: "x", bodyText: "Offer DRaaS today." }] },
+          metadata: { model: "test-model" },
+        },
+      };
+    },
+    store: {
+      find: async (kind, prompt) => rows.get(`${kind}:${prompt}`) ?? null,
+      save: async (row) => {
+        saved.push(row);
+        rows.set(`${row.kind}:${row.prompt}`, row);
+      },
+    },
+    warn: (m) => warnings.push(m),
+    timeoutMs: 50,
+    ...over,
+  };
+  return { deps, calls, saved, warnings, rows };
+}
+
+describe("narrate: the happy path", () => {
+  it("POSTs the crm-narrative task to {BRUTUS_API_URL}/brutus/v1/tasks with the Bearer key and the facts (E5-07)", async () => {
+    const h = harness();
+    const out = await narrate(request, h.deps);
+    expect(out).toEqual({ text: "Offer DRaaS today.", source: "brutus" });
+    expect(h.calls).toHaveLength(1);
+    expect(h.calls[0]).toMatchObject({
+      url: "https://brutus.test/brutus/v1/tasks",
+      apiKey: "key-123",
+      body: {
+        productId: "ballocrm",
+        taskType: "crm-narrative",
+        payload: request.task,
+      },
+    });
+    // The facts go as data. The instruction text stays here as the cache key and is not sent.
+    expect(JSON.stringify(h.calls[0]!.body)).not.toContain("intent");
+    expect((h.calls[0]!.body as { payload: unknown }).payload).toEqual(request.task);
+  });
+
+  it("caches the result in the store with the prompt and the model", async () => {
+    const h = harness();
+    await narrate(request, h.deps);
+    expect(h.saved).toEqual([
+      {
+        kind: "RECO_NARRATIVE",
+        refId: "acc_1:DRAAS",
+        prompt: request.prompt,
+        output: "Offer DRaaS today.",
+        model: "test-model",
+      },
+    ]);
+  });
+
+  it("a repeat with the same prompt makes no call", async () => {
+    const h = harness();
+    await narrate(request, h.deps);
+    const again = await narrate(request, h.deps);
+    expect(again).toEqual({ text: "Offer DRaaS today.", source: "cache" });
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("a changed prompt is a cache miss and a new call", async () => {
+    const h = harness();
+    await narrate(request, h.deps);
+    await narrate({ ...request, prompt: `${request.prompt}\nAdoption probability: 75%` }, h.deps);
+    expect(h.calls).toHaveLength(2);
+  });
+
+  it("regenerate bypasses the cache and saves again", async () => {
+    const h = harness();
+    await narrate(request, h.deps);
+    const out = await narrate({ ...request, regenerate: true }, h.deps);
+    expect(out.source).toBe("brutus");
+    expect(h.calls).toHaveLength(2);
+    expect(h.saved).toHaveLength(2);
+  });
+
+  it("reads the text from a crm-narrative style reply too ({ data: { text } })", async () => {
+    const h = harness({
+      transport: async () => ({
+        status: 200,
+        body: { success: true, data: { text: "Offer it." } },
+      }),
+    });
+    expect(await narrate(request, h.deps)).toEqual({ text: "Offer it.", source: "brutus" });
+    expect(h.saved[0]!.model).toBe("brutus");
+  });
+
+  it("strips a trailing slash from the base URL", async () => {
+    const h = harness({ env: { url: "https://brutus.test/", apiKey: "k" } });
+    await narrate(request, h.deps);
+    expect(h.calls[0]!.url).toBe("https://brutus.test/brutus/v1/tasks");
+  });
+});
+
+describe("narrate: every failure returns the fallback, writes nothing, warns, never throws", () => {
+  const failed = { text: request.fallback, source: "fallback", template: true };
+
+  it("BRUTUS_API_KEY unset: no call at all", async () => {
+    const h = harness({ env: { url: "https://brutus.test", apiKey: undefined } });
+    expect(await narrate(request, h.deps)).toEqual(failed);
+    expect(h.calls).toHaveLength(0);
+    expect(h.saved).toHaveLength(0);
+    expect(h.warnings).toHaveLength(1);
+    expect(h.warnings[0]).toMatch(/BRUTUS_API_KEY/);
+  });
+
+  it("BRUTUS_API_URL unset", async () => {
+    const h = harness({ env: { url: undefined, apiKey: "k" } });
+    expect(await narrate(request, h.deps)).toEqual(failed);
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it("HTTP error", async () => {
+    const h = harness({ transport: async () => ({ status: 502, body: { error: "bad gateway" } }) });
+    expect(await narrate(request, h.deps)).toEqual(failed);
+    expect(h.saved).toHaveLength(0);
+    expect(h.warnings[0]).toMatch(/502/);
+  });
+
+  it("network error (the transport throws)", async () => {
+    const h = harness({
+      transport: async () => {
+        throw new Error("ECONNREFUSED");
+      },
+    });
+    expect(await narrate(request, h.deps)).toEqual(failed);
+    expect(h.saved).toHaveLength(0);
+    expect(h.warnings[0]).toMatch(/ECONNREFUSED/);
+  });
+
+  it("timeout: a transport that never answers is cut off", async () => {
+    const h = harness({ transport: () => new Promise(() => {}), timeoutMs: 30 });
+    const started = Date.now();
+    expect(await narrate(request, h.deps)).toEqual(failed);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(h.saved).toHaveLength(0);
+    expect(h.warnings[0]).toMatch(/timed out/);
+  });
+
+  it("the default timeout is 5 seconds", () => {
+    expect(BRUTUS_TIMEOUT_MS).toBe(5000);
+  });
+
+  it.each<[string, unknown]>([
+    ["not an object", "<html>Bad gateway</html>"],
+    ["null", null],
+    ["success false", { success: false, error: "quota" }],
+    ["no data", { success: true }],
+    ["no variations", { success: true, data: { variations: [] } }],
+    ["text is not a string", { success: true, data: { text: 42 } }],
+  ])("malformed reply (%s)", async (_name, body) => {
+    const h = harness({ transport: async () => ({ status: 200, body }) });
+    expect(await narrate(request, h.deps)).toEqual(failed);
+    expect(h.saved).toHaveLength(0);
+    expect(h.warnings).toHaveLength(1);
+  });
+
+  it("a reply the checker rejects", async () => {
+    const h = harness();
+    const out = await narrate(
+      { ...request, accept: () => ({ ok: false, reason: "number not in the facts" }) },
+      h.deps,
+    );
+    expect(out).toEqual(failed);
+    expect(h.saved).toHaveLength(0);
+    expect(h.warnings[0]).toMatch(/number not in the facts/);
+  });
+
+  it("the checker's tidied text is what gets shown and cached", async () => {
+    const h = harness();
+    const out = await narrate(
+      { ...request, accept: (reply) => ({ ok: true, text: reply.toUpperCase() }) },
+      h.deps,
+    );
+    expect(out.text).toBe("OFFER DRAAS TODAY.");
+    expect(h.saved[0]!.output).toBe("OFFER DRAAS TODAY.");
+  });
+
+  it("a store that fails to read or write still returns text", async () => {
+    const reading = harness({
+      store: {
+        find: async () => {
+          throw new Error("db down");
+        },
+        save: async () => {},
+      },
+    });
+    expect(await narrate(request, reading.deps)).toEqual(failed);
+    const writing = harness({
+      store: {
+        find: async () => null,
+        save: async () => {
+          throw new Error("db down");
+        },
+      },
+    });
+    expect(await narrate(request, writing.deps)).toEqual({
+      text: "Offer DRaaS today.",
+      source: "brutus",
+    });
+    expect(writing.warnings[0]).toMatch(/db down/);
+  });
+});
+
+describe("the cache key is the kind plus the prompt", () => {
+  it("the same prompt under another kind is a miss", async () => {
+    const h = harness();
+    await narrate(request, h.deps);
+    await narrate({ ...request, kind: "FOCUS_ONELINER" }, h.deps);
+    expect(h.calls).toHaveLength(2);
+  });
+
+  it("the same prompt for another refId is a hit: equal facts get equal words", async () => {
+    const h = harness();
+    await narrate(request, h.deps);
+    const out = await narrate({ ...request, refId: "acc_2:DRAAS" }, h.deps);
+    expect(out.source).toBe("cache");
+    expect(h.calls).toHaveLength(1);
+  });
+});
+
+// E10-02: the demo warm-up stores the template so the screens have cached text offline.
+describe("storeFallback (demo warm-up)", () => {
+  it('stores the template as a cache row with model "template" when Brutus cannot be used', async () => {
+    const h = harness({ env: { url: "https://brutus.test", apiKey: undefined } });
+    const out = await narrate({ ...request, storeFallback: true }, h.deps);
+    expect(out).toEqual({ text: request.fallback, source: "fallback", template: true });
+    expect(h.saved).toEqual([
+      {
+        kind: "RECO_NARRATIVE",
+        refId: "acc_1:DRAAS",
+        prompt: request.prompt,
+        output: request.fallback,
+        model: "template",
+      },
+    ]);
+  });
+
+  it("the next read comes from the cache and still says it is the template", async () => {
+    const h = harness({ env: { url: undefined, apiKey: undefined } });
+    await narrate({ ...request, storeFallback: true }, h.deps);
+    expect(await narrate(request, h.deps)).toEqual({
+      text: request.fallback,
+      source: "cache",
+      template: true,
+    });
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it("without the flag a failure still stores nothing", async () => {
+    const h = harness({ env: { url: undefined, apiKey: undefined } });
+    await narrate(request, h.deps);
+    expect(h.saved).toEqual([]);
+  });
+
+  it("a real reply is stored as usual, not as the template", async () => {
+    const h = harness();
+    const out = await narrate({ ...request, storeFallback: true }, h.deps);
+    expect(out).toEqual({ text: "Offer DRaaS today.", source: "brutus" });
+    expect(h.saved[0]!.model).toBe("test-model");
+  });
+});

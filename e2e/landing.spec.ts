@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { expectNoHorizontalScroll } from "./helpers";
 
-// Landing page, option A "Product stage" with gradient waves
+// Landing page, option A "Product stage" with the nebula hero
 // (docs/03-design/01-design-system.md "Landing page"). Public, every section reachable,
 // the product preview switches screens, no sideways scroll on phones.
 
@@ -52,13 +52,18 @@ test("the product preview switches between Dashboard, Pipeline and Accounts", as
   await expect(preview.getByRole("tabpanel")).toContainText("Buying committee");
 });
 
-test("the wave backgrounds are decorative and hidden from screen readers", async ({ page }) => {
+test("the hero sits on the nebula, and the backgrounds are hidden from screen readers", async ({
+  page,
+}) => {
   await page.goto("/");
-  const waves = page.locator("[data-wave]");
-  expect(await waves.count()).toBeGreaterThanOrEqual(2);
-  for (const wave of await waves.all()) {
-    await expect(wave).toHaveAttribute("aria-hidden", "true");
-  }
+  const nebula = page.locator("section:has(h1) [data-nebula]");
+  await expect(nebula).toHaveCount(1);
+  await expect(nebula).toHaveAttribute("aria-hidden", "true");
+  await expect(nebula.locator("canvas")).toBeVisible();
+  // the closing island keeps its waves
+  const waves = page.locator("#sign-in [data-wave]");
+  await expect(waves).toHaveCount(1);
+  await expect(waves).toHaveAttribute("aria-hidden", "true");
 });
 
 test("Sign in in the header goes to the login page", async ({ page }) => {
@@ -85,4 +90,124 @@ test("at 390px the page never scrolls sideways and the menu opens", async ({ pag
   await expect(menu.getByRole("link", { name: "Features" })).toBeVisible();
   await menu.getByRole("link", { name: "Features" }).click();
   await expect(page.locator("#features")).toBeInViewport();
+});
+
+test("the header is see-through over the hero and floats as a pill once scrolled", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  const bar = header.locator("[data-header-bar]");
+  await expect(header).toHaveAttribute("data-scrolled", "false");
+  await expect(bar).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  // the nebula reaches the top of the page, behind the header
+  const nebulaTop = await page
+    .locator("[data-nebula]")
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().top);
+  expect(nebulaTop).toBeLessThanOrEqual(0);
+
+  await page.mouse.wheel(0, 600);
+  await expect(header).toHaveAttribute("data-scrolled", "true");
+  await expect(bar).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  // the pill animates into place over 300ms, so wait for it to settle
+  await expect.poll(async () => (await bar.boundingBox())?.y ?? 0).toBeGreaterThan(0); // below the top edge
+  await expect.poll(async () => (await bar.boundingBox())?.width ?? 1440).toBeLessThan(1440 - 32); // inset from the sides
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(header).toHaveAttribute("data-scrolled", "false");
+});
+
+test("lime is the one signal colour: the New tag and the highlighted figure", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const lime = "rgb(198, 242, 90)";
+  await expect(page.getByText("New", { exact: true }).first()).toHaveCSS("background-color", lime);
+  // the highlighted KPI in the product preview
+  const preview = page.locator("#product").getByRole("tabpanel");
+  await expect(preview.locator("[data-kpi-highlight]").first()).toHaveCSS("background-color", lime);
+  // text on lime is always black
+  await expect(page.getByText("New", { exact: true }).first()).toHaveCSS(
+    "color",
+    "rgb(13, 13, 13)",
+  );
+  // the main buttons, the active preview tab and the highlighted bar are lime too
+  await expect(page.getByRole("link", { name: "Sign in to Infratel" })).toHaveCSS(
+    "background-color",
+    lime,
+  );
+  await expect(page.getByRole("tab", { name: "Dashboard" })).toHaveCSS("background-color", lime);
+  await expect(preview.locator("[data-bar-highlight]")).toHaveCSS("background-color", lime);
+});
+
+test("in dark mode the hero's main button turns lime", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.evaluate(() => {
+    document.documentElement.classList.remove("light");
+    document.documentElement.classList.add("dark");
+  });
+  const cta = page.getByRole("link", { name: "Sign in to Infratel" });
+  await expect(cta).toHaveCSS("background-color", "rgb(198, 242, 90)");
+  await expect(cta).toHaveCSS("color", "rgb(13, 13, 13)");
+});
+
+test("headings use the striped line shadow, and screen readers hear each word once", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "The commercial picture, in one place.",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Your pipeline is waiting.", exact: true }),
+  ).toBeVisible();
+  const shadowed = page.locator("h1 [data-text], h2 [data-text]");
+  expect(await shadowed.count()).toBeGreaterThanOrEqual(4);
+  const anim = await shadowed
+    .first()
+    .evaluate((el) => getComputedStyle(el, "::after").animationName);
+  expect(anim).toBe("line-shadow");
+  // the stripes are the lime signal
+  const stripe = await shadowed
+    .first()
+    .evaluate((el) => getComputedStyle(el, "::after").backgroundImage);
+  expect(stripe).toContain("rgb(198, 242, 90)");
+});
+
+test("the warm stone neutrals are in use", async ({ page }) => {
+  await page.goto("/");
+  const main = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--main").trim(),
+  );
+  expect(main).toBe("#f5f4f0");
+});
+
+test("the logo's needle points north in lime", async ({ page }) => {
+  await page.goto("/");
+  const north = page.getByRole("banner").locator("[data-needle-north]").first();
+  await expect(north).toHaveCSS("fill", "rgb(198, 242, 90)");
+});
+
+test("the logo's needle settles on load and turns as the page scrolls", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const banner = page.getByRole("banner");
+  const needle = banner.locator("[data-needle]").first();
+  expect(await needle.evaluate((el) => getComputedStyle(el).animationName)).toBe("needle-settle");
+  const logo = banner.getByRole("link").first();
+  await page.mouse.wheel(0, 2000);
+  await expect
+    .poll(() => logo.evaluate((el) => el.style.getPropertyValue("--needle-turn")))
+    .not.toBe("0deg");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect
+    .poll(() => logo.evaluate((el) => el.style.getPropertyValue("--needle-turn")))
+    .toBe("0deg");
 });
