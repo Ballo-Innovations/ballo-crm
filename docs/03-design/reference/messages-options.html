@@ -1,0 +1,2369 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Messages Options</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --shell: #ffffff;
+        --main: #f5f4f0;
+        --card: #ffffff;
+        --soft: #efede6;
+        --line: #e7e4dc;
+        --mute: #6f6b62;
+        --ink: #141412;
+        --bar2: #e2ded3;
+        --danger: #dc2626;
+        --signal: #c6f25a;
+        --signal-fg: #0d0d0d;
+        --scrim: rgb(0 0 0 / 0.32);
+        --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --shell: #121210;
+          --main: #1a1a17;
+          --card: #23221e;
+          --soft: #2b2a25;
+          --line: #36342e;
+          --mute: #a3a095;
+          --ink: #f4f3ee;
+          --bar2: #45433b;
+          --danger: #f87171;
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme="dark"] {
+        --shell: #121210;
+        --main: #1a1a17;
+        --card: #23221e;
+        --soft: #2b2a25;
+        --line: #36342e;
+        --mute: #a3a095;
+        --ink: #f4f3ee;
+        --bar2: #45433b;
+        --danger: #f87171;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family: "Urbanist", ui-sans-serif, system-ui, sans-serif;
+        background: var(--shell);
+        color: var(--ink);
+        font-size: 15px;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+        border: 0;
+        background: none;
+      }
+      :focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 3px;
+      }
+      svg {
+        flex: none;
+      }
+
+      /* chooser bar above the mock */
+      .chooser {
+        padding: 22px 24px 18px;
+        border-bottom: 1px solid var(--line);
+        background: var(--shell);
+      }
+      .chooser h1 {
+        font-size: 22px;
+        font-weight: 700;
+      }
+      .chooser p {
+        color: var(--mute);
+        font-size: 14px;
+        margin-top: 4px;
+        line-height: 1.5;
+        max-width: 980px;
+      }
+      .chooser .bar {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-top: 14px;
+      }
+      .opt {
+        background: var(--soft);
+        border-radius: 999px;
+        padding: 9px 16px 9px 9px;
+        font-weight: 600;
+        font-size: 14px;
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        white-space: nowrap;
+      }
+      .opt:hover {
+        background: var(--line);
+      }
+      .opt .k {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--card);
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .opt[aria-selected="true"] {
+        background: var(--ink);
+        color: var(--shell);
+      }
+      .opt[aria-selected="true"] .k {
+        background: var(--signal);
+        color: var(--signal-fg);
+      }
+      .theme-btn {
+        margin-left: auto;
+      }
+      .why {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 14px;
+      }
+      .why div {
+        background: var(--soft);
+        border-radius: 18px;
+        padding: 12px 16px;
+        font-size: 13px;
+        line-height: 1.55;
+        color: var(--mute);
+      }
+      .why b {
+        color: var(--ink);
+        display: block;
+        font-size: 13px;
+        margin-bottom: 2px;
+      }
+
+      /* app shell */
+      .app {
+        display: flex;
+        height: 860px;
+        background: var(--shell);
+        padding: 16px 16px 16px 0;
+      }
+      .side {
+        width: 248px;
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        padding: 8px 18px 4px 22px;
+      }
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 24px;
+        font-weight: 700;
+        margin: 6px 0 30px 4px;
+      }
+      .nav {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .nav a {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 6px 14px 6px 6px;
+        border-radius: 999px;
+        font-size: 17px;
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .nav a .ic {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--soft);
+        display: grid;
+        place-items: center;
+      }
+      .nav a .ic svg {
+        width: 18px;
+        height: 18px;
+      }
+      .nav a:hover {
+        background: var(--soft);
+      }
+      .nav a.on {
+        background: var(--signal);
+        color: var(--signal-fg);
+      }
+      .nav a.on .ic {
+        background: var(--shell);
+        color: var(--ink);
+      }
+      .nav a .cnt {
+        margin-left: auto;
+        font-size: 12px;
+        font-weight: 700;
+        background: var(--ink);
+        color: var(--shell);
+        border-radius: 999px;
+        padding: 2px 8px;
+      }
+      .nav a.new-item .tag {
+        margin-left: auto;
+        font-size: 11px;
+        font-weight: 700;
+        background: var(--signal);
+        color: var(--signal-fg);
+        border-radius: 999px;
+        padding: 2px 8px;
+      }
+      .panel {
+        flex: 1;
+        min-width: 0;
+        background: var(--main);
+        border-radius: 32px;
+        padding: 22px 30px 24px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        position: relative;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .search-top {
+        flex: 0 1 560px;
+        height: 50px;
+        border-radius: 999px;
+        background: var(--card);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 18px;
+        color: var(--mute);
+      }
+      .search-top kbd {
+        margin-left: auto;
+        font: 600 12px inherit;
+        background: var(--soft);
+        border-radius: 999px;
+        padding: 3px 8px;
+      }
+      .top .sp {
+        flex: 1;
+      }
+      .round {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: var(--card);
+        display: grid;
+        place-items: center;
+      }
+      .round svg {
+        width: 18px;
+        height: 18px;
+      }
+      .menu-btn {
+        display: none;
+      }
+      .pg-hd {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+      }
+      .pg-hd h2 {
+        font-size: 30px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+
+      /* buttons */
+      .hero {
+        height: 48px;
+        border-radius: 999px;
+        background: var(--signal);
+        color: var(--signal-fg);
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 22px 0 6px;
+        font-weight: 600;
+        font-size: 16px;
+        white-space: nowrap;
+      }
+      .hero .c {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: #0d0d0d;
+        color: var(--signal);
+        display: grid;
+        place-items: center;
+        transition: transform 220ms var(--ease);
+      }
+      .hero:hover .c {
+        transform: rotate(-12deg);
+      }
+      .hero svg {
+        width: 17px;
+        height: 17px;
+      }
+      .btn {
+        height: 40px;
+        border-radius: 999px;
+        padding: 0 16px;
+        font-weight: 600;
+        font-size: 14px;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        white-space: nowrap;
+      }
+      .btn svg {
+        width: 15px;
+        height: 15px;
+      }
+      .btn.ghost:hover {
+        background: var(--soft);
+      }
+      .btn.soft {
+        background: var(--soft);
+      }
+      .btn.outline {
+        border: 1.5px solid var(--ink);
+      }
+      .btn.ink {
+        background: var(--ink);
+        color: var(--shell);
+      }
+      .ib {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--soft);
+        display: grid;
+        place-items: center;
+      }
+      .ib svg {
+        width: 17px;
+        height: 17px;
+      }
+
+      /* list controls */
+      .controls {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+      }
+      .sbox {
+        flex: 1 1 200px;
+        min-width: 0;
+        height: 44px;
+        border-radius: 999px;
+        background: var(--soft);
+        border: 0;
+        padding: 0 16px;
+        outline: none;
+      }
+      .sbox:focus {
+        box-shadow: inset 0 0 0 1.5px var(--ink);
+        background: var(--card);
+      }
+      .seg {
+        display: flex;
+        gap: 5px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .seg button {
+        background: var(--soft);
+        border-radius: 999px;
+        padding: 7px 13px;
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .seg button:hover {
+        background: var(--line);
+      }
+      .seg button[aria-pressed="true"],
+      .seg button[aria-selected="true"] {
+        background: var(--ink);
+        color: var(--shell);
+      }
+      .seg button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      .seg svg {
+        width: 14px;
+        height: 14px;
+      }
+      .controls .seg {
+        flex-wrap: wrap;
+        overflow: visible;
+      }
+
+      .card {
+        background: var(--card);
+        border-radius: 28px;
+      }
+      .av {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--soft);
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+        font-weight: 700;
+        flex: none;
+      }
+      .av.sm {
+        width: 32px;
+        height: 32px;
+        font-size: 11px;
+      }
+      .mute {
+        color: var(--mute);
+      }
+
+      /* thread list */
+      .tlist {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        overflow: auto;
+        min-height: 0;
+        flex: 1;
+      }
+      .tr {
+        display: flex;
+        gap: 11px;
+        align-items: center;
+        padding: 10px;
+        border-radius: 18px;
+        text-align: left;
+        width: 100%;
+      }
+      .tr:hover {
+        background: var(--soft);
+      }
+      .tr[aria-current="true"] {
+        background: var(--soft);
+        box-shadow: inset 0 0 0 2px var(--ink);
+      }
+      .tr .m {
+        flex: 1;
+        min-width: 0;
+      }
+      .tr .l1 {
+        display: flex;
+        justify-content: space-between;
+        gap: 6px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .tr .l1 time {
+        font-size: 12px;
+        color: var(--mute);
+        font-weight: 500;
+        flex: none;
+      }
+      .tr .l2 {
+        font-size: 12px;
+        color: var(--mute);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tr .l3 {
+        font-size: 13px;
+        color: var(--mute);
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        margin-top: 2px;
+        min-width: 0;
+      }
+      .tr .l3 span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tr .l3 svg {
+        width: 13px;
+        height: 13px;
+      }
+      .tr.unread .l1 {
+        font-weight: 700;
+      }
+      .tr.unread .l3 {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--ink);
+        flex: none;
+      }
+      .empty {
+        padding: 28px 12px;
+        text-align: center;
+        color: var(--mute);
+        font-size: 14px;
+      }
+      .empty b {
+        display: block;
+        color: var(--ink);
+        margin-bottom: 4px;
+      }
+
+      /* thread */
+      .thread {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
+      }
+      .th-hd {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      .th-hd .who {
+        flex: 1;
+        min-width: 0;
+      }
+      .th-hd .who b {
+        display: block;
+        font-size: 16px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .th-hd .who span {
+        font-size: 13px;
+        color: var(--mute);
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .msgs {
+        flex: 1;
+        overflow: auto;
+        padding: 18px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 0;
+      }
+      .day {
+        align-self: center;
+        font-size: 12px;
+        color: var(--mute);
+        background: var(--soft);
+        border-radius: 999px;
+        padding: 3px 10px;
+        margin: 4px 0;
+      }
+      .bub {
+        max-width: 74%;
+        padding: 10px 14px;
+        border-radius: 20px;
+        font-size: 14px;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+      }
+      .bub.in {
+        background: var(--soft);
+        align-self: flex-start;
+        border-bottom-left-radius: 6px;
+      }
+      .bub.out {
+        background: var(--ink);
+        color: var(--shell);
+        align-self: flex-end;
+        border-bottom-right-radius: 6px;
+      }
+      .bub .subj {
+        font-weight: 700;
+        display: block;
+        margin-bottom: 2px;
+      }
+      .bub .meta {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 11px;
+        margin-top: 6px;
+        opacity: 0.72;
+        flex-wrap: wrap;
+      }
+      .bub .meta svg {
+        width: 12px;
+        height: 12px;
+      }
+      .bub.failed {
+        box-shadow: inset 0 0 0 1.5px var(--danger);
+      }
+      .bub .retry {
+        text-decoration: underline;
+        font-weight: 600;
+        font-size: 11px;
+        color: inherit;
+      }
+      .bub .fail {
+        color: var(--danger);
+        font-weight: 700;
+        opacity: 1;
+      }
+      .bub.out .fail {
+        color: #ff8a8a;
+      }
+
+      /* composer */
+      .comp {
+        border-top: 1px solid var(--line);
+        padding: 12px 16px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .comp .row1 {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .comp input,
+      .comp textarea {
+        width: 100%;
+        background: var(--soft);
+        border: 1.5px solid transparent;
+        outline: none;
+        color: var(--ink);
+      }
+      .comp input {
+        height: 42px;
+        border-radius: 999px;
+        padding: 0 16px;
+      }
+      .comp textarea {
+        border-radius: 22px;
+        padding: 11px 16px;
+        resize: none;
+        line-height: 1.45;
+        min-height: 46px;
+      }
+      .comp input:focus,
+      .comp textarea:focus {
+        border-color: var(--ink);
+        background: var(--card);
+      }
+      .comp .err {
+        border-color: var(--danger) !important;
+      }
+      .comp .line {
+        display: flex;
+        gap: 8px;
+        align-items: flex-end;
+      }
+      .send {
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        background: var(--signal);
+        color: var(--signal-fg);
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .send svg {
+        width: 18px;
+        height: 18px;
+      }
+      .send[aria-busy="true"] {
+        opacity: 0.7;
+        cursor: progress;
+      }
+      .hint {
+        font-size: 12px;
+        color: var(--mute);
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 0 6px;
+      }
+      .hint .c {
+        white-space: nowrap;
+      }
+      .hint.bad {
+        color: var(--danger);
+      }
+      .why-off {
+        font-size: 12px;
+        color: var(--mute);
+      }
+
+      /* layout A */
+      .A-grid {
+        display: grid;
+        grid-template-columns: 340px minmax(0, 1fr);
+        gap: 16px;
+        flex: 1;
+        min-height: 0;
+      }
+      .A-grid > .card {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .A-list {
+        padding: 14px;
+      }
+      /* layout B */
+      .B-grid {
+        display: grid;
+        grid-template-columns: 300px minmax(0, 1fr) 300px;
+        gap: 16px;
+        flex: 1;
+        min-height: 0;
+      }
+      .B-grid > .card {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .ctx {
+        padding: 18px;
+        overflow: auto;
+        gap: 16px;
+        display: flex;
+        flex-direction: column;
+      }
+      .ctx h4 {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--mute);
+        margin-bottom: 8px;
+      }
+      .ctx .acct {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .ctx .acct b {
+        display: block;
+        font-size: 15px;
+      }
+      .ctx .acct .sub {
+        font-size: 12px;
+        color: var(--mute);
+        display: block;
+      }
+      .grade {
+        display: inline-flex;
+        font-size: 12px;
+        font-weight: 700;
+        background: var(--ink);
+        color: var(--shell);
+        border-radius: 999px;
+        padding: 3px 10px;
+      }
+      .grade.lo {
+        background: var(--soft);
+        color: var(--ink);
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+      .kv {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 13px;
+      }
+      .kv div {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .kv div span:first-child {
+        color: var(--mute);
+      }
+      .kv div span:last-child {
+        text-align: right;
+        overflow-wrap: anywhere;
+      }
+      .mini {
+        background: var(--soft);
+        border-radius: 14px;
+        padding: 10px 12px;
+        font-size: 13px;
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .mini b {
+        font-weight: 600;
+      }
+      .mini .v {
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ctx-close {
+        display: none;
+      }
+      /* layout C */
+      .C-body {
+        display: flex;
+        gap: 16px;
+        flex: 1;
+        min-height: 0;
+      }
+      .C-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 18px;
+      }
+      .tbl-hd,
+      .trow {
+        display: grid;
+        grid-template-columns: 14px minmax(0, 1.3fr) 112px minmax(0, 2fr) 104px 74px;
+        gap: 14px;
+        align-items: center;
+      }
+      .tbl-hd {
+        font-size: 13px;
+        color: var(--mute);
+        padding: 4px 16px 8px;
+      }
+      .trow {
+        padding: 10px 16px;
+        border-radius: 16px;
+        background: var(--soft);
+        text-align: left;
+        width: 100%;
+        margin-bottom: 6px;
+      }
+      .trow:hover {
+        background: var(--line);
+      }
+      .trow[aria-current="true"] {
+        box-shadow: inset 0 0 0 2px var(--ink);
+      }
+      .trow .nm b {
+        display: block;
+        font-size: 14px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .trow .nm span {
+        font-size: 12px;
+        color: var(--mute);
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .trow .pv {
+        font-size: 13px;
+        color: var(--mute);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .trow.unread .nm b,
+      .trow.unread .pv {
+        color: var(--ink);
+        font-weight: 700;
+      }
+      .trow time {
+        font-size: 12px;
+        color: var(--mute);
+        text-align: right;
+      }
+      .C-main.docked .tbl-hd,
+      .C-main.docked .trow {
+        grid-template-columns: 14px minmax(0, 1fr) 104px minmax(0, 1fr);
+      }
+      .C-main.docked .c5,
+      .C-main.docked .c6 {
+        display: none;
+      }
+      .chip {
+        display: inline-flex;
+        gap: 5px;
+        align-items: center;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--card);
+        border-radius: 999px;
+        padding: 3px 9px 3px 7px;
+        white-space: nowrap;
+      }
+      .chip svg {
+        width: 13px;
+        height: 13px;
+      }
+      .st {
+        font-size: 12px;
+        color: var(--mute);
+        display: inline-flex;
+        gap: 5px;
+        align-items: center;
+        white-space: nowrap;
+      }
+      .st i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--bar2);
+      }
+      .st.ok i {
+        background: var(--ink);
+      }
+      .st.bad {
+        color: var(--danger);
+      }
+      .st.bad i {
+        background: var(--danger);
+      }
+      .drawer {
+        width: 0;
+        opacity: 0;
+        overflow: hidden;
+        flex: none;
+        transition:
+          width 300ms var(--ease),
+          opacity 300ms;
+        display: flex;
+      }
+      .drawer.open {
+        width: 420px;
+        opacity: 1;
+      }
+      .drawer > .card {
+        width: 420px;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        border-radius: 22px;
+        flex: none;
+      }
+
+      /* recipient picker (modal) */
+      .scrim {
+        position: absolute;
+        inset: 0;
+        background: var(--scrim);
+        display: grid;
+        place-items: center;
+        z-index: 40;
+        padding: 16px;
+      }
+      .modal {
+        width: min(460px, 100%);
+        background: var(--card);
+        border-radius: 28px;
+        padding: 22px;
+      }
+      .modal h3 {
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .modal p {
+        font-size: 13px;
+        color: var(--mute);
+        margin: 4px 0 14px;
+      }
+      .modal .sbox {
+        width: 100%;
+        margin-bottom: 8px;
+      }
+      .pick {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 8px;
+        border-radius: 16px;
+        width: 100%;
+        text-align: left;
+      }
+      .pick:hover,
+      .pick:focus-visible {
+        background: var(--soft);
+      }
+      .pick .m {
+        flex: 1;
+        min-width: 0;
+        color: var(--ink);
+      }
+      .pick b {
+        display: block;
+        font-size: 14px;
+      }
+      .pick span {
+        font-size: 12px;
+        color: var(--mute);
+      }
+      .pick .chs {
+        display: flex;
+        gap: 4px;
+        color: var(--mute);
+      }
+      .pick .chs svg {
+        width: 14px;
+        height: 14px;
+      }
+      .pick .chs .off {
+        opacity: 0.3;
+      }
+      .modal .ft {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 12px;
+      }
+
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 26px;
+        transform: translate(-50%, 20px);
+        opacity: 0;
+        background: var(--ink);
+        color: var(--shell);
+        border-radius: 999px;
+        padding: 12px 20px;
+        font-size: 14px;
+        font-weight: 600;
+        transition: all 220ms var(--ease);
+        pointer-events: none;
+        z-index: 60;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        width: max-content;
+        max-width: calc(100% - 32px);
+      }
+      .toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+      .toast svg {
+        width: 16px;
+        height: 16px;
+      }
+      .spin {
+        width: 16px;
+        height: 16px;
+        border: 2px solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+        animation: sp 0.7s linear infinite;
+      }
+      @keyframes sp {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .back {
+        display: none;
+      }
+
+      @media (max-width: 1280px) {
+        .B-grid {
+          grid-template-columns: 280px minmax(0, 1fr);
+        }
+        .B-grid .ctx {
+          display: none;
+        }
+        .B-grid.ctx-open .ctx {
+          display: flex;
+          position: absolute;
+          right: 30px;
+          top: 150px;
+          bottom: 24px;
+          width: 320px;
+          z-index: 20;
+          box-shadow: 0 16px 40px rgb(0 0 0 / 0.14);
+        }
+        .ctx-close {
+          display: grid;
+        }
+        .info-btn {
+          display: grid !important;
+        }
+      }
+      @media (max-width: 1100px) {
+        .side {
+          display: none;
+        }
+        .app {
+          padding-left: 16px;
+        }
+        .menu-btn {
+          display: grid;
+        }
+        .A-grid {
+          grid-template-columns: 290px minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 720px) {
+        .chooser {
+          padding: 16px;
+        }
+        .chooser h1 {
+          font-size: 19px;
+        }
+        .why {
+          grid-template-columns: 1fr;
+        }
+        .opt {
+          font-size: 13px;
+        }
+        .app {
+          height: 820px;
+          padding: 10px;
+        }
+        .panel {
+          padding: 14px;
+          border-radius: 24px;
+        }
+        .search-top {
+          display: none;
+        }
+        .round {
+          width: 42px;
+          height: 42px;
+        }
+        .pg-hd h2 {
+          font-size: 24px;
+        }
+        .hero {
+          height: 44px;
+          font-size: 14px;
+          padding-right: 16px;
+        }
+        .hero .c {
+          width: 32px;
+          height: 32px;
+        }
+        .A-grid,
+        .B-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .A-grid.open > .A-list,
+        .B-grid.open > .A-list {
+          display: none;
+        }
+        .A-grid:not(.open) > .thread,
+        .B-grid:not(.open) > .thread {
+          display: none;
+        }
+        .B-grid.ctx-open .ctx {
+          inset: 0;
+          width: auto;
+          top: 0;
+          right: 0;
+          border-radius: 24px;
+        }
+        .back {
+          display: grid;
+        }
+        .bub {
+          max-width: 88%;
+        }
+        .th-hd {
+          padding: 12px 14px;
+        }
+        .msgs {
+          padding: 14px;
+        }
+        .comp {
+          padding: 10px 12px 12px;
+        }
+        .C-main {
+          padding: 12px;
+        }
+        .tbl-hd {
+          display: none;
+        }
+        .trow,
+        .C-main.docked .trow {
+          grid-template-columns: 10px minmax(0, 1fr) auto;
+          grid-template-areas: "d n ch" "d p p";
+          row-gap: 3px;
+        }
+        .trow .c1 {
+          grid-area: d;
+        }
+        .trow .c2 {
+          grid-area: n;
+          min-width: 0;
+        }
+        .trow .c3 {
+          grid-area: ch;
+        }
+        .trow .c4 {
+          grid-area: p;
+        }
+        .trow .c5,
+        .trow .c6 {
+          display: none;
+        }
+        .drawer {
+          position: absolute;
+          inset: 0;
+          z-index: 30;
+          width: 100% !important;
+          opacity: 1;
+          transform: translateX(100%);
+          transition: transform 300ms var(--ease);
+        }
+        .drawer.open {
+          transform: none;
+        }
+        .drawer > .card {
+          width: 100%;
+          border-radius: 24px;
+        }
+        .controls .seg {
+          width: 100%;
+        }
+        .th-hd .acct-btn .lbl {
+          display: none;
+        }
+        .th-hd .acct-btn {
+          width: 40px;
+          padding: 0;
+          justify-content: center;
+          background: var(--soft);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section class="chooser">
+      <h1>Messages page: three layouts</h1>
+      <p>
+        A new <b>Messages</b> item in the sidebar, under Engagement. Engagement stays the log and
+        chart. Every SMS, email and WhatsApp goes through BalloAds, and still lands on the account
+        timeline and counts toward the engagement score. Try it: open a conversation, switch
+        channel, send an empty message, send a real one (a reply arrives a few seconds later), start
+        a new message, filter by channel.
+      </p>
+      <div class="bar" role="tablist" aria-label="Layout options" id="opts"></div>
+      <div class="why" id="why"></div>
+    </section>
+    <div class="app">
+      <aside class="side" aria-label="Main navigation">
+        <div class="logo">
+          <svg width="34" height="34" viewBox="0 0 32 32">
+            <circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.4" />
+            <path d="M16 5 20 16h-8z" fill="#c6f25a" stroke="currentColor" stroke-width="1.2" />
+            <path d="M16 27 12 16h8z" fill="currentColor" /></svg
+          >BalloCRM
+        </div>
+        <nav class="nav" id="nav"></nav>
+      </aside>
+      <main class="panel" id="panel"></main>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      const P = (d, w) =>
+        '<svg viewBox="0 0 24 24" width="' +
+        (w || 18) +
+        '" height="' +
+        (w || 18) +
+        '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+        d +
+        "</svg>";
+      const I = {
+        sms: P('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
+        email: P('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>'),
+        whatsapp: P('<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/><path d="M9 10c.5 2 2 3.5 5 5"/>'),
+        send: P('<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>'),
+        x: P('<path d="M18 6 6 18M6 6l12 12"/>'),
+        back: P('<path d="m15 18-6-6 6-6"/>'),
+        pen: P('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+        info: P('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>'),
+        check: P('<path d="M20 6 9 17l-5-5"/>'),
+        search: P('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+        bell: P(
+          '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+        ),
+        moon: P('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>'),
+        menu: P('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+        plus: P('<path d="M12 5v14M5 12h14"/>'),
+        ext: P(
+          '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+        ),
+        grid: P(
+          '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+        ),
+        cols: P('<path d="M6 4v10M12 4v16M18 4v6"/>'),
+        bld: P(
+          '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-4h6v4M8 7h2M14 7h2M8 11h2M14 11h2"/>',
+        ),
+        tgt: P(
+          '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+        ),
+        bars: P('<path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/>'),
+        cal: P('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>'),
+        msg: P(
+          '<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z"/>',
+        ),
+        doc: P(
+          '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
+        ),
+        bulb: P('<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>'),
+        gear: P(
+          '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+        ),
+      };
+      const CH = { sms: "SMS", email: "Email", whatsapp: "WhatsApp" };
+      const C = [
+        {
+          id: "c1",
+          name: "Mutale Banda",
+          role: "CTO",
+          acct: "Kafue Valley Foods",
+          sector: "Agriculture",
+          tier: "Tier 1",
+          grade: "Gold · 58",
+          phone: "+260 97 123 4567",
+          email: "mutale@kafuevalley.co.zm",
+          deals: [
+            ["Colocation, 4 racks", "K1.2M", "Negotiate"],
+            ["Managed SD-WAN", "K480K", "Propose"],
+          ],
+          events: ["DC tour booked · Thu", "Demo · 12 Nov"],
+        },
+        {
+          id: "c2",
+          name: "Chanda Mwila",
+          role: "Procurement lead",
+          acct: "Lusaka Freight Lines",
+          sector: "Logistics",
+          tier: "Tier 2",
+          grade: "Silver · 41",
+          phone: "+260 96 554 2210",
+          email: null,
+          deals: [["Dedicated internet 20 Mbps", "K210K", "Qualify"]],
+          events: ["Call · 28 Nov"],
+        },
+        {
+          id: "c3",
+          name: "Natasha Phiri",
+          role: "Head of IT",
+          acct: "Copperbelt Mining Services",
+          sector: "Mining",
+          tier: "Tier 1",
+          grade: "Platinum · 77",
+          phone: null,
+          email: "n.phiri@cbms.co.zm",
+          deals: [["Cloud backup", "K650K", "Demo"]],
+          events: ["Email in · yesterday", "Meeting · 20 Nov"],
+        },
+        {
+          id: "c4",
+          name: "Joseph Tembo",
+          role: "CFO",
+          acct: "Zambezi Agro Holdings",
+          sector: "Agriculture",
+          tier: "Tier 2",
+          grade: "Gold · 52",
+          phone: "+260 95 778 1093",
+          email: "jtembo@zambezi-agro.co.zm",
+          deals: [["Colocation, 2 racks", "K540K", "Propose"]],
+          events: ["Meeting · yesterday"],
+        },
+        {
+          id: "c5",
+          name: "Ruth Mulenga",
+          role: "Operations manager",
+          acct: "Chipata Health Partners",
+          sector: "Health",
+          tier: "Tier 3",
+          grade: "Bronze · 24",
+          phone: "+260 97 300 4411",
+          email: "ruth@chipatahealth.org.zm",
+          deals: [],
+          events: [],
+        },
+      ];
+      const M = [
+        {
+          c: "c1",
+          ch: "whatsapp",
+          dir: "out",
+          title: "DC tour",
+          body: "Hi Mutale, confirming your data centre tour on Thursday at 10:00. Parking is at gate B.",
+          st: "Delivered",
+          day: "Today",
+          t: "09:12",
+        },
+        {
+          c: "c1",
+          ch: "whatsapp",
+          dir: "in",
+          body: "Thanks, see you then. Can our network engineer join?",
+          day: "Today",
+          t: "09:40",
+        },
+        {
+          c: "c3",
+          ch: "email",
+          dir: "out",
+          title: "Cloud backup demo",
+          body: "Natasha, would Friday at 14:00 work for the cloud backup demo?",
+          st: "Delivered",
+          day: "Yesterday",
+          t: "09:30",
+        },
+        {
+          c: "c3",
+          ch: "email",
+          dir: "in",
+          title: "Re: Cloud backup demo",
+          body: "Friday works, please send an invite to me and our infra lead.",
+          day: "Yesterday",
+          t: "11:03",
+        },
+        {
+          c: "c4",
+          ch: "email",
+          dir: "out",
+          title: "Proposal: colocation, 2 racks",
+          body: "Joseph, attached is the revised proposal with the 36-month term you asked for.",
+          st: "Delivered",
+          day: "Today",
+          t: "08:05",
+        },
+        {
+          c: "c2",
+          ch: "sms",
+          dir: "out",
+          body: "Chanda, the pricing for 20 Mbps dedicated internet is ready. When can we call?",
+          st: "Failed",
+          day: "Yesterday",
+          t: "16:22",
+        },
+      ];
+      let gen = 0;
+      const M0 = JSON.parse(JSON.stringify(M));
+      const S = {
+        opt: "A",
+        sel: "c1",
+        open: false,
+        q: "",
+        chf: "all",
+        unreadOnly: false,
+        unread: { c1: true, c3: true },
+        drafts: {},
+        errs: {},
+        sending: false,
+        picker: false,
+        pq: "",
+        ctx: false,
+        drawer: false,
+      };
+      const OPTS = [
+        {
+          k: "A",
+          n: "Inbox",
+          pro: "The familiar two-pane inbox: conversations on the left, the thread and composer on the right. Every channel with one contact in one thread, so a WhatsApp reply to an email is easy to follow. Simple to build.",
+          con: "Account context (deals, grade, recent events) is one click away in the Account drawer, not on screen. On a phone it is list, then thread.",
+        },
+        {
+          k: "B",
+          n: "Inbox with account context",
+          pro: "Same inbox, plus a right panel with the contact's account: grade, open deals, recent engagement. The rep writes with the deal in view, which is the CRM edge over a plain inbox.",
+          con: "Three columns need a wide screen; below 1280px the panel becomes an Info button. Most to build (context queries per thread).",
+        },
+        {
+          k: "C",
+          n: "Message list + drawer",
+          pro: "Matches every other BalloCRM list: a table of conversations with channel, last message and status, and the thread opens in the docked right drawer. Reuses DataTable and DockedDrawer, so it is the fastest to build.",
+          con: "Reading a thread in a 420px drawer is tighter than a full pane, and the list feels like a log more than an inbox.",
+        },
+      ];
+
+      const ini = (n) =>
+        n
+          .split(" ")
+          .map((p) => p[0])
+          .join("")
+          .slice(0, 2);
+      const esc = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+        );
+      const ct = (id) => C.find((c) => c.id === id);
+      const can = (c, ch) => (ch === "email" ? !!c.email : !!c.phone);
+      const first = (c) => ["whatsapp", "sms", "email"].find((ch) => can(c, ch));
+      const last = (cid) => {
+        const l = M.filter((m) => m.c === cid);
+        return l[l.length - 1];
+      };
+      const draft = (cid) => {
+        if (!S.drafts[cid]) {
+          const c = ct(cid);
+          const lm = last(cid);
+          S.drafts[cid] = {
+            ch: lm && can(c, lm.ch) ? lm.ch : first(c),
+            subject: "",
+            title: "",
+            body: "",
+          };
+        }
+        return S.drafts[cid];
+      };
+      const unreadCount = () => Object.values(S.unread).filter(Boolean).length;
+
+      function threads() {
+        const order = ["Today", "Yesterday"];
+        return C.filter((c) => last(c.id))
+          .filter((c) => (c.name + " " + c.acct).toLowerCase().includes(S.q.toLowerCase()))
+          .filter((c) => S.chf === "all" || M.some((m) => m.c === c.id && m.ch === S.chf))
+          .filter((c) => !S.unreadOnly || S.unread[c.id])
+          .sort((a, b) => {
+            const la = M.lastIndexOf(last(a.id)),
+              lb = M.lastIndexOf(last(b.id));
+            const da = order.indexOf(last(a.id).day),
+              db = order.indexOf(last(b.id).day);
+            return da - db || lb - la;
+          });
+      }
+
+      /* ---------- pieces ---------- */
+      function navHtml() {
+        const items = [
+          ["Dashboard", I.grid],
+          ["Pipeline", I.cols],
+          ["Accounts", I.bld],
+          ["Leads", I.tgt],
+          ["Forecast", I.bars],
+          ["Engagement", I.cal],
+          ["Messages", I.msg],
+          ["Contracts", I.doc],
+          ["Intelligence", I.bulb],
+          ["Settings", I.gear],
+        ];
+        return items
+          .map(
+            ([n, ic]) =>
+              '<a href="#" class="' +
+              (n === "Messages" ? "on" : "") +
+              '" ' +
+              (n === "Messages" ? 'aria-current="page"' : "") +
+              '><span class="ic">' +
+              ic +
+              "</span>" +
+              n +
+              (n === "Messages" && unreadCount()
+                ? '<span class="cnt" aria-label="' +
+                  unreadCount() +
+                  ' unread">' +
+                  unreadCount() +
+                  "</span>"
+                : "") +
+              "</a>",
+          )
+          .join("");
+      }
+      function topHtml() {
+        return (
+          '<div class="top"><button class="round menu-btn" aria-label="Open menu">' +
+          I.menu +
+          '</button><div class="search-top">' +
+          I.search +
+          'Search accounts, leads, opportunities…<kbd>⌘K</kbd></div><span class="sp"></span><button class="round" aria-label="Notifications">' +
+          I.bell +
+          '</button><button class="round" id="theme" aria-label="Toggle dark mode">' +
+          I.moon +
+          "</button></div>"
+        );
+      }
+      function headerHtml() {
+        return (
+          '<div class="pg-hd"><h2>Messages</h2><button class="hero" id="newMsg"><span class="c">' +
+          I.pen +
+          "</span>New message</button></div>"
+        );
+      }
+      function controlsHtml() {
+        const f = [
+          ["all", "All"],
+          ["sms", "SMS"],
+          ["email", "Email"],
+          ["whatsapp", "WhatsApp"],
+        ];
+        return (
+          '<div class="controls"><input class="sbox" id="q" placeholder="Search contact or account" aria-label="Search conversations" value="' +
+          esc(S.q) +
+          '" /><div class="seg" role="group" aria-label="Channel filter">' +
+          f
+            .map(
+              ([k, n]) =>
+                '<button data-chf="' +
+                k +
+                '" aria-pressed="' +
+                (S.chf === k) +
+                '">' +
+                (I[k] || "") +
+                n +
+                "</button>",
+            )
+            .join("") +
+          '<button id="unreadOnly" aria-pressed="' +
+          S.unreadOnly +
+          '">Unread' +
+          (unreadCount() ? " · " + unreadCount() : "") +
+          "</button></div></div>"
+        );
+      }
+      function preview(m) {
+        return (m.dir === "out" ? "You: " : "") + (m.title || m.body);
+      }
+      function listHtml() {
+        const ts = threads();
+        if (!ts.length)
+          return '<div class="empty"><b>No conversations match</b>Try another channel or clear the search.</div>';
+        return (
+          '<div class="tlist">' +
+          ts
+            .map((c) => {
+              const m = last(c.id);
+              return (
+                '<button class="tr' +
+                (S.unread[c.id] ? " unread" : "") +
+                '" data-open="' +
+                c.id +
+                '" aria-current="' +
+                (S.sel === c.id && (S.open || innerWidth > 720)) +
+                '"><span class="av">' +
+                ini(c.name) +
+                '</span><span class="m"><span class="l1"><span>' +
+                esc(c.name) +
+                "</span><time>" +
+                (m.day === "Today" ? m.t : m.day) +
+                '</time></span><span class="l2">' +
+                esc(c.acct) +
+                '</span><span class="l3">' +
+                I[m.ch] +
+                "<span>" +
+                esc(preview(m)) +
+                "</span></span></span>" +
+                (S.unread[c.id] ? '<span class="dot" aria-label="Unread"></span>' : "") +
+                "</button>"
+              );
+            })
+            .join("") +
+          "</div>"
+        );
+      }
+      function statusText(m) {
+        return m.st === "Failed"
+          ? '<span class="fail">Failed</span> · <button class="retry" data-retry="' +
+              M.indexOf(m) +
+              '">Retry</button>'
+          : m.st;
+      }
+      function bubblesHtml(cid) {
+        let lastDay = "";
+        const list = M.filter((m) => m.c === cid);
+        if (!list.length)
+          return '<div class="empty" style="margin:auto"><b>No messages yet</b>Write the first one below.</div>';
+        return list
+          .map((m) => {
+            let h = "";
+            if (m.day !== lastDay) {
+              h = '<span class="day">' + m.day + "</span>";
+              lastDay = m.day;
+            }
+            return (
+              h +
+              '<div class="bub ' +
+              m.dir +
+              (m.st === "Failed" ? " failed" : "") +
+              '">' +
+              (m.title ? '<span class="subj">' + esc(m.title) + "</span>" : "") +
+              esc(m.body) +
+              '<span class="meta">' +
+              I[m.ch] +
+              CH[m.ch] +
+              " · " +
+              m.t +
+              (m.dir === "out" ? " · " + statusText(m) : "") +
+              "</span></div>"
+            );
+          })
+          .join("");
+      }
+      function smsInfo(n) {
+        const s = n <= 160 ? 1 : Math.ceil(n / 153);
+        return n + " / " + s * (s > 1 ? 153 : 160) + (s > 1 ? " · " + s + " SMS" : "");
+      }
+      function hint(d) {
+        const e = S.errs;
+        if (e.body || e.subject || e.title)
+          return (
+            '<p class="hint bad" role="alert">' +
+            (e.subject ? "Add a subject." : e.title ? "Add a title." : "Write a message first.") +
+            "</p>"
+          );
+        if (d.ch === "sms")
+          return (
+            '<p class="hint"><span>From Infratel\'s sender ID.</span><span class="c" id="cnt">' +
+            smsInfo(d.body.length) +
+            "</span></p>"
+          );
+        if (d.ch === "whatsapp")
+          return (
+            '<p class="hint"><span>Plain text; BalloAds fits it to an approved template.</span><span class="c" id="cnt">' +
+            d.body.length +
+            " / 1024</span></p>"
+          );
+        return '<p class="hint"><span>From crm@infratel.co.zm. Replies come back here.</span></p>';
+      }
+      function composerHtml(cid) {
+        const c = ct(cid),
+          d = draft(cid);
+        const pills = ["sms", "email", "whatsapp"]
+          .map(
+            (ch) =>
+              '<button role="tab" data-ch="' +
+              ch +
+              '" aria-selected="' +
+              (d.ch === ch) +
+              '"' +
+              (can(c, ch)
+                ? ""
+                : ' disabled title="' +
+                  (ch === "email" ? "No email on file" : "No phone number on file") +
+                  '"') +
+              ">" +
+              I[ch] +
+              CH[ch] +
+              "</button>",
+          )
+          .join("");
+        const off = !c.phone
+          ? "No phone on file: SMS and WhatsApp are off."
+          : !c.email
+            ? "No email on file: Email is off."
+            : "";
+        return (
+          '<div class="comp"><div class="row1"><div class="seg" role="tablist" aria-label="Send as">' +
+          pills +
+          "</div>" +
+          (off ? '<span class="why-off">' + off + "</span>" : "") +
+          "</div>" +
+          (d.ch === "email"
+            ? '<input id="f-subject" placeholder="Subject" aria-label="Subject" class="' +
+              (S.errs.subject ? "err" : "") +
+              '" value="' +
+              esc(d.subject) +
+              '" />'
+            : "") +
+          (d.ch === "whatsapp"
+            ? '<input id="f-title" placeholder="Title (shown as the WhatsApp header)" aria-label="Title" class="' +
+              (S.errs.title ? "err" : "") +
+              '" value="' +
+              esc(d.title) +
+              '" />'
+            : "") +
+          '<div class="line"><textarea id="f-body" rows="2" aria-label="Message" placeholder="' +
+          (d.ch === "email" ? "Write an email…" : "Write a " + CH[d.ch] + " message…") +
+          '" class="' +
+          (S.errs.body ? "err" : "") +
+          '">' +
+          esc(d.body) +
+          '</textarea><button class="send" id="send" aria-label="Send ' +
+          CH[d.ch] +
+          '" aria-busy="' +
+          S.sending +
+          '">' +
+          (S.sending ? '<span class="spin"></span>' : I.send) +
+          "</button></div>" +
+          hint(d) +
+          "</div>"
+        );
+      }
+      function threadHead(c, extra) {
+        return (
+          '<div class="th-hd"><button class="ib back" id="back" aria-label="Back to conversations">' +
+          I.back +
+          '</button><span class="av">' +
+          ini(c.name) +
+          '</span><span class="who"><b>' +
+          esc(c.name) +
+          "</b><span>" +
+          esc(c.role + " · " + c.acct) +
+          "</span></span>" +
+          (extra || "") +
+          "</div>"
+        );
+      }
+      function ctxHtml(c) {
+        return (
+          '<div class="card ctx" role="complementary" aria-label="Account"><div style="display:flex;justify-content:space-between;align-items:center"><h4 style="margin:0">Account</h4><button class="ib ctx-close" id="ctxClose" aria-label="Close account panel">' +
+          I.x +
+          '</button></div><div class="acct"><span class="av">' +
+          ini(c.acct) +
+          "</span><span><b>" +
+          esc(c.acct) +
+          '</b><span class="sub">' +
+          c.sector +
+          " · " +
+          c.tier +
+          '</span></span></div><div><span class="grade' +
+          (/Silver|Bronze/.test(c.grade) ? " lo" : "") +
+          '">' +
+          c.grade +
+          "</span></div>" +
+          '<div><h4>Contact</h4><div class="kv"><div><span>Phone</span><span>' +
+          (c.phone || "Not on file") +
+          "</span></div><div><span>Email</span><span>" +
+          (c.email || "Not on file") +
+          "</span></div></div></div>" +
+          "<div><h4>Open deals</h4>" +
+          (c.deals.length
+            ? '<div class="stack">' +
+              c.deals
+                .map(
+                  (d) =>
+                    '<div class="mini"><span><b>' +
+                    d[0] +
+                    '</b><br><span class="mute">' +
+                    d[2] +
+                    '</span></span><span class="v">' +
+                    d[1] +
+                    "</span></div>",
+                )
+                .join("") +
+              "</div>"
+            : '<p class="mute" style="font-size:13px">No open deals.</p>') +
+          "</div>" +
+          "<div><h4>Recent engagement</h4>" +
+          (c.events.length
+            ? '<div class="stack">' +
+              c.events.map((e) => '<div class="mini"><span>' + e + "</span></div>").join("") +
+              "</div>"
+            : '<p class="mute" style="font-size:13px">Nothing logged yet.</p>') +
+          "</div>" +
+          '<button class="btn outline" style="align-self:flex-start">' +
+          I.ext +
+          "Open account</button></div>"
+        );
+      }
+
+      /* ---------- layouts ---------- */
+      function layoutA() {
+        const c = ct(S.sel);
+        return (
+          '<div class="A-grid' +
+          (S.open ? " open" : "") +
+          '"><div class="card A-list">' +
+          controlsHtml() +
+          listHtml() +
+          '</div><div class="card thread">' +
+          threadHead(
+            c,
+            '<button class="btn ghost acct-btn" aria-label="Open account">' +
+              I.ext +
+              '<span class="lbl">Account</span></button>',
+          ) +
+          '<div class="msgs" id="msgs">' +
+          bubblesHtml(c.id) +
+          "</div>" +
+          composerHtml(c.id) +
+          "</div></div>"
+        );
+      }
+      function layoutB() {
+        const c = ct(S.sel);
+        return (
+          '<div class="B-grid' +
+          (S.open ? " open" : "") +
+          (S.ctx ? " ctx-open" : "") +
+          '"><div class="card A-list" style="padding:14px">' +
+          controlsHtml() +
+          listHtml() +
+          '</div><div class="card thread">' +
+          threadHead(
+            c,
+            '<button class="ib info-btn" id="ctxBtn" style="display:none" aria-label="Show account" aria-expanded="' +
+              S.ctx +
+              '">' +
+              I.info +
+              "</button>",
+          ) +
+          '<div class="msgs" id="msgs">' +
+          bubblesHtml(c.id) +
+          "</div>" +
+          composerHtml(c.id) +
+          "</div>" +
+          ctxHtml(c) +
+          "</div>"
+        );
+      }
+      function layoutC() {
+        const c = ct(S.sel),
+          ts = threads();
+        const rows = ts.length
+          ? ts
+              .map((x) => {
+                const m = last(x.id);
+                const st =
+                  m.dir === "in"
+                    ? '<span class="st">Received</span>'
+                    : '<span class="st ' +
+                      (m.st === "Delivered" ? "ok" : m.st === "Failed" ? "bad" : "") +
+                      '"><i></i>' +
+                      m.st +
+                      "</span>";
+                return (
+                  '<button class="trow' +
+                  (S.unread[x.id] ? " unread" : "") +
+                  '" data-open="' +
+                  x.id +
+                  '" aria-current="' +
+                  (S.drawer && S.sel === x.id) +
+                  '"><span class="c1">' +
+                  (S.unread[x.id] ? '<span class="dot" aria-label="Unread"></span>' : "") +
+                  '</span><span class="nm c2"><b>' +
+                  esc(x.name) +
+                  "</b><span>" +
+                  esc(x.acct) +
+                  '</span></span><span class="c3"><span class="chip">' +
+                  I[m.ch] +
+                  CH[m.ch] +
+                  '</span></span><span class="pv c4">' +
+                  esc(preview(m)) +
+                  '</span><span class="c5">' +
+                  st +
+                  '</span><time class="c6">' +
+                  (m.day === "Today" ? m.t : m.day) +
+                  "</time></button>"
+                );
+              })
+              .join("")
+          : '<div class="empty"><b>No conversations match</b>Try another channel or clear the search.</div>';
+        return (
+          '<div class="C-body"><div class="card C-main' +
+          (S.drawer ? " docked" : "") +
+          '">' +
+          controlsHtml() +
+          '<div class="tbl-hd"><span></span><span>Contact</span><span>Channel</span><span>Last message</span><span class="c5">Status</span><span class="c6" style="text-align:right">When</span></div><div style="overflow:auto;min-height:0;flex:1">' +
+          rows +
+          "</div></div>" +
+          '<div class="drawer' +
+          (S.drawer ? " open" : "") +
+          '" ' +
+          (S.drawer ? "" : "inert") +
+          '><div class="card thread">' +
+          threadHead(
+            c,
+            '<button class="ib" id="drClose" aria-label="Close">' + I.x + "</button>",
+          ).replace('class="ib back"', 'class="ib back" style="display:none"') +
+          '<div class="msgs" id="msgs">' +
+          bubblesHtml(c.id) +
+          "</div>" +
+          composerHtml(c.id) +
+          "</div></div></div>"
+        );
+      }
+      function pickerHtml() {
+        const q = S.pq.toLowerCase();
+        const list = C.filter((c) => (c.name + " " + c.acct).toLowerCase().includes(q));
+        return (
+          '<div class="scrim" id="scrim"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="pkT"><h3 id="pkT">New message</h3><p>Choose a contact. Channels they can receive are shown on the right.</p><input class="sbox" id="pq" placeholder="Search contacts or accounts" aria-label="Search contacts" value="' +
+          esc(S.pq) +
+          '" />' +
+          (list.length
+            ? list
+                .map(
+                  (c) =>
+                    '<button class="pick" data-pick="' +
+                    c.id +
+                    '"><span class="av sm">' +
+                    ini(c.name) +
+                    '</span><span class="m"><b>' +
+                    esc(c.name) +
+                    "</b><span>" +
+                    esc(c.role + " · " + c.acct) +
+                    '</span></span><span class="chs">' +
+                    ["sms", "email", "whatsapp"]
+                      .map(
+                        (ch) =>
+                          '<span class="' +
+                          (can(c, ch) ? "" : "off") +
+                          '" title="' +
+                          CH[ch] +
+                          (can(c, ch) ? "" : " unavailable") +
+                          '">' +
+                          I[ch] +
+                          "</span>",
+                      )
+                      .join("") +
+                    "</span></button>",
+                )
+                .join("")
+            : '<div class="empty"><b>No contacts match "' +
+              esc(S.pq) +
+              '"</b>Check the spelling, or add the contact on its account.</div>') +
+          '<div class="ft"><button class="btn outline" id="pkCancel">Cancel</button></div></div></div>'
+        );
+      }
+
+      /* ---------- render ---------- */
+      function render() {
+        const o = OPTS.find((x) => x.k === S.opt);
+        document.getElementById("opts").innerHTML =
+          OPTS.map(
+            (x) =>
+              '<button class="opt" role="tab" data-opt="' +
+              x.k +
+              '" aria-selected="' +
+              (x.k === S.opt) +
+              '"><span class="k">' +
+              x.k +
+              "</span>" +
+              x.n +
+              "</button>",
+          ).join("") +
+          '<button class="opt theme-btn" id="theme2"><span class="k">' +
+          I.moon.replace(/18/g, "13") +
+          "</span>Light / dark</button>";
+        document.getElementById("why").innerHTML =
+          "<div><b>Why pick it</b>" + o.pro + "</div><div><b>Trade-offs</b>" + o.con + "</div>";
+        document.getElementById("nav").innerHTML = navHtml();
+        const a = document.activeElement,
+          aid = a && a.id,
+          ds = a && a.dataset ? Object.assign({}, a.dataset) : {};
+        const body = S.opt === "A" ? layoutA() : S.opt === "B" ? layoutB() : layoutC();
+        document.getElementById("panel").innerHTML =
+          topHtml() + headerHtml() + body + (S.picker ? pickerHtml() : "");
+        let el = aid ? document.getElementById(aid) : null;
+        if (!el && ds.open) el = document.querySelector('[data-open="' + ds.open + '"]');
+        if (!el && ds.chf) el = document.querySelector('[data-chf="' + ds.chf + '"]');
+        if (!el && ds.ch) el = document.querySelector('[data-ch="' + ds.ch + '"]');
+        if (el) {
+          el.focus({ preventScroll: true });
+          if ((el.tagName === "INPUT" || el.tagName === "TEXTAREA") && el.setSelectionRange)
+            el.setSelectionRange(el.value.length, el.value.length);
+        }
+        const ms = document.getElementById("msgs");
+        if (ms) ms.scrollTop = ms.scrollHeight;
+      }
+      let tt;
+      function toast(t, warn) {
+        const el = document.getElementById("toast");
+        el.innerHTML = (warn ? I.info : I.check) + esc(t);
+        el.classList.add("show");
+        clearTimeout(tt);
+        tt = setTimeout(() => el.classList.remove("show"), 2600);
+      }
+
+      function openThread(id, focus) {
+        S.sel = id;
+        S.open = true;
+        S.errs = {};
+        S.unread[id] = false;
+        if (S.opt === "C") S.drawer = true;
+        render();
+        if (focus) {
+          const f = document.getElementById("f-body");
+          if (f) f.focus();
+        }
+      }
+      function send() {
+        if (S.sending) return;
+        const cid = S.sel,
+          d = draft(cid),
+          e = {};
+        if (d.ch === "email" && !d.subject.trim()) e.subject = 1;
+        if (d.ch === "whatsapp" && !d.title.trim()) e.title = 1;
+        if (!d.body.trim()) e.body = 1;
+        S.errs = e;
+        if (Object.keys(e).length) {
+          render();
+          const f = document.querySelector(".comp .err");
+          if (f) f.focus();
+          return;
+        }
+        S.sending = true;
+        render();
+        const g = gen;
+        setTimeout(() => {
+          if (g !== gen) {
+            S.sending = false;
+            return;
+          }
+          const m = {
+            c: cid,
+            ch: d.ch,
+            dir: "out",
+            title: d.ch === "email" ? d.subject : d.ch === "whatsapp" ? d.title : "",
+            body: d.body,
+            st: "Queued",
+            day: "Today",
+            t: "now",
+          };
+          M.push(m);
+          S.sending = false;
+          S.drafts[cid] = { ch: d.ch, subject: "", title: "", body: "" };
+          render();
+          toast(CH[m.ch] + " sent to " + ct(cid).name);
+          setTimeout(() => {
+            m.st = "Delivered";
+            render();
+          }, 1800);
+          setTimeout(() => {
+            if (g !== gen) return;
+            M.push({
+              c: cid,
+              ch: m.ch,
+              dir: "in",
+              title: m.ch === "email" ? "Re: " + m.title : "",
+              body: "Thanks, received. I'll get back to you today.",
+              day: "Today",
+              t: "now",
+            });
+            if (S.sel !== cid || (!S.open && innerWidth <= 720) || (S.opt === "C" && !S.drawer))
+              S.unread[cid] = true;
+            render();
+          }, 4200);
+        }, 800);
+      }
+
+      document.addEventListener("click", (ev) => {
+        const t = ev.target.closest("button, a");
+        if (!t) return;
+        if (t.tagName === "A") {
+          ev.preventDefault();
+          return;
+        }
+        const ds = t.dataset;
+        if (ds.opt) {
+          gen++;
+          M.splice(0, M.length, ...JSON.parse(JSON.stringify(M0)));
+          S.unread = { c1: true, c3: true };
+          S.drafts = {};
+          S.sel = "c1";
+          S.q = "";
+          S.chf = "all";
+          S.unreadOnly = false;
+          S.opt = ds.opt;
+          S.open = false;
+          S.drawer = false;
+          S.ctx = false;
+          S.errs = {};
+          S.picker = false;
+          render();
+          return;
+        }
+        if (ds.open) {
+          openThread(ds.open);
+          return;
+        }
+        if (ds.chf) {
+          S.chf = ds.chf;
+          render();
+          return;
+        }
+        if (ds.ch) {
+          draft(S.sel).ch = ds.ch;
+          S.errs = {};
+          render();
+          return;
+        }
+        if (ds.pick) {
+          S.picker = false;
+          S.pq = "";
+          S.q = "";
+          S.chf = "all";
+          S.unreadOnly = false;
+          openThread(ds.pick, true);
+          return;
+        }
+        if (ds.retry) {
+          const m = M[+ds.retry];
+          m.st = "Queued";
+          m.t = "now";
+          render();
+          toast("Retrying " + CH[m.ch]);
+          setTimeout(() => {
+            m.st = "Delivered";
+            render();
+          }, 1600);
+          return;
+        }
+        switch (t.id) {
+          case "newMsg":
+            S.picker = true;
+            S.pq = "";
+            render();
+            document.getElementById("pq").focus();
+            return;
+          case "pkCancel":
+            S.picker = false;
+            render();
+            document.getElementById("newMsg").focus();
+            return;
+          case "send":
+            send();
+            return;
+          case "back":
+            S.open = false;
+            render();
+            return;
+          case "unreadOnly":
+            S.unreadOnly = !S.unreadOnly;
+            render();
+            return;
+          case "ctxBtn":
+            S.ctx = !S.ctx;
+            render();
+            return;
+          case "ctxClose":
+            S.ctx = false;
+            render();
+            return;
+          case "drClose":
+            S.drawer = false;
+            S.open = false;
+            render();
+            return;
+          case "theme":
+          case "theme2": {
+            const r = document.documentElement;
+            const dark = r.dataset.theme
+              ? r.dataset.theme === "dark"
+              : matchMedia("(prefers-color-scheme: dark)").matches;
+            r.dataset.theme = dark ? "light" : "dark";
+            return;
+          }
+        }
+      });
+      document.addEventListener("mousedown", (ev) => {
+        if (ev.target.id === "scrim") {
+          S.picker = false;
+          render();
+        }
+      });
+      document.addEventListener("input", (ev) => {
+        const id = ev.target.id,
+          v = ev.target.value;
+        if (id === "q") {
+          S.q = v;
+          render();
+          return;
+        }
+        if (id === "pq") {
+          S.pq = v;
+          render();
+          return;
+        }
+        if (!id.startsWith("f-")) return;
+        const k = id.slice(2);
+        draft(S.sel)[k] = v;
+        if (S.errs[k] && v.trim()) {
+          delete S.errs[k];
+          render();
+          return;
+        }
+        const cnt = document.getElementById("cnt");
+        if (cnt && k === "body")
+          cnt.textContent = draft(S.sel).ch === "sms" ? smsInfo(v.length) : v.length + " / 1024";
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          if (S.picker) {
+            S.picker = false;
+            render();
+            document.getElementById("newMsg").focus();
+            return;
+          }
+          if (S.ctx) {
+            S.ctx = false;
+            render();
+            return;
+          }
+          if (S.drawer) {
+            S.drawer = false;
+            S.open = false;
+            render();
+            return;
+          }
+        }
+        if (ev.key === "Enter" && ev.target.id === "pq") {
+          const f = document.querySelector("[data-pick]");
+          if (f) {
+            ev.preventDefault();
+            f.click();
+          }
+        }
+        if (ev.key === "Enter" && ev.target.id === "f-body" && (ev.metaKey || ev.ctrlKey)) {
+          ev.preventDefault();
+          send();
+        }
+      });
+      addEventListener("resize", render);
+      render();
+    </script>
+  </body>
+</html>
