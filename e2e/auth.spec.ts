@@ -97,10 +97,12 @@ test("the password can be shown and hidden again", async ({ page }) => {
   await expect(field).toHaveAttribute("type", "password");
 });
 
-test("forgot password tells the user who can reset it", async ({ page }) => {
+// The admin-only answer was replaced by self-service reset (e2e/password-reset.spec.ts).
+test("forgot password opens the self-service reset page", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("button", { name: "Forgot password?" }).click();
-  await expect(page.getByText(/workspace admin can reset it/)).toBeVisible();
+  await page.getByRole("link", { name: "Forgot password?" }).click();
+  await expect(page).toHaveURL(/\/forgot-password$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Reset password" })).toBeVisible();
 });
 
 test("a signed-out API call gets 401, not a redirect", async ({ request }) => {

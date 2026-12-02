@@ -210,22 +210,37 @@ model Invite {
 }
 
 model User {
-  id                 String         @id @default(cuid())
-  email              String         @unique
+  id                 String               @id @default(cuid())
+  email              String               @unique
   name               String
   password           String
   /// Ballo staff who run the platform itself (see every organisation, suspend one).
-  platformAdmin      Boolean        @default(false)
+  platformAdmin      Boolean              @default(false)
   /// The organisation opened at the last sign-in or switch; the next sign-in lands there.
   lastOrganisationId String?
   memberships        Membership[]
-  createdAt          DateTime       @default(now())
-  ownedAccounts      Account[]      @relation("owner")
-  ownedOpps          Opportunity[]  @relation("oppOwner")
+  createdAt          DateTime             @default(now())
+  ownedAccounts      Account[]            @relation("owner")
+  ownedOpps          Opportunity[]        @relation("oppOwner")
   audits             AuditLog[]
   apiKeys            ApiKey[]
   notifications      Notification[]
-  sentContracts      Contract[]     @relation("ContractSentBy")
+  sentContracts      Contract[]           @relation("ContractSentBy")
+  passwordResets     PasswordResetToken[]
+}
+
+/// A self-service password reset link. Only the SHA-256 of the token is stored; it works once
+/// and for 30 minutes. Not tenant data: a person resets the one password they use everywhere.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 model Account {

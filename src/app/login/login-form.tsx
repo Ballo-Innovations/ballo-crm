@@ -1,18 +1,24 @@
 "use client";
 
 import { useActionState, useId, useState } from "react";
-import { ArrowRight, ArrowUp, Eye, EyeOff, Info } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, ArrowUp, CheckCircle2, Eye, EyeOff, Info } from "lucide-react";
 
 import { AppButton } from "@/components/shared/app-button";
 import { cn } from "@/lib/utils";
 
 import { signInAction, type SignInState } from "./actions";
 
-export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
+export function LoginForm({
+  callbackUrl,
+  passwordChanged = false,
+}: {
+  callbackUrl: string;
+  passwordChanged?: boolean;
+}) {
   const [state, action, pending] = useActionState<SignInState, FormData>(signInAction, {});
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
-  const [forgotOpen, setForgotOpen] = useState(false);
 
   const trackCapsLock = (e: React.KeyboardEvent<HTMLInputElement>) =>
     setCapsLock(e.getModifierState("CapsLock"));
@@ -20,6 +26,15 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
       <input type="hidden" name="callbackUrl" value={callbackUrl} />
+      {passwordChanged && !state.error && (
+        <p
+          role="status"
+          className="bg-soft flex gap-2 rounded-2xl px-4 py-3 text-sm leading-relaxed font-medium"
+        >
+          <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
+          Password changed. Sign in with your new password.
+        </p>
+      )}
       {state.error && (
         <p
           role="alert"
@@ -76,25 +91,12 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
         )}
       </p>
 
-      <div className="-mt-1 flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={() => setForgotOpen((v) => !v)}
-          aria-expanded={forgotOpen}
-          className="border-line hover:border-ink self-end border-b-[1.5px] text-sm font-semibold transition-colors"
-        >
-          Forgot password?
-        </button>
-        {forgotOpen && (
-          <p
-            role="status"
-            className="bg-soft flex gap-2 rounded-2xl px-4 py-3 text-sm leading-relaxed"
-          >
-            <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-            Passwords are managed by your company. Your workspace admin can reset it for you.
-          </p>
-        )}
-      </div>
+      <Link
+        href="/forgot-password"
+        className="border-line hover:border-ink -mt-1 self-end border-b-[1.5px] text-sm font-semibold transition-colors"
+      >
+        Forgot password?
+      </Link>
 
       <AppButton
         type="submit"

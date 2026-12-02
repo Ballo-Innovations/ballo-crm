@@ -14,10 +14,12 @@ const PUBLIC_EXACT = new Set([
   "/signup",
   "/pricing",
   "/enquiry",
+  "/forgot-password",
   "/api/v1/health",
   "/openapi.json",
 ]);
-const PUBLIC_PREFIXES = ["/api/auth/", "/sign/", "/api/v1/webhooks/"];
+// "/forgot-password" and "/reset-password/<token>" are the self-service reset; requests rate-limit.
+const PUBLIC_PREFIXES = ["/api/auth/", "/sign/", "/reset-password/", "/api/v1/webhooks/"];
 
 export const LOGIN_PATH = "/login";
 export const SIGNUP_PATH = "/signup";
