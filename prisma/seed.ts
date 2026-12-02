@@ -2,7 +2,7 @@
  * Seed entry point: `pnpm db:seed` (add `--reset` to wipe first).
  *
  * Seed v0 (E0-10): the 8 demo users, the product catalogue and 5 accounts with their
- * subscriptions. Seed v1 (E10-01, prisma/seed-demo.ts) adds the demo around them: 60 accounts in
+ * subscriptions, and the 3 contract templates. Seed v1 (E10-01, prisma/seed-demo.ts) adds the demo around them: 60 accounts in
  * all, 180 contacts, 110 subscriptions, 150 deals, 600 engagement events and 25 contracts.
  *
  * `--minimal` stops after v0: the end-to-end tests (CI) are written against those 5 accounts.

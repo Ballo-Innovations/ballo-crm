@@ -246,7 +246,7 @@ export function decodeSignaturePng(dataUrl: string): Uint8Array | null {
   if (m[1]!.length > 700_000) return null;
   const bytes = Uint8Array.from(atob(m[1]!), (c) => c.charCodeAt(0));
   const PNG = [0x89, 0x50, 0x4e, 0x47];
-  if (bytes.length < 100 || bytes.length > 500_000) return null;
+  if (bytes.length < 60 || bytes.length > 500_000) return null;
   return PNG.every((b, i) => bytes[i] === b) ? bytes : null;
 }
 
