@@ -173,7 +173,8 @@ export function buildBoard(cards: BoardCard[]): BoardColumn[] {
       cards: here,
       count: here.length,
       total,
-      weighted: here.reduce((n, c) => n + provisionalWeightedValue(c.amount, stage), 0),
+      // the scored weighted_value the engine stores, so the column agrees with the deal
+      weighted: here.reduce((n, c) => n + c.weightedValue, 0),
       share: whole ? total / whole : 0,
     };
   });

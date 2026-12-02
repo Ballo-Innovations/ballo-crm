@@ -44,10 +44,21 @@ describe("buildBoard", () => {
     expect(board.map((c) => c.stage)).toEqual(["QUALIFY", "DISCOVER", "PROPOSE", "NEGOTIATE"]);
   });
 
-  it("counts and totals each column, with the stage-weighted total", () => {
+  it("counts and totals each column", () => {
     const propose = board[2];
-    expect(propose).toMatchObject({ count: 2, total: 300_00, weighted: 150_00 });
+    expect(propose).toMatchObject({ count: 2, total: 300_00 });
     expect(board[1]).toMatchObject({ count: 0, total: 0, weighted: 0 });
+  });
+
+  // The scoring spec's weighted_value (amount x p_stage x score modifier) is what the scoring
+  // engine stores on each deal; the column adds those up, so it matches the deal and the
+  // dashboard. It used to recompute amount x p_stage, which disagreed once a deal was scored.
+  it("adds up the deals' scored weighted values for the column's weighted total", () => {
+    const scored = buildBoard([
+      { ...card("a", "DISCOVER", 450_000_00), weightedValue: 92_700_00 },
+      { ...card("b", "DISCOVER", 100_000_00), weightedValue: 21_000_00 },
+    ]);
+    expect(scored[1].weighted).toBe(113_700_00);
   });
 
   it("gives each column its share of the open pipeline value", () => {

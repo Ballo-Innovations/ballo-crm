@@ -381,6 +381,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Pipeline: each column's weighted total now adds up the deals' scored weighted values (the
+  scoring spec's `weighted_value`), so it matches the deal and the dashboard. It used to
+  recompute amount x stage probability, which disagreed once a deal was scored.
 - Moving a deal to the stage it is already in no longer writes an update or an audit row.
 
 ### Changed
