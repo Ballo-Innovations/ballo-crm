@@ -6,11 +6,27 @@ export type NarrativeKind = "RECO_NARRATIVE" | "FOCUS_ONELINER";
 
 export type ReplyCheck = { ok: true; text: string } | { ok: false; reason: string };
 
+/**
+ * The payload of Brutus's `crm-narrative` task (E5-07): the rule output as facts. Brutus words
+ * them and refuses its own reply when it has a number or an avoided name the facts do not have.
+ */
+export type NarrativeTask = {
+  kind: "recommendation" | "focus";
+  /** One fact per entry, for example "Adoption probability: 62%". At most 24, 300 characters each. */
+  facts: string[];
+  /** Numbers that are facts but are written differently in `facts`. */
+  numbers?: number[];
+  /** Names the text may use only when a fact has them: the other products. At most 80. */
+  avoidTerms?: string[];
+};
+
 export type NarrativeRequest = {
   kind: NarrativeKind;
   /** What the text is about, for example `<accountId>:<productCode>`. */
   refId: string;
   prompt: string;
+  /** What Brutus is sent. `prompt` is the same facts as text: the cache key, kept in `AiArtifact`. */
+  task: NarrativeTask;
   /** Deterministic text used when no API key is set, the call fails or the reply is rejected. */
   fallback: string;
   /** Checks the reply against the facts and returns the tidied text (`acceptNarrative`). */
@@ -71,8 +87,8 @@ export type NarrativeResult = {
 export const BRUTUS_TIMEOUT_MS = 5000;
 /** How BalloCRM identifies itself to Brutus (its usage and billing key). */
 export const BRUTUS_PRODUCT_ID = "ballocrm";
-/** ADR-002: start with content-generation; E5-07 may add a crm-narrative task. */
-export const BRUTUS_TASK = "content-generation";
+/** The Brutus task written for these texts (E5-07, ADR-002). It replaced `content-generation`. */
+export const BRUTUS_TASK = "crm-narrative";
 
 /** The text in a Brutus reply: `data.text` or `data.narrative`, else the first copy variation. */
 function replyText(body: unknown): { text: string; model: string } | null {
@@ -162,7 +178,7 @@ export async function narrate(
         body: {
           productId: BRUTUS_PRODUCT_ID,
           taskType: BRUTUS_TASK,
-          payload: { intent: request.prompt, customPrompt: request.prompt, variationCount: 1 },
+          payload: request.task,
         },
       }),
       timeoutMs,

@@ -17,6 +17,12 @@ const request: NarrativeRequest = {
   refId: "acc_1:DRAAS",
   prompt: "Account: Zambezi Commercial Bank\nRecommended product: DRaaS",
   fallback: "Recommend DRaaS (70%): Colocation customers without disaster recovery.",
+  task: {
+    kind: "recommendation",
+    facts: ["Account: Zambezi Commercial Bank", "Recommended product: DRaaS"],
+    numbers: [70],
+    avoidTerms: ["colocation"],
+  },
 };
 
 type Call = { url: string; apiKey: string; body: unknown };
@@ -54,7 +60,7 @@ function harness(over: Partial<NarrativeDeps> = {}) {
 }
 
 describe("narrate: the happy path", () => {
-  it("POSTs to {BRUTUS_API_URL}/brutus/v1/tasks with the Bearer key and the prompt", async () => {
+  it("POSTs the crm-narrative task to {BRUTUS_API_URL}/brutus/v1/tasks with the Bearer key and the facts (E5-07)", async () => {
     const h = harness();
     const out = await narrate(request, h.deps);
     expect(out).toEqual({ text: "Offer DRaaS today.", source: "brutus" });
@@ -64,10 +70,13 @@ describe("narrate: the happy path", () => {
       apiKey: "key-123",
       body: {
         productId: "ballocrm",
-        taskType: "content-generation",
-        payload: { intent: request.prompt, variationCount: 1 },
+        taskType: "crm-narrative",
+        payload: request.task,
       },
     });
+    // The facts go as data. The instruction text stays here as the cache key and is not sent.
+    expect(JSON.stringify(h.calls[0]!.body)).not.toContain("intent");
+    expect((h.calls[0]!.body as { payload: unknown }).payload).toEqual(request.task);
   });
 
   it("caches the result in the store with the prompt and the model", async () => {

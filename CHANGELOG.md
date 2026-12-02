@@ -7,8 +7,27 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Fixed
+
+- First run on an empty workspace: Accounts' empty state and New opportunity (with no accounts)
+  explain that an account comes from converting a lead and offer "Add a lead" instead of an
+  empty picker. Managers and admins can give a lead an owner (or send it back to the pool) from
+  the lead form and the API (`ownerId`); a rep's value is ignored and the owner must be an active
+  user. The bell opens the insights feed and shows its dot only when there are undismissed
+  insights (it was always on and did nothing). Phones get the black Quick add button in the top
+  bar. A deal named after its company no longer shows the name twice on its card.
+- Toasts sit at the top centre on phones, so an error toast no longer covers the Convert or
+  Save button at the foot of a drawer. The Focus List e2e test dates "quiet" deals from the
+  current time, so it no longer fails before 10:00 UTC.
+
 ### Added
 
+- E5-07: narratives and Focus List one-liners now use Brutus's own `crm-narrative` task
+  instead of `content-generation`. `src/lib/llm.ts` sends the rule output as a list of facts
+  (`recommendationTask`, `focusTask`), with the numbers a reply may use and the other products'
+  names it may not; Brutus refuses its own reply when it leaves the facts, and `acceptNarrative`
+  still checks every reply here, and now also rejects one cut off before its full stop (a fault
+  seen in real output). The cache key and the template fallback are unchanged.
 - Brutus copilot shell: an "Ask Brutus" launcher (⌘J) opens a docked island beside the content
   panel (a bottom sheet on phones), lime glow in light mode and ink in dark, with the animated
   Brutus avatar. Chat answers are not wired yet.
