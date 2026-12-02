@@ -294,6 +294,7 @@ model Organisation {
   leadProfile        LeadProfile?
   doNotContacts      DoNotContact[]
   payments           Payment[]
+  webhookSecrets     WebhookSecret[]
 }
 
 /// A user's place in one organisation. One person (email) may belong to several.
@@ -759,6 +760,33 @@ model ApiKey {
   createdAt      DateTime     @default(now())
 
   @@index([organisationId])
+}
+
+/// Which inbound webhook a per-organisation secret signs (E12-19).
+enum WebhookKind {
+  EMAIL_INBOUND
+  BALLOADS
+}
+
+/// An organisation's own signing secret for one inbound webhook (E12-19). Shown once when made;
+/// stored encrypted with WEBHOOK_ENCRYPTION_KEY (AES-256-GCM), because checking an HMAC needs the
+/// secret itself, so a hash would not do. Never returned by any API. Without a row the
+/// environment-wide secret still verifies the organisation's calls (the migration path).
+model WebhookSecret {
+  id                 String       @id @default(cuid())
+  organisationId     String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation       Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  kind               WebhookKind
+  /// The current secret, encrypted.
+  secret             String
+  /// The secret it replaced, encrypted: still accepted until previousValidUntil (rotation).
+  previousSecret     String?
+  previousValidUntil DateTime?
+  createdAt          DateTime     @default(now())
+  /// When the current secret was made.
+  rotatedAt          DateTime     @default(now())
+
+  @@unique([organisationId, kind])
 }
 
 model IntegrationLog {

@@ -13,6 +13,7 @@ import { errorResponse, type ErrorBody } from "@/lib/validation";
 
 import { callContact, smsContact, syncAccountToEspf, testAdapter } from "./mutations";
 import { listIntegrationLog } from "./queries";
+import { generateWebhookSecret } from "./webhook-secrets/mutations";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -50,4 +51,9 @@ export async function smsContactAction(contactId: string, input: { message: stri
 
 export async function syncAccountToEspfAction(accountId: string) {
   return run((user) => syncAccountToEspf(user, accountId), "/accounts");
+}
+
+/** E12-19: make or rotate the organisation's own webhook secret. The answer is its only showing. */
+export async function generateWebhookSecretAction(input: { kind: string; keepPrevious: boolean }) {
+  return run((user) => generateWebhookSecret(user, input), "/settings");
 }
