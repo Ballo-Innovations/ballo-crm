@@ -590,7 +590,7 @@ export async function withFocusOneLiners(
 
 /** Reads everything the insight rules need, in a handful of queries. */
 export async function loadInsightSnapshot(now: Date = new Date()): Promise<InsightSnapshot> {
-  const [deals, accounts, catalogue] = await Promise.all([
+  const [deals, accounts, catalogue, renewals] = await Promise.all([
     db.opportunity.findMany({
       select: {
         id: true,
@@ -644,6 +644,20 @@ export async function loadInsightSnapshot(now: Date = new Date()): Promise<Insig
       },
     }),
     db.product.findMany({ select: { code: true, name: true, category: true, listPrice: true } }),
+    db.contract.findMany({
+      where: {
+        status: { in: ["ACTIVE", "SIGNED"] },
+        endDate: { gte: now, lte: new Date(now.getTime() + 90 * DAY_MS) },
+      },
+      orderBy: { endDate: "asc" },
+      select: {
+        id: true,
+        title: true,
+        accountId: true,
+        endDate: true,
+        account: { select: { name: true } },
+      },
+    }),
   ]);
 
   const tourSince = now.getTime() - 180 * DAY_MS;
@@ -687,6 +701,13 @@ export async function loadInsightSnapshot(now: Date = new Date()): Promise<Insig
 
   return {
     now,
+    renewals: renewals.map((c) => ({
+      contractId: c.id,
+      title: c.title,
+      accountId: c.accountId,
+      accountName: c.account.name,
+      endDate: c.endDate,
+    })),
     deals: deals.map(({ account, committee, ...d }) => ({
       ...d,
       sector: account.sector,

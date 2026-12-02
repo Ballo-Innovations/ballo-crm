@@ -179,6 +179,25 @@ const RULES: readonly Rule[] = [
         accountId: a.id,
       }));
   },
+  // E7-06: one insight per contract at its 90, 60 and 30 day marks. The mark is in the link, so
+  // reaching the next mark replaces the insight with a new one, and a re-run changes nothing.
+  function contractRenewals({ renewals = [], now }) {
+    return renewals.flatMap((c) => {
+      const days = Math.ceil((c.endDate.getTime() - now.getTime()) / DAY_MS);
+      if (days < 0 || days > 90) return [];
+      const mark = days <= 30 ? 30 : days <= 60 ? 60 : 90;
+      return [
+        {
+          type: "CONTRACT_RENEWAL" as const,
+          severity: mark === 30 ? ("WARNING" as const) : ("INFO" as const),
+          title: `${c.accountName}: contract ends in ${count(days, "day", "days")}`,
+          body: `"${c.title}" has reached its ${mark}-day renewal mark. Start the renewal conversation.`,
+          linkHref: `/contracts/renewals?open=${c.contractId}&mark=${mark}`,
+          accountId: c.accountId,
+        },
+      ];
+    });
+  },
   function sectorWhitespace({ accounts }) {
     const bySector = new Map<Sector, typeof accounts>();
     for (const a of accounts) {

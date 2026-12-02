@@ -1,7 +1,13 @@
 import type { Role } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 
-import { DEMO_PASSWORD, seedAccounts, seedProducts, seedUsers } from "./seed-data";
+import {
+  DEMO_PASSWORD,
+  seedAccounts,
+  seedContractTemplates,
+  seedProducts,
+  seedUsers,
+} from "./seed-data";
 
 // E0-10: seed v0 = users, products, 5 accounts (docs/05-qa/03-demo-data-seed-spec.md).
 
@@ -90,5 +96,27 @@ describe("seed accounts", () => {
   it("use fictional names only (no real organisations)", () => {
     const names = accounts.map((account) => account.name).join(" ");
     expect(names).not.toMatch(/Ministry|UNZA|ZESCO|Levy Mwanawasa|\bUN\b|ZRA|City Council/);
+  });
+});
+
+describe("seed contract templates (E7-01)", () => {
+  const templates = seedContractTemplates();
+  const fields = (body: string) => [...body.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]);
+
+  it("are exactly the MSA, SLA and Order Form", () => {
+    expect(templates.map((t) => t.name)).toEqual([
+      "Master Services Agreement",
+      "Service Level Agreement",
+      "Order Form",
+    ]);
+  });
+
+  it("have markdown bodies with merge fields, including the contract's value and dates", () => {
+    for (const t of templates) {
+      expect(t.body.startsWith("# ")).toBe(true);
+      expect(fields(t.body)).toEqual(
+        expect.arrayContaining(["accountName", "annualValue", "startDate", "endDate"]),
+      );
+    }
   });
 });

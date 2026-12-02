@@ -66,6 +66,7 @@ export function PipelineBoard({
   accounts,
   canCreate,
   canEditDeal,
+  canContract = false,
   committee = null,
   score = null,
   dealTab = "overview",
@@ -82,6 +83,7 @@ export function PipelineBoard({
   accounts: { id: string; name: string }[];
   canCreate: boolean;
   canEditDeal: boolean;
+  canContract?: boolean;
   /** The open deal's buying committee with its editor (E3-02). */
   committee?: CommitteeView | null;
   /** The open deal's score explanation (E4-03) and the drawer tab the URL asked for. */
@@ -467,6 +469,7 @@ export function PipelineBoard({
             accounts={accounts}
             canCreate={canCreate}
             canEdit={canEditDeal}
+            canContract={canContract}
             committee={committee}
             score={score}
             initialTab={dealTab}

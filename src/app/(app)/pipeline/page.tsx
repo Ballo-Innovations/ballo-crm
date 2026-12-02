@@ -80,6 +80,7 @@ export default async function PipelinePage({
         preset={preset}
         accounts={accounts}
         canCreate={canCreate}
+        canContract={can(user, "contracts.send")}
         canEditDeal={canEditDeal}
         committee={committee}
         score={score}
