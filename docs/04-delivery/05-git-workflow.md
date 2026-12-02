@@ -1,4 +1,4 @@
-# Git & CI Workflow
+# Git Workflow
 
 ## Branches
 
@@ -27,11 +27,13 @@
 - PR template: what / why / screenshot / ticket / test notes.
 - Add a line to `CHANGELOG.md` under `[Unreleased]`.
 
-## CI and deploys
+## Checks and deploys
 
-- Every PR: `pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm test:int && pnpm build && pnpm test:e2e`.
-- Every push to `dev`, `stage` or `main`: the same checks, then image build and deploy to that
-  branch's environment. See `docs/07-dev-setup/environments-and-deployment.md`.
+- There are no CI runs. Before opening or merging a PR, the author runs
+  `pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm test:int && pnpm build` and the e2e specs for what changed (`pnpm test:e2e <spec>`), and says in
+  the PR what ran.
+- Deploys run from a checkout: `pnpm deploy:env dev|stage [ref]`. See
+  `docs/07-dev-setup/environments-and-deployment.md`.
 
 ## Database
 
