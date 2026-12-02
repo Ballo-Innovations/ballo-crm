@@ -70,7 +70,7 @@ anyone or opening a spreadsheet.
   - Stage totals on the kanban equal the stage totals on the sales dashboard.
   - Executive KPIs equal a SQL spot-check on the seed (TC-50).
   - From `/dashboard`, any open deal is reachable in two clicks or fewer.
-- **Tickets:** E1-01 to E1-05, E4-04, E4-06, E5-04, E6-05.
+- **Tickets:** E1-01 to E1-05, E4-04, E4-06, E5-04, E6-05; lead engine E13-08, E13-16, E13-18, E13-24, E13-44, E13-48.
 
 ### G2. Improve strategic account management
 
@@ -86,7 +86,7 @@ engaged them.
   - Logging a data-centre tour adds 25 to the account's engagement score, capped at 100 (TC-30).
   - Playbook tasks persist (TC-32) and are generated from the gaps in a deal's grade.
   - ABM view in `/accounts` lists only Tier 1 and Tier 2 accounts.
-- **Tickets:** E2-03, E3-01 to E3-05.
+- **Tickets:** E2-03, E3-01 to E3-05; lead engine E13-39, E13-42.
 
 ### G3. Strengthen pipeline forecasting
 
@@ -116,7 +116,7 @@ For every account, the product says which product to offer next, how likely adop
   - A recommendation becomes a prefilled opportunity in one click (TC-42).
   - Narratives work with no LLM key, using the template fallback (TC-43).
   - All six rules and every modifier in the recommender spec have unit tests.
-- **Tickets:** E2-04, E5-01, E5-02, E5-03, E10-02.
+- **Tickets:** E2-04, E5-01, E5-02, E5-03, E10-02; lead engine E13-40.
 
 ### G5. Enhance customer intelligence
 
@@ -130,7 +130,7 @@ The product notices things a person would miss and says them in plain language.
   - Score history shows at least two points after changes (TC-24).
   - Health matches the formula in the scoring spec.
   - The tour-versus-no-tour chart matches a SQL spot-check on the seed.
-- **Tickets:** E2-06, E3-06, E5-06, E6-04.
+- **Tickets:** E2-06, E3-06, E5-06, E6-04; lead engine E13-06, E13-07, E13-13, E13-15, E13-25, E13-28 to E13-30, E13-32, E13-35, E13-37, E13-38, E13-43, E13-45.
 
 ### G6. Reduce fragmented customer data
 
@@ -150,7 +150,7 @@ to the systems around it.
     adapter (TC-73); every adapter has a working test button.
   - `/openapi.json` is generated from the same zod schemas the app validates with.
 - **Tickets:** E0-04 to E0-06, E1-06, E2-01, E2-02, E2-05, E7-01 to E7-05, E7-07, all of E8, all
-  of E9.
+  of E9; lead engine E13-03 to E13-05, E13-09 to E13-12, E13-14, E13-20 to E13-23, E13-26, E13-27, E13-46, E13-47.
 
 ### G7. Support revenue growth strategies
 
@@ -166,7 +166,7 @@ unsold revenue is.
   - The renewals page lists contracts ending within 90 days, each with a matching insight
     (TC-64).
   - VSI growth, rank movement and penetration have unit tests.
-- **Tickets:** E5-05, E6-02, E6-03, E7-06.
+- **Tickets:** E5-05, E6-02, E6-03, E7-06; lead engine E13-17, E13-19, E13-31, E13-33, E13-34, E13-36, E13-41.
 
 ### G8. Run as a multi-tenant SaaS
 
@@ -204,8 +204,8 @@ organisation can read or change another's data.
 
 ### Enablers
 
-E0 (foundations, except E0-04 to E0-06), E10 (data and QA, except E10-02) and E11 (pitch) serve
-no single goal.
+E0 (foundations, except E0-04 to E0-06), E10 (data and QA, except E10-02), E11 (pitch) and the
+lead engine's spec and schema (E13-01, E13-02) serve no single goal.
 They exist so the seven goals can be built, proven and shown. They are marked `Enabler`.
 E12 (SaaS) serves G8.
 

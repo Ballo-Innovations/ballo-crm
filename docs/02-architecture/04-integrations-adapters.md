@@ -273,3 +273,21 @@ only through these two functions; neither ever throws.
   broken one answers `UNREADABLE`). Other types answer `UNSUPPORTED_TYPE`.
 - Every call writes one `IntegrationLog` row with adapter `WEB`: URL, final URL, status, size,
   kind and duration, or the reason it was refused. The page text is never copied into the log.
+
+## Lead engine channels (E13)
+
+The lead engine's sources live in `src/modules/leadgen/` (E13-04), not in the adapter registry;
+they reach providers through these pieces in `src/modules/integrations/`:
+
+- **Lead webhook receiver** (E13-05): `/api/v1/webhooks/leads/{source}`, one verifier per source
+  (HMAC-SHA256 headers including Meta's `X-Hub-Signature-256`, and the GET verify-token
+  challenge). One Meta callback is routed by object and field to `whatsapp`,
+  `facebook-messenger`, `instagram-dm`, `meta-comments` or `meta-lead-ads`.
+- **ConversationAdapter** (E13-05): `sendReply(person, channel, text)` for WhatsApp, Messenger,
+  Instagram, SMS and email, with a mock for each; SMS and email map to the BalloAds adapters.
+  Writes outbound `LeadMessage` rows.
+- **Web search and page fetch** (E13-07, above).
+- **Brutus extraction and classification** (E13-06): `extractStructured` and `classifyText` in
+  `src/lib/llm.ts`, every value checked against its source text.
+- **Mock feeds:** mock-integrations serves each source's recorded fixtures, so the engine runs
+  with the network off.
