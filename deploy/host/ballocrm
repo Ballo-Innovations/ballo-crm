@@ -201,7 +201,7 @@ case "$action" in
     # its dependencies installed (cached per lockfile), capped at 2 CPUs and 3.5 GB; and its
     # own Postgres on tmpfs, capped at 768 MB. Nothing here touches the environments' own
     # containers, data or deploy files, and the containers, network and source are removed
-    # when it ends, pass or fail. One run at a time, at most 90 minutes.
+    # when it ends, pass or fail. One run at a time (others queue, up to 3 hours), each at most 90 minutes.
     [[ "$arg" =~ ^[0-9a-f]{40}$ ]] || die "$action needs a full 40-character commit SHA"
     [ "$env" != "prod" ] || die "verify runs on dev or stage only"
     mode="${action#verify}"
@@ -209,7 +209,10 @@ case "$action" in
     mode="${mode:-full}"
     mkdir -p /var/lib/ballocrm
     exec 9>/var/lib/ballocrm/verify.lock
-    flock -w 1800 9 || die "verify: another run is still going after 30 minutes"
+    if ! flock -n 9; then
+      echo "==> queued behind another verify run"
+      flock -w 10800 9 || die "verify: another run is still going after 3 hours"
+    fi
     run="ballocrm-verify-${arg:0:12}-$$"
     tmp="$(mktemp -d)"
     cleanup() {
@@ -321,14 +324,14 @@ DOCKERFILE
     [ -f "$runs/$arg.log" ] || { echo "UNKNOWN: no run for $arg"; exit 4; }
     if [ -f "$runs/$arg.exit" ]; then
       code="$(cat "$runs/$arg.exit")"
-      grep -E '^==>|[0-9]+ (passed|failed|flaky|skipped)|Tests |Test Files|FAIL|ERROR|error TS|^ +[0-9]+\) \[' "$runs/$arg.log" | tail -40
+      grep -E '^==>|[0-9]+ (passed|failed|flaky|skipped)|Tests |Test Files|FAIL|ERROR|error TS|^ +[0-9]+\) \[' "$runs/$arg.log" | tail -40 || true
       if [ "$code" = 0 ]; then echo "PASSED"; exit 0; fi
       echo "--- last lines ---"
       tail -60 "$runs/$arg.log"
       echo "FAILED (exit $code)"
       exit 1
     fi
-    grep -E '^==>' "$runs/$arg.log" | tail -3
+    grep -E '^==>' "$runs/$arg.log" | tail -3 || true
     echo "RUNNING"
     exit 3
     ;;

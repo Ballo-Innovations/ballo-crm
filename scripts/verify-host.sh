@@ -36,8 +36,8 @@ while :; do
       exit "$code"
       ;;
     3)
-      step="$(echo "$out" | grep '^==>' | tail -1)"
-      [ "$step" != "$last" ] && echo "$step" && last="$step"
+      step="$(echo "$out" | grep '^==>' | tail -1 || true)"
+      if [ -n "$step" ] && [ "$step" != "$last" ]; then echo "$step"; last="$step"; fi
       ;;
     *) echo "(status unavailable, retrying)" ;;
   esac
