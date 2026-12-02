@@ -61,6 +61,8 @@ async function requestLink(page: Page, email: string) {
 test("a person resets a forgotten password by email and signs in with the new one", async ({
   page,
 }, info) => {
+  // Request, reset and sign in: several server round trips and a cold sign-in.
+  test.slow();
   const user = await makeUser(info.project.name);
   try {
     await requestLink(page, user.email);
