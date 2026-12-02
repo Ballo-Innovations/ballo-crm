@@ -198,7 +198,7 @@ size 300, confidence 60, named contact with email and phone, one evidence row (t
 
 AI follows `planAllows(plan, "ai")`: below Growth every AI step uses its rules fallback. Use is
 recorded per organisation on each source run (E13-04) and shown on the Lead sources page (E13-09).
-**Cost decision for E12-10 (billing), to confirm:** search, Brutus and Meta conversation fees are
+**Cost decision for E12-10 (billing), approved by George on 2 December 2026:** search, Brutus and Meta conversation fees are
 covered by the plan price up to these allowances; nothing is billed per use yet. The X API is not
 enabled until its tier is approved.
 
@@ -240,7 +240,7 @@ enabled until its tier is approved.
 | X API tier                                          | Open: off until approved                                   |
 | Mailbox and calendar connector                      | Open: Google and Microsoft OAuth, restricted scopes        |
 | Brutus extraction task                              | Open: `crm-extract` in the Brutus repo if needed (E13-06)  |
-| Cost of usage (section 8)                           | To confirm with E12-10                                     |
+| Cost of usage (section 8)                           | Approved: included up to the allowances |
 
 ## 12. Delivery order
 

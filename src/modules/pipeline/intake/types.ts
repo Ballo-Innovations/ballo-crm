@@ -55,15 +55,30 @@ export const CHANNEL_LABEL: Record<LeadChannel, string> = {
   EMAIL: "Email",
   SMS: "SMS",
   API: "API",
+  WHATSAPP: "WhatsApp",
+  FACEBOOK: "Facebook",
+  INSTAGRAM: "Instagram",
+  LINKEDIN: "LinkedIn",
+  X: "X",
+  TIKTOK: "TikTok",
+  ADS: "Ad form",
+  CHAT: "Website chat",
+  PHONE: "Phone call",
+  EVENT: "Event",
+  REFERRAL: "Referral",
+  IMPORT: "Import",
+  CALENDAR: "Calendar",
+  TENDER: "Tender",
+  WEB: "Web",
+  NEWS: "News",
+  REGISTRY: "Registry",
+  SIGNAL: "Signal",
 };
 
-/** Channels shown as "came in on its own" in the leads list. */
-export const AUTOMATIC_CHANNELS: readonly LeadChannel[] = [
-  LeadChannel.WEB_FORM,
-  LeadChannel.EMAIL,
-  LeadChannel.SMS,
-  LeadChannel.API,
-];
+/** Channels shown as "came in on its own" in the leads list: every one but MANUAL. */
+export const AUTOMATIC_CHANNELS: readonly LeadChannel[] = Object.values(LeadChannel).filter(
+  (c) => c !== LeadChannel.MANUAL,
+);
 
 const blankToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 

@@ -30,6 +30,9 @@ const envSchema = z.object({
   BRAVE_SEARCH_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   GOOGLE_SEARCH_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   GOOGLE_SEARCH_ENGINE_ID: z.preprocess(blankToUndefined, z.string().optional()),
+  // Lead engine (E13-02): encrypts lead source secrets and channel tokens at rest. 32+ characters,
+  // different in every environment. Blank = connecting a channel is refused.
+  LEADGEN_ENCRYPTION_KEY: z.preprocess(blankToUndefined, z.string().min(32).optional()),
 });
 
 export type Env = z.infer<typeof envSchema>;

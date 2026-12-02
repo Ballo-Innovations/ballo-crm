@@ -22,8 +22,13 @@ import type { TimelineEvent } from "@/modules/accounts/types";
 // ---------- Leads (E1-01) ----------
 
 export const LEAD_STATUSES = Object.values(LeadStatus);
-/** Statuses a person can pick; CONVERTED is set only by the convert flow (E1-02). */
-export const EDITABLE_LEAD_STATUSES = LEAD_STATUSES.filter((s) => s !== LeadStatus.CONVERTED);
+/**
+ * Statuses a person can pick in the lead form. CONVERTED is set only by the convert flow
+ * (E1-02); SUGGESTED and REJECTED only by the lead engine's review queue (E13-08).
+ */
+export const EDITABLE_LEAD_STATUSES = LEAD_STATUSES.filter(
+  (s) => s !== LeadStatus.CONVERTED && s !== LeadStatus.SUGGESTED && s !== LeadStatus.REJECTED,
+);
 export const LEAD_SECTORS = Object.values(Sector);
 /** How a lead came in (E9-09). */
 export const LEAD_CHANNELS = Object.values(LeadChannel);
@@ -34,6 +39,8 @@ export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
   QUALIFIED: "Qualified",
   DISQUALIFIED: "Disqualified",
   CONVERTED: "Converted",
+  SUGGESTED: "Suggested",
+  REJECTED: "Rejected",
 };
 
 const blankToNull = (v: unknown) =>
