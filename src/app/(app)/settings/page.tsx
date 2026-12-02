@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { forbidden } from "next/navigation";
 
+import { AutomationsManager } from "@/components/automation/automations-manager";
 import { TemplatesManager } from "@/components/templates/templates-manager";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
@@ -18,6 +19,7 @@ import {
 import { parseAuditParams } from "@/modules/cims/service";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { listInvites } from "@/modules/organisations/queries";
+import { getRuleOptions, listRules } from "@/modules/automation/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
 import { getSectorSettings } from "@/modules/sectors/queries";
@@ -45,6 +47,7 @@ const TABS = [
   { key: "stages", label: "Pipeline stages" },
   { key: "sectors", label: "Sectors" },
   { key: "templates", label: "Templates" },
+  { key: "automations", label: "Automations" },
   { key: "keys", label: "API keys" },
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
@@ -101,6 +104,11 @@ export default async function SettingsPage({
           <Suspense fallback={<SectorsLoading />}>
             <SectorsSection user={user} />
           </Suspense>
+        ) : tab === "automations" ? (
+          <AutomationsManager
+            rules={await listRules(user).catch(() => "error" as const)}
+            options={await getRuleOptions(user).catch(() => ({ owners: [], templates: [] }))}
+          />
         ) : tab === "templates" ? (
           <TemplatesManager templates={await listTemplates(user).catch(() => "error" as const)} />
         ) : tab === "products" ? (

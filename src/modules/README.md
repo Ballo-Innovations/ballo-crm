@@ -21,6 +21,7 @@ One folder per business module; the folder is the ownership boundary
 | `leadgen/`       | Dev A | E13    | Lead engine: sources, run log, steps, review queue (lead engine spec).  |
 | `tasks/`         | -     | E14    | Tasks and next steps on leads, deals and accounts; the My tasks page.   |
 | `templates/`     | -     | E14    | Message templates with merge fields; the Insert template picker.        |
+| `automation/`    | -     | E14    | "When this happens, do that" rules, their runs and the timed triggers.  |
 
 Each module exposes the same four files:
 

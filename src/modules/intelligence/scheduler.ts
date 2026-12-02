@@ -9,6 +9,7 @@ import { writableOrganisationIds } from "@/lib/organisation";
 import { applyRetention } from "@/modules/privacy/mutations";
 import { tenantDb } from "@/lib/tenant-db";
 
+import { runTimedAutomations } from "@/modules/automation/engine";
 import { returnDueNurtureLeads } from "@/modules/pipeline/mutations";
 
 import { countUnscoredDeals, lastNightlyRun, runNightlyJob } from "./mutations";
@@ -82,6 +83,8 @@ async function tickUnlocked(now: Date): Promise<"ran" | "idle" | "failed"> {
           `[jobs] nurture return failed for ${organisationId}: ${String(err)}\n`,
         );
       });
+      // Idle deals, overdue tasks and renewals (E14-05): every tick, each record once a stretch.
+      await runTimedAutomations(organisationId);
       const db = tenantDb(organisationId);
       const due = nightlyDue(now, await lastNightlyRun(db)) || (await countUnscoredDeals(db)) > 0;
       if (!due) continue;

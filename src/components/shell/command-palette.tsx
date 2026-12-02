@@ -3,7 +3,16 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { CornerDownLeft, Moon, Search, Sun, type LucideIcon } from "lucide-react";
+import {
+  CornerDownLeft,
+  FileText,
+  ListChecks,
+  Moon,
+  Search,
+  Sun,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
 import { useTheme } from "next-themes";
 
 import { createActionsFor } from "@/components/shell/create-actions";
@@ -102,6 +111,40 @@ export function CommandPalette({
     keywords: [item.summary],
     run: () => router.push(item.href),
   }));
+  // Follow-up pages off the main nav (E14): everyone has tasks; managers and admins the rest.
+  const followUp = [
+    {
+      href: "/tasks",
+      title: "My tasks",
+      icon: ListChecks,
+      keywords: ["tasks", "next steps", "overdue"],
+    },
+    ...(role === "ADMIN" || role === "MANAGER"
+      ? [
+          {
+            href: "/automations",
+            title: "Automations",
+            icon: Workflow,
+            keywords: ["rules", "workflow", "when"],
+          },
+          {
+            href: "/templates",
+            title: "Message templates",
+            icon: FileText,
+            keywords: ["templates", "sms", "email"],
+          },
+        ]
+      : []),
+  ];
+  for (const page of followUp) {
+    goTo.push({
+      id: "go-" + page.href,
+      title: "Go to " + page.title,
+      icon: page.icon,
+      keywords: page.keywords,
+      run: () => router.push(page.href),
+    });
+  }
 
   return (
     <Command.Dialog

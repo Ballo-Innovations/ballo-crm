@@ -14,6 +14,7 @@ import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { assertCan } from "@/lib/rbac";
 import { fieldErrors, parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { fireLeadEvent } from "@/modules/automation/engine";
 import { createNotification } from "@/modules/notifications/mutations";
 import { leadAssigned, leadBackFromNurture } from "@/modules/notifications/service";
 import { listSectorOptions } from "@/modules/sectors/queries";
@@ -256,6 +257,18 @@ async function logStepFailures(
  *    audited, and everything is read and written inside the organisation only (ADR-005).
  */
 export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<IntakeOutcome> {
+  const outcome = await ingestLeadOnce(item, ctx);
+  // Rules run after the lead is saved and never block it (E14-05).
+  const organisationId = ctx.actor?.organisationId ?? ctx.organisationId;
+  if (organisationId && outcome.kind === "CREATED") {
+    await fireLeadEvent(organisationId, "LEAD_CREATED", outcome.leadId);
+  } else if (organisationId && outcome.kind === "MERGED") {
+    await fireLeadEvent(organisationId, "MESSAGE_RECEIVED", outcome.leadId);
+  }
+  return outcome;
+}
+
+async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<IntakeOutcome> {
   const now = ctx.now ?? new Date();
   const organisationId = ctx.actor?.organisationId ?? ctx.organisationId;
   if (!organisationId) throw new Error("A lead needs the organisation it is for.");

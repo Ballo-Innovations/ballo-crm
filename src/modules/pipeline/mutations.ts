@@ -12,6 +12,7 @@ import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, opportunityReadFilter } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
+import { fireDealStageChanged, fireLeadEvent } from "@/modules/automation/engine";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { pushWonOrder, type IntegrationDeps } from "@/modules/integrations/mutations";
 import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
@@ -103,7 +104,11 @@ export async function createLead(user: SessionUser, raw: unknown) {
       after: (l: SavedLead) => l,
     },
     () => db.lead.create({ data: { ...data, ownerId }, select: LEAD_FIELDS }),
-  );
+  ).then(async (lead) => {
+    // Rules run after the save and never undo or block it (E14-05).
+    await fireLeadEvent(user.organisationId, "LEAD_CREATED", lead.id);
+    return lead;
+  });
 }
 
 export async function updateLead(user: SessionUser, leadId: string, raw: unknown) {
@@ -138,7 +143,12 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
     },
     () =>
       db.lead.update({ where: { id: leadId }, data: { ...data, ownerId }, select: LEAD_FIELDS }),
-  );
+  ).then(async (lead) => {
+    if (lead.status !== before.status) {
+      await fireLeadEvent(user.organisationId, "LEAD_STATUS_CHANGED", lead.id);
+    }
+    return lead;
+  });
 }
 
 // ---------- Nurture (E14-08) ----------
@@ -480,6 +490,7 @@ export async function changeOpportunityStage(
     user.id,
   );
   if (change.stage === Stage.CLOSED_WON) await pushWonOrder(db, id, opts.integrations);
+  await fireDealStageChanged(user.organisationId, id, { integrations: opts.integrations });
   return saved;
 }
 

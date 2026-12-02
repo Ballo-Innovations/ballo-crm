@@ -13,6 +13,7 @@ import { assertRole } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { getAdapter } from "@/modules/integrations/registry";
 import type { SafeAdapter } from "@/modules/integrations/types";
+import { fireContractSigned } from "@/modules/automation/engine";
 import { createNotifications } from "@/modules/notifications/mutations";
 import { contractSigned } from "@/modules/notifications/service";
 
@@ -338,6 +339,7 @@ export async function signContract(input: unknown, meta: { ip: string | null }, 
       ),
       null,
     );
+    await fireContractSigned(signer.organisationId, result.contractId);
   }
   return { status: result.status, contractId: result.contractId, title: result.title };
 }
