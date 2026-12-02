@@ -65,7 +65,10 @@ async function makeDeals(prefix: string, ownerId: string, count: number) {
         grade: "GOLD",
         score: 60,
         closeDate: new Date(TODAY.getTime() + (over.closeIn ?? 90) * DAY),
-        lastActivityAt: new Date(TODAY.getTime() - (over.quietFor ?? 1) * DAY),
+        // Quiet days count whole days back from now, not from TODAY: before 10:00 UTC the
+        // TODAY anchor is still ahead, and the app (rightly) shows one day fewer. The extra
+        // hour keeps the count whole for the length of the test.
+        lastActivityAt: new Date(Date.now() - (over.quietFor ?? 1) * DAY - 60 * 60 * 1000),
         explanation: { nextBestActions: ["Add a technical stakeholder"] },
       },
     });
