@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { forbidden } from "next/navigation";
 
+import { TemplatesManager } from "@/components/templates/templates-manager";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,7 @@ import { listInvites } from "@/modules/organisations/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
 import { getSectorSettings } from "@/modules/sectors/queries";
+import { listTemplates } from "@/modules/templates/queries";
 
 import { ApiDocsTab } from "./api-docs-tab";
 import { ApiKeysTab } from "./api-keys-tab";
@@ -42,6 +44,7 @@ const TABS = [
   { key: "products", label: "Products" },
   { key: "stages", label: "Pipeline stages" },
   { key: "sectors", label: "Sectors" },
+  { key: "templates", label: "Templates" },
   { key: "keys", label: "API keys" },
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
@@ -98,6 +101,8 @@ export default async function SettingsPage({
           <Suspense fallback={<SectorsLoading />}>
             <SectorsSection user={user} />
           </Suspense>
+        ) : tab === "templates" ? (
+          <TemplatesManager templates={await listTemplates(user).catch(() => "error" as const)} />
         ) : tab === "products" ? (
           <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
         ) : tab === "dnc" ? (

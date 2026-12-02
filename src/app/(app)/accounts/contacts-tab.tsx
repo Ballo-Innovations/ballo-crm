@@ -10,6 +10,7 @@ import { DrawerActions } from "@/components/shared/docked-drawer";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
+import { TemplatePicker } from "@/components/templates/template-picker";
 import { cn } from "@/lib/utils";
 import {
   createContactAction,
@@ -19,6 +20,7 @@ import {
 import { formatPhone } from "@/modules/accounts/service";
 import { callContactAction, smsContactAction } from "@/modules/integrations/actions";
 import { SMS_MAX } from "@/modules/integrations/types";
+import { smsSizeLabel, unfilledFieldsError } from "@/modules/templates/service";
 import { STANCE_LABEL, STANCES, type ContactRow } from "@/modules/accounts/types";
 
 /** What the page loaded for the tab: the contacts, or an error. */
@@ -240,6 +242,12 @@ function ContactComms({ contact }: { contact: ContactRow }) {
 
   function send(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // A template field with no value holds the send and is named (E14-04).
+    const unfilled = unfilledFieldsError(message);
+    if (unfilled) {
+      setError(unfilled);
+      return;
+    }
     startSend(async () => {
       const res = await smsContactAction(contact.id, { message });
       if (!res.ok) {
@@ -286,9 +294,23 @@ function ContactComms({ contact }: { contact: ContactRow }) {
       </div>
       {composing && (
         <form onSubmit={send} className="flex flex-col gap-1.5" noValidate>
-          <label htmlFor={`sms-${contact.id}`} className="text-[13px] font-semibold">
-            Message to {name}
-          </label>
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <label htmlFor={`sms-${contact.id}`} className="text-[13px] font-semibold">
+              Message to {name}
+            </label>
+          </div>
+          <TemplatePicker
+            channel="SMS"
+            subject={{ type: "contact", id: contact.id }}
+            onInsert={(t) => {
+              setMessage(t.body.slice(0, SMS_MAX));
+              setError(
+                t.missing.length
+                  ? `This record has no ${t.missing.map((m) => m.label).join(", ")}. Replace the {{...}} in the message before sending.`
+                  : null,
+              );
+            }}
+          />
           <textarea
             id={`sms-${contact.id}`}
             name="message"
@@ -311,7 +333,7 @@ function ContactComms({ contact }: { contact: ContactRow }) {
             id={`sms-${contact.id}-help`}
             className={cn("pl-1 text-xs", error ? "text-danger" : "text-mute")}
           >
-            {error ?? `${message.length} / ${SMS_MAX}`}
+            {error ?? `${smsSizeLabel(message)} (up to ${SMS_MAX} characters)`}
           </p>
           <div className="flex justify-end gap-2">
             <AppButton

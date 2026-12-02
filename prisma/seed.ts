@@ -14,6 +14,8 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+import { STARTER_TEMPLATES } from "../src/modules/templates/service";
+
 import { buildDemo, demoSubscriptionStart, SEED_TODAY } from "./seed-demo";
 import {
   DEMO_PASSWORD,
@@ -143,6 +145,15 @@ async function main() {
     });
   }
   const prices = new Map(products.map((product) => [product.code, product.listPrice]));
+
+  // Starter message templates (E14-04), three a channel; kept as they are if already there.
+  for (const template of STARTER_TEMPLATES) {
+    await db.messageTemplate.upsert({
+      where: { organisationId_name: { ...ORG, name: template.name } },
+      update: {},
+      create: template,
+    });
+  }
 
   const accounts = seedAccounts();
   for (const { subscriptions, ownerEmail, ...fields } of accounts) {
