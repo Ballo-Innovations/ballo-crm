@@ -7,6 +7,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings: the section tabs no longer collapse to nothing when a tab's content is tall, so every tab can be reached again.
+
+
 ### Added
 
 - E7 Contracts, the whole epic. Three seeded templates (Master Services Agreement, Service Level
