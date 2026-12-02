@@ -37,6 +37,17 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E5-08: Brutus chat answers from the records instead of a placeholder. It names the Focus List
+  deals to work first, explains a deal's grade and how to raise it, sums up the pipeline or one
+  stage, describes an account, and lists contracts ending within 90 days, each with links to
+  the records. Questions about "this deal" or "this account" use the record open in the
+  drawer. Answers come from the same RBAC-filtered queries as the screens, and every number is
+  rule output (ADR-002); no model is called. On desktop Brutus stays usable beside an open
+  record, which now centres in the space beside it; Escape closes the record before Brutus. On
+  phones the sheet closes when a record link is followed.
+- `pnpm verify`: the local gate that replaces CI (lint, typecheck, unit + coverage, integration,
+  build, e2e on the production build), with `--fast` and `--no-e2e`; a pre-push hook runs the
+  fast part. `docs/04-delivery/05-git-workflow.md` has the day-to-day routine without CI.
 - E12-01 to E12-08: BalloCRM is a multi-tenant SaaS (ADR-005). It was a single-company install
   built for Infratel; now any B2B sales team can sign up and work in its own organisation.
   - Organisations and memberships: `Organisation` is the tenant, `Membership` holds a person's
