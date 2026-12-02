@@ -37,6 +37,22 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - Quick add is a menu of the create actions the role may use (New lead, New opportunity, Log
   engagement), each opening the real form; on phones it is a round icon button.
 
+- Account plan editor and playbook checklist in the ABM drawer (E3-04): write and edit the
+  objectives, strategy and playbook tasks (with due dates); ticking a task saves at once, is
+  rolled back with a message if the save fails, and persists. Admin, manager and marketing only;
+  every change is audited.
+- Engagement by month chart on /engagement (E3-06): events per month for the last 12 months,
+  stacked by kind, with a "what this means" note, a table view by event type, an empty state,
+  and totals that follow the log's filters.
+
+- Edit account: the Account 360 Overview has an Edit account button that changes the name,
+  sector, tier, lifecycle, city, website, employees and sites, and (managers and admins) the
+  owner, who must be an active user. Owners and managers can edit; it is audited. Nothing could
+  change these before, so a fresh workspace could never make a Tier 1 or 2 account for ABM.
+- Settings, Products: admins add products to the catalogue (code, name, category and list price
+  in kwacha a year) and change a product's name, category or price; the code never changes.
+  Audited. The catalogue came only from the seed before, so a fresh workspace had nothing for
+  deals, services, recommendations or demos to use.
 - E5-07: narratives and Focus List one-liners now use Brutus's own `crm-narrative` task
   instead of `content-generation`. `src/lib/llm.ts` sends the rule output as a list of facts
   (`recommendationTask`, `focusTask`), with the numbers a reply may use and the other products'

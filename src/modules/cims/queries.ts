@@ -19,6 +19,7 @@ import {
   type AuditParams,
   type AuditResult,
   type UserRow,
+  type ProductRow,
 } from "./types";
 
 export const USER_FIELDS = {
@@ -146,5 +147,14 @@ export async function listAccountsForPrivacy(user: SessionUser) {
       _count: { select: { contacts: true } },
     },
     orderBy: { name: "asc" },
+  });
+}
+
+/** The product catalogue (Settings, admins only), by category then name. */
+export async function listProducts(user: SessionUser): Promise<ProductRow[]> {
+  assertCan(user, "admin.manage");
+  return db.product.findMany({
+    select: { code: true, name: true, category: true, listPrice: true },
+    orderBy: [{ category: "asc" }, { name: "asc" }],
   });
 }

@@ -151,3 +151,34 @@ export const ERASED_NAME = "Erased";
 
 /** Shown on the Data protection page. */
 export const RETENTION_DAYS = 2555;
+
+// ---------- Product catalogue (first-run audit) ----------
+
+const text = (message: string, max: number) =>
+  z.string({ error: message }).trim().min(1, message).max(max, `Keep it under ${max} characters.`);
+
+/** Add or edit a product. The list price is typed in kwacha a year and stored in ngwee. */
+export const productInputSchema = z.object({
+  code: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim().toUpperCase() : v),
+    z
+      .string({ error: "Enter a short code, like VOICE." })
+      .regex(/^[A-Z0-9_]{2,16}$/, "Use 2 to 16 letters, digits or _, like VOICE."),
+  ),
+  name: text("Enter the product name.", 80),
+  category: text("Enter a category, like Connectivity.", 40),
+  listPrice: z.preprocess(
+    (v) => {
+      if (typeof v !== "string") return NaN;
+      const clean = v.replace(/[,\s]/g, "").replace(/^K/i, "");
+      return /^\d+(\.\d{1,2})?$/.test(clean) ? Math.round(Number(clean) * 100) : NaN;
+    },
+    z
+      .number({ error: "Enter the list price in kwacha a year, like 48,000." })
+      .int()
+      .min(0, "Enter the list price in kwacha a year, like 48,000.")
+      .max(1e13, "That price is too large."),
+  ),
+});
+
+export type ProductRow = { code: string; name: string; category: string; listPrice: number };

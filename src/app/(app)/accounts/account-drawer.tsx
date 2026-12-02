@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { Pencil } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { AppButton } from "@/components/shared/app-button";
 import { DockedDrawer } from "@/components/shared/docked-drawer";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
@@ -15,8 +18,11 @@ import {
   LIFECYCLE_LABEL,
   SECTOR_LABEL,
   TIER_LABEL,
+  type AccountEditFields,
   type AccountOverview,
 } from "@/modules/accounts/types";
+
+import { AccountForm } from "./account-form";
 
 import { ContactsTab, type ContactsState } from "./contacts-tab";
 import { ServicesTab, type ServicesState } from "./services-tab";
@@ -62,6 +68,8 @@ export function AccountDrawer({
   canRegenerate = false,
   canContact = false,
   canSyncEspf = false,
+  editFields = null,
+  owners = [],
 }: {
   open: boolean;
   /** Another account was picked and is on its way. */
@@ -89,8 +97,14 @@ export function AccountDrawer({
   canContact?: boolean;
   /** The [Sync to eSPF] button (E9-07): managers and admins. */
   canSyncEspf?: boolean;
+  /** Starting values for Edit account; null when the user may not edit it. */
+  editFields?: AccountEditFields | null;
+  /** Who a manager or admin may hand the account to; empty hides the Owner field. */
+  owners?: { id: string; name: string }[];
 }) {
   const account = overview && overview !== "error" && !loading ? overview : null;
+  // Which account the form is open for, so moving to another account closes it.
+  const [editing, setEditing] = useState<string | null>(null);
 
   return (
     <DockedDrawer
@@ -156,6 +170,15 @@ export function AccountDrawer({
             onRetry={onRetry}
           />
         </div>
+      ) : editing === account.id && editFields?.id === account.id ? (
+        <div role="tabpanel" aria-label="Overview">
+          <AccountForm
+            account={editFields}
+            ownerName={account.owner}
+            owners={owners}
+            onDone={() => setEditing(null)}
+          />
+        </div>
       ) : (
         <div role="tabpanel" aria-label="Overview" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -167,6 +190,18 @@ export function AccountDrawer({
               <EntityAvatar name={account.owner} size={24} />
               {account.owner}
             </span>
+            {canEdit && editFields?.id === account.id && (
+              <span className="ml-auto">
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  icon={Pencil}
+                  onClick={() => setEditing(account.id)}
+                >
+                  Edit account
+                </AppButton>
+              </span>
+            )}
           </div>
 
           <dl className="grid grid-cols-2 gap-2.5">
