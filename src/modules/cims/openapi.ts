@@ -14,6 +14,7 @@ import {
   opportunityInputSchema,
   stageChangeSchema,
 } from "@/modules/pipeline/types";
+import { consoleCommandSchema } from "@/modules/platform/types";
 
 /**
  * The OpenAPI 3.1 document served at /openapi.json (E8-04). Request bodies are generated from
@@ -75,6 +76,7 @@ const SCHEMAS = {
   Call: callSchema,
   ErpPush: erpPushSchema,
   EspfSync: espfSyncSchema,
+  PlatformCommand: consoleCommandSchema,
 } satisfies Record<string, z.ZodType>;
 
 type SchemaName = keyof typeof SCHEMAS;
@@ -396,6 +398,21 @@ const ROUTES: RouteDef[] = [
     path: "/admin/jobs/nightly",
     summary: "Run the nightly recompute job now",
     role: "ADMIN",
+  },
+  // The platform console (E12-14): Ballo staff only, by session; 404 for everyone else.
+  {
+    method: "get",
+    path: "/platform/organisations",
+    summary: "List every organisation (platform admins only, by session; 404 otherwise)",
+    role: "platform admin",
+  },
+  {
+    method: "patch",
+    path: "/platform/organisations/{id}",
+    summary:
+      "Suspend, reactivate, activate, re-plan or re-date an organisation (platform admins only)",
+    role: "platform admin",
+    body: "PlatformCommand",
   },
   {
     method: "post",

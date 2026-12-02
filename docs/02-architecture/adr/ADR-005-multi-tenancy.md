@@ -56,6 +56,22 @@ stages are configurable during onboarding; onboarding is helped by Brutus.
    template. Nothing is saved until the admin confirms. The reply is cached per organisation.
 9. **Existing data is kept.** The migration moves everything from the single-company install
    into one first organisation, "Infratel", and turns each user's role into a membership of it.
+10. **Read-only and suspended organisations (E12-11).** What an organisation may do is one pure
+    rule, `organisationAccess` in `src/lib/organisation-access.ts`: SUSPENDED when its status
+    says so; otherwise FULL when it is ACTIVE or on Enterprise; otherwise READ_ONLY from the
+    moment `trialEndsAt` has passed. Two places ask it, so no mutating path has to remember to:
+    the tenant client refuses every create, update and delete (`isGatedWrite`; reads always
+    pass), and `withAudit` refuses an audited action before it runs, which also covers the few
+    audited writes to the platform's own tables (memberships, the organisation's settings) and
+    stops an action before it sends or stores anything. The refusal is `FORBIDDEN` with a
+    message that says how to continue. Three tables stay writable, because the platform writes
+    them while an organisation only reads: `AuditLog` (an export is audited), `IntegrationLog`
+    and `AiArtifact` (the cache of Brutus replies). The two reads that tidy up as they go
+    (scoring a deal on first view, building an empty insights feed) skip the write instead of
+    failing. Entry points with no session answer for themselves: a signed webhook gets 403 and
+    stores nothing; the public enquiry form shows a notice in place of the fields; the nightly
+    job skips the organisation. A unit test lists the only files allowed to import the plain
+    `db` client, so a new write outside the tenant client cannot appear unnoticed.
 
 **Why a column, not a schema or database per tenant:** one migration path, one connection pool,
 cheap sign-up, and dashboards stay plain SQL. The cost is that isolation rests on every query
@@ -67,9 +83,19 @@ interactive transactions the app uses. It remains the right second layer and is 
 
 **Consequences:**
 
+- **The platform console (E12-14) is the one place that reads across organisations.**
+  `src/modules/platform/` uses the plain `db` client on purpose, behind a `platformAdmin` check
+  read from the database (NOT_FOUND for everyone else), and selects only the organisation's own
+  row and a count of its members. Its commands change that row from outside the organisation
+  and are audited inside it (`withAudit` with `asPlatform`, which only this module may set).
+  `Organisation.suspendedFrom` remembers the status to give back on reactivating. A session of
+  an organisation suspended after sign-in is closed by `getSessionUser`, which reads the status
+  on every request; `getSessionIdentity` is the unchecked form, for the suspended notice and
+  the console only.
 - Each module has an `isolation.int.test.ts` that builds the same data in two organisations and
   shows one cannot read or change the other's. A new query or mutation extends it.
 - Integration tests build their own organisation (`src/test/tenant.ts`).
-- Not built yet (E12 tickets): billing and payment, enforcing the trial end, a platform admin console, per-organisation sectors,
+- Not built yet (E12 tickets): billing and payment (until then an organisation leaves read-only
+  by being made ACTIVE from the platform console), per-organisation sectors,
   currency and time zone (still the fixed list, kwacha and Lusaka time), free-form stages beyond
   the six, per-organisation webhook secrets and recommendation rules, and RLS.

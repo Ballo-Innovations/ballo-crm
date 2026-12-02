@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEMO_PASSWORD,
+  DEMO_PLATFORM_ADMIN,
+  platformAdminEmailArg,
+  seedsDemoPlatformAdmin,
   seedAccounts,
   seedContractTemplates,
   seedLeads,
@@ -11,6 +14,42 @@ import {
 } from "./seed-data";
 
 // E0-10: seed v0 = users, products, 5 accounts (docs/05-qa/03-demo-data-seed-spec.md).
+
+// E12-14: who runs the platform straight after a seed, and how the first one is named on prod.
+describe("platform admin", () => {
+  it("is the demo admin on local, dev and stage, and nobody on prod", () => {
+    expect(DEMO_PLATFORM_ADMIN).toBe("admin@compass.zm");
+    expect(seedUsers().map((u) => u.email)).toContain(DEMO_PLATFORM_ADMIN);
+    for (const env of ["local", "dev", "stage", undefined]) {
+      expect(seedsDemoPlatformAdmin(env)).toBe(true);
+    }
+    expect(seedsDemoPlatformAdmin("prod")).toBe(false);
+  });
+
+  it("reads the email from --platform-admin, in either spelling", () => {
+    const node = ["node", "prisma/seed.ts"];
+    expect(platformAdminEmailArg(node)).toBeNull();
+    expect(platformAdminEmailArg([...node, "--reset", "--minimal"])).toBeNull();
+    expect(platformAdminEmailArg([...node, "--platform-admin=Owner@Ballo.zm"])).toBe(
+      "owner@ballo.zm",
+    );
+    expect(platformAdminEmailArg([...node, "--platform-admin", "owner@ballo.zm"])).toBe(
+      "owner@ballo.zm",
+    );
+  });
+
+  it("refuses the flag without a usable email, so a typo never seeds instead", () => {
+    const node = ["node", "prisma/seed.ts"];
+    for (const args of [
+      ["--platform-admin"],
+      ["--platform-admin="],
+      ["--platform-admin=owner"],
+      ["--platform-admin", "--reset"],
+    ]) {
+      expect(() => platformAdminEmailArg([...node, ...args])).toThrow(/--platform-admin=<email>/);
+    }
+  });
+});
 
 describe("seed users", () => {
   const users = seedUsers();

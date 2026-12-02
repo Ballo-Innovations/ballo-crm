@@ -77,6 +77,11 @@ adding anything that is not on it.
 - Modules under `src/modules/<name>/{actions,queries,service,types}.ts`. Business logic only in
   `service.ts` as pure functions; tests next to them.
 - Every mutating server action: `requireRole([...])` → zod parse → `withAudit(...)`.
+- An organisation that is read-only (trial over) or suspended is stopped from writing by
+  `tenantDb` and `withAudit` themselves (`src/lib/organisation-access.ts`, ADR-005 point 10):
+  never check the status in a module, and never write an organisation's records through plain
+  `db` outside `withAudit`. A new file that imports `@/lib/db` must be added to the list in
+  `src/lib/organisation-access.test.ts`, with the reason.
 - Tenancy (ADR-005). Every business row belongs to one organisation:
   - Every module query and mutation goes through `tenantDb(user.organisationId)`
     (`src/lib/tenant-db.ts`), never plain `db`. Plain `db` is only for the platform lookups:
@@ -108,7 +113,9 @@ adding anything that is not on it.
   Toasts only through `notify` (`src/components/feedback/notify.tsx`). Compact money with
   `formatZMWCompact`. App routes: `/dashboard /pipeline /accounts /leads /forecast /engagement
 /contracts /intelligence /settings` (`src/lib/site.ts`). Outside the app shell: `/signup`,
-  `/pricing`, `/onboarding` (and `/login`, `/enquiry`).
+  `/pricing`, `/onboarding` (and `/login`, `/enquiry`), and `/platform`, the platform admin
+  console (E12-14), which is outside any organisation: `src/modules/platform/` is the only
+  module that may read across organisations, behind `assertPlatformAdmin`.
 - Loading, empty, error states are mandatory on every list/page.
 - No `any`. No console.log in committed code.
 - Never use em dashes (the long dash) anywhere: code, comments, UI copy, docs, commit messages

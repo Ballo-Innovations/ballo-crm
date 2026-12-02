@@ -133,7 +133,18 @@ Multi-tenancy was on this list for the hackathon. It is now in scope and built: 
 - Two companies with the same name get different slugs (`acme`, `acme-2`).
 - Sign-up is rate-limited to 5 an hour per caller. After it the person is signed in and sent to
   onboarding.
-- The trial days left are shown in the app. The end of the trial is not enforced yet (6.9).
+- The trial days left are shown in the app.
+- When the trial ends (E12-11): an organisation that is still trialing becomes read-only at the
+  moment `trialEndsAt` passes (full use in the last second of day 14, read-only from the first
+  second of day 15). Its members still sign in, read every screen and export; every change is
+  refused with FORBIDDEN and a message that says how to continue. This holds for every way in:
+  the app, API keys, webhooks, the public form and the nightly job.
+- A banner on every app page says the trial has ended. Admins get the way to continue; other
+  members are told to ask an admin. There is no payment screen yet (E12-10), so the way to
+  continue is the BalloCRM team's own form, `/enquiry`.
+- The organisation is fully usable again the moment its status is active. Today the platform
+  console sets that (E12-14); a payment will, once billing is built. Active organisations and
+  organisations on Enterprise are never made read-only by a trial date.
 
 ### 6.3 Plans and pricing
 
@@ -206,7 +217,11 @@ Requests with no signed-in user name their organisation explicitly:
   `/api/v1/webhooks/email/inbound`. An unknown slug is answered exactly like a bad signature.
 - The public lead form is `/enquiry?org=<slug>`. Without `org` it is BalloCRM's own sales form
   and writes to the organisation named by `PLATFORM_ORG_SLUG`.
-- The nightly job runs once per organisation that is not suspended.
+- The nightly job runs once per organisation that is neither suspended nor read-only.
+- For an organisation that is read-only after its trial: a correctly signed webhook is answered
+  403 and stores nothing (the sender's retries deliver it if the organisation is made active in
+  time), and its enquiry form shows "This form is not taking enquiries at the moment" in place
+  of the fields and stores nothing. BalloCRM's own form stays open.
 - An invitation link is `/invite/<token>`: the token names the organisation (6.10).
 
 ### 6.10 Invitations by email (E12-13)
@@ -233,13 +248,36 @@ Requests with no signed-in user name their organisation explicitly:
   as the person who joined. Only a hash of the token is stored.
 - Adding a user with a first password (6.3, E8-01) still works beside it.
 
-### 6.9 Not built yet
+### 6.9 Platform admin console (E12-14)
+
+- Ballo staff whose user has `platformAdmin` open `/platform`, a console outside any
+  organisation. It lists every organisation with its plan, status, trial end, active members
+  (against the plan's seats) and created date, with a search by name or slug.
+- From an organisation's detail they can: suspend it and reactivate it (it comes back with the
+  status it had), change its plan, extend its trial by 7, 14 or 30 days (up to 90 through the
+  API), end its trial now, and set it active. Only the commands that apply to its state are
+  offered; suspending and ending a trial ask for confirmation. BalloCRM's own organisation
+  (`PLATFORM_ORG_SLUG`) cannot be suspended.
+- A suspended organisation cannot be opened by anyone or anything: sign-in and switching skip
+  it, a session that was already open is closed on its next request, its API keys answer 401,
+  its webhooks answer exactly like a bad signature (also a delivery receipt that names no slug),
+  and its enquiry form is a 404.
+- Every command is written to the affected organisation's audit log with the platform admin as
+  the actor, so the organisation's own admin can see what was done and by whom.
+- For anyone without `platformAdmin` the console does not exist: 404 by URL and by API
+  (`/api/v1/platform/...`), and no link in the app. An API key is never enough; the console
+  needs a signed-in platform admin.
+- The console reads only what it shows: the organisation's own row and a count of members.
+  Nothing from inside an organisation.
+- The first platform admin: the seed makes `admin@compass.zm` one on local, dev and stage,
+  never on prod. On prod it is named once by the host admin (runbook, "The first platform
+  admin").
+
+### 6.10 Not built yet
 
 Each has a ticket in epic E12 (`docs/04-delivery/03-tickets.csv`):
 
 - Billing and payment for a plan (out of scope for now).
-- Enforcing the end of the trial.
-- A platform admin console (see every organisation, suspend one).
 - Per-organisation sectors, currency and time zone: still the fixed sector list, kwacha and
   Lusaka time.
 - Free-form stages beyond the six.

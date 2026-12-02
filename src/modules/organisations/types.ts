@@ -4,6 +4,8 @@
 
 import type { OrganisationStatus } from "@prisma/client";
 import { Plan, Role } from "@prisma/client";
+
+import type { OrganisationAccess } from "@/lib/organisation-access";
 import { z } from "zod";
 
 import type { InviteState } from "./service";
@@ -50,6 +52,9 @@ export type CurrentOrganisation = {
   status: OrganisationStatus;
   /** Days of trial left; null when it is not on a trial. */
   trialDaysLeft: number | null;
+  trialEndsAt: Date | null;
+  /** What it may do right now: READ_ONLY once the trial has ended and it is not ACTIVE (E12-11). */
+  access: OrganisationAccess;
   onboarded: boolean;
 };
 

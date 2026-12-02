@@ -78,10 +78,32 @@ and tell the team when it has gone out.
   leaves only the two seeded ones.
 - **API keys keep working:** each existing key now belongs to the Infratel organisation and
   acts with its owner's role there.
-- **The nightly job** runs once per organisation that is not suspended; its log lines name the
+- **The nightly job** runs once per organisation that is neither suspended nor read-only after
+  its trial (E12-11); its log lines name the
   organisation when a run fails.
-- **Suspending an organisation** has no screen yet (E12 tickets): it is a change to
-  `Organisation.status` in the database, by the host admin.
+- **Suspending an organisation** is done from the platform console, `/platform` (E12-14), by a
+  platform admin. So are reactivating it, changing its plan, extending or ending its trial and
+  setting it active, which is how an organisation leaves read-only until billing is built.
+
+### The first platform admin
+
+A platform admin is a user with `User.platformAdmin`. The console can only be opened by one, so
+the first is set without it:
+
+- **Local, dev and stage:** `db:seed` makes the demo admin `admin@compass.zm` a platform admin.
+  Nothing to do.
+- **Prod:** the seed never does this when `APP_ENV=prod`. The person signs up (or is added to an
+  organisation) first, then the host admin runs one command on the prod host, in the release
+  directory:
+
+  ```
+  docker compose run --rm migrate pnpm db:seed --platform-admin=<their email>
+  ```
+
+  With this flag the seed changes that one user and nothing else: no reset, no demo data. It
+  fails if nobody has that email. The restricted `ballocrm` command does not pass it through,
+  on purpose: naming a platform admin is for the host admin only. To take the flag away, set
+  `"platformAdmin"` to false on the `User` row.
 
 ## The API hostname
 

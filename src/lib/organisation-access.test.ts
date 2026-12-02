@@ -1,0 +1,231 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { Prisma } from "@prisma/client";
+import { describe, expect, it } from "vitest";
+
+import { AppError } from "./errors";
+import {
+  ALWAYS_WRITABLE_MODELS,
+  READ_ONLY_MESSAGE,
+  SUSPENDED_MESSAGE,
+  WRITE_OPERATIONS,
+  isGatedWrite,
+  organisationAccess,
+  webhookRefusal,
+  writeRefusal,
+} from "./organisation-access";
+import { TRIAL_DAYS } from "./plans";
+
+// E12-11: an organisation whose trial has ended is read-only until it is ACTIVE. E12-14: a
+// suspended one cannot be used at all. The rule is one pure function; these are its edges.
+
+const DAY_MS = 86_400_000;
+const START = new Date("2026-11-01T08:00:00.000Z");
+const ENDS = new Date(START.getTime() + TRIAL_DAYS * DAY_MS);
+const trial = { status: "TRIALING", plan: "STARTER", trialEndsAt: ENDS } as const;
+
+describe("organisationAccess", () => {
+  it("is full up to the last second of day 14", () => {
+    expect(organisationAccess(trial, START)).toBe("FULL");
+    expect(organisationAccess(trial, new Date(ENDS.getTime() - 1000))).toBe("FULL");
+    expect(organisationAccess(trial, new Date(ENDS.getTime() - 1))).toBe("FULL");
+  });
+
+  it("is read-only from the first second of day 15", () => {
+    expect(organisationAccess(trial, ENDS)).toBe("READ_ONLY");
+    expect(organisationAccess(trial, new Date(ENDS.getTime() + 1000))).toBe("READ_ONLY");
+    expect(organisationAccess(trial, new Date(ENDS.getTime() + 400 * DAY_MS))).toBe("READ_ONLY");
+  });
+
+  it("applies to Growth as it does to Starter", () => {
+    expect(organisationAccess({ ...trial, plan: "GROWTH" }, ENDS)).toBe("READ_ONLY");
+  });
+
+  it("leaves an ACTIVE organisation alone, whatever its old trial date", () => {
+    const long = new Date(ENDS.getTime() + 400 * DAY_MS);
+    expect(organisationAccess({ ...trial, status: "ACTIVE" }, long)).toBe("FULL");
+    expect(organisationAccess({ ...trial, status: "ACTIVE", trialEndsAt: null }, long)).toBe(
+      "FULL",
+    );
+  });
+
+  it("leaves an ENTERPRISE organisation alone", () => {
+    const long = new Date(ENDS.getTime() + 400 * DAY_MS);
+    expect(organisationAccess({ ...trial, plan: "ENTERPRISE" }, long)).toBe("FULL");
+  });
+
+  it("treats a trial with no end date as running", () => {
+    expect(organisationAccess({ ...trial, trialEndsAt: null }, ENDS)).toBe("FULL");
+  });
+
+  it("is suspended when suspended, on every plan and before or after the trial", () => {
+    for (const plan of ["STARTER", "GROWTH", "ENTERPRISE"] as const) {
+      expect(organisationAccess({ status: "SUSPENDED", plan, trialEndsAt: ENDS }, START)).toBe(
+        "SUSPENDED",
+      );
+      expect(organisationAccess({ status: "SUSPENDED", plan, trialEndsAt: null }, ENDS)).toBe(
+        "SUSPENDED",
+      );
+    }
+  });
+});
+
+describe("writeRefusal", () => {
+  it("is nothing for full access", () => {
+    expect(writeRefusal("FULL")).toBeNull();
+  });
+
+  it("is FORBIDDEN with the way to continue for a read-only organisation", () => {
+    const refusal = writeRefusal("READ_ONLY");
+    expect(refusal).toBeInstanceOf(AppError);
+    expect(refusal?.code).toBe("FORBIDDEN");
+    expect(refusal?.message).toBe(READ_ONLY_MESSAGE);
+    expect(READ_ONLY_MESSAGE).toMatch(/trial has ended/);
+    expect(READ_ONLY_MESSAGE).toMatch(/\/enquiry/);
+  });
+
+  it("is FORBIDDEN for a suspended organisation", () => {
+    expect(writeRefusal("SUSPENDED")?.code).toBe("FORBIDDEN");
+    expect(writeRefusal("SUSPENDED")?.message).toBe(SUSPENDED_MESSAGE);
+  });
+});
+
+describe("webhookRefusal", () => {
+  it("lets a webhook through for full access", () => {
+    expect(webhookRefusal("FULL")).toBeNull();
+  });
+
+  it("answers a suspended organisation exactly like a bad signature", () => {
+    expect(webhookRefusal("SUSPENDED")).toEqual({
+      status: 401,
+      body: { error: { code: "UNAUTHENTICATED", message: "Invalid or missing signature." } },
+    });
+  });
+
+  it("tells a read-only organisation's sender why, with 403", () => {
+    expect(webhookRefusal("READ_ONLY")).toEqual({
+      status: 403,
+      body: { error: { code: "FORBIDDEN", message: READ_ONLY_MESSAGE } },
+    });
+  });
+});
+
+describe("isGatedWrite", () => {
+  const models = Prisma.dmmf.datamodel.models.map((m) => m.name);
+  // Every write Prisma offers on a model. If a Prisma upgrade adds one, this list and
+  // WRITE_OPERATIONS must both learn it.
+  const writes = [
+    "create",
+    "createMany",
+    "createManyAndReturn",
+    "update",
+    "updateMany",
+    "updateManyAndReturn",
+    "upsert",
+    "delete",
+    "deleteMany",
+  ];
+  const reads = [
+    "findUnique",
+    "findUniqueOrThrow",
+    "findFirst",
+    "findFirstOrThrow",
+    "findMany",
+    "count",
+    "aggregate",
+    "groupBy",
+  ];
+
+  it("knows every write operation", () => {
+    expect([...WRITE_OPERATIONS].sort()).toEqual([...writes].sort());
+  });
+
+  it("lets only the platform's own bookkeeping through", () => {
+    expect([...ALWAYS_WRITABLE_MODELS].sort()).toEqual([
+      "AiArtifact",
+      "AuditLog",
+      "IntegrationLog",
+    ]);
+  });
+
+  it("gates every write on every other model, so a new table is covered without a change", () => {
+    for (const model of models) {
+      for (const operation of writes) {
+        expect(isGatedWrite(model, operation), `${model}.${operation}`).toBe(
+          !ALWAYS_WRITABLE_MODELS.has(model),
+        );
+      }
+    }
+  });
+
+  it("never gates a read", () => {
+    for (const model of models) {
+      for (const operation of reads) {
+        expect(isGatedWrite(model, operation), `${model}.${operation}`).toBe(false);
+      }
+    }
+  });
+});
+
+// The tenant client refuses writes for a read-only organisation, so a write is only outside the
+// rule if it uses the platform client. These are the only files that may import it; each one's
+// writes are either inside `withAudit` (which asks the same rule first) or are not a change to
+// an organisation's records (ADR-005, "Read-only and suspended organisations"). Adding a file
+// here needs that argument, and a test in src/lib/organisation-access.int.test.ts.
+describe("the platform client", () => {
+  const src = fileURLToPath(new URL("..", import.meta.url));
+  const ALLOWED = [
+    "app/enquiry/page.tsx",
+    "auth.ts",
+    "lib/api-auth.ts",
+    "lib/llm.ts",
+    "lib/organisation.ts",
+    "lib/tenant-db.ts",
+    "modules/cims/mutations.ts",
+    "modules/cims/queries.ts",
+    "modules/contracts/mutations.ts",
+    "modules/contracts/queries.ts",
+    "modules/integrations/webhook-store.ts",
+    // The scheduler's advisory lock is one per server, not per organisation.
+    "modules/intelligence/scheduler.ts",
+    "modules/onboarding/mutations.ts",
+    "modules/organisations/mutations.ts",
+    "modules/organisations/queries.ts",
+    // Password reset works on a person and their reset tokens, which belong to no organisation.
+    "modules/password-reset/mutations.ts",
+    "modules/pipeline/intake/handler.ts",
+    // E12-14, the platform console: the one place that reads across organisations.
+    "modules/platform/mutations.ts",
+    "modules/platform/queries.ts",
+  ];
+
+  function files(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return files(path);
+      return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+    });
+  }
+  const sources = files(src).map((path) => ({
+    path: relative(src, path),
+    text: readFileSync(path, "utf8"),
+  }));
+
+  it("is imported only by the files that have a reason to", () => {
+    const importers = sources
+      .filter(({ text }) => /from "(@\/lib\/db|\.\/db)"/.test(text))
+      .map(({ path }) => path)
+      .filter((path) => !path.startsWith("test/"))
+      .sort();
+    expect(importers).toEqual(ALLOWED);
+  });
+
+  it("is the only way past the check in withAudit, and only the platform console takes it", () => {
+    const users = sources
+      .filter(({ path, text }) => path !== "lib/audit.ts" && /asPlatform: true/.test(text))
+      .map(({ path }) => path);
+    expect(users).toEqual(["modules/platform/mutations.ts"]);
+  });
+});

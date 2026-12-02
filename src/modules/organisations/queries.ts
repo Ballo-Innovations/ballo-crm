@@ -9,6 +9,7 @@ import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
+import { organisationAccess } from "@/lib/organisation-access";
 
 import { hashInviteToken, inviteState, trialDaysLeft } from "./service";
 import type { CurrentOrganisation, InviteRow, InviteView, OrganisationOption } from "./types";
@@ -53,6 +54,8 @@ export async function getCurrentOrganisation(
     plan: org.plan,
     status: org.status,
     trialDaysLeft: org.status === "TRIALING" ? trialDaysLeft(org.trialEndsAt, now) : null,
+    trialEndsAt: org.trialEndsAt,
+    access: organisationAccess(org, now),
     onboarded: org.onboardedAt !== null,
   };
 }

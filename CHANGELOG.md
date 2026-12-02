@@ -57,6 +57,30 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E12-14: the platform admin console, `/platform`. Users with `platformAdmin` see every
+  organisation (plan, status, trial end, active members, created date) and can suspend and
+  reactivate one, change its plan, extend or end its trial and set it active.
+  - Every command is audited in the affected organisation's log with the platform admin as
+    actor. For anyone else the console is a 404, by URL and by API.
+  - A suspended organisation is now closed everywhere: a session opened before the suspension is
+    closed on its next request, and a BalloAds delivery receipt that names no slug is refused
+    (both were gaps).
+  - Migration `20261203120000_organisation_suspended_from`: `Organisation.suspendedFrom`.
+  - The seed makes `admin@compass.zm` a platform admin on local, dev and stage, never on prod;
+    `pnpm db:seed --platform-admin=<email>` names the first one there (runbook).
+- E12-11: the end of the trial is enforced. A trialing organisation whose `trialEndsAt` has
+  passed is read-only until it is ACTIVE: members sign in, read and export, and every change is
+  refused with FORBIDDEN and a message that says how to continue.
+  - One rule, `organisationAccess` (`src/lib/organisation-access.ts`), asked in two places so no
+    mutating path can miss it: the tenant client refuses every write, and `withAudit` refuses an
+    audited action before it starts.
+  - API keys read but do not write; a signed webhook is answered 403 and stores nothing; the
+    public enquiry form of the organisation shows a notice in place of the fields; the nightly
+    job skips it.
+  - A banner on every app page says the trial has ended. There is no payment screen yet, so an
+    admin is sent to the BalloCRM team's form (`/enquiry`); other members are told to ask an
+    admin.
+  - Active organisations and organisations on Enterprise are never affected.
 - E12-13: invitations by email. An Admin invites an email from Settings, Users & Roles with a
   role and a team; the person gets a link (`/invite/<token>`, public) that works once, for 7
   days. A new person sets a name and password; an email that already has an account signs in

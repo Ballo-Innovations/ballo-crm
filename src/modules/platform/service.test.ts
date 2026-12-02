@@ -1,0 +1,206 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  applyCommand,
+  availableActions,
+  extendedTrialEnd,
+  summarise,
+  type OrganisationState,
+} from "./service";
+import { consoleCommandSchema } from "./types";
+
+// E12-14: what each console command does to an organisation, and when it is refused.
+
+const DAY_MS = 86_400_000;
+const NOW = new Date("2026-12-03T10:00:00.000Z");
+const later = (days: number) => new Date(NOW.getTime() + days * DAY_MS);
+
+const org = (over: Partial<OrganisationState> = {}): OrganisationState => ({
+  status: "TRIALING",
+  plan: "STARTER",
+  trialEndsAt: later(5),
+  suspendedFrom: null,
+  isPlatformOrganisation: false,
+  ...over,
+});
+
+const patch = (state: OrganisationState, command: Parameters<typeof applyCommand>[1]) => {
+  const out = applyCommand(state, command, NOW);
+  if (!out.ok) throw new Error(`refused: ${out.message}`);
+  return out.patch;
+};
+const refusal = (state: OrganisationState, command: Parameters<typeof applyCommand>[1]) => {
+  const out = applyCommand(state, command, NOW);
+  return out.ok ? null : out.message;
+};
+
+describe("suspend and reactivate", () => {
+  it("suspends and remembers what the organisation was", () => {
+    expect(patch(org(), { action: "suspend" })).toEqual({
+      status: "SUSPENDED",
+      suspendedFrom: "TRIALING",
+    });
+    expect(patch(org({ status: "ACTIVE" }), { action: "suspend" })).toEqual({
+      status: "SUSPENDED",
+      suspendedFrom: "ACTIVE",
+    });
+  });
+
+  it("reactivates to what it was before", () => {
+    const suspended = org({ status: "SUSPENDED", suspendedFrom: "TRIALING" });
+    expect(patch(suspended, { action: "reactivate" })).toEqual({
+      status: "TRIALING",
+      suspendedFrom: null,
+    });
+    expect(
+      patch(org({ status: "SUSPENDED", suspendedFrom: "ACTIVE" }), { action: "reactivate" }),
+    ).toEqual({ status: "ACTIVE", suspendedFrom: null });
+  });
+
+  it("reactivates one suspended by hand, with nothing recorded, as active", () => {
+    expect(patch(org({ status: "SUSPENDED" }), { action: "reactivate" })).toEqual({
+      status: "ACTIVE",
+      suspendedFrom: null,
+    });
+  });
+
+  it("refuses to suspend twice, to reactivate what is not suspended, and to suspend BalloCRM's own", () => {
+    expect(refusal(org({ status: "SUSPENDED" }), { action: "suspend" })).toMatch(/already/);
+    expect(refusal(org(), { action: "reactivate" })).toMatch(/not suspended/);
+    expect(refusal(org({ isPlatformOrganisation: true }), { action: "suspend" })).toMatch(
+      /own organisation/,
+    );
+  });
+});
+
+describe("activate", () => {
+  it("makes a trialing organisation active, running trial or ended", () => {
+    expect(patch(org(), { action: "activate" })).toEqual({ status: "ACTIVE" });
+    expect(patch(org({ trialEndsAt: later(-3) }), { action: "activate" })).toEqual({
+      status: "ACTIVE",
+    });
+  });
+
+  it("is refused for an active or a suspended organisation", () => {
+    expect(refusal(org({ status: "ACTIVE" }), { action: "activate" })).toMatch(/already active/);
+    expect(refusal(org({ status: "SUSPENDED" }), { action: "activate" })).toMatch(/Reactivate/);
+  });
+});
+
+describe("the trial", () => {
+  it("ends a running trial now", () => {
+    expect(patch(org(), { action: "endTrial" })).toEqual({ trialEndsAt: NOW });
+    expect(patch(org({ trialEndsAt: null }), { action: "endTrial" })).toEqual({
+      trialEndsAt: NOW,
+    });
+  });
+
+  it("has nothing to end once it is over, active or suspended", () => {
+    expect(refusal(org({ trialEndsAt: NOW }), { action: "endTrial" })).toMatch(/no running trial/);
+    expect(refusal(org({ status: "ACTIVE" }), { action: "endTrial" })).toMatch(/no running/);
+    expect(refusal(org({ status: "SUSPENDED" }), { action: "endTrial" })).toMatch(/no running/);
+  });
+
+  it("extends a running trial from its current end", () => {
+    expect(patch(org(), { action: "extendTrial", days: 7 })).toEqual({ trialEndsAt: later(12) });
+  });
+
+  it("extends an ended trial from now, so the days are usable", () => {
+    expect(patch(org({ trialEndsAt: later(-30) }), { action: "extendTrial", days: 7 })).toEqual({
+      trialEndsAt: later(7),
+    });
+    expect(extendedTrialEnd(null, 14, NOW)).toEqual(later(14));
+  });
+
+  it("does not extend the trial of an active or suspended organisation", () => {
+    expect(refusal(org({ status: "ACTIVE" }), { action: "extendTrial", days: 7 })).toMatch(
+      /no trial to extend/,
+    );
+    expect(refusal(org({ status: "SUSPENDED" }), { action: "extendTrial", days: 7 })).toMatch(
+      /Reactivate/,
+    );
+  });
+});
+
+describe("changePlan", () => {
+  it("moves to another plan, in any state", () => {
+    expect(patch(org(), { action: "changePlan", plan: "GROWTH" })).toEqual({ plan: "GROWTH" });
+    expect(
+      patch(org({ status: "SUSPENDED" }), { action: "changePlan", plan: "ENTERPRISE" }),
+    ).toEqual({ plan: "ENTERPRISE" });
+  });
+
+  it("is refused for the plan it is already on", () => {
+    expect(refusal(org(), { action: "changePlan", plan: "STARTER" })).toMatch(/already on/);
+  });
+});
+
+describe("availableActions", () => {
+  it("offers what applies to each state", () => {
+    expect(availableActions(org(), NOW)).toEqual([
+      "suspend",
+      "activate",
+      "extendTrial",
+      "endTrial",
+      "changePlan",
+    ]);
+    expect(availableActions(org({ trialEndsAt: later(-1) }), NOW)).toEqual([
+      "suspend",
+      "activate",
+      "extendTrial",
+      "changePlan",
+    ]);
+    expect(availableActions(org({ status: "ACTIVE" }), NOW)).toEqual(["suspend", "changePlan"]);
+    expect(availableActions(org({ status: "SUSPENDED" }), NOW)).toEqual([
+      "reactivate",
+      "changePlan",
+    ]);
+    expect(availableActions(org({ status: "ACTIVE", isPlatformOrganisation: true }), NOW)).toEqual([
+      "changePlan",
+    ]);
+  });
+});
+
+describe("summarise", () => {
+  it("counts by status, and the read-only ones", () => {
+    expect(
+      summarise([
+        { status: "TRIALING", readOnly: false },
+        { status: "TRIALING", readOnly: true },
+        { status: "ACTIVE", readOnly: false },
+        { status: "SUSPENDED", readOnly: false },
+      ]),
+    ).toEqual({ total: 4, trialing: 2, active: 1, suspended: 1, readOnly: 1 });
+    expect(summarise([])).toEqual({ total: 0, trialing: 0, active: 0, suspended: 0, readOnly: 0 });
+  });
+});
+
+describe("consoleCommandSchema", () => {
+  it("accepts each command", () => {
+    for (const action of ["suspend", "reactivate", "activate", "endTrial"]) {
+      expect(consoleCommandSchema.parse({ action })).toEqual({ action });
+    }
+    expect(consoleCommandSchema.parse({ action: "extendTrial", days: "7" })).toEqual({
+      action: "extendTrial",
+      days: 7,
+    });
+    expect(consoleCommandSchema.parse({ action: "changePlan", plan: "GROWTH" })).toEqual({
+      action: "changePlan",
+      plan: "GROWTH",
+    });
+  });
+
+  it.each([
+    [{ action: "delete" }],
+    [{ action: "extendTrial" }],
+    [{ action: "extendTrial", days: 0 }],
+    [{ action: "extendTrial", days: 91 }],
+    [{ action: "extendTrial", days: 1.5 }],
+    [{ action: "extendTrial", days: "soon" }],
+    [{ action: "changePlan", plan: "FREE" }],
+    [{}],
+    [null],
+  ])("refuses %j", (input) => {
+    expect(consoleCommandSchema.safeParse(input).success).toBe(false);
+  });
+});

@@ -7,12 +7,12 @@ Auth: session cookie (UI) or `Authorization: Bearer <apiKey>` (integrations). Al
 Every route below works inside one organisation and never returns or changes another's data. A
 record of another organisation answers 404, the same as one that does not exist.
 
-| Caller                                 | Organisation comes from                                                                                                                                                                                            |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Signed-in user (session cookie)        | The session: the JWT carries `org`, `role` and `teamId` from the user's membership. Switching organisation rewrites the token on the server                                                                        |
-| `Authorization: Bearer <apiKey>`       | The key. An API key belongs to one organisation and acts with its owner's role and team there. 401 when the key is unknown or revoked, the owner is deactivated or the organisation is suspended                   |
-| Webhooks (`/webhooks/...`)             | `?org=<slug>` on the URL. An unknown, missing or suspended slug is answered 401, exactly like a bad signature, and writes nothing                                                                                  |
-| Public pages (`/enquiry`, `/sign/...`) | `/enquiry?org=<slug>` is that organisation's lead form (404 for an unknown or suspended slug); without `org` it writes to the organisation named by `PLATFORM_ORG_SLUG`. A signing link's token names its contract |
+| Caller                                 | Organisation comes from                                                                                                                                                                                                                                                                                     |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Signed-in user (session cookie)        | The session: the JWT carries `org`, `role` and `teamId` from the user's membership. Switching organisation rewrites the token on the server                                                                                                                                                                 |
+| `Authorization: Bearer <apiKey>`       | The key. An API key belongs to one organisation and acts with its owner's role and team there. 401 when the key is unknown or revoked, the owner is deactivated or the organisation is suspended. In an organisation that is read-only after its trial a key still reads; every write is 403 `FORBIDDEN`    |
+| Webhooks (`/webhooks/...`)             | `?org=<slug>` on the URL. An unknown, missing or suspended slug is answered 401, exactly like a bad signature, and writes nothing. A signed request for an organisation that is read-only after its trial is 403 `FORBIDDEN` and writes nothing                                                             |
+| Public pages (`/enquiry`, `/sign/...`) | `/enquiry?org=<slug>` is that organisation's lead form (404 for an unknown or suspended slug; a notice in place of the form, and nothing stored, when it is read-only after its trial); without `org` it writes to the organisation named by `PLATFORM_ORG_SLUG`. A signing link's token names its contract |
 
 No route takes an organisation id in its body or query: a client cannot pick the organisation it
 acts in. Sign-up, switching and onboarding are server actions behind `/signup`, the organisation
@@ -65,7 +65,6 @@ switcher and `/onboarding`, not REST routes.
 | POST            | /integrations/espf/sync                   | MANAGER           | adapter                                                                                                                                                                                                                                                        |
 | GET             | /openapi.json                             | public            |                                                                                                                                                                                                                                                                |
 
-
 ## Planned routes (lead engine, E13): not built yet
 
 Kept out of the table above, which `openapi.test.ts` checks against the generated document: each
@@ -80,3 +79,5 @@ ticket moves its route into the table when it builds it.
 - `PATCH /admin/lead-sources/{key}` (ADMIN): E13-09. `{enabled? intervalMinutes? threshold? config?}`, config checked by the source's schema
 - `POST /admin/lead-sources/{key}/run` (ADMIN): E13-04. Runs one source now and returns the run's counts. Audited
 - `GET/POST/DELETE /admin/do-not-contact` (ADMIN): E13-46
+  | GET | /platform/organisations | platform admin | E12-14. Every organisation: plan, status, trial end, active members, created date. Session only (an API key is never enough); 404 for anyone without `platformAdmin`. Not in the public OpenAPI document |
+  | PATCH | /platform/organisations/{id} | platform admin | E12-14. One console command: `{action: "suspend" \| "reactivate" \| "activate" \| "endTrial"}`, `{action: "extendTrial", days}` (1 to 90) or `{action: "changePlan", plan}`. 409 when it does not apply to the organisation's state; 404 for anyone without `platformAdmin`. Audited in the affected organisation |

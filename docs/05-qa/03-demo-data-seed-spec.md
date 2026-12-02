@@ -29,7 +29,8 @@ BalloCRM is multi-tenant (ADR-005), so the seed builds organisations first.
 admin@compass.zm (ADMIN) · chanda@ (MANAGER) · mutale@, bwalya@, nkandu@, lombe@ (REP) · thandiwe@ (MARKETING) · legal@ (LEGAL). Password `Compass!2026` for all (demo only).
 
 A user is a person; the role and team above are on their membership of Luangwa Networks.
-admin@compass.zm also has an ADMIN membership of Ballo. Every user's last organisation is
+admin@compass.zm also has an ADMIN membership of Ballo, and is a platform admin (E12-14: the
+console at `/platform`) on local, dev and stage; the seed never sets that when `APP_ENV=prod`. Every user's last organisation is
 Luangwa Networks, so sign-in lands there.
 
 ## Accounts (60): by sector

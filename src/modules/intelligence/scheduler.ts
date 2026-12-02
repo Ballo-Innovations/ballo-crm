@@ -5,7 +5,7 @@
 import "server-only";
 
 import { db } from "@/lib/db";
-import { activeOrganisationIds } from "@/lib/organisation";
+import { writableOrganisationIds } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 
 import { countUnscoredDeals, lastNightlyRun, runNightlyJob } from "./mutations";
@@ -43,7 +43,8 @@ export async function withSchedulerLock<T>(work: () => Promise<T>): Promise<T | 
 const state = globalThis as unknown as { balloScheduler?: { running: boolean } };
 
 /**
- * One tick, for every organisation in turn (ADR-005): run its nightly job when it is due, or
+ * One tick, for every organisation with full access in turn (ADR-005; a suspended one, or one
+ * that is read-only after its trial, is skipped, E12-11): run its nightly job when it is due, or
  * when it has open deals the engine has never scored (straight after a seed or an import).
  * Only one instance runs a tick at a time: the others get "locked" and skip it (see
  * `withSchedulerLock`). Never throws; a failed run is retried on the next tick and does not stop the other
@@ -65,7 +66,7 @@ async function tickUnlocked(now: Date): Promise<"ran" | "idle" | "failed"> {
   let failed = false;
   let organisationIds: string[] = [];
   try {
-    organisationIds = await activeOrganisationIds();
+    organisationIds = await writableOrganisationIds(now);
   } catch (err) {
     process.stderr.write(`[jobs] nightly recompute failed: ${String(err)}\n`);
     return "failed";
