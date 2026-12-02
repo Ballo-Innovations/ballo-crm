@@ -22,9 +22,11 @@ import {
   dealAssigned,
   dealStageChanged,
   dealUpdated,
+  leadBackFromNurture,
   leadConverted,
 } from "@/modules/notifications/service";
 
+import { canNurture, NURTURE_RETURN_STATUS, nurtureInputSchema, revisitTaskTitle } from "./nurture";
 import { getStageConfig, leadReadFilter } from "./queries";
 import {
   accountForConvert,
@@ -61,6 +63,8 @@ const LEAD_FIELDS = {
   notes: true,
   ownerId: true,
   createdAt: true,
+  revisitAt: true,
+  nurtureReason: true,
 } as const;
 
 type SavedLead = { id: string; status: string; ownerId: string | null } & Record<string, unknown>;
@@ -116,7 +120,9 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
   if (!canEditLead(user, { ownerId: before.ownerId })) {
     throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can change it.");
   }
-  const { ownerId: requested, ...data } = parseInput(leadInputSchema, raw);
+  const { ownerId: requested, ...parsed } = parseInput(leadInputSchema, raw);
+  // A nurtured lead stays parked while its details are edited; Bring back ends the nurture.
+  const data = before.status === "NURTURE" ? { ...parsed, status: before.status } : parsed;
   // Picking up an unassigned lead makes it the rep's; a manager or admin may reassign it.
   const ownerId = resolveLeadOwner(user, before.ownerId, requested);
   if (ownerId !== before.ownerId) await assertCanOwnLead(db, ownerId);
@@ -133,6 +139,144 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
     () =>
       db.lead.update({ where: { id: leadId }, data: { ...data, ownerId }, select: LEAD_FIELDS }),
   );
+}
+
+// ---------- Nurture (E14-08) ----------
+
+/** The lead, if the user can see it and may change it. */
+async function editableLead(user: SessionUser, leadId: string) {
+  const db = tenantDb(user.organisationId);
+  assertCan(user, "records.edit");
+  const before = await db.lead.findFirst({
+    where: { AND: [await leadReadFilter(user), { id: leadId }] },
+    select: LEAD_FIELDS,
+  });
+  if (!before) throw new AppError("NOT_FOUND", "That lead isn't available.");
+  if (!canEditLead(user, { ownerId: before.ownerId })) {
+    throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can change it.");
+  }
+  return before;
+}
+
+/**
+ * Parks a lead that is not ready to buy: status NURTURE with the date to come back to it and,
+ * optionally, why. It leaves the default list until then. An unowned lead becomes the rep's,
+ * so someone is told when it returns.
+ */
+export async function nurtureLead(
+  user: SessionUser,
+  leadId: string,
+  raw: unknown,
+  now: Date = new Date(),
+) {
+  const db = tenantDb(user.organisationId);
+  const before = await editableLead(user, leadId);
+  if (!canNurture(before.status)) {
+    throw new AppError(
+      "CONFLICT",
+      before.status === "NURTURE"
+        ? "This lead is already being nurtured."
+        : "This lead is closed, so it cannot be nurtured.",
+    );
+  }
+  const data = parseInput(nurtureInputSchema(now), raw);
+  const ownerId = resolveLeadOwner(user, before.ownerId, undefined);
+  return withAudit<SavedLead>(
+    {
+      actor: user,
+      entity: "Lead",
+      entityId: leadId,
+      action: "UPDATE",
+      before,
+      after: (l: SavedLead) => l,
+    },
+    () =>
+      db.lead.update({
+        where: { id: leadId },
+        data: { ...data, status: "NURTURE", ownerId },
+        select: LEAD_FIELDS,
+      }),
+  );
+}
+
+/** Ends a nurture early: the lead is back on the list as Contacted. The reason is kept. */
+export async function resumeLead(user: SessionUser, leadId: string) {
+  const db = tenantDb(user.organisationId);
+  const before = await editableLead(user, leadId);
+  if (before.status !== "NURTURE") {
+    throw new AppError("CONFLICT", "This lead is not being nurtured.");
+  }
+  return withAudit<SavedLead>(
+    {
+      actor: user,
+      entity: "Lead",
+      entityId: leadId,
+      action: "UPDATE",
+      before,
+      after: (l: SavedLead) => l,
+    },
+    () =>
+      db.lead.update({
+        where: { id: leadId },
+        data: { status: NURTURE_RETURN_STATUS, revisitAt: null },
+        select: LEAD_FIELDS,
+      }),
+  );
+}
+
+/**
+ * Brings back every nurtured lead whose revisit date has come: Contacted again, with a task
+ * for its owner due now and a notification. Run by the nightly job and whenever someone in the
+ * organisation has the app open, so a lead returns on its date. Safe to run twice: a lead is
+ * claimed by its status, so it returns once. Returns how many came back.
+ */
+export async function returnDueNurtureLeads(
+  organisationId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const db = tenantDb(organisationId);
+  const due = await db.lead.findMany({
+    where: { status: "NURTURE", revisitAt: { lte: now } },
+    select: LEAD_FIELDS,
+    orderBy: { revisitAt: "asc" },
+    take: 200,
+  });
+  let returned = 0;
+  for (const before of due) {
+    const claimed = await db.lead.updateMany({
+      where: { id: before.id, status: "NURTURE" },
+      data: { status: NURTURE_RETURN_STATUS, revisitAt: null },
+    });
+    if (!claimed.count) continue;
+    returned += 1;
+    await withAudit(
+      {
+        actor: null,
+        organisationId,
+        entity: "Lead",
+        entityId: before.id,
+        action: "UPDATE",
+        before: { status: before.status, revisitAt: before.revisitAt },
+        after: { status: NURTURE_RETURN_STATUS, revisitAt: null },
+      },
+      async () => null,
+    );
+    if (!before.ownerId) continue;
+    await db.task.create({
+      data: {
+        title: revisitTaskTitle(before.company),
+        note: before.nurtureReason,
+        dueAt: now,
+        // The notification below is the reminder; no second "due now" for the same thing.
+        dueNotifiedAt: now,
+        ownerId: before.ownerId,
+        source: "AUTOMATION",
+        leadId: before.id,
+      },
+    });
+    await createNotification(organisationId, leadBackFromNurture(before, "date"), null);
+  }
+  return returned;
 }
 
 // ---------- Opportunities (E1-03) ----------

@@ -21,6 +21,7 @@ import type { Stage } from "@prisma/client";
 import { eventPoints } from "@/modules/accounts/service";
 import { NEXT_STEP_SELECT, toNextStep } from "@/modules/tasks/service";
 
+import { leadOrder, statusFilter } from "./nurture";
 import { buildStageConfig, stageLabels } from "./service";
 import {
   OPEN_STAGES,
@@ -77,6 +78,8 @@ const LEAD_FIELDS = {
   contractId: true,
   account: { select: { name: true } },
   contract: { select: { title: true, annualValue: true } },
+  revisitAt: true,
+  nurtureReason: true,
   tasks: NEXT_STEP_SELECT,
 } as const;
 
@@ -119,29 +122,32 @@ export async function listLeads(user: RbacUser, p: LeadListParams): Promise<Lead
   const where: Prisma.LeadWhereInput = {
     AND: [
       scope,
+      statusFilter(p.status),
       // Suggested and rejected leads wait in the review queue (E13-03, E13-08): they are shown
       // only when asked for by status, never in the default view or its counts.
-      p.status.length ? { status: { in: p.status } } : REVIEWED_ONLY,
+      ...(p.status.length ? [] : [REVIEWED_ONLY]),
       ...(p.sector.length ? [{ sector: { in: p.sector } }] : []),
       ...(p.channel?.length ? [{ channel: { in: p.channel } }] : []),
       ...searchFilter(p.q),
     ],
   };
-  const [total, grandTotal] = await Promise.all([
+  const [total, grandTotal, nurturing] = await Promise.all([
     db.lead.count({ where }),
     db.lead.count({ where: { AND: [scope, REVIEWED_ONLY] } }),
+    db.lead.count({ where: { AND: [scope, { status: "NURTURE" }] } }),
   ]);
   const pageCount = Math.max(1, Math.ceil(total / p.pageSize));
   const page = Math.min(p.page, pageCount);
   const rows = await db.lead.findMany({
     where,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: leadOrder(p),
     skip: (page - 1) * p.pageSize,
     take: p.pageSize,
     select: LEAD_FIELDS,
   });
   return {
     rows: await withOwners(db, rows.map(withNextStep)),
+    nurturing,
     total,
     grandTotal,
     page,

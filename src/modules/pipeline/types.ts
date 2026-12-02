@@ -145,7 +145,14 @@ export type LeadRow = {
   contract?: { title: string; annualValue: number } | null;
   /** The earliest open task (E14-02); null when nothing is planned. */
   nextStep?: NextStep | null;
+  /** Set while the lead is parked as NURTURE (E14-08). */
+  revisitAt?: Date | null;
+  nurtureReason?: string | null;
 };
+
+/** Sorts the leads list offers beyond newest first (E14-08). */
+export const LEAD_SORTS = ["revisit", "-revisit"] as const;
+export type LeadSort = (typeof LEAD_SORTS)[number];
 
 export type LeadListParams = {
   q: string;
@@ -153,12 +160,16 @@ export type LeadListParams = {
   sector: SectorKey[];
   /** Only set when filtering by how leads came in (E9-09). */
   channel?: LeadChannel[];
+  /** Only set when sorting by revisit date (E14-08); otherwise newest first. */
+  sort?: LeadSort;
   page: number;
   pageSize: number;
 };
 
 export type LeadListResult = {
   rows: LeadRow[];
+  /** Leads parked as NURTURE that the user can see (E14-08): the default view leaves them out. */
+  nurturing?: number;
   total: number;
   grandTotal: number;
   page: number;

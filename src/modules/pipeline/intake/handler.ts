@@ -15,8 +15,10 @@ import { assertCan } from "@/lib/rbac";
 import { fieldErrors, parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
-import { leadAssigned } from "@/modules/notifications/service";
+import { leadAssigned, leadBackFromNurture } from "@/modules/notifications/service";
 import { listSectorOptions } from "@/modules/sectors/queries";
+
+import { NURTURE_RETURN_STATUS } from "../nurture";
 
 import {
   clampConfidence,
@@ -368,6 +370,43 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
       : [];
     const same = recent.find((l) => sameCompany(draft.company, l.company, UNKNOWN_COMPANY));
     if (same) return joinLead(db, same.id, audit, join);
+  }
+
+  // Someone being nurtured wrote in: the wait is over, the lead goes back to its owner (E14-08).
+  const parked = person.length
+    ? await db.lead.findFirst({
+        where: { status: "NURTURE", OR: person },
+        select: { ...LEAD_AUDIT_FIELDS, revisitAt: true, nurtureReason: true },
+        orderBy: { createdAt: "asc" },
+      })
+    : null;
+  if (parked) {
+    const data = {
+      status: NURTURE_RETURN_STATUS,
+      revisitAt: null,
+      notes: appendNote(parked.notes, draft.notes),
+      email: parked.email ?? draft.email,
+      phone: parked.phone ?? draft.phone,
+    };
+    await withAudit(
+      {
+        actor: ctx.actor,
+        organisationId,
+        entity: "Lead",
+        entityId: parked.id,
+        action: "UPDATE",
+        before: parked,
+        after: (l: unknown) => l,
+      },
+      () =>
+        db.lead.update({
+          where: { id: parked.id },
+          data,
+          select: { ...LEAD_AUDIT_FIELDS, revisitAt: true },
+        }),
+    );
+    await createNotification(organisationId, leadBackFromNurture(parked, "reply"), ctx.actor?.id);
+    return { kind: "MERGED", leadId: parked.id };
   }
 
   const account = await matchAccount(db, {

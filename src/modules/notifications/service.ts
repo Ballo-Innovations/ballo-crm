@@ -148,6 +148,29 @@ export function leadConverted(
   };
 }
 
+/** A nurtured lead is back on its owner's list: its date came, or the person wrote in (E14-08). */
+export function leadBackFromNurture(
+  lead: { id: string; company: string; ownerId: string | null; nurtureReason?: string | null },
+  why: "date" | "reply",
+): NotificationDraft {
+  const reason = lead.nurtureReason ? ` You parked it because: ${lead.nurtureReason}` : "";
+  return why === "reply"
+    ? {
+        userId: lead.ownerId,
+        kind: "MESSAGE_RECEIVED",
+        title: `${lead.company} wrote back`,
+        body: `The lead was being nurtured and is back on your list.${reason}`,
+        href: `/leads?open=${lead.id}`,
+      }
+    : {
+        userId: lead.ownerId,
+        kind: "TASK_ASSIGNED",
+        title: `Time to revisit ${lead.company}`,
+        body: `Its nurture date has come, so it is back on your list with a task.${reason}`,
+        href: `/leads?open=${lead.id}`,
+      };
+}
+
 /** Insights worth a ping: warnings and opportunities on an account; plain info stays in the feed. */
 export function insightNotice(
   insight: { title: string; body: string; severity: string; linkHref: string | null },

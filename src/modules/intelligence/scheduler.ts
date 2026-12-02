@@ -9,6 +9,8 @@ import { writableOrganisationIds } from "@/lib/organisation";
 import { applyRetention } from "@/modules/privacy/mutations";
 import { tenantDb } from "@/lib/tenant-db";
 
+import { returnDueNurtureLeads } from "@/modules/pipeline/mutations";
+
 import { countUnscoredDeals, lastNightlyRun, runNightlyJob } from "./mutations";
 import { jobsEnabled, nightlyDue } from "./service";
 
@@ -74,6 +76,12 @@ async function tickUnlocked(now: Date): Promise<"ran" | "idle" | "failed"> {
   }
   for (const organisationId of organisationIds) {
     try {
+      // Nurtured leads come back on their date (E14-08), whether or not the nightly job is due.
+      await returnDueNurtureLeads(organisationId, now).catch((err: unknown) => {
+        process.stderr.write(
+          `[jobs] nurture return failed for ${organisationId}: ${String(err)}\n`,
+        );
+      });
       const db = tenantDb(organisationId);
       const due = nightlyDue(now, await lastNightlyRun(db)) || (await countUnscoredDeals(db)) > 0;
       if (!due) continue;
