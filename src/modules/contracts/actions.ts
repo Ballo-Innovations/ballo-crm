@@ -26,8 +26,14 @@ async function run<T>(work: (user: SessionUser) => Promise<T>): Promise<ActionRe
     revalidatePath("/contracts");
     return { ok: true, data };
   } catch (err) {
-    return { ok: false, ...errorResponse(err).body };
+    return fail(err);
   }
+}
+
+/** The error body for the client; unexpected errors are logged on the server first. */
+function fail(err: unknown): { ok: false } & ErrorBody {
+  if (!(err instanceof AppError)) console.error("[contracts]", err);
+  return { ok: false, ...errorResponse(err).body };
 }
 
 export async function prefillAction(accountId: string, opportunityId: string | null) {
@@ -76,6 +82,6 @@ export async function signContractAction(input: {
     revalidatePath("/contracts");
     return { ok: true as const, data: { status: data.status } };
   } catch (err) {
-    return { ok: false as const, ...errorResponse(err).body };
+    return fail(err);
   }
 }
