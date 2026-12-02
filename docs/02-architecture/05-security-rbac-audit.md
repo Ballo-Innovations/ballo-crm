@@ -73,6 +73,12 @@ Enforced server-side in `requireRole()` and row filters in `queries.ts`. UI hide
 - Retention note in Admin → Data Protection page (policy text, configurable days).
 - Passwords: bcrypt. Sessions: httpOnly cookies. API keys: hashed, shown once.
 - Signing links: single-use tokens, IP + timestamp recorded.
+- Password reset (self-service): `/forgot-password` always gives the same answer, so it never
+  shows whether an account exists, and is rate-limited per email (3) and per caller (10) in 15
+  minutes. Only people who can sign in get a link. The link carries a 32-byte token; only its
+  SHA-256 is stored (`PasswordResetToken`), it works once and for 30 minutes, and using it
+  closes every other open link for that person. The change is audited (`User` UPDATE, no actor).
+  The email goes through the email adapter and is logged in `IntegrationLog` like any other.
 
 ## Checklist before demo
 

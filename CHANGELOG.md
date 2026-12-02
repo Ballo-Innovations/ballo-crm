@@ -7,6 +7,15 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Added
+
+- Self-service password reset: "Forgot password?" on `/login` opens `/forgot-password`, which
+  emails a single-use, 30-minute link (`/reset-password/<token>`) through the email adapter
+  (logged in `IntegrationLog`). Same answer whether or not the account exists; rate-limited per
+  email and per caller; only the token's hash is stored (new `PasswordResetToken` table); the
+  change is audited and closes every other open link. Expired, used and invalid links each say
+  so and offer a new one. Admins can still set a user's password.
+
 ### Changed
 
 - Deploy notes for multi-tenancy (runbook, "Multi-tenancy: what the deploy of ADR-005

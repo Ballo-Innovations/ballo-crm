@@ -125,7 +125,9 @@ Reference: option F in `docs/03-design/reference/login-options.html`.
 - **Form inside the island:** "SIGN IN" as a small uppercase heading; labels above, underlined
   fields (52px, 1.5px `--line` underline, `--ink` on focus, `--danger` on error). This is the only
   place that does not use pill fields. Password has a show/hide button and a Caps Lock warning.
-  "Forgot password?" explains that the workspace admin resets passwords. White pill submit
+  "Forgot password?" opens `/forgot-password` (same layout, "RESET PASSWORD"), which emails a
+  single-use reset link; `/reset-password/<token>` sets the new password. An admin can still set
+  a password for a user. White pill submit
   button ("Sign in", busy label "Signing in…"). A shield line at the bottom: invite-only access.
 - **Phone (≤1024px):** stacks: logo and a smaller greeting on top, the island fills the rest
   with a 10px inset and 24px radius.
