@@ -3,6 +3,15 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Self-contained server bundle for the Docker image (see Dockerfile, `runner` target).
   output: "standalone",
+  // @react-pdf/renderer (contract PDFs, E7-03) uses pdfkit, which loads its standard fonts
+  // (Helvetica) with a run-time require of its own `js/standard-fonts` folder. Bundled into the
+  // server chunk that path is gone, so Node loads the package from node_modules instead; and
+  // file tracing cannot follow that require, so the font folder is listed for the standalone
+  // build explicitly. Without both, every contract PDF fails in the built app.
+  serverExternalPackages: ["@react-pdf/renderer"],
+  outputFileTracingIncludes: {
+    "/**": ["./node_modules/.pnpm/pdfkit@*/node_modules/pdfkit/js/standard-fonts/**/*"],
+  },
   // Lets pages call forbidden() for a real 403 (role checks, E0-05).
   experimental: { authInterrupts: true },
   // Old module URLs from before the nav followed the design system.

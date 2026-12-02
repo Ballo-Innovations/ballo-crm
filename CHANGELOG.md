@@ -9,6 +9,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Contract PDFs failed in the built app ("Cannot load the standard font Helvetica"): pdfkit, used
+  by @react-pdf/renderer, loads its standard fonts from its own package folder at run time, which
+  was missing once bundled. `@react-pdf/renderer` is now loaded from node_modules
+  (`serverExternalPackages`) and pdfkit's `js/standard-fonts` folder is traced into the
+  standalone build. Fixes the contracts e2e spec (TC-60..63) failing on dev since #118.
+
+### Fixed
+
 - Settings: the section tabs no longer collapse to nothing when a tab's content is tall, so every tab can be reached again.
 
 
