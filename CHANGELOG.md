@@ -9,6 +9,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Engagement: on phones the Log engagement button no longer covers the search box; it wraps below the filters.
+- Demo data: the seed adds 12 fictional open leads, so the Leads page is not empty in a demo. Reruns never duplicate them.
+
+
+### Fixed
+
 - The nightly scheduler takes a Postgres advisory lock for each tick, so with more than one app
   instance only one runs the job and the others skip that tick.
 - /engagement: the log counter reads "600 of 600 events, all time", so it is not mistaken for
