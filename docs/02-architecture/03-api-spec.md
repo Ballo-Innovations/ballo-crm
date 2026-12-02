@@ -65,7 +65,6 @@ switcher and `/onboarding`, not REST routes.
 | POST            | /integrations/espf/sync                   | MANAGER           | adapter                                                                                                                                                                                                                                                        |
 | GET             | /openapi.json                             | public            |                                                                                                                                                                                                                                                                |
 
-
 ## Planned routes (lead engine, E13): not built yet
 
 Kept out of the table above, which `openapi.test.ts` checks against the generated document: each
@@ -80,5 +79,5 @@ ticket moves its route into the table when it builds it.
 - `PATCH /admin/lead-sources/{key}` (ADMIN): E13-09. `{enabled? intervalMinutes? threshold? config?}`, config checked by the source's schema
 - `POST /admin/lead-sources/{key}/run` (ADMIN): E13-04. Runs one source now and returns the run's counts. Audited
 - `GET/POST/DELETE /admin/do-not-contact` (ADMIN): E13-46
-| GET             | /platform/organisations                   | platform admin    | E12-14. Every organisation: plan, status, trial end, active members, created date. Session only (an API key is never enough); 404 for anyone without `platformAdmin`. Not in the public OpenAPI document                                                                                                          |
-| PATCH           | /platform/organisations/{id}              | platform admin    | E12-14. One console command: `{action: "suspend" \| "reactivate" \| "activate" \| "endTrial"}`, `{action: "extendTrial", days}` (1 to 90) or `{action: "changePlan", plan}`. 409 when it does not apply to the organisation's state; 404 for anyone without `platformAdmin`. Audited in the affected organisation |
+  | GET | /platform/organisations | platform admin | E12-14. Every organisation: plan, status, trial end, active members, created date. Session only (an API key is never enough); 404 for anyone without `platformAdmin`. Not in the public OpenAPI document |
+  | PATCH | /platform/organisations/{id} | platform admin | E12-14. One console command: `{action: "suspend" \| "reactivate" \| "activate" \| "endTrial"}`, `{action: "extendTrial", days}` (1 to 90) or `{action: "changePlan", plan}`. 409 when it does not apply to the organisation's state; 404 for anyone without `platformAdmin`. Audited in the affected organisation |
