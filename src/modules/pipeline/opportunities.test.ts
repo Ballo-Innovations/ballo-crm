@@ -9,6 +9,7 @@ import {
   closeFields,
   formatLostReason,
   provisionalWeightedValue,
+  resolveDealOwner,
 } from "./service";
 import { LOST_REASONS, opportunityInputSchema, stageChangeSchema } from "./types";
 
@@ -155,5 +156,42 @@ describe("canEditOpportunity", () => {
     expect(
       canEditOpportunity({ id: "k", role: "MARKETING", teamId: null }, { ownerId: "u1" }),
     ).toBe(false);
+  });
+});
+
+// Deal owner reassignment: managers and admins hand a deal to someone else; reps cannot.
+describe("resolveDealOwner", () => {
+  const rep = { id: "rep", role: "REP" as const };
+  const manager = { id: "mgr", role: "MANAGER" as const };
+  const admin = { id: "adm", role: "ADMIN" as const };
+
+  it("keeps the owner when nothing is asked", () => {
+    expect(resolveDealOwner(manager, "rep", undefined)).toBe("rep");
+    expect(resolveDealOwner(admin, "rep", null)).toBe("rep");
+  });
+
+  it("lets a manager or admin hand the deal to someone else", () => {
+    expect(resolveDealOwner(manager, "rep", "other-rep")).toBe("other-rep");
+    expect(resolveDealOwner(admin, "rep", "mgr")).toBe("mgr");
+  });
+
+  it("ignores an owner a rep sends", () => {
+    expect(resolveDealOwner(rep, "rep", "other-rep")).toBe("rep");
+  });
+});
+
+describe("opportunityInputSchema ownerId", () => {
+  const base = {
+    accountId: "acc",
+    name: "Colocation",
+    amount: "1000",
+    closeDate: "2027-01-31",
+    productCodes: "",
+  };
+
+  it("is optional, and a blank means no change", () => {
+    expect(parseInput(opportunityInputSchema, base).ownerId).toBeUndefined();
+    expect(parseInput(opportunityInputSchema, { ...base, ownerId: "" }).ownerId).toBeUndefined();
+    expect(parseInput(opportunityInputSchema, { ...base, ownerId: " u1 " }).ownerId).toBe("u1");
   });
 });

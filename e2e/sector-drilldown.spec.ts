@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
-import { e2eUser, expectNoHorizontalScroll, signIn } from "./helpers";
+import { e2eUser, expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
 
 // E6-03: the sector drilldown opens from a row of the Vertical Sales Index and shows the
 // sector's accounts, ARR trend, product mix, top opportunities and the whitespace matrix with
@@ -63,7 +63,7 @@ async function signInAs(page: Page, email: string) {
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(e2eUser.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
 }
 
 test("a VSI row opens the sector: summary, trend, mix, accounts, deals and whitespace", async ({

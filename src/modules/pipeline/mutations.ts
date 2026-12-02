@@ -18,6 +18,7 @@ import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligenc
 import { createNotification } from "@/modules/notifications/mutations";
 import {
   accountDealCreated,
+  dealAssigned,
   dealStageChanged,
   dealUpdated,
   leadConverted,
@@ -29,6 +30,7 @@ import {
   canEditOpportunity,
   closeFields,
   provisionalWeightedValue,
+  resolveDealOwner,
   resolveLeadOwner,
   splitContactName,
 } from "./service";
@@ -177,8 +179,22 @@ async function notifyAccountOwner(
   if (account) await createNotification(accountDealCreated(deal, account, user), user.id);
 }
 
+/** A deal is handed only to an active user. */
+async function assertCanOwnDeal(ownerId: string) {
+  const owner = await db.user.findFirst({
+    where: { id: ownerId, active: true },
+    select: { id: true },
+  });
+  if (!owner) {
+    throw new AppError("VALIDATION", "Pick an active user to own the deal.", {
+      ownerId: "Pick an active user to own the deal.",
+    });
+  }
+}
+
 export async function createOpportunity(user: SessionUser, raw: unknown) {
   assertCan(user, "records.edit");
+  // A new deal is always the creator's: the ownerId below overrides any in the input.
   const data = parseInput(opportunityInputSchema, raw);
   await assertAccountVisible(user, data.accountId);
   const saved = await withAudit<SavedOpportunity>(
@@ -209,8 +225,12 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
 export async function updateOpportunity(user: SessionUser, id: string, raw: unknown) {
   assertCan(user, "records.edit");
   const before = await editableOpportunity(user, id);
-  const data = parseInput(opportunityInputSchema, raw);
+  const { ownerId: requested, ...data } = parseInput(opportunityInputSchema, raw);
   if (data.accountId !== before.accountId) await assertAccountVisible(user, data.accountId);
+  // Managers and admins may hand the deal on; a rep's request is ignored.
+  const ownerId = resolveDealOwner(user, before.ownerId, requested);
+  const reassigned = ownerId !== before.ownerId;
+  if (reassigned) await assertCanOwnDeal(ownerId);
   const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
@@ -225,6 +245,7 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
         where: { id },
         data: {
           ...data,
+          ownerId,
           stage: undefined, // the stage moves only through changeOpportunityStage
           weightedValue: provisionalWeightedValue(data.amount, before.stage),
         },
@@ -232,7 +253,11 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
       }),
   );
   await recomputeOpportunity(id);
-  await createNotification(dealUpdated(saved, user), user.id);
+  // The new owner hears it as an assignment, not also as an edit.
+  await createNotification(
+    reassigned ? dealAssigned(saved, user) : dealUpdated(saved, user),
+    user.id,
+  );
   return saved;
 }
 

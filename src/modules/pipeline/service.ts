@@ -94,6 +94,19 @@ export function resolveLeadOwner(
   return current ?? (user.role === "REP" ? user.id : null);
 }
 
+/**
+ * The deal's owner after an edit. Managers and admins (edit scope "all") may hand it to someone
+ * else; anyone else's request, or no request, keeps the current owner. A deal always has one.
+ */
+export function resolveDealOwner(
+  user: { id: string; role: Role },
+  current: string,
+  requested: string | null | undefined,
+): string {
+  if (!requested) return current;
+  return scopeFor(user.role, "records.edit") === "all" ? requested : current;
+}
+
 export function canEditLead(
   user: { id: string; role: Role },
   lead: { ownerId: string | null; status?: string },

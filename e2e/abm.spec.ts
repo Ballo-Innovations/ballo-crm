@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
-import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
 
 // E3-03: the ABM tab at /accounts?tab=abm (and the /abm shortcut) lists only Tier 1 and Tier 2
 // accounts with sector, tier, owner, ARR, engagement and open pipeline; sortable and searchable;
@@ -39,7 +39,7 @@ async function signInAs(page: Page, email: string) {
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
 }
 
 test("lists strategic accounts with their columns, searchable and sortable", async ({ page }) => {

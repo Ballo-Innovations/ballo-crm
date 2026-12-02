@@ -46,6 +46,7 @@ export function OpportunityDrawerBody({
   deal,
   preset,
   accounts,
+  owners = [],
   canCreate,
   canEdit,
   canContract = false,
@@ -63,6 +64,8 @@ export function OpportunityDrawerBody({
   deal: OpportunityDetail | "error" | null;
   preset: OpenStage;
   accounts: { id: string; name: string }[];
+  /** Managers and admins may change the owner (empty for reps, who keep their deals). */
+  owners?: { id: string; name: string }[];
   canCreate: boolean;
   canEdit: boolean;
   /** Legal, managers and admins may turn a won deal into a contract (E7-07). */
@@ -122,6 +125,7 @@ export function OpportunityDrawerBody({
         deal={deal}
         preset={preset}
         accounts={accounts}
+        owners={owners}
         onSaved={() => setEditing(false)}
         onCancel={() => setEditing(false)}
       />
@@ -487,6 +491,7 @@ function DealForm({
   prefill = null,
   preset,
   accounts,
+  owners = [],
   onSaved,
   onCancel,
 }: {
@@ -494,6 +499,7 @@ function DealForm({
   prefill?: OpportunityPrefill | null;
   preset: OpenStage;
   accounts: { id: string; name: string }[];
+  owners?: { id: string; name: string }[];
   onSaved: (id: string) => void;
   onCancel: () => void;
 }) {
@@ -524,6 +530,7 @@ function DealForm({
       competitorPresent: fd.get("competitorPresent") ? "true" : "false",
       budgetConfirmed: fd.get("budgetConfirmed") ? "true" : "false",
       ...(deal ? {} : { stage: preset }),
+      ...(deal && fd.has("ownerId") ? { ownerId: String(fd.get("ownerId") ?? "") } : {}),
     };
     startSaving(async () => {
       const res = deal
@@ -640,6 +647,32 @@ function DealForm({
         defaultValue={(deal?.productCodes ?? prefill?.productCodes ?? []).join(", ")}
         error={errors.productCodes}
       />
+      {deal && owners.length > 0 && (
+        <label className="flex flex-col gap-1.5 pt-3">
+          <span className={cn("text-[13px] font-semibold", errors.ownerId && "text-danger")}>
+            Owner
+          </span>
+          <select
+            name="ownerId"
+            defaultValue={deal.ownerId}
+            className={cn(select, errors.ownerId && "border-danger")}
+          >
+            {!owners.some((o) => o.id === deal.ownerId) && (
+              <option value={deal.ownerId}>{deal.owner}</option>
+            )}
+            {owners.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+          {errors.ownerId ? (
+            <span className="text-danger pl-1 text-xs">{errors.ownerId}</span>
+          ) : (
+            <span className="text-mute pl-1 text-xs">The new owner is notified.</span>
+          )}
+        </label>
+      )}
       <div className="flex flex-col gap-2 pt-3 text-sm">
         <label className="flex items-center gap-2">
           <input

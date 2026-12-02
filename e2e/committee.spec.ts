@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
-import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
 
 // E3-02: add, edit and remove buying committee members on a deal from the opportunity drawer;
 // the committee map shows roles as columns with stance, a blocker is visible (TC-31), and the
@@ -151,7 +151,7 @@ test("a read-only role sees the map without edit controls", async ({ page }, inf
   await page.getByLabel("Work email").fill("thandiwe@compass.zm");
   await page.getByLabel("Password").fill(process.env.E2E_PASSWORD ?? "Compass!2026");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
 
   await page.goto(`/pipeline?open=${opp.id}`);
   const map = page.getByTestId("committee-map");

@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
-import { e2eUser, expectNoHorizontalScroll } from "./helpers";
+import { e2eUser, expectNoHorizontalScroll, signInWait } from "./helpers";
 
 // E4-06: the Focus List ranks open deals by weighted value x urgency and shows the top 5 to a
 // rep (their own) and the top 10 to a manager, with an urgency chip and a one-line reason.
@@ -83,7 +83,7 @@ async function signInAs(page: Page, email: string) {
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(e2eUser.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname !== "/login", { timeout: 15_000 });
+  await page.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
 }
 
 test("a rep sees their own top 5, ranked by weighted value x urgency, with chips and reasons", async ({
