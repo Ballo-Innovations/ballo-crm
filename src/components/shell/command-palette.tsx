@@ -133,11 +133,12 @@ export function CommandPalette({
         {searching && records.length === 0 && (
           <Command.Loading className="text-mute px-3 py-2 text-xs">Searching…</Command.Loading>
         )}
-        <Command.Empty className="text-mute p-[30px] text-center text-sm">
-          {searching
-            ? "Searching…"
-            : `No results for “${query}”. Try a company, contact or action.`}
-        </Command.Empty>
+        {/* while searching the line above says so; saying it here too showed it twice */}
+        {!searching && (
+          <Command.Empty className="text-mute p-[30px] text-center text-sm">
+            {`No results for “${query}”. Try a company, contact or action.`}
+          </Command.Empty>
+        )}
 
         {records.length > 0 &&
           SEARCH_GROUPS.map((group) => {

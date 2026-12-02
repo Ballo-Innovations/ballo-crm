@@ -5,6 +5,7 @@ import { Trophy, XCircle } from "lucide-react";
 
 import { CommitteeEditor } from "@/components/abm/committee-map";
 import { notify } from "@/components/feedback/notify";
+import { DrawerActions } from "@/components/shared/docked-drawer";
 import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
@@ -322,6 +323,7 @@ function DealSummary({
                 <>
                   <AppButton
                     variant="secondary"
+                    size="sm"
                     icon={Trophy}
                     onClick={() => onCloseDeal("CLOSED_WON")}
                   >
@@ -616,14 +618,14 @@ function DealForm({
           A competitor is in the running
         </label>
       </div>
-      <div className="mt-4 flex gap-2">
-        <AppButton type="submit" loading={saving}>
-          Save deal
-        </AppButton>
+      <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel
         </AppButton>
-      </div>
+        <AppButton type="submit" loading={saving}>
+          Save deal
+        </AppButton>
+      </DrawerActions>
     </form>
   );
 }
