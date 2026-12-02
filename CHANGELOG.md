@@ -45,6 +45,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E12-18: Settings has a "Pipeline stages" tab (Admin only) to change the stage settings after
+  onboarding: each stage's name, win probability and whether it is used. It saves through the
+  same audited `saveStageSettings` as onboarding and uses the same editor
+  (`src/components/shared/stage-editor.tsx`). Each rule's message now names its stage and field,
+  so it shows next to that field, in Settings and in onboarding; a stage that holds open deals
+  has its switch locked and says why; saving asks for confirmation because every open deal is
+  rescored (`e2e/settings-stages.spec.ts`).
 - CSV export and import. "Export CSV" on Leads, Accounts and Pipeline downloads the list as it is
   filtered (all pages), through `GET /api/v1/export/{leads|accounts|opportunities}.csv` with the
   list's own visibility rules; money in kwacha with two decimals, dates ISO 8601 UTC; each export
@@ -92,8 +99,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
     platform's own.
   - Not built yet (E12-09 onward): row-level security, billing and payment, enforcing the trial
     end, emailed invitations, a platform admin console,
-    per-organisation sectors, currency and time zone, free-form stages, a stage settings screen
-    after onboarding, per-organisation webhook secrets and recommendation rules.
+    per-organisation sectors, currency and time zone, free-form stages, per-organisation webhook
+    secrets and recommendation rules.
 
 ### Fixed
 

@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, Check, Info, Plus, Sparkles, Trash2 } from "luci
 import { AppButton } from "@/components/shared/app-button";
 import { LoaderPill } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
-import { Switch } from "@/components/ui/switch";
+import { StageEditor, type StageErrors } from "@/components/shared/stage-editor";
 import { cn } from "@/lib/utils";
 import {
   completeOnboardingAction,
@@ -15,7 +15,8 @@ import {
 } from "@/modules/onboarding/actions";
 import { templateSetup } from "@/modules/onboarding/service";
 import { MAX_SETUP_PRODUCTS, type Setup } from "@/modules/onboarding/types";
-import { OPEN_STAGES } from "@/modules/pipeline/types";
+import { stageFieldErrors } from "@/modules/pipeline/service";
+import type { StageSetting } from "@/modules/pipeline/types";
 
 type Step = "business" | "pipeline" | "products";
 const STEPS: { key: Step; label: string }[] = [
@@ -45,6 +46,7 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [source, setSource] = useState<"ai" | "template" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stageErrors, setStageErrors] = useState<StageErrors>({});
   const [drafting, startDraft] = useTransition();
   const [saving, startSave] = useTransition();
   const busy = drafting || saving;
@@ -78,7 +80,16 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
           })),
       });
       // A successful save redirects, so a result here is always a refusal.
-      if (res && !res.ok) setError(res.error.message);
+      if (!res || res.ok) return;
+      // A stage rule is shown next to its field, back on the stages step.
+      const refused = stageFieldErrors(res.error.fields, stages).fields;
+      setStageErrors(refused);
+      if (Object.keys(refused).length) {
+        setStep("pipeline");
+        setError("Fix the highlighted stages, then finish again.");
+      } else {
+        setError(res.error.message);
+      }
     });
 
   const skip = () =>
@@ -87,8 +98,15 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
       if (res && !res.ok) setError(res.error.message);
     });
 
-  const setStage = (key: string, change: Partial<(typeof stages)[number]>) =>
+  const setStage = (key: StageSetting["stage"], change: Partial<StageSetting>) => {
     setStages((all) => all.map((s) => (s.stage === key ? { ...s, ...change } : s)));
+    // A message stays until its own field changes.
+    setStageErrors((all) =>
+      Object.fromEntries(
+        Object.entries(all).filter(([k]) => !Object.keys(change).some((f) => k === `${key}.${f}`)),
+      ),
+    );
+  };
   const setProduct = (index: number, change: Partial<ProductRow>) =>
     setProducts((all) => all.map((p, i) => (i === index ? { ...p, ...change } : p)));
 
@@ -165,59 +183,7 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
             </p>
             <SourceNote source={source} />
           </div>
-          <ul className="flex flex-col gap-2.5">
-            {stages.map((s) => {
-              const open = (OPEN_STAGES as readonly string[]).includes(s.stage);
-              return (
-                <li
-                  key={s.stage}
-                  data-testid={`stage-${s.stage}`}
-                  className={cn(
-                    "bg-main grid grid-cols-[1fr_auto] items-center gap-3 rounded-[22px] p-3 md:grid-cols-[1fr_130px_auto]",
-                    !s.enabled && "opacity-55",
-                  )}
-                >
-                  <input
-                    aria-label={`Name of the ${s.stage.toLowerCase().replace("_", " ")} stage`}
-                    value={s.name}
-                    maxLength={40}
-                    onChange={(e) => setStage(s.stage, { name: e.target.value })}
-                    className={cn(fieldClass, "col-span-2 md:col-span-1")}
-                  />
-                  {open ? (
-                    <label className="text-mute flex items-center gap-2 text-sm">
-                      <input
-                        aria-label={`Win probability of ${s.name}, percent`}
-                        type="number"
-                        min={1}
-                        max={99}
-                        disabled={!s.enabled}
-                        value={Math.round(s.probability * 100)}
-                        onChange={(e) =>
-                          setStage(s.stage, { probability: Number(e.target.value) / 100 })
-                        }
-                        className={cn(fieldClass, "w-[84px] text-right tabular-nums")}
-                      />
-                      % win
-                    </label>
-                  ) : (
-                    <span className="text-mute text-sm">
-                      {s.stage === "CLOSED_WON" ? "100% (won)" : "0% (lost)"}
-                    </span>
-                  )}
-                  {open ? (
-                    <Switch
-                      aria-label={`Use the ${s.name} stage`}
-                      checked={s.enabled}
-                      onCheckedChange={(enabled) => setStage(s.stage, { enabled })}
-                    />
-                  ) : (
-                    <span className="hidden md:block" />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <StageEditor stages={stages} errors={stageErrors} onChange={setStage} disabled={saving} />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("business")}>
               Back
