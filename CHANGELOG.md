@@ -36,6 +36,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   rule output (ADR-002); no model is called. On desktop Brutus stays usable beside an open
   record, which now centres in the space beside it; Escape closes the record before Brutus. On
   phones the sheet closes when a record link is followed.
+- `pnpm verify`: the local gate that replaces CI (lint, typecheck, unit + coverage, integration,
+  build, e2e on the production build), with `--fast` and `--no-e2e`; a pre-push hook runs the
+  fast part. `docs/04-delivery/05-git-workflow.md` has the day-to-day routine without CI.
 - E12-01 to E12-08: BalloCRM is a multi-tenant SaaS (ADR-005). It was a single-company install
   built for Infratel; now any B2B sales team can sign up and work in its own organisation.
   - Organisations and memberships: `Organisation` is the tenant, `Membership` holds a person's
