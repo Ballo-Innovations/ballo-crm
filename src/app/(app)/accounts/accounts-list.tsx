@@ -9,6 +9,7 @@ import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { DockedSplit } from "@/components/shared/docked-drawer";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
+import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import { EmptyState, LoadingVeil, NoResults } from "@/components/shared/page-states";
 import { Pagination } from "@/components/shared/pagination";
@@ -287,6 +288,7 @@ export function AccountsList({
                   ))}
                 </select>
               </label>
+              <ExportCsvButton entity="accounts" query={listParamsToQuery(view)} />
             </FilterBar>
 
             <LoadingVeil loading={pending} label="Loading accounts">

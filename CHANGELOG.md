@@ -21,6 +21,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- CSV export and import. "Export CSV" on Leads, Accounts and Pipeline downloads the list as it is
+  filtered (all pages), through `GET /api/v1/export/{leads|accounts|opportunities}.csv` with the
+  list's own visibility rules; money in kwacha with two decimals, dates ISO 8601 UTC; each export
+  is audited. "Import CSV" on Leads previews every row against the lead form's rules, imports
+  the valid rows (up to 2,000) and lists the skipped ones by line; one audit entry per import.
+  Template at `/api/v1/import/leads-template.csv`. Cells that a spreadsheet would run as a
+  formula are written with a leading apostrophe.
 - E12-01 to E12-08: BalloCRM is a multi-tenant SaaS (ADR-005). It was a single-company install
   built for Infratel; now any B2B sales team can sign up and work in its own organisation.
   - Organisations and memberships: `Organisation` is the tenant, `Membership` holds a person's
