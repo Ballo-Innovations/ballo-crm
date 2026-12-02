@@ -7,6 +7,8 @@ import {
   type BalloAdsDelivery,
   type BalloAdsReply,
 } from "./service";
+import { webhookRefusal, type OrganisationAccess } from "@/lib/organisation-access";
+
 import {
   LOG_ADAPTER,
   LOG_DIRECTION,
@@ -18,7 +20,9 @@ import {
 
 /**
  * Inbound BalloAds webhook (E9-08): delivery receipts and replies. Verifies the HMAC first; an
- * unsigned or badly signed request gets 401 and writes nothing. Every verified request writes
+ * unsigned or badly signed request gets 401 and writes nothing. A signed one for an organisation
+ * that may not write is refused and writes nothing either: 403 when it is read-only after its
+ * trial, the same 401 when it is suspended (E12-11, E12-14). Every other verified request writes
  * one IntegrationLog row (direction IN). Storage is injected (`WebhookStore`) so the decision
  * logic is unit-tested; `prismaWebhookStore` in webhook-store.ts is the real one.
  */
@@ -57,6 +61,11 @@ export type WebhookStore = {
    * unknown sender is only logged, as before.
    */
   intakeLead?(input: ReplyLeadInput): Promise<{ outcome: string; leadId?: string }>;
+  /**
+   * What the organisation may do right now. The real store always answers; a store without it
+   * (a unit test's) is treated as having full access.
+   */
+  access?(): Promise<OrganisationAccess>;
 };
 
 export type ReplyLeadInput = {
@@ -69,7 +78,7 @@ export type ReplyLeadInput = {
 };
 
 export type WebhookResponse = {
-  status: 200 | 400 | 401 | 500;
+  status: 200 | 400 | 401 | 403 | 500;
   body: { data: Record<string, unknown> } | { error: { code: string; message: string } };
 };
 
@@ -175,6 +184,9 @@ export async function handleBalloAdsWebhook(
       body: { error: { code: "UNAUTHENTICATED", message: "Invalid or missing signature." } },
     };
   }
+
+  const refusal = webhookRefusal((await deps.store.access?.()) ?? "FULL");
+  if (refusal) return refusal;
 
   const log = deps.log;
   const now = (deps.now ?? (() => new Date()))();

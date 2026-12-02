@@ -24,6 +24,13 @@ read or change another's data.
 - **Who can open an organisation.** Only an active member. A deactivated membership or a
   suspended organisation cannot be opened, by sign-in, by switching or by API key. Someone with
   no organisation they can open cannot sign in.
+- **A read-only organisation cannot write (E12-11).** Once its trial has ended and until it is
+  ACTIVE, every create, update and delete is refused with FORBIDDEN, in one place for all
+  callers: the tenant client (`src/lib/tenant-db.ts`) and `withAudit`, both asking the rule in
+  `src/lib/organisation-access.ts`. Members still sign in, read and export (an export is still
+  audited). API keys read but do not write; a signed webhook is answered 403 and stores
+  nothing; the public enquiry form is closed; the nightly job skips the organisation. The same
+  gate refuses every write of a suspended organisation.
 - **API keys are per organisation.** A key acts with its owner's role and team in the key's
   organisation, and stops working when that membership is deactivated or the organisation is
   suspended. The hash is unique across the platform.

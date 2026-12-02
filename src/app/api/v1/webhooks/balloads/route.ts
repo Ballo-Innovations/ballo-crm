@@ -29,7 +29,9 @@ function webhookSecret(): string | undefined {
  * Which organisation (ADR-005): `?org=<slug>` in the address when there is one. Without it, a
  * signed delivery receipt goes to the organisation that sent the message it is about; a reply
  * has no such anchor and needs the slug. No organisation is answered exactly like a bad
- * signature, and the signature is checked before anything is looked up.
+ * signature, and the signature is checked before anything is looked up. A suspended
+ * organisation is answered the same way by either route, and one that is read-only after its
+ * trial gets 403; neither stores anything (`handleBalloAdsWebhook`, E12-11 and E12-14).
  */
 export async function POST(req: Request) {
   const rawBody = await req.text();

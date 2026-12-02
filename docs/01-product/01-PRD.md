@@ -133,7 +133,18 @@ Multi-tenancy was on this list for the hackathon. It is now in scope and built: 
 - Two companies with the same name get different slugs (`acme`, `acme-2`).
 - Sign-up is rate-limited to 5 an hour per caller. After it the person is signed in and sent to
   onboarding.
-- The trial days left are shown in the app. The end of the trial is not enforced yet (6.9).
+- The trial days left are shown in the app.
+- When the trial ends (E12-11): an organisation that is still trialing becomes read-only at the
+  moment `trialEndsAt` passes (full use in the last second of day 14, read-only from the first
+  second of day 15). Its members still sign in, read every screen and export; every change is
+  refused with FORBIDDEN and a message that says how to continue. This holds for every way in:
+  the app, API keys, webhooks, the public form and the nightly job.
+- A banner on every app page says the trial has ended. Admins get the way to continue; other
+  members are told to ask an admin. There is no payment screen yet (E12-10), so the way to
+  continue is the BalloCRM team's own form, `/enquiry`.
+- The organisation is fully usable again the moment its status is active. Today the platform
+  console sets that (E12-14); a payment will, once billing is built. Active organisations and
+  organisations on Enterprise are never made read-only by a trial date.
 
 ### 6.3 Plans and pricing
 
@@ -206,7 +217,11 @@ Requests with no signed-in user name their organisation explicitly:
   `/api/v1/webhooks/email/inbound`. An unknown slug is answered exactly like a bad signature.
 - The public lead form is `/enquiry?org=<slug>`. Without `org` it is BalloCRM's own sales form
   and writes to the organisation named by `PLATFORM_ORG_SLUG`.
-- The nightly job runs once per organisation that is not suspended.
+- The nightly job runs once per organisation that is neither suspended nor read-only.
+- For an organisation that is read-only after its trial: a correctly signed webhook is answered
+  403 and stores nothing (the sender's retries deliver it if the organisation is made active in
+  time), and its enquiry form shows "This form is not taking enquiries at the moment" in place
+  of the fields and stores nothing. BalloCRM's own form stays open.
 - An invitation link is `/invite/<token>`: the token names the organisation (6.10).
 
 ### 6.10 Invitations by email (E12-13)
@@ -238,7 +253,6 @@ Requests with no signed-in user name their organisation explicitly:
 Each has a ticket in epic E12 (`docs/04-delivery/03-tickets.csv`):
 
 - Billing and payment for a plan (out of scope for now).
-- Enforcing the end of the trial.
 - A platform admin console (see every organisation, suspend one).
 - Per-organisation sectors, currency and time zone: still the fixed sector list, kwacha and
   Lusaka time.

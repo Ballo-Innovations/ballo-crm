@@ -7,6 +7,7 @@ import { ChevronLeft, LayoutDashboard, LogOut, Menu, Search, X } from "lucide-re
 
 import { signOutAction } from "@/app/login/actions";
 import { OrganisationSwitcher } from "@/components/shell/organisation-switcher";
+import { ReadOnlyBanner } from "@/components/shell/read-only-banner";
 import { CompassMark } from "@/components/shared/compass-mark";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import {
@@ -43,6 +44,11 @@ export type ShellOrganisation = {
   name: string;
   /** Days of trial left; null when the organisation is not on a trial. */
   trialDaysLeft: number | null;
+  /**
+   * Set when the trial has ended and the organisation is read-only (E12-11): the day it ended
+   * as shown to people, and whether this person is an admin, who is told how to continue.
+   */
+  readOnly?: { endedOn: string | null; admin: boolean } | null;
   others: { id: string; name: string }[];
 };
 
@@ -292,6 +298,10 @@ export function AppShell({
                 </div>
               </div>
             </header>
+
+            {organisation.readOnly && (
+              <ReadOnlyBanner name={organisation.name} {...organisation.readOnly} />
+            )}
 
             <main
               id="main"

@@ -78,7 +78,8 @@ and tell the team when it has gone out.
   leaves only the two seeded ones.
 - **API keys keep working:** each existing key now belongs to the Infratel organisation and
   acts with its owner's role there.
-- **The nightly job** runs once per organisation that is not suspended; its log lines name the
+- **The nightly job** runs once per organisation that is neither suspended nor read-only after
+  its trial (E12-11); its log lines name the
   organisation when a run fails.
 - **Suspending an organisation** has no screen yet (E12 tickets): it is a change to
   `Organisation.status` in the database, by the host admin.

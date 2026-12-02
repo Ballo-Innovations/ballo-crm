@@ -7,6 +7,8 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
+import { organisationAccessFor } from "@/lib/organisation";
+import { webhookRefusal } from "@/lib/organisation-access";
 import { tenantDb } from "@/lib/tenant-db";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
@@ -73,7 +75,9 @@ function parseJson(raw: string): unknown {
 /**
  * POST /api/v1/webhooks/email/inbound (TC-74). A bad or missing signature is 401 and writes
  * nothing. A signed but malformed body is logged as REJECTED (400). A sender who matches no
- * contact is logged as UNKNOWN_SENDER and creates no event (202). Otherwise each contact with
+ * contact is logged as UNKNOWN_SENDER and creates no event (202). A signed email for an
+ * organisation that is read-only after its trial is 403 and writes nothing; for a suspended one
+ * it is the same 401 as a bad signature (E12-11, E12-14). Otherwise each contact with
  * that email gets an EMAIL_IN event on its account, the account engagement score is
  * recomputed, and the call is logged as PROCESSED (201). A repeated `messageId` is DUPLICATE.
  */
@@ -98,6 +102,9 @@ export async function handleInboundEmail({
       body: { error: { code: "UNAUTHENTICATED", message: "Invalid or missing signature." } },
     };
   }
+  // Signed, but the organisation may not write (E12-11, E12-14): refused, and nothing is stored.
+  const refusal = webhookRefusal(await organisationAccessFor(organisationId));
+  if (refusal) return refusal;
   const db = tenantDb(organisationId);
   const logInbound = (status: InboundStatus, payload: unknown) =>
     logInboundEmail(organisationId, status, payload);

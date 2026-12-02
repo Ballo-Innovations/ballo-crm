@@ -9,6 +9,7 @@ import { Prisma } from "@prisma/client";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
+import { FORM_CLOSED_MESSAGE, organisationAccess } from "@/lib/organisation-access";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { assertCan } from "@/lib/rbac";
 import { fieldErrors, parseInput } from "@/lib/validation";
@@ -288,13 +289,19 @@ export async function submitWebsiteEnquiry(
   if (form.website) return { ok: true };
 
   // The slug names the organisation; this lookup is on the platform client because there is no
-  // tenant until it resolves. An unknown or suspended one has no form to send to.
+  // tenant until it resolves. An unknown or suspended one has no form to send to. One that is
+  // read-only after its trial (E12-11) takes no enquiries: the visitor is told so and nothing
+  // is stored, rather than leads nobody can work on piling up unseen.
   const organisation = await platformDb.organisation.findUnique({
     where: { slug: opts.organisationSlug },
-    select: { id: true, status: true },
+    select: { id: true, status: true, plan: true, trialEndsAt: true },
   });
-  if (!organisation || organisation.status === "SUSPENDED") {
+  const access = organisation ? organisationAccess(organisation, new Date()) : "SUSPENDED";
+  if (!organisation || access === "SUSPENDED") {
     return { ok: false, code: "NOT_FOUND", message: "This form is not available." };
+  }
+  if (access === "READ_ONLY") {
+    return { ok: false, code: "FORBIDDEN", message: FORM_CLOSED_MESSAGE };
   }
 
   await ingestLead(

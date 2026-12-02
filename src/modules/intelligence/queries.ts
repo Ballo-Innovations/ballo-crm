@@ -5,6 +5,7 @@
 
 import "server-only";
 
+import { organisationCanWrite } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { TEMPLATE_MODEL } from "@/lib/narrative-client";
 import { InsightSeverity, type Sector } from "@prisma/client";
@@ -60,6 +61,8 @@ export async function getScoreView(
   let deal = await db.opportunity.findFirst({ where, select });
   if (!deal) return null;
   if (!deal.explanation) {
+    // Scoring writes; a read-only organisation (E12-11) sees the deal as not scored yet.
+    if (!(await organisationCanWrite(user.organisationId))) return null;
     await recomputeOpportunity(db, opportunityId, { now });
     deal = await db.opportunity.findFirst({ where, select });
     if (!deal?.explanation) return null;
@@ -330,7 +333,10 @@ export async function listInsights(
   now: Date = new Date(),
 ): Promise<InsightFeed> {
   const db = tenantDb(user.organisationId);
-  if ((await db.insight.count()) === 0) await refreshInsights(db, now);
+  // Building the feed writes; a read-only organisation (E12-11) keeps the feed it has.
+  if ((await db.insight.count()) === 0 && (await organisationCanWrite(user.organisationId))) {
+    await refreshInsights(db, now);
+  }
   const rows = await db.insight.findMany({
     where: {
       dismissed: false,

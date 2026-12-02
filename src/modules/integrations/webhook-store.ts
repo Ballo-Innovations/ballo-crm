@@ -3,6 +3,7 @@ import "server-only";
 import { EngagementType, LeadChannel, type Prisma } from "@prisma/client";
 
 import { db as platformDb } from "@/lib/db";
+import { organisationAccessFor } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
@@ -43,6 +44,8 @@ export async function organisationIdForMessage(messageId: string): Promise<strin
 export const prismaWebhookStore = (organisationId: string): WebhookStore => {
   const db = tenantDb(organisationId);
   return {
+    access: () => organisationAccessFor(organisationId),
+
     async recordDelivery(update) {
       const delivery = {
         status: update.status,

@@ -5,6 +5,7 @@ import { AppButton } from "@/components/shared/app-button";
 import { StageSettingsProvider } from "@/components/pipeline/stage-settings";
 import { AppShell } from "@/components/shell/app-shell";
 import { getSessionUser } from "@/lib/auth";
+import { formatDate } from "@/lib/dates";
 import { can } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { getStageConfig } from "@/modules/pipeline/queries";
@@ -36,6 +37,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       organisation={{
         name: organisation.name,
         trialDaysLeft: organisation.trialDaysLeft,
+        // E12-11: after the trial the organisation is read-only until it is made active.
+        readOnly:
+          organisation.access === "READ_ONLY"
+            ? {
+                endedOn: organisation.trialEndsAt ? formatDate(organisation.trialEndsAt) : null,
+                admin: can(user, "admin.manage"),
+              }
+            : null,
         others: mine.filter((o) => !o.current).map(({ id, name }) => ({ id, name })),
       }}
     >

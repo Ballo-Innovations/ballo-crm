@@ -1,6 +1,8 @@
 import "server-only";
 
 import { db } from "./db";
+import { assertOrganisationWritable } from "./organisation";
+import { isGatedWrite } from "./organisation-access";
 import { scopeArgs } from "./tenant-scope";
 
 /**
@@ -8,18 +10,29 @@ import { scopeArgs } from "./tenant-scope";
  * this, never through `db`: each call is filtered to `organisationId` and each new record is
  * stamped with it, so one customer's query cannot return or change another customer's data.
  *
+ * It is also where a read-only or suspended organisation stops writing (E12-11, E12-14): every
+ * create, update and delete first asks `assertOrganisationWritable`, and gets FORBIDDEN when the
+ * trial has ended or the organisation is suspended. Reads are never held back. The answer is
+ * looked up once per client, and a client lives for one request, so an organisation made ACTIVE
+ * can write again on its next request.
+ *
  * `db` itself is for the few places with no organisation yet: sign-in, sign-up, resolving a
  * public token or key to its organisation, and the platform's own jobs that walk every one.
  */
 export function tenantDb(organisationId: string) {
   if (!organisationId) throw new Error("tenantDb needs an organisation id.");
+  let writable: Promise<void> | undefined;
   return db.$extends({
     name: "tenant",
     // Readable on the client and on its transactions, for code that is handed one of them.
     client: { organisationId },
     query: {
       $allModels: {
-        $allOperations({ model, operation, args, query }) {
+        async $allOperations({ model, operation, args, query }) {
+          if (isGatedWrite(model, operation)) {
+            writable ??= assertOrganisationWritable(organisationId);
+            await writable;
+          }
           return query(
             scopeArgs(model, operation, args as Record<string, unknown>, organisationId),
           );
