@@ -156,6 +156,8 @@ export function EngagementLog({
                   }
                   shown={result.total}
                   total={result.grandTotal}
+                  // The chart above counts the last 12 months; the log is every event.
+                  countLabel="events, all time"
                   onClearAll={clearAll}
                 />
               </div>
