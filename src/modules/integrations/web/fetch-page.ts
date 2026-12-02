@@ -50,7 +50,10 @@ export type PageFetcherDeps = {
 
 const DEFAULTS: PageFetcherDeps = {
   resolve: async (host) => (await dnsLookup(host, { all: true })).map((a) => a.address),
-  log: prismaLogWriter,
+  // No organisation, no row: the app's `fetchPage` passes each caller's own writer (ADR-005).
+  log: async () => {
+    throw new Error("A page fetch is logged for an organisation.");
+  },
   now: () => new Date(),
   clock: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -111,7 +114,8 @@ function decode(body: Buffer, contentType: string | undefined): string {
   }
 }
 
-export type FetchPage = (url: string) => Promise<FetchResult>;
+/** `log` overrides the fetcher's own writer for this one call (the caller's organisation). */
+export type FetchPage = (url: string, log?: IntegrationLogWriter) => Promise<FetchResult>;
 
 /** Builds a fetcher; the app uses the default instance, `fetchPage`, below. */
 export function createPageFetcher(overrides: Partial<PageFetcherDeps> = {}): FetchPage {
@@ -280,7 +284,7 @@ export function createPageFetcher(overrides: Partial<PageFetcherDeps> = {}): Fet
     return { result: { ok: true, page }, meta: { ...meta, kind, chars: text.length } };
   }
 
-  return async (url) => {
+  return async (url, log = deps.log) => {
     const started = deps.clock();
     let outcome: { result: FetchResult; meta: Record<string, unknown> };
     try {
@@ -290,7 +294,7 @@ export function createPageFetcher(overrides: Partial<PageFetcherDeps> = {}): Fet
     }
     const { result, meta } = outcome;
     try {
-      await deps.log({
+      await log({
         adapter: WEB_LOG_ADAPTER.fetch,
         direction: LOG_DIRECTION.out,
         status: result.ok ? LOG_STATUS.ok : LOG_STATUS.failed,
@@ -309,5 +313,12 @@ export function createPageFetcher(overrides: Partial<PageFetcherDeps> = {}): Fet
   };
 }
 
-/** The app's fetcher: one throttle, robots cache and concurrency cap per server process. */
-export const fetchPage: FetchPage = createPageFetcher();
+const appFetcher = createPageFetcher();
+
+/**
+ * The app's fetcher: one throttle, robots cache and concurrency cap per server process, shared
+ * by every organisation; the log row goes to the organisation the fetch is for (ADR-005).
+ */
+export function fetchPage(organisationId: string, url: string): Promise<FetchResult> {
+  return appFetcher(url, prismaLogWriter(organisationId));
+}

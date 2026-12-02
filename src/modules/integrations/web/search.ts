@@ -255,16 +255,19 @@ export function createWebSearch(deps: WebSearchDeps): WebSearch {
   };
 }
 
-let appSearch: WebSearch | null = null;
+const appSearches = new Map<string, WebSearch>();
 
 /**
- * The app's search: providers from the environment (Brave, then Google; the mock in mock mode
- * or with no keys), logged to IntegrationLog. One cache and cap per server process.
+ * An organisation's search: providers from the environment (Brave, then Google; the mock in
+ * mock mode or with no keys), logged to that organisation's IntegrationLog. Each organisation
+ * has its own cache and daily cap for the life of the server process, so one customer's
+ * searches neither answer nor use up another's (ADR-005).
  */
-export function webSearch(): WebSearch {
-  if (!appSearch) {
+export function webSearch(organisationId: string): WebSearch {
+  let search = appSearches.get(organisationId);
+  if (!search) {
     const env = getEnv();
-    appSearch = createWebSearch({
+    search = createWebSearch({
       adapters: searchAdaptersFor(
         {
           mode: env.INTEGRATION_MODE,
@@ -274,8 +277,9 @@ export function webSearch(): WebSearch {
         },
         createFetchHttpClient(),
       ),
-      log: prismaLogWriter,
+      log: prismaLogWriter(organisationId),
     });
+    appSearches.set(organisationId, search);
   }
-  return appSearch;
+  return search;
 }
