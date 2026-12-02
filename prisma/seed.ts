@@ -13,7 +13,14 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 import { buildDemo, demoSubscriptionStart, SEED_TODAY } from "./seed-demo";
-import { DEMO_PASSWORD, seedAccounts, seedProducts, seedUsers } from "./seed-data";
+import {
+  DEMO_PASSWORD,
+  MSA_TEMPLATE,
+  seedAccounts,
+  seedContractTemplates,
+  seedProducts,
+  seedUsers,
+} from "./seed-data";
 
 const db = new PrismaClient();
 
@@ -80,6 +87,17 @@ async function main() {
         startDate: SUBSCRIPTION_START,
       })),
     });
+  }
+
+  // Contract templates (E7-01). Names are not unique in the schema, so match by name: a second
+  // run updates the three in place instead of adding three more.
+  for (const template of seedContractTemplates()) {
+    const existing = await db.contractTemplate.findFirst({ where: { name: template.name } });
+    if (existing) {
+      await db.contractTemplate.update({ where: { id: existing.id }, data: { body: template.body } });
+    } else {
+      await db.contractTemplate.create({ data: template });
+    }
   }
 
   if (process.argv.includes("--minimal")) {
@@ -214,13 +232,9 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
     });
   }
 
-  // Contracts on one master services agreement template.
-  const template = await db.contractTemplate.create({
-    data: {
-      name: "Master Services Agreement",
-      body: "Agreement between Infratel and {{accountName}} for {{services}}, {{annualValue}} a year.",
-    },
-  });
+  // Contracts on the master services agreement template, with every merge field filled.
+  const template = await db.contractTemplate.findFirstOrThrow({ where: { name: MSA_TEMPLATE } });
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
   await db.contract.createMany({
     data: demo.contracts.map((c) => ({
       accountId: accountId.get(c.account)!,
@@ -231,7 +245,18 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
       annualValue: c.annualValue,
       startDate: c.startDate,
       endDate: c.endDate,
-      mergeData: { accountName: c.account },
+      mergeData: {
+        accountName: c.account,
+        accountCity: "Lusaka",
+        services: "Managed connectivity and colocation",
+        annualValue: String(c.annualValue / 100),
+        startDate: iso(c.startDate),
+        endDate: iso(c.endDate),
+        termMonths: "12",
+        paymentTerms: "30 days from invoice",
+        customerSignatory: "Authorised signatory",
+        customerTitle: "Director",
+      },
     })),
   });
 

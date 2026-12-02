@@ -69,3 +69,107 @@ export function seedAccounts(): SeedAccount[] {
     return { ...account, ownerEmail: reps[index % reps.length].email };
   });
 }
+
+/** The three contract templates (E7-01): markdown bodies with {{mergeFields}}. */
+export type SeedContractTemplate = { name: string; body: string };
+
+export const MSA_TEMPLATE = "Master Services Agreement";
+
+export function seedContractTemplates(): SeedContractTemplate[] {
+  const parties = [
+    "This agreement is made between **Infratel Corporation Limited** (\"Infratel\") and",
+    "**{{accountName}}** of {{accountCity}} (\"the Customer\").",
+  ].join("\n");
+  const signatures = [
+    "## Signatures",
+    "",
+    "Signed for the Customer by {{customerSignatory}}, {{customerTitle}}, and for Infratel by its",
+    "authorised signatory. Signatures follow on the last page.",
+  ].join("\n");
+  return [
+    {
+      name: MSA_TEMPLATE,
+      body: [
+        "# Master Services Agreement",
+        "",
+        parties,
+        "",
+        "## 1. Services",
+        "",
+        "Infratel will provide the following services to the Customer: {{services}}.",
+        "",
+        "## 2. Term",
+        "",
+        "This agreement starts on {{startDate}} and ends on {{endDate}}. It renews for a further",
+        "{{termMonths}} months unless either party gives 90 days' written notice before the end date.",
+        "",
+        "## 3. Fees and payment",
+        "",
+        "- Annual fee: {{annualValue}}, exclusive of VAT.",
+        "- Payment terms: {{paymentTerms}}.",
+        "- Fees are reviewed once a year, on the anniversary of the start date.",
+        "",
+        "## 4. Confidentiality and data protection",
+        "",
+        "Each party keeps the other's confidential information private and processes personal data",
+        "in line with the Data Protection Act No. 3 of 2021 of Zambia.",
+        "",
+        "## 5. Governing law",
+        "",
+        "This agreement is governed by the laws of the Republic of Zambia.",
+        "",
+        signatures,
+      ].join("\n"),
+    },
+    {
+      name: "Service Level Agreement",
+      body: [
+        "# Service Level Agreement",
+        "",
+        parties,
+        "",
+        "This service level agreement applies to {{services}} from {{startDate}} to {{endDate}}.",
+        "",
+        "## 1. Availability",
+        "",
+        "Infratel commits to {{uptime}} monthly availability for each service, measured at the",
+        "Infratel network edge, excluding planned maintenance announced 5 working days ahead.",
+        "",
+        "## 2. Support and response",
+        "",
+        "- Support desk: 24 hours a day, 7 days a week.",
+        "- Response to a priority 1 fault: within {{responseHours}} hours.",
+        "- Status updates every 2 hours until the fault is resolved.",
+        "",
+        "## 3. Service credits",
+        "",
+        "If availability falls below the commitment in a month, the Customer receives a credit of 5%",
+        "of that month's fee for each 0.1% below it, capped at 30% of the annual fee of {{annualValue}}.",
+        "",
+        signatures,
+      ].join("\n"),
+    },
+    {
+      name: "Order Form",
+      body: [
+        "# Order Form",
+        "",
+        parties,
+        "",
+        "## Order",
+        "",
+        "- Customer: {{accountName}} ({{sector}})",
+        "- Services ordered: {{services}}",
+        "- Start date: {{startDate}}",
+        "- End date: {{endDate}}",
+        "- Annual value: {{annualValue}}, exclusive of VAT",
+        "- Payment terms: {{paymentTerms}}",
+        "",
+        "This order is placed under the Master Services Agreement between the parties. Where they",
+        "differ, this order form applies to the services it lists.",
+        "",
+        signatures,
+      ].join("\n"),
+    },
+  ];
+}
