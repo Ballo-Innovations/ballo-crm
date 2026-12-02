@@ -95,6 +95,8 @@ export function UsersTab({
             </AppButton>
           </div>
         </div>
+        {/* Above the table: with more than a handful of users it would sit below the fold. */}
+        <PendingInvites invites={invites} onInvite={() => setOpenId("invite")} />
         {users.length === 0 ? (
           <EmptyState
             title="No users yet"
@@ -112,7 +114,6 @@ export function UsersTab({
             compact={!!openId}
           />
         )}
-        <PendingInvites invites={invites} onInvite={() => setOpenId("invite")} />
       </section>
       <DockedDrawer
         open={!!openId}
@@ -296,7 +297,7 @@ function PendingInvites({
   }
 
   return (
-    <section aria-labelledby="pending-invites" className="border-line mt-6 border-t pt-5">
+    <section aria-labelledby="pending-invites" className="border-line mb-5 border-b pb-4">
       <h2 id="pending-invites" className="text-[15px] font-semibold">
         Pending invitations
         {invites !== "error" && invites.length > 0 && (
