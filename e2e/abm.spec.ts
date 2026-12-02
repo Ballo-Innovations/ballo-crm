@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
+import { expectNoHorizontalScroll, signIn, signInWait, waitForHydration } from "./helpers";
 import { db, withRole } from "./db";
 
 // E3-03: the ABM tab at /accounts?tab=abm (and the /abm shortcut) lists only Tier 1 and Tier 2
@@ -122,10 +122,12 @@ test("only Tier 1 and 2 are listed; a row opens the committee map and the accoun
     const name = `${prefix} Kafue Bank`;
     await expect(names(page)).toHaveText([name]);
 
-    await expect(async () => {
-      await names(page).filter({ hasText: name }).click();
-      await expect(page).toHaveURL(/open=/, { timeout: 2_000 });
-    }).toPass({ timeout: 20_000 });
+    // One click, once the row is hydrated; then wait for the URL. A retried click could land
+    // while the first one's navigation is still on its way and close the drawer it opened.
+    const row = names(page).filter({ hasText: name });
+    await waitForHydration(row);
+    await row.click();
+    await expect(page).toHaveURL(/open=/, { timeout: 20_000 });
     const drawer = page.getByRole("dialog", { name });
     await expect(drawer.getByRole("heading", { name })).toBeVisible();
     await expect(drawer.getByText(`${prefix} Racks`)).toBeVisible();

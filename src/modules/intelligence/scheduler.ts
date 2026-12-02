@@ -19,7 +19,7 @@ const FIRST_TICK_MS = 60 * 1000;
  * instance, every instance has its own timer; the lock makes sure only one of them does the
  * run and the others skip that tick. Any fixed 64-bit number works; this one spells "nightly".
  */
-export const SCHEDULER_LOCK_KEY = 0x6e69676874n;
+export const SCHEDULER_LOCK_KEY = BigInt(0x6e69676874);
 /** A run longer than this gives the lock back (the transaction holding it is ended). */
 const LOCK_HOLD_MS = 60 * 60 * 1000;
 

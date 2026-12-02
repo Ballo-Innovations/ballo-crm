@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /** Fails when the page scrolls sideways, which is how a broken 390px layout shows up. */
 export async function expectNoHorizontalScroll(page: Page) {
@@ -6,6 +6,19 @@ export async function expectNoHorizontalScroll(page: Page) {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow, "page should not scroll horizontally").toBeLessThanOrEqual(0);
+}
+
+/**
+ * Waits until React has hydrated the element (its props are attached), so a click on it is
+ * handled. Clicking before that does nothing, and retrying the click races the first one.
+ */
+export async function waitForHydration(target: Locator) {
+  await expect
+    .poll(
+      () => target.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps$"))),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
 }
 
 /** The seeded admin (E0-10); override with E2E_EMAIL / E2E_PASSWORD. */

@@ -7,6 +7,22 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Fixed
+
+- The nightly scheduler takes a Postgres advisory lock for each tick, so with more than one app
+  instance only one runs the job and the others skip that tick.
+- /engagement: the log counter reads "600 of 600 events, all time", so it is not mistaken for
+  the chart's last-12-months count. `FilterBar` takes an optional `countLabel`; other lists are
+  unchanged.
+- Flaky tests: the ABM "a row opens the committee map" e2e waits for hydration and clicks once;
+  `nightly.int.test.ts` holds the scheduler lock for its run and gives the job time to finish.
+
+### Added
+
+- E10-04: `e2e/smoke-flow.spec.ts` and `pnpm test:smoke`, a UI-only smoke test (sign in,
+  Kanban drag, score drawer, e-signature) that also runs against a deployed app with
+  `E2E_BASE_URL`.
+
 ### Changed
 
 - Deploy notes for multi-tenancy (runbook, "Multi-tenancy: what the deploy of ADR-005
