@@ -75,6 +75,8 @@ enum LeadStatus {
   SUGGESTED
   /// Turned down by a person or by triage, with a reason. Deleted after retention (E13-46).
   REJECTED
+  /// Not ready to buy yet: parked until `Lead.revisitAt` (E14-08).
+  NURTURE
 }
 
 enum LeadKind {
@@ -287,19 +289,30 @@ model Organisation {
   doNotContacts      DoNotContact[]
   payments           Payment[]
   webhookSecrets     WebhookSecret[]
+  tasks              Task[]
+  messageTemplates   MessageTemplate[]
+  sequences          Sequence[]
+  sequenceSteps      SequenceStep[]
+  sequenceEnrolments SequenceEnrolment[]
+  sequenceEvents     SequenceEvent[]
+  automationRules    AutomationRule[]
+  automationRuns     AutomationRun[]
+  queueSnoozes       QueueSnooze[]
 }
 
 /// A user's place in one organisation. One person (email) may belong to several.
 model Membership {
-  id             String       @id @default(cuid())
-  userId         String
-  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  organisationId String
-  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  role           Role         @default(REP)
-  teamId         String?
-  active         Boolean      @default(true) // a deactivated member cannot open this organisation
-  createdAt      DateTime     @default(now())
+  id               String             @id @default(cuid())
+  userId           String
+  user             User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organisationId   String
+  organisation     Organisation       @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  role             Role               @default(REP)
+  teamId           String?
+  active           Boolean            @default(true) // a deactivated member cannot open this organisation
+  createdAt        DateTime           @default(now())
+  /// Notification kinds this member has switched off in this organisation (E14-03).
+  notificationsOff NotificationKind[] @default([])
 
   @@unique([userId, organisationId])
   @@index([organisationId])
@@ -340,6 +353,7 @@ model User {
   notifications      Notification[]
   sentContracts      Contract[]           @relation("ContractSentBy")
   passwordResets     PasswordResetToken[]
+  tasks              Task[]               @relation("taskOwner")
 }
 
 /// A self-service password reset link. Only the SHA-256 of the token is stored; it works once
@@ -387,6 +401,7 @@ model Account {
   insights         Insight[]
   leads            Lead[]
   watchedPages     WatchedPage[]
+  tasks            Task[]
 
   @@index([organisationId, sector])
   @@index([ownerId])
@@ -394,30 +409,31 @@ model Account {
 }
 
 model Contact {
-  id                   String            @id @default(cuid())
-  organisationId       String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation         Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id                   String              @id @default(cuid())
+  organisationId       String              @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation         Organisation        @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   accountId            String
-  account              Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account              Account             @relation(fields: [accountId], references: [id], onDelete: Cascade)
   firstName            String
   lastName             String
   title                String?
   email                String?
   phone                String?
-  influence            Int               @default(3) // 1-5
-  stance               Stance            @default(NEUTRAL)
+  influence            Int                 @default(3) // 1-5
+  stance               Stance              @default(NEUTRAL)
   committeeMemberships CommitteeMember[]
   events               EngagementEvent[]
   identities           LeadIdentity[]
+  enrolments           SequenceEnrolment[]
 
   @@index([accountId])
   @@index([organisationId])
 }
 
 model Lead {
-  id                     String           @id @default(cuid())
-  organisationId         String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation           Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id                     String              @id @default(cuid())
+  organisationId         String              @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation           Organisation        @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   company                String
   contactName            String
   email                  String?
@@ -431,15 +447,15 @@ model Lead {
   ownerId                String?
   convertedAccountId     String?
   convertedOpportunityId String?
-  createdAt              DateTime         @default(now())
+  createdAt              DateTime            @default(now())
   /// How the lead entered the system (lead intake, E9-09). `source` stays the rep's own note.
-  channel                LeadChannel      @default(MANUAL)
+  channel                LeadChannel         @default(MANUAL)
   /// The sender's id for the item (message id, provider event id), so a retry is not a new lead.
   channelRef             String?
   /// What the channel sent, trimmed, for the record.
   intake                 Json?
   // Lead engine (E13-02, docs/01-product/05-lead-engine-spec.md).
-  kind                   LeadKind         @default(NEW_BUSINESS)
+  kind                   LeadKind            @default(NEW_BUSINESS)
   /// The lead source that produced it (`whatsapp`, `tenders`, ...); null for manual leads.
   sourceKey              String?
   /// Ad, form, event, webinar, partner or file the lead came from.
@@ -455,9 +471,9 @@ model Lead {
   enrichment             Json?
   /// The existing account a lead is about (renewal, expansion, a known company's new contact).
   accountId              String?
-  account                Account?         @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  account                Account?            @relation(fields: [accountId], references: [id], onDelete: SetNull)
   contractId             String?
-  contract               Contract?        @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  contract               Contract?           @relation(fields: [contractId], references: [id], onDelete: SetNull)
   lawfulBasis            LeadLawfulBasis?
   rejectedReason         String?
   reviewedById           String?
@@ -466,11 +482,16 @@ model Lead {
   /// When the first response is due (E13-18).
   slaDueAt               DateTime?
   firstTouchAt           DateTime?
-  updatedAt              DateTime         @default(now()) @updatedAt
+  updatedAt              DateTime            @default(now()) @updatedAt
   evidence               LeadEvidence[]
   messages               LeadMessage[]
   identities             LeadIdentity[]
   watchedPages           WatchedPage[]
+  /// When a NURTURE lead comes back to its owner's list (E14-08).
+  revisitAt              DateTime?
+  nurtureReason          String?
+  tasks                  Task[]
+  enrolments             SequenceEnrolment[]
 
   @@unique([organisationId, channel, channelRef])
   @@index([organisationId, sector])
@@ -512,6 +533,7 @@ model Opportunity {
   events            EngagementEvent[]
   scoreHistory      ScoreHistory[]
   contracts         Contract[]
+  tasks             Task[]
 
   @@index([accountId])
   @@index([stage])
@@ -846,6 +868,10 @@ enum NotificationKind {
   INSIGHT
   DEAL_ASSIGNED
   CONTRACT_SIGNED
+  MESSAGE_RECEIVED
+  MESSAGE_FAILED
+  TASK_DUE
+  TASK_ASSIGNED
 }
 
 /// In-app notifications for one user (bell in the top bar).
@@ -1154,4 +1180,190 @@ model Payment {
 
   @@unique([organisationId, invoiceNumber])
   @@index([organisationId, createdAt])
+// ---------------------------------------------------------------------------------------------
+// E14 Conversations and Follow-up (one migration for the epic, E14-01).
+enum TaskKind {
+  CALL
+  EMAIL
+  MESSAGE
+  MEETING
+  TODO
+enum TaskSource {
+  MANUAL
+  AUTOMATION
+  SEQUENCE
+/// Something a person has to do by a time, on exactly one lead, deal or account (a database
+/// check enforces the "exactly one"). A record's next step is its earliest open task.
+model Task {
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String       @id @default(cuid())
+  title          String
+  kind           TaskKind     @default(TODO)
+  note           String?
+  dueAt          DateTime
+  ownerId        String
+  owner          User         @relation("taskOwner", fields: [ownerId], references: [id])
+  createdById    String?
+  source         TaskSource   @default(MANUAL)
+  doneAt         DateTime?
+  /// Set when the TASK_DUE notification has gone out, so it goes out once.
+  dueNotifiedAt  DateTime?
+  leadId         String?
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  opportunityId  String?
+  opportunity    Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  accountId      String?
+  account        Account?     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  @@index([organisationId])
+  @@index([ownerId, doneAt, dueAt])
+  @@index([leadId])
+  @@index([opportunityId])
+  @@index([accountId])
+enum TemplateChannel {
+  SMS
+  EMAIL
+  WHATSAPP
+/// A saved message with {{mergeFields}} (E14-04). `stageKey` offers it first at that stage.
+model MessageTemplate {
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String          @id @default(cuid())
+  name           String
+  channel        TemplateChannel
+  subject        String?
+  body           String
+  stageKey       String?
+  active         Boolean         @default(true)
+  createdById    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  steps          SequenceStep[]
+  @@unique([organisationId, name])
+/// An ordered follow-up that stops when the person replies (E14-06).
+model Sequence {
+  organisationId String              @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation        @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String              @id @default(cuid())
+  name           String
+  description    String?
+  active         Boolean             @default(true)
+  createdById    String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  steps          SequenceStep[]
+  enrolments     SequenceEnrolment[]
+  @@unique([organisationId, name])
+enum SequenceAction {
+  SEND_TEMPLATE
+  CREATE_TASK
+model SequenceStep {
+  organisationId String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String           @id @default(cuid())
+  sequenceId     String
+  sequence       Sequence         @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  order          Int
+  /// Business days to wait after the step before it.
+  waitDays       Int              @default(0)
+  action         SequenceAction
+  templateId     String?
+  template       MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  taskKind       TaskKind?
+  taskTitle      String?
+  @@unique([sequenceId, order])
+  @@index([organisationId])
+enum EnrolmentStatus {
+  ACTIVE
+  PAUSED
+  STOPPED
+  DONE
+/// One lead or contact going through a sequence.
+model SequenceEnrolment {
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String          @id @default(cuid())
+  sequenceId     String
+  sequence       Sequence        @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  leadId         String?
+  lead           Lead?           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?        @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  /// The order of the next step to run.
+  currentStep    Int             @default(0)
+  status         EnrolmentStatus @default(ACTIVE)
+  stoppedReason  String?
+  nextRunAt      DateTime?
+  enrolledById   String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  events         SequenceEvent[]
+  @@index([organisationId])
+  @@index([status, nextRunAt])
+  @@index([leadId])
+  @@index([contactId])
+enum SequenceEventKind {
+  SENT
+  TASK_CREATED
+  REPLIED
+  STOPPED
+/// What happened at a step, for the per-step counts.
+model SequenceEvent {
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String            @id @default(cuid())
+  enrolmentId    String
+  enrolment      SequenceEnrolment @relation(fields: [enrolmentId], references: [id], onDelete: Cascade)
+  stepOrder      Int
+  kind           SequenceEventKind
+  detail         String?
+  at             DateTime          @default(now())
+  @@index([enrolmentId])
+  @@index([organisationId])
+/// "When this happens, do that" (E14-05). Trigger, conditions and actions name entries of the
+/// tables in src/modules/automation/service.ts; nothing here is code.
+model AutomationRule {
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String          @id @default(cuid())
+  name           String
+  trigger        String
+  conditions     Json
+  actions        Json
+  enabled        Boolean         @default(false)
+  createdById    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  runs           AutomationRun[]
+  @@index([organisationId, trigger, enabled])
+enum AutomationRunStatus {
+  OK
+  SKIPPED
+model AutomationRun {
+  organisationId String              @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation        @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String              @id @default(cuid())
+  ruleId         String
+  rule           AutomationRule      @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  entity         String
+  entityId       String
+  status         AutomationRunStatus
+  error          String?
+  at             DateTime            @default(now())
+  @@index([ruleId, at])
+  @@index([organisationId])
+/// An item a person snoozed or dismissed in My day (E14-07). `itemKey` names the item, for
+/// example "deal-idle:<id>"; `until` null means dismissed for good.
+model QueueSnooze {
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String       @id @default(cuid())
+  userId         String
+  itemKey        String
+  until          DateTime?
+  reason         String?
+  createdAt      DateTime     @default(now())
+  @@unique([organisationId, userId, itemKey])
 }

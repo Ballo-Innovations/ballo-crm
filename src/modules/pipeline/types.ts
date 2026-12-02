@@ -25,10 +25,15 @@ import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
 export const LEAD_STATUSES = Object.values(LeadStatus);
 /**
  * Statuses a person can pick in the lead form. CONVERTED is set only by the convert flow
- * (E1-02); SUGGESTED and REJECTED only by the lead engine's review queue (E13-08).
+ * (E1-02); SUGGESTED and REJECTED only by the lead engine's review queue (E13-08); NURTURE
+ * only with a revisit date (E14-08).
  */
 export const EDITABLE_LEAD_STATUSES = LEAD_STATUSES.filter(
-  (s) => s !== LeadStatus.CONVERTED && s !== LeadStatus.SUGGESTED && s !== LeadStatus.REJECTED,
+  (s) =>
+    s !== LeadStatus.CONVERTED &&
+    s !== LeadStatus.SUGGESTED &&
+    s !== LeadStatus.REJECTED &&
+    s !== LeadStatus.NURTURE,
 );
 // Sectors are each organisation's own list (E12-15): see src/modules/sectors.
 /** How a lead came in (E9-09). */
@@ -42,6 +47,7 @@ export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
   CONVERTED: "Converted",
   SUGGESTED: "Suggested",
   REJECTED: "Rejected",
+  NURTURE: "Nurture",
 };
 
 /** How the lead relates to the organisation's customers (lead engine, E13-03). */

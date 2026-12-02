@@ -137,6 +137,30 @@ table below has `organisationId` and every unique key includes it, except where 
 
 Tokens and secrets are encrypted with `LEADGEN_ENCRYPTION_KEY`.
 
+## Conversations and follow-up (E14)
+
+Added in one migration by E14-01 (`20261203000000_follow_up`). Every table below has
+`organisationId`.
+
+| Table / change      | What it holds                                                                                                                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Task`              | Something to do by a time: `title`, `kind` (`CALL EMAIL MESSAGE MEETING TODO`), `note`, `dueAt`, `ownerId`, `doneAt`, `source` (`MANUAL AUTOMATION SEQUENCE`), on exactly one lead, deal or account (database check) |
+| `Lead` (new fields) | `revisitAt` and `nurtureReason`, for a lead parked as `NURTURE`                                                                                                                                                      |
+| `LeadStatus`        | gains `NURTURE`                                                                                                                                                                                                      |
+| `MessageTemplate`   | A saved message with merge fields: `name` (unique per organisation), `channel` (`SMS EMAIL WHATSAPP`), `subject`, `body`, `stageKey`, `active`                                                                       |
+| `Sequence`          | An ordered follow-up: `name` (unique per organisation), `description`, `active`                                                                                                                                      |
+| `SequenceStep`      | One step: `order` (unique per sequence), `waitDays` (business days), `action` (`SEND_TEMPLATE CREATE_TASK`), `templateId`, `taskKind`, `taskTitle`                                                                   |
+| `SequenceEnrolment` | One lead or contact in a sequence (database check: exactly one): `currentStep`, `status` (`ACTIVE PAUSED STOPPED DONE`), `stoppedReason`, `nextRunAt`                                                                |
+| `SequenceEvent`     | What happened at a step (`SENT FAILED TASK_CREATED REPLIED STOPPED`), for the per-step counts                                                                                                                        |
+| `AutomationRule`    | A "when this happens, do that" rule: `trigger`, `conditions`, `actions` (names from the tables in code), `enabled` (off by default)                                                                                  |
+| `AutomationRun`     | One run of a rule on one record: `status` (`OK FAILED SKIPPED`), `error`, `at`                                                                                                                                       |
+| `QueueSnooze`       | A My day item a person snoozed (`until`) or dismissed (`until` null), with a reason. Unique per organisation, user and item                                                                                          |
+| `Membership`        | gains `notificationsOff`: the notification kinds this member switched off                                                                                                                                            |
+| `NotificationKind`  | gains `MESSAGE_RECEIVED MESSAGE_FAILED TASK_DUE TASK_ASSIGNED`                                                                                                                                                       |
+
+A record's next step is its earliest open task, read from `Task`, so `Opportunity` and `Lead`
+carry no next-step columns that could drift from the tasks.
+
 ## Key design decisions
 
 - **One database, an `organisationId` on every business table** (ADR-005), read and written only through the tenant client. No schema or database per tenant, no row-level security yet (E12-09).

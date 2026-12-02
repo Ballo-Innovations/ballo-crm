@@ -19,6 +19,7 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - Agentic Brutus (E5-09, ADR-006): the island answers anything about your own records and makes changes for you through tools that run as you. Reads run at once and show what Brutus checked; every change shows a confirm card and runs only when you tap Confirm. Figures in a reply must come from that turn's tool results. Without Brutus, the rule-based answers still work.
 
 - Per-organisation webhook secrets (E12-19): in Settings > Integrations an admin makes or rotates the organisation's own secret for the inbound email and BalloAds webhooks. It is shown once and stored encrypted (new variable `WEBHOOK_ENCRYPTION_KEY`); a call is verified only with its organisation's secrets; a rotation keeps the old secret for 24 hours unless ended at once. Organisations without their own keep using the environment-wide secret, so the deploy changes nothing until an admin acts (runbook).
+- Follow-up: database tables for tasks, message templates, sequences, automation rules and the Nurture lead status (E14-01). No screen changes yet.
 - Docs: 50 tickets in six new epics (E14 to E19) for turning leads into customers: follow-up, product knowledge and quoting, the AI sales assistant, capture and visibility, platform scale, marketing and customer success.
 
 ### Fixed
