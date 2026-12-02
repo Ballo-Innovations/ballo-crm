@@ -39,7 +39,7 @@ test("a stage move shows in the audit log with its before and after", async ({ p
 
   await signIn(page);
   await page.goto(`/pipeline?q=${encodeURIComponent(prefix)}&open=${opp.id}`);
-  const drawer = page.getByRole("complementary", { name: `${prefix} Racks` });
+  const drawer = page.getByRole("dialog", { name: `${prefix} Racks` });
   await expect(async () => {
     await drawer.getByRole("radio", { name: "Propose" }).click();
     await expect(page.getByText("Moved to Propose", { exact: true })).toBeVisible({

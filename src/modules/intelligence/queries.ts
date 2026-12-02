@@ -6,12 +6,24 @@
 import "server-only";
 
 import { db } from "@/lib/db";
+import { TEMPLATE_MODEL } from "@/lib/narrative-client";
+import { InsightSeverity, type Sector } from "@prisma/client";
+
 import { accountReadFilter, type RbacUser } from "@/lib/rbac";
 
 import { OPEN_STAGES } from "@/modules/pipeline/types";
 
-import { computeRecommendations, RECO_KIND, recomputeOpportunity } from "./mutations";
+import { INSIGHT_TYPES, type InsightRow, type InsightType } from "./insights/types";
+import {
+  computeRecommendations,
+  RECO_KIND,
+  recomputeOpportunity,
+  refreshInsights,
+} from "./mutations";
 import { buildRecommendationPrompt, recommendationFallback } from "./narrative/service";
+import { buildWhitespaceMatrix } from "./recommender/service";
+import type { WhitespaceMatrix } from "./recommender/types";
+import { ESCALATION_META_KEY, ESCALATION_OPEN } from "./service";
 import { focusLimit, rankFocus, toScoreView } from "./service";
 import type {
   AccountDeal,
@@ -135,7 +147,7 @@ export async function listRecommendations(
   const cached = await db.aiArtifact.findMany({
     where: { kind: RECO_KIND, prompt: { in: prompts } },
     orderBy: { createdAt: "desc" },
-    select: { prompt: true, output: true },
+    select: { prompt: true, output: true, model: true },
   });
   return computed.results.map((r, i) => {
     const hit = cached.find((c) => c.prompt === prompts[i]);
@@ -146,7 +158,8 @@ export async function listRecommendations(
       estimatedValue: r.estimatedValue,
       reasons: r.reasons,
       narrative: hit?.output ?? recommendationFallback(computed.facts.get(r.productCode)!),
-      narrativeSource: hit ? "ai" : "template",
+      // A cache row written by the demo warm-up can hold the template itself (E10-02).
+      narrativeSource: hit && hit.model !== TEMPLATE_MODEL ? "ai" : "template",
     };
   });
 }
@@ -178,4 +191,155 @@ export async function getOpportunityPrefill(
     amount: product.listPrice,
     productCodes: [product.code],
   };
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The whitespace matrix for one sector (E5-05): every account the user can see in it against
+ * the catalogue, each cell owned, recommended (with the rule engine's probability) or neither.
+ * One query for the accounts and their facts, whatever the number of accounts.
+ */
+export async function getSectorWhitespace(
+  user: RbacUser,
+  sector: Sector,
+  now: Date = new Date(),
+): Promise<WhitespaceMatrix> {
+  const [catalogue, accounts] = await Promise.all([
+    db.product.findMany({
+      select: { code: true, name: true, category: true, listPrice: true },
+      orderBy: [{ category: "asc" }, { code: "asc" }],
+    }),
+    db.account.findMany({
+      where: { AND: [accountReadFilter(user), { sector }] },
+      take: 500,
+      select: {
+        id: true,
+        name: true,
+        sector: true,
+        sites: true,
+        lifecycle: true,
+        subscriptions: { where: { active: true }, select: { productCode: true } },
+        events: {
+          where: {
+            OR: [
+              {
+                type: "DC_TOUR",
+                occurredAt: { gte: new Date(now.getTime() - 180 * DAY_MS), lte: now },
+              },
+              { type: "DEMO", productCode: { not: null }, occurredAt: { lte: now } },
+              { meta: { path: [ESCALATION_META_KEY], equals: ESCALATION_OPEN } },
+            ],
+          },
+          select: { type: true, productCode: true, meta: true },
+        },
+        contracts: {
+          where: {
+            status: { in: ["ACTIVE", "SIGNED"] },
+            endDate: { gte: now, lte: new Date(now.getTime() + 90 * DAY_MS) },
+          },
+          select: { id: true },
+          take: 1,
+        },
+        opportunities: {
+          where: { stage: { in: [...OPEN_STAGES] }, committee: { some: { role: "CHAMPION" } } },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    }),
+  ]);
+  return buildWhitespaceMatrix(
+    accounts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      facts: {
+        sector: a.sector,
+        sites: a.sites,
+        lifecycle: a.lifecycle,
+        owned: a.subscriptions.map((s) => s.productCode),
+        dcTourWithin180d: a.events.some((e) => e.type === "DC_TOUR"),
+        demoedProducts: a.events.flatMap((e) =>
+          e.type === "DEMO" && e.productCode ? [e.productCode] : [],
+        ),
+        championExists: a.opportunities.length > 0,
+        openEscalations: a.events.filter(
+          (e) =>
+            !!e.meta &&
+            typeof e.meta === "object" &&
+            !Array.isArray(e.meta) &&
+            (e.meta as Record<string, unknown>)[ESCALATION_META_KEY] === ESCALATION_OPEN,
+        ).length,
+        renewalWithin90d: a.contracts.length > 0,
+      },
+    })),
+    catalogue,
+  );
+}
+
+// ---------- Insights feed (E5-06) ----------
+
+export type InsightFilter = { severity: InsightSeverity | null };
+
+export function parseInsightFilter(
+  raw: Record<string, string | string[] | undefined>,
+): InsightFilter {
+  const v = Array.isArray(raw.severity) ? raw.severity[0] : raw.severity;
+  const severity = Object.values(InsightSeverity).find((s) => s === String(v ?? "").toUpperCase());
+  return { severity: severity ?? null };
+}
+
+export type InsightFeed = {
+  items: InsightRow[];
+  /** Open (not dismissed) insights per severity, before the filter, for the filter pills. */
+  counts: Record<InsightSeverity, number>;
+  /** Distinct insight types in the open feed. */
+  types: InsightType[];
+};
+
+const SEVERITY_ORDER: Record<InsightSeverity, number> = { WARNING: 0, OPPORTUNITY: 1, INFO: 2 };
+
+/**
+ * The insights feed: what is not dismissed, warnings first. Insights about one account show
+ * only to users who can see that account. When the feed has never been generated (a fresh
+ * database before the first nightly run) it is generated on this first read.
+ */
+export async function listInsights(
+  user: RbacUser,
+  filter: InsightFilter = { severity: null },
+  now: Date = new Date(),
+): Promise<InsightFeed> {
+  if ((await db.insight.count()) === 0) await refreshInsights(now);
+  const rows = await db.insight.findMany({
+    where: {
+      dismissed: false,
+      OR: [{ accountId: null }, { account: { is: accountReadFilter(user) } }],
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    select: {
+      id: true,
+      type: true,
+      severity: true,
+      title: true,
+      body: true,
+      linkHref: true,
+      accountId: true,
+      createdAt: true,
+    },
+  });
+  const known = rows.filter((r): r is typeof r & { type: InsightType } =>
+    (INSIGHT_TYPES as readonly string[]).includes(r.type),
+  );
+  const counts: Record<InsightSeverity, number> = { WARNING: 0, OPPORTUNITY: 0, INFO: 0 };
+  for (const r of known) counts[r.severity] += 1;
+  const items = known
+    .filter((r) => !filter.severity || r.severity === filter.severity)
+    .map((r) => ({ ...r, linkHref: r.linkHref ?? "/intelligence" }))
+    .sort(
+      (a, b) =>
+        SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
+        INSIGHT_TYPES.indexOf(a.type) - INSIGHT_TYPES.indexOf(b.type) ||
+        a.title.localeCompare(b.title),
+    );
+  return { items, counts, types: [...new Set(known.map((r) => r.type))] };
 }

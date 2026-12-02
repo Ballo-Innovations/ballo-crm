@@ -127,7 +127,7 @@ test("only Tier 1 and 2 are listed; a row opens the committee map and the accoun
       await names(page).filter({ hasText: name }).click();
       await expect(page).toHaveURL(/open=/, { timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
-    const drawer = page.getByRole("complementary", { name });
+    const drawer = page.getByRole("dialog", { name });
     await expect(drawer.getByRole("heading", { name })).toBeVisible();
     await expect(drawer.getByText(`${prefix} Racks`)).toBeVisible();
     const map = drawer.getByTestId("committee-map");
@@ -165,3 +165,60 @@ for (const email of ["mutale@compass.zm", "legal@compass.zm"]) {
     await expect(page.getByRole("link", { name: "ABM" })).toHaveCount(0);
   });
 }
+
+// E3-05: playbook tasks generated from the gaps in a deal's grade.
+test("Generate from deal gaps adds the deal's next best actions to the playbook, once", async ({
+  page,
+}, info) => {
+  const prefix = `${TAG}-${info.project.name}-gaps${info.repeatEachIndex}${info.retry}`;
+  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  try {
+    const bank = await db.account.create({
+      data: { name: `${prefix} Kafue Bank`, sector: "BANKING", tier: "TIER1", ownerId: admin.id },
+    });
+    await db.opportunity.create({
+      data: {
+        name: `${prefix} Racks`,
+        accountId: bank.id,
+        ownerId: admin.id,
+        amount: 1_000_000_00,
+        stage: "NEGOTIATE",
+        closeDate: new Date(Date.now() + 40 * 86_400_000),
+      },
+    });
+    await signIn(page);
+    await page.goto(`/accounts?tab=abm&q=${encodeURIComponent(prefix)}&open=${bank.id}`);
+    const name = `${prefix} Kafue Bank`;
+    const drawer = page.getByRole("dialog", { name });
+    await expect(drawer.getByText("No account plan yet.")).toBeVisible();
+
+    // The deal has nobody on its committee and no confirmed budget, so those are its gaps.
+    await drawer.getByRole("button", { name: "Generate from deal gaps" }).click();
+    await expect(page.getByText(/\d+ tasks added to the playbook/)).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(drawer.getByText(`Identify the economic buyer (${prefix} Racks)`)).toBeVisible();
+    await expect(drawer.getByText(`Add a technical stakeholder (${prefix} Racks)`)).toBeVisible();
+    await expect(drawer.getByText(`Confirm budget owner (${prefix} Racks)`)).toBeVisible();
+    await expectNoHorizontalScroll(page);
+
+    // The tasks are stored, and generating again adds nothing.
+    await page.reload();
+    await expect(
+      page.getByRole("dialog", { name }).getByText(`Confirm budget owner (${prefix} Racks)`),
+    ).toHaveCount(1);
+    await page
+      .getByRole("dialog", { name })
+      .getByRole("button", { name: "Generate from deal gaps" })
+      .click();
+    await expect(page.getByText("The playbook already covers every gap")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(
+      page.getByRole("dialog", { name }).getByText(`Confirm budget owner (${prefix} Racks)`),
+    ).toHaveCount(1);
+  } finally {
+    await db.accountPlan.deleteMany({ where: { account: { name: { startsWith: prefix } } } });
+    await removeAccounts(prefix);
+  }
+});

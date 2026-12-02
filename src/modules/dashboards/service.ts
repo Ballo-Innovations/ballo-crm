@@ -2,6 +2,464 @@
 // Owner: Dev B | Epic: E6 (docs/04-delivery/03-tickets.csv)
 //
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
-// (`service.test.ts`).
+// (`service.test.ts`). Definitions: docs/01-product/03-vsi-and-dashboards-spec.md.
 
-export {};
+import { Sector, type Grade, type Stage } from "@prisma/client";
+
+import { buildBoard } from "@/modules/pipeline/service";
+
+import type {
+  ExecutiveKpis,
+  ForecastDeal,
+  ForecastMonth,
+  MixSlice,
+  Quarter,
+  SalesDashboard,
+  SalesDeal,
+  TopAccount,
+  TourWinRates,
+  TrendPoint,
+  VsiAccount,
+  VsiRow,
+  VsiSubscription,
+  WinRate,
+} from "./types";
+
+export type { ForecastDeal, SalesDeal, VsiAccount } from "./types";
+
+// ---------- Executive dashboard (E6-01) ----------
+
+const DAY_MS = 86_400_000;
+const OPEN_STAGES: readonly Stage[] = ["QUALIFY", "DISCOVER", "PROPOSE", "NEGOTIATE"];
+/** "Commit" is the weighted value of open deals at these grades (forecast definitions). */
+export const COMMIT_GRADES: readonly Grade[] = ["GOLD", "PLATINUM"];
+/** Win rate and deal cycle look at the last 12 months. */
+export const TRAILING_MONTHS = 12;
+/** The forecast chart shows this many months before and after the current one. */
+export const FORECAST_RANGE = { back: 5, ahead: 6 } as const;
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+const isOpen = (d: ForecastDeal) => OPEN_STAGES.includes(d.stage);
+const isCommit = (d: ForecastDeal) => isOpen(d) && COMMIT_GRADES.includes(d.grade);
+const sum = <T>(xs: readonly T[], f: (x: T) => number) => xs.reduce((n, x) => n + f(x), 0);
+const monthKey = (d: Date) =>
+  `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+
+/** The calendar quarter a moment falls in: [from, to), with a label like "Q4 2026". */
+export function quarterOf(now: Date): Quarter {
+  const q = Math.floor(now.getUTCMonth() / 3);
+  const year = now.getUTCFullYear();
+  return {
+    from: new Date(Date.UTC(year, q * 3, 1)),
+    to: new Date(Date.UTC(year, q * 3 + 3, 1)),
+    label: `Q${q + 1} ${year}`,
+  };
+}
+
+/**
+ * The KPI strip: total ARR, weighted pipeline, this quarter's forecast (commit and best case),
+ * win rate and average deal cycle. A deal belongs to the period of its close date.
+ */
+export function executiveKpis(
+  input: { arr: number; deals: readonly ForecastDeal[] },
+  now: Date,
+): ExecutiveKpis {
+  const open = input.deals.filter(isOpen);
+  const quarter = quarterOf(now);
+  const inQuarter = open.filter((d) => d.closeDate >= quarter.from && d.closeDate < quarter.to);
+
+  const since = new Date(now);
+  since.setUTCMonth(since.getUTCMonth() - TRAILING_MONTHS);
+  const recent = input.deals.filter((d) => d.closeDate >= since && d.closeDate <= now);
+  const won = recent.filter((d) => d.stage === "CLOSED_WON");
+  const lost = recent.filter((d) => d.stage === "CLOSED_LOST");
+  const cycles = won.flatMap((d) => {
+    const days = d.wonAt ? (d.wonAt.getTime() - d.createdAt.getTime()) / DAY_MS : -1;
+    return days >= 0 ? [days] : [];
+  });
+
+  return {
+    arr: input.arr,
+    weightedPipeline: sum(open, (d) => d.weightedValue),
+    openDeals: open.length,
+    quarter: {
+      label: quarter.label,
+      commit: sum(inQuarter.filter(isCommit), (d) => d.weightedValue),
+      best: sum(inQuarter, (d) => d.weightedValue),
+    },
+    winRate: won.length + lost.length ? won.length / (won.length + lost.length) : null,
+    closedLast12Months: { won: won.length, lost: lost.length },
+    avgCycleDays: cycles.length ? sum(cycles, (c) => c) / cycles.length : null,
+  };
+}
+
+/**
+ * The forecast chart's rows: one per month around the current one, each with Closed (amount of
+ * won deals), Commit (weighted value of open Gold and Platinum deals) and Best case (weighted
+ * value of all open deals). Commit is a subset of Best case, so it can never be above it.
+ */
+export function forecastByMonth(
+  deals: readonly ForecastDeal[],
+  now: Date,
+  range: { back: number; ahead: number } = FORECAST_RANGE,
+): ForecastMonth[] {
+  const rows: ForecastMonth[] = [];
+  for (let offset = -range.back; offset <= range.ahead; offset++) {
+    const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
+    const month = MONTHS[first.getUTCMonth()]!;
+    rows.push({
+      key: monthKey(first),
+      // A year is shown where the year changes, so "Jan" is never ambiguous.
+      label:
+        first.getUTCMonth() === 0 && offset !== -range.back
+          ? `${month} ${String(first.getUTCFullYear()).slice(2)}`
+          : month,
+      current: offset === 0,
+      closed: 0,
+      commit: 0,
+      best: 0,
+    });
+  }
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  for (const d of deals) {
+    const row = byKey.get(monthKey(d.closeDate));
+    if (!row) continue;
+    if (d.stage === "CLOSED_WON") row.closed += d.amount;
+    if (isOpen(d)) row.best += d.weightedValue;
+    if (isCommit(d)) row.commit += d.weightedValue;
+  }
+  return rows;
+}
+
+/** "50%", or a dash when there is no rate. */
+export function formatRate(rate: number | null): string {
+  return rate === null ? "-" : `${Math.round(rate * 100)}%`;
+}
+
+/** "45 days", or a dash when there is no cycle. */
+export function formatCycle(days: number | null): string {
+  if (days === null) return "-";
+  const n = Math.round(days);
+  return `${n} ${n === 1 ? "day" : "days"}`;
+}
+
+// ---------- Vertical Sales Index (E6-02) ----------
+
+/**
+ * Annual recurring revenue on a date. Today: subscriptions that are active and have started.
+ * A past date: what was running then, including subscriptions that have since ended (their
+ * end date says when).
+ */
+export function arrAsOf(subs: readonly VsiSubscription[], at: Date, now: Date): number {
+  const today = at.getTime() >= now.getTime();
+  return sum(
+    subs.filter((s) =>
+      s.startDate > at ? false : today ? s.active : s.endDate ? s.endDate > at : s.active,
+    ),
+    (s) => s.annualValue,
+  );
+}
+
+const growth = (now: number, before: number) => (before > 0 ? (now - before) / before : null);
+
+/**
+ * The index: one row per sector, ranked by ARR (ties go to the bigger pipeline, then the
+ * sector name), with growth against the start of the quarter and against a year ago, the rank
+ * movement since last quarter, weighted pipeline and penetration.
+ */
+export function buildVsi(
+  input: {
+    accounts: readonly VsiAccount[];
+    deals: readonly { sector: Sector; stage: Stage; weightedValue: number }[];
+  },
+  now: Date,
+): VsiRow[] {
+  const quarterStart = quarterOf(now).from;
+  const yearAgo = new Date(now);
+  yearAgo.setUTCFullYear(yearAgo.getUTCFullYear() - 1);
+
+  const base = Object.values(Sector).map((sector) => {
+    const mine = input.accounts.filter((a) => a.sector === sector);
+    const subs = mine.flatMap((a) => a.subscriptions);
+    const customers = mine.filter((a) => arrAsOf(a.subscriptions, now, now) > 0).length;
+    return {
+      sector,
+      arr: arrAsOf(subs, now, now),
+      prior: arrAsOf(subs, quarterStart, now),
+      lastYear: arrAsOf(subs, yearAgo, now),
+      pipeline: sum(
+        input.deals.filter((d) => d.sector === sector && OPEN_STAGES.includes(d.stage)),
+        (d) => d.weightedValue,
+      ),
+      accounts: mine.length,
+      customers,
+    };
+  });
+
+  const byArr = [...base].sort(
+    (a, b) => b.arr - a.arr || b.pipeline - a.pipeline || a.sector.localeCompare(b.sector),
+  );
+  // Last quarter's ranking only has the sectors that had revenue then.
+  const priorOrder = base
+    .filter((r) => r.prior > 0)
+    .sort((a, b) => b.prior - a.prior || a.sector.localeCompare(b.sector))
+    .map((r) => r.sector);
+
+  return byArr.map((r, i) => {
+    const rank = i + 1;
+    const priorIndex = priorOrder.indexOf(r.sector);
+    const priorRank = priorIndex >= 0 ? priorIndex + 1 : null;
+    return {
+      sector: r.sector,
+      rank,
+      priorRank,
+      movement: priorRank === null ? null : priorRank - rank,
+      arr: r.arr,
+      growthQoQ: growth(r.arr, r.prior),
+      growthYoY: growth(r.arr, r.lastYear),
+      pipeline: r.pipeline,
+      accounts: r.accounts,
+      customers: r.customers,
+      penetration: r.accounts ? r.customers / r.accounts : null,
+    };
+  });
+}
+
+/** "+50%", "-75%", "0%", or "New" when there was nothing to grow from. */
+export function formatGrowth(g: number | null): string {
+  if (g === null) return "New";
+  const pct = Math.round(g * 100);
+  return pct > 0 ? `+${pct}%` : `${pct}%`;
+}
+
+// ---------- Sector drilldown (E6-03) ----------
+
+/** How many months the ARR trend shows. */
+export const TREND_MONTHS = 12;
+
+/**
+ * ARR over the last `months` months: each past point is the ARR at the end of that month, the
+ * last point is the ARR now.
+ */
+export function arrTrend(
+  subs: readonly VsiSubscription[],
+  now: Date,
+  months: number = TREND_MONTHS,
+): TrendPoint[] {
+  const points: TrendPoint[] = [];
+  for (let back = months - 1; back >= 0; back--) {
+    const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
+    const monthEnd = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 1) - 1);
+    const month = MONTHS[first.getUTCMonth()]!;
+    points.push({
+      key: monthKey(first),
+      label:
+        first.getUTCMonth() === 0 && back !== months - 1
+          ? `${month} ${String(first.getUTCFullYear()).slice(2)}`
+          : month,
+      current: back === 0,
+      arr: arrAsOf(subs, back === 0 ? now : monthEnd, now),
+    });
+  }
+  return points;
+}
+
+/** Active recurring revenue by product, biggest first, each with its share of the total. */
+export function productMix(
+  subs: readonly (VsiSubscription & { productCode: string })[],
+  names: ReadonlyMap<string, string>,
+  now: Date,
+): MixSlice[] {
+  const byCode = new Map<string, number>();
+  for (const s of subs) {
+    const value = arrAsOf([s], now, now);
+    if (value > 0) byCode.set(s.productCode, (byCode.get(s.productCode) ?? 0) + value);
+  }
+  const total = sum([...byCode.values()], (v) => v);
+  return [...byCode]
+    .map(([code, arr]) => ({ code, name: names.get(code) ?? code, arr, share: arr / total }))
+    .sort((a, b) => b.arr - a.arr || a.code.localeCompare(b.code));
+}
+
+/** "EDUCATION_HEALTH" -> "education-health", for /forecast/vsi/[sector]. */
+export function sectorSlug(sector: Sector): string {
+  return sector.toLowerCase().replace(/_/g, "-");
+}
+
+/** The sector a URL segment names, or null. */
+export function parseSector(slug: string): Sector | null {
+  const wanted = slug.toUpperCase().replace(/-/g, "_");
+  return Object.values(Sector).find((s) => s === wanted) ?? null;
+}
+
+// ---------- Top accounts and tour conversion (E6-04) ----------
+
+/** How many accounts the dashboard's top list shows. */
+export const TOP_ACCOUNTS = 10;
+
+/**
+ * The accounts with the most annual recurring revenue, each with the open deal of the biggest
+ * amount (for its grade badge). Accounts with no recurring revenue are not on the list.
+ */
+export function topAccountsByArr(
+  accounts: readonly {
+    id: string;
+    name: string;
+    sector: Sector;
+    subscriptions: readonly VsiSubscription[];
+    deals: readonly {
+      id: string;
+      name: string;
+      amount: number;
+      stage: Stage;
+      grade: Grade;
+      score: number;
+    }[];
+  }[],
+  now: Date,
+  limit: number = TOP_ACCOUNTS,
+): TopAccount[] {
+  return accounts
+    .map((a) => ({ a, arr: arrAsOf(a.subscriptions, now, now) }))
+    .filter((x) => x.arr > 0)
+    .sort((x, y) => y.arr - x.arr || x.a.name.localeCompare(y.a.name))
+    .slice(0, limit)
+    .map(({ a, arr }, i) => {
+      const big = a.deals
+        .filter((d) => OPEN_STAGES.includes(d.stage))
+        .sort((x, y) => y.amount - x.amount || x.name.localeCompare(y.name))[0];
+      return {
+        rank: i + 1,
+        id: a.id,
+        name: a.name,
+        sector: a.sector,
+        arr,
+        biggestDeal: big
+          ? { id: big.id, name: big.name, grade: big.grade, score: big.score, amount: big.amount }
+          : null,
+      };
+    });
+}
+
+function winRate(deals: readonly { stage: Stage }[]): WinRate {
+  const won = deals.filter((d) => d.stage === "CLOSED_WON").length;
+  const lost = deals.filter((d) => d.stage === "CLOSED_LOST").length;
+  return { won, lost, rate: won + lost ? won / (won + lost) : null };
+}
+
+/**
+ * Win rate (won / closed, by count) of deals on accounts that attended a data-centre tour
+ * against deals on accounts that did not, and how many times higher the first is.
+ */
+export function tourWinRates(
+  deals: readonly { accountId: string; stage: Stage }[],
+  touredAccountIds: ReadonlySet<string>,
+): TourWinRates {
+  const withTour = winRate(deals.filter((d) => touredAccountIds.has(d.accountId)));
+  const withoutTour = winRate(deals.filter((d) => !touredAccountIds.has(d.accountId)));
+  const multiple =
+    withTour.rate !== null && withoutTour.rate
+      ? Math.round((withTour.rate / withoutTour.rate) * 10) / 10
+      : null;
+  return { withTour, withoutTour, multiple };
+}
+
+// ---------- Sales dashboard (E6-05) ----------
+
+/** A deal is stale after more than this many days without activity (dashboards spec). */
+export const STALE_AFTER_DAYS = 14;
+const STALE_SHOWN = 8;
+
+const FUNNEL: readonly { step: Stage; label: string }[] = [
+  { step: "QUALIFY", label: "Qualify" },
+  { step: "DISCOVER", label: "Discover" },
+  { step: "PROPOSE", label: "Propose" },
+  { step: "NEGOTIATE", label: "Negotiate" },
+  { step: "CLOSED_WON", label: "Won" },
+];
+const GRADE_ORDER: readonly Grade[] = ["PLATINUM", "GOLD", "SILVER", "BRONZE"];
+
+/**
+ * Everything on the sales dashboard, from the deals a user may see.
+ *
+ * Stage totals come from the kanban's own `buildBoard`, so the two screens cannot disagree.
+ * The funnel counts the deals that reached each step: a deal's current stage and every stage
+ * before it. Nothing records how far a lost deal got, so lost deals count at Qualify only.
+ */
+export function buildSalesDashboard(deals: readonly SalesDeal[], now: Date): SalesDashboard {
+  const open = deals.filter((d) => OPEN_STAGES.includes(d.stage));
+  const stages = buildBoard(deals.map((d) => ({ ...d }))).map((c) => ({
+    stage: c.stage as Stage,
+    count: c.count,
+    total: c.total,
+    weighted: c.weighted,
+  }));
+
+  const reached = FUNNEL.map(({ step }, i) =>
+    i === 0
+      ? deals.length
+      : deals.filter((d) => FUNNEL.findIndex((f) => f.step === d.stage) >= i).length,
+  );
+
+  const quiet = open
+    .map((d) => ({
+      d,
+      days: Math.floor((now.getTime() - d.lastActivityAt.getTime()) / DAY_MS),
+    }))
+    .filter((x) => x.days > STALE_AFTER_DAYS)
+    .sort((a, b) => b.days - a.days || b.d.amount - a.d.amount);
+
+  const owners = new Map<string, SalesDeal[]>();
+  for (const d of deals) owners.set(d.ownerId, [...(owners.get(d.ownerId) ?? []), d]);
+
+  return {
+    stages,
+    open: {
+      count: open.length,
+      total: sum(open, (d) => d.amount),
+      weighted: sum(stages, (s) => s.weighted),
+    },
+    funnel: FUNNEL.map((f, i) => ({
+      ...f,
+      count: reached[i]!,
+      fromPrevious: i > 0 && reached[i - 1]! > 0 ? reached[i]! / reached[i - 1]! : null,
+    })),
+    stale: quiet.slice(0, STALE_SHOWN).map(({ d, days }) => ({
+      id: d.id,
+      name: d.name,
+      account: d.account,
+      owner: d.owner,
+      stage: d.stage,
+      amount: d.amount,
+      daysQuiet: days,
+    })),
+    staleCount: quiet.length,
+    grades: GRADE_ORDER.map((grade) => {
+      const count = open.filter((d) => d.grade === grade).length;
+      return { grade, count, share: open.length ? count / open.length : 0 };
+    }),
+    leaderboard: [...owners]
+      .map(([ownerId, mine]) => {
+        const won = mine.filter((d) => d.stage === "CLOSED_WON");
+        const lost = mine.filter((d) => d.stage === "CLOSED_LOST");
+        const mineOpen = mine.filter((d) => OPEN_STAGES.includes(d.stage));
+        return {
+          ownerId,
+          owner: mine[0]!.owner,
+          won: sum(won, (d) => d.amount),
+          wonCount: won.length,
+          openCount: mineOpen.length,
+          weightedPipeline: sum(mineOpen, (d) => d.weightedValue),
+          winRate: won.length + lost.length ? won.length / (won.length + lost.length) : null,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.won - a.won ||
+          b.weightedPipeline - a.weightedPipeline ||
+          a.owner.localeCompare(b.owner),
+      )
+      .map((r, i) => ({ rank: i + 1, ...r })),
+  };
+}

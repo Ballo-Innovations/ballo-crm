@@ -14,6 +14,7 @@ import { generateNarrativeResult } from "@/lib/llm";
 import type { NarrativeDeps } from "@/lib/narrative-client";
 import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { accountEngagementScore, engagementWindowStart } from "@/modules/engagement/service";
+import { parsePlaybook } from "@/modules/abm/service";
 import { OPEN_STAGES, STAGE_LABEL } from "@/modules/pipeline/types";
 
 import {
@@ -22,7 +23,11 @@ import {
   daysBetween,
   ESCALATION_META_KEY,
   ESCALATION_OPEN,
+  isOpenEscalation,
   median,
+  focusLimit,
+  playbookFromGaps,
+  rankFocus,
 } from "./service";
 import {
   acceptNarrative,
@@ -32,9 +37,11 @@ import {
   recommendationFallback,
   type RecommendationFacts,
 } from "./narrative/service";
-import { peerAdoption, topRecommendations } from "./recommender/service";
+import { generateInsights, planInsightSync } from "./insights/service";
+import type { InsightSnapshot } from "./insights/types";
+import { buildWhitespaceMatrix, peerAdoption, topRecommendations } from "./recommender/service";
 import type { RecommendationResult } from "./recommender/types";
-import type { FocusList, RecommendationCard, ScoreExplanation } from "./types";
+import type { FocusItem, FocusList, RecommendationCard, ScoreExplanation } from "./types";
 
 type Tx = Prisma.TransactionClient;
 type Client = Tx | typeof db;
@@ -219,6 +226,11 @@ export type NightlyResult = {
   changed: number;
   /** Accounts whose stored health changed in the roll-up (E2-06). */
   healthChanged: number;
+  /** Insights in the feed after this run (E5-06). */
+  insights?: number;
+  /** Recommendations stored and Focus List one-liners cached by the demo warm-up (E10-02). */
+  recommendations?: number;
+  oneLiners?: number;
   ranAt: string;
 };
 
@@ -231,6 +243,8 @@ export type NightlyResult = {
 export async function runNightlyJob(opts: {
   actor: SessionUser | null;
   now?: Date;
+  /** Tests pass a fake Brutus here; nothing else should. */
+  deps?: Partial<NarrativeDeps>;
 }): Promise<NightlyResult> {
   if (opts.actor) assertCan(opts.actor, "admin.manage");
   const now = opts.now ?? new Date();
@@ -259,10 +273,17 @@ export async function runNightlyJob(opts: {
         const out = await recomputeOpportunity(d.id, { now, medians });
         if (out && (out.score !== d.score || out.grade !== d.grade)) changed += 1;
       }
+      // The feed is rebuilt from the freshly scored deals (E5-06).
+      const insights = await refreshInsights(now);
+      // Recommendations and Focus List one-liners, so every screen has its text (E10-02).
+      const warmed = await warmDemoCache({ now, deps: opts.deps });
       return {
         opportunities: deals.length,
         changed,
         healthChanged: health.changed,
+        insights: insights.total,
+        recommendations: warmed.recommendations,
+        oneLiners: warmed.oneLiners,
         ranAt: now.toISOString(),
       };
     },
@@ -399,7 +420,13 @@ export async function computeRecommendations(
  */
 export async function refreshRecommendations(
   accountId: string,
-  opts: { now?: Date; regenerate?: boolean; deps?: Partial<NarrativeDeps> } = {},
+  opts: {
+    now?: Date;
+    regenerate?: boolean;
+    /** Demo warm-up: cache the template when Brutus cannot be used (E10-02). */
+    storeFallback?: boolean;
+    deps?: Partial<NarrativeDeps>;
+  } = {},
 ): Promise<RecommendationCard[]> {
   const computed = await computeRecommendations(accountId, opts.now);
   if (!computed) return [];
@@ -414,6 +441,7 @@ export async function refreshRecommendations(
         fallback: recommendationFallback(facts),
         accept: (reply) => acceptNarrative(reply, facts),
         regenerate: opts.regenerate,
+        storeFallback: opts.storeFallback,
       },
       opts.deps,
     );
@@ -424,7 +452,7 @@ export async function refreshRecommendations(
       estimatedValue: r.estimatedValue,
       reasons: r.reasons,
       narrative: out.text,
-      narrativeSource: out.source === "fallback" ? "template" : "ai",
+      narrativeSource: out.template ? "template" : "ai",
     });
   }
   const dismissed = new Set(
@@ -505,6 +533,7 @@ const GRADE_WORD = {
 export async function withFocusOneLiners(
   list: FocusList,
   deps?: Partial<NarrativeDeps>,
+  opts: { storeFallback?: boolean } = {},
 ): Promise<FocusList> {
   if (!list.items.length) return list;
   const catalogue = await db.product.findMany({ select: { code: true, name: true } });
@@ -529,15 +558,368 @@ export async function withFocusOneLiners(
           prompt: buildFocusPrompt(facts),
           fallback: item.reason,
           accept: (reply) => acceptOneLiner(reply, facts),
+          storeFallback: opts.storeFallback,
         },
         deps,
       );
       return {
         ...item,
         reason: out.text,
-        reasonSource: out.source === "fallback" ? ("template" as const) : ("ai" as const),
+        reasonSource: out.template ? ("template" as const) : ("ai" as const),
       };
     }),
   );
   return { ...list, items };
+}
+
+// ---------- Insights feed (E5-06) ----------
+
+/** Reads everything the insight rules need, in a handful of queries. */
+export async function loadInsightSnapshot(now: Date = new Date()): Promise<InsightSnapshot> {
+  const [deals, accounts, catalogue] = await Promise.all([
+    db.opportunity.findMany({
+      select: {
+        id: true,
+        stage: true,
+        grade: true,
+        amount: true,
+        weightedValue: true,
+        budgetConfirmed: true,
+        closeDate: true,
+        lastActivityAt: true,
+        accountId: true,
+        account: { select: { sector: true } },
+        committee: { where: { role: "ECONOMIC_BUYER" }, select: { id: true }, take: 1 },
+      },
+    }),
+    db.account.findMany({
+      select: {
+        id: true,
+        name: true,
+        sector: true,
+        sites: true,
+        lifecycle: true,
+        subscriptions: {
+          where: { active: true },
+          select: { productCode: true, annualValue: true },
+        },
+        events: {
+          where: {
+            OR: [
+              { type: "DC_TOUR", occurredAt: { lte: now } },
+              { type: "DEMO", productCode: { not: null }, occurredAt: { lte: now } },
+              OPEN_ESCALATION,
+            ],
+          },
+          select: { type: true, productCode: true, occurredAt: true, meta: true },
+        },
+        contracts: {
+          where: {
+            status: { in: ["ACTIVE", "SIGNED"] },
+            endDate: { gte: now, lte: new Date(now.getTime() + 90 * DAY_MS) },
+          },
+          orderBy: { endDate: "asc" },
+          select: { endDate: true },
+          take: 1,
+        },
+        opportunities: {
+          where: { stage: { in: [...OPEN_STAGES] }, committee: { some: { role: "CHAMPION" } } },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    }),
+    db.product.findMany({ select: { code: true, name: true, category: true, listPrice: true } }),
+  ]);
+
+  const tourSince = now.getTime() - 180 * DAY_MS;
+  const facts = accounts.map((a) => ({
+    id: a.id,
+    name: a.name,
+    facts: {
+      sector: a.sector,
+      sites: a.sites,
+      lifecycle: a.lifecycle,
+      owned: a.subscriptions.map((s) => s.productCode),
+      dcTourWithin180d: a.events.some(
+        (e) => e.type === "DC_TOUR" && e.occurredAt.getTime() >= tourSince,
+      ),
+      demoedProducts: a.events.flatMap((e) =>
+        e.type === "DEMO" && e.productCode ? [e.productCode] : [],
+      ),
+      championExists: a.opportunities.length > 0,
+      openEscalations: a.events.filter((e) => isOpenEscalation(e.meta)).length,
+      renewalWithin90d: a.contracts.length > 0,
+    },
+  }));
+  // One matrix per sector gives each account its recommendations with its sector peers.
+  const bySector = new Map<string, typeof facts>();
+  for (const f of facts) {
+    bySector.set(f.facts.sector, [...(bySector.get(f.facts.sector) ?? []), f]);
+  }
+  const reco = new Map<
+    string,
+    { whitespaceValue: number; top: { code: string; p: number } | null }
+  >();
+  for (const group of bySector.values()) {
+    for (const row of buildWhitespaceMatrix(group, catalogue).rows) {
+      const best = row.cells
+        .flatMap((c) => (c.state === "recommended" ? [{ code: c.code, p: c.probability }] : []))
+        .sort((x, y) => y.p - x.p)[0];
+      reco.set(row.id, { whitespaceValue: row.whitespaceValue, top: best ?? null });
+    }
+  }
+  const productName = new Map(catalogue.map((p) => [p.code, p.name]));
+
+  return {
+    now,
+    deals: deals.map(({ account, committee, ...d }) => ({
+      ...d,
+      sector: account.sector,
+      hasEconomicBuyer: committee.length > 0,
+    })),
+    accounts: accounts.map((a) => {
+      const r = reco.get(a.id);
+      const ends = a.contracts[0]?.endDate;
+      return {
+        id: a.id,
+        name: a.name,
+        sector: a.sector,
+        lifecycle: a.lifecycle,
+        arr: a.subscriptions.reduce((n, s) => n + s.annualValue, 0),
+        toured: a.events.some((e) => e.type === "DC_TOUR"),
+        renewsInDays: ends ? Math.ceil((ends.getTime() - now.getTime()) / DAY_MS) : null,
+        topRecommendation: r?.top
+          ? { productName: productName.get(r.top.code) ?? r.top.code, probability: r.top.p }
+          : null,
+        whitespaceValue: r?.whitespaceValue ?? 0,
+      };
+    }),
+  };
+}
+
+/**
+ * Rebuilds the insights feed from the current data (nightly, on seed, and when the feed is
+ * empty). An insight that is still true keeps its row, so a dismissed one stays dismissed.
+ */
+export async function refreshInsights(
+  now: Date = new Date(),
+): Promise<{ total: number; created: number; updated: number; removed: number }> {
+  const drafts = generateInsights(await loadInsightSnapshot(now));
+  const stored = await db.insight.findMany({
+    select: {
+      id: true,
+      type: true,
+      accountId: true,
+      linkHref: true,
+      title: true,
+      body: true,
+      severity: true,
+    },
+  });
+  const plan = planInsightSync(drafts, stored);
+  await db.$transaction([
+    db.insight.deleteMany({ where: { id: { in: plan.remove } } }),
+    ...plan.update.map((u) => db.insight.update({ where: { id: u.id }, data: u.data })),
+    db.insight.createMany({ data: plan.create.map((c) => ({ ...c, createdAt: now })) }),
+  ]);
+  return {
+    total: drafts.length,
+    created: plan.create.length,
+    updated: plan.update.length,
+    removed: plan.remove.length,
+  };
+}
+
+/** Dismisses (or restores) an insight for everyone. Roles that can edit records may; audited. */
+export async function setInsightDismissed(
+  user: SessionUser,
+  id: string,
+  dismissed: boolean,
+): Promise<{ id: string; dismissed: boolean }> {
+  assertCan(user, "records.edit");
+  if (typeof id !== "string" || !/^[\w-]{1,40}$/.test(id) || typeof dismissed !== "boolean") {
+    throw new AppError("VALIDATION", "That insight isn't available.");
+  }
+  const before = await db.insight.findUnique({
+    where: { id },
+    select: { id: true, dismissed: true, accountId: true },
+  });
+  if (!before) throw new AppError("NOT_FOUND", "That insight isn't available.");
+  if (before.accountId) {
+    const visible = await db.account.findFirst({
+      where: { AND: [accountReadFilter(user), { id: before.accountId }] },
+      select: { id: true },
+    });
+    if (!visible) throw new AppError("NOT_FOUND", "That insight isn't available.");
+  }
+  return withAudit(
+    {
+      actor: user,
+      entity: "Insight",
+      entityId: id,
+      action: "UPDATE",
+      before: { dismissed: before.dismissed },
+      after: (r: { dismissed: boolean }) => ({ dismissed: r.dismissed }),
+    },
+    () =>
+      db.insight.update({
+        where: { id },
+        data: { dismissed },
+        select: { id: true, dismissed: true },
+      }),
+  );
+}
+
+// ---------- Playbook from grade gaps (E3-05) ----------
+
+/**
+ * "Generate from deal gaps" on the ABM account plan: adds a playbook task for each next best
+ * action of the account's open deals (read from each deal's score explanation; a deal that was
+ * never scored is scored first). Creates the plan when the account has none. Needs
+ * "abm.manage" (admin, manager, marketing). Audited.
+ */
+export async function generatePlaybook(
+  user: SessionUser,
+  accountId: string,
+  now: Date = new Date(),
+): Promise<{ added: number; total: number }> {
+  assertCan(user, "abm.manage");
+  if (typeof accountId !== "string" || !/^[\w-]{1,40}$/.test(accountId)) {
+    throw new AppError("VALIDATION", "That account isn't available.");
+  }
+  const account = await db.account.findFirst({
+    where: { AND: [accountReadFilter(user), { id: accountId }] },
+    select: {
+      id: true,
+      accountPlan: { select: { id: true, playbook: true } },
+      opportunities: {
+        where: { stage: { in: [...OPEN_STAGES] } },
+        orderBy: [{ amount: "desc" }, { id: "asc" }],
+        select: { id: true, name: true, explanation: true },
+      },
+    },
+  });
+  if (!account) throw new AppError("NOT_FOUND", "That account isn't available.");
+
+  const deals = [];
+  for (const o of account.opportunities) {
+    const explanation =
+      (o.explanation as unknown as ScoreExplanation | null) ??
+      (await recomputeOpportunity(o.id, { now }));
+    deals.push({ name: o.name, nextBestActions: explanation?.nextBestActions ?? [] });
+  }
+  const before = parsePlaybook(account.accountPlan?.playbook);
+  const { playbook, added } = playbookFromGaps(deals, before, now);
+
+  await withAudit(
+    {
+      actor: user,
+      entity: "AccountPlan",
+      entityId: accountId,
+      action: account.accountPlan ? "UPDATE" : "CREATE",
+      before: account.accountPlan ? { playbook: before } : undefined,
+      after: () => ({ playbook }),
+    },
+    () =>
+      db.accountPlan.upsert({
+        where: { accountId },
+        update: { playbook },
+        create: {
+          accountId,
+          objectives: "Not set yet.",
+          strategy: "Not set yet.",
+          playbook,
+        },
+        select: { id: true },
+      }),
+  );
+  return { added, total: playbook.length };
+}
+
+// ---------- Demo warm-up (E10-02) ----------
+
+/** How many accounts or lists are described at once; Brutus is given five seconds each. */
+const WARM_BATCH = 6;
+
+async function inBatches<T>(
+  items: readonly T[],
+  work: (item: T) => Promise<unknown>,
+): Promise<void> {
+  for (let i = 0; i < items.length; i += WARM_BATCH) {
+    await Promise.all(items.slice(i, i + WARM_BATCH).map(work));
+  }
+}
+
+/**
+ * Fills what the demo reads, so it runs with the network off (TC-43, TC-83): the top three
+ * recommendations of every account with a service (stored in `Recommendation`, their words in
+ * `AiArtifact`) and the one-liner of every row of every user's Focus List. Brutus writes the
+ * words when it is reachable; otherwise the template is cached in its place. Runs after a seed
+ * (the scheduler sees unscored deals) and every night; a second run only fills what is new.
+ */
+export async function warmDemoCache(
+  opts: { now?: Date; deps?: Partial<NarrativeDeps> } = {},
+): Promise<{ recommendations: number; oneLiners: number }> {
+  const now = opts.now ?? new Date();
+  const accounts = await db.account.findMany({
+    where: { subscriptions: { some: { active: true } } },
+    select: { id: true },
+    orderBy: { id: "asc" },
+  });
+  let recommendations = 0;
+  await inBatches(accounts, async (a) => {
+    const cards = await refreshRecommendations(a.id, { now, storeFallback: true, deps: opts.deps });
+    recommendations += cards.length;
+  });
+
+  // Every active user's Focus List: a rep's own top five, anyone else's top ten of everything.
+  const [users, deals] = await Promise.all([
+    db.user.findMany({ where: { active: true }, select: { id: true, role: true } }),
+    db.opportunity.findMany({
+      where: { stage: { in: [...OPEN_STAGES] } },
+      select: {
+        id: true,
+        name: true,
+        stage: true,
+        grade: true,
+        score: true,
+        amount: true,
+        weightedValue: true,
+        closeDate: true,
+        lastActivityAt: true,
+        productCodes: true,
+        explanation: true,
+        ownerId: true,
+        account: { select: { name: true } },
+        owner: { select: { name: true } },
+      },
+    }),
+  ]);
+  const rows = new Map<string, FocusItem>();
+  const seenLimits = new Set<number>();
+  for (const u of users) {
+    const limit = focusLimit(u.role);
+    // Everyone who is not a rep sees the same list, so it is ranked once.
+    if (u.role !== "REP" && seenLimits.has(limit)) continue;
+    if (u.role !== "REP") seenLimits.add(limit);
+    const mine = deals
+      .filter((d) => u.role !== "REP" || d.ownerId === u.id)
+      .map(({ account, owner, explanation, ...d }) => ({
+        ...d,
+        account: account.name,
+        owner: owner.name,
+        nextBestActions: (explanation as unknown as ScoreExplanation | null)?.nextBestActions ?? [],
+      }));
+    for (const item of rankFocus(mine, now, limit)) rows.set(item.id, item);
+  }
+  const items = [...rows.values()];
+  for (let i = 0; i < items.length; i += WARM_BATCH) {
+    await withFocusOneLiners(
+      { items: items.slice(i, i + WARM_BATCH), limit: WARM_BATCH },
+      opts.deps,
+      { storeFallback: true },
+    );
+  }
+  return { recommendations, oneLiners: items.length };
 }

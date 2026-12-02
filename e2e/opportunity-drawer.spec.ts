@@ -82,7 +82,7 @@ test("a card opens the drawer in place, with summary, committee and activity", a
     await card(page, prefix, "Racks").click();
     await expect(page).toHaveURL(new RegExp(`open=${opp.id}`), { timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
-  const drawer = page.getByRole("complementary", { name: `${prefix} Racks` });
+  const drawer = page.getByRole("dialog", { name: `${prefix} Racks` });
   await expect(drawer.getByText(`${prefix} Kafue Foods`)).toBeVisible();
   await expect(drawer.getByTestId("deal-amount")).toHaveText("K1,000,000");
   await expect(drawer.getByText("Ruth " + `${TAG}Phiri`)).toBeVisible();
@@ -102,7 +102,7 @@ test("the drawer changes the stage and edits the deal", async ({ page }, info) =
   const { opp } = await seed(prefix);
   await signIn(page);
   await page.goto(`/pipeline?q=${encodeURIComponent(prefix)}&open=${opp.id}`);
-  const drawer = page.getByRole("complementary", { name: `${prefix} Racks` });
+  const drawer = page.getByRole("dialog", { name: `${prefix} Racks` });
 
   await expect(async () => {
     await drawer.getByRole("radio", { name: "Propose" }).click();
@@ -131,7 +131,7 @@ test("Add opportunity at the foot of a column creates a deal in that stage", asy
   await seed(prefix);
   await openBoard(page, prefix);
 
-  const drawer = page.getByRole("complementary", { name: "New opportunity" });
+  const drawer = page.getByRole("dialog", { name: "New opportunity" });
   await expect(async () => {
     await column(page, "Discover").getByRole("button", { name: "Add opportunity" }).click();
     await expect(drawer.getByText("Starts in Discover.")).toBeVisible({ timeout: 2_000 });

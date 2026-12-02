@@ -643,3 +643,36 @@ export function rankFocus(deals: readonly FocusDeal[], now: Date, limit: number)
     .slice(0, limit)
     .map((d, i) => ({ ...d, rank: i + 1, reason: focusReason(d, now) }));
 }
+
+// ---------- Playbook from grade gaps (E3-05) ----------
+
+/** A generated playbook task is due this many days after it is created. */
+export const PLAYBOOK_DUE_DAYS = 7;
+
+type PlaybookItem = { task: string; done: boolean; dueDate: string | null };
+
+/**
+ * Turns the gaps in an account's open deals into playbook tasks: one per next best action per
+ * deal ("Add a technical stakeholder (Kafue Bank - DRaaS)"), due in a week. The tasks already
+ * on the playbook stay as they are, done or not; a task that is already there is not added
+ * again, so generating twice changes nothing.
+ */
+export function playbookFromGaps(
+  deals: readonly { name: string; nextBestActions: readonly string[] }[],
+  existing: readonly PlaybookItem[],
+  today: Date,
+): { playbook: PlaybookItem[]; added: number } {
+  const key = (task: string) => task.trim().replace(/\s+/g, " ").toLowerCase();
+  const have = new Set(existing.map((t) => key(t.task)));
+  const dueDate = new Date(today.getTime() + PLAYBOOK_DUE_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const fresh: PlaybookItem[] = [];
+  for (const deal of deals) {
+    for (const action of deal.nextBestActions) {
+      const task = `${action} (${deal.name})`;
+      if (have.has(key(task))) continue;
+      have.add(key(task));
+      fresh.push({ task, done: false, dueDate });
+    }
+  }
+  return { playbook: [...existing, ...fresh], added: fresh.length };
+}

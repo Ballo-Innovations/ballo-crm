@@ -1,7 +1,202 @@
 // dashboards module - VSI, forecast, charts.
 // Owner: Dev B | Epic: E6 (docs/04-delivery/03-tickets.csv)
 //
-// Types and zod schemas for this module. Enums come from Prisma - never string-literal
-// a stage, grade or role.
+// Types for this module. Enums come from Prisma - never string-literal a stage, grade or role.
 
-export {};
+import type { Grade, Sector, Stage } from "@prisma/client";
+
+// ---------- Executive dashboard (E6-01) ----------
+
+/** A deal as the forecast needs it. */
+export type ForecastDeal = {
+  id: string;
+  stage: Stage;
+  grade: Grade;
+  /** Annual value in ngwee. */
+  amount: number;
+  /** The scoring engine's weighted value, in ngwee. */
+  weightedValue: number;
+  closeDate: Date;
+  createdAt: Date;
+  wonAt: Date | null;
+};
+
+export type Quarter = { from: Date; to: Date; label: string };
+
+export type ExecutiveKpis = {
+  /** Sum of active subscriptions, ngwee. */
+  arr: number;
+  /** Weighted value of every open deal. */
+  weightedPipeline: number;
+  openDeals: number;
+  /** Open deals closing this calendar quarter: Gold and Platinum (commit), all (best case). */
+  quarter: { label: string; commit: number; best: number };
+  /** Won / (won + lost) by count over the last 12 months; null when nothing closed. */
+  winRate: number | null;
+  closedLast12Months: { won: number; lost: number };
+  /** Mean days from created to won, for deals won in the last 12 months; null when none. */
+  avgCycleDays: number | null;
+};
+
+export type ForecastMonth = {
+  /** "2026-11". */
+  key: string;
+  /** "Nov", or "Jan 27" for the first month of another year. */
+  label: string;
+  current: boolean;
+  /** Amount of Closed Won deals closing in the month. */
+  closed: number;
+  /** Weighted value of open Gold and Platinum deals closing in the month. */
+  commit: number;
+  /** Weighted value of all open deals closing in the month. */
+  best: number;
+};
+
+export type ExecutiveDashboard = {
+  kpis: ExecutiveKpis;
+  forecast: ForecastMonth[];
+  /** Top accounts by ARR and the tour comparison (E6-04). */
+  topAccounts: TopAccount[];
+  tour: TourWinRates;
+};
+
+// ---------- Top accounts and tour conversion (E6-04) ----------
+
+export type TopAccount = {
+  rank: number;
+  id: string;
+  name: string;
+  sector: Sector;
+  /** Sum of active subscriptions, ngwee. */
+  arr: number;
+  /** The open deal with the biggest amount, for its grade badge; null with no open deal. */
+  biggestDeal: { id: string; name: string; grade: Grade; score: number; amount: number } | null;
+};
+
+export type WinRate = {
+  won: number;
+  lost: number;
+  /** Null with no closed deals. */ rate: number | null;
+};
+
+export type TourWinRates = {
+  /** Closed deals on accounts that attended a data-centre tour. */
+  withTour: WinRate;
+  withoutTour: WinRate;
+  /** How many times more often toured accounts win; null when it cannot be said. */
+  multiple: number | null;
+};
+
+// ---------- Vertical Sales Index (E6-02) ----------
+
+export type VsiSubscription = {
+  annualValue: number;
+  startDate: Date;
+  endDate: Date | null;
+  active: boolean;
+};
+
+export type VsiAccount = { id: string; sector: Sector; subscriptions: VsiSubscription[] };
+
+export type VsiRow = {
+  sector: Sector;
+  /** 1 is the sector with the most ARR. */
+  rank: number;
+  /** Rank at the start of this quarter; null when the sector had no ARR then. */
+  priorRank: number | null;
+  /** Places gained (positive) or lost (negative) since last quarter; null when new. */
+  movement: number | null;
+  /** Sum of active subscriptions, ngwee. */
+  arr: number;
+  /** (ARR now - ARR at the start of the quarter) / ARR then; null when there was none. */
+  growthQoQ: number | null;
+  /** The same against the same day last year. */
+  growthYoY: number | null;
+  /** Weighted value of the sector's open deals. */
+  pipeline: number;
+  accounts: number;
+  /** Accounts with at least one active subscription. */
+  customers: number;
+  /** customers / accounts; null for a sector with no accounts. */
+  penetration: number | null;
+};
+
+// ---------- Sector drilldown (E6-03) ----------
+
+export type TrendPoint = { key: string; label: string; current: boolean; arr: number };
+
+export type MixSlice = { code: string; name: string; arr: number; /** 0 to 1. */ share: number };
+
+export type SectorDrilldown = {
+  sector: Sector;
+  /** The sector's row of the index. */
+  vsi: VsiRow;
+  accounts: {
+    id: string;
+    name: string;
+    city: string | null;
+    lifecycle: string;
+    arr: number;
+    openDeals: number;
+    pipeline: number;
+  }[];
+  trend: TrendPoint[];
+  mix: MixSlice[];
+  topDeals: {
+    id: string;
+    name: string;
+    account: string;
+    stage: Stage;
+    grade: Grade;
+    score: number;
+    amount: number;
+    weightedValue: number;
+  }[];
+};
+
+// ---------- Sales dashboard (E6-05) ----------
+
+export type SalesDeal = {
+  id: string;
+  name: string;
+  account: string;
+  stage: Stage;
+  grade: Grade;
+  score: number;
+  amount: number;
+  weightedValue: number;
+  ownerId: string;
+  owner: string;
+  lastActivityAt: Date;
+};
+
+export type SalesDashboard = {
+  /** The four open stages with the same count, total and weighted as the kanban's columns. */
+  stages: { stage: Stage; count: number; total: number; weighted: number }[];
+  open: { count: number; total: number; weighted: number };
+  /** Deals that reached each step, and the share that moved on from the step before. */
+  funnel: { step: Stage; label: string; count: number; fromPrevious: number | null }[];
+  /** Open deals with no activity for more than 14 days, quietest first (the first eight). */
+  stale: {
+    id: string;
+    name: string;
+    account: string;
+    owner: string;
+    stage: Stage;
+    amount: number;
+    daysQuiet: number;
+  }[];
+  staleCount: number;
+  grades: { grade: Grade; count: number; share: number }[];
+  leaderboard: {
+    rank: number;
+    ownerId: string;
+    owner: string;
+    /** Amount of deals won. */
+    won: number;
+    wonCount: number;
+    openCount: number;
+    weightedPipeline: number;
+    winRate: number | null;
+  }[];
+};

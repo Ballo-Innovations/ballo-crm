@@ -26,6 +26,34 @@ const DAY = 86_400_000;
 /** Midnight UTC today: the demo's "now". */
 export const SEED_TODAY = new Date(Math.floor(Date.now() / DAY) * DAY);
 
+// ---------- subscription start dates ----------
+
+/** The oldest subscriptions: before last year, so they count in every comparison. */
+const LONG_STANDING = new Date("2025-01-01T00:00:00Z");
+/** Sectors that signed a lot of new services this quarter, so the index shows movement. */
+const GROWING: readonly Sector[] = ["MINING", "ENERGY", "NGO"];
+
+/**
+ * When a demo account's subscription started. Most are long-standing; some started within the
+ * last year (growth year on year); and in the growing sectors about half started this quarter
+ * (growth quarter on quarter, and a change in the sector ranking, TC-51).
+ */
+export function demoSubscriptionStart(sector: Sector, account: number, product: number): Date {
+  const quarterStart = Date.UTC(
+    SEED_TODAY.getUTCFullYear(),
+    Math.floor(SEED_TODAY.getUTCMonth() / 3) * 3,
+    1,
+  );
+  if (GROWING.includes(sector) && (account + product) % 2 === 0) {
+    // This quarter, but never in the future on the first days of a quarter.
+    return new Date(
+      Math.min(SEED_TODAY.getTime(), Math.max(quarterStart, SEED_TODAY.getTime() - 20 * DAY)),
+    );
+  }
+  if ((account + product) % 5 === 0) return new Date(SEED_TODAY.getTime() - 200 * DAY);
+  return LONG_STANDING;
+}
+
 // ---------- deterministic randomness ----------
 
 function generator(seed: number) {
@@ -442,6 +470,8 @@ export type DemoOpportunity = {
   grade: Grade;
   weightedValue: number;
   lastActivityAt: Date;
+  /** When the deal was opened: 25 to 119 days before it was won or last touched. */
+  createdAt: Date;
   wonAt: Date | null;
   lostReason: string | null;
   /** Indexes into the account's contacts. */
@@ -575,8 +605,19 @@ export function buildDemo(): Demo {
 
   const opportunities: DemoOpportunity[] = [];
   const profileOf = new Map<DemoOpportunity, Profile>();
-  const add = (o: Omit<DemoOpportunity, "score" | "grade" | "weightedValue">, profile: Profile) => {
-    const deal: DemoOpportunity = { ...o, score: 0, grade: "BRONZE", weightedValue: 0 };
+  const add = (
+    o: Omit<DemoOpportunity, "score" | "grade" | "weightedValue" | "createdAt">,
+    profile: Profile,
+  ) => {
+    // Opened some weeks before it was won or last touched, so the deal cycle is a real number.
+    const age = 25 + ((opportunities.length * 17) % 95);
+    const deal: DemoOpportunity = {
+      ...o,
+      createdAt: new Date((o.wonAt ?? o.lastActivityAt).getTime() - age * DAY),
+      score: 0,
+      grade: "BRONZE",
+      weightedValue: 0,
+    };
     opportunities.push(deal);
     profileOf.set(deal, profile);
   };

@@ -12,6 +12,82 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - Brutus copilot shell: an "Ask Brutus" launcher (⌘J) opens a docked island beside the content
   panel (a bottom sheet on phones), lime glow in light mode and ink in dark, with the animated
   Brutus avatar. Chat answers are not wired yet.
+- E10-02: demo data generation. The nightly job (which also runs a minute after a seed, when
+  the scheduler finds deals the engine has not scored) now ends with `warmDemoCache`: it stores
+  the top three recommendations of every account with a service in `Recommendation`, and caches
+  their narratives and the one-liner of every row of every user's Focus List in `AiArtifact`.
+  Brutus writes the words when it is reachable; otherwise the template is cached in its place
+  (model `template`), so the demo's screens show text with the network off (TC-43, TC-83) and
+  still mark only real AI text as AI. Insights were already rebuilt by the job (E5-06);
+  `prisma/seed-insights.test.ts` proves the seeded data gives at least six insight types.
+- E10-07: 390px pass. `e2e/mobile-390.spec.ts` walks every screen of the app (20 routes, with
+  the tabs and switches behind them) and fails on any sideways page scroll, and checks on a
+  phone-sized screen that the nav collapses behind the menu button, wide tables scroll inside
+  their own box, detail views take the full width and the kanban scrolls column by column
+  (TC-81).
+
+- E3-05: playbook tasks from grade gaps. "Generate from deal gaps" on the ABM account plan adds
+  a playbook task for each next best action of the account's open deals (taken from each deal's
+  score explanation), due in a week, for example "Add a technical stakeholder (Kafue Bank -
+  DRaaS)". Tasks already on the playbook stay as they are and nothing is added twice; the plan is
+  created when the account has none. `playbookFromGaps` is pure; `generatePlaybook` needs
+  "abm.manage" and is audited.
+
+- E6-05: sales dashboard at `/dashboard/sales`, with Executive | Sales tabs on both dashboards.
+  Pipeline by stage (count, value, weighted: computed by the kanban's own `buildBoard`, so the
+  totals equal the board's columns), the conversion funnel, stale deals (no activity for more
+  than 14 days), the grade distribution of open deals and the rep leaderboard. A rep sees their
+  team's deals, a manager everyone's. Playwright spec in `e2e/sales-dashboard.spec.ts`.
+
+- E6-04: the executive dashboard gains the top ten accounts by ARR, each with the grade badge of
+  its biggest open deal and a link to Account 360, and a chart comparing the win rate of deals on
+  accounts that toured the data centre with those that did not (title, unit, the counts on
+  hover and a "what this means" line). `topAccountsByArr` and `tourWinRates` are pure; both are
+  checked against SQL in the integration tests.
+
+- E6-03: sector drilldown at `/forecast/vsi/[sector]`, opened from a row of the Vertical Sales
+  Index (on Forecast and on the dashboard). It shows the sector's place on the index, its ARR
+  trend over twelve months (line), product mix (donut), accounts by ARR (each opens in Account
+  360), top five open deals with grade badges, and the whitespace matrix with owned and
+  recommended products and their probability (TC-52). An unknown sector is a real 404 and a role
+  without the executive dashboard a real 403, so the Forecast index moved into a route group to
+  keep its loading state from covering this page. Playwright spec in
+  `e2e/sector-drilldown.spec.ts`.
+
+- E6-02: Vertical Sales Index. `buildVsi` (`src/modules/dashboards/service.ts`, pure) ranks the
+  eight sectors by annual recurring revenue and gives each its growth against the start of the
+  quarter and against a year ago, weighted pipeline, rank movement since last quarter and
+  penetration. `/forecast` shows the table (with an ARR bar per sector and the movement in words
+  and an arrow) above the monthly forecast; the dashboard carries the same table. Roles without
+  the executive dashboard are told where their own figures are. The seed staggers subscription
+  start dates so the index shows growth and movement. Playwright spec in `e2e/vsi.spec.ts`.
+
+- E6-01: executive dashboard at `/dashboard`. KPI strip: total ARR, weighted pipeline, this
+  quarter's forecast (commit / best case), win rate over 12 months and average deal cycle. Below
+  it, the monthly forecast of closed, commit and best case as a bar chart (Recharts) with a
+  legend, an explanation and a "View as table" switch. Definitions follow the dashboards spec
+  and live in `src/modules/dashboards/service.ts` (`executiveKpis`, `forecastByMonth`); commit is
+  a subset of best case, so it can never exceed it. Sales reps and legal, who do not have the
+  executive dashboard, get links to the Focus List and Pipeline. Seeded deals now have a
+  realistic created date. Playwright spec in `e2e/dashboard.spec.ts`.
+
+- E5-06: automated insights feed at `/intelligence`. Nine rules
+  (`src/modules/intelligence/insights/service.ts`, pure) read the pipeline, accounts, engagement
+  and contracts: quiet Gold or Platinum deals, stale deals, deals closing without a budget,
+  Negotiate deals with no economic buyer, the sector holding the most pipeline, renewals with a
+  cross-sell recommendation, tour against no-tour conversion, at-risk accounts and sector
+  whitespace. Each insight has a type, severity, link and dismiss. The nightly job rebuilds the
+  feed (`refreshInsights`); an insight that is still true keeps its row, so a dismissal
+  persists (TC-44). The page filters by severity (in the URL) and dismissing is audited and can
+  be undone. Playwright spec in `e2e/insights.spec.ts`.
+
+- E5-05: whitespace matrix. `buildWhitespaceMatrix` (pure) turns a sector's accounts and the
+  catalogue into accounts x products, each cell owned, recommended (with the rule engine's
+  probability) or neither, with the whitespace value (recommended products x list price) per
+  account and in total. `getSectorWhitespace` loads it for the accounts a user may see, and the
+  `WhitespaceMatrix` component (`src/components/intelligence/`) draws it. The sector drilldown
+  (E6-03) is the screen that uses it.
+
 - Landing header: see-through over the hero, then a floating frosted pill once the page scrolls
   (option B in `header-scroll-options.html`).
 - Login page: "something." in the greeting gets the lime line shadow, and the logo settles on load.
@@ -114,6 +190,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- Detail views across the app (deals, accounts, leads, engagement, users) open in a centred
+  modal instead of the docked side drawer.
 - Seed: every seeded deal's score, grade and weighted value is now computed from its seeded
   facts with the scoring spec's formula (it used to be a hand-picked number), and the facts are
   shaped so the result is a sensible spread: 6 Platinum, 16 Gold, 18 Silver and 95 Bronze open

@@ -32,7 +32,7 @@ test("converts a lead to a new account and a Qualify deal", async ({ page }, inf
 
   await signIn(page);
   await page.goto(`/leads?open=${lead.id}`);
-  const drawer = page.getByRole("complementary", { name: company });
+  const drawer = page.getByRole("dialog", { name: company });
   await expect(async () => {
     await drawer.getByRole("button", { name: "Convert to opportunity" }).click();
     await expect(drawer.getByRole("form", { name: "Convert lead" })).toBeVisible({
@@ -55,7 +55,7 @@ test("converts a lead to a new account and a Qualify deal", async ({ page }, inf
     page.getByText("Lead converted. The deal is in Qualify.", { exact: true }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/pipeline\?open=/, { timeout: 15_000 });
-  await expect(page.getByRole("complementary", { name: company })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: company })).toBeVisible();
   await expect
     .poll(async () => (await db.lead.findUniqueOrThrow({ where: { id: lead.id } })).status)
     .toBe("CONVERTED");

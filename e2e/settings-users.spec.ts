@@ -52,7 +52,7 @@ test("an admin adds a user, changes the role and deactivates them; they cannot s
   await expect(row.first()).toBeVisible();
   const user = await db.user.findUniqueOrThrow({ where: { email } });
   await page.goto(`/settings?open=${user.id}`);
-  const drawer = page.getByRole("complementary", { name: "Lombe Tembo" });
+  const drawer = page.getByRole("dialog", { name: "Lombe Tembo" });
   await drawer.getByRole("radio", { name: "Manager" }).click();
   await expect(page.getByText("Role changed to Manager", { exact: true })).toBeVisible();
   await expect

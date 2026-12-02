@@ -56,7 +56,7 @@ test("Account 360 recommends DRaaS with its probability, reasons and template na
   const account = await seed(prefix);
   await signIn(page);
   await page.goto(`/accounts?q=${encodeURIComponent(prefix)}&open=${account.id}`);
-  const drawer = page.getByRole("complementary", { name: `${prefix} Kafue Foods` });
+  const drawer = page.getByRole("dialog", { name: `${prefix} Kafue Foods` });
   const section = drawer.getByRole("region", { name: "Recommended next" });
   const card = section
     .getByTestId("recommendation-card")
@@ -91,7 +91,7 @@ test("Create opportunity opens a prefilled deal and saves it (TC-42)", async ({ 
     .click();
   await expect(page).toHaveURL(/\/pipeline\?open=new/, { timeout: 15_000 });
 
-  const form = page.getByRole("complementary", { name: "New opportunity" });
+  const form = page.getByRole("dialog", { name: "New opportunity" });
   await expect(form.getByTestId("prefill-note")).toBeVisible();
   await expect(form.getByLabel("Account")).toHaveValue(account.id);
   await expect(form.getByLabel("Deal name")).toHaveValue(

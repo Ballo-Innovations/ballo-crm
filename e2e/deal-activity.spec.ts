@@ -41,7 +41,7 @@ test("a call logged on a deal shows on the deal and on the account timeline", as
 
   await signIn(page);
   await page.goto(`/pipeline?q=${encodeURIComponent(prefix)}&open=${opp.id}`);
-  const drawer = page.getByRole("complementary", { name: `${prefix} Racks` });
+  const drawer = page.getByRole("dialog", { name: `${prefix} Racks` });
   await expect(async () => {
     await drawer.getByRole("button", { name: "Log activity" }).click();
     await expect(drawer.getByRole("form", { name: "Log activity" })).toBeVisible({
@@ -62,6 +62,6 @@ test("a call logged on a deal shows on the deal and on the account timeline", as
   await expect(drawer.getByText("Call · Ruth Phiri", { exact: false })).toBeVisible();
 
   await page.goto(`/accounts?open=${account.id}&section=timeline`);
-  const accountDrawer = page.getByRole("complementary", { name: `${prefix} Kafue Foods` });
+  const accountDrawer = page.getByRole("dialog", { name: `${prefix} Kafue Foods` });
   await expect(accountDrawer.getByText(`${prefix} Agreed pricing`)).toBeVisible();
 });

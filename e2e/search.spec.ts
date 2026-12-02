@@ -19,7 +19,7 @@ test("Ctrl+K finds an account and Enter opens it", async ({ page }) => {
   await dialog.getByRole("combobox").press("ArrowUp");
   await dialog.getByRole("combobox").press("Enter");
   await expect(page).toHaveURL(/\/accounts\?open=/);
-  await expect(page.getByRole("complementary", { name: "Zambezi Commercial Bank" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Zambezi Commercial Bank" })).toBeVisible();
 });
 
 test("shows a no-results state", async ({ page }) => {

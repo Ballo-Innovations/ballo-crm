@@ -127,7 +127,7 @@ describe("narrate: the happy path", () => {
 });
 
 describe("narrate: every failure returns the fallback, writes nothing, warns, never throws", () => {
-  const failed = { text: request.fallback, source: "fallback" };
+  const failed = { text: request.fallback, source: "fallback", template: true };
 
   it("BRUTUS_API_KEY unset: no call at all", async () => {
     const h = harness({ env: { url: "https://brutus.test", apiKey: undefined } });
@@ -250,5 +250,47 @@ describe("the cache key is the kind plus the prompt", () => {
     const out = await narrate({ ...request, refId: "acc_2:DRAAS" }, h.deps);
     expect(out.source).toBe("cache");
     expect(h.calls).toHaveLength(1);
+  });
+});
+
+// E10-02: the demo warm-up stores the template so the screens have cached text offline.
+describe("storeFallback (demo warm-up)", () => {
+  it('stores the template as a cache row with model "template" when Brutus cannot be used', async () => {
+    const h = harness({ env: { url: "https://brutus.test", apiKey: undefined } });
+    const out = await narrate({ ...request, storeFallback: true }, h.deps);
+    expect(out).toEqual({ text: request.fallback, source: "fallback", template: true });
+    expect(h.saved).toEqual([
+      {
+        kind: "RECO_NARRATIVE",
+        refId: "acc_1:DRAAS",
+        prompt: request.prompt,
+        output: request.fallback,
+        model: "template",
+      },
+    ]);
+  });
+
+  it("the next read comes from the cache and still says it is the template", async () => {
+    const h = harness({ env: { url: undefined, apiKey: undefined } });
+    await narrate({ ...request, storeFallback: true }, h.deps);
+    expect(await narrate(request, h.deps)).toEqual({
+      text: request.fallback,
+      source: "cache",
+      template: true,
+    });
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it("without the flag a failure still stores nothing", async () => {
+    const h = harness({ env: { url: undefined, apiKey: undefined } });
+    await narrate(request, h.deps);
+    expect(h.saved).toEqual([]);
+  });
+
+  it("a real reply is stored as usual, not as the template", async () => {
+    const h = harness();
+    const out = await narrate({ ...request, storeFallback: true }, h.deps);
+    expect(out).toEqual({ text: "Offer DRaaS today.", source: "brutus" });
+    expect(h.saved[0]!.model).toBe("test-model");
   });
 });

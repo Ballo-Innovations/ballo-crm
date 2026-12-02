@@ -1,0 +1,287 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { forbidden, redirect } from "next/navigation";
+
+import { GradeBadge, Pill } from "@/components/shared/pills";
+import { getSessionUser } from "@/lib/auth";
+import { formatZMWCompact } from "@/lib/money";
+import { can } from "@/lib/rbac";
+import { getSalesDashboard } from "@/modules/dashboards/queries";
+import { formatRate, STALE_AFTER_DAYS } from "@/modules/dashboards/service";
+import { STAGE_LABEL } from "@/modules/pipeline/types";
+
+import { DashboardLoadError } from "../dashboard-error";
+import { DashboardTabs } from "../dashboard-tabs";
+
+export const metadata: Metadata = { title: "Sales dashboard" };
+
+const card = "bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]";
+
+/**
+ * Sales dashboard (E6-05): pipeline by stage (the kanban's own totals), the conversion funnel,
+ * stale deals, the grade distribution and the rep leaderboard. A rep sees their team's deals,
+ * a manager everyone's.
+ */
+export default async function SalesDashboardPage() {
+  const user = await getSessionUser();
+  if (!user) redirect("/login?callbackUrl=%2Fdashboard%2Fsales");
+  if (!can(user, "records.view")) forbidden();
+
+  const data = await getSalesDashboard(user).catch(() => "error" as const);
+  const heading = (
+    <div className="flex flex-col gap-3">
+      <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
+      <DashboardTabs current="sales" showExecutive={can(user, "dashboards.executive")} />
+    </div>
+  );
+  if (data === "error") {
+    return (
+      <>
+        {heading}
+        <DashboardLoadError />
+      </>
+    );
+  }
+  const widest = Math.max(1, ...data.funnel.map((f) => f.count));
+  const mine = user.role === "REP";
+
+  return (
+    <>
+      {heading}
+      <p className="text-mute -mt-2 text-sm">
+        {mine ? "Your team's deals." : "Every team's deals."} Values are kwacha a year.
+      </p>
+
+      <section aria-labelledby="stages-h" className={card}>
+        <div>
+          <h2 id="stages-h" className="text-lg font-semibold">
+            Pipeline by stage
+          </h2>
+          <p className="text-mute text-sm">
+            Open deals in each stage: how many, their value, and that value weighted by the
+            stage&apos;s probability. The same totals as the columns on Pipeline.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table
+            aria-label="Pipeline by stage"
+            className="w-full min-w-[420px] border-separate border-spacing-y-1.5 text-sm"
+          >
+            <thead>
+              <tr className="text-mute text-left text-xs">
+                <th scope="col" className="px-3 py-1 font-medium">
+                  Stage
+                </th>
+                <th scope="col" className="px-3 py-1 text-right font-medium">
+                  Deals
+                </th>
+                <th scope="col" className="px-3 py-1 text-right font-medium">
+                  Value
+                </th>
+                <th scope="col" className="px-3 py-1 text-right font-medium">
+                  Weighted
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.stages.map((s) => (
+                <tr key={s.stage} data-testid="stage-row" data-stage={s.stage} className="bg-soft">
+                  <th scope="row" className="rounded-l-2xl px-3 py-2.5 text-left font-semibold">
+                    <Link href="/pipeline" className="hover:underline">
+                      {STAGE_LABEL[s.stage]}
+                    </Link>
+                  </th>
+                  <td data-testid="stage-count" className="px-3 py-2.5 text-right tabular-nums">
+                    {s.count}
+                  </td>
+                  <td data-testid="stage-total" className="px-3 py-2.5 text-right tabular-nums">
+                    {formatZMWCompact(s.total)}
+                  </td>
+                  <td
+                    data-testid="stage-weighted"
+                    className="rounded-r-2xl px-3 py-2.5 text-right font-bold tabular-nums"
+                  >
+                    {formatZMWCompact(s.weighted)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="text-sm font-bold">
+                <th scope="row" className="px-3 py-2 text-left">
+                  Open pipeline
+                </th>
+                <td className="px-3 py-2 text-right tabular-nums">{data.open.count}</td>
+                <td className="px-3 py-2 text-right tabular-nums">
+                  {formatZMWCompact(data.open.total)}
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums">
+                  {formatZMWCompact(data.open.weighted)}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section aria-labelledby="funnel-h" className={card}>
+          <div>
+            <h2 id="funnel-h" className="text-lg font-semibold">
+              Conversion funnel
+            </h2>
+            <p className="text-mute text-sm">
+              Deals that reached each stage, and the share that moved on from the stage before. A
+              lost deal counts at Qualify only: how far it got is not recorded.
+            </p>
+          </div>
+          <ol aria-label="Conversion funnel" className="flex flex-col gap-1.5">
+            {data.funnel.map((f, i) => (
+              <li key={f.step} data-testid="funnel-step" className="flex items-center gap-3">
+                <span className="w-20 shrink-0 text-sm font-semibold">{f.label}</span>
+                <span className="flex-1">
+                  <span
+                    className={`flex h-[30px] min-w-[46px] items-center justify-end rounded-full px-3 text-sm font-bold tabular-nums ${i === data.funnel.length - 1 ? "bg-ink text-shell" : "bg-soft"}`}
+                    style={{ width: `${Math.max(18, Math.round((f.count / widest) * 100))}%` }}
+                  >
+                    {f.count}
+                  </span>
+                </span>
+                <span className="text-mute w-12 shrink-0 text-right text-xs tabular-nums">
+                  {f.fromPrevious === null ? "" : formatRate(f.fromPrevious)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section aria-labelledby="grades-h" className={card}>
+          <div>
+            <h2 id="grades-h" className="text-lg font-semibold">
+              Grade distribution
+            </h2>
+            <p className="text-mute text-sm">Open deals by maturity grade.</p>
+          </div>
+          <ul aria-label="Grade distribution" className="flex flex-col gap-2">
+            {data.grades.map((g) => (
+              <li key={g.grade} data-testid="grade-row" className="flex items-center gap-3">
+                <span className="w-24 shrink-0">
+                  <GradeBadge grade={g.grade} />
+                </span>
+                <span className="bg-soft relative h-[22px] flex-1 rounded-full">
+                  <span
+                    className="bg-ink absolute inset-y-0 left-0 rounded-full"
+                    style={{ width: `${Math.round(g.share * 100)}%` }}
+                  />
+                </span>
+                <span className="w-20 shrink-0 text-right text-sm tabular-nums">
+                  <b>{g.count}</b> <span className="text-mute text-xs">{formatRate(g.share)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section aria-labelledby="stale-h" className={card}>
+          <div>
+            <h2 id="stale-h" className="text-lg font-semibold">
+              Stale deals
+            </h2>
+            <p className="text-mute text-sm">
+              Open deals with no activity for more than {STALE_AFTER_DAYS} days
+              {data.staleCount > data.stale.length
+                ? `: the ${data.stale.length} quietest of ${data.staleCount}.`
+                : "."}
+            </p>
+          </div>
+          {data.stale.length ? (
+            <ul className="flex flex-col gap-1.5">
+              {data.stale.map((d) => (
+                <li key={d.id}>
+                  <Link
+                    href={`/pipeline?open=${d.id}`}
+                    data-testid="stale-deal"
+                    className="bg-soft hover:bg-line flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 transition-colors"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold">{d.name}</span>
+                      <span className="text-mute block truncate text-xs">
+                        {STAGE_LABEL[d.stage]} · {d.owner} · {formatZMWCompact(d.amount)}
+                      </span>
+                    </span>
+                    <Pill strong>{d.daysQuiet} days quiet</Pill>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-mute text-sm">
+              Nothing is stale: every open deal was touched recently.
+            </p>
+          )}
+        </section>
+
+        <section aria-labelledby="leaders-h" className={card}>
+          <div>
+            <h2 id="leaders-h" className="text-lg font-semibold">
+              Rep leaderboard
+            </h2>
+            <p className="text-mute text-sm">By value won, then weighted pipeline.</p>
+          </div>
+          {data.leaderboard.length ? (
+            <div className="overflow-x-auto">
+              <table
+                aria-label="Rep leaderboard"
+                className="w-full min-w-[420px] border-separate border-spacing-y-1.5 text-sm"
+              >
+                <thead>
+                  <tr className="text-mute text-left text-xs">
+                    <th scope="col" className="px-3 py-1 font-medium">
+                      Rep
+                    </th>
+                    <th scope="col" className="px-3 py-1 text-right font-medium">
+                      Won
+                    </th>
+                    <th scope="col" className="px-3 py-1 text-right font-medium">
+                      Win rate
+                    </th>
+                    <th scope="col" className="px-3 py-1 text-right font-medium">
+                      Open
+                    </th>
+                    <th scope="col" className="px-3 py-1 text-right font-medium">
+                      Weighted
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.leaderboard.map((r) => (
+                    <tr key={r.ownerId} data-testid="leader-row" className="bg-soft">
+                      <th scope="row" className="rounded-l-2xl px-3 py-2.5 text-left font-semibold">
+                        <span className="text-mute mr-2 tabular-nums">{r.rank}</span>
+                        {r.owner}
+                      </th>
+                      <td className="px-3 py-2.5 text-right font-bold tabular-nums">
+                        {formatZMWCompact(r.won)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">
+                        {formatRate(r.winRate)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{r.openCount}</td>
+                      <td className="rounded-r-2xl px-3 py-2.5 text-right tabular-nums">
+                        {formatZMWCompact(r.weightedPipeline)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-mute text-sm">No deals yet, so there is nobody to rank.</p>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
