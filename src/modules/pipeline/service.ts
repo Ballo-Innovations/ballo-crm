@@ -77,6 +77,23 @@ export function leadAge(createdAt: Date, now: Date = new Date()): string {
  * Reps edit their own leads and the unassigned pool; managers and admins edit any; other roles
  * none. A converted lead is closed (edit its opportunity instead).
  */
+/**
+ * The lead's owner after a save. A rep's new lead is theirs and a rep picking up a pool lead owns
+ * it; a rep cannot hand a lead to someone else. Managers and admins (edit scope "all") may set
+ * the owner or send it back to the pool; when they say nothing, a new lead goes to the pool and
+ * an existing one keeps its owner. `current` is undefined for a new lead.
+ */
+export function resolveLeadOwner(
+  user: { id: string; role: Role },
+  current: string | null | undefined,
+  requested: string | null | undefined,
+): string | null {
+  const canAssign = scopeFor(user.role, "records.edit") === "all";
+  if (canAssign && requested !== undefined) return requested;
+  if (current === undefined) return user.role === "REP" ? user.id : null;
+  return current ?? (user.role === "REP" ? user.id : null);
+}
+
 export function canEditLead(
   user: { id: string; role: Role },
   lead: { ownerId: string | null; status?: string },

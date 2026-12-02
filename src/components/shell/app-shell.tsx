@@ -242,7 +242,11 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             <div className="ml-auto flex items-center gap-2">
               <BrutusTopBarButton open={brutusOpen} onOpen={() => setBrutusOpen(true)} />
               <QuickAdd role={user.role} />
-              <NotificationBell />
+              <NotificationBell
+                insightsHref={
+                  nav.some((item) => item.href === "/intelligence") ? "/intelligence" : null
+                }
+              />
               <div className="bg-card grid size-11 place-items-center rounded-full">
                 <ThemeToggle />
               </div>

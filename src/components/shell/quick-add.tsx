@@ -30,10 +30,11 @@ export function QuickAdd({ role }: { role: Role }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Quick add"
-        className="bg-signal text-signal-fg flex h-11 items-center gap-2 rounded-full p-1.5 text-sm font-semibold transition-transform active:scale-[0.97] sm:pr-5"
+        title="Quick add"
+        className="bg-ink text-card sm:bg-signal sm:text-signal-fg flex size-11 items-center justify-center gap-2 rounded-full text-sm font-semibold transition-transform active:scale-[0.97] sm:w-auto sm:justify-start sm:p-1.5 sm:pr-5"
       >
-        <span className="bg-signal-fg text-signal grid size-[32px] place-items-center rounded-full">
-          <Plus aria-hidden className="size-4" />
+        <span className="sm:bg-signal-fg sm:text-signal grid size-[34px] place-items-center rounded-full">
+          <Plus aria-hidden className="size-[18px] sm:size-4" />
         </span>
         <span className="hidden sm:inline">Quick add</span>
       </DropdownMenuTrigger>

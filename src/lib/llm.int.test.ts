@@ -13,6 +13,7 @@ const request: NarrativeRequest = {
   refId,
   prompt: `${TAG}\nAccount: Zambezi Commercial Bank\nAdoption probability: 70%`,
   fallback: "Recommend DRaaS (70%): Colocation customers without disaster recovery.",
+  task: { kind: "recommendation", facts: ["Account: Zambezi Commercial Bank"] },
 };
 const env = { url: "https://brutus.test", apiKey: "test-key" };
 

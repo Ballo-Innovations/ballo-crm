@@ -266,6 +266,21 @@ export async function getOpportunity(
 }
 
 /** Accounts a new deal can belong to: the ones the user can see, by name. */
+/**
+ * Who a manager or admin may give a lead to: active users who sell (reps, managers, admins).
+ * Empty for anyone who cannot assign, so the form shows no Owner field to them.
+ */
+export async function listLeadOwnerOptions(
+  user: RbacUser,
+): Promise<{ id: string; name: string }[]> {
+  if (scopeFor(user.role, "records.edit") !== "all") return [];
+  return db.user.findMany({
+    where: { active: true, role: { in: ["REP", "MANAGER", "ADMIN"] } },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
+}
+
 export async function listAccountOptions(user: RbacUser): Promise<{ id: string; name: string }[]> {
   return db.account.findMany({
     where: accountReadFilter(user),

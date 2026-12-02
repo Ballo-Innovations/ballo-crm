@@ -80,6 +80,14 @@ export const leadInputSchema = z.object({
     blankToNull,
     z.string().max(2000, "Keep notes under 2,000 characters.").nullable(),
   ),
+  /**
+   * Who works the lead. Left out: unchanged. Blank: back to the pool. Only managers and admins
+   * may set it (resolveLeadOwner); a rep's value is ignored.
+   */
+  ownerId: z.preprocess(
+    (v) => (v === undefined ? undefined : blankToNull(v)),
+    z.string().max(40).nullable().optional(),
+  ),
 });
 
 export type LeadInput = z.output<typeof leadInputSchema>;

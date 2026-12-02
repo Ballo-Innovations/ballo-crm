@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
 
@@ -25,7 +26,7 @@ type State =
  * The bell in the top bar: a dot with the unread count when there is something new, and a
  * panel with the latest notifications. Refreshes every minute and whenever the panel opens.
  */
-export function NotificationBell() {
+export function NotificationBell({ insightsHref = null }: { insightsHref?: string | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<State>({ status: "loading" });
@@ -231,6 +232,17 @@ export function NotificationBell() {
             </ul>
           )}
         </div>
+        {insightsHref && (
+          <div className="border-line border-t p-2">
+            <Link
+              href={insightsHref}
+              onClick={() => setOpen(false)}
+              className="hover:bg-soft block rounded-2xl px-3 py-2.5 text-center text-[13px] font-semibold"
+            >
+              Open the insights feed
+            </Link>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );
