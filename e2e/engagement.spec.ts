@@ -160,6 +160,7 @@ test("on a phone, tapping anywhere on a row card opens it", async ({ page }) => 
   const card = page.locator("li:visible", { hasText: `${TAG} card demo` });
   await expect(card).toHaveCount(1);
   // Tap the card's lower right corner, well away from the title text.
+  await card.scrollIntoViewIfNeeded();
   const box = (await card.boundingBox())!;
   await page.touchscreen.tap(box.x + box.width - 12, box.y + box.height - 8);
   await expect(page).toHaveURL(/open=/);

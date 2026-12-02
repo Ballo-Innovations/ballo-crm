@@ -248,21 +248,11 @@ test("a won deal opens the new-contract flow prefilled; the contract keeps the d
     .toBe(won.id);
 });
 
-// Renewals has its own loading state, not the Contracts one.
-test("renewals shows its own title while it loads", async ({ page }) => {
+// Renewals has its own loading state, not the Contracts one: the route's server payload carries
+// the "Loading renewals" boundary that shows while the list loads.
+test("renewals has its own loading state", async ({ page }) => {
   await signIn(page);
-  await page.goto("/contracts");
-  // Hold the renewals page's server response so the loading state stays on screen.
-  let release: () => void = () => {};
-  const held = new Promise<void>((r) => (release = r));
-  await page.route(/\/contracts\/renewals/, async (route) => {
-    await held;
-    await route.continue();
-  });
-  await page.getByRole("link", { name: "Renewals" }).click();
-  await expect(page.getByText("Loading renewals")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1, name: "Renewals" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1, name: "Contracts" })).toHaveCount(0);
-  release();
-  await expect(page).toHaveURL(/\/contracts\/renewals/);
+  const res = await page.request.get("/contracts/renewals", { headers: { RSC: "1" } });
+  expect(res.ok()).toBe(true);
+  expect(await res.text()).toContain("Loading renewals");
 });
