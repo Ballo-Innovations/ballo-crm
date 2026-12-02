@@ -1,9 +1,44 @@
+import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { signIn } from "./helpers";
 
 // Layout regressions found in a first-run UX audit: list cards that ended at the window while
 // their rows ran on below them, and modal forms whose Save button scrolled out of reach.
+// CI's seed has accounts but no leads or deals, so the spec adds its own and removes them.
+const db = new PrismaClient();
+const TAG = `e2e-lay-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+test.beforeAll(async () => {
+  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  await db.lead.createMany({
+    data: Array.from({ length: 12 }, (_, i) => ({
+      company: `${TAG} Lead ${i}`,
+      contactName: `Contact ${i}`,
+    })),
+  });
+  const account = await db.account.create({
+    data: { name: `${TAG} Chirundu Freight`, sector: "RETAIL", ownerId: admin.id },
+  });
+  await db.opportunity.create({
+    data: {
+      name: `${TAG} Fibre`,
+      accountId: account.id,
+      ownerId: admin.id,
+      stage: "QUALIFY",
+      amount: 1_000_000_00,
+      weightedValue: 100_000_00,
+      closeDate: new Date("2027-01-31"),
+    },
+  });
+});
+
+test.afterAll(async () => {
+  await db.opportunity.deleteMany({ where: { name: { startsWith: TAG } } });
+  await db.account.deleteMany({ where: { name: { startsWith: TAG } } });
+  await db.lead.deleteMany({ where: { company: { startsWith: TAG } } });
+  await db.$disconnect();
+});
 
 /** How far a list card's content runs past the card's own bottom edge, in pixels. */
 async function overflowOfListCard(page: Page) {
@@ -66,7 +101,7 @@ test.describe("modal forms", () => {
 test("the pipeline list view names its columns", async ({ page }, info) => {
   test.skip(info.project.name.startsWith("mobile"), "phones show labelled rows, not columns");
   await signIn(page);
-  await page.goto("/pipeline?view=list");
+  await page.goto(`/pipeline?view=list&q=${encodeURIComponent(TAG)}`);
   const head = page.getByTestId("deal-list-head");
   for (const name of ["Deal", "Stage", "Grade", "Value", "Weighted", "Owner", "Close"]) {
     await expect(head.getByText(name, { exact: true })).toBeVisible();

@@ -297,7 +297,9 @@ export function PipelineBoard({
   const filtered = !!(view.q || view.owner.length || view.grade.length || view.sector.length);
 
   return (
-    <DockedSplit className="md:flex-1">
+    // The board's columns scroll on their own, so it fits the window (min-h-0); the list grows
+    // with its rows like any other list.
+    <DockedSplit className={cn("md:flex-1", layoutView === "board" && "min-h-0")}>
       <section className="flex min-w-0 flex-1 flex-col gap-4 md:min-h-0">
         <p aria-live="polite" className="sr-only">
           {announce}
