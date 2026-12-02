@@ -243,6 +243,13 @@ export function ContractsList({
 
 // ---------- New from template (E7-02, E7-07) ----------
 
+/** A copy of the errors without one field's message. */
+function without(errors: Record<string, string>, key: string) {
+  const next = { ...errors };
+  delete next[key];
+  return next;
+}
+
 const selectClass =
   "bg-soft focus:border-ink focus:bg-card h-[50px] w-full rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none disabled:opacity-60";
 
@@ -385,7 +392,7 @@ function NewContract({
               disabled={!!start?.opportunity}
               onChange={(e) => {
                 setAccountId(e.target.value);
-                setErrors(({ accountId: _drop, ...rest }) => rest);
+                setErrors((cur) => without(cur, "accountId"));
               }}
               className={cn(selectClass, errors.accountId && "border-danger")}
             >
@@ -441,7 +448,7 @@ function NewContract({
                   onChange={(e) => {
                     const v = e.target.value;
                     setValues((cur) => ({ ...cur, [f]: v }));
-                    if (errors[f]) setErrors(({ [f]: _drop, ...rest }) => rest);
+                    if (errors[f]) setErrors((cur) => without(cur, f));
                   }}
                 />
               );
