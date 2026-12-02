@@ -15,7 +15,7 @@ const envSchema = z.object({
   S3_ACCESS_KEY: z.string().min(1),
   S3_SECRET_KEY: z.string().min(1),
   S3_BUCKET: z.string().min(1),
-  // Brutus AI hub: narratives only. Blank key = template fallback.
+  // Brutus AI hub: narratives and the copilot (ADR-006). Blank key = templates and rule-based answers.
   BRUTUS_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
   BRUTUS_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   INTEGRATION_MODE: z.enum(["mock", "live"]).default("mock"),

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { db, withRole } from "./db";
 import { expectNoHorizontalScroll, signIn } from "./helpers";
 
 // Brutus copilot shell (docs/03-design/01-design-system.md "Brutus"): a launcher opens a docked
@@ -174,4 +175,112 @@ test("Escape and the keyboard shortcut toggle Brutus", async ({ page }) => {
   await expect(island).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(island).toBeHidden();
+});
+
+// ---------- Agentic Brutus (E5-09, ADR-006) ----------
+// e2e/fake-brutus.mjs plays Brutus's crm-agent-turn for the messages below; every tool still
+// runs in the app as the signed-in user. Writes wait for Confirm.
+
+test.describe("agentic Brutus", () => {
+  // The scripted Brutus starts with the app Playwright starts (playwright.config.ts). An app
+  // started elsewhere (E2E_BASE_URL, such as `pnpm verify --server`) has no Brutus to talk to
+  // unless it was pointed at one and E2E_FAKE_BRUTUS says so.
+  test.skip(
+    Boolean(process.env.E2E_BASE_URL) && !process.env.E2E_FAKE_BRUTUS,
+    "needs the app wired to e2e/fake-brutus.mjs",
+  );
+  const TAG = `agent${Date.now().toString(36)}`;
+
+  test.afterAll(async () => {
+    await db.opportunity.deleteMany({ where: { name: { startsWith: TAG } } });
+    await db.$disconnect();
+  });
+
+  /** A fresh Qualify deal for this test, so parallel projects never move each other's. */
+  async function freshDeal(prefix: string) {
+    const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
+    const account = await db.account.findFirstOrThrow({ orderBy: { name: "asc" } });
+    return db.opportunity.create({
+      data: {
+        name: `${prefix} Edge routers`,
+        accountId: account.id,
+        ownerId: admin.id,
+        amount: 75_000_00,
+        stage: "QUALIFY",
+        closeDate: new Date("2027-06-30"),
+      },
+      include: { account: { select: { name: true } } },
+    });
+  }
+
+  async function open(page: import("@playwright/test").Page) {
+    await page.getByRole("button", { name: "Ask Brutus" }).click();
+    const island = page.getByRole("region", { name: "Brutus" });
+    await expect(island).toBeVisible();
+    return island;
+  }
+
+  test("a read answer shows what Brutus checked and figures from the records", async ({ page }) => {
+    const island = await open(page);
+    await island.getByLabel("Ask Brutus").fill("How is my pipeline looking?");
+    await island.getByRole("button", { name: "Send" }).click();
+    await expect(island.getByRole("status")).toBeVisible();
+    await expect(island.getByText(/^\d+ open deals worth K/)).toBeVisible();
+    await expect(island.getByRole("list", { name: "What Brutus checked" })).toContainText(
+      "Looking up your pipeline",
+    );
+    await expect(island.getByRole("button", { name: "Which deals need attention?" })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("a proposed move waits for Confirm, then the deal moves", async ({ page }, info) => {
+    const deal = await freshDeal(`${TAG}-${info.project.name}-c${info.retry}`);
+    const island = await open(page);
+    await island.getByLabel("Ask Brutus").fill(`Move ${deal.name} to Negotiate`);
+    await island.getByRole("button", { name: "Send" }).click();
+
+    const card = island.getByRole("group", { name: "Proposed change" });
+    await expect(card).toContainText(`Move ${deal.account.name} - ${deal.name} to Negotiate?`);
+    // Nothing has changed before the tap.
+    expect((await db.opportunity.findUniqueOrThrow({ where: { id: deal.id } })).stage).toBe(
+      "QUALIFY",
+    );
+    await expectNoHorizontalScroll(page);
+
+    await card.getByRole("button", { name: "Confirm" }).click();
+    await expect(card).toContainText(`${deal.name} is now in Negotiate.`);
+    await expect(card.getByRole("button", { name: "Confirm" })).toHaveCount(0);
+    await expect
+      .poll(async () => (await db.opportunity.findUniqueOrThrow({ where: { id: deal.id } })).stage)
+      .toBe("NEGOTIATE");
+
+    // The change shows in the app: the deal opens from the reply, in its new stage.
+    const link = island.getByRole("link", { name: new RegExp(deal.name) }).first();
+    await link.click();
+    const drawer = page.getByRole("dialog").filter({ hasText: deal.name }).first();
+    await expect(drawer).toContainText("Negotiate");
+  });
+
+  test("Cancel leaves the deal as it was", async ({ page }, info) => {
+    const deal = await freshDeal(`${TAG}-${info.project.name}-x${info.retry}`);
+    const island = await open(page);
+    await island.getByLabel("Ask Brutus").fill(`Move ${deal.name} to Propose`);
+    await island.getByRole("button", { name: "Send" }).click();
+    const card = island.getByRole("group", { name: "Proposed change" });
+    await expect(card).toContainText("to Propose?");
+    await card.getByRole("button", { name: "Cancel" }).click();
+    await expect(card).toContainText("Cancelled");
+    await expect(card.getByRole("button", { name: "Confirm" })).toHaveCount(0);
+    expect((await db.opportunity.findUniqueOrThrow({ where: { id: deal.id } })).stage).toBe(
+      "QUALIFY",
+    );
+  });
+
+  test("with Brutus unreachable, the rules still answer", async ({ page }) => {
+    const island = await open(page);
+    await island.getByLabel("Ask Brutus").fill("Brutus is offline: summarise my pipeline");
+    await island.getByRole("button", { name: "Send" }).click();
+    await expect(island.getByText(/^You have \d+ open deals? worth K/)).toBeVisible();
+    await expect(island.getByRole("group", { name: "Proposed change" })).toHaveCount(0);
+  });
 });

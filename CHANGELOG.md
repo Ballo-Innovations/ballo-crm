@@ -10,6 +10,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 ### Added
 
 - Lead engine intake v2 (E13-03): `ingestLead` takes kind, source key, campaign, confidence, evidence, account, contract, messages and channel ids. It links a lead to the matching account (website domain or name) and its owner, merges a second signal about the same company and kind within 30 days, saves review-first or low-confidence items as Suggested, stores evidence, messages and identities, runs the triage, enrich, score and assign steps (pass-throughs for now, a failing step is logged and skipped) and suggests a merge for look-alike leads. Accept, reject and merge a suggested lead, and link or unlink a channel id, are audited mutations. Suggested and rejected leads stay out of the leads list's default view. A renewal, expansion or win-back lead converts onto its own account without asking which.
+- Agentic Brutus (E5-09, ADR-006): the island answers anything about your own records and makes changes for you through tools that run as you. Reads run at once and show what Brutus checked; every change shows a confirm card and runs only when you tap Confirm. Figures in a reply must come from that turn's tool results. Without Brutus, the rule-based answers still work.
+
 - Docs: 50 tickets in six new epics (E14 to E19) for turning leads into customers: follow-up, product knowledge and quoting, the AI sales assistant, capture and visibility, platform scale, marketing and customer success.
 
 ### Fixed

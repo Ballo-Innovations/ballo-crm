@@ -16,7 +16,7 @@ import {
 export type { NarrativeRequest, NarrativeResult } from "./narrative-client";
 
 /** The real transport: one JSON POST with the Bearer key, aborted at the timeout. */
-const fetchTransport: Transport = async ({ url, apiKey, body, timeoutMs }) => {
+export const fetchTransport: Transport = async ({ url, apiKey, body, timeoutMs }) => {
   const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
