@@ -173,3 +173,22 @@ test("on a phone, tapping anywhere on a row card opens it", async ({ page }) => 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: `${TAG} card demo` })).toBeVisible();
 });
+
+// The chart counts the last 12 months; the log counter says it counts every event, all time,
+// so "600 of 600" is not read against the chart's smaller number. A filter narrows the first
+// number only.
+test("the log counter says it counts every event, all time", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/engagement");
+  const counter = page.getByText(/^\d+ of \d+ events, all time$/);
+  await expect(counter).toBeVisible();
+  const [, all] = (await counter.textContent())!.match(/of (\d+)/)!;
+  await expect(page.getByText(/events? in the last 12 months/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.getByLabel("Data-centre tour", { exact: true }).check();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/types=/);
+  await expect(counter).toHaveText(new RegExp(`^\\d+ of ${all} events, all time$`));
+  await expectNoHorizontalScroll(page);
+});

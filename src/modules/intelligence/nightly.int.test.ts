@@ -5,6 +5,7 @@ import { AppError } from "@/lib/errors";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { recomputeOpportunity, runNightlyJob, sectorMedianAmount } from "./mutations";
+import { withSchedulerLock } from "./scheduler";
 import type { ScoreExplanation } from "./types";
 
 // E4-05: the nightly job recomputes every open opportunity and writes ScoreHistory; a deal with
@@ -14,6 +15,16 @@ const DAY = 86_400_000;
 // The job also warms the narrative cache (E10-02); no test may reach Brutus.
 const OFFLINE = { env: { url: undefined, apiKey: undefined }, warn: () => {} };
 const T = new Date();
+// Each test runs the whole job (scores, recommendations, insights, cache warm-up). On a busy
+// machine that can pass Vitest's 5 s default, and a run cut off half way left the next test
+// reading a half-scored organisation. Give the job the time it needs.
+const JOB_MS = 60_000;
+// This organisation starts with deals the engine has never scored, which is exactly what a
+// scheduler on the same database (a local `pnpm dev` or the compose demo with jobs on) picks
+// up on its next tick, rescoring them between these tests. Hold the scheduler's lock for the
+// whole file so no scheduler can run while it does.
+let releaseSchedulers = () => {};
+let schedulersParked: Promise<unknown> = Promise.resolve();
 let org: TestOrg;
 let admin: SessionUser;
 let manager: SessionUser;
@@ -32,6 +43,14 @@ const deal = (id: string) =>
   });
 
 beforeAll(async () => {
+  const held = new Promise<void>((parked) => {
+    const gate = new Promise<void>((r) => (releaseSchedulers = r));
+    schedulersParked = withSchedulerLock(async () => {
+      parked();
+      await gate;
+    }).finally(parked); // "locked": another test file holds it, which parks schedulers too
+  });
+  await held;
   org = await createTestOrg(TAG);
   const mk = org.user;
   admin = await mk("admin", "ADMIN");
@@ -92,13 +111,15 @@ beforeAll(async () => {
       occurredAt: new Date(T.getTime() - d * DAY),
     })),
   });
-});
+}, JOB_MS);
 
 afterAll(async () => {
   await org?.remove();
+  releaseSchedulers();
+  await schedulersParked;
 });
 
-describe("runNightlyJob", () => {
+describe("runNightlyJob", { timeout: JOB_MS }, () => {
   it("recomputes every open opportunity, writes ScoreHistory, and leaves closed deals alone", async () => {
     const openCount = await org.db.opportunity.count({
       where: { stage: { notIn: ["CLOSED_WON", "CLOSED_LOST"] } },

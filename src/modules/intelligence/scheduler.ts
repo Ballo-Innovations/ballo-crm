@@ -4,6 +4,7 @@
 
 import "server-only";
 
+import { db } from "@/lib/db";
 import { activeOrganisationIds } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 
@@ -13,15 +14,53 @@ import { jobsEnabled, nightlyDue } from "./service";
 const TICK_MS = 10 * 60 * 1000;
 const FIRST_TICK_MS = 60 * 1000;
 
+/**
+ * Postgres advisory lock key for the scheduled run. When the app runs on more than one
+ * instance, every instance has its own timer; the lock makes sure only one of them does the
+ * run and the others skip that tick. Any fixed 64-bit number works; this one spells "nightly".
+ */
+export const SCHEDULER_LOCK_KEY = BigInt(0x6e69676874);
+/** A run longer than this gives the lock back (the transaction holding it is ended). */
+const LOCK_HOLD_MS = 60 * 60 * 1000;
+
+/**
+ * Runs `work` while holding the scheduler's advisory lock, or returns "locked" straight away
+ * when another instance (or connection) holds it. The lock is transaction-scoped, so Postgres
+ * releases it when the run ends, fails or the instance dies; it can never be left behind.
+ */
+export async function withSchedulerLock<T>(work: () => Promise<T>): Promise<T | "locked"> {
+  return db.$transaction(
+    async (tx) => {
+      const [row] = await tx.$queryRaw<{ locked: boolean }[]>`
+        SELECT pg_try_advisory_xact_lock(${SCHEDULER_LOCK_KEY}) AS locked`;
+      if (!row?.locked) return "locked" as const;
+      return work();
+    },
+    { maxWait: 10_000, timeout: LOCK_HOLD_MS },
+  );
+}
+
 const state = globalThis as unknown as { balloScheduler?: { running: boolean } };
 
 /**
  * One tick, for every organisation in turn (ADR-005): run its nightly job when it is due, or
  * when it has open deals the engine has never scored (straight after a seed or an import).
- * Never throws; a failed run is retried on the next tick and does not stop the other
+ * Only one instance runs a tick at a time: the others get "locked" and skip it (see
+ * `withSchedulerLock`). Never throws; a failed run is retried on the next tick and does not stop the other
  * organisations. "ran" when any ran, "failed" when any failed and none ran.
  */
-export async function schedulerTick(now: Date = new Date()): Promise<"ran" | "idle" | "failed"> {
+export async function schedulerTick(
+  now: Date = new Date(),
+): Promise<"ran" | "idle" | "failed" | "locked"> {
+  try {
+    return await withSchedulerLock(() => tickUnlocked(now));
+  } catch (err) {
+    process.stderr.write(`[jobs] nightly recompute failed: ${String(err)}\n`);
+    return "failed";
+  }
+}
+
+async function tickUnlocked(now: Date): Promise<"ran" | "idle" | "failed"> {
   let ran = false;
   let failed = false;
   let organisationIds: string[] = [];

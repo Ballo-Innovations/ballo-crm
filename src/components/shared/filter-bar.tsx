@@ -32,6 +32,7 @@ export function FilterBar({
   onSelectedChange,
   shown,
   total,
+  countLabel,
   onClearAll,
   children,
 }: {
@@ -46,6 +47,11 @@ export function FilterBar({
   /** Result count: `shown` of `total`. */
   shown: number;
   total: number;
+  /**
+   * Words after the count, when the list's span could be misread next to another figure on the
+   * page, e.g. "events, all time" reads "600 of 600 events, all time". Omitted: "12 of 60".
+   */
+  countLabel?: string;
   onClearAll: () => void;
   /** Extra controls after the Filters pill (e.g. a phone sort menu). */
   children?: React.ReactNode;
@@ -131,6 +137,7 @@ export function FilterBar({
 
         <p className="text-mute ml-auto text-[13px] tabular-nums" aria-live="polite">
           {shown} of {total}
+          {countLabel ? ` ${countLabel}` : null}
         </p>
       </div>
 

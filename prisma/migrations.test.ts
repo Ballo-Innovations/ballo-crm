@@ -31,8 +31,8 @@ describe("prisma migrations", () => {
 
   it("reads the schema", () => {
     // 21 since Notification; 25 with multi-tenancy (ADR-005): Organisation, Membership, Invite
-    // and PipelineStage.
-    expect(models).toHaveLength(25);
+    // and PipelineStage; 26 with PasswordResetToken (self-service reset).
+    expect(models).toHaveLength(26);
     // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005).
     expect(enums).toHaveLength(16);
   });

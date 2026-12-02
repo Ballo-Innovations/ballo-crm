@@ -82,8 +82,8 @@ KPI numbers 24px/700, body 15px, secondary 13px, labels 12px. Money right-aligne
 ## Layout
 
 - **Sidebar** (248px, collapsible to 84px icon rail via a round chevron button by the logo):
-  Dashboard · Pipeline · Accounts · Leads · Forecast · Engagement · Contracts · Intelligence ·
-  Settings (routes `/dashboard` … `/settings`; ABM lives in Accounts, VSI in Forecast, CIMS admin
+  Dashboard · Pipeline · Accounts · Leads · Forecast · Engagement · Messages · Contracts ·
+  Intelligence · Settings (routes `/dashboard` … `/settings`; ABM lives in Accounts, VSI in Forecast, CIMS admin
   in Settings). Active item = black pill with the icon in a white circle. User card at the bottom.
   Target (ABM) accounts live under Accounts as a tab, not a nav item.
 - **Content panel**: one `--main` rounded panel with a 16px gap from the top, right and bottom
@@ -125,7 +125,9 @@ Reference: option F in `docs/03-design/reference/login-options.html`.
 - **Form inside the island:** "SIGN IN" as a small uppercase heading; labels above, underlined
   fields (52px, 1.5px `--line` underline, `--ink` on focus, `--danger` on error). This is the only
   place that does not use pill fields. Password has a show/hide button and a Caps Lock warning.
-  "Forgot password?" explains that the workspace admin resets passwords. White pill submit
+  "Forgot password?" opens `/forgot-password` (same layout, "RESET PASSWORD"), which emails a
+  single-use reset link; `/reset-password/<token>` sets the new password. An admin can still set
+  a password for a user. White pill submit
   button ("Sign in", busy label "Signing in…"). A shield line at the bottom: invite-only access.
 - **Phone (≤1024px):** stacks: logo and a smaller greeting on top, the island fills the rest
   with a 10px inset and 24px radius.
@@ -603,6 +605,47 @@ Brutus, the Ballo AI hub, has a copilot in every app page. Options were compared
   uses), loaded lazily. Without WebGL2 it draws nothing.
 - Chat answers are not wired yet: Brutus says so. When they are, every reply must pass
   `acceptNarrative` or fall back to the template (test strategy, "AI features").
+
+## Messages page (decided: inbox with account context)
+
+Reference: option B in `docs/03-design/reference/messages-options.html` (open a conversation,
+send, start a new message). George chose this on 2026-12-02. Reps message an account's contacts
+by SMS, email and WhatsApp from `/messages`, a new sidebar item under Engagement. Engagement stays
+the event log and chart; every message still becomes an EngagementEvent on the account timeline.
+
+- **Nav:** "Messages" with a chat icon, between Engagement and Contracts. An ink count pill on the
+  item shows unread conversations (hidden at 0).
+- **Header:** page title and the lime hero "New message". It opens a centred picker modal: search
+  contacts or accounts; each row shows the channels that contact can receive (the others dimmed).
+  Picking one opens that conversation with the cursor in the message box.
+- **Three columns on desktop (≥1280px):** conversations 300px · thread · account panel 300px, each
+  a `--card` with the 28px radius.
+- **Conversation list:** search pill, then channel filter pills (All · SMS · Email · WhatsApp ·
+  Unread) that wrap rather than scroll in the narrow column. Rows: avatar, name, account, last
+  message with its channel icon ("You: " when outbound), time (today) or day. Unread rows are bold
+  with an ink dot. The open row has a 2px `--ink` outline. Sorted newest first.
+- **Thread:** one thread per contact, mixing all channels in time order with day chips. Outbound
+  bubbles are `--ink`, inbound `--soft`; each shows the subject or title in bold, the channel
+  icon, time and, when outbound, status (Queued, Delivered, Failed). A failed bubble has a
+  `--danger` outline and a Retry link.
+- **Composer (under the thread):** channel pills (SMS · Email · WhatsApp), defaulting to the last
+  channel used with that contact. A channel the contact cannot receive is disabled with the reason
+  ("No phone on file: SMS and WhatsApp are off."). Email adds a Subject field, WhatsApp a Title
+  (the WhatsApp header). Message box, then the round lime send button. A hint line under it: the
+  sender (sender ID or `crm@` address), SMS characters and segments (160, then 153 per part),
+  WhatsApp characters of 1024 and "BalloAds fits it to an approved template". There is no
+  template picker. Empty fields are refused with the field outlined in `--danger` and the hint
+  saying what is missing. Cmd/Ctrl+Enter sends. Drafts are kept per conversation.
+- **Account panel:** account name, sector and tier, grade pill, the contact's phone and email (or
+  "Not on file"), open deals (name, stage, value with `formatZMWCompact`), the last engagement
+  events, and an "Open account" outline button that opens the account detail modal.
+- **Below 1280px** the account panel becomes an Info button in the thread header that opens it as
+  an overlay card (closes with ✕ or Esc). **Phone (≤720px):** the list fills the panel; a
+  conversation replaces it with a back button; the account panel covers the panel.
+- **States:** loading skeleton rows and bubbles; an empty inbox with a "New message" hero; "No
+  conversations match" when filters hide everything; an error state with Retry.
+- Messages go out through BalloAds (`getAdapter('sms' | 'email' | 'whatsapp')`); delivery
+  receipts and replies come back through the BalloAds webhook.
 
 ## Accessibility (rules)
 

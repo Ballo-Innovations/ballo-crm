@@ -7,9 +7,11 @@ import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { assertCan } from "@/lib/rbac";
+import { tenantDb } from "@/lib/tenant-db";
 
-import { trialDaysLeft } from "./service";
-import type { CurrentOrganisation, OrganisationOption } from "./types";
+import { hashInviteToken, inviteState, trialDaysLeft } from "./service";
+import type { CurrentOrganisation, InviteRow, InviteView, OrganisationOption } from "./types";
 
 /** The organisations this person can open (active membership, not suspended), by name. */
 export async function listMyOrganisations(user: SessionUser): Promise<OrganisationOption[]> {
@@ -58,4 +60,65 @@ export async function getCurrentOrganisation(
 /** Active members of the organisation: what counts against the plan's seats. */
 export function countActiveMembers(organisationId: string): Promise<number> {
   return db.membership.count({ where: { organisationId, active: true } });
+}
+
+// ---------- Invitations (E12-13) ----------
+
+/** What is read back of an invitation: never the token (only its hash is stored anyway). */
+export const INVITE_FIELDS = {
+  id: true,
+  email: true,
+  role: true,
+  teamId: true,
+  expiresAt: true,
+  createdAt: true,
+} as const;
+
+export function toInviteRow(invite: Omit<InviteRow, "expired">, now: Date): InviteRow {
+  return { ...invite, expired: inviteState({ ...invite, acceptedAt: null }, now) === "expired" };
+}
+
+/** The admin's organisation's invitations nobody has accepted yet, newest first. ADMIN only. */
+export async function listInvites(user: SessionUser, now: Date = new Date()): Promise<InviteRow[]> {
+  assertCan(user, "admin.manage");
+  const rows = await tenantDb(user.organisationId).invite.findMany({
+    where: { acceptedAt: null },
+    select: INVITE_FIELDS,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+  return rows.map((row) => toInviteRow(row, now));
+}
+
+/**
+ * What the public accept page shows for a link, or null when the link is not one of ours
+ * (never sent, revoked, replaced by a newer one, or its organisation is suspended). The token
+ * is the secret and names the organisation, so this is a platform lookup (ADR-005).
+ */
+export async function getInviteView(
+  token: string,
+  now: Date = new Date(),
+): Promise<InviteView | null> {
+  if (!token) return null;
+  const invite = await db.invite.findUnique({
+    where: { token: hashInviteToken(token) },
+    select: {
+      email: true,
+      role: true,
+      acceptedAt: true,
+      expiresAt: true,
+      organisation: { select: { name: true, status: true } },
+    },
+  });
+  if (!invite || invite.organisation.status === "SUSPENDED") return null;
+  const account = await db.user.findUnique({
+    where: { email: invite.email },
+    select: { id: true },
+  });
+  return {
+    state: inviteState(invite, now),
+    organisationName: invite.organisation.name,
+    email: invite.email,
+    role: invite.role,
+    hasAccount: account !== null,
+  };
 }

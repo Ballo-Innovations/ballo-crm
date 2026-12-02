@@ -7,17 +7,20 @@
 
 // "/enquiry" is the public website form (E9-09): an organisation's own with "?org=<slug>",
 // BalloCRM's sales form without. It rate-limits and checks a honeypot itself. "/pricing" and "/signup" are
-// the marketing site's way in (ADR-005); sign-up rate-limits itself.
+// the marketing site's way in (ADR-005); sign-up rate-limits itself. "/invite/<token>" is the link
+// in an invitation email (E12-13): the token is the secret, and accepting rate-limits itself.
 const PUBLIC_EXACT = new Set([
   "/",
   "/login",
   "/signup",
   "/pricing",
   "/enquiry",
+  "/forgot-password",
   "/api/v1/health",
   "/openapi.json",
 ]);
-const PUBLIC_PREFIXES = ["/api/auth/", "/sign/", "/api/v1/webhooks/"];
+// "/forgot-password" and "/reset-password/<token>" are the self-service reset; requests rate-limit.
+const PUBLIC_PREFIXES = ["/api/auth/", "/sign/", "/reset-password/", "/invite/", "/api/v1/webhooks/"];
 
 export const LOGIN_PATH = "/login";
 export const SIGNUP_PATH = "/signup";

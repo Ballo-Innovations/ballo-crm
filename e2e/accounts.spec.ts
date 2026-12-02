@@ -190,6 +190,26 @@ test("the drawer is a deep link and closes with Esc", async ({ page }) => {
   await expect(page).not.toHaveURL(/open=/);
 });
 
+test("the drawer renders without a duplicate React key", async ({ page }) => {
+  // The eSPF sync and the consent toggle both reset per account; they once shared one key.
+  // React reports it as a console error in development builds (the local e2e server).
+  const keyErrors: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error" && m.text().includes("same key")) keyErrors.push(m.text());
+  });
+  await signIn(page);
+  await page.goto("/accounts");
+  // Opened from the list, so the drawer mounts in the browser, where React reports keys.
+  await expect(async () => {
+    await page.locator("[data-account-name]:visible", { hasText: "ZedMobile" }).click();
+    await expect(page).toHaveURL(/open=/, { timeout: 10_000 });
+  }).toPass({ timeout: 60_000 });
+  const drawer = page.getByRole("dialog", { name: "ZedMobile" });
+  await expect(drawer.getByRole("button", { name: "Sync to eSPF" })).toBeVisible();
+  await expect(drawer.getByText("Marketing consent")).toBeVisible();
+  expect(keyErrors).toEqual([]);
+});
+
 test("an unknown account shows 'not available' instead of breaking the list", async ({ page }) => {
   await signIn(page);
   await page.goto("/accounts?open=does-not-exist");

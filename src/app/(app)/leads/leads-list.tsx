@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
+import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { DockedDrawer, DockedSplit, DrawerActions } from "@/components/shared/docked-drawer";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
@@ -35,6 +36,8 @@ import {
   type LeadListResult,
   type LeadRow,
 } from "@/modules/pipeline/types";
+
+import { ImportLeadsDialog } from "./import-leads-dialog";
 
 const GROUPS: FilterGroup[] = [
   {
@@ -176,9 +179,12 @@ export function LeadsList({
             text="Add the first one: a company, a contact and where they came from."
             actions={
               canCreate && (
-                <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
-                  Add lead
-                </AppButton>
+                <>
+                  <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
+                    Add lead
+                  </AppButton>
+                  <ImportLeadsDialog />
+                </>
               )
             }
           />
@@ -203,11 +209,15 @@ export function LeadsList({
                   onClearAll={clearAll}
                 />
               </div>
-              {canCreate && (
-                <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
-                  Add lead
-                </AppButton>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <ExportCsvButton entity="leads" query={leadListToQuery(view)} />
+                {canCreate && <ImportLeadsDialog />}
+                {canCreate && (
+                  <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
+                    Add lead
+                  </AppButton>
+                )}
+              </div>
             </div>
 
             <LoadingVeil loading={pending} label="Loading leads">

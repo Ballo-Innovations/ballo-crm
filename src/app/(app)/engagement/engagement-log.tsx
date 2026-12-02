@@ -143,7 +143,8 @@ export function EngagementLog({
         ) : (
           <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-start gap-2">
-              <div className="min-w-0 flex-1">
+              {/* basis 320px: on a phone the filters take the row and the button wraps below */}
+              <div className="min-w-0 flex-[1_1_320px]">
                 <FilterBar
                   searchLabel="Search engagement"
                   searchPlaceholder="Search event, account or contact"
@@ -156,6 +157,8 @@ export function EngagementLog({
                   }
                   shown={result.total}
                   total={result.grandTotal}
+                  // The chart above counts the last 12 months; the log is every event.
+                  countLabel="events, all time"
                   onClearAll={clearAll}
                 />
               </div>

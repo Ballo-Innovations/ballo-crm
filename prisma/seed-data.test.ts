@@ -5,6 +5,7 @@ import {
   DEMO_PASSWORD,
   seedAccounts,
   seedContractTemplates,
+  seedLeads,
   seedProducts,
   seedUsers,
 } from "./seed-data";
@@ -117,6 +118,28 @@ describe("seed contract templates (E7-01)", () => {
       expect(fields(t.body)).toEqual(
         expect.arrayContaining(["accountName", "annualValue", "startDate", "endDate"]),
       );
+    }
+  });
+});
+
+describe("seed leads (demo Leads page)", () => {
+  const leads = seedLeads();
+  const userEmails = new Set(seedUsers().map((u) => u.email));
+  const accountNames = new Set(seedAccounts().map((a) => a.name));
+
+  it("give the Leads page a realistic open pipeline", () => {
+    expect(leads.length).toBeGreaterThanOrEqual(10);
+    expect(new Set(leads.map((l) => l.status)).size).toBeGreaterThanOrEqual(3);
+    expect(leads.some((l) => l.ownerEmail === null)).toBe(true);
+    expect(leads.every((l) => l.status !== "CONVERTED")).toBe(true);
+  });
+
+  it("are idempotent: unique refs, unique companies, owners are demo users", () => {
+    expect(new Set(leads.map((l) => l.channelRef)).size).toBe(leads.length);
+    expect(new Set(leads.map((l) => l.company)).size).toBe(leads.length);
+    for (const l of leads) {
+      if (l.ownerEmail) expect(userEmails.has(l.ownerEmail)).toBe(true);
+      expect(accountNames.has(l.company)).toBe(false);
     }
   });
 });
