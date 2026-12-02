@@ -9,12 +9,7 @@ import type { ContractStatus } from "@prisma/client";
 import { formatDate } from "@/lib/dates";
 import { formatZMW } from "@/lib/money";
 
-import {
-  MERGE_FIELD_DEFS,
-  type MergeFieldDef,
-  type MergeValues,
-  type RenewalMark,
-} from "./types";
+import { MERGE_FIELD_DEFS, type MergeFieldDef, type MergeValues, type RenewalMark } from "./types";
 
 const DAY_MS = 86_400_000;
 
@@ -144,7 +139,9 @@ export function prefillValues(input: {
   today: Date;
 }): MergeValues {
   const start = input.today;
-  const end = new Date(Date.UTC(start.getUTCFullYear() + 1, start.getUTCMonth(), start.getUTCDate()));
+  const end = new Date(
+    Date.UTC(start.getUTCFullYear() + 1, start.getUTCMonth(), start.getUTCDate()),
+  );
   end.setUTCDate(end.getUTCDate() - 1);
   const out: MergeValues = {
     accountName: input.account.name,
@@ -167,9 +164,7 @@ export function prefillValues(input: {
 // ---------- Markdown to PDF blocks (E7-03) ----------
 
 export type DocBlock =
-  | { kind: "h1" | "h2" | "p"; text: string }
-  | { kind: "li"; text: string }
-  | { kind: "hr" };
+  { kind: "h1" | "h2" | "p"; text: string } | { kind: "li"; text: string } | { kind: "hr" };
 
 /**
  * The small markdown the templates use, as blocks for the PDF: `#` and `##` headings, `-`
@@ -231,10 +226,7 @@ export function statusAfterSigning(signers: readonly { signedAt: Date | null }[]
 export type TokenState = "ready" | "used" | "closed";
 
 /** Whether a signing link can still be used: once only, and only while the contract is out. */
-export function tokenState(
-  signer: { signedAt: Date | null },
-  status: ContractStatus,
-): TokenState {
+export function tokenState(signer: { signedAt: Date | null }, status: ContractStatus): TokenState {
   if (signer.signedAt) return "used";
   return status === "SENT" || status === "PARTIALLY_SIGNED" ? "ready" : "closed";
 }

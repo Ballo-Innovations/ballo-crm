@@ -51,9 +51,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
             <section className="bg-card rounded-card flex flex-col gap-4 p-5 md:p-[26px]">
               <div className="flex flex-wrap items-start gap-3">
                 <div className="min-w-0 flex-1">
-                  <h1 className="text-[22px] leading-tight font-semibold">
-                    {view.contract.title}
-                  </h1>
+                  <h1 className="text-[22px] leading-tight font-semibold">{view.contract.title}</h1>
                   <p className="text-mute text-[13px]">
                     For {view.signer.name} ({view.signer.email}) · {view.contract.accountName}
                   </p>

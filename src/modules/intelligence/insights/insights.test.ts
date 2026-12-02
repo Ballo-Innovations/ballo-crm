@@ -323,6 +323,9 @@ describe("generateInsights", () => {
           topRecommendation: { productName: "MPLS / SD-WAN", probability: 0.45 },
         }),
       ],
+      renewals: [
+        { contractId: "c1", title: "MSA", accountId: "a1", accountName: "A", endDate: ahead(40) },
+      ],
     });
     expect(new Set(all.map((i) => i.type))).toEqual(new Set(INSIGHT_TYPES));
     for (const i of all) {

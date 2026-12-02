@@ -20,7 +20,8 @@ export type ObjectStore = {
 };
 
 /** Shown when the store cannot be reached: the action fails and nothing changes. */
-export const STORAGE_DOWN = "Document storage isn't available right now. Nothing was changed; try again in a minute.";
+export const STORAGE_DOWN =
+  "Document storage isn't available right now. Nothing was changed; try again in a minute.";
 
 let client: { s3: S3Client; bucket: string; ready: Promise<void> | null } | null = null;
 

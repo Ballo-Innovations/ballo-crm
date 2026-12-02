@@ -23,7 +23,8 @@ import {
   validateMergeValues,
 } from "./service";
 
-const BODY = "# Agreement\n\nBetween Infratel and {{accountName}} for {{ services }}. {{accountName}} pays {{annualValue}}.";
+const BODY =
+  "# Agreement\n\nBetween Infratel and {{accountName}} for {{ services }}. {{accountName}} pays {{annualValue}}.";
 
 describe("extractMergeFields (E7-01)", () => {
   it("lists each field once, in order of first use, spaces inside braces allowed", () => {
@@ -97,7 +98,11 @@ describe("validateMergeValues (E7-02)", () => {
     expect(validateMergeValues(fields, ok)).toEqual({});
   });
   it("requires every field and checks money and dates", () => {
-    const e = validateMergeValues(fields, { accountName: " ", annualValue: "lots", startDate: "x" });
+    const e = validateMergeValues(fields, {
+      accountName: " ",
+      annualValue: "lots",
+      startDate: "x",
+    });
     expect(Object.keys(e).sort()).toEqual(["accountName", "annualValue", "endDate", "startDate"]);
     expect(e.annualValue).toMatch(/kwacha/);
   });
@@ -173,9 +178,9 @@ describe("storageKeys", () => {
 
 describe("signing (E7-04, E7-05)", () => {
   it("steps through draft, sent, partially signed, signed", () => {
-    expect(["DRAFT", "SENT", "PARTIALLY_SIGNED", "SIGNED"].map((s) => stepIndex(s as never))).toEqual(
-      [0, 1, 2, 3],
-    );
+    expect(
+      ["DRAFT", "SENT", "PARTIALLY_SIGNED", "SIGNED"].map((s) => stepIndex(s as never)),
+    ).toEqual([0, 1, 2, 3]);
     expect(stepIndex("ACTIVE")).toBe(4);
   });
   it("is SIGNED only when every signer has signed", () => {

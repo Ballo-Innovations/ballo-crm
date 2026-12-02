@@ -70,7 +70,11 @@ export async function createContract(user: SessionUser, input: unknown) {
     throw new AppError("VALIDATION", "Pick an account.", { accountId: "Pick an account." });
   }
   if (data.opportunityId) {
-    if (!opportunity || opportunity.accountId !== account.id || opportunity.stage !== "CLOSED_WON") {
+    if (
+      !opportunity ||
+      opportunity.accountId !== account.id ||
+      opportunity.stage !== "CLOSED_WON"
+    ) {
       throw new AppError("VALIDATION", "Contracts come from won deals on the same account.");
     }
   }

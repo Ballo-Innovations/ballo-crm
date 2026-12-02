@@ -236,6 +236,9 @@ test("a won deal opens the new-contract flow prefilled; the contract keeps the d
   await modal.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Draft contract saved")).toBeVisible();
   await expect
-    .poll(async () => (await db.contract.findFirst({ where: { accountId: account.id } }))?.opportunityId)
+    .poll(
+      async () =>
+        (await db.contract.findFirst({ where: { accountId: account.id } }))?.opportunityId,
+    )
     .toBe(won.id);
 });

@@ -346,7 +346,10 @@ function NewContract({
 
   return (
     <div className="flex flex-col gap-4">
-      <ol className="text-mute flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold" aria-label="Steps">
+      <ol
+        className="text-mute flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold"
+        aria-label="Steps"
+      >
         {["Template and account", "Details", "Preview"].map((s, i) => (
           <li
             key={s}
@@ -485,13 +488,7 @@ function NewContract({
             >
               Back
             </AppButton>
-            <AppButton
-              type="button"
-              size="sm"
-              loading={busy}
-              disabled={unresolved}
-              onClick={save}
-            >
+            <AppButton type="button" size="sm" loading={busy} disabled={unresolved} onClick={save}>
               {busy ? "Saving…" : "Save draft"}
             </AppButton>
           </div>

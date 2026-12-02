@@ -21,7 +21,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const signed = new URL(req.url).searchParams.get("signed") === "1";
     const key = signed ? c.signedPdfKey : c.pdfKey;
     if (!key) {
-      throw new AppError("NOT_FOUND", signed ? "Nobody has signed it yet." : "Generate the PDF first.");
+      throw new AppError(
+        "NOT_FOUND",
+        signed ? "Nobody has signed it yet." : "Generate the PDF first.",
+      );
     }
     const bytes = await objectStore.get(key);
     const name = `${c.title.replace(/[^\w .-]+/g, "").trim() || "contract"}${signed ? " (signed)" : ""}.pdf`;

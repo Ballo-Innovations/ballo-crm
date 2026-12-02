@@ -94,7 +94,10 @@ async function main() {
   for (const template of seedContractTemplates()) {
     const existing = await db.contractTemplate.findFirst({ where: { name: template.name } });
     if (existing) {
-      await db.contractTemplate.update({ where: { id: existing.id }, data: { body: template.body } });
+      await db.contractTemplate.update({
+        where: { id: existing.id },
+        data: { body: template.body },
+      });
     } else {
       await db.contractTemplate.create({ data: template });
     }

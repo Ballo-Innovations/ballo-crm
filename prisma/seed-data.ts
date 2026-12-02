@@ -77,8 +77,8 @@ export const MSA_TEMPLATE = "Master Services Agreement";
 
 export function seedContractTemplates(): SeedContractTemplate[] {
   const parties = [
-    "This agreement is made between **Infratel Corporation Limited** (\"Infratel\") and",
-    "**{{accountName}}** of {{accountCity}} (\"the Customer\").",
+    'This agreement is made between **Infratel Corporation Limited** ("Infratel") and',
+    '**{{accountName}}** of {{accountCity}} ("the Customer").',
   ].join("\n");
   const signatures = [
     "## Signatures",

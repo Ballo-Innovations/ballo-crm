@@ -150,15 +150,11 @@ export function SignForm({ token, name }: { token: string; name: string }) {
       </div>
       <div className="flex items-start gap-2.5 text-[13px]">
         <span className="pt-0.5">
-          <KitCheckbox
-            id="sign-consent"
-            checked={consent}
-            onChange={() => setConsent((c) => !c)}
-          />
+          <KitCheckbox id="sign-consent" checked={consent} onChange={() => setConsent((c) => !c)} />
         </span>
         <label htmlFor="sign-consent" className="text-mute leading-normal">
-          I agree to sign this contract electronically. My signature, the time and my IP address
-          are stamped into the signed PDF.
+          I agree to sign this contract electronically. My signature, the time and my IP address are
+          stamped into the signed PDF.
         </label>
       </div>
       {error && (

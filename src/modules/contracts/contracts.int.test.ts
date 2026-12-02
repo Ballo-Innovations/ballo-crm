@@ -288,7 +288,10 @@ describe("E7-03..E7-05 generate, send, sign", () => {
       },
       { email },
     );
-    const signers = await db.signer.findMany({ where: { contractId: id }, orderBy: { order: "asc" } });
+    const signers = await db.signer.findMany({
+      where: { contractId: id },
+      orderBy: { order: "asc" },
+    });
     expect(signers.map((s) => [s.name, s.order])).toEqual([
       ["Ruth Phiri", 1],
       ["Mwila Banda", 2],
@@ -331,7 +334,11 @@ describe("E7-03..E7-05 generate, send, sign", () => {
   it("a used token is rejected (TC-63)", async () => {
     expect((await getSigningView(tokens[0]!))?.state).toBe("used");
     const e = await err(
-      signContract({ token: tokens[0], signature: pngDataUrl(), consent: true }, { ip: null }, { store }),
+      signContract(
+        { token: tokens[0], signature: pngDataUrl(), consent: true },
+        { ip: null },
+        { store },
+      ),
     );
     expect(e?.code).toBe("CONFLICT");
   });
@@ -340,7 +347,11 @@ describe("E7-03..E7-05 generate, send, sign", () => {
     const fake = "x".repeat(32);
     expect(await getSigningView(fake)).toBeNull();
     const unknown = await err(
-      signContract({ token: fake, signature: pngDataUrl(), consent: true }, { ip: null }, { store }),
+      signContract(
+        { token: fake, signature: pngDataUrl(), consent: true },
+        { ip: null },
+        { store },
+      ),
     );
     expect(unknown?.code).toBe("NOT_FOUND");
     const blank = await err(
@@ -352,7 +363,11 @@ describe("E7-03..E7-05 generate, send, sign", () => {
     );
     expect(blank?.code).toBe("VALIDATION");
     const noConsent = await err(
-      signContract({ token: tokens[1], signature: pngDataUrl(), consent: false }, { ip: null }, { store }),
+      signContract(
+        { token: tokens[1], signature: pngDataUrl(), consent: false },
+        { ip: null },
+        { store },
+      ),
     );
     expect(noConsent?.code).toBe("VALIDATION");
   });

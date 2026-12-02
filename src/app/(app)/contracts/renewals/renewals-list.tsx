@@ -92,8 +92,8 @@ export function RenewalsList({
         ) : (
           <div className="flex flex-col gap-4">
             <p className="text-mute text-[13px]">
-              {rows.length} {rows.length === 1 ? "contract ends" : "contracts end"} within 90
-              days, soonest first.
+              {rows.length} {rows.length === 1 ? "contract ends" : "contracts end"} within 90 days,
+              soonest first.
             </p>
             <DataTable
               label="Renewals"
