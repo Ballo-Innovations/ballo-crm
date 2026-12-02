@@ -221,7 +221,8 @@ case "$action" in
       rm -rf "$tmp"
     }
     trap cleanup EXIT
-    mkdir "$tmp/src" "$tmp/ctx"
+    mkdir "$tmp/src" "$tmp/ctx" "$tmp/out"
+    chmod 777 "$tmp/out"
     tar -x --no-same-owner --no-same-permissions -C "$tmp/src" -f -
     for f in package.json pnpm-lock.yaml prisma/schema.prisma; do
       [ -f "$tmp/src/$f" ] && [ ! -L "$tmp/src/$f" ] || die "verify: $f missing from the upload"
@@ -265,8 +266,9 @@ DOCKERFILE
     fi
     # The whole source tree is mounted read-only and copied over /app (which keeps the image's
     # node_modules), so the checks see every file, e2e/ and docs/ included.
+    set +e
     timeout 90m docker run --name "$run-app" --network "$run" --cpus 2 --memory 3584m \
-      --shm-size=1g -v "$tmp/src:/work:ro" \
+      --shm-size=1g -v "$tmp/src:/work:ro" -v "$tmp/out:/out" \
       -e VERIFY_MODE="$mode" \
       -e DB_URL="postgresql://compass:compass@$run-db:5432/compass" \
       -e NEXT_TELEMETRY_DISABLED=1 -e NODE_OPTIONS=--max-old-space-size=2560 \
@@ -294,8 +296,27 @@ DOCKERFILE
         rm -rf .next/standalone/.next/static .next/standalone/public
         cp -r .next/static .next/standalone/.next/static
         cp -r public .next/standalone/public
+        # Keep what explains a failure (page snapshots, the app log) for verify-status.
+        keep() {
+          code=$?
+          mkdir -p /out/e2e
+          find test-results -name error-context.md 2>/dev/null | while read -r f; do
+            cp "$f" "/out/e2e/$(dirname "$f" | sed "s#^test-results/##; s#/#_#g").md"
+          done
+          exit $code
+        }
+        trap keep EXIT
         step e2e pnpm exec playwright test --workers=2 --reporter=line
       '
+    code=$?
+    set -e
+    if [ -n "$(ls -A "$tmp/out" 2>/dev/null)" ]; then
+      art="/var/lib/ballocrm/runs/$arg-artifacts"
+      rm -rf "$art"
+      cp -r "$tmp/out" "$art"
+      echo "failure details kept in $art"
+    fi
+    [ "$code" = 0 ] || exit "$code"
     echo "verify ($mode) $arg passed"
     ;;
 
