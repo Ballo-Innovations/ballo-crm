@@ -106,6 +106,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Brutus no longer reads an off-topic "how is the weather?" as a question about an account. Small
+  talk ("how are you", "thanks", "who are you") gets a short reply, a question outside the
+  records gets a plain "that's outside what I can see" with suggestions, and the help reply is
+  shorter. "How is ..." counts as an account question only when it names one.
 - The Account 360 drawer no longer logs a React duplicate-key error: the eSPF sync and the
   marketing consent toggle were both keyed by the account id.
 - A deal reassigned to a rep on another team's account now shows on their board, opens from their "assigned to you" notification and counts in their focus list and dashboards. Deals were only visible through the account's owner.
