@@ -19,6 +19,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Brutus on phones: an open record has its own Brutus button beside the close button, since
+  the record covers the top bar. Brutus opens over the record and answers about it.
 - E10-04: `e2e/smoke-flow.spec.ts` and `pnpm test:smoke`, a UI-only smoke test (sign in,
   Kanban drag, score drawer, e-signature) that also runs against a deployed app with
   `E2E_BASE_URL`.

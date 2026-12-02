@@ -118,6 +118,43 @@ test.describe("desktop, with a record open", () => {
   });
 });
 
+test.describe("phone, with a record open", () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) >= 768, "desktop docks Brutus beside it");
+
+  test("the record's own Brutus button opens Brutus over it and answers about it", async ({
+    page,
+  }) => {
+    await page.getByRole("button", { name: "Ask Brutus" }).click();
+    const island = page.getByRole("region", { name: "Brutus" });
+    await island.getByRole("button", { name: "Which deals need attention?" }).click();
+    const first = island.getByRole("list", { name: "Records" }).first().getByRole("link").first();
+    const name = (await first.locator("span > span").first().innerText()).trim();
+    // Following a record closes the sheet; the record fills the screen.
+    await first.click();
+    const record = page.getByRole("dialog", { name });
+    await expect(record).toBeVisible();
+    await expect(island).toBeHidden();
+
+    await record.getByRole("button", { name: "Ask Brutus about this record" }).click();
+    await expect(island).toBeVisible();
+    await island.getByRole("button", { name: "New chat" }).click();
+    await island.getByRole("button", { name: "Why does this deal have its grade?" }).click();
+    await expect(
+      island.getByText(
+        new RegExp(
+          `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is (Platinum|Gold|Silver|Bronze) at \\d+ out of 100\\.`,
+        ),
+      ),
+    ).toBeVisible();
+    await expectNoHorizontalScroll(page);
+
+    // Closing Brutus leaves the record where it was.
+    await island.getByRole("button", { name: "Close Brutus" }).click();
+    await expect(island).toBeHidden();
+    await expect(record).toBeVisible();
+  });
+});
+
 test("a question Brutus cannot place gets help, not an error", async ({ page }) => {
   await page.getByRole("button", { name: "Ask Brutus" }).click();
   const island = page.getByRole("region", { name: "Brutus" });
