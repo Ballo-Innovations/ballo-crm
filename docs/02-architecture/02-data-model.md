@@ -63,6 +63,30 @@ Changed tables:
   existing single-company data into one first organisation, "Infratel", turning each user's
   role into a membership of it. `20261202181000_pipeline_stages` adds `PipelineStage`.
 
+## Lead engine (E13, `docs/01-product/05-lead-engine-spec.md`)
+
+Added in one migration by E13-02, with a timestamp after `20261202181000_pipeline_stages`. Every
+table below has `organisationId` and every unique key includes it, except where noted.
+
+| Table / change      | What it holds                                                                                                                                                                                                                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Lead` (new fields) | `kind` (`LeadKind`), `sourceKey`, `campaign`, `confidence`, `fitScore`, `grade`, `triage`, `enrichment` (with provenance), `accountId`, `contractId`, `lawfulBasis`, `rejectedReason`, `reviewedById`, `reviewedAt`, `assignedAt`, `slaDueAt`, `firstTouchAt`    |
+| `LeadChannel`       | gains `WHATSAPP FACEBOOK INSTAGRAM LINKEDIN X TIKTOK ADS CHAT PHONE EVENT REFERRAL IMPORT CALENDAR TENDER WEB NEWS REGISTRY SIGNAL`                                                                                                                              |
+| `LeadStatus`        | gains `SUGGESTED` (not counted until accepted) and `REJECTED` (with a reason, deleted after the retention period)                                                                                                                                                |
+| `LeadKind` (enum)   | `NEW_BUSINESS RENEWAL EXPANSION WINBACK`                                                                                                                                                                                                                         |
+| `LeadEvidence`      | Why a lead exists: `url`, `title`, `snippet` (quoted, 500 characters at most), `kind`, `capturedAt`. At most 20 per lead                                                                                                                                         |
+| `LeadMessage`       | One message of a lead's conversation: `channel`, `direction`, `externalId` (unique per organisation and channel), `body`, `sentAt`, delivery `status`                                                                                                            |
+| `LeadIdentity`      | A person's id on one channel (email, phone, WhatsApp, Messenger, Instagram, X handle), linked to one lead or contact, so a later message on any of them joins the same lead                                                                                      |
+| `LeadSource`        | One organisation's settings for one source: `key` (unique per organisation), `enabled`, `intervalMinutes`, `threshold`, `config`, encrypted `secret`, `lastRunAt`, `lastStatus`                                                                                  |
+| `LeadSourceRun`     | One run: counts fetched, created, merged, duplicate, suppressed and rejected; searches, fetches and AI calls used; `status`, `error`, timings                                                                                                                    |
+| `ChannelConnection` | A connected channel account (WhatsApp number, Facebook Page, Instagram account, LinkedIn page, TikTok account): `provider`, `externalAccountId` (**unique per provider across the platform**, so a callback maps to one organisation), encrypted token, `status` |
+| `IntakeLink`        | A public referral, event or webinar link: `kind`, hashed `token` (unique across the platform), `label`, `ownerId`, `active`, `expiresAt`                                                                                                                         |
+| `WatchedPage`       | A page watched for a lead or account: `url`, `contentHash`, `lastCheckedAt`, `lastChangedAt`                                                                                                                                                                     |
+| `LeadProfile`       | What the organisation sells, to whom and where: products, sectors, sizes, buyer roles, regions and towns, buying signals, search phrases, exclusions, example customers. One per organisation                                                                    |
+| `DoNotContact`      | An email, phone, domain or channel id the organisation must not contact, with why and when                                                                                                                                                                       |
+
+Tokens and secrets are encrypted with `LEADGEN_ENCRYPTION_KEY`.
+
 ## Key design decisions
 
 - **One database, an `organisationId` on every business table** (ADR-005), read and written only through the tenant client. No schema or database per tenant, no row-level security yet (E12-09).
