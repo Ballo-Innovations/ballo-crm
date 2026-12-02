@@ -232,8 +232,9 @@ Reference: option A in `docs/03-design/reference/toast-options.html` (press the 
   (white with a black check for success, red with a white ⓘ for errors, a spinner while
   loading). Right: optional action as a translucent pill (Undo, Retry, Download) and a faint ✕.
 - **Position:** bottom centre of the window, 22px up; newest at the bottom, up to 3 stacked
-  with 8px gaps (the oldest leaves first). On phones it spans the width minus 14px each side
-  and may wrap to two lines.
+  with 8px gaps (the oldest leaves first). On phones it sits at the top centre instead, so an
+  error toast never covers a drawer's Save or Convert button; it spans the width minus 14px
+  each side and may wrap to two lines.
 - **Motion:** rises 20px and fades in over 320ms; drops and fades out over 250ms.
 - **Timing:** success 4s; with Undo 6s; errors stay until dismissed; loading stays until it
   resolves and then turns into the success or error toast in place. Hover pauses the timer.
