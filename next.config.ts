@@ -4,8 +4,9 @@ const nextConfig: NextConfig = {
   // Self-contained server bundle for the Docker image (see Dockerfile, `runner` target).
   output: "standalone",
   // Contract PDFs (E7-03): @react-pdf/renderer breaks when bundled into the server build, so
-  // Node loads it from node_modules instead.
-  serverExternalPackages: ["@react-pdf/renderer"],
+  // Node loads it from node_modules instead. pdfjs-dist (lead engine PDF text, E13-07) loads its
+  // worker module at run time, which bundling breaks too.
+  serverExternalPackages: ["@react-pdf/renderer", "pdfjs-dist"],
   // pdfkit loads its standard fonts (Helvetica) with a require the tracer cannot follow, so the
   // standalone build would ship without them.
   outputFileTracingIncludes: {

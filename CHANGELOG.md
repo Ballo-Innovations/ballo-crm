@@ -9,6 +9,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Engagement: the chart total now reads "events in the last 12 months", so it no longer looks at odds with the log's all-time count.
+- ABM: the account plan and playbook sit above the committee maps in the account modal, and "Generate from deal gaps" leaves a new plan's objectives and strategy empty instead of saving "Not set yet." (older plans with it read as empty).
+- Lists on phones: the whole row card opens the row, not only its title.
+- Renewals: its own loading state with the Renewals title.
 - Settings: the section tabs no longer collapse to nothing when a tab's content is tall, so every tab can be reached again.
 
 
@@ -24,6 +28,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   and sign flow and the call, SMS and eSPF spec run in CI instead of their "down" or skipped
   paths. The e2e sign-in now waits as long as the test allows instead of a fixed 15 seconds.
 
+- Lead engine web search and page fetch (E13-07). `webSearch()` asks Brave Search first and
+  Google Programmable Search when Brave fails, or recorded fixtures with no keys or in mock mode;
+  results are cached and capped per organisation per day. `fetchPage()` reads public HTML, text
+  and PDF pages (PDF through the new `pdfjs-dist` dependency), obeys robots.txt, refuses LinkedIn,
+  Facebook, Instagram, X and TikTok and any private address (checked on every redirect and pinned
+  for the connection), throttles per host and caps time, size and redirects. Every search and
+  fetch writes an IntegrationLog row (`SEARCH` or `WEB`); neither ever throws. New variables:
+  `BRAVE_SEARCH_API_KEY`, `GOOGLE_SEARCH_API_KEY`, `GOOGLE_SEARCH_ENGINE_ID`.
 - E7 Contracts, the whole epic. Three seeded templates (Master Services Agreement, Service Level
   Agreement, Order Form) with `{{mergeFields}}`, matched by name so reseeding never duplicates them
   (E7-01). `/contracts` lists contracts with search and loading, empty and error states; Legal,

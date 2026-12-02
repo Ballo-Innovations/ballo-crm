@@ -68,7 +68,7 @@ Each environment is one Docker Compose project made from [deploy/compose.yml](..
 
 `mock-integrations` is built (ticket E9-02, `mock-integrations/Dockerfile`) and runs in the local
 `docker-compose.yml`, but is not in this file yet: adding it needs a `deploy/` change and an image
-for the Deploy workflow to publish.
+for `ballocrm build` to produce.
 
 MinIO stopped publishing its own images on Docker Hub and Quay, so both compose files use
 Chainguard's build of the same server. The `contracts` bucket is not created by the deploy; the
@@ -112,20 +112,28 @@ record resolves. `<vm-ip>` is in the team's private access doc.
 
 ## How a deploy works
 
-[.github/workflows/deploy.yml](../../.github/workflows/deploy.yml) runs on every push to `dev`,
-`stage` or `main`:
+Deploys do not use GitHub Actions. From an up-to-date checkout run:
 
-1. **Checks** - lint, typecheck, unit tests, build (the same job PRs run).
-2. **Image** - builds the `runner` and `migrate` targets of the [Dockerfile](../../Dockerfile)
-   and pushes both to GHCR, tagged with the commit SHA.
-3. **Deploy** - connects as the pipeline account `crm-ci`, which like every team account can only
-   run the `ballocrm` host command. It uploads `deploy/compose.yml` and the scripts, logs the host in to GHCR
-   with the job's short-lived token, and runs `./deploy.sh <sha>`: pull, start db and MinIO,
-   `prisma migrate deploy`, start the app and wait until it is healthy.
-4. **Smoke test** - `GET <APP_URL>/api/v1/health` must report the new SHA.
+```sh
+pnpm deploy:env dev                 # deploys origin/dev
+pnpm deploy:env stage <ref>         # a pushed branch, tag or SHA
+pnpm deploy:env prod <ref> --yes-prod
+```
 
-The deploy step is skipped until the GitHub environment has `DEPLOY_ENABLED=true`, so nothing
-deploys by accident before an environment is set up.
+[scripts/deploy.sh](../../scripts/deploy.sh) then:
+
+1. **Build** - streams `git archive <sha>` to `ballocrm <env> build <sha>`, which builds the
+   `runner` and `migrate` targets of the [Dockerfile](../../Dockerfile) on the host, tagged with
+   the SHA. No registry is involved.
+2. **Sync** - uploads `deploy/compose.yml` and the scripts (root login only; team keys skip it).
+3. **Deploy** - `ballocrm <env> deploy <sha>`: start db and MinIO, `prisma migrate deploy`, start
+   the app and wait until it is healthy.
+4. **Health** - `ballocrm <env> health` must report the new SHA.
+
+The SSH destination is `DEPLOY_SSH` (default `balloads_dev_staging`). With a team key, set
+`DEPLOY_SSH=crm-<name>@<host> DEPLOY_CMD=""`. Run the checks (`pnpm lint && pnpm typecheck &&
+pnpm test`) before deploying: nothing runs them for you on push any more. After changing
+`deploy/host/ballocrm`, install it on the host as root (`ballocrm-admin` docs below).
 
 ## SSH access for the team
 
@@ -314,8 +322,7 @@ contract record.
 
 ## Rollback
 
-- **App:** run the Deploy workflow by hand, choose the environment and give the last good SHA as
-  the ref. Or `ssh crm-<name>@<host> <env> rollback`.
+- **App:** `pnpm deploy:env <env> <last good SHA>`, or `ssh crm-<name>@<host> <env> rollback`.
 - **Database:** migrations are forward-only. Fix forward with a new migration; restore a backup
   only if data is damaged.
 

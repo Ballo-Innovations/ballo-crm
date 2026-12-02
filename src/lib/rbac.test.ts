@@ -162,6 +162,48 @@ describe("assertCan / assertRole (behind requireCan and requireRole)", () => {
   });
 });
 
+// E10-03: the matrix as the server enforces it, cell by cell, not only as a lookup.
+describe("assertCan enforces every cell of the matrix", () => {
+  it.each(cases)("%s for %s (%s)", (capability, role, scope) => {
+    const user = { id: "u", role, teamId: "t" };
+    if (scope === "none") {
+      expect(() => assertCan(user, capability)).toThrow(
+        expect.objectContaining({ code: "FORBIDDEN" }),
+      );
+    } else {
+      expect(assertCan(user, capability)).toBe(user);
+    }
+  });
+});
+
+describe("edit accounts/opps row by role: ✓ any record, own = only theirs, - never", () => {
+  it.each<[Role, boolean, boolean]>([
+    ["ADMIN", true, true],
+    ["MANAGER", true, true],
+    ["REP", true, false],
+    ["MARKETING", false, false],
+    ["LEGAL", false, false],
+    ["READONLY", false, false],
+  ])("%s: own record %s, someone else's %s", (role, own, other) => {
+    const user = { id: "me", role, teamId: "lusaka" };
+    expect(canEditRecord(user, { ownerId: "me" })).toBe(own);
+    expect(canEditRecord(user, { ownerId: "someone-else" })).toBe(other);
+  });
+});
+
+describe("view accounts/opps row by role: ✓ everything, team only for reps", () => {
+  it.each<[Role, ReturnType<typeof accountReadFilter>]>([
+    ["ADMIN", {}],
+    ["MANAGER", {}],
+    ["REP", { owner: { teamId: "lusaka" } }],
+    ["MARKETING", {}],
+    ["LEGAL", {}],
+    ["READONLY", {}],
+  ])("%s reads with %j", (role, filter) => {
+    expect(accountReadFilter({ id: "me", role, teamId: "lusaka" })).toEqual(filter);
+  });
+});
+
 describe("navigation by role (TC-01)", () => {
   const titles = (role: Role) => navFor(role).map((item) => item.title);
 

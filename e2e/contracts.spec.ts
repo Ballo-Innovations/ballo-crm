@@ -247,3 +247,12 @@ test("a won deal opens the new-contract flow prefilled; the contract keeps the d
     )
     .toBe(won.id);
 });
+
+// Renewals has its own loading state, not the Contracts one: the route's server payload carries
+// the "Loading renewals" boundary that shows while the list loads.
+test("renewals has its own loading state", async ({ page }) => {
+  await signIn(page);
+  const res = await page.request.get("/contracts/renewals", { headers: { RSC: "1" } });
+  expect(res.ok()).toBe(true);
+  expect(await res.text()).toContain("Loading renewals");
+});

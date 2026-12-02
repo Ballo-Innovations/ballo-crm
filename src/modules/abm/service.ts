@@ -256,3 +256,20 @@ export function committeeCoverage(members: readonly { role: CommitteeRole }[]): 
   const sum = [...held].reduce((total, role) => total + COMMITTEE_ROLE_WEIGHT[role], 0);
   return Math.min(1, Math.round(sum * 100) / 100);
 }
+
+// ---------- Plan text ----------
+
+/**
+ * The objectives and strategy of a plan that "Generate from deal gaps" creates: left empty for a
+ * person to write. A placeholder is never saved as content.
+ */
+export const EMPTY_PLAN_TEXT = { objectives: "", strategy: "" } as const;
+
+/** The placeholder older builds saved into new plans; read back as empty. */
+const LEGACY_PLACEHOLDER = "Not set yet.";
+
+/** A stored objectives or strategy text as shown and edited: blank or the old placeholder is "". */
+export function planText(stored: string): string {
+  const t = stored.trim();
+  return t === "" || t === LEGACY_PLACEHOLDER ? "" : stored;
+}

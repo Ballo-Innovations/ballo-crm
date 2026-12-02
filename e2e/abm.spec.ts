@@ -136,6 +136,10 @@ test("only Tier 1 and 2 are listed; a row opens the committee map and the accoun
     );
     await expect(drawer.getByText("Grow colocation")).toBeVisible();
     await expect(drawer.getByText("Book a DC tour")).toBeVisible();
+    // The plan comes before the committee maps, so it is reachable without scrolling past them.
+    const plan = await drawer.getByRole("heading", { name: "Account plan" }).boundingBox();
+    const committee = await drawer.getByRole("heading", { name: "Buying committee" }).boundingBox();
+    expect(plan!.y).toBeLessThan(committee!.y);
   } finally {
     await removeAccounts(prefix);
   }
@@ -201,6 +205,11 @@ test("Generate from deal gaps adds the deal's next best actions to the playbook,
     await expect(drawer.getByText(`Add a technical stakeholder (${prefix} Racks)`)).toBeVisible();
     await expect(drawer.getByText(`Confirm budget owner (${prefix} Racks)`)).toBeVisible();
     await expectNoHorizontalScroll(page);
+    // The new plan's text is left empty with a hint, never filled with a saved placeholder.
+    await expect(drawer.getByText("Not set yet.")).toHaveCount(0);
+    await expect(drawer.getByText("Not written yet. Use Edit plan to add it.")).toHaveCount(2);
+    const saved = await db.accountPlan.findUniqueOrThrow({ where: { accountId: bank.id } });
+    expect(saved).toMatchObject({ objectives: "", strategy: "" });
 
     // The tasks are stored, and generating again adds nothing.
     await page.reload();
