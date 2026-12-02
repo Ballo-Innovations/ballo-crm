@@ -299,7 +299,9 @@ export function PipelineBoard({
   const filtered = !!(view.q || view.owner.length || view.grade.length || view.sector.length);
 
   return (
-    <DockedSplit className="md:flex-1">
+    // The board's columns scroll on their own, so it fits the window (min-h-0); the list grows
+    // with its rows like any other list.
+    <DockedSplit className={cn("md:flex-1", layoutView === "board" && "min-h-0")}>
       <section className="flex min-w-0 flex-1 flex-col gap-4 md:min-h-0">
         <p aria-live="polite" className="sr-only">
           {announce}
@@ -662,52 +664,69 @@ function DealList({
 }) {
   const ownerName = new Map(owners.map((o) => [o.id, o.name]));
   const rows = [...cards].sort((a, b) => b.amount - a.amount);
+  const grid = "md:grid-cols-[minmax(0,2.2fr)_92px_124px_88px_88px_minmax(0,1fr)_92px]";
   return (
-    <ul data-testid="deal-list" aria-label="Deals" className="flex flex-col gap-2">
-      {rows.map((c) => (
-        <li
-          key={c.id}
-          data-testid="deal-row"
-          className={cn(
-            "bg-soft hover:bg-line grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 rounded-2xl px-3.5 py-3 transition-colors",
-            "md:grid-cols-[minmax(0,2.2fr)_92px_124px_88px_88px_minmax(0,1fr)_92px]",
-            openId === c.id && "outline-ink outline-2",
-          )}
-        >
-          <span className="min-w-0">
-            <button
-              type="button"
-              aria-expanded={openId === c.id}
-              onClick={() => onOpen(c.id)}
-              className="block max-w-full truncate text-left text-sm font-semibold"
-            >
-              {c.name}
-            </button>
-            {c.account !== c.name && (
-              <span className="text-mute block truncate text-xs">{c.account}</span>
+    <div className="flex flex-col gap-2">
+      {/* column names for the wide layout; on phones each row labels itself */}
+      <div
+        aria-hidden
+        data-testid="deal-list-head"
+        className={cn("text-mute hidden gap-x-3 px-3.5 text-xs md:grid", grid)}
+      >
+        <span>Deal</span>
+        <span>Stage</span>
+        <span>Grade</span>
+        <span className="justify-self-end">Value</span>
+        <span className="justify-self-end">Weighted</span>
+        <span>Owner</span>
+        <span className="justify-self-end">Close</span>
+      </div>
+      <ul data-testid="deal-list" aria-label="Deals" className="flex flex-col gap-2">
+        {rows.map((c) => (
+          <li
+            key={c.id}
+            data-testid="deal-row"
+            className={cn(
+              "bg-soft hover:bg-line grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 rounded-2xl px-3.5 py-3 transition-colors",
+              grid,
+              openId === c.id && "outline-ink outline-2",
             )}
-          </span>
-          <span className="justify-self-end md:justify-self-start">
-            <Pill>{STAGE_LABEL[c.stage]}</Pill>
-          </span>
-          <span>
-            <GradeBadge grade={c.grade} score={c.score || undefined} />
-          </span>
-          <span className="justify-self-end text-sm font-bold tabular-nums">
-            {formatZMWCompact(c.amount)}
-          </span>
-          <span className="text-mute hidden justify-self-end text-sm tabular-nums md:block">
-            <span className="sr-only">Weighted </span>w {formatZMWCompact(c.weightedValue)}
-          </span>
-          <span className="text-mute hidden truncate text-sm md:block">
-            {ownerName.get(c.ownerId) ?? ""}
-          </span>
-          <span className="text-mute hidden justify-self-end text-xs md:block">
-            {c.closeDate ? formatDate(c.closeDate, { year: false }) : ""}
-          </span>
-        </li>
-      ))}
-    </ul>
+          >
+            <span className="min-w-0">
+              <button
+                type="button"
+                aria-expanded={openId === c.id}
+                onClick={() => onOpen(c.id)}
+                className="block max-w-full truncate text-left text-sm font-semibold"
+              >
+                {c.name}
+              </button>
+              {c.account !== c.name && (
+                <span className="text-mute block truncate text-xs">{c.account}</span>
+              )}
+            </span>
+            <span className="justify-self-end md:justify-self-start">
+              <Pill>{STAGE_LABEL[c.stage]}</Pill>
+            </span>
+            <span>
+              <GradeBadge grade={c.grade} score={c.score || undefined} />
+            </span>
+            <span className="justify-self-end text-sm font-bold tabular-nums">
+              {formatZMWCompact(c.amount)}
+            </span>
+            <span className="text-mute hidden justify-self-end text-sm tabular-nums md:block">
+              <span className="sr-only">Weighted </span>w {formatZMWCompact(c.weightedValue)}
+            </span>
+            <span className="text-mute hidden truncate text-sm md:block">
+              {ownerName.get(c.ownerId) ?? ""}
+            </span>
+            <span className="text-mute hidden justify-self-end text-xs md:block">
+              {c.closeDate ? formatDate(c.closeDate, { year: false }) : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

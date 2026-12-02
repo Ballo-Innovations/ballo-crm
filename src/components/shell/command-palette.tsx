@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { CornerDownLeft, Moon, Plus, Search, Sun, type LucideIcon } from "lucide-react";
+import { CornerDownLeft, Moon, Search, Sun, type LucideIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 
-import { notify } from "@/components/feedback/notify";
+import { createActionsFor } from "@/components/shell/create-actions";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
+import { CREATE_ICONS } from "@/components/shell/quick-add";
+import type { Role } from "@/lib/auth-session";
 import { primaryNav, type NavItem } from "@/lib/site";
 import { splitMatch } from "@/lib/text";
 import { SEARCH_GROUPS, type SearchResult } from "@/modules/search/types";
@@ -32,11 +34,14 @@ export function CommandPalette({
   open,
   onOpenChange,
   nav = primaryNav,
+  role,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The modules this user may open (`navFor(role)`); defaults to all. */
   nav?: NavItem[];
+  /** Create actions follow the role; without one the palette offers none. */
+  role?: Role;
 }) {
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
@@ -75,18 +80,13 @@ export function CommandPalette({
   }
 
   const quick: PaletteAction[] = [
-    {
-      id: "new-lead",
-      title: "New lead",
-      icon: Plus,
-      run: () => notify.info("The lead form comes with E1-01"),
-    },
-    {
-      id: "new-opp",
-      title: "New opportunity",
-      icon: Plus,
-      run: () => notify.info("The opportunity form comes with the pipeline"),
-    },
+    ...(role ? createActionsFor(role) : []).map((a) => ({
+      id: a.id,
+      title: a.title,
+      icon: CREATE_ICONS[a.id],
+      keywords: a.keywords,
+      run: () => router.push(a.href),
+    })),
     {
       id: "theme",
       title: resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode",
@@ -109,6 +109,10 @@ export function CommandPalette({
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
       label="Search and commands"
       loop
+      // cmdk renders its own root div inside the dialog content. It must join the flex column,
+      // or it grows to fit every row and the list never becomes the scroll container (wheel and
+      // trackpad do nothing; only the arrow keys move, through scrollIntoView).
+      className="flex min-h-0 flex-1 flex-col"
       overlayClassName="fixed inset-0 z-50 bg-black/28 data-[state=open]:animate-in data-[state=open]:fade-in-0"
       contentClassName="bg-card text-ink fixed z-50 flex flex-col overflow-hidden shadow-[0_30px_80px_rgb(0_0_0/0.28)] inset-0 md:inset-auto md:top-[90px] md:left-1/2 md:w-[600px] md:max-w-[calc(100%-32px)] md:max-h-[470px] md:-translate-x-1/2 md:rounded-[26px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=open]:duration-200"
     >
@@ -133,11 +137,12 @@ export function CommandPalette({
         {searching && records.length === 0 && (
           <Command.Loading className="text-mute px-3 py-2 text-xs">Searching…</Command.Loading>
         )}
-        <Command.Empty className="text-mute p-[30px] text-center text-sm">
-          {searching
-            ? "Searching…"
-            : `No results for “${query}”. Try a company, contact or action.`}
-        </Command.Empty>
+        {/* while searching the line above says so; saying it here too showed it twice */}
+        {!searching && (
+          <Command.Empty className="text-mute p-[30px] text-center text-sm">
+            {`No results for “${query}”. Try a company, contact or action.`}
+          </Command.Empty>
+        )}
 
         {records.length > 0 &&
           SEARCH_GROUPS.map((group) => {

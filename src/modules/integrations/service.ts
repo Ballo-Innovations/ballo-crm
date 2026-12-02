@@ -6,6 +6,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import type { Sector } from "@prisma/client";
 import { z } from "zod";
 
 import { normalizePhone } from "@/modules/accounts/phone";
@@ -13,6 +14,9 @@ import { normalizePhone } from "@/modules/accounts/phone";
 import type {
   AdapterFailure,
   AppEnvName,
+  ErpOrder,
+  ErpOrderLine,
+  EspfAccountPayload,
   EspfAccountStatus,
   IntegrationErrorCode,
   SmsStatus,
@@ -328,4 +332,178 @@ export function replyTitle(reply: Pick<BalloAdsReply, "channel" | "subject">): s
   if (reply.channel === "sms") return "SMS reply";
   const subject = reply.subject?.trim();
   return subject ? `Email reply: ${subject}` : "Email reply";
+}
+
+// ---------------------------------------------------------------------------------------------
+// ERP push on a won deal (E9-05)
+// ---------------------------------------------------------------------------------------------
+
+export type ErpProduct = { code: string; name: string; listPrice: number };
+
+/**
+ * One order line per product on the deal, quantity 1. The deal amount is split across the lines
+ * in proportion to the products' list prices (evenly when they have none), in whole ngwee, so
+ * the lines always add up to the deal amount. A deal without products is one line for the deal.
+ */
+export function splitOrderLines(
+  deal: { name: string; amount: number; productCodes: readonly string[] },
+  catalog: readonly ErpProduct[],
+): ErpOrderLine[] {
+  const byCode = new Map(catalog.map((p) => [p.code, p]));
+  const codes = [...new Set(deal.productCodes)];
+  if (codes.length === 0) {
+    return [{ productCode: "DEAL", name: deal.name, quantity: 1, unitPrice: deal.amount }];
+  }
+  const weights = codes.map((c) => Math.max(0, byCode.get(c)?.listPrice ?? 0));
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+  const lines: ErpOrderLine[] = [];
+  let allocated = 0;
+  codes.forEach((code, i) => {
+    const last = i === codes.length - 1;
+    const share = totalWeight > 0 ? (weights[i] ?? 0) / totalWeight : 1 / codes.length;
+    const unitPrice = last ? deal.amount - allocated : Math.floor(deal.amount * share);
+    allocated += unitPrice;
+    lines.push({ productCode: code, name: byCode.get(code)?.name ?? code, quantity: 1, unitPrice });
+  });
+  return lines;
+}
+
+/** The order the ERP gets when a deal is won: our deal id as the reference. */
+export function buildErpOrder(
+  deal: {
+    id: string;
+    name: string;
+    amount: number;
+    productCodes: readonly string[];
+    account: { id: string; name: string };
+  },
+  catalog: readonly ErpProduct[],
+): ErpOrder {
+  const lineItems = splitOrderLines(deal, catalog);
+  return {
+    externalRef: deal.id,
+    accountRef: deal.account.id,
+    accountName: deal.account.name,
+    lineItems,
+    total: lineItems.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Click-to-call and SMS (E9-06), eSPF sync (E9-07)
+// ---------------------------------------------------------------------------------------------
+
+/** "4m 12s", "45s", "1h 2m". */
+export function formatCallDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rest = s % 60;
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${rest}s`;
+  return `${rest}s`;
+}
+
+/** Assumed eSPF contract: the account and the product codes of its active services, sorted. */
+export function buildEspfPayload(
+  account: { id: string; name: string; sector: Sector },
+  subscriptions: readonly { productCode: string; active: boolean }[],
+): EspfAccountPayload {
+  const services = [
+    ...new Set(subscriptions.filter((s) => s.active).map((s) => s.productCode)),
+  ].sort();
+  return { externalRef: account.id, name: account.name, sector: account.sector, services };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Integrations tab (E9-04)
+// ---------------------------------------------------------------------------------------------
+
+export type IntegrationLogView = {
+  id: string;
+  at: Date;
+  adapter: string;
+  direction: string;
+  failed: boolean;
+  /** What was done, for example "pushOrder" or "sms.delivery". */
+  op: string;
+  /** The id the other system returned (ERP order, eSPF id, call or message id), if any. */
+  ref: string | null;
+  /** One line about the call: the error, the delivery status or the target. */
+  detail: string;
+};
+
+function obj(v: unknown): Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : {};
+}
+
+function str(v: unknown): string | undefined {
+  return typeof v === "string" && v ? v : undefined;
+}
+
+/** Reads the parts of an IntegrationLog payload the tab shows. Unknown shapes still render. */
+export function summariseLogRow(row: {
+  id: string;
+  at: Date;
+  adapter: string;
+  direction: string;
+  status: string;
+  payload: unknown;
+}): IntegrationLogView {
+  const p = obj(row.payload);
+  const response = obj(p.response);
+  const request = obj(p.request);
+  const error = obj(p.error);
+  const event = obj(p.event);
+  const eventName =
+    str(event.type) && str(event.channel)
+      ? `${String(event.channel).toLowerCase()}.${String(event.type)}`
+      : undefined;
+  const op = str(p.op) ?? eventName ?? (row.direction === "IN" ? "inbound" : "call");
+  const ref =
+    str(response.erpOrderId) ??
+    str(response.espfId) ??
+    str(response.callId) ??
+    str(response.messageId) ??
+    str(response.id) ??
+    str(p.messageId) ??
+    str(event.messageId) ??
+    str(event.eventId) ??
+    null;
+  const failed = row.status !== "OK";
+  const order = obj(request.order);
+  const account = obj(request.account);
+  const espfStatus = str(response.status);
+  let detail: string;
+  if (failed) {
+    detail = str(error.message) ?? str(p.error) ?? str(p.reason) ?? "Failed";
+  } else if (str(order.accountName)) {
+    detail = `Order for ${str(order.accountName)}`;
+  } else if (str(account.name)) {
+    detail = `${str(account.name)}${espfStatus ? ` · ${espfStatus}` : ""}`;
+  } else if (typeof response.durationSeconds === "number") {
+    detail = `Call to ${str(request.to) ?? "contact"} · ${formatCallDuration(response.durationSeconds)}`;
+  } else if (str(request.to)) {
+    detail = `To ${str(request.to)}${espfStatus ? ` · ${espfStatus}` : ""}`;
+  } else if (str(obj(request.email).to)) {
+    detail = `To ${str(obj(request.email).to)}`;
+  } else if (event.type === "delivery") {
+    detail = `Delivery receipt · ${str(event.status) ?? "unknown"}`;
+  } else if (event.type === "reply") {
+    detail = `Reply from ${str(event.from) ?? "unknown sender"}`;
+  } else {
+    detail = "OK";
+  }
+  return {
+    id: row.id,
+    at: row.at,
+    adapter: row.adapter,
+    direction: row.direction,
+    failed,
+    op,
+    ref,
+    detail,
+  };
 }

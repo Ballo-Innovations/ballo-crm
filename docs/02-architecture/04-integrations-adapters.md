@@ -38,6 +38,52 @@ Resolved by `getAdapter('sms')` reading `INTEGRATION_MODE=mock|live`. Every call
 
 We don't know its API. Document an _assumed_ contract (`EspfAccountPayload: {externalRef, name, sector, services[]}`) and state explicitly on stage: "adapter boundary is defined; the mapping is a 1-day task once Infratel shares the spec."
 
+### Assumed eSPF contract (E9-07)
+
+**Everything in this section is assumed.** Infratel has not shared the eSPF API. The adapter
+boundary (`EspfAdapter` in `src/modules/integrations/types.ts`) is fixed; only the mock
+(`MockEspfAdapter`) and the mock-integrations service implement it today. When the real spec
+arrives, the change is one live adapter class plus the mapping in `buildEspfPayload`.
+
+| Item          | Assumed value                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------- |
+| Sync          | `POST /espf/accounts` with `EspfAccountPayload` (below); the same `externalRef` again updates it  |
+| Response      | `200/201 { espfId: "ESPF-xxxx", status: "ACTIVE" or "SUSPENDED" }` (`id` accepted for `espfId`)   |
+| Status        | `GET /espf/accounts/:espfId` returns `{ espfId, status }`                                         |
+| Errors        | non-2xx with problem JSON `{ detail }`; the call is logged as FAILED and the user sees the detail |
+| Auth, retries | unknown; nothing is sent today. Retry is manual (press the button again)                          |
+
+```text
+EspfAccountPayload (assumed) {
+  externalRef: string   // our Account.id, the key eSPF stores us under
+  name:        string   // Account.name
+  sector:      Sector   // our enum: BANKING MINING TELECOMS GOVERNMENT NGO RETAIL ENERGY EDUCATION_HEALTH
+  services:    string[] // product codes of the account's active subscriptions, unique, sorted
+}
+```
+
+In the app: **[Sync to eSPF]** on the Account 360 Overview tab, for MANAGER and ADMIN only
+(`syncAccountToEspf` in `src/modules/integrations/mutations.ts`). Each sync writes one `ESPF`
+row in `IntegrationLog` with the returned id and status (shown in Settings, Integrations) and an
+`EXPORT` audit row on the account.
+
+## Built on the adapters (E9-04 to E9-07)
+
+- **Settings, Integrations (E9-04, ADMIN):** the last 20 `IntegrationLog` rows, newest first,
+  polled every 3 seconds without a reload; failed rows carry a red "Failed" badge and icon. One
+  test button per adapter sends a harmless sample call (fictional number and address).
+- **ERP push on won (E9-05):** `changeOpportunityStage` calls `pushWonOrder` after a move to
+  `CLOSED_WON` is saved. The order is `{ externalRef: opportunity id, accountRef, accountName,
+lineItems[], total }`: one line per product code, quantity 1, the deal amount split by list
+  price (assumed: deals carry no quantities). Idempotency: `Opportunity.erpPushedAt` is claimed
+  with a conditional update, so a deal is pushed once; `erpOrderId` keeps the ERP id. A failed
+  push is logged as FAILED, releases the claim and never blocks or undoes the move.
+- **Call and SMS from a contact (E9-06):** on the Account 360 Contacts tab, for roles with
+  `engagement.log`; disabled without a phone. A call (mock telephony) writes a `CALL` event with
+  `meta.durationSeconds`; an SMS writes an `SMS` event with `meta.messageId` and
+  `meta.status: QUEUED`, which the delivery receipt webhook moves to `SENT`. The timeline shows
+  the status. Both calls write `IntegrationLog` rows.
+
 ## Live provider: BalloAds (SMS and email)
 
 Outbound and inbound comms go through the **BalloAds API**. It replaces the earlier

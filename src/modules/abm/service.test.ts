@@ -16,6 +16,8 @@ import {
   toggleAbmSort,
   toMemberView,
   toStrategicRow,
+  playbookProgress,
+  togglePlaybookTask,
 } from "./service";
 import type { CommitteeMemberView, StrategicRow } from "./types";
 
@@ -316,5 +318,45 @@ describe("groupByRole", () => {
       ["CHAMPION", ["Ann", "Zed"]],
       ["BLOCKER", ["Bo"]],
     ]);
+  });
+});
+
+// E3-04: playbook tasks toggle and persist; a toggle never lands on a task the user did not see.
+describe("togglePlaybookTask", () => {
+  const playbook = [
+    { task: "Book a DC tour", done: false, dueDate: "2026-12-10" },
+    { task: "Send the DRaaS proposal", done: true, dueDate: null },
+  ];
+
+  it("ticks the task at the index and leaves the others", () => {
+    expect(togglePlaybookTask(playbook, 0, "Book a DC tour", true)).toEqual([
+      { task: "Book a DC tour", done: true, dueDate: "2026-12-10" },
+      playbook[1],
+    ]);
+    expect(togglePlaybookTask(playbook, 1, "Send the DRaaS proposal", false)?.[1]?.done).toBe(
+      false,
+    );
+  });
+
+  it("does not change the input", () => {
+    togglePlaybookTask(playbook, 0, "Book a DC tour", true);
+    expect(playbook[0]?.done).toBe(false);
+  });
+
+  it("returns null when the task at the index is not the one seen", () => {
+    expect(togglePlaybookTask(playbook, 0, "Send the DRaaS proposal", true)).toBeNull();
+    expect(togglePlaybookTask(playbook, 5, "Book a DC tour", true)).toBeNull();
+  });
+});
+
+describe("playbookProgress", () => {
+  it("counts done and total", () => {
+    expect(
+      playbookProgress([
+        { task: "a", done: true, dueDate: null },
+        { task: "b", done: false, dueDate: null },
+      ]),
+    ).toEqual({ done: 1, total: 2 });
+    expect(playbookProgress([])).toEqual({ done: 0, total: 0 });
   });
 });

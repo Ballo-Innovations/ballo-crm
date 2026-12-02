@@ -72,14 +72,15 @@ test("a manager or admin can give a new lead an owner; a rep cannot", async ({ p
   await expect(page.getByRole("dialog", { name: "New lead" }).getByLabel("Owner")).toHaveCount(0);
 });
 
-test("the bell opens the insights feed and says whether anything is new", async ({ page }) => {
+test("the bell opens the notifications panel, which links to the insights feed", async ({
+  page,
+}) => {
   await signIn(page);
   await page.goto("/dashboard");
-  const bell = page.getByRole("link", { name: /^Notifications:/ });
-  await expect(bell).toBeVisible();
-  const open = await db.insight.count({ where: { dismissed: false } });
-  await expect(bell.getByTestId("notification-dot")).toHaveCount(open > 0 ? 1 : 0);
-  await bell.click();
+  // The bell became the notifications panel (e2e/notifications.spec.ts covers its contents).
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  await panel.getByRole("link", { name: "Open the insights feed" }).click();
   await expect(page).toHaveURL(/\/intelligence/);
 });
 
@@ -88,5 +89,6 @@ test("phones get a Quick add button in the top bar", async ({ page }, info) => {
   await signIn(page);
   await page.goto("/dashboard");
   await page.getByRole("button", { name: "Quick add" }).click();
-  await expect(page.getByRole("dialog", { name: "Search and commands" })).toBeVisible();
+  // It opens the Quick add menu of create actions.
+  await expect(page.getByRole("menuitem", { name: "New lead" })).toBeVisible();
 });

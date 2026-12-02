@@ -4,7 +4,7 @@
 
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
+import { Stage, type Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
@@ -13,7 +13,15 @@ import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { pushWonOrder, type IntegrationDeps } from "@/modules/integrations/mutations";
 import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
+import { createNotification } from "@/modules/notifications/mutations";
+import {
+  accountDealCreated,
+  dealStageChanged,
+  dealUpdated,
+  leadConverted,
+} from "@/modules/notifications/service";
 
 import { leadReadFilter } from "./queries";
 import {
@@ -156,6 +164,19 @@ async function assertAccountVisible(user: SessionUser, accountId: string) {
   if (!account) throw new AppError("NOT_FOUND", "That account isn't available.");
 }
 
+/** Tells the account's owner when someone else opens a deal on it. */
+async function notifyAccountOwner(
+  user: SessionUser,
+  deal: { id: string; name: string },
+  accountId: string,
+) {
+  const account = await db.account.findUnique({
+    where: { id: accountId },
+    select: { name: true, ownerId: true },
+  });
+  if (account) await createNotification(accountDealCreated(deal, account, user), user.id);
+}
+
 export async function createOpportunity(user: SessionUser, raw: unknown) {
   assertCan(user, "records.edit");
   const data = parseInput(opportunityInputSchema, raw);
@@ -181,6 +202,7 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
   );
   // E4-02: the engine scores the new deal and replaces the stand-in weighted value.
   await recomputeOpportunity(saved.id);
+  await notifyAccountOwner(user, saved, saved.accountId);
   return saved;
 }
 
@@ -210,11 +232,21 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
       }),
   );
   await recomputeOpportunity(id);
+  await createNotification(dealUpdated(saved, user), user.id);
   return saved;
 }
 
-/** Moves a deal; every move counts as activity (lastActivityAt) and is audited. */
-export async function changeOpportunityStage(user: SessionUser, id: string, raw: unknown) {
+/**
+ * Moves a deal; every move counts as activity (lastActivityAt) and is audited. A move to won
+ * pushes the order to the ERP once (E9-05), after the move is saved: an ERP failure is logged
+ * in IntegrationLog and never undoes or blocks the move. `opts.integrations` is for tests.
+ */
+export async function changeOpportunityStage(
+  user: SessionUser,
+  id: string,
+  raw: unknown,
+  opts: { integrations?: IntegrationDeps } = {},
+) {
   assertCan(user, "records.edit");
   const before = await editableOpportunity(user, id);
   const change = parseInput(stageChangeSchema, raw);
@@ -244,6 +276,8 @@ export async function changeOpportunityStage(user: SessionUser, id: string, raw:
       }),
   );
   await recomputeOpportunity(id, { now });
+  await createNotification(dealStageChanged(saved, before.stage, saved.stage, user), user.id);
+  if (change.stage === Stage.CLOSED_WON) await pushWonOrder(id, opts.integrations);
   return saved;
 }
 
@@ -403,5 +437,20 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
   // A new account starts at the column default; store its real health (E2-06) before scoring.
   await rollUpAccountHealth({ accountIds: [saved.convertedAccountId] });
   await recomputeOpportunity(saved.convertedOpportunityId);
+  await createNotification(
+    leadConverted(
+      { company: before.company, ownerId: before.ownerId },
+      saved.convertedOpportunityId,
+      user,
+    ),
+    user.id,
+  );
+  if (data.accountId) {
+    await notifyAccountOwner(
+      user,
+      { id: saved.convertedOpportunityId, name: data.name },
+      saved.convertedAccountId,
+    );
+  }
   return { accountId: saved.convertedAccountId, opportunityId: saved.convertedOpportunityId };
 }

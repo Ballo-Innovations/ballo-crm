@@ -3,9 +3,14 @@ import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
-import { listAccountChoices, listEngagementEvents } from "@/modules/engagement/queries";
+import {
+  engagementByMonth,
+  listAccountChoices,
+  listEngagementEvents,
+} from "@/modules/engagement/queries";
 import { parseEngagementListParams } from "@/modules/engagement/service";
 
+import { EngagementChartCard } from "./engagement-chart-card";
 import { EngagementLog } from "./engagement-log";
 
 export const metadata: Metadata = { title: "Engagement" };
@@ -28,14 +33,17 @@ export default async function EngagementPage({
   const params = parseEngagementListParams(raw);
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
   const canLog = can(user, "engagement.log");
-  const [result, accounts] = await Promise.all([
+  const [result, months, accounts] = await Promise.all([
     listEngagementEvents(user, params),
+    // E3-06: a chart that fails to load must not take the event log down with it.
+    engagementByMonth(user, params).catch(() => "error" as const),
     canLog && openId === "new" ? listAccountChoices(user) : [],
   ]);
 
   return (
     <>
       <h1 className="text-[26px] font-bold tracking-tight">Engagement</h1>
+      <EngagementChartCard months={months} filtered={!!params.q || params.types.length > 0} />
       <EngagementLog
         params={params}
         result={result}

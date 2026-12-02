@@ -5,13 +5,17 @@
 import "server-only";
 
 import { Prisma, Sector, type EngagementType } from "@prisma/client";
+import { z } from "zod";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { generateNarrativeResult } from "@/lib/llm";
-import type { NarrativeDeps } from "@/lib/narrative-client";
+import { parseInput } from "@/lib/validation";
+import { createNotifications } from "@/modules/notifications/mutations";
+import { insightNotice } from "@/modules/notifications/service";
+import { createRateLimiter, type NarrativeDeps } from "@/lib/narrative-client";
 import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { accountEngagementScore, engagementWindowStart } from "@/modules/engagement/service";
 import { parsePlaybook } from "@/modules/abm/service";
@@ -445,6 +449,7 @@ export async function refreshRecommendations(
         accept: (reply) => acceptNarrative(reply, facts),
         regenerate: opts.regenerate,
         storeFallback: opts.storeFallback,
+        retryTemplate: opts.storeFallback,
       },
       opts.deps,
     );
@@ -484,6 +489,12 @@ export async function refreshRecommendations(
   return cards;
 }
 
+/** An account id as the UI sends it (a cuid); anything else is not an account we can show. */
+const accountIdSchema = z
+  .string({ error: "That account isn't available." })
+  .trim()
+  .regex(/^[\w-]{1,40}$/, "That account isn't available.");
+
 /**
  * "Regenerate" on Account 360: a manager or admin asks Brutus for fresh words. Audited.
  */
@@ -493,9 +504,7 @@ export async function regenerateRecommendations(
   deps?: Partial<NarrativeDeps>,
 ): Promise<RecommendationCard[]> {
   assertRole(user, ["ADMIN", "MANAGER"]);
-  if (typeof accountId !== "string" || !/^[\w-]{1,40}$/.test(accountId)) {
-    throw new AppError("VALIDATION", "That account isn't available.");
-  }
+  accountId = parseInput(accountIdSchema, accountId);
   const visible = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
     select: { id: true },
@@ -563,6 +572,7 @@ export async function withFocusOneLiners(
           fallback: item.reason,
           accept: (reply) => acceptOneLiner(reply, facts),
           storeFallback: opts.storeFallback,
+          retryTemplate: opts.storeFallback,
         },
         deps,
       );
@@ -748,6 +758,27 @@ export async function refreshInsights(
     ...plan.update.map((u) => db.insight.update({ where: { id: u.id }, data: u.data })),
     db.insight.createMany({ data: plan.create.map((c) => ({ ...c, createdAt: now })) }),
   ]);
+  // A new warning or opportunity on an account tells its owner (the bell).
+  const accountIds = [...new Set(plan.create.flatMap((c) => (c.accountId ? [c.accountId] : [])))];
+  if (accountIds.length) {
+    const owners = new Map(
+      (
+        await db.account.findMany({
+          where: { id: { in: accountIds } },
+          select: { id: true, ownerId: true },
+        })
+      ).map((a) => [a.id, a.ownerId]),
+    );
+    await createNotifications(
+      plan.create.map((c) =>
+        insightNotice(
+          { title: c.title, body: c.body, severity: c.severity, linkHref: c.linkHref ?? null },
+          c.accountId ? owners.get(c.accountId) : null,
+        ),
+      ),
+      null,
+    );
+  }
   return {
     total: drafts.length,
     created: plan.create.length,
@@ -867,6 +898,12 @@ export async function generatePlaybook(
 /** How many accounts or lists are described at once; Brutus is given five seconds each. */
 const WARM_BATCH = 6;
 
+/**
+ * The warm-up's Brutus calls per minute: under Brutus's default of 60 per product, with room left
+ * for people pressing Regenerate while it runs. About 135 calls take some three and a half minutes.
+ */
+export const WARM_CALLS_PER_MINUTE = 40;
+
 async function inBatches<T>(
   items: readonly T[],
   work: (item: T) => Promise<unknown>,
@@ -884,9 +921,20 @@ async function inBatches<T>(
  * (the scheduler sees unscored deals) and every night; a second run only fills what is new.
  */
 export async function warmDemoCache(
-  opts: { now?: Date; deps?: Partial<NarrativeDeps> } = {},
+  opts: {
+    now?: Date;
+    deps?: Partial<NarrativeDeps>;
+    /** Awaited before each Brutus call; defaults to `WARM_CALLS_PER_MINUTE`, evenly spaced. */
+    pace?: () => Promise<void>;
+  } = {},
 ): Promise<{ recommendations: number; oneLiners: number }> {
   const now = opts.now ?? new Date();
+  // Brutus allows 60 calls a minute per product and answers 429 past that. The warm-up makes one
+  // call per uncached text (about 135 after a seed), so it is paced (seen on dev, 2026-12-02).
+  const deps: Partial<NarrativeDeps> = {
+    ...opts.deps,
+    beforeCall: opts.pace ?? createRateLimiter({ perMinute: WARM_CALLS_PER_MINUTE }),
+  };
   const accounts = await db.account.findMany({
     where: { subscriptions: { some: { active: true } } },
     select: { id: true },
@@ -894,7 +942,7 @@ export async function warmDemoCache(
   });
   let recommendations = 0;
   await inBatches(accounts, async (a) => {
-    const cards = await refreshRecommendations(a.id, { now, storeFallback: true, deps: opts.deps });
+    const cards = await refreshRecommendations(a.id, { now, storeFallback: true, deps });
     recommendations += cards.length;
   });
 
@@ -940,11 +988,9 @@ export async function warmDemoCache(
   }
   const items = [...rows.values()];
   for (let i = 0; i < items.length; i += WARM_BATCH) {
-    await withFocusOneLiners(
-      { items: items.slice(i, i + WARM_BATCH), limit: WARM_BATCH },
-      opts.deps,
-      { storeFallback: true },
-    );
+    await withFocusOneLiners({ items: items.slice(i, i + WARM_BATCH), limit: WARM_BATCH }, deps, {
+      storeFallback: true,
+    });
   }
   return { recommendations, oneLiners: items.length };
 }

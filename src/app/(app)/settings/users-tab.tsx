@@ -8,7 +8,12 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTable, type Column } from "@/components/shared/data-table";
-import { DockedDrawer, DockedSplit, useOpenParam } from "@/components/shared/docked-drawer";
+import {
+  DockedDrawer,
+  DockedSplit,
+  DrawerActions,
+  useOpenParam,
+} from "@/components/shared/docked-drawer";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
@@ -156,14 +161,14 @@ function NewUserForm({ onDone }: { onDone: () => void }) {
         error={errors.password}
       />
       <RolePicker value={role} onChange={setRole} error={errors.role} />
-      <div className="mt-4 flex gap-2">
-        <AppButton type="submit" loading={saving}>
-          Add user
-        </AppButton>
+      <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onDone} disabled={saving}>
           Cancel
         </AppButton>
-      </div>
+        <AppButton type="submit" loading={saving}>
+          Add user
+        </AppButton>
+      </DrawerActions>
     </form>
   );
 }

@@ -6,13 +6,21 @@ import { forbidden } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
-import { listAccountsForPrivacy, listApiKeys, listAudit, listUsers } from "@/modules/cims/queries";
+import {
+  listAccountsForPrivacy,
+  listApiKeys,
+  listAudit,
+  listProducts,
+  listUsers,
+} from "@/modules/cims/queries";
 import { parseAuditParams } from "@/modules/cims/service";
 
 import { ApiDocsTab } from "./api-docs-tab";
 import { ApiKeysTab } from "./api-keys-tab";
 import { AuditTab } from "./audit-tab";
+import { IntegrationsTab } from "./integrations-tab";
 import { PrivacyTab } from "./privacy-tab";
+import { ProductsTab } from "./products-tab";
 import { UsersTab } from "./users-tab";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -20,9 +28,11 @@ export const metadata: Metadata = { title: "Settings" };
 const TABS = [
   { key: "users", label: "Users & Roles" },
   { key: "audit", label: "Audit log" },
+  { key: "products", label: "Products" },
   { key: "keys", label: "API keys" },
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
+  { key: "integrations", label: "Integrations" },
 ] as const;
 
 /** Settings holds users, the audit log and API keys: admins only (security doc, TC-02). */
@@ -55,7 +65,11 @@ export default async function SettingsPage({
         ))}
       </nav>
       <Suspense>
-        {tab === "api" ? (
+        {tab === "integrations" ? (
+          <IntegrationsTab />
+        ) : tab === "products" ? (
+          <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
+        ) : tab === "api" ? (
           <ApiDocsTab />
         ) : tab === "privacy" ? (
           <PrivacyTab accounts={await listAccountsForPrivacy(user)} />

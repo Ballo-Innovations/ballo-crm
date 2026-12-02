@@ -14,7 +14,15 @@ import { accountReadFilter, assertCan, canEditRecord } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { recomputeOpportunity } from "@/modules/intelligence/mutations";
 
-import { committeeAddSchema, committeeUpdateSchema } from "./types";
+import { parsePlaybook, togglePlaybookTask } from "./service";
+import {
+  accountPlanSchema,
+  committeeAddSchema,
+  committeeUpdateSchema,
+  playbookToggleSchema,
+  STRATEGIC_TIERS,
+  type PlaybookTask,
+} from "./types";
 
 const MEMBER_FIELDS = {
   id: true,
@@ -131,4 +139,125 @@ export async function removeCommitteeMember(user: SessionUser, memberId: string)
     () => db.committeeMember.delete({ where: { id: memberId } }),
   );
   await recomputeOpportunity(before.opportunityId);
+}
+
+// ---------- Account plan and playbook (E3-04) ----------
+
+export type SavedPlan = {
+  objectives: string;
+  strategy: string;
+  playbook: PlaybookTask[];
+  updatedAt: Date;
+};
+
+const ID = /^[\w-]{1,40}$/;
+
+/**
+ * The strategic account with its plan, if this user runs ABM ("abm.manage": admin, manager,
+ * marketing) and may see it. Hidden, missing and Tier 3 accounts are NOT_FOUND so ids do not leak.
+ */
+async function plannableAccount(user: SessionUser, accountId: unknown) {
+  assertCan(user, "abm.manage");
+  if (typeof accountId !== "string" || !ID.test(accountId)) {
+    throw new AppError("NOT_FOUND", "That account isn't available.");
+  }
+  const account = await db.account.findFirst({
+    where: {
+      AND: [accountReadFilter(user), { id: accountId, tier: { in: [...STRATEGIC_TIERS] } }],
+    },
+    select: {
+      id: true,
+      accountPlan: { select: { objectives: true, strategy: true, playbook: true } },
+    },
+  });
+  if (!account) throw new AppError("NOT_FOUND", "That account isn't available.");
+  const plan = account.accountPlan;
+  return {
+    id: account.id,
+    plan: plan
+      ? {
+          objectives: plan.objectives,
+          strategy: plan.strategy,
+          playbook: parsePlaybook(plan.playbook),
+        }
+      : null,
+  };
+}
+
+const PLAN_SELECT = { objectives: true, strategy: true, playbook: true, updatedAt: true } as const;
+
+function toSaved(p: {
+  objectives: string;
+  strategy: string;
+  playbook: unknown;
+  updatedAt: Date;
+}): SavedPlan {
+  return { ...p, playbook: parsePlaybook(p.playbook) };
+}
+
+/** Save the account plan from the editor: objectives, strategy and the playbook (E3-04). */
+export async function saveAccountPlan(
+  user: SessionUser,
+  accountId: string,
+  raw: unknown,
+): Promise<SavedPlan> {
+  const account = await plannableAccount(user, accountId);
+  const data = parseInput(accountPlanSchema, raw);
+  return withAudit<SavedPlan>(
+    {
+      actor: user,
+      entity: "AccountPlan",
+      entityId: accountId,
+      action: account.plan ? "UPDATE" : "CREATE",
+      before: account.plan ?? undefined,
+      after: (p: SavedPlan) => ({
+        objectives: p.objectives,
+        strategy: p.strategy,
+        playbook: p.playbook,
+      }),
+    },
+    async () =>
+      toSaved(
+        await db.accountPlan.upsert({
+          where: { accountId },
+          update: data,
+          create: { accountId, ...data },
+          select: PLAN_SELECT,
+        }),
+      ),
+  );
+}
+
+/** Tick or untick one playbook task (E3-04). A stale toggle is a CONFLICT, never a wrong tick. */
+export async function setPlaybookTaskDone(
+  user: SessionUser,
+  accountId: string,
+  raw: unknown,
+): Promise<SavedPlan> {
+  const account = await plannableAccount(user, accountId);
+  const data = parseInput(playbookToggleSchema, raw);
+  const playbook = account.plan
+    ? togglePlaybookTask(account.plan.playbook, data.index, data.task, data.done)
+    : null;
+  if (!account.plan || !playbook) {
+    throw new AppError("CONFLICT", "The playbook changed since you opened it. Refresh and try again.");
+  }
+  return withAudit<SavedPlan>(
+    {
+      actor: user,
+      entity: "AccountPlan",
+      entityId: accountId,
+      action: "UPDATE",
+      before: { playbook: account.plan.playbook },
+      after: (p: SavedPlan) => ({ playbook: p.playbook }),
+    },
+    async () =>
+      toSaved(
+        await db.accountPlan.update({
+          where: { accountId },
+          data: { playbook },
+          select: PLAN_SELECT,
+        }),
+      ),
+  );
 }

@@ -17,7 +17,6 @@ import {
   NoResults,
 } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
-import { formatDate } from "@/lib/dates";
 import { formatZMW, formatZMWCompact } from "@/lib/money";
 import { abmParamsToQuery, toggleAbmSort } from "@/modules/abm/service";
 import {
@@ -30,7 +29,8 @@ import {
 } from "@/modules/abm/types";
 import { SECTOR_LABEL, TIER_LABEL } from "@/modules/accounts/types";
 import { STAGE_LABEL } from "@/modules/pipeline/types";
-import { GeneratePlaybookButton } from "./generate-playbook";
+
+import { AccountPlan } from "./account-plan";
 
 /** What the page loaded for `?open=`: the account, null (missing, hidden or Tier 3), or an error. */
 export type AbmDetailState = AbmAccountDetail | null | "error";
@@ -284,57 +284,7 @@ function AbmDrawer({
             )}
           </section>
 
-          <section aria-labelledby="abm-plan-h" className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 id="abm-plan-h" className="text-[15px] font-semibold">
-                Account plan
-              </h3>
-              <GeneratePlaybookButton accountId={account.id} />
-            </div>
-            {account.plan ? (
-              <div className="flex flex-col gap-3 text-sm">
-                <div>
-                  <p className="text-mute text-xs">Objectives</p>
-                  <p className="whitespace-pre-line">{account.plan.objectives}</p>
-                </div>
-                <div>
-                  <p className="text-mute text-xs">Strategy</p>
-                  <p className="whitespace-pre-line">{account.plan.strategy}</p>
-                </div>
-                <div>
-                  <p className="text-mute text-xs">Playbook</p>
-                  {account.plan.playbook.length ? (
-                    <ul className="flex flex-col gap-1">
-                      {account.plan.playbook.map((t, i) => (
-                        <li key={`${i}-${t.task}`} className="flex items-start gap-2">
-                          <span aria-hidden className="pt-0.5">
-                            {t.done ? "[x]" : "[ ]"}
-                          </span>
-                          <span className={t.done ? "text-mute line-through" : undefined}>
-                            {t.task}
-                            <span className="sr-only">{t.done ? " (done)" : " (to do)"}</span>
-                            {t.dueDate && (
-                              <span className="text-mute text-xs">
-                                {" "}
-                                by {formatDate(new Date(t.dueDate), { year: true })}
-                              </span>
-                            )}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-mute">No playbook tasks yet.</p>
-                  )}
-                </div>
-                <p className="text-mute text-xs">
-                  Updated {formatDate(account.plan.updatedAt, { year: true })}
-                </p>
-              </div>
-            ) : (
-              <p className="text-mute text-sm">No account plan yet.</p>
-            )}
-          </section>
+          <AccountPlan key={account.id} accountId={account.id} plan={account.plan} />
         </div>
       )}
     </DockedDrawer>

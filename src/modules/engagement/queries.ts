@@ -10,12 +10,13 @@ import { Stage, type Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { accountReadFilter, type RbacUser } from "@/lib/rbac";
 
-import { engagementWeight, pageCount } from "./service";
+import { chartWindowStart, engagementWeight, monthlyEngagement, pageCount } from "./service";
 import {
   ENGAGEMENT_PAGE_SIZE,
   type AccountChoice,
   type EngagementListParams,
   type EngagementListResult,
+  type EngagementMonth,
 } from "./types";
 
 /** Every word must appear in the title, the account name or the contact's name. */
@@ -35,6 +36,39 @@ function searchFilter(q: string): Prisma.EngagementEventWhereInput[] {
     });
 }
 
+function eventScope(user: RbacUser): Prisma.EngagementEventWhereInput {
+  return { account: accountReadFilter(user) };
+}
+
+/** The log's filter: visible accounts, the picked types and the search words. */
+function logWhere(user: RbacUser, params: EngagementListParams): Prisma.EngagementEventWhereInput {
+  return {
+    AND: [
+      eventScope(user),
+      ...(params.types.length ? [{ type: { in: params.types } }] : []),
+      ...searchFilter(params.q),
+    ],
+  };
+}
+
+/**
+ * Events per month for the last 12 months, split by type (E3-06). Uses the log's own filter, so
+ * each month's total is the number of events the log lists for that month.
+ */
+export async function engagementByMonth(
+  user: RbacUser,
+  params: EngagementListParams,
+  now: Date = new Date(),
+): Promise<EngagementMonth[]> {
+  const events = await db.engagementEvent.findMany({
+    where: {
+      AND: [logWhere(user, params), { occurredAt: { gte: chartWindowStart(now), lte: now } }],
+    },
+    select: { type: true, occurredAt: true },
+  });
+  return monthlyEngagement(events, now);
+}
+
 /**
  * The /engagement event log (E3-01): events on accounts the user may see (reps: their team's),
  * newest first, filtered by type and search, a page at a time.
@@ -43,14 +77,8 @@ export async function listEngagementEvents(
   user: RbacUser,
   params: EngagementListParams,
 ): Promise<EngagementListResult> {
-  const scope: Prisma.EngagementEventWhereInput = { account: accountReadFilter(user) };
-  const where: Prisma.EngagementEventWhereInput = {
-    AND: [
-      scope,
-      ...(params.types.length ? [{ type: { in: params.types } }] : []),
-      ...searchFilter(params.q),
-    ],
-  };
+  const scope = eventScope(user);
+  const where = logWhere(user, params);
   const [total, grandTotal] = await Promise.all([
     db.engagementEvent.count({ where }),
     db.engagementEvent.count({ where: scope }),

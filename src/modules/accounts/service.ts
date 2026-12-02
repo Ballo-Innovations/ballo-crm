@@ -4,10 +4,11 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`service.test.ts`).
 
-import type { EngagementType, Lifecycle, Sector, Tier } from "@prisma/client";
+import type { EngagementType, Lifecycle, Role, Sector, Tier } from "@prisma/client";
 import { Stage } from "@prisma/client";
 
 import { toISODate } from "@/lib/dates";
+import { scopeFor } from "@/lib/rbac";
 
 import {
   ACCOUNT_SORTS,
@@ -191,6 +192,20 @@ export function toAccountOverview(a: RawAccountOverview): AccountOverview {
 /** Health is stored 0 to 1 and shown with one decimal, as in the wireframe ("Health 0.9"). */
 export function formatHealth(h: number): string {
   return h.toFixed(1);
+}
+
+/**
+ * The account's owner after an edit: managers and admins (edit scope "all") may hand it to
+ * someone else; anyone else's request is ignored and the owner stays.
+ */
+export function resolveAccountOwner(
+  user: { id: string; role: Role },
+  current: string,
+  requested: string | undefined,
+): string {
+  return requested !== undefined && scopeFor(user.role, "records.edit") === "all"
+    ? requested
+    : current;
 }
 
 export { formatPhone, normalizePhone } from "./phone";

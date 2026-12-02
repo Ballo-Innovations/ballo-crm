@@ -4,12 +4,16 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`service.test.ts`).
 
-import type { EngagementType } from "@prisma/client";
+import { EngagementType } from "@prisma/client";
 
 import {
+  ENGAGEMENT_CHART_GROUPS,
+  ENGAGEMENT_CHART_MONTHS,
   ENGAGEMENT_PAGE_SIZE,
   LOGGABLE_TYPES,
+  type EngagementChartGroup,
   type EngagementListParams,
+  type EngagementMonth,
   type LoggableType,
 } from "./types";
 
@@ -130,4 +134,80 @@ export function engagementListToQuery(p: EngagementListParams): Record<string, s
 
 export function pageCount(total: number, pageSize = ENGAGEMENT_PAGE_SIZE): number {
   return Math.max(1, Math.ceil(total / pageSize));
+}
+
+// ---------- Events per month (E3-06) ----------
+
+const MONTH_LABEL = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/** The months the chart covers, oldest first, ending with the current month in Lusaka. */
+export function chartMonthKeys(now: Date, months = ENGAGEMENT_CHART_MONTHS): string[] {
+  const [y, m] = lusakaDate(now).split("-").map(Number) as [number, number];
+  return Array.from({ length: months }, (_, i) => {
+    const index = y * 12 + (m - 1) - (months - 1 - i);
+    return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+  });
+}
+
+/** The first instant of the chart's oldest month (midnight Lusaka), for the query. */
+export function chartWindowStart(now: Date, months = ENGAGEMENT_CHART_MONTHS): Date {
+  const first = chartMonthKeys(now, months)[0]!;
+  return new Date(new Date(`${first}-01T00:00:00.000Z`).getTime() - LUSAKA_OFFSET_MS);
+}
+
+function zeros<K extends string>(keys: readonly K[]): Record<K, number> {
+  return Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
+}
+
+/**
+ * Events per month for the last 12 months (E3-06), by the month they happened in Lusaka. Events
+ * outside the months (older, or dated in the future) are left out. Each month's total is the
+ * number of its events, so it matches the event log for that month.
+ */
+export function monthlyEngagement(
+  events: readonly ScoredEvent[],
+  now: Date,
+  months = ENGAGEMENT_CHART_MONTHS,
+): EngagementMonth[] {
+  const keys = chartMonthKeys(now, months);
+  const firstYear = keys[0]!.slice(0, 4);
+  const spansYears = firstYear !== keys[keys.length - 1]!.slice(0, 4);
+  const rows = new Map<string, EngagementMonth>(
+    keys.map((key) => [
+      key,
+      {
+        key,
+        label:
+          MONTH_LABEL[Number(key.slice(5)) - 1]! +
+          (spansYears && key.startsWith(firstYear) ? ` ${key.slice(2, 4)}` : ""),
+        total: 0,
+        byType: zeros(Object.values(EngagementType)),
+        byGroup: zeros<EngagementChartGroup>(ENGAGEMENT_CHART_GROUPS.map((g) => g.key)),
+      },
+    ]),
+  );
+  for (const e of events) {
+    const row = rows.get(lusakaDate(e.occurredAt).slice(0, 7));
+    if (!row) continue;
+    row.total += 1;
+    row.byType[e.type] += 1;
+    const group = ENGAGEMENT_CHART_GROUPS.find((g) =>
+      (g.types as readonly EngagementType[]).includes(e.type),
+    );
+    if (group) row.byGroup[group.key] += 1;
+  }
+  return [...rows.values()];
 }

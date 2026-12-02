@@ -99,3 +99,44 @@ export type AccountChoice = {
   contacts: { id: string; name: string }[];
   opportunities: { id: string; name: string }[];
 };
+
+// ---------- Events per month (E3-06) ----------
+
+/**
+ * The chart's series. The design system allows four monochrome series (ink, grey, hatch, light),
+ * so the nine event types are shown in four groups; the table view lists every type.
+ */
+export const ENGAGEMENT_CHART_GROUPS = [
+  { key: "tours", label: "Tours and demos", types: [EngagementType.DC_TOUR, EngagementType.DEMO] },
+  {
+    key: "meetings",
+    label: "Events and meetings",
+    types: [EngagementType.EVENT, EngagementType.MEETING],
+  },
+  {
+    key: "contact",
+    label: "Calls, email and SMS",
+    types: [
+      EngagementType.CALL,
+      EngagementType.EMAIL_IN,
+      EngagementType.EMAIL_OUT,
+      EngagementType.SMS,
+    ],
+  },
+  { key: "notes", label: "Notes", types: [EngagementType.NOTE] },
+] as const;
+export type EngagementChartGroup = (typeof ENGAGEMENT_CHART_GROUPS)[number]["key"];
+
+/** How many months the chart covers, the current one included. */
+export const ENGAGEMENT_CHART_MONTHS = 12;
+
+/** One month of the chart: events per type and per group, and the total. */
+export type EngagementMonth = {
+  /** "2026-11", the month in Lusaka. */
+  key: string;
+  /** "Nov", or "Nov 25" when the chart spans two years and the month is in the earlier one. */
+  label: string;
+  total: number;
+  byType: Record<EngagementType, number>;
+  byGroup: Record<EngagementChartGroup, number>;
+};

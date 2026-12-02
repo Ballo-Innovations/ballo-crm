@@ -12,6 +12,8 @@ import { db } from "@/lib/db";
 import { assertCan } from "@/lib/rbac";
 import { fieldErrors, parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { createNotification } from "@/modules/notifications/mutations";
+import { leadAssigned } from "@/modules/notifications/service";
 
 import {
   appendNote,
@@ -207,6 +209,10 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
           },
           select: LEAD_AUDIT_FIELDS,
         }),
+    );
+    await createNotification(
+      leadAssigned({ id: lead.id, company: draft.company, ownerId }, item.channel),
+      ctx.actor?.id,
     );
     return { kind: "CREATED", leadId: lead.id };
   } catch (err) {
