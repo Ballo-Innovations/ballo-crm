@@ -47,6 +47,13 @@ export type ShellOrganisation = {
  * panel that scrolls inside itself, and a top bar pinned inside the panel.
  * On phones the sidebar becomes a slide-in drawer with a scrim.
  */
+/** True while a detail modal (DockedDrawer) is open; closed ones sit inside an inert wrapper. */
+function openModal(): boolean {
+  return [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some(
+    (d) => !d.closest("[inert]"),
+  );
+}
+
 export function AppShell({
   user,
   organisation,
@@ -91,7 +98,8 @@ export function AppShell({
         e.preventDefault();
         setBrutusOpen((o) => !o);
       }
-      if (e.key === "Escape") setBrutusOpen(false);
+      // Escape closes an open record first; Brutus closes on the next one.
+      if (e.key === "Escape" && !openModal()) setBrutusOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -109,7 +117,10 @@ export function AppShell({
   }
 
   return (
-    <div className="bg-shell text-ink flex h-dvh overflow-hidden">
+    <div
+      data-brutus={brutusOpen ? "open" : "closed"}
+      className="group/shell bg-shell text-ink flex h-dvh overflow-hidden"
+    >
       <a
         href="#main"
         className="bg-ink text-shell sr-only z-50 rounded-full px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
@@ -293,7 +304,8 @@ export function AppShell({
         <div
           className={cn(
             "ease-ballo fixed inset-x-0 bottom-0 z-40 h-[88dvh] transition-[transform,width] duration-400",
-            "md:static md:z-auto md:h-auto md:shrink-0 md:overflow-hidden md:transition-[width]",
+            // Desktop: above a detail modal's scrim, so Brutus stays usable beside an open record.
+            "md:relative md:z-50 md:h-auto md:shrink-0 md:overflow-hidden md:transition-[width]",
             brutusOpen
               ? "translate-y-0 md:w-[414px]"
               : "translate-y-[105%] md:w-0 md:translate-y-0",

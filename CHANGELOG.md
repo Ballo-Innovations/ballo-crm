@@ -28,6 +28,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   the valid rows (up to 2,000) and lists the skipped ones by line; one audit entry per import.
   Template at `/api/v1/import/leads-template.csv`. Cells that a spreadsheet would run as a
   formula are written with a leading apostrophe.
+- E5-08: Brutus chat answers from the records instead of a placeholder. It names the Focus List
+  deals to work first, explains a deal's grade and how to raise it, sums up the pipeline or one
+  stage, describes an account, and lists contracts ending within 90 days, each with links to
+  the records. Questions about "this deal" or "this account" use the record open in the
+  drawer. Answers come from the same RBAC-filtered queries as the screens, and every number is
+  rule output (ADR-002); no model is called. On desktop Brutus stays usable beside an open
+  record, which now centres in the space beside it; Escape closes the record before Brutus. On
+  phones the sheet closes when a record link is followed.
 - E12-01 to E12-08: BalloCRM is a multi-tenant SaaS (ADR-005). It was a single-company install
   built for Infratel; now any B2B sales team can sign up and work in its own organisation.
   - Organisations and memberships: `Organisation` is the tenant, `Membership` holds a person's

@@ -117,6 +117,8 @@ export function DockedDrawer({
       inert={!open}
       className={cn(
         "ease-ballo fixed inset-0 z-40 grid place-items-center p-2 transition-opacity duration-200 md:p-6",
+        // With Brutus docked (AppShell), centre in the space beside it instead of under it.
+        "md:group-data-[brutus=open]/shell:pr-[438px]",
         open ? "opacity-100" : "pointer-events-none opacity-0",
       )}
     >
