@@ -7,6 +7,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Added
+
+- Docs: 50 tickets in six new epics (E14 to E19) for turning leads into customers: follow-up, product knowledge and quoting, the AI sales assistant, capture and visibility, platform scale, marketing and customer success.
+
 ### Fixed
 
 - Engagement: on phones the Log engagement button no longer covers the search box; it wraps below the filters.
@@ -604,6 +608,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Pipeline: each column's weighted total now adds up the deals' scored weighted values (the
+  scoring spec's `weighted_value`), so it matches the deal and the dashboard. It used to
+  recompute amount x stage probability, which disagreed once a deal was scored.
 - Command palette: "New lead" and "New opportunity" open the real forms instead of placeholder
   toasts, and appear only for roles that can create them; "Log engagement" joins them.
 - `regenerateRecommendations` validates the account id with zod (`parseInput`) like every other
