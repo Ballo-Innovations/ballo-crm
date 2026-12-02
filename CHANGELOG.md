@@ -7,6 +7,24 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Added
+
+- E7 Contracts, the whole epic. Three seeded templates (Master Services Agreement, Service Level
+  Agreement, Order Form) with `{{mergeFields}}`, matched by name so reseeding never duplicates them
+  (E7-01). `/contracts` lists contracts with search and loading, empty and error states; Legal,
+  managers and admins create one from a template, with a merge form prefilled from the account and
+  a preview with nothing left in `{{ }}`, saved as an audited DRAFT (E7-02). Generate renders the
+  PDF with @react-pdf/renderer and stores it in MinIO; `/contracts/{id}/pdf` downloads it; if
+  storage is down the user sees why and the contract stays a draft (E7-03). Send creates ordered
+  signers with single-use tokens and emails each a link through the email adapter (logged in
+  IntegrationLog), with a Draft, Sent, Partially signed, Signed progress bar (E7-04). The public
+  `/sign/{token}` page has a canvas signature pad; signing stamps signature, name, time and IP on
+  a Signatures page with pdf-lib and moves the contract to PARTIALLY_SIGNED or SIGNED; a used link
+  says so (E7-05). `/contracts/renewals` lists contracts ending within 90 days with a 90/60/30
+  chip, and the insights job adds a CONTRACT_RENEWAL insight at each mark, never duplicated
+  (E7-06). Won deals get [Generate contract], prefilled with account, products and annual value
+  (E7-07). New dependencies: `@react-pdf/renderer`, `pdf-lib`, `@aws-sdk/client-s3`.
+
 ### Fixed
 
 - First run on an empty workspace: Accounts' empty state and New opportunity (with no accounts)
