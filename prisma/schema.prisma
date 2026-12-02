@@ -173,6 +173,7 @@ model Organisation {
   integrationLogs   IntegrationLog[]
   aiArtifacts       AiArtifact[]
   pipelineStages    PipelineStage[]
+  notifications     Notification[]
 }
 
 /// A user's place in one organisation. One person (email) may belong to several.
@@ -209,18 +210,18 @@ model Invite {
 }
 
 model User {
-  id                 String        @id @default(cuid())
-  email              String        @unique
+  id                 String         @id @default(cuid())
+  email              String         @unique
   name               String
   password           String
   /// Ballo staff who run the platform itself (see every organisation, suspend one).
-  platformAdmin      Boolean       @default(false)
+  platformAdmin      Boolean        @default(false)
   /// The organisation opened at the last sign-in or switch; the next sign-in lands there.
   lastOrganisationId String?
   memberships        Membership[]
-  createdAt          DateTime      @default(now())
-  ownedAccounts      Account[]     @relation("owner")
-  ownedOpps          Opportunity[] @relation("oppOwner")
+  createdAt          DateTime       @default(now())
+  ownedAccounts      Account[]      @relation("owner")
+  ownedOpps          Opportunity[]  @relation("oppOwner")
   audits             AuditLog[]
   apiKeys            ApiKey[]
   notifications      Notification[]
@@ -624,13 +625,13 @@ model Notification {
   organisationId String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
   organisation   Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   userId         String
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind      NotificationKind
-  title     String
-  body      String
-  href      String?
-  readAt    DateTime?
-  createdAt DateTime         @default(now())
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind           NotificationKind
+  title          String
+  body           String
+  href           String?
+  readAt         DateTime?
+  createdAt      DateTime         @default(now())
 
   @@index([userId, createdAt])
   @@index([userId, readAt])

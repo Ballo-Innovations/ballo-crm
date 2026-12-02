@@ -162,6 +162,7 @@ const ID = /^[\w-]{1,40}$/;
  * marketing) and may see it. Hidden, missing and Tier 3 accounts are NOT_FOUND so ids do not leak.
  */
 async function plannableAccount(user: SessionUser, accountId: unknown) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "abm.manage");
   if (typeof accountId !== "string" || !ID.test(accountId)) {
     throw new AppError("NOT_FOUND", "That account isn't available.");
@@ -206,6 +207,7 @@ export async function saveAccountPlan(
   accountId: string,
   raw: unknown,
 ): Promise<SavedPlan> {
+  const db = tenantDb(user.organisationId);
   const account = await plannableAccount(user, accountId);
   const data = parseInput(accountPlanSchema, raw);
   return withAudit<SavedPlan>(
@@ -239,13 +241,17 @@ export async function setPlaybookTaskDone(
   accountId: string,
   raw: unknown,
 ): Promise<SavedPlan> {
+  const db = tenantDb(user.organisationId);
   const account = await plannableAccount(user, accountId);
   const data = parseInput(playbookToggleSchema, raw);
   const playbook = account.plan
     ? togglePlaybookTask(account.plan.playbook, data.index, data.task, data.done)
     : null;
   if (!account.plan || !playbook) {
-    throw new AppError("CONFLICT", "The playbook changed since you opened it. Refresh and try again.");
+    throw new AppError(
+      "CONFLICT",
+      "The playbook changed since you opened it. Refresh and try again.",
+    );
   }
   return withAudit<SavedPlan>(
     {

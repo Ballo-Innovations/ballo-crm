@@ -792,6 +792,7 @@ export async function refreshInsights(
       ).map((a) => [a.id, a.ownerId]),
     );
     await createNotifications(
+      db.organisationId,
       plan.create.map((c) =>
         insightNotice(
           { title: c.title, body: c.body, severity: c.severity, linkHref: c.linkHref ?? null },

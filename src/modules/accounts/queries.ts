@@ -255,6 +255,7 @@ export async function getAccountEditFields(
   user: RbacUser,
   id: string,
 ): Promise<AccountEditFields | null> {
+  const db = tenantDb(user.organisationId);
   return db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id }] },
     select: {
@@ -279,9 +280,18 @@ export async function getAccountEditFields(
 export async function listAccountOwnerOptions(
   user: RbacUser,
 ): Promise<{ id: string; name: string }[]> {
+  const db = tenantDb(user.organisationId);
   if (scopeFor(user.role, "records.edit") !== "all") return [];
   return db.user.findMany({
-    where: { active: true, role: { in: ["REP", "MANAGER", "ADMIN"] } },
+    where: {
+      memberships: {
+        some: {
+          organisationId: user.organisationId,
+          active: true,
+          role: { in: ["REP", "MANAGER", "ADMIN"] },
+        },
+      },
+    },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });

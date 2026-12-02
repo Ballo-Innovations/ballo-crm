@@ -84,7 +84,12 @@ describe("saveAccountPlan", () => {
   it("updates it for marketing and audits before and after", async () => {
     await saveAccountPlan(marketing, accountId, { ...PLAN, strategy: "Bundle DRaaS" });
     const audit = await db.auditLog.findFirst({
-      where: { entity: "AccountPlan", entityId: accountId, action: "UPDATE", actorId: marketing.id },
+      where: {
+        entity: "AccountPlan",
+        entityId: accountId,
+        action: "UPDATE",
+        actorId: marketing.id,
+      },
     });
     expect(audit?.before).toMatchObject({ strategy: PLAN.strategy });
     expect(audit?.after).toMatchObject({ strategy: "Bundle DRaaS" });

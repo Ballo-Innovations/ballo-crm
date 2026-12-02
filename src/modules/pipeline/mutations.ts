@@ -61,11 +61,14 @@ const LEAD_FIELDS = {
 
 type SavedLead = { id: string; status: string; ownerId: string | null } & Record<string, unknown>;
 
-/** A lead goes to the pool (null) or to an active user. */
-async function assertCanOwnLead(ownerId: string | null) {
+/** A lead goes to the pool (null) or to an active member of the organisation. */
+async function assertCanOwnLead(db: TenantClient, ownerId: string | null) {
   if (ownerId === null) return;
   const owner = await db.user.findFirst({
-    where: { id: ownerId, active: true },
+    where: {
+      id: ownerId,
+      memberships: { some: { organisationId: db.organisationId, active: true } },
+    },
     select: { id: true },
   });
   if (!owner) {
@@ -81,7 +84,7 @@ export async function createLead(user: SessionUser, raw: unknown) {
   const { ownerId: requested, ...data } = parseInput(leadInputSchema, raw);
   // A rep's new lead is theirs; a manager's goes to the pool unless they pick an owner.
   const ownerId = resolveLeadOwner(user, undefined, requested);
-  await assertCanOwnLead(ownerId);
+  await assertCanOwnLead(db, ownerId);
   return withAudit<SavedLead>(
     {
       actor: user,
@@ -111,7 +114,7 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
   const { ownerId: requested, ...data } = parseInput(leadInputSchema, raw);
   // Picking up an unassigned lead makes it the rep's; a manager or admin may reassign it.
   const ownerId = resolveLeadOwner(user, before.ownerId, requested);
-  if (ownerId !== before.ownerId) await assertCanOwnLead(ownerId);
+  if (ownerId !== before.ownerId) await assertCanOwnLead(db, ownerId);
   return withAudit<SavedLead>(
     {
       actor: user,
@@ -179,11 +182,13 @@ async function notifyAccountOwner(
   deal: { id: string; name: string },
   accountId: string,
 ) {
+  const db = tenantDb(user.organisationId);
   const account = await db.account.findUnique({
     where: { id: accountId },
     select: { name: true, ownerId: true },
   });
-  if (account) await createNotification(accountDealCreated(deal, account, user), user.id);
+  if (account)
+    await createNotification(user.organisationId, accountDealCreated(deal, account, user), user.id);
 }
 
 export async function createOpportunity(user: SessionUser, raw: unknown) {
@@ -246,7 +251,7 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
       }),
   );
   await recomputeOpportunity(db, id);
-  await createNotification(dealUpdated(saved, user), user.id);
+  await createNotification(user.organisationId, dealUpdated(saved, user), user.id);
   return saved;
 }
 
@@ -292,8 +297,12 @@ export async function changeOpportunityStage(
       }),
   );
   await recomputeOpportunity(db, id, { now });
-  await createNotification(dealStageChanged(saved, before.stage, saved.stage, user), user.id);
-  if (change.stage === Stage.CLOSED_WON) await pushWonOrder(id, opts.integrations);
+  await createNotification(
+    user.organisationId,
+    dealStageChanged(saved, before.stage, saved.stage, user),
+    user.id,
+  );
+  if (change.stage === Stage.CLOSED_WON) await pushWonOrder(db, id, opts.integrations);
   return saved;
 }
 
@@ -457,6 +466,7 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
   await rollUpAccountHealth(db, { accountIds: [saved.convertedAccountId] });
   await recomputeOpportunity(db, saved.convertedOpportunityId);
   await createNotification(
+    user.organisationId,
     leadConverted(
       { company: before.company, ownerId: before.ownerId },
       saved.convertedOpportunityId,

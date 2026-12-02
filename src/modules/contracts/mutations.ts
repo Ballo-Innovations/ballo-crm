@@ -6,7 +6,8 @@ import type { Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { db as platformDb } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { assertRole } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
@@ -51,6 +52,7 @@ function mergeOf(json: Prisma.JsonValue): MergeValues {
 
 /** E7-02 / E7-07: a DRAFT contract from a template and the merge form. */
 export async function createContract(user: SessionUser, input: unknown) {
+  const db = tenantDb(user.organisationId);
   assertRole(user, CONTRACT_ROLES);
   const data = parseInput(createContractSchema, input);
   const [template, account, opportunity] = await Promise.all([
@@ -131,6 +133,7 @@ export async function createContract(user: SessionUser, input: unknown) {
 
 /** E7-03: render the PDF, store it, save its key. A storage failure changes nothing. */
 export async function generateContractPdf(user: SessionUser, id: string, deps: Deps = {}) {
+  const db = tenantDb(user.organisationId);
   assertRole(user, CONTRACT_ROLES);
   const store = deps.store ?? objectStore;
   const contract = await db.contract.findUnique({
@@ -176,6 +179,7 @@ export async function sendContract(
   input: unknown,
   deps: { email?: Pick<SafeAdapter<"email">, "send"> } = {},
 ) {
+  const db = tenantDb(user.organisationId);
   assertRole(user, CONTRACT_ROLES);
   const { signers } = parseInput(sendContractSchema, input);
   const contract = await db.contract.findUnique({
@@ -191,7 +195,7 @@ export async function sendContract(
   }
 
   const rows = signers.map((s, i) => ({ ...s, order: i + 1, token: newToken() }));
-  const email = deps.email ?? getAdapter("email");
+  const email = deps.email ?? getAdapter("email", { organisationId: user.organisationId });
   for (const s of rows) {
     const link = `${appUrl()}/sign/${s.token}`;
     const res = await email.send({
@@ -245,8 +249,10 @@ export async function signContract(input: unknown, meta: { ip: string | null }, 
     });
   }
 
-  const signer = await db.signer.findUnique({ where: { token: data.token } });
+  // The token is the secret and is unique across the platform: it names the organisation.
+  const signer = await platformDb.signer.findUnique({ where: { token: data.token } });
   if (!signer) throw new AppError("NOT_FOUND", "This signing link isn't valid.");
+  const db = tenantDb(signer.organisationId);
 
   const result = await db.$transaction(
     async (tx) => {
@@ -308,6 +314,7 @@ export async function signContract(input: unknown, meta: { ip: string | null }, 
   await withAudit(
     {
       actor: null,
+      organisationId: signer.organisationId,
       entity: "Contract",
       entityId: result.contractId,
       action: "UPDATE",

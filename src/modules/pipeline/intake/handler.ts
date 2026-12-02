@@ -226,6 +226,7 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
         }),
     );
     await createNotification(
+      organisationId,
       leadAssigned({ id: lead.id, company: draft.company, ownerId }, item.channel),
       ctx.actor?.id,
     );

@@ -286,9 +286,18 @@ export async function getOpportunity(
 export async function listLeadOwnerOptions(
   user: RbacUser,
 ): Promise<{ id: string; name: string }[]> {
+  const db = tenantDb(user.organisationId);
   if (scopeFor(user.role, "records.edit") !== "all") return [];
   return db.user.findMany({
-    where: { active: true, role: { in: ["REP", "MANAGER", "ADMIN"] } },
+    where: {
+      memberships: {
+        some: {
+          organisationId: user.organisationId,
+          active: true,
+          role: { in: ["REP", "MANAGER", "ADMIN"] },
+        },
+      },
+    },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });

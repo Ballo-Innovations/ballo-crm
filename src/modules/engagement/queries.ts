@@ -60,6 +60,7 @@ export async function engagementByMonth(
   params: EngagementListParams,
   now: Date = new Date(),
 ): Promise<EngagementMonth[]> {
+  const db = tenantDb(user.organisationId);
   const events = await db.engagementEvent.findMany({
     where: {
       AND: [logWhere(user, params), { occurredAt: { gte: chartWindowStart(now), lte: now } }],

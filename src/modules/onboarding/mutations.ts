@@ -59,12 +59,14 @@ export async function draftSetup(
   );
 
   const fallback = JSON.stringify(templateSetup());
+  const prompt = buildSetupPrompt({ company: org.name, industry });
   const out = await generateNarrativeResult(
     org.id,
     {
       kind: SETUP_KIND,
       refId: org.id,
-      prompt: buildSetupPrompt({ company: org.name, industry }),
+      prompt,
+      task: { kind: "draft", instructions: prompt },
       fallback,
       accept: acceptSetupReply,
     },

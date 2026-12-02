@@ -315,6 +315,7 @@ const SEVERITY_ORDER: Record<InsightSeverity, number> = { WARNING: 0, OPPORTUNIT
  * visibility as the feed; it never generates the feed (the first visit to Intelligence does).
  */
 export async function countOpenInsights(user: RbacUser): Promise<number> {
+  const db = tenantDb(user.organisationId);
   return db.insight.count({
     where: {
       dismissed: false,

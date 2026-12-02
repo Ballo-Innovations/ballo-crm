@@ -459,3 +459,23 @@ describe("narrate: beforeCall (the warm-up's pacing)", () => {
     expect(waited).toBe(1);
   });
 });
+
+// ADR-005: the onboarding setup draft is free-form text, sent through the general task.
+describe("narrate: a free-form draft", () => {
+  it("POSTs the instructions through the content-generation task", async () => {
+    const h = harness();
+    await narrate(
+      {
+        ...request,
+        kind: "ONBOARDING_SETUP",
+        task: { kind: "draft", instructions: "Draft a setup." },
+      },
+      h.deps,
+    );
+    expect(h.calls[0]!.body).toEqual({
+      productId: "ballocrm",
+      taskType: "content-generation",
+      payload: { intent: "Draft a setup.", customPrompt: "Draft a setup.", variationCount: 1 },
+    });
+  });
+});

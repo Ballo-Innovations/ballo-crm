@@ -3,7 +3,7 @@
 import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 
 import { FEED_LIMIT, type NotificationFeed, type NotificationView } from "./types";
 
@@ -11,6 +11,7 @@ export async function listNotifications(
   user: SessionUser,
   limit = FEED_LIMIT,
 ): Promise<NotificationView[]> {
+  const db = tenantDb(user.organisationId);
   const rows = await db.notification.findMany({
     where: { userId: user.id },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -33,6 +34,7 @@ export async function listNotifications(
 }
 
 export async function countUnread(user: SessionUser): Promise<number> {
+  const db = tenantDb(user.organisationId);
   return db.notification.count({ where: { userId: user.id, readAt: null } });
 }
 

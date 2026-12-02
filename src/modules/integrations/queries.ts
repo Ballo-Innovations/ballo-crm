@@ -6,7 +6,7 @@
 import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { assertCan } from "@/lib/rbac";
 
 import { summariseLogRow, type IntegrationLogView } from "./service";
@@ -14,6 +14,7 @@ import { LOG_TAB_LIMIT } from "./types";
 
 /** The newest IntegrationLog rows, newest first, as the Integrations tab shows them. */
 export async function listIntegrationLog(user: SessionUser): Promise<IntegrationLogView[]> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "admin.manage");
   const rows = await db.integrationLog.findMany({
     orderBy: [{ at: "desc" }, { id: "desc" }],

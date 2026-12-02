@@ -288,9 +288,13 @@ const PRODUCT_FIELDS = { code: true, name: true, category: true, listPrice: true
 
 /** Adds a product to the catalogue (ADMIN only). Codes are unique and never change. */
 export async function createProduct(actor: SessionUser, raw: unknown): Promise<ProductRow> {
+  const db = tenantDb(actor.organisationId);
   assertCan(actor, "admin.manage");
   const data = parseInput(productInputSchema, raw);
-  const taken = await db.product.findUnique({ where: { code: data.code }, select: { code: true } });
+  const taken = await db.product.findUnique({
+    where: { organisationId_code: { organisationId: actor.organisationId, code: data.code } },
+    select: { code: true },
+  });
   if (taken) {
     throw new AppError("VALIDATION", "Another product already uses this code.", {
       code: "Another product already uses this code.",
@@ -314,8 +318,12 @@ export async function updateProduct(
   code: string,
   raw: unknown,
 ): Promise<ProductRow> {
+  const db = tenantDb(actor.organisationId);
   assertCan(actor, "admin.manage");
-  const before = await db.product.findUnique({ where: { code }, select: PRODUCT_FIELDS });
+  const before = await db.product.findUnique({
+    where: { organisationId_code: { organisationId: actor.organisationId, code } },
+    select: PRODUCT_FIELDS,
+  });
   if (!before) throw new AppError("NOT_FOUND", "That product isn't available.");
   const { code: _ignored, ...data } = parseInput(productInputSchema, { ...(raw as object), code });
   return withAudit<ProductRow>(
@@ -327,6 +335,11 @@ export async function updateProduct(
       before,
       after: (p: ProductRow) => p,
     },
-    () => db.product.update({ where: { code }, data, select: PRODUCT_FIELDS }),
+    () =>
+      db.product.update({
+        where: { organisationId_code: { organisationId: actor.organisationId, code } },
+        data,
+        select: PRODUCT_FIELDS,
+      }),
   );
 }

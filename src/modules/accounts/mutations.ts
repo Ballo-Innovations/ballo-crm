@@ -125,6 +125,7 @@ const ACCOUNT_EDIT_FIELDS = {
  * only) owner. The owner must be an active user. Audited with before and after.
  */
 export async function updateAccount(user: SessionUser, accountId: string, raw: unknown) {
+  const db = tenantDb(user.organisationId);
   await editableAccount(user, accountId);
   const { ownerId: requested, ...data } = parseInput(accountInputSchema, raw);
   const before = await db.account.findUniqueOrThrow({
@@ -133,8 +134,12 @@ export async function updateAccount(user: SessionUser, accountId: string, raw: u
   });
   const ownerId = resolveAccountOwner(user, before.ownerId, requested);
   if (ownerId !== before.ownerId) {
+    // Through the tenant client a user lookup only sees this organisation's members.
     const owner = await db.user.findFirst({
-      where: { id: ownerId, active: true },
+      where: {
+        id: ownerId,
+        memberships: { some: { organisationId: user.organisationId, active: true } },
+      },
       select: { id: true },
     });
     if (!owner) {

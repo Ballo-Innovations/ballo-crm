@@ -183,6 +183,7 @@ export async function listAccountsForPrivacy(user: SessionUser) {
 
 /** The product catalogue (Settings, admins only), by category then name. */
 export async function listProducts(user: SessionUser): Promise<ProductRow[]> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "admin.manage");
   return db.product.findMany({
     select: { code: true, name: true, category: true, listPrice: true },
