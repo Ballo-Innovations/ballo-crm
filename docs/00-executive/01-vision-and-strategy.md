@@ -36,9 +36,9 @@ Most teams will build a generic CRM. The challenge is explicit that Infratel's p
 ## Scope guardrails
 
 **In:** everything in the coverage matrix (`01-product/01-PRD.md`).
-**In since ADR-005:** multi-tenancy (organisations, memberships, sign-up and trial, plans and seat limits, onboarding, per-organisation stage settings and product catalogue).
+**In since ADR-005:** multi-tenancy (organisations, memberships, sign-up and trial, plans and seat limits, onboarding, per-organisation stage settings and product catalogue, invitations by email).
 **Out:** native mobile app, real email sync (webhook stub only), invoicing/payments (this includes billing for BalloCRM's own plans, which is not built yet), i18n.
-**Not built yet on the SaaS side** (E12 tickets): billing and payment, enforcing the trial end, emailed invitations, a platform admin console, per-organisation sectors, currency and time zone, free-form stages beyond the six, a stage settings screen after onboarding, per-organisation webhook secrets and recommendation rules, and Postgres row-level security.
+**Not built yet on the SaaS side** (E12 tickets): billing and payment, enforcing the trial end, a platform admin console, per-organisation sectors, currency and time zone, free-form stages beyond the six, per-organisation webhook secrets and recommendation rules, and Postgres row-level security.
 
 ## Success criteria (hackathon)
 

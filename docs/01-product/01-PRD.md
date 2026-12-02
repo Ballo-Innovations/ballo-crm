@@ -185,8 +185,10 @@ pricing page and the limits.
   stage that still holds open deals cannot be switched off; a deal cannot be moved into a stage
   that is switched off.
 - Saving the settings rescores every open deal, because the probabilities feed the score.
-- Today the settings are saved through onboarding; a settings screen for later changes is not
-  built (6.9).
+- The settings are first saved through onboarding and changed later in Settings, Pipeline
+  stages (Admin only), with the same editor and the same rules. Each rule's message shows next
+  to the field it is about; a stage that holds open deals has its switch locked and says how
+  many deals hold it; saving asks for confirmation, because every open deal is rescored.
 
 ### 6.7 Per-organisation product catalogue
 
@@ -205,6 +207,31 @@ Requests with no signed-in user name their organisation explicitly:
 - The public lead form is `/enquiry?org=<slug>`. Without `org` it is BalloCRM's own sales form
   and writes to the organisation named by `PLATFORM_ORG_SLUG`.
 - The nightly job runs once per organisation that is not suspended.
+- An invitation link is `/invite/<token>`: the token names the organisation (6.10).
+
+### 6.10 Invitations by email (E12-13)
+
+- An Admin invites an email from Settings, Users & Roles, with a role and an optional team. The
+  person gets an email with a link that works once and for 7 days.
+- Refused: an email that is already a member, an email that already holds an invitation in this
+  organisation (send that one again instead), and any invitation while the plan has no free
+  seat. If the email cannot be sent, nothing is saved.
+- Opening the link: a new person sets their name and a password, is signed in and lands in the
+  organisation. An email that already has a BalloCRM account signs in first, then accepts with
+  one button; their name and password are not changed. Someone signed in under another email is
+  told who the invitation is for and can sign out to continue.
+- Accepting creates the membership with the invited role and team and marks the invitation
+  used. The seat limit is checked again at that moment: invitations do not reserve seats, so
+  when the last seat has gone the person is told to ask their admin, and the link keeps working
+  until it expires.
+- A link that is unknown, already used, expired, revoked or replaced by a newer one is refused
+  with a page that says which. An invitation to a suspended organisation cannot be opened.
+- Pending invitations are listed on the Users tab with their role, team and expiry. An Admin can
+  send one again (a new link and a new 7 days; the old link stops working, and this is how an
+  expired one is renewed) or revoke it (it is deleted).
+- Inviting, sending again, revoking and accepting are audited in the organisation, the last one
+  as the person who joined. Only a hash of the token is stored.
+- Adding a user with a first password (6.3, E8-01) still works beside it.
 
 ### 6.9 Not built yet
 
@@ -212,11 +239,9 @@ Each has a ticket in epic E12 (`docs/04-delivery/03-tickets.csv`):
 
 - Billing and payment for a plan (out of scope for now).
 - Enforcing the end of the trial.
-- Emailed invitations (the `Invite` table exists; nothing sends or accepts one).
 - A platform admin console (see every organisation, suspend one).
 - Per-organisation sectors, currency and time zone: still the fixed sector list, kwacha and
   Lusaka time.
 - Free-form stages beyond the six.
-- A stage settings screen after onboarding.
 - Per-organisation webhook secrets and recommendation rules.
 - Postgres row-level security as a second layer of isolation (E12-09).

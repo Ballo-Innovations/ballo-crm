@@ -17,6 +17,7 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
+import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import { EmptyState, ErrorState, GhostRows, NoResults } from "@/components/shared/page-states";
 import { GradeBadge, Pill } from "@/components/shared/pills";
@@ -349,7 +350,8 @@ export function PipelineBoard({
               total={result.grandTotal}
               onClearAll={() => go({ q: "", owner: [], grade: [], sector: [] })}
             />
-            <div className="flex justify-end">
+            <div className="flex items-center justify-end gap-2">
+              <ExportCsvButton entity="opportunities" query={boardToQuery(view)} />
               <LayoutSwitch value={layoutView} onChange={setLayout} />
             </div>
             {shown === 0 && filtered ? (

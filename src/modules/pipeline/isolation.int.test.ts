@@ -11,11 +11,19 @@ import {
   convertLead,
   createOpportunity,
   logActivity,
+  saveStageSettings,
   updateLead,
   updateOpportunity,
 } from "./mutations";
-import { getLead, getOpportunity, listAccountOptions, listBoard, listLeads } from "./queries";
-import { parseBoardParams, parseLeadListParams } from "./service";
+import {
+  getLead,
+  getOpportunity,
+  getStageSettings,
+  listAccountOptions,
+  listBoard,
+  listLeads,
+} from "./queries";
+import { DEFAULT_STAGE_CONFIG, parseBoardParams, parseLeadListParams } from "./service";
 
 // ADR-005: one organisation never sees or changes another's leads and deals. Two organisations
 // hold the same kind of data; the user of A is an ADMIN, so no role filter is what hides B's rows.
@@ -217,6 +225,36 @@ describe("pipeline writes across organisations", () => {
         logActivity(a.admin, a.oppId, { type: "NOTE", title: "x", contactId: b.contactId }),
       ),
     ).toBe("VALIDATION");
+  });
+});
+
+describe("stage settings across organisations (E12-18)", () => {
+  const standard = Object.values(DEFAULT_STAGE_CONFIG);
+
+  it("counts only the caller's organisation's open deals", async () => {
+    const mine = await getStageSettings(a.admin);
+    expect(mine.openDealTotal).toBe(await a.org.db.opportunity.count());
+    expect(mine.openDeals.QUALIFY).toBe(1);
+    expect((await getStageSettings(b.admin)).openDealTotal).toBe(1);
+  });
+
+  it("saves for the caller's organisation only, and another's deals do not hold a stage open", async () => {
+    // Both organisations have a deal in Qualify. A moves its own on and switches Qualify off:
+    // B's deal in that stage must not block it, and B keeps the standard stages.
+    await changeOpportunityStage(a.admin, a.oppId, { stage: "NEGOTIATE" });
+    await saveStageSettings(
+      a.admin,
+      standard.map((s) => (s.stage === "QUALIFY" ? { ...s, name: "A only", enabled: false } : s)),
+    );
+    expect((await getStageSettings(a.admin)).stages[0]).toMatchObject({
+      name: "A only",
+      enabled: false,
+    });
+    const theirs = await getStageSettings(b.admin);
+    expect(theirs.customised).toBe(false);
+    expect(theirs.stages).toEqual(standard);
+    expect(theirs.openDeals.QUALIFY).toBe(1);
+    expect(await db.pipelineStage.count({ where: { organisationId: b.org.id } })).toBe(0);
   });
 });
 

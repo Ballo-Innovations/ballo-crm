@@ -1,18 +1,56 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowUp, Plus, X } from "lucide-react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
+import { ArrowUp, ChevronRight, Plus, X } from "lucide-react";
 
 import { BrutusAvatar, type BrutusState } from "@/components/brutus/brutus-avatar";
 import { cn } from "@/lib/utils";
+import { askBrutusAction } from "@/modules/assistant/actions";
+import type { AnswerLink } from "@/modules/assistant/types";
 
-const PROMPTS = ["Which deals need attention?", "Summarise this stage", "Why is this deal Bronze?"];
+/** The starter questions, fitted to what is open: a deal, an account, or neither. */
+function startersFor(path: string, openId: string | null): string[] {
+  if (openId && openId !== "new" && path.startsWith("/pipeline")) {
+    return [
+      "Why does this deal have its grade?",
+      "Tell me about this account",
+      "Which deals need attention?",
+    ];
+  }
+  if (openId && path.startsWith("/accounts")) {
+    return [
+      "Summarise this account",
+      "Why does this deal have its grade?",
+      "Which deals need attention?",
+    ];
+  }
+  return [
+    "Which deals need attention?",
+    "Summarise my pipeline",
+    "Which contracts are up for renewal?",
+  ];
+}
 
-type Turn = { id: number; from: "you" | "brutus"; text: string };
+type Turn = {
+  id: number;
+  from: "you" | "brutus";
+  text: string;
+  links?: AnswerLink[];
+  followUps?: string[];
+  failed?: boolean;
+};
 
-/** What Brutus says until the chat ticket wires it to real answers. */
-const NOT_YET =
-  "I can't answer questions here yet. Ask me again once chat is switched on; until then the Focus List and the score explanations show what I can tell you.";
+/** What Brutus says when the answer could not be fetched (offline, server error). */
+const FAILED = "I could not reach your records just now. Check your connection and ask again.";
 
 /** The status line under the small avatar while a reply is being prepared. */
 const STEPS: Array<[BrutusState, string]> = [
@@ -39,6 +77,33 @@ function useDesktop(): boolean | null {
   );
 }
 
+/**
+ * Opens Brutus from anywhere inside AppShell, which provides it. Null outside the app shell
+ * (the /kit showcase, the marketing site), where there is no Brutus to open.
+ */
+export const BrutusOpener = createContext<(() => void) | null>(null);
+
+/**
+ * Phones: an open record fills the screen and covers the top-bar button, so the record's header
+ * carries its own. Brutus opens over the record and answers about it ("this deal").
+ * Renders nothing on desktop (Brutus docks beside the record there) or outside the app shell.
+ */
+export function BrutusRecordButton() {
+  const open = useContext(BrutusOpener);
+  if (useDesktop() !== false || !open) return null;
+  return (
+    <button
+      type="button"
+      onClick={open}
+      aria-label="Ask Brutus about this record"
+      aria-controls="brutus"
+      className="bg-soft ring-signal grid size-9 shrink-0 place-items-center rounded-full ring-2"
+    >
+      <BrutusAvatar size={28} />
+    </button>
+  );
+}
+
 /** The desktop ⌘J launcher and the Brutus island. Rendered by AppShell; `open` is owned there. */
 export function BrutusLauncher({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   if (useDesktop() !== true) return null;
@@ -50,7 +115,7 @@ export function BrutusLauncher({ open, onOpen }: { open: boolean; onOpen: () => 
       aria-expanded={open}
       aria-controls="brutus"
       className={cn(
-        "bg-shell/80 text-ink ring-signal fixed right-4 bottom-4 z-30 flex items-center gap-2 rounded-full p-1 text-sm font-semibold shadow-lg ring-2 backdrop-blur-lg transition-[opacity,transform] duration-300 md:right-7 md:bottom-7 md:pr-4",
+        "bg-shell/80 text-ink ring-signal fixed right-4 bottom-4 z-30 flex items-center gap-2 rounded-full p-1 text-sm font-semibold shadow-lg ring-2 backdrop-blur-lg transition-[opacity,transform] duration-300 md:right-7 md:bottom-7 md:pr-4 xl:z-50",
         open && "pointer-events-none translate-y-2 opacity-0",
       )}
     >
@@ -94,21 +159,38 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
     bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight });
   }, [turns, step]);
 
+  const desktop = useDesktop();
+  const pathname = usePathname();
+  const openId = useSearchParams().get("open");
+
   async function ask(question: string) {
     const q = question.trim();
     if (!q || step !== null) return;
     setDraft("");
     setTurns((t) => [...t, { id: ++idRef.current, from: "you", text: q }]);
-    for (let i = 0; i < STEPS.length; i++) {
-      setStep(i);
-      await new Promise((r) => setTimeout(r, 600));
+    // The status line walks its steps while the answer is fetched, and stays on the last.
+    setStep(0);
+    const timers = STEPS.slice(1).map((_, i) => setTimeout(() => setStep(i + 1), 500 * (i + 1)));
+    let reply: Omit<Turn, "id" | "from">;
+    try {
+      const res = await askBrutusAction({ question: q, path: pathname, openId });
+      reply = res.ok ? res.data : { text: res.error.message || FAILED, failed: true };
+    } catch {
+      reply = { text: FAILED, failed: true };
     }
+    timers.forEach(clearTimeout);
     setStep(null);
-    setTurns((t) => [...t, { id: ++idRef.current, from: "brutus", text: NOT_YET }]);
+    setTurns((t) => [...t, { id: ++idRef.current, from: "brutus", ...reply }]);
   }
 
   const working = step !== null;
   const empty = turns.length === 0;
+  const last = turns.at(-1);
+  const chips = empty
+    ? startersFor(pathname, openId)
+    : last?.from === "brutus"
+      ? (last.followUps ?? [])
+      : [];
 
   return (
     <section
@@ -157,8 +239,8 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
             {open && <BrutusAvatar size={112} shadow />}
             <h3 className="mt-4 text-[17px] font-bold">Ask Brutus</h3>
             <p className="text-mute max-w-[270px] text-sm leading-relaxed">
-              I can look up accounts, deals, scores, contracts and engagement, and draft your next
-              step.
+              I can tell you which deals to work first, explain a deal&apos;s grade, and sum up your
+              pipeline, an account or upcoming renewals.
             </p>
           </div>
         ) : (
@@ -172,11 +254,38 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
                   {t.text}
                 </li>
               ) : (
-                <li
-                  key={t.id}
-                  className="max-w-[92%] self-start rounded-[18px] rounded-bl-md bg-[#141412] px-4 py-3 text-[#f4f3ee] dark:bg-[#22221f]"
-                >
-                  {t.text}
+                <li key={t.id} className="flex max-w-[92%] flex-col gap-2 self-start">
+                  <p
+                    className={cn(
+                      "rounded-[18px] rounded-bl-md bg-[#141412] px-4 py-3 whitespace-pre-line text-[#f4f3ee] dark:bg-[#22221f]",
+                      t.failed && "ring-2 ring-[var(--line)]",
+                    )}
+                  >
+                    {t.text}
+                  </p>
+                  {t.links && t.links.length > 0 && (
+                    <ul aria-label="Records" className="flex flex-col gap-1.5">
+                      {t.links.map((l) => (
+                        <li key={l.href + l.label}>
+                          <Link
+                            href={l.href}
+                            scroll={false}
+                            // Phones: the sheet would cover the record it opens.
+                            onClick={() => desktop === false && onClose()}
+                            className="bg-card ring-line hover:ring-ink focus-visible:ring-ink flex items-center gap-2 rounded-2xl px-3 py-2 ring-1 transition-shadow outline-none ring-inset focus-visible:ring-2"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-semibold">{l.label}</span>
+                              <span className="text-mute block text-[12.5px] leading-snug">
+                                {l.detail}
+                              </span>
+                            </span>
+                            <ChevronRight aria-hidden className="text-mute size-4 shrink-0" />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ),
             )}
@@ -185,9 +294,14 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
       </div>
 
       <div className="px-3.5 pb-3.5">
-        {empty && !working && (
-          <div className="mb-2.5 flex flex-wrap justify-center gap-1.5">
-            {PROMPTS.map((p) => (
+        {!working && chips.length > 0 && (
+          <div
+            className={cn(
+              "mb-2.5 flex flex-wrap gap-1.5",
+              empty ? "justify-center" : "justify-start",
+            )}
+          >
+            {chips.map((p) => (
               <button
                 key={p}
                 type="button"

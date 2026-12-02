@@ -7,6 +7,32 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Fixed
+
+- The nightly scheduler takes a Postgres advisory lock for each tick, so with more than one app
+  instance only one runs the job and the others skip that tick.
+- /engagement: the log counter reads "600 of 600 events, all time", so it is not mistaken for
+  the chart's last-12-months count. `FilterBar` takes an optional `countLabel`; other lists are
+  unchanged.
+- Flaky tests: the ABM "a row opens the committee map" e2e waits for hydration and clicks once;
+  `nightly.int.test.ts` holds the scheduler lock for its run and gives the job time to finish.
+
+### Added
+
+- Brutus on phones: an open record has its own Brutus button beside the close button, since
+  the record covers the top bar. Brutus opens over the record and answers about it.
+- E10-04: `e2e/smoke-flow.spec.ts` and `pnpm test:smoke`, a UI-only smoke test (sign in,
+  Kanban drag, score drawer, e-signature) that also runs against a deployed app with
+  `E2E_BASE_URL`.
+### Added
+
+- Self-service password reset: "Forgot password?" on `/login` opens `/forgot-password`, which
+  emails a single-use, 30-minute link (`/reset-password/<token>`) through the email adapter
+  (logged in `IntegrationLog`). Same answer whether or not the account exists; rate-limited per
+  email and per caller; only the token's hash is stored (new `PasswordResetToken` table); the
+  change is audited and closes every other open link. Expired, used and invalid links each say
+  so and offer a new one. Admins can still set a user's password.
+
 ### Changed
 
 - Deploy notes for multi-tenancy (runbook, "Multi-tenancy: what the deploy of ADR-005
@@ -21,6 +47,39 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E12-13: invitations by email. An Admin invites an email from Settings, Users & Roles with a
+  role and a team; the person gets a link (`/invite/<token>`, public) that works once, for 7
+  days. A new person sets a name and password; an email that already has an account signs in
+  and accepts, keeping its name and password. Accepting creates the membership. Pending
+  invitations are listed on the Users tab and can be sent again (a new link) or revoked. The
+  seat limit is checked when inviting and again when accepting. Only a hash of the token is
+  stored; every step is audited. No schema change: the `Invite` table was already there.
+  `assertSeatFree` moved from the cims module to `src/modules/organisations/mutations.ts`.
+- E12-18: Settings has a "Pipeline stages" tab (Admin only) to change the stage settings after
+  onboarding: each stage's name, win probability and whether it is used. It saves through the
+  same audited `saveStageSettings` as onboarding and uses the same editor
+  (`src/components/shared/stage-editor.tsx`). Each rule's message now names its stage and field,
+  so it shows next to that field, in Settings and in onboarding; a stage that holds open deals
+  has its switch locked and says why; saving asks for confirmation because every open deal is
+  rescored (`e2e/settings-stages.spec.ts`).
+- CSV export and import. "Export CSV" on Leads, Accounts and Pipeline downloads the list as it is
+  filtered (all pages), through `GET /api/v1/export/{leads|accounts|opportunities}.csv` with the
+  list's own visibility rules; money in kwacha with two decimals, dates ISO 8601 UTC; each export
+  is audited. "Import CSV" on Leads previews every row against the lead form's rules, imports
+  the valid rows (up to 2,000) and lists the skipped ones by line; one audit entry per import.
+  Template at `/api/v1/import/leads-template.csv`. Cells that a spreadsheet would run as a
+  formula are written with a leading apostrophe.
+- E5-08: Brutus chat answers from the records instead of a placeholder. It names the Focus List
+  deals to work first, explains a deal's grade and how to raise it, sums up the pipeline or one
+  stage, describes an account, and lists contracts ending within 90 days, each with links to
+  the records. Questions about "this deal" or "this account" use the record open in the
+  drawer. Answers come from the same RBAC-filtered queries as the screens, and every number is
+  rule output (ADR-002); no model is called. On desktop Brutus stays usable beside an open
+  record, which now centres in the space beside it; Escape closes the record before Brutus. On
+  phones the sheet closes when a record link is followed.
+- `pnpm verify`: the local gate that replaces CI (lint, typecheck, unit + coverage, integration,
+  build, e2e on the production build), with `--fast` and `--no-e2e`; a pre-push hook runs the
+  fast part. `docs/04-delivery/05-git-workflow.md` has the day-to-day routine without CI.
 - E12-01 to E12-08: BalloCRM is a multi-tenant SaaS (ADR-005). It was a single-company install
   built for Infratel; now any B2B sales team can sign up and work in its own organisation.
   - Organisations and memberships: `Organisation` is the tenant, `Membership` holds a person's
@@ -50,11 +109,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
     platform's own.
   - Not built yet (E12-09 onward): row-level security, billing and payment, enforcing the trial
     end, emailed invitations, a platform admin console,
-    per-organisation sectors, currency and time zone, free-form stages, a stage settings screen
-    after onboarding, per-organisation webhook secrets and recommendation rules.
+    per-organisation sectors, currency and time zone, free-form stages, per-organisation webhook
+    secrets and recommendation rules.
 
 ### Fixed
 
+- The Account 360 drawer no longer logs a React duplicate-key error: the eSPF sync and the
+  marketing consent toggle were both keyed by the account id.
 - A deal reassigned to a rep on another team's account now shows on their board, opens from their "assigned to you" notification and counts in their focus list and dashboards. Deals were only visible through the account's owner.
 
 

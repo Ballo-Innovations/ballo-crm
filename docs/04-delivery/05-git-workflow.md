@@ -10,9 +10,10 @@
 
 - Ticket branches are short-lived and start from `dev`: `feat/<ticket-id>-slug` (also `fix/`,
   `chore/`, `docs/`, `test/`). One ticket per branch, one branch per PR.
-- All three long-lived branches are protected: pull request and green CI required; no direct or
-  force pushes. An approval is not required, because the deadline is close: the author may merge
-  their own PR once CI is green and they have read the whole diff. Ask for a review anyway when
+- All three long-lived branches are protected: pull request required; no direct or force pushes.
+  There is no CI, so nothing checks a PR for you: the author runs `pnpm verify` (below). An
+  approval is not required, because the deadline is close: the author may merge their own PR
+  once `pnpm verify` is green on the rebased branch and they have read the whole diff. Ask for a review anyway when
   the change touches `prisma/schema.prisma`, `src/lib/`, scoring, auth or `deploy/`.
 - **Promotion:** Dev C opens `dev` → `stage` at the end of each day once dev is healthy.
   `stage` → `main` happens after the QA checklist passes on stage, and needs the prod approver.
@@ -27,13 +28,44 @@
 - PR template: what / why / screenshot / ticket / test notes.
 - Add a line to `CHANGELOG.md` under `[Unreleased]`.
 
-## Checks and deploys
+## Day to day without CI
 
-- There are no CI runs. Before opening or merging a PR, the author runs
-  `pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm test:int && pnpm build` and the e2e specs for what changed (`pnpm test:e2e <spec>`), and says in
-  the PR what ran.
-- Deploys run from a checkout: `pnpm deploy:env dev|stage [ref]`. See
-  `docs/07-dev-setup/environments-and-deployment.md`.
+There are no CI runs, so every check happens on your laptop before the merge. What broke dev
+before was a merge nobody had tested; these steps exist to stop that.
+
+1. **Start from fresh dev:** `git fetch origin && git switch -c feat/<ticket>-<slug> origin/dev`.
+   Work in your own worktree if others share the checkout.
+2. **Sync often:** at least daily, and always before opening and before merging a PR:
+   `git fetch origin && git rebase origin/dev` (or `git merge origin/dev` once others have
+   pulled your branch). Small, frequent syncs keep conflicts small.
+3. **Conflicts:**
+   - Read both sides. Keep both when they are independent (most `CHANGELOG.md` and docs ones).
+   - Code: keep the intent of both, then run the gate again; a clean-looking merge can still
+     break.
+   - `pnpm-lock.yaml`: never hand-edit. Take dev's side, then `pnpm install` to regenerate it.
+   - Prisma migrations: keep both folders, then `pnpm db:migrate` locally to see they apply.
+4. **The gate:**
+   - `git push` runs the fast part (lint, typecheck, unit tests) through the pre-push hook. A
+     work-in-progress push to your own branch may skip it with `--no-verify`.
+   - `pnpm verify` runs everything CI used to: lint, typecheck, unit tests with the coverage
+     floor, integration tests, build and Playwright e2e against the production build. It needs
+     the local database (`docker compose up`). Paste its last line ("Verified <sha>: ... all
+     green.") into the PR description.
+   - `pnpm verify --no-e2e` skips Playwright, for a quick re-check after a rebase that touched
+     no UI.
+   - `pnpm verify --server` runs the same gate without loading your laptop: lint, typecheck,
+     unit, integration tests and the build run on the dev/stage host in throwaway containers;
+     then the host serves that build with a fresh, minimally seeded database, and only
+     Playwright's browser runs on your machine, through an SSH tunnel. Add `--no-e2e` or
+     `--fast` as above. It checks the last commit, so commit first. Needs SSH to the host (the
+     root alias, or your team key with `DEPLOY_SSH=crm-<name>@<host> DEPLOY_CMD=""`) and local
+     ports 13100 and 13101 free. With `BALLOCRM_VERIFY=server` in your shell the pre-push hook
+     runs its fast check on the host too.
+5. **Merging:** rebase on dev, run `pnpm verify` again (anything merged since counts), read the
+   whole diff, then squash-merge. Never merge with `[skip ci]` or "tests pass on my branch" from
+   before the rebase. After merging, pull dev and spend a minute in the app.
+6. **Deploying:** `pnpm deploy:env dev|stage [ref]` from a checkout (it builds the images on the
+   host and checks `/api/v1/health`). See `docs/07-dev-setup/environments-and-deployment.md`.
 
 ## Database
 

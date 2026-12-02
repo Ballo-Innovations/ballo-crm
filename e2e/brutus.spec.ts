@@ -45,21 +45,123 @@ test.describe("desktop", () => {
   });
 });
 
-test("asking shows the question, a working status, then a reply in Brutus's bubble", async ({
+test("asking shows the question, a working status, then an answer from the records", async ({
   page,
 }) => {
   await page.getByRole("button", { name: "Ask Brutus" }).click();
   const island = page.getByRole("region", { name: "Brutus" });
-  await island.getByLabel("Ask Brutus").fill("Which deals close this month?");
+  await island.getByLabel("Ask Brutus").fill("Summarise my pipeline");
   await island.getByRole("button", { name: "Send" }).click();
 
-  await expect(island.getByText("Which deals close this month?")).toBeVisible();
-  await expect(island.getByRole("status")).toBeVisible();
-  await expect(island.getByText(/can't answer questions here yet/)).toBeVisible();
+  await expect(island.getByText("Summarise my pipeline", { exact: true })).toBeVisible();
+  await expect(island.getByText(/^You have \d+ open deals? worth K/)).toBeVisible();
   await expect(island.getByRole("status")).toBeHidden();
+  await expect(island.getByText(/can't answer questions here yet/)).toHaveCount(0);
 
   await island.getByRole("button", { name: "New chat" }).click();
   await expect(island.getByRole("heading", { name: "Ask Brutus" })).toBeVisible();
+});
+
+test("a starter question lists Focus List deals that open in the drawer", async ({ page }) => {
+  await page.getByRole("button", { name: "Ask Brutus" }).click();
+  const island = page.getByRole("region", { name: "Brutus" });
+  await island.getByRole("button", { name: "Which deals need attention?" }).click();
+
+  await expect(island.getByText(/^Start with (this deal|these \d+ deals)/)).toBeVisible();
+  const records = island.getByRole("list", { name: "Records" }).first();
+  const first = records.getByRole("link").first();
+  await expect(first).toBeVisible();
+  const href = await first.getAttribute("href");
+  expect(href).toMatch(/^\/pipeline\?open=/);
+
+  // A follow-up chip asks about the top deal's grade.
+  const why = island.getByRole("button", { name: /^Why is .+\?$/ });
+  await expect(why).toBeVisible();
+  await why.click();
+  await expect(
+    island.getByText(/ is (Platinum|Gold|Silver|Bronze) at \d+ out of 100\./),
+  ).toBeVisible();
+
+  await first.click();
+  await expect(page).toHaveURL(new RegExp(href!.replace(/[?]/g, "\\?")));
+  await expectNoHorizontalScroll(page);
+});
+
+test.describe("desktop, with a record open", () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 768, "a record fills a phone screen");
+
+  test("Brutus stays usable beside an open deal and answers about it", async ({ page }) => {
+    await page.getByRole("button", { name: "Ask Brutus" }).click();
+    const island = page.getByRole("region", { name: "Brutus" });
+    await island.getByRole("button", { name: "Which deals need attention?" }).click();
+    const first = island.getByRole("list", { name: "Records" }).first().getByRole("link").first();
+    const name = (await first.locator("span > span").first().innerText()).trim();
+    await first.click();
+    await expect(page.getByRole("dialog", { name })).toBeVisible();
+
+    await island.getByRole("button", { name: "New chat" }).click();
+    await island.getByRole("button", { name: "Why does this deal have its grade?" }).click();
+    await expect(
+      island.getByText(
+        new RegExp(
+          `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is (Platinum|Gold|Silver|Bronze) at \\d+ out of 100\\.`,
+        ),
+      ),
+    ).toBeVisible();
+
+    // Escape closes the deal first; Brutus stays open until the next one.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name })).toBeHidden();
+    await expect(island).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(island).toBeHidden();
+  });
+});
+
+test.describe("phone, with a record open", () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) >= 768, "desktop docks Brutus beside it");
+
+  test("the record's own Brutus button opens Brutus over it and answers about it", async ({
+    page,
+  }) => {
+    await page.getByRole("button", { name: "Ask Brutus" }).click();
+    const island = page.getByRole("region", { name: "Brutus" });
+    await island.getByRole("button", { name: "Which deals need attention?" }).click();
+    const first = island.getByRole("list", { name: "Records" }).first().getByRole("link").first();
+    const name = (await first.locator("span > span").first().innerText()).trim();
+    // Following a record closes the sheet; the record fills the screen.
+    await first.click();
+    const record = page.getByRole("dialog", { name });
+    await expect(record).toBeVisible();
+    await expect(island).toBeHidden();
+
+    await record.getByRole("button", { name: "Ask Brutus about this record" }).click();
+    await expect(island).toBeVisible();
+    await island.getByRole("button", { name: "New chat" }).click();
+    await island.getByRole("button", { name: "Why does this deal have its grade?" }).click();
+    await expect(
+      island.getByText(
+        new RegExp(
+          `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is (Platinum|Gold|Silver|Bronze) at \\d+ out of 100\\.`,
+        ),
+      ),
+    ).toBeVisible();
+    await expectNoHorizontalScroll(page);
+
+    // Closing Brutus leaves the record where it was.
+    await island.getByRole("button", { name: "Close Brutus" }).click();
+    await expect(island).toBeHidden();
+    await expect(record).toBeVisible();
+  });
+});
+
+test("a question Brutus cannot place gets help, not an error", async ({ page }) => {
+  await page.getByRole("button", { name: "Ask Brutus" }).click();
+  const island = page.getByRole("region", { name: "Brutus" });
+  await island.getByLabel("Ask Brutus").fill("blorp");
+  await island.getByRole("button", { name: "Send" }).click();
+  await expect(island.getByText(/^I answer from your BalloCRM records/)).toBeVisible();
+  await expect(island.getByRole("button", { name: "Summarise my pipeline" })).toBeVisible();
 });
 
 test("Escape and the keyboard shortcut toggle Brutus", async ({ page }) => {

@@ -12,9 +12,9 @@ import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { hashPassword } from "@/lib/password";
 import { assertCan } from "@/lib/rbac";
-import { planAllows, PLANS, seatLimit } from "@/lib/plans";
+import { planAllows } from "@/lib/plans";
 import { parseInput } from "@/lib/validation";
-import { seatsLeft } from "@/modules/organisations/service";
+import { assertSeatFree } from "@/modules/organisations/mutations";
 
 import { MEMBER_FIELDS, toUserRow } from "./queries";
 import { leavesNoAdmin } from "./service";
@@ -29,23 +29,6 @@ import {
   userChangeSchema,
   type UserRow,
 } from "./types";
-
-/** Refuses with CONFLICT when every seat of the organisation's plan is taken (ADR-005). */
-async function assertSeatFree(organisationId: string): Promise<void> {
-  const [org, active] = await Promise.all([
-    platformDb.organisation.findUniqueOrThrow({
-      where: { id: organisationId },
-      select: { plan: true },
-    }),
-    platformDb.membership.count({ where: { organisationId, active: true } }),
-  ]);
-  if (seatsLeft(org.plan, active) === 0) {
-    throw new AppError(
-      "CONFLICT",
-      `Your ${PLANS[org.plan].name} plan has ${seatLimit(org.plan)} users and all are in use. Deactivate someone or move to a larger plan.`,
-    );
-  }
-}
 
 /**
  * Adds a user to the admin's organisation (ADMIN only). The password is stored hashed and never

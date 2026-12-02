@@ -33,6 +33,16 @@ read or change another's data.
 - **Sign-up** is public and rate-limited (5 an hour per caller, in memory). An email that
   already has an account is refused, so nobody can attach an organisation to someone else's
   account.
+- **Invitations (E12-13).** `/invite/<token>` is public; the token (32 random bytes) is the
+  secret and names the organisation, so nothing in the request can choose another one. Only its
+  SHA-256 is stored, and it is redacted in the audit log. It works once, for 7 days; sending
+  again replaces it; revoking deletes it. An email that already has an account must be signed
+  in as that account to accept, and its name and password are never changed through a link; a
+  session under another email is refused. The seat limit is checked when inviting and again,
+  under a lock on the organisation, when accepting. Accepting is rate-limited (20 an hour per
+  caller, in memory). Known gap: the email adapter writes each outgoing message to
+  `IntegrationLog`, so the link is readable there by the organisation's own admins, as signing
+  links are.
 - **Proof:** an `isolation.int.test.ts` in each module, and `src/lib/tenant-scope.test.ts`.
 - **Not built:** Postgres row-level security as a second layer (E12-09), per-organisation
   webhook secrets (one secret per environment today), a platform admin console (suspending an
@@ -73,11 +83,18 @@ Enforced server-side in `requireRole()` and row filters in `queries.ts`. UI hide
 - Retention note in Admin → Data Protection page (policy text, configurable days).
 - Passwords: bcrypt. Sessions: httpOnly cookies. API keys: hashed, shown once.
 - Signing links: single-use tokens, IP + timestamp recorded.
+- Password reset (self-service): `/forgot-password` always gives the same answer, so it never
+  shows whether an account exists, and is rate-limited per email (3) and per caller (10) in 15
+  minutes. Only people who can sign in get a link. The link carries a 32-byte token; only its
+  SHA-256 is stored (`PasswordResetToken`), it works once and for 30 minutes, and using it
+  closes every other open link for that person. The change is audited (`User` UPDATE, no actor).
+  The email goes through the email adapter and is logged in `IntegrationLog` like any other.
+- Invitation links: single-use tokens stored hashed, 7-day expiry.
 
 ## Checklist before demo
 
 - [ ] No secrets in repo (`.env.example` only)
-- [ ] All routes behind auth except `/sign/*`, `/openapi.json`, webhooks (HMAC), `/signup`, `/pricing`, `/enquiry`, `/api/v1/health`
+- [ ] All routes behind auth except `/sign/*`, `/invite/*`, `/openapi.json`, webhooks (HMAC), `/signup`, `/pricing`, `/enquiry`, `/api/v1/health`
 - [ ] Every module's `isolation.int.test.ts` is green
 - [ ] Rate-limit public routes (simple in-memory)
 - [ ] CSP headers via `next.config`

@@ -1,0 +1,80 @@
+// csv module - CSV import of leads. Takes the signed-in user explicitly so it can be tested
+// against a real database; `actions.ts` wraps it with the session user.
+// Order per AGENTS.md: role check -> zod parse -> withAudit.
+
+import "server-only";
+
+import { z } from "zod";
+
+import { withAudit } from "@/lib/audit";
+import type { SessionUser } from "@/lib/auth";
+import { AppError } from "@/lib/errors";
+import { assertCan } from "@/lib/rbac";
+import { tenantDb } from "@/lib/tenant-db";
+import { parseInput } from "@/lib/validation";
+import { resolveLeadOwner } from "@/modules/pipeline/service";
+
+import { parseCsv, validateLeadRows } from "./service";
+import type { LeadImportPreview, LeadImportResult } from "./types";
+
+/** 2,000 rows of leads fit well inside this; anything bigger is not a lead file. */
+const importSchema = z.object({
+  csv: z.string().max(2_000_000, "The file is too large: keep it under 2 MB."),
+});
+
+function validate(user: SessionUser | null, raw: unknown) {
+  const actor = assertCan(user, "records.edit");
+  const { csv } = parseInput(importSchema, raw);
+  const result = validateLeadRows(parseCsv(csv));
+  if (result.error) throw new AppError("VALIDATION", result.error);
+  return { actor, rows: result.rows };
+}
+
+/** Parses and validates the file without writing anything, for the preview. */
+export async function previewLeadImport(
+  user: SessionUser | null,
+  raw: unknown,
+): Promise<LeadImportPreview> {
+  const { rows } = validate(user, raw);
+  const valid = rows.filter((r) => r.data).length;
+  return {
+    rows: rows.map(({ data: _data, ...r }) => r),
+    valid,
+    invalid: rows.length - valid,
+  };
+}
+
+/**
+ * Creates a lead for every valid row and skips the rest, in one transaction, with one audit
+ * entry for the import. Owners follow the add-lead rule: a rep's leads are theirs, a manager's
+ * go to the pool.
+ */
+export async function importLeads(
+  user: SessionUser | null,
+  raw: unknown,
+): Promise<LeadImportResult> {
+  const { actor, rows } = validate(user, raw);
+  const valid = rows.flatMap((r) => (r.data ? [r.data] : []));
+  const skipped = rows.filter((r) => !r.data).map((r) => ({ line: r.line, errors: r.errors }));
+  if (!valid.length) throw new AppError("VALIDATION", "No row in the file can be imported.");
+  const ownerId = resolveLeadOwner(actor, undefined, undefined);
+  const db = tenantDb(actor.organisationId);
+  return withAudit<LeadImportResult>(
+    {
+      actor,
+      entity: "Lead",
+      entityId: "csv-import",
+      action: "CREATE",
+      after: (r: LeadImportResult) => ({
+        imported: r.imported,
+        skippedLines: r.skipped.map((s) => s.line),
+      }),
+    },
+    async () => {
+      const { count } = await db.lead.createMany({
+        data: valid.map((lead) => ({ ...lead, ownerId })),
+      });
+      return { imported: count, skipped };
+    },
+  );
+}

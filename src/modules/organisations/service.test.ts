@@ -2,8 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import { TRIAL_DAYS } from "@/lib/plans";
 
-import { seatsLeft, slugify, trialDaysLeft, trialEndsAt, uniqueSlug } from "./service";
-import { signupSchema } from "./types";
+import {
+  hashInviteToken,
+  INVITE_DAYS,
+  inviteEmail,
+  inviteExpiresAt,
+  inviteState,
+  seatsLeft,
+  slugify,
+  trialDaysLeft,
+  trialEndsAt,
+  uniqueSlug,
+} from "./service";
+import { acceptInviteSchema, inviteSchema, signupSchema } from "./types";
 
 // ADR-005: a company signs up, gets its own organisation on a 14-day trial, and invites people
 // up to its plan's seat limit.
@@ -100,5 +111,72 @@ describe("signupSchema", () => {
     ["company", " "],
   ])("refuses a bad %s", (field, value) => {
     expect(signupSchema.safeParse({ ...valid, [field]: value }).success).toBe(false);
+  });
+});
+
+// E12-13: an admin invites an email; the link in the email works once, for seven days.
+describe("invitations", () => {
+  const now = new Date("2026-12-01T10:00:00Z");
+
+  it("expires seven days after it is sent", () => {
+    expect(INVITE_DAYS).toBe(7);
+    expect(inviteExpiresAt(now).toISOString()).toBe("2026-12-08T10:00:00.000Z");
+  });
+
+  it.each([
+    ["open", null, "2026-12-08T10:00:00Z"],
+    ["expired", null, "2026-12-01T10:00:00Z"],
+    ["expired", null, "2026-11-30T10:00:00Z"],
+    ["used", "2026-11-30T10:00:00Z", "2026-12-08T10:00:00Z"],
+    // Used wins over expired: the person did join.
+    ["used", "2026-11-20T10:00:00Z", "2026-11-25T10:00:00Z"],
+  ] as const)("is %s (accepted %s, expires %s)", (state, acceptedAt, expiresAt) => {
+    expect(
+      inviteState(
+        { acceptedAt: acceptedAt ? new Date(acceptedAt) : null, expiresAt: new Date(expiresAt) },
+        now,
+      ),
+    ).toBe(state);
+  });
+
+  it("stores a hash of the token, never the token", () => {
+    const hash = hashInviteToken("the-secret-from-the-link");
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(hash).not.toContain("the-secret");
+    expect(hashInviteToken("the-secret-from-the-link")).toBe(hash);
+    expect(hashInviteToken("another")).not.toBe(hash);
+  });
+
+  it("writes an email that names the organisation, the inviter, the role and the link", () => {
+    const mail = inviteEmail({
+      organisationName: "Kafue Valley Foods",
+      inviterName: "Natasha Mwanza",
+      roleLabel: "Sales rep",
+      link: "https://crm.example/invite/abc",
+    });
+    expect(mail.subject).toBe("Join Kafue Valley Foods on BalloCRM");
+    expect(mail.text).toContain("Natasha Mwanza");
+    expect(mail.text).toContain("Sales rep");
+    expect(mail.text).toContain("https://crm.example/invite/abc");
+    expect(mail.text).toContain("7 days");
+    expect(mail.text).not.toContain("\u2014");
+  });
+
+  it("takes an email, a role and an optional team", () => {
+    expect(inviteSchema.parse({ email: " Lombe@Kafue.ZM ", role: "MANAGER", teamId: " " })).toEqual(
+      { email: "lombe@kafue.zm", role: "MANAGER", teamId: null },
+    );
+    expect(inviteSchema.safeParse({ email: "nope", role: "REP" }).success).toBe(false);
+    expect(inviteSchema.safeParse({ email: "a@b.zm", role: "OWNER" }).success).toBe(false);
+  });
+
+  it("a new person sets a name and a password of at least 10 characters", () => {
+    expect(acceptInviteSchema.safeParse({ name: "Lombe", password: "long-enough-1" }).success).toBe(
+      true,
+    );
+    expect(acceptInviteSchema.safeParse({ name: "", password: "long-enough-1" }).success).toBe(
+      false,
+    );
+    expect(acceptInviteSchema.safeParse({ name: "Lombe", password: "short" }).success).toBe(false);
   });
 });

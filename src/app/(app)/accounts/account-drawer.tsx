@@ -263,10 +263,12 @@ export function AccountDrawer({
               canRegenerate={canRegenerate}
             />
           )}
-          {canSyncEspf && <EspfSync key={account.id} accountId={account.id} />}
+          {/* Keyed per account so their state resets when another account opens; the prefixes
+              keep the two keys distinct, since they are siblings. */}
+          {canSyncEspf && <EspfSync key={`espf-${account.id}`} accountId={account.id} />}
           {consent && (
             <ConsentToggle
-              key={account.id}
+              key={`consent-${account.id}`}
               accountId={account.id}
               value={consent.value}
               canEdit={consent.canEdit}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 
+import { BrutusRecordButton } from "@/components/brutus/brutus-dock";
 import { cn } from "@/lib/utils";
 
 /**
@@ -117,6 +118,8 @@ export function DockedDrawer({
       inert={!open}
       className={cn(
         "ease-ballo fixed inset-0 z-40 grid place-items-center p-2 transition-opacity duration-200 md:p-6",
+        // With Brutus docked (AppShell), centre in the space beside it instead of under it.
+        "md:group-data-[brutus=open]/shell:pr-[438px]",
         open ? "opacity-100" : "pointer-events-none opacity-0",
       )}
     >
@@ -152,6 +155,7 @@ export function DockedDrawer({
               <h2 className="text-[22px] leading-tight font-semibold">{title}</h2>
               {subtitle && <p className="text-mute text-[13px]">{subtitle}</p>}
             </div>
+            {open && <BrutusRecordButton />}
             <button
               type="button"
               onClick={onClose}

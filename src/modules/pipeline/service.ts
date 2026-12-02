@@ -175,6 +175,27 @@ export function stageLabels(config: StageConfig): Record<Stage, string> {
 }
 
 /**
+ * A refused save, ready for the stage editor (E12-18). The server names a field by the stage's
+ * place in what was sent ("2.name", or "stages.2.name" from onboarding); the editor shows
+ * messages by stage ("PROPOSE.name"). The first message that belongs to no stage field is kept
+ * for the form as a whole.
+ */
+export function stageFieldErrors(
+  fields: Record<string, string> | undefined,
+  sent: readonly { stage: Stage }[],
+): { fields: Record<string, string>; form: string | null } {
+  const out: Record<string, string> = {};
+  let form: string | null = null;
+  for (const [key, message] of Object.entries(fields ?? {})) {
+    const match = /^(?:stages\.)?(\d+)\.(name|probability|enabled)$/.exec(key);
+    const stage = match ? sent[Number(match[1])]?.stage : undefined;
+    if (match && stage) out[`${stage}.${match[2]}`] = message;
+    else form ??= message;
+  }
+  return { fields: out, form };
+}
+
+/**
  * amount x p_stage, in whole ngwee. A stand-in until the scoring engine (E4) writes the full
  * weighted value (which also lifts it by the score); it overwrites this when it recomputes.
  */

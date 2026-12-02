@@ -152,12 +152,25 @@ export const STAGE_LABEL: Record<Stage, string> = {
 export type StageSetting = { stage: Stage; name: string; probability: number; enabled: boolean };
 export type StageConfig = Record<Stage, StageSetting>;
 
+/** Settings, Pipeline stages (E12-18): the settings and what holds a stage in use. */
+export type StageSettingsView = {
+  /** All six stages, in pipeline order. */
+  stages: StageSetting[];
+  /** False while the organisation still has the standard stages it started with. */
+  customised: boolean;
+  /** Open deals per open stage: a stage that holds any cannot be switched off. */
+  openDeals: Record<OpenStage, number>;
+  openDealTotal: number;
+};
+
 const OPEN_STAGE_KEYS: readonly Stage[] = [
   Stage.QUALIFY,
   Stage.DISCOVER,
   Stage.PROPOSE,
   Stage.NEGOTIATE,
 ];
+
+const PROBABILITY_RANGE = "An open stage's win probability is between 1% and 99%.";
 
 const stageSettingSchema = z.object({
   stage: z.enum(Stage),
@@ -166,30 +179,55 @@ const stageSettingSchema = z.object({
     .trim()
     .min(1, "Give the stage a name.")
     .max(40, "Keep the name under 40 characters."),
-  probability: z.coerce.number({ error: "Enter a win probability." }).min(0).max(1),
+  probability: z.coerce
+    .number({ error: "Enter a win probability." })
+    .min(0, PROBABILITY_RANGE)
+    .max(1, PROBABILITY_RANGE),
   enabled: z.boolean().default(true),
 });
 
-/** The whole set, as onboarding saves it: every stage once, and the rules that keep it usable. */
+/** The parts of a stage an organisation sets: where a rule's message is shown. */
+export type StageField = "name" | "probability" | "enabled";
+
+/**
+ * The whole set, as onboarding and Settings save it: every stage once, and the rules that keep
+ * it usable. Each rule names the stage (by its place in what was sent) and the field it is
+ * about, so a screen can show the message next to that field (E12-18).
+ */
 export const stageSettingsSchema = z.array(stageSettingSchema).superRefine((settings, ctx) => {
-  const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  const issue = (message: string, path: (string | number)[] = []) =>
+    ctx.addIssue({ code: "custom", message, path });
   const stages = settings.map((s) => s.stage);
   if (stages.length !== STAGES.length || new Set(stages).size !== STAGES.length) {
     return issue("Send every stage once.");
   }
   const names = settings.map((s) => s.name.toLowerCase());
-  if (new Set(names).size !== names.length) issue("Give each stage a different name.");
+  names.forEach((name, i) => {
+    if (names.indexOf(name) !== names.lastIndexOf(name)) {
+      issue("Give each stage a different name.", [i, "name"]);
+    }
+  });
 
-  const open = OPEN_STAGE_KEYS.map((key) => settings.find((s) => s.stage === key)!).filter(
-    (s) => s.enabled,
-  );
-  if (open.length < 2) issue("Keep at least two open stages in use.");
-  if (open.some((s) => s.probability <= 0 || s.probability >= 1)) {
-    issue("An open stage's win probability is between 1% and 99%.");
+  const open = OPEN_STAGE_KEYS.map((key) => {
+    const index = settings.findIndex((s) => s.stage === key);
+    return { index, ...settings[index]! };
+  });
+  const used = open.filter((s) => s.enabled);
+  if (used.length < 2) {
+    for (const s of open) {
+      if (!s.enabled) issue("Keep at least two open stages in use.", [s.index, "enabled"]);
+    }
   }
-  if (open.some((s, i) => i > 0 && s.probability < open[i - 1]!.probability)) {
-    issue("A later stage cannot be less likely to win than an earlier one.");
-  }
+  used.forEach((s, i) => {
+    if (s.probability <= 0 || s.probability >= 1) {
+      issue(PROBABILITY_RANGE, [s.index, "probability"]);
+    } else if (i > 0 && s.probability < used[i - 1]!.probability) {
+      issue("A later stage cannot be less likely to win than an earlier one.", [
+        s.index,
+        "probability",
+      ]);
+    }
+  });
 });
 
 /** The reasons offered by "Mark as lost" (design system, dialogs). */

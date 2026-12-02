@@ -1,0 +1,9 @@
+# Fast gate (lint, typecheck, unit tests) before anything reaches GitHub, since there is no CI.
+# Run the full gate with `pnpm verify` before opening or merging a PR.
+# With BALLOCRM_VERIFY=server in your shell it runs on the dev/stage host instead of this machine.
+# A work-in-progress push to your own branch can skip it with `git push --no-verify`.
+if [ "${BALLOCRM_VERIFY:-}" = "server" ]; then
+  pnpm verify --server --fast
+else
+  pnpm verify --fast
+fi

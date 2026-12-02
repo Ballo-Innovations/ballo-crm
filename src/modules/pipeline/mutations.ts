@@ -554,10 +554,11 @@ export async function saveStageSettings(user: SessionUser, raw: unknown): Promis
     });
     const busy = held.find((h) => (OPEN_STAGES as readonly Stage[]).includes(h.stage));
     if (busy) {
-      throw new AppError(
-        "CONFLICT",
-        `${before[busy.stage].name} still has ${busy._count._all} open ${busy._count._all === 1 ? "deal" : "deals"}. Move them first.`,
-      );
+      const message = `${before[busy.stage].name} still has ${busy._count._all} open ${busy._count._all === 1 ? "deal" : "deals"}. Move them first.`;
+      // The message belongs next to that stage's switch (E12-18).
+      throw new AppError("CONFLICT", message, {
+        [`${settings.findIndex((s) => s.stage === busy.stage)}.enabled`]: message,
+      });
     }
   }
 

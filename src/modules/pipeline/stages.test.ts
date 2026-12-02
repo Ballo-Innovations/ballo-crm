@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { fieldErrors } from "@/lib/validation";
+
 import {
   buildStageConfig,
   DEFAULT_STAGE_CONFIG,
   enabledOpenStages,
+  stageFieldErrors,
   stageLabels,
   STAGE_PROBABILITY,
 } from "./service";
@@ -148,5 +151,105 @@ describe("stageSettingsSchema", () => {
     expect(stageSettingsSchema.safeParse(withStage("PROPOSE", { name: "qualify" })).success).toBe(
       false,
     );
+  });
+});
+
+// E12-18: the settings screen shows each rule's message next to the field it is about, so every
+// rule names the stage (its place in what was sent) and the field.
+describe("stageSettingsSchema, where each rule's message belongs", () => {
+  const defaults = Object.values(DEFAULT_STAGE_CONFIG);
+  const withStage = (stage: string, change: Record<string, unknown>) =>
+    defaults.map((s) => (s.stage === stage ? { ...s, ...change } : s));
+  const at = (stage: string) => defaults.findIndex((s) => s.stage === stage);
+  const errorsOf = (input: unknown) => {
+    const result = stageSettingsSchema.safeParse(input);
+    return result.success ? {} : fieldErrors(result.error);
+  };
+
+  it("a repeated name is on the name of both stages that share it", () => {
+    expect(errorsOf(withStage("PROPOSE", { name: "qualify" }))).toEqual({
+      [`${at("QUALIFY")}.name`]: "Give each stage a different name.",
+      [`${at("PROPOSE")}.name`]: "Give each stage a different name.",
+    });
+  });
+
+  it("a blank name is on that stage's name", () => {
+    expect(errorsOf(withStage("DISCOVER", { name: " " }))).toEqual({
+      [`${at("DISCOVER")}.name`]: "Give the stage a name.",
+    });
+  });
+
+  it("too few open stages is on the switch of each stage that is off", () => {
+    const one = defaults.map((s) =>
+      ["DISCOVER", "PROPOSE", "NEGOTIATE"].includes(s.stage) ? { ...s, enabled: false } : s,
+    );
+    const message = "Keep at least two open stages in use.";
+    expect(errorsOf(one)).toEqual({
+      [`${at("DISCOVER")}.enabled`]: message,
+      [`${at("PROPOSE")}.enabled`]: message,
+      [`${at("NEGOTIATE")}.enabled`]: message,
+    });
+  });
+
+  it("a win probability outside 1% to 99% is on that stage's probability", () => {
+    const message = "An open stage's win probability is between 1% and 99%.";
+    expect(errorsOf(withStage("QUALIFY", { probability: 0 }))).toEqual({
+      [`${at("QUALIFY")}.probability`]: message,
+    });
+    expect(errorsOf(withStage("NEGOTIATE", { probability: 1 }))).toEqual({
+      [`${at("NEGOTIATE")}.probability`]: message,
+    });
+    expect(errorsOf(withStage("NEGOTIATE", { probability: 1.5 }))).toEqual({
+      [`${at("NEGOTIATE")}.probability`]: message,
+    });
+  });
+
+  it("a probability that is not a number is on that stage's probability", () => {
+    expect(errorsOf(withStage("PROPOSE", { probability: "abc" }))).toEqual({
+      [`${at("PROPOSE")}.probability`]: "Enter a win probability.",
+    });
+  });
+
+  it("a stage less likely to win than the one before is on the later stage's probability", () => {
+    expect(errorsOf(withStage("PROPOSE", { probability: 0.2 }))).toEqual({
+      [`${at("PROPOSE")}.probability`]:
+        "A later stage cannot be less likely to win than an earlier one.",
+    });
+  });
+
+  it("a missing stage belongs to no field", () => {
+    expect(errorsOf(defaults.slice(1))).toEqual({ _form: "Send every stage once." });
+  });
+});
+
+describe("stageFieldErrors", () => {
+  const sent = Object.values(DEFAULT_STAGE_CONFIG);
+
+  it("turns the place of a stage in what was sent into the stage itself", () => {
+    expect(stageFieldErrors({ "2.name": "Give the stage a name." }, sent)).toEqual({
+      fields: { "PROPOSE.name": "Give the stage a name." },
+      form: null,
+    });
+  });
+
+  it("reads the keys onboarding gets back, which sit under stages", () => {
+    expect(
+      stageFieldErrors({ "stages.0.probability": "Enter a win probability." }, sent).fields,
+    ).toEqual({ "QUALIFY.probability": "Enter a win probability." });
+  });
+
+  it("keeps the first message that belongs to no stage field for the form", () => {
+    expect(stageFieldErrors({ _form: "Send every stage once." }, sent)).toEqual({
+      fields: {},
+      form: "Send every stage once.",
+    });
+    expect(stageFieldErrors({ "9.name": "Out of range", "products.0.name": "x" }, sent)).toEqual({
+      fields: {},
+      form: "Out of range",
+    });
+  });
+
+  it("is empty when there is nothing to show", () => {
+    expect(stageFieldErrors(undefined, sent)).toEqual({ fields: {}, form: null });
   });
 });

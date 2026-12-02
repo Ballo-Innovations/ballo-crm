@@ -79,7 +79,9 @@ Each module exposes: `actions.ts` (server actions), `queries.ts`, `service.ts` (
 - **One database, one schema.** `Organisation` is the tenant. Every business table has an
   `organisationId` column. `User` is a person, platform-wide (unique email). `Membership` joins
   a user to an organisation and holds the `role`, `teamId` and `active` flag that used to be on
-  the user. `Invite` is a table only so far.
+  the user. `Invite` is an emailed invitation to join (E12-13): the link `/invite/<token>` is
+  public, the token (stored hashed) names the organisation, and accepting creates the
+  membership (`src/modules/organisations/`).
 - **One way in to the data.** Every module reads and writes through
   `tenantDb(organisationId)` (`src/lib/tenant-db.ts`), a Prisma client extension. The rule it
   applies is a pure function, `scopeArgs` in `src/lib/tenant-scope.ts`: reads, updates and
