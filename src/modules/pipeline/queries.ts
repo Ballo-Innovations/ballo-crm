@@ -8,7 +8,13 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
-import { accountReadFilter, scopeFor, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
+import {
+  accountReadFilter,
+  assertCan,
+  scopeFor,
+  type RbacUser,
+  opportunityReadFilter,
+} from "@/lib/rbac";
 
 import type { Stage } from "@prisma/client";
 
@@ -17,7 +23,10 @@ import { eventPoints } from "@/modules/accounts/service";
 import { buildStageConfig, stageLabels } from "./service";
 import {
   OPEN_STAGES,
+  type OpenStage,
+  STAGES,
   type StageConfig,
+  type StageSettingsView,
   type OpportunityDetail,
   type BoardParams,
   type BoardResult,
@@ -321,6 +330,36 @@ export async function getStageConfig(db: TenantClient): Promise<StageConfig> {
     select: { stage: true, name: true, probability: true, enabled: true },
   });
   return buildStageConfig(saved);
+}
+
+/**
+ * What Settings, Pipeline stages shows (E12-18, ADMIN only): every stage's settings in pipeline
+ * order, whether the organisation has saved any of its own yet, and how many open deals each
+ * open stage holds, because a stage that holds deals cannot be switched off.
+ */
+export async function getStageSettings(user: RbacUser): Promise<StageSettingsView> {
+  assertCan(user, "admin.manage");
+  const db = tenantDb(user.organisationId);
+  const [saved, held] = await Promise.all([
+    db.pipelineStage.findMany({
+      select: { stage: true, name: true, probability: true, enabled: true },
+    }),
+    db.opportunity.groupBy({
+      by: ["stage"],
+      where: { stage: { in: [...OPEN_STAGES] } },
+      _count: { _all: true },
+    }),
+  ]);
+  const config = buildStageConfig(saved);
+  const openDeals = Object.fromEntries(
+    OPEN_STAGES.map((stage) => [stage, held.find((h) => h.stage === stage)?._count._all ?? 0]),
+  ) as Record<OpenStage, number>;
+  return {
+    stages: STAGES.map((stage) => config[stage]),
+    customised: saved.length > 0,
+    openDeals,
+    openDealTotal: Object.values(openDeals).reduce((sum, n) => sum + n, 0),
+  };
 }
 
 /** Every stage's name in the user's organisation, for server-rendered pages. */

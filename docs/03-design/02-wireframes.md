@@ -76,3 +76,5 @@ Insights feed with filters by severity/type; dismiss. Cross-sell recommendations
 ## /settings (CIMS admin)
 
 Tabs: Users & Roles · Audit log · API keys · Integrations (live log) · Data protection (export/erase, policy).
+Pipeline stages: one row per stage (name, win probability, in-use switch), a rule's message under
+its field, a note on a stage that holds open deals, and a confirmation before saving.

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { forbidden } from "next/navigation";
 
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 import {
@@ -14,6 +14,7 @@ import {
   listUsers,
 } from "@/modules/cims/queries";
 import { parseAuditParams } from "@/modules/cims/service";
+import { getStageSettings } from "@/modules/pipeline/queries";
 
 import { ApiDocsTab } from "./api-docs-tab";
 import { ApiKeysTab } from "./api-keys-tab";
@@ -21,6 +22,7 @@ import { AuditTab } from "./audit-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
+import { StagesLoading, StagesTab } from "./stages-tab";
 import { UsersTab } from "./users-tab";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -29,6 +31,7 @@ const TABS = [
   { key: "users", label: "Users & Roles" },
   { key: "audit", label: "Audit log" },
   { key: "products", label: "Products" },
+  { key: "stages", label: "Pipeline stages" },
   { key: "keys", label: "API keys" },
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
@@ -67,6 +70,10 @@ export default async function SettingsPage({
       <Suspense>
         {tab === "integrations" ? (
           <IntegrationsTab />
+        ) : tab === "stages" ? (
+          <Suspense fallback={<StagesLoading />}>
+            <StagesSection user={user} />
+          </Suspense>
         ) : tab === "products" ? (
           <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
         ) : tab === "api" ? (
@@ -90,4 +97,9 @@ export default async function SettingsPage({
       </Suspense>
     </>
   );
+}
+
+/** Read inside its own boundary, so the tab shows its loading state while the stages load. */
+async function StagesSection({ user }: { user: SessionUser }) {
+  return <StagesTab view={await getStageSettings(user).catch(() => "error" as const)} />;
 }

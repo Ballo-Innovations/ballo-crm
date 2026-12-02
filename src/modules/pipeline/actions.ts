@@ -17,6 +17,7 @@ import {
   createLead,
   createOpportunity,
   logActivity,
+  saveStageSettings,
   updateLead,
   updateOpportunity,
 } from "./mutations";
@@ -64,6 +65,16 @@ export async function changeStageAction(
 
 export async function logActivityAction(opportunityId: string, input: Record<string, string>) {
   return run(async (user) => (await logActivity(user, opportunityId, input)).id);
+}
+
+/**
+ * Settings, Pipeline stages (E12-18): saves through the same checked, audited write as
+ * onboarding. Stage names and scores show on every screen, so everything is read again.
+ */
+export async function saveStageSettingsAction(input: unknown) {
+  const result = await run(async (user) => Object.values(await saveStageSettings(user, input)));
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
 }
 
 export async function convertLeadAction(leadId: string, input: Record<string, string>) {

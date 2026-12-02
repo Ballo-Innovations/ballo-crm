@@ -42,7 +42,8 @@ stages are configurable during onboarding; onboarding is helped by Brutus.
    organisation) and the pipeline stage settings (`PipelineStage`: each stage's name, win
    probability and whether it is used). The six stages themselves stay fixed, because the scoring
    rules and dashboards are written against them; an organisation renames them, re-weights them
-   and switches off open stages it does not use (at least two stay).
+   and switches off open stages it does not use (at least two stay): at onboarding, and later in
+   Settings, Pipeline stages.
 7. **Sign-up, plans and trial.** `/signup` creates the person, their organisation (`TRIALING`,
    14 days) and an ADMIN membership. Plans are a table in code (`src/lib/plans.ts`): Starter
    K450 and Growth K950 per user per month, Enterprise on request. Enforced today: the seat
@@ -70,5 +71,4 @@ interactive transactions the app uses. It remains the right second layer and is 
 - Integration tests build their own organisation (`src/test/tenant.ts`).
 - Not built yet (E12 tickets): billing and payment, enforcing the trial end, emailed invitations, a platform admin console, per-organisation sectors,
   currency and time zone (still the fixed list, kwacha and Lusaka time), free-form stages beyond
-  the six, a stage settings screen after onboarding, per-organisation webhook secrets and
-  recommendation rules, and RLS.
+  the six, per-organisation webhook secrets and recommendation rules, and RLS.

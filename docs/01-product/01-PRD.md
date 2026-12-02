@@ -185,8 +185,10 @@ pricing page and the limits.
   stage that still holds open deals cannot be switched off; a deal cannot be moved into a stage
   that is switched off.
 - Saving the settings rescores every open deal, because the probabilities feed the score.
-- Today the settings are saved through onboarding; a settings screen for later changes is not
-  built (6.9).
+- The settings are first saved through onboarding and changed later in Settings, Pipeline
+  stages (Admin only), with the same editor and the same rules. Each rule's message shows next
+  to the field it is about; a stage that holds open deals has its switch locked and says how
+  many deals hold it; saving asks for confirmation, because every open deal is rescored.
 
 ### 6.7 Per-organisation product catalogue
 
@@ -217,6 +219,5 @@ Each has a ticket in epic E12 (`docs/04-delivery/03-tickets.csv`):
 - Per-organisation sectors, currency and time zone: still the fixed sector list, kwacha and
   Lusaka time.
 - Free-form stages beyond the six.
-- A stage settings screen after onboarding.
 - Per-organisation webhook secrets and recommendation rules.
 - Postgres row-level security as a second layer of isolation (E12-09).
