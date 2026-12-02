@@ -5,7 +5,9 @@ import {
   acceptOneLiner,
   buildFocusPrompt,
   buildRecommendationPrompt,
+  focusTask,
   recommendationFallback,
+  recommendationTask,
   type FocusFacts,
   type RecommendationFacts,
 } from "./service";
@@ -258,5 +260,94 @@ describe("Focus List one-liners", () => {
     ],
   ])("rejects a one-liner with %s", (_name, reply, reason) => {
     expect(acceptOneLiner(reply, focus)).toEqual({ ok: false, reason });
+  });
+});
+
+// E5-07: what the Brutus crm-narrative task is sent. The rule output goes as a list of facts,
+// with the numbers a reply may use and the product names it may not.
+describe("recommendationTask", () => {
+  const task = recommendationTask(facts);
+
+  it("sends the rule output as facts, the same lines the prompt lists", () => {
+    expect(task.kind).toBe("recommendation");
+    expect(task.facts).toEqual([
+      "Account: Zambezi Commercial Bank",
+      "Recommended product: Disaster Recovery as a Service",
+      "Adoption probability: 70%",
+      "Estimated annual value: K200,000",
+      "Reason: Colocation customers without disaster recovery",
+      "Reason: Attended a data-centre tour in the last 180 days (+15%)",
+    ]);
+    const prompt = buildRecommendationPrompt(facts);
+    for (const fact of task.facts.slice(0, 4)) expect(prompt).toContain(fact);
+  });
+
+  it("allows the probability and the value as numbers", () => {
+    expect(task.numbers).toEqual([70, 200_000]);
+  });
+
+  it("names every other product as a term to avoid, and never the recommended one", () => {
+    expect(task.avoidTerms).toEqual(
+      expect.arrayContaining(["colo", "colocation", "backup", "managed security", "soc", "fib"]),
+    );
+    expect(task.avoidTerms).not.toContain("draas");
+    expect(task.avoidTerms).not.toContain("disaster recovery as a service");
+    expect(new Set(task.avoidTerms).size).toBe(task.avoidTerms!.length);
+  });
+
+  it("keeps inside the task's limits: 24 facts of 300 characters, 80 terms", () => {
+    const big = recommendationTask({
+      ...facts,
+      reasons: Array.from({ length: 40 }, (_, i) => `${i} ${"x".repeat(400)}`),
+      catalogue: Array.from({ length: 200 }, (_, i) => ({ code: `P${i}00`, name: `Product ${i}` })),
+    });
+    expect(big.facts).toHaveLength(24);
+    expect(Math.max(...big.facts.map((f) => f.length))).toBeLessThanOrEqual(300);
+    expect(big.avoidTerms!.length).toBeLessThanOrEqual(80);
+  });
+
+  it("carries nothing else from the account", () => {
+    const leaky = { ...facts, ownerEmail: "mutale@compass.zm", contacts: [{ name: "Ruth Phiri" }] };
+    const sent = JSON.stringify(recommendationTask(leaky));
+    expect(sent).not.toContain("mutale");
+    expect(sent).not.toContain("Ruth");
+  });
+});
+
+describe("focusTask", () => {
+  const focus: FocusFacts = {
+    dealName: "Kafue Bank - DRaaS",
+    accountName: "Kafue Bank",
+    stage: "Negotiate",
+    grade: "Gold",
+    score: 58,
+    weightedValue: 1_500_000_00,
+    urgency: "Quiet 18 days",
+    nextStep: null,
+    productCodes: ["DRAAS"],
+    catalogue: facts.catalogue,
+  };
+  const task = focusTask(focus);
+
+  it("sends what the row shows, with 'none' where there is nothing", () => {
+    expect(task).toMatchObject({
+      kind: "focus",
+      facts: [
+        "Deal: Kafue Bank - DRaaS",
+        "Account: Kafue Bank",
+        "Stage: Negotiate",
+        "Grade: Gold (score 58)",
+        "Weighted value: K1.5M",
+        "Urgency: Quiet 18 days",
+        "Next step: none",
+      ],
+      numbers: [58, 1_500_000],
+    });
+    for (const fact of task.facts) expect(buildFocusPrompt(focus)).toContain(fact);
+  });
+
+  it("avoids the products the deal is not about", () => {
+    expect(task.avoidTerms).toContain("colocation");
+    expect(task.avoidTerms).not.toContain("draas");
   });
 });
