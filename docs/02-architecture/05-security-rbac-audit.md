@@ -1,6 +1,47 @@
 # Security, RBAC, Audit & Data Protection
 
+## Tenant isolation (ADR-005)
+
+BalloCRM holds many organisations in one database. The rule: nothing one organisation does can
+read or change another's data.
+
+- **Scoping in one place.** Module code uses `tenantDb(user.organisationId)`
+  (`src/lib/tenant-db.ts`), never plain `db`. It adds `organisationId` to the `where` of every
+  read, update and delete, and stamps it on every create, including records created inside a
+  parent write. A caller cannot widen the filter by naming another organisation. User lookups
+  only see the organisation's own members.
+- **Plain `db` only for platform lookups:** sign-in, sign-up, the organisation and membership
+  tables, resolving an API key, slug or token to its organisation, and jobs that walk every
+  organisation.
+- **A write that skips the tenant client fails.** The `organisationId` column defaults to the
+  session setting `app.organisation_id`, which the app never sets.
+- **Another organisation's record does not exist** as far as a caller can tell: reads return
+  null or an empty list, writes by id answer NOT_FOUND.
+- **Session claims.** The JWT carries `uid`, `org`, `role` and `teamId`. They are copied from
+  the membership at sign-in. Switching organisation rewrites the token on the server after
+  reading the membership from the database; a request from the browser cannot choose its own
+  claims. A token without `org` (from before multi-tenancy) is treated as signed out.
+- **Who can open an organisation.** Only an active member. A deactivated membership or a
+  suspended organisation cannot be opened, by sign-in, by switching or by API key. Someone with
+  no organisation they can open cannot sign in.
+- **API keys are per organisation.** A key acts with its owner's role and team in the key's
+  organisation, and stops working when that membership is deactivated or the organisation is
+  suspended. The hash is unique across the platform.
+- **Public routes name the organisation explicitly:** `?org=<slug>` on the two webhooks (an
+  unknown slug is answered 401, exactly like a bad signature, so slugs cannot be probed) and on
+  `/enquiry` (404 for an unknown slug).
+- **Sign-up** is public and rate-limited (5 an hour per caller, in memory). An email that
+  already has an account is refused, so nobody can attach an organisation to someone else's
+  account.
+- **Proof:** an `isolation.int.test.ts` in each module, and `src/lib/tenant-scope.test.ts`.
+- **Not built:** Postgres row-level security as a second layer (E12-09), per-organisation
+  webhook secrets (one secret per environment today), a platform admin console (suspending an
+  organisation is a database change today).
+
 ## Roles & permissions
+
+A role belongs to a membership, not to a person: the same user may be Admin in one organisation
+and Rep in another. Everything in the table is inside the user's current organisation.
 
 | Capability                 | ADMIN | MANAGER | REP       | MARKETING | LEGAL | READONLY |
 | -------------------------- | ----- | ------- | --------- | --------- | ----- | -------- |
@@ -18,6 +59,9 @@ Enforced server-side in `requireRole()` and row filters in `queries.ts`. UI hide
 ## Audit
 
 - `withAudit()` wraps every mutating server action: actor, entity, id, action, before/after diff.
+- Audit rows belong to an organisation and are only shown to its admins. A write with no actor
+  (webhook, public form, nightly job, sign-up) passes `organisationId` to `withAudit`; an entry
+  with neither an actor nor an organisation is an error.
 - Exports and erasures are audited as `EXPORT` / `ERASE`.
 - Audit page: filter by entity/actor/date; row expands to JSON diff.
 
@@ -33,6 +77,7 @@ Enforced server-side in `requireRole()` and row filters in `queries.ts`. UI hide
 ## Checklist before demo
 
 - [ ] No secrets in repo (`.env.example` only)
-- [ ] All routes behind auth except `/sign/*`, `/openapi.json`, webhooks (HMAC)
+- [ ] All routes behind auth except `/sign/*`, `/openapi.json`, webhooks (HMAC), `/signup`, `/pricing`, `/enquiry`, `/api/v1/health`
+- [ ] Every module's `isolation.int.test.ts` is green
 - [ ] Rate-limit public routes (simple in-memory)
 - [ ] CSP headers via `next.config`

@@ -23,6 +23,28 @@ export interface EmailAdapter {
 
 Resolved by `getAdapter('sms')` reading `INTEGRATION_MODE=mock|live`. Every call logged to `IntegrationLog`. Every inbound creates an `EngagementEvent`.
 
+## Organisations (ADR-005)
+
+BalloCRM is multi-tenant, so every adapter call and every inbound item belongs to one
+organisation:
+
+- **Outbound** calls are made for the signed-in user's organisation; the `IntegrationLog` row is
+  written there. A call that names no organisation is refused, not logged somewhere else.
+- **Inbound webhooks name the organisation in the URL:** `?org=<slug>` on
+  `POST /api/v1/webhooks/balloads` and `POST /api/v1/webhooks/email/inbound`. A missing, unknown
+  or suspended slug is answered 401, exactly like a bad signature, and writes nothing.
+  Contacts, open leads and message ids are matched inside that organisation only: the same
+  phone, email or message id in another organisation is not a match and not a duplicate.
+- **The public form** is `/enquiry?org=<slug>` for a customer's own website. Without `org` it is
+  BalloCRM's own "talk to sales" form and writes to the organisation named by
+  `PLATFORM_ORG_SLUG`.
+- **API keys** belong to an organisation; `POST /api/v1/leads/intake` creates the lead in the
+  key's organisation.
+- **Webhook secrets are still one per environment** (`EMAIL_WEBHOOK_SECRET`,
+  `BALLOADS_WEBHOOK_SECRET`), shared by every organisation. Per-organisation secrets are not
+  built (E12 tickets), and neither is a BalloAds key per organisation: every organisation sends
+  through the environment's one BalloAds key.
+
 ## Mock integrations service (`mock-integrations/`, Express, port 4100)
 
 | Endpoint                                                                                                              | Behaviour                                                                           |
@@ -36,7 +58,7 @@ Resolved by `getAdapter('sms')` reading `INTEGRATION_MODE=mock|live`. Every call
 
 ## eSPF (internal, unknown)
 
-We don't know its API. Document an _assumed_ contract (`EspfAccountPayload: {externalRef, name, sector, services[]}`) and state explicitly on stage: "adapter boundary is defined; the mapping is a 1-day task once Infratel shares the spec."
+We don't know its API. Document an _assumed_ contract (`EspfAccountPayload: {externalRef, name, sector, services[]}`) and state explicitly on stage: "adapter boundary is defined; the mapping is a 1-day task once Infratel shares the spec." (eSPF is an internal system of Infratel, the first customer; for any other organisation it is an example of a customer-specific adapter.)
 
 ### Assumed eSPF contract (E9-07)
 
@@ -95,8 +117,8 @@ Africa's Talking and Resend options. Owner: Dev C (Chisowa).
   `EmailAdapter`, in `src/modules/integrations/adapters/balloads/`. Callers never import them
   directly; they use `getAdapter('sms' | 'email')`.
 - **Inbound:** BalloAds delivery receipts and replies arrive at
-  `POST /api/v1/webhooks/balloads`, verified with `BALLOADS_WEBHOOK_SECRET`. A bad or missing
-  signature returns 401 and writes nothing. Each verified event writes an `IntegrationLog` row and,
+  `POST /api/v1/webhooks/balloads?org=<slug>`, verified with `BALLOADS_WEBHOOK_SECRET`. A bad or
+  missing signature, or an unknown `org`, returns 401 and writes nothing. Each verified event writes an `IntegrationLog` row and,
   for replies, an `EngagementEvent` on the matching contact's account.
 - **Failures:** a BalloAds error or timeout is logged as a failed `IntegrationLog` row and never
   crashes the calling action. Retry is manual from the Integrations tab.
@@ -177,12 +199,15 @@ assumed shapes, so mock and live mode behave alike.
 Leads come in on their own through four channels. Each hands its item to one function,
 `ingestLead` in `src/modules/pipeline/intake/handler.ts`, so the rules are the same everywhere.
 
-| Channel                        | Entry point                                   | `Lead.channel`        | Dedupe reference        |
-| ------------------------------ | --------------------------------------------- | --------------------- | ----------------------- |
-| Website form                   | `/enquiry` (public page, server action)       | `WEB_FORM`            | none (matched by email) |
-| Inbound email, unknown sender  | `POST /api/v1/webhooks/email/inbound` (E9-03) | `EMAIL`               | `messageId`             |
-| BalloAds reply, unknown sender | `POST /api/v1/webhooks/balloads` (E9-08)      | `SMS` or `EMAIL`      | provider event `id`     |
-| Another system                 | `POST /api/v1/leads/intake` with an API key   | `API` (or `WEB_FORM`) | `externalId`            |
+| Channel                        | Entry point                                              | `Lead.channel`        | Dedupe reference        |
+| ------------------------------ | -------------------------------------------------------- | --------------------- | ----------------------- |
+| Website form                   | `/enquiry?org=<slug>` (public page, server action)       | `WEB_FORM`            | none (matched by email) |
+| Inbound email, unknown sender  | `POST /api/v1/webhooks/email/inbound?org=<slug>` (E9-03) | `EMAIL`               | `messageId`             |
+| BalloAds reply, unknown sender | `POST /api/v1/webhooks/balloads?org=<slug>` (E9-08)      | `SMS` or `EMAIL`      | provider event `id`     |
+| Another system                 | `POST /api/v1/leads/intake` with an API key              | `API` (or `WEB_FORM`) | `externalId`            |
+
+Each channel names its organisation (the slug, or the API key); every rule below is applied
+inside that organisation only.
 
 Rules, in order:
 
@@ -196,7 +221,8 @@ Rules, in order:
 5. Otherwise a new lead: owned by the API key's rep, else by the owner of the account whose
    website matches the email domain, else unassigned (the pool reps pick up from).
 
-Every write is audited (actor null for public and webhook channels). The raw item is kept on
+Every write is audited (actor null for public and webhook channels, with the organisation passed
+to `withAudit`). The raw item is kept on
 `Lead.intake` (capped at 10 KB). A failed intake never fails a webhook: the webhook still logs
 the item, with the intake error.
 

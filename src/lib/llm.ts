@@ -1,5 +1,7 @@
 import "server-only";
 
+import { db } from "./db";
+import { planAllows } from "./plans";
 import { tenantDb } from "./tenant-db";
 import {
   narrate,
@@ -30,10 +32,10 @@ const fetchTransport: Transport = async ({ url, apiKey, body, timeoutMs }) => {
  * carries a customer's own figures, so one organisation never reads another's cached text.
  */
 const artifactStore = (organisationId: string): NarrativeDeps["store"] => {
-  const db = tenantDb(organisationId);
+  const store = tenantDb(organisationId);
   return {
     async find(kind: NarrativeKind, prompt: string): Promise<StoredNarrative | null> {
-      const hit = await db.aiArtifact.findFirst({
+      const hit = await store.aiArtifact.findFirst({
         where: { kind, prompt },
         orderBy: { createdAt: "desc" },
         select: { refId: true, prompt: true, output: true, model: true },
@@ -42,9 +44,9 @@ const artifactStore = (organisationId: string): NarrativeDeps["store"] => {
     },
     async save(row: StoredNarrative): Promise<void> {
       // One row per thing described: a new text for the same refId replaces the old one.
-      await db.$transaction([
-        db.aiArtifact.deleteMany({ where: { kind: row.kind, refId: row.refId } }),
-        db.aiArtifact.create({ data: row }),
+      await store.$transaction([
+        store.aiArtifact.deleteMany({ where: { kind: row.kind, refId: row.refId } }),
+        store.aiArtifact.create({ data: row }),
       ]);
     },
   };
@@ -74,8 +76,22 @@ export async function generateNarrativeResult(
   organisationId: string,
   request: NarrativeRequest,
   deps: Partial<NarrativeDeps> = {},
+  opts: { everyPlan?: boolean } = {},
 ): Promise<NarrativeResult> {
+  // Wording by Brutus is part of the Growth plan and up (src/lib/plans.ts); below that the
+  // template is the product. `everyPlan` is for the onboarding draft, which every plan gets.
+  if (!opts.everyPlan && !(await planAllowsAi(organisationId))) {
+    return { text: request.fallback, source: "fallback", template: true };
+  }
   return narrate(request, { ...defaultDeps(organisationId), ...deps });
+}
+
+async function planAllowsAi(organisationId: string): Promise<boolean> {
+  const org = await db.organisation.findUnique({
+    where: { id: organisationId },
+    select: { plan: true },
+  });
+  return org !== null && planAllows(org.plan, "ai");
 }
 
 /** `generateNarrativeResult`, returning only the text. */
@@ -83,6 +99,7 @@ export async function generateNarrative(
   organisationId: string,
   request: NarrativeRequest,
   deps: Partial<NarrativeDeps> = {},
+  opts: { everyPlan?: boolean } = {},
 ): Promise<string> {
-  return (await generateNarrativeResult(organisationId, request, deps)).text;
+  return (await generateNarrativeResult(organisationId, request, deps, opts)).text;
 }

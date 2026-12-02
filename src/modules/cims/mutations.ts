@@ -12,7 +12,7 @@ import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { hashPassword } from "@/lib/password";
 import { assertCan } from "@/lib/rbac";
-import { PLANS, seatLimit } from "@/lib/plans";
+import { planAllows, PLANS, seatLimit } from "@/lib/plans";
 import { parseInput } from "@/lib/validation";
 import { seatsLeft } from "@/modules/organisations/service";
 
@@ -139,6 +139,13 @@ export async function createApiKey(
 ): Promise<{ key: string; apiKey: SavedKey }> {
   const db = tenantDb(actor.organisationId);
   assertCan(actor, "admin.manage");
+  const { plan } = await platformDb.organisation.findUniqueOrThrow({
+    where: { id: actor.organisationId },
+    select: { plan: true },
+  });
+  if (!planAllows(plan, "api")) {
+    throw new AppError("FORBIDDEN", "API keys are part of the Growth plan. Move up to use them.");
+  }
   const data = parseInput(newApiKeySchema, raw);
   const userId = data.userId ?? actor.id;
   // The owner must be an active member of this organisation; the key acts with their role here.

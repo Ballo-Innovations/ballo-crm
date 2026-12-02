@@ -69,6 +69,7 @@ export async function draftSetup(
       accept: acceptSetupReply,
     },
     { timeoutMs: SETUP_TIMEOUT_MS, ...deps },
+    { everyPlan: true },
   );
   // The cache holds text this module wrote; parse it again all the same, and fall back if not.
   const parsed = setupSchema.safeParse(safeJson(out.text));

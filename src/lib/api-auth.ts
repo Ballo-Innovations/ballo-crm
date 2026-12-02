@@ -4,6 +4,7 @@ import type { SessionUser } from "./auth";
 import { bearerToken, hashApiKey } from "./api-key";
 import { db } from "./db";
 import { AppError } from "./errors";
+import { planAllows } from "./plans";
 
 /**
  * The owner of an API key in the key's organisation, with their role and team there, or null
@@ -19,11 +20,13 @@ export async function userFromApiKey(key: string): Promise<SessionUser | null> {
     select: {
       id: true,
       organisationId: true,
-      organisation: { select: { status: true } },
+      organisation: { select: { status: true, plan: true } },
       user: { select: { id: true, email: true, name: true } },
     },
   });
   if (!found || found.organisation.status === "SUSPENDED") return null;
+  // API access is part of the Growth plan and up; a key made before a move down stops working.
+  if (!planAllows(found.organisation.plan, "api")) return null;
   const membership = await db.membership.findUnique({
     where: {
       userId_organisationId: { userId: found.user.id, organisationId: found.organisationId },
