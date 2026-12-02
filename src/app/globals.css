@@ -304,3 +304,18 @@
     @apply font-sans;
   }
 }
+
+/*
+ * Readable text in the main panel: the small sizes step up one notch (12 -> 13, 13 -> 14,
+ * 14 -> 15) so captions, table cells and chart notes are easier to read. The side menu keeps
+ * its sizes. Tailwind v4 reads these variables, so every text-xs / text-sm inside #main follows.
+ */
+#main {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: calc(1.125 / 0.8125);
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: calc(1.375 / 0.9375);
+}
+#main .text-\[13px\] {
+  font-size: 14px;
+}
