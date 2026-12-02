@@ -517,7 +517,7 @@ export async function runTimedAutomations(
     const taskRules = ids("TASK_OVERDUE");
     if (taskRules.length) {
       const tasks = await db.task.findMany({
-        where: { completedAt: null, dueAt: { lt: now } },
+        where: { doneAt: null, dueAt: { lt: now } },
         select: {
           id: true,
           title: true,
