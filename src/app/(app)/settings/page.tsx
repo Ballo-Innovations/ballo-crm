@@ -49,7 +49,7 @@ export default async function SettingsPage({
   return (
     <>
       <h1 className="text-[26px] font-bold tracking-tight">Settings</h1>
-      <nav aria-label="Settings sections" className="flex gap-1.5 overflow-x-auto">
+      <nav aria-label="Settings sections" className="flex shrink-0 gap-1.5 overflow-x-auto">
         {TABS.map((t) => (
           <Link
             key={t.key}
