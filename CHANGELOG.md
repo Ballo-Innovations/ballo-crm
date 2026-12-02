@@ -9,6 +9,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Demo warm-up: the nightly job now asks Brutus again for narratives and one-liners whose
+  cached text is the template, when Brutus can be used. Before, text cached while Brutus was
+  not reachable stayed the template until the facts changed (seen on dev).
 - First run on an empty workspace: Accounts' empty state and New opportunity (with no accounts)
   explain that an account comes from converting a lead and offer "Add a lead" instead of an
   empty picker. Managers and admins can give a lead an owner (or send it back to the pool) from
@@ -403,9 +406,6 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
-- Demo warm-up: the nightly job now asks Brutus again for narratives and one-liners whose
-  cached text is the template, when Brutus can be used. Before, text cached while Brutus was
-  not reachable stayed the template until the facts changed (seen on dev).
 - Moving a deal to the stage it is already in no longer writes an update or an audit row.
 
 ### Changed
