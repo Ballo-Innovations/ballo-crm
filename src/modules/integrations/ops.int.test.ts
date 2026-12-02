@@ -115,6 +115,7 @@ afterAll(async () => {
   await db.opportunity.deleteMany({ where: { name: { startsWith: TAG } } });
   await db.account.deleteMany({ where: { name: { startsWith: TAG } } });
   await db.user.deleteMany({ where: { id: { in: userIds } } });
+  await db.product.deleteMany({ where: { code: `${TAG}-P` } });
 });
 
 describe("E9-04 Integrations tab", () => {
@@ -282,7 +283,17 @@ describe("E9-07 eSPF sync", () => {
     await db.subscription.create({
       data: {
         accountId,
-        productCode: (await db.product.findFirstOrThrow()).code,
+        // its own product: other files create and delete theirs while this one runs
+        productCode: (
+          await db.product.create({
+            data: {
+              code: `${TAG}-P`,
+              name: `${TAG} Fibre`,
+              category: "Connectivity",
+              listPrice: 100,
+            },
+          })
+        ).code,
         annualValue: 100,
         startDate: new Date("2026-01-01"),
       },
