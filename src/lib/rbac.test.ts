@@ -7,6 +7,7 @@ import {
   assertRole,
   navFor,
   accountReadFilter,
+  opportunityReadFilter,
   can,
   canEditRecord,
   scopeFor,
@@ -116,6 +117,24 @@ describe("row filter for viewing accounts and opportunities", () => {
 
   it("limits a rep without a team to their own accounts", () => {
     expect(accountReadFilter(loneRep)).toEqual({ ownerId: "usr_solo" });
+  });
+});
+
+describe("row filter for viewing opportunities", () => {
+  it("lets roles with full view see every deal", () => {
+    expect(opportunityReadFilter(manager)).toEqual({});
+  });
+
+  it("shows a rep their team's accounts' deals and any deal assigned to their team", () => {
+    expect(opportunityReadFilter(rep)).toEqual({
+      OR: [{ account: { owner: { teamId: "lusaka" } } }, { owner: { teamId: "lusaka" } }],
+    });
+  });
+
+  it("shows a rep without a team deals on their accounts and deals assigned to them", () => {
+    expect(opportunityReadFilter(loneRep)).toEqual({
+      OR: [{ account: { ownerId: "usr_solo" } }, { ownerId: "usr_solo" }],
+    });
   });
 });
 
