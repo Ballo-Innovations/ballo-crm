@@ -301,7 +301,7 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
     ["Phone", lead.phone && formatPhone(lead.phone)],
     ["Sector", lead.sector && SECTOR_LABEL[lead.sector]],
     ["Came in via", CHANNEL_LABEL[lead.channel]],
-    ["Kind", lead.kind === "NEW_BUSINESS" ? null : LEAD_KIND_LABEL[lead.kind]],
+    ["Kind", !lead.kind || lead.kind === "NEW_BUSINESS" ? null : LEAD_KIND_LABEL[lead.kind]],
     ["Account", lead.account?.name ?? null],
     ["Contract", lead.contract?.title ?? null],
     ["Source", lead.source],
@@ -589,13 +589,14 @@ function ConvertForm({
   const match = accounts.find((a) => a.name.toLowerCase() === lead.company.toLowerCase());
   const [target, setTarget] = useState<"new" | "existing">(match ? "existing" : "new");
   // A renewal, expansion or win-back lead converts onto its own account without asking (E13-03).
-  const fixedAccount = accountForConvert(lead);
+  const kind = lead.kind ?? "NEW_BUSINESS";
+  const fixedAccount = accountForConvert({ kind, accountId: lead.accountId ?? null });
   const dealName =
-    lead.kind === "RENEWAL" && lead.contract
+    kind === "RENEWAL" && lead.contract
       ? `Renewal: ${lead.contract.title}`.slice(0, 120)
       : lead.company;
   const dealAmount =
-    lead.kind === "RENEWAL" && lead.contract ? String(lead.contract.annualValue / 100) : undefined;
+    kind === "RENEWAL" && lead.contract ? String(lead.contract.annualValue / 100) : undefined;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
   const selectClass =
@@ -639,7 +640,7 @@ function ConvertForm({
         <div className="flex flex-col gap-1.5 pt-3">
           <span className="text-[13px] font-semibold">Account</span>
           <p className="border-ink bg-soft rounded-2xl border px-4 py-3 text-sm font-semibold">
-            {LEAD_KIND_LABEL[lead.kind]} on {lead.account?.name ?? lead.company}
+            {LEAD_KIND_LABEL[kind]} on {lead.account?.name ?? lead.company}
             {lead.contract && (
               <span className="text-mute block text-xs font-normal">
                 Contract: {lead.contract.title}

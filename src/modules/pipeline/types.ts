@@ -126,12 +126,13 @@ export type LeadRow = {
   /** Set once the lead is converted (E1-02). */
   convertedOpportunityId: string | null;
   /** NEW_BUSINESS, or RENEWAL, EXPANSION, WINBACK on an existing account (E13-03). */
-  kind: LeadKind;
-  /** The existing account (and contract) the lead is about, when known (E13-03). */
-  accountId: string | null;
-  contractId: string | null;
-  account: { name: string } | null;
-  contract: { title: string; annualValue: number } | null;
+  // Lead engine (E13-03). Optional so rows built elsewhere (CSV export) need not carry them.
+  kind?: LeadKind;
+  /** The existing account (and contract) the lead is about, when known. */
+  accountId?: string | null;
+  contractId?: string | null;
+  account?: { name: string } | null;
+  contract?: { title: string; annualValue: number } | null;
 };
 
 export type LeadListParams = {

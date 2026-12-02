@@ -1,7 +1,7 @@
 // leadgen module - the lead engine (E13, docs/01-product/05-lead-engine-spec.md).
 // Owner: Dev A | Types, tables and zod schemas. Enums come from Prisma.
 
-import { IdentityKind, MessageDirection } from "@prisma/client";
+import { IdentityKind, type MessageDirection } from "@prisma/client";
 import { z } from "zod";
 
 /** A threshold when the organisation has no LeadSource row for the source (spec section 4). */
