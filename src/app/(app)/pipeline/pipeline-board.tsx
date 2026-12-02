@@ -592,7 +592,8 @@ function DealCard({
       )}
     >
       <span className="text-sm leading-tight font-semibold">{card.name}</span>
-      <span className="text-mute text-xs">{card.account}</span>
+      {/* a deal named after its company would say the same thing twice */}
+      {card.account !== card.name && <span className="text-mute text-xs">{card.account}</span>}
       <span className="flex items-center justify-between">
         <GradeBadge grade={card.grade} score={card.score || undefined} />
         <span className="text-sm font-bold tabular-nums">{formatZMWCompact(card.amount)}</span>
@@ -697,7 +698,9 @@ function DealList({
               >
                 {c.name}
               </button>
-              <span className="text-mute block truncate text-xs">{c.account}</span>
+              {c.account !== c.name && (
+                <span className="text-mute block truncate text-xs">{c.account}</span>
+              )}
             </span>
             <span className="justify-self-end md:justify-self-start">
               <Pill>{STAGE_LABEL[c.stage]}</Pill>

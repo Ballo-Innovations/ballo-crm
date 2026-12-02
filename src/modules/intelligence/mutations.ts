@@ -34,6 +34,8 @@ import {
   acceptOneLiner,
   buildFocusPrompt,
   buildRecommendationPrompt,
+  focusTask,
+  recommendationTask,
   recommendationFallback,
   type RecommendationFacts,
 } from "./narrative/service";
@@ -438,10 +440,12 @@ export async function refreshRecommendations(
         kind: RECO_KIND,
         refId: `${accountId}:${r.productCode}`,
         prompt: buildRecommendationPrompt(facts),
+        task: recommendationTask(facts),
         fallback: recommendationFallback(facts),
         accept: (reply) => acceptNarrative(reply, facts),
         regenerate: opts.regenerate,
         storeFallback: opts.storeFallback,
+        retryTemplate: opts.storeFallback,
       },
       opts.deps,
     );
@@ -556,9 +560,11 @@ export async function withFocusOneLiners(
           kind: FOCUS_KIND,
           refId: item.id,
           prompt: buildFocusPrompt(facts),
+          task: focusTask(facts),
           fallback: item.reason,
           accept: (reply) => acceptOneLiner(reply, facts),
           storeFallback: opts.storeFallback,
+          retryTemplate: opts.storeFallback,
         },
         deps,
       );

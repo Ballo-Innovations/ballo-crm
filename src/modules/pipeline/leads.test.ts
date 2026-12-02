@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { AppError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 
-import { canEditLead, leadAge, leadListToQuery, parseLeadListParams } from "./service";
+import {
+  canEditLead,
+  leadAge,
+  leadListToQuery,
+  parseLeadListParams,
+  resolveLeadOwner,
+} from "./service";
 import { leadInputSchema } from "./types";
 
 // E1-01: leads list + create/edit + status.
@@ -126,5 +132,43 @@ describe("canEditLead", () => {
     expect(canEditLead({ id: "a", role: "ADMIN" }, { ownerId: null, status: "CONVERTED" })).toBe(
       false,
     );
+  });
+});
+
+// First-run audit: a manager's or admin's lead went to the pool with no way to assign it.
+describe("resolveLeadOwner", () => {
+  const rep = { id: "rep", role: "REP" as const };
+  const manager = { id: "mgr", role: "MANAGER" as const };
+  const admin = { id: "adm", role: "ADMIN" as const };
+
+  it("gives a rep's new lead to the rep and ignores any owner they send", () => {
+    expect(resolveLeadOwner(rep, undefined, undefined)).toBe("rep");
+    expect(resolveLeadOwner(rep, undefined, "someone-else")).toBe("rep");
+  });
+
+  it("puts a manager's or admin's new lead in the pool unless they pick an owner", () => {
+    expect(resolveLeadOwner(manager, undefined, undefined)).toBeNull();
+    expect(resolveLeadOwner(admin, undefined, "rep")).toBe("rep");
+    expect(resolveLeadOwner(manager, undefined, null)).toBeNull();
+  });
+
+  it("lets a manager or admin reassign or unassign an existing lead", () => {
+    expect(resolveLeadOwner(manager, "rep", "other-rep")).toBe("other-rep");
+    expect(resolveLeadOwner(admin, "rep", null)).toBeNull();
+    expect(resolveLeadOwner(admin, "rep", undefined)).toBe("rep");
+  });
+
+  it("keeps a rep from moving a lead, but a rep picking up a pool lead owns it", () => {
+    expect(resolveLeadOwner(rep, "rep", "other-rep")).toBe("rep");
+    expect(resolveLeadOwner(rep, null, undefined)).toBe("rep");
+  });
+});
+
+describe("leadInputSchema owner", () => {
+  const base = { company: "A", contactName: "B" };
+  it("leaves the owner out when it is not sent, and reads blank as unassigned", () => {
+    expect(parseInput(leadInputSchema, base).ownerId).toBeUndefined();
+    expect(parseInput(leadInputSchema, { ...base, ownerId: "" }).ownerId).toBeNull();
+    expect(parseInput(leadInputSchema, { ...base, ownerId: "u1" }).ownerId).toBe("u1");
   });
 });

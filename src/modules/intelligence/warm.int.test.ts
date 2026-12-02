@@ -141,7 +141,8 @@ describe("warmDemoCache with Brutus answering", () => {
       where: { OR: [{ refId: { startsWith: accountId } }, { refId: dealId }] },
     });
     const transport: Transport = async ({ body }) => {
-      const prompt = (body as { payload: { intent: string } }).payload.intent;
+      // E5-07: the crm-narrative task is sent the facts as a list, not one prompt string.
+      const prompt = (body as { payload: { facts: string[] } }).payload.facts.join("\n");
       const text = prompt.includes(`${TAG} Racks`)
         ? "Closes in 10 days, so add a technical stakeholder now."
         : prompt.includes(`${TAG} Kafue Foods`) && prompt.includes("Disaster Recovery")

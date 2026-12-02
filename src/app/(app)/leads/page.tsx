@@ -3,7 +3,12 @@ import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
-import { getLead, listAccountOptions, listLeads } from "@/modules/pipeline/queries";
+import {
+  getLead,
+  listAccountOptions,
+  listLeadOwnerOptions,
+  listLeads,
+} from "@/modules/pipeline/queries";
 import { canEditLead, parseLeadListParams } from "@/modules/pipeline/service";
 
 import { LeadsList } from "./leads-list";
@@ -34,7 +39,10 @@ export default async function LeadsPage({
   const canCreate = can(user, "records.edit");
   const canEdit =
     openId === "new" ? canCreate : !!lead && lead !== "error" && canEditLead(user, lead);
-  const accounts = canEdit && openId !== "new" ? await listAccountOptions(user) : [];
+  const [accounts, owners] = await Promise.all([
+    canEdit && openId !== "new" ? listAccountOptions(user) : [],
+    canEdit ? listLeadOwnerOptions(user) : [],
+  ]);
 
   return (
     <>
@@ -47,6 +55,7 @@ export default async function LeadsPage({
         canCreate={canCreate}
         canEdit={canEdit}
         accounts={accounts}
+        owners={owners}
       />
     </>
   );

@@ -163,3 +163,46 @@ describe("listLeads", () => {
     expect((await list(manager)).rows.map((r) => r.id)).toContain(other.id);
   });
 });
+
+// First-run audit: a manager's lead went to the pool and nothing could assign it.
+describe("assigning a lead's owner", () => {
+  it("lets a manager create a lead for a rep, and reassign it back to the pool", async () => {
+    const lead = await createLead(
+      manager,
+      input({ company: `${TAG} Assigned Co`, ownerId: rep.id }),
+    );
+    expect(lead.ownerId).toBe(rep.id);
+    const back = await updateLead(
+      manager,
+      lead.id,
+      input({ company: `${TAG} Assigned Co`, ownerId: "" }),
+    );
+    expect(back.ownerId).toBeNull();
+  });
+
+  it("ignores an owner a rep sends: the rep's lead stays theirs", async () => {
+    const lead = await createLead(
+      rep,
+      input({ company: `${TAG} Rep Keeps`, ownerId: teammate.id }),
+    );
+    expect(lead.ownerId).toBe(rep.id);
+  });
+
+  it("refuses an owner who is not an active user", async () => {
+    const gone = await db.user.create({
+      data: {
+        email: `${TAG}-gone@test.local`,
+        name: "Gone",
+        password: "x",
+        role: "REP",
+        active: false,
+      },
+    });
+    userIds.push(gone.id);
+    const err = await caught(
+      createLead(manager, input({ company: `${TAG} Nobody`, ownerId: gone.id })),
+    );
+    expect(err.code).toBe("VALIDATION");
+    expect(err.fields?.ownerId).toBeTruthy();
+  });
+});

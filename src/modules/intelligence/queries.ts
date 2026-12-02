@@ -304,6 +304,19 @@ const SEVERITY_ORDER: Record<InsightSeverity, number> = { WARNING: 0, OPPORTUNIT
  * only to users who can see that account. When the feed has never been generated (a fresh
  * database before the first nightly run) it is generated on this first read.
  */
+/**
+ * How many insights the user has not dismissed, for the notification dot in the top bar. Same
+ * visibility as the feed; it never generates the feed (the first visit to Intelligence does).
+ */
+export async function countOpenInsights(user: RbacUser): Promise<number> {
+  return db.insight.count({
+    where: {
+      dismissed: false,
+      OR: [{ accountId: null }, { account: { is: accountReadFilter(user) } }],
+    },
+  });
+}
+
 export async function listInsights(
   user: RbacUser,
   filter: InsightFilter = { severity: null },
