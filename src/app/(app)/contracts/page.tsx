@@ -1,9 +1,82 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { forbidden, redirect } from "next/navigation";
 
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { getSessionUser } from "@/lib/auth";
+import { can } from "@/lib/rbac";
+import {
+  getContract,
+  listAccountOptions,
+  listContracts,
+  listTemplates,
+  prefillFor,
+} from "@/modules/contracts/queries";
+
+import { ContractsList } from "./contracts-list";
 
 export const metadata: Metadata = { title: "Contracts" };
 
-export default function ContractsPage() {
-  return <ModulePlaceholder href="/contracts" />;
+const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
+
+/**
+ * Contracts (E7-02..E7-05): the repository, `?open=<id>` for a contract's detail, and
+ * `?open=new` for the new-from-template flow (`&account=` and `&opportunity=` prefill it, E7-07).
+ */
+export default async function ContractsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const user = await getSessionUser();
+  if (!user) redirect("/login?callbackUrl=%2Fcontracts");
+  if (!can(user, "records.view")) forbidden();
+
+  const raw = await searchParams;
+  const q = one(raw.q);
+  const openId = one(raw.open) || null;
+  const canSend = can(user, "contracts.send");
+  const isNew = openId === "new" && canSend;
+  const accountId = one(raw.account);
+  const opportunityId = one(raw.opportunity) || null;
+
+  const [result, contract, templates, accounts, prefill] = await Promise.all([
+    listContracts(user, q),
+    openId && openId !== "new" ? getContract(user, openId).catch(() => "error" as const) : null,
+    canSend ? listTemplates() : [],
+    canSend ? listAccountOptions(user) : [],
+    isNew && accountId ? prefillFor(user, accountId, opportunityId) : null,
+  ]);
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-[26px] font-bold tracking-tight">Contracts</h1>
+        <Link
+          href="/contracts/renewals"
+          className="bg-soft hover:bg-line ml-auto rounded-full px-4 py-2 text-sm font-semibold"
+        >
+          Renewals
+        </Link>
+      </div>
+      <ContractsList
+        q={q}
+        result={result}
+        openId={openId === "new" && !canSend ? null : openId}
+        contract={contract}
+        canSend={canSend}
+        templates={templates}
+        accounts={accounts}
+        start={
+          isNew
+            ? {
+                accountId: prefill ? accountId : "",
+                opportunity: prefill?.opportunity ?? null,
+                values: prefill?.values ?? null,
+                templateId: one(raw.template),
+              }
+            : null
+        }
+      />
+    </>
+  );
 }
