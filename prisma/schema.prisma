@@ -123,18 +123,19 @@ enum InsightSeverity {
 }
 
 model User {
-  id            String        @id @default(cuid())
-  email         String        @unique
+  id            String         @id @default(cuid())
+  email         String         @unique
   name          String
   password      String
-  role          Role          @default(REP)
+  role          Role           @default(REP)
   teamId        String?
-  active        Boolean       @default(true) // deactivated users cannot sign in (E8-01)
-  createdAt     DateTime      @default(now())
-  ownedAccounts Account[]     @relation("owner")
-  ownedOpps     Opportunity[] @relation("oppOwner")
+  active        Boolean        @default(true) // deactivated users cannot sign in (E8-01)
+  createdAt     DateTime       @default(now())
+  ownedAccounts Account[]      @relation("owner")
+  ownedOpps     Opportunity[]  @relation("oppOwner")
   audits        AuditLog[]
   apiKeys       ApiKey[]
+  notifications Notification[]
 }
 
 model Account {
@@ -437,4 +438,29 @@ model AiArtifact {
   createdAt DateTime @default(now())
 
   @@index([kind, refId])
+}
+
+enum NotificationKind {
+  ACCOUNT_DEAL_CREATED
+  DEAL_STAGE_CHANGED
+  DEAL_UPDATED
+  LEAD_ASSIGNED
+  LEAD_CONVERTED
+  INSIGHT
+}
+
+/// In-app notifications for one user (bell in the top bar).
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      NotificationKind
+  title     String
+  body      String
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
 }

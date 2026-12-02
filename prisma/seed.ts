@@ -235,10 +235,84 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
     })),
   });
 
+  // A few unread notifications so the bell has something to show in the demo.
+  const notifications = await seedNotifications(users, oppId);
+
   return (
     `${accountId.size} accounts, ${demo.contacts.length} contacts, ${demo.opportunities.length} deals, ` +
-    `${demo.events.length} events, ${demo.contracts.length} contracts`
+    `${demo.events.length} events, ${demo.contracts.length} contracts, ${notifications} notifications`
   );
+}
+
+/** Bell notifications (the in-app feed): what other people did to the demo users' records. */
+async function seedNotifications(
+  users: Map<string, string>,
+  oppId: Map<string, string>,
+): Promise<number> {
+  const deals = await db.opportunity.findMany({
+    where: { id: { in: [...oppId.values()] }, stage: { notIn: ["CLOSED_WON", "CLOSED_LOST"] } },
+    select: { id: true, name: true, ownerId: true, account: { select: { id: true, name: true } } },
+    orderBy: { name: "asc" },
+  });
+  const manager = "Chanda Mwila";
+  const at = (hoursAgo: number) =>
+    new Date(SEED_TODAY.getTime() + 8 * 3_600_000 - hoursAgo * 3_600_000);
+  const rows: Prisma.NotificationCreateManyInput[] = [];
+  for (const email of [
+    "mutale@compass.zm",
+    "bwalya@compass.zm",
+    "nkandu@compass.zm",
+    "lombe@compass.zm",
+  ]) {
+    const userId = users.get(email)!;
+    const own = deals.filter((d) => d.ownerId === userId);
+    const [a, b] = own;
+    if (a) {
+      rows.push({
+        userId,
+        kind: "DEAL_STAGE_CHANGED",
+        title: `${a.name} moved`,
+        body: `${manager} moved it from Discover to Propose.`,
+        href: `/pipeline?open=${a.id}`,
+        createdAt: at(1),
+      });
+      rows.push({
+        userId,
+        kind: "INSIGHT",
+        title: `${a.account.name} has gone quiet`,
+        body: "No engagement logged in the last 30 days on an open deal.",
+        href: `/accounts?open=${a.account.id}`,
+        createdAt: at(5),
+      });
+    }
+    if (b) {
+      rows.push({
+        userId,
+        kind: "ACCOUNT_DEAL_CREATED",
+        title: `New deal on ${b.account.name}`,
+        body: `${manager} opened ${b.name}.`,
+        href: `/pipeline?open=${b.id}`,
+        createdAt: at(26),
+        readAt: at(20),
+      });
+    }
+  }
+  // Managers and admins hear when a rep changes a deal.
+  const won = deals.find((d) => d.ownerId === users.get("mutale@compass.zm"));
+  if (won) {
+    for (const email of ["chanda@compass.zm", "admin@compass.zm"]) {
+      rows.push({
+        userId: users.get(email)!,
+        kind: "DEAL_UPDATED",
+        title: `${won.name} was edited`,
+        body: "Mutale Banda changed the deal's details.",
+        href: `/pipeline?open=${won.id}`,
+        createdAt: at(2),
+      });
+    }
+  }
+  await db.notification.createMany({ data: rows });
+  return rows.length;
 }
 
 main()
