@@ -3,6 +3,9 @@
 import { useOptimistic, useTransition, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
+import { Plus } from "lucide-react";
+
+import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { DockedSplit } from "@/components/shared/docked-drawer";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
@@ -220,8 +223,22 @@ export function AccountsList({
         {result.grandTotal === 0 ? (
           <EmptyState
             title="No accounts yet"
-            text="Accounts you or your team own will show here."
-            actions={null}
+            text={
+              canCreateDeal
+                ? "An account is created when you convert a qualified lead. Add a lead to start."
+                : "Accounts you or your team own will show here."
+            }
+            actions={
+              canCreateDeal ? (
+                <AppButton
+                  variant="hero"
+                  icon={Plus}
+                  onClick={() => router.push("/leads?open=new")}
+                >
+                  Add a lead
+                </AppButton>
+              ) : null
+            }
           />
         ) : (
           <div className="flex flex-col gap-4">
