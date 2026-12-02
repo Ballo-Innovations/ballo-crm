@@ -97,7 +97,7 @@ test("stage totals equal the kanban column totals, and every section shows", asy
       totals: (await column.getByTestId("column-totals").innerText()).trim(),
     };
   }
-  expect(kanban.Qualify).toEqual({ count: "2", totals: "K500K · w K50K" });
+  expect(kanban.Qualify).toEqual({ count: "2", totals: "K500K · w K125K" });
 
   // The sales dashboard says the same, number for number.
   await page.goto("/dashboard/sales");

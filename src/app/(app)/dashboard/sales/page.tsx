@@ -59,8 +59,9 @@ export default async function SalesDashboardPage() {
             Pipeline by stage
           </h2>
           <p className="text-mute text-sm">
-            Open deals in each stage: how many, their value, and that value weighted by the
-            stage&apos;s probability. The same totals as the columns on Pipeline.
+            Open deals in each stage: how many, their value, and their scored weighted value (value
+            x stage probability, lifted or lowered by the deal&apos;s score). The same totals as the
+            columns on Pipeline.
           </p>
         </div>
         <div className="overflow-x-auto">

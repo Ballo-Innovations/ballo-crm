@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { formatZMWCompact } from "../src/lib/money";
+
 import { db, withRole } from "./db";
 
 // E1-05: the opportunity drawer opens from a board card, in place, with the deal's summary,
@@ -117,7 +119,14 @@ test("the drawer changes the stage and edits the deal", async ({ page }, info) =
   await drawer.getByRole("button", { name: "Save deal" }).click();
   await expect(page.getByText("Deal saved", { exact: true })).toBeVisible();
   await expect(drawer.getByTestId("deal-amount")).toHaveText("K2,000,000");
-  await expect(column(page, "Propose").getByTestId("column-totals")).toHaveText("K2M · w K1M");
+  // The column adds up the deals' scored weighted values (scoring spec), which the save rescored.
+  await expect(async () => {
+    const saved = await db.opportunity.findUniqueOrThrow({ where: { id: opp.id } });
+    await expect(column(page, "Propose").getByTestId("column-totals")).toHaveText(
+      `K2M · w ${formatZMWCompact(saved.weightedValue)}`,
+      { timeout: 2_000 },
+    );
+  }).toPass({ timeout: 30_000 });
   await expect
     .poll(async () => (await db.opportunity.findUniqueOrThrow({ where: { id: opp.id } })).amount)
     .toBe(2_000_000_00);
