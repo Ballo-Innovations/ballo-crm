@@ -22,6 +22,7 @@ import {
   SECTORS,
   TIER_LABEL,
   TIERS,
+  type AccountEditFields,
   type AccountListParams,
   type AccountListResult,
   type AccountRow,
@@ -137,6 +138,8 @@ export function AccountsList({
   canRegenerate = false,
   canContact = false,
   canSyncEspf = false,
+  editFields = null,
+  owners = [],
 }: {
   params: AccountListParams;
   result: AccountListResult;
@@ -153,6 +156,8 @@ export function AccountsList({
   /** The open account's recommendations (E5-03); null hides the section. */
   recommendations?: RecommendationCard[] | null;
   canCreateDeal?: boolean;
+  editFields?: AccountEditFields | null;
+  owners?: { id: string; name: string }[];
   canRegenerate?: boolean;
   /** Call and SMS a contact (E9-06). */
   canContact?: boolean;
@@ -339,6 +344,8 @@ export function AccountsList({
         canRegenerate={canRegenerate}
         canContact={canContact}
         canSyncEspf={canSyncEspf}
+        editFields={editFields}
+        owners={owners}
       />
     </DockedSplit>
   );
