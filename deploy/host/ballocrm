@@ -25,6 +25,7 @@ Usage: ssh <you>@<host> <env> <action> [argument]
   logs [service]    last 300 log lines         (service: app | db | minio, default app)
   follow [service]  stream logs until Ctrl-C
   restart           restart the app container
+  build <sha>       build a commit's images from a source tar on stdin (scripts/deploy.sh)
   deploy <sha>      deploy a commit SHA whose image is already on this host
   rollback          deploy the previous release again
   migrate           run `prisma migrate deploy` with the deployed release
@@ -34,7 +35,7 @@ Usage: ssh <you>@<host> <env> <action> [argument]
   psql              database prompt            (connect with: ssh -t ...)
   shell             shell inside the app container (connect with: ssh -t ...)
 
-New commits are deployed by merging to dev / stage / main (GitHub Actions), not from here.
+New commits are deployed with scripts/deploy.sh from a checkout (see the runbook).
 USAGE
 }
 
@@ -157,6 +158,24 @@ case "$action" in
     need_compose
     [ -t 0 ] || die "shell needs a terminal: connect with ssh -t"
     exec docker compose -f compose.yml exec app sh
+    ;;
+
+  build)
+    # Reads a `git archive` tar of the commit on stdin and builds the app and migrate images
+    # here, tagged with that SHA, so `deploy <sha>` finds them without a registry.
+    # Run by scripts/deploy.sh. Prod builds are for root only.
+    [[ "$arg" =~ ^[0-9a-f]{40}$ ]] || die "build needs a full 40-character commit SHA"
+    [ "$env" != "prod" ] || ci_only
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    tar -x --no-same-owner --no-same-permissions -C "$tmp" -f -
+    [ -f "$tmp/Dockerfile" ] || die "build: no Dockerfile in the upload"
+    for target in runner migrate; do
+      image="ballo-crm"
+      [ "$target" = "migrate" ] && image="ballo-crm-migrate"
+      docker build --target "$target" -t "ghcr.io/ballo-innovations/$image:$arg" "$tmp"
+    done
+    echo "built $arg for $env"
     ;;
 
   # --- deploy pipeline only -------------------------------------------------------------
