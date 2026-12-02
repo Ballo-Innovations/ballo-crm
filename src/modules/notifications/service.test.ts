@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   accountDealCreated,
+  contractSigned,
+  dealAssigned,
   dealStageChanged,
   dealUpdated,
   insightNotice,
@@ -125,5 +127,43 @@ describe("insightNotice", () => {
   it("keeps plain info and unowned insights out of the bell", () => {
     expect(insightNotice({ ...insight, severity: "INFO" }, "owner")).toBeNull();
     expect(insightNotice(insight, null)).toBeNull();
+  });
+});
+
+describe("dealAssigned", () => {
+  it("tells the new owner who handed them the deal, and opens it", () => {
+    expect(dealAssigned({ id: "d1", name: "Colocation, 2 racks", ownerId: "new" }, actor)).toEqual({
+      userId: "new",
+      kind: "DEAL_ASSIGNED",
+      title: "Colocation, 2 racks was assigned to you",
+      body: "Chanda Mwila made you the deal's owner.",
+      href: "/pipeline?open=d1",
+    });
+  });
+});
+
+describe("contractSigned", () => {
+  const contract = { id: "c1", title: "Kafue Mills MSA", accountName: "Kafue Mills" };
+
+  it("tells the account owner and the sender, each once, and opens the contract", () => {
+    const drafts = contractSigned(contract, { accountOwnerId: "owner", sentById: "legal" });
+    expect(drafts.map((d) => d.userId)).toEqual(["owner", "legal"]);
+    expect(drafts[0]).toEqual({
+      userId: "owner",
+      kind: "CONTRACT_SIGNED",
+      title: "Kafue Mills MSA was signed",
+      body: "Every signer has signed the contract for Kafue Mills. The signed PDF is ready.",
+      href: "/contracts?open=c1",
+    });
+  });
+
+  it("tells one person once when the account owner sent it", () => {
+    const drafts = contractSigned(contract, { accountOwnerId: "owner", sentById: "owner" });
+    expect(drafts.map((d) => d.userId)).toEqual(["owner"]);
+  });
+
+  it("skips a sender nobody recorded", () => {
+    const drafts = contractSigned(contract, { accountOwnerId: "owner", sentById: null });
+    expect(drafts.map((d) => d.userId)).toEqual(["owner"]);
   });
 });
