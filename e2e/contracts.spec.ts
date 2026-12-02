@@ -120,7 +120,7 @@ test("creates a contract from a template, generates, sends and gets it signed (T
   const signer = await browser.newContext({ viewport: page.viewportSize() ?? undefined });
   const sp = await signer.newPage();
   await sp.goto(new URL(link!).pathname);
-  await expect(sp.getByRole("heading", { name: /Master Services Agreement/ })).toBeVisible();
+  await expect(sp.getByRole("heading", { level: 1, name: /Master Services Agreement/ })).toBeVisible();
   const sign = sp.getByRole("button", { name: "Sign contract" });
   await expect(sign).toBeDisabled();
   await expect(sp.getByText("Add a signature to continue")).toBeVisible();
