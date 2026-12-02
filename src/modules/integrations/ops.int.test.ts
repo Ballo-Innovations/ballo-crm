@@ -114,6 +114,7 @@ afterAll(async () => {
   await db.engagementEvent.deleteMany({ where: { accountId } });
   await db.opportunity.deleteMany({ where: { name: { startsWith: TAG } } });
   await db.account.deleteMany({ where: { name: { startsWith: TAG } } });
+  await db.product.deleteMany({ where: { code: { startsWith: TAG } } });
   await db.user.deleteMany({ where: { id: { in: userIds } } });
 });
 
@@ -279,10 +280,14 @@ describe("E9-06 call and SMS from a contact", () => {
 
 describe("E9-07 eSPF sync", () => {
   it("sends {externalRef, name, sector, services[]}; the id and status show in the log", async () => {
+    // Its own product: other suites add and delete catalogue rows, so "any product" may be none.
+    const product = await db.product.create({
+      data: { code: `${TAG}-P`, name: `${TAG} Fibre`, category: "Connectivity", listPrice: 100 },
+    });
     await db.subscription.create({
       data: {
         accountId,
-        productCode: (await db.product.findFirstOrThrow()).code,
+        productCode: product.code,
         annualValue: 100,
         startDate: new Date("2026-01-01"),
       },
