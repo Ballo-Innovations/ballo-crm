@@ -8,7 +8,7 @@ import { Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, canEditRecord, opportunityReadFilter } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
@@ -45,6 +45,7 @@ type SavedMember = {
  * (ADMIN and MANAGER any, REP their own). Hidden deals are NOT_FOUND so ids do not leak.
  */
 async function editableDeal(user: SessionUser, opportunityId: string) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const opp = await db.opportunity.findFirst({
     where: { id: opportunityId, ...opportunityReadFilter(user) },
@@ -58,6 +59,7 @@ async function editableDeal(user: SessionUser, opportunityId: string) {
 }
 
 async function editableMember(user: SessionUser, memberId: string) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const member = await db.committeeMember.findUnique({
     where: { id: memberId },
@@ -74,6 +76,7 @@ export async function addCommitteeMember(
   opportunityId: string,
   raw: unknown,
 ): Promise<SavedMember> {
+  const db = tenantDb(user.organisationId);
   const opp = await editableDeal(user, opportunityId);
   const data = parseInput(committeeAddSchema, raw);
   const contact = await db.contact.findFirst({
@@ -96,7 +99,7 @@ export async function addCommitteeMember(
       },
       () => db.committeeMember.create({ data: { ...data, opportunityId }, select: MEMBER_FIELDS }),
     );
-    await recomputeOpportunity(opportunityId); // E4-02: the committee changed, so the score does
+    await recomputeOpportunity(db, opportunityId); // E4-02: the committee changed, so the score does
     return saved;
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
@@ -114,6 +117,7 @@ export async function updateCommitteeMember(
   memberId: string,
   raw: unknown,
 ): Promise<SavedMember> {
+  const db = tenantDb(user.organisationId);
   const before = await editableMember(user, memberId);
   const data = parseInput(committeeUpdateSchema, raw);
   const saved = await withAudit<SavedMember>(
@@ -127,18 +131,19 @@ export async function updateCommitteeMember(
     },
     () => db.committeeMember.update({ where: { id: memberId }, data, select: MEMBER_FIELDS }),
   );
-  await recomputeOpportunity(before.opportunityId);
+  await recomputeOpportunity(db, before.opportunityId);
   return saved;
 }
 
 /** Take someone off the committee; the contact itself stays on the account (E3-02). */
 export async function removeCommitteeMember(user: SessionUser, memberId: string): Promise<void> {
+  const db = tenantDb(user.organisationId);
   const before = await editableMember(user, memberId);
   await withAudit(
     { actor: user, entity: "CommitteeMember", entityId: memberId, action: "DELETE", before },
     () => db.committeeMember.delete({ where: { id: memberId } }),
   );
-  await recomputeOpportunity(before.opportunityId);
+  await recomputeOpportunity(db, before.opportunityId);
 }
 
 // ---------- Account plan and playbook (E3-04) ----------
@@ -157,6 +162,7 @@ const ID = /^[\w-]{1,40}$/;
  * marketing) and may see it. Hidden, missing and Tier 3 accounts are NOT_FOUND so ids do not leak.
  */
 async function plannableAccount(user: SessionUser, accountId: unknown) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "abm.manage");
   if (typeof accountId !== "string" || !ID.test(accountId)) {
     throw new AppError("NOT_FOUND", "That account isn't available.");
@@ -206,6 +212,7 @@ export async function saveAccountPlan(
   accountId: string,
   raw: unknown,
 ): Promise<SavedPlan> {
+  const db = tenantDb(user.organisationId);
   const account = await plannableAccount(user, accountId);
   const data = parseInput(accountPlanSchema, raw);
   return withAudit<SavedPlan>(
@@ -239,6 +246,7 @@ export async function setPlaybookTaskDone(
   accountId: string,
   raw: unknown,
 ): Promise<SavedPlan> {
+  const db = tenantDb(user.organisationId);
   const account = await plannableAccount(user, accountId);
   const data = parseInput(playbookToggleSchema, raw);
   const playbook = account.plan

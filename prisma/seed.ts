@@ -1,7 +1,8 @@
 /**
  * Seed entry point: `pnpm db:seed` (add `--reset` to wipe first).
  *
- * Seed v0 (E0-10): the 8 demo users, the product catalogue and 5 accounts with their
+ * Everything lands in one demo organisation, "Luangwa Networks" (ADR-005); a second, "Ballo", is
+ * the platform's own. Seed v0 (E0-10): the 8 demo users, the product catalogue and 5 accounts with their
  * subscriptions, and the 3 contract templates. Seed v1 (E10-01, prisma/seed-demo.ts) adds the demo around them: 60 accounts in
  * all, 180 contacts, 110 subscriptions, 150 deals, 600 engagement events and 25 contracts.
  *
@@ -22,7 +23,32 @@ import {
   seedUsers,
 } from "./seed-data";
 
-const db = new PrismaClient();
+/** The demo organisation (ADR-005). A fixed id, so every run and every environment agree. */
+const DEMO_ORG = {
+  id: "org_demo",
+  name: "Luangwa Networks",
+  slug: "luangwa",
+  industry:
+    "Connectivity, data-centre and cloud services for banks, mines, government and large companies.",
+};
+/** BalloCRM's own organisation: the "talk to sales" form writes its leads here (PLATFORM_ORG_SLUG). */
+const PLATFORM_ORG = { id: "org_ballo", name: "Ballo", slug: "ballo" };
+
+/** Organisations, users and memberships: the platform's own tables. */
+const platform = new PrismaClient();
+
+/**
+ * The demo organisation's data. Every business table defaults `organisationId` to the session
+ * setting `app.organisation_id`, so setting it on this client's connections stamps every row the
+ * seed writes, nested ones included. (The app never sets it: there the tenant client stamps rows.)
+ */
+function tenantUrl(organisationId: string): string {
+  const url = new URL(process.env.DATABASE_URL ?? "");
+  url.searchParams.set("options", `-c app.organisation_id=${organisationId}`);
+  return url.toString();
+}
+const db = new PrismaClient({ datasourceUrl: tenantUrl(DEMO_ORG.id) });
+const ORG = { organisationId: DEMO_ORG.id };
 
 // The seed runs in the migrate image, which ships only prisma/ and node_modules (no src/), so it
 // hashes with bcryptjs directly. Same library and cost as src/lib/password.ts.
@@ -34,7 +60,7 @@ const SUBSCRIPTION_START = new Date("2025-01-01T00:00:00Z");
 async function wipe() {
   // Every application table, in one statement so foreign keys never get in the way.
   const tables = Prisma.dmmf.datamodel.models.map((model) => `"${model.dbName ?? model.name}"`);
-  await db.$executeRawUnsafe(`TRUNCATE TABLE ${tables.join(", ")} RESTART IDENTITY CASCADE`);
+  await platform.$executeRawUnsafe(`TRUNCATE TABLE ${tables.join(", ")} RESTART IDENTITY CASCADE`);
 }
 
 async function main() {
@@ -45,20 +71,44 @@ async function main() {
   }
   if (reset) await wipe();
 
+  // The demo organisation is past onboarding and on the full plan; Ballo's own is a second one,
+  // so the admin belongs to two and the organisation switcher has something to switch to.
+  const ready = { plan: "ENTERPRISE", status: "ACTIVE" } as const;
+  for (const org of [DEMO_ORG, PLATFORM_ORG]) {
+    await platform.organisation.upsert({
+      where: { id: org.id },
+      update: { ...org, ...ready },
+      create: { ...org, ...ready, onboardedAt: new Date() },
+    });
+  }
+
   const password = await bcrypt.hash(DEMO_PASSWORD, BCRYPT_COST);
   const users = new Map<string, string>();
-  for (const user of seedUsers()) {
-    const saved = await db.user.upsert({
+  for (const { role, teamId, ...user } of seedUsers()) {
+    const saved = await platform.user.upsert({
       where: { email: user.email },
-      update: { name: user.name, role: user.role, teamId: user.teamId, password },
-      create: { ...user, password },
+      update: { name: user.name, password },
+      create: { ...user, password, lastOrganisationId: DEMO_ORG.id },
     });
     users.set(user.email, saved.id);
+    // Role and team belong to the membership, not the person.
+    const memberOf = [DEMO_ORG.id, ...(role === "ADMIN" ? [PLATFORM_ORG.id] : [])];
+    for (const organisationId of memberOf) {
+      await platform.membership.upsert({
+        where: { userId_organisationId: { userId: saved.id, organisationId } },
+        update: { role, teamId, active: true },
+        create: { userId: saved.id, organisationId, role, teamId },
+      });
+    }
   }
 
   const products = seedProducts();
   for (const product of products) {
-    await db.product.upsert({ where: { code: product.code }, update: product, create: product });
+    await db.product.upsert({
+      where: { organisationId_code: { ...ORG, code: product.code } },
+      update: product,
+      create: product,
+    });
   }
   const prices = new Map(products.map((product) => [product.code, product.listPrice]));
 
@@ -70,7 +120,7 @@ async function main() {
     // Health follows the lifecycle (scoring spec); the roll-up job keeps it current afterwards.
     const healthScore = HEALTH[fields.lifecycle];
     // Account names are not unique in the schema, so match the seeded one by name.
-    const existing = await db.account.findFirst({ where: { name: fields.name } });
+    const existing = await db.account.findFirst({ where: { ...ORG, name: fields.name } });
     const account = existing
       ? await db.account.update({
           where: { id: existing.id },
@@ -92,7 +142,9 @@ async function main() {
   // Contract templates (E7-01). Names are not unique in the schema, so match by name: a second
   // run updates the three in place instead of adding three more.
   for (const template of seedContractTemplates()) {
-    const existing = await db.contractTemplate.findFirst({ where: { name: template.name } });
+    const existing = await db.contractTemplate.findFirst({
+      where: { ...ORG, name: template.name },
+    });
     if (existing) {
       await db.contractTemplate.update({
         where: { id: existing.id },
@@ -137,14 +189,17 @@ const HEALTH: Record<string, number> = {
 async function seedDemo(users: Map<string, string>, prices: Map<string, number>): Promise<string> {
   const demo = buildDemo();
   const marker = demo.accounts[0]!.name;
-  if (await db.account.findFirst({ where: { name: marker }, select: { id: true } })) {
-    const total = await db.account.count();
+  if (await db.account.findFirst({ where: { ...ORG, name: marker }, select: { id: true } })) {
+    const total = await db.account.count({ where: ORG });
     return `${total} accounts (demo data already there; use --reset to rebuild it)`;
   }
 
   // Accounts, with subscriptions; the v0 accounts already exist.
   const accountId = new Map(
-    (await db.account.findMany({ select: { id: true, name: true } })).map((a) => [a.name, a.id]),
+    (await db.account.findMany({ where: ORG, select: { id: true, name: true } })).map((a) => [
+      a.name,
+      a.id,
+    ]),
   );
   for (const [index, { subscriptions, usage, ownerEmail, ...fields }] of demo.accounts.entries()) {
     const saved = await db.account.create({
@@ -168,7 +223,7 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
   });
   const contactIds = new Map<string, string[]>();
   for (const c of await db.contact.findMany({
-    where: { email: { in: demo.contacts.map((c) => c.email) } },
+    where: { ...ORG, email: { in: demo.contacts.map((c) => c.email) } },
     select: { id: true, accountId: true, email: true },
   })) {
     contactIds.set(c.accountId, [...(contactIds.get(c.accountId) ?? []), c.id]);
@@ -236,7 +291,9 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
   }
 
   // Contracts on the master services agreement template, with every merge field filled.
-  const template = await db.contractTemplate.findFirstOrThrow({ where: { name: MSA_TEMPLATE } });
+  const template = await db.contractTemplate.findFirstOrThrow({
+    where: { ...ORG, name: MSA_TEMPLATE },
+  });
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   await db.contract.createMany({
     data: demo.contracts.map((c) => ({
@@ -348,4 +405,4 @@ main()
     process.stderr.write(`${String(error)}\n`);
     process.exitCode = 1;
   })
-  .finally(() => db.$disconnect());
+  .finally(() => Promise.all([db.$disconnect(), platform.$disconnect()]));

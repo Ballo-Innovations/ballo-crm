@@ -42,7 +42,7 @@ export default async function ContractsPage({
   const [result, contract, templates, accounts, prefill] = await Promise.all([
     listContracts(user, q),
     openId && openId !== "new" ? getContract(user, openId).catch(() => "error" as const) : null,
-    canSend ? listTemplates() : [],
+    canSend ? listTemplates(user) : [],
     canSend ? listAccountOptions(user) : [],
     isNew && accountId ? prefillFor(user, accountId, opportunityId) : null,
   ]);

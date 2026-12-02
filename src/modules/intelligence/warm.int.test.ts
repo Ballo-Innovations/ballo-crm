@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import type { Transport } from "@/lib/narrative-client";
 import { ensureCatalogue } from "@/test/catalogue";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { warmDemoCache, withFocusOneLiners } from "./mutations";
 import { listFocus, listRecommendations } from "./queries";
@@ -17,22 +17,21 @@ const offline = {
   env: { url: undefined, apiKey: undefined },
   warn: () => {},
 };
+let org: TestOrg;
 let rep: SessionUser;
 let accountId = "";
 let dealId = "";
 
 beforeAll(async () => {
-  await ensureCatalogue();
-  const u = await db.user.create({
-    data: { email: `${TAG}@test.local`, name: TAG, password: "x", role: "REP", teamId: TAG },
-  });
-  rep = { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
+  org = await createTestOrg(TAG);
+  await ensureCatalogue(org.db);
+  rep = await org.user("rep", "REP", TAG);
   accountId = (
-    await db.account.create({
-      data: { name: `${TAG} Kafue Foods`, sector: "RETAIL", lifecycle: "ACTIVE", ownerId: u.id },
+    await org.db.account.create({
+      data: { name: `${TAG} Kafue Foods`, sector: "RETAIL", lifecycle: "ACTIVE", ownerId: rep.id },
     })
   ).id;
-  await db.subscription.create({
+  await org.db.subscription.create({
     data: {
       accountId,
       productCode: "COLO",
@@ -41,10 +40,10 @@ beforeAll(async () => {
     },
   });
   dealId = (
-    await db.opportunity.create({
+    await org.db.opportunity.create({
       data: {
         accountId,
-        ownerId: u.id,
+        ownerId: rep.id,
         name: `${TAG} Racks`,
         amount: 500_000_00,
         weightedValue: 200_000_00,
@@ -61,19 +60,14 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.aiArtifact.deleteMany({
-    where: { OR: [{ refId: { startsWith: accountId } }, { refId: dealId }] },
-  });
-  await db.opportunity.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: rep.id } });
+  await org?.remove();
 });
 
 describe("warmDemoCache with Brutus unreachable", () => {
   it("stores the account's recommendations with template narratives", async () => {
-    const out = await warmDemoCache({ now: NOW, deps: offline });
+    const out = await warmDemoCache(org.db, { now: NOW, deps: offline });
     expect(out.recommendations).toBeGreaterThanOrEqual(1);
-    const stored = await db.recommendation.findMany({ where: { accountId } });
+    const stored = await org.db.recommendation.findMany({ where: { accountId } });
     const draas = stored.find((r) => r.productCode === "DRAAS")!;
     expect(draas).toMatchObject({
       probability: 0.55,
@@ -84,10 +78,10 @@ describe("warmDemoCache with Brutus unreachable", () => {
   });
 
   it("caches every recommendation's text in AiArtifact, marked as the template", async () => {
-    const rows = await db.aiArtifact.findMany({
+    const rows = await org.db.aiArtifact.findMany({
       where: { kind: "RECO_NARRATIVE", refId: { startsWith: accountId } },
     });
-    const stored = await db.recommendation.findMany({ where: { accountId } });
+    const stored = await org.db.recommendation.findMany({ where: { accountId } });
     expect(rows).toHaveLength(stored.length);
     expect(rows.every((r) => r.model === "template" && r.output.startsWith("Recommend "))).toBe(
       true,
@@ -101,7 +95,9 @@ describe("warmDemoCache with Brutus unreachable", () => {
   });
 
   it("caches the one-liner of every Focus List row", async () => {
-    const row = await db.aiArtifact.findFirst({ where: { kind: "FOCUS_ONELINER", refId: dealId } });
+    const row = await org.db.aiArtifact.findFirst({
+      where: { kind: "FOCUS_ONELINER", refId: dealId },
+    });
     expect(row).toMatchObject({
       model: "template",
       output: "Closes in 10 days. Next: add a technical stakeholder.",
@@ -112,7 +108,7 @@ describe("warmDemoCache with Brutus unreachable", () => {
       calls += 1;
       return { status: 500, body: null };
     };
-    const list = await withFocusOneLiners(await listFocus(rep, NOW), {
+    const list = await withFocusOneLiners(org.db, await listFocus(rep, NOW), {
       env: { url: "https://brutus.test", apiKey: "k" },
       transport,
       warn: () => {},
@@ -126,18 +122,18 @@ describe("warmDemoCache with Brutus unreachable", () => {
 
   it("a second run adds no rows", async () => {
     const count = () =>
-      db.aiArtifact.count({
+      org.db.aiArtifact.count({
         where: { OR: [{ refId: { startsWith: accountId } }, { refId: dealId }] },
       });
     const before = await count();
-    await warmDemoCache({ now: NOW, deps: offline });
+    await warmDemoCache(org.db, { now: NOW, deps: offline });
     expect(await count()).toBe(before);
   });
 });
 
 describe("warmDemoCache with Brutus answering", () => {
   it("stores Brutus's words where they pass the check, and marks them as AI", async () => {
-    await db.aiArtifact.deleteMany({
+    await org.db.aiArtifact.deleteMany({
       where: { OR: [{ refId: { startsWith: accountId } }, { refId: dealId }] },
     });
     const transport: Transport = async ({ body }) => {
@@ -152,7 +148,7 @@ describe("warmDemoCache with Brutus answering", () => {
     };
     let paced = 0;
     let called = 0;
-    await warmDemoCache({
+    await warmDemoCache(org.db, {
       now: NOW,
       deps: {
         env: { url: "https://brutus.test", apiKey: "k" },
@@ -177,7 +173,7 @@ describe("warmDemoCache with Brutus answering", () => {
       narrativeSource: "ai",
       narrative: "They already have colocation with us, so offer disaster recovery next.",
     });
-    const focus = await db.aiArtifact.findFirstOrThrow({
+    const focus = await org.db.aiArtifact.findFirstOrThrow({
       where: { kind: "FOCUS_ONELINER", refId: dealId },
     });
     expect(focus).toMatchObject({

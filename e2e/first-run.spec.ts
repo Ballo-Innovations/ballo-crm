@@ -1,12 +1,11 @@
-import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { expect, test, type Page } from "@playwright/test";
 
 import { signIn } from "./helpers";
+import { DEMO_ORG_ID, db } from "./db";
 
 // First-run audit: a new user on an empty workspace hit dead ends. A rep in a team of their own
 // sees no accounts, which is the empty workspace even on the seeded CI database.
-const db = new PrismaClient();
 const TAG = `e2e-fr-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const PASSWORD = "First-run!2026";
 const emails: string[] = [];
@@ -18,8 +17,10 @@ async function newRep(project: string) {
       email,
       name: `New Rep ${project}`,
       password: await bcrypt.hash(PASSWORD, 10),
-      role: "REP",
-      teamId: `${TAG}-${project}`,
+      lastOrganisationId: DEMO_ORG_ID,
+      memberships: {
+        create: { organisationId: DEMO_ORG_ID, role: "REP", teamId: `${TAG}-${project}` },
+      },
     },
   });
   emails.push(email);

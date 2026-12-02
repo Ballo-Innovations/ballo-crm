@@ -1,10 +1,9 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { signIn } from "./helpers";
+import { db } from "./db";
 
 // E1-02: convert a qualified lead to a new account and a deal; the deal appears in Qualify.
-const db = new PrismaClient();
 const TAG = `e2e-cv-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {

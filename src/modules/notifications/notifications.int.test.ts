@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import {
   changeOpportunityStage,
@@ -10,6 +9,7 @@ import {
   createOpportunity,
   updateOpportunity,
 } from "@/modules/pipeline/mutations";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import {
   createNotification,
@@ -22,7 +22,7 @@ import { countUnread, getNotificationFeed, listNotifications } from "./queries";
 // The bell against a real database: stored per user, never for the actor, marked read with an
 // audit row, and produced by the pipeline's writes.
 const TAG = `ntf${Date.now().toString(36)}`;
-const userIds: string[] = [];
+let org: TestOrg;
 let rep: SessionUser;
 let other: SessionUser;
 let manager: SessionUser;
@@ -41,30 +41,19 @@ async function caught(p: Promise<unknown>): Promise<AppError> {
 const kinds = async (u: SessionUser) => (await listNotifications(u)).map((n) => n.kind);
 
 beforeAll(async () => {
-  const mk = async (s: string, role: SessionUser["role"], teamId: string | null) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${s}@test.local`, name: `User ${s}`, password: "x", role, teamId },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  rep = await mk("rep", "REP", `${TAG}-a`);
-  other = await mk("other", "REP", `${TAG}-b`);
-  manager = await mk("mgr", "MANAGER", null);
+  org = await createTestOrg(TAG);
+  rep = await org.user("rep", "REP", `${TAG}-a`);
+  other = await org.user("other", "REP", `${TAG}-b`);
+  manager = await org.user("mgr", "MANAGER");
   accountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Kafue Foods`, sector: "RETAIL", ownerId: rep.id },
     })
   ).id;
 });
 
 afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.lead.deleteMany({ where: { company: { startsWith: TAG } } });
-  await db.opportunity.deleteMany({ where: { account: { name: { startsWith: TAG } } } });
-  await db.contact.deleteMany({ where: { account: { name: { startsWith: TAG } } } });
-  await db.account.deleteMany({ where: { name: { startsWith: TAG } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
+  await org.remove();
 });
 
 describe("createNotification", () => {
@@ -76,24 +65,30 @@ describe("createNotification", () => {
       body: "b",
       href: "/x",
     };
-    expect(await createNotification(draft, manager.id)).toBe(1);
-    expect(await createNotification(draft, rep.id)).toBe(0);
-    expect(await createNotifications([null, { ...draft, userId: null }], manager.id)).toBe(0);
+    expect(await createNotification(org.id, draft, manager.id)).toBe(1);
+    expect(await createNotification(org.id, draft, rep.id)).toBe(0);
+    expect(await createNotifications(org.id, [null, { ...draft, userId: null }], manager.id)).toBe(
+      0,
+    );
     const [n] = await listNotifications(rep);
     expect(n).toMatchObject({ title: `${TAG} hi`, body: "b", href: "/x", read: false });
   });
 
   it("never throws, even for a user that does not exist", async () => {
     await expect(
-      createNotification({ userId: "missing-user", kind: "INSIGHT", title: "t", body: "b" }, null),
+      createNotification(
+        org.id,
+        { userId: "missing-user", kind: "INSIGHT", title: "t", body: "b" },
+        null,
+      ),
     ).resolves.toBe(0);
   });
 });
 
 describe("queries", () => {
   it("list newest first, only the caller's own, with the unread count", async () => {
-    await db.notification.deleteMany({ where: { userId: { in: [rep.id, other.id] } } });
-    await db.notification.createMany({
+    await org.db.notification.deleteMany({ where: { userId: { in: [rep.id, other.id] } } });
+    await org.db.notification.createMany({
       data: [
         {
           userId: rep.id,
@@ -114,7 +109,7 @@ describe("queries", () => {
   });
 
   it("caps the list", async () => {
-    await db.notification.createMany({
+    await org.db.notification.createMany({
       data: Array.from({ length: 25 }, (_, i) => ({
         userId: other.id,
         kind: "INSIGHT" as const,
@@ -129,33 +124,37 @@ describe("queries", () => {
 
 describe("mark read", () => {
   it("marks one of your own read, audited, and is idempotent", async () => {
-    const n = await db.notification.create({
+    const n = await org.db.notification.create({
       data: { userId: rep.id, kind: "INSIGHT", title: "one", body: "b" },
     });
     await markNotificationRead(rep, n.id);
     expect(
-      (await db.notification.findUniqueOrThrow({ where: { id: n.id } })).readAt,
+      (await org.db.notification.findUniqueOrThrow({ where: { id: n.id } })).readAt,
     ).not.toBeNull();
-    const audits = await db.auditLog.count({
+    const audits = await org.db.auditLog.count({
       where: { entity: "Notification", entityId: n.id, actorId: rep.id },
     });
     expect(audits).toBe(1);
     await markNotificationRead(rep, n.id);
-    expect(await db.auditLog.count({ where: { entity: "Notification", entityId: n.id } })).toBe(1);
+    expect(await org.db.auditLog.count({ where: { entity: "Notification", entityId: n.id } })).toBe(
+      1,
+    );
   });
 
   it("cannot touch someone else's, and rejects a bad id", async () => {
-    const n = await db.notification.create({
+    const n = await org.db.notification.create({
       data: { userId: other.id, kind: "INSIGHT", title: "theirs", body: "b" },
     });
     expect((await caught(markNotificationRead(rep, n.id))).code).toBe("NOT_FOUND");
-    expect((await db.notification.findUniqueOrThrow({ where: { id: n.id } })).readAt).toBeNull();
+    expect(
+      (await org.db.notification.findUniqueOrThrow({ where: { id: n.id } })).readAt,
+    ).toBeNull();
     expect((await caught(markNotificationRead(rep, ""))).code).toBe("VALIDATION");
     expect((await caught(markNotificationRead(rep, 42))).code).toBe("VALIDATION");
   });
 
   it("marks all of yours read and leaves others alone", async () => {
-    await db.notification.create({
+    await org.db.notification.create({
       data: { userId: rep.id, kind: "INSIGHT", title: "a", body: "b" },
     });
     const before = await countUnread(other);
@@ -164,7 +163,7 @@ describe("mark read", () => {
     expect(await countUnread(other)).toBe(before);
     expect(await markAllNotificationsRead(rep)).toBe(0);
     expect(
-      await db.auditLog.count({
+      await org.db.auditLog.count({
         where: { entity: "Notification", entityId: rep.id, actorId: rep.id },
       }),
     ).toBe(1);
@@ -183,7 +182,7 @@ describe("producers", () => {
   });
 
   it("a manager's deal on your account, stage move and edit tell the owner; your own do not", async () => {
-    await db.notification.deleteMany({ where: { userId: { in: [rep.id, manager.id] } } });
+    await org.db.notification.deleteMany({ where: { userId: { in: [rep.id, manager.id] } } });
     const mine = await createOpportunity(rep, dealInput("mine"));
     await changeOpportunityStage(rep, mine.id, { stage: "DISCOVER" });
     await updateOpportunity(rep, mine.id, dealInput("mine edited"));
@@ -199,7 +198,7 @@ describe("producers", () => {
     ]);
     const stage = (await listNotifications(rep))[2];
     expect(stage).toMatchObject({
-      body: "User mgr moved it from Discover to Propose.",
+      body: `${manager.name} moved it from Discover to Propose.`,
       href: `/pipeline?open=${mine.id}`,
     });
     expect((await listNotifications(rep))[0].href).toBe(`/pipeline?open=${theirs.id}`);
@@ -207,7 +206,7 @@ describe("producers", () => {
   });
 
   it("converting your lead tells you, and the deal points at the new opportunity", async () => {
-    await db.notification.deleteMany({ where: { userId: rep.id } });
+    await org.db.notification.deleteMany({ where: { userId: rep.id } });
     const lead = await createLead(rep, {
       company: `${TAG} Lusaka Grain`,
       contactName: "Mwila Banda",

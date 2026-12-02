@@ -8,7 +8,8 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { db as platformDb } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, can } from "@/lib/rbac";
 import { SECTOR_LABEL } from "@/modules/accounts/types";
 
@@ -77,6 +78,7 @@ export async function listContracts(
   user: SessionUser,
   q = "",
 ): Promise<{ rows: ContractRow[]; total: number }> {
+  const db = tenantDb(user.organisationId);
   const search = q.trim();
   const where: Prisma.ContractWhereInput = {
     AND: [
@@ -99,6 +101,7 @@ export async function listContracts(
 }
 
 export async function getContract(user: SessionUser, id: string): Promise<ContractDetail | null> {
+  const db = tenantDb(user.organisationId);
   const c = await db.contract.findFirst({
     where: { AND: [visible(user), { id }] },
     select: {
@@ -134,13 +137,15 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
 
 /** For the download route: the stored file keys of a contract the user can see. */
 export async function contractFiles(user: SessionUser, id: string) {
+  const db = tenantDb(user.organisationId);
   return db.contract.findFirst({
     where: { AND: [visible(user), { id }] },
     select: { id: true, title: true, pdfKey: true, signedPdfKey: true },
   });
 }
 
-export async function listTemplates(): Promise<TemplateOption[]> {
+export async function listTemplates(user: SessionUser): Promise<TemplateOption[]> {
+  const db = tenantDb(user.organisationId);
   const rows = await db.contractTemplate.findMany({ orderBy: { name: "asc" } });
   return rows.map((t) => ({
     id: t.id,
@@ -151,6 +156,7 @@ export async function listTemplates(): Promise<TemplateOption[]> {
 }
 
 export async function listAccountOptions(user: SessionUser): Promise<AccountOption[]> {
+  const db = tenantDb(user.organisationId);
   return db.account.findMany({
     where: accountReadFilter(user),
     select: { id: true, name: true },
@@ -165,6 +171,7 @@ export async function prefillFor(
   opportunityId: string | null,
   today = new Date(),
 ): Promise<{ values: MergeValues; opportunity: { id: string; name: string } | null } | null> {
+  const db = tenantDb(user.organisationId);
   const account = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
     select: {
@@ -216,6 +223,7 @@ export async function prefillFor(
 
 /** E7-06: signed and active contracts ending within 90 days, soonest first. */
 export async function listRenewals(user: SessionUser, now = new Date()): Promise<RenewalRow[]> {
+  const db = tenantDb(user.organisationId);
   const rows = await db.contract.findMany({
     where: {
       AND: [
@@ -234,7 +242,8 @@ export async function listRenewals(user: SessionUser, now = new Date()): Promise
 /** The public signing page (no session): only this signer's own details. */
 export async function getSigningView(token: string): Promise<SigningView | null> {
   if (!/^[\w-]{20,100}$/.test(token)) return null;
-  const s = await db.signer.findUnique({
+  // The token is the secret and is unique across the platform: it names the organisation.
+  const s = await platformDb.signer.findUnique({
     where: { token },
     include: {
       contract: {

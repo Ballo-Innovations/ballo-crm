@@ -548,7 +548,7 @@ Built in `src/app/page.tsx` and `src/components/marketing/`.
   Reference: option B in `docs/03-design/reference/header-scroll-options.html`.
 - **Hero:** centred. A `--soft` chip with a black "New" tag, then the headline in Urbanist 700 with
   tight tracking: "The commercial picture," in `--ink`, "in one place." in `--mute` on the next
-  line. One intro line, then "Sign in to Infratel" (hero button) and "See how it works" (`--soft`
+  line. One intro line, then "Start free trial" (hero button) and "See how it works" (`--soft`
   pill).
 - **Product preview:** a `--main` stage with rounded top corners holding a slice of the app (the
   real sidebar, `KpiCard`, `GradeBadge`, `EntityAvatar`). Pill tabs switch Dashboard, Pipeline and

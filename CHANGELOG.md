@@ -7,6 +7,52 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Changed
+
+- Deploy notes for multi-tenancy (runbook, "Multi-tenancy: what the deploy of ADR-005
+  changes"): the migration moves existing data into an organisation named "Infratel" (slug
+  `infratel`); everyone must sign in again, because old session tokens carry no organisation;
+  webhook URLs need `?org=<slug>` (`/api/v1/webhooks/balloads`,
+  `/api/v1/webhooks/email/inbound`); `User.role`, `teamId` and `active` moved to `Membership`;
+  `Product.code` is unique per organisation, no longer across the database.
+- Docs brought in line with the SaaS: AGENTS.md, README, vision, PRD (new section 6), goals (new
+  G8), architecture, data model, API spec, adapters, security, definition of done, test
+  strategy, test cases (TC-90 to TC-99), seed spec, runbook, and epic E12 in the tickets.
+
+### Added
+
+- E12-01 to E12-08: BalloCRM is a multi-tenant SaaS (ADR-005). It was a single-company install
+  built for Infratel; now any B2B sales team can sign up and work in its own organisation.
+  - Organisations and memberships: `Organisation` is the tenant, `Membership` holds a person's
+    role, team and active flag in it (one email, several organisations), and every business
+    table carries `organisationId`. `Invite` is a table only so far.
+  - Isolation: every module reads and writes through `tenantDb(organisationId)`
+    (`src/lib/tenant-db.ts`, rule in `src/lib/tenant-scope.ts`); a write that skips it fails.
+    Each module has an `isolation.int.test.ts` proving one organisation cannot read or change
+    another's data.
+  - Session and switching: the session names one organisation (JWT claims `org`, `role`,
+    `teamId`); sign-in opens the one used last; the organisation switcher moves between them and
+    a signed-in person can set up another organisation.
+  - Sign-up at `/signup`: creates the person, their organisation on a 14-day trial and an Admin
+    membership, then goes to onboarding. Rate-limited.
+  - Plans in `src/lib/plans.ts`: Starter K450 and Growth K950 per user per month, Enterprise on
+    request. The seat limit (5, 25, unlimited) is enforced when adding or reactivating a member.
+  - Pricing at `/pricing` and on the landing page (`e2e/pricing.spec.ts`).
+  - Stage settings per organisation (`PipelineStage`): each stage's name, win probability and
+    whether it is used; the six stages stay fixed.
+  - Onboarding at `/onboarding`: the admin describes the business, Brutus drafts the stage
+    settings and a starter product list, and nothing is saved until the admin confirms. A bad
+    reply falls back to the standard template.
+  - Public entry points name their organisation: API keys belong to one, webhooks take
+    `?org=<slug>`, the lead form is `/enquiry?org=<slug>`, and the nightly job runs once per
+    organisation. New variable `PLATFORM_ORG_SLUG` (default `ballo`).
+  - Seed: the demo organisation is "Luangwa Networks" (`luangwa`); "Ballo" (`ballo`) is the
+    platform's own.
+  - Not built yet (E12-09 onward): row-level security, billing and payment, enforcing the trial
+    end, emailed invitations, a platform admin console,
+    per-organisation sectors, currency and time zone, free-form stages, a stage settings screen
+    after onboarding, per-organisation webhook secrets and recommendation rules.
+
 ### Fixed
 
 - A deal reassigned to a rep on another team's account now shows on their board, opens from their "assigned to you" notification and counts in their focus list and dashboards. Deals were only visible through the account's owner.

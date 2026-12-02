@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { recomputeOpportunity, runNightlyJob, sectorMedianAmount } from "./mutations";
 import type { ScoreExplanation } from "./types";
@@ -14,13 +14,14 @@ const DAY = 86_400_000;
 // The job also warms the narrative cache (E10-02); no test may reach Brutus.
 const OFFLINE = { env: { url: undefined, apiKey: undefined }, warn: () => {} };
 const T = new Date();
+let org: TestOrg;
 let admin: SessionUser;
 let manager: SessionUser;
 let accountId = "";
 const deals = { fresh: "", quiet: "", won: "" };
 
 const deal = (id: string) =>
-  db.opportunity.findUniqueOrThrow({
+  org.db.opportunity.findUniqueOrThrow({
     where: { id },
     select: {
       score: true,
@@ -31,31 +32,27 @@ const deal = (id: string) =>
   });
 
 beforeAll(async () => {
-  const mk = async (suffix: string, role: "ADMIN" | "MANAGER") => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: TAG, password: "x", role },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
+  org = await createTestOrg(TAG);
+  const mk = org.user;
   admin = await mk("admin", "ADMIN");
   manager = await mk("manager", "MANAGER");
   accountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Co`, sector: "TELECOMS", lifecycle: "ACTIVE", ownerId: admin.id },
     })
   ).id;
   const roles = ["ECONOMIC_BUYER", "CHAMPION", "TECHNICAL_BUYER", "PROCUREMENT"] as const;
   const contacts = await Promise.all(
-    roles.map((r) => db.contact.create({ data: { accountId, firstName: r, lastName: TAG } })),
+    roles.map((r) => org.db.contact.create({ data: { accountId, firstName: r, lastName: TAG } })),
   );
   // A deal at the sector's median amount does not move the median, so its size always fits.
-  const amount = (await sectorMedianAmount(db, "TELECOMS")) ?? 600_000_00;
+  const amount = (await sectorMedianAmount(org.db, "TELECOMS")) ?? 600_000_00;
   const mkDeal = (
     name: string,
     stage: "NEGOTIATE" | "QUALIFY" | "CLOSED_WON",
     lastActivityAt: Date,
   ) =>
-    db.opportunity.create({
+    org.db.opportunity.create({
       data: {
         accountId,
         name: `${TAG} ${name}`,
@@ -87,7 +84,7 @@ beforeAll(async () => {
   deals.won = (await mkDeal("won", "CLOSED_WON", T)).id;
   // Engagement 100 for the account, from events on the account only (not linked to a deal, so
   // they are not the deal's own activity).
-  await db.engagementEvent.createMany({
+  await org.db.engagementEvent.createMany({
     data: [1, 2, 3, 4].map((d) => ({
       accountId,
       type: "DC_TOUR" as const,
@@ -98,19 +95,16 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { actorId: { in: [admin.id, manager.id] } } });
-  await db.engagementEvent.deleteMany({ where: { accountId } });
-  await db.opportunity.deleteMany({ where: { accountId } });
-  await db.contact.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: { in: [admin.id, manager.id] } } });
+  await org?.remove();
 });
 
 describe("runNightlyJob", () => {
   it("recomputes every open opportunity, writes ScoreHistory, and leaves closed deals alone", async () => {
-    const openCount = await db.opportunity.count({
+    const openCount = await org.db.opportunity.count({
       where: { stage: { notIn: ["CLOSED_WON", "CLOSED_LOST"] } },
     });
+    // The organisation's own open deals, and only those: fresh and quiet.
+    expect(openCount).toBe(2);
     const out = await runNightlyJob({ deps: OFFLINE, actor: admin, now: T });
     expect(out.opportunities).toBe(openCount);
 
@@ -157,8 +151,11 @@ describe("runNightlyJob", () => {
 
   it("logging activity brings the grade back on the next run", async () => {
     const later = new Date(T.getTime() + 3 * DAY);
-    await db.opportunity.update({ where: { id: deals.quiet }, data: { lastActivityAt: later } });
-    await recomputeOpportunity(deals.quiet, { now: later });
+    await org.db.opportunity.update({
+      where: { id: deals.quiet },
+      data: { lastActivityAt: later },
+    });
+    await recomputeOpportunity(org.db, deals.quiet, { now: later });
     expect(await deal(deals.quiet)).toMatchObject({ score: 75, grade: "PLATINUM" });
   });
 
@@ -172,7 +169,7 @@ describe("runNightlyJob", () => {
     expect(denied).toBeInstanceOf(AppError);
     expect((denied as AppError).code).toBe("FORBIDDEN");
 
-    const row = await db.auditLog.findFirst({
+    const row = await org.db.auditLog.findFirst({
       where: { actorId: admin.id, entity: "Job", entityId: "nightly-recompute" },
       orderBy: { at: "desc" },
     });
@@ -181,16 +178,18 @@ describe("runNightlyJob", () => {
   });
 
   it("the scheduler's run has no actor and is audited too", async () => {
-    const before = await db.auditLog.count({
+    const before = await org.db.auditLog.count({
       where: { actorId: null, entity: "Job", entityId: "nightly-recompute" },
     });
-    await runNightlyJob({ deps: OFFLINE, actor: null, now: new Date(T.getTime() + 3 * DAY) });
-    const after = await db.auditLog.count({
+    await runNightlyJob({
+      deps: OFFLINE,
+      actor: null,
+      organisationId: org.id,
+      now: new Date(T.getTime() + 3 * DAY),
+    });
+    const after = await org.db.auditLog.count({
       where: { actorId: null, entity: "Job", entityId: "nightly-recompute" },
     });
     expect(after).toBe(before + 1);
-    await db.auditLog.deleteMany({
-      where: { actorId: null, entity: "Job", entityId: "nightly-recompute", at: { gte: T } },
-    });
   });
 });

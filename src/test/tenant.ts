@@ -1,0 +1,99 @@
+import type { SessionUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { tenantDb, type TenantDb } from "@/lib/tenant-db";
+
+/**
+ * An organisation of a test's own (ADR-005). Integration tests share one database, so each
+ * builds what it needs inside its own organisation and removes it afterwards:
+ *
+ *   const org = await createTestOrg(TAG);
+ *   const rep = await org.user("rep", "REP", "team-a");
+ *   await org.db.account.create({ data: { name: "Acme", sector: "RETAIL", ownerId: rep.id } });
+ *   afterAll(() => org.remove());
+ *
+ * `org.db` is the tenant client, so rows are stamped and filtered exactly as in the app. A test
+ * that proves isolation makes a second organisation and shows it cannot see the first.
+ */
+export type TestOrg = {
+  id: string;
+  slug: string;
+  db: TenantDb;
+  /** A member with this role (and team); the returned value is what a session would carry. */
+  user(suffix: string, role: SessionUser["role"], teamId?: string | null): Promise<SessionUser>;
+  /** Deletes the organisation, everything in it, and the users this helper made for it. */
+  remove(): Promise<void>;
+};
+
+// Children before parents: several relations refuse to delete a parent that is still in use.
+const TENANT_TABLES = [
+  "notification",
+  "pipelineStage",
+  "scoreHistory",
+  "committeeMember",
+  "signer",
+  "contract",
+  "contractTemplate",
+  "recommendation",
+  "insight",
+  "accountPlan",
+  "engagementEvent",
+  "subscription",
+  "opportunity",
+  "lead",
+  "contact",
+  "account",
+  "product",
+  "auditLog",
+  "apiKey",
+  "integrationLog",
+  "aiArtifact",
+  "invite",
+  "membership",
+] as const;
+
+type Deletable = { deleteMany(args: { where: { organisationId: string } }): Promise<unknown> };
+
+export async function createTestOrg(tag: string, name = `${tag} Org`): Promise<TestOrg> {
+  const slug = tag.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const org = await db.organisation.create({
+    data: { name, slug, status: "ACTIVE", plan: "ENTERPRISE", onboardedAt: new Date() },
+  });
+  const userIds: string[] = [];
+  return {
+    id: org.id,
+    slug,
+    db: tenantDb(org.id),
+    async user(suffix, role, teamId = null) {
+      const user = await db.user.create({
+        data: {
+          email: `${tag}-${suffix}@test.local`,
+          name: `${tag} ${suffix}`,
+          password: "x",
+          lastOrganisationId: org.id,
+          memberships: { create: { organisationId: org.id, role, teamId } },
+        },
+      });
+      userIds.push(user.id);
+      return {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        organisationId: org.id,
+        role,
+        teamId,
+      };
+    },
+    async remove() {
+      for (const table of TENANT_TABLES) {
+        await (db[table] as unknown as Deletable).deleteMany({
+          where: { organisationId: org.id },
+        });
+      }
+      await db.organisation.deleteMany({ where: { id: org.id } });
+      // Users made through the app during the test (createUser) share the tag in their email.
+      await db.user.deleteMany({
+        where: { OR: [{ id: { in: userIds } }, { email: { startsWith: `${tag}-` } }] },
+      });
+    },
+  };
+}

@@ -1,11 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { DEMO_ORG_ID, db } from "./db";
 
 // Settings, Products (first-run audit): the catalogue came only from the seed, so a fresh
 // workspace had no way to add what it sells. Each run adds its own product and removes it.
-const db = new PrismaClient();
 const TAG = `E2E${Date.now().toString(36).toUpperCase().slice(-5)}`;
 
 test.afterAll(async () => {
@@ -35,7 +34,9 @@ test("an admin adds a product after fixing the form, then changes its price", as
   await expectNoHorizontalScroll(page);
   await dialog.getByRole("button", { name: "Add product" }).click();
   await expect(page.getByText("Product added")).toBeVisible();
-  expect(await db.product.findUnique({ where: { code } })).toMatchObject({
+  expect(
+    await db.product.findFirst({ where: { organisationId: DEMO_ORG_ID, code } }),
+  ).toMatchObject({
     name: "Business Voice",
     listPrice: 4_800_000,
   });
@@ -46,5 +47,7 @@ test("an admin adds a product after fixing the form, then changes its price", as
   await edit.getByLabel("List price, kwacha a year").fill("50000");
   await edit.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Product saved")).toBeVisible();
-  expect((await db.product.findUnique({ where: { code } }))?.listPrice).toBe(5_000_000);
+  expect(
+    (await db.product.findFirst({ where: { organisationId: DEMO_ORG_ID, code } }))?.listPrice,
+  ).toBe(5_000_000);
 });

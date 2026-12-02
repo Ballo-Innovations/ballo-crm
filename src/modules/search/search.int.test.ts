@@ -1,38 +1,33 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { searchRecords } from "./queries";
 
 // E8-06: global search across accounts, contacts, opportunities and contracts, scoped by row filters.
 const TAG = `sr${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+let org: TestOrg;
 let admin: SessionUser;
 let repA: SessionUser;
 let repB: SessionUser;
-const ids: { accounts: string[]; templates: string[] } = { accounts: [], templates: [] };
 
 beforeAll(async () => {
-  const mk = async (s: string, role: SessionUser["role"], teamId: string | null) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${s}@test.local`, name: `${TAG} ${s}`, password: "x", role, teamId },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  admin = await mk("admin", "ADMIN", null);
-  repA = await mk("repa", "REP", `${TAG}-a`);
-  repB = await mk("repb", "REP", `${TAG}-b`);
-  const template = await db.contractTemplate.create({ data: { name: `${TAG} MSA`, body: "x" } });
-  ids.templates.push(template.id);
+  org = await createTestOrg(TAG);
+  admin = await org.user("admin", "ADMIN", null);
+  repA = await org.user("repa", "REP", `${TAG}-a`);
+  repB = await org.user("repb", "REP", `${TAG}-b`);
+  const template = await org.db.contractTemplate.create({
+    data: { name: `${TAG} MSA`, body: "x" },
+  });
   for (const [owner, label] of [
     [repA, "Alpha"],
     [repB, "Bravo"],
   ] as const) {
-    const a = await db.account.create({
+    const a = await org.db.account.create({
       data: { name: `${TAG} ${label} Mills`, sector: "RETAIL", ownerId: owner.id },
     });
-    ids.accounts.push(a.id);
-    await db.contact.create({
+    await org.db.contact.create({
       data: {
         accountId: a.id,
         firstName: `${TAG}`,
@@ -40,7 +35,7 @@ beforeAll(async () => {
         email: `${label}@x.zm`,
       },
     });
-    await db.opportunity.create({
+    await org.db.opportunity.create({
       data: {
         name: `${TAG} ${label} Racks`,
         accountId: a.id,
@@ -49,7 +44,7 @@ beforeAll(async () => {
         closeDate: new Date("2027-01-31"),
       },
     });
-    await db.contract.create({
+    await org.db.contract.create({
       data: {
         accountId: a.id,
         templateId: template.id,
@@ -64,12 +59,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.contract.deleteMany({ where: { accountId: { in: ids.accounts } } });
-  await db.contractTemplate.deleteMany({ where: { id: { in: ids.templates } } });
-  await db.opportunity.deleteMany({ where: { accountId: { in: ids.accounts } } });
-  await db.contact.deleteMany({ where: { accountId: { in: ids.accounts } } });
-  await db.account.deleteMany({ where: { id: { in: ids.accounts } } });
-  await db.user.deleteMany({ where: { id: { in: [admin.id, repA.id, repB.id] } } });
+  await org.remove();
 });
 
 describe("searchRecords", () => {

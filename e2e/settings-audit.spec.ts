@@ -1,10 +1,9 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { signIn, signInWait } from "./helpers";
+import { db, withRole } from "./db";
 
 // E8-02: Settings, Audit log. A Kanban move (TC-11) shows with its stage diff (TC-70).
-const db = new PrismaClient();
 const TAG = `e2e-au-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -23,7 +22,7 @@ test.afterAll(async () => {
 test("a stage move shows in the audit log with its before and after", async ({ page }, info) => {
   test.slow();
   const prefix = `${TAG}-${info.project.name}${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: { name: `${prefix} Kafue`, sector: "RETAIL", ownerId: admin.id },
   });

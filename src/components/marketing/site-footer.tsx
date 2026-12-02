@@ -5,9 +5,11 @@ import { siteConfig } from "@/lib/site";
 import { BrandLogo } from "./brand-logo";
 
 const links = [
-  { label: "Product", href: "#product" },
-  { label: "Features", href: "#features" },
-  { label: "Who it's for", href: "#roles" },
+  { label: "Product", href: "/#product" },
+  { label: "Features", href: "/#features" },
+  { label: "Who it's for", href: "/#roles" },
+  { label: "Pricing", href: "/pricing" },
+  { label: "Talk to sales", href: "/enquiry" },
   { label: "Sign in", href: "/login" },
 ];
 
@@ -32,7 +34,7 @@ export function SiteFooter() {
         </nav>
       </div>
       <p className="text-mute border-line mt-8 border-t pt-6 text-xs">
-        © 2026 {siteConfig.name}. Built for Infratel, iHub Hackathon 2026.
+        © 2026 {siteConfig.name}. The CRM for B2B sales teams, priced in kwacha.
       </p>
     </footer>
   );

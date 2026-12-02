@@ -110,3 +110,19 @@ describe("lead intake routes", () => {
     expect(isPublicPath("/leads")).toBe(false);
   });
 });
+
+// ADR-005: the marketing site's way in is public; a signed-in person has no use for sign-up.
+describe("sign-up and pricing", () => {
+  it.each(["/signup", "/pricing"])("%s is public", (path) => {
+    expect(isPublicPath(path)).toBe(true);
+    expect(guardRoute(path, "", false)).toEqual({ kind: "next" });
+  });
+
+  it("sends a signed-in person from sign-up to the app", () => {
+    expect(guardRoute("/signup", "", true)).toEqual({ kind: "redirect", to: "/dashboard" });
+  });
+
+  it("keeps onboarding behind sign-in", () => {
+    expect(guardRoute("/onboarding", "", false).kind).toBe("redirect");
+  });
+});

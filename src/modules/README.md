@@ -3,22 +3,30 @@
 One folder per business module; the folder is the ownership boundary
 (`docs/02-architecture/01-architecture.md`).
 
-| Module          | Owner | Epic   | Scope                                                                 |
-| --------------- | ----- | ------ | --------------------------------------------------------------------- |
-| `pipeline/`     | Dev A | E1     | Leads, opportunities, stages, Kanban.                                 |
-| `accounts/`     | Dev A | E2     | Account 360, contacts, subscriptions.                                 |
-| `abm/`          | Dev C | E3     | Buying committees, account plans, playbooks.                          |
-| `engagement/`   | Dev C | E3     | Engagement events (DC tours, demos, events) and the unified timeline. |
-| `intelligence/` | Dev B | E4, E5 | Scoring, grading, recommender, insights, LLM narration.               |
-| `dashboards/`   | Dev B | E6     | VSI, forecast, charts.                                                |
-| `contracts/`    | Dev C | E7     | Templates, PDF, e-sign, renewals.                                     |
-| `cims/`         | Dev A | E8     | RBAC admin, audit log, API keys, data protection.                     |
-| `integrations/` | Dev C | E9     | Adapter interfaces, registry, mocks.                                  |
+| Module           | Owner | Epic   | Scope                                                                 |
+| ---------------- | ----- | ------ | --------------------------------------------------------------------- |
+| `pipeline/`      | Dev A | E1     | Leads, opportunities, stages, Kanban.                                 |
+| `accounts/`      | Dev A | E2     | Account 360, contacts, subscriptions.                                 |
+| `abm/`           | Dev C | E3     | Buying committees, account plans, playbooks.                          |
+| `engagement/`    | Dev C | E3     | Engagement events (DC tours, demos, events) and the unified timeline. |
+| `intelligence/`  | Dev B | E4, E5 | Scoring, grading, recommender, insights, LLM narration.               |
+| `dashboards/`    | Dev B | E6     | VSI, forecast, charts.                                                |
+| `contracts/`     | Dev C | E7     | Templates, PDF, e-sign, renewals.                                     |
+| `cims/`          | Dev A | E8     | RBAC admin, audit log, API keys, data protection.                     |
+| `integrations/`  | Dev C | E9     | Adapter interfaces, registry, mocks.                                  |
+| `organisations/` | Dev A | E12    | Sign-up, memberships, organisation switching (ADR-005).               |
+| `onboarding/`    | Dev A | E12    | First-run setup: stage settings and products drafted by Brutus.       |
+| `search/`        | Dev A | E8     | Global search.                                                        |
 
 Each module exposes the same four files:
 
 - `actions.ts` - server actions (`requireRole` -> zod parse -> `withAudit`)
 - `queries.ts` - reads, including row-level filters
+- `isolation.int.test.ts` - proves another organisation cannot read or change this module's data
+
+All data access goes through `tenantDb(user.organisationId)` (`src/lib/tenant-db.ts`), never
+plain `db`, except the platform lookups listed in `AGENTS.md` (ADR-005).
+
 - `service.ts` - pure logic, unit-tested, no DB access
 - `types.ts` - types and zod schemas
 

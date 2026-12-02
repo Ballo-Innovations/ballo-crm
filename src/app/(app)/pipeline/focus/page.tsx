@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
+import { tenantDb } from "@/lib/tenant-db";
 import { withFocusOneLiners } from "@/modules/intelligence/mutations";
 import { listFocus } from "@/modules/intelligence/queries";
 import { URGENCY } from "@/modules/intelligence/service";
@@ -25,7 +26,7 @@ export default async function FocusPage() {
 
   // E5-04: each row's one-liner comes from the AI cache, a new Brutus reply or the template.
   const list = await listFocus(user)
-    .then((ranked) => withFocusOneLiners(ranked))
+    .then((ranked) => withFocusOneLiners(tenantDb(user.organisationId), ranked))
     .catch(() => "error" as const);
   const mine = user.role === "REP";
 

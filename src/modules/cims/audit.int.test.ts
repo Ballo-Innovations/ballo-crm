@@ -1,34 +1,32 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import type { AppError } from "@/lib/errors";
 import { changeOpportunityStage } from "@/modules/pipeline/mutations";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { listAudit } from "./queries";
 import { parseAuditParams } from "./service";
 
 // E8-02 against a real database.
 const TAG = `au${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+let org: TestOrg;
 let admin: SessionUser;
 let rep: SessionUser;
 let oppId: string;
 let accountId: string;
 
 beforeAll(async () => {
-  const mk = async (s: string, role: SessionUser["role"]) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${s}@test.local`, name: `${TAG} ${s}`, password: "x", role },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  admin = await mk("admin", "ADMIN");
-  rep = await mk("rep", "REP");
+  org = await createTestOrg(TAG);
+  admin = await org.user("admin", "ADMIN");
+  rep = await org.user("rep", "REP");
   accountId = (
-    await db.account.create({ data: { name: `${TAG} Kafue`, sector: "RETAIL", ownerId: rep.id } })
+    await org.db.account.create({
+      data: { name: `${TAG} Kafue`, sector: "RETAIL", ownerId: rep.id },
+    })
   ).id;
   oppId = (
-    await db.opportunity.create({
+    await org.db.opportunity.create({
       data: {
         name: `${TAG} Racks`,
         accountId,
@@ -41,7 +39,7 @@ beforeAll(async () => {
   // TC-11: a Kanban move, through the real stage change.
   await changeOpportunityStage(rep, oppId, { stage: "PROPOSE" });
   // Data protection rows (E8-05 writes these for real).
-  await db.auditLog.createMany({
+  await org.db.auditLog.createMany({
     data: [
       {
         actorId: admin.id,
@@ -63,10 +61,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { actorId: { in: [admin.id, rep.id] } } });
-  await db.opportunity.deleteMany({ where: { id: oppId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: { in: [admin.id, rep.id] } } });
+  await org.remove();
 });
 
 const list = (raw: Record<string, string> = {}) => listAudit(admin, parseAuditParams(raw));

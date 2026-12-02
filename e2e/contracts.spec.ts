@@ -1,11 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db } from "./db";
 
 // E7-01..E7-07: new contract from a template, PDF, send, public signing, renewals, and the
 // contract from a won deal. Each run creates its own records (marked with TAG) and removes them.
-const db = new PrismaClient();
 const TAG = `e2e-ct-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const S3 = process.env.S3_ENDPOINT ?? "http://localhost:9000";
 const DAY = 86_400_000;

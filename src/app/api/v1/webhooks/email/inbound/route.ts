@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getEnv } from "@/lib/env";
+import { organisationIdForSlug } from "@/lib/organisation";
 import { errorResponse } from "@/lib/validation";
 import { handleInboundEmail } from "@/modules/integrations/email-inbound/handler";
 import {
@@ -28,6 +29,8 @@ function webhookSecret(): string | null {
  * Inbound email webhook (E9-03, TC-74). Public in the middleware (`/api/v1/webhooks/`), so it
  * checks its own HMAC: header `x-signature: sha256=<hex HMAC-SHA256 of the raw body>` keyed with
  * EMAIL_WEBHOOK_SECRET. Body: `{ from, subject, text?, messageId?, receivedAt? }`.
+ * The organisation is named in the address: `/api/v1/webhooks/email/inbound?org=<slug>`
+ * (ADR-005); an unknown one is answered exactly like a bad signature.
  */
 export async function POST(request: Request) {
   const limit = limiter.hit(clientKey(request.headers));
@@ -56,6 +59,7 @@ export async function POST(request: Request) {
 
   try {
     const result = await handleInboundEmail({
+      organisationId: await organisationIdForSlug(new URL(request.url).searchParams.get("org")),
       rawBody,
       signature: request.headers.get(SIGNATURE_HEADER),
       secret,

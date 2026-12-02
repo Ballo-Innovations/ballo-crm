@@ -1,0 +1,175 @@
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_STAGE_CONFIG } from "@/modules/pipeline/service";
+
+import { acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
+import { businessProfileSchema, setupSchema } from "./types";
+
+// ADR-005 onboarding: a new organisation describes its business; Brutus drafts its pipeline
+// stages and a starter product list; the admin edits and confirms. No test calls Brutus: a
+// reply is only ever a string handed to `acceptSetupReply`, and anything it does not accept
+// falls back to the template (test strategy, "AI features").
+
+const profile = {
+  company: "Kafue Valley Foods",
+  industry: "We supply packaged foods to supermarkets and hotels across Zambia.",
+};
+
+const goodReply = JSON.stringify({
+  stages: [
+    { stage: "QUALIFY", name: "New enquiry", probability: 10 },
+    { stage: "DISCOVER", name: "Sampling", probability: 30 },
+    { stage: "PROPOSE", name: "Quote sent", probability: 55 },
+    { stage: "NEGOTIATE", name: "Terms agreed", probability: 80 },
+  ],
+  products: [
+    { code: "MAIZE", name: "Maize meal supply", category: "Staples", pricePerYear: 250000 },
+    { code: "OIL", name: "Cooking oil supply", category: "Staples", pricePerYear: 180000.5 },
+  ],
+});
+
+describe("templateSetup", () => {
+  it("is the standard six stages and an empty product list", () => {
+    const setup = templateSetup();
+    expect(setup.stages).toEqual(Object.values(DEFAULT_STAGE_CONFIG));
+    expect(setup.products).toEqual([]);
+    expect(setupSchema.safeParse(setup).success).toBe(true);
+  });
+});
+
+describe("buildSetupPrompt", () => {
+  it("carries the company and what it sells, and asks for JSON only", () => {
+    const prompt = buildSetupPrompt(profile);
+    expect(prompt).toContain("Kafue Valley Foods");
+    expect(prompt).toContain("packaged foods");
+    expect(prompt).toContain("JSON");
+  });
+
+  it("is the same text for the same profile, so the reply can be cached", () => {
+    expect(buildSetupPrompt(profile)).toBe(buildSetupPrompt({ ...profile }));
+  });
+});
+
+describe("acceptSetupReply", () => {
+  const accepted = (reply: string) => {
+    const out = acceptSetupReply(reply);
+    if (!out.ok) throw new Error(`rejected: ${out.reason}`);
+    return setupSchema.parse(JSON.parse(out.text));
+  };
+
+  it("takes a well-formed reply: stage names, percentages as probabilities, kwacha as ngwee", () => {
+    const setup = accepted(goodReply);
+    expect(setup.stages.find((s) => s.stage === "PROPOSE")).toEqual({
+      stage: "PROPOSE",
+      name: "Quote sent",
+      probability: 0.55,
+      enabled: true,
+    });
+    expect(setup.products[0]).toEqual({
+      code: "MAIZE",
+      name: "Maize meal supply",
+      category: "Staples",
+      listPrice: 25_000_000,
+    });
+    // Money is whole ngwee.
+    expect(setup.products[1]!.listPrice).toBe(18_000_050);
+  });
+
+  it("keeps won and lost as they are: Brutus only names the open stages", () => {
+    const setup = accepted(goodReply);
+    expect(setup.stages.find((s) => s.stage === "CLOSED_WON")).toEqual(
+      DEFAULT_STAGE_CONFIG.CLOSED_WON,
+    );
+    expect(setup.stages).toHaveLength(6);
+  });
+
+  it("reads JSON wrapped in a code fence or in chatter", () => {
+    expect(accepted("```json\n" + goodReply + "\n```").products).toHaveLength(2);
+    expect(accepted("Here is your setup:\n" + goodReply + "\nGood luck!").products).toHaveLength(2);
+  });
+
+  it("switches off an open stage the reply leaves out", () => {
+    const reply = JSON.parse(goodReply) as { stages: { stage: string }[] };
+    reply.stages = reply.stages.filter((s) => s.stage !== "DISCOVER");
+    const setup = accepted(JSON.stringify(reply));
+    expect(setup.stages.find((s) => s.stage === "DISCOVER")?.enabled).toBe(false);
+  });
+
+  it("tidies product codes and drops repeats", () => {
+    const setup = accepted(
+      JSON.stringify({
+        stages: JSON.parse(goodReply).stages,
+        products: [
+          { code: "maize meal", name: "Maize", category: "Staples", pricePerYear: 10 },
+          { code: "MAIZE-MEAL", name: "Maize again", category: "Staples", pricePerYear: 10 },
+        ],
+      }),
+    );
+    expect(setup.products.map((p) => p.code)).toEqual(["MAIZEMEAL"]);
+  });
+
+  it.each([
+    ["not JSON at all", "I think you should have five stages."],
+    ["an empty reply", ""],
+    ["no stages", JSON.stringify({ products: [] })],
+    [
+      "probabilities that go down",
+      JSON.stringify({
+        stages: [
+          { stage: "QUALIFY", name: "A", probability: 60 },
+          { stage: "PROPOSE", name: "B", probability: 20 },
+        ],
+        products: [],
+      }),
+    ],
+    [
+      "one open stage only",
+      JSON.stringify({ stages: [{ stage: "QUALIFY", name: "A", probability: 10 }], products: [] }),
+    ],
+    [
+      "a stage that does not exist",
+      JSON.stringify({
+        stages: [
+          { stage: "QUALIFY", name: "A", probability: 10 },
+          { stage: "DEMO", name: "B", probability: 20 },
+        ],
+        products: [],
+      }),
+    ],
+    [
+      "a negative price",
+      JSON.stringify({
+        stages: JSON.parse(goodReply).stages,
+        products: [{ code: "X", name: "X", category: "Y", pricePerYear: -5 }],
+      }),
+    ],
+  ])("rejects %s, so the template is used", (_what, reply) => {
+    expect(acceptSetupReply(reply).ok).toBe(false);
+  });
+
+  it("caps a long product list instead of rejecting it", () => {
+    const products = Array.from({ length: 30 }, (_, i) => ({
+      code: `P${i}`,
+      name: `Product ${i}`,
+      category: "General",
+      pricePerYear: 100,
+    }));
+    const setup = accepted(JSON.stringify({ stages: JSON.parse(goodReply).stages, products }));
+    expect(setup.products).toHaveLength(12);
+  });
+});
+
+describe("businessProfileSchema", () => {
+  it("needs a description long enough to work from", () => {
+    expect(businessProfileSchema.safeParse({ industry: "Food" }).success).toBe(false);
+    expect(businessProfileSchema.safeParse({ industry: profile.industry }).success).toBe(true);
+  });
+});
+
+describe("setupSchema", () => {
+  it("refuses two products with the same code", () => {
+    const setup = templateSetup();
+    const product = { code: "A", name: "A", category: "C", listPrice: 100 };
+    expect(setupSchema.safeParse({ ...setup, products: [product, product] }).success).toBe(false);
+  });
+});

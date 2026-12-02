@@ -1,18 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import type { Transport } from "@/lib/narrative-client";
 import { logEngagementEvent } from "@/modules/engagement/mutations";
 import { lusakaDate } from "@/modules/engagement/service";
 import { ensureCatalogue } from "@/test/catalogue";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { regenerateRecommendations } from "./mutations";
 import { getOpportunityPrefill, listRecommendations } from "./queries";
 
 // E5-03: recommendation cards on Account 360 and a prefilled deal from one of them.
 const TAG = `rec${Date.now().toString(36)}`;
+let org: TestOrg;
 let rep: SessionUser;
 let manager: SessionUser;
 let stranger: SessionUser;
@@ -22,23 +23,19 @@ const silent = { warn: () => {} };
 const env = { url: "https://brutus.test", apiKey: "test-key" };
 
 beforeAll(async () => {
-  await ensureCatalogue();
-  const mk = async (suffix: string, role: "REP" | "MANAGER", teamId: string | null) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: TAG, password: "x", role, teamId },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
+  org = await createTestOrg(TAG);
+  await ensureCatalogue(org.db);
+  const mk = org.user;
   rep = await mk("rep", "REP", `${TAG}-a`);
   manager = await mk("manager", "MANAGER", null);
   stranger = await mk("stranger", "REP", `${TAG}-b`);
   // Retail, one site, colocation only: rule 1 (DRAAS 0.55) is the only one of rules 1 to 5.
   accountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Kafue Foods`, sector: "RETAIL", lifecycle: "ACTIVE", ownerId: rep.id },
     })
   ).id;
-  await db.subscription.create({
+  await org.db.subscription.create({
     data: {
       accountId,
       productCode: "COLO",
@@ -49,12 +46,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  const users = [rep.id, manager.id, stranger.id];
-  await db.aiArtifact.deleteMany({ where: { refId: { startsWith: accountId } } });
-  await db.auditLog.deleteMany({ where: { actorId: { in: users } } });
-  await db.engagementEvent.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await org?.remove();
 });
 
 const draas = async (user = rep) =>
@@ -128,7 +120,7 @@ describe("regenerateRecommendations", () => {
     });
     expect(b.calls()).toBe(cards.length);
     expect(cards[0]).toMatchObject({ productCode: "DRAAS", narrativeSource: "ai" });
-    const stored = await db.recommendation.findMany({ where: { accountId } });
+    const stored = await org.db.recommendation.findMany({ where: { accountId } });
     expect(stored).toHaveLength(cards.length);
     expect(stored.find((r) => r.productCode === "DRAAS")).toMatchObject({
       probability: 0.75,
@@ -141,7 +133,7 @@ describe("regenerateRecommendations", () => {
       narrativeSource: "ai",
       narrative: "They already run colocation with us and saw the demo, so offer DRaaS now.",
     });
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { actorId: manager.id, entity: "Recommendation", entityId: accountId },
     });
     expect(audit).not.toBeNull();
@@ -157,7 +149,7 @@ describe("regenerateRecommendations", () => {
     expect(cards[0]).toMatchObject({ narrativeSource: "template" });
     expect(cards[0]!.narrative).toMatch(/^Recommend Disaster Recovery as a Service \(75%\): /);
     expect(
-      (await db.recommendation.findFirst({ where: { accountId, productCode: "DRAAS" } }))!
+      (await org.db.recommendation.findFirst({ where: { accountId, productCode: "DRAAS" } }))!
         .narrative,
     ).toBe(cards[0]!.narrative);
   });

@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { addCommitteeMember } from "@/modules/abm/mutations";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { getScoreView } from "./queries";
 
 // E4-03: the Score tab reads the stored explanation and history, scoped to what the user may see.
 const TAG = `sv${Date.now().toString(36)}`;
+let org: TestOrg;
 let owner: SessionUser;
 let stranger: SessionUser;
 let accountId = "";
@@ -15,23 +16,19 @@ let dealId = "";
 let contactId = "";
 
 beforeAll(async () => {
-  const mk = async (suffix: string, teamId: string) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: TAG, password: "x", role: "REP", teamId },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  owner = await mk("owner", `${TAG}-a`);
-  stranger = await mk("stranger", `${TAG}-b`);
+  org = await createTestOrg(TAG);
+  owner = await org.user("owner", "REP", `${TAG}-a`);
+  stranger = await org.user("stranger", "REP", `${TAG}-b`);
   accountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Co`, sector: "MINING", lifecycle: "ACTIVE", ownerId: owner.id },
     })
   ).id;
-  contactId = (await db.contact.create({ data: { accountId, firstName: "T", lastName: TAG } })).id;
+  contactId = (await org.db.contact.create({ data: { accountId, firstName: "T", lastName: TAG } }))
+    .id;
   // Created straight in the database, like a seeded deal: a score but no explanation yet.
   dealId = (
-    await db.opportunity.create({
+    await org.db.opportunity.create({
       data: {
         accountId,
         name: `${TAG} deal`,
@@ -47,11 +44,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { actorId: { in: [owner.id, stranger.id] } } });
-  await db.opportunity.deleteMany({ where: { accountId } });
-  await db.contact.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: { in: [owner.id, stranger.id] } } });
+  await org?.remove();
 });
 
 describe("getScoreView", () => {
@@ -75,7 +68,7 @@ describe("getScoreView", () => {
     expect(v!.grade).toBe("BRONZE");
     expect(v!.waterfall.at(-1)).toMatchObject({ kind: "total", points: v!.score });
     expect(v!.history).toHaveLength(1);
-    const stored = await db.opportunity.findUniqueOrThrow({ where: { id: dealId } });
+    const stored = await org.db.opportunity.findUniqueOrThrow({ where: { id: dealId } });
     expect(stored.score).toBe(v!.score);
   });
 

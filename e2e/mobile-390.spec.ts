@@ -1,13 +1,12 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db, withRole } from "./db";
 
 // E10-07 (TC-81): every page works at 390px: no sideways page scroll, the nav collapses behind
 // a menu button, tables scroll inside their own box or stack, detail views take the full
 // width, and the kanban scrolls column by column. The checks run in both projects; the ones
 // that are only true on a phone are skipped on desktop.
-const db = new PrismaClient();
 const TAG = `e2e-m390-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -102,7 +101,7 @@ test("a detail view takes the full width of a phone, and the kanban scrolls by c
 }, info) => {
   test.skip(!isPhone(page), "a phone layout");
   const prefix = `${TAG}-${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: { name: `${prefix} Kafue Foods`, sector: "RETAIL", ownerId: admin.id },
   });

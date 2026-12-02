@@ -11,9 +11,10 @@ import { BrandLogo } from "./brand-logo";
 import { HeroLink } from "./hero-link";
 
 const marketingNav = [
-  { title: "Product", href: "#product" },
-  { title: "Features", href: "#features" },
-  { title: "Who it's for", href: "#roles" },
+  { title: "Product", href: "/#product" },
+  { title: "Features", href: "/#features" },
+  { title: "Who it's for", href: "/#roles" },
+  { title: "Pricing", href: "/pricing" },
 ];
 
 /**
@@ -92,8 +93,14 @@ export function SiteHeader() {
           <div className="bg-soft grid size-11 place-items-center rounded-full">
             <ThemeToggle />
           </div>
-          <HeroLink href="/login" className="hidden sm:inline-flex">
+          <Link
+            href="/login"
+            className="hover:bg-soft hidden h-11 items-center rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors sm:inline-flex"
+          >
             Sign in
+          </Link>
+          <HeroLink href="/signup" className="hidden sm:inline-flex">
+            Start free trial
           </HeroLink>
           <button
             type="button"
@@ -123,9 +130,16 @@ export function SiteHeader() {
             </Link>
           ))}
           <div className="mt-2 flex flex-col gap-2 sm:hidden">
-            <HeroLink href="/login" className="justify-center">
-              Sign in
+            <HeroLink href="/signup" className="justify-center">
+              Start free trial
             </HeroLink>
+            <Link
+              href="/login"
+              onClick={() => setOpen(false)}
+              className="bg-soft flex h-11 items-center justify-center rounded-full text-sm font-semibold"
+            >
+              Sign in
+            </Link>
           </div>
         </nav>
       </div>

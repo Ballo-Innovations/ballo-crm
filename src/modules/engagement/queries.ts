@@ -7,7 +7,7 @@ import "server-only";
 
 import { Stage, type Prisma } from "@prisma/client";
 
-import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, type RbacUser } from "@/lib/rbac";
 
 import { chartWindowStart, engagementWeight, monthlyEngagement, pageCount } from "./service";
@@ -60,6 +60,7 @@ export async function engagementByMonth(
   params: EngagementListParams,
   now: Date = new Date(),
 ): Promise<EngagementMonth[]> {
+  const db = tenantDb(user.organisationId);
   const events = await db.engagementEvent.findMany({
     where: {
       AND: [logWhere(user, params), { occurredAt: { gte: chartWindowStart(now), lte: now } }],
@@ -77,6 +78,7 @@ export async function listEngagementEvents(
   user: RbacUser,
   params: EngagementListParams,
 ): Promise<EngagementListResult> {
+  const db = tenantDb(user.organisationId);
   const scope = eventScope(user);
   const where = logWhere(user, params);
   const [total, grandTotal] = await Promise.all([
@@ -133,6 +135,7 @@ export async function listEngagementEvents(
 
 /** Accounts the user may log against, with their contacts and open deals, for the form. */
 export async function listAccountChoices(user: RbacUser): Promise<AccountChoice[]> {
+  const db = tenantDb(user.organisationId);
   const accounts = await db.account.findMany({
     where: accountReadFilter(user),
     orderBy: { name: "asc" },

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { getAbmAccount, listStrategicAccounts } from "./queries";
 import type { AbmParams } from "./types";
@@ -11,8 +11,7 @@ import type { AbmParams } from "./types";
 // open pipeline (deals not won or lost); only ADMIN, MANAGER and MARKETING may read it.
 // Builds its own users and accounts (CI's database is empty) and removes them afterwards.
 const TAG = `abm${Date.now().toString(36)}`;
-const userIds: string[] = [];
-const accountIds: string[] = [];
+let org: TestOrg;
 let admin: SessionUser;
 let marketing: SessionUser;
 let rep: SessionUser;
@@ -40,20 +39,14 @@ async function caught(p: Promise<unknown>): Promise<AppError> {
 }
 
 beforeAll(async () => {
-  const mk = async (suffix: string, role: SessionUser["role"]): Promise<SessionUser> => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: `${TAG} ${suffix}`, password: "x", role },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  admin = await mk("admin", "ADMIN");
-  marketing = await mk("mkt", "MARKETING");
-  rep = await mk("rep", "REP");
-  legal = await mk("legal", "LEGAL");
+  org = await createTestOrg(TAG);
+  admin = await org.user("admin", "ADMIN");
+  marketing = await org.user("mkt", "MARKETING");
+  rep = await org.user("rep", "REP");
+  legal = await org.user("legal", "LEGAL");
 
   const mkAccount = async (name: string, tier: "TIER1" | "TIER2" | "TIER3", engagement: number) => {
-    const a = await db.account.create({
+    const a = await org.db.account.create({
       data: {
         name: `${TAG} ${name}`,
         sector: "BANKING",
@@ -62,17 +55,16 @@ beforeAll(async () => {
         ownerId: admin.id,
       },
     });
-    accountIds.push(a.id);
     return a.id;
   };
-  await db.product.create({
+  await org.db.product.create({
     data: { code: PRODUCT, name: `${TAG} Fibre`, category: "Connectivity", listPrice: 1_000_00 },
   });
   tier1Id = await mkAccount("Zambezi Bank", "TIER1", 70);
   const tier2Id = await mkAccount("Lusaka Mills", "TIER2", 40);
   tier3Id = await mkAccount("Corner Shop", "TIER3", 10);
 
-  await db.subscription.createMany({
+  await org.db.subscription.createMany({
     data: [
       {
         accountId: tier1Id,
@@ -110,7 +102,7 @@ beforeAll(async () => {
     amount: number,
     stage: "QUALIFY" | "NEGOTIATE" | "CLOSED_WON",
   ) =>
-    db.opportunity.create({
+    org.db.opportunity.create({
       data: {
         accountId,
         name: `${TAG} ${name}`,
@@ -124,7 +116,7 @@ beforeAll(async () => {
   await opp(tier1Id, "Fibre", 200_000_00, "QUALIFY");
   await opp(tier1Id, "Won deal", 900_000_00, "CLOSED_WON");
 
-  const contact = await db.contact.create({
+  const contact = await org.db.contact.create({
     data: {
       accountId: tier1Id,
       firstName: "Ruth",
@@ -133,10 +125,10 @@ beforeAll(async () => {
       stance: "SUPPORTER",
     },
   });
-  await db.committeeMember.create({
+  await org.db.committeeMember.create({
     data: { opportunityId: open.id, contactId: contact.id, role: "ECONOMIC_BUYER", engaged: true },
   });
-  await db.accountPlan.create({
+  await org.db.accountPlan.create({
     data: {
       accountId: tier1Id,
       objectives: "Grow colocation",
@@ -146,15 +138,7 @@ beforeAll(async () => {
   });
 });
 
-afterAll(async () => {
-  await db.committeeMember.deleteMany({
-    where: { opportunity: { accountId: { in: accountIds } } },
-  });
-  await db.opportunity.deleteMany({ where: { accountId: { in: accountIds } } });
-  await db.account.deleteMany({ where: { id: { in: accountIds } } });
-  await db.product.deleteMany({ where: { code: PRODUCT } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-});
+afterAll(() => org.remove());
 
 describe("listStrategicAccounts", () => {
   it("lists only Tier 1 and Tier 2 accounts, with ARR and open pipeline, ARR highest first", async () => {

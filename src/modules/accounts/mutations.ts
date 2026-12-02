@@ -6,7 +6,7 @@ import "server-only";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, canEditRecord } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
@@ -31,6 +31,7 @@ const CONTACT_FIELDS = {
  * a missing one, so ids do not leak); visible but not theirs to edit is FORBIDDEN.
  */
 async function editableAccount(user: SessionUser, accountId: string) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const account = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
@@ -44,6 +45,7 @@ async function editableAccount(user: SessionUser, accountId: string) {
 }
 
 async function editableContact(user: SessionUser, contactId: string) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const contact = await db.contact.findUnique({ where: { id: contactId }, select: CONTACT_FIELDS });
   if (!contact) throw new AppError("NOT_FOUND", "That contact isn't available.");
@@ -56,6 +58,7 @@ export async function createContact(
   accountId: string,
   raw: unknown,
 ): Promise<ContactRow> {
+  const db = tenantDb(user.organisationId);
   await editableAccount(user, accountId);
   const data = parseInput(contactInputSchema, raw);
   return withAudit<ContactRow & { accountId: string }>(
@@ -75,6 +78,7 @@ export async function updateContact(
   contactId: string,
   raw: unknown,
 ): Promise<ContactRow> {
+  const db = tenantDb(user.organisationId);
   const before = await editableContact(user, contactId);
   const data = parseInput(contactInputSchema, raw);
   return withAudit<ContactRow & { accountId: string }>(
@@ -91,6 +95,7 @@ export async function updateContact(
 }
 
 export async function deleteContact(user: SessionUser, contactId: string): Promise<void> {
+  const db = tenantDb(user.organisationId);
   const before = await editableContact(user, contactId);
   await withAudit(
     { actor: user, entity: "Contact", entityId: contactId, action: "DELETE", before },
@@ -120,6 +125,7 @@ const ACCOUNT_EDIT_FIELDS = {
  * only) owner. The owner must be an active user. Audited with before and after.
  */
 export async function updateAccount(user: SessionUser, accountId: string, raw: unknown) {
+  const db = tenantDb(user.organisationId);
   await editableAccount(user, accountId);
   const { ownerId: requested, ...data } = parseInput(accountInputSchema, raw);
   const before = await db.account.findUniqueOrThrow({
@@ -128,8 +134,12 @@ export async function updateAccount(user: SessionUser, accountId: string, raw: u
   });
   const ownerId = resolveAccountOwner(user, before.ownerId, requested);
   if (ownerId !== before.ownerId) {
+    // Through the tenant client a user lookup only sees this organisation's members.
     const owner = await db.user.findFirst({
-      where: { id: ownerId, active: true },
+      where: {
+        id: ownerId,
+        memberships: { some: { organisationId: user.organisationId, active: true } },
+      },
       select: { id: true },
     });
     if (!owner) {

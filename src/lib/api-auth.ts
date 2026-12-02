@@ -4,25 +4,46 @@ import type { SessionUser } from "./auth";
 import { bearerToken, hashApiKey } from "./api-key";
 import { db } from "./db";
 import { AppError } from "./errors";
+import { planAllows } from "./plans";
 
 /**
- * The owner of an API key, with their role and team, or null for an unknown or revoked key or
- * a deactivated owner. Records when the key was last used.
+ * The owner of an API key in the key's organisation, with their role and team there, or null
+ * for an unknown or revoked key, a deactivated owner or a suspended organisation. Records when
+ * the key was last used.
+ *
+ * This is one of the few lookups on `db` rather than `tenantDb`: the key is what tells us the
+ * organisation. Its hash is unique across the platform.
  */
 export async function userFromApiKey(key: string): Promise<SessionUser | null> {
   const found = await db.apiKey.findUnique({
     where: { hash: hashApiKey(key) },
     select: {
       id: true,
-      user: {
-        select: { id: true, email: true, name: true, role: true, teamId: true, active: true },
-      },
+      organisationId: true,
+      organisation: { select: { status: true, plan: true } },
+      user: { select: { id: true, email: true, name: true } },
     },
   });
-  if (!found || !found.user.active) return null;
+  if (!found || found.organisation.status === "SUSPENDED") return null;
+  // API access is part of the Growth plan and up; a key made before a move down stops working.
+  if (!planAllows(found.organisation.plan, "api")) return null;
+  const membership = await db.membership.findUnique({
+    where: {
+      userId_organisationId: { userId: found.user.id, organisationId: found.organisationId },
+    },
+    select: { role: true, teamId: true, active: true },
+  });
+  if (!membership?.active) return null;
   await db.apiKey.update({ where: { id: found.id }, data: { lastUsed: new Date() } });
-  const { id, email, name, role, teamId } = found.user;
-  return { id, email, name, role, teamId };
+  const { id, email, name } = found.user;
+  return {
+    id,
+    email,
+    name,
+    organisationId: found.organisationId,
+    role: membership.role,
+    teamId: membership.teamId,
+  };
 }
 
 /**

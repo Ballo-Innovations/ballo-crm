@@ -7,6 +7,7 @@
 import { Sector, type Grade, type Stage } from "@prisma/client";
 
 import { buildBoard } from "@/modules/pipeline/service";
+import type { StageConfig } from "@/modules/pipeline/types";
 
 import type {
   ExecutiveKpis,
@@ -387,9 +388,16 @@ const GRADE_ORDER: readonly Grade[] = ["PLATINUM", "GOLD", "SILVER", "BRONZE"];
  * The funnel counts the deals that reached each step: a deal's current stage and every stage
  * before it. Nothing records how far a lost deal got, so lost deals count at Qualify only.
  */
-export function buildSalesDashboard(deals: readonly SalesDeal[], now: Date): SalesDashboard {
+export function buildSalesDashboard(
+  deals: readonly SalesDeal[],
+  now: Date,
+  stageConfig?: StageConfig,
+): SalesDashboard {
   const open = deals.filter((d) => OPEN_STAGES.includes(d.stage));
-  const stages = buildBoard(deals.map((d) => ({ ...d }))).map((c) => ({
+  const stages = buildBoard(
+    deals.map((d) => ({ ...d })),
+    stageConfig,
+  ).map((c) => ({
     stage: c.stage as Stage,
     count: c.count,
     total: c.total,

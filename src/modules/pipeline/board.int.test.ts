@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { listBoard } from "./queries";
 import { parseBoardParams } from "./service";
 
 // E1-04 board query against a real database, with its own users, accounts and deals.
 const TAG = `kb${Date.now().toString(36)}`;
-const userIds: string[] = [];
+let org: TestOrg;
 let rep: SessionUser;
 let teammate: SessionUser;
 let otherTeam: SessionUser;
@@ -20,19 +20,13 @@ const names = async (user: SessionUser, raw: Record<string, string> = {}) =>
   (await board(user, raw)).cards.map((c) => c.name.replace(`${TAG} `, "")).sort();
 
 beforeAll(async () => {
-  const mk = async (s: string, role: SessionUser["role"], teamId: string | null) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${s}@test.local`, name: `${TAG} ${s}`, password: "x", role, teamId },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  rep = await mk("rep", "REP", `${TAG}-a`);
-  teammate = await mk("mate", "REP", `${TAG}-a`);
-  otherTeam = await mk("other", "REP", `${TAG}-b`);
-  manager = await mk("mgr", "MANAGER", null);
+  org = await createTestOrg(TAG);
+  rep = await org.user("rep", "REP", `${TAG}-a`);
+  teammate = await org.user("mate", "REP", `${TAG}-a`);
+  otherTeam = await org.user("other", "REP", `${TAG}-b`);
+  manager = await org.user("mgr", "MANAGER", null);
   const acc = async (name: string, sector: "RETAIL" | "MINING", ownerId: string) =>
-    (await db.account.create({ data: { name: `${TAG} ${name}`, sector, ownerId } })).id;
+    (await org.db.account.create({ data: { name: `${TAG} ${name}`, sector, ownerId } })).id;
   const retail = await acc("Kafue Foods", "RETAIL", rep.id);
   const mining = await acc("Ndola Mines", "MINING", teammate.id);
   const far = await acc("Far Away Ltd", "RETAIL", otherTeam.id);
@@ -43,7 +37,7 @@ beforeAll(async () => {
     stage: "QUALIFY" | "PROPOSE" | "CLOSED_WON" | "CLOSED_LOST",
     grade: "GOLD" | "BRONZE",
   ) =>
-    db.opportunity.create({
+    org.db.opportunity.create({
       data: {
         name: `${TAG} ${name}`,
         accountId,
@@ -63,11 +57,7 @@ beforeAll(async () => {
   await opp("Handed over", far, rep.id, "QUALIFY", "GOLD");
 });
 
-afterAll(async () => {
-  await db.opportunity.deleteMany({ where: { name: { startsWith: TAG } } });
-  await db.account.deleteMany({ where: { name: { startsWith: TAG } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-});
+afterAll(() => org.remove());
 
 describe("listBoard", () => {
   it("shows open deals only, with the account name", async () => {

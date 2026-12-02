@@ -1,0 +1,64 @@
+// onboarding module - a new organisation's first-run setup (ADR-005).
+//
+// Types and zod schemas for this module. Enums come from Prisma.
+
+import { z } from "zod";
+
+import { stageSettingsSchema } from "@/modules/pipeline/types";
+
+/** Most products the wizard sets up; the rest are added from the catalogue later. */
+export const MAX_SETUP_PRODUCTS = 12;
+
+/** Step 1: what the company sells and to whom, in its own words. Brutus works from this. */
+export const businessProfileSchema = z.object({
+  industry: z
+    .string({ error: "Tell us what you sell and who you sell it to." })
+    .trim()
+    .min(20, "Add a little more: what you sell and who you sell it to.")
+    .max(600, "Keep it under 600 characters."),
+});
+
+export type BusinessProfile = { company: string; industry: string };
+
+export const setupProductSchema = z.object({
+  code: z
+    .string({ error: "Give the product a short code." })
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{1,12}$/, "Use up to 12 letters and digits."),
+  name: z
+    .string({ error: "Name the product." })
+    .trim()
+    .min(1, "Name the product.")
+    .max(80, "Keep the name under 80 characters."),
+  category: z
+    .string({ error: "Give it a category." })
+    .trim()
+    .min(1, "Give it a category.")
+    .max(40, "Keep the category under 40 characters."),
+  /** Annual list price in whole ngwee. */
+  listPrice: z.coerce
+    .number({ error: "Enter a price." })
+    .int("Enter a price.")
+    .min(0, "A price cannot be negative.")
+    .max(1_000_000_000_000, "That price is too large."),
+});
+
+export type SetupProduct = z.output<typeof setupProductSchema>;
+
+/** What the wizard saves: the organisation's stage settings and its starter catalogue. */
+export const setupSchema = z.object({
+  stages: stageSettingsSchema,
+  products: z
+    .array(setupProductSchema)
+    .max(MAX_SETUP_PRODUCTS, `Add up to ${MAX_SETUP_PRODUCTS} products here; the rest can follow.`)
+    .refine(
+      (products) => new Set(products.map((p) => p.code)).size === products.length,
+      "Give each product a different code.",
+    ),
+});
+
+export type Setup = z.output<typeof setupSchema>;
+
+/** A drafted setup and where it came from, for the "Suggested by Brutus" label. */
+export type SetupDraft = { setup: Setup; source: "ai" | "template" };

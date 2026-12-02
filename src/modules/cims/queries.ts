@@ -6,7 +6,8 @@
 import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { db as platformDb } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, assertCan, can } from "@/lib/rbac";
 
 import type { Prisma } from "@prisma/client";
@@ -22,23 +23,39 @@ import {
   type ProductRow,
 } from "./types";
 
-export const USER_FIELDS = {
-  id: true,
-  name: true,
-  email: true,
+/**
+ * A member of an organisation as the Users tab shows them. The person (name, email) is the
+ * platform-wide user; role, team and the active flag are theirs in this organisation only.
+ */
+export const MEMBER_FIELDS = {
   role: true,
   teamId: true,
   active: true,
   createdAt: true,
+  user: { select: { id: true, name: true, email: true } },
 } as const;
 
-/** Every user, active first, then by name. ADMIN only (TC-02). */
+type MemberRecord = {
+  role: UserRow["role"];
+  teamId: string | null;
+  active: boolean;
+  createdAt: Date;
+  user: { id: string; name: string; email: string };
+};
+
+export function toUserRow({ user, ...membership }: MemberRecord): UserRow {
+  return { ...user, ...membership };
+}
+
+/** Everyone in the admin's organisation, active first, then by name. ADMIN only (TC-02). */
 export async function listUsers(user: SessionUser): Promise<UserRow[]> {
   assertCan(user, "admin.manage");
-  return db.user.findMany({
-    select: USER_FIELDS,
-    orderBy: [{ active: "desc" }, { name: "asc" }],
+  const members = await platformDb.membership.findMany({
+    where: { organisationId: user.organisationId },
+    select: MEMBER_FIELDS,
+    orderBy: [{ active: "desc" }, { user: { name: "asc" } }],
   });
+  return members.map(toUserRow);
 }
 
 // ---------- Audit log (E8-02) ----------
@@ -48,6 +65,7 @@ const asJson = (v: Prisma.JsonValue | null): AuditJson =>
 
 /** The audit log, newest first, 25 a page; entity, actor and date filters combine. ADMIN only. */
 export async function listAudit(user: SessionUser, p: AuditParams): Promise<AuditResult> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "admin.manage");
   const at: Prisma.DateTimeFilter = {};
   if (p.from) at.gte = lusakaDayStart(p.from);
@@ -107,6 +125,7 @@ export async function listAudit(user: SessionUser, p: AuditParams): Promise<Audi
 
 /** Every key: name, owner, when made and last used. Never the hash. ADMIN only. */
 export async function listApiKeys(user: SessionUser): Promise<ApiKeyRow[]> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "admin.manage");
   const keys = await db.apiKey.findMany({
     orderBy: { createdAt: "desc" },
@@ -116,10 +135,20 @@ export async function listApiKeys(user: SessionUser): Promise<ApiKeyRow[]> {
       userId: true,
       lastUsed: true,
       createdAt: true,
-      user: { select: { name: true, role: true } },
+      user: {
+        select: {
+          name: true,
+          memberships: { where: { organisationId: user.organisationId }, select: { role: true } },
+        },
+      },
     },
   });
-  return keys.map(({ user: owner, ...k }) => ({ ...k, owner: owner.name, ownerRole: owner.role }));
+  return keys.map(({ user: owner, ...k }) => ({
+    ...k,
+    owner: owner.name,
+    // The owner's role in this organisation; a key outlives nobody's membership (it stops working).
+    ownerRole: owner.memberships[0]?.role ?? "READONLY",
+  }));
 }
 
 // ---------- Data protection (E8-05) ----------
@@ -129,6 +158,7 @@ export async function getMarketingConsent(
   user: SessionUser,
   accountId: string,
 ): Promise<{ value: boolean; canEdit: boolean } | null> {
+  const db = tenantDb(user.organisationId);
   const a = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
     select: { consentMarketing: true },
@@ -138,6 +168,7 @@ export async function getMarketingConsent(
 
 /** Accounts to pick from on the Data protection tab. ADMIN only. */
 export async function listAccountsForPrivacy(user: SessionUser) {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "admin.manage");
   return db.account.findMany({
     select: {
@@ -152,6 +183,7 @@ export async function listAccountsForPrivacy(user: SessionUser) {
 
 /** The product catalogue (Settings, admins only), by category then name. */
 export async function listProducts(user: SessionUser): Promise<ProductRow[]> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "admin.manage");
   return db.product.findMany({
     select: { code: true, name: true, category: true, listPrice: true },

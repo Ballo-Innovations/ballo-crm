@@ -1,12 +1,11 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { signIn } from "./helpers";
+import { db } from "./db";
 
 // E2-05: the Account 360 Timeline tab - every engagement event, newest first, grouped by
 // week then month, filterable by type. Seed v0 has no events, so this spec adds its own
 // (on SolarZed) and removes them afterwards.
-const db = new PrismaClient();
 const TAG = `e2e-tl-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 let accountId = "";
 

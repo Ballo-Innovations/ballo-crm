@@ -1,11 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { e2eUser, expectNoHorizontalScroll, signInWait } from "./helpers";
+import { DEMO_ORG_ID, db } from "./db";
 
 // E4-06: the Focus List ranks open deals by weighted value x urgency and shows the top 5 to a
 // rep (their own) and the top 10 to a manager, with an urgency chip and a one-line reason.
-const db = new PrismaClient();
 const TAG = `e2e-fl-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const DAY = 86_400_000;
 // Mid-morning UTC today, so "closes in N days" does not depend on the hour the test runs.
@@ -39,8 +38,10 @@ async function makeUser(prefix: string, role: "REP" | "MANAGER") {
       email: `${prefix}@test.local`.toLowerCase(),
       name: `${prefix} ${role === "REP" ? "Rep" : "Manager"}`,
       password: admin.password,
-      role,
-      teamId: role === "REP" ? prefix : null,
+      lastOrganisationId: DEMO_ORG_ID,
+      memberships: {
+        create: { organisationId: DEMO_ORG_ID, role, teamId: role === "REP" ? prefix : null },
+      },
     },
   });
 }

@@ -4,32 +4,26 @@ import { withAudit } from "./audit";
 import type { SessionUser } from "./auth";
 import { db } from "./db";
 
+import { createTestOrg, type TestOrg } from "@/test/tenant";
+
 // E0-06 against a real Postgres: "Every wrapped action creates AuditLog with diff" (TC-70).
 
+const TAG = `aud${Date.now().toString(36)}`;
 const ENTITY = "AuditTest";
+let org: TestOrg;
 let actor: SessionUser;
 
 beforeAll(async () => {
-  const user = await db.user.upsert({
-    where: { email: "audit-int-test@example.test" },
-    update: {},
-    create: {
-      email: "audit-int-test@example.test",
-      name: "Audit Test",
-      password: "x",
-      role: "ADMIN",
-    },
-  });
-  actor = { id: user.id, role: user.role, teamId: null, email: user.email, name: user.name };
+  org = await createTestOrg(TAG);
+  actor = await org.user("actor", "ADMIN");
 });
 
 beforeEach(async () => {
-  await db.auditLog.deleteMany({ where: { entity: ENTITY } });
+  await org.db.auditLog.deleteMany({ where: { entity: ENTITY } });
 });
 
 afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { entity: ENTITY } });
-  await db.user.deleteMany({ where: { email: "audit-int-test@example.test" } });
+  await org?.remove();
   await db.$disconnect();
 });
 
@@ -48,7 +42,7 @@ describe("withAudit", () => {
     );
 
     expect(result).toBe("done");
-    const rows = await db.auditLog.findMany({ where: { entity: ENTITY } });
+    const rows = await org.db.auditLog.findMany({ where: { entity: ENTITY } });
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       actorId: actor.id,
@@ -72,7 +66,7 @@ describe("withAudit", () => {
       async () => ({ id: "new-7", name: "Acme Zambia" }),
     );
 
-    const row = await db.auditLog.findFirstOrThrow({ where: { entity: ENTITY } });
+    const row = await org.db.auditLog.findFirstOrThrow({ where: { entity: ENTITY } });
     expect(row).toMatchObject({
       entityId: "new-7",
       action: "CREATE",
@@ -88,15 +82,15 @@ describe("withAudit", () => {
       ),
     ).rejects.toThrow("boom");
 
-    expect(await db.auditLog.count({ where: { entity: ENTITY } })).toBe(0);
+    expect(await org.db.auditLog.count({ where: { entity: ENTITY } })).toBe(0);
   });
 
   it("records a system action with no actor", async () => {
     await withAudit(
-      { actor: null, entity: ENTITY, entityId: "sys", action: "UPDATE" },
+      { actor: null, organisationId: org.id, entity: ENTITY, entityId: "sys", action: "UPDATE" },
       async () => 1,
     );
-    const row = await db.auditLog.findFirstOrThrow({ where: { entity: ENTITY } });
+    const row = await org.db.auditLog.findFirstOrThrow({ where: { entity: ENTITY } });
     expect(row.actorId).toBeNull();
   });
 });

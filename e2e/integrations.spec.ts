@@ -1,12 +1,11 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db, withRole } from "./db";
 
 // E9-04 to E9-07: Settings, Integrations (log + test buttons), ERP push on won (TC-73), call and
 // SMS from a contact, and [Sync to eSPF]. The calls that need an answer from the
 // mock-integrations service (call, SMS, eSPF) run only when it is up (INTEGRATIONS_URL).
-const db = new PrismaClient();
 const TAG = `e2e-in-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const mockUrl = process.env.INTEGRATIONS_URL ?? "http://localhost:4100";
 
@@ -19,7 +18,7 @@ async function mockUp(): Promise<boolean> {
 }
 
 async function setup(prefix: string) {
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: { name: `${prefix} Kafue Foods`, sector: "RETAIL", ownerId: admin.id },
   });

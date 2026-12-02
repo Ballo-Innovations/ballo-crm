@@ -7,7 +7,7 @@ import "server-only";
 
 import { Stage, type Prisma } from "@prisma/client";
 
-import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import {
   accountReadFilter,
   assertCan,
@@ -49,6 +49,7 @@ export async function listStrategicAccounts(
   user: AbmUser,
   params: AbmParams,
 ): Promise<StrategicListResult> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "abm.manage");
   const accounts = await db.account.findMany({
     where: strategicScope(user),
@@ -85,6 +86,7 @@ export async function getAbmAccount(
   user: AbmUser,
   accountId: string,
 ): Promise<AbmAccountDetail | null> {
+  const db = tenantDb(user.organisationId);
   assertCan(user, "abm.manage");
   const a = await db.account.findFirst({
     where: { AND: [strategicScope(user), { id: accountId }] },
@@ -163,6 +165,7 @@ export async function getCommitteeView(
   user: AbmUser,
   opportunityId: string,
 ): Promise<CommitteeView | null> {
+  const db = tenantDb(user.organisationId);
   const o = await db.opportunity.findFirst({
     where: { id: opportunityId, ...opportunityReadFilter(user) },
     select: {

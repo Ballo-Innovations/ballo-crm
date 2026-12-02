@@ -8,7 +8,8 @@ import { PillField } from "@/components/shared/pill-field";
 import { cn } from "@/lib/utils";
 import { submitEnquiryAction } from "@/modules/pipeline/intake/actions";
 
-export function EnquiryForm() {
+/** `slug` is the organisation whose form this is; without it, BalloCRM's own sales form. */
+export function EnquiryForm({ slug }: { slug?: string }) {
   const form = useRef<HTMLFormElement>(null);
   const [pending, start] = useTransition();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -21,7 +22,7 @@ export function EnquiryForm() {
       [...new FormData(e.currentTarget)].map(([k, v]) => [k, String(v)]),
     );
     start(async () => {
-      const res = await submitEnquiryAction(data);
+      const res = await submitEnquiryAction(data, slug);
       if (res.ok) {
         setSent(true);
         return;

@@ -9,7 +9,7 @@ import { Role, type Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
@@ -34,7 +34,7 @@ const failureMessage = (e: { message: string }) => e.message || "The service did
 // ---------- E9-04: test buttons ----------
 
 /** Sends one harmless sample call through an adapter so an admin can see it in the log. */
-async function sampleCall(name: AdapterName, deps: IntegrationDeps) {
+async function sampleCall(name: AdapterName, deps: IntegrationDeps & { organisationId: string }) {
   switch (name) {
     case "sms":
       return getAdapter("sms", deps).send(TEST_TARGET.phone, "BalloCRM test message");
@@ -80,7 +80,7 @@ export async function testAdapter(
       after: (r: AdapterTestResult) => r,
     },
     async () => {
-      const res = await sampleCall(adapter, deps);
+      const res = await sampleCall(adapter, { ...deps, organisationId: user.organisationId });
       return res.ok
         ? { adapter, ok: true, logId: res.logId }
         : { adapter, ok: false, logId: res.logId, error: failureMessage(res.error) };
@@ -101,6 +101,7 @@ export type ErpPushOutcome =
  * the stage change that calls it must not fail because of the ERP.
  */
 export async function pushWonOrder(
+  db: TenantClient,
   opportunityId: string,
   deps: IntegrationDeps = {},
 ): Promise<ErpPushOutcome> {
@@ -132,9 +133,11 @@ export async function pushWonOrder(
       where: { code: { in: deal.productCodes } },
       select: { code: true, name: true, listPrice: true },
     });
-    const res = await getAdapter("erp", deps).pushOrder(buildErpOrder(deal, catalog));
+    const res = await getAdapter("erp", { ...deps, organisationId: db.organisationId }).pushOrder(
+      buildErpOrder(deal, catalog),
+    );
     if (!res.ok) {
-      await releaseClaim(opportunityId);
+      await releaseClaim(db, opportunityId);
       return { pushed: false, reason: "FAILED", logId: res.logId };
     }
     await db.opportunity.update({
@@ -144,12 +147,12 @@ export async function pushWonOrder(
     return { pushed: true, erpOrderId: res.data.erpOrderId, logId: res.logId };
   } catch {
     // A database problem here must not undo or fail the stage change.
-    if (claimed) await releaseClaim(opportunityId).catch(() => undefined);
+    if (claimed) await releaseClaim(db, opportunityId).catch(() => undefined);
     return { pushed: false, reason: "FAILED" };
   }
 }
 
-async function releaseClaim(opportunityId: string) {
+async function releaseClaim(db: TenantClient, opportunityId: string) {
   await db.opportunity.updateMany({
     where: { id: opportunityId, erpOrderId: null },
     data: { erpPushedAt: null },
@@ -159,6 +162,7 @@ async function releaseClaim(opportunityId: string) {
 // ---------- E9-06: click-to-call and SMS from a contact ----------
 
 async function reachableContact(user: SessionUser, contactId: string) {
+  const db = tenantDb(user.organisationId);
   const contact = await db.contact.findFirst({
     where: { id: contactId, account: accountReadFilter(user) },
     select: { id: true, accountId: true, firstName: true, lastName: true, phone: true },
@@ -177,6 +181,7 @@ async function createCommsEvent(
   data: Omit<Prisma.EngagementEventUncheckedCreateInput, "createdById" | "occurredAt">,
   logId: string | null,
 ): Promise<ContactCommsResult> {
+  const db = tenantDb(user.organisationId);
   const now = new Date();
   const event = await withAudit(
     {
@@ -191,7 +196,7 @@ async function createCommsEvent(
         const created = await tx.engagementEvent.create({
           data: { ...data, createdById: user.id, occurredAt: now },
         });
-        await recomputeAccountEngagementScore(data.accountId, { now, tx });
+        await recomputeAccountEngagementScore(tx, data.accountId, { now });
         return created;
       }),
   );
@@ -206,7 +211,10 @@ export async function callContact(
 ): Promise<ContactCommsResult & { durationSeconds: number | null; duration: string | null }> {
   assertCan(user, "engagement.log");
   const contact = await reachableContact(user, contactId);
-  const res = await getAdapter("telephony", deps).call(contact.phone, CALL_FROM_LINE);
+  const res = await getAdapter("telephony", { ...deps, organisationId: user.organisationId }).call(
+    contact.phone,
+    CALL_FROM_LINE,
+  );
   if (!res.ok) {
     throw new AppError("INTERNAL", `The call could not be placed: ${failureMessage(res.error)}`);
   }
@@ -246,7 +254,10 @@ export async function smsContact(
   assertCan(user, "engagement.log");
   const { message } = parseInput(smsInputSchema, raw);
   const contact = await reachableContact(user, contactId);
-  const res = await getAdapter("sms", deps).send(contact.phone, message);
+  const res = await getAdapter("sms", { ...deps, organisationId: user.organisationId }).send(
+    contact.phone,
+    message,
+  );
   if (!res.ok) {
     throw new AppError("INTERNAL", `The SMS was not sent: ${failureMessage(res.error)}`);
   }
@@ -281,6 +292,7 @@ export async function syncAccountToEspf(
   accountId: string,
   deps: IntegrationDeps = {},
 ): Promise<EspfSyncResult> {
+  const db = tenantDb(user.organisationId);
   assertRole(user, [Role.ADMIN, Role.MANAGER]);
   const account = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
@@ -302,7 +314,10 @@ export async function syncAccountToEspf(
       after: (r: EspfSyncResult) => ({ espf: r }),
     },
     async () => {
-      const res = await getAdapter("espf", deps).syncAccount(payload);
+      const res = await getAdapter("espf", {
+        ...deps,
+        organisationId: user.organisationId,
+      }).syncAccount(payload);
       if (!res.ok) {
         throw new AppError(
           "INTERNAL",

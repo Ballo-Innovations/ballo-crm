@@ -1,11 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { e2eUser, expectNoHorizontalScroll, signIn } from "./helpers";
+import { db } from "./db";
 
 // E3-01: log a DC tour from /engagement, see the account engagement score recompute, find the
 // event in the log and on the account timeline. Each run adds its own account and removes it.
-const db = new PrismaClient();
 const TAG = `e2e-eg-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {

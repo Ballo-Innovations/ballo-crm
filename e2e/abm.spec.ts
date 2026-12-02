@@ -1,7 +1,7 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
+import { db, withRole } from "./db";
 
 // E3-03: the ABM tab at /accounts?tab=abm (and the /abm shortcut) lists only Tier 1 and Tier 2
 // accounts with sector, tier, owner, ARR, engagement and open pipeline; sortable and searchable;
@@ -10,7 +10,6 @@ import { expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
 // Specs run in parallel and other specs count every account (accounts.spec.ts), so the list
 // test reads the seeded accounts only, and the drawer test removes what it creates as soon as
 // it is done.
-const db = new PrismaClient();
 const TAG = `e2e-abm-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const password = process.env.E2E_PASSWORD ?? "Compass!2026";
 
@@ -79,7 +78,7 @@ test("only Tier 1 and 2 are listed; a row opens the committee map and the accoun
   page,
 }, info) => {
   const prefix = `${TAG}-${info.project.name}-${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   try {
     const bank = await db.account.create({
       data: { name: `${prefix} Kafue Bank`, sector: "BANKING", tier: "TIER1", ownerId: admin.id },
@@ -175,7 +174,7 @@ test("Generate from deal gaps adds the deal's next best actions to the playbook,
   page,
 }, info) => {
   const prefix = `${TAG}-${info.project.name}-gaps${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   try {
     const bank = await db.account.create({
       data: { name: `${prefix} Kafue Bank`, sector: "BANKING", tier: "TIER1", ownerId: admin.id },
@@ -237,7 +236,7 @@ test("Generate from deal gaps adds the deal's next best actions to the playbook,
 test("edits the account plan and ticks playbook tasks that persist", async ({ page }, info) => {
   test.slow(); // edit, save, tick, reload round trips
   const prefix = `${TAG}-${info.project.name}-plan${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   try {
     const bank = await db.account.create({
       data: { name: `${prefix} Kafue Bank`, sector: "BANKING", tier: "TIER1", ownerId: admin.id },
@@ -297,7 +296,7 @@ test("edits the account plan and ticks playbook tasks that persist", async ({ pa
 
 test("a tick that fails to save is rolled back with a message", async ({ page }, info) => {
   const prefix = `${TAG}-${info.project.name}-tick${info.repeatEachIndex}${info.retry}`;
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   try {
     const bank = await db.account.create({
       data: { name: `${prefix} Kafue Bank`, sector: "BANKING", tier: "TIER1", ownerId: admin.id },

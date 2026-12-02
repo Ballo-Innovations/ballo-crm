@@ -100,10 +100,10 @@ describe("permission matrix (security doc)", () => {
   });
 });
 
-const rep = { id: "usr_rep", role: "REP" as const, teamId: "lusaka" };
-const loneRep = { id: "usr_solo", role: "REP" as const, teamId: null };
-const manager = { id: "usr_mgr", role: "MANAGER" as const, teamId: null };
-const legal = { id: "usr_legal", role: "LEGAL" as const, teamId: null };
+const rep = { id: "usr_rep", organisationId: "org_a", role: "REP" as const, teamId: "lusaka" };
+const loneRep = { id: "usr_solo", organisationId: "org_a", role: "REP" as const, teamId: null };
+const manager = { id: "usr_mgr", organisationId: "org_a", role: "MANAGER" as const, teamId: null };
+const legal = { id: "usr_legal", organisationId: "org_a", role: "LEGAL" as const, teamId: null };
 
 describe("row filter for viewing accounts and opportunities", () => {
   it("lets roles with full view see everything", () => {
@@ -112,7 +112,9 @@ describe("row filter for viewing accounts and opportunities", () => {
   });
 
   it("limits a rep to accounts owned by their team", () => {
-    expect(accountReadFilter(rep)).toEqual({ owner: { teamId: "lusaka" } });
+    expect(accountReadFilter(rep)).toEqual({
+      owner: { memberships: { some: { organisationId: "org_a", teamId: "lusaka" } } },
+    });
   });
 
   it("limits a rep without a team to their own accounts", () => {
@@ -127,7 +129,14 @@ describe("row filter for viewing opportunities", () => {
 
   it("shows a rep their team's accounts' deals and any deal assigned to their team", () => {
     expect(opportunityReadFilter(rep)).toEqual({
-      OR: [{ account: { owner: { teamId: "lusaka" } } }, { owner: { teamId: "lusaka" } }],
+      OR: [
+        {
+          account: {
+            owner: { memberships: { some: { organisationId: "org_a", teamId: "lusaka" } } },
+          },
+        },
+        { owner: { memberships: { some: { organisationId: "org_a", teamId: "lusaka" } } } },
+      ],
     });
   });
 
@@ -150,9 +159,12 @@ describe("who may edit a record", () => {
 
   it("never lets view-only roles edit, even their own record", () => {
     expect(canEditRecord(legal, { ownerId: "usr_legal" })).toBe(false);
-    expect(canEditRecord({ id: "m", role: "MARKETING", teamId: null }, { ownerId: "m" })).toBe(
-      false,
-    );
+    expect(
+      canEditRecord(
+        { id: "m", organisationId: "org_a", role: "MARKETING", teamId: null },
+        { ownerId: "m" },
+      ),
+    ).toBe(false);
   });
 });
 
@@ -204,7 +216,7 @@ describe("edit accounts/opps row by role: ✓ any record, own = only theirs, - n
     ["LEGAL", false, false],
     ["READONLY", false, false],
   ])("%s: own record %s, someone else's %s", (role, own, other) => {
-    const user = { id: "me", role, teamId: "lusaka" };
+    const user = { id: "me", organisationId: "org_a", role, teamId: "lusaka" };
     expect(canEditRecord(user, { ownerId: "me" })).toBe(own);
     expect(canEditRecord(user, { ownerId: "someone-else" })).toBe(other);
   });
@@ -214,12 +226,14 @@ describe("view accounts/opps row by role: ✓ everything, team only for reps", (
   it.each<[Role, ReturnType<typeof accountReadFilter>]>([
     ["ADMIN", {}],
     ["MANAGER", {}],
-    ["REP", { owner: { teamId: "lusaka" } }],
+    ["REP", { owner: { memberships: { some: { organisationId: "org_a", teamId: "lusaka" } } } }],
     ["MARKETING", {}],
     ["LEGAL", {}],
     ["READONLY", {}],
   ])("%s reads with %j", (role, filter) => {
-    expect(accountReadFilter({ id: "me", role, teamId: "lusaka" })).toEqual(filter);
+    expect(
+      accountReadFilter({ id: "me", organisationId: "org_a", role, teamId: "lusaka" }),
+    ).toEqual(filter);
   });
 });
 

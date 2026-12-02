@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 
 import { NebulaBackdrop } from "@/components/marketing/nebula-backdrop";
@@ -54,7 +55,7 @@ export default async function LoginPage({
           </p>
         </div>
         <p className="text-mute hidden text-sm lg:block">
-          © {now.getFullYear()} {siteConfig.name} · Infratel workspace
+          © {now.getFullYear()} {siteConfig.name}
         </p>
       </section>
 
@@ -73,7 +74,12 @@ export default async function LoginPage({
         </div>
         <p className="text-mute relative flex items-center justify-center gap-2 text-[13px]">
           <ShieldCheck className="size-4" aria-hidden />
-          Invite-only workspace. Your admin manages access.
+          <span>
+            New to {siteConfig.name}?{" "}
+            <Link href="/signup" className="text-ink font-semibold underline underline-offset-4">
+              Start a free trial
+            </Link>
+          </span>
         </p>
       </section>
     </main>

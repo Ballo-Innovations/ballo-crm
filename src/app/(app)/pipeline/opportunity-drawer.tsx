@@ -1,5 +1,7 @@
 "use client";
 
+import { useStageConfig } from "@/components/pipeline/stage-settings";
+import { enabledOpenStages, stageLabels } from "@/modules/pipeline/service";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileSignature, Plus, Trophy, XCircle } from "lucide-react";
@@ -29,7 +31,6 @@ import {
   ACTIVITY_TYPES,
   COMMITTEE_ROLE_LABEL,
   OPEN_STAGES,
-  STAGE_LABEL,
   type OpenStage,
   type OpportunityDetail,
 } from "@/modules/pipeline/types";
@@ -181,6 +182,8 @@ function DealSummary({
   onMove: (stage: Stage) => void;
   onCloseDeal: (stage: "CLOSED_WON" | "CLOSED_LOST") => void;
 }) {
+  const stageConfig = useStageConfig();
+  const STAGE_LABEL = stageLabels(stageConfig);
   const [logging, setLogging] = useState(false);
   const [tab, setTab] = useState<DealTab>(initialTab);
   /** The section a next best action sent the rep to; scrolled into view once it is on screen. */
@@ -298,7 +301,7 @@ function DealSummary({
               aria-label="Stage"
               className="bg-soft grid grid-cols-4 gap-1 rounded-full p-1"
             >
-              {OPEN_STAGES.map((s) => (
+              {enabledOpenStages(stageConfig).map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -504,6 +507,7 @@ function DealForm({
   onCancel: () => void;
 }) {
   const router = useRouter();
+  const STAGE_LABEL = stageLabels(useStageConfig());
   const form = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();

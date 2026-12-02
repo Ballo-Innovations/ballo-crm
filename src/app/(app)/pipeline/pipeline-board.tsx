@@ -26,12 +26,18 @@ import { formatZMWCompact } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { SECTOR_LABEL } from "@/modules/accounts/types";
 import { changeStageAction } from "@/modules/pipeline/actions";
-import { boardToQuery, buildBoard, moveOnBoard, stageStep } from "@/modules/pipeline/service";
+import {
+  boardToQuery,
+  buildBoard,
+  moveOnBoard,
+  stageLabels,
+  stageStep,
+} from "@/modules/pipeline/service";
+import { useStageConfig } from "@/components/pipeline/stage-settings";
 import {
   GRADES,
   LEAD_SECTORS,
   LOST_REASONS,
-  STAGE_LABEL,
   type BoardCard,
   type BoardParams,
   type BoardResult,
@@ -97,6 +103,8 @@ export function PipelineBoard({
   /** What the new-deal form starts with when opened from a recommendation (E5-03). */
   prefill?: OpportunityPrefill | null;
 }) {
+  const stageConfig = useStageConfig();
+  const STAGE_LABEL = stageLabels(stageConfig);
   const router = useRouter();
   const pathname = usePathname();
   const [, startTransition] = useTransition();
@@ -239,7 +247,7 @@ export function PipelineBoard({
       setAnnounce("Only the deal's owner or a manager can move it.");
       return;
     }
-    const next = stageStep(card.stage, e.key === "ArrowRight" ? 1 : -1);
+    const next = stageStep(card.stage, e.key === "ArrowRight" ? 1 : -1, stageConfig);
     if (next) void move(card, next);
   }
 
@@ -297,7 +305,7 @@ export function PipelineBoard({
       options: LEAD_SECTORS.map((s) => ({ value: s, label: SECTOR_LABEL[s] })),
     },
   ];
-  const columns = buildBoard(cards);
+  const columns = buildBoard(cards, stageConfig);
   const shown = columns.reduce((n, c) => n + c.count, 0);
   const filtered = !!(view.q || view.owner.length || view.grade.length || view.sector.length);
 
@@ -666,6 +674,7 @@ function DealList({
   openId: string | null;
   onOpen: (id: string) => void;
 }) {
+  const STAGE_LABEL = stageLabels(useStageConfig());
   const ownerName = new Map(owners.map((o) => [o.id, o.name]));
   const rows = [...cards].sort((a, b) => b.amount - a.amount);
   const grid = "md:grid-cols-[minmax(0,2.2fr)_92px_124px_88px_88px_minmax(0,1fr)_92px]";

@@ -1,11 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db, withRole } from "./db";
 
 // E1-05: the opportunity drawer opens from a board card, in place, with the deal's summary,
 // committee and activity, and changes it without leaving the page.
-const db = new PrismaClient();
 const TAG = `e2e-od-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -22,7 +21,7 @@ test.afterAll(async () => {
 });
 
 async function seed(prefix: string) {
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+  const admin = await db.user.findFirstOrThrow({ where: withRole("ADMIN") });
   const account = await db.account.create({
     data: { name: `${prefix} Kafue Foods`, sector: "RETAIL", ownerId: admin.id },
   });

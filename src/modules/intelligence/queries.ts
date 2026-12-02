@@ -5,7 +5,7 @@
 
 import "server-only";
 
-import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant-db";
 import { TEMPLATE_MODEL } from "@/lib/narrative-client";
 import { InsightSeverity, type Sector } from "@prisma/client";
 
@@ -47,6 +47,7 @@ export async function getScoreView(
   opportunityId: string,
   now: Date = new Date(),
 ): Promise<ScoreView | null> {
+  const db = tenantDb(user.organisationId);
   const where = { id: opportunityId, ...opportunityReadFilter(user) };
   const select = {
     explanation: true,
@@ -59,7 +60,7 @@ export async function getScoreView(
   let deal = await db.opportunity.findFirst({ where, select });
   if (!deal) return null;
   if (!deal.explanation) {
-    await recomputeOpportunity(opportunityId, { now });
+    await recomputeOpportunity(db, opportunityId, { now });
     deal = await db.opportunity.findFirst({ where, select });
     if (!deal?.explanation) return null;
   }
@@ -71,6 +72,7 @@ export async function getScoreView(
  * score for its badge. Empty when the account is not visible to the user.
  */
 export async function listAccountDeals(user: RbacUser, accountId: string): Promise<AccountDeal[]> {
+  const db = tenantDb(user.organisationId);
   return db.opportunity.findMany({
     where: {
       accountId,
@@ -89,6 +91,7 @@ export async function listAccountDeals(user: RbacUser, accountId: string): Promi
  * everything they can see.
  */
 export async function listFocus(user: RbacUser, now: Date = new Date()): Promise<FocusList> {
+  const db = tenantDb(user.organisationId);
   const limit = focusLimit(user.role);
   const rows = await db.opportunity.findMany({
     where: {
@@ -134,12 +137,13 @@ export async function listRecommendations(
   accountId: string,
   now: Date = new Date(),
 ): Promise<RecommendationCard[] | null> {
+  const db = tenantDb(user.organisationId);
   const visible = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
     select: { id: true },
   });
   if (!visible) return null;
-  const computed = await computeRecommendations(accountId, now);
+  const computed = await computeRecommendations(db, accountId, now);
   if (!computed) return null;
   const prompts = computed.results.map((r) =>
     buildRecommendationPrompt(computed.facts.get(r.productCode)!),
@@ -174,12 +178,13 @@ export async function getOpportunityPrefill(
   accountId: string,
   productCode: string,
 ): Promise<OpportunityPrefill | null> {
+  const db = tenantDb(user.organisationId);
   const [account, product] = await Promise.all([
     db.account.findFirst({
       where: { AND: [accountReadFilter(user), { id: accountId }] },
       select: { id: true, name: true },
     }),
-    db.product.findUnique({
+    db.product.findFirst({
       where: { code: productCode },
       select: { code: true, name: true, listPrice: true },
     }),
@@ -205,6 +210,7 @@ export async function getSectorWhitespace(
   sector: Sector,
   now: Date = new Date(),
 ): Promise<WhitespaceMatrix> {
+  const db = tenantDb(user.organisationId);
   const [catalogue, accounts] = await Promise.all([
     db.product.findMany({
       select: { code: true, name: true, category: true, listPrice: true },
@@ -309,6 +315,7 @@ const SEVERITY_ORDER: Record<InsightSeverity, number> = { WARNING: 0, OPPORTUNIT
  * visibility as the feed; it never generates the feed (the first visit to Intelligence does).
  */
 export async function countOpenInsights(user: RbacUser): Promise<number> {
+  const db = tenantDb(user.organisationId);
   return db.insight.count({
     where: {
       dismissed: false,
@@ -322,7 +329,8 @@ export async function listInsights(
   filter: InsightFilter = { severity: null },
   now: Date = new Date(),
 ): Promise<InsightFeed> {
-  if ((await db.insight.count()) === 0) await refreshInsights(now);
+  const db = tenantDb(user.organisationId);
+  if ((await db.insight.count()) === 0) await refreshInsights(db, now);
   const rows = await db.insight.findMany({
     where: {
       dismissed: false,

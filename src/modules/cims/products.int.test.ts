@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { createProduct, updateProduct } from "./mutations";
 import { listProducts } from "./queries";
 
 // The product catalogue in Settings (first-run audit), against a real database.
 const TAG = `P${Date.now().toString(36).toUpperCase().slice(-6)}`;
-const userIds: string[] = [];
+let org: TestOrg;
 let admin: SessionUser;
 let manager: SessionUser;
 
@@ -24,21 +24,13 @@ async function caught(p: Promise<unknown>): Promise<AppError> {
 }
 
 beforeAll(async () => {
-  const mk = async (s: string, role: SessionUser["role"]) => {
-    const u = await db.user.create({
-      data: { email: `${TAG.toLowerCase()}-${s}@test.local`, name: s, password: "x", role },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: null };
-  };
-  admin = await mk("admin", "ADMIN");
-  manager = await mk("mgr", "MANAGER");
+  org = await createTestOrg(TAG);
+  admin = await org.user("admin", "ADMIN");
+  manager = await org.user("mgr", "MANAGER");
 });
 
 afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.product.deleteMany({ where: { code: { startsWith: TAG } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
+  await org.remove();
 });
 
 const input = (over: Record<string, string> = {}) => ({
@@ -59,7 +51,7 @@ describe("products", () => {
       listPrice: 4_800_000,
     });
     expect((await listProducts(admin)).some((r) => r.code === `${TAG}V`)).toBe(true);
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "Product", entityId: `${TAG}V`, action: "CREATE" },
     });
     expect(audit?.actorId).toBe(admin.id);

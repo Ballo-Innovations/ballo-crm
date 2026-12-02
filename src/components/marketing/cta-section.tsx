@@ -1,4 +1,8 @@
+import Link from "next/link";
+
 import { LineShadowText } from "@/components/ui/line-shadow-text";
+import { TRIAL_DAYS } from "@/lib/plans";
+
 import { HeroLink } from "./hero-link";
 import { BrandMark } from "./brand-logo";
 import { WaveBackground } from "./wave-background";
@@ -30,11 +34,19 @@ export function CtaSection() {
             Your pipeline is <LineShadowText>waiting.</LineShadowText>
           </h2>
           <p className="text-mute text-[17px] md:text-lg">
-            Invite-only workspace. Your admin manages access.
+            {TRIAL_DAYS}-day free trial. No card needed.
           </p>
-          <HeroLink href="/login" className="mt-2 h-[52px] text-[15px]">
-            Sign in
-          </HeroLink>
+          <div className="mt-2 flex flex-col items-center gap-3 sm:flex-row">
+            <HeroLink href="/signup" className="h-[52px] text-[15px]">
+              Start free trial
+            </HeroLink>
+            <Link
+              href="/login"
+              className="bg-soft hover:bg-line flex h-[52px] items-center rounded-full px-[26px] text-[15px] font-semibold transition-colors"
+            >
+              Sign in
+            </Link>
+          </div>
         </div>
       </div>
     </section>

@@ -396,6 +396,46 @@ describe("helpers the recompute uses (E4-02)", () => {
   });
 });
 
+// ADR-005: an organisation can rename its stages and set their win probabilities.
+describe("computeScore with an organisation's own stage settings", () => {
+  const base = {
+    stage: "NEGOTIATE" as const,
+    amount: 50_000_000,
+    committee: [
+      { role: "ECONOMIC_BUYER" as const, engaged: true },
+      { role: "CHAMPION" as const, engaged: true },
+    ],
+    engagementScore: 60,
+    daysSinceActivity: 0,
+    sectorMedianAmount: null,
+    lifecycle: "ACTIVE" as const,
+    competitorPresent: false,
+    budgetConfirmed: true,
+  };
+
+  it("scores with the organisation's probability instead of the spec's", () => {
+    const standard = computeScore(base);
+    const cautious = computeScore({ ...base, stageProbability: 0.5 });
+    expect(cautious.score).toBeLessThan(standard.score);
+    expect(cautious.factors.find((f) => f.key === "stage")?.value).toBe(0.5);
+    // Weighted value follows the same probability: amount x p x (0.8 + 0.4 x score/100).
+    expect(cautious.weightedValue).toBe(
+      Math.round(base.amount * 0.5 * (0.8 + (0.4 * cautious.score) / 100)),
+    );
+  });
+
+  it("explains the stage by the organisation's name for it", () => {
+    const out = computeScore({ ...base, stageLabel: "Contract review" });
+    expect(out.factors.find((f) => f.key === "stage")?.label).toBe("Stage: Contract review");
+  });
+
+  it("is unchanged when no settings are passed (the spec's values)", () => {
+    expect(computeScore({ ...base, stageProbability: 0.75, stageLabel: "Negotiate" })).toEqual(
+      computeScore(base),
+    );
+  });
+});
+
 // E10-03: gap-fill against the spec. The tables below restate the spec's Inputs table, grade
 // table and worked example so that every band is proven both as a constant and end to end.
 

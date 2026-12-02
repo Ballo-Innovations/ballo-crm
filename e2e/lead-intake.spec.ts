@@ -1,10 +1,9 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db } from "./db";
 
 // E9-09: a visitor fills in the public website form; the lead appears on /leads as "Website form".
-const db = new PrismaClient();
 const TAG = `e2e-in-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.afterAll(async () => {
@@ -21,8 +20,11 @@ test("a website enquiry becomes a lead that a rep can find by channel", async ({
   test.slow(); // public form, then sign in and the leads list
   const company = `${TAG} ${info.project.name} Mwanza Hardware`;
 
-  await page.goto("/enquiry");
-  await expect(page.getByRole("heading", { level: 1, name: "Talk to our team" })).toBeVisible();
+  // The demo organisation's own public form (ADR-005); plain /enquiry is BalloCRM's sales form.
+  await page.goto("/enquiry?org=luangwa");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Tell us what you need" }),
+  ).toBeVisible();
   await expectNoHorizontalScroll(page);
 
   await page.getByRole("button", { name: "Send" }).click();

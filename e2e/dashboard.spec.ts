@@ -1,11 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 
 import { e2eUser, expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
+import { db } from "./db";
 
 // E6-01: the executive dashboard shows the KPI strip and the monthly forecast; the figures
 // equal sums computed straight from the database (TC-50); a sales rep does not get it.
-const db = new PrismaClient();
 
 test.afterAll(async () => {
   await db.$disconnect();

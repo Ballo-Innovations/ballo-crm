@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { db } from "@/lib/db";
 import type { RbacUser } from "@/lib/rbac";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { listAccounts } from "./queries";
 import { parseListParams } from "./service";
@@ -17,12 +17,12 @@ const params = (raw: Record<string, string> = {}) =>
   parseListParams({ ...raw, q: raw.q ? `${TAG} ${raw.q}` : TAG });
 const names = (r: { rows: { name: string }[] }) => r.rows.map((x) => x.name.replace(`${TAG} `, ""));
 
-const admin: RbacUser = { id: "admin", role: "ADMIN", teamId: null };
-const readonly: RbacUser = { id: "readonly", role: "READONLY", teamId: null };
+let admin: RbacUser;
+let readonly: RbacUser;
 let repA: RbacUser;
 let repA2: RbacUser;
 let repB: RbacUser;
-const userIds: string[] = [];
+let org: TestOrg;
 
 // name, sector, tier, lifecycle, city, owner (A, A2 or B), active ARR, inactive ARR
 const ACCOUNTS = [
@@ -34,19 +34,15 @@ const ACCOUNTS = [
 ] as const;
 
 beforeAll(async () => {
-  const mk = async (suffix: string, teamId: string) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: `Rep ${suffix}`, password: "x", teamId },
-    });
-    userIds.push(u.id);
-    return { id: u.id, role: u.role, teamId: u.teamId };
-  };
-  repA = await mk("a", teamA);
-  repA2 = await mk("a2", teamA);
-  repB = await mk("b", teamB);
+  org = await createTestOrg(TAG);
+  admin = await org.user("admin", "ADMIN");
+  readonly = await org.user("readonly", "READONLY");
+  repA = await org.user("a", "REP", teamA);
+  repA2 = await org.user("a2", "REP", teamA);
+  repB = await org.user("b", "REP", teamB);
   const owners = { A: repA, A2: repA2, B: repB };
 
-  await db.product.create({
+  await org.db.product.create({
     data: { code: PRODUCT, name: "Test fibre", category: "Connectivity", listPrice: 1 },
   });
 
@@ -55,7 +51,7 @@ beforeAll(async () => {
       ...(arr ? [{ annualValue: arr, active: true }] : []),
       ...(inactive ? [{ annualValue: inactive, active: false }] : []),
     ];
-    await db.account.create({
+    await org.db.account.create({
       data: {
         name: `${TAG} ${name}`,
         sector,
@@ -74,21 +70,21 @@ beforeAll(async () => {
     });
   }
 
-  const bank = await db.account.findFirstOrThrow({
+  const bank = await org.db.account.findFirstOrThrow({
     where: { name: `${TAG} Zambezi Commercial Bank` },
   });
-  await db.contact.create({
+  await org.db.contact.create({
     data: { accountId: bank.id, firstName: "Natasha", lastName: "Mwale" },
   });
 
-  const solar = await db.account.findFirstOrThrow({ where: { name: `${TAG} SolarZed` } });
+  const solar = await org.db.account.findFirstOrThrow({ where: { name: `${TAG} SolarZed` } });
   for (const [amount, stage] of [
     [40_000_000, "PROPOSE"],
     [25_000_000, "NEGOTIATE"],
     [90_000_000, "CLOSED_WON"],
     [60_000_000, "CLOSED_LOST"],
   ] as const) {
-    await db.opportunity.create({
+    await org.db.opportunity.create({
       data: {
         accountId: solar.id,
         ownerId: solar.ownerId,
@@ -101,19 +97,13 @@ beforeAll(async () => {
   }
 });
 
-afterAll(async () => {
-  const mine = { name: { startsWith: `${TAG} ` } };
-  await db.opportunity.deleteMany({ where: { account: mine } });
-  await db.account.deleteMany({ where: mine }); // cascades contacts and subscriptions
-  await db.product.deleteMany({ where: { code: PRODUCT } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-});
+afterAll(() => org.remove());
 
 describe("listAccounts: who sees what (TC-03)", () => {
   it("an admin sees every account", async () => {
     const r = await listAccounts(admin, params());
     expect(r.total).toBe(5);
-    expect(r.grandTotal).toBeGreaterThanOrEqual(5);
+    expect(r.grandTotal).toBe(5);
   });
 
   it("a rep sees only their team's accounts", async () => {
@@ -150,7 +140,7 @@ describe("listAccounts: sorting and paging", () => {
 
   it("computes ARR from active subscriptions only", async () => {
     const r = await listAccounts(admin, params({ q: "MegaMart" }));
-    expect(r.rows[0]).toMatchObject({ arr: 30_000_000, owner: "Rep b" });
+    expect(r.rows[0]).toMatchObject({ arr: 30_000_000, owner: `${TAG} b` });
   });
 
   it("counts only open deals as pipeline", async () => {

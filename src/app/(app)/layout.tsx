@@ -1,14 +1,65 @@
 import { redirect } from "next/navigation";
 
+import { signOutAction } from "@/app/login/actions";
+import { AppButton } from "@/components/shared/app-button";
+import { StageSettingsProvider } from "@/components/pipeline/stage-settings";
 import { AppShell } from "@/components/shell/app-shell";
 import { getSessionUser } from "@/lib/auth";
+import { can } from "@/lib/rbac";
+import { tenantDb } from "@/lib/tenant-db";
+import { getStageConfig } from "@/modules/pipeline/queries";
+import { getCurrentOrganisation, listMyOrganisations } from "@/modules/organisations/queries";
 
 /**
  * App shell: sidebar, rounded content panel and top bar (E0-07), signed-in users only (E0-04).
  * The middleware already redirects; this check keeps the pages safe if it is ever bypassed.
+ * The session names one organisation (ADR-005): a session whose organisation is gone or
+ * suspended gets a plain notice with a way out (no redirect: the login page would send a
+ * signed-in person straight back here), and an admin who has not finished setting theirs up is
+ * sent to onboarding.
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();
   if (!user) redirect("/login");
-  return <AppShell user={{ name: user.name, role: user.role }}>{children}</AppShell>;
+  const [organisation, mine, stageConfig] = await Promise.all([
+    getCurrentOrganisation(user),
+    listMyOrganisations(user),
+    getStageConfig(tenantDb(user.organisationId)),
+  ]);
+  if (!organisation || organisation.status === "SUSPENDED") {
+    return <OrganisationUnavailable name={organisation?.name ?? null} />;
+  }
+  if (!organisation.onboarded && can(user, "admin.manage")) redirect("/onboarding");
+  return (
+    <AppShell
+      user={{ name: user.name, role: user.role }}
+      organisation={{
+        name: organisation.name,
+        trialDaysLeft: organisation.trialDaysLeft,
+        others: mine.filter((o) => !o.current).map(({ id, name }) => ({ id, name })),
+      }}
+    >
+      <StageSettingsProvider config={stageConfig}>{children}</StageSettingsProvider>
+    </AppShell>
+  );
+}
+
+function OrganisationUnavailable({ name }: { name: string | null }) {
+  return (
+    <main className="bg-shell text-ink grid min-h-dvh place-items-center px-4">
+      <div className="bg-card rounded-card w-full max-w-[480px] p-8">
+        <h1 className="text-2xl font-semibold">
+          {name ? `${name} is suspended` : "This organisation is no longer available"}
+        </h1>
+        <p className="text-mute mt-2 text-[15px]">
+          {name
+            ? "Nobody can open it for now. Ask your admin, or talk to the BalloCRM team to bring it back."
+            : "Sign out and sign in again to open another organisation you belong to."}
+        </p>
+        <form action={signOutAction} className="mt-6">
+          <AppButton type="submit">Sign out</AppButton>
+        </form>
+      </div>
+    </main>
+  );
 }

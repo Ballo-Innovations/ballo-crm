@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { listFocus } from "./queries";
 
@@ -12,6 +12,7 @@ const DAY = 86_400_000;
 // Mid-morning UTC today: "closes in N days" counts Lusaka calendar days, so a time near
 // midnight would make the labels a day out.
 const NOW = new Date(`${new Date().toISOString().slice(0, 10)}T10:00:00Z`);
+let org: TestOrg;
 let rep: SessionUser;
 let otherRep: SessionUser;
 let manager: SessionUser;
@@ -21,23 +22,13 @@ let accountId = "";
 const HUGE = 900_000_000;
 
 beforeAll(async () => {
-  const mk = async (suffix: string, role: "REP" | "MANAGER", teamId: string | null) => {
-    const u = await db.user.create({
-      data: {
-        email: `${TAG}-${suffix}@test.local`,
-        name: `${TAG} ${suffix}`,
-        password: "x",
-        role,
-        teamId,
-      },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
+  org = await createTestOrg(TAG);
+  const mk = org.user;
   rep = await mk("rep", "REP", `${TAG}-team`);
   otherRep = await mk("other", "REP", `${TAG}-team`);
   manager = await mk("manager", "MANAGER", null);
   accountId = (
-    await db.account.create({ data: { name: `${TAG} Co`, sector: "MINING", ownerId: rep.id } })
+    await org.db.account.create({ data: { name: `${TAG} Co`, sector: "MINING", ownerId: rep.id } })
   ).id;
   const mkDeal = (
     name: string,
@@ -45,7 +36,7 @@ beforeAll(async () => {
     weightedValue: number,
     over: { closeIn?: number; quietFor?: number; stage?: "NEGOTIATE" | "CLOSED_WON" } = {},
   ) =>
-    db.opportunity.create({
+    org.db.opportunity.create({
       data: {
         accountId,
         name: `${TAG} ${name}`,
@@ -71,9 +62,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.opportunity.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: { in: [rep.id, otherRep.id, manager.id] } } });
+  await org?.remove();
 });
 
 describe("listFocus", () => {
@@ -124,7 +113,7 @@ describe("listFocus", () => {
     expect((await listFocus(otherRep, new Date(NOW))).items.map((i) => i.name)).toEqual([
       `${TAG} teammate`,
     ]);
-    await db.opportunity.updateMany({
+    await org.db.opportunity.updateMany({
       where: { name: `${TAG} teammate` },
       data: { stage: "CLOSED_LOST" },
     });

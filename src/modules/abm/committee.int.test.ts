@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { addCommitteeMember, removeCommitteeMember, updateCommitteeMember } from "./mutations";
 import { getCommitteeView } from "./queries";
@@ -10,7 +10,7 @@ import { getCommitteeView } from "./queries";
 // E3-02: buying committee CRUD per opportunity, role and engaged flag, audited; the deal's owner
 // (REP) or a manager may change it, others may not. Coverage is reported for scoring.
 const TAG = `cm${Date.now().toString(36)}`;
-const userIds: string[] = [];
+let org: TestOrg;
 let owner: SessionUser;
 let otherRep: SessionUser;
 let manager: SessionUser;
@@ -33,33 +33,21 @@ async function caught(p: Promise<unknown>): Promise<AppError> {
 }
 
 beforeAll(async () => {
-  const mk = async (suffix: string, role: SessionUser["role"], teamId: string | null) => {
-    const u = await db.user.create({
-      data: {
-        email: `${TAG}-${suffix}@test.local`,
-        name: `${TAG} ${suffix}`,
-        password: "x",
-        role,
-        teamId,
-      },
-    });
-    userIds.push(u.id);
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
-  owner = await mk("owner", "REP", `${TAG}-a`);
-  otherRep = await mk("other", "REP", `${TAG}-a`);
-  manager = await mk("manager", "MANAGER", null);
-  marketing = await mk("mkt", "MARKETING", null);
+  org = await createTestOrg(TAG);
+  owner = await org.user("owner", "REP", `${TAG}-a`);
+  otherRep = await org.user("other", "REP", `${TAG}-a`);
+  manager = await org.user("manager", "MANAGER", null);
+  marketing = await org.user("mkt", "MARKETING", null);
 
-  const account = await db.account.create({
+  const account = await org.db.account.create({
     data: { name: `${TAG} Kafue Foods`, sector: "RETAIL", tier: "TIER1", ownerId: owner.id },
   });
   accountId = account.id;
-  const other = await db.account.create({
+  const other = await org.db.account.create({
     data: { name: `${TAG} Other Co`, sector: "RETAIL", ownerId: owner.id },
   });
   otherAccountId = other.id;
-  const opp = await db.opportunity.create({
+  const opp = await org.db.opportunity.create({
     data: {
       accountId,
       name: `${TAG} Racks`,
@@ -71,19 +59,13 @@ beforeAll(async () => {
   });
   oppId = opp.id;
   const contact = (accId: string, firstName: string, title: string) =>
-    db.contact.create({ data: { accountId: accId, firstName, lastName: TAG, title } });
+    org.db.contact.create({ data: { accountId: accId, firstName, lastName: TAG, title } });
   ruthId = (await contact(accountId, "Ruth", "CFO")).id;
   peterId = (await contact(accountId, "Peter", "CTO")).id;
   strangerId = (await contact(otherAccountId, "Stranger", "CEO")).id;
 });
 
-afterAll(async () => {
-  await db.committeeMember.deleteMany({ where: { opportunityId: oppId } });
-  await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
-  await db.opportunity.deleteMany({ where: { id: oppId } });
-  await db.account.deleteMany({ where: { id: { in: [accountId, otherAccountId] } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
-});
+afterAll(() => org.remove());
 
 describe("addCommitteeMember", () => {
   it("adds a contact with a role and engaged flag, audits it, and coverage follows", async () => {
@@ -98,7 +80,7 @@ describe("addCommitteeMember", () => {
       role: "ECONOMIC_BUYER",
       engaged: true,
     });
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "CommitteeMember", entityId: m.id, action: "CREATE" },
     });
     expect(audit?.actorId).toBe(owner.id);
@@ -155,7 +137,7 @@ describe("addCommitteeMember", () => {
 
 describe("updateCommitteeMember / removeCommitteeMember", () => {
   it("changes role and engaged flag with an audited diff, then removes the member", async () => {
-    const peter = await db.committeeMember.findFirstOrThrow({
+    const peter = await org.db.committeeMember.findFirstOrThrow({
       where: { opportunityId: oppId, contactId: peterId },
     });
     const updated = await updateCommitteeMember(owner, peter.id, {
@@ -163,7 +145,7 @@ describe("updateCommitteeMember / removeCommitteeMember", () => {
       engaged: "on",
     });
     expect(updated).toMatchObject({ role: "TECHNICAL_BUYER", engaged: true });
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { entity: "CommitteeMember", entityId: peter.id, action: "UPDATE" },
     });
     expect(audit?.before).toMatchObject({ role: "CHAMPION", engaged: false });
@@ -172,9 +154,9 @@ describe("updateCommitteeMember / removeCommitteeMember", () => {
 
     expect((await caught(removeCommitteeMember(otherRep, peter.id))).code).toBe("FORBIDDEN");
     await removeCommitteeMember(manager, peter.id);
-    expect(await db.committeeMember.findUnique({ where: { id: peter.id } })).toBeNull();
-    expect(await db.contact.findUnique({ where: { id: peterId } })).not.toBeNull();
-    const removed = await db.auditLog.findFirst({
+    expect(await org.db.committeeMember.findUnique({ where: { id: peter.id } })).toBeNull();
+    expect(await org.db.contact.findUnique({ where: { id: peterId } })).not.toBeNull();
+    const removed = await org.db.auditLog.findFirst({
       where: { entity: "CommitteeMember", entityId: peter.id, action: "DELETE" },
     });
     expect(removed?.actorId).toBe(manager.id);

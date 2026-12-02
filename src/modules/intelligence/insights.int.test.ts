@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 
 import { ensureCatalogue } from "@/test/catalogue";
+import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { refreshInsights, setInsightDismissed } from "./mutations";
 import { listInsights, parseInsightFilter } from "./queries";
@@ -14,29 +14,26 @@ import { listInsights, parseInsightFilter } from "./queries";
 const TAG = `ins${Date.now().toString(36)}`;
 const DAY = 86_400_000;
 const NOW = new Date();
+let org: TestOrg;
 let rep: SessionUser;
 let stranger: SessionUser;
 let readonly: SessionUser;
 let accountId = "";
 
 beforeAll(async () => {
-  await ensureCatalogue();
-  const mk = async (suffix: string, role: "REP" | "READONLY", teamId: string | null) => {
-    const u = await db.user.create({
-      data: { email: `${TAG}-${suffix}@test.local`, name: TAG, password: "x", role, teamId },
-    });
-    return { id: u.id, email: u.email, name: u.name, role: u.role, teamId: u.teamId };
-  };
+  org = await createTestOrg(TAG);
+  await ensureCatalogue(org.db);
+  const mk = org.user;
   rep = await mk("rep", "REP", `${TAG}-a`);
   stranger = await mk("stranger", "REP", `${TAG}-b`);
   readonly = await mk("ro", "READONLY", null);
   // An at-risk account with revenue: one AT_RISK_ACCOUNT insight of its own.
   accountId = (
-    await db.account.create({
+    await org.db.account.create({
       data: { name: `${TAG} Shaky Co`, sector: "ENERGY", lifecycle: "AT_RISK", ownerId: rep.id },
     })
   ).id;
-  await db.subscription.create({
+  await org.db.subscription.create({
     data: {
       accountId,
       productCode: "COLO",
@@ -45,7 +42,7 @@ beforeAll(async () => {
     },
   });
   // A stale open deal and one closing soon with no budget: two global warnings.
-  await db.opportunity.create({
+  await org.db.opportunity.create({
     data: {
       accountId,
       name: `${TAG} stale`,
@@ -59,34 +56,30 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.insight.deleteMany({ where: { accountId } });
-  await db.auditLog.deleteMany({ where: { actorId: { in: [rep.id, stranger.id, readonly.id] } } });
-  await db.opportunity.deleteMany({ where: { accountId } });
-  await db.account.deleteMany({ where: { id: accountId } });
-  await db.user.deleteMany({ where: { id: { in: [rep.id, stranger.id, readonly.id] } } });
-  // Leave the feed describing the data that is left.
-  await refreshInsights();
+  await org?.remove();
 });
 
 describe("refreshInsights and listInsights", () => {
   it("tells an account's owner about a new warning on it, once", async () => {
-    await db.insight.deleteMany({ where: { accountId } });
-    await db.notification.deleteMany({ where: { userId: rep.id } });
-    await refreshInsights(NOW);
-    const notes = await db.notification.findMany({ where: { userId: rep.id, kind: "INSIGHT" } });
+    await org.db.insight.deleteMany({ where: { accountId } });
+    await org.db.notification.deleteMany({ where: { userId: rep.id } });
+    await refreshInsights(org.db, NOW);
+    const notes = await org.db.notification.findMany({
+      where: { userId: rep.id, kind: "INSIGHT" },
+    });
     expect(notes.map((n) => n.title)).toContain(`${TAG} Shaky Co is at risk`);
     expect(notes.find((n) => n.title.endsWith("is at risk"))?.href).toBe(
       `/accounts?open=${accountId}`,
     );
     // A rerun keeps the insight, so it is not news.
-    await refreshInsights(NOW);
-    expect(await db.notification.count({ where: { userId: rep.id, kind: "INSIGHT" } })).toBe(
+    await refreshInsights(org.db, NOW);
+    expect(await org.db.notification.count({ where: { userId: rep.id, kind: "INSIGHT" } })).toBe(
       notes.length,
     );
   });
 
   it("generates the feed from the data, with a type, severity and link on each", async () => {
-    const out = await refreshInsights(NOW);
+    const out = await refreshInsights(org.db, NOW);
     expect(out.total).toBeGreaterThanOrEqual(4);
     const feed = await listInsights(rep, { severity: null }, NOW);
     const mine = feed.items.find((i) => i.accountId === accountId)!;
@@ -133,7 +126,7 @@ describe("refreshInsights and listInsights", () => {
   });
 
   it("running it again creates nothing new", async () => {
-    const again = await refreshInsights(NOW);
+    const again = await refreshInsights(org.db, NOW);
     expect(again).toMatchObject({ created: 0, removed: 0 });
   });
 });
@@ -147,13 +140,13 @@ describe("dismiss (TC-44)", () => {
     const after = await listInsights(rep, { severity: null }, NOW);
     expect(after.items.some((i) => i.id === target.id)).toBe(false);
     expect(after.counts.WARNING).toBe(before.counts.WARNING - 1);
-    const audit = await db.auditLog.findFirst({
+    const audit = await org.db.auditLog.findFirst({
       where: { actorId: rep.id, entity: "Insight", entityId: target.id },
     });
     expect(audit).toMatchObject({ before: { dismissed: false }, after: { dismissed: true } });
 
-    await refreshInsights(new Date(NOW.getTime() + 60_000));
-    const row = await db.insight.findUniqueOrThrow({ where: { id: target.id } });
+    await refreshInsights(org.db, new Date(NOW.getTime() + 60_000));
+    const row = await org.db.insight.findUniqueOrThrow({ where: { id: target.id } });
     expect(row.dismissed).toBe(true);
     expect(
       (await listInsights(rep, { severity: null }, NOW)).items.some((i) => i.id === target.id),
@@ -161,7 +154,7 @@ describe("dismiss (TC-44)", () => {
   });
 
   it("can be undone", async () => {
-    const row = await db.insight.findFirstOrThrow({ where: { accountId } });
+    const row = await org.db.insight.findFirstOrThrow({ where: { accountId } });
     await setInsightDismissed(rep, row.id, false);
     expect(
       (await listInsights(rep, { severity: null }, NOW)).items.some((i) => i.id === row.id),
@@ -169,7 +162,7 @@ describe("dismiss (TC-44)", () => {
   });
 
   it("is refused for a read-only role, and for an insight on an account the user cannot see", async () => {
-    const row = await db.insight.findFirstOrThrow({ where: { accountId } });
+    const row = await org.db.insight.findFirstOrThrow({ where: { accountId } });
     const code = async (p: Promise<unknown>) => {
       try {
         await p;
@@ -184,8 +177,8 @@ describe("dismiss (TC-44)", () => {
   });
 
   it("an insight that is no longer true is removed", async () => {
-    await db.account.update({ where: { id: accountId }, data: { lifecycle: "ACTIVE" } });
-    await refreshInsights(NOW);
-    expect(await db.insight.count({ where: { accountId, type: "AT_RISK_ACCOUNT" } })).toBe(0);
+    await org.db.account.update({ where: { id: accountId }, data: { lifecycle: "ACTIVE" } });
+    await refreshInsights(org.db, NOW);
+    expect(await org.db.insight.count({ where: { accountId, type: "AT_RISK_ACCOUNT" } })).toBe(0);
   });
 });

@@ -46,6 +46,38 @@ the ticket asked rather than what the AI decided to build. The rules below apply
     needs and cleans up after itself; tests never rely on seed data or on each other.
 11. **Failing checks block merge.** There is no CI: the author runs lint, typecheck, unit,
     coverage, integration, build and the affected end-to-end specs locally before merging.
+    Each test file builds its own organisation with `createTestOrg(TAG)` (`src/test/tenant.ts`),
+    makes its users with `org.user(...)`, writes through `org.db` (the tenant client, so rows
+    are stamped and filtered exactly as in the app) and calls `org.remove()` in `afterAll`.
+12. **CI blocks merge** on lint, typecheck, unit, coverage, integration, build or end-to-end
+    failures.
+
+## Tenant isolation (ADR-005)
+
+One organisation must never read or change another's data. That rests on every query being
+scoped, so it is proven by tests, not by review.
+
+1. **The scoping rule is unit-tested.** `src/lib/tenant-scope.test.ts` covers `scopeArgs`: the
+   filter on reads, updates and deletes, the stamp on creates and nested creates, that a caller
+   naming another organisation cannot widen the filter, and that user reads see only members.
+2. **Every module keeps an `isolation.int.test.ts`.** It builds the same data in two
+   organisations (the second must hold real rows, so there is something to leak) and shows, for
+   every query and mutation of the module, that organisation A gets an empty list or null for
+   B's rows, that a write by id answers NOT_FOUND, and that B's rows are unchanged at the end.
+3. **A new query or mutation extends that file in the same PR.** A module that gains data
+   access gains the file.
+4. **Same values on both sides.** Use the same email, phone, product code or message id in both
+   organisations where the feature matches on it; that is where leaks hide.
+5. **Entry points with no session are tested too:** an API key resolves to its own
+   organisation; a webhook with an unknown or missing `?org=` is answered 401 and writes
+   nothing; the nightly job for A touches A only.
+6. **Sign-up, switching, seat limit and onboarding** are covered by
+   `src/modules/organisations/signup.int.test.ts`,
+   `src/modules/onboarding/onboarding.int.test.ts` and `src/lib/auth-session.test.ts`.
+7. **End-to-end specs run in the seeded demo organisation.** They import the database client
+   from `e2e/db.ts`, which sets the session setting that stamps their rows with the demo
+   organisation, and use its `withRole` and `demoMembership` helpers where a spec needs a
+   user's role or team. A spec never creates a `PrismaClient` of its own.
 
 ## AI features (Brutus narratives and one-liners)
 
@@ -73,13 +105,16 @@ facts)` rejects a reply that is empty, longer than 300 characters or three sente
    Same inputs: the second call makes no request. Changed inputs (new probability or reason):
    a new request. "Regenerate" bypasses the cache and replaces the row. Integration-test these
    against the database.
-6. **The template fallback is tested as a product feature.** It is what judges see if Brutus is
+6. **The template fallback is tested as a product feature.** It is what users see if Brutus is
    down, so it must read well: test its exact text for a sample recommendation and one-liner.
 7. **The demo runs on cached text.** The seed (E10-02) fills `AiArtifact` for every
    recommendation and Focus List row the demo script shows, using the template if Brutus is not
    reachable. An end-to-end test with Brutus unreachable checks those screens show text and no
    error (TC-43, TC-83).
-8. **A person reads the real output once.** Before the feature freeze, Dev B generates
+8. **The onboarding draft follows the same rules.** Brutus's reply is JSON, checked by the pure
+   `acceptSetupReply` against the schema a person's own entries must pass; anything else gives
+   the standard template. Tests pass a fake transport; the cache is per organisation.
+9. **A person reads the real output once.** Before the feature freeze, Dev B generates
    narratives with the real Brutus for ten seeded accounts, reads each against its facts, and
    records the result in the E5-02 PR or in the QA notes. Anything wrong becomes a new rejection
    rule in rule 3, with a test.
@@ -98,9 +133,11 @@ First time on a machine: `pnpm exec playwright install chromium`.
 ## Where tests live
 
 - Unit: next to the file, `service.test.ts`.
-- Integration: next to the file, `actions.int.test.ts` or `queries.int.test.ts`.
+- Integration: next to the file, `actions.int.test.ts` or `queries.int.test.ts`; tenant
+  isolation in `isolation.int.test.ts`, one per module. The test organisation helper is
+  `src/test/tenant.ts`.
 - End-to-end: `e2e/<module>.spec.ts`, one file per module, one `test` per user path. Shared
-  helpers in `e2e/helpers.ts`. Every spec runs twice: desktop and 390px wide.
+  helpers in `e2e/helpers.ts`, the database client in `e2e/db.ts`. Every spec runs twice: desktop and 390px wide.
 
 ## Bug triage
 
