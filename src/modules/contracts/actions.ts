@@ -78,8 +78,9 @@ export async function signContractAction(input: {
   try {
     const h = await headers();
     const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null;
+    // No revalidatePath here: it would re-render this page as "already signed" and hide the
+    // thank-you. The contracts pages are dynamic, so they show the new status anyway.
     const data = await signContract(input, { ip });
-    revalidatePath("/contracts");
     return { ok: true as const, data: { status: data.status } };
   } catch (err) {
     return fail(err);
