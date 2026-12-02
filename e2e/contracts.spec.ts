@@ -76,6 +76,9 @@ test("creates a contract from a template, generates, sends and gets it signed (T
   test.slow();
   const customer = `${TAG} ${info.project.name} Kafue Mills`;
   await signIn(page);
+  // On a phone the nav sits behind the menu button.
+  const menu = page.getByRole("button", { name: "Open menu" });
+  if (await menu.isVisible()) await menu.click();
   await page.getByRole("link", { name: "Contracts" }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Contracts" })).toBeVisible();
 
