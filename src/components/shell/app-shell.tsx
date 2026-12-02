@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, ChevronLeft, LayoutDashboard, LogOut, Menu, Plus, Search, X } from "lucide-react";
+import { ChevronLeft, LayoutDashboard, LogOut, Menu, Search, X } from "lucide-react";
 
 import { signOutAction } from "@/app/login/actions";
 import { CompassMark } from "@/components/shared/compass-mark";
@@ -11,6 +11,8 @@ import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { BrutusIsland, BrutusLauncher, BrutusTopBarButton } from "@/components/brutus/brutus-dock";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
+import { NotificationBell } from "@/components/shell/notification-bell";
+import { QuickAdd } from "@/components/shell/quick-add";
 import type { Role } from "@/lib/auth-session";
 import { navFor } from "@/lib/rbac";
 import { siteConfig } from "@/lib/site";
@@ -239,24 +241,8 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
 
             <div className="ml-auto flex items-center gap-2">
               <BrutusTopBarButton open={brutusOpen} onOpen={() => setBrutusOpen(true)} />
-              <button
-                type="button"
-                onClick={openSearch}
-                className="bg-signal text-signal-fg hidden h-11 items-center gap-2 rounded-full pr-5 pl-1.5 text-sm font-semibold transition-transform active:scale-[0.97] sm:flex"
-              >
-                <span className="bg-signal-fg text-signal grid size-[34px] place-items-center rounded-full">
-                  <Plus className="size-4" />
-                </span>
-                Quick add
-              </button>
-              <button
-                type="button"
-                aria-label="Notifications"
-                className="bg-card hover:bg-soft relative grid size-11 place-items-center rounded-full transition-colors"
-              >
-                <Bell className="size-[17px]" />
-                <span className="bg-ink border-card absolute top-2.5 right-3 size-2 rounded-full border-2" />
-              </button>
+              <QuickAdd role={user.role} />
+              <NotificationBell />
               <div className="bg-card grid size-11 place-items-center rounded-full">
                 <ThemeToggle />
               </div>
@@ -296,7 +282,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         </div>
       </div>
       <BrutusLauncher open={brutusOpen} onOpen={() => setBrutusOpen(true)} />
-      <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} nav={nav} />
+      <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} nav={nav} role={user.role} />
     </div>
   );
 }

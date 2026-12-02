@@ -5,12 +5,16 @@
 import "server-only";
 
 import { Prisma, Sector, type EngagementType } from "@prisma/client";
+import { z } from "zod";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { generateNarrativeResult } from "@/lib/llm";
+import { parseInput } from "@/lib/validation";
+import { createNotifications } from "@/modules/notifications/mutations";
+import { insightNotice } from "@/modules/notifications/service";
 import type { NarrativeDeps } from "@/lib/narrative-client";
 import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { accountEngagementScore, engagementWindowStart } from "@/modules/engagement/service";
@@ -481,6 +485,12 @@ export async function refreshRecommendations(
   return cards;
 }
 
+/** An account id as the UI sends it (a cuid); anything else is not an account we can show. */
+const accountIdSchema = z
+  .string({ error: "That account isn't available." })
+  .trim()
+  .regex(/^[\w-]{1,40}$/, "That account isn't available.");
+
 /**
  * "Regenerate" on Account 360: a manager or admin asks Brutus for fresh words. Audited.
  */
@@ -490,9 +500,7 @@ export async function regenerateRecommendations(
   deps?: Partial<NarrativeDeps>,
 ): Promise<RecommendationCard[]> {
   assertRole(user, ["ADMIN", "MANAGER"]);
-  if (typeof accountId !== "string" || !/^[\w-]{1,40}$/.test(accountId)) {
-    throw new AppError("VALIDATION", "That account isn't available.");
-  }
+  accountId = parseInput(accountIdSchema, accountId);
   const visible = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
     select: { id: true },
@@ -723,6 +731,27 @@ export async function refreshInsights(
     ...plan.update.map((u) => db.insight.update({ where: { id: u.id }, data: u.data })),
     db.insight.createMany({ data: plan.create.map((c) => ({ ...c, createdAt: now })) }),
   ]);
+  // A new warning or opportunity on an account tells its owner (the bell).
+  const accountIds = [...new Set(plan.create.flatMap((c) => (c.accountId ? [c.accountId] : [])))];
+  if (accountIds.length) {
+    const owners = new Map(
+      (
+        await db.account.findMany({
+          where: { id: { in: accountIds } },
+          select: { id: true, ownerId: true },
+        })
+      ).map((a) => [a.id, a.ownerId]),
+    );
+    await createNotifications(
+      plan.create.map((c) =>
+        insightNotice(
+          { title: c.title, body: c.body, severity: c.severity, linkHref: c.linkHref ?? null },
+          c.accountId ? owners.get(c.accountId) : null,
+        ),
+      ),
+      null,
+    );
+  }
   return {
     total: drafts.length,
     created: plan.create.length,

@@ -9,6 +9,16 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Notifications: a `Notification` table and `src/modules/notifications` (create, list, unread
+  count, mark one or all read, audited). The bell in the top bar shows an unread count only when
+  there is something new and opens a panel (title, body, time in Africa/Lusaka, unread styling,
+  Mark all read, loading, empty and error states), refreshed every minute and on open. Producers:
+  a deal you own moved or edited by someone else, a new deal on your account, your lead converted
+  by someone else, a lead routed to you by intake, and a new warning or opportunity insight on
+  your account. Nobody is notified about their own action. The seed adds a few per demo user.
+- Quick add is a menu of the create actions the role may use (New lead, New opportunity, Log
+  engagement), each opening the real form; on phones it is a round icon button.
+
 - Brutus copilot shell: an "Ask Brutus" launcher (⌘J) opens a docked island beside the content
   panel (a bottom sheet on phones), lime glow in light mode and ink in dark, with the animated
   Brutus avatar. Chat answers are not wired yet.
@@ -383,6 +393,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   a `Goal` column; forecast definitions added to the dashboards spec.
 
 ### Fixed
+
+- Command palette: "New lead" and "New opportunity" open the real forms instead of placeholder
+  toasts, and appear only for roles that can create them; "Log engagement" joins them.
+- `regenerateRecommendations` validates the account id with zod (`parseInput`) like every other
+  action.
 
 - Moving a deal to the stage it is already in no longer writes an update or an audit row.
 
