@@ -53,6 +53,14 @@ before was a merge nobody had tested; these steps exist to stop that.
      green.") into the PR description.
    - `pnpm verify --no-e2e` skips Playwright, for a quick re-check after a rebase that touched
      no UI.
+   - `pnpm verify --server` runs the same gate without loading your laptop: lint, typecheck,
+     unit, integration tests and the build run on the dev/stage host in throwaway containers;
+     then the host serves that build with a fresh, minimally seeded database, and only
+     Playwright's browser runs on your machine, through an SSH tunnel. Add `--no-e2e` or
+     `--fast` as above. It checks the last commit, so commit first. Needs SSH to the host (the
+     root alias, or your team key with `DEPLOY_SSH=crm-<name>@<host> DEPLOY_CMD=""`) and local
+     ports 13100 and 13101 free. With `BALLOCRM_VERIFY=server` in your shell the pre-push hook
+     runs its fast check on the host too.
 5. **Merging:** rebase on dev, run `pnpm verify` again (anything merged since counts), read the
    whole diff, then squash-merge. Never merge with `[skip ci]` or "tests pass on my branch" from
    before the rebase. After merging, pull dev and spend a minute in the app.

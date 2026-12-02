@@ -2,11 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import {
   accountAnswer,
+  accountHref,
+  contractHref,
+  dealHref,
   detectIntent,
   findNamed,
   focusAnswer,
+  gradeName,
   greetingAnswer,
+  helpAnswer,
   mentionedStage,
+  noAccessAnswer,
+  noAccountAnswer,
+  noDealAnswer,
+  normalise,
   renewalsAnswer,
   scoreAnswer,
   stagesAnswer,
@@ -186,5 +195,57 @@ describe("answers", () => {
     expect(a.links[1]!.detail).toBe("Mopani, ends today, K20K a year");
     expect(a.links[0]!.href).toBe("/contracts?open=c1");
     expect(renewalsAnswer([]).text).toMatch(/No signed contracts/);
+  });
+});
+
+describe("names, links and grades", () => {
+  it("normalises names for comparison: case, possessives, apostrophes and punctuation", () => {
+    expect(normalise("  Kafue's Water-Trust, Ltd. ")).toBe("kafue water trust ltd");
+    expect(normalise("O\u2019Brien & Sons")).toBe("obrien sons");
+  });
+
+  it("names every grade", () => {
+    expect(["PLATINUM", "GOLD", "SILVER", "BRONZE"].map((g) => gradeName(g as never))).toEqual([
+      "Platinum",
+      "Gold",
+      "Silver",
+      "Bronze",
+    ]);
+  });
+
+  it("links to the deal, its score tab, the account and the contract, with ids encoded", () => {
+    expect(dealHref("d 1")).toBe("/pipeline?open=d%201");
+    expect(dealHref("d1", "score")).toBe("/pipeline?open=d1&tab=score");
+    expect(accountHref("a/1")).toBe("/accounts?open=a%2F1");
+    expect(contractHref("c1")).toBe("/contracts?open=c1");
+  });
+});
+
+describe("answers with nothing to look up", () => {
+  it("help says what Brutus can answer and offers the three starter questions", () => {
+    const a = helpAnswer();
+    expect(a.text).toMatch(/deals to work first/);
+    expect(a.text).toMatch(/renewal/);
+    expect(a.links).toEqual([]);
+    expect(a.followUps).toHaveLength(3);
+  });
+
+  it("an unknown deal or account asks which one, and offers a way on", () => {
+    expect(noDealAnswer()).toMatchObject({
+      text: expect.stringMatching(/Which deal do you mean\?/),
+      links: [],
+      followUps: ["Which deals need attention?"],
+    });
+    const account = noAccountAnswer();
+    expect(account.text).toMatch(/Which account do you mean\?/);
+    expect(account.followUps).toHaveLength(2);
+  });
+
+  it("a role with no access to deals or accounts is told so, with nothing to tap", () => {
+    expect(noAccessAnswer()).toMatchObject({
+      text: expect.stringMatching(/cannot see deals or accounts/),
+      links: [],
+      followUps: [],
+    });
   });
 });

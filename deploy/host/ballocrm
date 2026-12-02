@@ -26,6 +26,14 @@ Usage: ssh <you>@<host> <env> <action> [argument]
   follow [service]  stream logs until Ctrl-C
   restart           restart the app container
   build <sha>       build a commit's images from a source tar on stdin (scripts/deploy.sh)
+  verify <sha>      all pre-merge checks incl. Playwright e2e on a source tar on stdin, in
+                    throwaway containers (pnpm verify --server); not on prod
+  verify-no-e2e <sha>   the same without e2e
+  verify-fast <sha>     lint, typecheck and unit tests (the pre-push hook)
+  e2e-up <sha>      build a source tar on stdin and serve it with a fresh, minimally seeded
+                    database on this host's 127.0.0.1:13100 (app) and :13101 (db), for
+                    Playwright on your machine through an SSH tunnel (pnpm verify --server)
+  e2e-down          remove what e2e-up started
   deploy <sha>      deploy a commit SHA whose image is already on this host
   rollback          deploy the previous release again
   migrate           run `prisma migrate deploy` with the deployed release
@@ -176,6 +184,212 @@ case "$action" in
       docker build --target "$target" -t "ghcr.io/ballo-innovations/$image:$arg" "$tmp"
     done
     echo "built $arg for $env"
+    ;;
+
+  verify | verify-no-e2e | verify-fast)
+    # Reads a `git archive` tar of a commit on stdin and runs the pre-merge checks on it here, so
+    # a developer's laptop does not have to (scripts/verify.sh --server, the pre-push hook).
+    #   verify         lint, typecheck, unit + coverage, migrations, integration, build, e2e
+    #   verify-no-e2e  the same without Playwright
+    #   verify-fast    lint, typecheck, unit tests (what the pre-push hook runs)
+    # Everything runs in throwaway containers on an internal network (no outside access): a
+    # test container from the official Playwright image matching the commit's lockfile, with
+    # its dependencies installed (cached per lockfile), capped at 2 CPUs and 3.5 GB; and its
+    # own Postgres on tmpfs, capped at 768 MB. Nothing here touches the environments' own
+    # containers, data or deploy files, and the containers, network and source are removed
+    # when it ends, pass or fail. One run at a time, at most 90 minutes.
+    [[ "$arg" =~ ^[0-9a-f]{40}$ ]] || die "$action needs a full 40-character commit SHA"
+    [ "$env" != "prod" ] || die "verify runs on dev or stage only"
+    mode="${action#verify}"
+    mode="${mode#-}"
+    mode="${mode:-full}"
+    mkdir -p /var/lib/ballocrm
+    exec 9>/var/lib/ballocrm/verify.lock
+    flock -w 1800 9 || die "verify: another run is still going after 30 minutes"
+    run="ballocrm-verify-${arg:0:12}-$$"
+    tmp="$(mktemp -d)"
+    cleanup() {
+      docker rm -f "$run-app" "$run-db" >/dev/null 2>&1 || true
+      docker network rm "$run" >/dev/null 2>&1 || true
+      rm -rf "$tmp"
+    }
+    trap cleanup EXIT
+    mkdir "$tmp/src" "$tmp/ctx"
+    tar -x --no-same-owner --no-same-permissions -C "$tmp/src" -f -
+    for f in package.json pnpm-lock.yaml prisma/schema.prisma; do
+      [ -f "$tmp/src/$f" ] && [ ! -L "$tmp/src/$f" ] || die "verify: $f missing from the upload"
+    done
+    # The Playwright image must match the installed @playwright/test, read from the lockfile.
+    pw="$(awk '/^ *.@playwright\/test.:$/ {found=1; next} found && /version:/ {print $2; exit}' "$tmp/src/pnpm-lock.yaml")"
+    pw="${pw%%(*}"
+    [[ "$pw" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "verify: cannot read the @playwright/test version from pnpm-lock.yaml"
+    # The Playwright image's Node has no corepack: install the pnpm that package.json pins.
+    pnpmv="$(sed -n 's/.*"packageManager": *"pnpm@\([0-9][0-9.]*\)".*/\1/p' "$tmp/src/package.json" | head -1)"
+    [[ "$pnpmv" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "verify: package.json does not pin pnpm in packageManager"
+    cp "$tmp/src/package.json" "$tmp/src/pnpm-lock.yaml" "$tmp/ctx/"
+    cp -r "$tmp/src/prisma" "$tmp/ctx/prisma"
+    cat >"$tmp/ctx/Dockerfile" <<DOCKERFILE
+FROM mcr.microsoft.com/playwright:v$pw-noble
+RUN npm install -g pnpm@$pnpmv
+WORKDIR /app
+COPY package.json pnpm-lock.yaml ./
+# postinstall runs prisma generate, which needs the schema.
+COPY prisma ./prisma
+RUN pnpm install --frozen-lockfile
+DOCKERFILE
+    deps="$(cat "$tmp/ctx/package.json" "$tmp/ctx/pnpm-lock.yaml" "$tmp/ctx/prisma/schema.prisma" | sha256sum | cut -c1-16)"
+    image="ballo-crm-verify:$deps"
+    echo "==> dependencies (Playwright $pw; reused while the lockfile and schema are unchanged)"
+    docker image inspect "$image" >/dev/null 2>&1 || docker build -t "$image" "$tmp/ctx"
+    # Keep the three newest dependency images for the cache; drop older ones.
+    docker image ls ballo-crm-verify --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r |
+      tail -n +4 | cut -d'|' -f2 | xargs -r docker image rm -f >/dev/null 2>&1 || true
+    docker network create --internal "$run" >/dev/null
+    if [ "$mode" != "fast" ]; then
+      docker run -d --name "$run-db" --network "$run" --memory 768m --cpus 1 \
+        --tmpfs /var/lib/postgresql/data \
+        -e POSTGRES_USER=compass -e POSTGRES_PASSWORD=compass -e POSTGRES_DB=compass \
+        postgres:16-alpine >/dev/null
+      for _ in $(seq 1 60); do
+        docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1 && break
+        sleep 1
+      done
+      docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1 || die "verify: test database did not start"
+    fi
+    # The whole source tree is mounted read-only and copied over /app (which keeps the image's
+    # node_modules), so the checks see every file, e2e/ and docs/ included.
+    timeout 90m docker run --name "$run-app" --network "$run" --cpus 2 --memory 3584m \
+      --shm-size=1g -v "$tmp/src:/work:ro" \
+      -e VERIFY_MODE="$mode" \
+      -e DB_URL="postgresql://compass:compass@$run-db:5432/compass" \
+      -e NEXT_TELEMETRY_DISABLED=1 -e NODE_OPTIONS=--max-old-space-size=2560 \
+      "$image" bash -ec '
+        cp -a /work/. /app/
+        cd /app
+        export DATABASE_URL="$DB_URL"
+        step() { echo; echo "==> $1"; shift; "$@"; }
+        step lint pnpm lint
+        step typecheck pnpm typecheck
+        if [ "$VERIFY_MODE" = fast ]; then
+          step unit pnpm test
+          exit 0
+        fi
+        step unit+coverage pnpm test:coverage
+        step migrate pnpm exec prisma migrate deploy
+        step integration pnpm test:int
+        step build pnpm build
+        [ "$VERIFY_MODE" = no-e2e ] && exit 0
+        # e2e as the old CI ran it: the .env.example settings, a fresh database with the minimal
+        # seed, and the standalone production build with its static files.
+        set -a; . ./.env.example; set +a
+        export DATABASE_URL="$DB_URL" CI=1
+        step e2e-database bash -c "pnpm exec prisma migrate reset --force --skip-seed --skip-generate && pnpm db:seed --minimal"
+        rm -rf .next/standalone/.next/static .next/standalone/public
+        cp -r .next/static .next/standalone/.next/static
+        cp -r public .next/standalone/public
+        step e2e pnpm exec playwright test --workers=2 --reporter=line
+      '
+    echo "verify ($mode) $arg passed"
+    ;;
+
+  e2e-up)
+    # Builds a commit and serves it for end-to-end tests whose browser runs on the developer's
+    # machine (scripts/verify.sh --server): the app on 127.0.0.1:13100 and its own Postgres on
+    # 127.0.0.1:13101, reachable only through an SSH tunnel. Same image, settings and minimal
+    # seed as `verify`; separate from the environments' containers and data. One serving slot:
+    # a new e2e-up replaces the last one; e2e-down removes it; it stops by itself after 3 hours.
+    [[ "$arg" =~ ^[0-9a-f]{40}$ ]] || die "e2e-up needs a full 40-character commit SHA"
+    [ "$env" != "prod" ] || die "e2e-up runs on dev or stage only"
+    mkdir -p /var/lib/ballocrm
+    exec 9>/var/lib/ballocrm/verify.lock
+    flock -w 1800 9 || die "e2e-up: a verify run is still going after 30 minutes"
+    run="ballocrm-e2e"
+    docker rm -f "$run-app" "$run-db" >/dev/null 2>&1 || true
+    docker network rm "$run" >/dev/null 2>&1 || true
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    mkdir "$tmp/src" "$tmp/ctx"
+    tar -x --no-same-owner --no-same-permissions -C "$tmp/src" -f -
+    for f in package.json pnpm-lock.yaml prisma/schema.prisma .env.example; do
+      [ -f "$tmp/src/$f" ] && [ ! -L "$tmp/src/$f" ] || die "e2e-up: $f missing from the upload"
+    done
+    pw="$(awk '/^ *.@playwright\/test.:$/ {found=1; next} found && /version:/ {print $2; exit}' "$tmp/src/pnpm-lock.yaml")"
+    pw="${pw%%(*}"
+    [[ "$pw" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "e2e-up: cannot read the @playwright/test version"
+    pnpmv="$(sed -n 's/.*"packageManager": *"pnpm@\([0-9][0-9.]*\)".*/\1/p' "$tmp/src/package.json" | head -1)"
+    [[ "$pnpmv" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "e2e-up: package.json does not pin pnpm"
+    cp "$tmp/src/package.json" "$tmp/src/pnpm-lock.yaml" "$tmp/ctx/"
+    cp -r "$tmp/src/prisma" "$tmp/ctx/prisma"
+    cat >"$tmp/ctx/Dockerfile" <<DOCKERFILE
+FROM mcr.microsoft.com/playwright:v$pw-noble
+RUN npm install -g pnpm@$pnpmv
+WORKDIR /app
+COPY package.json pnpm-lock.yaml ./
+# postinstall runs prisma generate, which needs the schema.
+COPY prisma ./prisma
+RUN pnpm install --frozen-lockfile
+DOCKERFILE
+    deps="$(cat "$tmp/ctx/package.json" "$tmp/ctx/pnpm-lock.yaml" "$tmp/ctx/prisma/schema.prisma" | sha256sum | cut -c1-16)"
+    image="ballo-crm-verify:$deps"
+    echo "==> dependencies (Playwright $pw; reused while the lockfile and schema are unchanged)"
+    docker image inspect "$image" >/dev/null 2>&1 || docker build -t "$image" "$tmp/ctx"
+    # The source goes into a volume so the app container keeps it after this command ends.
+    docker volume rm -f "$run-src" >/dev/null 2>&1 || true
+    docker volume create "$run-src" >/dev/null
+    docker run --rm -v "$tmp/src:/from:ro" -v "$run-src:/to" "$image" cp -a /from/. /to/
+    docker network create "$run" >/dev/null
+    docker run -d --name "$run-db" --network "$run" --memory 768m --cpus 1 \
+      -p 127.0.0.1:13101:5432 --tmpfs /var/lib/postgresql/data \
+      -e POSTGRES_USER=compass -e POSTGRES_PASSWORD=compass -e POSTGRES_DB=compass \
+      postgres:16-alpine >/dev/null
+    for _ in $(seq 1 60); do
+      docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1 && break
+      sleep 1
+    done
+    docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1 || die "e2e-up: test database did not start"
+    # .env.example settings as the old CI used them, with the URLs the tunnel gives the browser.
+    docker run -d --name "$run-app" --network "$run" --cpus 2 --memory 3g \
+      -p 127.0.0.1:13100:3000 -v "$run-src:/work:ro" \
+      -e DB_URL="postgresql://compass:compass@$run-db:5432/compass" \
+      -e NEXT_TELEMETRY_DISABLED=1 -e NODE_OPTIONS=--max-old-space-size=2560 \
+      "$image" bash -ec '
+        cp -a /work/. /app/
+        cd /app
+        set -a; . ./.env.example; set +a
+        export DATABASE_URL="$DB_URL" NEXTAUTH_URL=http://localhost:13100 AUTH_TRUST_HOST=true
+        echo "==> database (fresh, minimal seed)"
+        pnpm exec prisma migrate deploy
+        pnpm db:seed --minimal
+        echo "==> build"
+        pnpm build
+        rm -rf .next/standalone/.next/static .next/standalone/public
+        cp -r .next/static .next/standalone/.next/static
+        cp -r public .next/standalone/public
+        echo "==> serving"
+        cd .next/standalone
+        PORT=3000 HOSTNAME=0.0.0.0 NODE_ENV=production exec timeout 3h node server.js
+      ' >/dev/null
+    docker logs -f "$run-app" 2>&1 &
+    tail_pid=$!
+    ready=""
+    for _ in $(seq 1 240); do
+      if ! docker ps -q --filter "name=^$run-app$" | grep -q .; then break; fi
+      if docker exec "$run-app" node -e "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null; then
+        ready=1
+        break
+      fi
+      sleep 5
+    done
+    kill "$tail_pid" 2>/dev/null || true
+    [ -n "$ready" ] || die "e2e-up: the app did not become healthy (see the log above)"
+    echo "e2e-up $arg ready: app 127.0.0.1:13100, db 127.0.0.1:13101 (stops by itself in 3 hours)"
+    ;;
+  e2e-down)
+    no_arg
+    docker rm -f ballocrm-e2e-app ballocrm-e2e-db >/dev/null 2>&1 || true
+    docker network rm ballocrm-e2e >/dev/null 2>&1 || true
+    docker volume rm -f ballocrm-e2e-src >/dev/null 2>&1 || true
+    echo "e2e-down: removed"
     ;;
 
   # --- deploy pipeline only -------------------------------------------------------------
