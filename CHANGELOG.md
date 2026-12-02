@@ -7,6 +7,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Added
+
+- Docs: 50 tickets in six new epics (E14 to E19) for turning leads into customers: follow-up, product knowledge and quoting, the AI sales assistant, capture and visibility, platform scale, marketing and customer success.
+
 ### Fixed
 
 - Engagement: on phones the Log engagement button no longer covers the search box; it wraps below the filters.
