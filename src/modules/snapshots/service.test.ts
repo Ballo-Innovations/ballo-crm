@@ -118,6 +118,6 @@ describe("forecastAccuracy", () => {
 describe("snapshotLabel", () => {
   it("names a snapshot by its day and time in Lusaka", () => {
     // 06:30 UTC is 08:30 in Lusaka (UTC+2).
-    expect(snapshotLabel(new Date("2031-03-03T06:30:00Z"))).toBe("Mon 3 Mar 2031, 08:30");
+    expect(snapshotLabel(new Date("2031-03-03T06:30:00Z"))).toBe("Mon, 3 Mar 2031, 08:30");
   });
 });
