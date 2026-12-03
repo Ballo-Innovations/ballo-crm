@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { diffSnapshots, forecastAccuracy, openValue, weekStart, weeklyDue } from "./service";
+import {
+  diffSnapshots,
+  forecastAccuracy,
+  openValue,
+  snapshotLabel,
+  weekStart,
+  weeklyDue,
+} from "./service";
 import type { SnapDeal } from "./types";
 
 // E17-04: the diff and accuracy are pure functions.
@@ -105,5 +112,12 @@ describe("forecastAccuracy", () => {
     expect(forecastAccuracy(870, 1000)).toBe(0.87);
     expect(forecastAccuracy(1200, 1000)).toBe(1.2);
     expect(forecastAccuracy(500, 0)).toBeNull();
+  });
+});
+
+describe("snapshotLabel", () => {
+  it("names a snapshot by its day and time in Lusaka", () => {
+    // 06:30 UTC is 08:30 in Lusaka (UTC+2).
+    expect(snapshotLabel(new Date("2031-03-03T06:30:00Z"))).toBe("Mon 3 Mar 2031, 08:30");
   });
 });
