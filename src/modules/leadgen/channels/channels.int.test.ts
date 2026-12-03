@@ -46,7 +46,7 @@ const CONFIG: ChannelConfig = {
 
 const calls: string[] = [];
 let grant: GrantedAccount[] = [];
-let refreshTo: { token: TokenSet; expiresAt: Date | null } | null = null;
+const refreshTo: { token: TokenSet; expiresAt: Date | null } | null = null;
 
 const fake = (): ProviderClient => ({
   authorizeUrl: (state, redirect) => `${redirect}?state=${encodeURIComponent(state)}&code=c1`,
@@ -68,7 +68,7 @@ const fake = (): ProviderClient => ({
     calls.push(`unsubscribe:${acc.id}`);
   },
 });
-const deps = { config: CONFIG, client: (_p: OAuthProvider) => fake(), now: AT };
+const deps = { config: CONFIG, client: () => fake(), now: AT };
 
 let a: TestOrg;
 let b: TestOrg;
