@@ -109,6 +109,12 @@ export function RecommendationCards({
                   ))}
                 </ul>
               )}
+              <Link
+                href={`/products?open=${encodeURIComponent(c.productCode)}`}
+                className="text-xs font-semibold underline underline-offset-2"
+              >
+                Product sheet
+              </Link>
               {canCreate && (
                 <Link
                   href={`/pipeline?open=new&account=${accountId}&product=${c.productCode}`}

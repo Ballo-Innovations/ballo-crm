@@ -71,6 +71,23 @@ export function seedProducts(): SeedProduct[] {
   return loadJson<SeedProduct[]>("products.json");
 }
 
+/** E15-02: a full, fictional product sheet for every seeded product. */
+export type SeedSheet = {
+  code: string;
+  summary: string;
+  audience: string;
+  benefits: string[];
+  specs: { name: string; value: string }[];
+  sla: string;
+  prerequisites: string;
+  availability: string;
+  faqs: { question: string; answer: string }[];
+};
+
+export function seedSheets(): SeedSheet[] {
+  return loadJson<SeedSheet[]>("product-sheets.json");
+}
+
 type SampleAccount = {
   name: string;
   sector: SectorKey;

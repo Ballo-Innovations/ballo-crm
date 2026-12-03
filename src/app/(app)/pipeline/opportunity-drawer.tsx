@@ -227,7 +227,23 @@ function DealSummary({
       `${formatDate(deal.closeDate, { year: true })} · ${open ? closeDateLabel(deal.closeDate) : STAGE_LABEL[deal.stage]}`,
     ],
     ["Owner", deal.owner],
-    ["Products", deal.productCodes.length ? deal.productCodes.join(", ") : null],
+    [
+      "Products",
+      deal.productCodes.length ? (
+        // E15-02: each product opens its sheet.
+        <span className="flex flex-wrap gap-x-2">
+          {deal.productCodes.map((code) => (
+            <Link
+              key={code}
+              href={`/products?open=${encodeURIComponent(code)}`}
+              className="underline underline-offset-2"
+            >
+              {code}
+            </Link>
+          ))}
+        </span>
+      ) : null,
+    ],
     ["Budget", deal.budgetConfirmed ? "Confirmed" : "Not confirmed"],
     ["Competitor", deal.competitorPresent ? "Present" : "None known"],
     ["Lost because", deal.lostReason],

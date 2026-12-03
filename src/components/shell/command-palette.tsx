@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import {
+  BookOpen,
   CornerDownLeft,
   FileText,
   ListChecks,
@@ -118,6 +119,12 @@ export function CommandPalette({
       title: "My tasks",
       icon: ListChecks,
       keywords: ["tasks", "next steps", "overdue"],
+    },
+    {
+      href: "/products",
+      title: "Product sheets",
+      icon: BookOpen,
+      keywords: ["products", "catalogue", "knowledge", "faq", "questions"],
     },
     ...(role === "ADMIN" || role === "MANAGER"
       ? [

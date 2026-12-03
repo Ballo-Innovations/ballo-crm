@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useRef, useState, useTransition } from "react";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -104,6 +106,15 @@ export function ProductsTab({ products }: { products: ProductRow[] | "error" }) 
               categories={categories}
               onDone={() => setOpenId(null)}
             />
+            {current && (
+              <Link
+                href={`/products?open=${encodeURIComponent(current.code)}&edit=1`}
+                className="bg-soft hover:bg-line flex items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-sm font-semibold"
+              >
+                Product sheet: what it is, who it is for, common questions
+                <span aria-hidden>→</span>
+              </Link>
+            )}
             {current && <PricingPanel key={current.code} code={current.code} />}
           </>
         ) : (

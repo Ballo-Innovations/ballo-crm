@@ -27,6 +27,7 @@ import {
   seedLeads,
   seedProducts,
   seedsDemoPlatformAdmin,
+  seedSheets,
   seedUsers,
 } from "./seed-data";
 import { LEAD_SOURCE_SEED } from "./seed-lead-sources";
@@ -145,6 +146,18 @@ async function main() {
     });
   }
   const prices = new Map(products.map((product) => [product.code, product.listPrice]));
+
+  // Product sheets (E15-02): every seeded product gets a full sheet; questions replaced each run.
+  for (const { code, faqs, specs, ...sheet } of seedSheets()) {
+    await db.product.update({
+      where: { organisationId_code: { ...ORG, code } },
+      data: { ...sheet, specs, knowledgeUpdatedAt: new Date() },
+    });
+    await db.productFaq.deleteMany({ where: { ...ORG, productCode: code } });
+    await db.productFaq.createMany({
+      data: faqs.map((f, position) => ({ ...f, position, productCode: code })),
+    });
+  }
 
   // Starter message templates (E14-04), three a channel; kept as they are if already there.
   for (const template of STARTER_TEMPLATES) {

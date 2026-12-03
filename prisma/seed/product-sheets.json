@@ -1,0 +1,334 @@
+[
+  {
+    "code": "FIB",
+    "summary": "A dedicated, uncontended fibre line from the customer's building to our core network, with the same speed up and down.",
+    "audience": "Businesses that cannot work without the internet: banks, mines' head offices, hospitals, hotels and any office of 30 people or more.",
+    "benefits": [
+      "Symmetrical speed that is never shared with other customers",
+      "A fixed public IP range included",
+      "One monthly price with no data caps"
+    ],
+    "specs": [
+      {
+        "name": "Speeds",
+        "value": "10 Mbps to 10 Gbps"
+      },
+      {
+        "name": "Handover",
+        "value": "Ethernet, copper or single-mode fibre"
+      },
+      {
+        "name": "Public IPs",
+        "value": "/29 included, larger on request"
+      },
+      {
+        "name": "Latency to Johannesburg",
+        "value": "Under 30 ms typical"
+      }
+    ],
+    "sla": "99.9% monthly availability, 4-hour fault response, service credits from 5% of the monthly fee when missed.",
+    "prerequisites": "A site survey, a power point and a lockable space for the termination box; landlord permission to run fibre into the building.",
+    "availability": "Lusaka, Kitwe, Ndola, Livingstone and Chingola metro areas; elsewhere after a survey.",
+    "faqs": [
+      {
+        "question": "How long does installation take?",
+        "answer": "Usually 15 to 30 working days after the survey, depending on wayleaves."
+      },
+      {
+        "question": "Can we add a backup line?",
+        "answer": "Yes: a second path or a wireless backup can be added, priced separately."
+      },
+      {
+        "question": "Is there a data cap?",
+        "answer": "No. The line is yours at its full speed all month."
+      }
+    ]
+  },
+  {
+    "code": "MPLS",
+    "summary": "A private network that joins the customer's branches as if they were one office, managed end to end, with SD-WAN for smart routing over several links.",
+    "audience": "Organisations with three or more sites that share systems: banks, retail chains, NGOs and government agencies.",
+    "benefits": [
+      "Branches reach head-office systems privately, never over the open internet",
+      "Traffic priority for voice and core systems",
+      "One provider and one bill for every site"
+    ],
+    "specs": [
+      {
+        "name": "Sites",
+        "value": "2 to 500"
+      },
+      {
+        "name": "Classes of service",
+        "value": "4, with voice in the top class"
+      },
+      {
+        "name": "Access",
+        "value": "Fibre, microwave or 4G at each site"
+      },
+      {
+        "name": "Management",
+        "value": "24/7 monitoring with a monthly report"
+      }
+    ],
+    "sla": "99.9% per site with dual access, 99.5% with single access; 4-hour response.",
+    "prerequisites": "An address and contact at each site; an agreed IP plan.",
+    "availability": "Nationwide wherever fibre, microwave or 4G reaches.",
+    "faqs": [
+      {
+        "question": "Can we keep our current internet at some branches?",
+        "answer": "Yes. SD-WAN can use the existing link as a second path."
+      },
+      {
+        "question": "Who manages the routers?",
+        "answer": "We do, including firmware and configuration changes on request."
+      }
+    ]
+  },
+  {
+    "code": "COLO",
+    "summary": "Space, power and cooling for the customer's own servers in our Tier III data centre in Lusaka, with security and remote hands.",
+    "audience": "IT teams who own their hardware but want it in a secure, powered and cooled room with good connectivity.",
+    "benefits": [
+      "Dual power feeds with generator and UPS backup",
+      "Access to every carrier in the building",
+      "Remote hands 24 hours a day"
+    ],
+    "specs": [
+      {
+        "name": "Unit",
+        "value": "Full 42U rack, half rack or 1U"
+      },
+      {
+        "name": "Power",
+        "value": "Up to 5 kW per rack, A and B feeds"
+      },
+      {
+        "name": "Cooling",
+        "value": "Hot and cold aisle, 18 to 27 °C"
+      },
+      {
+        "name": "Security",
+        "value": "Biometric access, CCTV, guards on site"
+      }
+    ],
+    "sla": "99.98% power availability; remote hands answer within 30 minutes.",
+    "prerequisites": "A named list of people allowed in; equipment must fit a standard 19-inch rack.",
+    "availability": "Lusaka data centre; Kitwe facility for disaster recovery space.",
+    "faqs": [
+      {
+        "question": "Can we visit at night?",
+        "answer": "Yes, named people can enter at any time with 2 hours' notice."
+      },
+      {
+        "question": "Do you supply the cross-connects?",
+        "answer": "Yes, each cross-connect is a one-off fee."
+      }
+    ]
+  },
+  {
+    "code": "CLOUD",
+    "summary": "Virtual servers on our local cloud, paid monthly, so data stays in Zambia and the customer buys no hardware.",
+    "audience": "Companies that need servers quickly, cannot buy hardware up front, or must keep data in the country.",
+    "benefits": [
+      "Servers ready in minutes, resized at any time",
+      "Data stays in Zambia",
+      "No hardware to buy or replace"
+    ],
+    "specs": [
+      {
+        "name": "vCPU",
+        "value": "1 to 64 per server"
+      },
+      {
+        "name": "Memory",
+        "value": "1 to 512 GB"
+      },
+      {
+        "name": "Storage",
+        "value": "SSD, replicated in the data centre"
+      },
+      {
+        "name": "Operating systems",
+        "value": "Linux and Windows Server"
+      }
+    ],
+    "sla": "99.95% monthly availability for each server.",
+    "prerequisites": "A named administrator; the customer looks after its own operating system unless managed service is added.",
+    "availability": "Hosted in Lusaka; reachable from any connection.",
+    "faqs": [
+      {
+        "question": "Can we move our servers in?",
+        "answer": "Yes, our team helps migrate virtual machines as a one-off project."
+      },
+      {
+        "question": "Is backup included?",
+        "answer": "Snapshots are; full backup is the Backup as a Service product."
+      }
+    ]
+  },
+  {
+    "code": "DRAAS",
+    "summary": "A ready copy of the customer's key servers in our data centre that can be switched on within hours if their own site fails.",
+    "audience": "Organisations that would lose money or break regulation if their systems were down for a day: banks, insurers, utilities.",
+    "benefits": [
+      "Systems back within the agreed hours after a disaster",
+      "A tested plan, not just a copy of the data",
+      "Meets regulators' disaster recovery rules"
+    ],
+    "specs": [
+      {
+        "name": "Recovery time",
+        "value": "4 hours or better, as agreed"
+      },
+      {
+        "name": "Recovery point",
+        "value": "15 minutes or better"
+      },
+      {
+        "name": "Tests",
+        "value": "Two full tests a year included"
+      },
+      {
+        "name": "Protected servers",
+        "value": "From 5"
+      }
+    ],
+    "sla": "Recovery within the agreed time, or service credits of the month's fee.",
+    "prerequisites": "Network access from the customer's site to our data centre; a list of systems in recovery order.",
+    "availability": "Recovery site in Lusaka, or Kitwe for customers based in Lusaka.",
+    "faqs": [
+      {
+        "question": "How often do we test?",
+        "answer": "Twice a year, with a written report each time."
+      },
+      {
+        "question": "What if we need more servers later?",
+        "answer": "Each extra server is added at the per-server price."
+      }
+    ]
+  },
+  {
+    "code": "BACKUP",
+    "summary": "Daily backup of the customer's servers and Microsoft 365 to our data centre, kept for as long as they choose.",
+    "audience": "Any business with data it cannot lose, from a five-person office to a large company.",
+    "benefits": [
+      "Copies kept off site and safe from ransomware",
+      "Restore a single file or a whole server",
+      "Simple price per terabyte"
+    ],
+    "specs": [
+      {
+        "name": "Frequency",
+        "value": "Daily, or hourly for databases"
+      },
+      {
+        "name": "Retention",
+        "value": "30 days to 7 years"
+      },
+      {
+        "name": "Encryption",
+        "value": "AES-256 in transit and at rest"
+      },
+      {
+        "name": "Sources",
+        "value": "Windows, Linux, VMware, Microsoft 365"
+      }
+    ],
+    "sla": "Backups monitored daily; failed jobs raised to the customer the same working day.",
+    "prerequisites": "A backup agent installed on each server; enough bandwidth for the first copy (or a disk we collect).",
+    "availability": "Any site in Zambia with an internet connection.",
+    "faqs": [
+      {
+        "question": "Can ransomware delete our backups?",
+        "answer": "No. Copies are locked for their retention period and cannot be changed."
+      },
+      {
+        "question": "How fast is a restore?",
+        "answer": "A single file in minutes; a whole server usually within a few hours."
+      }
+    ]
+  },
+  {
+    "code": "MSEC",
+    "summary": "A security operations centre that watches the customer's network and systems around the clock and acts on threats.",
+    "audience": "Organisations without their own 24-hour security team, especially banks, insurers and large companies under regulation.",
+    "benefits": [
+      "Threats seen and acted on at any hour",
+      "Monthly reports for the board and regulators",
+      "A fixed price instead of hiring a team"
+    ],
+    "specs": [
+      {
+        "name": "Monitoring",
+        "value": "24/7/365"
+      },
+      {
+        "name": "Coverage",
+        "value": "Firewalls, servers, endpoints, cloud accounts"
+      },
+      {
+        "name": "Response",
+        "value": "Critical alerts acted on within 15 minutes"
+      },
+      {
+        "name": "Reports",
+        "value": "Monthly, plus a quarterly review"
+      }
+    ],
+    "sla": "Critical alerts acknowledged within 15 minutes, high within 1 hour.",
+    "prerequisites": "Log access from the systems to be watched; a named contact for escalations.",
+    "availability": "Delivered remotely to any site.",
+    "faqs": [
+      {
+        "question": "Do you replace our IT team?",
+        "answer": "No. We watch and respond to threats; your team keeps running IT day to day."
+      },
+      {
+        "question": "Will you block attacks yourselves?",
+        "answer": "Yes, where you allow it; otherwise we call your contact first."
+      }
+    ]
+  },
+  {
+    "code": "VOICE",
+    "summary": "Business phone lines delivered over the internet to the customer's phone system, with local numbers and lower call costs.",
+    "audience": "Companies with a phone system and many calls: call centres, hotels, hospitals and head offices.",
+    "benefits": [
+      "Lower call rates than traditional lines",
+      "Keep existing numbers",
+      "Add channels in minutes as call volumes grow"
+    ],
+    "specs": [
+      {
+        "name": "Channels",
+        "value": "2 to 300 concurrent calls"
+      },
+      {
+        "name": "Numbers",
+        "value": "Zambian geographic and toll-free numbers"
+      },
+      {
+        "name": "Codecs",
+        "value": "G.711 and G.729"
+      },
+      {
+        "name": "Compatibility",
+        "value": "Most SIP phone systems"
+      }
+    ],
+    "sla": "99.9% availability with call routing to a backup number during faults.",
+    "prerequisites": "A SIP-capable phone system and a data connection with enough bandwidth.",
+    "availability": "Nationwide wherever the customer has a data connection.",
+    "faqs": [
+      {
+        "question": "Can we keep our numbers?",
+        "answer": "Yes, numbers can be ported to us; it takes about 10 working days."
+      },
+      {
+        "question": "What happens if the internet goes down?",
+        "answer": "Calls go to a backup number you choose until the link is back."
+      }
+    ]
+  }
+]

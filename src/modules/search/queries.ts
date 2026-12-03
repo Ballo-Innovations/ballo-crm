@@ -38,7 +38,7 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
     ],
   };
   const take = SEARCH_PER_GROUP;
-  const [accounts, contacts, opps, contracts] = await Promise.all([
+  const [accounts, contacts, opps, contracts, products] = await Promise.all([
     db.account.findMany({
       where: { AND: [account, { name: has }] },
       select: { id: true, name: true, city: true, sectorOption: { select: { name: true } } },
@@ -68,6 +68,13 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
       where: { account, title: has },
       select: { id: true, title: true, status: true, account: { select: { name: true } } },
       orderBy: { endDate: "asc" },
+      take,
+    }),
+    // E15-02: product sheets, by name, code or what the product is.
+    db.product.findMany({
+      where: { OR: [{ name: has }, { code: has }, { summary: has }] },
+      select: { code: true, name: true, category: true },
+      orderBy: { name: "asc" },
       take,
     }),
   ]);
@@ -107,6 +114,14 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
       subtitle: `${c.account.name} · ${cap(c.status)}`,
       initials: initialsOf(c.title),
       href: `/contracts?open=${c.id}`,
+    })),
+    ...products.map((p) => ({
+      id: `product:${p.code}`,
+      group: "Products" as const,
+      title: p.name,
+      subtitle: `${p.category} · product sheet`,
+      initials: initialsOf(p.name),
+      href: `/products?open=${encodeURIComponent(p.code)}`,
     })),
   ];
 }
