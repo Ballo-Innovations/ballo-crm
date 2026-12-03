@@ -66,6 +66,13 @@ export const primaryNav: NavItem[] = [
     summary: "DC tours, demos and events, with engagement analytics.",
   },
   {
+    title: "Messages",
+    href: "/messages",
+    epic: "E9",
+    spec: "docs/03-design/01-design-system.md",
+    summary: "SMS, email and WhatsApp with customer contacts, beside the account.",
+  },
+  {
     title: "Contracts",
     href: "/contracts",
     epic: "E7",

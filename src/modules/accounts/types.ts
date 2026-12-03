@@ -227,6 +227,7 @@ export const EVENT_TYPE_LABEL: Record<EngagementType, string> = {
   EMAIL_IN: "Email received",
   EMAIL_OUT: "Email sent",
   SMS: "SMS",
+  WHATSAPP: "WhatsApp",
   NOTE: "Note",
 };
 
@@ -240,7 +241,7 @@ export type TimelineEvent = {
   points: number;
   createdBy: string | null;
   contact: string | null;
-  /** Outbound SMS or email: QUEUED, SENT or FAILED from the provider (E9-06), else null. */
+  /** Outbound SMS, email or WhatsApp: QUEUED, SENT or FAILED from the provider, else null. */
   deliveryStatus?: string | null;
 };
 

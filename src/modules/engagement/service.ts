@@ -33,6 +33,7 @@ export const ENGAGEMENT_WEIGHTS: Record<EngagementType, number> = {
   CALL: 0,
   EMAIL_OUT: 0,
   SMS: 0,
+  WHATSAPP: 0,
   NOTE: 0,
 };
 

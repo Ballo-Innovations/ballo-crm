@@ -37,6 +37,14 @@ export interface EmailAdapter {
   send(msg: OutboundEmail): Promise<{ messageId: string }>;
 }
 
+/**
+ * WhatsApp through BalloAds (E9-10). The rep writes plain text; BalloAds fits the title and
+ * message to an approved WhatsApp template, so there is no template id here.
+ */
+export interface WhatsAppAdapter {
+  send(msg: OutboundWhatsApp): Promise<{ id: string; status: SmsStatus }>;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Payload types
 // ---------------------------------------------------------------------------------------------
@@ -85,6 +93,13 @@ export type OutboundEmail = {
   variables?: Record<string, string>;
 };
 
+/** One WhatsApp message: the title is the template header (BalloAds `subject`). */
+export type OutboundWhatsApp = {
+  to: string;
+  title: string;
+  body: string;
+};
+
 // ---------------------------------------------------------------------------------------------
 // Registry types
 // ---------------------------------------------------------------------------------------------
@@ -95,6 +110,7 @@ export type AdapterMap = {
   erp: ErpAdapter;
   espf: EspfAdapter;
   email: EmailAdapter;
+  whatsapp: WhatsAppAdapter;
 };
 
 export type AdapterName = keyof AdapterMap;
@@ -105,6 +121,7 @@ export const ADAPTER_NAMES = [
   "erp",
   "espf",
   "email",
+  "whatsapp",
 ] as const satisfies readonly AdapterName[];
 
 /** Which backend served a call: the mock-integrations service or the live BalloAds API. */
@@ -150,13 +167,14 @@ export type SafeAdapter<N extends AdapterName> = SafeMethods<AdapterMap[N]> & {
 // IntegrationLog
 // ---------------------------------------------------------------------------------------------
 
-/** `IntegrationLog.adapter` values (schema comment: ESPF ERP SMS TELEPHONY EMAIL). */
+/** `IntegrationLog.adapter` values (schema comment: ESPF ERP SMS TELEPHONY EMAIL WHATSAPP). */
 export const LOG_ADAPTER = {
   sms: "SMS",
   telephony: "TELEPHONY",
   erp: "ERP",
   espf: "ESPF",
   email: "EMAIL",
+  whatsapp: "WHATSAPP",
 } as const satisfies Record<AdapterName, string>;
 
 export type LogAdapter = (typeof LOG_ADAPTER)[AdapterName];
@@ -223,6 +241,7 @@ export const ADAPTER_LABEL: Record<AdapterName, string> = {
   erp: "ERP",
   espf: "eSPF",
   email: "Email",
+  whatsapp: "WhatsApp",
 };
 
 export const adapterTestSchema = z.object({

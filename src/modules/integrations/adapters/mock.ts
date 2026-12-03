@@ -2,10 +2,12 @@ import {
   assertOk,
   buildEmailRequest,
   buildSmsRequest,
+  buildWhatsAppRequest,
   joinUrl,
   mapEspfStatus,
   parseEmailResponse,
   parseSmsResponse,
+  parseWhatsAppResponse,
   pickString,
   requireString,
 } from "../service";
@@ -19,14 +21,17 @@ import type {
   EspfStatus,
   HttpClient,
   OutboundEmail,
+  OutboundWhatsApp,
   SmsAdapter,
   SmsStatus,
   TelephonyAdapter,
+  WhatsAppAdapter,
 } from "../types";
 
 /**
  * Adapters for the mock-integrations service (`INTEGRATIONS_URL`, port 4100). Endpoints are in
- * docs/02-architecture/04-integrations-adapters.md. SMS and email use the BalloAds wire format.
+ * docs/02-architecture/04-integrations-adapters.md. SMS, email and WhatsApp use the BalloAds
+ * wire format.
  */
 export type MockAdapterOptions = { baseUrl: string; http: HttpClient; timeoutMs?: number };
 
@@ -101,5 +106,11 @@ export class MockEspfAdapter extends MockBase implements EspfAdapter {
 export class MockEmailAdapter extends MockBase implements EmailAdapter {
   async send(msg: OutboundEmail): Promise<{ messageId: string }> {
     return parseEmailResponse(await this.post("/email/send", buildEmailRequest(msg)));
+  }
+}
+
+export class MockWhatsAppAdapter extends MockBase implements WhatsAppAdapter {
+  async send(msg: OutboundWhatsApp): Promise<{ id: string; status: SmsStatus }> {
+    return parseWhatsAppResponse(await this.post("/whatsapp/send", buildWhatsAppRequest(msg)));
   }
 }

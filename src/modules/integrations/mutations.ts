@@ -61,6 +61,12 @@ async function sampleCall(name: AdapterName, deps: IntegrationDeps & { organisat
         subject: "BalloCRM test email",
         text: "A test from Settings, Integrations.",
       });
+    case "whatsapp":
+      return getAdapter("whatsapp", deps).send({
+        to: TEST_TARGET.phone,
+        title: "BalloCRM test",
+        body: "BalloCRM test message",
+      });
   }
 }
 

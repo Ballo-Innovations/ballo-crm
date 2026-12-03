@@ -111,8 +111,8 @@ export function assertOk(res: { status: number; body: unknown }): void {
 }
 
 // ---------------------------------------------------------------------------------------------
-// SMS and email wire format. Shared by the mock and BalloAds adapters so the two modes send and
-// read exactly the same shapes (spec, "Mock parity").
+// SMS, email and WhatsApp wire format. Shared by the mock and BalloAds adapters so the two modes
+// send and read exactly the same shapes (spec, "Mock parity").
 // ---------------------------------------------------------------------------------------------
 
 export type SmsRequestBody = { message: string; recipients: string[] };
@@ -153,15 +153,64 @@ export function buildEmailRequest(msg: {
   throw new IntegrationError("INVALID_REQUEST", "Email needs a templateId, html or text body.");
 }
 
+/** BalloAds `subject` is the WhatsApp header; the message is plain text it fits to a template. */
+export type WhatsAppRequestBody = { message: string; subject: string; recipients: string[] };
+
+export function buildWhatsAppRequest(msg: {
+  to: string;
+  title: string;
+  body: string;
+}): WhatsAppRequestBody {
+  if (msg.to.trim() === "") {
+    throw new IntegrationError("INVALID_REQUEST", "At least one recipient is required.");
+  }
+  if (msg.title.trim() === "") throw new IntegrationError("INVALID_REQUEST", "Title is required.");
+  if (msg.body.trim() === "") throw new IntegrationError("INVALID_REQUEST", "Message is required.");
+  return { message: msg.body, subject: msg.title.trim(), recipients: [msg.to.trim()] };
+}
+
+/**
+ * The id keys a send response may use. BalloAds' direct send answers
+ * `{ requestId, channel, results: [{ recipient, success, error }] }`; older or mock answers use
+ * `id`, `messageId` or `batchId`.
+ */
+const MESSAGE_ID_KEYS = ["messageId", "id", "requestId", "batchId"] as const;
+
+/**
+ * The provider's reason when it refused the (only) recipient: BalloAds answers 200 with
+ * `results[i].success: false` for a bad number or address. Undefined when nothing was refused.
+ */
+export function recipientRejection(body: unknown): string | undefined {
+  const layers = isRecord(body) ? [body, body.data] : [];
+  for (const layer of layers) {
+    if (!isRecord(layer) || !Array.isArray(layer.results)) continue;
+    const refused = layer.results.find((r) => isRecord(r) && r.success === false);
+    if (refused === undefined) return undefined;
+    const error = isRecord(refused) ? refused.error : undefined;
+    return typeof error === "string" && error.trim() !== "" ? error : "The recipient was refused.";
+  }
+  return undefined;
+}
+
 export function parseSmsResponse(body: unknown): { id: string; status: SmsStatus } {
   return {
-    id: requireString(body, ["id", "messageId", "batchId"], "message id"),
-    status: mapSmsStatus(pickString(body, ["status"])),
+    id: requireString(body, ["id", "messageId", "batchId", "requestId"], "message id"),
+    status: recipientRejection(body) ? "FAILED" : mapSmsStatus(pickString(body, ["status"])),
+  };
+}
+
+/** Same shape as an SMS: an id and QUEUED, SENT or FAILED. */
+export function parseWhatsAppResponse(body: unknown): { id: string; status: SmsStatus } {
+  return {
+    id: requireString(body, MESSAGE_ID_KEYS, "message id"),
+    status: recipientRejection(body) ? "FAILED" : mapSmsStatus(pickString(body, ["status"])),
   };
 }
 
 export function parseEmailResponse(body: unknown): { messageId: string } {
-  return { messageId: requireString(body, ["messageId", "id"], "message id") };
+  const refused = recipientRejection(body);
+  if (refused) throw new IntegrationError("INVALID_REQUEST", `The email was refused: ${refused}`);
+  return { messageId: requireString(body, MESSAGE_ID_KEYS, "message id") };
 }
 
 /** Joins a base URL and a path without doubling or dropping the slash. */
@@ -176,6 +225,7 @@ export function joinUrl(base: string, path: string): string {
 export const BALLOADS_PATHS = {
   sms: "/v1/messaging/sms/send",
   email: "/v1/messaging/email/send",
+  whatsapp: "/v1/messaging/whatsapp/send",
 } as const;
 
 export const BALLOADS_TEST_KEY_PREFIX = "ba_test_";
@@ -235,14 +285,14 @@ const occurredAtSchema = z.iso.datetime({ offset: true }).optional();
 /**
  * Assumed BalloAds webhook body (integrations spec, "Open questions"), the same format the
  * mock-integrations service posts:
- * - delivery receipt: `{ event: "sms.status" | "email.status", id, status, recipients?, error?, occurredAt? }`
+ * - delivery receipt: `{ event: "sms.status" | "email.status" | "whatsapp.status", id, status, recipients?, error?, occurredAt? }`
  *   where `id` is the message id the send call returned;
- * - reply: `{ event: "sms.reply" | "email.reply", id?, from, message, subject?, inReplyTo?, occurredAt? }`
+ * - reply: `{ event: "sms.reply" | "email.reply" | "whatsapp.reply", id?, from, message, subject?, inReplyTo?, occurredAt? }`
  *   where `id` is the provider's id of the inbound message (used to ignore redeliveries).
  */
 export const balloAdsWebhookSchema = z.discriminatedUnion("event", [
   z.object({
-    event: z.enum(["sms.status", "email.status"]),
+    event: z.enum(["sms.status", "email.status", "whatsapp.status"]),
     id: z.string().min(1),
     status: z.string().min(1),
     recipients: z.array(z.string()).optional(),
@@ -250,7 +300,7 @@ export const balloAdsWebhookSchema = z.discriminatedUnion("event", [
     occurredAt: occurredAtSchema,
   }),
   z.object({
-    event: z.enum(["sms.reply", "email.reply"]),
+    event: z.enum(["sms.reply", "email.reply", "whatsapp.reply"]),
     id: z.string().min(1).optional(),
     from: z.string().min(1),
     message: z.string(),
@@ -260,7 +310,15 @@ export const balloAdsWebhookSchema = z.discriminatedUnion("event", [
   }),
 ]);
 
-type Channel = "sms" | "email";
+export type MessageChannel = "sms" | "email" | "whatsapp";
+type Channel = MessageChannel;
+
+/** The channel a webhook event names by its prefix ("email.status" is email). */
+export function channelOfWebhookEvent(event: string): Channel {
+  if (event.startsWith("email.")) return "email";
+  if (event.startsWith("whatsapp.")) return "whatsapp";
+  return "sms";
+}
 
 /** A webhook event in our own terms, independent of the wire format. */
 export type BalloAdsDelivery = {
@@ -294,7 +352,7 @@ export function parseBalloAdsWebhook(rawBody: string): BalloAdsWebhookEvent | nu
   const parsed = balloAdsWebhookSchema.safeParse(json);
   if (!parsed.success) return null;
   const w = parsed.data;
-  const channel: Channel = w.event.startsWith("email.") ? "email" : "sms";
+  const channel = channelOfWebhookEvent(w.event);
   if ("status" in w) {
     return {
       type: "delivery",
@@ -317,7 +375,7 @@ export function parseBalloAdsWebhook(rawBody: string): BalloAdsWebhookEvent | nu
   };
 }
 
-/** How to find the contact a reply came from: by E.164 phone for SMS, by email otherwise. */
+/** How to find the contact a reply came from: by email for email, by E.164 phone otherwise. */
 export function replySenderMatch(
   reply: Pick<BalloAdsReply, "channel" | "from">,
 ): { phones: string[] } | { email: string } {
@@ -330,6 +388,7 @@ export function replySenderMatch(
 /** Title for the EngagementEvent a reply becomes. */
 export function replyTitle(reply: Pick<BalloAdsReply, "channel" | "subject">): string {
   if (reply.channel === "sms") return "SMS reply";
+  if (reply.channel === "whatsapp") return "WhatsApp reply";
   const subject = reply.subject?.trim();
   return subject ? `Email reply: ${subject}` : "Email reply";
 }

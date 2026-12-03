@@ -29,6 +29,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- E9-10: Messages page (`/messages`, sidebar under Engagement, with an unread count). Reps message
+  customer contacts by SMS, email and WhatsApp through BalloAds, one thread per contact with the
+  account, open deals and latest engagement beside it. Failed sends show Failed with Retry;
+  delivery receipts mark messages Sent; replies arrive through the BalloAds webhook as unread.
+  New `WHATSAPP` engagement type (migration `20261203090000_engagement_whatsapp`, scores 0 points),
+  `BalloAdsWhatsAppAdapter` with its mock, and BalloAds `requestId`/`results[]` response parsing.
 - Brutus on phones: an open record has its own Brutus button beside the close button, since
   the record covers the top bar. Brutus opens over the record and answers about it.
 - E10-04: `e2e/smoke-flow.spec.ts` and `pnpm test:smoke`, a UI-only smoke test (sign in,

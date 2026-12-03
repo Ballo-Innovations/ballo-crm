@@ -8,6 +8,7 @@ import { getSessionIdentity } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { can } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
+import { countUnreadConversations } from "@/modules/messages/queries";
 import { getStageConfig } from "@/modules/pipeline/queries";
 import { getCurrentOrganisation, listMyOrganisations } from "@/modules/organisations/queries";
 import { isPlatformAdmin } from "@/modules/platform/queries";
@@ -25,11 +26,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // members must reach the notice below instead of bouncing between here and the login page.
   const user = await getSessionIdentity();
   if (!user) redirect("/login");
-  const [organisation, mine, stageConfig, platformAdmin] = await Promise.all([
+  const [organisation, mine, stageConfig, platformAdmin, unreadMessages] = await Promise.all([
     getCurrentOrganisation(user),
     listMyOrganisations(user),
     getStageConfig(tenantDb(user.organisationId)),
     isPlatformAdmin(user.id),
+    countUnreadConversations(user),
   ]);
   if (!organisation || organisation.status === "SUSPENDED") {
     return <OrganisationUnavailable name={organisation?.name ?? null} />;
@@ -51,6 +53,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             : null,
         others: mine.filter((o) => !o.current).map(({ id, name }) => ({ id, name })),
       }}
+      badges={{ "/messages": unreadMessages }}
     >
       <StageSettingsProvider config={stageConfig}>{children}</StageSettingsProvider>
     </AppShell>

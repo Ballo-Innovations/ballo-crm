@@ -1,4 +1,5 @@
 import {
+  channelOfWebhookEvent,
   mapSmsStatus,
   parseBalloAdsWebhook,
   replySenderMatch,
@@ -6,6 +7,7 @@ import {
   verifyWebhookSignature,
   type BalloAdsDelivery,
   type BalloAdsReply,
+  type MessageChannel,
 } from "./service";
 import { webhookRefusal, type OrganisationAccess } from "@/lib/organisation-access";
 
@@ -92,17 +94,17 @@ export type WebhookDeps = {
 
 const SOURCE = "balloads-webhook";
 
-function channelAdapter(channel: "sms" | "email"): LogAdapter {
-  return channel === "email" ? LOG_ADAPTER.email : LOG_ADAPTER.sms;
+function channelAdapter(channel: MessageChannel): LogAdapter {
+  return LOG_ADAPTER[channel];
 }
 
-/** Best guess at the channel of an unrecognised body, from its `event` ("email.*" or else SMS). */
-function peekChannel(rawBody: string): "sms" | "email" {
+/** Best guess at the channel of an unrecognised body, from its `event` prefix (else SMS). */
+function peekChannel(rawBody: string): MessageChannel {
   try {
     const json: unknown = JSON.parse(rawBody);
     const event =
       typeof json === "object" && json !== null && "event" in json ? json.event : undefined;
-    return typeof event === "string" && event.startsWith("email.") ? "email" : "sms";
+    return typeof event === "string" ? channelOfWebhookEvent(event) : "sms";
   } catch {
     return "sms";
   }
@@ -168,6 +170,8 @@ async function handleReply(
       from: event.from,
       inReplyTo: event.inReplyTo,
       providerEventId: event.eventId,
+      // E9-10: a new reply shows as unread on /messages until someone opens the conversation.
+      unread: true,
     },
   });
   return { ...base, matched: true, ...sender, engagementEventId: created.id };

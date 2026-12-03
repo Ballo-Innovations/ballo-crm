@@ -203,6 +203,7 @@ describe("checkBalloAdsSettings", () => {
     expect(BALLOADS_PATHS).toEqual({
       sms: "/v1/messaging/sms/send",
       email: "/v1/messaging/email/send",
+      whatsapp: "/v1/messaging/whatsapp/send", // E9-10
     });
   });
 });

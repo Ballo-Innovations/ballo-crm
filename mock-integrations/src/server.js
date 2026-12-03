@@ -8,6 +8,7 @@ const app = createApp({
   webhookUrl: process.env.APP_WEBHOOK_URL,
   webhookSecret: process.env.BALLOADS_WEBHOOK_SECRET || undefined,
   receiptDelayMs: Number(process.env.RECEIPT_DELAY_MS ?? RECEIPT_DELAY_MS),
+  autoReplyMs: process.env.MOCK_AUTO_REPLY_MS ? Number(process.env.MOCK_AUTO_REPLY_MS) : undefined,
 });
 
 const server = app.listen(port, "0.0.0.0", (error) => {

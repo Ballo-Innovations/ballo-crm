@@ -55,12 +55,14 @@ afterEach(() => {
 });
 
 describe("providerFor", () => {
-  it("uses BalloAds only for SMS and email in live mode", () => {
+  // E9-10 added WhatsApp to the BalloAds channels (docs/02-architecture/04-integrations-adapters.md).
+  it("uses BalloAds only for SMS, email and WhatsApp in live mode", () => {
     expect(ADAPTER_NAMES.map((n) => providerFor(n, "live"))).toEqual([
       "balloads",
       "mock",
       "mock",
       "mock",
+      "balloads",
       "balloads",
     ]);
     expect(ADAPTER_NAMES.every((n) => providerFor(n, "mock") === "mock")).toBe(true);

@@ -12,6 +12,13 @@ import { toJson } from "./log";
 import { LOG_DIRECTION } from "./types";
 import type { WebhookStore } from "./webhook";
 
+/** The event type a reply becomes on the account timeline. */
+const REPLY_TYPE = {
+  sms: EngagementType.SMS,
+  email: EngagementType.EMAIL_IN,
+  whatsapp: EngagementType.WHATSAPP,
+} as const;
+
 function asObject(value: Prisma.JsonValue | null): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
 }
@@ -106,7 +113,7 @@ export const prismaWebhookStore = (organisationId: string): WebhookStore => {
         data: {
           accountId: input.accountId,
           contactId: input.contactId,
-          type: input.channel === "sms" ? EngagementType.SMS : EngagementType.EMAIL_IN,
+          type: REPLY_TYPE[input.channel],
           title: input.title,
           body: input.body,
           occurredAt: input.occurredAt,
@@ -122,9 +129,10 @@ export const prismaWebhookStore = (organisationId: string): WebhookStore => {
       // E9-09: someone not yet a contact replied; the lead intake dedupes by the provider event id.
       const out = await ingestLead(
         {
-          channel: input.channel === "sms" ? LeadChannel.SMS : LeadChannel.EMAIL,
+          // LeadChannel has no WhatsApp yet (E13 adds it): a WhatsApp sender is a phone, like SMS.
+          channel: input.channel === "email" ? LeadChannel.EMAIL : LeadChannel.SMS,
           channelRef: input.providerEventId ?? null,
-          ...(input.channel === "sms" ? { phone: input.from } : { from: input.from }),
+          ...(input.channel === "email" ? { from: input.from } : { phone: input.from }),
           message: [input.subject, input.body].filter((s) => s?.trim()).join("\n\n"),
           raw: { provider: "balloads", ...input, at: input.at.toISOString() },
         },

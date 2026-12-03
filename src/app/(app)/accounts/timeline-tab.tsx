@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarDays,
   Mail,
+  MessageCircle,
   MessageSquare,
   Phone,
   Presentation,
@@ -38,6 +39,7 @@ const ICON: Record<TimelineEvent["type"], LucideIcon> = {
   EMAIL_IN: Mail,
   EMAIL_OUT: Mail,
   SMS: MessageSquare,
+  WHATSAPP: MessageCircle,
   NOTE: StickyNote,
 };
 

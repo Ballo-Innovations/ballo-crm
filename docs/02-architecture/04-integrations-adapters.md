@@ -106,16 +106,18 @@ lineItems[], total }`: one line per product code, quantity 1, the deal amount sp
   `meta.status: QUEUED`, which the delivery receipt webhook moves to `SENT`. The timeline shows
   the status. Both calls write `IntegrationLog` rows.
 
-## Live provider: BalloAds (SMS and email)
+## Live provider: BalloAds (SMS, email and WhatsApp)
 
 Outbound and inbound comms go through the **BalloAds API**. It replaces the earlier
 Africa's Talking and Resend options. Owner: Dev C (Chisowa).
 
 - **Modes:** `INTEGRATION_MODE=mock` (local, CI, demo fallback) uses `mock-integrations`;
   `INTEGRATION_MODE=live` uses the BalloAds adapters. Telephony, ERP and eSPF stay on the mock.
-- **Adapters:** `BalloAdsSmsAdapter` implements `SmsAdapter` and `BalloAdsEmailAdapter` implements
-  `EmailAdapter`, in `src/modules/integrations/adapters/balloads/`. Callers never import them
-  directly; they use `getAdapter('sms' | 'email')`.
+- **Adapters:** `BalloAdsSmsAdapter` implements `SmsAdapter`, `BalloAdsEmailAdapter` implements
+  `EmailAdapter` and `BalloAdsWhatsAppAdapter` (E9-10) implements `WhatsAppAdapter`, in
+  `src/modules/integrations/adapters/balloads/`. Callers never import them directly; they use
+  `getAdapter('sms' | 'email' | 'whatsapp')`. The Messages page (`src/modules/messages/`) is the
+  main caller.
 - **Inbound:** BalloAds delivery receipts and replies arrive at
   `POST /api/v1/webhooks/balloads?org=<slug>`, verified with `BALLOADS_WEBHOOK_SECRET`. A bad or
   missing signature, or an unknown `org`, returns 401 and writes nothing. Each verified event writes an `IntegrationLog` row and,
@@ -144,6 +146,7 @@ environment variables. Never in the repo, chat, tickets or PR descriptions.
 | Keys     | `ba_live_...` sends for real; `ba_test_...` sends with a ` [TRIAL]` suffix. Use a test key for dev and stage.                                                                                       |
 | SMS      | `POST /v1/messaging/sms/send` with `{ "message": "...", "recipients": ["097..."] }`. Sender ID is the company's own; it cannot be set per message.                                                  |
 | Email    | `POST /v1/messaging/email/send` with one of `templateId`, `htmlBody` or `message`, plus optional `variables`.                                                                                       |
+| WhatsApp | `POST /v1/messaging/whatsapp/send` with `{ "message": "...", "subject": "<header>", "recipients": ["+260..."] }`. BalloAds fits the text to an approved template (E9-10).                           |
 | Credits  | Charged only for successful dispatches; failures are logged and free. Optional per-key rate limit.                                                                                                  |
 | Errors   | `401 {"error":"Invalid API key."}`; `400` problem JSON with `detail` (for example "At least one recipient is required.")                                                                            |
 
@@ -154,8 +157,10 @@ assumed shapes, so mock and live mode behave alike.
 
 1. **Success response shape for SMS and email.** _Assumed:_ SMS returns
    `{ id, status, ... }` and email `{ messageId, status, ... }`. The parsers
-   (`parseSmsResponse`, `parseEmailResponse`) are tolerant: the id may be `id`, `messageId` (or
-   `batchId` for SMS), at the top level or under `data`. Status words map to ours (`mapSmsStatus`):
+   (`parseSmsResponse`, `parseEmailResponse`, `parseWhatsAppResponse`) are tolerant: the id may be
+   `id`, `messageId`, `requestId` or `batchId`, at the top level or under `data`. The BalloAds
+   backend answers with `requestId` and a `results[]` array; a result with `success: false` makes
+   an SMS or WhatsApp `FAILED` and an email an `INVALID_REQUEST` failure (E9-10). Status words map to ours (`mapSmsStatus`):
    QUEUED/ACCEPTED/PENDING/SCHEDULED to `QUEUED`, SENT/DELIVERED/SUCCESS to `SENT`,
    FAILED/REJECTED/UNDELIVERED/ERROR to `FAILED`, anything else to `QUEUED`. A 2xx reply without
    an id is logged as a failed call (`INVALID_RESPONSE`). _Assumed:_ the email recipient field is
@@ -168,9 +173,10 @@ assumed shapes, so mock and live mode behave alike.
    says what it sends. Payloads (_assumed_, `?` marks optional fields):
 
    ```text
-   delivery receipt: { event: "sms.status" | "email.status", id: <message id from the send call>,
+   delivery receipt: { event: "sms.status" | "email.status" | "whatsapp.status",
+                       id: <message id from the send call>,
                        status: "SENT", recipients?: [...], error?: string, occurredAt?: ISO 8601 }
-   reply:            { event: "sms.reply" | "email.reply", id?: <inbound message id>,
+   reply:            { event: "sms.reply" | "email.reply" | "whatsapp.reply", id?: <inbound message id>,
                        from: <phone or email>, message: string, subject?: string,
                        inReplyTo?: <our message id>, occurredAt?: ISO 8601 }
    ```
@@ -181,7 +187,8 @@ assumed shapes, so mock and live mode behave alike.
    every event whose `meta.messageId` is that message id, and in `payload.deliveryStatus` of the
    outbound `IntegrationLog` row; there is no status column (callers that log an SMS or email
    event, such as E9-06, must put the returned id in `meta.messageId`). A failed delivery writes a
-   FAILED `IntegrationLog` row. A reply becomes an `EngagementEvent` (`SMS` or `EMAIL_IN`) on the
+   FAILED `IntegrationLog` row. A reply becomes an `EngagementEvent` (`SMS`, `EMAIL_IN` or `WHATSAPP`, with `meta.unread: true`
+   for the Messages page) on the
    account of the first contact whose phone (E.164, local forms normalised) or email
    (case-insensitive) matches; an unknown sender is logged with `matched: false` and creates no
    event. A reply with an `id` already recorded (`meta.providerEventId`) is logged but not
