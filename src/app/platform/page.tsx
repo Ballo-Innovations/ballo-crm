@@ -93,7 +93,7 @@ export default async function PlatformPage() {
             <h1 className="text-[26px] font-bold tracking-tight">Organisations</h1>
             <p className="text-mute mt-1 text-[15px]" data-testid="platform-summary">
               {summary
-                ? `${summary.total} on the platform: ${summary.trialing} trialing (${summary.readOnly} read-only after the trial), ${summary.active} active, ${summary.suspended} suspended.`
+                ? `${summary.total} on the platform: ${summary.trialing} trialing, ${summary.active} active, ${summary.suspended} suspended; ${summary.readOnly} read-only (trial ended or payment overdue).`
                 : "Every organisation on the platform."}
             </p>
             <p className="text-mute mt-1 text-sm">Signed in as {me.name || me.email}.</p>
