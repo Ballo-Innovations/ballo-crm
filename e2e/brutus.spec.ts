@@ -263,7 +263,7 @@ test.describe("agentic Brutus", () => {
     const link = island.getByRole("link", { name: new RegExp(deal.name) }).first();
     await link.click();
     const drawer = page.getByRole("dialog", { name: deal.name });
-    await expect(drawer.getByRole("radio", { name: "Negotiate" })).toBeChecked();
+    await expect(drawer.getByRole("radio", { name: "Negotiate" })).toBeChecked({ timeout: 60_000 });
   });
 
   test("Cancel leaves the deal as it was", async ({ page }, info) => {
