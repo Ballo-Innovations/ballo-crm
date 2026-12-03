@@ -43,8 +43,9 @@ describe("prisma migrations", () => {
     // ForecastSnapshot, ForecastSnapshotDeal, MailboxConnection, SyncedItem, WebVisitor, WebVisit
     // and SavedReport; 86 with marketing and customer success (E19-01): Segment, SegmentMember,
     // Campaign, CampaignSend, SendTimeStat, HandoverTemplate, Handover, HandoverItem and
-    // SupportCase.
-    expect(models).toHaveLength(89);
+    // SupportCase; 94 with platform scale (E18-01): Team, TeamMember, Territory, CustomFieldDef,
+    // MergeLog, WebhookEndpoint, WebhookDelivery and PushSubscription.
+    expect(models).toHaveLength(97);
     // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005); 26 with the lead
     // engine's LeadKind, LeadLawfulBasis, LeadTriage, MessageDirection, IdentityKind,
     // LeadSourceRunStatus, ChannelProvider, ConnectionStatus, IntakeLinkKind, DoNotContactKind;
@@ -53,8 +54,9 @@ describe("prisma migrations", () => {
     // SalesAssetKind, PriceRuleKind, QuoteStatus, ApprovalStatus, MeetingPlace, BookingStatus,
     // PlanSide and MessageEventKind; 44 with capture (E17-01): MailboxProvider, MailboxStatus and
     // SyncedItemKind; 51 with E19-01: SegmentKind, CampaignStatus, SendTimeMode,
-    // CampaignSendStatus, HandoverStatus, CaseSeverity and CaseStatus.
-    expect(enums).toHaveLength(53);
+    // CampaignSendStatus, HandoverStatus, CaseSeverity and CaseStatus; 54 with E18-01:
+    // CustomFieldEntity, CustomFieldType and WebhookDeliveryStatus.
+    expect(enums).toHaveLength(56);
   });
 
   it("are locked to PostgreSQL", () => {

@@ -233,6 +233,23 @@ Added in one migration by E19-01 (`20261203300000_marketing_cs`). Every new tabl
 | `HandoverItem`              | A step of a handover: label, owner, due date, done                                                                                                                                                                 |
 | `SupportCase`               | A case on an account: subject, `severity` (`LOW MEDIUM HIGH CRITICAL`), `status` (`OPEN PENDING RESOLVED`), opened and resolved times, owner, `source` and the help desk's `externalRef` (unique per source)       |
 
+## Platform scale (E18)
+
+Added in one migration by E18-01 (`20261203400000_platform_scale`). Every new table has
+`organisationId`; row-level security comes with E12-09 for all tables at once.
+
+| Table / change                                    | What it holds                                                                                                                                                                  |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Lead`, `Account`, `Contact`, `Opportunity` (new) | `customFields`: the record's values for the organisation's custom fields, keyed by field key (`{}` by default)                                                                 |
+| `Team`                                            | A sales team: name (unique per organisation), manager, optional parent team                                                                                                    |
+| `TeamMember`                                      | A person in a team, once each. Moving someone does not change who owns their records                                                                                           |
+| `Territory`                                       | A territory by `regions` and `sectors`, worked by one team                                                                                                                     |
+| `CustomFieldDef`                                  | A custom field: record type (`LEAD ACCOUNT CONTACT OPPORTUNITY`), `key` (unique per type), label, `type` (`TEXT NUMBER DATE SELECT BOOLEAN`), choices, required, order, active |
+| `MergeLog`                                        | A merge of duplicates: the kept and merged ids, a snapshot of what was merged, who and when                                                                                    |
+| `WebhookEndpoint`                                 | Where record events go: HTTPS URL, the events, the signing secret stored encrypted (it is needed to sign) with its last four characters, active, failing since                 |
+| `WebhookDelivery`                                 | One event to one endpoint: event id, payload, `status` (`PENDING SUCCEEDED FAILED`), attempts, response code, next attempt                                                     |
+| `PushSubscription`                                | A device a user turned push alerts on for: endpoint (unique), keys, label                                                                                                      |
+
 ## Key design decisions
 
 - **One database, an `organisationId` on every business table** (ADR-005), read and written only through the tenant client. No schema or database per tenant, no row-level security yet (E12-09).

@@ -26,6 +26,14 @@ export type TestOrg = {
 
 // Children before parents: several relations refuse to delete a parent that is still in use.
 const TENANT_TABLES = [
+  "pushSubscription",
+  "webhookDelivery",
+  "webhookEndpoint",
+  "mergeLog",
+  "customFieldDef",
+  "territory",
+  "teamMember",
+  "team",
   "supportCase",
   "handoverItem",
   "handover",

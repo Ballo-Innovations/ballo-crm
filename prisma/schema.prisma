@@ -431,6 +431,8 @@ model Account {
   attachments      Attachment[]
   supportCases     SupportCase[]
   handovers        Handover[]
+  /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
+  customFields     Json              @default("{}")
 
   @@index([organisationId, sector])
   @@index([ownerId])
@@ -461,6 +463,8 @@ model Contact {
   segmentMembers       SegmentMember[]
   campaignSends        CampaignSend[]
   supportCases         SupportCase[]
+  /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
+  customFields         Json                @default("{}")
 
   @@index([accountId])
   @@index([organisationId])
@@ -532,6 +536,8 @@ model Lead {
   bookings               Booking[]
   segmentMembers         SegmentMember[]
   campaignSends          CampaignSend[]
+  /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
+  customFields           Json                @default("{}")
 
   @@unique([organisationId, channel, channelRef])
   @@index([organisationId, sector])
@@ -583,6 +589,8 @@ model Opportunity {
   dealRoom           DealRoom?
   stageChanges       StageChange[]
   handover           Handover?
+  /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
+  customFields       Json                    @default("{}")
 
   @@index([accountId])
   @@index([stage])
@@ -2325,4 +2333,172 @@ model SupportCase {
 
   @@unique([organisationId, source, externalRef])
   @@index([accountId, status])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Platform scale (E18-01): one migration for the whole epic.
+// ---------------------------------------------------------------------------------------------
+
+/// A sales team (E18-02), optionally inside another, with its manager.
+model Team {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  name           String
+  managerId      String?
+  parentTeamId   String?
+  parent         Team?        @relation("TeamTree", fields: [parentTeamId], references: [id], onDelete: SetNull)
+  children       Team[]       @relation("TeamTree")
+  members        TeamMember[]
+  territories    Territory[]
+  createdAt      DateTime     @default(now())
+
+  @@unique([organisationId, name])
+}
+
+/// A person in a team. Moving someone between teams does not change who owns their records.
+model TeamMember {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  teamId         String
+  team           Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId         String
+  addedAt        DateTime     @default(now())
+
+  @@unique([teamId, userId])
+  @@index([organisationId, userId])
+}
+
+/// A territory by region and sector (E18-02), worked by one team.
+model Territory {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  name           String
+  regions        String[]     @default([])
+  sectors        Sector[]     @default([])
+  teamId         String?
+  team           Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@unique([organisationId, name])
+}
+
+enum CustomFieldEntity {
+  LEAD
+  ACCOUNT
+  CONTACT
+  OPPORTUNITY
+}
+
+enum CustomFieldType {
+  TEXT
+  NUMBER
+  DATE
+  SELECT
+  BOOLEAN
+}
+
+/// A field an admin added to one kind of record (E18-03). Values live in that record's
+/// `customFields`, under `key`.
+model CustomFieldDef {
+  id             String            @id @default(cuid())
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  entity         CustomFieldEntity
+  key            String
+  label          String
+  type           CustomFieldType
+  /// The choices of a SELECT field.
+  options        String[]          @default([])
+  required       Boolean           @default(false)
+  order          Int               @default(0)
+  active         Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([organisationId, entity, key])
+}
+
+/// What a merge of duplicates did (E18-04): the record kept, the one merged into it, and a
+/// snapshot of the merged record and the rows moved, so an admin can see it afterwards.
+model MergeLog {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  entity         String
+  keptId         String
+  mergedId       String
+  snapshot       Json
+  byId           String?
+  at             DateTime     @default(now())
+
+  @@index([organisationId, entity, at])
+}
+
+/// Where record events are sent (E18-05). The signing secret is stored encrypted, because the
+/// server needs it to sign; it is shown once, and only its last four characters after that.
+model WebhookEndpoint {
+  id             String            @id @default(cuid())
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  url            String
+  secretEnc      String
+  secretLast4    String
+  events         String[]          @default([])
+  active         Boolean           @default(true)
+  /// Set when deliveries keep failing after every retry; cleared by the next success.
+  failingSince   DateTime?
+  createdById    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  deliveries     WebhookDelivery[]
+
+  @@index([organisationId])
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+/// One event sent (or to be sent) to one endpoint, with its retries.
+model WebhookDelivery {
+  id             String                @id @default(cuid())
+  organisationId String                @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation          @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  endpointId     String
+  endpoint       WebhookEndpoint       @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  event          String
+  /// The event's own id, the same on every retry, so a receiver can drop a repeat.
+  eventId        String
+  payload        Json
+  status         WebhookDeliveryStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  responseCode   Int?
+  lastError      String?
+  nextAttemptAt  DateTime?             @default(now())
+  createdAt      DateTime              @default(now())
+  deliveredAt    DateTime?
+
+  @@index([status, nextAttemptAt])
+  @@index([endpointId, createdAt])
+  @@index([organisationId])
+}
+
+/// A device a user turned push alerts on for (E18-07).
+model PushSubscription {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId         String
+  endpoint       String       @unique
+  p256dh         String
+  auth           String
+  deviceLabel    String?
+  createdAt      DateTime     @default(now())
+  lastUsedAt     DateTime?
+
+  @@index([organisationId, userId])
 }
