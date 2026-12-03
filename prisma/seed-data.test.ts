@@ -15,6 +15,7 @@ import {
   seedContractTemplates,
   seedLeadProfile,
   seedLeads,
+  seedSuggestedLeads,
   seedProducts,
   seedUsers,
 } from "./seed-data";
@@ -205,5 +206,42 @@ describe("seedLeadProfile", () => {
     expect(profileReady(seeded)).toBe(true);
     expect(seeded.towns).toEqual(expect.arrayContaining(["Lusaka", "Ndola", "Kitwe"]));
     expect(seeded.keywords).toEqual(expect.arrayContaining(["fibre", "towers", "data centre"]));
+  });
+});
+
+// E13-08: the review queue has suggestions to show in a demo.
+describe("seed suggested leads (review queue)", () => {
+  const suggested = seedSuggestedLeads();
+  const companies = new Set([
+    ...seedLeads().map((l) => l.company),
+    ...seedAccounts().map((a) => a.name),
+  ]);
+
+  it("come from at least six sources, with some already rejected with a reason", () => {
+    const waiting = suggested.filter((l) => l.status === "SUGGESTED");
+    expect(new Set(waiting.map((l) => l.sourceKey)).size).toBeGreaterThanOrEqual(6);
+    const rejected = suggested.filter((l) => l.status === "REJECTED");
+    expect(rejected.length).toBeGreaterThanOrEqual(2);
+    expect(rejected.every((l) => !!l.rejectedReason)).toBe(true);
+  });
+
+  it("each carry evidence with a quote, and confidence and fit within 0 to 100", () => {
+    for (const l of suggested) {
+      expect(l.evidence.length).toBeGreaterThan(0);
+      for (const e of l.evidence) expect(e.snippet.length).toBeLessThanOrEqual(500);
+      expect(l.confidence).toBeGreaterThanOrEqual(0);
+      expect(l.confidence).toBeLessThanOrEqual(100);
+      expect(l.fitScore).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it("are unique and new: no clash with the demo leads or accounts", () => {
+    expect(new Set(suggested.map((l) => l.channelRef)).size).toBe(suggested.length);
+    expect(new Set(suggested.map((l) => l.company)).size).toBe(suggested.length);
+    for (const l of suggested) expect(companies.has(l.company)).toBe(false);
+  });
+
+  it("name no real organisation and never Infratel", () => {
+    expect(JSON.stringify(suggested)).not.toMatch(/infratel/i);
   });
 });

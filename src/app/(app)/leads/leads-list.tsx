@@ -42,7 +42,7 @@ import {
   EDITABLE_LEAD_STATUSES,
   LEAD_CHANNELS,
   LEAD_STATUS_LABEL,
-  LEAD_STATUSES,
+  WORKED_LEAD_STATUSES,
   LEAD_KIND_LABEL,
   type LeadListParams,
   type LeadListResult,
@@ -56,7 +56,7 @@ const groups = (sectors: readonly SectorOption[]): FilterGroup[] => [
   {
     key: "status",
     label: "Status",
-    options: LEAD_STATUSES.map((v) => ({ value: v, label: LEAD_STATUS_LABEL[v] })),
+    options: WORKED_LEAD_STATUSES.map((v) => ({ value: v, label: LEAD_STATUS_LABEL[v] })),
   },
   {
     key: "sector",

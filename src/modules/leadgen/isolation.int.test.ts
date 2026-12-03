@@ -12,10 +12,18 @@ import {
   linkLeadIdentity,
   mergeSuggestedLead,
   rejectSuggestedLead,
+  reviewSuggestedLeads,
   runLeadSourceNow,
   unlinkLeadIdentity,
 } from "./mutations";
-import { getLeadReview } from "./queries";
+import {
+  countSuggested,
+  getLeadReview,
+  getReviewLead,
+  listReviewLeads,
+  searchMergeTargets,
+} from "./queries";
+import { parseReviewParams } from "./service";
 
 // ADR-005 for the lead engine intake (E13-03): account matching, merging and dedupe happen only
 // inside the organisation. Two organisations hold the same company, the same website, the same
@@ -210,6 +218,33 @@ describe("lead sources stay inside the organisation (E13-04)", () => {
     expect(await a.org.db.leadSourceRun.count({ where: { id: out.runId! } })).toBe(1);
     expect(await b.org.db.leadSourceRun.count()).toBe(0);
     expect(await b.org.db.leadSource.findUniqueOrThrow({ where: { id: bRow.id } })).toEqual(bRow);
+  });
+});
+
+describe("the review queue stays inside the organisation (E13-08)", () => {
+  it("lists and counts only the organisation's own suggestions", async () => {
+    const list = await listReviewLeads(a.admin, parseReviewParams({ view: "suggested" }));
+    const ids = list.rows.map((r) => r.id);
+    expect(ids).toContain(a.suggestedId);
+    expect(ids).not.toContain(b.suggestedId);
+    expect(await countSuggested(a.admin)).toBe(
+      await a.org.db.lead.count({ where: { status: "SUGGESTED" } }),
+    );
+    const bList = await listReviewLeads(b.admin, parseReviewParams({ view: "suggested", q: TAG }));
+    expect(bList.rows.map((r) => r.id)).toEqual([b.suggestedId]);
+  });
+
+  it("does not open another organisation's suggestion or offer its leads to merge into", async () => {
+    expect(await getReviewLead(a.admin, b.suggestedId)).toBeNull();
+    const targets = await searchMergeTargets(a.admin, a.suggestedId, TAG);
+    expect(targets.map((t) => t.id)).not.toContain(b.suggestedId);
+    expect(targets.length).toBeGreaterThan(0);
+  });
+
+  it("bulk review cannot touch another organisation's suggestion", async () => {
+    const out = await reviewSuggestedLeads(a.admin, { action: "accept", ids: [b.suggestedId] });
+    expect(out.done).toEqual([]);
+    expect(out.failed).toEqual([{ id: b.suggestedId, message: "That lead isn't available." }]);
   });
 });
 

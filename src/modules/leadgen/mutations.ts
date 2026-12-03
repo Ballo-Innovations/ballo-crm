@@ -23,7 +23,14 @@ import { runSource, type RunnerDeps, type SourceRunResult } from "./runner";
 import { normaliseIdentity, withoutMergeSuggestions } from "./service";
 import { sourceDefinition } from "./sources/registry";
 import { JOINABLE_STATUSES, saveEvidence } from "./store";
-import { identitySchema, mergeLeadSchema, rejectLeadSchema, sourceKeySchema } from "./types";
+import {
+  bulkReviewSchema,
+  identitySchema,
+  mergeLeadSchema,
+  rejectLeadSchema,
+  sourceKeySchema,
+  type BulkReviewResult,
+} from "./types";
 
 const REVIEW_FIELDS = {
   id: true,
@@ -128,6 +135,31 @@ export async function rejectSuggestedLead(user: SessionUser, leadId: string, raw
     }),
   );
   return { id: saved.id, status: saved.status };
+}
+
+/**
+ * Bulk accept or reject from the review queue (E13-08): each lead goes through the single-lead
+ * write above, so each is checked and audited on its own. A lead that cannot be reviewed (gone,
+ * not the user's, already reviewed) is reported and does not stop the rest.
+ */
+export async function reviewSuggestedLeads(
+  user: SessionUser,
+  raw: unknown,
+): Promise<BulkReviewResult> {
+  assertCan(user, "records.edit");
+  const input = parseInput(bulkReviewSchema, raw);
+  const out: BulkReviewResult = { done: [], failed: [] };
+  for (const id of [...new Set(input.ids)]) {
+    try {
+      if (input.action === "accept") await acceptSuggestedLead(user, id);
+      else await rejectSuggestedLead(user, id, { reason: input.reason });
+      out.done.push(id);
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+      out.failed.push({ id, message: err.message });
+    }
+  }
+  return out;
 }
 
 /**

@@ -20,6 +20,7 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Suggested leads review queue on /leads (E13-08): Suggested (with how many wait for you) and Rejected lists beside All leads. Each suggestion shows company, source, kind, confidence, fit grade and the first evidence quote; filters by source, kind, how it came in and confidence combine. The drawer shows every piece of evidence (link, quote, date), the conversation, each enriched field with where it came from, look-alike leads and the person's channel ids (link and unlink). Accept makes it a New lead with its owner, Reject asks for a reason from a short list, Merge adds it to an open lead; bulk accept and reject. Managers and admins review every suggestion, a rep the ones that are theirs or unassigned; every action is audited. Suggested and rejected leads appear only in the queue. The seed adds suggestions from nine sources with their evidence, and three rejected ones.
 - Smart forms (E5-10 to E5-14) on the new-deal and new-lead forms:
   - **Defaults:** the expected close starts at today plus your typical won-deal cycle.
   - **Suggestions:** one tap fills the typical value of similar deals or adds a recommended

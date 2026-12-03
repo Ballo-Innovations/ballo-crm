@@ -2,17 +2,20 @@
 // Unit-tested in service.test.ts. Rules are tables in code (review-first, legal suffixes,
 // inbound channels), not scattered ifs.
 
-import type {
-  IdentityKind,
-  LeadSourceRunStatus,
-  Plan,
+import {
   LeadChannel,
   LeadKind,
-  LeadLawfulBasis,
-  LeadStatus,
+  type IdentityKind,
+  type LeadLawfulBasis,
+  type LeadSourceRunStatus,
+  type LeadStatus,
+  type Plan,
+  type Prisma,
+  type Role,
 } from "@prisma/client";
 
 import { PLANS, leadSourcePlanNeeded, planIncludesLeadSource } from "@/lib/plans";
+import { scopeFor } from "@/lib/rbac";
 import { normalizePhone } from "@/modules/accounts/phone";
 import type { IntakeOutcome } from "@/modules/pipeline/intake/types";
 
@@ -20,7 +23,12 @@ import { SOURCES, sourceDefinition } from "./sources/registry";
 import type { AnySourceDefinition } from "./sources/types";
 
 import {
+  CONFIDENCE_BANDS,
   DEFAULT_THRESHOLD,
+  REVIEW_PAGE_SIZE,
+  type ConfidenceBand,
+  type EnrichedField,
+  type ReviewListParams,
   EVIDENCE_MAX,
   MERGE_SUGGESTIONS_KEY,
   MESSAGE_BODY_MAX,
@@ -583,4 +591,117 @@ export function runCapped<T>(
     };
     pump();
   });
+}
+
+// ---------- The review queue on /leads (E13-08) ----------
+
+const LEAD_KINDS = Object.values(LeadKind);
+const LEAD_CHANNEL_VALUES = Object.values(LeadChannel);
+
+type RawParams = Record<string, string | string[] | undefined>;
+
+const firstOf = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+/** "a,b" or ["a", "b"] -> the values that are allowed, each once, in the given order. */
+function listOf<T extends string>(v: string | string[] | undefined, allowed: readonly T[]): T[] {
+  const given = (Array.isArray(v) ? v.join(",") : (v ?? "")).split(",").map((s) => s.trim());
+  return allowed.filter((a) => given.includes(a));
+}
+
+function positive(v: string | undefined, fallback: number, max = 10_000): number {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 ? Math.min(n, max) : fallback;
+}
+
+/** The queue's state from the URL. Unknown values are dropped, so an old link still opens. */
+export function parseReviewParams(raw: RawParams): ReviewListParams {
+  const view = firstOf(raw.view);
+  return {
+    view: view === "rejected" ? "rejected" : "suggested",
+    q: (firstOf(raw.q) ?? "").trim().slice(0, 100),
+    source: listOf(
+      raw.source,
+      SOURCES.map((s) => s.key),
+    ),
+    kind: listOf(raw.kind, LEAD_KINDS),
+    channel: listOf(raw.channel, LEAD_CHANNEL_VALUES),
+    confidence: listOf(raw.confidence, CONFIDENCE_BANDS),
+    page: positive(firstOf(raw.page), 1),
+    pageSize: positive(firstOf(raw.pageSize), REVIEW_PAGE_SIZE, 100),
+  };
+}
+
+/** The queue's state as URL params; defaults are left out. */
+export function reviewParamsToQuery(p: ReviewListParams): Record<string, string> {
+  const out: Record<string, string> = { view: p.view };
+  if (p.q) out.q = p.q;
+  if (p.source.length) out.source = p.source.join(",");
+  if (p.kind.length) out.kind = p.kind.join(",");
+  if (p.channel.length) out.channel = p.channel.join(",");
+  if (p.confidence.length) out.confidence = p.confidence.join(",");
+  if (p.page !== 1) out.page = String(p.page);
+  if (p.pageSize !== REVIEW_PAGE_SIZE) out.pageSize = String(p.pageSize);
+  return out;
+}
+
+/** The confidence range of each band (inclusive). A lead with no confidence is in none. */
+export const CONFIDENCE_RANGE: Record<ConfidenceBand, { gte: number; lte: number }> = {
+  HIGH: { gte: 70, lte: 100 },
+  MEDIUM: { gte: 40, lte: 69 },
+  LOW: { gte: 0, lte: 39 },
+};
+
+export function confidenceBand(confidence: number | null | undefined): ConfidenceBand | null {
+  if (typeof confidence !== "number") return null;
+  return (
+    CONFIDENCE_BANDS.find((b) => {
+      const r = CONFIDENCE_RANGE[b];
+      return confidence >= r.gte && confidence <= r.lte;
+    }) ?? null
+  );
+}
+
+/**
+ * Who reviews which suggestions: managers and admins every one; a rep the ones that are theirs
+ * or unassigned; anyone who cannot change leads, none.
+ */
+export function reviewScope(user: { id: string; role: Role }): Prisma.LeadWhereInput {
+  const scope = scopeFor(user.role, "records.edit");
+  if (scope === "all") return {};
+  if (scope === "own") return { OR: [{ ownerId: user.id }, { ownerId: null }] };
+  return { id: { in: [] } };
+}
+
+/** The lead's enriched fields with where each came from; the merge suggestions are not one. */
+export function enrichedFields(enrichment: unknown): EnrichedField[] {
+  return Object.entries(asEnrichment(enrichment))
+    .filter(([field]) => field !== MERGE_SUGGESTIONS_KEY)
+    .flatMap(([field, v]) => {
+      if (!v || typeof v !== "object") return [];
+      const value = displayValue((v as EnrichedValue).value);
+      if (!value) return [];
+      const str = (x: unknown) => (typeof x === "string" && x.trim() ? x : null);
+      return [
+        {
+          field,
+          value,
+          url: str(v.url),
+          quote: str(v.quote),
+          at: str(v.at),
+        },
+      ];
+    });
+}
+
+function displayValue(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (Array.isArray(v)) return v.map(displayValue).filter(Boolean).join(", ");
+  if (typeof v === "object") return JSON.stringify(v);
+  return String(v).trim();
+}
+
+/** The source's name for the queue, from the registry; its key when the engine does not know it. */
+export function sourceLabel(key: string | null | undefined): string | null {
+  if (!key) return null;
+  return sourceDefinition(key)?.label ?? key;
 }

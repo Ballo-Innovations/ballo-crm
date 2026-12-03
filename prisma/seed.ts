@@ -24,6 +24,7 @@ import {
   seedContractTemplates,
   seedLeadProfile,
   seedLeads,
+  seedSuggestedLeads,
   seedProducts,
   seedsDemoPlatformAdmin,
   seedUsers,
@@ -205,7 +206,7 @@ async function main() {
   }
   const started = Date.now();
   const summary = await seedDemo(users, prices);
-  const leadCount = await seedDemoLeads(users);
+  const leadCount = (await seedDemoLeads(users)) + (await seedReviewQueue(users));
   process.stdout.write(
     `Seeded ${users.size} users, ${products.length} products, ${summary}, ${leadCount} demo leads` +
       `${reset ? " (after reset)" : ""} in ${((Date.now() - started) / 1000).toFixed(1)}s.\n`,
@@ -249,6 +250,59 @@ async function seedDemoLeads(users: Map<string, string>): Promise<number> {
     });
   }
   return seedLeads().length;
+}
+
+/**
+ * The review queue (E13-08): suggested leads from many sources, each with its evidence, and a
+ * few rejected ones. Keyed by channel + channelRef: a rerun adds only the missing ones, so a
+ * suggestion a user has since accepted or rejected stays as they left it.
+ */
+async function seedReviewQueue(users: Map<string, string>): Promise<number> {
+  const admin = users.get("admin@compass.zm") ?? null;
+  for (const l of seedSuggestedLeads()) {
+    const exists = await db.lead.findFirst({
+      where: { channel: l.channel, channelRef: l.channelRef },
+      select: { id: true },
+    });
+    if (exists) continue;
+    const { ownerEmail, ageDays, evidence, messages, enrichment, ...fields } = l;
+    const createdAt = new Date(SEED_TODAY.getTime() - ageDays * 86_400_000 + 8 * 3_600_000);
+    const at = createdAt.toISOString();
+    await db.lead.create({
+      data: {
+        ...ORG,
+        ...fields,
+        ownerId: ownerEmail ? (users.get(ownerEmail) ?? null) : null,
+        createdAt,
+        ...(l.status === "REJECTED" && {
+          reviewedById: admin,
+          reviewedAt: new Date(createdAt.getTime() + 86_400_000),
+        }),
+        enrichment: Object.fromEntries(
+          Object.entries(enrichment).map(([field, v]) => [field, { ...v, at }]),
+        ),
+        evidence: { create: evidence.map((e) => ({ ...e, ...ORG, capturedAt: createdAt })) },
+        messages: {
+          create: messages.map((m, i) => ({
+            ...ORG,
+            channel: l.channel,
+            direction: m.direction,
+            body: m.body,
+            externalId: `${l.channelRef}-m${i + 1}`,
+            sentAt: new Date(createdAt.getTime() + m.minutesAfter * 60_000),
+          })),
+        },
+        identities: l.phone
+          ? {
+              create: [
+                { ...ORG, kind: l.channel === "WHATSAPP" ? "WHATSAPP" : "PHONE", value: l.phone },
+              ],
+            }
+          : undefined,
+      },
+    });
+  }
+  return seedSuggestedLeads().length;
 }
 
 /** Seed v1 (E10-01). Adds the demo once; a second run without --reset leaves it as it is. */

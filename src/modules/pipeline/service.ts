@@ -17,7 +17,7 @@ import {
   GRADES,
   KEY_COMMITTEE_ROLES,
   LEAD_CHANNELS,
-  LEAD_STATUSES,
+  WORKED_LEAD_STATUSES,
   type LeadListParams,
   OPEN_STAGES,
   type OpenStage,
@@ -49,7 +49,7 @@ export function parseLeadListParams(
 ): LeadListParams {
   return {
     q: (first(raw.q) ?? "").trim().slice(0, 100),
-    status: list(raw.status, LEAD_STATUSES),
+    status: list(raw.status, WORKED_LEAD_STATUSES),
     sector: list(raw.sector, sectorKeys),
     ...channelParam(list(raw.channel, LEAD_CHANNELS)),
     page: int(first(raw.page), 1),
