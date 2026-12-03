@@ -85,6 +85,19 @@ describe("activate", () => {
     expect(refusal(org({ status: "ACTIVE" }), { action: "activate" })).toMatch(/already active/);
     expect(refusal(org({ status: "SUSPENDED" }), { action: "activate" })).toMatch(/Reactivate/);
   });
+
+  // E12-10: an ACTIVE organisation whose paid month ran out past the grace period is read-only;
+  // activating it by hand clears the paid month, so it no longer runs out.
+  it("activates a paid organisation whose month has lapsed, and clears its paid month", () => {
+    const lapsed = org({ status: "ACTIVE", paidUntil: later(-10) });
+    expect(patch(lapsed, { action: "activate" })).toEqual({ status: "ACTIVE", paidUntil: null });
+    expect(availableActions(lapsed, NOW)).toContain("activate");
+  });
+
+  it("refuses to activate a paid organisation whose month is still running", () => {
+    const paid = org({ status: "ACTIVE", paidUntil: later(10) });
+    expect(refusal(paid, { action: "activate" })).toMatch(/already active/);
+  });
 });
 
 describe("the trial", () => {

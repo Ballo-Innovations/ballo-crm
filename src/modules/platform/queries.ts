@@ -50,6 +50,7 @@ export const CONSOLE_FIELDS = {
   status: true,
   suspendedFrom: true,
   trialEndsAt: true,
+  paidUntil: true,
   createdAt: true,
 } as const;
 

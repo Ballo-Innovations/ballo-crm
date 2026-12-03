@@ -525,7 +525,7 @@ export async function submitWebsiteEnquiry(
   // is stored, rather than leads nobody can work on piling up unseen.
   const organisation = await platformDb.organisation.findUnique({
     where: { slug: opts.organisationSlug },
-    select: { id: true, status: true, plan: true, trialEndsAt: true },
+    select: { id: true, status: true, plan: true, trialEndsAt: true, paidUntil: true },
   });
   const access = organisation ? organisationAccess(organisation, new Date()) : "SUSPENDED";
   if (!organisation || access === "SUSPENDED") {

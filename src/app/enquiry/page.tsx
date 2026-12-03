@@ -29,7 +29,7 @@ export default async function EnquiryPage({
   const organisation = slug
     ? await db.organisation.findUnique({
         where: { slug },
-        select: { name: true, status: true, plan: true, trialEndsAt: true },
+        select: { name: true, status: true, plan: true, trialEndsAt: true, paidUntil: true },
       })
     : null;
   const access = organisation ? organisationAccess(organisation, new Date()) : null;

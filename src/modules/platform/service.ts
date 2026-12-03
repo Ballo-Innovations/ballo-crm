@@ -5,6 +5,8 @@
 
 import { OrganisationStatus, type Plan } from "@prisma/client";
 
+import { organisationAccess } from "@/lib/organisation-access";
+
 const DAY_MS = 86_400_000;
 
 /** The most days one extension may add to a trial. */
@@ -15,6 +17,8 @@ export type OrganisationState = {
   status: OrganisationStatus;
   plan: Plan;
   trialEndsAt: Date | null;
+  /** The end of the last paid month (E12-10); null when nothing was paid through BalloCRM. */
+  paidUntil?: Date | null;
   /** The status it had when it was suspended; what reactivating gives back. */
   suspendedFrom: OrganisationStatus | null;
   /** BalloCRM's own organisation (PLATFORM_ORG_SLUG): the sales form writes to it. */
@@ -32,7 +36,7 @@ export type ConsoleCommand =
 export type ConsoleAction = ConsoleCommand["action"];
 
 export type OrganisationPatch = Partial<
-  Pick<OrganisationState, "status" | "plan" | "trialEndsAt" | "suspendedFrom">
+  Pick<OrganisationState, "status" | "plan" | "trialEndsAt" | "suspendedFrom" | "paidUntil">
 >;
 
 export type CommandOutcome =
@@ -81,10 +85,15 @@ const RULES: {
       suspendedFrom: null,
     });
   },
-  activate: (org) => {
+  // Made active by hand (paid outside BalloCRM): no paid month to run out, so paidUntil is
+  // cleared. An ACTIVE one whose paid month has lapsed (E12-10) can be activated the same way.
+  activate: (org, _command, now) => {
     if (org.status === OrganisationStatus.SUSPENDED) return refuse("Reactivate it first.");
-    if (org.status === OrganisationStatus.ACTIVE) return refuse("It is already active.");
-    return change({ status: OrganisationStatus.ACTIVE });
+    if (org.status === OrganisationStatus.ACTIVE && organisationAccess(org, now) === "FULL") {
+      return refuse("It is already active.");
+    }
+    const active = { status: OrganisationStatus.ACTIVE };
+    return change(org.paidUntil ? { ...active, paidUntil: null } : active);
   },
   endTrial: (org, _command, now) => {
     if (!trialRunning(org, now)) return refuse("It has no running trial to end.");

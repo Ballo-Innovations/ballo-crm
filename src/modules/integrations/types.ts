@@ -45,6 +45,17 @@ export interface WhatsAppAdapter {
   send(msg: OutboundWhatsApp): Promise<{ id: string; status: SmsStatus }>;
 }
 
+/**
+ * Collecting money for a plan (E12-10): Lipila mobile money in live mode, the mock otherwise.
+ * A mobile money collection is asynchronous: `collect` only asks; the payer approves on their
+ * phone, and the payment is PENDING until `checkStatus` (or a callback, which is then checked
+ * with `checkStatus`) says SUCCEEDED or FAILED.
+ */
+export interface PaymentsAdapter {
+  collectMobileMoney(req: MobileMoneyCollection): Promise<PaymentProviderState>;
+  checkStatus(reference: string): Promise<PaymentProviderState>;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Payload types
 // ---------------------------------------------------------------------------------------------
@@ -100,6 +111,36 @@ export type OutboundWhatsApp = {
   body: string;
 };
 
+export type PaymentProviderStatus = "PENDING" | "SUCCEEDED" | "FAILED";
+
+/** One mobile money collection. Amounts are integer ngwee here; the adapter converts. */
+export type MobileMoneyCollection = {
+  /** Our reference: the provider's referenceId, unique across the platform. */
+  reference: string;
+  /** Integer ngwee, a whole number of kwacha (Lipila takes whole kwacha, see the adapter). */
+  amount: number;
+  currency: "ZMW";
+  /** The payer's mobile money number, as 260XXXXXXXXX. */
+  accountNumber: string;
+  /** What the payer sees on their phone. */
+  narration: string;
+  /** Where the provider posts the outcome; optional, a status check works without it. */
+  callbackUrl?: string;
+};
+
+/** What the provider says about one collection. */
+export type PaymentProviderState = {
+  reference: string;
+  /** The provider's own id for it, when given. */
+  providerRef?: string;
+  status: PaymentProviderStatus;
+  /** Integer ngwee, when the provider says how much; checked against ours before confirming. */
+  amount?: number;
+  currency?: string;
+  /** The provider's words, for a failure. */
+  message?: string;
+};
+
 // ---------------------------------------------------------------------------------------------
 // Registry types
 // ---------------------------------------------------------------------------------------------
@@ -111,10 +152,15 @@ export type AdapterMap = {
   espf: EspfAdapter;
   email: EmailAdapter;
   whatsapp: WhatsAppAdapter;
+  payments: PaymentsAdapter;
 };
 
 export type AdapterName = keyof AdapterMap;
 
+/**
+ * The adapters the Integrations tab can test. Not payments (E12-10): a test would ask someone
+ * to pay; billing itself exercises it.
+ */
 export const ADAPTER_NAMES = [
   "sms",
   "telephony",
@@ -124,8 +170,8 @@ export const ADAPTER_NAMES = [
   "whatsapp",
 ] as const satisfies readonly AdapterName[];
 
-/** Which backend served a call: the mock-integrations service or the live BalloAds API. */
-export type AdapterProvider = "mock" | "balloads";
+/** Which backend served a call: the mock-integrations service, BalloAds or Lipila (live). */
+export type AdapterProvider = "mock" | "balloads" | "lipila";
 
 export type IntegrationMode = "mock" | "live";
 
@@ -175,6 +221,7 @@ export const LOG_ADAPTER = {
   espf: "ESPF",
   email: "EMAIL",
   whatsapp: "WHATSAPP",
+  payments: "PAYMENT",
 } as const satisfies Record<AdapterName, string>;
 
 export type LogAdapter = (typeof LOG_ADAPTER)[AdapterName];
@@ -242,6 +289,7 @@ export const ADAPTER_LABEL: Record<AdapterName, string> = {
   espf: "eSPF",
   email: "Email",
   whatsapp: "WhatsApp",
+  payments: "Payments",
 };
 
 export const adapterTestSchema = z.object({

@@ -251,7 +251,8 @@ describe("a read-only organisation, by every way in", () => {
     const err = await caught(createLead(rep, leadInput("session")));
     expect(err.code).toBe("FORBIDDEN");
     expect(err.message).toMatch(/trial has ended/);
-    expect(err.message).toMatch(/\/enquiry/);
+    // E12-10: the way to continue is to pay, in Settings, Billing.
+    expect(err.message).toMatch(/\/settings\?tab=billing/);
     expect(await snapshot(expired)).toEqual(before);
   });
 

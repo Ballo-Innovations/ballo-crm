@@ -48,6 +48,8 @@ export type PlatformOrganisation = {
   plan: Plan;
   status: OrganisationStatus;
   trialEndsAt: Date | null;
+  /** The end of the last paid month (E12-10); null when nothing has been paid. */
+  paidUntil: Date | null;
   /** Members who can sign in: what counts against the plan's seats. */
   activeMembers: number;
   createdAt: Date;
