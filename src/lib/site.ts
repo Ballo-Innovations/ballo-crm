@@ -52,12 +52,14 @@ export const primaryNav: NavItem[] = [
     href: "/pipeline",
     epic: "E4",
     spec: "docs/03-design/02-wireframes.md",
-    summary:
-      "Leads (capture, qualification, conversion) and the opportunity Kanban with weighted totals, score drawer and Focus List.",
-    tabs: [
-      { title: "Deals", href: "/pipeline" },
-      { title: "Leads", href: "/leads" },
-    ],
+    summary: "Opportunity Kanban with weighted totals, score drawer and Focus List.",
+  },
+  {
+    title: "Leads",
+    href: "/leads",
+    epic: "E1",
+    spec: "docs/03-design/02-wireframes.md",
+    summary: "Lead capture, qualification and grading, and conversion to opportunities.",
   },
   {
     title: "Accounts",
@@ -65,12 +67,18 @@ export const primaryNav: NavItem[] = [
     epic: "E2, E3",
     spec: "docs/03-design/02-wireframes.md",
     summary:
-      "Account list and Account 360: contacts, services, timeline, plus ABM (strategic accounts, buying committee, account plan) and contracts (templates, PDF, e-signature, renewals).",
+      "Account list and Account 360: contacts, services, timeline, plus ABM (strategic accounts, buying committee, account plan).",
     tabs: [
       { title: "All accounts", href: "/accounts" },
       { title: "Key accounts", href: "/accounts?tab=abm", capability: "abm.manage" },
-      { title: "Contracts", href: "/contracts" },
     ],
+  },
+  {
+    title: "Contracts",
+    href: "/contracts",
+    epic: "E7",
+    spec: "docs/03-design/02-wireframes.md",
+    summary: "Templates, PDF generation, e-signature and renewals.",
   },
   {
     title: "Engagement",
