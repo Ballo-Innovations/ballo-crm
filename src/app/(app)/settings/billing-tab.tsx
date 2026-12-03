@@ -320,7 +320,10 @@ function PayForm({ view }: { view: BillingView }) {
           inputMode="tel"
           autoComplete="tel"
           value={phone}
-          onChange={(e) => setPhone(e.target.value)}
+          onChange={(e) => {
+            setPhone(e.target.value);
+            setError(undefined);
+          }}
           error={error}
           help={
             network
