@@ -1,6 +1,6 @@
 import "server-only";
 
-import { LeadChannel, Sector, type Prisma } from "@prisma/client";
+import { LeadChannel, type Prisma } from "@prisma/client";
 
 import { assertCan, type RbacUser } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
@@ -10,6 +10,7 @@ import { enabledOpenStages, stageLabels } from "@/modules/pipeline/service";
 
 import { buildFunnel, drillDown } from "./service";
 import type { FunnelDeal, FunnelFilter, FunnelLead, FunnelView } from "./types";
+import { DEFAULT_SECTOR_KEYS } from "@/modules/sectors/types";
 
 /**
  * Whose records the funnel counts (E17-02): a rep their own, a manager with a team the team's,
@@ -61,7 +62,7 @@ export async function getFunnel(
           .sort((a, b) => a.name.localeCompare(b.name));
   const ownerId =
     filter.ownerId && owners.some((o) => o.id === filter.ownerId) ? filter.ownerId : null;
-  const sector = pick(Object.values(Sector), filter.sector);
+  const sector = pick([...DEFAULT_SECTOR_KEYS], filter.sector);
   const source = pick(Object.values(LeadChannel), filter.source);
 
   const owned = ownerId ? { ownerId } : ownerIds ? { ownerId: { in: ownerIds } } : {};

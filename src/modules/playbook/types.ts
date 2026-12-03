@@ -1,9 +1,10 @@
 // playbook module - forms and views (E15-08).
 
-import { Sector, type Role, type Stage } from "@prisma/client";
+import { type Role, type Stage } from "@prisma/client";
 import { z } from "zod";
 
 import { cleanQuestions, GUIDE_STAGES } from "./service";
+import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
 
 /** Who keeps objections and discovery guides; everyone reads and uses them. */
 export const PLAYBOOK_EDITORS: readonly Role[] = ["ADMIN", "MANAGER"];
@@ -22,7 +23,7 @@ export const objectionInputSchema = z.object({
     .min(1, "Write the approved answer.")
     .max(2000, "Keep the answer under 2000 characters."),
   productCode: z.preprocess(blankToNull, z.string().trim().max(20).nullable().optional()),
-  sector: z.preprocess(blankToNull, z.nativeEnum(Sector).nullable().optional()),
+  sector: z.preprocess(blankToNull, sectorKeySchema.nullable().optional()),
 });
 export type ObjectionInput = z.input<typeof objectionInputSchema>;
 
@@ -51,7 +52,7 @@ export type ObjectionView = {
   answer: string;
   productCode: string | null;
   productName: string | null;
-  sector: Sector | null;
+  sector: SectorKey | null;
   updatedAt: string;
 };
 

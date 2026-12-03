@@ -2,7 +2,7 @@ import type { Stage } from "@prisma/client";
 import Link from "next/link";
 
 import { formatZMWCompact } from "@/lib/money";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
+import { SectorOptions } from "@/components/sectors/sector-options";
 import { formatRate } from "@/modules/dashboards/service";
 import { formatDays, formatHours } from "@/modules/funnel/service";
 import type { FunnelView } from "@/modules/funnel/types";
@@ -103,11 +103,7 @@ function FunnelFilters({ view }: { view: FunnelView }) {
         Sector
         <select name="fsector" defaultValue={view.sector ?? ""} className={field}>
           <option value="">Any sector</option>
-          {Object.entries(SECTOR_LABEL).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
+          <SectorOptions current={view.sector} />
         </select>
       </label>
       <label className="flex flex-col gap-1">

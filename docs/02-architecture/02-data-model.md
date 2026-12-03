@@ -139,7 +139,7 @@ Tokens and secrets are encrypted with `LEADGEN_ENCRYPTION_KEY`.
 
 ## Conversations and follow-up (E14)
 
-Added in one migration by E14-01 (`20261203130000_follow_up`). Every table below has
+Added in one migration by E14-01 (`20261203190000_follow_up`). Every table below has
 `organisationId`.
 
 | Table / change      | What it holds                                                                                                                                                                                                        |
@@ -163,7 +163,7 @@ carry no next-step columns that could drift from the tasks.
 
 ## Product knowledge and quoting (E15)
 
-Added in one migration by E15-01 (`20261203140000_quoting`). Every new table has
+Added in one migration by E15-01 (`20261203190500_quoting`). Every new table has
 `organisationId`; row-level security comes with E12-09 for all tables at once.
 
 | Table / change          | What it holds                                                                                                                                                                                                                                 |

@@ -2377,7 +2377,7 @@ model Territory {
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   name           String
   regions        String[]     @default([])
-  sectors        Sector[]     @default([])
+  sectors        String[]     @default([]) // keys of the organisation's sectors (E12-15)
   teamId         String?
   team           Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
 

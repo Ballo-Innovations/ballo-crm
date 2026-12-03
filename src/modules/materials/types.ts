@@ -1,7 +1,8 @@
 // materials module - forms and views (E15-09).
 
-import { SalesAssetKind, Sector, type Role } from "@prisma/client";
+import { SalesAssetKind, type Role } from "@prisma/client";
 import { z } from "zod";
+import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
 
 /** Who adds and retires proof material; everyone finds and sends it. */
 export const MATERIAL_EDITORS: readonly Role[] = ["ADMIN", "MANAGER", "MARKETING"];
@@ -15,7 +16,7 @@ export const materialMetaSchema = z.object({
     .min(1, "Give it a title buyers will understand.")
     .max(120, "Keep the title under 120 characters."),
   kind: z.nativeEnum(SalesAssetKind, { error: "Pick what kind of material it is." }),
-  sector: z.preprocess(blankToNull, z.nativeEnum(Sector).nullable().optional()),
+  sector: z.preprocess(blankToNull, sectorKeySchema.nullable().optional()),
   productCodes: z
     .array(z.string().trim().min(1).max(20))
     .max(20, "Tie it to up to 20 products.")
@@ -58,7 +59,7 @@ export type MaterialRow = {
   id: string;
   title: string;
   kind: SalesAssetKind;
-  sector: Sector | null;
+  sector: SectorKey | null;
   productCodes: string[];
   productNames: string[];
   /** The file's type, as a label: PDF, PowerPoint. */

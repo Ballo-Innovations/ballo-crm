@@ -48,7 +48,7 @@ CREATE TABLE "Territory" (
     "organisationId" TEXT NOT NULL DEFAULT current_setting('app.organisation_id'::text),
     "name" TEXT NOT NULL,
     "regions" TEXT[] DEFAULT ARRAY[]::TEXT[],
-    "sectors" "Sector"[] DEFAULT ARRAY[]::"Sector"[],
+    "sectors" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "teamId" TEXT,
 
     CONSTRAINT "Territory_pkey" PRIMARY KEY ("id")

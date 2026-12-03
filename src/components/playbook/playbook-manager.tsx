@@ -17,7 +17,9 @@ import {
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
+import { useSectors } from "@/components/sectors/sectors-provider";
+import { SectorOptions } from "@/components/sectors/sector-options";
+import { sectorName } from "@/modules/sectors/service";
 import { STAGE_LABEL } from "@/modules/pipeline/types";
 import {
   createObjectionAction,
@@ -53,7 +55,8 @@ const OBJECTION_COLUMNS: Column<ObjectionView>[] = [
 ];
 
 function ForLabel({ o }: { o: Pick<ObjectionView, "productName" | "sector"> }) {
-  const parts = [o.productName, o.sector ? SECTOR_LABEL[o.sector] : null].filter(Boolean);
+  const { names } = useSectors();
+  const parts = [o.productName, o.sector ? sectorName(names, o.sector) : null].filter(Boolean);
   return parts.length ? (
     <span className="text-xs">{parts.join(" · ")}</span>
   ) : (
@@ -444,11 +447,7 @@ function ObjectionForm({
         error={errors.sector}
       >
         <option value="">Any sector</option>
-        {Object.entries(SECTOR_LABEL).map(([k, label]) => (
-          <option key={k} value={k}>
-            {label}
-          </option>
-        ))}
+        <SectorOptions current={values.sector || null} />
       </Select>
       <p className="text-mute pt-2 pl-2 text-xs">
         Tied to a product or sector, it is offered only on deals with that product or in that

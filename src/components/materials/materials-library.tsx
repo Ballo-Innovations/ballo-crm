@@ -17,7 +17,10 @@ import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
+import { useSectors } from "@/components/sectors/sectors-provider";
+import { SectorOptions } from "@/components/sectors/sector-options";
+import { sectorName } from "@/modules/sectors/service";
+import type { SectorKey } from "@/modules/sectors/types";
 import {
   ACCEPT,
   ALLOWED_LABEL,
@@ -32,9 +35,16 @@ import type { MaterialRow, MaterialsView } from "@/modules/materials/types";
 const FIELD =
   "bg-soft focus:bg-card focus:border-ink rounded-[18px] border-[1.5px] border-transparent px-4 text-[15px] font-normal outline-none";
 
-function forLabel(m: Pick<MaterialRow, "sector" | "productNames">): string {
-  const parts = [...m.productNames, m.sector ? SECTOR_LABEL[m.sector] : null].filter(Boolean);
+function forLabel(
+  m: Pick<MaterialRow, "sector" | "productNames">,
+  names: ReadonlyMap<SectorKey, string> = new Map(),
+): string {
+  const parts = [...m.productNames, m.sector ? sectorName(names, m.sector) : null].filter(Boolean);
   return parts.length ? parts.join(" · ") : "Any deal";
+}
+
+function ForLabel({ m }: { m: Pick<MaterialRow, "sector" | "productNames"> }) {
+  return <>{forLabel(m, useSectors().names)}</>;
 }
 
 const COLUMNS: Column<MaterialRow>[] = [
@@ -46,7 +56,7 @@ const COLUMNS: Column<MaterialRow>[] = [
         <span data-material={m.title} className="block truncate">
           {m.title}
         </span>
-        <span className="text-mute block truncate text-xs font-normal">{forLabel(m)}</span>
+        <span className="text-mute block truncate text-xs font-normal"><ForLabel m={m} /></span>
       </span>
     ),
   },
@@ -80,6 +90,7 @@ export function MaterialsLibrary({ view }: { view: MaterialsView | "error" }) {
   const [openId, setOpenId] = useOpenParam();
   const [query, setQuery] = useState("");
   const product = params.get("product");
+  const { names } = useSectors();
 
   const rows = useMemo(() => {
     if (view === "error") return [];
@@ -87,9 +98,9 @@ export function MaterialsLibrary({ view }: { view: MaterialsView | "error" }) {
     return view.items.filter(
       (m) =>
         (!product || m.productCodes.includes(product)) &&
-        (!q || `${m.title} ${forLabel(m)} ${KIND_LABEL[m.kind]}`.toLowerCase().includes(q)),
+        (!q || `${m.title} ${forLabel(m, names)} ${KIND_LABEL[m.kind]}`.toLowerCase().includes(q)),
     );
-  }, [view, query, product]);
+  }, [view, query, product, names]);
 
   if (view === "error") {
     return (
@@ -199,7 +210,7 @@ export function MaterialsLibrary({ view }: { view: MaterialsView | "error" }) {
                 onDone={setOpenId}
               />
             ) : (
-              <p className="text-sm">For: {forLabel(current)}</p>
+              <p className="text-sm">For: <ForLabel m={current} /></p>
             )}
           </div>
         ) : (
@@ -341,11 +352,7 @@ function MaterialForm({
           className={cn(FIELD, "h-[50px]")}
         >
           <option value="">Any sector</option>
-          {Object.entries(SECTOR_LABEL).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
+          <SectorOptions current={sector || null} />
         </select>
       </label>
       <fieldset className="flex flex-col gap-1.5 pt-3">

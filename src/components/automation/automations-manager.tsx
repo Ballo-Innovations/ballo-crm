@@ -20,7 +20,8 @@ import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
 import { formatDateTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
+import { sectorName, sectorNames } from "@/modules/sectors/service";
+import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 import {
   addStarterRulesAction,
   createRuleAction,
@@ -57,6 +58,8 @@ const GRADE_LABEL: Record<string, string> = {
   BRONZE: "Bronze",
 };
 
+const DEFAULT_SECTOR_NAMES = sectorNames(DEFAULT_SECTORS);
+
 /** A chip's label for a condition value. */
 function optionLabel(key: string, value: string, options: RuleOptions): string {
   switch (key) {
@@ -65,7 +68,7 @@ function optionLabel(key: string, value: string, options: RuleOptions): string {
     case "stages":
       return STAGE_LABEL[value as keyof typeof STAGE_LABEL] ?? value;
     case "sectors":
-      return SECTOR_LABEL[value as keyof typeof SECTOR_LABEL] ?? value;
+      return sectorName(DEFAULT_SECTOR_NAMES, value);
     case "channels":
       return CHANNEL_LABEL[value as keyof typeof CHANNEL_LABEL] ?? value;
     case "leadStatuses":

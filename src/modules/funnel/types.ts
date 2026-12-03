@@ -1,4 +1,5 @@
-import type { LeadChannel, LeadStatus, Sector, Stage } from "@prisma/client";
+import type { LeadChannel, LeadStatus, Stage } from "@prisma/client";
+import { type SectorKey } from "@/modules/sectors/types";
 
 /** One move of a deal (StageChange). `fromStage` is null when the deal was created. */
 export type FunnelMove = { fromStage: Stage | null; toStage: Stage; at: Date };
@@ -83,7 +84,7 @@ export type FunnelView = FunnelFigures & {
   fromIso: string;
   toIso: string;
   ownerId: string | null;
-  sector: Sector | null;
+  sector: SectorKey | null;
   source: LeadChannel | null;
   /** People the user may filter by; empty for a rep, who only sees their own. */
   owners: { id: string; name: string }[];

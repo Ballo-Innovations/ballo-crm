@@ -8,6 +8,8 @@ import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { leadReadFilter } from "@/modules/pipeline/queries";
+import { listSectorOptions } from "@/modules/sectors/queries";
+import { sectorName, sectorNames } from "@/modules/sectors/service";
 
 import { parseDefinition, runOnRows, reportCsv } from "./service";
 import {
@@ -32,6 +34,8 @@ export async function loadRows(user: RbacUser, source: ReportSource): Promise<Re
   const db = tenantDb(user.organisationId);
   const take = ROW_CAP + 1;
   const orderBy = { createdAt: "desc" } as const;
+  const sectors = sectorNames(await listSectorOptions(db));
+  const sectorOf = (key: string | null) => (key ? sectorName(sectors, key) : null);
   switch (source) {
     case "leads": {
       const [rows, names] = await Promise.all([
@@ -52,8 +56,9 @@ export async function loadRows(user: RbacUser, source: ReportSource): Promise<Re
         }),
         memberNames(db),
       ]);
-      return rows.map(({ ownerId, createdAt, ...r }) => ({
+      return rows.map(({ ownerId, createdAt, sector, ...r }) => ({
         ...r,
+        sector: sectorOf(sector),
         owner: ownerId ? (names.get(ownerId) ?? null) : null,
         createdAt: iso(createdAt),
       }));
@@ -81,7 +86,7 @@ export async function loadRows(user: RbacUser, source: ReportSource): Promise<Re
         account: r.account.name,
         stage: r.stage,
         grade: r.grade,
-        sector: r.account.sector,
+        sector: sectorOf(r.account.sector),
         amount: r.amount,
         weightedValue: r.weightedValue,
         score: r.score,
@@ -106,7 +111,12 @@ export async function loadRows(user: RbacUser, source: ReportSource): Promise<Re
           owner: { select: { name: true } },
         },
       });
-      return rows.map((r) => ({ ...r, owner: r.owner.name, createdAt: iso(r.createdAt) }));
+      return rows.map((r) => ({
+        ...r,
+        sector: sectorOf(r.sector),
+        owner: r.owner.name,
+        createdAt: iso(r.createdAt),
+      }));
     }
     case "activities": {
       const rows = await db.engagementEvent.findMany({
@@ -119,7 +129,7 @@ export async function loadRows(user: RbacUser, source: ReportSource): Promise<Re
         title: r.title,
         type: r.type,
         account: r.account.name,
-        sector: r.account.sector,
+        sector: sectorOf(r.account.sector),
         occurredAt: iso(r.occurredAt),
       }));
     }

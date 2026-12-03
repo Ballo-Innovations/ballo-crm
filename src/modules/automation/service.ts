@@ -3,7 +3,8 @@
 // per-event action cap, and when a timed rule has already run for a record.
 // No database and no clock in here.
 
-import { Grade, LeadChannel, LeadStatus, Sector, Stage } from "@prisma/client";
+import { Grade, LeadChannel, LeadStatus, Stage } from "@prisma/client";
+import { DEFAULT_SECTOR_KEYS, type SectorKey } from "@/modules/sectors/types";
 
 export type EntityKind = "Lead" | "Opportunity" | "Task" | "Contract" | "Subscription";
 
@@ -54,7 +55,7 @@ export function triggerOf(key: TriggerKey) {
 export const CONDITIONS = [
   { key: "grades", label: "Grade", kind: "multi", options: Object.values(Grade) },
   { key: "stages", label: "Deal stage", kind: "multi", options: Object.values(Stage) },
-  { key: "sectors", label: "Sector", kind: "multi", options: Object.values(Sector) },
+  { key: "sectors", label: "Sector", kind: "multi", options: [...DEFAULT_SECTOR_KEYS] },
   { key: "minAmount", label: "Deal amount at least", kind: "amount", options: [] },
   { key: "ownerIds", label: "Owner", kind: "multi", options: [] },
   { key: "channels", label: "Lead channel", kind: "multi", options: Object.values(LeadChannel) },
@@ -66,7 +67,7 @@ export type Conditions = {
   days?: number;
   grades?: Grade[];
   stages?: Stage[];
-  sectors?: Sector[];
+  sectors?: SectorKey[];
   /** Ngwee. */
   minAmount?: number;
   ownerIds?: string[];
@@ -103,7 +104,7 @@ export const RUN_LOG_SIZE = 20;
 export type Facts = {
   grade?: Grade | null;
   stage?: Stage | null;
-  sector?: Sector | null;
+  sector?: SectorKey | null;
   amount?: number | null;
   ownerId?: string | null;
   channel?: LeadChannel | null;

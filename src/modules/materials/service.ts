@@ -1,9 +1,10 @@
 // materials module - proof material (E15-09): case studies, datasheets and presentations a rep
 // sends to a buyer. Pure rules: which items fit a deal, in what order, and the default message.
 
-import type { SalesAssetKind, Sector } from "@prisma/client";
+import type { SalesAssetKind } from "@prisma/client";
 
 import { FILE_TYPES } from "@/modules/files/service";
+import { type SectorKey } from "@/modules/sectors/types";
 
 export const KIND_LABEL: Record<SalesAssetKind, string> = {
   CASE_STUDY: "Case study",
@@ -15,12 +16,12 @@ export const KIND_LABEL: Record<SalesAssetKind, string> = {
 export type MaterialCore = {
   id: string;
   title: string;
-  sector: Sector | null;
+  sector: SectorKey | null;
   productCodes: readonly string[];
   retired: boolean;
 };
 
-export type DealFit = { sector: Sector | null; productCodes: readonly string[] };
+export type DealFit = { sector: SectorKey | null; productCodes: readonly string[] };
 
 /**
  * An item fits a deal unless it is tied to something the deal is not: a sector other than the

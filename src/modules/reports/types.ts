@@ -10,7 +10,6 @@ import {
   LeadStatus,
   Lifecycle,
   QuoteStatus,
-  Sector,
   Stage,
   Tier,
 } from "@prisma/client";
@@ -39,7 +38,8 @@ export type ReportField = {
 };
 
 const owner: ReportField = { key: "owner", label: "Owner", kind: "text" };
-const sector: ReportField = { key: "sector", label: "Sector", kind: "enum", values: Object.values(Sector) };
+/** The organisation's own sector name (E12-15). */
+const sector: ReportField = { key: "sector", label: "Sector", kind: "text" };
 const account: ReportField = { key: "account", label: "Account", kind: "text" };
 
 /** The fields of each source, in the order the builder lists them. */

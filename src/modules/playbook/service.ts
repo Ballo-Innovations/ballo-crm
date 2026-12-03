@@ -2,17 +2,18 @@
 // objections fit a deal (its products and sector) and a search, and which discovery questions
 // a deal's products ask at its stage. Nothing here writes text: an empty guide stays empty.
 
-import type { Sector, Stage } from "@prisma/client";
+import type { Stage } from "@prisma/client";
+import { type SectorKey } from "@/modules/sectors/types";
 
 export type ObjectionCore = {
   id: string;
   text: string;
   answer: string;
   productCode: string | null;
-  sector: Sector | null;
+  sector: SectorKey | null;
 };
 
-export type DealContext = { productCodes: readonly string[]; sector: Sector | null };
+export type DealContext = { productCodes: readonly string[]; sector: SectorKey | null };
 
 /**
  * An objection fits a deal unless it is tied to something the deal is not: a product the deal

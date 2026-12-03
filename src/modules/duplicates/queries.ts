@@ -6,7 +6,8 @@ import "server-only";
 import type { SessionUser } from "@/lib/auth";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
+import { listSectorOptions } from "@/modules/sectors/queries";
+import { sectorName, sectorNames } from "@/modules/sectors/service";
 import { leadReadFilter } from "@/modules/pipeline/queries";
 
 import { findPairs, matchesFor } from "./service";
@@ -92,6 +93,7 @@ export async function loadDupRecords(
       db,
       rows.map((r) => r.ownerId),
     );
+    const names = sectorNames(await listSectorOptions(db));
     return rows.map((r) => ({
       id: r.id,
       title: r.company,
@@ -106,7 +108,7 @@ export async function loadDupRecords(
         contactName: r.contactName,
         email: r.email,
         phone: r.phone,
-        sector: r.sector ? SECTOR_LABEL[r.sector] : null,
+        sector: r.sector ? sectorName(names, r.sector) : null,
         source: r.source,
         notes: r.notes,
         ownerId: r.ownerId ? (owners.get(r.ownerId) ?? "Someone else") : "Nobody (the pool)",
@@ -169,17 +171,18 @@ export async function loadDupRecords(
     db,
     rows.map((r) => r.ownerId),
   );
+  const names = sectorNames(await listSectorOptions(db));
   return rows.map((r) => ({
     id: r.id,
     title: r.name,
-    subtitle: [SECTOR_LABEL[r.sector], r.city, r.website].filter(Boolean).join(" · "),
+    subtitle: [sectorName(names, r.sector), r.city, r.website].filter(Boolean).join(" · "),
     createdAt: r.createdAt,
     href: `/accounts?open=${r.id}`,
     name: r.name,
     website: r.website,
     fields: {
       name: r.name,
-      sector: SECTOR_LABEL[r.sector],
+      sector: sectorName(names, r.sector),
       tier: text(r.tier),
       lifecycle: text(r.lifecycle),
       employees: text(r.employees),

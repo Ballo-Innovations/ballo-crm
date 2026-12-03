@@ -3,7 +3,7 @@
 
 import "server-only";
 
-import { Prisma, Role, Sector } from "@prisma/client";
+import { Prisma, Role } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
@@ -266,7 +266,7 @@ export async function fillBlanks(
     if (v && (existing[k] === null || existing[k] === "")) data[k] = v;
   }
   if (entity === "LEAD" && typeof data.sector === "string") {
-    if (!Object.values(Sector).includes(data.sector as never)) delete data.sector;
+    if (typeof data.sector !== "string" || !data.sector) delete data.sector;
   }
   if (typeof data.phone === "string") {
     const phone = normalizePhone(data.phone);

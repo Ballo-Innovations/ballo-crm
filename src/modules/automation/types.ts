@@ -1,6 +1,6 @@
 // automation module - types and the rule form (E14-05).
 
-import { Grade, LeadChannel, LeadStatus, Sector, Stage } from "@prisma/client";
+import { Grade, LeadChannel, LeadStatus, Stage } from "@prisma/client";
 import { z } from "zod";
 
 import {
@@ -11,6 +11,7 @@ import {
   type Conditions,
   type TriggerKey,
 } from "./service";
+import { sectorKeySchema } from "@/modules/sectors/types";
 
 export const MAX_ACTIONS_PER_RULE = 5;
 
@@ -24,7 +25,7 @@ const conditionsSchema = z
   .object({
     grades: many(Grade, "Pick grades from the list."),
     stages: many(Stage, "Pick stages from the list."),
-    sectors: many(Sector, "Pick sectors from the list."),
+    sectors: z.array(sectorKeySchema).max(20).optional(),
     channels: many(LeadChannel, "Pick channels from the list."),
     leadStatuses: many(LeadStatus, "Pick statuses from the list."),
     ownerIds: z.array(z.string().min(1).max(40)).max(50).optional(),

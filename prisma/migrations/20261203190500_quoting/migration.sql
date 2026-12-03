@@ -97,7 +97,7 @@ CREATE TABLE "Objection" (
     "text" TEXT NOT NULL,
     "answer" TEXT NOT NULL,
     "productCode" TEXT,
-    "sector" "Sector",
+    "sector" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -137,7 +137,7 @@ CREATE TABLE "SalesAsset" (
     "organisationId" TEXT NOT NULL DEFAULT current_setting('app.organisation_id'::text),
     "title" TEXT NOT NULL,
     "kind" "SalesAssetKind" NOT NULL,
-    "sector" "Sector",
+    "sector" TEXT,
     "productCodes" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "storageKey" TEXT NOT NULL,
     "size" INTEGER NOT NULL,
