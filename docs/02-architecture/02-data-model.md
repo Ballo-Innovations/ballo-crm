@@ -194,6 +194,25 @@ Added in one migration by E15-01 (`20261203100000_quoting`). Every new table has
 | `LearningProgress`      | A user's progress through a product on the Learn the catalogue page                                                                                                                                                                           |
 | `NotificationKind`      | gains `QUOTE_VIEWED QUOTE_ACCEPTED APPROVAL_REQUESTED MEETING_BOOKED`                                                                                                                                                                         |
 
+## Capture and visibility (E17)
+
+Added in one migration by E17-01 (`20261203200000_capture`). Every new table has
+`organisationId`; row-level security comes with E12-09 for all tables at once. Amounts are
+ngwee; `Target.amount` and the snapshot totals are `BIGINT` because a team's quarter can pass
+2^31 ngwee.
+
+| Table                  | What it holds                                                                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `StageChange`          | Each move of a deal: `fromStage` (null when created), `toStage`, `at`, `byId`. Written with the move; earlier moves are backfilled from `AuditLog` |
+| `Target`               | A sales target for a period, for one user or one team, in ngwee                                                                                    |
+| `ForecastSnapshot`     | The forecast as it stood when taken: period, owner (null for everyone), commit, best case, closed and weighted totals                              |
+| `ForecastSnapshotDeal` | One deal in a snapshot as it was then: stage, amount, close date, grade                                                                            |
+| `MailboxConnection`    | A user's connected mailbox (`GOOGLE MICROSOFT`): address, encrypted tokens, scopes, `status` (`ACTIVE ERROR REVOKED`), last sync; one per provider |
+| `SyncedItem`           | An email or meeting (`EMAIL MEETING`) already brought in, unique per connection and external id, so nothing is logged twice                        |
+| `WebVisitor`           | A browser seen on the website by cookie (unique per organisation), matched to a lead, contact or account once known                                |
+| `WebVisit`             | One page view by a visitor: page, referrer, time                                                                                                   |
+| `SavedReport`          | A user's saved report: name, `definition` (JSON), `shared` with colleagues                                                                         |
+
 ## Key design decisions
 
 - **One database, an `organisationId` on every business table** (ADR-005), read and written only through the tenant client. No schema or database per tenant, no row-level security yet (E12-09).

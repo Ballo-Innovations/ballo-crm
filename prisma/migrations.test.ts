@@ -39,16 +39,19 @@ describe("prisma migrations", () => {
     // Competitor, OpportunityCompetitor, Objection, DiscoveryGuide, DiscoveryAnswer, SalesAsset,
     // Attachment, PriceRule, Quote, QuoteLine, QuoteApproval, DiscountLimit, BookingPage,
     // MeetingType, Availability, Booking, DealRoom, DealRoomStep, DealRoomView, TrackedLink,
-    // MessageEvent and LearningProgress.
-    expect(models).toHaveLength(71);
+    // MessageEvent and LearningProgress; 77 with capture (E17-01): StageChange, Target,
+    // ForecastSnapshot, ForecastSnapshotDeal, MailboxConnection, SyncedItem, WebVisitor, WebVisit
+    // and SavedReport.
+    expect(models).toHaveLength(80);
     // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005); 26 with the lead
     // engine's LeadKind, LeadLawfulBasis, LeadTriage, MessageDirection, IdentityKind,
     // LeadSourceRunStatus, ChannelProvider, ConnectionStatus, IntakeLinkKind, DoNotContactKind;
     // 33 with follow-up (E14-01): TaskKind, TaskSource, TemplateChannel, SequenceAction,
     // EnrolmentStatus, SequenceEventKind and AutomationRunStatus; 41 with quoting (E15-01):
     // SalesAssetKind, PriceRuleKind, QuoteStatus, ApprovalStatus, MeetingPlace, BookingStatus,
-    // PlanSide and MessageEventKind.
-    expect(enums).toHaveLength(43);
+    // PlanSide and MessageEventKind; 44 with capture (E17-01): MailboxProvider, MailboxStatus and
+    // SyncedItemKind.
+    expect(enums).toHaveLength(46);
   });
 
   it("are locked to PostgreSQL", () => {

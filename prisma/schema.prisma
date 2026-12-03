@@ -232,12 +232,12 @@ enum OrganisationStatus {
 
 /// A customer company (tenant). Every business record belongs to exactly one (ADR-005).
 model Organisation {
-  id                 String                  @id @default(cuid())
-  name               String
+  id                    String                  @id @default(cuid())
+  name                  String
   /// Short name for links that have no signed-in user: the enquiry form, webhooks.
-  slug               String                  @unique
-  plan               Plan                    @default(STARTER)
-  status             OrganisationStatus      @default(TRIALING)
+  slug                  String                  @unique
+  plan                  Plan                    @default(STARTER)
+  status                OrganisationStatus      @default(TRIALING)
   /// The status it had when the platform suspended it; reactivating gives it back (E12-14).
   suspendedFrom      OrganisationStatus?
   trialEndsAt        DateTime?
@@ -246,8 +246,10 @@ model Organisation {
   paidUntil          DateTime?
   /// A cheaper plan chosen to start at the next renewal (E12-10); null when none is scheduled.
   nextPlan           Plan?
+  suspendedFrom         OrganisationStatus?
+  trialEndsAt           DateTime?
   /// What the company sells and to whom, in its own words (onboarding; context for Brutus).
-  industry           String?
+  industry              String?
   /// Set when the onboarding wizard is finished or skipped; null sends an admin back to it.
   onboardedAt        DateTime?
   /// Its own retention periods for lead data, days per kind (E13-46); null uses the defaults.
@@ -568,6 +570,7 @@ model Opportunity {
   attachments        Attachment[]
   quotes             Quote[]
   dealRoom           DealRoom?
+  stageChanges       StageChange[]
 
   @@index([accountId])
   @@index([stage])
@@ -1890,4 +1893,177 @@ model LearningProgress {
   score          Int?
 
   @@unique([organisationId, userId, productCode])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Capture and visibility (E17-01): one migration for the whole epic.
+// ---------------------------------------------------------------------------------------------
+
+/// A deal's move from one stage to another (E17). `fromStage` is null when the deal was created.
+/// Written in the same transaction as the move; older moves are backfilled from AuditLog.
+model StageChange {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  opportunityId  String
+  opportunity    Opportunity  @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  fromStage      Stage?
+  toStage        Stage
+  at             DateTime     @default(now())
+  byId           String?
+
+  @@index([opportunityId, at])
+  @@index([organisationId, at])
+}
+
+/// A sales target for a period, for one person or one team (E17). Amount in ngwee.
+model Target {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  periodStart    DateTime
+  periodEnd      DateTime
+  userId         String?
+  teamId         String?
+  amount         BigInt
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organisationId, periodStart])
+}
+
+/// The forecast as it stood when taken (weekly), for one owner or (ownerId null) everyone.
+/// Totals in ngwee.
+model ForecastSnapshot {
+  id             String                 @id @default(cuid())
+  organisationId String                 @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation           @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  takenAt        DateTime               @default(now())
+  periodStart    DateTime
+  periodEnd      DateTime
+  ownerId        String?
+  commit         BigInt
+  bestCase       BigInt
+  closed         BigInt
+  weighted       BigInt
+  deals          ForecastSnapshotDeal[]
+
+  @@index([organisationId, takenAt])
+}
+
+/// One deal in a forecast snapshot, as it was then.
+model ForecastSnapshotDeal {
+  id             String           @id @default(cuid())
+  organisationId String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  snapshotId     String
+  snapshot       ForecastSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  opportunityId  String
+  stage          Stage
+  amount         Int
+  closeDate      DateTime
+  grade          Grade?
+
+  @@index([snapshotId])
+  @@index([organisationId])
+}
+
+enum MailboxProvider {
+  GOOGLE
+  MICROSOFT
+}
+
+enum MailboxStatus {
+  ACTIVE
+  ERROR
+  REVOKED
+}
+
+/// A user's connected mailbox and calendar (E17). Tokens are stored encrypted, never in clear.
+model MailboxConnection {
+  id              String          @id @default(cuid())
+  organisationId  String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation    Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId          String
+  provider        MailboxProvider
+  address         String
+  accessTokenEnc  String
+  refreshTokenEnc String?
+  scopes          String[]        @default([])
+  status          MailboxStatus   @default(ACTIVE)
+  lastSyncAt      DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  items           SyncedItem[]
+
+  @@unique([organisationId, userId, provider])
+}
+
+enum SyncedItemKind {
+  EMAIL
+  MEETING
+}
+
+/// An email or meeting already brought in from a mailbox, so it is never logged twice.
+model SyncedItem {
+  id             String            @id @default(cuid())
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  connectionId   String
+  connection     MailboxConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  externalId     String
+  kind           SyncedItemKind
+  eventId        String?
+  syncedAt       DateTime          @default(now())
+
+  @@unique([connectionId, externalId])
+  @@index([organisationId])
+}
+
+/// A browser seen on the organisation's website (E17), matched to a lead, contact or account
+/// once known.
+model WebVisitor {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  cookieId       String
+  leadId         String?
+  contactId      String?
+  accountId      String?
+  companyGuess   String?
+  firstSeenAt    DateTime     @default(now())
+  lastSeenAt     DateTime     @default(now())
+  visits         WebVisit[]
+
+  @@unique([organisationId, cookieId])
+}
+
+/// One page view by a web visitor.
+model WebVisit {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  visitorId      String
+  visitor        WebVisitor   @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  page           String
+  referrer       String?
+  at             DateTime     @default(now())
+
+  @@index([visitorId, at])
+  @@index([organisationId])
+}
+
+/// A report a user saved (E17): its definition, and whether colleagues can open it.
+model SavedReport {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  name           String
+  ownerId        String
+  shared         Boolean      @default(false)
+  definition     Json
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organisationId, ownerId])
 }
