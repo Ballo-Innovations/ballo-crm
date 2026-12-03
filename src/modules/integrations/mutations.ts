@@ -14,6 +14,7 @@ import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { WON_STAGE } from "@/modules/pipeline/types";
 import { unfilledFieldsError } from "@/modules/templates/service";
 
 import { getAdapter, type RegistryDeps } from "./registry";
@@ -121,7 +122,7 @@ export async function pushWonOrder(
   let claimed = false;
   try {
     const claim = await db.opportunity.updateMany({
-      where: { id: opportunityId, stage: "CLOSED_WON", erpPushedAt: null },
+      where: { id: opportunityId, stage: WON_STAGE, erpPushedAt: null },
       data: { erpPushedAt: new Date() },
     });
     if (claim.count === 0) {
@@ -129,7 +130,7 @@ export async function pushWonOrder(
         where: { id: opportunityId },
         select: { stage: true },
       });
-      return { pushed: false, reason: opp?.stage === "CLOSED_WON" ? "ALREADY_PUSHED" : "NOT_WON" };
+      return { pushed: false, reason: opp?.stage === WON_STAGE ? "ALREADY_PUSHED" : "NOT_WON" };
     }
     claimed = true;
     const deal = await db.opportunity.findUniqueOrThrow({

@@ -8,6 +8,8 @@
 import type { InsightSeverity } from "@prisma/client";
 
 import { DEFAULT_CURRENCY, formatMoney } from "@/lib/money";
+import { isOpenStage } from "@/modules/pipeline/service";
+import { LOST_STAGE, WON_STAGE } from "@/modules/pipeline/types";
 import { sectorName, sectorNames, sectorSlug } from "@/modules/sectors/service";
 import { DEFAULT_SECTORS, type SectorKey } from "@/modules/sectors/types";
 
@@ -26,11 +28,10 @@ export const INSIGHT_THRESHOLDS = {
 
 const DAY_MS = 86_400_000;
 const STANDARD_NAMES = sectorNames(DEFAULT_SECTORS);
-const OPEN = new Set(["QUALIFY", "DISCOVER", "PROPOSE", "NEGOTIATE"]);
 const HIGH = new Set(["GOLD", "PLATINUM"]);
 
 type Deal = InsightSnapshot["deals"][number];
-const isOpen = (d: Deal) => OPEN.has(d.stage);
+const isOpen = (d: Deal) => isOpenStage(d.stage);
 const quietFor = (d: Deal, now: Date) => (now.getTime() - d.lastActivityAt.getTime()) / DAY_MS;
 const sum = <T>(xs: readonly T[], f: (x: T) => number) => xs.reduce((n, x) => n + f(x), 0);
 const pct = (n: number) => `${Math.round(n * 100)}%`;
@@ -104,14 +105,15 @@ const RULES: readonly Rule[] = [
       },
     ];
   },
-  function noEconomicBuyer({ deals, currency }) {
-    const bare = deals.filter((d) => d.stage === "NEGOTIATE" && !d.hasEconomicBuyer);
+  // The organisation's last open stage (Negotiate on the standard list, E12-17).
+  function noEconomicBuyer({ deals, currency, finalStage }) {
+    const bare = deals.filter((d) => d.stage === finalStage.key && !d.hasEconomicBuyer);
     if (!bare.length) return [];
     return [
       {
         type: "NO_ECONOMIC_BUYER",
         severity: "WARNING",
-        title: `${count(bare.length, "deal in Negotiate has", "deals in Negotiate have")} no economic buyer on ${bare.length === 1 ? "its" : "their"} committee`,
+        title: `${count(bare.length, `deal in ${finalStage.name} has`, `deals in ${finalStage.name} have`)} no economic buyer on ${bare.length === 1 ? "its" : "their"} committee`,
         body: `${compact(
           currency,
           sum(bare, (d) => d.amount),
@@ -123,7 +125,7 @@ const RULES: readonly Rule[] = [
   },
   // "Mining sector pipeline up 32% QoQ - 3 Gold+ deals in Negotiate." Nothing stores last
   // quarter's pipeline yet, so this states the share instead of a change.
-  function sectorPipeline({ deals, sectorNames: names = STANDARD_NAMES, currency }) {
+  function sectorPipeline({ deals, finalStage, sectorNames: names = STANDARD_NAMES, currency }) {
     const open = deals.filter(isOpen);
     const total = sum(open, (d) => d.weightedValue);
     if (!total) return [];
@@ -135,13 +137,13 @@ const RULES: readonly Rule[] = [
         a[0].localeCompare(b[0]),
     )[0]!;
     const weighted = sum(mine, (d) => d.weightedValue);
-    const strong = mine.filter((d) => d.stage === "NEGOTIATE" && HIGH.has(d.grade)).length;
+    const strong = mine.filter((d) => d.stage === finalStage.key && HIGH.has(d.grade)).length;
     return [
       {
         type: "SECTOR_PIPELINE",
         severity: "INFO",
         title: `${sectorName(names, sector)} holds ${pct(weighted / total)} of the weighted pipeline`,
-        body: `${compact(currency, weighted)} across ${count(mine.length, "open deal", "open deals")}, ${strong} of them Gold or better in Negotiate.`,
+        body: `${compact(currency, weighted)} across ${count(mine.length, "open deal", "open deals")}, ${strong} of them Gold or better in ${finalStage.name}.`,
         linkHref: `/pipeline?view=list&sector=${sector}`,
         accountId: null,
       },
@@ -165,9 +167,9 @@ const RULES: readonly Rule[] = [
   // "DC tour attendees convert 2.1x more often this quarter."
   function tourConversion({ deals, accounts }) {
     const toured = new Set(accounts.filter((a) => a.toured).map((a) => a.id));
-    const closed = deals.filter((d) => d.stage === "CLOSED_WON" || d.stage === "CLOSED_LOST");
+    const closed = deals.filter((d) => d.stage === WON_STAGE || d.stage === LOST_STAGE);
     const rate = (xs: Deal[]) =>
-      xs.length ? xs.filter((d) => d.stage === "CLOSED_WON").length / xs.length : null;
+      xs.length ? xs.filter((d) => d.stage === WON_STAGE).length / xs.length : null;
     const withTour = rate(closed.filter((d) => toured.has(d.accountId)));
     const without = rate(closed.filter((d) => !toured.has(d.accountId)));
     if (withTour === null || without === null || withTour <= without) return [];

@@ -4,7 +4,7 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`scoring.test.ts`).
 
-import type { CommitteeRole, EngagementType, Grade, Lifecycle, Role, Stage } from "@prisma/client";
+import type { CommitteeRole, EngagementType, Grade, Lifecycle, Role } from "@prisma/client";
 
 import { DEFAULT_TIME_ZONE, toISODate, zonedTime } from "@/lib/dates";
 import { DEFAULT_LOCALE, type OrganisationLocale } from "@/lib/format";
@@ -12,7 +12,13 @@ import { formatMoney } from "@/lib/money";
 
 import { COMMITTEE_ROLE_WEIGHT, committeeCoverage } from "@/modules/abm/service";
 import { ENGAGEMENT_CAP } from "@/modules/engagement/service";
-import { closeDateLabel, STAGE_PROBABILITY } from "@/modules/pipeline/service";
+import {
+  closeDateLabel,
+  DEFAULT_STAGE_CONFIG,
+  stageName,
+  stageProbability,
+} from "@/modules/pipeline/service";
+import type { StageKey } from "@/modules/pipeline/types";
 
 import type {
   ActionTarget,
@@ -39,14 +45,11 @@ export type { FocusDeal, ScoreInput } from "./types";
 //   score = 100 * p_stage * (0.6 + 0.4 * c_bc) * (0.7 + 0.3 * e/100) * r * s * h * k * b
 //   weighted_value = amount * p_stage * (0.8 + 0.4 * score/100)
 
-const STAGE_LABEL: Record<Stage, string> = {
-  QUALIFY: "Qualify",
-  DISCOVER: "Discover",
-  PROPOSE: "Propose",
-  NEGOTIATE: "Negotiate",
-  CLOSED_WON: "Closed won",
-  CLOSED_LOST: "Closed lost",
-};
+/** The standard name of a stage, where the caller did not give the organisation's own. */
+const standardStageName = (stage: StageKey) => stageName(DEFAULT_STAGE_CONFIG, stage);
+
+/** The standard `p_stage`, where the caller did not give the organisation's own. */
+const standardProbability = (stage: StageKey) => stageProbability(DEFAULT_STAGE_CONFIG, stage);
 
 /** Recency `r`: the first band whose `maxDays` covers the days since the last activity. */
 export const RECENCY_BANDS: readonly { maxDays: number; factor: number }[] = [
@@ -196,13 +199,13 @@ export function median(values: readonly number[]): number | null {
 
 /**
  * `amount x p_stage x (0.8 + 0.4 x score/100)`, in whole ngwee. `pStage` is the organisation's
- * probability for the stage when it has set one (ADR-005), else the spec's.
+ * probability for the stage (E12-17); left out, the standard list's.
  */
 export function weightedValue(
   amount: number,
-  stage: Stage,
+  stage: StageKey,
   score: number,
-  pStage: number = STAGE_PROBABILITY[stage],
+  pStage: number = standardProbability(stage),
 ): number {
   return Math.round(amount * pStage * (0.8 + (0.4 * score) / 100));
 }
@@ -263,7 +266,7 @@ function recencyLabel(days: number): string {
  * scoring spec. Pure: the same input always gives the same output.
  */
 export function computeScore(input: ScoreInput): ScoreExplanation {
-  const pStage = input.stageProbability ?? STAGE_PROBABILITY[input.stage];
+  const pStage = input.stageProbability ?? standardProbability(input.stage);
   const coverage = committeeCoverage(input.committee);
   const held = new Set(input.committee.map((m) => m.role));
   const missing = COVERAGE_ROLES.filter((r) => !held.has(r));
@@ -287,7 +290,7 @@ export function computeScore(input: ScoreInput): ScoreExplanation {
   const factors: ScoreFactor[] = [
     {
       key: "stage",
-      label: `Stage: ${input.stageLabel ?? STAGE_LABEL[input.stage]}`,
+      label: `Stage: ${input.stageLabel ?? standardStageName(input.stage)}`,
       value: pStage,
       impact: sign(pStage >= 0.5),
     },
@@ -644,7 +647,7 @@ export function focusReason(
       ? `${urgency.label}.`
       : urgency.kind === "NEEDS_RESCUE"
         ? `Quiet for ${daysBetween(deal.lastActivityAt, now)} days, needs rescue.`
-        : `${GRADE_NAME[deal.grade]} deal in ${STAGE_LABEL[deal.stage]}, ${formatMoney(deal.weightedValue, locale.currency, { compact: true })} weighted.`;
+        : `${GRADE_NAME[deal.grade]} deal in ${deal.stageName ?? standardStageName(deal.stage)}, ${formatMoney(deal.weightedValue, locale.currency, { compact: true })} weighted.`;
   const next = deal.nextBestActions[0];
   return next ? `${why} Next: ${sentenceCase(next)}.` : why;
 }

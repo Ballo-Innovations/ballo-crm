@@ -32,6 +32,7 @@ import { changeStageAction } from "@/modules/pipeline/actions";
 import {
   boardToQuery,
   buildBoard,
+  firstOpenStage,
   moveOnBoard,
   stageLabels,
   stageStep,
@@ -45,7 +46,9 @@ import {
   type BoardParams,
   type BoardResult,
   type LostReason,
-  type OpenStage,
+  LOST_STAGE,
+  type StageKey,
+  WON_STAGE,
   type OpportunityDetail,
 } from "@/modules/pipeline/types";
 
@@ -54,11 +57,10 @@ import type { OpportunityPrefill, ScoreView } from "@/modules/intelligence/types
 
 import { OpportunityDrawerBody, type DealTab } from "./opportunity-drawer";
 
-import type { Stage } from "@prisma/client";
 
 const GRADE_LABEL = { PLATINUM: "Platinum", GOLD: "Gold", SILVER: "Silver", BRONZE: "Bronze" };
-const WON = "CLOSED_WON";
-const LOST = "CLOSED_LOST";
+const WON = WON_STAGE;
+const LOST = LOST_STAGE;
 
 /**
  * The pipeline board (E1-04) and the deal drawer (E1-05). Filters and the open deal live in the
@@ -90,7 +92,7 @@ export function PipelineBoard({
   editScope: Scope;
   openId: string | null;
   deal: OpportunityDetail | "error" | null;
-  preset: OpenStage;
+  preset: StageKey;
   accounts: { id: string; name: string }[];
   /** Who a manager or admin may hand the open deal to; empty for everyone else. */
   owners?: { id: string; name: string }[];
@@ -122,14 +124,14 @@ export function PipelineBoard({
   const latestLayout = useRef(layout);
   // The drawer the user asked for, ahead of the server: `new` with the column's stage, or an id.
   const [openView, setOpenView] = useState(openId);
-  const latestOpen = useRef<{ id: string | null; stage: OpenStage }>({ id: openId, stage: preset });
+  const latestOpen = useRef<{ id: string | null; stage: StageKey }>({ id: openId, stage: preset });
   const serverCards = result === "error" ? [] : result.cards;
   const [cards, setCards] = useState(serverCards);
   const [announce, setAnnounce] = useState("");
   const [dragging, setDragging] = useState<string | null>(null);
   const [closing, setClosing] = useState<{
     card: BoardCard;
-    stage: typeof WON | typeof LOST;
+    stage: StageKey;
   } | null>(null);
 
   // A fresh server answer (new filters, or a saved move) replaces the local board.
@@ -171,7 +173,7 @@ export function PipelineBoard({
     if (latestLayout.current === "list") query.view = "list";
     const open = latestOpen.current;
     if (open.id) query.open = open.id;
-    if (open.id === "new" && open.stage !== "QUALIFY") query.stage = open.stage;
+    if (open.id === "new" && open.stage !== firstOpenStage(stageConfig)) query.stage = open.stage;
     const qs = new URLSearchParams(query).toString();
     startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
   }
@@ -189,7 +191,7 @@ export function PipelineBoard({
     navigate();
   }
 
-  function setOpen(id: string | null, stage: OpenStage = "QUALIFY") {
+  function setOpen(id: string | null, stage: StageKey = firstOpenStage(stageConfig)) {
     latestOpen.current = { id, stage };
     setOpenView(id);
     navigate();
@@ -198,12 +200,12 @@ export function PipelineBoard({
   /** Moves a card, saves it, and offers Undo. Losing passes the reason and note. */
   async function move(
     card: BoardCard,
-    stage: Stage,
+    stage: StageKey,
     extra: { lostReason?: string; lostNote?: string; lostToCompetitorId?: string } = {},
     undoable = true,
   ): Promise<boolean> {
     const from = card.stage;
-    setCards((cs) => moveOnBoard(cs, card.id, stage));
+    setCards((cs) => moveOnBoard(cs, card.id, stage, stageConfig));
     const res = await changeStageAction(card.id, { stage, ...extra });
     if (!res.ok) {
       setCards((cs) =>
@@ -239,7 +241,7 @@ export function PipelineBoard({
   function onDragEnd(e: DragEndEvent) {
     setDragging(null);
     const card = cards.find((c) => c.id === e.active.id);
-    const target = e.over?.id as Stage | undefined;
+    const target = e.over?.id as StageKey | undefined;
     if (!card || !target || target === card.stage) return;
     if (target === WON || target === LOST) {
       setClosing({ card, stage: target });
@@ -388,10 +390,12 @@ export function PipelineBoard({
                 <div
                   className={cn(
                     "-mx-4 grid snap-x snap-mandatory scroll-px-4 auto-cols-[82%] grid-flow-col gap-3 overflow-x-auto px-4 pb-1",
-                    "md:mx-0 md:snap-none md:scroll-px-0 md:grid-flow-row md:grid-cols-[repeat(4,minmax(240px,1fr))] md:px-0",
+                    // One column per open stage, however many the organisation has (E12-17).
+                    "md:mx-0 md:snap-none md:scroll-px-0 md:grid-flow-row md:grid-cols-[repeat(var(--stage-columns),minmax(240px,1fr))] md:px-0",
                     // Desktop: the board fills the panel and each column scrolls its own cards.
                     "md:min-h-0 md:flex-1 md:grid-rows-1",
                   )}
+                  style={{ "--stage-columns": columns.length } as React.CSSProperties}
                 >
                   {columns.map((col) => (
                     <Column key={col.stage} stage={col.stage} label={STAGE_LABEL[col.stage]}>
@@ -546,7 +550,7 @@ function Column({
   label,
   children,
 }: {
-  stage: Stage;
+  stage: StageKey;
   label: string;
   children: React.ReactNode;
 }) {

@@ -4,10 +4,16 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`service.test.ts`). Definitions: docs/01-product/03-vsi-and-dashboards-spec.md.
 
-import type { Grade, Stage } from "@prisma/client";
+import type { Grade } from "@prisma/client";
 
-import { buildBoard } from "@/modules/pipeline/service";
-import type { StageConfig } from "@/modules/pipeline/types";
+import {
+  buildBoard,
+  DEFAULT_STAGE_CONFIG,
+  isOpenStage,
+  openStages,
+  stageName,
+} from "@/modules/pipeline/service";
+import { LOST_STAGE, type StageConfig, type StageKey, WON_STAGE } from "@/modules/pipeline/types";
 import { sectorKeyFromSlug, sectorSlug } from "@/modules/sectors/service";
 import { DEFAULT_SECTOR_KEYS, type SectorKey, type SectorOption } from "@/modules/sectors/types";
 
@@ -33,7 +39,7 @@ export type { ForecastDeal, SalesDeal, VsiAccount } from "./types";
 // ---------- Executive dashboard (E6-01) ----------
 
 const DAY_MS = 86_400_000;
-const OPEN_STAGES: readonly Stage[] = ["QUALIFY", "DISCOVER", "PROPOSE", "NEGOTIATE"];
+
 /** "Commit" is the weighted value of open deals at these grades (forecast definitions). */
 export const COMMIT_GRADES: readonly Grade[] = ["GOLD", "PLATINUM"];
 /** Win rate and deal cycle look at the last 12 months. */
@@ -43,7 +49,7 @@ export const FORECAST_RANGE = { back: 5, ahead: 6 } as const;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-const isOpen = (d: ForecastDeal) => OPEN_STAGES.includes(d.stage);
+const isOpen = (d: { stage: StageKey }) => isOpenStage(d.stage);
 const isCommit = (d: ForecastDeal) => isOpen(d) && COMMIT_GRADES.includes(d.grade);
 const sum = <T>(xs: readonly T[], f: (x: T) => number) => xs.reduce((n, x) => n + f(x), 0);
 const monthKey = (d: Date) =>
@@ -75,8 +81,8 @@ export function executiveKpis(
   const since = new Date(now);
   since.setUTCMonth(since.getUTCMonth() - TRAILING_MONTHS);
   const recent = input.deals.filter((d) => d.closeDate >= since && d.closeDate <= now);
-  const won = recent.filter((d) => d.stage === "CLOSED_WON");
-  const lost = recent.filter((d) => d.stage === "CLOSED_LOST");
+  const won = recent.filter((d) => d.stage === WON_STAGE);
+  const lost = recent.filter((d) => d.stage === LOST_STAGE);
   const cycles = won.flatMap((d) => {
     const days = d.wonAt ? (d.wonAt.getTime() - d.createdAt.getTime()) / DAY_MS : -1;
     return days >= 0 ? [days] : [];
@@ -128,7 +134,7 @@ export function forecastByMonth(
   for (const d of deals) {
     const row = byKey.get(monthKey(d.closeDate));
     if (!row) continue;
-    if (d.stage === "CLOSED_WON") row.closed += d.amount;
+    if (d.stage === WON_STAGE) row.closed += d.amount;
     if (isOpen(d)) row.best += d.weightedValue;
     if (isCommit(d)) row.commit += d.weightedValue;
   }
@@ -180,7 +186,7 @@ export function buildVsi(
   input: {
     sectors: readonly SectorOption[];
     accounts: readonly VsiAccount[];
-    deals: readonly { sector: SectorKey; stage: Stage; weightedValue: number }[];
+    deals: readonly { sector: SectorKey; stage: StageKey; weightedValue: number }[];
   },
   now: Date,
 ): VsiRow[] {
@@ -201,7 +207,7 @@ export function buildVsi(
       prior: arrAsOf(subs, quarterStart, now),
       lastYear: arrAsOf(subs, yearAgo, now),
       pipeline: sum(
-        input.deals.filter((d) => d.sector === sector && OPEN_STAGES.includes(d.stage)),
+        input.deals.filter((d) => d.sector === sector && isOpen(d)),
         (d) => d.weightedValue,
       ),
       accounts: mine.length,
@@ -327,7 +333,7 @@ export function topAccountsByArr(
       id: string;
       name: string;
       amount: number;
-      stage: Stage;
+      stage: StageKey;
       grade: Grade;
       score: number;
     }[];
@@ -342,7 +348,7 @@ export function topAccountsByArr(
     .slice(0, limit)
     .map(({ a, arr }, i) => {
       const big = a.deals
-        .filter((d) => OPEN_STAGES.includes(d.stage))
+        .filter(isOpen)
         .sort((x, y) => y.amount - x.amount || x.name.localeCompare(y.name))[0];
       return {
         rank: i + 1,
@@ -357,9 +363,9 @@ export function topAccountsByArr(
     });
 }
 
-function winRate(deals: readonly { stage: Stage }[]): WinRate {
-  const won = deals.filter((d) => d.stage === "CLOSED_WON").length;
-  const lost = deals.filter((d) => d.stage === "CLOSED_LOST").length;
+function winRate(deals: readonly { stage: StageKey }[]): WinRate {
+  const won = deals.filter((d) => d.stage === WON_STAGE).length;
+  const lost = deals.filter((d) => d.stage === LOST_STAGE).length;
   return { won, lost, rate: won + lost ? won / (won + lost) : null };
 }
 
@@ -368,7 +374,7 @@ function winRate(deals: readonly { stage: Stage }[]): WinRate {
  * against deals on accounts that did not, and how many times higher the first is.
  */
 export function tourWinRates(
-  deals: readonly { accountId: string; stage: Stage }[],
+  deals: readonly { accountId: string; stage: StageKey }[],
   touredAccountIds: ReadonlySet<string>,
 ): TourWinRates {
   const withTour = winRate(deals.filter((d) => touredAccountIds.has(d.accountId)));
@@ -386,38 +392,45 @@ export function tourWinRates(
 export const STALE_AFTER_DAYS = 14;
 const STALE_SHOWN = 8;
 
-const FUNNEL: readonly { step: Stage; label: string }[] = [
-  { step: "QUALIFY", label: "Qualify" },
-  { step: "DISCOVER", label: "Discover" },
-  { step: "PROPOSE", label: "Propose" },
-  { step: "NEGOTIATE", label: "Negotiate" },
-  { step: "CLOSED_WON", label: "Won" },
-];
 const GRADE_ORDER: readonly Grade[] = ["PLATINUM", "GOLD", "SILVER", "BRONZE"];
+
+/**
+ * The funnel's steps (dashboards spec): the organisation's open stages in order, then won.
+ * Lost is not a step.
+ */
+export function funnelSteps(config: StageConfig): { step: StageKey; label: string }[] {
+  return [
+    ...openStages(config).map((s) => ({ step: s.stage, label: s.name })),
+    { step: WON_STAGE, label: stageName(config, WON_STAGE) },
+  ];
+}
 
 /**
  * Everything on the sales dashboard, from the deals a user may see.
  *
  * Stage totals come from the kanban's own `buildBoard`, so the two screens cannot disagree.
  * The funnel counts the deals that reached each step: a deal's current stage and every stage
- * before it. Nothing records how far a lost deal got, so lost deals count at Qualify only.
+ * before it, in the organisation's order. Nothing records how far a lost deal got, so lost
+ * deals count at the first step only.
  */
 export function buildSalesDashboard(
   deals: readonly SalesDeal[],
   now: Date,
-  stageConfig?: StageConfig,
+  stageConfig: StageConfig = DEFAULT_STAGE_CONFIG,
 ): SalesDashboard {
-  const open = deals.filter((d) => OPEN_STAGES.includes(d.stage));
+  const open = deals.filter(isOpen);
   const stages = buildBoard(
     deals.map((d) => ({ ...d })),
     stageConfig,
   ).map((c) => ({
-    stage: c.stage as Stage,
+    stage: c.stage,
+    label: stageName(stageConfig, c.stage),
     count: c.count,
     total: c.total,
     weighted: c.weighted,
   }));
 
+  const FUNNEL = funnelSteps(stageConfig);
   const reached = FUNNEL.map(({ step }, i) =>
     i === 0
       ? deals.length
@@ -463,9 +476,9 @@ export function buildSalesDashboard(
     }),
     leaderboard: [...owners]
       .map(([ownerId, mine]) => {
-        const won = mine.filter((d) => d.stage === "CLOSED_WON");
-        const lost = mine.filter((d) => d.stage === "CLOSED_LOST");
-        const mineOpen = mine.filter((d) => OPEN_STAGES.includes(d.stage));
+        const won = mine.filter((d) => d.stage === WON_STAGE);
+        const lost = mine.filter((d) => d.stage === LOST_STAGE);
+        const mineOpen = mine.filter(isOpen);
         return {
           ownerId,
           owner: mine[0]!.owner,

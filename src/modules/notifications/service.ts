@@ -1,13 +1,19 @@
 // notifications module - pure rules: who is told, and the words they see.
 
-import type { LeadChannel, Stage } from "@prisma/client";
+import type { LeadChannel } from "@prisma/client";
 
 import { DEFAULT_TIME_ZONE, formatDateTime } from "@/lib/dates";
+import { DEFAULT_STAGE_CONFIG, stageName } from "@/modules/pipeline/service";
+import {
+  LOST_STAGE,
+  type StageConfig,
+  type StageKey,
+  WON_STAGE,
+} from "@/modules/pipeline/types";
 
 /** "3 Dec 2026, 09:15" in the organisation's time zone (E12-16). */
 const dueText = (at: Date, timeZone: string) =>
   formatDateTime(at, { timeZone, homeZone: timeZone });
-import { STAGE_LABEL } from "@/modules/pipeline/types";
 
 import type { NotificationDraft } from "./types";
 
@@ -30,16 +36,17 @@ type Actor = { name: string };
 
 export function dealStageChanged(
   deal: Deal,
-  from: Stage,
-  to: Stage,
+  from: StageKey,
+  to: StageKey,
   actor: Actor,
+  stages: StageConfig = DEFAULT_STAGE_CONFIG,
 ): NotificationDraft {
-  const verb = to === "CLOSED_WON" ? "marked won" : to === "CLOSED_LOST" ? "marked lost" : "moved";
+  const verb = to === WON_STAGE ? "marked won" : to === LOST_STAGE ? "marked lost" : "moved";
   return {
     userId: deal.ownerId,
     kind: "DEAL_STAGE_CHANGED",
     title: `${deal.name} ${verb}`,
-    body: `${actor.name} moved it from ${STAGE_LABEL[from]} to ${STAGE_LABEL[to]}.`,
+    body: `${actor.name} moved it from ${stageName(stages, from)} to ${stageName(stages, to)}.`,
     href: `/pipeline?open=${deal.id}`,
   };
 }

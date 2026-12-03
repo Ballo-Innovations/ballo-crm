@@ -10,7 +10,13 @@ import { LocaleSelect } from "@/components/shared/locale-select";
 import { KitCheckbox } from "@/components/shared/kit-checkbox";
 import { LoaderPill } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
-import { StageEditor, type StageErrors } from "@/components/shared/stage-editor";
+import {
+  type EditorStage,
+  errorsAfterChange,
+  StageEditor,
+  type StageErrors,
+  toEditorStages,
+} from "@/components/shared/stage-editor";
 import {
   currencyName,
   currencySymbol,
@@ -36,7 +42,7 @@ import type { RuleInput } from "@/modules/intelligence/rules/types";
 import { MAX_SETUP_PRODUCTS, type Setup } from "@/modules/onboarding/types";
 import { stageFieldErrors } from "@/modules/pipeline/service";
 import type { OrganisationSettings } from "@/modules/organisations/types";
-import type { StageSetting } from "@/modules/pipeline/types";
+import type { StageField } from "@/modules/pipeline/types";
 
 type Step = "business" | "pipeline" | "sectors" | "products" | "rules" | "profile";
 const STEPS: { key: Step; label: string }[] = [
@@ -94,7 +100,7 @@ export function OnboardingWizard({
   const [industry, setIndustry] = useState("");
   const [currency, setCurrency] = useState(locale.currency);
   const [timeZone, setTimeZone] = useState(locale.timeZone);
-  const [stages, setStages] = useState(templateSetup().stages);
+  const [stages, setStages] = useState(() => toEditorStages(templateSetup().stages));
   const [sectors, setSectors] = useState(() => toSectorRows(templateSetup().sectors));
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [rules, setRules] = useState<RuleDraft[]>([]);
@@ -121,7 +127,8 @@ export function OnboardingWizard({
         setError(f?.industry ?? f?.currency ?? f?.timeZone ?? res.error.message);
         return;
       }
-      setStages(res.data.setup.stages);
+      setStages(toEditorStages(res.data.setup.stages));
+      setStageErrors({});
       setSectors(toSectorRows(res.data.setup.sectors));
       setProducts(toRows(res.data.setup, currency));
       setRules((res.data.setup.rules ?? []).map((rule) => ({ rule, keep: true })));
@@ -174,7 +181,7 @@ export function OnboardingWizard({
           origin: !unchanged ? "MANUAL" : profileSource === "ai" ? "BRUTUS" : "TEMPLATE",
         },
         rules: rules.filter((r) => r.keep && usable(r.rule)).map((r) => r.rule),
-        stages,
+        stages: stages.map(({ stage, name, probability }) => ({ stage, name, probability })),
         sectors: sectors.map((s) => s.name.trim()).filter(Boolean),
         products: products
           .filter((p) => p.code.trim() || p.name.trim())
@@ -188,7 +195,9 @@ export function OnboardingWizard({
       // A successful save redirects, so a result here is always a refusal.
       if (!res || res.ok) return;
       // A stage rule is shown next to its field, back on the stages step.
-      const refused = stageFieldErrors(res.error.fields, stages).fields;
+      const refused = stageFieldErrors(res.error.fields).fields;
+      // A rule about the list as a whole ("Keep at least 2 open stages.") is named "stages".
+      const listRule = res.error.fields?.stages;
       setStageErrors(refused);
       const sectorError = Object.entries(res.error.fields ?? {}).find(([k]) =>
         k.startsWith("sectors"),
@@ -198,9 +207,9 @@ export function OnboardingWizard({
       if (Object.keys(refusedProfile).length) {
         setStep("profile");
         setError("Fix the highlighted fields, then finish again.");
-      } else if (Object.keys(refused).length) {
+      } else if (Object.keys(refused).length || listRule) {
         setStep("pipeline");
-        setError("Fix the highlighted stages, then finish again.");
+        setError(listRule ?? "Fix the highlighted stages, then finish again.");
       } else if (Object.keys(res.error.fields ?? {}).some((k) => k.startsWith("rules"))) {
         setStep("rules");
         setError(res.error.message);
@@ -218,14 +227,9 @@ export function OnboardingWizard({
       if (res && !res.ok) setError(res.error.message);
     });
 
-  const setStage = (key: StageSetting["stage"], change: Partial<StageSetting>) => {
-    setStages((all) => all.map((s) => (s.stage === key ? { ...s, ...change } : s)));
-    // A message stays until its own field changes.
-    setStageErrors((all) =>
-      Object.fromEntries(
-        Object.entries(all).filter(([k]) => !Object.keys(change).some((f) => k === `${key}.${f}`)),
-      ),
-    );
+  const setStage = (next: EditorStage[], touched: { uid: string; fields: StageField[] }[]) => {
+    setStageErrors((all) => errorsAfterChange(all, stages, next, touched));
+    setStages(next);
   };
   const setProduct = (index: number, change: Partial<ProductRow>) =>
     setProducts((all) => all.map((p, i) => (i === index ? { ...p, ...change } : p)));
@@ -321,7 +325,8 @@ export function OnboardingWizard({
             </h1>
             <p className="text-mute mt-2 text-[15px]">
               Name each stage the way your team talks, and set how likely a deal in it is to be won.
-              Switch off a stage you do not use; keep at least two.
+              Add the stages your sale needs, remove the ones it does not and put them in order; keep
+              at least two.
             </p>
             <SourceNote source={source} />
           </div>

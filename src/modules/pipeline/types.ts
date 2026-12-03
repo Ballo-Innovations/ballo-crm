@@ -11,7 +11,6 @@ import {
   LeadChannel,
   type LeadKind,
   LeadStatus,
-  Stage,
 } from "@prisma/client";
 import { z } from "zod";
 
@@ -195,99 +194,146 @@ export type LeadListResult = {
 
 // ---------- Opportunities (E1-03) ----------
 
-export const STAGES = Object.values(Stage);
+// ---------- Pipeline stages (ADR-005, E12-17) ----------
+//
+// Stages are data, not a Prisma enum: each organisation has its own ordered list of open
+// stages, then exactly one won and one lost stage. A deal names its stage by `key`, which never
+// changes. The scoring and dashboards specs are written against stage position and probability
+// (docs/01-product/02-scoring-and-grading-spec.md, "Stages"), so code never assumes an open
+// stage exists by name: it reads the organisation's list (`getStageConfig`).
 
-export const STAGE_LABEL: Record<Stage, string> = {
-  QUALIFY: "Qualify",
-  DISCOVER: "Discover",
-  PROPOSE: "Propose",
-  NEGOTIATE: "Negotiate",
-  CLOSED_WON: "Closed won",
-  CLOSED_LOST: "Closed lost",
-};
+/** A stage's stable key: upper-case letters, digits and underscores. */
+export type StageKey = string;
 
-// ---------- Stage settings (ADR-005) ----------
+export const STAGE_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,39}$/;
 
 /**
- * How one organisation names and weights a stage. The six stages are fixed (the scoring rules
- * and the dashboards are written against them); what an organisation sets is each one's name,
- * its win probability and, for the four open stages, whether it is used at all.
+ * The standard keys every organisation starts with. Code may name one where no organisation is
+ * involved (seeds, tests, templates); won and lost are always these two keys.
  */
-export type StageSetting = { stage: Stage; name: string; probability: number; enabled: boolean };
-export type StageConfig = Record<Stage, StageSetting>;
+export const DefaultStage = {
+  QUALIFY: "QUALIFY",
+  DISCOVER: "DISCOVER",
+  PROPOSE: "PROPOSE",
+  NEGOTIATE: "NEGOTIATE",
+  CLOSED_WON: "CLOSED_WON",
+  CLOSED_LOST: "CLOSED_LOST",
+} as const;
 
-/** Settings, Pipeline stages (E12-18): the settings and what holds a stage in use. */
+/** The won stage: 100%, always present, never removed. */
+export const WON_STAGE: StageKey = DefaultStage.CLOSED_WON;
+/** The lost stage: 0%, always present, never removed. */
+export const LOST_STAGE: StageKey = DefaultStage.CLOSED_LOST;
+/** Won and lost: every other stage is open. */
+export const CLOSED_STAGES: readonly StageKey[] = [WON_STAGE, LOST_STAGE];
+
+/** Open deals, as a Prisma filter on Opportunity.stage. */
+export const OPEN_STAGE_FILTER = { notIn: [WON_STAGE, LOST_STAGE] };
+
+export const MIN_OPEN_STAGES = 2;
+export const MAX_OPEN_STAGES = 10;
+export const MAX_STAGE_NAME = 40;
+
+/**
+ * One stage as an organisation sets it: its key, name and win probability (0-1). Won is always
+ * 1 and lost always 0.
+ */
+export type StageSetting = { stage: StageKey; name: string; probability: number };
+
+/**
+ * An organisation's whole pipeline, in order: its open stages by position, then won, then lost
+ * (`buildStageConfig` keeps that shape).
+ */
+export type StageConfig = readonly StageSetting[];
+
+/** The list every organisation starts with; the migration writes the same rows. */
+export const DEFAULT_STAGES: StageConfig = [
+  { stage: DefaultStage.QUALIFY, name: "Qualify", probability: 0.1 },
+  { stage: DefaultStage.DISCOVER, name: "Discover", probability: 0.25 },
+  { stage: DefaultStage.PROPOSE, name: "Propose", probability: 0.5 },
+  { stage: DefaultStage.NEGOTIATE, name: "Negotiate", probability: 0.75 },
+  { stage: DefaultStage.CLOSED_WON, name: "Closed won", probability: 1 },
+  { stage: DefaultStage.CLOSED_LOST, name: "Closed lost", probability: 0 },
+];
+
+/** Settings, Pipeline stages (E12-17, E12-18): the list and what holds each stage. */
 export type StageSettingsView = {
-  /** All six stages, in pipeline order. */
+  /** Every stage, in pipeline order (open stages, won, lost). */
   stages: StageSetting[];
   /** False while the organisation still has the standard stages it started with. */
   customised: boolean;
-  /** Open deals per open stage: a stage that holds any cannot be switched off. */
-  openDeals: Record<OpenStage, number>;
+  /** Deals per stage key: a stage that holds any cannot be removed. */
+  deals: Record<StageKey, number>;
+  /** Open deals in all, which saving rescores. */
   openDealTotal: number;
 };
 
-const OPEN_STAGE_KEYS: readonly Stage[] = [
-  Stage.QUALIFY,
-  Stage.DISCOVER,
-  Stage.PROPOSE,
-  Stage.NEGOTIATE,
-];
-
 const PROBABILITY_RANGE = "An open stage's win probability is between 1% and 99%.";
 
-const stageSettingSchema = z.object({
-  stage: z.enum(Stage),
+const stageRowSchema = z.object({
+  /** The stage's key, or null for a stage the admin is adding. */
+  stage: z.preprocess(
+    blankToNull,
+    z
+      .string()
+      .regex(STAGE_KEY_PATTERN, "This stage no longer exists. Reload the page.")
+      .nullable(),
+  ),
   name: z
     .string({ error: "Give the stage a name." })
     .trim()
     .min(1, "Give the stage a name.")
-    .max(40, "Keep the name under 40 characters."),
+    .max(MAX_STAGE_NAME, `Keep the name under ${MAX_STAGE_NAME} characters.`),
   probability: z.coerce
     .number({ error: "Enter a win probability." })
     .min(0, PROBABILITY_RANGE)
     .max(1, PROBABILITY_RANGE),
-  enabled: z.boolean().default(true),
 });
 
+/** One row as onboarding and Settings send it. */
+export type StageRow = z.output<typeof stageRowSchema>;
+
 /** The parts of a stage an organisation sets: where a rule's message is shown. */
-export type StageField = "name" | "probability" | "enabled";
+export type StageField = "name" | "probability";
 
 /**
- * The whole set, as onboarding and Settings save it: every stage once, and the rules that keep
- * it usable. Each rule names the stage (by its place in what was sent) and the field it is
- * about, so a screen can show the message next to that field (E12-18).
+ * The whole list, as onboarding and Settings save it: the open stages in the order sent, plus
+ * won and lost once each (anywhere in the list; they always end up last). Each rule names the
+ * row (by its place in what was sent) and the field it is about, so a screen can show the
+ * message next to that field (E12-18). Whether a key belongs to the organisation, and whether a
+ * stage left out still holds deals, is the mutation's check (`planStageSave`).
  */
-export const stageSettingsSchema = z.array(stageSettingSchema).superRefine((settings, ctx) => {
+export const stageSettingsSchema = z.array(stageRowSchema).superRefine((rows, ctx) => {
   const issue = (message: string, path: (string | number)[] = []) =>
     ctx.addIssue({ code: "custom", message, path });
-  const stages = settings.map((s) => s.stage);
-  if (stages.length !== STAGES.length || new Set(stages).size !== STAGES.length) {
-    return issue("Send every stage once.");
+  const count = (key: StageKey) => rows.filter((r) => r.stage === key).length;
+  if (count(WON_STAGE) !== 1 || count(LOST_STAGE) !== 1) {
+    return issue("Keep one won stage and one lost stage.");
   }
-  const names = settings.map((s) => s.name.toLowerCase());
+  const keys = rows.flatMap((r) => (r.stage ? [r.stage] : []));
+  if (new Set(keys).size !== keys.length) return issue("Send each stage once.");
+
+  const names = rows.map((r) => r.name.toLowerCase());
   names.forEach((name, i) => {
     if (names.indexOf(name) !== names.lastIndexOf(name)) {
       issue("Give each stage a different name.", [i, "name"]);
     }
   });
 
-  const open = OPEN_STAGE_KEYS.map((key) => {
-    const index = settings.findIndex((s) => s.stage === key);
-    return { index, ...settings[index]! };
-  });
-  const used = open.filter((s) => s.enabled);
-  if (used.length < 2) {
-    for (const s of open) {
-      if (!s.enabled) issue("Keep at least two open stages in use.", [s.index, "enabled"]);
-    }
+  const open = rows
+    .map((r, index) => ({ ...r, index }))
+    .filter((r) => !CLOSED_STAGES.includes(r.stage ?? ""));
+  if (open.length < MIN_OPEN_STAGES) {
+    issue(`Keep at least ${MIN_OPEN_STAGES} open stages.`);
+  } else if (open.length > MAX_OPEN_STAGES) {
+    issue(`Keep at most ${MAX_OPEN_STAGES} open stages.`);
   }
-  used.forEach((s, i) => {
-    if (s.probability <= 0 || s.probability >= 1) {
-      issue(PROBABILITY_RANGE, [s.index, "probability"]);
-    } else if (i > 0 && s.probability < used[i - 1]!.probability) {
+  open.forEach((r, i) => {
+    if (r.probability <= 0 || r.probability >= 1) {
+      issue(PROBABILITY_RANGE, [r.index, "probability"]);
+    } else if (i > 0 && r.probability < open[i - 1]!.probability) {
       issue("A later stage cannot be less likely to win than an earlier one.", [
-        s.index,
+        r.index,
         "probability",
       ]);
     }
@@ -362,13 +408,15 @@ export const opportunityInputSchema = z.object({
     (v) => (typeof v === "string" ? v.trim() || undefined : v),
     z.string().max(40).optional(),
   ),
-  /** Create only: the column the deal was added from. Closed stages are not offered. */
+  /**
+   * Create only: the column the deal was added from. Whether it is one of the organisation's
+   * open stages is the mutation's check.
+   */
   stage: z.preprocess(
     blankToNull,
     z
-      .enum([Stage.QUALIFY, Stage.DISCOVER, Stage.PROPOSE, Stage.NEGOTIATE], {
-        error: "Pick an open stage.",
-      })
+      .string({ error: "Pick an open stage." })
+      .regex(STAGE_KEY_PATTERN, "Pick an open stage.")
       .nullable()
       .optional()
       .transform((v) => v ?? undefined),
@@ -381,7 +429,7 @@ export type OpportunityInput = z.output<typeof opportunityInputSchema>;
 /** Move a deal. Losing it needs one of LOST_REASONS; the note is optional. */
 export const stageChangeSchema = z
   .object({
-    stage: z.enum(Stage, { error: "Pick a stage." }),
+    stage: z.string({ error: "Pick a stage." }).regex(STAGE_KEY_PATTERN, "Pick a stage."),
     lostReason: z.preprocess(blankToNull, z.string().nullable().optional()),
     lostNote: z.preprocess(
       blankToNull,
@@ -392,7 +440,7 @@ export const stageChangeSchema = z
   })
   .superRefine((v, ctx) => {
     if (
-      v.stage === Stage.CLOSED_LOST &&
+      v.stage === LOST_STAGE &&
       !(LOST_REASONS as readonly string[]).includes(v.lostReason ?? "")
     ) {
       ctx.addIssue({ code: "custom", path: ["lostReason"], message: "Pick a reason." });
@@ -403,9 +451,6 @@ export type StageChange = z.output<typeof stageChangeSchema>;
 
 // ---------- Board (E1-04) ----------
 
-/** The board's columns: the open stages. Won and Lost are drop zones, not columns. */
-export const OPEN_STAGES = [Stage.QUALIFY, Stage.DISCOVER, Stage.PROPOSE, Stage.NEGOTIATE] as const;
-export type OpenStage = (typeof OPEN_STAGES)[number];
 export const GRADES = Object.values(Grade);
 
 export type BoardParams = { q: string; owner: string[]; grade: Grade[]; sector: SectorKey[] };
@@ -416,7 +461,7 @@ export type BoardCard = {
   customFields?: unknown;
   name: string;
   account: string;
-  stage: Stage;
+  stage: StageKey;
   amount: number;
   weightedValue: number;
   grade: Grade;
@@ -428,8 +473,9 @@ export type BoardCard = {
   nextStep?: NextStep | null;
 };
 
+/** One open stage of the organisation: a board column. Won and lost are drop zones. */
 export type BoardColumn = {
-  stage: OpenStage;
+  stage: StageKey;
   cards: BoardCard[];
   count: number;
   total: number;
@@ -481,7 +527,7 @@ export type OpportunityDetail = {
   account: { id: string; name: string };
   ownerId: string;
   owner: string;
-  stage: Stage;
+  stage: StageKey;
   amount: number;
   weightedValue: number;
   closeDate: Date;

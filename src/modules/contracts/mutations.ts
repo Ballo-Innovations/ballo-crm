@@ -17,6 +17,7 @@ import { fireContractSigned } from "@/modules/automation/engine";
 import { emitWebhookEvent } from "@/modules/webhooks/deliver";
 import { createNotifications } from "@/modules/notifications/mutations";
 import { contractSigned } from "@/modules/notifications/service";
+import { WON_STAGE } from "@/modules/pipeline/types";
 import { annualValueOf } from "@/modules/quotes/service";
 
 import { formatDate } from "@/lib/dates";
@@ -198,7 +199,7 @@ export async function createContract(user: SessionUser, input: unknown) {
     if (
       !opportunity ||
       opportunity.accountId !== account.id ||
-      (opportunity.stage !== "CLOSED_WON" && !opportunity.quotes.length)
+      (opportunity.stage !== WON_STAGE && !opportunity.quotes.length)
     ) {
       throw new AppError(
         "VALIDATION",

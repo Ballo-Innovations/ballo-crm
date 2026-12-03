@@ -8,19 +8,31 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState, GhostRows, LoaderPill } from "@/components/shared/page-states";
-import { StageEditor, type StageErrors } from "@/components/shared/stage-editor";
+import {
+  type EditorStage,
+  errorsAfterChange,
+  StageEditor,
+  type StageErrors,
+  toEditorStages,
+} from "@/components/shared/stage-editor";
 import { saveStageSettingsAction } from "@/modules/pipeline/actions";
 import { stageFieldErrors } from "@/modules/pipeline/service";
-import type { StageSetting, StageSettingsView } from "@/modules/pipeline/types";
+import type { StageField, StageSettingsView } from "@/modules/pipeline/types";
 
 const FIX_TOAST = "stage-settings-errors";
 
 /** What is compared to tell whether anything changed (an emptied probability is NaN). */
-const fingerprint = (stages: StageSetting[]) => JSON.stringify(stages);
+const fingerprint = (stages: EditorStage[]) =>
+  JSON.stringify(stages.map(({ stage, name, probability }) => [stage, name, probability]));
+
+/** What is sent: the rows without the screen's own ids. */
+const toRows = (stages: EditorStage[]) =>
+  stages.map(({ stage, name, probability }) => ({ stage, name, probability }));
 
 /**
- * Settings, Pipeline stages (E12-18): the stage settings an organisation chose at onboarding,
- * changed later. Same editor, same rules and the same audited save as onboarding. ADMIN only.
+ * Settings, Pipeline stages (E12-17, E12-18): the pipeline an organisation chose at onboarding,
+ * changed later: names, win probabilities, order, and open stages added or removed. Same editor,
+ * same rules and the same audited save as onboarding. ADMIN only.
  */
 export function StagesTab({ view }: { view: StageSettingsView | "error" }) {
   const router = useRouter();
@@ -41,9 +53,9 @@ export function StagesTab({ view }: { view: StageSettingsView | "error" }) {
 function StagesForm({ view }: { view: StageSettingsView }) {
   const router = useRouter();
   const section = useRef<HTMLElement>(null);
-  const [saved, setSaved] = useState(view.stages);
+  const [saved, setSaved] = useState(() => toEditorStages(view.stages));
   const [customised, setCustomised] = useState(view.customised);
-  const [stages, setStages] = useState(view.stages);
+  const [stages, setStages] = useState(saved);
   const [errors, setErrors] = useState<StageErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -51,14 +63,9 @@ function StagesForm({ view }: { view: StageSettingsView }) {
   const dirty = fingerprint(stages) !== fingerprint(saved);
   const total = view.openDealTotal;
 
-  const change = (key: StageSetting["stage"], patch: Partial<StageSetting>) => {
-    setStages((all) => all.map((s) => (s.stage === key ? { ...s, ...patch } : s)));
-    // A message stays until its own field changes.
-    setErrors((all) =>
-      Object.fromEntries(
-        Object.entries(all).filter(([k]) => !Object.keys(patch).some((f) => k === `${key}.${f}`)),
-      ),
-    );
+  const change = (next: EditorStage[], touched: { uid: string; fields: StageField[] }[]) => {
+    setErrors((all) => errorsAfterChange(all, stages, next, touched));
+    setStages(next);
     setFormError(null);
     notify.dismiss(FIX_TOAST);
   };
@@ -72,11 +79,12 @@ function StagesForm({ view }: { view: StageSettingsView }) {
 
   const save = () =>
     start(async () => {
-      const res = await saveStageSettingsAction(stages);
+      const res = await saveStageSettingsAction(toRows(stages));
       setConfirming(false);
       if (res.ok) {
-        setSaved(res.data);
-        setStages(res.data);
+        const fresh = toEditorStages(res.data);
+        setSaved(fresh);
+        setStages(fresh);
         setCustomised(true);
         setErrors({});
         setFormError(null);
@@ -89,7 +97,7 @@ function StagesForm({ view }: { view: StageSettingsView }) {
         router.refresh();
         return;
       }
-      const refused = stageFieldErrors(res.error.fields, stages);
+      const refused = stageFieldErrors(res.error.fields);
       setErrors(refused.fields);
       if (Object.keys(refused.fields).length) {
         setFormError(null);
@@ -115,9 +123,10 @@ function StagesForm({ view }: { view: StageSettingsView }) {
           Pipeline stages
         </h2>
         <p className="text-mute mt-1 max-w-[720px] text-sm leading-normal">
-          Name each stage the way your team talks, and set how likely a deal in it is to be won.
-          Switch off a stage you do not use; keep at least two. The names show on the board, the
-          dashboards and every deal, and the win probabilities feed each deal&apos;s score.
+          Name each stage the way your team talks, put them in the order a deal moves through
+          them, and set how likely a deal in each is to be won. Add the stages your sale needs and
+          remove the ones it does not; keep at least two open stages. The names show on the board,
+          the dashboards and every deal, and the win probabilities feed each deal&apos;s score.
         </p>
       </div>
       {!customised && (
@@ -141,7 +150,7 @@ function StagesForm({ view }: { view: StageSettingsView }) {
       <StageEditor
         stages={stages}
         errors={errors}
-        openDeals={view.openDeals}
+        deals={view.deals}
         onChange={change}
         disabled={saving}
       />

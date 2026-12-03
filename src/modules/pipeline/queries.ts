@@ -16,7 +16,6 @@ import {
   opportunityReadFilter,
 } from "@/lib/rbac";
 
-import type { Stage } from "@prisma/client";
 
 import { eventPoints } from "@/modules/accounts/service";
 import { NEXT_STEP_SELECT, toNextStep } from "@/modules/tasks/service";
@@ -24,12 +23,11 @@ import { NEXT_STEP_SELECT, toNextStep } from "@/modules/tasks/service";
 import { customFilterIds, customTextIds, loadDefs } from "@/modules/customfields/queries";
 
 import { leadOrder, statusFilter } from "./nurture";
-import { buildStageConfig, stageLabels } from "./service";
+import { buildStageConfig, isOpenStage, isStandardStageList, stageLabels } from "./service";
 import {
-  OPEN_STAGES,
-  type OpenStage,
-  STAGES,
+  OPEN_STAGE_FILTER,
   type StageConfig,
+  type StageKey,
   type StageSettingsView,
   type OpportunityDetail,
   type BoardParams,
@@ -196,7 +194,7 @@ export async function getLead(user: RbacUser, id: string): Promise<LeadRow | nul
 export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardResult> {
   const db = tenantDb(user.organisationId);
   const visible: Prisma.OpportunityWhereInput = {
-    stage: { in: [...OPEN_STAGES] },
+    stage: OPEN_STAGE_FILTER,
     ...opportunityReadFilter(user),
   };
   const words = p.q.split(/\s+/).filter(Boolean);
@@ -388,45 +386,40 @@ export async function listAccountOptions(user: RbacUser): Promise<{ id: string; 
 
 // ---------- Stage settings (ADR-005) ----------
 
-/** The organisation's stage settings: what it saved, over the defaults for the rest. */
+/** The organisation's pipeline stages, in order: open stages, then won, then lost (E12-17). */
 export async function getStageConfig(db: TenantClient): Promise<StageConfig> {
-  const saved = await db.pipelineStage.findMany({
-    select: { stage: true, name: true, probability: true, enabled: true },
+  const rows = await db.pipelineStage.findMany({
+    select: { key: true, name: true, probability: true, order: true },
   });
-  return buildStageConfig(saved);
+  return buildStageConfig(rows);
 }
 
 /**
- * What Settings, Pipeline stages shows (E12-18, ADMIN only): every stage's settings in pipeline
+ * What Settings, Pipeline stages shows (E12-17, E12-18, ADMIN only): every stage in pipeline
  * order, whether the organisation has saved any of its own yet, and how many open deals each
- * open stage holds, because a stage that holds deals cannot be switched off.
+ * stage holds, because a stage that holds deals cannot be removed.
  */
 export async function getStageSettings(user: RbacUser): Promise<StageSettingsView> {
   assertCan(user, "admin.manage");
   const db = tenantDb(user.organisationId);
-  const [saved, held] = await Promise.all([
-    db.pipelineStage.findMany({
-      select: { stage: true, name: true, probability: true, enabled: true },
-    }),
-    db.opportunity.groupBy({
-      by: ["stage"],
-      where: { stage: { in: [...OPEN_STAGES] } },
-      _count: { _all: true },
-    }),
-  ]);
-  const config = buildStageConfig(saved);
-  const openDeals = Object.fromEntries(
-    OPEN_STAGES.map((stage) => [stage, held.find((h) => h.stage === stage)?._count._all ?? 0]),
-  ) as Record<OpenStage, number>;
+  const [config, deals] = await Promise.all([getStageConfig(db), getStageDealCounts(db)]);
   return {
-    stages: STAGES.map((stage) => config[stage]),
-    customised: saved.length > 0,
-    openDeals,
-    openDealTotal: Object.values(openDeals).reduce((sum, n) => sum + n, 0),
+    stages: [...config],
+    customised: !isStandardStageList(config),
+    deals,
+    openDealTotal: Object.entries(deals)
+      .filter(([stage]) => isOpenStage(stage))
+      .reduce((sum, [, n]) => sum + n, 0),
   };
 }
 
+/** How many deals sit in each stage, by key (stages with none are left out). */
+export async function getStageDealCounts(db: TenantClient): Promise<Record<StageKey, number>> {
+  const held = await db.opportunity.groupBy({ by: ["stage"], _count: { _all: true } });
+  return Object.fromEntries(held.map((h) => [h.stage, h._count._all]));
+}
+
 /** Every stage's name in the user's organisation, for server-rendered pages. */
-export async function getStageLabels(user: RbacUser): Promise<Record<Stage, string>> {
+export async function getStageLabels(user: RbacUser): Promise<Record<StageKey, string>> {
   return stageLabels(await getStageConfig(tenantDb(user.organisationId)));
 }

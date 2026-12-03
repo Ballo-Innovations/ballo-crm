@@ -1,8 +1,9 @@
 // intelligence module, insights - types for the automated insights feed (E5-06).
 // Spec: docs/01-product/04-cross-sell-recommender-spec.md, "Automated insights feed".
 
-import type { Grade, InsightSeverity, Lifecycle, Stage } from "@prisma/client";
+import type { Grade, InsightSeverity, Lifecycle } from "@prisma/client";
 
+import type { StageKey } from "@/modules/pipeline/types";
 import type { SectorKey } from "@/modules/sectors/types";
 
 export const INSIGHT_TYPES = [
@@ -38,9 +39,11 @@ export type InsightSnapshot = {
   sectorNames?: ReadonlyMap<SectorKey, string>;
   /** The organisation's currency (E12-16); kwacha when left out. Amounts are minor units of it. */
   currency?: string;
+  /** The organisation's last open stage (Negotiate on the standard list, E12-17). */
+  finalStage: { key: StageKey; name: string };
   deals: {
     id: string;
-    stage: Stage;
+    stage: StageKey;
     grade: Grade;
     amount: number;
     weightedValue: number;

@@ -4,8 +4,10 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`service.test.ts`).
 
-import { CommitteeRole, Stage } from "@prisma/client";
+import { CommitteeRole } from "@prisma/client";
 import type { Stance, Tier } from "@prisma/client";
+
+import { CLOSED_STAGES, type StageKey } from "@/modules/pipeline/types";
 
 import type { SectorKey } from "@/modules/sectors/types";
 
@@ -27,7 +29,7 @@ const DEFAULT_SORT: AbmSortKey = "arr";
 const DEFAULT_DIR: SortDir = "desc";
 const MAX_SEARCH = 100;
 const NUMERIC_SORTS = new Set<AbmSortKey>(["arr", "pipeline", "engagement"]);
-const CLOSED = new Set<Stage>([Stage.CLOSED_WON, Stage.CLOSED_LOST]);
+const CLOSED = new Set<StageKey>(CLOSED_STAGES);
 
 // ---------- Strategic accounts (E3-03) ----------
 
@@ -41,7 +43,7 @@ export function annualRecurringRevenue(subs: { annualValue: number; active: bool
 }
 
 /** Open pipeline: the sum of the amounts of deals not yet won or lost (ngwee). */
-export function openPipeline(opps: { amount: number; stage: Stage }[]): number {
+export function openPipeline(opps: { amount: number; stage: StageKey }[]): number {
   return opps.reduce((sum, o) => (CLOSED.has(o.stage) ? sum : sum + o.amount), 0);
 }
 
@@ -55,7 +57,7 @@ export type RawStrategicAccount = {
   engagementScore: number;
   owner: { name: string };
   subscriptions: { annualValue: number; active: boolean }[];
-  opportunities: { amount: number; stage: Stage }[];
+  opportunities: { amount: number; stage: StageKey }[];
 };
 
 export function toStrategicRow(a: RawStrategicAccount): StrategicRow {

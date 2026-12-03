@@ -5,8 +5,6 @@
 
 import "server-only";
 
-import type { Stage } from "@prisma/client";
-
 import type { SessionUser } from "@/lib/auth-session";
 import { accountReadFilter, can, opportunityReadFilter } from "@/lib/rbac";
 import { getOrganisationLocale } from "@/lib/organisation";
@@ -15,8 +13,9 @@ import { tenantDb } from "@/lib/tenant-db";
 import { getAccountOverview } from "@/modules/accounts/queries";
 import { listRenewals } from "@/modules/contracts/queries";
 import { getScoreView, listAccountDeals, listFocus } from "@/modules/intelligence/queries";
-import { getStageLabels } from "@/modules/pipeline/queries";
-import { OPEN_STAGES } from "@/modules/pipeline/types";
+import { getStageConfig } from "@/modules/pipeline/queries";
+import { openStages } from "@/modules/pipeline/service";
+import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 
 import {
   accountAnswer,
@@ -106,10 +105,10 @@ export async function answerQuestion(
 
 async function stagesFor(user: SessionUser, question: string): Promise<ChatAnswer> {
   const db = tenantDb(user.organisationId);
-  const [labels, deals] = await Promise.all([
-    getStageLabels(user),
+  const [stages, deals] = await Promise.all([
+    getStageConfig(db),
     db.opportunity.findMany({
-      where: { stage: { in: [...OPEN_STAGES] }, ...opportunityReadFilter(user) },
+      where: { stage: OPEN_STAGE_FILTER, ...opportunityReadFilter(user) },
       select: {
         id: true,
         name: true,
@@ -122,16 +121,16 @@ async function stagesFor(user: SessionUser, question: string): Promise<ChatAnswe
       take: 5000,
     }),
   ]);
-  const openLabels = Object.fromEntries(OPEN_STAGES.map((s) => [s, labels[s]])) as Record<
-    Stage,
-    string
-  >;
-  const only = mentionedStage(question, openLabels);
-  const rows: StageFact[] = OPEN_STAGES.map((stage) => {
+  const open = openStages(stages);
+  const only = mentionedStage(
+    question,
+    Object.fromEntries(open.map((s) => [s.stage, s.name])),
+  );
+  const rows: StageFact[] = open.map(({ stage, name }) => {
     const inStage = deals.filter((d) => d.stage === stage);
     return {
       stage,
-      label: labels[stage],
+      label: name,
       count: inStage.length,
       amount: inStage.reduce((s, d) => s + d.amount, 0),
       weighted: inStage.reduce((s, d) => s + d.weightedValue, 0),

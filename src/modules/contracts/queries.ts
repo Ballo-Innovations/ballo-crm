@@ -13,6 +13,7 @@ import { db as platformDb } from "@/lib/db";
 import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, can } from "@/lib/rbac";
+import { WON_STAGE } from "@/modules/pipeline/types";
 
 import { generateNarrativeResult } from "@/lib/llm";
 
@@ -388,7 +389,7 @@ export async function prefillFor(
         where: {
           id: opportunityId,
           accountId,
-          OR: [{ stage: "CLOSED_WON" }, { quotes: { some: { status: "ACCEPTED" } } }],
+          OR: [{ stage: WON_STAGE }, { quotes: { some: { status: "ACCEPTED" } } }],
         },
         select: {
           id: true,
