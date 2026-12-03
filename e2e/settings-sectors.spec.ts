@@ -23,8 +23,12 @@ test.afterAll(async () => {
 });
 
 /** An organisation with the standard sectors, an admin, and one account in Mining. */
-async function newOrganisation(testInfo: { project: { name: string }; retry: number }) {
-  const id = `${RUN}${testInfo.project.name.replace(/[^a-z0-9]/g, "")}${testInfo.retry}`;
+// One organisation per test, project and retry: the slug must be unique.
+async function newOrganisation(
+  testInfo: { project: { name: string }; retry: number },
+  test: string,
+) {
+  const id = `${RUN}${test}${testInfo.project.name.replace(/[^a-z0-9]/g, "")}${testInfo.retry}`;
   const seeded = await db.user.findUniqueOrThrow({ where: { email: e2eUser.email } });
   const org = await db.organisation.create({
     data: {
@@ -70,7 +74,7 @@ test("an admin renames, adds and archives sectors, cannot delete one in use, and
   page,
 }, testInfo) => {
   test.slow();
-  const { org, admin } = await newOrganisation(testInfo);
+  const { org, admin } = await newOrganisation(testInfo, "a");
   await signInAs(page, admin.email);
 
   // Through the normal navigation (the sidebar is a drawer on a phone).
@@ -143,7 +147,7 @@ test("the sector page keeps working after a rename: links use the key", async ({
   page,
 }, testInfo) => {
   test.slow();
-  const { org, admin } = await newOrganisation(testInfo);
+  const { org, admin } = await newOrganisation(testInfo, "b");
   await db.sectorOption.updateMany({
     where: { organisationId: org.id, key: "EDUCATION_HEALTH" },
     data: { name: "Schools and clinics" },
