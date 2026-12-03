@@ -47,19 +47,27 @@ before was a merge nobody had tested; these steps exist to stop that.
 4. **The gate:**
    - `git push` runs the fast part (lint, typecheck, unit tests) through the pre-push hook. A
      work-in-progress push to your own branch may skip it with `--no-verify`.
-   - `pnpm verify` runs everything CI used to: lint, typecheck, unit tests with the coverage
-     floor, integration tests, build and Playwright e2e against the production build. It needs
-     the local database (`docker compose up`). Paste its last line ("Verified <sha>: ... all
-     green.") into the PR description.
-   - `pnpm verify --no-e2e` skips Playwright, for a quick re-check after a rebase that touched
-     no UI.
+   - `pnpm verify` is the gate for a PR, sized to the change: lint, typecheck, the unit and
+     integration tests whose imports reach a changed file (`vitest --changed`), and only the
+     Playwright specs the change touches, against a production build.
+     `scripts/e2e-affected.sh` picks them: a changed spec, the specs that open a changed screen
+     or a screen backed by a changed module, and a broad sweep (smoke, layout, 390px, auth) when
+     shared code changes (components, lib, schema, dependencies, e2e helpers). Docs and
+     test-only changes run no e2e. It needs the local database (`docker compose up`). Paste its
+     last line ("Verified <sha>: ... all green.") into the PR description.
+   - `pnpm verify --full` runs everything CI used to: unit tests with the coverage floor,
+     integration tests, build and the whole e2e suite. Run it on dev before a stage deploy, and
+     for a change you cannot size (a big refactor, a dependency upgrade).
+   - `pnpm verify --no-e2e` is `--full` without Playwright.
    - `pnpm verify --server` runs the same gate without loading your laptop: lint, typecheck,
      unit, integration tests and the build run on the dev/stage host in throwaway containers;
      then the host serves that build with a fresh, minimally seeded database, and only
      Playwright's browser runs on your machine, through an SSH tunnel. Add `--no-e2e` or
      `--fast` as above. It checks the last commit, so commit first. Needs SSH to the host (the
      root alias, or your team key with `DEPLOY_SSH=crm-<name>@<host> DEPLOY_CMD=""`) and local
-     ports 13100 and 13101 free. With `BALLOCRM_VERIFY=server` in your shell the pre-push hook
+     ports 13100 and 13101 free. It is sized like the local default (fast checks on the host,
+     then only the affected specs); add `--full` for the whole gate. With
+     `BALLOCRM_VERIFY=server` in your shell the pre-push hook
      runs its fast check on the host too.
    - `pnpm verify:host` runs the whole gate, e2e included, on the host, detached from your
      laptop (`ballocrm dev verify-bg`, followed with `verify-status`): a stalled laptop or a
@@ -67,8 +75,9 @@ before was a merge nobody had tested; these steps exist to stop that.
 5. **Merging:** rebase on dev, run `pnpm verify` again (anything merged since counts), read the
    whole diff, then squash-merge. Never merge with `[skip ci]` or "tests pass on my branch" from
    before the rebase. After merging, pull dev and spend a minute in the app.
-6. **Deploying:** `pnpm deploy:env dev|stage [ref]` from a checkout (it builds the images on the
-   host and checks `/api/v1/health`). See `docs/07-dev-setup/environments-and-deployment.md`.
+6. **Deploying:** before a stage deploy, run `pnpm verify --full` (or `pnpm verify:host`) on the
+   dev commit you are promoting. Deploy with `pnpm deploy:env dev|stage [ref]` from a checkout
+   (it builds the images on the host and checks `/api/v1/health`). See `docs/07-dev-setup/environments-and-deployment.md`.
 
 ## Database
 
