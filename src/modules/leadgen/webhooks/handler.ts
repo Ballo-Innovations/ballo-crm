@@ -18,7 +18,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { toJson } from "@/modules/integrations/log";
 import { openValue } from "@/modules/integrations/webhook-secrets/service";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
-import type { IntakeOutcome } from "@/modules/pipeline/intake/types";
+import type { IntakeItem, IntakeOutcome } from "@/modules/pipeline/intake/types";
 
 import { ensureLeadSources, itemWithRef } from "../runner";
 import { runError, tallyOutcomes, ZERO_COUNTS, type RunCounts } from "../service";
@@ -332,7 +332,7 @@ async function deliver(
   if (!plan || !planIncludesLeadSource(plan, def.plan)) return skip("NEEDS_UPGRADE");
   if (!row.enabled) return skip("DISABLED");
 
-  let items;
+  let items: readonly IntakeItem[];
   try {
     const config = def.configSchema.parse(row.config ?? {});
     items = loaded.parse(payload, { organisationId, config, now: opts.now });

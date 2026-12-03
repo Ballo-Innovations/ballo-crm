@@ -19,7 +19,7 @@ import { createFetchHttpClient } from "./http";
 import { toJson } from "./log";
 import { getAdapter, type RegistryDeps } from "./registry";
 import { IntegrationError, toFailure } from "./service";
-import type { AdapterResult, HttpClient } from "./types";
+import type { AdapterResult, HttpClient, HttpResponse } from "./types";
 
 /** The channels a reply can go out on. */
 export const REPLY_CHANNELS = ["WHATSAPP", "FACEBOOK", "INSTAGRAM", "SMS", "EMAIL"] as const;
@@ -113,7 +113,7 @@ export function getConversationAdapter(
     const request = { to, body };
     let connection: Awaited<ReturnType<typeof connectionToken>> = null;
     try {
-      let res;
+      let res: HttpResponse;
       if (s.mode === "mock") {
         res = await http({
           method: "POST",

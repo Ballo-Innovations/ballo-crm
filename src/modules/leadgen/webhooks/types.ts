@@ -75,7 +75,7 @@ export type LeadWebhookView = {
   /** True when the organisation makes its own secret for it; false for a platform app. */
   ownSecret: boolean;
   built: boolean;
-  /** When the current own secret was made (LeadSource.updatedAt at the time); null without. */
+  /** Has its own secret (or, for a platform app's source, the app secret is configured). */
   hasSecret: boolean;
   /** The stored secret cannot be decrypted with the server's key: make a new one. */
   unreadable: boolean;
