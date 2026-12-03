@@ -124,4 +124,5 @@ interactive transactions the app uses. It remains the right second layer and is 
     `paidUntil` for one billed by hand.
 - Not built yet (E12 tickets): per-organisation sectors,
   currency and time zone (still the fixed list, kwacha and Lusaka time), free-form stages beyond
-  the six, per-organisation webhook secrets and recommendation rules, and RLS.
+  the six, per-organisation recommendation rules, and RLS. (Per-organisation webhook secrets
+  were added by E12-19.)

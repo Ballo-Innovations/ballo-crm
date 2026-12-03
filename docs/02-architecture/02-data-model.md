@@ -80,6 +80,18 @@ read-only (paying is the way out). No card, PIN or wallet secret is stored. Migr
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PasswordResetToken` | A self-service reset link: `userId`, unique `tokenHash` (SHA-256; the token itself is never stored), `expiresAt` (30 minutes), `usedAt`. Not tenant data. |
 
+## Webhook secrets (E12-19)
+
+Migration `20261203130000_webhook_secrets`. Tenant data: `organisationId` with the ADR-005
+default.
+
+| Table                | What it holds                                                                                                                                                                                                                                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `WebhookSecret`      | An organisation's own signing secret for one inbound webhook: `kind` (`WebhookKind`: `EMAIL_INBOUND`, `BALLOADS`), unique per organisation and kind. `secret` and `previousSecret` are AES-256-GCM ciphertext under `WEBHOOK_ENCRYPTION_KEY` (never the secret in clear), `previousValidUntil` (end of the rotation overlap), `rotatedAt`, `createdAt` |
+| `WebhookKind` (enum) | `EMAIL_INBOUND BALLOADS`                                                                                                                                                                                                                                                                                                                               |
+
+No row means the organisation is still verified with the environment-wide secret.
+
 ## Lead engine (E13, `docs/01-product/05-lead-engine-spec.md`)
 
 Added in one migration by E13-02, with a timestamp after `20261202181000_pipeline_stages`. Every

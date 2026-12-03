@@ -40,10 +40,14 @@ organisation:
   `PLATFORM_ORG_SLUG`.
 - **API keys** belong to an organisation; `POST /api/v1/leads/intake` creates the lead in the
   key's organisation.
-- **Webhook secrets are still one per environment** (`EMAIL_WEBHOOK_SECRET`,
-  `BALLOADS_WEBHOOK_SECRET`), shared by every organisation. Per-organisation secrets are not
-  built (E12 tickets), and neither is a BalloAds key per organisation: every organisation sends
-  through the environment's one BalloAds key.
+- **Webhook secrets are per organisation (E12-19).** Each organisation makes its own secret
+  for each inbound webhook in Settings > Integrations (shown once, stored encrypted with
+  `WEBHOOK_ENCRYPTION_KEY`). A call is verified only with the secrets of the organisation it is
+  for: its own, plus the one it replaced for 24 hours after a rotation. An organisation that has
+  not made one is still verified with the environment-wide `EMAIL_WEBHOOK_SECRET` or
+  `BALLOADS_WEBHOOK_SECRET` (the migration path; security doc and runbook). Code:
+  `src/modules/integrations/webhook-secrets/`. There is still no BalloAds API key per
+  organisation: every organisation sends through the environment's one key.
 
 ## Mock integrations service (`mock-integrations/`, Express, port 4100)
 
@@ -120,7 +124,8 @@ Africa's Talking and Resend options. Owner: Dev C (Chisowa).
   `getAdapter('sms' | 'email' | 'whatsapp')`. The Messages page (`src/modules/messages/`) is the
   main caller.
 - **Inbound:** BalloAds delivery receipts and replies arrive at
-  `POST /api/v1/webhooks/balloads?org=<slug>`, verified with `BALLOADS_WEBHOOK_SECRET`. A bad or
+  `POST /api/v1/webhooks/balloads?org=<slug>`, verified with the organisation's own secret, or
+  `BALLOADS_WEBHOOK_SECRET` while it has none. A bad or
   missing signature, or an unknown `org`, returns 401 and writes nothing. Each verified event writes an `IntegrationLog` row and,
   for replies, an `EngagementEvent` on the matching contact's account.
 - **Failures:** a BalloAds error or timeout is logged as a failed `IntegrationLog` row and never
@@ -128,11 +133,12 @@ Africa's Talking and Resend options. Owner: Dev C (Chisowa).
 - **Mock parity:** `mock-integrations` mirrors the BalloAds request and response shapes, so
   switching modes changes no calling code.
 
-| Variable                  | Purpose                                 |
-| ------------------------- | --------------------------------------- |
-| `BALLOADS_API_URL`        | Base URL of the BalloAds API            |
-| `BALLOADS_API_KEY`        | API key, sent on every request          |
-| `BALLOADS_WEBHOOK_SECRET` | Verifies inbound webhooks from BalloAds |
+| Variable                  | Purpose                                                                            |
+| ------------------------- | ---------------------------------------------------------------------------------- |
+| `BALLOADS_API_URL`        | Base URL of the BalloAds API                                                       |
+| `BALLOADS_API_KEY`        | API key, sent on every request                                                     |
+| `BALLOADS_WEBHOOK_SECRET` | Verifies inbound webhooks from BalloAds for organisations without their own secret |
+| `WEBHOOK_ENCRYPTION_KEY`  | Encrypts the per-organisation webhook secrets at rest                              |
 
 **Where the key lives:** local, in your own `.env` (copied from the team's private access doc);
 deployed, in `/var/apps/ballocrm-<env>/deploy/.env` on the host and in the Vercel project's
@@ -168,9 +174,9 @@ assumed shapes, so mock and live mode behave alike.
    `recipients[]`, the same as SMS (the README does not name it).
 2. **Delivery receipts and replies.** _Assumed:_ BalloAds pushes them to
    `POST /api/v1/webhooks/balloads`; no polling is built. Signature (_assumed_): header
-   `x-balloads-signature: sha256=<hex>`, the HMAC-SHA256 of the raw body keyed with
-   `BALLOADS_WEBHOOK_SECRET` (the `sha256=` prefix is optional). No secret configured means every
-   request is rejected. There is no timestamp, so replay protection is a follow-up once BalloAds
+   `x-balloads-signature: sha256=<hex>`, the HMAC-SHA256 of the raw body keyed with the
+   organisation's own secret, or `BALLOADS_WEBHOOK_SECRET` while it has none (the `sha256=`
+   prefix is optional). No secret for the organisation means every request is rejected. There is no timestamp, so replay protection is a follow-up once BalloAds
    says what it sends. Payloads (_assumed_, `?` marks optional fields):
 
    ```text

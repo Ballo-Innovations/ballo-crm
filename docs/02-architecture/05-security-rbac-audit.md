@@ -50,6 +50,26 @@ read or change another's data.
   caller, in memory). Known gap: the email adapter writes each outgoing message to
   `IntegrationLog`, so the link is readable there by the organisation's own admins, as signing
   links are.
+- **Webhook secrets are per organisation (E12-19).** The inbound email and BalloAds webhooks
+  verify a call for `?org=<slug>` only with that organisation's secrets, so a secret of A never
+  verifies a call for B. A slug-less BalloAds delivery receipt must be signed with the secret of
+  the organisation that sent the message it names. An admin makes the secret in Settings >
+  Integrations; it is shown once and never returned by any API or written to the audit log
+  (the audit row keeps only which webhook and when).
+  - **Encrypted, not hashed.** Checking an HMAC needs the secret itself, so a one-way hash (as
+    for API keys and invitation tokens) cannot work. The secret is stored encrypted with
+    AES-256-GCM under `WEBHOOK_ENCRYPTION_KEY` from the environment, with a fresh IV each time
+    and the organisation id and webhook as authenticated data, so a value copied onto another
+    organisation's row does not decrypt. A database dump alone does not reveal the secrets; the
+    key lives only in the host `.env`. Losing or changing the key makes the stored secrets
+    unreadable: those calls are refused until the admin rotates.
+  - **Rotation** keeps the previous secret valid for 24 hours, or ends it at once when the admin
+    says it leaked. Every secret accepted is checked, so the time taken does not show which.
+  - **Migration path:** an organisation without its own secret is verified with the
+    environment-wide `EMAIL_WEBHOOK_SECRET` or `BALLOADS_WEBHOOK_SECRET` until it makes one;
+    from then on the environment-wide secret no longer counts for it. Blanking those variables
+    once every organisation has its own retires them (runbook).
+  - An unknown slug, a missing secret and a bad signature all answer the same 401.
 - **Proof:** an `isolation.int.test.ts` in each module, and `src/lib/tenant-scope.test.ts`.
 - **Platform admins (E12-14).** `User.platformAdmin` marks Ballo staff who run the platform. It
   is not a role and not in the session: every use reads it from the database. They open
@@ -64,8 +84,7 @@ read or change another's data.
   with the session, not trusted from the token); API keys answer 401; both webhooks answer 401
   exactly like a bad signature, including a BalloAds delivery receipt that names no slug; the
   enquiry form is a 404; and the write gate refuses anything that still gets through.
-- **Not built:** Postgres row-level security as a second layer (E12-09) and per-organisation
-  webhook secrets (one secret per environment today).
+- **Not built:** Postgres row-level security as a second layer (E12-09).
 
 ## Roles & permissions
 
