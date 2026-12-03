@@ -60,6 +60,7 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   mock-integrations serves each source's fixtures (`pnpm leads:feeds`) and a mock OAuth;
   `pnpm leads:replay` replays a recorded payload against a local app.
 
+- Free-form pipeline stages (E12-17): each organisation owns its pipeline. In Settings > Pipeline stages (and at onboarding, where Brutus may propose its own stages) an admin adds open stages, renames and re-weights them, moves them up and down and removes the ones it does not use (two to ten open stages); won and lost always exist and can only be renamed. A stage keeps its key when renamed or moved, and one that holds deals cannot be removed (a foreign key backs this). The board, the drawer's stage switch, the sales dashboard's stage table and funnel, the focus list, the insights and Brutus all follow the organisation's list; the scoring and dashboards specs are written against stage position and probability, and the worked example (58 / GOLD) holds on the default stages. Migration `20261204100000_pipeline_stage_keys` keeps every deal's stage (the standard keys stay), drops the `Stage` enum and the "switched off" flag: a switched-off stage with no deals leaves the list.
 - Messages: the New message picker lists matching leads with an "Open lead" link, and "Add a
   contact" saves someone new on an account (name and a phone or email) and opens the
   conversation with them.
