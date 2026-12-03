@@ -16,6 +16,7 @@ import {
 } from "@/modules/cims/queries";
 import { parseAuditParams } from "@/modules/cims/service";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
+import { getLeadSourcesView, listSourceRuns } from "@/modules/leadgen/queries";
 import { listInvites } from "@/modules/organisations/queries";
 import { getLeadProfileView } from "@/modules/lead-profile/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
@@ -29,6 +30,7 @@ import { AuditTab } from "./audit-tab";
 import { BillingTab } from "./billing-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
+import { LeadSourcesLoading, LeadSourcesTab } from "./lead-sources-tab";
 import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
 import { SectorsLoading, SectorsTab } from "./sectors-tab";
@@ -45,6 +47,7 @@ const TABS = [
   { key: "stages", label: "Pipeline stages" },
   { key: "sectors", label: "Sectors" },
   { key: "lead-profile", label: "Lead profile" },
+  { key: "lead-sources", label: "Lead sources" },
   { key: "keys", label: "API keys" },
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
@@ -93,6 +96,13 @@ export default async function SettingsPage({
               </Suspense>
             }
           />
+        ) : tab === "lead-sources" ? (
+          <Suspense fallback={<LeadSourcesLoading />}>
+            <LeadSourcesSection
+              user={user}
+              open={typeof raw.open === "string" && raw.open ? raw.open : null}
+            />
+          </Suspense>
         ) : tab === "stages" ? (
           <Suspense fallback={<StagesLoading />}>
             <StagesSection user={user} />
@@ -153,6 +163,15 @@ async function SectorsSection({ user }: { user: SessionUser }) {
 /** Read inside its own boundary, so the tab shows its loading state while the stages load. */
 async function StagesSection({ user }: { user: SessionUser }) {
   return <StagesTab view={await getStageSettings(user).catch(() => "error" as const)} />;
+}
+
+/** E13-09: the sources, and the open one's run history, inside their own loading boundary. */
+async function LeadSourcesSection({ user, open }: { user: SessionUser; open: string | null }) {
+  const [view, runs] = await Promise.all([
+    getLeadSourcesView(user).catch(() => "error" as const),
+    open ? listSourceRuns(user, open).catch(() => "error" as const) : null,
+  ]);
+  return <LeadSourcesTab view={view} runs={runs} />;
 }
 
 /** E13-46: the list and the retention periods, read inside their own loading boundary. */

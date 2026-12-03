@@ -10,6 +10,8 @@ import type { Prisma } from "@prisma/client";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
+import { organisationPlan } from "@/lib/organisation";
+import { planIncludesLeadSource } from "@/lib/plans";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
@@ -19,11 +21,20 @@ import { leadReadFilter } from "@/modules/pipeline/queries";
 import { canEditLead } from "@/modules/pipeline/service";
 import { appendNote } from "@/modules/pipeline/intake/service";
 
-import { runSource, type RunnerDeps, type SourceRunResult } from "./runner";
-import { normaliseIdentity, withoutMergeSuggestions } from "./service";
+import { configErrors, configFields, configFromForm } from "./config-form";
+import { ensureLeadSources, runSource, type RunnerDeps, type SourceRunResult } from "./runner";
+import { normaliseIdentity, skipMessage, withoutMergeSuggestions } from "./service";
 import { sourceDefinition } from "./sources/registry";
 import { JOINABLE_STATUSES, saveEvidence } from "./store";
-import { identitySchema, mergeLeadSchema, rejectLeadSchema, sourceKeySchema } from "./types";
+import {
+  bulkReviewSchema,
+  identitySchema,
+  mergeLeadSchema,
+  rejectLeadSchema,
+  sourceKeySchema,
+  updateLeadSourceSchema,
+  type BulkReviewResult,
+} from "./types";
 
 const REVIEW_FIELDS = {
   id: true,
@@ -128,6 +139,31 @@ export async function rejectSuggestedLead(user: SessionUser, leadId: string, raw
     }),
   );
   return { id: saved.id, status: saved.status };
+}
+
+/**
+ * Bulk accept or reject from the review queue (E13-08): each lead goes through the single-lead
+ * write above, so each is checked and audited on its own. A lead that cannot be reviewed (gone,
+ * not the user's, already reviewed) is reported and does not stop the rest.
+ */
+export async function reviewSuggestedLeads(
+  user: SessionUser,
+  raw: unknown,
+): Promise<BulkReviewResult> {
+  assertCan(user, "records.edit");
+  const input = parseInput(bulkReviewSchema, raw);
+  const out: BulkReviewResult = { done: [], failed: [] };
+  for (const id of [...new Set(input.ids)]) {
+    try {
+      if (input.action === "accept") await acceptSuggestedLead(user, id);
+      else await rejectSuggestedLead(user, id, { reason: input.reason });
+      out.done.push(id);
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+      out.failed.push({ id, message: err.message });
+    }
+  }
+  return out;
 }
 
 /**
@@ -295,4 +331,96 @@ export async function runLeadSourceNow(
     },
     () => runSource(user.organisationId, key, { actor: user, now: opts.now, deps: opts.deps }),
   );
+}
+
+// ---------- Settings, Lead sources (E13-09) ----------
+
+const SOURCE_FIELDS = {
+  id: true,
+  key: true,
+  enabled: true,
+  intervalMinutes: true,
+  threshold: true,
+  config: true,
+} as const;
+
+/**
+ * PATCH /admin/lead-sources/{key}: an admin turns a source on or off and sets its interval,
+ * review threshold and settings, in their own organisation. ADMIN only; an unknown key is
+ * NOT_FOUND. A source not built yet, or not in the plan, cannot be turned on. The settings are
+ * checked by the source's own config schema, with an error per field (`config.<field>`). The
+ * secret is never read or returned. Audited as an UPDATE of the source.
+ */
+export async function updateLeadSource(user: SessionUser, rawKey: unknown, raw: unknown) {
+  assertCan(user, "admin.manage");
+  const { key } = parseInput(sourceKeySchema, { key: rawKey });
+  const def = sourceDefinition(key);
+  if (!def) throw new AppError("NOT_FOUND", "There is no source with this key.");
+  const input = parseInput(updateLeadSourceSchema, raw);
+  const db = tenantDb(user.organisationId);
+
+  if (input.enabled) {
+    if (!def.built) throw new AppError("CONFLICT", "This source is not built yet.");
+    const plan = await organisationPlan(user.organisationId);
+    if (!plan || !planIncludesLeadSource(plan, def.plan)) {
+      throw new AppError("FORBIDDEN", skipMessage("NEEDS_UPGRADE", def));
+    }
+  }
+  if (def.mode === "webhook" && input.intervalMinutes !== undefined && input.intervalMinutes) {
+    throw new AppError("VALIDATION", "A webhook source has no schedule.", {
+      intervalMinutes: "A webhook source has no schedule.",
+    });
+  }
+
+  let found = await db.leadSource.findFirst({ where: { key }, select: SOURCE_FIELDS });
+  if (!found) {
+    await ensureLeadSources(db);
+    found = await db.leadSource.findFirst({ where: { key }, select: SOURCE_FIELDS });
+  }
+  if (!found) throw new AppError("NOT_FOUND", "There is no source with this key.");
+  const before = found;
+
+  let config: Prisma.InputJsonValue | undefined;
+  if (input.config !== undefined) {
+    const values = configFromForm(configFields(def.configSchema), input.config, before.config);
+    const parsed = def.configSchema.safeParse(values);
+    if (!parsed.success) {
+      const fields = Object.fromEntries(
+        Object.entries(configErrors(parsed.error)).map(([f, m]) => [`config.${f}`, m]),
+      );
+      throw new AppError("VALIDATION", "Check the highlighted settings.", fields);
+    }
+    config = json(parsed.data);
+  }
+
+  const saved = await withAudit(
+    {
+      actor: user,
+      entity: "LeadSource",
+      entityId: key,
+      action: "UPDATE",
+      before,
+      after: (r: unknown) => r,
+    },
+    () =>
+      db.leadSource.update({
+        where: { id: before.id },
+        data: {
+          ...(input.enabled !== undefined && { enabled: input.enabled }),
+          ...(input.intervalMinutes !== undefined && { intervalMinutes: input.intervalMinutes }),
+          ...(input.threshold !== undefined && { threshold: input.threshold }),
+          ...(config !== undefined && { config }),
+          // A source switched back on starts with a clean slate, not its old failure.
+          ...(input.enabled === true && !before.enabled && { lastStatus: null }),
+        },
+        select: SOURCE_FIELDS,
+      }),
+  );
+  return {
+    key: saved.key,
+    enabled: saved.enabled,
+    intervalMinutes: saved.intervalMinutes,
+    threshold: saved.threshold,
+    config: saved.config,
+  };
 }

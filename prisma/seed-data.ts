@@ -1,7 +1,17 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import type { LeadChannel, LeadStatus, Lifecycle, Role, Tier } from "@prisma/client";
+import type {
+  Grade,
+  LeadChannel,
+  LeadKind,
+  LeadLawfulBasis,
+  LeadStatus,
+  Lifecycle,
+  MessageDirection,
+  Role,
+  Tier,
+} from "@prisma/client";
 
 import type { SectorKey } from "../src/modules/sectors/types";
 
@@ -470,4 +480,409 @@ export function seedLeadProfile(): SeedLeadProfile {
     exampleCustomers: ["Zambezi Commercial Bank", "Copperbelt Smelting Co"],
     origin: "MANUAL",
   };
+}
+
+export type SeedSuggestedLead = {
+  /** Stable key, so a second seed run leaves the lead (and what a reviewer did to it) alone. */
+  channelRef: string;
+  channel: LeadChannel;
+  sourceKey: string;
+  company: string;
+  contactName: string;
+  email: string | null;
+  phone: string | null;
+  sector: SectorKey | null;
+  status: Extract<LeadStatus, "SUGGESTED" | "REJECTED">;
+  kind: LeadKind;
+  confidence: number;
+  fitScore: number;
+  grade: Grade;
+  lawfulBasis: LeadLawfulBasis;
+  ownerEmail: string | null;
+  rejectedReason: string | null;
+  ageDays: number;
+  evidence: { url: string | null; title: string | null; snippet: string; kind: string }[];
+  messages: { direction: MessageDirection; body: string; minutesAfter: number }[];
+  /** Enriched fields with where each came from (lead engine spec section 9). */
+  enrichment: Record<string, { value: string; url: string | null; quote: string | null }>;
+};
+
+/**
+ * The review queue on /leads (E13-08): suggestions from nine lead sources waiting for a person,
+ * with the evidence that made each one, and three already turned down. Fictional organisations
+ * and example.zm addresses only (E10-08).
+ */
+export function seedSuggestedLeads(): SeedSuggestedLead[] {
+  const base = {
+    email: null,
+    phone: null,
+    kind: "NEW_BUSINESS" as const,
+    lawfulBasis: "PUBLIC_BUSINESS_LISTING" as const,
+    ownerEmail: null,
+    rejectedReason: null,
+    messages: [],
+    enrichment: {},
+    status: "SUGGESTED" as const,
+  };
+  return [
+    {
+      ...base,
+      channelRef: "demo-suggested-1",
+      channel: "TENDER",
+      sourceKey: "tenders",
+      company: "Kafue Basin Water Trust",
+      contactName: "Procurement Office",
+      sector: "GOVERNMENT",
+      confidence: 75,
+      fitScore: 46,
+      grade: "SILVER",
+      ageDays: 0,
+      evidence: [
+        {
+          url: "https://tenders.example.zm/notices/kbwt-2026-114",
+          title: "KBWT/2026/114: Wide area network for six pumping stations",
+          snippet:
+            "The Trust invites sealed bids for the supply, installation and support of a wide area network linking six pumping stations to the Kafue head office.",
+          kind: "NOTICE",
+        },
+        {
+          url: "https://tenders.example.zm/notices/kbwt-2026-114/addendum-1",
+          title: "Addendum 1: closing date moved",
+          snippet: "The closing date for KBWT/2026/114 is moved to 19 January 2027 at 10:00 hours.",
+          kind: "NOTICE",
+        },
+      ],
+      enrichment: {
+        website: {
+          value: "kafuebasinwater.example.zm",
+          url: "https://tenders.example.zm/notices/kbwt-2026-114",
+          quote: "Enquiries: kafuebasinwater.example.zm",
+        },
+      },
+    },
+    {
+      ...base,
+      channelRef: "demo-suggested-2",
+      channel: "NEWS",
+      sourceKey: "news",
+      company: "Solwezi Copper Logistics",
+      contactName: "Mwila Kasonde",
+      sector: "MINING",
+      confidence: 64,
+      fitScore: 72,
+      grade: "GOLD",
+      ageDays: 1,
+      evidence: [
+        {
+          url: "https://news.example.zm/business/solwezi-dry-port-opens",
+          title: "New dry port to open outside Solwezi next quarter",
+          snippet:
+            "Solwezi Copper Logistics says the new dry port will need connectivity for customs systems and 24-hour camera monitoring before it opens in March.",
+          kind: "ARTICLE",
+        },
+      ],
+      enrichment: {
+        town: {
+          value: "Solwezi",
+          url: "https://news.example.zm/business/solwezi-dry-port-opens",
+          quote: "the new dry port outside Solwezi",
+        },
+        employeeCount: {
+          value: "180",
+          url: "https://solwezicopperlogistics.example.zm/about",
+          quote: "our team of 180 drivers, clerks and engineers",
+        },
+      },
+    },
+    {
+      ...base,
+      channelRef: "demo-suggested-3",
+      channel: "WEB",
+      sourceKey: "prospecting",
+      company: "Chingola Cold Storage",
+      contactName: "Esther Mumba",
+      email: "esther@chingolacold.example.zm",
+      sector: "RETAIL",
+      confidence: 58,
+      fitScore: 61,
+      grade: "GOLD",
+      ageDays: 2,
+      ownerEmail: "nkandu@compass.zm",
+      evidence: [
+        {
+          url: "https://chingolacold.example.zm/expansion",
+          title: "Our second warehouse",
+          snippet:
+            "Our second cold store in Chingola opens in February, with room for 2,000 pallets and a new stock system shared with our Kitwe site.",
+          kind: "PAGE",
+        },
+      ],
+      enrichment: {
+        sector: {
+          value: "Retail",
+          url: "https://chingolacold.example.zm/about",
+          quote: "cold storage and distribution for supermarkets",
+        },
+      },
+    },
+    {
+      ...base,
+      channelRef: "demo-suggested-4",
+      channel: "REGISTRY",
+      sourceKey: "regulator",
+      company: "Mazabuka Rural Broadband",
+      contactName: "Licensing Desk",
+      sector: "TELECOMS",
+      confidence: 52,
+      fitScore: 38,
+      grade: "BRONZE",
+      ageDays: 3,
+      evidence: [
+        {
+          url: "https://regulator.example.zm/licences/2026/isp-0412",
+          title: "Internet service licence granted: ISP/0412",
+          snippet:
+            "Mazabuka Rural Broadband Limited is granted an internet service licence for Southern Province, valid for ten years.",
+          kind: "NOTICE",
+        },
+      ],
+    },
+    {
+      ...base,
+      channelRef: "demo-suggested-5",
+      channel: "SIGNAL",
+      sourceKey: "job-postings",
+      company: "Ndola Lakeside Clinic",
+      contactName: "Human Resources",
+      sector: "EDUCATION_HEALTH",
+      confidence: 47,
+      fitScore: 55,
+      grade: "SILVER",
+      ageDays: 4,
+      evidence: [
+        {
+          url: "https://jobs.example.zm/listing/ndola-lakeside-it-officer",
+          title: "IT Officer, Ndola Lakeside Clinic",
+          snippet:
+            "The IT Officer will lead the move of our patient records to a hosted system and manage the link between our two sites.",
+          kind: "POST",
+        },
+      ],
+    },
+    {
+      ...base,
+      channelRef: "demo-suggested-6",
+      channel: "WHATSAPP",
+      sourceKey: "whatsapp",
+      company: "Chipata Agro Traders",
+      contactName: "Daniel Phiri",
+      phone: "+260977412233",
+      sector: "RETAIL",
+      confidence: 60,
+      fitScore: 49,
+      grade: "SILVER",
+      lawfulBasis: "ASKED_US",
+      ageDays: 0,
+      evidence: [
+        {
+          url: null,
+          title: "WhatsApp message",
+          snippet:
+            "Hello, do you have fibre in Chipata? We need internet for our depot and two shops.",
+          kind: "MESSAGE",
+        },
+      ],
+      messages: [
+        {
+          direction: "IN",
+          body: "Hello, do you have fibre in Chipata? We need internet for our depot and two shops.",
+          minutesAfter: 0,
+        },
+        {
+          direction: "OUT",
+          body: "Thank you for your message. Which company is this for, and where is the depot?",
+          minutesAfter: 1,
+        },
+        {
+          direction: "IN",
+          body: "Chipata Agro Traders, on the Great East Road near the market.",
+          minutesAfter: 6,
+        },
+      ],
+    },
+    {
+      ...base,
+      channelRef: "demo-suggested-7",
+      channel: "FACEBOOK",
+      sourceKey: "meta-comments",
+      company: "Mongu Rice Millers",
+      contactName: "Inonge Mwiya",
+      sector: null,
+      confidence: 41,
+      fitScore: 33,
+      grade: "BRONZE",
+      lawfulBasis: "ASKED_US",
+      ageDays: 1,
+      ownerEmail: "mutale@compass.zm",
+      evidence: [
+        {
+          url: "https://facebook.example.zm/posts/2026-11-28-fibre-launch?comment=8812",
+          title: "Comment on our fibre launch post",
+          snippet: "How much is a business line in Mongu? We are at the mill near the harbour.",
+          kind: "POST",
+        },
+      ],
+    },
+    {
+      ...base,
+      channelRef: "demo-suggested-8",
+      channel: "X",
+      sourceKey: "x",
+      company: "Livingstone Adventure Lodges",
+      contactName: "@lsadventurelodges",
+      sector: null,
+      confidence: 35,
+      fitScore: 42,
+      grade: "SILVER",
+      lawfulBasis: "ASKED_US",
+      ageDays: 2,
+      evidence: [
+        {
+          url: "https://x.example.zm/lsadventurelodges/status/1862",
+          title: "Post mentioning us",
+          snippet:
+            "Guests keep asking for better wifi at our river camps. Who can do a proper link out here? Tagging the big networks.",
+          kind: "POST",
+        },
+      ],
+    },
+    {
+      ...base,
+      channelRef: "demo-suggested-9",
+      channel: "WEB",
+      sourceKey: "lookalikes",
+      company: "Kabwe Mining Supplies",
+      contactName: "Joseph Chanda",
+      sector: "MINING",
+      confidence: 55,
+      fitScore: 77,
+      grade: "GOLD",
+      ageDays: 5,
+      evidence: [
+        {
+          url: "https://kabwemining.example.zm/branches",
+          title: "Branches",
+          snippet:
+            "Branches in Kabwe, Kapiri Mposhi and Mkushi, serving mines across Central Province with spares and safety gear.",
+          kind: "PAGE",
+        },
+        {
+          url: null,
+          title: "Why it looks like your customers",
+          snippet:
+            "Like two of your Mining accounts: three branches in Central Province, 100 to 250 staff.",
+          kind: "RECOMMENDATION",
+        },
+      ],
+      enrichment: {
+        employeeCount: {
+          value: "140",
+          url: "https://kabwemining.example.zm/about",
+          quote: "140 people across three branches",
+        },
+      },
+    },
+    {
+      ...base,
+      channelRef: "demo-suggested-10",
+      channel: "SIGNAL",
+      sourceKey: "watched-pages",
+      company: "Petauke Grain Depot",
+      contactName: "Operations",
+      sector: null,
+      confidence: 44,
+      fitScore: 29,
+      grade: "BRONZE",
+      ageDays: 6,
+      evidence: [
+        {
+          url: "https://petaukegrain.example.zm/news",
+          title: "Page changed: News",
+          snippet:
+            "We are adding a weighbridge office and need it connected to head office by May.",
+          kind: "PAGE",
+        },
+      ],
+    },
+    {
+      ...base,
+      channelRef: "demo-rejected-1",
+      channel: "WEB",
+      sourceKey: "prospecting",
+      company: "Siavonga Fishing Cooperative",
+      contactName: "Secretary",
+      sector: null,
+      status: "REJECTED",
+      rejectedReason: "Too small",
+      confidence: 30,
+      fitScore: 18,
+      grade: "BRONZE",
+      ageDays: 9,
+      evidence: [
+        {
+          url: "https://siavongafish.example.zm",
+          title: "Home",
+          snippet: "A cooperative of twelve fishing families on the lake shore.",
+          kind: "PAGE",
+        },
+      ],
+    },
+    {
+      ...base,
+      channelRef: "demo-rejected-2",
+      channel: "NEWS",
+      sourceKey: "news",
+      company: "Lusaka Metro Bus Company",
+      contactName: "Communications",
+      sector: "GOVERNMENT",
+      status: "REJECTED",
+      rejectedReason: "Not a real enquiry",
+      confidence: 38,
+      fitScore: 35,
+      grade: "BRONZE",
+      ageDays: 12,
+      evidence: [
+        {
+          url: "https://news.example.zm/city/bus-timetable-change",
+          title: "Bus timetable changes from Monday",
+          snippet: "Routes 4 and 7 will run every 20 minutes from Monday.",
+          kind: "ARTICLE",
+        },
+      ],
+    },
+    {
+      ...base,
+      channelRef: "demo-rejected-3",
+      channel: "REGISTRY",
+      sourceKey: "registry",
+      company: "Kasempa Timber Works",
+      contactName: "Directors",
+      sector: null,
+      status: "REJECTED",
+      rejectedReason: "Outside the area we serve",
+      confidence: 45,
+      fitScore: 22,
+      grade: "BRONZE",
+      ageDays: 15,
+      evidence: [
+        {
+          url: "https://registry.example.zm/companies/120045871",
+          title: "Company registered: Kasempa Timber Works Limited",
+          snippet:
+            "Kasempa Timber Works Limited, registered office Kasempa, North-Western Province.",
+          kind: "NOTICE",
+        },
+      ],
+    },
+  ];
 }

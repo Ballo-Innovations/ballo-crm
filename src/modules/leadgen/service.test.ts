@@ -3,6 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   asEnrichment,
   clampConfidence,
+  confidenceBand,
+  enrichedFields,
+  parseReviewParams,
+  reviewParamsToQuery,
+  reviewScope,
+  sourceLabel,
   companySearchWord,
   evidenceToAdd,
   fillEnrichment,
@@ -23,7 +29,14 @@ import {
   withMergeSuggestions,
   withoutMergeSuggestions,
 } from "./service";
-import { DEFAULT_THRESHOLD, EVIDENCE_MAX, MERGE_SUGGESTIONS_KEY, SNIPPET_MAX } from "./types";
+import {
+  DEFAULT_THRESHOLD,
+  EVIDENCE_MAX,
+  MERGE_SUGGESTIONS_KEY,
+  REJECT_REASONS,
+  SNIPPET_MAX,
+  bulkReviewSchema,
+} from "./types";
 
 // E13-03 intake v2: the pure rules, from the ticket's acceptance criteria and the lead engine
 // spec (docs/01-product/05-lead-engine-spec.md, sections 1, 3, 4, 5).
@@ -320,5 +333,118 @@ describe("enrichment", () => {
     });
     expect(fillEnrichment(null, {})).toEqual({});
     expect(asEnrichment("text")).toEqual({});
+  });
+});
+
+// E13-08: the review queue's pure parts.
+describe("review queue params", () => {
+  it("reads the view, search and filters from the URL and drops unknown values", () => {
+    expect(
+      parseReviewParams({
+        view: "rejected",
+        q: "  kafue ",
+        source: "tenders,nope,news",
+        kind: ["RENEWAL", "SOMETHING"],
+        channel: "TENDER,FAX",
+        confidence: "HIGH,LOW,HUGE",
+        page: "2",
+      }),
+    ).toEqual({
+      view: "rejected",
+      q: "kafue",
+      // In registry order.
+      source: ["tenders", "news"],
+      kind: ["RENEWAL"],
+      channel: ["TENDER"],
+      confidence: ["HIGH", "LOW"],
+      page: 2,
+      pageSize: 25,
+    });
+  });
+
+  it("defaults to the suggested view and page 1", () => {
+    const p = parseReviewParams({ view: "something", page: "-3" });
+    expect(p).toMatchObject({ view: "suggested", page: 1, source: [], confidence: [] });
+    expect(reviewParamsToQuery(p)).toEqual({ view: "suggested" });
+  });
+
+  it("round-trips through the URL", () => {
+    const p = parseReviewParams({ view: "suggested", kind: "WINBACK", confidence: "MEDIUM" });
+    expect(parseReviewParams(reviewParamsToQuery(p))).toEqual(p);
+  });
+});
+
+describe("confidence bands", () => {
+  it.each([
+    [100, "HIGH"],
+    [70, "HIGH"],
+    [69, "MEDIUM"],
+    [40, "MEDIUM"],
+    [39, "LOW"],
+    [0, "LOW"],
+  ] as const)("puts %i in %s", (n, band) => {
+    expect(confidenceBand(n)).toBe(band);
+  });
+
+  it("puts a lead with no confidence in no band", () => {
+    expect(confidenceBand(null)).toBeNull();
+  });
+});
+
+describe("who reviews suggestions", () => {
+  it("is everyone's for managers and admins, own or unassigned for a rep, none for others", () => {
+    expect(reviewScope({ id: "u", role: "ADMIN" })).toEqual({});
+    expect(reviewScope({ id: "u", role: "MANAGER" })).toEqual({});
+    expect(reviewScope({ id: "u", role: "REP" })).toEqual({
+      OR: [{ ownerId: "u" }, { ownerId: null }],
+    });
+    expect(reviewScope({ id: "u", role: "MARKETING" })).toEqual({ id: { in: [] } });
+    expect(reviewScope({ id: "u", role: "READONLY" })).toEqual({ id: { in: [] } });
+  });
+});
+
+describe("enriched fields with their provenance", () => {
+  it("lists each field with its value, link, quote and date, but not the merge suggestions", () => {
+    expect(
+      enrichedFields({
+        town: { value: "Kitwe", url: "https://a.zm", quote: "in Kitwe", at: "2026-12-01" },
+        products: { value: ["Fibre", "Cloud"], at: "2026-12-02" },
+        empty: { value: "  " },
+        [MERGE_SUGGESTIONS_KEY]: { value: [{ leadId: "x", reason: "ID_IN_MESSAGE" }], at: "x" },
+      }),
+    ).toEqual([
+      { field: "town", value: "Kitwe", url: "https://a.zm", quote: "in Kitwe", at: "2026-12-01" },
+      { field: "products", value: "Fibre, Cloud", url: null, quote: null, at: "2026-12-02" },
+    ]);
+  });
+
+  it("is empty for a lead with nothing found", () => {
+    expect(enrichedFields(null)).toEqual([]);
+    expect(enrichedFields([1, 2])).toEqual([]);
+  });
+});
+
+describe("review writes", () => {
+  it("names a source by its registry label, or its key when unknown", () => {
+    expect(sourceLabel("tenders")).toBe("Tenders");
+    expect(sourceLabel("gone")).toBe("gone");
+    expect(sourceLabel(null)).toBeNull();
+  });
+
+  it("offers a short list of reasons, none of them empty", () => {
+    expect(REJECT_REASONS.length).toBeGreaterThanOrEqual(4);
+    expect(REJECT_REASONS.length).toBeLessThanOrEqual(8);
+    for (const r of REJECT_REASONS) expect(r.trim()).toBe(r);
+  });
+
+  it("needs a reason to bulk reject, and at most 100 leads", () => {
+    expect(bulkReviewSchema.safeParse({ action: "accept", ids: ["a"] }).success).toBe(true);
+    expect(bulkReviewSchema.safeParse({ action: "reject", ids: ["a"] }).success).toBe(false);
+    expect(
+      bulkReviewSchema.safeParse({ action: "reject", ids: ["a"], reason: "Too small" }).success,
+    ).toBe(true);
+    expect(bulkReviewSchema.safeParse({ action: "accept", ids: [] }).success).toBe(false);
+    const many = Array.from({ length: 101 }, (_, i) => `l${i}`);
+    expect(bulkReviewSchema.safeParse({ action: "accept", ids: many }).success).toBe(false);
   });
 });

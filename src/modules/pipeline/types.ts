@@ -30,6 +30,13 @@ export const LEAD_STATUSES = Object.values(LeadStatus);
 export const EDITABLE_LEAD_STATUSES = LEAD_STATUSES.filter(
   (s) => s !== LeadStatus.CONVERTED && s !== LeadStatus.SUGGESTED && s !== LeadStatus.REJECTED,
 );
+/**
+ * The statuses of leads a person works, the ones the leads list shows and filters by. Suggested
+ * and rejected leads are seen only in the review queue (E13-08).
+ */
+export const WORKED_LEAD_STATUSES = LEAD_STATUSES.filter(
+  (s) => s !== LeadStatus.SUGGESTED && s !== LeadStatus.REJECTED,
+);
 // Sectors are each organisation's own list (E12-15): see src/modules/sectors.
 /** How a lead came in (E9-09). */
 export const LEAD_CHANNELS = Object.values(LeadChannel);
