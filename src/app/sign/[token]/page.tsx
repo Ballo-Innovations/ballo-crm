@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { CheckCircle2, Link2Off } from "lucide-react";
+import { CheckCircle2, Clock, Download, Link2Off } from "lucide-react";
 
 import { CompassMark } from "@/components/shared/compass-mark";
 import { formatDateTime } from "@/lib/dates";
 import { formatZMW } from "@/lib/money";
+import { recordSigningView } from "@/modules/contracts/mutations";
 import { getSigningView } from "@/modules/contracts/queries";
 
 import { ContractText } from "../../(app)/contracts/contract-parts";
@@ -16,13 +17,15 @@ export const dynamic = "force-dynamic";
 export default async function SignPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const view = await getSigningView(token);
+  // The first open is shown to the sender ("Opened 3 Dec"); a failure here never blocks signing.
+  if (view?.state === "ready") await recordSigningView(token).catch(() => null);
 
   return (
     <main className="bg-shell text-ink min-h-dvh px-4 py-6 md:px-8 md:py-10">
       <div className="mx-auto flex max-w-[760px] flex-col gap-5">
         <div className="flex items-center gap-2.5 text-lg font-bold">
           <CompassMark className="size-7" />
-          <span>Infratel · Contract signing</span>
+          <span>{view?.orgName ?? "BalloCRM"} · Contract signing</span>
         </div>
 
         {!view ? (
@@ -36,8 +39,27 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
             title="You've already signed this contract"
           >
             {view.signer.name} signed &ldquo;{view.contract.title}&rdquo;
-            {view.signer.signedAt ? ` on ${formatDateTime(view.signer.signedAt)}` : ""}. Each link
-            works once, so there is nothing more to do here.
+            {view.signer.signedAt ? ` on ${formatDateTime(view.signer.signedAt)}` : ""}.{" "}
+            {view.signedPdf
+              ? "Everyone has signed: download your copy below."
+              : "Each link works once, so there is nothing more to do here."}
+            {view.signedPdf && (
+              <a
+                href={`/sign/${token}/pdf`}
+                className="bg-signal text-signal-fg mx-auto mt-4 flex h-11 w-fit items-center gap-2 rounded-full px-5 text-sm font-semibold"
+              >
+                <Download className="size-4" aria-hidden /> Signed PDF
+              </a>
+            )}
+          </Notice>
+        ) : view.state === "waiting" ? (
+          <Notice icon={<Clock className="size-6" />} title="It isn't your turn to sign yet">
+            &ldquo;{view.contract.title}&rdquo; is signed in order, and someone before you
+            hasn&apos;t signed yet. You&apos;ll get an email as soon as it&apos;s your turn.
+          </Notice>
+        ) : view.state === "expired" ? (
+          <Notice icon={<Link2Off className="size-6" />} title="This signing link has expired">
+            Links work for 30 days. Ask {view.orgName} to send you a new one; it replaces this link.
           </Notice>
         ) : view.state === "closed" ? (
           <Notice
@@ -65,7 +87,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
               </div>
             </section>
             <section className="bg-card rounded-card p-5 md:p-[26px]">
-              <SignForm token={token} name={view.signer.name} />
+              <SignForm token={token} name={view.signer.name} orgName={view.orgName} />
             </section>
           </>
         )}
@@ -90,7 +112,7 @@ function Notice({
     >
       <span className="bg-soft grid size-14 place-items-center rounded-full">{icon}</span>
       <h1 className="text-[22px] font-semibold">{title}</h1>
-      <p className="text-mute max-w-[440px] text-sm leading-normal">{children}</p>
+      <div className="text-mute max-w-[440px] text-sm leading-normal">{children}</div>
     </section>
   );
 }

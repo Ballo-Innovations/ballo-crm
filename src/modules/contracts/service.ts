@@ -269,3 +269,259 @@ export function renewalsDue<T extends { status: ContractStatus; endDate: Date }>
     })
     .sort((a, b) => a.endDate.getTime() - b.endDate.getTime());
 }
+
+// ---------- Lifecycle (signed -> active -> expired, terminate, cancel) ----------
+
+/**
+ * Where a contract's dates put it today, or null when it stays as it is. A signed contract is
+ * live from its start date; a signed or live one has expired once its end date has passed
+ * (the end date is the last day covered, so it expires the day after).
+ */
+export function lifecycleStatus(
+  c: { status: ContractStatus; startDate: Date; endDate: Date },
+  now: Date,
+): ContractStatus | null {
+  if (c.status !== "SIGNED" && c.status !== "ACTIVE") return null;
+  if (now.getTime() >= c.endDate.getTime() + DAY_MS) return "EXPIRED";
+  if (c.status === "SIGNED" && now.getTime() >= c.startDate.getTime()) return "ACTIVE";
+  return null;
+}
+
+/** What can be done to a contract in each status. One table, not scattered ifs. */
+export const CONTRACT_ACTIONS = {
+  DRAFT: ["edit", "delete", "duplicate", "generate", "send"],
+  SENT: ["void", "resend", "duplicate"],
+  PARTIALLY_SIGNED: ["void", "resend", "duplicate"],
+  SIGNED: ["terminate", "renew", "duplicate"],
+  ACTIVE: ["terminate", "renew", "duplicate"],
+  EXPIRED: ["renew", "duplicate"],
+  TERMINATED: ["duplicate"],
+  VOIDED: ["duplicate"],
+} as const satisfies Record<ContractStatus, readonly string[]>;
+
+export type ContractAction = (typeof CONTRACT_ACTIONS)[ContractStatus][number];
+
+export function canDo(status: ContractStatus, action: ContractAction): boolean {
+  return (CONTRACT_ACTIONS[status] as readonly string[]).includes(action);
+}
+
+// ---------- Signing order, link expiry, reminders ----------
+
+/** A signing link works for this many days after its email; a resend starts it again. */
+export const SIGN_LINK_DAYS = 30;
+/** Days between reminders to a signer who has not signed, and how many at most. */
+export const REMINDER_EVERY_DAYS = 3;
+export const MAX_REMINDERS = 3;
+
+export function linkExpiry(sentAt: Date): Date {
+  return new Date(sentAt.getTime() + SIGN_LINK_DAYS * DAY_MS);
+}
+
+export type SignerTurn = { order: number; signedAt: Date | null };
+
+/** The signer whose turn it is: the first in order who has not signed. Null when all have. */
+export function nextSigner<T extends SignerTurn>(signers: readonly T[]): T | null {
+  return [...signers].sort((a, b) => a.order - b.order).find((s) => !s.signedAt) ?? null;
+}
+
+/**
+ * A signing link's state with the order and the expiry: "waiting" while an earlier signer has
+ * not signed, "expired" after its date. Plain `tokenState` still decides used and closed.
+ */
+export function signingState(
+  signer: { order: number; signedAt: Date | null; expiresAt: Date | null },
+  status: ContractStatus,
+  signers: readonly SignerTurn[],
+  now: Date,
+): TokenState | "waiting" | "expired" {
+  const base = tokenState(signer, status);
+  if (base !== "ready") return base;
+  if (signers.some((s) => s.order < signer.order && !s.signedAt)) return "waiting";
+  if (signer.expiresAt && now.getTime() > signer.expiresAt.getTime()) return "expired";
+  return "ready";
+}
+
+/** Whether a waiting signer is due a reminder: every few days after the email, a few times. */
+export function reminderDue(
+  s: {
+    signedAt: Date | null;
+    sentAt: Date | null;
+    remindedAt: Date | null;
+    reminderCount: number;
+    expiresAt: Date | null;
+  },
+  now: Date,
+): boolean {
+  if (s.signedAt || !s.sentAt || s.reminderCount >= MAX_REMINDERS) return false;
+  if (s.expiresAt && now.getTime() > s.expiresAt.getTime()) return false;
+  const last = s.remindedAt ?? s.sentAt;
+  return now.getTime() - last.getTime() >= REMINDER_EVERY_DAYS * DAY_MS;
+}
+
+// ---------- Renewals ----------
+
+/**
+ * The form values for a renewal: the same terms, starting the day after the old contract ends
+ * and running for the same length.
+ */
+export function renewalValues(
+  values: MergeValues,
+  old: { startDate: Date; endDate: Date },
+): MergeValues {
+  const start = new Date(old.endDate.getTime() + DAY_MS);
+  const term = Math.max(
+    1,
+    Math.round((old.endDate.getTime() - old.startDate.getTime() + DAY_MS) / (30.4375 * DAY_MS)),
+  );
+  const end = new Date(
+    Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + term, start.getUTCDate()),
+  );
+  end.setUTCDate(end.getUTCDate() - 1);
+  const out: MergeValues = { ...values, startDate: isoDate(start), endDate: isoDate(end) };
+  if ("termMonths" in values) out.termMonths = String(term);
+  return out;
+}
+
+// ---------- List: filters, sorting, totals ----------
+
+export type ContractFilter = "all" | "draft" | "out" | "live" | "renewing" | "closed";
+
+export const CONTRACT_FILTERS: Record<
+  ContractFilter,
+  { label: string; statuses: ContractStatus[] | null }
+> = {
+  all: { label: "All", statuses: null },
+  draft: { label: "Drafts", statuses: ["DRAFT"] },
+  out: { label: "Out for signature", statuses: ["SENT", "PARTIALLY_SIGNED"] },
+  live: { label: "Signed and active", statuses: ["SIGNED", "ACTIVE"] },
+  renewing: { label: "Ending in 90 days", statuses: ["SIGNED", "ACTIVE"] },
+  closed: { label: "Ended", statuses: ["EXPIRED", "TERMINATED", "VOIDED"] },
+};
+
+export function parseFilter(v: string): ContractFilter {
+  return v in CONTRACT_FILTERS ? (v as ContractFilter) : "all";
+}
+
+export type ContractSort = "updated" | "value" | "ends" | "title";
+export function parseSort(v: string): { key: ContractSort; dir: "asc" | "desc" } {
+  const [key, dir] = v.split(".");
+  const k = (["updated", "value", "ends", "title"] as const).find((x) => x === key) ?? "updated";
+  return {
+    key: k,
+    dir:
+      dir === "asc"
+        ? "asc"
+        : dir === "desc"
+          ? "desc"
+          : k === "ends" || k === "title"
+            ? "asc"
+            : "desc",
+  };
+}
+
+/** The money at the top of the list: live annual value, renewing in 90 days, out for signature. */
+export function contractTotals(
+  rows: readonly { status: ContractStatus; annualValue: number; endDate: Date }[],
+  now: Date,
+) {
+  let live = 0;
+  let liveCount = 0;
+  let renewing = 0;
+  let renewingCount = 0;
+  let out = 0;
+  let outCount = 0;
+  for (const r of rows) {
+    if (r.status === "SIGNED" || r.status === "ACTIVE") {
+      live += r.annualValue;
+      liveCount += 1;
+      if (renewalMark(daysUntil(r.endDate, now)) !== null) {
+        renewing += r.annualValue;
+        renewingCount += 1;
+      }
+    } else if (r.status === "SENT" || r.status === "PARTIALLY_SIGNED") {
+      out += r.annualValue;
+      outCount += 1;
+    }
+  }
+  return { live, liveCount, renewing, renewingCount, out, outCount };
+}
+
+// ---------- Risk flags (rules, not AI) ----------
+
+export type ContractRisk = { key: string; level: "high" | "medium"; text: string };
+
+const num = (v: string | undefined) => {
+  const n = Number(String(v ?? "").replace(/[^\d.]/g, ""));
+  return Number.isFinite(n) && String(v ?? "").trim() ? n : null;
+};
+
+/**
+ * The terms worth a second look before sending, as a table of rules. Each rule reads the form
+ * values and says why, using only numbers that are in the contract.
+ */
+export const RISK_RULES: {
+  key: string;
+  level: ContractRisk["level"];
+  test: (v: MergeValues, c: { startDate: Date; endDate: Date }) => string | null;
+}[] = [
+  {
+    key: "uptime",
+    level: "high",
+    test: (v) => {
+      const n = num(v.uptime);
+      return n !== null && n > 99.95
+        ? `Uptime of ${v.uptime} is above what the network normally commits (99.9%).`
+        : null;
+    },
+  },
+  {
+    key: "response",
+    level: "medium",
+    test: (v) => {
+      const n = num(v.responseHours);
+      return n !== null && n < 2
+        ? `A ${v.responseHours}-hour response time is tighter than the standard 4 hours.`
+        : null;
+    },
+  },
+  {
+    key: "payment",
+    level: "medium",
+    test: (v) => {
+      const n = num(v.paymentTerms);
+      return n !== null && n > 45
+        ? `Payment terms of "${v.paymentTerms}" are longer than the standard 30 days.`
+        : null;
+    },
+  },
+  {
+    key: "term",
+    level: "medium",
+    test: (_v, c) => {
+      const months = Math.round((c.endDate.getTime() - c.startDate.getTime()) / (30.44 * DAY_MS));
+      return months > 36
+        ? `The term runs past 36 months (to ${isoDate(c.endDate)}), so prices are fixed for a long time.`
+        : months < 6
+          ? `The term is under 6 months (to ${isoDate(c.endDate)}), so it will need renewing soon.`
+          : null;
+    },
+  },
+  {
+    key: "signatory",
+    level: "high",
+    test: (v) =>
+      "customerSignatory" in v && !v.customerSignatory?.trim()
+        ? "No customer signatory is named."
+        : null,
+  },
+];
+
+export function contractRisks(
+  values: MergeValues,
+  c: { startDate: Date; endDate: Date },
+): ContractRisk[] {
+  return RISK_RULES.flatMap((r) => {
+    const text = r.test(values, c);
+    return text ? [{ key: r.key, level: r.level, text }] : [];
+  });
+}

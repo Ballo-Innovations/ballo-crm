@@ -12,18 +12,37 @@ import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
-import { createContract, generateContractPdf, sendContract, signContract } from "./mutations";
-import { prefillFor } from "./queries";
+import {
+  createContract,
+  createTemplate,
+  deleteDraft,
+  duplicateContract,
+  generateContractPdf,
+  renewContract,
+  resendSigningLink,
+  saveEmailTemplates,
+  sendContract,
+  setTemplateArchived,
+  signContract,
+  terminateContract,
+  updateDraft,
+  updateTemplate,
+  voidContract,
+} from "./mutations";
+import { contractSummary, prefillFor } from "./queries";
 import type { MergeValues } from "./types";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
-async function run<T>(work: (user: SessionUser) => Promise<T>): Promise<ActionResult<T>> {
+async function run<T>(
+  work: (user: SessionUser) => Promise<T>,
+  paths: string[] = ["/contracts"],
+): Promise<ActionResult<T>> {
   try {
     const user = await getSessionUser();
     if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
     const data = await work(user);
-    revalidatePath("/contracts");
+    for (const p of paths) revalidatePath(p);
     return { ok: true, data };
   } catch (err) {
     return fail(err);
@@ -67,6 +86,78 @@ export async function sendContractAction(
   input: { signers: { name: string; email: string }[] },
 ) {
   return run(async (user) => (await sendContract(user, id, input)).id);
+}
+
+export async function updateDraftAction(
+  id: string,
+  input: { title?: string; values: MergeValues },
+) {
+  return run(async (user) => (await updateDraft(user, String(id), input)).id);
+}
+
+export async function deleteDraftAction(id: string) {
+  return run(async (user) => (await deleteDraft(user, String(id))).id);
+}
+
+export async function duplicateContractAction(id: string) {
+  return run(async (user) => (await duplicateContract(user, String(id))).id);
+}
+
+export async function renewContractAction(id: string, input: { createDeal?: boolean }) {
+  return run(
+    async (user) => {
+      const r = await renewContract(user, String(id), input);
+      return { id: r.id, dealId: r.dealId };
+    },
+    ["/contracts", "/contracts/renewals", "/pipeline"],
+  );
+}
+
+export async function voidContractAction(id: string, input: { reason: string }) {
+  return run(async (user) => (await voidContract(user, String(id), input)).id);
+}
+
+export async function terminateContractAction(id: string, input: { reason: string }) {
+  return run(
+    async (user) => (await terminateContract(user, String(id), input)).id,
+    ["/contracts", "/contracts/renewals"],
+  );
+}
+
+export async function resendLinkAction(id: string, signerId: string) {
+  return run(async (user) => (await resendSigningLink(user, String(id), String(signerId))).id);
+}
+
+export async function saveTemplateAction(id: string | null, input: { name: string; body: string }) {
+  return run(
+    async (user) =>
+      (id ? await updateTemplate(user, id, input) : await createTemplate(user, input)).id,
+    ["/settings", "/contracts"],
+  );
+}
+
+export async function archiveTemplateAction(id: string, archived: boolean) {
+  return run(
+    async (user) => (await setTemplateArchived(user, String(id), !!archived)).id,
+    ["/settings", "/contracts"],
+  );
+}
+
+export async function saveEmailTemplatesAction(input: Record<string, string>) {
+  return run(async (user) => (await saveEmailTemplates(user, input)).id, ["/settings"]);
+}
+
+/** The Brutus summary, loaded after the drawer opens so the page never waits on it. */
+export async function contractSummaryAction(id: string, regenerate = false) {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+    const data = await contractSummary(user, String(id), { regenerate: !!regenerate });
+    if (!data) throw new AppError("NOT_FOUND", "That contract isn't available.");
+    return { ok: true as const, data };
+  } catch (err) {
+    return fail(err);
+  }
 }
 
 /** Public: the signing page has no session; the single-use token is the authority. */

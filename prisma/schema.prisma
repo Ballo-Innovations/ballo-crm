@@ -208,6 +208,7 @@ enum ContractStatus {
   ACTIVE
   EXPIRED
   TERMINATED
+  VOIDED
 }
 
 enum InsightSeverity {
@@ -230,63 +231,65 @@ enum OrganisationStatus {
 
 /// A customer company (tenant). Every business record belongs to exactly one (ADR-005).
 model Organisation {
-  id                 String              @id @default(cuid())
-  name               String
+  id                     String              @id @default(cuid())
+  name                   String
   /// Short name for links that have no signed-in user: the enquiry form, webhooks.
-  slug               String              @unique
-  plan               Plan                @default(STARTER)
-  status             OrganisationStatus  @default(TRIALING)
+  slug                   String              @unique
+  plan                   Plan                @default(STARTER)
+  status                 OrganisationStatus  @default(TRIALING)
   /// The status it had when the platform suspended it; reactivating gives it back (E12-14).
-  suspendedFrom      OrganisationStatus?
-  trialEndsAt        DateTime?
+  suspendedFrom          OrganisationStatus?
+  trialEndsAt            DateTime?
   /// The end of the last paid month (E12-10). Null when nothing has been paid through BalloCRM
   /// (on a trial, Enterprise, or made ACTIVE by hand from the platform console).
-  paidUntil          DateTime?
+  paidUntil              DateTime?
   /// A cheaper plan chosen to start at the next renewal (E12-10); null when none is scheduled.
-  nextPlan           Plan?
+  nextPlan               Plan?
   /// What the company sells and to whom, in its own words (onboarding; context for Brutus).
-  industry           String?
+  industry               String?
   /// Set when the onboarding wizard is finished or skipped; null sends an admin back to it.
-  onboardedAt        DateTime?
+  onboardedAt            DateTime?
   /// Its own retention periods for lead data, days per kind (E13-46); null uses the defaults.
-  leadRetention      Json?
-  createdAt          DateTime            @default(now())
-  memberships        Membership[]
-  invites            Invite[]
-  accounts           Account[]
-  contacts           Contact[]
-  leads              Lead[]
-  opportunitys       Opportunity[]
-  committeeMembers   CommitteeMember[]
-  scoreHistorys      ScoreHistory[]
-  products           Product[]
-  subscriptions      Subscription[]
-  engagementEvents   EngagementEvent[]
-  accountPlans       AccountPlan[]
-  recommendations    Recommendation[]
-  insights           Insight[]
-  contractTemplates  ContractTemplate[]
-  contracts          Contract[]
-  signers            Signer[]
-  auditLogs          AuditLog[]
-  apiKeys            ApiKey[]
-  integrationLogs    IntegrationLog[]
-  aiArtifacts        AiArtifact[]
-  pipelineStages     PipelineStage[]
-  sectorOptions      SectorOption[]
-  notifications      Notification[]
-  leadEvidence       LeadEvidence[]
-  leadMessages       LeadMessage[]
-  leadIdentities     LeadIdentity[]
-  leadSources        LeadSource[]
-  leadSourceRuns     LeadSourceRun[]
-  channelConnections ChannelConnection[]
-  intakeLinks        IntakeLink[]
-  watchedPages       WatchedPage[]
-  leadProfile        LeadProfile?
-  doNotContacts      DoNotContact[]
-  payments           Payment[]
-  webhookSecrets     WebhookSecret[]
+  leadRetention          Json?
+  /// BalloAds email template ids for contract emails, by kind (see contracts/emails.ts).
+  contractEmailTemplates Json?
+  createdAt              DateTime            @default(now())
+  memberships            Membership[]
+  invites                Invite[]
+  accounts               Account[]
+  contacts               Contact[]
+  leads                  Lead[]
+  opportunitys           Opportunity[]
+  committeeMembers       CommitteeMember[]
+  scoreHistorys          ScoreHistory[]
+  products               Product[]
+  subscriptions          Subscription[]
+  engagementEvents       EngagementEvent[]
+  accountPlans           AccountPlan[]
+  recommendations        Recommendation[]
+  insights               Insight[]
+  contractTemplates      ContractTemplate[]
+  contracts              Contract[]
+  signers                Signer[]
+  auditLogs              AuditLog[]
+  apiKeys                ApiKey[]
+  integrationLogs        IntegrationLog[]
+  aiArtifacts            AiArtifact[]
+  pipelineStages         PipelineStage[]
+  sectorOptions          SectorOption[]
+  notifications          Notification[]
+  leadEvidence           LeadEvidence[]
+  leadMessages           LeadMessage[]
+  leadIdentities         LeadIdentity[]
+  leadSources            LeadSource[]
+  leadSourceRuns         LeadSourceRun[]
+  channelConnections     ChannelConnection[]
+  intakeLinks            IntakeLink[]
+  watchedPages           WatchedPage[]
+  leadProfile            LeadProfile?
+  doNotContacts          DoNotContact[]
+  payments               Payment[]
+  webhookSecrets         WebhookSecret[]
 }
 
 /// A user's place in one organisation. One person (email) may belong to several.
@@ -364,7 +367,7 @@ model Account {
   /// The key of one of the organisation's sectors (SectorOption, E12-15).
   sector           String
   sectorOption     SectorOption      @relation(fields: [organisationId, sector], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
-  tier            Tier              @default(TIER3)
+  tier             Tier              @default(TIER3)
   lifecycle        Lifecycle         @default(PROSPECT)
   employees        Int?
   sites            Int               @default(1)
@@ -425,7 +428,7 @@ model Lead {
   /// The key of one of the organisation's sectors (SectorOption, E12-15).
   sector                 String?
   sectorOption           SectorOption?    @relation(fields: [organisationId, sector], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
-  source                String?
+  source                 String?
   status                 LeadStatus       @default(NEW)
   notes                  String?
   ownerId                String?
@@ -697,37 +700,53 @@ model ContractTemplate {
   name           String
   body           String // markdown with {{mergeFields}}
   version        Int          @default(1)
+  /// Archived templates stay on old contracts but are not offered for new ones.
+  archivedAt     DateTime?
+  updatedAt      DateTime     @default(now()) @updatedAt
   contracts      Contract[]
 
   @@index([organisationId])
 }
 
 model Contract {
-  id                String           @id @default(cuid())
-  organisationId    String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation      Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  accountId         String
-  account           Account          @relation(fields: [accountId], references: [id])
-  opportunityId     String?
-  opportunity       Opportunity?     @relation(fields: [opportunityId], references: [id])
-  templateId        String
-  template          ContractTemplate @relation(fields: [templateId], references: [id])
-  title             String
-  status            ContractStatus   @default(DRAFT)
-  annualValue       Int
-  startDate         DateTime
-  endDate           DateTime
-  renewalNoticeDays Int              @default(90)
-  pdfKey            String? // MinIO object key
-  signedPdfKey      String?
-  mergeData         Json
-  signers           Signer[]
+  id                  String           @id @default(cuid())
+  organisationId      String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation        Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId           String
+  account             Account          @relation(fields: [accountId], references: [id])
+  opportunityId       String?
+  opportunity         Opportunity?     @relation(fields: [opportunityId], references: [id])
+  templateId          String
+  template            ContractTemplate @relation(fields: [templateId], references: [id])
+  title               String
+  status              ContractStatus   @default(DRAFT)
+  annualValue         Int
+  startDate           DateTime
+  endDate             DateTime
+  renewalNoticeDays   Int              @default(90)
+  pdfKey              String? // MinIO object key
+  signedPdfKey        String?
+  mergeData           Json
+  /// The template text as it was when the contract was made, so later template edits never change it.
+  body                String?
+  templateVersion     Int?
+  terminatedAt        DateTime?
+  terminationReason   String?
+  voidedAt            DateTime?
+  voidReason          String?
+  /// The last 90/60/30 renewal mark the account owner was emailed about.
+  renewalNotifiedMark Int?
+  /// The contract this one renews; one renewal per contract.
+  renewedFromId       String?          @unique
+  renewedFrom         Contract?        @relation("ContractRenewal", fields: [renewedFromId], references: [id], onDelete: SetNull)
+  renewal             Contract?        @relation("ContractRenewal")
+  signers             Signer[]
   /// Who sent it for signature; told when it is signed.
-  sentById          String?
-  sentBy            User?            @relation("ContractSentBy", fields: [sentById], references: [id], onDelete: SetNull)
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
-  leads             Lead[]
+  sentById            String?
+  sentBy              User?            @relation("ContractSentBy", fields: [sentById], references: [id], onDelete: SetNull)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  leads               Lead[]
 
   @@index([endDate])
   @@index([organisationId])
@@ -746,6 +765,13 @@ model Signer {
   signedAt       DateTime?
   signatureKey   String?
   ip             String?
+  /// When the signing email last went out (null: waiting for an earlier signer).
+  sentAt         DateTime?
+  viewedAt       DateTime?
+  remindedAt     DateTime?
+  reminderCount  Int          @default(0)
+  /// The link stops working after this; a resend gives a new link and date.
+  expiresAt      DateTime?
 
   @@index([organisationId])
 }
@@ -1115,42 +1141,42 @@ enum PaymentKind {
 /// Billing tab lists. No card or wallet secret is stored: only the network and the payer's
 /// number masked to its last digits.
 model Payment {
-  id               String        @id @default(cuid())
-  organisationId   String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation     Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String        @id @default(cuid())
+  organisationId String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   /// Our reference, sent to the provider as its referenceId; unique across the platform.
-  reference        String        @unique
+  reference      String        @unique
   /// mock | lipila
-  provider         String
+  provider       String
   /// The provider's own id for the transaction, once it has given one.
-  providerRef      String?
-  kind             PaymentKind
-  plan             Plan
-  seats            Int
+  providerRef    String?
+  kind           PaymentKind
+  plan           Plan
+  seats          Int
   /// Ngwee per seat per month, as priced when the payment was started.
-  pricePerSeat     Int
+  pricePerSeat   Int
   /// Ngwee taken off for the unused part of the current month (an upgrade); 0 otherwise.
-  credit           Int           @default(0)
+  credit         Int           @default(0)
   /// Ngwee charged: seats x pricePerSeat - credit.
-  amount           Int
-  currency         String        @default("ZMW")
+  amount         Int
+  currency       String        @default("ZMW")
   /// MOBILE_MONEY (the only method so far)
-  method           String
+  method         String
   /// MTN | AIRTEL | ZAMTEL, from the payer's number.
-  network          String?
+  network        String?
   /// The payer's number with all but the last three digits hidden.
-  accountMasked    String
-  periodStart      DateTime
-  periodEnd        DateTime
-  status           PaymentStatus @default(PENDING)
+  accountMasked  String
+  periodStart    DateTime
+  periodEnd      DateTime
+  status         PaymentStatus @default(PENDING)
   /// Why it failed, in the provider's words or ours.
-  failureReason    String?
+  failureReason  String?
   /// Set when it is PAID: INV-<year>-<4 digits>, counted per organisation.
-  invoiceNumber    String?
-  requestedById    String?
-  createdAt        DateTime      @default(now())
-  confirmedAt      DateTime?
-  updatedAt        DateTime      @updatedAt
+  invoiceNumber  String?
+  requestedById  String?
+  createdAt      DateTime      @default(now())
+  confirmedAt    DateTime?
+  updatedAt      DateTime      @updatedAt
 
   @@unique([organisationId, invoiceNumber])
   @@index([organisationId, createdAt])

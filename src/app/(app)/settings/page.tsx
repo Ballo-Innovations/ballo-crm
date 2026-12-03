@@ -23,7 +23,10 @@ import { getStageSettings } from "@/modules/pipeline/queries";
 import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
 import { getSectorSettings } from "@/modules/sectors/queries";
 
+import { getEmailTemplates, listTemplateRows } from "@/modules/contracts/queries";
+
 import { ApiDocsTab } from "./api-docs-tab";
+import { ContractsTab } from "./contracts-tab";
 import { ApiKeysTab } from "./api-keys-tab";
 import { DoNotContactLoading, DoNotContactTab } from "./do-not-contact-tab";
 import { AuditTab } from "./audit-tab";
@@ -46,6 +49,7 @@ const TABS = [
   { key: "products", label: "Products" },
   { key: "stages", label: "Pipeline stages" },
   { key: "sectors", label: "Sectors" },
+  { key: "contracts", label: "Contracts" },
   { key: "lead-profile", label: "Lead profile" },
   { key: "lead-sources", label: "Lead sources" },
   { key: "keys", label: "API keys" },
@@ -111,6 +115,11 @@ export default async function SettingsPage({
           <Suspense fallback={<SectorsLoading />}>
             <SectorsSection user={user} />
           </Suspense>
+        ) : tab === "contracts" ? (
+          <ContractsTab
+            templates={await listTemplateRows(user).catch(() => "error" as const)}
+            emails={await getEmailTemplates(user).catch(() => "error" as const)}
+          />
         ) : tab === "lead-profile" ? (
           <Suspense fallback={<LeadProfileLoading />}>
             <LeadProfileSection user={user} />

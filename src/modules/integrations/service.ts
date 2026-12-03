@@ -121,10 +121,13 @@ export type SmsRequestBody = { message: string; recipients: string[] };
 export type EmailRequestBody = {
   recipients: string[];
   subject: string;
-  templateId?: string;
+  /** BalloAds template ids are numbers; a numeric id is sent as one. */
+  templateId?: string | number;
   htmlBody?: string;
   message?: string;
   variables?: Record<string, string>;
+  saveAsTemplate?: boolean;
+  templateName?: string;
 };
 
 export function buildSmsRequest(to: string, body: string): SmsRequestBody {
@@ -142,14 +145,23 @@ export function buildEmailRequest(msg: {
   html?: string;
   templateId?: string;
   variables?: Record<string, string>;
+  saveAsTemplateName?: string;
 }): EmailRequestBody {
   if (msg.to.trim() === "") {
     throw new IntegrationError("INVALID_REQUEST", "At least one recipient is required.");
   }
   const base: EmailRequestBody = { recipients: [msg.to.trim()], subject: msg.subject };
   if (msg.variables && Object.keys(msg.variables).length > 0) base.variables = msg.variables;
-  if (msg.templateId) return { ...base, templateId: msg.templateId };
-  if (msg.html) return { ...base, htmlBody: msg.html };
+  if (msg.templateId) {
+    const id = msg.templateId.trim();
+    return { ...base, templateId: /^\d+$/.test(id) ? Number(id) : id };
+  }
+  if (msg.html) {
+    const save = msg.saveAsTemplateName?.trim();
+    return save
+      ? { ...base, htmlBody: msg.html, saveAsTemplate: true, templateName: save }
+      : { ...base, htmlBody: msg.html };
+  }
   if (msg.text) return { ...base, message: msg.text };
   throw new IntegrationError("INVALID_REQUEST", "Email needs a templateId, html or text body.");
 }
@@ -317,7 +329,11 @@ export function isBalloPing(rawBody: string, eventHeader?: string | null): boole
   if (eventHeader === "test.ping") return true;
   try {
     const json: unknown = JSON.parse(rawBody);
-    return typeof json === "object" && json !== null && (json as { event?: unknown }).event === "test.ping";
+    return (
+      typeof json === "object" &&
+      json !== null &&
+      (json as { event?: unknown }).event === "test.ping"
+    );
   } catch {
     return false;
   }

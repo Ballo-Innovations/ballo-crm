@@ -285,10 +285,16 @@ describe("E7-03..E7-05 generate, send, sign", () => {
     tokens = signers.map((s) => s.token);
     expect(new Set(tokens).size).toBe(2);
     expect(tokens[0]!.length).toBeGreaterThanOrEqual(30);
-    expect(sent.length - before).toBe(2);
-    expect(sent.at(-1)).toContain(`/sign/${tokens[1]}`);
+    // Signers sign in order: only the first is emailed now, with our designed HTML.
+    expect(sent.length - before).toBe(1);
+    expect(sent.at(-1)).toContain(`/sign/${tokens[0]}`);
+    expect(sent.at(-1)).toContain("htmlBody");
+    expect(signers[0]!.sentAt).not.toBeNull();
+    expect(signers[0]!.expiresAt).not.toBeNull();
+    expect(signers[1]!.sentAt).toBeNull();
+    expect((await getSigningView(tokens[1]!))?.state).toBe("waiting");
     const logs = await org.db.integrationLog.findMany({ where: { id: { in: logIds } } });
-    expect(logs.filter((l) => l.adapter === "EMAIL" && l.status === "OK")).toHaveLength(2);
+    expect(logs.filter((l) => l.adapter === "EMAIL" && l.status === "OK")).toHaveLength(1);
     expect((await org.db.contract.findUniqueOrThrow({ where: { id } })).status).toBe("SENT");
     const audits = await org.db.auditLog.count({
       where: { entity: "Contract", entityId: id, action: "UPDATE" },
@@ -301,9 +307,12 @@ describe("E7-03..E7-05 generate, send, sign", () => {
     const r = await signContract(
       { token: tokens[0], signature: pngDataUrl(), consent: true },
       { ip: "10.0.0.7" },
-      { store },
+      { store, email },
     );
     expect(r.status).toBe("PARTIALLY_SIGNED");
+    // The next signer's turn: their email goes out and their link works now.
+    expect(sent.at(-1)).toContain(`/sign/${tokens[1]}`);
+    expect((await getSigningView(tokens[1]!))?.state).toBe("ready");
     // Not signed yet: nobody is told.
     expect(await org.db.notification.count({ where: { kind: "CONTRACT_SIGNED" } })).toBe(0);
     const row = await org.db.contract.findUniqueOrThrow({
@@ -328,7 +337,7 @@ describe("E7-03..E7-05 generate, send, sign", () => {
       signContract(
         { token: tokens[0], signature: pngDataUrl(), consent: true },
         { ip: null },
-        { store },
+        { store, email },
       ),
     );
     expect(e?.code).toBe("CONFLICT");
@@ -341,7 +350,7 @@ describe("E7-03..E7-05 generate, send, sign", () => {
       signContract(
         { token: fake, signature: pngDataUrl(), consent: true },
         { ip: null },
-        { store },
+        { store, email },
       ),
     );
     expect(unknown?.code).toBe("NOT_FOUND");
@@ -349,7 +358,7 @@ describe("E7-03..E7-05 generate, send, sign", () => {
       signContract(
         { token: tokens[1], signature: "data:image/png;base64,AAAA", consent: true },
         { ip: null },
-        { store },
+        { store, email },
       ),
     );
     expect(blank?.code).toBe("VALIDATION");
@@ -357,7 +366,7 @@ describe("E7-03..E7-05 generate, send, sign", () => {
       signContract(
         { token: tokens[1], signature: pngDataUrl(), consent: false },
         { ip: null },
-        { store },
+        { store, email },
       ),
     );
     expect(noConsent?.code).toBe("VALIDATION");
@@ -367,7 +376,7 @@ describe("E7-03..E7-05 generate, send, sign", () => {
     const r = await signContract(
       { token: tokens[1], signature: pngDataUrl(), consent: true },
       { ip: null },
-      { store },
+      { store, email },
     );
     expect(r.status).toBe("SIGNED");
     // The account owner (rep) and the sender (legal) each hear it once; it opens the contract.
@@ -406,7 +415,7 @@ describe("contract signed notification", () => {
       const r = await signContract(
         { token, signature: pngDataUrl(), consent: true },
         { ip: null },
-        { store },
+        { store, email },
       );
       expect(r.status).toBe("SIGNED");
       const notes = await org.db.notification.findMany({
