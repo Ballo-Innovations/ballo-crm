@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import { Role } from "@prisma/client";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
@@ -20,7 +21,6 @@ import { ACCOUNT_SECTIONS, TIMELINE_PAGE, type AccountSection } from "@/modules/
 
 import { listAccountDeals, listRecommendations } from "@/modules/intelligence/queries";
 import { AccountsList } from "./accounts-list";
-import { AccountsTabs } from "./accounts-tabs";
 import { getMarketingConsent } from "@/modules/cims/queries";
 import { sectorKeys } from "@/modules/sectors/queries";
 
@@ -47,8 +47,6 @@ export default async function AccountsPage({
   const creating = openParam === "new";
   // The account loads below are for an existing account only.
   const openId = creating ? null : openParam;
-  // The ABM tab (`?tab=abm`) is rewritten to src/app/(app)/abm (next.config.ts).
-  const showAbm = can(user, "abm.manage");
   const params = parseListParams(raw, await sectorKeys(user));
   const section: AccountSection =
     (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
@@ -92,8 +90,7 @@ export default async function AccountsPage({
 
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Accounts</h1>
-      {showAbm && <AccountsTabs current="all" />}
+      <SectionHeader />
       <AccountsList
         params={params}
         result={result}

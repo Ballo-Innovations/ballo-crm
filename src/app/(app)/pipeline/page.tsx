@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
@@ -68,16 +69,17 @@ export default async function PipelinePage({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-[26px] font-bold tracking-tight">Pipeline</h1>
-        <Link
-          href="/pipeline/focus"
-          className="bg-card hover:bg-line inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors"
-        >
-          <Crosshair aria-hidden className="size-4" />
-          Focus List
-        </Link>
-      </div>
+      <SectionHeader
+        actions={
+          <Link
+            href="/pipeline/focus"
+            className="bg-card hover:bg-line inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors"
+          >
+            <Crosshair aria-hidden className="size-4" />
+            Focus List
+          </Link>
+        }
+      />
       <PipelineBoard
         params={params}
         result={result}

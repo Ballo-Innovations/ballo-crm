@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
@@ -49,15 +50,16 @@ export default async function ContractsPage({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-[26px] font-bold tracking-tight">Contracts</h1>
-        <Link
-          href="/contracts/renewals"
-          className="bg-soft hover:bg-line ml-auto rounded-full px-4 py-2 text-sm font-semibold"
-        >
-          Renewals
-        </Link>
-      </div>
+      <SectionHeader
+        actions={
+          <Link
+            href="/contracts/renewals"
+            className="bg-soft hover:bg-line ml-auto rounded-full px-4 py-2 text-sm font-semibold"
+          >
+            Renewals
+          </Link>
+        }
+      />
       <ContractsList
         q={q}
         result={result}

@@ -8,6 +8,7 @@ import { useTheme } from "next-themes";
 
 import { createActionsFor } from "@/components/shell/create-actions";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
+import { tabsFor } from "@/components/shell/section-tabs";
 import { CREATE_ICONS } from "@/components/shell/quick-add";
 import type { Role } from "@/lib/auth-session";
 import { primaryNav, type NavItem } from "@/lib/site";
@@ -95,13 +96,25 @@ export function CommandPalette({
       run: () => setTheme(resolvedTheme === "dark" ? "light" : "dark"),
     },
   ];
-  const goTo: PaletteAction[] = nav.map((item) => ({
-    id: "go-" + item.href,
-    title: "Go to " + item.title,
-    icon: NAV_ICONS[item.href] ?? Search,
-    keywords: [item.summary],
-    run: () => router.push(item.href),
-  }));
+  // Every menu item, then the tabs inside them (Leads, Forecast, Contracts...) this role may open.
+  const goTo: PaletteAction[] = nav.flatMap((item) => [
+    {
+      id: "go-" + item.href,
+      title: "Go to " + item.title,
+      icon: NAV_ICONS[item.href] ?? Search,
+      keywords: [item.summary],
+      run: () => router.push(item.href),
+    },
+    ...(role ? tabsFor(item, role) : (item.tabs ?? []))
+      .filter((t) => t.href !== item.href)
+      .map((t) => ({
+        id: "go-" + t.href,
+        title: `Go to ${t.title}`,
+        icon: NAV_ICONS[t.href.split("?")[0]] ?? NAV_ICONS[item.href] ?? Search,
+        keywords: [item.title],
+        run: () => router.push(t.href),
+      })),
+  ]);
 
   return (
     <Command.Dialog

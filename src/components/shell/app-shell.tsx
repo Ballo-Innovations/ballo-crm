@@ -18,6 +18,7 @@ import {
 } from "@/components/brutus/brutus-dock";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
+import { matchTab } from "@/components/shell/section-tabs";
 import { NotificationBell } from "@/components/shell/notification-bell";
 import { QuickAdd } from "@/components/shell/quick-add";
 import type { Role } from "@/lib/auth-session";
@@ -85,6 +86,7 @@ export function AppShell({
 }) {
   const nav = navFor(user.role);
   const pathname = usePathname();
+  const activeItem = matchTab(pathname, new URLSearchParams())?.item;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -212,7 +214,8 @@ export function AppShell({
           <nav className="flex flex-col gap-1">
             {nav.map((item) => {
               const Icon = NAV_ICONS[item.href] ?? LayoutDashboard;
-              const active = pathname === item.href || pathname.startsWith(item.href + "/");
+              // Its tabs' pages count too: Forecast is part of Dashboard, Leads of Pipeline.
+              const active = activeItem?.href === item.href;
               return (
                 <Link
                   key={item.href}
