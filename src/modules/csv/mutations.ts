@@ -12,6 +12,8 @@ import { AppError } from "@/lib/errors";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { loadDupRecords } from "@/modules/duplicates/queries";
+import { RULE_LABEL, matchesFor } from "@/modules/duplicates/service";
 import { resolveLeadOwner } from "@/modules/pipeline/service";
 import { getSectors } from "@/modules/sectors/queries";
 
@@ -38,12 +40,38 @@ export async function previewLeadImport(
   user: SessionUser | null,
   raw: unknown,
 ): Promise<LeadImportPreview> {
-  const { rows } = await validate(user, raw);
+  const { actor, rows } = await validate(user, raw);
   const valid = rows.filter((r) => r.data).length;
+  // E18-04: rows that look like a lead already here are flagged, not dropped.
+  const existing = await loadDupRecords(tenantDb(actor.organisationId), "LEAD");
+  const out = rows.map(({ data, ...r }) => {
+    if (!data) return r;
+    const [match] = matchesFor(
+      "LEAD",
+      {
+        id: `line-${r.line}`,
+        title: data.company,
+        subtitle: "",
+        createdAt: new Date(),
+        fields: {},
+        email: data.email ?? null,
+        phone: data.phone ?? null,
+        name: data.company,
+      },
+      existing,
+    );
+    return match
+      ? {
+          ...r,
+          duplicateOf: `${match.record.title} (${match.rules.map((k) => RULE_LABEL[k].toLowerCase()).join(", ")})`,
+        }
+      : r;
+  });
   return {
-    rows: rows.map(({ data: _data, ...r }) => r),
+    rows: out,
     valid,
     invalid: rows.length - valid,
+    duplicates: out.filter((r) => "duplicateOf" in r && r.duplicateOf).length,
   };
 }
 

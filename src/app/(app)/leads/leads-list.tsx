@@ -51,6 +51,10 @@ import {
   type LeadRow,
 } from "@/modules/pipeline/types";
 
+import { DuplicateWarning } from "@/components/duplicates/duplicate-warning";
+import { checkDuplicatesAction, fillBlanksAction } from "@/modules/duplicates/actions";
+import type { DuplicateMatch } from "@/modules/duplicates/queries";
+
 import { ImportLeadsDialog } from "./import-leads-dialog";
 
 /** The filters; the sector list is the organisation's own (E12-15). */
@@ -454,6 +458,12 @@ function LeadForm({
   const [status, setStatus] = useState<string>(lead?.status ?? "NEW");
   const [saving, startSaving] = useTransition();
   const nurtured = lead?.status === "NURTURE";
+  // E18-04: a new lead that looks like an existing one is held until the user chooses.
+  const [dupes, setDupes] = useState<{
+    matches: DuplicateMatch[];
+    input: Record<string, string>;
+  } | null>(null);
+  const createAnyway = useRef(false);
 
   function fixing(name: string) {
     if (!(name in errors)) return;
@@ -473,6 +483,15 @@ function LeadForm({
       status: nurtured ? "" : status,
     };
     startSaving(async () => {
+      if (!lead && !createAnyway.current) {
+        const check = await checkDuplicatesAction("LEAD", input).catch(() => null);
+        if (check?.ok && check.data.length > 0) {
+          setDupes({ matches: check.data, input });
+          return;
+        }
+      }
+      createAnyway.current = false;
+      setDupes(null);
       const res = lead ? await updateLeadAction(lead.id, input) : await createLeadAction(input);
       if (res.ok) {
         notify.dismiss(FIX_TOAST);
@@ -624,6 +643,34 @@ function LeadForm({
           className="bg-soft focus:border-ink focus:bg-card rounded-[22px] border-[1.5px] border-transparent px-[18px] py-3 text-[15px] outline-none"
         />
       </label>
+
+      {dupes && (
+        <DuplicateWarning
+          kind="lead"
+          matches={dupes.matches}
+          busy={saving}
+          onFill={(id) =>
+            startSaving(async () => {
+              const res = await fillBlanksAction("LEAD", id, dupes.input).catch(() => null);
+              if (!res?.ok) {
+                notify.error(res?.error.message ?? "The details weren't added. Try again.");
+                return;
+              }
+              notify.success(
+                res.data.filled.length
+                  ? "Details added to the existing lead"
+                  : "The existing lead already has those details",
+              );
+              setDupes(null);
+              onDone();
+            })
+          }
+          onCreateAnyway={() => {
+            createAnyway.current = true;
+            form.current?.requestSubmit();
+          }}
+        />
+      )}
 
       <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>

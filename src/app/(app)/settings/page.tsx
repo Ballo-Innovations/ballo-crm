@@ -4,6 +4,7 @@ import Link from "next/link";
 import { forbidden } from "next/navigation";
 
 import { AutomationsManager } from "@/components/automation/automations-manager";
+import { DuplicatesTab } from "@/components/duplicates/duplicates-tab";
 import { HandoverTemplates } from "@/components/handover/handover-templates";
 import { TemplatesManager } from "@/components/templates/templates-manager";
 import { WebhooksTab } from "@/components/webhooks/webhooks-tab";
@@ -22,6 +23,7 @@ import { parseAuditParams } from "@/modules/cims/service";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { listInvites } from "@/modules/organisations/queries";
 import { getRuleOptions, listRules } from "@/modules/automation/queries";
+import { listDuplicates } from "@/modules/duplicates/queries";
 import { listHandoverTemplates } from "@/modules/handover/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
@@ -55,6 +57,7 @@ const TABS = [
   { key: "templates", label: "Templates" },
   { key: "automations", label: "Automations" },
   { key: "handover", label: "Handover" },
+  { key: "duplicates", label: "Duplicates" },
   { key: "keys", label: "API keys" },
   { key: "webhooks", label: "Webhooks" },
   { key: "api", label: "API docs" },
@@ -116,6 +119,13 @@ export default async function SettingsPage({
           <AutomationsManager
             rules={await listRules(user).catch(() => "error" as const)}
             options={await getRuleOptions(user).catch(() => ({ owners: [], templates: [] }))}
+          />
+        ) : tab === "duplicates" ? (
+          <DuplicatesTab
+            view={await listDuplicates(
+              user,
+              raw.dt === "contacts" ? "CONTACT" : raw.dt === "accounts" ? "ACCOUNT" : "LEAD",
+            ).catch(() => "error" as const)}
           />
         ) : tab === "handover" ? (
           <HandoverTemplates

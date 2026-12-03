@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { DrawerActions } from "@/components/shared/docked-drawer";
+import { DuplicateWarning } from "@/components/duplicates/duplicate-warning";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
@@ -20,6 +21,8 @@ import {
   updateContactAction,
 } from "@/modules/accounts/actions";
 import { formatPhone } from "@/modules/accounts/service";
+import { checkDuplicatesAction, fillBlanksAction } from "@/modules/duplicates/actions";
+import type { DuplicateMatch } from "@/modules/duplicates/queries";
 import { callContactAction, smsContactAction } from "@/modules/integrations/actions";
 import { SMS_MAX } from "@/modules/integrations/types";
 import { smsSizeLabel, unfilledFieldsError } from "@/modules/templates/service";
@@ -392,6 +395,9 @@ function ContactForm({
   const [influence, setInfluence] = useState(String(contact?.influence ?? 3));
   const [stance, setStance] = useState<string>(contact?.stance ?? "NEUTRAL");
   const [saving, startSaving] = useTransition();
+  // E18-04: a new contact that looks like an existing one is held until the user chooses.
+  const [dupes, setDupes] = useState<{ matches: DuplicateMatch[]; input: Fields } | null>(null);
+  const createAnyway = useRef(false);
 
   /** The person is fixing a field: clear its error, and the toast so it never covers Save. */
   function fixing(name: string) {
@@ -409,6 +415,18 @@ function ContactForm({
     const data = Object.fromEntries(new FormData(e.currentTarget)) as Fields;
     const input = { ...data, influence, stance };
     startSaving(async () => {
+      if (!contact && !createAnyway.current) {
+        const check = await checkDuplicatesAction("CONTACT", {
+          email: data.email ?? "",
+          phone: data.phone ?? "",
+        }).catch(() => null);
+        if (check?.ok && check.data.length > 0) {
+          setDupes({ matches: check.data, input: data });
+          return;
+        }
+      }
+      createAnyway.current = false;
+      setDupes(null);
       const res = contact
         ? await updateContactAction(contact.id, input)
         : await createContactAction(accountId, input);
@@ -500,6 +518,35 @@ function ContactForm({
         }}
         error={errors.stance}
       />
+
+      {dupes && (
+        <DuplicateWarning
+          kind="contact"
+          matches={dupes.matches}
+          busy={saving}
+          onFill={(id) =>
+            startSaving(async () => {
+              const res = await fillBlanksAction("CONTACT", id, dupes.input).catch(() => null);
+              if (!res?.ok) {
+                notify.error(res?.error.message ?? "The details weren't added. Try again.");
+                return;
+              }
+              notify.success(
+                res.data.filled.length
+                  ? "Details added to the existing contact"
+                  : "The existing contact already has those details",
+              );
+              setDupes(null);
+              router.refresh();
+              onDone();
+            })
+          }
+          onCreateAnyway={() => {
+            createAnyway.current = true;
+            form.current?.requestSubmit();
+          }}
+        />
+      )}
 
       <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onDone} disabled={saving}>

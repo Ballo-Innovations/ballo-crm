@@ -146,6 +146,10 @@ export function ImportLeadsDialog() {
                 {step.preview.invalid > 0 &&
                   `, ${plural(step.preview.invalid, "row")} with errors will be skipped`}
                 .
+                {(step.preview.duplicates ?? 0) > 0 &&
+                  (step.preview.duplicates === 1
+                    ? " 1 row looks like a lead you already have; check it below."
+                    : ` ${step.preview.duplicates} rows look like leads you already have; check them below.`)}
               </p>
               <div className="border-line mt-3 min-h-0 flex-1 overflow-auto rounded-[16px] border">
                 <table className="w-full text-left text-sm">
@@ -178,6 +182,8 @@ export function ImportLeadsDialog() {
                                 <li key={e}>{e}</li>
                               ))}
                             </ul>
+                          ) : r.duplicateOf ? (
+                            <span data-import-duplicate>Ready. Looks like {r.duplicateOf}</span>
                           ) : (
                             "Ready"
                           )}
