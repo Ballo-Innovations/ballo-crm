@@ -309,12 +309,13 @@ Three more depend on a `P1` ticket for their best version:
 - **Growth opportunity tracking:** the sector drilldown (E6-03, `P0`) uses the whitespace matrix
   from E5-05 (`P1`). If E5-05 is cut, the drilldown shows a table of recommendations instead.
 
-## Known gap
+## Known gap (closed by E17-04)
 
-**Forecast accuracy.** The challenge names forecasting accuracy as a pain point. We show a
-forecast (commit, best case, closed) but do not yet measure how accurate past forecasts were,
-because nothing stores what the forecast said at the time. No ticket covers this. Until the team
-decides otherwise, it goes on the roadmap slide and is not built.
+**Forecast accuracy.** The challenge names forecasting accuracy as a pain point. Since E17-04 a
+snapshot of the forecast (commit, best case, closed and every open deal) is stored every week, and
+the Forecast page shows, for the last quarter once it has closed, forecast accuracy: the value
+closed in the quarter over the commit forecast in the first snapshot taken in its first 14 days. A
+quarter with no such snapshot shows no figure. What changed compares any two snapshots.
 
 ## Using this page
 

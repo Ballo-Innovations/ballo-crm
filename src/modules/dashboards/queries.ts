@@ -12,6 +12,8 @@ import { accountReadFilter, assertCan, type RbacUser, opportunityReadFilter } fr
 import { getStageConfig } from "@/modules/pipeline/queries";
 import { listSectorOptions } from "@/modules/sectors/queries";
 import type { SectorKey } from "@/modules/sectors/types";
+import { targetsFor } from "@/modules/targets/queries";
+import { attainment, figuresFor, quarterPeriod } from "@/modules/targets/service";
 
 import {
   arrAsOf,
@@ -217,13 +219,30 @@ export async function getSalesDashboard(
       weightedValue: true,
       ownerId: true,
       lastActivityAt: true,
+      closeDate: true,
       account: { select: { name: true } },
       owner: { select: { name: true } },
     },
   });
-  return buildSalesDashboard(
+  const dashboard = buildSalesDashboard(
     rows.map(({ account, owner, ...r }) => ({ ...r, account: account.name, owner: owner.name })),
     now,
     await getStageConfig(db),
   );
+  // E17-03: each rep's closed value this quarter against their quarter target.
+  const quarter = quarterPeriod(now.getUTCFullYear(), Math.floor(now.getUTCMonth() / 3));
+  const targets = await targetsFor(db, quarter);
+  const byOwner: Record<
+    string,
+    { closed: number; target: number | null; attainment: number | null }
+  > = {};
+  for (const r of dashboard.leaderboard) {
+    const { closed } = figuresFor(
+      rows.filter((d) => d.ownerId === r.ownerId),
+      quarter,
+    );
+    const target = targets.get(r.ownerId) ?? null;
+    byOwner[r.ownerId] = { closed, target, attainment: attainment(closed, target) };
+  }
+  return { ...dashboard, quarterTargets: { label: quarter.label, byOwner } };
 }

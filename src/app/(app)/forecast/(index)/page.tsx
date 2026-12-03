@@ -4,30 +4,52 @@ import { redirect } from "next/navigation";
 
 import { ForecastChart } from "@/components/charts/forecast-chart";
 import { VsiTable } from "@/components/dashboards/vsi-table";
+import { SnapshotsSection } from "@/components/snapshots/snapshots-section";
+import { TargetsSection } from "@/components/targets/targets-section";
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
+import { getSnapshots } from "@/modules/snapshots/queries";
+import { getTargets } from "@/modules/targets/queries";
 
 import { DashboardLoadError } from "../../dashboard/dashboard-error";
 
 export const metadata: Metadata = { title: "Forecast" };
 
 /**
- * Forecast (E6-02): the Vertical Sales Index, sectors ranked by recurring revenue with growth,
+ * Forecast (E6-02): targets and attainment per rep (E17-03), then the Vertical Sales Index, sectors ranked by recurring revenue with growth,
  * weighted pipeline, rank movement against last quarter and penetration, above the monthly
  * forecast. Company-wide figures, so it follows the executive dashboard's permission.
  *
  * It sits in the `(index)` route group so its loading.tsx does not cover the sector drilldown:
  * a streamed page cannot change its status, and the drilldown must answer 404 and 403.
  */
-export default async function ForecastPage() {
+export default async function ForecastPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const user = await getSessionUser();
   if (!user) redirect("/login?callbackUrl=%2Fforecast");
+  const raw = await searchParams;
+  const param = (k: string) => (typeof raw[k] === "string" ? (raw[k] as string) : null);
+  const tp = param("tp");
+  const sfrom = param("sfrom");
+  const sto = param("sto");
+  // E17-03: targets for the chosen period; a rep sees their own.
+  const targets = await getTargets(user, tp).catch(() => "error" as const);
+  const targetsSection =
+    targets === "error" ? (
+      <DashboardLoadError />
+    ) : (
+      <TargetsSection view={targets} keep={{ sfrom, sto }} />
+    );
 
   if (!can(user, "dashboards.executive")) {
     return (
       <>
         <h1 className="text-[26px] font-bold tracking-tight">Forecast</h1>
+        {targetsSection}
         <section className="bg-card rounded-card flex flex-col items-start gap-3 p-4 md:p-[26px]">
           <h2 className="text-lg font-semibold">The sector index is for managers</h2>
           <p className="text-mute max-w-[56ch] text-sm">
@@ -45,9 +67,12 @@ export default async function ForecastPage() {
     );
   }
 
-  const data = await Promise.all([getVsi(user), getExecutiveDashboard(user)]).catch(
-    () => "error" as const,
-  );
+  const data = await Promise.all([
+    getVsi(user),
+    getExecutiveDashboard(user),
+    // E17-04: what changed between two snapshots, and last quarter's accuracy.
+    getSnapshots(user, { from: sfrom, to: sto }).catch(() => "error" as const),
+  ]).catch(() => "error" as const);
   if (data === "error") {
     return (
       <>
@@ -56,11 +81,17 @@ export default async function ForecastPage() {
       </>
     );
   }
-  const [vsi, { forecast }] = data;
+  const [vsi, { forecast }, snapshots] = data;
 
   return (
     <>
       <h1 className="text-[26px] font-bold tracking-tight">Forecast</h1>
+      {targetsSection}
+      {snapshots === "error" ? (
+        <DashboardLoadError />
+      ) : (
+        <SnapshotsSection view={snapshots} keep={{ tp }} />
+      )}
       <section
         aria-labelledby="vsi-h"
         className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"

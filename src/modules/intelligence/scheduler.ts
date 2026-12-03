@@ -11,6 +11,7 @@ import { tenantDb } from "@/lib/tenant-db";
 
 import { runTimedAutomations } from "@/modules/automation/engine";
 import { returnDueNurtureLeads } from "@/modules/pipeline/mutations";
+import { runWeeklySnapshot } from "@/modules/snapshots/mutations";
 import { deliverDueWebhooks } from "@/modules/webhooks/deliver";
 
 import { countUnscoredDeals, lastNightlyRun, runNightlyJob } from "./mutations";
@@ -88,6 +89,12 @@ async function tickUnlocked(now: Date): Promise<"ran" | "idle" | "failed"> {
       await runTimedAutomations(organisationId);
       // Webhook retries (E18-05) that no timer is waiting for, e.g. after a restart. Never throws.
       await deliverDueWebhooks(organisationId);
+      // The weekly forecast snapshot (E17-04): once a week, whatever the tick.
+      await runWeeklySnapshot(organisationId, now).catch((err: unknown) => {
+        process.stderr.write(
+          `[jobs] forecast snapshot failed for ${organisationId}: ${String(err)}\n`,
+        );
+      });
       const db = tenantDb(organisationId);
       const due = nightlyDue(now, await lastNightlyRun(db)) || (await countUnscoredDeals(db)) > 0;
       if (!due) continue;
