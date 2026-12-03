@@ -8,9 +8,16 @@ export { WebhookKind };
 /** The webhooks an organisation can have its own secret for, in the order Settings shows them. */
 export const WEBHOOK_KINDS = [WebhookKind.EMAIL_INBOUND, WebhookKind.BALLOADS] as const;
 
+/** Short names, also used in sentences ("Rotate the BalloAds secret?"). */
 export const WEBHOOK_LABEL: Record<WebhookKind, string> = {
   EMAIL_INBOUND: "Inbound email",
-  BALLOADS: "BalloAds (SMS and email receipts, replies)",
+  BALLOADS: "BalloAds",
+};
+
+/** One line on what each webhook receives, under its name in Settings. */
+export const WEBHOOK_HINT: Record<WebhookKind, string> = {
+  EMAIL_INBOUND: "Emails forwarded to BalloCRM",
+  BALLOADS: "SMS and email delivery receipts and replies",
 };
 
 /** The route each secret signs, before `?org=<slug>`. */

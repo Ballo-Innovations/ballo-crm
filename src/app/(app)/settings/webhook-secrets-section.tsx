@@ -14,6 +14,7 @@ import { formatDateTime } from "@/lib/dates";
 import { generateWebhookSecretAction } from "@/modules/integrations/actions";
 import {
   ROTATION_OVERLAP_HOURS,
+  WEBHOOK_HINT,
   type WebhookSecretView,
   type WebhookSecretsTab,
 } from "@/modules/integrations/webhook-secrets/types";
@@ -126,8 +127,14 @@ export function WebhookSecretsSection({ data }: { data: WebhookSecretsTab | "err
             className="bg-soft flex min-w-0 flex-col gap-2 rounded-2xl px-4 py-3 text-sm"
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <KeyRound aria-hidden className="text-mute size-4 shrink-0" />
-              <span className="min-w-0 flex-1 font-semibold">{w.label}</span>
+              {/* A minimum width, so on a phone the pill and button wrap below the name. */}
+              <div className="flex min-w-[12rem] flex-1 items-start gap-3">
+                <KeyRound aria-hidden className="text-mute mt-0.5 size-4 shrink-0" />
+                <div className="min-w-0">
+                  <p className="font-semibold">{w.label}</p>
+                  <p className="text-mute text-xs">{WEBHOOK_HINT[w.kind]}</p>
+                </div>
+              </div>
               <Pill strong={w.source === "own"}>{SOURCE_LABEL[w.source]}</Pill>
               <AppButton
                 variant={w.source === "own" ? "secondary" : "primary"}
