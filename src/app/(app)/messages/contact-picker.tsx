@@ -386,6 +386,7 @@ function AddContactForm({
           <>
             <input
               aria-labelledby="add-account-label"
+              aria-describedby={errors.accountId ? "add-accountId-error" : undefined}
               placeholder="Search an account"
               value={accountQ}
               aria-invalid={!!errors.accountId || undefined}
@@ -424,9 +425,13 @@ function AddContactForm({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold">First name</span>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="add-firstName" className="text-[13px] font-semibold">
+            First name
+          </label>
           <input
+            id="add-firstName"
+            aria-describedby={errors.firstName ? "add-firstName-error" : undefined}
             ref={firstRef}
             value={firstName}
             autoComplete="off"
@@ -438,10 +443,14 @@ function AddContactForm({
             className={cn(field, errors.firstName && "border-danger")}
           />
           {err("firstName")}
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold">Last name</span>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="add-lastName" className="text-[13px] font-semibold">
+            Last name
+          </label>
           <input
+            id="add-lastName"
+            aria-describedby={errors.lastName ? "add-lastName-error" : undefined}
             value={lastName}
             autoComplete="off"
             aria-invalid={!!errors.lastName || undefined}
@@ -452,10 +461,14 @@ function AddContactForm({
             className={cn(field, errors.lastName && "border-danger")}
           />
           {err("lastName")}
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold">Phone</span>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="add-phone" className="text-[13px] font-semibold">
+            Phone
+          </label>
           <input
+            id="add-phone"
+            aria-describedby={errors.phone ? "add-phone-error" : undefined}
             type="tel"
             inputMode="tel"
             placeholder="97 123 4567"
@@ -468,10 +481,14 @@ function AddContactForm({
             className={cn(field, errors.phone && "border-danger")}
           />
           {err("phone")}
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold">Email</span>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="add-email" className="text-[13px] font-semibold">
+            Email
+          </label>
           <input
+            id="add-email"
+            aria-describedby={errors.email ? "add-email-error" : undefined}
             type="email"
             placeholder="name@company.zm"
             value={email}
@@ -484,7 +501,7 @@ function AddContactForm({
             className={cn(field, errors.email && "border-danger")}
           />
           {err("email")}
-        </label>
+        </div>
       </div>
       <p className="text-mute text-xs">
         A phone number turns on SMS and WhatsApp, an email turns on Email. Set their role and
