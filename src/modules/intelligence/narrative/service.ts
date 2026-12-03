@@ -102,7 +102,7 @@ function tidy(reply: string): string {
     .trim();
 }
 
-type CheckFacts = {
+export type CheckFacts = {
   /** Every string the model was given; numbers and product names in them are allowed. */
   texts: readonly string[];
   /** Numbers that are facts but are not spelled out in `texts` the way a reply would say them. */
@@ -113,8 +113,8 @@ type CheckFacts = {
   limits: { maxChars: number; maxSentences: number };
 };
 
-/** The checks shared by every kind of narrative. */
-function checkReply(reply: string, f: CheckFacts): Accepted {
+/** The checks shared by every kind of narrative, and by the agent's replies (ADR-006). */
+export function checkFacts(reply: string, f: CheckFacts): Accepted {
   const text = tidy(reply ?? "");
   if (!text) return { ok: false, reason: "empty" };
   if (text.length > f.limits.maxChars) return { ok: false, reason: "too long" };
@@ -145,7 +145,7 @@ function checkReply(reply: string, f: CheckFacts): Accepted {
  * or names a catalogue product the facts do not mention. Returns the tidied text when it passes.
  */
 export function acceptNarrative(reply: string, f: RecommendationFacts): Accepted {
-  return checkReply(reply, {
+  return checkFacts(reply, {
     texts: [f.accountName, f.productName, f.productCode, ...f.reasons],
     numbers: [percent(f.probability), f.estimatedValue / 100],
     ownProducts: [f.productCode],
@@ -242,7 +242,7 @@ export function focusTask(f: FocusFacts): NarrativeTask {
 
 /** `acceptNarrative` for a Focus List one-liner: the same checks, with a shorter limit. */
 export function acceptOneLiner(reply: string, f: FocusFacts): Accepted {
-  return checkReply(reply, {
+  return checkFacts(reply, {
     texts: [
       f.dealName,
       f.accountName,

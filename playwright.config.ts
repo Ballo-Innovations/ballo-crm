@@ -12,6 +12,7 @@ const port = Number(process.env.PORT ?? 3000);
 const externalBaseUrl = process.env.E2E_BASE_URL;
 const baseURL = externalBaseUrl ?? `http://localhost:${port}`;
 const isCi = Boolean(process.env.CI);
+const fakeBrutusPort = Number(process.env.FAKE_BRUTUS_PORT ?? 4199);
 
 const DESKTOP = { ...devices["Desktop Chrome"] };
 const MOBILE = {
@@ -45,13 +46,27 @@ export default defineConfig({
   ],
   webServer: externalBaseUrl
     ? undefined
-    : {
-        // A production build: the dev server compiles each page on first visit and specs time out.
-        command: process.env.E2E_DEV ? "pnpm dev" : "bash scripts/e2e-server.sh",
-        url: `${baseURL}/api/v1/health`,
-        reuseExistingServer: !isCi,
-        // Room for a build when the source has changed.
-        timeout: 600_000,
-        env: { PORT: String(port), HOSTNAME: "127.0.0.1" },
-      },
+    : [
+        // A scripted Brutus for e2e/brutus.spec.ts; it answers only that spec's messages.
+        {
+          command: "node e2e/fake-brutus.mjs",
+          url: `http://127.0.0.1:${fakeBrutusPort}/`,
+          reuseExistingServer: !isCi,
+          env: { FAKE_BRUTUS_PORT: String(fakeBrutusPort) },
+        },
+        {
+          // A production build: the dev server compiles each page on first visit and specs time out.
+          command: process.env.E2E_DEV ? "pnpm dev" : "bash scripts/e2e-server.sh",
+          url: `${baseURL}/api/v1/health`,
+          reuseExistingServer: !isCi,
+          // Room for a build when the source has changed.
+          timeout: 600_000,
+          env: {
+            PORT: String(port),
+            HOSTNAME: "127.0.0.1",
+            BRUTUS_API_URL: `http://127.0.0.1:${fakeBrutusPort}`,
+            BRUTUS_API_KEY: "e2e-fake",
+          },
+        },
+      ],
 });

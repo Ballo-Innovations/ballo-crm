@@ -9,12 +9,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { ArrowUp, ChevronRight, Plus, X } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ArrowUp, Check, ChevronRight, Plus, X } from "lucide-react";
 
 import { BrutusAvatar, type BrutusState } from "@/components/brutus/brutus-avatar";
 import { cn } from "@/lib/utils";
-import { askBrutusAction } from "@/modules/assistant/actions";
+import { askAgentAction, confirmAgentWriteAction } from "@/modules/agent/actions";
+import type { Proposal } from "@/modules/agent/types";
 import type { AnswerLink } from "@/modules/assistant/types";
 
 /** The starter questions, fitted to what is open: a deal, an account, or neither. */
@@ -40,6 +41,9 @@ function startersFor(path: string, openId: string | null): string[] {
   ];
 }
 
+/** Where a proposed change stands: waiting for the user, running, made, cancelled or refused. */
+type ProposalState = "pending" | "running" | "done" | "cancelled" | "failed";
+
 type Turn = {
   id: number;
   from: "you" | "brutus";
@@ -47,10 +51,32 @@ type Turn = {
   links?: AnswerLink[];
   followUps?: string[];
   failed?: boolean;
+  /** What Brutus looked up on the way ("Looking up your pipeline"). */
+  activity?: string[];
+  proposal?: Proposal & { state: ProposalState; outcome?: string };
 };
+
+/** The turns Brutus is sent as memory: the words, not the cards. */
+const MEMORY = 12;
+function historyOf(turns: Turn[]) {
+  return turns
+    .filter((t) => !t.failed)
+    .slice(-MEMORY)
+    .map((t) => ({
+      role: t.from === "you" ? ("user" as const) : ("assistant" as const),
+      content: [
+        t.text,
+        t.proposal ? `Proposed: ${t.proposal.summary} (${t.proposal.state})` : "",
+        t.proposal?.outcome ?? "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    }));
+}
 
 /** What Brutus says when the answer could not be fetched (offline, server error). */
 const FAILED = "I could not reach your records just now. Check your connection and ask again.";
+const CONFIRM_FAILED = "That change did not go through. Nothing was changed. Try again.";
 
 /** The status line under the small avatar while a reply is being prepared. */
 const STEPS: Array<[BrutusState, string]> = [
@@ -162,25 +188,66 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
   const desktop = useDesktop();
   const pathname = usePathname();
   const openId = useSearchParams().get("open");
+  const router = useRouter();
 
   async function ask(question: string) {
     const q = question.trim();
     if (!q || step !== null) return;
     setDraft("");
+    const history = historyOf(turns);
     setTurns((t) => [...t, { id: ++idRef.current, from: "you", text: q }]);
     // The status line walks its steps while the answer is fetched, and stays on the last.
     setStep(0);
-    const timers = STEPS.slice(1).map((_, i) => setTimeout(() => setStep(i + 1), 500 * (i + 1)));
+    const timers = STEPS.slice(1).map((_, i) => setTimeout(() => setStep(i + 1), 700 * (i + 1)));
     let reply: Omit<Turn, "id" | "from">;
     try {
-      const res = await askBrutusAction({ question: q, path: pathname, openId });
-      reply = res.ok ? res.data : { text: res.error.message || FAILED, failed: true };
+      const res = await askAgentAction({ message: q, path: pathname, openId, history });
+      reply = res.ok
+        ? {
+            text: res.data.text,
+            links: res.data.links,
+            followUps: res.data.followUps,
+            activity: res.data.activity,
+            ...(res.data.proposal
+              ? { proposal: { ...res.data.proposal, state: "pending" as const } }
+              : {}),
+          }
+        : { text: res.error.message || FAILED, failed: true };
     } catch {
       reply = { text: FAILED, failed: true };
     }
     timers.forEach(clearTimeout);
     setStep(null);
     setTurns((t) => [...t, { id: ++idRef.current, from: "brutus", ...reply }]);
+  }
+
+  function setProposal(
+    id: number,
+    patch: Partial<NonNullable<Turn["proposal"]>>,
+    extra: Partial<Turn> = {},
+  ) {
+    setTurns((all) =>
+      all.map((t) =>
+        t.id === id && t.proposal ? { ...t, ...extra, proposal: { ...t.proposal, ...patch } } : t,
+      ),
+    );
+  }
+
+  /** Runs the change only now, on the user's tap; then the page reloads its data to show it. */
+  async function confirm(turn: Turn) {
+    if (!turn.proposal || turn.proposal.state !== "pending") return;
+    setProposal(turn.id, { state: "running" });
+    try {
+      const res = await confirmAgentWriteAction({ token: turn.proposal.token });
+      if (res.ok) {
+        setProposal(turn.id, { state: "done", outcome: res.data.text }, { links: res.data.links });
+        router.refresh();
+      } else {
+        setProposal(turn.id, { state: "failed", outcome: res.error.message || CONFIRM_FAILED });
+      }
+    } catch {
+      setProposal(turn.id, { state: "failed", outcome: CONFIRM_FAILED });
+    }
   }
 
   const working = step !== null;
@@ -238,9 +305,9 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
           <div className="flex flex-1 flex-col items-center justify-center gap-1 pb-6 text-center">
             {open && <BrutusAvatar size={112} shadow />}
             <h3 className="mt-4 text-[17px] font-bold">Ask Brutus</h3>
-            <p className="text-mute max-w-[270px] text-sm leading-relaxed">
-              I can tell you which deals to work first, explain a deal&apos;s grade, and sum up your
-              pipeline, an account or upcoming renewals.
+            <p className="text-mute max-w-[280px] text-sm leading-relaxed">
+              Ask about your deals, accounts and renewals, or ask me to make a change. I always
+              check with you before I change anything.
             </p>
           </div>
         ) : (
@@ -255,6 +322,18 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
                 </li>
               ) : (
                 <li key={t.id} className="flex max-w-[92%] flex-col gap-2 self-start">
+                  {t.activity && t.activity.length > 0 && (
+                    <ul aria-label="What Brutus checked" className="flex flex-wrap gap-1">
+                      {[...new Set(t.activity)].map((a) => (
+                        <li
+                          key={a}
+                          className="text-mute ring-line rounded-full px-2 py-0.5 text-[11.5px] ring-1 ring-inset"
+                        >
+                          {a}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <p
                     className={cn(
                       "rounded-[18px] rounded-bl-md bg-[#141412] px-4 py-3 whitespace-pre-line text-[#f4f3ee] dark:bg-[#22221f]",
@@ -263,6 +342,13 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
                   >
                     {t.text}
                   </p>
+                  {t.proposal && (
+                    <ConfirmCard
+                      proposal={t.proposal}
+                      onConfirm={() => void confirm(t)}
+                      onCancel={() => setProposal(t.id, { state: "cancelled" })}
+                    />
+                  )}
                   {t.links && t.links.length > 0 && (
                     <ul aria-label="Records" className="flex flex-col gap-1.5">
                       {t.links.map((l) => (
@@ -351,9 +437,72 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
           </button>
         </form>
         <p className="text-mute mt-2 text-center text-[11.5px]">
-          Answers come from your BalloCRM records.
+          Answers come from your BalloCRM records. Changes need your OK.
         </p>
       </div>
     </section>
+  );
+}
+
+/** A change Brutus proposed: what will change, and Confirm or Cancel. Nothing runs until Confirm. */
+function ConfirmCard({
+  proposal,
+  onConfirm,
+  onCancel,
+}: {
+  proposal: NonNullable<Turn["proposal"]>;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const { state } = proposal;
+  return (
+    <div
+      role="group"
+      aria-label="Proposed change"
+      className="bg-card ring-line flex flex-col gap-2.5 rounded-2xl px-3.5 py-3 ring-1 ring-inset"
+    >
+      <p className="text-mute text-[11.5px] font-semibold tracking-wide uppercase">
+        {state === "done"
+          ? "Done"
+          : state === "cancelled"
+            ? "Cancelled"
+            : state === "failed"
+              ? "Not changed"
+              : "Confirm this change"}
+      </p>
+      <p className={cn("font-semibold", state === "cancelled" && "text-mute line-through")}>
+        {proposal.summary}
+      </p>
+      {proposal.outcome && (
+        <p
+          role="status"
+          className={cn("text-[13px]", state === "failed" ? "text-ink" : "text-mute")}
+        >
+          {proposal.outcome}
+        </p>
+      )}
+      {(state === "pending" || state === "running") && (
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={state === "running"}
+            aria-busy={state === "running"}
+            className="bg-signal text-signal-fg focus-visible:ring-ink inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-semibold outline-none focus-visible:ring-2 disabled:opacity-60"
+          >
+            <Check aria-hidden className="size-3.5" strokeWidth={2.6} />
+            {state === "running" ? "Working…" : "Confirm"}
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={state === "running"}
+            className="ring-line hover:bg-soft focus-visible:ring-ink rounded-full px-4 py-1.5 text-[13px] font-semibold ring-1 outline-none ring-inset focus-visible:ring-2 disabled:opacity-60"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

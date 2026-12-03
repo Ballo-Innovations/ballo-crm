@@ -65,6 +65,7 @@ src/
     integrations/      adapters + mocks                    (Dev C)
     organisations/     sign-up, memberships, switching     (ADR-005)
     onboarding/        first-run setup drafted by Brutus   (ADR-005)
+    agent/             Brutus copilot tools and loop       (ADR-006)
     search/            global search
   lib/                 db, tenant-db, tenant-scope, organisation, plans, auth, audit, errors, validation
   components/ui/       shadcn
