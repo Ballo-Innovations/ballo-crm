@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { Plan } from "@prisma/client";
+
 import { db } from "./db";
 import { organisationAccess, writeRefusal, type OrganisationAccess } from "./organisation-access";
 
@@ -104,4 +106,13 @@ export async function storeLeadRetention(
   periods: Record<string, number>,
 ): Promise<void> {
   await db.organisation.update({ where: { id: organisationId }, data: { leadRetention: periods } });
+}
+
+/** The organisation's plan, or null when there is no such organisation (a job's lookup). */
+export async function organisationPlan(organisationId: string): Promise<Plan | null> {
+  const org = await db.organisation.findUnique({
+    where: { id: organisationId },
+    select: { plan: true },
+  });
+  return org?.plan ?? null;
 }

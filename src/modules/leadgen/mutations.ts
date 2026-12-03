@@ -19,9 +19,11 @@ import { leadReadFilter } from "@/modules/pipeline/queries";
 import { canEditLead } from "@/modules/pipeline/service";
 import { appendNote } from "@/modules/pipeline/intake/service";
 
+import { runSource, type RunnerDeps, type SourceRunResult } from "./runner";
 import { normaliseIdentity, withoutMergeSuggestions } from "./service";
+import { sourceDefinition } from "./sources/registry";
 import { JOINABLE_STATUSES, saveEvidence } from "./store";
-import { identitySchema, mergeLeadSchema, rejectLeadSchema } from "./types";
+import { identitySchema, mergeLeadSchema, rejectLeadSchema, sourceKeySchema } from "./types";
 
 const REVIEW_FIELDS = {
   id: true,
@@ -265,4 +267,32 @@ export async function unlinkLeadIdentity(user: SessionUser, leadId: string, iden
     () => db.leadIdentity.delete({ where: { id: before.id } }),
   );
   return { id: before.id };
+}
+
+// ---------- Run a lead source now (E13-04) ----------
+
+/**
+ * POST /admin/lead-sources/{key}/run: an admin runs one source now, in their own organisation,
+ * and gets the run's counts. ADMIN only; an unknown key is NOT_FOUND. Audited as an UPDATE of
+ * the source, with the run's result. A source that may not run comes back SKIPPED with why.
+ */
+export async function runLeadSourceNow(
+  user: SessionUser,
+  raw: unknown,
+  opts: { now?: Date; deps?: Partial<RunnerDeps> } = {},
+): Promise<SourceRunResult> {
+  assertCan(user, "admin.manage");
+  const { key } = parseInput(sourceKeySchema, raw);
+  const known = opts.deps?.definition ?? sourceDefinition;
+  if (!known(key)) throw new AppError("NOT_FOUND", "There is no source with this key.");
+  return withAudit<SourceRunResult>(
+    {
+      actor: user,
+      entity: "LeadSource",
+      entityId: key,
+      action: "UPDATE",
+      after: (r: SourceRunResult) => r,
+    },
+    () => runSource(user.organisationId, key, { actor: user, now: opts.now, deps: opts.deps }),
+  );
 }

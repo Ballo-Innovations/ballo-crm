@@ -13,7 +13,7 @@ import {
   type ExtractionSchema,
   type Extraction,
 } from "./extraction-client";
-import { planAllows } from "./plans";
+import { leadAllowance, planAllows } from "./plans";
 import { tenantDb } from "./tenant-db";
 import {
   narrate,
@@ -125,11 +125,14 @@ export async function generateNarrative(
 // Extraction and classification (E13-06)
 // ---------------------------------------------------------------------------------------------
 
-/** Brutus reads for the lead engine per organisation per UTC day (lead engine spec, section 8). */
+/**
+ * Brutus reads for the lead engine per organisation per UTC day (lead engine spec, section 8).
+ * Read from the plan's lead allowance in src/lib/plans.ts, the single source.
+ */
 export const AI_CALLS_PER_DAY: Record<Plan, number> = {
-  STARTER: 0,
-  GROWTH: 500,
-  ENTERPRISE: 3_000,
+  STARTER: leadAllowance("STARTER").aiCalls,
+  GROWTH: leadAllowance("GROWTH").aiCalls,
+  ENTERPRISE: leadAllowance("ENTERPRISE").aiCalls,
 };
 
 /** The start of today in UTC: the daily allowance resets at midnight UTC. */

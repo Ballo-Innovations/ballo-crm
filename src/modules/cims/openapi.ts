@@ -399,6 +399,12 @@ const ROUTES: RouteDef[] = [
     summary: "Run the nightly recompute job now",
     role: "ADMIN",
   },
+  {
+    method: "post",
+    path: "/admin/lead-sources/{key}/run",
+    summary: "Run one lead source now and return the run's counts",
+    role: "ADMIN",
+  },
   // The platform console (E12-14): Ballo staff only, by session; 404 for everyone else.
   {
     method: "get",

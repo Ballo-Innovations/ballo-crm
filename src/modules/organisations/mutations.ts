@@ -6,7 +6,7 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 
-import type { Plan } from "@prisma/client";
+import type { Plan, Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
@@ -21,6 +21,7 @@ import { ROLE_LABEL } from "@/modules/cims/types";
 import { appUrl } from "@/modules/contracts/links";
 import { getAdapter } from "@/modules/integrations/registry";
 import type { SafeAdapter } from "@/modules/integrations/types";
+import { sourceTemplates } from "@/modules/leadgen/service";
 
 import { INVITE_FIELDS, toInviteRow } from "./queries";
 import {
@@ -107,6 +108,8 @@ export async function signUp(
       });
       userId = memberships[0]!.userId;
       await db.user.update({ where: { id: userId }, data: { lastOrganisationId: created.id } });
+      // Its lead sources, from each source's template (E13-04).
+      await provisionLeadSources(created.id);
       return created;
     },
   );
@@ -133,8 +136,8 @@ export async function createOrganisation(
       action: "CREATE",
       after: (o: NewOrganisation) => o,
     },
-    () =>
-      db.organisation.create({
+    async () => {
+      const created = await db.organisation.create({
         data: {
           name: input.company,
           slug,
@@ -144,7 +147,11 @@ export async function createOrganisation(
           memberships: { create: { role: "ADMIN", userId: user.id } },
         },
         select: ORG_FIELDS,
-      }),
+      });
+      // Its lead sources, from each source's template (E13-04).
+      await provisionLeadSources(created.id);
+      return created;
+    },
   );
 }
 
@@ -461,4 +468,23 @@ export async function acceptInvite(
     },
     async () => ({ organisationId, userId, email: invite.email, created: !existing }),
   );
+}
+
+// ---------- Lead sources of a new organisation (E13-04) ----------
+
+/**
+ * A new organisation's LeadSource rows, one per source from its template (built webhook
+ * channels on, the rest off). A platform write stamped with the new organisation's id, part of
+ * creating it, so it is made whatever the organisation's trial dates say.
+ */
+async function provisionLeadSources(organisationId: string): Promise<void> {
+  await db.leadSource.createMany({
+    data: sourceTemplates().map((t) => ({
+      organisationId,
+      key: t.key,
+      enabled: t.enabled,
+      config: t.config as Prisma.InputJsonValue,
+    })),
+    skipDuplicates: true,
+  });
 }

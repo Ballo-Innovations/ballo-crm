@@ -14,50 +14,6 @@ export const SNIPPET_MAX = 500;
 /** A stored message body is capped, so a long email cannot bloat the table. */
 export const MESSAGE_BODY_MAX = 5000;
 
-/**
- * Sources whose leads are always Suggested, whatever their confidence: the "Review-first" column
- * of section 3 of the lead engine spec. Keys not listed are not review-first.
- * E13-04 moves this into the source registry (each LeadSourceDefinition's `reviewFirst`); until
- * then this table is the one place it is read from.
- */
-export const REVIEW_FIRST: Readonly<Record<string, boolean>> = {
-  "web-form": false,
-  email: false,
-  sms: false,
-  api: false,
-  renewals: false,
-  expansion: false,
-  winback: true,
-  engagement: false,
-  referral: false,
-  events: false,
-  "csv-import": true,
-  "chat-widget": false,
-  whatsapp: false,
-  "facebook-messenger": false,
-  "instagram-dm": false,
-  "meta-lead-ads": false,
-  "meta-comments": true,
-  "linkedin-lead-forms": false,
-  "linkedin-companies": true,
-  telephony: false,
-  calendar: true,
-  mailbox: true,
-  x: true,
-  "tiktok-leads": false,
-  "google-ads-leads": false,
-  tenders: true,
-  prospecting: true,
-  lookalikes: true,
-  news: true,
-  regulator: true,
-  registry: true,
-  directories: true,
-  "job-postings": true,
-  "watched-pages": true,
-  intent: true,
-};
-
 /** One piece of evidence a source found (spec section 5). */
 export type EvidenceInput = {
   url?: string | null;
@@ -126,3 +82,12 @@ export type Enrichment = Record<string, EnrichedValue>;
 
 /** The enrichment key that holds look-alike leads (a merge is only ever suggested). */
 export const MERGE_SUGGESTIONS_KEY = "mergeSuggestions";
+
+/** The `{key}` of /admin/lead-sources/{key}/... (E13-04). */
+export const sourceKeySchema = z.object({
+  key: z
+    .string({ error: "Name the source." })
+    .trim()
+    .min(1, "Name the source.")
+    .max(60, "There is no source with this key."),
+});

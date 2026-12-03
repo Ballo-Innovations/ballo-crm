@@ -27,6 +27,7 @@ import {
   seedsDemoPlatformAdmin,
   seedUsers,
 } from "./seed-data";
+import { LEAD_SOURCE_SEED } from "./seed-lead-sources";
 
 /** The demo organisation (ADR-005). A fixed id, so every run and every environment agree. */
 const DEMO_ORG = {
@@ -99,6 +100,14 @@ async function main() {
       where: { id: org.id },
       update: { ...org, ...ready },
       create: { ...org, ...ready, onboardedAt: new Date() },
+    });
+  }
+
+  // Every organisation's lead sources (E13-04): the missing rows only, so settings stay.
+  for (const { id } of await platform.organisation.findMany({ select: { id: true } })) {
+    await platform.leadSource.createMany({
+      data: LEAD_SOURCE_SEED.map((s) => ({ ...s, organisationId: id })),
+      skipDuplicates: true,
     });
   }
 
