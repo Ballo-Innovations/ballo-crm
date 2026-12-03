@@ -4,6 +4,7 @@ import Link from "next/link";
 import { forbidden } from "next/navigation";
 
 import { AutomationsManager } from "@/components/automation/automations-manager";
+import { CustomFieldsTab } from "@/components/customfields/custom-fields-tab";
 import { DuplicatesTab } from "@/components/duplicates/duplicates-tab";
 import { HandoverTemplates } from "@/components/handover/handover-templates";
 import { TemplatesManager } from "@/components/templates/templates-manager";
@@ -23,6 +24,8 @@ import { parseAuditParams } from "@/modules/cims/service";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { listInvites } from "@/modules/organisations/queries";
 import { getRuleOptions, listRules } from "@/modules/automation/queries";
+import { listCustomFields } from "@/modules/customfields/queries";
+import { CF_ENTITIES, CF_ENTITY_PARAM } from "@/modules/customfields/types";
 import { listDuplicates } from "@/modules/duplicates/queries";
 import { listHandoverTemplates } from "@/modules/handover/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
@@ -54,6 +57,7 @@ const TABS = [
   { key: "products", label: "Products" },
   { key: "stages", label: "Pipeline stages" },
   { key: "sectors", label: "Sectors" },
+  { key: "fields", label: "Custom fields" },
   { key: "templates", label: "Templates" },
   { key: "automations", label: "Automations" },
   { key: "handover", label: "Handover" },
@@ -119,6 +123,13 @@ export default async function SettingsPage({
           <AutomationsManager
             rules={await listRules(user).catch(() => "error" as const)}
             options={await getRuleOptions(user).catch(() => ({ owners: [], templates: [] }))}
+          />
+        ) : tab === "fields" ? (
+          <CustomFieldsTab
+            view={await listCustomFields(
+              user,
+              CF_ENTITIES.find((e) => CF_ENTITY_PARAM[e] === raw.ft) ?? "LEAD",
+            ).catch(() => "error" as const)}
           />
         ) : tab === "duplicates" ? (
           <DuplicatesTab

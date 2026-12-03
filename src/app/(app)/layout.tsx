@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { signOutAction } from "@/app/login/actions";
+import { CustomFieldsProvider } from "@/components/customfields/custom-fields-provider";
 import { AppButton } from "@/components/shared/app-button";
 import { StageSettingsProvider } from "@/components/pipeline/stage-settings";
 import { SectorsProvider } from "@/components/sectors/sectors-provider";
@@ -10,6 +11,7 @@ import { formatDate } from "@/lib/dates";
 import { readOnlyReason } from "@/lib/organisation-access";
 import { can } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
+import { loadDefs } from "@/modules/customfields/queries";
 import { countUnreadConversations } from "@/modules/messages/queries";
 import { getStageConfig } from "@/modules/pipeline/queries";
 import { getCurrentOrganisation, listMyOrganisations } from "@/modules/organisations/queries";
@@ -31,7 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await getSessionIdentity();
   if (!user) redirect("/login");
   const db = tenantDb(user.organisationId);
-  const [organisation, mine, stageConfig, platformAdmin, unreadMessages, sectors] =
+  const [organisation, mine, stageConfig, platformAdmin, unreadMessages, sectors, customFields] =
     await Promise.all([
       getCurrentOrganisation(user),
       listMyOrganisations(user),
@@ -39,6 +41,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       isPlatformAdmin(user.id),
       countUnreadConversations(user),
       listSectorOptions(db),
+      // E18-03: the active custom fields, for every record form, drawer and list.
+      loadDefs(db, undefined, { activeOnly: true }).catch(() => []),
     ]);
   if (!organisation || organisation.status === "SUSPENDED") {
     return <OrganisationUnavailable name={organisation?.name ?? null} />;
@@ -58,7 +62,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       badges={{ "/messages": unreadMessages }}
     >
       <StageSettingsProvider config={stageConfig}>
-        <SectorsProvider sectors={sectors}>{children}</SectorsProvider>
+        <SectorsProvider sectors={sectors}>
+          <CustomFieldsProvider defs={customFields}>{children}</CustomFieldsProvider>
+        </SectorsProvider>
       </StageSettingsProvider>
     </AppShell>
   );

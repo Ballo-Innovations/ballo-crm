@@ -11,8 +11,12 @@ export type LeadImportRow = {
   line: number;
   values: Partial<Record<LeadImportField, string>>;
   errors: string[];
-  /** The lead to create; null when the row has errors. */
-  data: Omit<LeadInput, "ownerId"> | null;
+  /** The lead to create; null when the row has errors. Custom field values per E18-03. */
+  data:
+    | (Omit<LeadInput, "ownerId" | "customFields"> & {
+        customFields?: Record<string, string | number | boolean>;
+      })
+    | null;
 };
 
 export type LeadImportValidation = { rows: LeadImportRow[]; error?: string };

@@ -6,6 +6,7 @@
 import type { CommitteeRole, LeadChannel, LeadKind, Role, Stage } from "@prisma/client";
 
 import { toISODate } from "@/lib/dates";
+import { customParams, customParamsToQuery } from "@/modules/customfields/service";
 
 import { canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
 import { DEFAULT_SECTOR_KEYS, type SectorKey } from "@/modules/sectors/types";
@@ -54,6 +55,7 @@ export function parseLeadListParams(
     sector: list(raw.sector, sectorKeys),
     ...channelParam(list(raw.channel, LEAD_CHANNELS)),
     ...sortParam(first(raw.sort)),
+    ...customParams(raw),
     page: int(first(raw.page), 1),
     pageSize: int(first(raw.pageSize), LEAD_PAGE_SIZE, 100),
   };
@@ -77,6 +79,7 @@ export function leadListToQuery(p: LeadListParams): Record<string, string> {
   if (p.sector.length) out.sector = p.sector.join(",");
   if (p.channel?.length) out.channel = p.channel.join(",");
   if (p.sort) out.sort = p.sort;
+  Object.assign(out, customParamsToQuery(p));
   if (p.page !== 1) out.page = String(p.page);
   if (p.pageSize !== LEAD_PAGE_SIZE) out.pageSize = String(p.pageSize);
   return out;

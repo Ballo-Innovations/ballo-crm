@@ -6,7 +6,9 @@ import "server-only";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { assertCan } from "@/lib/rbac";
+import { tenantDb } from "@/lib/tenant-db";
 import { listAccounts } from "@/modules/accounts/queries";
+import { loadDefs } from "@/modules/customfields/queries";
 import { parseListParams } from "@/modules/accounts/service";
 import { listBoard, listLeads } from "@/modules/pipeline/queries";
 import { parseBoardParams, parseLeadListParams } from "@/modules/pipeline/service";
@@ -28,17 +30,22 @@ const ENTITY: Record<ExportEntity, string> = {
 
 async function build(user: SessionUser, entity: ExportEntity, raw: Raw) {
   const keys = await sectorKeys(user);
+  // E18-03: every active custom field of the record type is a column.
+  const db = tenantDb(user.organisationId);
   if (entity === "leads") {
     const { rows } = await listLeads(user, { ...parseLeadListParams(raw, keys), ...ALL });
-    return { csv: leadsCsv(rows), count: rows.length };
+    const defs = await loadDefs(db, "LEAD", { activeOnly: true });
+    return { csv: leadsCsv(rows, defs), count: rows.length };
   }
   if (entity === "accounts") {
     const { rows } = await listAccounts(user, { ...parseListParams(raw, keys), ...ALL });
-    return { csv: accountsCsv(rows), count: rows.length };
+    const defs = await loadDefs(db, "ACCOUNT", { activeOnly: true });
+    return { csv: accountsCsv(rows, defs), count: rows.length };
   }
   const { cards, owners } = await listBoard(user, parseBoardParams(raw, keys));
+  const defs = await loadDefs(db, "OPPORTUNITY", { activeOnly: true });
   return {
-    csv: opportunitiesCsv(cards, new Map(owners.map((o) => [o.id, o.name]))),
+    csv: opportunitiesCsv(cards, new Map(owners.map((o) => [o.id, o.name])), defs),
     count: cards.length,
   };
 }

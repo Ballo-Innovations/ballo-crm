@@ -13,6 +13,14 @@ import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import { EmptyState, LoadingVeil, NoResults } from "@/components/shared/page-states";
+import { useCustomFields } from "@/components/customfields/custom-fields-provider";
+import {
+  CustomColumnsPicker,
+  customColumns,
+  customFilterGroups,
+  customSelected,
+  nextCustomFilter,
+} from "@/components/customfields/custom-list";
 import { Pagination } from "@/components/shared/pagination";
 import { useSectors } from "@/components/sectors/sectors-provider";
 import { Pill } from "@/components/shared/pills";
@@ -233,7 +241,9 @@ export function AccountsList({
     });
   }
 
-  const clearAll = () => go({ q: "", sector: [], tier: [], lifecycle: [] });
+  const clearAll = () => go({ q: "", sector: [], tier: [], lifecycle: [], cf: undefined });
+  // E18-03: the organisation's custom fields as filters and optional columns.
+  const cfDefs = useCustomFields("ACCOUNT");
 
   return (
     <DockedSplit>
@@ -265,9 +275,17 @@ export function AccountsList({
               searchPlaceholder="Search accounts or contacts"
               search={view.q}
               onSearchChange={(q) => go({ q })}
-              groups={groups(sectors)}
-              selected={{ sector: view.sector, tier: view.tier, lifecycle: view.lifecycle }}
-              onSelectedChange={(key, values) => go({ [key]: values })}
+              groups={[...groups(sectors), ...customFilterGroups(cfDefs)]}
+              selected={{
+                sector: view.sector,
+                tier: view.tier,
+                lifecycle: view.lifecycle,
+                ...customSelected(view.cf),
+              }}
+              onSelectedChange={(key, values) => {
+                const cf = nextCustomFilter(view.cf, key, values);
+                go(cf ? { cf } : { [key]: values });
+              }}
               shown={result.total}
               total={result.grandTotal}
               onClearAll={clearAll}
@@ -294,6 +312,11 @@ export function AccountsList({
                   ))}
                 </select>
               </label>
+              <CustomColumnsPicker
+                defs={cfDefs}
+                selected={view.cols ?? []}
+                onChange={(cols) => go({ cols }, true)}
+              />
               <ExportCsvButton entity="accounts" query={listParamsToQuery(view)} />
             </FilterBar>
 
@@ -312,7 +335,7 @@ export function AccountsList({
                 <DataTable
                   label="Accounts"
                   rows={result.rows}
-                  columns={COLUMNS}
+                  columns={[...COLUMNS, ...customColumns<AccountRow>(cfDefs, view.cols)]}
                   getRowId={(r) => r.id}
                   openId={openView}
                   onRowClick={(r) => setOpen(r.id)}

@@ -5,6 +5,8 @@
 // (`service.test.ts`).
 
 import type { EngagementType, Lifecycle, Role, Tier } from "@prisma/client";
+import { customParams, customParamsToQuery } from "@/modules/customfields/service";
+
 import { Stage } from "@prisma/client";
 
 import { toISODate } from "@/lib/dates";
@@ -73,6 +75,7 @@ export function parseListParams(
     lifecycle: list(raw.lifecycle, LIFECYCLES),
     sort: known ? key : DEFAULT_SORT,
     dir: known ? (desc ? "desc" : "asc") : DEFAULT_DIR,
+    ...customParams(raw),
     page: int(first(raw.page), 1),
     pageSize: int(first(raw.pageSize), DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
   };
@@ -88,6 +91,7 @@ export function listParamsToQuery(p: AccountListParams): Record<string, string> 
   if (p.sort !== DEFAULT_SORT || p.dir !== DEFAULT_DIR) {
     out.sort = `${p.dir === "desc" ? "-" : ""}${p.sort}`;
   }
+  Object.assign(out, customParamsToQuery(p));
   if (p.page !== 1) out.page = String(p.page);
   if (p.pageSize !== DEFAULT_PAGE_SIZE) out.pageSize = String(p.pageSize);
   return out;
@@ -116,6 +120,7 @@ export type RawAccount = {
   owner: { name: string };
   subscriptions: { annualValue: number; active: boolean }[];
   opportunities: { amount: number; stage: Stage }[];
+  customFields?: unknown;
 };
 
 /** ARR is the sum of active subscriptions; pipeline is every deal not yet won or lost. */
@@ -132,6 +137,7 @@ export function toAccountRow(a: RawAccount): AccountRow {
     owner: a.owner.name,
     arr: a.subscriptions.reduce((sum, s) => (s.active ? sum + s.annualValue : sum), 0),
     pipeline: a.opportunities.reduce((sum, o) => (CLOSED.has(o.stage) ? sum : sum + o.amount), 0),
+    ...(a.customFields !== undefined ? { customFields: a.customFields } : {}),
   };
 }
 
@@ -193,6 +199,7 @@ export function toAccountOverview(a: RawAccountOverview): AccountOverview {
     openDeals: open.length,
     engagementScore: a.engagementScore,
     healthScore: a.healthScore,
+    ...(a.customFields !== undefined ? { customFields: a.customFields } : {}),
   };
 }
 

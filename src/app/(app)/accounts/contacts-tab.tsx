@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
+import { CustomFieldInputs } from "@/components/customfields/custom-field-inputs";
+import { CustomFieldValues } from "@/components/customfields/custom-field-values";
 import { DrawerActions } from "@/components/shared/docked-drawer";
 import { DuplicateWarning } from "@/components/duplicates/duplicate-warning";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -193,6 +195,11 @@ export function ContactsTab({
                   )}
                 </div>
               )}
+              <CustomFieldValues
+                entity="CONTACT"
+                values={c.customFields}
+                className="grid grid-cols-2 gap-2 text-[13px]"
+              />
               {canContact && <ContactComms contact={c} />}
             </li>
           ))}
@@ -518,6 +525,8 @@ function ContactForm({
         }}
         error={errors.stance}
       />
+
+      <CustomFieldInputs entity="CONTACT" values={contact?.customFields} errors={errors} />
 
       {dupes && (
         <DuplicateWarning

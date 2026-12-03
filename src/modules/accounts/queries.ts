@@ -8,6 +8,7 @@ import "server-only";
 import type { EngagementType, Prisma } from "@prisma/client";
 
 import { tenantDb } from "@/lib/tenant-db";
+import { customFilterIds, customTextIds, loadDefs } from "@/modules/customfields/queries";
 import { accountReadFilter, can, canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
 
 import {
@@ -28,18 +29,22 @@ import type {
   TimelineView,
 } from "./types";
 
-/** Every word must appear in the name, the city or a contact's first or last name. */
-function searchFilter(q: string): Prisma.AccountWhereInput[] {
+/**
+ * Every word must appear in the name, the city, a contact's first or last name or (E18-03) a
+ * text custom field; `customIds[i]` are the accounts whose custom text holds word i.
+ */
+function searchFilter(q: string, customIds: string[][] = []): Prisma.AccountWhereInput[] {
   return q
     .split(/\s+/)
     .filter(Boolean)
-    .map((word) => {
+    .map((word, i) => {
       const contains = { contains: word, mode: "insensitive" as const };
       return {
         OR: [
           { name: contains },
           { city: contains },
           { contacts: { some: { OR: [{ firstName: contains }, { lastName: contains }] } } },
+          ...(customIds[i]?.length ? [{ id: { in: customIds[i] } }] : []),
         ],
       };
     });
@@ -56,13 +61,25 @@ export async function listAccounts(
 ): Promise<AccountListResult> {
   const db = tenantDb(user.organisationId);
   const scope = accountReadFilter(user);
+  // E18-03: custom field filters and text, read from the JSON column by id.
+  const defs = await loadDefs(db, "ACCOUNT", { activeOnly: true });
+  const [cfIds, textIds] = await Promise.all([
+    params.cf ? customFilterIds(user.organisationId, "ACCOUNT", defs, params.cf) : null,
+    Promise.all(
+      params.q
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => customTextIds(user.organisationId, "ACCOUNT", defs, w)),
+    ),
+  ]);
   const where: Prisma.AccountWhereInput = {
     AND: [
       scope,
+      ...(cfIds ? [{ id: { in: cfIds } }] : []),
       ...(params.sector.length ? [{ sector: { in: params.sector } }] : []),
       ...(params.tier.length ? [{ tier: { in: params.tier } }] : []),
       ...(params.lifecycle.length ? [{ lifecycle: { in: params.lifecycle } }] : []),
-      ...searchFilter(params.q),
+      ...searchFilter(params.q, textIds),
     ],
   };
 
@@ -78,6 +95,7 @@ export async function listAccounts(
         tier: true,
         lifecycle: true,
         engagementScore: true,
+        customFields: true,
         owner: { select: { name: true } },
         subscriptions: { select: { annualValue: true, active: true } },
         opportunities: { select: { amount: true, stage: true } },
@@ -111,6 +129,7 @@ export async function getAccountOverview(
       lifecycle: true,
       engagementScore: true,
       healthScore: true,
+      customFields: true,
       owner: { select: { name: true } },
       subscriptions: { select: { annualValue: true, active: true } },
       opportunities: { select: { amount: true, weightedValue: true, stage: true } },
@@ -128,6 +147,7 @@ const CONTACT_FIELDS = {
   phone: true,
   influence: true,
   stance: true,
+  customFields: true,
 } as const;
 
 /** The Contacts tab (E2-03): most influential first. Null when the account is not visible. */
@@ -271,6 +291,7 @@ export async function getAccountEditFields(
       employees: true,
       sites: true,
       ownerId: true,
+      customFields: true,
     },
   });
 }

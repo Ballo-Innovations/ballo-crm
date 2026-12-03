@@ -51,6 +51,16 @@ import {
   type LeadRow,
 } from "@/modules/pipeline/types";
 
+import { CustomFieldInputs } from "@/components/customfields/custom-field-inputs";
+import { CustomFieldValues } from "@/components/customfields/custom-field-values";
+import { useCustomFields } from "@/components/customfields/custom-fields-provider";
+import {
+  CustomColumnsPicker,
+  customColumns,
+  customFilterGroups,
+  customSelected,
+  nextCustomFilter,
+} from "@/components/customfields/custom-list";
 import { DuplicateWarning } from "@/components/duplicates/duplicate-warning";
 import { checkDuplicatesAction, fillBlanksAction } from "@/modules/duplicates/actions";
 import type { DuplicateMatch } from "@/modules/duplicates/queries";
@@ -221,7 +231,10 @@ export function LeadsList({
       router.replace(url, { scroll: false });
     });
   }
-  const clearAll = () => go({ q: "", status: [], sector: [], channel: [], sort: undefined });
+  const clearAll = () =>
+    go({ q: "", status: [], sector: [], channel: [], sort: undefined, cf: undefined });
+  // E18-03: the organisation's custom fields as filters and optional columns.
+  const cfDefs = useCustomFields("LEAD");
   const nurtureView = view.status.length === 1 && view.status[0] === "NURTURE";
   const nurturing = result.nurturing ?? 0;
   const isNew = openView === "new";
@@ -256,17 +269,27 @@ export function LeadsList({
                   searchPlaceholder="Search company, contact or email"
                   search={view.q}
                   onSearchChange={(q) => go({ q })}
-                  groups={groups(sectors)}
+                  groups={[...groups(sectors), ...customFilterGroups(cfDefs)]}
                   selected={{
                     status: view.status,
                     sector: view.sector,
                     channel: view.channel ?? [],
+                    ...customSelected(view.cf),
                   }}
-                  onSelectedChange={(key, values) => go({ [key]: values })}
+                  onSelectedChange={(key, values) => {
+                    const cf = nextCustomFilter(view.cf, key, values);
+                    go(cf ? { cf } : { [key]: values });
+                  }}
                   shown={result.total}
                   total={result.grandTotal}
                   onClearAll={clearAll}
-                />
+                >
+                  <CustomColumnsPicker
+                    defs={cfDefs}
+                    selected={view.cols ?? []}
+                    onChange={(cols) => go({ cols }, true)}
+                  />
+                </FilterBar>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <ExportCsvButton entity="leads" query={leadListToQuery(view)} />
@@ -321,7 +344,10 @@ export function LeadsList({
                 <DataTable
                   label="Leads"
                   rows={result.rows}
-                  columns={nurtureView ? NURTURE_COLUMNS : COLUMNS}
+                  columns={[
+                    ...(nurtureView ? NURTURE_COLUMNS : COLUMNS),
+                    ...customColumns<LeadRow>(cfDefs, view.cols),
+                  ]}
                   sort={
                     nurtureView
                       ? { key: "revisit", dir: view.sort === "-revisit" ? "desc" : "asc" }
@@ -422,6 +448,7 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
             <dd className="whitespace-pre-line">{v}</dd>
           </div>
         ))}
+      <CustomFieldValues entity="LEAD" values={lead.customFields} bare />
       {lead.convertedOpportunityId ? (
         <p className="text-sm">
           Converted.{" "}
@@ -601,6 +628,8 @@ function LeadForm({
           {errors.ownerId && <span className="text-danger pl-1 text-xs">{errors.ownerId}</span>}
         </label>
       )}
+
+      <CustomFieldInputs entity="LEAD" values={lead?.customFields} errors={errors} />
 
       <div
         role="radiogroup"

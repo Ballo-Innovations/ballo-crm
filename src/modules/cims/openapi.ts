@@ -3,6 +3,7 @@ import { z } from "zod";
 import { committeeAddSchema, committeeUpdateSchema } from "@/modules/abm/types";
 import { contactInputSchema } from "@/modules/accounts/types";
 import { apiCaseSchema } from "@/modules/cases/types";
+import { customFieldsInput } from "@/modules/customfields/types";
 import { newApiKeySchema, newUserSchema, userChangeSchema } from "@/modules/cims/types";
 import { logEventInputSchema } from "@/modules/engagement/types";
 import { inboundEmailSchema } from "@/modules/integrations/email-inbound/types";
@@ -31,6 +32,7 @@ const accountInputSchema = z.object({
   name: z.string().min(1).max(160),
   sector: z.string().nullable().optional(),
   tier: z.string().nullable().optional(),
+  customFields: customFieldsInput,
 });
 const accountPlanSchema = z.object({
   objectives: z.string().max(4000).optional(),
@@ -125,6 +127,12 @@ const ROUTES: RouteDef[] = [
     summary: "Convert a lead to an account and a Qualify deal",
     role: "REP+",
     body: "ConvertLead",
+  },
+  {
+    method: "get",
+    path: "/custom-fields",
+    summary: "The organisation's active custom fields: keys, types and choices for customFields",
+    role: "REP+",
   },
   {
     method: "get",

@@ -15,6 +15,8 @@ import {
 } from "@prisma/client";
 import { z } from "zod";
 
+import { customFieldsInput } from "@/modules/customfields/types";
+
 import { toISODate } from "@/lib/dates";
 import { normalizePhone } from "@/modules/accounts/phone";
 import type { TimelineEvent } from "@/modules/accounts/types";
@@ -114,12 +116,15 @@ export const leadInputSchema = z.object({
     (v) => (v === undefined ? undefined : blankToNull(v)),
     z.string().max(40).nullable().optional(),
   ),
+  customFields: customFieldsInput,
 });
 
 export type LeadInput = z.output<typeof leadInputSchema>;
 
 export type LeadRow = {
   id: string;
+  /** The organisation's custom field values (E18-03), keyed by field key. */
+  customFields?: unknown;
   company: string;
   contactName: string;
   email: string | null;
@@ -162,6 +167,10 @@ export type LeadListParams = {
   channel?: LeadChannel[];
   /** Only set when sorting by revisit date (E14-08); otherwise newest first. */
   sort?: LeadSort;
+  /** Custom field filters, `cf.<key>=a,b` in the URL (E18-03); only set when used. */
+  cf?: Record<string, string[]>;
+  /** Custom fields shown as columns, `cols=a,b` (E18-03); only set when used. */
+  cols?: string[];
   page: number;
   pageSize: number;
 };
@@ -359,6 +368,7 @@ export const opportunityInputSchema = z.object({
       .optional()
       .transform((v) => v ?? undefined),
   ),
+  customFields: customFieldsInput,
 });
 
 export type OpportunityInput = z.output<typeof opportunityInputSchema>;
@@ -397,6 +407,8 @@ export type BoardParams = { q: string; owner: string[]; grade: Grade[]; sector: 
 
 export type BoardCard = {
   id: string;
+  /** Custom field values (E18-03), for the CSV export. */
+  customFields?: unknown;
   name: string;
   account: string;
   stage: Stage;
@@ -458,6 +470,8 @@ export type CommitteeEntry = {
 
 export type OpportunityDetail = {
   id: string;
+  /** Custom field values (E18-03), keyed by field key. */
+  customFields?: unknown;
   name: string;
   account: { id: string; name: string };
   ownerId: string;

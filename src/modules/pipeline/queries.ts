@@ -21,6 +21,8 @@ import type { Stage } from "@prisma/client";
 import { eventPoints } from "@/modules/accounts/service";
 import { NEXT_STEP_SELECT, toNextStep } from "@/modules/tasks/service";
 
+import { customFilterIds, customTextIds, loadDefs } from "@/modules/customfields/queries";
+
 import { leadOrder, statusFilter } from "./nurture";
 import { buildStageConfig, stageLabels } from "./service";
 import {
@@ -80,6 +82,7 @@ const LEAD_FIELDS = {
   contract: { select: { title: true, annualValue: true } },
   revisitAt: true,
   nurtureReason: true,
+  customFields: true,
   tasks: NEXT_STEP_SELECT,
 } as const;
 
@@ -104,14 +107,24 @@ export const REVIEWED_ONLY: Prisma.LeadWhereInput = {
   status: { notIn: ["SUGGESTED", "REJECTED"] },
 };
 
-/** Every word must appear in the company, the contact name or the email. */
-function searchFilter(q: string): Prisma.LeadWhereInput[] {
+/**
+ * Every word must appear in the company, the contact name, the email or (E18-03) a text custom
+ * field; `customIds[i]` are the leads whose custom text holds word i.
+ */
+function searchFilter(q: string, customIds: string[][] = []): Prisma.LeadWhereInput[] {
   return q
     .split(/\s+/)
     .filter(Boolean)
-    .map((word) => {
+    .map((word, i) => {
       const contains = { contains: word, mode: "insensitive" as const };
-      return { OR: [{ company: contains }, { contactName: contains }, { email: contains }] };
+      return {
+        OR: [
+          { company: contains },
+          { contactName: contains },
+          { email: contains },
+          ...(customIds[i]?.length ? [{ id: { in: customIds[i] } }] : []),
+        ],
+      };
     });
 }
 
@@ -119,16 +132,28 @@ function searchFilter(q: string): Prisma.LeadWhereInput[] {
 export async function listLeads(user: RbacUser, p: LeadListParams): Promise<LeadListResult> {
   const db = tenantDb(user.organisationId);
   const scope = await leadReadFilter(user);
+  // E18-03: custom field filters and text, read from the JSON column by id.
+  const defs = await loadDefs(db, "LEAD", { activeOnly: true });
+  const [cfIds, textIds] = await Promise.all([
+    p.cf ? customFilterIds(user.organisationId, "LEAD", defs, p.cf) : null,
+    Promise.all(
+      p.q
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => customTextIds(user.organisationId, "LEAD", defs, w)),
+    ),
+  ]);
   const where: Prisma.LeadWhereInput = {
     AND: [
       scope,
+      ...(cfIds ? [{ id: { in: cfIds } }] : []),
       statusFilter(p.status),
       // Suggested and rejected leads wait in the review queue (E13-03, E13-08): they are shown
       // only when asked for by status, never in the default view or its counts.
       ...(p.status.length ? [] : [REVIEWED_ONLY]),
       ...(p.sector.length ? [{ sector: { in: p.sector } }] : []),
       ...(p.channel?.length ? [{ channel: { in: p.channel } }] : []),
-      ...searchFilter(p.q),
+      ...searchFilter(p.q, textIds),
     ],
   };
   const [total, grandTotal, nurturing] = await Promise.all([
@@ -204,6 +229,7 @@ export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardRe
         score: true,
         ownerId: true,
         closeDate: true,
+        customFields: true,
         account: { select: { name: true } },
         tasks: NEXT_STEP_SELECT,
       },
@@ -264,6 +290,7 @@ export async function getOpportunity(
       score: true,
       lastActivityAt: true,
       lostReason: true,
+      customFields: true,
       committee: {
         select: {
           id: true,

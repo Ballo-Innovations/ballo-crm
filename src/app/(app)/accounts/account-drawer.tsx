@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomFieldValues } from "@/components/customfields/custom-field-values";
 import { useState } from "react";
 import Link from "next/link";
 import { Pencil } from "lucide-react";
@@ -261,6 +262,11 @@ export function AccountDrawer({
             />
             {account.city && <Stat label="City" value={account.city} />}
           </dl>
+          <CustomFieldValues
+            entity="ACCOUNT"
+            values={account.customFields}
+            className="grid grid-cols-2 gap-2.5 text-sm"
+          />
           <HandoverPanel key={`handover-${account.id}`} accountId={account.id} />
           <TasksPanel key={`tasks-${account.id}`} type="account" id={account.id} />
           <FilesPanel key={`files-${account.id}`} type="account" id={account.id} />

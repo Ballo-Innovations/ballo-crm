@@ -18,6 +18,8 @@ import { pushWonOrder, type IntegrationDeps } from "@/modules/integrations/mutat
 import { moveLeadFiles } from "@/modules/files/mutations";
 import { recordStageChange } from "@/modules/funnel/record";
 import { startHandover } from "@/modules/handover/mutations";
+import { customFieldsData, customValuesFor } from "@/modules/customfields/mutations";
+import { withoutCustom } from "@/modules/customfields/service";
 import { emitWebhookEvent } from "@/modules/webhooks/deliver";
 import { stageEvents } from "@/modules/webhooks/service";
 import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
@@ -71,6 +73,7 @@ const LEAD_FIELDS = {
   createdAt: true,
   revisitAt: true,
   nurtureReason: true,
+  customFields: true,
 } as const;
 
 type SavedLead = { id: string; status: string; ownerId: string | null } & Record<string, unknown>;
@@ -95,11 +98,13 @@ async function assertCanOwnLead(db: TenantClient, ownerId: string | null) {
 export async function createLead(user: SessionUser, raw: unknown) {
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
-  const { ownerId: requested, ...data } = parseInput(leadInputSchema, raw);
+  const { ownerId: requested, ...data } = withoutCustom(parseInput(leadInputSchema, raw));
   // A rep's new lead is theirs; a manager's goes to the pool unless they pick an owner.
   const ownerId = resolveLeadOwner(user, undefined, requested);
   await assertCanOwnLead(db, ownerId);
   if (data.sector) await assertSectorOffered(db, data.sector);
+  // E18-03: the organisation's custom fields, checked against their definitions.
+  const custom = customFieldsData(await customValuesFor(db, "LEAD", raw));
   return withAudit<SavedLead>(
     {
       actor: user,
@@ -108,7 +113,7 @@ export async function createLead(user: SessionUser, raw: unknown) {
       action: "CREATE",
       after: (l: SavedLead) => l,
     },
-    () => db.lead.create({ data: { ...data, ownerId }, select: LEAD_FIELDS }),
+    () => db.lead.create({ data: { ...data, ...custom, ownerId }, select: LEAD_FIELDS }),
   ).then(async (lead) => {
     // Rules run after the save and never undo or block it (E14-05).
     await fireLeadEvent(user.organisationId, "LEAD_CREATED", lead.id);
@@ -132,13 +137,14 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
   if (!canEditLead(user, { ownerId: before.ownerId })) {
     throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can change it.");
   }
-  const { ownerId: requested, ...parsed } = parseInput(leadInputSchema, raw);
+  const { ownerId: requested, ...parsed } = withoutCustom(parseInput(leadInputSchema, raw));
   // A nurtured lead stays parked while its details are edited; Bring back ends the nurture.
   const data = before.status === "NURTURE" ? { ...parsed, status: before.status } : parsed;
   // Picking up an unassigned lead makes it the rep's; a manager or admin may reassign it.
   const ownerId = resolveLeadOwner(user, before.ownerId, requested);
   if (ownerId !== before.ownerId) await assertCanOwnLead(db, ownerId);
   if (data.sector) await assertSectorOffered(db, data.sector, { current: before.sector });
+  const custom = customFieldsData(await customValuesFor(db, "LEAD", raw, before.customFields));
   return withAudit<SavedLead>(
     {
       actor: user,
@@ -149,7 +155,11 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
       after: (l: SavedLead) => l,
     },
     () =>
-      db.lead.update({ where: { id: leadId }, data: { ...data, ownerId }, select: LEAD_FIELDS }),
+      db.lead.update({
+        where: { id: leadId },
+        data: { ...data, ...custom, ownerId },
+        select: LEAD_FIELDS,
+      }),
   ).then(async (lead) => {
     if (lead.status !== before.status) {
       await fireLeadEvent(user.organisationId, "LEAD_STATUS_CHANGED", lead.id);
@@ -313,6 +323,7 @@ const OPP_FIELDS = {
   lastActivityAt: true,
   wonAt: true,
   lostReason: true,
+  customFields: true,
 } as const;
 
 type SavedOpportunity = Prisma.OpportunityGetPayload<{ select: typeof OPP_FIELDS }>;
@@ -378,11 +389,12 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   // A new deal is always the creator's: the ownerId below overrides any in the input.
-  const data = parseInput(opportunityInputSchema, raw);
+  const data = withoutCustom(parseInput(opportunityInputSchema, raw));
   await assertAccountVisible(user, data.accountId);
   // A new deal starts in the first stage the organisation uses, unless one was picked.
   const stage = data.stage ?? (await firstStage(db));
   await assertStageInUse(db, stage);
+  const custom = customFieldsData(await customValuesFor(db, "OPPORTUNITY", raw));
   const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
@@ -396,6 +408,7 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
         const created = await tx.opportunity.create({
           data: {
             ...data,
+            ...custom,
             stage,
             ownerId: user.id,
             weightedValue: provisionalWeightedValue(data.amount, stage),
@@ -423,12 +436,15 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const before = await editableOpportunity(user, id);
-  const { ownerId: requested, ...data } = parseInput(opportunityInputSchema, raw);
+  const { ownerId: requested, ...data } = withoutCustom(parseInput(opportunityInputSchema, raw));
   if (data.accountId !== before.accountId) await assertAccountVisible(user, data.accountId);
   // Managers and admins may hand the deal on; a rep's request is ignored.
   const ownerId = resolveDealOwner(user, before.ownerId, requested);
   const reassigned = ownerId !== before.ownerId;
   if (reassigned) await assertCanOwnDeal(db, ownerId);
+  const custom = customFieldsData(
+    await customValuesFor(db, "OPPORTUNITY", raw, before.customFields),
+  );
   const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
@@ -443,6 +459,7 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
         where: { id },
         data: {
           ...data,
+          ...custom,
           ownerId,
           stage: undefined, // the stage moves only through changeOpportunityStage
           weightedValue: provisionalWeightedValue(data.amount, before.stage),

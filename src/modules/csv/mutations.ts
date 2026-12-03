@@ -12,6 +12,7 @@ import { AppError } from "@/lib/errors";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { loadDefs } from "@/modules/customfields/queries";
 import { loadDupRecords } from "@/modules/duplicates/queries";
 import { RULE_LABEL, matchesFor } from "@/modules/duplicates/service";
 import { resolveLeadOwner } from "@/modules/pipeline/service";
@@ -28,9 +29,12 @@ const importSchema = z.object({
 async function validate(user: SessionUser | null, raw: unknown) {
   const actor = assertCan(user, "records.edit");
   const { csv } = parseInput(importSchema, raw);
-  // Sectors are matched against the organisation's own list (E12-15).
-  const sectors = await getSectors(actor);
-  const result = validateLeadRows(parseCsv(csv), sectors);
+  // Sectors are matched against the organisation's own list (E12-15); active custom fields too (E18-03).
+  const [sectors, defs] = await Promise.all([
+    getSectors(actor),
+    loadDefs(tenantDb(actor.organisationId), "LEAD", { activeOnly: true }),
+  ]);
+  const result = validateLeadRows(parseCsv(csv), sectors, defs);
   if (result.error) throw new AppError("VALIDATION", result.error);
   return { actor, rows: result.rows };
 }

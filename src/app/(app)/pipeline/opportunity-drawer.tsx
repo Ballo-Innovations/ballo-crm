@@ -9,6 +9,8 @@ import Link from "next/link";
 
 import { CommitteeEditor } from "@/components/abm/committee-map";
 import { notify } from "@/components/feedback/notify";
+import { CustomFieldInputs } from "@/components/customfields/custom-field-inputs";
+import { CustomFieldValues } from "@/components/customfields/custom-field-values";
 import { DrawerActions } from "@/components/shared/docked-drawer";
 import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
@@ -401,6 +403,7 @@ function DealSummary({
                   <dd>{v}</dd>
                 </div>
               ))}
+            <CustomFieldValues entity="OPPORTUNITY" values={deal.customFields} bare />
           </dl>
 
           <TasksPanel key={`tasks-${deal.id}`} type="opportunity" id={deal.id} />
@@ -732,6 +735,7 @@ function DealForm({
           Budget confirmed
         </label>
       </div>
+      <CustomFieldInputs entity="OPPORTUNITY" values={deal?.customFields} errors={errors} />
       <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel

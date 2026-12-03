@@ -22,6 +22,8 @@ export type PlanDef = {
   pricePerSeat: number | null;
   /** Most active members allowed; null = no limit. */
   seats: number | null;
+  /** Most custom fields across all record types (E18-03); null = no limit. */
+  customFields: number | null;
   features: Record<PlanFeature, boolean>;
   recommended: boolean;
   /** The bullet list on the plan card. */
@@ -36,6 +38,7 @@ export const PLANS: Record<Plan, PlanDef> = {
     summary: "The core CRM for a small sales team.",
     pricePerSeat: 45_000,
     seats: 5,
+    customFields: 10,
     features: { ai: false, api: false },
     recommended: false,
     highlights: [
@@ -54,6 +57,7 @@ export const PLANS: Record<Plan, PlanDef> = {
     summary: "AI explanations and integrations for a growing team.",
     pricePerSeat: 95_000,
     seats: 25,
+    customFields: 50,
     features: { ai: true, api: true },
     recommended: true,
     highlights: [
@@ -70,6 +74,7 @@ export const PLANS: Record<Plan, PlanDef> = {
     summary: "For larger teams that want us alongside them.",
     pricePerSeat: null,
     seats: null,
+    customFields: null,
     features: { ai: true, api: true },
     recommended: false,
     highlights: [
@@ -89,6 +94,11 @@ export const PLAN_ORDER: readonly Plan[] = ["STARTER", "GROWTH", "ENTERPRISE"];
 /** Most active members a plan allows, or null for no limit. */
 export function seatLimit(plan: Plan): number | null {
   return PLANS[plan].seats;
+}
+
+/** Most custom fields a plan allows across leads, accounts, contacts and deals, or null. */
+export function customFieldLimit(plan: Plan): number | null {
+  return PLANS[plan].customFields;
 }
 
 export function planAllows(plan: Plan, feature: PlanFeature): boolean {
@@ -170,6 +180,10 @@ export const PLAN_COMPARISON: { group: string; rows: ComparisonRow[] }[] = [
       { label: "Accounts and contacts", values: all(true) },
       { label: "Engagement log", values: all(true) },
       { label: "Dashboards", values: all(true) },
+      {
+        label: "Custom fields",
+        values: { STARTER: "Up to 10", GROWTH: "Up to 50", ENTERPRISE: "Unlimited" },
+      },
     ],
   },
   {
