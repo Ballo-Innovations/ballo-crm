@@ -398,7 +398,8 @@ export function seedLeads(): SeedLead[] {
 /** What the demo organisation sells, to whom and where (E13-45): the lead engine searches by it. */
 export type SeedLeadProfile = {
   products: string[];
-  sectors: Sector[];
+  /** Keys of the organisation's sectors (SectorOption, E12-15). */
+  sectors: string[];
   sizeBands: string[];
   buyerRoles: string[];
   countries: string[];
@@ -407,7 +408,7 @@ export type SeedLeadProfile = {
   signals: string[];
   searchPhrases: string[];
   keywords: string[];
-  excludedSectors: Sector[];
+  excludedSectors: string[];
   competitors: string[];
   partners: string[];
   exampleCustomers: string[];
