@@ -33,8 +33,9 @@ test.afterAll(async () => {
   await db.$disconnect();
 });
 
-const unique = (testInfo: { project: { name: string }; retry: number }) =>
-  `${RUN}${testInfo.project.name.replace(/[^a-z0-9]/g, "")}${testInfo.retry}`;
+/** One per test, project and retry: each test signs up its own company and admin. */
+const unique = (testInfo: { project: { name: string }; retry: number }, test: string) =>
+  `${RUN}${test}${testInfo.project.name.replace(/[^a-z0-9]/g, "")}${testInfo.retry}`;
 
 async function signUpCompany(page: Page, id: string, company: string) {
   await page.goto("/signup?plan=growth");
@@ -59,7 +60,7 @@ test("an admin pays for a plan during the trial and gets an invoice", async ({
   page,
 }, testInfo) => {
   test.slow(); // sign-up and a payment the mock approves after a few seconds
-  const id = unique(testInfo);
+  const id = unique(testInfo, "a");
   const company = `${id} Kafue Foods`;
   const org = await signUpCompany(page, id, company);
 
@@ -118,7 +119,7 @@ test("after the trial a declined payment changes nothing and a paid one opens it
   page,
 }, testInfo) => {
   test.slow();
-  const id = unique(testInfo);
+  const id = unique(testInfo, "b");
   const company = `${id} Chongwe Dairy`;
   const org = await signUpCompany(page, id, company);
   await db.organisation.update({
