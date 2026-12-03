@@ -1,29 +1,52 @@
 #!/usr/bin/env bash
 # The local gate that replaces CI (there are no CI runs; see docs/04-delivery/05-git-workflow.md).
-#   pnpm verify          # everything CI used to run: lint, typecheck, unit + coverage,
-#                        # integration, build, e2e
+#   pnpm verify          # sized to the change (the gate for a PR): lint, typecheck, the unit
+#                        # and integration tests that import a changed file (vitest --changed),
+#                        # and only the e2e specs the change touches (scripts/e2e-affected.sh,
+#                        # against a production build). Nothing to test, nothing runs.
+#   pnpm verify --full   # everything CI used to run: lint, typecheck, unit + coverage,
+#                        # integration, build, the whole e2e suite. Before a stage deploy.
 #   pnpm verify --fast   # lint, typecheck, unit tests (what the pre-push hook runs)
-#   pnpm verify --no-e2e # everything except Playwright, for a quick pre-merge re-check
+#   pnpm verify --no-e2e # --full without Playwright
 #   pnpm verify --server # the full gate with the app on the dev/stage host: the checks and the
 #                        # build run there (`ballocrm dev verify-no-e2e`, then `e2e-up` serves the
 #                        # build with a fresh database), and only Playwright's browser runs here,
 #                        # through an SSH tunnel. Checks the last commit, so commit first.
-#                        # Combine with --fast or --no-e2e. Everything on the host is removed after.
+#                        # Sized like the local default; combine with --full, --fast or
+#                        # --no-e2e. Everything on the host is removed after.
 # Set BALLOCRM_VERIFY=server in your shell to make the pre-push hook use the server as well.
 # Integration and e2e tests need the local database (DATABASE_URL in .env, `docker compose up`).
 # Ends with a line to paste into the PR description.
 set -euo pipefail
 
-mode="full"
+mode="changed"
 where="local"
 for flag in "$@"; do
   case "$flag" in
+    --full) mode="full" ;;
     --fast) mode="fast" ;;
     --no-e2e) mode="no-e2e" ;;
     --server) where="server" ;;
-    *) echo "usage: pnpm verify [--server] [--fast|--no-e2e]" >&2; exit 1 ;;
+    *) echo "usage: pnpm verify [--server] [--full|--fast|--no-e2e]" >&2; exit 1 ;;
   esac
 done
+
+# The specs this change needs (sized mode only); empty means no screen changed.
+specs=()
+if [ "$mode" = "changed" ]; then
+  git fetch --quiet origin dev 2>/dev/null || true
+  base="$(git merge-base HEAD origin/dev 2>/dev/null || git rev-parse HEAD)"
+  head=""
+  [ "$where" = "server" ] && head="HEAD" # the server only sees the last commit
+  while IFS= read -r spec; do
+    [ -n "$spec" ] && specs+=("$spec")
+  done < <(bash scripts/e2e-affected.sh "$base" $head)
+  if [ "${#specs[@]}" -gt 0 ]; then
+    echo "e2e for this change: ${#specs[@]} spec(s): ${specs[*]#e2e/}"
+  else
+    echo "e2e for this change: none (no screen changed)"
+  fi
+fi
 
 if [ "$where" = "server" ]; then
   # Same SSH settings as scripts/deploy.sh: the root alias by default; for a team key
@@ -41,10 +64,12 @@ if [ "$where" = "server" ]; then
   remote() { ssh -o ConnectTimeout=20 -o ServerAliveInterval=30 "$target" "${cmd:+$cmd }dev $*"; }
   action="verify-no-e2e"
   checks="lint, typecheck, unit+coverage, integration, build"
-  [ "$mode" = "fast" ] && action="verify-fast" checks="lint, typecheck, unit"
+  if [ "$mode" = "fast" ] || [ "$mode" = "changed" ]; then
+    action="verify-fast" checks="lint, typecheck, unit"
+  fi
   echo "Checking $(git log --oneline -1 HEAD) on $target: $checks"
   git archive --format=tar HEAD | remote "$action" "$full"
-  if [ "$mode" = "full" ]; then
+  if [ "$mode" = "full" ] || { [ "$mode" = "changed" ] && [ "${#specs[@]}" -gt 0 ]; }; then
     # e2e: the app and its database on the host, the browser here.
     for port in 13100 13101; do
       if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
@@ -80,9 +105,17 @@ if [ "$where" = "server" ]; then
       set +a
       export DATABASE_URL="postgresql://compass:compass@localhost:13101/compass"
       export E2E_BASE_URL="http://localhost:13100" CI=1
-      pnpm exec playwright test --workers=2 --reporter=line
+      if [ "$mode" = "full" ]; then
+        pnpm exec playwright test --workers=2 --reporter=line
+      else
+        pnpm exec playwright test "${specs[@]}" --workers=2 --reporter=line
+      fi
     )
-    checks="$checks, e2e (browser here, app on the host)"
+    if [ "$mode" = "full" ]; then
+      checks="$checks, e2e (browser here, app on the host)"
+    else
+      checks="$checks, ${#specs[@]} e2e spec(s) (browser here, app on the host)"
+    fi
   fi
   echo
   echo "Verified ${full:0:7}: $checks all green."
@@ -119,6 +152,20 @@ step lint pnpm lint
 step typecheck pnpm typecheck
 if [ "$mode" = "fast" ]; then
   step unit pnpm test
+elif [ "$mode" = "changed" ]; then
+  # Only the tests whose import graph reaches a changed file; the coverage floor needs the whole
+  # suite, so it is checked by --full.
+  step unit pnpm exec vitest run --changed "$base" --passWithNoTests
+  step integration pnpm exec vitest run --config vitest.int.config.ts --changed "$base" --passWithNoTests
+  if [ "${#specs[@]}" -gt 0 ]; then
+    set -a
+    # shellcheck disable=SC1091
+    [ -f .env ] && . ./.env
+    set +a
+    # Playwright serves a production build (scripts/e2e-server.sh builds it when the source
+    # changed); one retry, as CI had.
+    step "e2e (${#specs[@]} specs)" pnpm exec playwright test "${specs[@]}" --retries=1
+  fi
 else
   step unit+coverage pnpm test:coverage
   step integration pnpm test:int
