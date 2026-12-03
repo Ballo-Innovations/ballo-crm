@@ -13,7 +13,7 @@ import {
   WEBHOOK_KINDS,
   type StoredWebhookSecret,
   type WebhookKind,
-  type WebhookSecretView,
+  type WebhookSecretsTab,
 } from "./types";
 
 /** The environment side: the encryption key and the environment-wide secret per webhook. */
@@ -74,12 +74,6 @@ export async function acceptedWebhookSecrets(
     now: deps.now ?? new Date(),
   });
 }
-
-export type WebhookSecretsTab = {
-  webhooks: WebhookSecretView[];
-  /** False when WEBHOOK_ENCRYPTION_KEY is not set: no organisation can make its own secret. */
-  canGenerate: boolean;
-};
 
 /** Settings, Integrations (admins only): each webhook, where its secret comes from, never the secret. */
 export async function listWebhookSecrets(

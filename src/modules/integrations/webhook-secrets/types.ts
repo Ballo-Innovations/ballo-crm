@@ -60,6 +60,12 @@ export type WebhookSecretView = {
   readable: boolean;
 };
 
+export type WebhookSecretsTab = {
+  webhooks: WebhookSecretView[];
+  /** False when WEBHOOK_ENCRYPTION_KEY is not set: no organisation can make its own secret. */
+  canGenerate: boolean;
+};
+
 export const generateWebhookSecretSchema = z.object({
   kind: z.enum(WebhookKind, { error: "Pick a webhook." }),
   /** On a rotation: keep the replaced secret working for ROTATION_OVERLAP_HOURS. */

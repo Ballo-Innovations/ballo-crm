@@ -15,6 +15,7 @@ import {
   listUsers,
 } from "@/modules/cims/queries";
 import { parseAuditParams } from "@/modules/cims/service";
+import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { listInvites } from "@/modules/organisations/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 
@@ -75,7 +76,9 @@ export default async function SettingsPage({
         {tab === "billing" ? (
           <BillingTab view={await getBilling(user).catch(() => "error" as const)} />
         ) : tab === "integrations" ? (
-          <IntegrationsTab />
+          <IntegrationsTab
+            webhooks={await listWebhookSecrets(user).catch(() => "error" as const)}
+          />
         ) : tab === "stages" ? (
           <Suspense fallback={<StagesLoading />}>
             <StagesSection user={user} />

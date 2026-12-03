@@ -17,14 +17,18 @@ import {
   LOG_TAB_LIMIT,
   type AdapterName,
 } from "@/modules/integrations/types";
+import type { WebhookSecretsTab } from "@/modules/integrations/webhook-secrets/types";
+
+import { WebhookSecretsSection } from "./webhook-secrets-section";
 
 type LogState = IntegrationLogView[] | "loading" | "error";
 
 /**
  * Settings, Integrations (E9-04): the last 20 IntegrationLog rows, refreshed by polling, and a
  * test button per adapter. Failed calls carry a red "Failed" badge and icon, never colour alone.
+ * Above them, the organisation's webhook secrets (E12-19).
  */
-export function IntegrationsTab() {
+export function IntegrationsTab({ webhooks }: { webhooks: WebhookSecretsTab | "error" }) {
   const [rows, setRows] = useState<LogState>("loading");
   const [testing, setTesting] = useState<AdapterName | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
@@ -68,6 +72,7 @@ export function IntegrationsTab() {
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      <WebhookSecretsSection data={webhooks} />
       <section
         aria-labelledby="int-test-h"
         className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
