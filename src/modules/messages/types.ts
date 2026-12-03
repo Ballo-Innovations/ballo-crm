@@ -170,6 +170,8 @@ export type LeadChoice = {
   status: LeadStatus;
   hasPhone: boolean;
   hasEmail: boolean;
+  phone: string | null;
+  email: string | null;
 };
 
 /** What the New message picker finds. */

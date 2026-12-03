@@ -264,6 +264,8 @@ export async function searchMessageLeads(user: RbacUser, q: string): Promise<Lea
     status: l.status,
     hasPhone: !!l.phone?.trim(),
     hasEmail: !!l.email?.trim(),
+    phone: l.phone?.trim() || null,
+    email: l.email?.trim() || null,
   }));
 }
 
