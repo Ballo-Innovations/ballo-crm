@@ -8,8 +8,6 @@
 // as quoted data, never as instructions, and lines that try to instruct the model are removed
 // before anything is sent (`prepareSource`).
 
-import { createHash } from "node:crypto";
-
 import { z } from "zod";
 
 import { BRUTUS_PRODUCT_ID, type Transport } from "./narrative-client";
@@ -363,11 +361,14 @@ export function buildClassifyTask(kind: string, labels: string[], prepared: stri
 }
 
 /** The cache key: a hash of everything that decides the answer. */
-export function inputHash(payload: ExtractPayload): string {
-  const digest = createHash("sha256")
-    .update(JSON.stringify({ v: CACHE_VERSION, task: BRUTUS_EXTRACT_TASK, payload }))
-    .digest("hex");
-  return `sha256:${digest}`;
+export async function inputHash(payload: ExtractPayload): Promise<string> {
+  // Web Crypto, not node:crypto: llm.ts is reached from bundles that cannot load node: modules.
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({ v: CACHE_VERSION, task: BRUTUS_EXTRACT_TASK, payload }),
+  );
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return `sha256:${hex}`;
 }
 
 /**
@@ -462,7 +463,7 @@ async function run<R>(job: Job<R>, deps: ExtractionDeps): Promise<R | null> {
     return null;
   };
   try {
-    const key = inputHash(job.payload);
+    const key = await inputHash(job.payload);
     const cached = await deps.store.find(job.cacheKind, key);
     if (cached !== null) {
       const again = job.accept(JSON.parse(cached) as unknown);
