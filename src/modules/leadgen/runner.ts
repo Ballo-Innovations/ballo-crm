@@ -5,8 +5,6 @@
 
 import "server-only";
 
-import { createHash } from "node:crypto";
-
 import type { Plan, Prisma } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth";
@@ -84,10 +82,13 @@ export async function ensureLeadSources(db: TenantClient): Promise<number> {
  * An item with no reference of its own gets one from its content, so running a source twice
  * over the same data finds the first lead (DUPLICATE) instead of making a second.
  */
-export function itemWithRef(key: string, item: IntakeItem): IntakeItem {
+export async function itemWithRef(key: string, item: IntakeItem): Promise<IntakeItem> {
   if (item.channelRef?.trim()) return item;
-  const content = JSON.stringify({ ...item, raw: undefined });
-  const hash = createHash("sha256").update(content).digest("hex").slice(0, 32);
+  const content = new TextEncoder().encode(JSON.stringify({ ...item, raw: undefined }));
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", content));
+  const hash = Array.from(digest, (b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 32);
   return { ...item, channelRef: `${key}:${hash}` };
 }
 
@@ -237,7 +238,7 @@ async function work(
   const outcomes: (IntakeOutcome | "FAILED")[] = [];
   for (const raw of items) {
     try {
-      const item = itemWithRef(def.key, { ...raw, sourceKey: raw.sourceKey ?? def.key });
+      const item = await itemWithRef(def.key, { ...raw, sourceKey: raw.sourceKey ?? def.key });
       outcomes.push(
         await ingestLead(item, {
           actor: run.actor,
