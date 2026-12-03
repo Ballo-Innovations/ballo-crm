@@ -146,7 +146,8 @@ export function AccountForm({
       noValidate
       className="flex flex-col gap-1"
     >
-      <p className="text-[15px] font-semibold">{creating ? "New account" : "Edit account"}</p>
+      {/* A new account's drawer is already titled "New account". */}
+      {!creating && <p className="text-[15px] font-semibold">Edit account</p>}
       <PillField name="name" label="Name" defaultValue={account.name} error={errors.name} />
       {select(
         "sector",
