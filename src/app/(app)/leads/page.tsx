@@ -4,6 +4,7 @@ import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
+import { decodeFill } from "@/modules/assist/service";
 import {
   getLead,
   listAccountOptions,
@@ -46,6 +47,12 @@ export default async function LeadsPage({
     canEdit ? listLeadOwnerOptions(user) : [],
   ]);
 
+  // E5-13: "Edit in form" on Brutus's confirm card opens the new-lead form with its values.
+  const fill =
+    openId === "new" && canCreate
+      ? decodeFill("lead", typeof raw.fill === "string" ? raw.fill : undefined)
+      : null;
+
   return (
     <>
       <SectionHeader />
@@ -58,6 +65,7 @@ export default async function LeadsPage({
         canEdit={canEdit}
         accounts={accounts}
         owners={owners}
+        fill={fill}
       />
     </>
   );

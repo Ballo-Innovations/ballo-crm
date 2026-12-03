@@ -8,6 +8,16 @@ import { FileSignature, Plus, Trophy, XCircle } from "lucide-react";
 import Link from "next/link";
 
 import { CommitteeEditor } from "@/components/abm/committee-map";
+import {
+  FillWithBrutus,
+  FilledNote,
+  FormChecks,
+  SuggestionChip,
+  Suggestions,
+  readFields,
+  setFieldValue,
+  useFill,
+} from "@/components/assist/form-assist";
 import { notify } from "@/components/feedback/notify";
 import { DrawerActions } from "@/components/shared/docked-drawer";
 import { AppButton } from "@/components/shared/app-button";
@@ -17,6 +27,9 @@ import { GradeBadge, Pill } from "@/components/shared/pills";
 import { formatDate, formatRelative } from "@/lib/dates";
 import { formatZMW, formatZMWCompact } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { dealHintsAction } from "@/modules/assist/actions";
+import { dealChecks } from "@/modules/assist/service";
+import { DEAL_FIELDS, type DealFields, type DealHints } from "@/modules/assist/types";
 import { groupTimeline } from "@/modules/accounts/service";
 import { EVENT_TYPE_LABEL } from "@/modules/accounts/types";
 import {
@@ -55,6 +68,7 @@ export function OpportunityDrawerBody({
   score = null,
   initialTab = "overview",
   prefill = null,
+  fill = null,
   onMove,
   onCloseDeal,
   onSaved,
@@ -79,6 +93,8 @@ export function OpportunityDrawerBody({
   initialTab?: DealTab;
   /** A new deal opened from a recommendation starts with these (E5-03). */
   prefill?: OpportunityPrefill | null;
+  /** A new deal opened from Brutus's confirm card starts with these (E5-13). */
+  fill?: Record<string, string> | null;
   onMove: (stage: Stage) => void;
   onCloseDeal: (stage: "CLOSED_WON" | "CLOSED_LOST") => void;
   onSaved: (id: string) => void;
@@ -92,6 +108,7 @@ export function OpportunityDrawerBody({
       <DealForm
         deal={null}
         prefill={prefill}
+        fill={fill}
         preset={preset}
         accounts={accounts}
         onSaved={onSaved}
@@ -486,12 +503,24 @@ function OverviewPanel({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Whole kwacha with thousands separators, for suggestion text. */
+const kw = (k: number) => k.toLocaleString("en-US", { maximumFractionDigits: 0 });
+
 const kwacha = (ngwee: number) =>
   (ngwee / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+const DEAL_LABELS: Record<string, string> = {
+  accountId: "Account",
+  name: "Deal name",
+  amount: "Annual value",
+  closeDate: "Expected close",
+  productCodes: "Products",
+};
 
 function DealForm({
   deal,
   prefill = null,
+  fill = null,
   preset,
   accounts,
   owners = [],
@@ -500,6 +529,7 @@ function DealForm({
 }: {
   deal: OpportunityDetail | null;
   prefill?: OpportunityPrefill | null;
+  fill?: Record<string, string> | null;
   preset: OpenStage;
   accounts: { id: string; name: string }[];
   owners?: { id: string; name: string }[];
@@ -511,6 +541,56 @@ function DealForm({
   const form = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
+  // Smart forms (E5-10 to E5-14), for a new deal only.
+  const assist = !deal;
+  const filler = useFill(form, DEAL_FIELDS);
+  const [fields, setFields] = useState<DealFields>({});
+  const [hints, setHints] = useState<DealHints | null>(null);
+  const [closeHelp, setCloseHelp] = useState<string | undefined>(undefined);
+  const accountId = fields.accountId ?? "";
+
+  // Brutus's proposal opened here: fill the form once it is on screen.
+  useEffect(() => {
+    if (!assist) return;
+    if (fill && Object.keys(fill).length) filler.apply(fill, "proposal");
+    setFields(readFields(form.current, DEAL_FIELDS));
+    // Once, on open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Defaults and suggestions follow the account.
+  useEffect(() => {
+    if (!assist) return;
+    let live = true;
+    dealHintsAction(accountId || null).then((res) => {
+      if (!live || !res.ok) return;
+      setHints(res.data);
+      const close = form.current?.elements.namedItem("closeDate");
+      if (close instanceof HTMLInputElement && !close.value) {
+        setFieldValue(close, res.data.closeDate);
+        setCloseHelp(res.data.closeDateReason);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [assist, accountId]);
+
+  function track() {
+    if (assist) setFields(readFields(form.current, DEAL_FIELDS));
+  }
+
+  function setField(name: string, value: string) {
+    const el = form.current?.elements.namedItem(name);
+    if (el instanceof HTMLInputElement) setFieldValue(el, value);
+  }
+
+  const checks = assist ? dealChecks(fields, hints, new Date()) : [];
+  const chosen = (fields.productCodes ?? "")
+    .split(",")
+    .map((c) => c.trim().toUpperCase())
+    .filter(Boolean);
+  const productChips = (hints?.products ?? []).filter((p) => !chosen.includes(p.code));
 
   function fixing(name: string) {
     if (!(name in errors)) return;
@@ -586,12 +666,21 @@ function DealForm({
     <form
       ref={form}
       onSubmit={submit}
-      onChange={(e) =>
-        fixing(e.target instanceof HTMLElement ? (e.target.getAttribute("name") ?? "") : "")
-      }
+      onChange={(e) => {
+        const name = e.target instanceof HTMLElement ? (e.target.getAttribute("name") ?? "") : "";
+        fixing(name);
+        if (name === "closeDate") setCloseHelp(undefined);
+        track();
+      }}
       noValidate
       className="flex flex-col gap-1"
     >
+      {assist && (
+        <div className="flex flex-col gap-2 pb-1">
+          <FillWithBrutus form="deal" onFill={(values, source) => filler.apply(values, source)} />
+          <FilledNote filled={filler.filled} labels={DEAL_LABELS} onUndo={filler.undo} />
+        </div>
+      )}
       {!deal && prefill && (
         <p data-testid="prefill-note" className="bg-soft rounded-2xl px-3.5 py-2.5 text-[13px]">
           Started from a recommendation: the product and its list price are filled in. Change
@@ -638,12 +727,23 @@ function DealForm({
         defaultValue={deal ? kwacha(deal.amount) : prefill ? kwacha(prefill.amount) : ""}
         error={errors.amount}
       />
+      {assist && hints?.amount && (
+        <Suggestions title={`Similar deals: K${kw(hints.amount.low)} to K${kw(hints.amount.high)}`}>
+          <SuggestionChip
+            onPick={() => setField("amount", String(hints.amount!.typical))}
+            label={`Use the typical value, K${kw(hints.amount.typical)}`}
+          >
+            Use K{kw(hints.amount.typical)}
+          </SuggestionChip>
+        </Suggestions>
+      )}
       <PillField
         name="closeDate"
         type="date"
         label="Expected close"
         defaultValue={deal ? deal.closeDate.toISOString().slice(0, 10) : ""}
         error={errors.closeDate}
+        help={assist ? closeHelp : undefined}
       />
       <PillField
         name="productCodes"
@@ -651,6 +751,19 @@ function DealForm({
         defaultValue={(deal?.productCodes ?? prefill?.productCodes ?? []).join(", ")}
         error={errors.productCodes}
       />
+      {assist && productChips.length > 0 && (
+        <Suggestions title="Recommended for this account:">
+          {productChips.map((p) => (
+            <SuggestionChip
+              key={p.code}
+              label={`Add ${p.name}`}
+              onPick={() => setField("productCodes", [...chosen, p.code].join(", "))}
+            >
+              + {p.name}
+            </SuggestionChip>
+          ))}
+        </Suggestions>
+      )}
       {deal && owners.length > 0 && (
         <label className="flex flex-col gap-1.5 pt-3">
           <span className={cn("text-[13px] font-semibold", errors.ownerId && "text-danger")}>
@@ -697,6 +810,7 @@ function DealForm({
           A competitor is in the running
         </label>
       </div>
+      {assist && <FormChecks checks={checks} />}
       <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel

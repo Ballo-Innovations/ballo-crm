@@ -42,7 +42,7 @@ function startersFor(path: string, openId: string | null): string[] {
 }
 
 /** Where a proposed change stands: waiting for the user, running, made, cancelled or refused. */
-type ProposalState = "pending" | "running" | "done" | "cancelled" | "failed";
+type ProposalState = "pending" | "running" | "done" | "cancelled" | "failed" | "edited";
 
 type Turn = {
   id: number;
@@ -347,6 +347,15 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
                       proposal={t.proposal}
                       onConfirm={() => void confirm(t)}
                       onCancel={() => setProposal(t.id, { state: "cancelled" })}
+                      onEdit={(href) => {
+                        // E5-13: nothing is saved; the form opens with the proposed values.
+                        setProposal(t.id, {
+                          state: "edited",
+                          outcome: "Opened in the form. Check it there and tap Save.",
+                        });
+                        router.push(href);
+                        if (desktop === false) onClose();
+                      }}
                     />
                   )}
                   {t.links && t.links.length > 0 && (
@@ -449,10 +458,12 @@ function ConfirmCard({
   proposal,
   onConfirm,
   onCancel,
+  onEdit,
 }: {
   proposal: NonNullable<Turn["proposal"]>;
   onConfirm: () => void;
   onCancel: () => void;
+  onEdit: (href: string) => void;
 }) {
   const { state } = proposal;
   return (
@@ -468,7 +479,9 @@ function ConfirmCard({
             ? "Cancelled"
             : state === "failed"
               ? "Not changed"
-              : "Confirm this change"}
+              : state === "edited"
+                ? "Moved to the form"
+                : "Confirm this change"}
       </p>
       <p className={cn("font-semibold", state === "cancelled" && "text-mute line-through")}>
         {proposal.summary}
@@ -482,7 +495,7 @@ function ConfirmCard({
         </p>
       )}
       {(state === "pending" || state === "running") && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={onConfirm}
@@ -501,6 +514,16 @@ function ConfirmCard({
           >
             Cancel
           </button>
+          {proposal.formHref && (
+            <button
+              type="button"
+              onClick={() => onEdit(proposal.formHref!)}
+              disabled={state === "running"}
+              className="hover:bg-soft focus-visible:ring-ink rounded-full px-3 py-1.5 text-[13px] font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 disabled:opacity-60"
+            >
+              Edit in form
+            </button>
+          )}
         </div>
       )}
     </div>
