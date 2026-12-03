@@ -17,7 +17,9 @@ import {
   createProduct,
   createUser,
   eraseAccount,
+  erasePerson,
   exportAccount,
+  exportPerson,
   revokeApiKey,
   setMarketingConsent,
   updateProduct,
@@ -80,4 +82,13 @@ export async function createProductAction(input: Record<string, string>) {
 
 export async function updateProductAction(code: string, input: Record<string, string>) {
   return run((user) => updateProduct(user, code, input));
+}
+
+/** E13-46: one person's lead data, as JSON text for the page to download. */
+export async function exportPersonAction(input: { email?: string; phone?: string }) {
+  return run(async (user) => JSON.stringify(await exportPerson(user, input), null, 2));
+}
+
+export async function erasePersonAction(input: { email?: string; phone?: string }) {
+  return run((user) => erasePerson(user, input));
 }

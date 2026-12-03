@@ -45,6 +45,9 @@ import {
   sourceThreshold,
 } from "@/modules/leadgen/store";
 import type { IdentityInput, MergeSuggestion } from "@/modules/leadgen/types";
+import type { RegistryDeps } from "@/modules/integrations/registry";
+import { isStopMessage, personalProvenance } from "@/modules/privacy/service";
+import { findSuppression, recordOptOut } from "@/modules/privacy/store";
 
 import {
   appendNote,
@@ -71,6 +74,8 @@ type IntakeContext = {
   now?: Date;
   /** The steps to run (tests pass their own); the shipped ones by default. */
   steps?: Steps;
+  /** Tests fake the adapters that send an opt-out confirmation; nothing else should. */
+  sendDeps?: Partial<RegistryDeps>;
 };
 
 /** The raw item kept on the lead is capped, so a large email cannot bloat the table. */
@@ -260,6 +265,20 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
   const identities = identitiesFor(draft, item.identities);
   const audit = { actor: ctx.actor, organisationId, now };
 
+  // Do-not-contact first (E13-46, spec section 1 step 3): a listed person gets no lead and no
+  // reply; a message that is itself an opt-out lists them and gets one confirmation.
+  const person = { email: draft.email, phone: draft.phone, identities };
+  if (await findSuppression(db, person)) return { kind: "SUPPRESSED", reason: "DO_NOT_CONTACT" };
+  if (isStopMessage(item.message)) {
+    await recordOptOut(
+      db,
+      organisationId,
+      { channel: item.channel, address: item.channel === "EMAIL" ? draft.email : draft.phone, ...person },
+      ctx.sendDeps,
+    );
+    return { kind: "SUPPRESSED", reason: "OPTED_OUT" };
+  }
+
   if (channelRef) {
     const seen = await db.lead.findUnique({
       where: {
@@ -270,11 +289,11 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
     if (seen) return { kind: "DUPLICATE", leadId: seen.id };
   }
 
-  const person = samePerson(draft.email, draft.phone);
+  const sameAs = samePerson(draft.email, draft.phone);
   const byId = await findByIdentities(db, identities);
-  const contact = person.length
+  const contact = sameAs.length
     ? ((await db.contact.findFirst({
-        where: { OR: person },
+        where: { OR: sameAs },
         select: { id: true, accountId: true },
         orderBy: { id: "asc" },
       })) ?? byId.contact)
@@ -315,9 +334,9 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
     };
   }
 
-  const open = person.length
+  const open = sameAs.length
     ? await db.lead.findFirst({
-        where: { status: { in: [...JOINABLE_STATUSES] }, OR: person },
+        where: { status: { in: [...JOINABLE_STATUSES] }, OR: sameAs },
         select: { id: true },
         orderBy: { createdAt: "asc" },
       })
@@ -427,9 +446,20 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
             fitScore: stepped.fitScore,
             grade: stepped.grade,
             fitFactors: stepped.fitFactors ? json(stepped.fitFactors) : Prisma.DbNull,
-            enrichment: Object.keys(stepped.enrichment).length
-              ? json(stepped.enrichment)
-              : Prisma.DbNull,
+            // Where each personal field came from (spec section 9); an enricher's own wins.
+            enrichment: json({
+              ...personalProvenance(
+                stepped,
+                {
+                  channel: item.channel,
+                  sourceKey: stepped.sourceKey,
+                  url: item.evidence?.[0]?.url ?? null,
+                  at: now,
+                },
+                UNKNOWN_CONTACT,
+              ),
+              ...stepped.enrichment,
+            }),
             assignedAt: stepped.ownerId ? now : null,
             slaDueAt: stepped.slaDueAt,
             createdAt: now,

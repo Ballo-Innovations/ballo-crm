@@ -144,6 +144,8 @@ export type AccountExport = {
   contacts: Record<string, unknown>[];
   opportunities: Record<string, unknown>[];
   contracts: Record<string, unknown>[];
+  /** E13-46: leads about the account or its people, with evidence and messages. */
+  leads: Record<string, unknown>[];
 };
 
 /** The text erased contacts keep in place of their name (security doc, "Data protection"). */

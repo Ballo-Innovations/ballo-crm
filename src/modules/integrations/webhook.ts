@@ -10,6 +10,7 @@ import {
   type MessageChannel,
 } from "./service";
 import { webhookRefusal, type OrganisationAccess } from "@/lib/organisation-access";
+import { isStopMessage } from "@/modules/privacy/service";
 
 import {
   LOG_ADAPTER,
@@ -63,6 +64,11 @@ export type WebhookStore = {
    * unknown sender is only logged, as before.
    */
   intakeLead?(input: ReplyLeadInput): Promise<{ outcome: string; leadId?: string }>;
+  /**
+   * The reply is an opt-out (STOP, or its Bemba or Nyanja form, E13-46): the sender goes on the
+   * do-not-contact list and gets one confirmation. Optional, as intakeLead.
+   */
+  optOut?(input: { channel: BalloAdsReply["channel"]; from: string }): Promise<{ added: number; confirmed: boolean }>;
   /**
    * What the organisation may do right now. The real store always answers; a store without it
    * (a unit test's) is treated as having full access.
@@ -135,9 +141,15 @@ async function handleReply(
   if (event.eventId && (await store.replyAlreadyRecorded(event.eventId))) {
     return { ...base, duplicate: true, engagementEventId: null };
   }
+  const stop =
+    store.optOut && isStopMessage(event.body || event.subject)
+      ? await store.optOut({ channel: event.channel, from: event.from })
+      : null;
   const sender = await store.findReplySender(replySenderMatch(event));
   if (!sender) {
     const unmatched = { ...base, matched: false, engagementEventId: null };
+    // An opt-out from someone we do not know is not a lead.
+    if (stop) return { ...unmatched, optOut: stop };
     if (!store.intakeLead) return unmatched;
     try {
       const lead = await store.intakeLead({
@@ -174,7 +186,13 @@ async function handleReply(
       unread: true,
     },
   });
-  return { ...base, matched: true, ...sender, engagementEventId: created.id };
+  return {
+    ...base,
+    matched: true,
+    ...sender,
+    engagementEventId: created.id,
+    ...(stop ? { optOut: stop } : {}),
+  };
 }
 
 /** Never throws: storage errors become a 500 (BalloAds may retry), logged as FAILED. */

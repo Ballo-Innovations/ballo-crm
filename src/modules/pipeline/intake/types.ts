@@ -71,7 +71,10 @@ export type IntakeOutcome =
   | { kind: "MERGED"; leadId: string }
   /** The sender is already a contact: logged on their account as an engagement event. */
   | { kind: "EXISTING_CONTACT"; accountId: string; contactId: string; eventId: string }
-  | { kind: "REJECTED"; reason: "NO_CONTACT" };
+  | { kind: "REJECTED"; reason: "NO_CONTACT" }
+  /** On the organisation's do-not-contact list, or this item is their opt-out (E13-46): no lead,
+   * no reply. The source registry counts it on the run (LeadSourceRun.suppressed). */
+  | { kind: "SUPPRESSED"; reason: "DO_NOT_CONTACT" | "OPTED_OUT" };
 
 export const CHANNEL_LABEL: Record<LeadChannel, string> = {
   MANUAL: "Added by hand",
