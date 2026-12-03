@@ -193,6 +193,14 @@ test("the picker lists matching leads, and adds a new contact to message straigh
     leads.getByRole("link", { name: new RegExp(`Kabwe Lead${suffix}`) }),
   ).toHaveAttribute("href", `/leads?open=${lead.id}`);
 
+  // Picking the lead starts a contact from it: name, phone and company search filled in.
+  await leads.getByRole("button", { name: new RegExp(`Message Kabwe Lead${suffix}`) }).click();
+  const fromLead = page.getByRole("dialog", { name: "Add a contact" });
+  await expect(fromLead.getByLabel("First name")).toHaveValue("Kabwe");
+  await expect(fromLead.getByLabel("Phone")).toHaveValue("+260955000444");
+  await expect(fromLead.getByPlaceholder("Search an account")).toHaveValue(`${prefix} Leadco`);
+  await fromLead.getByRole("button", { name: "Back" }).click();
+
   // Someone not on file: add them here, then the conversation opens ready to type.
   await picker.getByPlaceholder("Search a contact or account").fill(`Natasha New${suffix}`);
   await expect(picker.getByText(`No contacts match "Natasha New${suffix}".`)).toBeVisible();
