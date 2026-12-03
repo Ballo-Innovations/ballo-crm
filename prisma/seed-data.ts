@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import type { LeadChannel, LeadStatus, Lifecycle, Role, Tier } from "@prisma/client";
+import type { LeadChannel, LeadStatus, Lifecycle, Role, Stage, Tier } from "@prisma/client";
 
 import type { SectorKey } from "../src/modules/sectors/types";
 
@@ -128,6 +128,16 @@ export function seedCompetitors(): SeedCompetitor[] {
         "Does your regulator need the data kept in Zambia?\nWho do you call when a restore fails?",
     },
   ];
+}
+
+/** E15-08: fictional starter objections and discovery guides for the seeded products. */
+export type SeedPlaybook = {
+  guides: { productCode: string; stageKey: Stage; questions: string[] }[];
+  objections: { text: string; answer: string; productCode: string | null; sector: SectorKey | null }[];
+};
+
+export function seedPlaybook(): SeedPlaybook {
+  return loadJson<SeedPlaybook>("playbook.json");
 }
 
 type SampleAccount = {

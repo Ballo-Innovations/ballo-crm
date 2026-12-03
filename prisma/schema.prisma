@@ -1480,7 +1480,7 @@ model Objection {
   text           String
   answer         String
   productCode    String?
-  sector         Sector?
+  sector         String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -1534,7 +1534,7 @@ model SalesAsset {
   organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   title          String
   kind           SalesAssetKind
-  sector         Sector?
+  sector         String?
   productCodes   String[]       @default([])
   storageKey     String
   size           Int

@@ -1,5 +1,6 @@
 /** One ⌘K result (E8-06). */
-export type SearchGroup = "Accounts" | "Contacts" | "Opportunities" | "Contracts" | "Products";
+export type SearchGroup =
+  "Accounts" | "Contacts" | "Opportunities" | "Contracts" | "Products" | "Objections";
 
 export type SearchResult = {
   id: string;
@@ -16,5 +17,6 @@ export const SEARCH_GROUPS: SearchGroup[] = [
   "Opportunities",
   "Contracts",
   "Products",
+  "Objections",
 ];
 export const SEARCH_PER_GROUP = 5;

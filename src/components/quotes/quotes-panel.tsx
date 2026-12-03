@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Copy, FileSignature, FileText, Plus, Send, Trash2 } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
+import { ObjectionPicker } from "@/components/playbook/deal-playbook";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { GhostRows } from "@/components/shared/page-states";
@@ -140,6 +141,7 @@ export function QuotesPanel({ dealId }: { dealId: string }) {
 
       {state.status === "ready" && mode?.kind === "send" && (
         <SendComposer
+          dealId={dealId}
           quote={mode.quote}
           data={state.data}
           onDone={(url) => {
@@ -841,10 +843,12 @@ const CHANNELS: { key: QuoteChannel; label: string }[] = [
 ];
 
 function SendComposer({
+  dealId,
   quote,
   data,
   onDone,
 }: {
+  dealId: string;
   quote: QuoteView;
   data: QuotePanelData;
   onDone: (link: string | null) => void;
@@ -965,6 +969,20 @@ function SendComposer({
               onChange={(e) => setSubject(e.target.value)}
             />
           )}
+          <div className="pt-3">
+            <ObjectionPicker
+              dealId={dealId}
+              onInsert={(answer) => {
+                setMessage((m) =>
+                  `${m.trimEnd()}${m.trim() ? "\n\n" : ""}${answer}`.slice(
+                    0,
+                    channel === "SMS" ? 480 : 2000,
+                  ),
+                );
+                setErrors({});
+              }}
+            />
+          </div>
           <label className="flex flex-col gap-1.5 pt-3 text-[13px] font-semibold">
             <span className={cn("pl-2", errors.message && "text-danger")}>Message</span>
             <textarea

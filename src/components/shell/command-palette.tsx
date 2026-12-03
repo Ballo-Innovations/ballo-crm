@@ -8,6 +8,7 @@ import {
   CornerDownLeft,
   FileText,
   ListChecks,
+  MessageSquareQuote,
   Moon,
   Search,
   Sun,
@@ -126,6 +127,12 @@ export function CommandPalette({
       title: "Competitors",
       icon: Swords,
       keywords: ["battlecards", "rivals", "competition"],
+    },
+    {
+      href: "/playbook",
+      title: "Playbook",
+      icon: MessageSquareQuote,
+      keywords: ["objections", "answers", "discovery", "questions", "guides"],
     },
     {
       href: "/products",

@@ -1,0 +1,144 @@
+{
+  "guides": [
+    {
+      "productCode": "FIB",
+      "stageKey": "QUALIFY",
+      "questions": [
+        "How many sites need a line, and where are they?",
+        "What do you use today, and what does it cost a month?",
+        "When does your current contract end?"
+      ]
+    },
+    {
+      "productCode": "FIB",
+      "stageKey": "DISCOVER",
+      "questions": [
+        "What speed do you need at peak, and what for?",
+        "What does an hour without the line cost you?",
+        "Who signs off a connectivity change?",
+        "Do you need a backup path if the main line fails?"
+      ]
+    },
+    {
+      "productCode": "FIB",
+      "stageKey": "PROPOSE",
+      "questions": [
+        "Which term suits your budget cycle: 12, 24 or 36 months?",
+        "Is a site survey possible this month?"
+      ]
+    },
+    {
+      "productCode": "MPLS",
+      "stageKey": "DISCOVER",
+      "questions": [
+        "How many branches share data with head office?",
+        "Which applications must stay up when a branch link fails?",
+        "Who runs your network today, in house or a partner?"
+      ]
+    },
+    {
+      "productCode": "COLO",
+      "stageKey": "DISCOVER",
+      "questions": [
+        "How many racks, and how much power per rack?",
+        "Do you need remote hands, and how often?",
+        "Where is your disaster recovery site today?"
+      ]
+    },
+    {
+      "productCode": "CLOUD",
+      "stageKey": "DISCOVER",
+      "questions": [
+        "Which workloads are you thinking of moving first?",
+        "Does your regulator need the data kept in Zambia?",
+        "How do you size servers today?"
+      ]
+    },
+    {
+      "productCode": "DRAAS",
+      "stageKey": "DISCOVER",
+      "questions": [
+        "How long can you be down before it hurts: an hour, a day?",
+        "How much data can you afford to lose?",
+        "When did you last test a recovery?"
+      ]
+    },
+    {
+      "productCode": "BACKUP",
+      "stageKey": "DISCOVER",
+      "questions": [
+        "How much data do you back up today, and where to?",
+        "How long must you keep backups?",
+        "Who restores a file when someone deletes it?"
+      ]
+    },
+    {
+      "productCode": "MSEC",
+      "stageKey": "DISCOVER",
+      "questions": [
+        "Have you had a security incident in the last year?",
+        "Who watches your firewall alerts after hours?",
+        "Which standards do your auditors check against?"
+      ]
+    },
+    {
+      "productCode": "VOICE",
+      "stageKey": "DISCOVER",
+      "questions": [
+        "How many extensions and sites?",
+        "Do calls need recording for compliance?",
+        "What do you pay for calls a month today?"
+      ]
+    }
+  ],
+  "objections": [
+    {
+      "text": "Your price is higher than the wireless provider we use.",
+      "answer": "Our line is uncontended fibre, so the speed you buy is the speed you get at month end too. Compare the cost of one hour of downtime with the monthly difference: most customers find the line pays for itself after one outage.",
+      "productCode": "FIB",
+      "sector": null
+    },
+    {
+      "text": "We already have a contract with another provider.",
+      "answer": "Understood. When does it end? We can survey the site now and have the line ready to switch on the week your contract ends, so there is no gap and no double billing.",
+      "productCode": null,
+      "sector": null
+    },
+    {
+      "text": "We need to keep our data in Zambia.",
+      "answer": "Everything we host stays in our two Lusaka data-centre halls, and backups replicate between them, never abroad. We can put that in the contract.",
+      "productCode": "CLOUD",
+      "sector": null
+    },
+    {
+      "text": "The budget is already spent for this year.",
+      "answer": "We can sign now and start billing in your new budget year, or start with a smaller term and add sites later. Which would your finance team prefer?",
+      "productCode": null,
+      "sector": null
+    },
+    {
+      "text": "Our head office decides, not us.",
+      "answer": "Then let us help you make the case. We can prepare a one-page summary with the cost of downtime at your branch, and join a call with head office if that helps.",
+      "productCode": null,
+      "sector": "BANKING"
+    },
+    {
+      "text": "We tried disaster recovery before and the test failed.",
+      "answer": "Our recovery service includes two tested failovers a year, run with your team, with a written report each time. If a test fails, we fix it and test again at no charge.",
+      "productCode": "DRAAS",
+      "sector": null
+    },
+    {
+      "text": "Procurement rules mean we must run a tender.",
+      "answer": "That is fine. We can share our standard tender pack now: company documents, tax clearance and reference sites in your sector, so you can include us from the start.",
+      "productCode": null,
+      "sector": "GOVERNMENT"
+    },
+    {
+      "text": "Mine sites are too remote for fibre.",
+      "answer": "Where fibre does not reach, we pair a licensed microwave link with satellite backup under one service level and one support desk.",
+      "productCode": null,
+      "sector": "MINING"
+    }
+  ]
+}

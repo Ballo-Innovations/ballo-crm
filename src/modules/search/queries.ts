@@ -38,7 +38,7 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
     ],
   };
   const take = SEARCH_PER_GROUP;
-  const [accounts, contacts, opps, contracts, products] = await Promise.all([
+  const [accounts, contacts, opps, contracts, products, objections] = await Promise.all([
     db.account.findMany({
       where: { AND: [account, { name: has }] },
       select: { id: true, name: true, city: true, sectorOption: { select: { name: true } } },
@@ -75,6 +75,13 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
       where: { OR: [{ name: has }, { code: has }, { summary: has }] },
       select: { code: true, name: true, category: true },
       orderBy: { name: "asc" },
+      take,
+    }),
+    // E15-08: objections, by what the buyer says or the approved answer.
+    db.objection.findMany({
+      where: { OR: [{ text: has }, { answer: has }] },
+      select: { id: true, text: true, answer: true },
+      orderBy: { text: "asc" },
       take,
     }),
   ]);
@@ -122,6 +129,14 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
       subtitle: `${p.category} · product sheet`,
       initials: initialsOf(p.name),
       href: `/products?open=${encodeURIComponent(p.code)}`,
+    })),
+    ...objections.map((o) => ({
+      id: `objection:${o.id}`,
+      group: "Objections" as const,
+      title: o.text,
+      subtitle: o.answer.length > 80 ? `${o.answer.slice(0, 79)}...` : o.answer,
+      initials: "OB",
+      href: `/playbook?open=o:${o.id}`,
     })),
   ];
 }

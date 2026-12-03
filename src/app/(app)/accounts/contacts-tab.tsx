@@ -10,6 +10,7 @@ import { DrawerActions } from "@/components/shared/docked-drawer";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
+import { ObjectionPicker } from "@/components/playbook/deal-playbook";
 import { TemplatePicker } from "@/components/templates/template-picker";
 import { cn } from "@/lib/utils";
 import {
@@ -309,6 +310,14 @@ function ContactComms({ contact }: { contact: ContactRow }) {
                   ? `This record has no ${t.missing.map((m) => m.label).join(", ")}. Replace the {{...}} in the message before sending.`
                   : null,
               );
+            }}
+          />
+          <ObjectionPicker
+            onInsert={(answer) => {
+              setMessage((m) =>
+                `${m.trimEnd()}${m.trim() ? "\n\n" : ""}${answer}`.slice(0, SMS_MAX),
+              );
+              setError(null);
             }}
           />
           <textarea

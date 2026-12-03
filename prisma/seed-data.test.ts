@@ -10,6 +10,7 @@ import {
   seedCompetitors,
   seedContractTemplates,
   seedLeads,
+  seedPlaybook,
   seedProducts,
   seedUsers,
 } from "./seed-data";
@@ -193,6 +194,25 @@ describe("seed competitors (E15-07)", () => {
       for (const text of [r.strengths, r.weaknesses, r.positioning, r.questions]) {
         expect(text.trim().length).toBeGreaterThan(0);
       }
+    }
+  });
+});
+
+describe("seed playbook (E15-08)", () => {
+  it("covers only seeded products, at open stages, with questions and answers written", () => {
+    const codes = new Set(seedProducts().map((p) => p.code));
+    const { guides, objections } = seedPlaybook();
+    expect(guides.length).toBeGreaterThan(0);
+    for (const g of guides) {
+      expect(codes.has(g.productCode)).toBe(true);
+      expect(["QUALIFY", "DISCOVER", "PROPOSE", "NEGOTIATE"]).toContain(g.stageKey);
+      expect(g.questions.length).toBeGreaterThan(0);
+    }
+    expect(new Set(guides.map((g) => `${g.productCode}:${g.stageKey}`)).size).toBe(guides.length);
+    for (const o of objections) {
+      if (o.productCode) expect(codes.has(o.productCode)).toBe(true);
+      expect(o.text.trim()).not.toBe("");
+      expect(o.answer.trim()).not.toBe("");
     }
   });
 });

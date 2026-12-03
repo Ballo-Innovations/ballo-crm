@@ -26,6 +26,7 @@ import {
   seedCompetitors,
   seedContractTemplates,
   seedLeads,
+  seedPlaybook,
   seedProducts,
   seedsDemoPlatformAdmin,
   seedSheets,
@@ -167,6 +168,26 @@ async function main() {
       update: competitor,
       create: competitor,
     });
+  }
+
+  // Playbook (E15-08): starter discovery guides (refreshed each run) and objections (added
+  // once; an objection someone has since edited or deleted is not brought back).
+  const playbook = seedPlaybook();
+  for (const g of playbook.guides) {
+    await db.discoveryGuide.upsert({
+      where: {
+        organisationId_productCode_stageKey: {
+          ...ORG,
+          productCode: g.productCode,
+          stageKey: g.stageKey,
+        },
+      },
+      update: { questions: g.questions },
+      create: g,
+    });
+  }
+  if (!(await db.objection.count({ where: ORG }))) {
+    await db.objection.createMany({ data: playbook.objections });
   }
 
   // Starter message templates (E14-04), three a channel; kept as they are if already there.

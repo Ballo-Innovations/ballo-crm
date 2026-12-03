@@ -15,6 +15,7 @@ import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { GradeBadge, Pill } from "@/components/shared/pills";
 import { CompetitorsPanel } from "@/components/competitors/deal-competitors";
+import { DiscoveryPanel, ObjectionsPanel } from "@/components/playbook/deal-playbook";
 import { QuotesPanel } from "@/components/quotes/quotes-panel";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { formatDate, formatRelative } from "@/lib/dates";
@@ -405,6 +406,16 @@ function DealSummary({
           <QuotesPanel key={`quotes-${deal.id}`} dealId={deal.id} />
 
           <CompetitorsPanel key={`competitors-${deal.id}`} dealId={deal.id} />
+
+          <DiscoveryPanel
+            key={`discovery-${deal.id}-${deal.stage}-${deal.productCodes.join(",")}`}
+            dealId={deal.id}
+          />
+
+          <ObjectionsPanel
+            key={`objections-${deal.id}-${deal.productCodes.join(",")}`}
+            dealId={deal.id}
+          />
 
           <section aria-labelledby="committee-h" className="flex flex-col gap-2">
             <h3 id="committee-h" className="scroll-mt-4 text-[15px] font-semibold">
