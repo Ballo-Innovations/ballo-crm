@@ -18,6 +18,7 @@ import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations"
 import { checkFile } from "@/modules/files/service";
 import { getAdapter } from "@/modules/integrations/registry";
 import type { SafeAdapter } from "@/modules/integrations/types";
+import { assertSectorOffered } from "@/modules/sectors/queries";
 
 import { newLinkCode } from "./code";
 import { visibleDeal } from "./queries";
@@ -60,6 +61,7 @@ export async function uploadMaterial(
   const db = tenantDb(user.organisationId);
   const meta = parseInput(materialMetaSchema, rawMeta);
   await knownProducts(db, meta.productCodes);
+  if (meta.sector) await assertSectorOffered(db, meta.sector);
   const check = checkFile({ name: file.name, size: file.bytes.byteLength, type: file.type });
   if (!check.ok) throw new AppError("VALIDATION", check.reason, { file: check.reason });
   const key = `org/${user.organisationId}/materials/${randomUUID()}`;
@@ -110,6 +112,7 @@ export async function updateMaterial(user: SessionUser, id: string, rawMeta: unk
   const before = await existing(db, id);
   const meta = parseInput(materialMetaSchema, rawMeta);
   await knownProducts(db, meta.productCodes);
+  if (meta.sector) await assertSectorOffered(db, meta.sector, { current: before.sector });
   return withAudit(
     {
       actor: user,

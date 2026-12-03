@@ -8,6 +8,7 @@ import { AppError } from "@/lib/errors";
 import { assertCan, assertRole, canEditRecord } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { assertSectorOffered } from "@/modules/sectors/queries";
 
 import { visiblePlaybookDeal } from "./queries";
 import { questionsOf } from "./service";
@@ -40,6 +41,7 @@ export async function createObjection(user: SessionUser, raw: unknown) {
   assertRole(user, PLAYBOOK_EDITORS);
   const db = tenantDb(user.organisationId);
   const data = parseInput(objectionInputSchema, raw);
+  if (data.sector) await assertSectorOffered(db, data.sector);
   const productCode = await knownProduct(db, data.productCode, "productCode");
   return withAudit(
     {
@@ -71,6 +73,7 @@ export async function updateObjection(user: SessionUser, id: string, raw: unknow
   const db = tenantDb(user.organisationId);
   const data = parseInput(objectionInputSchema, raw);
   const before = await existingObjection(db, id);
+  if (data.sector) await assertSectorOffered(db, data.sector, { current: before.sector });
   const productCode = await knownProduct(db, data.productCode, "productCode");
   return withAudit(
     {

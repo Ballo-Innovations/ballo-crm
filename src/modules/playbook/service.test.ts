@@ -131,7 +131,7 @@ describe("forms", () => {
     expect(
       objectionInputSchema.parse({ text: "Too dear", answer: "Ok", productCode: "", sector: "" }),
     ).toMatchObject({ productCode: null, sector: null });
-    expect(objectionInputSchema.safeParse({ text: "x", answer: "y", sector: "MARS" }).success).toBe(
+    expect(objectionInputSchema.safeParse({ text: "x", answer: "y", sector: "not a sector" }).success).toBe(
       false,
     );
   });
