@@ -6,7 +6,7 @@
 // one conversation per contact. Direction, delivery status and the provider's message id live in
 // `meta`, like E9-06's SMS events. Design: "Messages page" in docs/03-design/01-design-system.md.
 
-import { EngagementType, type Grade, type LeadStatus, type Stage, type Tier } from "@prisma/client";
+import { EngagementType, LeadStatus, Tier, type Grade, type Stage } from "@prisma/client";
 import { z } from "zod";
 
 import type { SectorKey } from "@/modules/sectors/types";
@@ -273,3 +273,77 @@ export type AddMessageContactInput = z.output<typeof addMessageContactSchema>;
 export const accountSearchSchema = z.object({
   q: z.string().trim().max(100).catch("").default(""),
 });
+
+// ---- Compose and send to many (write the message, pick the audience, pick who) ----
+
+export const AUDIENCES = ["contacts", "leads"] as const;
+export type Audience = (typeof AUDIENCES)[number];
+export const AUDIENCE_LABEL: Record<Audience, string> = { contacts: "Contacts", leads: "Leads" };
+/** The most people one send goes to. */
+export const BULK_MAX = 200;
+
+export const audienceQuerySchema = z.object({
+  audience: z.enum(AUDIENCES).catch("contacts"),
+  channel: z.enum(MESSAGE_CHANNELS).catch("sms"),
+  q: z.string().trim().max(100).catch("").default(""),
+  tier: z.enum(Tier).nullable().catch(null).default(null),
+  leadStatus: z.enum(LeadStatus).nullable().catch(null).default(null),
+});
+export type AudienceQuery = z.output<typeof audienceQuerySchema>;
+
+/** One person the message can go to; `blocked` says why not when they cannot get it. */
+export type AudienceMember = {
+  id: string;
+  name: string;
+  detail: string;
+  address: string | null;
+  blocked: string | null;
+};
+
+const recipients = z
+  .array(z.string().trim().min(1).max(64))
+  .min(1, "Pick at least one person.")
+  .max(BULK_MAX, `Send to ${BULK_MAX} people or fewer at a time.`);
+
+const subject = z
+  .string({ error: "Add a subject." })
+  .trim()
+  .min(1, "Add a subject.")
+  .max(EMAIL_SUBJECT_MAX, `Keep the subject under ${EMAIL_SUBJECT_MAX} characters.`);
+const title = z
+  .string({ error: "Add a title." })
+  .trim()
+  .min(1, "Add a title.")
+  .max(WHATSAPP_TITLE_MAX, `Keep the title under ${WHATSAPP_TITLE_MAX} characters.`);
+
+export const bulkSendSchema = z.discriminatedUnion("channel", [
+  z.object({
+    channel: z.literal("sms"),
+    audience: z.enum(AUDIENCES),
+    ids: recipients,
+    body: body(SMS_MAX, "SMS"),
+  }),
+  z.object({
+    channel: z.literal("email"),
+    audience: z.enum(AUDIENCES),
+    ids: recipients,
+    subject,
+    body: body(EMAIL_BODY_MAX, "email"),
+  }),
+  z.object({
+    channel: z.literal("whatsapp"),
+    audience: z.enum(AUDIENCES),
+    ids: recipients,
+    title,
+    body: body(WHATSAPP_MAX, "message"),
+  }),
+]);
+export type BulkSendInput = z.output<typeof bulkSendSchema>;
+
+export type BulkResult = {
+  id: string;
+  name: string;
+  status: MessageStatus | "SKIPPED";
+  error: string | null;
+};
+export type BulkOutcome = { sent: number; failed: number; skipped: number; results: BulkResult[] };
