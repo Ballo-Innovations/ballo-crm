@@ -22,6 +22,7 @@ import {
   platformAdminEmailArg,
   seedAccounts,
   seedContractTemplates,
+  seedLeadProfile,
   seedLeads,
   seedProducts,
   seedsDemoPlatformAdmin,
@@ -143,6 +144,14 @@ async function main() {
     });
   }
   const prices = new Map(products.map((product) => [product.code, product.listPrice]));
+
+  // The lead profile every lead source and the fit score read (E13-45). One per organisation.
+  const leadProfile = seedLeadProfile();
+  await db.leadProfile.upsert({
+    where: { organisationId: DEMO_ORG.id },
+    update: leadProfile,
+    create: leadProfile,
+  });
 
   const accounts = seedAccounts();
   for (const { subscriptions, ownerEmail, ...fields } of accounts) {

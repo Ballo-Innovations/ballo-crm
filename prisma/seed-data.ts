@@ -394,3 +394,79 @@ export function seedLeads(): SeedLead[] {
     ),
   ];
 }
+
+/** What the demo organisation sells, to whom and where (E13-45): the lead engine searches by it. */
+export type SeedLeadProfile = {
+  products: string[];
+  sectors: Sector[];
+  sizeBands: string[];
+  buyerRoles: string[];
+  countries: string[];
+  regions: string[];
+  towns: string[];
+  signals: string[];
+  searchPhrases: string[];
+  keywords: string[];
+  excludedSectors: Sector[];
+  competitors: string[];
+  partners: string[];
+  exampleCustomers: string[];
+  origin: string;
+};
+
+/**
+ * Luangwa Networks' lead profile: connectivity, towers, fibre and data centre, for banks, mines,
+ * government and large companies across Zambian towns. Competitors, partners and customers are
+ * fictional, like the rest of the demo.
+ */
+export function seedLeadProfile(): SeedLeadProfile {
+  return {
+    products: ["FIB", "MPLS", "COLO", "CLOUD", "DRAAS", "BACKUP", "MSEC", "VOICE"],
+    sectors: ["BANKING", "MINING", "GOVERNMENT", "TELECOMS", "ENERGY", "EDUCATION_HEALTH"],
+    sizeBands: ["50-249", "250-999", "1000+"],
+    buyerRoles: [
+      "Chief Information Officer",
+      "IT Manager",
+      "Head of Infrastructure",
+      "Procurement Manager",
+      "Network Engineer",
+    ],
+    countries: ["Zambia"],
+    regions: ["Lusaka", "Copperbelt", "Central", "Southern", "North-Western", "Eastern"],
+    towns: [
+      "Lusaka",
+      "Ndola",
+      "Kitwe",
+      "Chingola",
+      "Solwezi",
+      "Kabwe",
+      "Livingstone",
+      "Chipata",
+      "Mufulira",
+      "Kasama",
+    ],
+    signals: [
+      "new branch opening",
+      "tower rollout",
+      "new mine site",
+      "data centre tender",
+      "fibre expansion",
+      "ICT tender",
+      "cloud migration",
+    ],
+    searchPhrases: [
+      "dedicated fibre internet",
+      "tower site lease",
+      "data centre colocation",
+      "MPLS wide area network",
+      "disaster recovery as a service",
+      "connectivity tender Zambia",
+    ],
+    keywords: ["fibre", "towers", "connectivity", "data centre", "colocation", "SD-WAN"],
+    excludedSectors: ["RETAIL"],
+    competitors: ["Kafue Link Telecom", "Zambezi Fibre Works"],
+    partners: ["Mukuba Tower Builders"],
+    exampleCustomers: ["Zambezi Commercial Bank", "Copperbelt Smelting Co"],
+    origin: "MANUAL",
+  };
+}

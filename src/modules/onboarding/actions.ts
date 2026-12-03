@@ -12,8 +12,10 @@ import { HOME_PATH } from "@/lib/auth-routes";
 import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
+import { draftLeadProfileFor } from "@/modules/lead-profile/mutations";
+
 import { completeOnboarding, draftSetup, skipOnboarding } from "./mutations";
-import type { SetupDraft } from "./types";
+import type { OnboardingDraft } from "./types";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -27,8 +29,14 @@ async function run<T>(work: (user: SessionUser) => Promise<T>): Promise<ActionRe
   }
 }
 
+/** Step 1: Brutus drafts the setup and the lead profile (E13-45) from the description. */
 export async function draftSetupAction(input: { industry: string }) {
-  return run<SetupDraft>((user) => draftSetup(user, input));
+  return run<OnboardingDraft>(async (user) => {
+    const setup = await draftSetup(user, input);
+    // draftSetup has checked the role and the description.
+    const leadProfile = await draftLeadProfileFor(user, input.industry.trim());
+    return { ...setup, leadProfile };
+  });
 }
 
 /** Saves the confirmed setup; on success the browser goes to the app. */
