@@ -67,7 +67,7 @@ export async function updateOpportunityAction(id: string, input: Record<string, 
 
 export async function changeStageAction(
   id: string,
-  input: { stage: string; lostReason?: string; lostNote?: string },
+  input: { stage: string; lostReason?: string; lostNote?: string; lostToCompetitorId?: string },
 ) {
   return run(async (user) => {
     const o = await changeOpportunityStage(user, id, input);

@@ -14,6 +14,7 @@ import {
 import { Columns3, List as ListIcon, Plus, Trophy, XCircle } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
+import { competitorOptionsAction } from "@/modules/competitors/actions";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
@@ -194,7 +195,7 @@ export function PipelineBoard({
   async function move(
     card: BoardCard,
     stage: Stage,
-    extra: { lostReason?: string; lostNote?: string } = {},
+    extra: { lostReason?: string; lostNote?: string; lostToCompetitorId?: string } = {},
     undoable = true,
   ): Promise<boolean> {
     const from = card.stage;
@@ -520,11 +521,11 @@ export function PipelineBoard({
         <LostDialog
           card={closing.card}
           onCancel={() => setClosing(null)}
-          onConfirm={async (reason, note) => {
+          onConfirm={async (reason, note, competitorId) => {
             const ok = await move(
               closing.card,
               LOST,
-              { lostReason: reason, lostNote: note },
+              { lostReason: reason, lostNote: note, lostToCompetitorId: competitorId },
               false,
             );
             if (ok) setClosing(null);
@@ -786,10 +787,18 @@ function LostDialog({
 }: {
   card: BoardCard;
   onCancel: () => void;
-  onConfirm: (reason: LostReason, note: string) => Promise<void>;
+  onConfirm: (reason: LostReason, note: string, competitorId: string) => Promise<void>;
 }) {
   const [reason, setReason] = useState<LostReason | null>(null);
   const [note, setNote] = useState("");
+  // E15-07: who it went to, from the organisation's competitors (optional).
+  const [competitorId, setCompetitorId] = useState("");
+  const [competitors, setCompetitors] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    void competitorOptionsAction()
+      .then((res) => res.ok && setCompetitors(res.data))
+      .catch(() => undefined);
+  }, []);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   return (
@@ -809,7 +818,7 @@ function LostDialog({
           return;
         }
         setBusy(true);
-        await onConfirm(reason, note);
+        await onConfirm(reason, note, reason === "Chose a competitor" ? competitorId : "");
         setBusy(false);
       }}
     >
@@ -837,6 +846,23 @@ function LostDialog({
           ))}
         </div>
         {error && <p className="text-danger text-[13px]">Pick a reason.</p>}
+        {reason === "Chose a competitor" && competitors.length > 0 && (
+          <label className="flex flex-col gap-1.5 text-[13px] font-medium">
+            Which competitor? (optional)
+            <select
+              value={competitorId}
+              onChange={(e) => setCompetitorId(e.target.value)}
+              className="bg-soft border-line focus:border-ink h-10 rounded-[16px] border px-3 text-sm font-normal outline-none"
+            >
+              <option value="">Not sure</option>
+              {competitors.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="flex flex-col gap-1.5 text-[13px] font-medium">
           Note (optional)
           <textarea

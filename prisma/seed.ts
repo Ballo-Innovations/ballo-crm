@@ -23,6 +23,7 @@ import {
   MSA_TEMPLATE,
   platformAdminEmailArg,
   seedAccounts,
+  seedCompetitors,
   seedContractTemplates,
   seedLeads,
   seedProducts,
@@ -156,6 +157,15 @@ async function main() {
     await db.productFaq.deleteMany({ where: { ...ORG, productCode: code } });
     await db.productFaq.createMany({
       data: faqs.map((f, position) => ({ ...f, position, productCode: code })),
+    });
+  }
+
+  // Competitors with battlecards (E15-07); the cards are refreshed each run.
+  for (const competitor of seedCompetitors()) {
+    await db.competitor.upsert({
+      where: { organisationId_name: { ...ORG, name: competitor.name } },
+      update: competitor,
+      create: competitor,
     });
   }
 
@@ -345,6 +355,23 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
       select: { id: true },
     });
     oppId.set(o.name, saved.id);
+  }
+
+  // Deals with a competitor present name one of the seeded competitors (E15-07), in turn.
+  const competitors = await db.competitor.findMany({
+    where: { ...ORG, active: true },
+    select: { id: true },
+    orderBy: { name: "asc" },
+  });
+  if (competitors.length) {
+    await db.opportunityCompetitor.createMany({
+      data: demo.opportunities
+        .filter((o) => o.competitorPresent)
+        .map((o, i) => ({
+          opportunityId: oppId.get(o.name)!,
+          competitorId: competitors[i % competitors.length]!.id,
+        })),
+    });
   }
 
   // Engagement events, then each account's engagement score (points in the last 90 days, capped).

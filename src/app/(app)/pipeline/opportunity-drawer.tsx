@@ -14,6 +14,7 @@ import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { GradeBadge, Pill } from "@/components/shared/pills";
+import { CompetitorsPanel } from "@/components/competitors/deal-competitors";
 import { QuotesPanel } from "@/components/quotes/quotes-panel";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { formatDate, formatRelative } from "@/lib/dates";
@@ -245,7 +246,6 @@ function DealSummary({
       ) : null,
     ],
     ["Budget", deal.budgetConfirmed ? "Confirmed" : "Not confirmed"],
-    ["Competitor", deal.competitorPresent ? "Present" : "None known"],
     ["Lost because", deal.lostReason],
     ["Last activity", formatRelative(deal.lastActivityAt)],
   ];
@@ -404,6 +404,8 @@ function DealSummary({
 
           <QuotesPanel key={`quotes-${deal.id}`} dealId={deal.id} />
 
+          <CompetitorsPanel key={`competitors-${deal.id}`} dealId={deal.id} />
+
           <section aria-labelledby="committee-h" className="flex flex-col gap-2">
             <h3 id="committee-h" className="scroll-mt-4 text-[15px] font-semibold">
               Buying committee
@@ -553,7 +555,7 @@ function DealForm({
       amount: String(fd.get("amount") ?? ""),
       closeDate: String(fd.get("closeDate") ?? ""),
       productCodes: String(fd.get("productCodes") ?? ""),
-      competitorPresent: fd.get("competitorPresent") ? "true" : "false",
+      // E15-07: competitors are named in the deal's Competitors section, not switched on here.
       budgetConfirmed: fd.get("budgetConfirmed") ? "true" : "false",
       ...(deal ? {} : { stage: preset }),
       ...(deal && fd.has("ownerId") ? { ownerId: String(fd.get("ownerId") ?? "") } : {}),
@@ -708,15 +710,6 @@ function DealForm({
             className="accent-ink size-4"
           />
           Budget confirmed
-        </label>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            name="competitorPresent"
-            defaultChecked={deal?.competitorPresent}
-            className="accent-ink size-4"
-          />
-          A competitor is in the running
         </label>
       </div>
       <DrawerActions>

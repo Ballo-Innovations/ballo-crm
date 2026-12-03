@@ -331,7 +331,14 @@ export const opportunityInputSchema = z.object({
           : [],
     z.array(z.string().max(40)).max(20),
   ),
-  competitorPresent: flag,
+  /**
+   * E15-07: set by naming competitors on the deal. Left out: unchanged on edit, false on create.
+   * Still accepted for API clients that send the old yes or no.
+   */
+  competitorPresent: z.preprocess(
+    (v) => (v === undefined ? undefined : v === true || v === "true" || v === "on"),
+    z.boolean().optional(),
+  ),
   budgetConfirmed: flag,
   /**
    * Edit only: hand the deal to another active user. Left out or blank: unchanged. Only managers
@@ -365,6 +372,8 @@ export const stageChangeSchema = z
       blankToNull,
       z.string().max(500, "Keep the note under 500 characters.").nullable().optional(),
     ),
+    /** E15-07: who the deal went to, when the reason is "Chose a competitor". */
+    lostToCompetitorId: z.preprocess(blankToNull, z.string().max(40).nullable().optional()),
   })
   .superRefine((v, ctx) => {
     if (

@@ -11,6 +11,7 @@ import {
   Moon,
   Search,
   Sun,
+  Swords,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -119,6 +120,12 @@ export function CommandPalette({
       title: "My tasks",
       icon: ListChecks,
       keywords: ["tasks", "next steps", "overdue"],
+    },
+    {
+      href: "/competitors",
+      title: "Competitors",
+      icon: Swords,
+      keywords: ["battlecards", "rivals", "competition"],
     },
     {
       href: "/products",

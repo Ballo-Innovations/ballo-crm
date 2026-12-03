@@ -7,6 +7,7 @@ import {
   platformAdminEmailArg,
   seedsDemoPlatformAdmin,
   seedAccounts,
+  seedCompetitors,
   seedContractTemplates,
   seedLeads,
   seedProducts,
@@ -179,6 +180,19 @@ describe("seed leads (demo Leads page)", () => {
     for (const l of leads) {
       if (l.ownerEmail) expect(userEmails.has(l.ownerEmail)).toBe(true);
       expect(accountNames.has(l.company)).toBe(false);
+    }
+  });
+});
+
+describe("seed competitors (E15-07)", () => {
+  it("are fictional, uniquely named, with every battlecard section written", () => {
+    const rivals = seedCompetitors();
+    expect(rivals.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(rivals.map((r) => r.name)).size).toBe(rivals.length);
+    for (const r of rivals) {
+      for (const text of [r.strengths, r.weaknesses, r.positioning, r.questions]) {
+        expect(text.trim().length).toBeGreaterThan(0);
+      }
     }
   });
 });

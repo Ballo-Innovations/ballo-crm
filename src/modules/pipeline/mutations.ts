@@ -461,6 +461,18 @@ export async function changeOpportunityStage(
   // Closed lost is the exception: marking it again may change the reason.
   if (change.stage === before.stage && change.stage !== "CLOSED_LOST") return before;
   await assertStageInUse(db, change.stage);
+  // E15-07: a deal lost to a competitor names it, and the competitor is named on the deal too.
+  const lostTo =
+    change.stage === "CLOSED_LOST" && change.lostReason === "Chose a competitor"
+      ? (change.lostToCompetitorId ?? null)
+      : null;
+  if (
+    lostTo &&
+    !(await db.competitor.findUnique({ where: { id: lostTo }, select: { id: true } }))
+  ) {
+    const message = "Pick a competitor from the list.";
+    throw new AppError("VALIDATION", message, { lostToCompetitorId: message });
+  }
   const now = new Date();
   const saved = await withAudit<SavedOpportunity>(
     {
@@ -479,6 +491,20 @@ export async function changeOpportunityStage(
           lastActivityAt: now,
           weightedValue: provisionalWeightedValue(before.amount, change.stage),
           ...closeFields(change, now),
+          lostToCompetitorId: lostTo,
+          ...(lostTo
+            ? {
+                competitorPresent: true,
+                competitors: {
+                  connectOrCreate: {
+                    where: {
+                      opportunityId_competitorId: { opportunityId: id, competitorId: lostTo },
+                    },
+                    create: { competitorId: lostTo },
+                  },
+                },
+              }
+            : {}),
         },
         select: OPP_FIELDS,
       }),
