@@ -205,6 +205,11 @@ test("the picker lists matching leads, and adds a new contact to message straigh
   await expect(
     add.getByText("Add a phone or an email, so there is a way to message them."),
   ).toBeVisible();
+  // The error is described by, not part of, the field's name.
+  await expect(
+    add.getByRole("textbox", { name: "Phone", exact: true }),
+  ).toHaveAccessibleDescription("Add a phone or an email, so there is a way to message them.");
+  await expect(add.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
   await add.getByPlaceholder("Search an account").fill(prefix);
   await add.getByRole("button", { name: account.name }).click();
   await add.getByLabel("Phone").fill("97 555 0101");
