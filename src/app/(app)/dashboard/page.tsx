@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import { Term } from "@/components/shared/term";
 import Link from "next/link";
@@ -17,7 +18,6 @@ import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
 import { formatCycle, formatRate } from "@/modules/dashboards/service";
 
 import { DashboardLoadError } from "./dashboard-error";
-import { DashboardTabs } from "./dashboard-tabs";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -34,7 +34,7 @@ export default async function DashboardPage() {
   if (!can(user, "dashboards.executive")) {
     return (
       <>
-        <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
+        <SectionHeader />
         <section className="bg-card rounded-card flex flex-col items-start gap-3 p-4 md:p-[26px]">
           <h2 className="text-lg font-semibold">Your day starts in the pipeline</h2>
           <p className="text-mute max-w-[56ch] text-sm">
@@ -73,7 +73,7 @@ export default async function DashboardPage() {
   if (data === "error") {
     return (
       <>
-        <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
+        <SectionHeader />
         <DashboardLoadError />
       </>
     );
@@ -83,8 +83,7 @@ export default async function DashboardPage() {
   return (
     <>
       <div className="flex flex-col gap-3">
-        <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
-        <DashboardTabs current="executive" showExecutive />
+        <SectionHeader />
       </div>
       <section
         aria-label="Key figures"

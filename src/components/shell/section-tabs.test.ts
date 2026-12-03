@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+
+import { primaryNav } from "@/lib/site";
+
+import { matchTab, tabsFor } from "./section-tabs";
+
+const at = (url: string) => {
+  const u = new URL(url, "http://x");
+  const m = matchTab(u.pathname, u.searchParams);
+  return m && `${m.item.title}/${m.tab?.title ?? "-"}`;
+};
+
+describe("matchTab", () => {
+  it("puts each merged page under its menu item and tab", () => {
+    expect(at("/dashboard")).toBe("Dashboard/Executive");
+    expect(at("/dashboard/sales")).toBe("Dashboard/Sales");
+    expect(at("/forecast")).toBe("Dashboard/Forecast");
+    expect(at("/intelligence")).toBe("Dashboard/Insights");
+    expect(at("/pipeline")).toBe("Pipeline/Deals");
+    expect(at("/leads?open=new")).toBe("Pipeline/Leads");
+    expect(at("/accounts")).toBe("Accounts/All accounts");
+    expect(at("/accounts?tab=abm&q=x")).toBe("Accounts/Key accounts");
+    expect(at("/contracts")).toBe("Accounts/Contracts");
+  });
+
+  it("keeps a deeper page on its tab", () => {
+    expect(at("/forecast/vsi/mining")).toBe("Dashboard/Forecast");
+    expect(at("/pipeline/focus")).toBe("Pipeline/Deals");
+    expect(at("/contracts/renewals")).toBe("Accounts/Contracts");
+  });
+
+  it("matches items without tabs, and nothing else", () => {
+    expect(at("/engagement")).toBe("Engagement/-");
+    expect(at("/messages")).toBe("Messages/-");
+    expect(at("/settings/users")).toBe("Settings/-");
+    expect(at("/kit")).toBeNull();
+    expect(at("/leadsx")).toBeNull();
+  });
+});
+
+describe("the menu", () => {
+  it("has six items, the rest as tabs", () => {
+    expect(primaryNav.map((i) => i.title)).toEqual([
+      "Dashboard",
+      "Pipeline",
+      "Accounts",
+      "Engagement",
+      "Messages",
+      "Settings",
+    ]);
+  });
+});
+
+describe("tabsFor", () => {
+  const dashboard = primaryNav.find((i) => i.href === "/dashboard")!;
+  const accounts = primaryNav.find((i) => i.href === "/accounts")!;
+
+  it("hides the Executive tab from reps and Key accounts from roles without ABM", () => {
+    expect(tabsFor(dashboard, "REP").map((t) => t.title)).toEqual([
+      "Sales",
+      "Forecast",
+      "Insights",
+    ]);
+    expect(tabsFor(accounts, "REP").map((t) => t.title)).toEqual(["All accounts", "Contracts"]);
+  });
+
+  it("shows managers every tab", () => {
+    expect(tabsFor(dashboard, "MANAGER").map((t) => t.title)).toEqual([
+      "Executive",
+      "Sales",
+      "Forecast",
+      "Insights",
+    ]);
+    expect(tabsFor(accounts, "MANAGER").map((t) => t.title)).toEqual([
+      "All accounts",
+      "Key accounts",
+      "Contracts",
+    ]);
+  });
+});

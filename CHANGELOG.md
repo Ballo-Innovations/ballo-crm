@@ -7,6 +7,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Changed
+
+- The menu has six items instead of ten. Forecast and Intelligence (now Insights) are tabs of
+  Dashboard, Leads a tab of Pipeline, and Contracts a tab of Accounts beside Key accounts. Every
+  page keeps its URL; the command palette still goes straight to each.
+
 ### Removed
 
 - The e2e suite is no longer part of the gate: `pnpm verify` runs lint, typecheck and the unit

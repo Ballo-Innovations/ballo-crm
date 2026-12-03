@@ -4,6 +4,7 @@ import { signOutAction } from "@/app/login/actions";
 import { AppButton } from "@/components/shared/app-button";
 import { StageSettingsProvider } from "@/components/pipeline/stage-settings";
 import { SectorsProvider } from "@/components/sectors/sectors-provider";
+import { RoleProvider } from "@/components/shell/role-context";
 import { AppShell } from "@/components/shell/app-shell";
 import { getSessionIdentity } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
@@ -57,9 +58,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       }}
       badges={{ "/messages": unreadMessages }}
     >
-      <StageSettingsProvider config={stageConfig}>
-        <SectorsProvider sectors={sectors}>{children}</SectorsProvider>
-      </StageSettingsProvider>
+      <RoleProvider role={user.role}>
+        <StageSettingsProvider config={stageConfig}>
+          <SectorsProvider sectors={sectors}>{children}</SectorsProvider>
+        </StageSettingsProvider>
+      </RoleProvider>
     </AppShell>
   );
 }

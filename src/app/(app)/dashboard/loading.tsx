@@ -1,10 +1,11 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import { GhostRows } from "@/components/shared/page-states";
 
 /** While the figures load: the heading and ghost rows where the dashboard will be. */
 export default function DashboardLoading() {
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
+      <SectionHeader />
       <section
         aria-busy="true"
         aria-label="Loading the dashboard"

@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
@@ -47,7 +48,7 @@ export default async function LeadsPage({
 
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Leads</h1>
+      <SectionHeader />
       <LeadsList
         params={params}
         result={result}
