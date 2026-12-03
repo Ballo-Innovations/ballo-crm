@@ -214,6 +214,12 @@ case "$action" in
     if [ "$mode" = fast ]; then
       lock=/var/lib/ballocrm/verify-fast.lock cpus=1.5 mem=2304m heap=1792
     fi
+    # Read the whole upload first, with a time limit, and only then queue: a dead SSH connection
+    # once held the lock for hours with tar waiting on stdin, and every other run waited behind it.
+    upload="$(mktemp)"
+    trap 'rm -f "$upload"' EXIT
+    timeout 600 cat >"$upload" || die "verify: the upload did not arrive within 10 minutes"
+    [ -s "$upload" ] || die "verify: empty upload"
     exec 9>"$lock"
     if ! flock -n 9; then
       echo "==> queued behind another ${mode/full/verify} run in the same lane"
@@ -224,7 +230,7 @@ case "$action" in
     cleanup() {
       docker rm -f -v "$run-app" "$run-db" >/dev/null 2>&1 || true
       docker network rm "$run" >/dev/null 2>&1 || true
-      rm -rf "$tmp"
+      rm -rf "$tmp" "$upload"
       # Keep the shared disk from filling (it reached 100% on 2026-12-03): untagged images and
       # build cache older than two days only, so tagged releases and warm caches stay.
       docker image prune -f >/dev/null 2>&1 || true
@@ -233,7 +239,7 @@ case "$action" in
     trap cleanup EXIT
     mkdir "$tmp/src" "$tmp/ctx" "$tmp/out"
     chmod 777 "$tmp/out"
-    tar -x --no-same-owner --no-same-permissions -C "$tmp/src" -f -
+    tar -x --no-same-owner --no-same-permissions -C "$tmp/src" -f "$upload"
     for f in package.json pnpm-lock.yaml prisma/schema.prisma; do
       [ -f "$tmp/src/$f" ] && [ ! -L "$tmp/src/$f" ] || die "verify: $f missing from the upload"
     done
