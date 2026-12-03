@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Check, Info, Plus, Sparkles, Trash2 } from "luci
 
 import { newRowId, SectorEditor, type SectorDraft } from "@/components/sectors/sector-editor";
 import { AppButton } from "@/components/shared/app-button";
+import { LeadProfileEditor, type ProfileErrors } from "@/components/shared/lead-profile-editor";
 import { LoaderPill } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
 import { StageEditor, type StageErrors } from "@/components/shared/stage-editor";
@@ -14,18 +15,30 @@ import {
   draftSetupAction,
   skipOnboardingAction,
 } from "@/modules/onboarding/actions";
+import {
+  formToInput,
+  profileFieldErrors,
+  profileToForm,
+  templateLeadProfile,
+  type LeadProfileForm,
+} from "@/modules/lead-profile/service";
 import { templateSetup } from "@/modules/onboarding/service";
 import { MAX_SETUP_PRODUCTS, type Setup } from "@/modules/onboarding/types";
 import { stageFieldErrors } from "@/modules/pipeline/service";
 import type { StageSetting } from "@/modules/pipeline/types";
 
-type Step = "business" | "pipeline" | "sectors" | "products";
+type Step = "business" | "pipeline" | "sectors" | "products" | "profile";
 const STEPS: { key: Step; label: string }[] = [
   { key: "business", label: "Your business" },
   { key: "pipeline", label: "Pipeline" },
   { key: "sectors", label: "Sectors" },
   { key: "products", label: "Products" },
+  { key: "profile", label: "Who you sell to" },
 ];
+
+const PROFILE_PREFIX = "leadProfile.profile.";
+/** The form without its products, to tell whether the admin changed the drafted profile. */
+const profileKey = (f: LeadProfileForm) => JSON.stringify({ ...f, products: [] });
 
 /** A product row as typed: the price is kwacha text until it is saved as ngwee. */
 type ProductRow = { code: string; name: string; category: string; price: string };
@@ -61,6 +74,13 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
   const [source, setSource] = useState<"ai" | "template" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stageErrors, setStageErrors] = useState<StageErrors>({});
+  const [profile, setProfile] = useState<LeadProfileForm>(() =>
+    profileToForm(templateLeadProfile([])),
+  );
+  const [draftedProfile, setDraftedProfile] = useState(() => profileKey(profile));
+  const [profileSource, setProfileSource] = useState<"ai" | "template">("template");
+  const [productsTouched, setProductsTouched] = useState(false);
+  const [profileErrors, setProfileErrors] = useState<ProfileErrors>({});
   const [drafting, startDraft] = useTransition();
   const [saving, startSave] = useTransition();
   const busy = drafting || saving;
@@ -77,13 +97,36 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
       setSectors(toSectorRows(res.data.setup.sectors));
       setProducts(toRows(res.data.setup));
       setSource(res.data.source);
+      const drafted = profileToForm(res.data.leadProfile.profile);
+      setProfile(drafted);
+      setDraftedProfile(profileKey(drafted));
+      setProfileSource(res.data.leadProfile.source);
+      setProductsTouched(false);
       setStep("pipeline");
     });
+
+  /** The products typed on step 3, as the profile can name them. */
+  const productChoices = products
+    .filter((p) => p.code.trim())
+    .map((p) => ({ code: p.code.trim().toUpperCase(), name: p.name.trim() || p.code }));
+
+  const toProfile = () => {
+    // Until the admin picks, the profile names every product they set up.
+    if (!productsTouched) {
+      setProfile((f) => ({ ...f, products: productChoices.map((p) => p.code) }));
+    }
+    setStep("profile");
+  };
 
   const finish = () =>
     startSave(async () => {
       setError(null);
+      const unchanged = profileKey(profile) === draftedProfile;
       const res = await completeOnboardingAction({
+        leadProfile: {
+          profile: formToInput(profile),
+          origin: !unchanged ? "MANUAL" : profileSource === "ai" ? "BRUTUS" : "TEMPLATE",
+        },
         stages,
         sectors: sectors.map((s) => s.name.trim()).filter(Boolean),
         products: products
@@ -103,7 +146,12 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
       const sectorError = Object.entries(res.error.fields ?? {}).find(([k]) =>
         k.startsWith("sectors"),
       )?.[1];
-      if (Object.keys(refused).length) {
+      const refusedProfile = profileFieldErrors(res.error.fields, PROFILE_PREFIX);
+      setProfileErrors(refusedProfile);
+      if (Object.keys(refusedProfile).length) {
+        setStep("profile");
+        setError("Fix the highlighted fields, then finish again.");
+      } else if (Object.keys(refused).length) {
         setStep("pipeline");
         setError("Fix the highlighted stages, then finish again.");
       } else if (sectorError) {
@@ -328,6 +376,58 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
           </AppButton>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("sectors")}>
+              Back
+            </AppButton>
+            <AppButton icon={ArrowRight} onClick={toProfile}>
+              Next: who you sell to
+            </AppButton>
+          </div>
+        </section>
+      )}
+
+      {step === "profile" && (
+        <section className="mt-6 flex flex-col gap-4">
+          <div>
+            <h1 className="text-[26px] leading-tight font-bold tracking-tight">
+              Who you sell to
+            </h1>
+            <p className="text-mute mt-2 text-[15px]">
+              Your lead profile: the sectors, places and search phrases the lead engine looks for
+              new customers with. Add at least one sector or search phrase so it can start. You
+              can change it any time in Settings.
+            </p>
+            <p
+              className="text-mute mt-3 flex items-center gap-1.5 text-[13px]"
+              data-testid="profile-source"
+            >
+              {profileSource === "ai" ? (
+                <>
+                  <Sparkles aria-hidden className="size-3.5" /> Drafted by Brutus from your
+                  description. Check it before you finish.
+                </>
+              ) : (
+                <>
+                  <Info aria-hidden className="size-3.5" /> A plain starting template. Fill in who
+                  you sell to.
+                </>
+              )}
+            </p>
+          </div>
+          <LeadProfileEditor
+            form={profile}
+            errors={profileErrors}
+            catalogue={productChoices}
+            disabled={saving}
+            onChange={(patch, field) => {
+              if ("products" in patch) setProductsTouched(true);
+              setProfile((f) => ({ ...f, ...patch }));
+              setProfileErrors((all) =>
+                Object.fromEntries(Object.entries(all).filter(([k]) => k !== field)),
+              );
+            }}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("products")}>
               Back
             </AppButton>
             <AppButton variant="hero" icon={Check} onClick={finish} loading={saving}>
