@@ -58,7 +58,7 @@ export function BillingTab({ view }: { view: BillingView | "error" }) {
           className="bg-card rounded-card flex min-w-0 flex-col gap-4 p-4 md:p-[26px]"
         >
           <h2 id="pay-heading" className="text-lg font-semibold">
-            {view.pending ? "Waiting for your approval" : payHeading(view)}
+            {view.pending ? "Your payment" : payHeading(view)}
           </h2>
           {view.pending ? <PendingPayment payment={view.pending} /> : <PayForm view={view} />}
         </section>
@@ -459,8 +459,9 @@ function PaymentsList({ payments }: { payments: PaymentRow[] }) {
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">
-                  {p.invoiceNumber ?? "No invoice"} · {KIND_LABEL[p.kind]}: {PLANS[p.plan].name},{" "}
-                  {p.seats} {p.seats === 1 ? "user" : "users"}
+                  {p.invoiceNumber ?? "No invoice yet"} · {PLANS[p.plan].name}, {p.seats}{" "}
+                  {p.seats === 1 ? "user" : "users"}
+                  {p.kind === "NEW" ? "" : ` (${KIND_LABEL[p.kind].toLowerCase()})`}
                 </span>
                 <span className="text-mute block truncate text-xs">
                   {formatDateRange(p.periodStart, p.periodEnd)} · {methodLabel(p)} ·{" "}
