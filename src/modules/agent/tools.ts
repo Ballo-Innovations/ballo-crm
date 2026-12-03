@@ -40,7 +40,6 @@ import {
   listAccountOwnerOptions,
   listContacts,
 } from "@/modules/accounts/queries";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
 import {
   changeUser,
   revokeApiKey,
@@ -245,7 +244,9 @@ async function userName(user: SessionUser, id: string): Promise<string> {
 
 const STAGES = Object.values(Stage);
 const ROLES: Role[] = ["ADMIN", "MANAGER", "REP", "MARKETING", "LEGAL", "READONLY"];
-const SECTORS = Object.keys(SECTOR_LABEL);
+// Sectors are each organisation's own list (E12-15), so a tool takes a sector key as text and
+// the write it calls checks it against the organisation's sectors (assertSectorOffered).
+const SECTOR_HINT = "the sector's key from the organisation's list, e.g. BANKING";
 
 // ---------- Read tools ----------
 
@@ -385,16 +386,14 @@ const READS: ToolDef[] = [
             amount: money(s.amount),
           })),
           staleCount: d.staleCount,
-          leaderboard: d.leaderboard
-            .slice(0, 5)
-            .map((l) => ({
-              rank: l.rank,
-              owner: l.owner,
-              won: money(l.won),
-              wonDeals: l.wonCount,
-              openDeals: l.openCount,
-              winRate: l.winRate === null ? null : pct(l.winRate),
-            })),
+          leaderboard: d.leaderboard.slice(0, 5).map((l) => ({
+            rank: l.rank,
+            owner: l.owner,
+            won: money(l.won),
+            wonDeals: l.wonCount,
+            openDeals: l.openCount,
+            winRate: l.winRate === null ? null : pct(l.winRate),
+          })),
         },
         links: [{ label: "Pipeline", detail: "Open the board", href: "/pipeline" }],
       };
@@ -461,12 +460,12 @@ const READS: ToolDef[] = [
       if (!o) notFound("account");
       const x = o!;
       return {
-        summary: `${x.name}: ${SECTOR_LABEL[x.sector]}, ${titleCase(x.lifecycle)}, owned by ${x.owner}. ARR ${money(x.arr)}, ${x.openDeals} open deals worth ${money(x.pipeline)}, health ${pct(x.healthScore)}.`,
+        summary: `${x.name}: ${x.sectorName}, ${titleCase(x.lifecycle)}, owned by ${x.owner}. ARR ${money(x.arr)}, ${x.openDeals} open deals worth ${money(x.pipeline)}, health ${pct(x.healthScore)}.`,
         data: {
           accountId: x.id,
           account: x.name,
           city: x.city,
-          sector: SECTOR_LABEL[x.sector],
+          sector: x.sectorName,
           tier: x.tier,
           lifecycle: x.lifecycle,
           owner: x.owner,
@@ -569,15 +568,13 @@ const READS: ToolDef[] = [
               .join(". ")}.`
           : "No open insights right now.",
         data: {
-          insights: open
-            .slice(0, 20)
-            .map((i) => ({
-              insightId: i.id,
-              type: i.type,
-              severity: i.severity,
-              title: i.title,
-              detail: i.body,
-            })),
+          insights: open.slice(0, 20).map((i) => ({
+            insightId: i.id,
+            type: i.type,
+            severity: i.severity,
+            title: i.title,
+            detail: i.body,
+          })),
         },
         links: [{ label: "Insights", detail: "Open Intelligence", href: "/intelligence" }],
       };
@@ -636,19 +633,17 @@ const READS: ToolDef[] = [
           : "No contracts match.",
         data: {
           total,
-          contracts: rows
-            .slice(0, 20)
-            .map((r) => ({
-              contractId: r.id,
-              title: r.title,
-              status: r.status,
-              account: r.accountName,
-              accountId: r.accountId,
-              annualValue: money(r.annualValue),
-              start: r.startDate,
-              end: r.endDate,
-              hasPdf: r.hasPdf,
-            })),
+          contracts: rows.slice(0, 20).map((r) => ({
+            contractId: r.id,
+            title: r.title,
+            status: r.status,
+            account: r.accountName,
+            accountId: r.accountId,
+            annualValue: money(r.annualValue),
+            start: r.startDate,
+            end: r.endDate,
+            hasPdf: r.hasPdf,
+          })),
         },
         links: rows.slice(0, 5).map((r) => contractLink(r.id, r.title)),
       };
@@ -767,18 +762,16 @@ const READS: ToolDef[] = [
               .join("; ")}.`
           : "No engagement logged yet.",
         data: {
-          events: r.rows
-            .slice(0, 15)
-            .map((e) => ({
-              type: e.type,
-              title: e.title,
-              account: e.accountName,
-              accountId: e.accountId,
-              contact: e.contact,
-              deal: e.opportunity,
-              date: day(e.occurredAt),
-              points: e.points,
-            })),
+          events: r.rows.slice(0, 15).map((e) => ({
+            type: e.type,
+            title: e.title,
+            account: e.accountName,
+            accountId: e.accountId,
+            contact: e.contact,
+            deal: e.opportunity,
+            date: day(e.occurredAt),
+            points: e.points,
+          })),
         },
         links: [{ label: "Engagement", detail: "Open the event log", href: "/engagement" }],
       };
@@ -932,15 +925,13 @@ const READS: ToolDef[] = [
       return {
         summary: `${rows.length} recent integration calls, ${failed} failed.`,
         data: {
-          calls: rows
-            .slice(0, 15)
-            .map((r) => ({
-              adapter: r.adapter,
-              action: r.op,
-              failed: r.failed,
-              detail: r.detail,
-              at: day(r.at),
-            })),
+          calls: rows.slice(0, 15).map((r) => ({
+            adapter: r.adapter,
+            action: r.op,
+            failed: r.failed,
+            detail: r.detail,
+            at: day(r.at),
+          })),
         },
       };
     },
@@ -1179,7 +1170,7 @@ const WRITES: ToolDef[] = [
     parameters: {
       accountId: str("Account id", true),
       name: str("New name"),
-      sector: str("Sector", false, SECTORS),
+      sector: str(`Sector: ${SECTOR_HINT}`),
       tier: str("Tier", false, ["TIER1", "TIER2", "TIER3"]),
       lifecycle: str("Lifecycle", false, [
         "PROSPECT",
@@ -1349,7 +1340,7 @@ const WRITES: ToolDef[] = [
       contactName: str("Contact's full name", true),
       email: str("Email"),
       phone: str("Phone"),
-      sector: str("Sector", false, SECTORS),
+      sector: str(`Sector: ${SECTOR_HINT}`),
       source: str("Where it came from"),
       notes: str("Notes"),
     },
@@ -1386,7 +1377,7 @@ const WRITES: ToolDef[] = [
       contactName: str("Contact's full name"),
       email: str("Email"),
       phone: str("Phone"),
-      sector: str("Sector", false, SECTORS),
+      sector: str(`Sector: ${SECTOR_HINT}`),
       status: str("Status", false, EDITABLE_LEAD_STATUSES),
       notes: str("Notes"),
     },
@@ -1432,7 +1423,7 @@ const WRITES: ToolDef[] = [
       closeDate: str("Expected close date, YYYY-MM-DD", true),
       products: list("Product codes"),
       accountId: str("Existing account to attach to"),
-      sector: str("Sector for a new account", false, SECTORS),
+      sector: str(`Sector for a new account: ${SECTOR_HINT}`),
     },
     activity: "Converting the lead",
     allowed: canDo("records.edit"),
