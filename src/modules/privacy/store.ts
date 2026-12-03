@@ -214,53 +214,52 @@ export async function eraseLeadData(
   );
   const who = { names, emails: person.emails, phones: person.phones };
 
-  return db.$transaction(async (tx) => {
-    const reviewMessages = reviewIds.length
-      ? (await tx.leadMessage.deleteMany({ where: { leadId: { in: reviewIds } } })).count
-      : 0;
-    const reviewEvidence = reviewIds.length
-      ? (await tx.leadEvidence.deleteMany({ where: { leadId: { in: reviewIds } } })).count
-      : 0;
-    const deleted = reviewIds.length
-      ? (await tx.lead.deleteMany({ where: { id: { in: reviewIds } } })).count
-      : 0;
-    if (!keptIds.length) {
-      return {
-        leadsDeleted: deleted,
-        leadsErased: 0,
-        messagesDeleted: reviewMessages,
-        evidenceDeleted: reviewEvidence,
-      };
-    }
-    const messages = (await tx.leadMessage.deleteMany({ where: { leadId: { in: keptIds } } }))
-      .count;
-    const evidence = await tx.leadEvidence.findMany({
-      where: { leadId: { in: keptIds } },
-      select: { id: true, snippet: true, title: true },
-    });
-    const naming = evidence
-      .filter((e) => mentionsPerson(e.snippet, who) || mentionsPerson(e.title, who))
-      .map((e) => e.id);
-    if (naming.length) await tx.leadEvidence.deleteMany({ where: { id: { in: naming } } });
-    await tx.leadIdentity.deleteMany({ where: { leadId: { in: keptIds } } });
-    for (const l of kept) {
-      const enrichment = withoutPersonalEnrichment(l.enrichment);
-      await tx.lead.update({
-        where: { id: l.id },
-        data: {
-          contactName: ERASED,
-          email: null,
-          phone: null,
-          intake: Prisma.DbNull,
-          enrichment: enrichment ? (enrichment as Prisma.InputJsonObject) : Prisma.DbNull,
-        },
-      });
-    }
+  // Called inside the caller's audited write; the tenant client is the transaction scope here.
+  const tx = db;
+  const reviewMessages = reviewIds.length
+    ? (await tx.leadMessage.deleteMany({ where: { leadId: { in: reviewIds } } })).count
+    : 0;
+  const reviewEvidence = reviewIds.length
+    ? (await tx.leadEvidence.deleteMany({ where: { leadId: { in: reviewIds } } })).count
+    : 0;
+  const deleted = reviewIds.length
+    ? (await tx.lead.deleteMany({ where: { id: { in: reviewIds } } })).count
+    : 0;
+  if (!keptIds.length) {
     return {
       leadsDeleted: deleted,
-      leadsErased: kept.length,
-      messagesDeleted: reviewMessages + messages,
-      evidenceDeleted: reviewEvidence + naming.length,
+      leadsErased: 0,
+      messagesDeleted: reviewMessages,
+      evidenceDeleted: reviewEvidence,
     };
+  }
+  const messages = (await tx.leadMessage.deleteMany({ where: { leadId: { in: keptIds } } })).count;
+  const evidence = await tx.leadEvidence.findMany({
+    where: { leadId: { in: keptIds } },
+    select: { id: true, snippet: true, title: true },
   });
+  const naming = evidence
+    .filter((e) => mentionsPerson(e.snippet, who) || mentionsPerson(e.title, who))
+    .map((e) => e.id);
+  if (naming.length) await tx.leadEvidence.deleteMany({ where: { id: { in: naming } } });
+  await tx.leadIdentity.deleteMany({ where: { leadId: { in: keptIds } } });
+  for (const l of kept) {
+    const enrichment = withoutPersonalEnrichment(l.enrichment);
+    await tx.lead.update({
+      where: { id: l.id },
+      data: {
+        contactName: ERASED,
+        email: null,
+        phone: null,
+        intake: Prisma.DbNull,
+        enrichment: enrichment ? (enrichment as Prisma.InputJsonObject) : Prisma.DbNull,
+      },
+    });
+  }
+  return {
+    leadsDeleted: deleted,
+    leadsErased: kept.length,
+    messagesDeleted: reviewMessages + messages,
+    evidenceDeleted: reviewEvidence + naming.length,
+  };
 }
