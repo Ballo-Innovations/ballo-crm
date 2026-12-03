@@ -258,7 +258,7 @@ export function companyProfileByRules(text: string): RuleResult<CompanyProfile> 
 const MONTHS =
   "january|february|march|april|may|june|july|august|september|october|november|december";
 const DATE = `(\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS}),?\\s+\\d{4}|\\d{1,2}/\\d{1,2}/\\d{4}|\\d{4}-\\d{2}-\\d{2})`;
-const AMOUNT = "((?:k|zmw|usd|us\\$|\\$)\\s?)(\\d+(?:\\.\\d+)?)(?:\\s?(million|m|thousand))?";
+const AMOUNT = "((?:k|zmw|usd|us\\$|\\$)\\s?)(\\d+(?:\\.\\d+)?)(?:\\s?(million|m|thousand)\\b)?";
 
 function amountAfter(
   norm: string,
