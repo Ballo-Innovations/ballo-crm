@@ -106,7 +106,8 @@ interactive transactions the app uses. It remains the right second layer and is 
   - The first payment starts the month when a running trial ends (no trial day is lost),
     otherwise now. A renewal starts where the paid month ends, also during the grace period.
   - Upgrading (a dearer plan while the month runs) starts now and credits the unused part of
-    the current month, rounded down to whole kwacha, leaving at least K1 to pay. A cheaper
+    the current month (the part of the last paid month still ahead, never more than was paid),
+    rounded down to whole kwacha, leaving at least K1 to pay. A cheaper
     plan is scheduled (`nextPlan`) and is what the renewal is for; nothing changes until the
     month ends. During a running trial the plan switches at once without paying.
   - A payment is PENDING until the provider confirms it: the payer approves on their phone. The
