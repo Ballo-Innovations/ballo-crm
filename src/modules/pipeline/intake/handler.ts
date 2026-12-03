@@ -392,9 +392,9 @@ async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<Int
   }
 
   // Someone being nurtured wrote in: the wait is over, the lead goes back to its owner (E14-08).
-  const parked = person.length
+  const parked = sameAs.length
     ? await db.lead.findFirst({
-        where: { status: "NURTURE", OR: person },
+        where: { status: "NURTURE", OR: sameAs },
         select: { ...LEAD_AUDIT_FIELDS, revisitAt: true, nurtureReason: true },
         orderBy: { createdAt: "asc" },
       })

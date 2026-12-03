@@ -163,7 +163,7 @@ export async function setMaterialRetired(
 
 /** A new link to an active item; counted as a send. */
 async function issueLink(
-  tx: Prisma.TransactionClient | TenantClient,
+  tx: TenantClient,
   user: SessionUser,
   assetId: string,
   on: { opportunityId?: string | null; contactId?: string | null; leadId?: string | null },

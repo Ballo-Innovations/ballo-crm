@@ -87,7 +87,7 @@ export async function listCustomFields(
   const [defs, total, plan] = await Promise.all([
     loadDefs(db, entity),
     db.customFieldDef.count(),
-    organisationPlan(user.organisationId),
+    organisationPlan(user.organisationId).then((p) => p ?? "STARTER"),
   ]);
   const used = await usedCounts(
     user.organisationId,
