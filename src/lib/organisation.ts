@@ -31,7 +31,7 @@ export async function organisationAccessFor(
 ): Promise<OrganisationAccess> {
   const org = await db.organisation.findUnique({
     where: { id: organisationId },
-    select: { status: true, plan: true, trialEndsAt: true },
+    select: { status: true, plan: true, trialEndsAt: true, paidUntil: true },
   });
   return org ? organisationAccess(org, now) : "SUSPENDED";
 }
@@ -47,6 +47,18 @@ export async function assertOrganisationWritable(
 ): Promise<void> {
   const refusal = writeRefusal(await organisationAccessFor(organisationId, now));
   if (refusal) throw refusal;
+}
+
+/**
+ * Throws FORBIDDEN when the organisation is suspended or gone; read-only is fine. Billing asks
+ * this instead of `assertOrganisationWritable` (E12-10): paying is how a read-only one gets out.
+ */
+export async function assertOrganisationOpen(
+  organisationId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  const access = await organisationAccessFor(organisationId, now);
+  if (access === "SUSPENDED") throw writeRefusal(access)!;
 }
 
 /**
@@ -68,7 +80,7 @@ export async function organisationCanWrite(
 export async function writableOrganisationIds(now: Date = new Date()): Promise<string[]> {
   const rows = await db.organisation.findMany({
     where: { status: { not: "SUSPENDED" } },
-    select: { id: true, status: true, plan: true, trialEndsAt: true },
+    select: { id: true, status: true, plan: true, trialEndsAt: true, paidUntil: true },
     orderBy: { createdAt: "asc" },
   });
   return rows.filter((org) => organisationAccess(org, now) === "FULL").map((org) => org.id);

@@ -47,13 +47,14 @@ organisation:
 
 ## Mock integrations service (`mock-integrations/`, Express, port 4100)
 
-| Endpoint                                                                                                              | Behaviour                                                                           |
-| --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| POST /sms                                                                                                             | returns QUEUED, 2s later POSTs delivery receipt to app webhook                      |
-| POST /telephony/call                                                                                                  | returns callId; emits CALL event with random 1–6 min duration                       |
-| POST /erp/orders                                                                                                      | returns `ERP-xxxx`; echoes line items                                               |
-| POST /espf/accounts                                                                                                   | returns `ESPF-xxxx`; GET /espf/accounts/:id returns status cycling ACTIVE/SUSPENDED |
-| POST /email/send                                                                                                      | logs; returns messageId                                                             |
+| Endpoint                                                                                                              | Behaviour                                                                              |
+| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| POST /sms                                                                                                             | returns QUEUED, 2s later POSTs delivery receipt to app webhook                         |
+| POST /telephony/call                                                                                                  | returns callId; emits CALL event with random 1–6 min duration                          |
+| POST /erp/orders                                                                                                      | returns `ERP-xxxx`; echoes line items                                                  |
+| POST /espf/accounts                                                                                                   | returns `ESPF-xxxx`; GET /espf/accounts/:id returns status cycling ACTIVE/SUSPENDED    |
+| POST /email/send                                                                                                      | logs; returns messageId                                                                |
+| POST /api/v1/collections/mobile-money, GET /api/v1/collections/check-status                                           | Lipila payments (E12-10): `Pending`, settled after `PAYMENT_DELAY_MS`; callback posted |
 | Mock UI page `/settings/integrations` shows last 20 IntegrationLog rows live (polling) - this is what we show judges. |
 
 ## eSPF (internal, unknown)
@@ -200,6 +201,64 @@ assumed shapes, so mock and live mode behave alike.
    sent. A missing URL or key fails the same way. Callers never see an exception: every call
    resolves to an `AdapterResult` (`ok: false` with `CONFIG`, `HTTP`, `TIMEOUT`, `NETWORK`,
    `INVALID_REQUEST` or `INVALID_RESPONSE`). Calls time out after 10 seconds.
+
+## Payments: Lipila (E12-10)
+
+```ts
+export interface PaymentsAdapter {
+  collectMobileMoney(req: MobileMoneyCollection): Promise<PaymentProviderState>;
+  checkStatus(reference: string): Promise<PaymentProviderState>;
+}
+```
+
+`getAdapter('payments', { organisationId })` returns `LipilaPaymentsAdapter`
+(`src/modules/integrations/adapters/lipila/`) pointed at Lipila when `INTEGRATION_MODE=live`
+and at mock-integrations otherwise; the mock speaks the same wire format. Every call is logged
+to `IntegrationLog` as `PAYMENT` with the payer's number masked; callbacks are logged as `IN`.
+The adapter never throws: no URL or key gives a `CONFIG` failure ("not configured"), and outside
+`APP_ENV=prod` only a sandbox key (`lsk_...`) is accepted. Variables: `LIPILA_API_URL`,
+`LIPILA_API_KEY`, `LIPILA_WEBHOOK_SECRET` (all blank by default).
+
+**The contract is unverified.** Lipila's own documentation (docs.lipila.dev) could not be read
+when this was built. What we send comes from three third-party clients, and must be checked
+against Lipila, with a sandbox key, before the first live payment:
+
+- payrail 0.1.3 (Rust), `src/providers/lipila/{client,config,collection,mapper,webhook}.rs`
+  (docs.rs/crate/payrail/0.1.3): base URLs `https://api.lipila.dev` (sandbox) and
+  `https://blz.lipila.io` (production); `POST /api/v1/collections/mobile-money` and
+  `GET /api/v1/collections/check-status?referenceId=...`; the key in `x-api-key`; `callbackUrl`
+  as a header; whole-kwacha amounts; status words `Pending`, `Successful`/`Success`, `Failed`,
+  anything else in progress; provider id in `externalId`, then `identifier`; callbacks signed
+  Standard Webhooks style (below).
+- lipila_flutter 1.0.3 (Dart, pub.dev): `callbackUrl` in the body; request fields `referenceId`,
+  `amount`, `accountNumber`, `currency`, `narration`; sandbox keys `lsk_`, production `lpk_`;
+  sandbox numbers 0977000001 (success), 0977000002 (failure), 0977000003 (pending); callback
+  fields `referenceId`, `status`, `amount`, `currency`, `accountNumber`, `message`. It says to
+  "validate webhook signatures (if provided by Lipila)", so signing may not exist at all.
+- lipila-mcp (glama.ai/mcp/servers/g8phvw4k77): the same request fields with `narration`
+  required, and a callback example with `paymentType`, `type`, `identifier`, `externalId`.
+
+| Call               | Request                                                                                                                                                                                              | Answer we read                                                                         |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Collect            | `POST {LIPILA_API_URL}/api/v1/collections/mobile-money`, `x-api-key`, `callbackUrl` header, body `{ referenceId, amount (kwacha), narration, accountNumber (260...), currency: "ZMW", callbackUrl }` | `status`, `referenceId`, `externalId` or `identifier`, `amount`, `currency`, `message` |
+| Status             | `GET {LIPILA_API_URL}/api/v1/collections/check-status?referenceId=...`, `x-api-key`                                                                                                                  | the same                                                                               |
+| Callback (inbound) | `POST /api/v1/webhooks/lipila?org=<slug>`; we set this as `callbackUrl`                                                                                                                              | only `referenceId`                                                                     |
+
+**Asynchronous, and the callback is a hint.** A mobile money payment is approved on the payer's
+phone, so it stays `PENDING` until a status check says otherwise. The Billing tab checks every
+3 seconds while one waits; the callback triggers the same check. When `LIPILA_WEBHOOK_SECRET` is
+set the callback must carry a valid Standard Webhooks signature (headers `webhook-id`,
+`webhook-timestamp`, `webhook-signature`; `v1,<base64 HMAC-SHA256 of "id.timestamp.body">`
+keyed with the base64-decoded secret, a `whsec_` prefix dropped; 5 minutes tolerance), or it is
+answered 401. Whether or not it is signed, its body is never taken as the outcome: we ask
+Lipila for the status of the `referenceId` it names in the organisation its `org` names, and
+confirm only on `Successful` with our amount and currency. So a forged callback can at most
+make us ask about one of our own payments. An unknown or suspended `org` gets 401 like a bad
+signature; a read-only organisation is served, since paying is how it gets out.
+
+Card collections (`/api/v1/collections/card`, with a hosted page to redirect to) exist in
+Lipila but are not built: mobile money covers MTN, Airtel and Zamtel, and nothing about a card
+passes through or is stored by us either way.
 
 ## Lead intake (E9-09)
 

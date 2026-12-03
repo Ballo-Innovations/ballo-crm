@@ -25,6 +25,14 @@ const envSchema = z.object({
   BALLOADS_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
   BALLOADS_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   BALLOADS_WEBHOOK_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  // Lipila payments (E12-10), live mode only. URL: sandbox https://api.lipila.dev, production
+  // https://blz.lipila.io (unverified, see the integrations spec). Blank = paying answers "not
+  // configured" in live mode; mock mode uses mock-integrations and needs none of these. Outside
+  // prod only a sandbox key (lsk_...) is accepted. The webhook secret verifies Lipila callbacks
+  // (base64, Standard Webhooks style); blank = callbacks are only used as a hint to check status.
+  LIPILA_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
+  LIPILA_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
+  LIPILA_WEBHOOK_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
   // Lead engine web search (E13-07), live mode only: Brave first, Google Programmable Search as
   // the fallback. Blank keys = the fixture mock.
   BRAVE_SEARCH_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),

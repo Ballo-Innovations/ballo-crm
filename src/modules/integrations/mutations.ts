@@ -22,7 +22,7 @@ import {
   CALL_FROM_LINE,
   smsInputSchema,
   TEST_TARGET,
-  type AdapterName,
+  type ADAPTER_NAMES,
   type AdapterTestResult,
   type EspfSyncResult,
 } from "./types";
@@ -33,8 +33,14 @@ const failureMessage = (e: { message: string }) => e.message || "The service did
 
 // ---------- E9-04: test buttons ----------
 
+/** The adapters with a test button: not payments (E12-10), a test would ask someone to pay. */
+type TestableAdapter = (typeof ADAPTER_NAMES)[number];
+
 /** Sends one harmless sample call through an adapter so an admin can see it in the log. */
-async function sampleCall(name: AdapterName, deps: IntegrationDeps & { organisationId: string }) {
+async function sampleCall(
+  name: TestableAdapter,
+  deps: IntegrationDeps & { organisationId: string },
+) {
   switch (name) {
     case "sms":
       return getAdapter("sms", deps).send(TEST_TARGET.phone, "BalloCRM test message");

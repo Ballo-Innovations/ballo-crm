@@ -31,12 +31,14 @@ function audited(org: {
   status: string;
   plan: string;
   trialEndsAt: Date | null;
+  paidUntil: Date | null;
   suspendedFrom: string | null;
 }) {
   return {
     status: org.status,
     plan: org.plan,
     trialEndsAt: org.trialEndsAt?.toISOString() ?? null,
+    paidUntil: org.paidUntil?.toISOString() ?? null,
     suspendedFrom: org.suspendedFrom,
   };
 }

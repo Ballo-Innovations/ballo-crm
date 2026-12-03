@@ -26,6 +26,8 @@ Or in a container from the repo root: `docker compose up mock-integrations` (alo
 | `BALLOADS_WEBHOOK_SECRET` | unset (receipts are unsigned) | Signs receipts the way we assume BalloAds does                                      |
 | `RECEIPT_DELAY_MS`        | `2000`                        | Delay before the SMS or WhatsApp delivery receipt                                   |
 | `MOCK_AUTO_REPLY_MS`      | unset (no replies)            | After this delay, a WhatsApp send gets a signed `whatsapp.reply` from its recipient |
+| `LIPILA_WEBHOOK_SECRET`   | unset (callbacks unsigned)    | Signs payment callbacks (E12-10) the way we assume Lipila does                      |
+| `PAYMENT_DELAY_MS`        | `3000`                        | Delay before a payment is approved (or declined)                                    |
 
 ## Endpoints
 
@@ -39,6 +41,15 @@ Or in a container from the repo root: `docker compose up mock-integrations` (alo
 | `GET /espf/accounts`, `GET /espf/accounts/:espfId`             | All accounts, or one; reads of one account alternate ACTIVE, SUSPENDED, ACTIVE                                                                                          |
 | `POST /email/send`, also `POST /v1/messaging/email/send`       | `{ recipients[], subject?, templateId or htmlBody or message, variables? }` returns `{ messageId }`                                                                     |
 | `POST /whatsapp/send`, also `POST /v1/messaging/whatsapp/send` | `{ message, subject, recipients[] }` returns `{ id: "wa_...", status: "QUEUED", ... }`; later POSTs a `whatsapp.status` receipt (and a reply with `MOCK_AUTO_REPLY_MS`) |
+| `POST /api/v1/collections/mobile-money`                        | Lipila shape (E12-10): `{ referenceId, amount (whole kwacha), narration, accountNumber, currency }` returns `Pending`                                                    |
+| `GET /api/v1/collections/check-status?referenceId=`            | The payment's current status: `Pending`, then `Successful` or `Failed` after `PAYMENT_DELAY_MS`                                                                         |
+
+Payments: numbers ending 977000002 are declined and 977000003 are never approved (Lipila's
+sandbox numbers); any other number is approved. When settled, the outcome is posted to the
+request's `callbackUrl` (body field or header), or to `${APP_WEBHOOK_URL}/lipila` with the same
+query when `APP_WEBHOOK_URL` is set; signed with `webhook-id`, `webhook-timestamp` and
+`webhook-signature` when `LIPILA_WEBHOOK_SECRET` is set. Lipila's real wire format is
+unverified (see the integrations spec, "Payments: Lipila").
 
 A call comes back already completed; the app records the CALL event and its duration from this
 response (E9-06), so the mock posts nothing for calls.

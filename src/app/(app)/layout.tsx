@@ -6,11 +6,13 @@ import { StageSettingsProvider } from "@/components/pipeline/stage-settings";
 import { AppShell } from "@/components/shell/app-shell";
 import { getSessionIdentity } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
+import { readOnlyReason } from "@/lib/organisation-access";
 import { can } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { countUnreadConversations } from "@/modules/messages/queries";
 import { getStageConfig } from "@/modules/pipeline/queries";
 import { getCurrentOrganisation, listMyOrganisations } from "@/modules/organisations/queries";
+import type { CurrentOrganisation } from "@/modules/organisations/types";
 import { isPlatformAdmin } from "@/modules/platform/queries";
 
 /**
@@ -43,14 +45,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       organisation={{
         name: organisation.name,
         trialDaysLeft: organisation.trialDaysLeft,
-        // E12-11: after the trial the organisation is read-only until it is made active.
-        readOnly:
-          organisation.access === "READ_ONLY"
-            ? {
-                endedOn: organisation.trialEndsAt ? formatDate(organisation.trialEndsAt) : null,
-                admin: can(user, "admin.manage"),
-              }
-            : null,
+        // E12-11, E12-10: read-only after the trial, or once a paid month has run out, until
+        // an admin pays.
+        readOnly: readOnlyNotice(organisation, can(user, "admin.manage")),
         others: mine.filter((o) => !o.current).map(({ id, name }) => ({ id, name })),
       }}
       badges={{ "/messages": unreadMessages }}
@@ -58,6 +55,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <StageSettingsProvider config={stageConfig}>{children}</StageSettingsProvider>
     </AppShell>
   );
+}
+
+function readOnlyNotice(organisation: CurrentOrganisation, admin: boolean) {
+  if (organisation.access !== "READ_ONLY") return null;
+  const reason = readOnlyReason(organisation);
+  const ended = reason === "PAYMENT_OVERDUE" ? organisation.paidUntil : organisation.trialEndsAt;
+  return { reason, endedOn: ended ? formatDate(ended) : null, admin };
 }
 
 function OrganisationUnavailable({ name }: { name: string | null }) {

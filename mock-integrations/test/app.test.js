@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { after, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { RECEIPT_DELAY_MS, createApp } from "../src/app.js";
+import { RECEIPT_DELAY_MS, createApp, signLipilaCallback } from "../src/app.js";
 
 const servers = [];
 
@@ -429,6 +429,100 @@ describe("POST /whatsapp/send (BalloAds WhatsApp shape)", () => {
     await waitFor(() => logs.some((entry) => entry.event === "whatsapp.receipt_failed"));
   });
 });
+
+// E12-10: Lipila mobile money as far as its wire format is known (unverified third-party
+// clients; see the README). The payer approves asynchronously; the mock settles after a delay.
+describe("POST /api/v1/collections/mobile-money (Lipila shape)", () => {
+  const SECRET = Buffer.from("lipila-mock-secret").toString("base64");
+  const pay = (over = {}) => ({
+    referenceId: `ref-${randomTag()}`,
+    amount: 450,
+    narration: "BalloCRM Starter",
+    accountNumber: "260971234567",
+    currency: "ZMW",
+    ...over,
+  });
+
+  test("answers Pending, then the status check and a signed callback say Successful", async () => {
+    const receiver = await startReceiver(200);
+    const { url } = await startMock({ paymentDelayMs: 20, lipilaWebhookSecret: SECRET });
+    const body = pay({ callbackUrl: `${receiver.url}/api/v1/webhooks/lipila?org=acme` });
+    const res = await post(`${url}/api/v1/collections/mobile-money`, body, {
+      "x-api-key": "lsk_anything",
+    });
+    assert.equal(res.status, 200);
+    const first = await res.json();
+    assert.equal(first.status, "Pending");
+    assert.equal(first.referenceId, body.referenceId);
+    assert.ok(first.identifier);
+
+    await waitFor(() => receiver.received.length === 1);
+    const [callback] = receiver.received;
+    assert.equal(callback.path, "/api/v1/webhooks/lipila?org=acme");
+    assert.equal(callback.body.status, "Successful");
+    assert.equal(callback.body.referenceId, body.referenceId);
+    const { "webhook-id": id, "webhook-timestamp": ts } = callback.headers;
+    assert.equal(
+      callback.headers["webhook-signature"],
+      signLipilaCallback(id, ts, callback.raw, SECRET),
+    );
+
+    const status = await fetch(
+      `${url}/api/v1/collections/check-status?referenceId=${encodeURIComponent(body.referenceId)}`,
+    );
+    assert.equal(status.status, 200);
+    assert.equal((await status.json()).status, "Successful");
+  });
+
+  test("takes callbackUrl from the header too, and sends it to APP_WEBHOOK_URL when set", async () => {
+    const receiver = await startReceiver(200);
+    const { url } = await startMock({ paymentDelayMs: 10, webhookUrl: `${receiver.url}/hooks` });
+    await post(`${url}/api/v1/collections/mobile-money`, pay(), {
+      callbackUrl: "http://unreachable.test/api/v1/webhooks/lipila?org=kafue",
+    });
+    await waitFor(() => receiver.received.length === 1);
+    assert.equal(receiver.received[0].path, "/hooks/lipila?org=kafue");
+    assert.equal(receiver.received[0].headers["webhook-signature"], undefined);
+  });
+
+  test("the sandbox numbers fail or stay pending", async () => {
+    const { url } = await startMock({ paymentDelayMs: 10 });
+    const failed = pay({ accountNumber: "260977000002" });
+    const pending = pay({ accountNumber: "260977000003" });
+    await post(`${url}/api/v1/collections/mobile-money`, failed);
+    await post(`${url}/api/v1/collections/mobile-money`, pending);
+    await sleep(60);
+    const check = async (ref) =>
+      (await (await fetch(`${url}/api/v1/collections/check-status?referenceId=${ref}`)).json())
+        .status;
+    assert.equal(await check(failed.referenceId), "Failed");
+    assert.equal(await check(pending.referenceId), "Pending");
+  });
+
+  test("400 for a missing reference, a fraction of a kwacha, a bad number or a reused reference", async () => {
+    const { url } = await startMock({ paymentDelayMs: 10 });
+    const path = `${url}/api/v1/collections/mobile-money`;
+    assert.equal((await post(path, pay({ referenceId: "" }))).status, 400);
+    assert.equal((await post(path, pay({ amount: 4.5 }))).status, 400);
+    assert.equal((await post(path, pay({ accountNumber: "call me" }))).status, 400);
+    assert.equal((await post(path, pay({ currency: "USD" }))).status, 400);
+    const once = pay();
+    assert.equal((await post(path, once)).status, 200);
+    assert.equal((await post(path, once)).status, 400);
+  });
+
+  test("404 for the status of an unknown reference", async () => {
+    const { url } = await startMock();
+    const res = await fetch(`${url}/api/v1/collections/check-status?referenceId=nope`);
+    assert.equal(res.status, 404);
+  });
+});
+
+let tagCounter = 0;
+function randomTag() {
+  tagCounter += 1;
+  return `${Date.now().toString(36)}${tagCounter}`;
+}
 
 describe("unknown routes", () => {
   test("404 problem JSON", async () => {

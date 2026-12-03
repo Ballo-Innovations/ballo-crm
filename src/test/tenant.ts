@@ -47,6 +47,7 @@ const TENANT_TABLES = [
   "apiKey",
   "integrationLog",
   "aiArtifact",
+  "payment",
   "invite",
   "membership",
 ] as const;

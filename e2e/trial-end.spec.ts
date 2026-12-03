@@ -87,10 +87,11 @@ test("after the trial an organisation is read-only until it is made active", asy
   await expect(banner).toBeVisible();
   await expect(banner).toContainText("The free trial ended on");
   await expect(banner).toContainText(`${company} is read-only`);
-  await expect(banner).toContainText("talk to the BalloCRM team");
+  // E12-10: the way to continue is paying, in Settings, Billing.
+  await expect(banner).toContainText("Pay for a plan to keep working");
   await expectNoHorizontalScroll(page);
-  const way = banner.getByRole("link", { name: "Talk to the BalloCRM team" });
-  await expect(way).toHaveAttribute("href", "/enquiry");
+  const way = banner.getByRole("link", { name: "Pay for a plan" });
+  await expect(way).toHaveAttribute("href", "/settings?tab=billing");
 
   // The sidebar says so too (a drawer on a phone).
   const menu = page.getByRole("button", { name: "Open menu" });
@@ -112,7 +113,7 @@ test("after the trial an organisation is read-only until it is made active", asy
   // A change is refused, with the reason and the way to continue.
   await addUser(page, "Mwila Zulu", `${id}second@test.local`);
   await expect(
-    page.getByText(/The free trial has ended, so this organisation is read-only/),
+    page.getByText(/This organisation is read-only: its free trial has ended/),
   ).toBeVisible();
   expect(await db.user.count({ where: { email: `${id}second@test.local` } })).toBe(0);
   const write = await page.request.post("/api/v1/leads", {
@@ -130,7 +131,7 @@ test("after the trial an organisation is read-only until it is made active", asy
   expect(write.status()).toBe(403);
   expect((await write.json()).error).toMatchObject({
     code: "FORBIDDEN",
-    message: expect.stringContaining("/enquiry"),
+    message: expect.stringContaining("/settings?tab=billing"),
   });
   expect(await db.lead.count({ where: { organisationId: org.id } })).toBe(0);
 
@@ -157,7 +158,7 @@ test("after the trial an organisation is read-only until it is made active", asy
   await member.getByRole("button", { name: "Sign in" }).click();
   await member.waitForURL((url) => url.pathname !== "/login", { timeout: signInWait() });
   const theirs = member.getByTestId("read-only-banner");
-  await expect(theirs).toContainText("ask an admin to contact the BalloCRM team");
+  await expect(theirs).toContainText("ask an admin to pay for a plan");
   await expect(theirs.getByRole("link")).toHaveCount(0);
   await expectNoHorizontalScroll(member);
   await member.close();

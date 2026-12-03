@@ -10,8 +10,11 @@ import {
   ALWAYS_WRITABLE_MODELS,
   READ_ONLY_MESSAGE,
   SUSPENDED_MESSAGE,
+  PAYMENT_GRACE_DAYS,
   WRITE_OPERATIONS,
+  graceEndsAt,
   isGatedWrite,
+  readOnlyReason,
   organisationAccess,
   webhookRefusal,
   writeRefusal,
@@ -51,6 +54,11 @@ describe("organisationAccess", () => {
     );
   });
 
+  it("leaves an ACTIVE organisation alone when it has never paid through BalloCRM", () => {
+    const long = new Date(ENDS.getTime() + 400 * DAY_MS);
+    expect(organisationAccess({ ...trial, status: "ACTIVE", paidUntil: null }, long)).toBe("FULL");
+  });
+
   it("leaves an ENTERPRISE organisation alone", () => {
     const long = new Date(ENDS.getTime() + 400 * DAY_MS);
     expect(organisationAccess({ ...trial, plan: "ENTERPRISE" }, long)).toBe("FULL");
@@ -72,6 +80,41 @@ describe("organisationAccess", () => {
   });
 });
 
+// E12-10: an ACTIVE organisation's paid month, then PAYMENT_GRACE_DAYS, then read-only.
+describe("organisationAccess after a paid month", () => {
+  const paidUntil = new Date("2026-12-15T10:00:00.000Z");
+  const paid = { status: "ACTIVE", plan: "GROWTH", trialEndsAt: ENDS, paidUntil } as const;
+  const graceEnd = graceEndsAt(paidUntil);
+
+  it("has a grace period of a few days", () => {
+    expect(PAYMENT_GRACE_DAYS).toBe(3);
+    expect(graceEnd.getTime() - paidUntil.getTime()).toBe(PAYMENT_GRACE_DAYS * DAY_MS);
+  });
+
+  it("is full while the month runs and through the last second of the grace period", () => {
+    expect(organisationAccess(paid, new Date(paidUntil.getTime() - DAY_MS))).toBe("FULL");
+    expect(organisationAccess(paid, paidUntil)).toBe("FULL");
+    expect(organisationAccess(paid, new Date(graceEnd.getTime() - 1))).toBe("FULL");
+  });
+
+  it("is read-only from the first moment after the grace period", () => {
+    expect(organisationAccess(paid, graceEnd)).toBe("READ_ONLY");
+    expect(organisationAccess(paid, new Date(graceEnd.getTime() + 90 * DAY_MS))).toBe("READ_ONLY");
+  });
+
+  it("does not apply to Enterprise or to a suspended organisation", () => {
+    const late = new Date(graceEnd.getTime() + DAY_MS);
+    expect(organisationAccess({ ...paid, plan: "ENTERPRISE" }, late)).toBe("FULL");
+    expect(organisationAccess({ ...paid, status: "SUSPENDED" }, late)).toBe("SUSPENDED");
+  });
+
+  it("says why for the banner: a lapsed payment, or the end of the trial", () => {
+    expect(readOnlyReason(paid)).toBe("PAYMENT_OVERDUE");
+    expect(readOnlyReason(trial)).toBe("TRIAL_ENDED");
+    expect(readOnlyReason({ ...trial, paidUntil: null })).toBe("TRIAL_ENDED");
+  });
+});
+
 describe("writeRefusal", () => {
   it("is nothing for full access", () => {
     expect(writeRefusal("FULL")).toBeNull();
@@ -83,7 +126,8 @@ describe("writeRefusal", () => {
     expect(refusal?.code).toBe("FORBIDDEN");
     expect(refusal?.message).toBe(READ_ONLY_MESSAGE);
     expect(READ_ONLY_MESSAGE).toMatch(/trial has ended/);
-    expect(READ_ONLY_MESSAGE).toMatch(/\/enquiry/);
+    // E12-10: the way to continue is to pay, in Settings, Billing (it was /enquiry before).
+    expect(READ_ONLY_MESSAGE).toMatch(/\/settings\?tab=billing/);
   });
 
   it("is FORBIDDEN for a suspended organisation", () => {
@@ -147,6 +191,7 @@ describe("isGatedWrite", () => {
       "AiArtifact",
       "AuditLog",
       "IntegrationLog",
+      "Payment",
     ]);
   });
 
@@ -183,6 +228,11 @@ describe("the platform client", () => {
     "lib/llm.ts",
     "lib/organisation.ts",
     "lib/tenant-db.ts",
+    // E12-10: the organisation's own row (plan, status, paid until) and its active-member count,
+    // read for the Billing tab and changed when a payment is confirmed or a plan is switched.
+    // Payments themselves go through tenantDb; the writes are inside withAudit.
+    "modules/billing/mutations.ts",
+    "modules/billing/queries.ts",
     "modules/cims/mutations.ts",
     "modules/cims/queries.ts",
     "modules/contracts/mutations.ts",
@@ -227,5 +277,12 @@ describe("the platform client", () => {
       .filter(({ path, text }) => path !== "lib/audit.ts" && /asPlatform: true/.test(text))
       .map(({ path }) => path);
     expect(users).toEqual(["modules/platform/mutations.ts"]);
+  });
+
+  it("lets a read-only organisation pay, and only billing takes that way (E12-10)", () => {
+    const users = sources
+      .filter(({ path, text }) => path !== "lib/audit.ts" && /asBilling: true/.test(text))
+      .map(({ path }) => path);
+    expect(users).toEqual(["modules/billing/mutations.ts"]);
   });
 });

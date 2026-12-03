@@ -250,6 +250,11 @@ model Organisation {
   /// The status it had when the platform suspended it; reactivating gives it back (E12-14).
   suspendedFrom      OrganisationStatus?
   trialEndsAt        DateTime?
+  /// The end of the last paid month (E12-10). Null when nothing has been paid through BalloCRM
+  /// (on a trial, Enterprise, or made ACTIVE by hand from the platform console).
+  paidUntil          DateTime?
+  /// A cheaper plan chosen to start at the next renewal (E12-10); null when none is scheduled.
+  nextPlan           Plan?
   /// What the company sells and to whom, in its own words (onboarding; context for Brutus).
   industry           String?
   /// Set when the onboarding wizard is finished or skipped; null sends an admin back to it.
@@ -288,6 +293,7 @@ model Organisation {
   watchedPages       WatchedPage[]
   leadProfile        LeadProfile?
   doNotContacts      DoNotContact[]
+  payments           Payment[]
 }
 
 /// A user's place in one organisation. One person (email) may belong to several.
@@ -1037,4 +1043,66 @@ model DoNotContact {
   createdAt      DateTime         @default(now())
 
   @@unique([organisationId, kind, value])
+}
+
+/// Where a payment is (E12-10). PENDING until the payer approves on their phone and the provider
+/// confirms it; PAID once; FAILED when the provider says so; ABANDONED when it was never approved.
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  ABANDONED
+}
+
+/// What a payment is for (E12-10): the first month (or the first after a lapse), the next month,
+/// or a move up to a dearer plan with the unused part of the current month credited.
+enum PaymentKind {
+  NEW
+  RENEWAL
+  UPGRADE
+}
+
+/// One attempt to pay for a month of a plan (E12-10). A PAID one is the invoice and receipt the
+/// Billing tab lists. No card or wallet secret is stored: only the network and the payer's
+/// number masked to its last digits.
+model Payment {
+  id               String        @id @default(cuid())
+  organisationId   String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation     Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// Our reference, sent to the provider as its referenceId; unique across the platform.
+  reference        String        @unique
+  /// mock | lipila
+  provider         String
+  /// The provider's own id for the transaction, once it has given one.
+  providerRef      String?
+  kind             PaymentKind
+  plan             Plan
+  seats            Int
+  /// Ngwee per seat per month, as priced when the payment was started.
+  pricePerSeat     Int
+  /// Ngwee taken off for the unused part of the current month (an upgrade); 0 otherwise.
+  credit           Int           @default(0)
+  /// Ngwee charged: seats x pricePerSeat - credit.
+  amount           Int
+  currency         String        @default("ZMW")
+  /// MOBILE_MONEY (the only method so far)
+  method           String
+  /// MTN | AIRTEL | ZAMTEL, from the payer's number.
+  network          String?
+  /// The payer's number with all but the last three digits hidden.
+  accountMasked    String
+  periodStart      DateTime
+  periodEnd        DateTime
+  status           PaymentStatus @default(PENDING)
+  /// Why it failed, in the provider's words or ours.
+  failureReason    String?
+  /// Set when it is PAID: INV-<year>-<4 digits>, counted per organisation.
+  invoiceNumber    String?
+  requestedById    String?
+  createdAt        DateTime      @default(now())
+  confirmedAt      DateTime?
+  updatedAt        DateTime      @updatedAt
+
+  @@unique([organisationId, invoiceNumber])
+  @@index([organisationId, createdAt])
 }

@@ -13,6 +13,16 @@ import express from "express";
 /** Delay between accepting an SMS and posting its delivery receipt to the app. */
 export const RECEIPT_DELAY_MS = 2000;
 
+/** Delay between asking for a mobile money payment and the payer "approving" it (E12-10). */
+export const PAYMENT_DELAY_MS = 3000;
+
+/**
+ * Payer numbers with a fixed outcome, like Lipila's sandbox (lipila_flutter: 0977000001 success,
+ * 0977000002 failure, 0977000003 pending). Matched on the last nine digits; any other number
+ * succeeds.
+ */
+export const PAYMENT_OUTCOMES = { 977000002: "Failed", 977000003: "Pending" };
+
 const WEBHOOK_TIMEOUT_MS = 5000;
 
 const TITLES = { 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error" };
@@ -25,6 +35,9 @@ const TITLES = { 400: "Bad Request", 404: "Not Found", 500: "Internal Server Err
  * @property {number} [receiptDelayMs] Defaults to RECEIPT_DELAY_MS.
  * @property {number} [autoReplyMs] When set, a WhatsApp message gets a reply from its recipient
  *   this many ms after its receipt (MOCK_AUTO_REPLY_MS), so a demo shows an inbound message.
+ * @property {string} [lipilaWebhookSecret] Signs payment callbacks (Standard Webhooks, base64
+ *   secret) when set, the way we assume Lipila does.
+ * @property {number} [paymentDelayMs] Defaults to PAYMENT_DELAY_MS.
  * @property {(entry: Record<string, unknown>) => void} [log] Defaults to one JSON line on stdout.
  * @property {() => number} [random] Random source in [0, 1), injectable for tests.
  */
@@ -73,6 +86,54 @@ function channelOf(receipt) {
   return typeof receipt.event === "string" ? receipt.event.split(".")[0] : "sms";
 }
 
+/**
+ * `v1,<base64 HMAC-SHA256 of "id.timestamp.body">` keyed with the base64-decoded secret: the
+ * Standard Webhooks signature payrail expects from Lipila. Must match the app's
+ * src/modules/integrations/adapters/lipila/webhook.ts.
+ * @param {string} id @param {string} timestamp @param {string} body @param {string} secret
+ */
+export function signLipilaCallback(id, timestamp, body, secret) {
+  const key = Buffer.from(secret.trim().replace(/^whsec_/, ""), "base64");
+  return `v1,${createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64")}`;
+}
+
+/**
+ * Where a payment callback goes. With APP_WEBHOOK_URL set (compose, where the app's own public
+ * address is not reachable from this container) the path becomes `${webhookUrl}/lipila` and
+ * keeps the query (`?org=<slug>`); otherwise the callbackUrl the app gave.
+ * @param {string} callbackUrl @param {string | undefined} webhookUrl
+ */
+function callbackTarget(callbackUrl, webhookUrl) {
+  if (!webhookUrl) return callbackUrl;
+  const query = new URL(callbackUrl).search;
+  return `${webhookUrl.replace(/\/+$/, "")}/lipila${query}`;
+}
+
+/** @param {string} accountNumber */
+function paymentOutcome(accountNumber) {
+  return PAYMENT_OUTCOMES[accountNumber.replace(/\D/g, "").slice(-9)] ?? "Successful";
+}
+
+/**
+ * A payment as Lipila returns it (fields from lipila_flutter and the lipila-mcp callback example).
+ * The same shape answers the request, the status check and the callback.
+ * @param {Record<string, unknown>} p
+ */
+function publicPayment(p) {
+  return {
+    referenceId: p.referenceId,
+    amount: p.amount,
+    currency: p.currency,
+    accountNumber: p.accountNumber,
+    status: p.status,
+    paymentType: "MobileMoney",
+    type: "Collection",
+    identifier: p.identifier,
+    externalId: p.identifier,
+    message: p.message,
+  };
+}
+
 /** @param {string} prefix */
 function sequence(prefix) {
   let next = 1000;
@@ -91,7 +152,12 @@ export function createApp(options = {}) {
     autoReplyMs,
     log = stdoutLog,
     random = Math.random,
+    lipilaWebhookSecret,
+    paymentDelayMs = PAYMENT_DELAY_MS,
   } = options;
+
+  /** Mobile money collections by referenceId (in memory, like everything else here). */
+  const payments = new Map();
 
   const nextErpId = sequence("ERP");
   const nextEspfId = sequence("ESPF");
@@ -125,6 +191,40 @@ export function createApp(options = {}) {
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       log({ event: `${channelOf(receipt)}.receipt_failed`, id: receipt.id, target, reason });
+    }
+  }
+
+  /**
+   * Posts a payment's outcome to the callbackUrl it was asked with. Failures are logged and
+   * swallowed: the app also asks for the status itself, so a lost callback loses nothing.
+   * @param {Record<string, unknown>} payment
+   */
+  async function postPaymentCallback(payment) {
+    if (typeof payment.callbackUrl !== "string") return;
+    const body = JSON.stringify(publicPayment(payment));
+    /** @type {Record<string, string>} */
+    const headers = { "content-type": "application/json" };
+    if (lipilaWebhookSecret) {
+      const id = `evt_${randomUUID()}`;
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      headers["webhook-id"] = id;
+      headers["webhook-timestamp"] = timestamp;
+      headers["webhook-signature"] = signLipilaCallback(id, timestamp, body, lipilaWebhookSecret);
+    }
+    let target = payment.callbackUrl;
+    try {
+      target = callbackTarget(payment.callbackUrl, webhookUrl);
+      const res = await fetch(target, {
+        method: "POST",
+        headers,
+        body,
+        signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`callback answered ${res.status}`);
+      log({ event: "payment.callback_sent", referenceId: payment.referenceId, target });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      log({ event: "payment.callback_failed", referenceId: payment.referenceId, target, reason });
     }
   }
 
@@ -266,6 +366,53 @@ export function createApp(options = {}) {
       recipients,
       createdAt: new Date().toISOString(),
     });
+  });
+
+  // Payments (E12-10), Lipila's wire format as far as it is known (unverified; see the README).
+  // The x-api-key header is accepted and ignored. Amounts are whole kwacha.
+  app.post("/api/v1/collections/mobile-money", (req, res) => {
+    const { referenceId, amount, accountNumber, currency, narration } = req.body ?? {};
+    if (!isNonEmptyString(referenceId)) return problem(res, 400, "referenceId is required.");
+    if (payments.has(referenceId)) return problem(res, 400, "referenceId has already been used.");
+    if (typeof amount !== "number" || !Number.isInteger(amount) || amount <= 0) {
+      return problem(res, 400, "amount must be a whole number of kwacha above zero.");
+    }
+    if (!isNonEmptyString(accountNumber) || !/^\d{9,15}$/.test(accountNumber)) {
+      return problem(res, 400, "accountNumber must be the payer's mobile number.");
+    }
+    if (currency !== "ZMW") return problem(res, 400, "currency must be ZMW.");
+    if (!isNonEmptyString(narration)) return problem(res, 400, "narration is required.");
+    const callbackUrl = req.body.callbackUrl ?? req.get("callbackUrl") ?? null;
+    const payment = {
+      referenceId,
+      amount,
+      currency,
+      accountNumber,
+      narration,
+      callbackUrl: isNonEmptyString(callbackUrl) ? callbackUrl : null,
+      identifier: `LP-${randomUUID().slice(0, 8).toUpperCase()}`,
+      status: "Pending",
+      message: "Waiting for the payer to approve on their phone.",
+    };
+    payments.set(referenceId, payment);
+    log({ event: "payment.requested", referenceId, amount });
+    setTimeout(() => {
+      const outcome = paymentOutcome(accountNumber);
+      if (outcome === "Pending") return; // never approved: the app abandons it in time
+      payment.status = outcome;
+      payment.message =
+        outcome === "Failed" ? "The payer declined or has too little money." : "Paid.";
+      log({ event: "payment.settled", referenceId, status: outcome });
+      void postPaymentCallback(payment);
+    }, paymentDelayMs);
+    res.json(publicPayment(payment));
+  });
+
+  app.get("/api/v1/collections/check-status", (req, res) => {
+    const referenceId = req.query.referenceId;
+    const payment = typeof referenceId === "string" ? payments.get(referenceId) : undefined;
+    if (!payment) return problem(res, 404, "Unknown referenceId.");
+    res.json(publicPayment(payment));
   });
 
   app.use((_req, res) => problem(res, 404, "No such endpoint."));

@@ -47,6 +47,8 @@ services:
       # SMS delivery receipts go to <APP_WEBHOOK_URL>/balloads, signed with the secret if set.
       APP_WEBHOOK_URL: http://app:3000/api/v1/webhooks
       BALLOADS_WEBHOOK_SECRET: ${BALLOADS_WEBHOOK_SECRET:-}
+      # Payment callbacks (E12-10) go to <APP_WEBHOOK_URL>/lipila, signed with this if set.
+      LIPILA_WEBHOOK_SECRET: ${LIPILA_WEBHOOK_SECRET:-}
     ports: ["4100:4100"]
     healthcheck:
       test:

@@ -43,6 +43,7 @@ export async function getCurrentOrganisation(
       plan: true,
       status: true,
       trialEndsAt: true,
+      paidUntil: true,
       onboardedAt: true,
     },
   });
@@ -55,6 +56,7 @@ export async function getCurrentOrganisation(
     status: org.status,
     trialDaysLeft: org.status === "TRIALING" ? trialDaysLeft(org.trialEndsAt, now) : null,
     trialEndsAt: org.trialEndsAt,
+    paidUntil: org.paidUntil,
     access: organisationAccess(org, now),
     onboarded: org.onboardedAt !== null,
   };

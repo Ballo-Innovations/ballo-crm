@@ -53,7 +53,12 @@ export type CurrentOrganisation = {
   /** Days of trial left; null when it is not on a trial. */
   trialDaysLeft: number | null;
   trialEndsAt: Date | null;
-  /** What it may do right now: READ_ONLY once the trial has ended and it is not ACTIVE (E12-11). */
+  /** The end of the last paid month (E12-10); null when nothing has been paid. */
+  paidUntil: Date | null;
+  /**
+   * What it may do right now: READ_ONLY once the trial has ended unpaid (E12-11), or the paid
+   * month has run out past its grace period (E12-10).
+   */
   access: OrganisationAccess;
   onboarded: boolean;
 };

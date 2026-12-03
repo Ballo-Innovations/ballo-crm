@@ -6,6 +6,7 @@ import {
   BalloAdsWhatsAppAdapter,
   type BalloAdsSettings,
 } from "./adapters/balloads";
+import { LipilaPaymentsAdapter, type LipilaSettings } from "./adapters/lipila";
 import {
   MockEmailAdapter,
   MockErpAdapter,
@@ -38,6 +39,8 @@ export type RegistryConfig = {
   /** Base URL of the mock-integrations service. */
   integrationsUrl: string;
   balloads: BalloAdsSettings;
+  /** Lipila payments (E12-10). Left out (tests of other adapters): not configured. */
+  lipila?: LipilaSettings;
   timeoutMs?: number;
 };
 
@@ -55,9 +58,15 @@ function isBalloAdsAdapter(name: AdapterName): name is BalloAdsAdapterName {
   return name === "sms" || name === "email" || name === "whatsapp";
 }
 
-/** Which backend serves an adapter: BalloAds for SMS, email and WhatsApp in live mode, else the mock. */
+/**
+ * Which backend serves an adapter: in live mode BalloAds for SMS, email and WhatsApp and Lipila
+ * for payments (E12-10); the mock for everything else, and for everything in mock mode.
+ */
 export function providerFor(name: AdapterName, mode: IntegrationMode): AdapterProvider {
-  return mode === "live" && isBalloAdsAdapter(name) ? "balloads" : "mock";
+  if (mode !== "live") return "mock";
+  if (isBalloAdsAdapter(name)) return "balloads";
+  if (name === "payments") return "lipila";
+  return "mock";
 }
 
 export function configFromEnv(): RegistryConfig {
@@ -70,6 +79,12 @@ export function configFromEnv(): RegistryConfig {
       apiUrl: env.BALLOADS_API_URL,
       apiKey: env.BALLOADS_API_KEY,
       webhookSecret: env.BALLOADS_WEBHOOK_SECRET,
+    },
+    lipila: {
+      appEnv: env.APP_ENV,
+      apiUrl: env.LIPILA_API_URL,
+      apiKey: env.LIPILA_API_KEY,
+      webhookSecret: env.LIPILA_WEBHOOK_SECRET,
     },
   };
 }
@@ -92,7 +107,13 @@ function orgLog(organisationId: string | undefined): IntegrationLogWriter {
 /** The raw implementation behind an adapter name (no logging, may throw). */
 export function createAdapter<N extends AdapterName>(name: N, deps: RegistryDeps): AdapterMap[N] {
   const { config, http } = deps;
-  if (providerFor(name, config.mode) === "balloads") {
+  const provider = providerFor(name, config.mode);
+  if (provider === "lipila") {
+    const settings = config.lipila ?? { appEnv: config.balloads.appEnv };
+    const live = new LipilaPaymentsAdapter({ settings, http, timeoutMs: config.timeoutMs });
+    return live as unknown as AdapterMap[N];
+  }
+  if (provider === "balloads") {
     const opts = { settings: config.balloads, http, timeoutMs: config.timeoutMs };
     const live: Pick<AdapterMap, BalloAdsAdapterName> = {
       sms: new BalloAdsSmsAdapter(opts),
@@ -113,6 +134,13 @@ export function createAdapter<N extends AdapterName>(name: N, deps: RegistryDeps
     espf: new MockEspfAdapter(opts),
     email: new MockEmailAdapter(opts),
     whatsapp: new MockWhatsAppAdapter(opts),
+    // The mock speaks Lipila's wire format, so the same adapter points at it (E12-10).
+    payments: new LipilaPaymentsAdapter({
+      settings: { appEnv: config.balloads.appEnv, apiUrl: config.integrationsUrl },
+      http,
+      timeoutMs: config.timeoutMs,
+      mock: true,
+    }),
   };
   return mocks[name];
 }
@@ -123,6 +151,12 @@ type CallContext = {
   log: IntegrationLogWriter;
   now: () => number;
 };
+
+/** All but the last three digits hidden: what we keep and log of a payer's number. */
+export function maskAccount(accountNumber: string): string {
+  const digits = accountNumber.replace(/\D/g, "");
+  return digits.length <= 3 ? "***" : `${"*".repeat(digits.length - 3)}${digits.slice(-3)}`;
+}
 
 /** A successful SMS or WhatsApp send that the provider reports as FAILED is logged as failed. */
 function reportsFailure(data: unknown): boolean {
@@ -222,6 +256,18 @@ function wrap<N extends AdapterName>(
       send: (msg: Parameters<AdapterMap["whatsapp"]["send"]>[0]) =>
         invoke(ctx, "send", { whatsapp: msg }, () => a.send(msg)),
     }),
+    // The payer's number is logged masked: the log is for diagnosing calls, not a contact list.
+    payments: (a: AdapterMap["payments"]) => ({
+      collectMobileMoney: (req: Parameters<AdapterMap["payments"]["collectMobileMoney"]>[0]) =>
+        invoke(
+          ctx,
+          "collectMobileMoney",
+          { ...req, accountNumber: maskAccount(req.accountNumber) },
+          () => a.collectMobileMoney(req),
+        ),
+      checkStatus: (reference: string) =>
+        invoke(ctx, "checkStatus", { reference }, () => a.checkStatus(reference)),
+    }),
   } satisfies { [K in AdapterName]: (a: AdapterMap[K]) => unknown };
 
   const methods = (all[name] as (a: AdapterMap[N]) => object)(impl);
@@ -240,6 +286,7 @@ function unavailable<N extends AdapterName>(name: N, message: string): AdapterMa
     espf: { syncAccount: fail, pullStatus: fail },
     email: { send: fail },
     whatsapp: { send: fail },
+    payments: { collectMobileMoney: fail, checkStatus: fail },
   };
   return stubs[name];
 }

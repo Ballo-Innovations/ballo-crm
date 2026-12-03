@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 
 import { auditDiff } from "./audit-diff";
 import type { SessionUser } from "./auth";
-import { assertOrganisationWritable } from "./organisation";
+import { assertOrganisationOpen, assertOrganisationWritable } from "./organisation";
 import { tenantDb } from "./tenant-db";
 
 export type AuditAction = "CREATE" | "UPDATE" | "DELETE" | "EXPORT" | "ERASE";
@@ -33,6 +33,12 @@ export type AuditEntry<T = unknown> = {
    * brought back. Nothing inside an organisation may set it (organisation-access.test.ts).
    */
   asPlatform?: true;
+  /**
+   * Paying for a plan and what follows from it (E12-10): allowed while the organisation is
+   * read-only, since paying is the way out of read-only, but never while it is suspended. Only
+   * the billing module may set it (organisation-access.test.ts).
+   */
+  asBilling?: true;
 };
 
 /**
@@ -44,6 +50,12 @@ function organisationToCheck<T>(entry: AuditEntry<T>): string | null {
   if (entry.action === "EXPORT" || entry.asPlatform) return null;
   if (typeof entry.organisationId === "function") return null;
   return entry.organisationId ?? entry.actor?.organisationId ?? null;
+}
+
+/** Billing's check: open (not suspended) is enough, read-only is fine. */
+async function assertAllowed<T>(entry: AuditEntry<T>, organisationId: string): Promise<void> {
+  if (entry.asBilling) await assertOrganisationOpen(organisationId);
+  else await assertOrganisationWritable(organisationId);
 }
 
 function resolve<T, V>(value: FromResult<T, V>, result: T): V {
@@ -63,7 +75,7 @@ function resolve<T, V>(value: FromResult<T, V>, result: T): V {
  */
 export async function withAudit<T>(entry: AuditEntry<T>, run: () => Promise<T>): Promise<T> {
   const toCheck = organisationToCheck(entry);
-  if (toCheck) await assertOrganisationWritable(toCheck);
+  if (toCheck) await assertAllowed(entry, toCheck);
   const result = await run();
 
   const organisationId =
