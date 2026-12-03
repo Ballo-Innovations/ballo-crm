@@ -269,9 +269,10 @@ DOCKERFILE
     # prunes images no container uses, and it removed freshly built verify images before their
     # run could start them ("Unable to find image", exit 125).
     docker create --name "$run-hold" "$image" true >/dev/null
-    # Keep the three newest dependency images for the cache; drop older ones.
+    # Keep the three newest dependency images for the cache; drop older ones, never this run's
+    # (a cache-hit rebuild keeps its old date) and without -f, so the hold container protects it.
     docker image ls ballo-crm-verify --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r |
-      tail -n +4 | cut -d'|' -f2 | xargs -r docker image rm -f >/dev/null 2>&1 || true
+      tail -n +4 | cut -d'|' -f2 | grep -vx "$image" | xargs -r docker image rm >/dev/null 2>&1 || true
     # Outside access as the old CI had: an app call to an outside service (Brutus, integrations)
     # must answer or fail as it would in a real environment, not hang on a closed network.
     docker network create "$run" >/dev/null
