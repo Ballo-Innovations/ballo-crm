@@ -498,6 +498,36 @@ const ROUTES: RouteDef[] = [
   },
   {
     method: "post",
+    path: "/admin/channel-connections/{provider}/connect",
+    summary: "Start connecting a channel account (OAuth); answers the provider's consent URL",
+    role: "ADMIN",
+  },
+  {
+    method: "delete",
+    path: "/admin/channel-connections/{id}",
+    summary: "Disconnect a channel account: tokens revoked and deleted, its sources stopped",
+    role: "ADMIN",
+  },
+  {
+    method: "get",
+    path: "/webhooks/leads/{source}",
+    // The organisation, for a source verified with its own secret (ADR-005).
+    query: ["org", "hub.mode", "hub.verify_token", "hub.challenge"],
+    summary: "Lead source webhook subscription challenge (echoes hub.challenge)",
+    role: "public (signed)",
+    public: true,
+  },
+  {
+    method: "post",
+    path: "/webhooks/leads/{source}",
+    query: ["org"],
+    summary:
+      "Lead source callback, verified with the source's verifier; `meta` routes the Meta app's callback to its sources",
+    role: "public (signed)",
+    public: true,
+  },
+  {
+    method: "post",
     path: "/integrations/sms/send",
     summary: "Send an SMS",
     role: "REP+",

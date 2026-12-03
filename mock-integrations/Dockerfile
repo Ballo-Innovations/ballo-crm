@@ -9,6 +9,8 @@ COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --prod --frozen-lockfile
 
 COPY src ./src
+# Lead source feeds (E13-05), copied from the app by scripts/sync-lead-feeds.mjs.
+COPY feeds ./feeds
 
 USER node
 EXPOSE 4100

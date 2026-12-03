@@ -4,7 +4,7 @@
 // Pure and client-safe: types and zod only, so the review-first rule and the admin page can read
 // the registry without pulling in a source's server code (a built source loads it with `load`).
 
-import type { LeadChannel } from "@prisma/client";
+import type { ChannelProvider, LeadChannel } from "@prisma/client";
 import type { z } from "zod";
 
 import type { LeadAllowance, LeadSourcePlan } from "@/lib/plans";
@@ -51,6 +51,33 @@ export type SourceParser<C = unknown> = (
   ctx: Pick<SourceContext<C>, "organisationId" | "config" | "now">,
 ) => readonly IntakeItem[];
 
+/**
+ * How a webhook source's calls are proved genuine (E13-05). The receiver checks the raw body
+ * before anything is read or written:
+ * - `hmac-sha256`: `<prefix><HMAC-SHA256 of the raw body>` in `header` (hex unless base64);
+ * - `meta`: Meta's `X-Hub-Signature-256: sha256=<hex>` with the app secret, and the
+ *   `hub.verify_token` challenge on GET;
+ * - `tiktok`: `t=<unix seconds>,s=<hex HMAC-SHA256 of "<t>.<body>">` in `header`, at most five
+ *   minutes old;
+ * - `body-key`: a shared key inside the JSON body (Google Ads lead forms send `google_key`).
+ */
+export type WebhookVerifier =
+  | { kind: "hmac-sha256"; header: string; prefix: string; encoding: "hex" | "base64" }
+  | { kind: "meta" }
+  | { kind: "tiktok"; header: string }
+  | { kind: "body-key"; field: string };
+
+/**
+ * Which organisation a call is for (ADR-005, spec section 7): `?org=<slug>` with the
+ * organisation's own secret for the source, or, for a platform-wide app, the account id in the
+ * payload looked up in ChannelConnection, verified with the platform app's secret.
+ */
+export type WebhookTenancy =
+  { kind: "org-slug" } | { kind: "platform"; app: "META" | "TIKTOK"; provider: ChannelProvider };
+
+/** A webhook source's receiver settings: GET/POST /api/v1/webhooks/leads/<key>. */
+export type WebhookSpec = { verifier: WebhookVerifier; tenancy: WebhookTenancy };
+
 /** What a built source's `load` resolves to (usually `import("./source")`). */
 export type SourceModule<C = unknown> = { run?: SourceRunner<C>; parse?: SourceParser<C> };
 
@@ -78,6 +105,11 @@ export type LeadSourceDefinition<C = unknown> = {
   defaultConfig: C;
   /** Its fixtures (sources/<key>/fixtures/*.json), read in mock mode. */
   fixtures: Readonly<Record<string, unknown>>;
+  /**
+   * A webhook source's verifier and tenancy (E13-05). Left out: `hmac-sha256` in
+   * `x-signature` (`sha256=<hex>`) with the organisation's own secret, named by `?org=<slug>`.
+   */
+  webhook?: WebhookSpec;
   /** Loads the source's server code; absent while it is not built or for a built-in channel. */
   load?: () => Promise<SourceModule<C>>;
 };

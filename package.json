@@ -25,6 +25,8 @@
     "verify": "bash scripts/verify.sh",
     "verify:host": "bash scripts/verify-host.sh",
     "db:studio": "prisma studio",
+    "leads:replay": "node scripts/replay-lead-webhook.mjs",
+    "leads:feeds": "node scripts/sync-lead-feeds.mjs",
     "postinstall": "prisma generate",
     "prepare": "husky"
   },

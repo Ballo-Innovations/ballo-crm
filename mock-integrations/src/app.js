@@ -7,6 +7,7 @@
 // base URL differs between INTEGRATION_MODE=mock and live. The success bodies and the receipt
 // webhook are our assumption until BalloAds confirms them (open questions in the spec).
 import { createHmac, randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 
 import express from "express";
 
@@ -40,7 +41,20 @@ const TITLES = { 400: "Bad Request", 404: "Not Found", 500: "Internal Server Err
  * @property {number} [paymentDelayMs] Defaults to PAYMENT_DELAY_MS.
  * @property {(entry: Record<string, unknown>) => void} [log] Defaults to one JSON line on stdout.
  * @property {() => number} [random] Random source in [0, 1), injectable for tests.
+ * @property {string} [feedsDir] Lead source feeds (E13-05): one `<key>.json` per source, copied
+ *   from the app's fixtures by scripts/sync-lead-feeds.mjs. Defaults to ../feeds.
+ * @property {number} [tokenLifetimeSeconds] Lifetime of a mock OAuth access token (E13-05).
  */
+
+/** How long a mock OAuth access token lasts: 60 days, like a Meta long-lived token. */
+export const TOKEN_LIFETIME_SECONDS = 60 * 24 * 3600;
+
+/** The kinds of account each mock OAuth provider grants (BalloCRM's ChannelProvider values). */
+export const OAUTH_ACCOUNTS = {
+  meta: ["FACEBOOK", "INSTAGRAM", "WHATSAPP"],
+  linkedin: ["LINKEDIN"],
+  tiktok: ["TIKTOK"],
+};
 
 /** @param {Record<string, unknown>} entry */
 function stdoutLog(entry) {
@@ -154,7 +168,15 @@ export function createApp(options = {}) {
     random = Math.random,
     lipilaWebhookSecret,
     paymentDelayMs = PAYMENT_DELAY_MS,
+    feedsDir = new URL("../feeds/", import.meta.url).pathname,
+    tokenLifetimeSeconds = TOKEN_LIFETIME_SECONDS,
   } = options;
+
+  /** Mock OAuth grants by code and by refresh token, and revoked tokens (E13-05). */
+  const grants = new Map();
+  const refreshTokens = new Map();
+  /** @type {Set<string>} */
+  const subscriptions = new Set();
 
   /** Mobile money collections by referenceId (in memory, like everything else here). */
   const payments = new Map();
@@ -366,6 +388,84 @@ export function createApp(options = {}) {
       recipients,
       createdAt: new Date().toISOString(),
     });
+  });
+
+  // Lead source feeds (E13-05): each source's recorded fixtures, as the app's mock mode reads
+  // them. A key with no feed is 404.
+  app.get("/leadgen/feeds/:source", (req, res) => {
+    const key = String(req.params.source);
+    if (!/^[a-z0-9-]+$/.test(key)) return problem(res, 404, "There is no such feed.");
+    const file = `${feedsDir.replace(/\/+$/, "")}/${key}.json`;
+    if (!existsSync(file)) return problem(res, 404, "There is no such feed.");
+    res.type("application/json").send(readFileSync(file, "utf8"));
+  });
+
+  // OAuth for the platform apps (E13-05): a simplified common protocol for Meta, LinkedIn and
+  // TikTok. The app skips the consent screen in mock mode and brings its own `mock_...` code;
+  // each code grants one fresh account of every kind the provider has, so two organisations
+  // never get the same account id.
+  app.post("/oauth/:provider/token", (req, res) => {
+    const provider = String(req.params.provider);
+    const kinds = OAUTH_ACCOUNTS[provider];
+    if (!kinds) return problem(res, 404, "Unknown provider.");
+    const { code, refresh_token: refresh } = req.body ?? {};
+    if (isNonEmptyString(refresh)) {
+      const grant = refreshTokens.get(refresh);
+      if (!grant) return problem(res, 400, "Unknown refresh token.");
+      refreshTokens.delete(refresh);
+      const fresh = {
+        ...grant,
+        access_token: `mock_at_${randomUUID()}`,
+        refresh_token: `mock_rt_${randomUUID()}`,
+      };
+      refreshTokens.set(fresh.refresh_token, fresh);
+      log({ event: "oauth.refreshed", provider });
+      return res.json({ ...fresh, expires_in: tokenLifetimeSeconds });
+    }
+    if (!isNonEmptyString(code)) return problem(res, 400, "A code is required.");
+    let grant = grants.get(code);
+    if (!grant) {
+      const tag = randomUUID().slice(0, 8);
+      grant = {
+        access_token: `mock_at_${randomUUID()}`,
+        refresh_token: `mock_rt_${randomUUID()}`,
+        accounts: kinds.map((kind) => ({
+          provider: kind,
+          id: `mock-${kind.toLowerCase()}-${tag}`,
+          name: `Mock ${kind.charAt(0)}${kind.slice(1).toLowerCase()} ${tag}`,
+        })),
+      };
+      grants.set(code, grant);
+      refreshTokens.set(grant.refresh_token, grant);
+    }
+    log({ event: "oauth.granted", provider, accounts: grant.accounts.length });
+    res.json({ ...grant, expires_in: tokenLifetimeSeconds });
+  });
+
+  app.post("/oauth/:provider/revoke", (req, res) => {
+    const { account } = req.body ?? {};
+    subscriptions.delete(String(account));
+    log({ event: "oauth.revoked", provider: req.params.provider, account });
+    res.json({ revoked: true });
+  });
+
+  app.post("/oauth/:provider/subscriptions", (req, res) => {
+    const { account, action } = req.body ?? {};
+    if (!isNonEmptyString(account)) return problem(res, 400, "An account is required.");
+    if (action === "unsubscribe") subscriptions.delete(account);
+    else subscriptions.add(account);
+    log({ event: `oauth.${action === "unsubscribe" ? "unsubscribed" : "subscribed"}`, account });
+    res.json({ success: true, subscribed: subscriptions.has(account) });
+  });
+
+  // Meta Send API stand-in (Messenger and Instagram replies, E13-05).
+  app.post("/meta/messages", (req, res) => {
+    const { recipient, message } = req.body ?? {};
+    if (!isNonEmptyString(recipient?.id)) return problem(res, 400, "A recipient id is required.");
+    if (!isNonEmptyString(message?.text)) return problem(res, 400, "A message text is required.");
+    const id = `m_${randomUUID()}`;
+    log({ event: "meta.message_sent", id, recipient: recipient.id });
+    res.json({ recipient_id: recipient.id, message_id: id });
   });
 
   // Payments (E12-10), Lipila's wire format as far as it is known (unverified; see the README).
