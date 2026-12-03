@@ -14,12 +14,15 @@ import { errorResponse, type ErrorBody } from "@/lib/validation";
 import {
   createQuote,
   decideQuote,
+  decideQuoteApproval,
   deleteQuote,
+  requestQuoteApproval,
   reviseQuote,
   sendQuote,
+  setDiscountLimits,
   updateQuote,
 } from "./mutations";
-import { getQuotePanel } from "./queries";
+import { getDiscountLimits, getQuotePanel } from "./queries";
 import type { QuoteInput } from "./types";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
@@ -64,6 +67,31 @@ export async function sendQuoteAction(
   input: { channel: string; contactId?: string; subject?: string; message?: string },
 ) {
   return run((user) => sendQuote(user, id, input));
+}
+
+/** E15-05: ask a manager to approve a discount over the sender's limit. */
+export async function requestQuoteApprovalAction(id: string, input: { reason: string }) {
+  return run((user) => requestQuoteApproval(user, id, input));
+}
+
+/** E15-05: a manager or admin approves or rejects someone else's request. */
+export async function decideQuoteApprovalAction(
+  id: string,
+  input: { decision: "APPROVE" | "REJECT"; comment?: string },
+) {
+  return run((user) => decideQuoteApproval(user, id, input));
+}
+
+export async function getDiscountLimitsAction() {
+  return run((user) => getDiscountLimits(user), false);
+}
+
+export async function setDiscountLimitsAction(input: Record<string, string>) {
+  return run(async (user) => {
+    const saved = await setDiscountLimits(user, input);
+    revalidatePath("/settings");
+    return saved;
+  });
 }
 
 /** The buyer's answer on /quote/[token]. No revalidation: the page shows its own thank-you. */

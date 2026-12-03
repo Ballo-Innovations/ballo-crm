@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { priceQuote, type PricedProduct } from "@/modules/pricing/service";
 
 import {
+  APPROVER_ROLES,
+  DEFAULT_DISCOUNT_LIMITS,
   OPEN_TO_BUYER,
   QUOTE_STATUS_LABEL,
   QUOTE_TRANSITIONS,
@@ -14,6 +16,10 @@ import {
   effectiveStatus,
   isEditable,
   isExpired,
+  limitFor,
+  manualDiscountBps,
+  needsApproval,
+  percentLabel,
   quoteLabel,
   quoteMessage,
   withLink,
@@ -53,8 +59,8 @@ describe("quote transitions (E15-04)", () => {
     for (const s of ALL) expect(QUOTE_STATUS_LABEL[s]).toBeTruthy();
   });
 
-  it("edits only drafts; sends drafts and open quotes again", () => {
-    expect(ALL.filter(isEditable)).toEqual(["DRAFT"]);
+  it("edits only quotes not yet sent; sends drafts and open quotes again", () => {
+    expect(ALL.filter(isEditable)).toEqual(["DRAFT", "PENDING_APPROVAL", "APPROVED"]);
     expect(ALL.filter(canSend).sort()).toEqual(["APPROVED", "DRAFT", "SENT", "VIEWED"]);
     expect([...OPEN_TO_BUYER]).toEqual(["SENT", "VIEWED"]);
   });
@@ -140,5 +146,47 @@ describe("totals and the deal's annual value", () => {
       { productCode: "COLO", quantity: 1, termMonths: 12 },
     ]);
     expect(annualValueOf(q.lines)).toBe(2_395_000 + 2_400_000);
+  });
+});
+
+describe("discount limits (E15-05)", () => {
+  it("has a default for every role, admins unlimited", () => {
+    expect(DEFAULT_DISCOUNT_LIMITS).toMatchObject({ ADMIN: 10_000, MANAGER: 2_000, REP: 1_000 });
+    expect(limitFor("REP")).toBe(1_000);
+    expect(limitFor("REP", { REP: 500 })).toBe(500);
+    expect(limitFor("MANAGER", { REP: 500 })).toBe(2_000);
+    expect(limitFor("REP", { REP: 0 })).toBe(0);
+  });
+
+  it("measures the hand-given discount against the priced total, after the catalogue's rules", () => {
+    // Priced 900 after a 100 rule discount; 90 off by hand is 10%.
+    expect(manualDiscountBps([{ listTotal: 1_000, ruleDiscount: 100, manualDiscount: 90 }])).toBe(
+      1_000,
+    );
+    expect(
+      manualDiscountBps([
+        { listTotal: 1_000, ruleDiscount: 0, manualDiscount: 100 },
+        { listTotal: 3_000, ruleDiscount: 0, manualDiscount: 0 },
+      ]),
+    ).toBe(250);
+    expect(manualDiscountBps([{ listTotal: 1_000, ruleDiscount: 0, manualDiscount: 0 }])).toBe(0);
+    expect(manualDiscountBps([])).toBe(0);
+  });
+
+  it("needs approval only above the limit", () => {
+    expect(needsApproval(1_000, 1_000)).toBe(false);
+    expect(needsApproval(1_001, 1_000)).toBe(true);
+    expect(needsApproval(0, 0)).toBe(false);
+    expect(percentLabel(1_250)).toBe("12.5%");
+    expect(percentLabel(1_000)).toBe("10%");
+  });
+
+  it("lets a draft go to approval and back, and an approved quote out", () => {
+    expect(canMove("DRAFT", "PENDING_APPROVAL")).toBe(true);
+    expect(canMove("PENDING_APPROVAL", "APPROVED")).toBe(true);
+    expect(canMove("PENDING_APPROVAL", "DRAFT")).toBe(true);
+    expect(canMove("APPROVED", "SENT")).toBe(true);
+    expect(canMove("PENDING_APPROVAL", "SENT")).toBe(false);
+    expect(APPROVER_ROLES).toEqual(["ADMIN", "MANAGER"]);
   });
 });

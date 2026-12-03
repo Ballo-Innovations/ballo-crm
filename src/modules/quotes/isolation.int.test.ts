@@ -6,13 +6,16 @@ import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import {
   createQuote,
+  decideQuoteApproval,
   deleteQuote,
+  requestQuoteApproval,
+  setDiscountLimits,
   openPublicQuote,
   reviseQuote,
   sendQuote,
   updateQuote,
 } from "./mutations";
-import { getQuotePanel, getQuoteForPdf } from "./queries";
+import { getDiscountLimits, getQuotePanel, getQuoteForPdf } from "./queries";
 
 // ADR-005 for E15-04: a second organisation cannot see, change or be matched against quotes.
 const TAG = `qi${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -112,5 +115,26 @@ describe("quotes across organisations", () => {
     expect(view.total).toBe(1_200_000);
     expect(view.sellerName).toBe(`${TAG} Org`);
     expect(await b.db.notification.count()).toBe(0);
+  });
+
+  it("B cannot ask for or decide approval on A's quotes, and B's limits stay B's (E15-05)", async () => {
+    expect(
+      (await caught(requestQuoteApproval(adminB, quoteA, { reason: "x" }, { now: NOW }))).code,
+    ).toBe("NOT_FOUND");
+    expect(
+      (await caught(decideQuoteApproval(adminB, quoteA, { decision: "APPROVE" }, { now: NOW })))
+        .code,
+    ).toBe("NOT_FOUND");
+    await setDiscountLimits(adminB, {
+      ADMIN: "0",
+      MANAGER: "0",
+      REP: "0",
+      MARKETING: "0",
+      LEGAL: "0",
+      READONLY: "0",
+    });
+    expect((await getDiscountLimits(adminB)).every((r) => r.maxBps === 0)).toBe(true);
+    expect((await getDiscountLimits(adminA)).find((r) => r.role === "ADMIN")?.maxBps).toBe(10_000);
+    expect(await a.db.discountLimit.count()).toBe(0);
   });
 });

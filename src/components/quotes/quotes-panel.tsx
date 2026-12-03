@@ -17,7 +17,9 @@ import { cn } from "@/lib/utils";
 import { priceQuote, type PricedProduct } from "@/modules/pricing/service";
 import {
   createQuoteAction,
+  decideQuoteApprovalAction,
   deleteQuoteAction,
+  requestQuoteApprovalAction,
   getQuotePanelAction,
   reviseQuoteAction,
   sendQuoteAction,
@@ -26,6 +28,8 @@ import {
 import {
   QUOTE_STATUS_LABEL,
   canSend,
+  needsApproval,
+  percentLabel,
   defaultValidUntil,
   isEditable,
   quoteMessage,
@@ -163,6 +167,7 @@ export function QuotesPanel({ dealId }: { dealId: string }) {
                 onSend={() => setMode({ kind: "send", quote: q })}
                 onRevise={() => revise(q)}
                 onDelete={() => setDeleting(q)}
+                onChanged={changed}
               />
             ))}
           </ul>
@@ -202,6 +207,7 @@ function QuoteRow({
   onSend,
   onRevise,
   onDelete,
+  onChanged,
 }: {
   quote: QuoteView;
   data: QuotePanelData;
@@ -212,9 +218,11 @@ function QuoteRow({
   onSend: () => void;
   onRevise: () => void;
   onDelete: () => void;
+  onChanged: () => void;
 }) {
-  const [open, setOpen] = useState(q.status === "DRAFT" || !!link);
-  const hasDraft = data.quotes.some((x) => x.number === q.number && x.status === "DRAFT");
+  const [open, setOpen] = useState(isEditable(q.status) || !!link);
+  const hasDraft = data.quotes.some((x) => x.number === q.number && isEditable(x.status));
+  const overLimit = needsApproval(q.discountBps, data.me.limitBps);
   const edit = data.canEdit && !q.superseded;
   return (
     <li className="bg-soft flex flex-col gap-2 rounded-2xl px-3 py-2.5" data-quote={q.label}>
@@ -259,12 +267,26 @@ function QuoteRow({
             <p className="text-mute text-xs">Opened by the buyer {formatDate(q.viewedAt)}</p>
           )}
           {link && <LinkBox url={link} />}
+          <ApprovalBox
+            quote={q}
+            me={data.me}
+            canAsk={edit && q.status === "DRAFT" && overLimit}
+            onChanged={onChanged}
+          />
           <div className="flex flex-wrap gap-2">
             {edit && isEditable(q.status) && (
               <>
-                <AppButton size="sm" variant="primary" icon={Send} onClick={onSend} disabled={busy}>
-                  Send quote
-                </AppButton>
+                {q.status !== "PENDING_APPROVAL" && !(q.status === "DRAFT" && overLimit) && (
+                  <AppButton
+                    size="sm"
+                    variant="primary"
+                    icon={Send}
+                    onClick={onSend}
+                    disabled={busy}
+                  >
+                    Send quote
+                  </AppButton>
+                )}
                 <AppButton size="sm" variant="secondary" onClick={onEdit} disabled={busy}>
                   Edit
                 </AppButton>
@@ -307,6 +329,177 @@ function QuoteRow({
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * E15-05: the discount and its approval. A rep over their limit asks with a reason; another
+ * manager or admin approves or rejects with a comment; everyone sees who decided.
+ */
+function ApprovalBox({
+  quote: q,
+  me,
+  canAsk,
+  onChanged,
+}: {
+  quote: QuoteView;
+  me: QuotePanelData["me"];
+  canAsk: boolean;
+  onChanged: () => void;
+}) {
+  const [form, setForm] = useState<null | "ask" | "reject">(null);
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const [busy, start] = useTransition();
+  const a = q.approval;
+  const pending = q.status === "PENDING_APPROVAL" && a?.status === "PENDING";
+  const canDecide = pending && me.canApprove && a.requestedById !== me.id;
+
+  if (!q.discountBps && !a) return null;
+
+  function act(
+    work: () => Promise<{
+      ok: boolean;
+      error?: { message: string; fields?: Record<string, string> };
+    }>,
+    done: string,
+  ) {
+    setError(undefined);
+    start(async () => {
+      const res = await work();
+      if (!res.ok) {
+        const message = res.error?.message ?? "That didn't work. Try again.";
+        setError(Object.values(res.error?.fields ?? {})[0] ?? message);
+        return void notify.error(message);
+      }
+      notify.success(done);
+      setForm(null);
+      setText("");
+      onChanged();
+    });
+  }
+
+  return (
+    <div className="bg-card flex flex-col gap-1.5 rounded-xl px-3 py-2 text-sm" data-approval>
+      {q.discountBps > 0 && (
+        <p>
+          <span className="font-semibold">Discount {percentLabel(q.discountBps)}</span>
+          <span className="text-mute">
+            {" "}
+            · your limit {percentLabel(me.limitBps)}
+            {canAsk && ", so a manager approves it before it goes out"}
+          </span>
+        </p>
+      )}
+      {a && a.status === "PENDING" && (
+        <p>
+          <span className="font-semibold">Waiting for approval</span>
+          <span className="text-mute"> · {a.requestedBy} asked: </span>
+          {a.reason}
+        </p>
+      )}
+      {a && a.status === "APPROVED" && (
+        <p>
+          <span className="font-semibold">
+            {percentLabel(a.discountBps)} approved by {a.decidedBy}
+          </span>
+          {a.comment && <span className="text-mute">: {a.comment}</span>}
+        </p>
+      )}
+      {a && a.status === "REJECTED" && q.status === "DRAFT" && (
+        <p>
+          <span className="font-semibold">
+            {a.decidedBy ? `Rejected by ${a.decidedBy}` : "Request withdrawn"}
+          </span>
+          {a.comment && <span className="text-mute">: {a.comment}</span>}
+        </p>
+      )}
+
+      {form ? (
+        <form
+          className="flex flex-col gap-1.5"
+          aria-label={form === "ask" ? "Ask for approval" : "Reject the discount"}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (form === "ask") {
+              act(() => requestQuoteApprovalAction(q.id, { reason: text }), "Sent for approval");
+            } else {
+              act(
+                () => decideQuoteApprovalAction(q.id, { decision: "REJECT", comment: text }),
+                "Discount rejected; the rep has been told",
+              );
+            }
+          }}
+          noValidate
+        >
+          <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
+            <span className={cn("pl-2", error && "text-danger")}>
+              {form === "ask" ? "Why is this discount needed?" : "Why not?"}
+            </span>
+            <textarea
+              rows={2}
+              maxLength={1000}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setError(undefined);
+              }}
+              aria-invalid={error ? true : undefined}
+              className={cn(FIELD, "resize-y py-2 leading-relaxed", error && "border-danger")}
+            />
+            {error && <span className="text-danger pl-2 text-xs font-normal">{error}</span>}
+          </label>
+          <div className="flex justify-end gap-2">
+            <AppButton size="sm" variant="tertiary" onClick={() => setForm(null)} disabled={busy}>
+              Cancel
+            </AppButton>
+            <AppButton
+              size="sm"
+              type="submit"
+              variant={form === "ask" ? "primary" : "destructive"}
+              loading={busy}
+            >
+              {form === "ask" ? "Send for approval" : "Reject"}
+            </AppButton>
+          </div>
+        </form>
+      ) : (
+        (canAsk || canDecide) && (
+          <div className="flex flex-wrap gap-2">
+            {canAsk && (
+              <AppButton size="sm" variant="primary" onClick={() => setForm("ask")}>
+                Ask for approval
+              </AppButton>
+            )}
+            {canDecide && (
+              <>
+                <AppButton
+                  size="sm"
+                  variant="primary"
+                  loading={busy}
+                  onClick={() =>
+                    act(
+                      () => decideQuoteApprovalAction(q.id, { decision: "APPROVE" }),
+                      "Discount approved; the rep has been told",
+                    )
+                  }
+                >
+                  Approve
+                </AppButton>
+                <AppButton
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => setForm("reject")}
+                  disabled={busy}
+                >
+                  Reject
+                </AppButton>
+              </>
+            )}
+          </div>
+        )
+      )}
+    </div>
   );
 }
 

@@ -1,6 +1,6 @@
 // quotes module - forms and views (E15-04). Kwacha as typed; stored in ngwee.
 
-import type { QuoteStatus } from "@prisma/client";
+import type { QuoteStatus, Role } from "@prisma/client";
 import { z } from "zod";
 
 import type { AppliedRule, PricedProduct } from "@/modules/pricing/service";
@@ -130,6 +130,10 @@ export type QuoteView = {
   lines: QuoteLineView[];
   /** A newer version of the same number exists. */
   superseded: boolean;
+  /** The hand-given discount, basis points of the priced total (E15-05). */
+  discountBps: number;
+  /** The latest approval request, if any. */
+  approval: ApprovalView | null;
 };
 
 export type QuoteContact = {
@@ -149,6 +153,8 @@ export type QuotePanelData = {
   accountId: string;
   accountName: string;
   sellerName: string;
+  /** E15-05: this user's own discount limit, and whether they approve others' quotes. */
+  me: { id: string; limitBps: number; canApprove: boolean };
 };
 
 export type SendResult = {
@@ -177,3 +183,59 @@ export type PublicQuoteView =
       decidedAt: string | null;
       lines: QuoteLineView[];
     };
+
+// ---------- Discount limits and approval (E15-05) ----------
+
+export const requestApprovalSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(1, "Say why this discount is needed.")
+    .max(1000, "Keep it under 1000 characters."),
+});
+
+export const decideApprovalSchema = z
+  .object({
+    decision: z.enum(["APPROVE", "REJECT"]),
+    comment: z.string().trim().max(1000, "Keep it under 1000 characters.").optional().default(""),
+  })
+  .superRefine((v, ctx) => {
+    if (v.decision === "REJECT" && !v.comment) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["comment"],
+        message: "Tell the rep why, so they can change the quote.",
+      });
+    }
+  });
+
+const percentLimit = z.coerce
+  .number({ error: "Enter a percentage from 0 to 100." })
+  .min(0, "Enter a percentage from 0 to 100.")
+  .max(100, "Enter a percentage from 0 to 100.")
+  .transform((v) => Math.round(v * 100));
+
+/** Percent as typed per role; stored as basis points. */
+export const discountLimitsSchema = z.object({
+  ADMIN: percentLimit,
+  MANAGER: percentLimit,
+  REP: percentLimit,
+  MARKETING: percentLimit,
+  LEGAL: percentLimit,
+  READONLY: percentLimit,
+});
+
+export type ApprovalView = {
+  id: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  reason: string;
+  discountBps: number;
+  requestedById: string;
+  requestedBy: string;
+  decidedBy: string | null;
+  comment: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+};
+
+export type DiscountLimitRow = { role: Role; label: string; maxBps: number; isDefault: boolean };

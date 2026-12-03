@@ -1,7 +1,7 @@
 // quotes module - the pure rules for quotes (E15-04): statuses, numbers, expiry, tokens and the
 // message that carries the link. Prices come from the pricing module's priceQuote.
 
-import type { QuoteStatus } from "@prisma/client";
+import type { QuoteStatus, Role } from "@prisma/client";
 
 /**
  * Where a quote may go from each status. PENDING_APPROVAL and APPROVED belong to discount
@@ -33,9 +33,12 @@ export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = {
   EXPIRED: "Expired",
 };
 
-/** Only a draft is edited; once sent, a change is a new version. */
+/**
+ * Only a quote that has not gone out is edited; once sent, a change is a new version. Editing
+ * an approved or pending quote takes it back to Draft, so it needs approval again (E15-05).
+ */
 export function isEditable(status: QuoteStatus): boolean {
-  return status === "DRAFT";
+  return status === "DRAFT" || status === "PENDING_APPROVAL" || status === "APPROVED";
 }
 
 /** Statuses the buyer can still answer. */
@@ -108,4 +111,49 @@ export function quoteMessage(input: {
 /** The composer's message with the link in place (added at the end when the rep removed it). */
 export function withLink(message: string, link: string): string {
   return message.includes("{link}") ? message.replaceAll("{link}", link) : `${message}\n${link}`;
+}
+
+// ---------- Discount limits and approval (E15-05) ----------
+
+/**
+ * The largest hand-given discount each role may send without approval, in basis points of the
+ * priced total (1000 = 10%). An organisation may set its own per role; these are the defaults.
+ */
+export const DEFAULT_DISCOUNT_LIMITS: Record<Role, number> = {
+  ADMIN: 10_000,
+  MANAGER: 2_000,
+  REP: 1_000,
+  MARKETING: 0,
+  LEGAL: 0,
+  READONLY: 0,
+};
+
+/** Roles that may approve another person's quote, up to their own limit. */
+export const APPROVER_ROLES: readonly Role[] = ["ADMIN", "MANAGER"];
+
+export function limitFor(role: Role, overrides: Partial<Record<Role, number>> = {}): number {
+  return overrides[role] ?? DEFAULT_DISCOUNT_LIMITS[role];
+}
+
+/**
+ * The hand-given discount as basis points of the priced total: what the lines cost after the
+ * catalogue's own rules (which are policy, not the rep's choice), before the rep's discounts.
+ * Setup fees are left out of both.
+ */
+export function manualDiscountBps(
+  lines: readonly { listTotal: number; ruleDiscount: number; manualDiscount: number }[],
+): number {
+  const priced = lines.reduce((s, l) => s + l.listTotal - l.ruleDiscount, 0);
+  const manual = lines.reduce((s, l) => s + l.manualDiscount, 0);
+  if (priced <= 0 || manual <= 0) return 0;
+  return Math.round((manual * 10_000) / priced);
+}
+
+export function needsApproval(discountBps: number, limitBps: number): boolean {
+  return discountBps > limitBps;
+}
+
+/** "12.5%" from basis points. */
+export function percentLabel(bps: number): string {
+  return `${Number((bps / 100).toFixed(2))}%`;
 }

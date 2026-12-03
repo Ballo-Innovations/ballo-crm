@@ -3,7 +3,7 @@
 
 import "server-only";
 
-import { Prisma, type QuoteStatus } from "@prisma/client";
+import { Prisma, type QuoteStatus, type Role } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
@@ -24,20 +24,28 @@ import type { NotificationDraft } from "@/modules/notifications/types";
 import { loadPricedProducts } from "@/modules/pricing/queries";
 import { priceQuote, type LineInput } from "@/modules/pricing/service";
 
-import { QUOTE_INCLUDE, lineView, visibleDeal } from "./queries";
+import { QUOTE_INCLUDE, lineView, loadDiscountLimits, visibleDeal } from "./queries";
 import {
   OPEN_TO_BUYER,
   annualValueOf,
   canMove,
   canSend,
   effectiveStatus,
+  APPROVER_ROLES,
   isEditable,
   isExpired,
+  limitFor,
+  manualDiscountBps,
+  needsApproval,
+  percentLabel,
   quoteLabel,
   withLink,
 } from "./service";
 import {
+  decideApprovalSchema,
   decideQuoteSchema,
+  discountLimitsSchema,
+  requestApprovalSchema,
   quoteInputSchema,
   sendQuoteSchema,
   type PublicQuoteView,
@@ -173,8 +181,10 @@ export async function updateQuote(user: SessionUser, id: string, raw: unknown, o
         notes: quote.notes,
         total: quote.total,
         lines: quote.lines.map((l) => `${l.quantity} x ${l.productCode} ${l.termMonths}m`),
+        status: quote.status,
       },
       after: {
+        status: "DRAFT",
         validUntil: data.validUntil,
         notes: data.notes || null,
         total: totals.total,
@@ -184,9 +194,19 @@ export async function updateQuote(user: SessionUser, id: string, raw: unknown, o
     () =>
       db.$transaction(async (tx) => {
         await tx.quoteLine.deleteMany({ where: { quoteId: quote.id } });
+        // E15-05: a changed quote needs approval again; a request still open is withdrawn.
+        await tx.quoteApproval.updateMany({
+          where: { quoteId: quote.id, status: "PENDING" },
+          data: {
+            status: "REJECTED",
+            comment: "Withdrawn: the quote was changed.",
+            decidedAt: now,
+          },
+        });
         return tx.quote.update({
           where: { id: quote.id },
           data: {
+            status: "DRAFT",
             validUntil: data.validUntil,
             notes: data.notes || null,
             ...totals,
@@ -230,7 +250,7 @@ export async function reviseQuote(user: SessionUser, id: string, opts: Now = {})
     throw new AppError("CONFLICT", "This quote is still a draft: change it directly.");
   }
   const draft = await db.quote.findFirst({
-    where: { number: quote.number, status: "DRAFT" },
+    where: { number: quote.number, status: { in: ["DRAFT", "PENDING_APPROVAL", "APPROVED"] } },
     select: { id: true },
   });
   if (draft) {
@@ -311,8 +331,22 @@ export async function sendQuote(
   if (status === "EXPIRED" || isExpired(quote.validUntil, now)) {
     throw new AppError("CONFLICT", "This quote has expired. Make a new version with a later date.");
   }
+  if (status === "PENDING_APPROVAL") {
+    throw new AppError("CONFLICT", "This quote is waiting for a manager's approval.");
+  }
   if (!canSend(status)) {
     throw new AppError("CONFLICT", "This quote has been answered and can't be sent again.");
+  }
+  if (status === "DRAFT") {
+    // E15-05: over the sender's limit, a quote goes to a manager before it goes out.
+    const bps = manualDiscountBps(quote.lines);
+    const limit = limitFor(user.role, await loadDiscountLimits(db));
+    if (needsApproval(bps, limit)) {
+      throw new AppError(
+        "CONFLICT",
+        `This quote's discount of ${percentLabel(bps)} is over your limit of ${percentLabel(limit)}. Ask for approval first.`,
+      );
+    }
   }
   const newer = await db.quote.findFirst({
     where: { number: quote.number, version: { gt: quote.version } },
@@ -654,4 +688,183 @@ export async function decideQuote(raw: unknown, opts: Now = {}) {
   }));
   await createNotifications(found.organisationId, drafts, null);
   return { status, label: result.label, validUntil: formatDate(result.quote.validUntil) };
+}
+
+// ---------- Discount approval (E15-05) ----------
+
+/**
+ * Asks for approval of a draft whose hand-given discount is over the sender's limit, with a
+ * reason. The quote waits in Pending approval and every manager or admin who could approve it
+ * (not the person asking) is told.
+ */
+export async function requestQuoteApproval(
+  user: SessionUser,
+  id: string,
+  raw: unknown,
+  opts: Now = {},
+) {
+  const now = opts.now ?? new Date();
+  const db = tenantDb(user.organisationId);
+  const { quote, deal } = await quoteOnEditableDeal(db, user, id);
+  const { reason } = parseInput(requestApprovalSchema, raw);
+  if (effectiveStatus(quote, now) !== "DRAFT" || !canMove("DRAFT", "PENDING_APPROVAL")) {
+    throw new AppError("CONFLICT", "Only a draft can be sent for approval.");
+  }
+  const limits = await loadDiscountLimits(db);
+  const bps = manualDiscountBps(quote.lines);
+  if (!needsApproval(bps, limitFor(user.role, limits))) {
+    throw new AppError("CONFLICT", "This discount is within your limit: send the quote.");
+  }
+  const label = quoteLabel(quote.number, quote.version);
+  const approval = await withAudit(
+    {
+      actor: user,
+      entity: "QuoteApproval",
+      entityId: (a: { id: string }) => a.id,
+      action: "CREATE",
+      after: (a: Record<string, unknown>) => ({ ...a, quoteStatus: "PENDING_APPROVAL" }),
+    },
+    () =>
+      db.$transaction(async (tx) => {
+        const created = await tx.quoteApproval.create({
+          data: { quoteId: quote.id, requestedById: user.id, reason, discountBps: bps },
+          select: { id: true, quoteId: true, reason: true, discountBps: true, status: true },
+        });
+        await tx.quote.update({ where: { id: quote.id }, data: { status: "PENDING_APPROVAL" } });
+        return created;
+      }),
+  );
+  const approvers = await db.membership.findMany({
+    where: { role: { in: [...APPROVER_ROLES] }, active: true, userId: { not: user.id } },
+    select: { userId: true, role: true },
+  });
+  const drafts: NotificationDraft[] = approvers
+    .filter((m) => limitFor(m.role, limits) >= bps)
+    .map((m) => ({
+      userId: m.userId,
+      kind: "APPROVAL_REQUESTED",
+      title: `Approve ${percentLabel(bps)} off quote ${label}?`,
+      body: `${user.name ?? "A rep"} asks for ${percentLabel(bps)} off on ${deal.account.name}: ${reason}`,
+      href: `/pipeline?open=${deal.id}`,
+    }));
+  await createNotifications(user.organisationId, drafts, user.id);
+  return { id: approval.id, status: "PENDING_APPROVAL" as const, discountBps: bps };
+}
+
+/**
+ * A manager or admin approves or rejects (with a comment) another person's request, up to their
+ * own limit. Approved, the quote can be sent; rejected, it goes back to Draft. The rep is told.
+ */
+export async function decideQuoteApproval(
+  user: SessionUser,
+  id: string,
+  raw: unknown,
+  opts: Now = {},
+) {
+  const now = opts.now ?? new Date();
+  const db = tenantDb(user.organisationId);
+  if (!APPROVER_ROLES.includes(user.role)) {
+    throw new AppError("FORBIDDEN", "Only a manager or an admin can approve a discount.");
+  }
+  const { decision, comment } = parseInput(decideApprovalSchema, raw);
+  const quote = await db.quote.findFirst({
+    where: { id: String(id) },
+    include: { ...QUOTE_INCLUDE, opportunity: { select: { id: true, ownerId: true } } },
+  });
+  if (!quote) throw notFound();
+  await visibleDeal(db, user, quote.opportunityId);
+  const pending = quote.approvals[0];
+  if (quote.status !== "PENDING_APPROVAL" || !pending || pending.status !== "PENDING") {
+    throw new AppError("CONFLICT", "This quote is not waiting for approval.");
+  }
+  if (pending.requestedById === user.id || quote.createdById === user.id) {
+    throw new AppError("FORBIDDEN", "You can't approve your own quote. Ask another manager.");
+  }
+  const limit = limitFor(user.role, await loadDiscountLimits(db));
+  if (decision === "APPROVE" && pending.discountBps > limit) {
+    throw new AppError(
+      "FORBIDDEN",
+      `${percentLabel(pending.discountBps)} is over your own limit of ${percentLabel(limit)}. Ask an admin.`,
+    );
+  }
+  const approve = decision === "APPROVE";
+  const next = approve ? "APPROVED" : "DRAFT";
+  if (!canMove("PENDING_APPROVAL", next)) throw new AppError("CONFLICT", "Not allowed.");
+  await withAudit(
+    {
+      actor: user,
+      entity: "QuoteApproval",
+      entityId: pending.id,
+      action: "UPDATE",
+      before: { status: "PENDING", quoteStatus: quote.status },
+      after: {
+        status: approve ? "APPROVED" : "REJECTED",
+        comment: comment || null,
+        quoteStatus: next,
+      },
+    },
+    () =>
+      db.$transaction(async (tx) => {
+        // Claimed with a guarded update, so two managers deciding at once cannot both win.
+        const claimed = await tx.quoteApproval.updateMany({
+          where: { id: pending.id, status: "PENDING" },
+          data: {
+            status: approve ? "APPROVED" : "REJECTED",
+            decidedById: user.id,
+            comment: comment || null,
+            decidedAt: now,
+          },
+        });
+        if (claimed.count !== 1) throw new AppError("CONFLICT", "Someone else has just decided.");
+        await tx.quote.update({ where: { id: quote.id }, data: { status: next } });
+      }),
+  );
+  const label = quoteLabel(quote.number, quote.version);
+  await createNotifications(
+    user.organisationId,
+    [
+      {
+        userId: pending.requestedById,
+        kind: "INSIGHT",
+        title: approve
+          ? `${percentLabel(pending.discountBps)} off quote ${label} approved`
+          : `${percentLabel(pending.discountBps)} off quote ${label} rejected`,
+        body: approve
+          ? `${user.name ?? "A manager"} approved it${comment ? `: ${comment}` : ""}. You can send the quote now.`
+          : `${user.name ?? "A manager"} rejected it: ${comment}`,
+        href: `/pipeline?open=${quote.opportunity.id}`,
+      },
+    ],
+    user.id,
+  );
+  return { status: next };
+}
+
+/** Settings: each role's limit, as a percentage of the priced total. ADMIN only, audited. */
+export async function setDiscountLimits(user: SessionUser, raw: unknown) {
+  assertCan(user, "admin.manage");
+  const db = tenantDb(user.organisationId);
+  const limits = parseInput(discountLimitsSchema, raw);
+  const before = await loadDiscountLimits(db);
+  return withAudit(
+    {
+      actor: user,
+      entity: "DiscountLimit",
+      entityId: user.organisationId,
+      action: "UPDATE",
+      before,
+      after: limits,
+    },
+    () =>
+      db.$transaction(async (tx) => {
+        for (const [role, maxBps] of Object.entries(limits) as [Role, number][]) {
+          await tx.discountLimit.upsert({
+            where: { organisationId_role: { organisationId: user.organisationId, role } },
+            create: { role, maxBps },
+            update: { maxBps },
+          });
+        }
+        return limits;
+      }),
+  );
 }

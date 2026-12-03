@@ -34,6 +34,8 @@ import { IntegrationsTab } from "./integrations-tab";
 import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
 import { SectorsLoading, SectorsTab } from "./sectors-tab";
+import { DiscountLimits } from "@/components/quotes/discount-limits";
+import { getDiscountLimits } from "@/modules/quotes/queries";
 import { StagesLoading, StagesTab } from "./stages-tab";
 import { UsersTab } from "./users-tab";
 import { WebhookSecretsLoading, WebhookSecretsSection } from "./webhook-secrets-section";
@@ -117,6 +119,10 @@ export default async function SettingsPage({
           <Suspense fallback={<DoNotContactLoading />}>
             <DoNotContactSection user={user} />
           </Suspense>
+          <>
+            <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
+            <DiscountLimits limits={await getDiscountLimits(user).catch(() => "error" as const)} />
+          </>
         ) : tab === "api" ? (
           <ApiDocsTab />
         ) : tab === "privacy" ? (

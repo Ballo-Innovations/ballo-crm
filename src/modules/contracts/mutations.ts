@@ -9,6 +9,7 @@ import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
 import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
+import { formatZMW } from "@/lib/money";
 import { assertRole } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { getAdapter } from "@/modules/integrations/registry";
@@ -16,6 +17,7 @@ import type { SafeAdapter } from "@/modules/integrations/types";
 import { fireContractSigned } from "@/modules/automation/engine";
 import { createNotifications } from "@/modules/notifications/mutations";
 import { contractSigned } from "@/modules/notifications/service";
+import { annualValueOf } from "@/modules/quotes/service";
 
 import { appUrl } from "./links";
 import { renderContractPdf, stampSignature } from "./pdf";
@@ -69,7 +71,12 @@ export async function createContract(user: SessionUser, input: unknown) {
             accountId: true,
             stage: true,
             // E15-04: a deal whose buyer accepted a quote can have its contract before it is won.
-            quotes: { where: { status: "ACCEPTED" }, select: { id: true }, take: 1 },
+            quotes: {
+              where: { status: "ACCEPTED" },
+              orderBy: { decidedAt: "desc" },
+              take: 1,
+              select: { lines: { select: { total: true, setupFee: true, termMonths: true } } },
+            },
           },
         })
       : null,
@@ -106,6 +113,16 @@ export async function createContract(user: SessionUser, input: unknown) {
   }
   if (renderContract(template.body, values).missing.length) {
     throw new AppError("VALIDATION", "Every merge field needs a value.");
+  }
+  // E15-05: the contract carries the accepted (and, if needed, approved) quote's prices and is
+  // never lower than them.
+  const accepted = opportunity?.quotes[0];
+  if (accepted) {
+    const floor = annualValueOf(accepted.lines);
+    if ((parseKwacha(values.annualValue!) ?? 0) < floor) {
+      const message = `The annual value can't be lower than the accepted quote's ${formatZMW(floor)}.`;
+      throw new AppError("VALIDATION", message, { annualValue: message });
+    }
   }
 
   const title = data.title || `${account.name} - ${template.name}`;
