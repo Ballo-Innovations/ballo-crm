@@ -154,10 +154,9 @@ Full rules: `docs/05-qa/01-test-strategy.md`. In short:
 - One backend: this Next.js app (server actions + REST under `/api/v1`). No separate service.
   `api.<app host>/v1/...` is a proxy route to `/api/v1/...` (ADR-004).
 - `dev` → dev, `stage` → stage, `main` → prod. Branch from `dev`, open PRs against `dev`. Never
-  push to or open a ticket PR against `stage` or `main`. There is no CI: once the local checks pass
-  (`pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm test:int && pnpm build`, plus
-  the e2e specs it touches), a ticket PR
-  may be merged into `dev` (squash).
+  push to or open a batch PR against `stage` or `main`. There is no CI: once the batch's
+  tickets are done and the full gate passes (`pnpm verify --full`), the batch PR may be merged
+  into `dev` with a merge commit, so each ticket keeps its own commit.
 - Hosts are reached only through the restricted `ballocrm` command
   (`ssh crm-<name>@<host> <env> <action>`); it is the only way to touch a deployed environment.
 - Deploys run directly from a checkout with `pnpm deploy:env <env> [ref]` (`scripts/deploy.sh`),
@@ -204,7 +203,9 @@ See `docs/04-delivery/04-definition-of-done.md`. Ask before adding dependencies.
 
 ## Working style
 
-Work ticket by ticket from `docs/04-delivery/03-tickets.csv`, one ticket per session and branch
-(`/start-ticket <id>`). Before starting one, restate its acceptance criteria and the goal it serves. Stay inside the
+Work from `docs/04-delivery/03-tickets.csv` in batches: a group of related tickets on one batch
+branch (`batch/<slug>`), one commit per ticket (`/start-ticket <id>` for each). Run the fast
+checks (`git push`, `pnpm verify`) after each ticket and the full gate (`pnpm verify --full`)
+once, when the group is done, then merge the batch into dev. Before starting a ticket, restate its acceptance criteria and the goal it serves. Stay inside the
 ticket's module; ask before changing `prisma/schema.prisma`, `src/lib/` or `deploy/`. After
 finishing, run `pnpm typecheck && pnpm test:coverage` and summarise what changed.

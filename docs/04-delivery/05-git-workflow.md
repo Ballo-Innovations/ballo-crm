@@ -4,12 +4,13 @@
 
 | Branch  | Deploys to | Receives                                  | Merge style  |
 | ------- | ---------- | ----------------------------------------- | ------------ |
-| `dev`   | dev        | ticket branches                           | squash       |
+| `dev`   | dev        | batch branches                            | merge commit |
 | `stage` | stage      | `dev`, by promotion PR                    | merge commit |
 | `main`  | prod       | `stage`, by promotion PR; urgent hotfixes | merge commit |
 
-- Ticket branches are short-lived and start from `dev`: `feat/<ticket-id>-slug` (also `fix/`,
-  `chore/`, `docs/`, `test/`). One ticket per branch, one branch per PR.
+- Work goes in batches: a group of related tickets on one branch from `dev`, `batch/<slug>`,
+  one commit per ticket (its conventional commit message names the ticket), one PR per batch.
+  A lone urgent fix may still use its own `fix/<slug>` branch.
 - All three long-lived branches are protected: pull request required; no direct or force pushes.
   There is no CI, so nothing checks a PR for you: the author runs `pnpm verify` (below). An
   approval is not required, because the deadline is close: the author may merge their own PR
@@ -23,8 +24,8 @@
 
 ## Commits and PRs
 
-- Conventional commits (`feat:`, `fix:`, `chore:`, `test:`, `docs:`). The squash title is the
-  ticket's commit message: `feat(pipeline): kanban weighted totals (E1-04)`.
+- Conventional commits (`feat:`, `fix:`, `chore:`, `test:`, `docs:`). Each ticket's
+  commit on the batch branch names it: `feat(pipeline): kanban weighted totals (E1-04)`.
 - PR template: what / why / screenshot / ticket / test notes.
 - Add a line to `CHANGELOG.md` under `[Unreleased]`.
 
@@ -33,7 +34,9 @@
 There are no CI runs, so every check happens on your laptop before the merge. What broke dev
 before was a merge nobody had tested; these steps exist to stop that.
 
-1. **Start from fresh dev:** `git fetch origin && git switch -c feat/<ticket>-<slug> origin/dev`.
+1. **Start from fresh dev:** `git fetch origin && git switch -c batch/<slug> origin/dev`, then
+   work the group's tickets on it one by one, a commit each, with the fast checks (`git push`
+   and `pnpm verify`, sized to the change) after each.
    Work in your own worktree if others share the checkout.
 2. **Sync often:** at least daily, and always before opening and before merging a PR:
    `git fetch origin && git rebase origin/dev` (or `git merge origin/dev` once others have
@@ -72,8 +75,9 @@ before was a merge nobody had tested; these steps exist to stop that.
    - `pnpm verify:host` runs the whole gate, e2e included, on the host, detached from your
      laptop (`ballocrm dev verify-bg`, followed with `verify-status`): a stalled laptop or a
      dropped SSH session does not stop it. Use it when the laptop is too busy even for a browser.
-5. **Merging:** rebase on dev, run `pnpm verify` again (anything merged since counts), read the
-   whole diff, then squash-merge. Never merge with `[skip ci]` or "tests pass on my branch" from
+5. **Merging:** when the batch's tickets are done, rebase on dev, run the full gate once
+   (`pnpm verify --full`, or `pnpm verify:host` to keep it off the laptop), read the whole diff,
+   then merge the PR with a merge commit so each ticket keeps its own commit on dev. Never merge with `[skip ci]` or "tests pass on my branch" from
    before the rebase. After merging, pull dev and spend a minute in the app.
 6. **Deploying:** before a stage deploy, run `pnpm verify --full` (or `pnpm verify:host`) on the
    dev commit you are promoting. Deploy with `pnpm deploy:env dev|stage [ref]` from a checkout
