@@ -233,7 +233,7 @@ export async function exportAccount(actor: SessionUser, accountId: string): Prom
 export async function eraseAccount(
   actor: SessionUser,
   accountId: string,
-): Promise<{ contactsErased: number } & LeadErase> {
+): Promise<{ contactsErased: number }> {
   const db = tenantDb(actor.organisationId);
   assertCan(actor, "admin.manage");
   await accountOrThrow(db, accountId);
@@ -242,6 +242,8 @@ export async function eraseAccount(
     select: { firstName: true, lastName: true, email: true, phone: true },
   });
   const before = { contacts: people.length };
+  // The lead side's counts go on the audit row; the result stays as it was (E8-05).
+  let leads: LeadErase | null = null;
   return withAudit(
     {
       actor,
@@ -249,13 +251,13 @@ export async function eraseAccount(
       entityId: accountId,
       action: "ERASE",
       before,
-      after: (r: { contactsErased: number } & LeadErase) => r,
+      after: (r: { contactsErased: number }) => ({ ...r, ...leads }),
     },
     async () => {
       // E13-46: erase reaches the lead engine first, while the contacts still say who they are.
       const emails = people.flatMap((c) => (c.email ? [c.email] : []));
       const phones = people.flatMap((c) => (c.phone ? [c.phone] : []));
-      const leads = await eraseLeadData(db, await leadIdsFor(db, { accountId, emails, phones }), {
+      leads = await eraseLeadData(db, await leadIdsFor(db, { accountId, emails, phones }), {
         names: people.map((c) => `${c.firstName} ${c.lastName}`.trim()),
         emails,
         phones,
@@ -264,7 +266,7 @@ export async function eraseAccount(
         where: { accountId },
         data: { firstName: ERASED_NAME, lastName: "", email: null, phone: null, title: null },
       });
-      return { contactsErased: count, ...leads };
+      return { contactsErased: count };
     },
   );
 }
