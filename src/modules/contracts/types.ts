@@ -162,6 +162,8 @@ export type ContractDetail = ContractRow & {
   signers: SignerView[];
   createdAt: string;
   templateId: string;
+  /** The template text this contract renders from (its own copy). */
+  body: string;
   values: MergeValues;
   fields: string[];
   terminatedAt: string | null;
@@ -194,6 +196,8 @@ export type SigningView = {
   state: "ready" | "used" | "closed" | "waiting" | "expired";
   /** Once everyone has signed, a signer can download the signed copy with their link. */
   signedPdf: boolean;
+  /** Who sent it: the organisation's name, shown in the header. */
+  orgName: string;
   signer: { name: string; email: string; signedAt: string | null };
   contract: { title: string; accountName: string; annualValue: number; text: string };
   waitingOn: number;

@@ -174,18 +174,18 @@ function eventsOf(
       reminderCount: number;
     }[];
   },
-  audit: { createdAt: Date; after: Prisma.JsonValue }[],
+  audit: { at: Date; after: Prisma.JsonValue }[],
 ): ContractEvent[] {
   const ev: { at: Date; text: string }[] = [{ at: c.createdAt, text: "Draft created" }];
   for (const a of audit) {
     const after = (a.after ?? {}) as Record<string, unknown>;
-    if (after.pdfKey) ev.push({ at: a.createdAt, text: "PDF generated" });
-    if (after.status === "SENT") ev.push({ at: a.createdAt, text: "Sent for signature" });
+    if (after.pdfKey) ev.push({ at: a.at, text: "PDF generated" });
+    if (after.status === "SENT") ev.push({ at: a.at, text: "Sent for signature" });
     if (typeof after.resentTo === "string")
-      ev.push({ at: a.createdAt, text: `New link sent to ${after.resentTo}` });
+      ev.push({ at: a.at, text: `New link sent to ${after.resentTo}` });
     if (after.by === "schedule" && typeof after.status === "string") {
       ev.push({
-        at: a.createdAt,
+        at: a.at,
         text: `Became ${CONTRACT_STATUS_LABEL[after.status as keyof typeof CONTRACT_STATUS_LABEL]?.toLowerCase() ?? after.status}`,
       });
     }
@@ -234,8 +234,8 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
   const values = mergeOf(c.mergeData);
   const audit = await db.auditLog.findMany({
     where: { entity: "Contract", entityId: c.id },
-    select: { createdAt: true, after: true },
-    orderBy: { createdAt: "asc" },
+    select: { at: true, after: true },
+    orderBy: { at: "asc" },
     take: 100,
   });
   return {
@@ -246,6 +246,7 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
     hasSignedPdf: !!c.signedPdfKey,
     createdAt: c.createdAt.toISOString(),
     templateId: c.templateId,
+    body,
     values,
     fields: extractMergeFields(body),
     voidedAt: c.voidedAt?.toISOString() ?? null,
@@ -452,6 +453,7 @@ export async function getSigningView(token: string): Promise<SigningView | null>
           account: { select: { name: true } },
           body: true,
           signedPdfKey: true,
+          organisation: { select: { name: true } },
           template: { select: { body: true } },
           signers: { select: { signedAt: true, order: true } },
         },
@@ -463,6 +465,7 @@ export async function getSigningView(token: string): Promise<SigningView | null>
   const allSigned = c.signers.every((x) => x.signedAt);
   return {
     state: signingState(s, c.status, c.signers, new Date()),
+    orgName: c.organisation.name,
     signedPdf: allSigned && !!c.signedPdfKey && !!s.signedAt && c.status !== "VOIDED",
     signer: { name: s.name, email: s.email, signedAt: s.signedAt?.toISOString() ?? null },
     contract: {

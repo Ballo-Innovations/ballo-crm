@@ -41,6 +41,7 @@ export default async function RenewalsPage({
         openId={openId}
         contract={contract}
         canSend={can(user, "contracts.send")}
+        canCreateDeals={can(user, "records.edit")}
       />
     </>
   );
