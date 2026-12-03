@@ -201,16 +201,22 @@ case "$action" in
     # its dependencies installed (cached per lockfile), capped at 2 CPUs and 3.5 GB; and its
     # own Postgres on tmpfs, capped at 768 MB. Nothing here touches the environments' own
     # containers, data or deploy files, and the containers, network and source are removed
-    # when it ends, pass or fail. One run at a time (others queue, up to 3 hours), each at most 90 minutes.
+    # when it ends, pass or fail. Two lanes, one run at a time in each (others queue, up to 3
+    # hours), each run at most 90 minutes: verify-fast has its own lane and smaller caps (1.5
+    # CPUs, 2.25 GB, no database), so a two-minute pre-push check never waits behind a full run.
     [[ "$arg" =~ ^[0-9a-f]{40}$ ]] || die "$action needs a full 40-character commit SHA"
     [ "$env" != "prod" ] || die "verify runs on dev or stage only"
     mode="${action#verify}"
     mode="${mode#-}"
     mode="${mode:-full}"
     mkdir -p /var/lib/ballocrm
-    exec 9>/var/lib/ballocrm/verify.lock
+    lock=/var/lib/ballocrm/verify.lock cpus=2 mem=3584m heap=2560
+    if [ "$mode" = fast ]; then
+      lock=/var/lib/ballocrm/verify-fast.lock cpus=1.5 mem=2304m heap=1792
+    fi
+    exec 9>"$lock"
     if ! flock -n 9; then
-      echo "==> queued behind another verify run"
+      echo "==> queued behind another ${mode/full/verify} run in the same lane"
       flock -w 10800 9 || die "verify: another run is still going after 3 hours"
     fi
     run="ballocrm-verify-${arg:0:12}-$$"
@@ -267,11 +273,11 @@ DOCKERFILE
     # The whole source tree is mounted read-only and copied over /app (which keeps the image's
     # node_modules), so the checks see every file, e2e/ and docs/ included.
     set +e
-    timeout 90m docker run --name "$run-app" --network "$run" --cpus 2 --memory 3584m \
+    timeout 90m docker run --name "$run-app" --network "$run" --cpus "$cpus" --memory "$mem" \
       --shm-size=1g -v "$tmp/src:/work:ro" -v "$tmp/out:/out" \
       -e VERIFY_MODE="$mode" \
       -e DB_URL="postgresql://compass:compass@$run-db:5432/compass" \
-      -e NEXT_TELEMETRY_DISABLED=1 -e NODE_OPTIONS=--max-old-space-size=2560 \
+      -e NEXT_TELEMETRY_DISABLED=1 -e NODE_OPTIONS="--max-old-space-size=$heap" \
       "$image" bash -ec '
         cp -a /work/. /app/
         cd /app
@@ -416,7 +422,7 @@ DOCKERFILE
     docker run -d --name "$run-app" --network "$run" --cpus 2 --memory 3g \
       -p 127.0.0.1:13100:3000 -v "$run-src:/work:ro" \
       -e DB_URL="postgresql://compass:compass@$run-db:5432/compass" \
-      -e NEXT_TELEMETRY_DISABLED=1 -e NODE_OPTIONS=--max-old-space-size=2560 \
+      -e NEXT_TELEMETRY_DISABLED=1 -e NODE_OPTIONS="--max-old-space-size=$heap" \
       "$image" bash -ec '
         cp -a /work/. /app/
         cd /app
