@@ -12,8 +12,7 @@ import { AppError } from "@/lib/errors";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
-import { storeLeadRetention } from "@/modules/organisations/mutations";
-import { leadRetentionOf } from "@/modules/organisations/queries";
+import { leadRetentionOf, storeLeadRetention } from "@/lib/organisation";
 
 import { normaliseDnc, parseDncImport, readRetention, retentionCutoffs } from "./service";
 import {

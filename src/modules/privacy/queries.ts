@@ -5,7 +5,7 @@ import "server-only";
 import type { SessionUser } from "@/lib/auth";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
-import { leadRetentionOf } from "@/modules/organisations/queries";
+import { leadRetentionOf } from "@/lib/organisation";
 
 import { readRetention, retentionDays } from "./service";
 import { RETENTION, type DncRow, type RetentionKind, type RetentionSetting } from "./types";

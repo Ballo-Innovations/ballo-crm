@@ -462,14 +462,3 @@ export async function acceptInvite(
     async () => ({ organisationId, userId, email: invite.email, created: !existing }),
   );
 }
-
-/**
- * E13-46: stores the organisation's retention periods for lead data. Not audited here: the
- * privacy module's setRetention checks the role, validates the periods and audits the change.
- */
-export async function storeLeadRetention(
-  organisationId: string,
-  periods: Record<string, number>,
-): Promise<void> {
-  await db.organisation.update({ where: { id: organisationId }, data: { leadRetention: periods } });
-}
