@@ -11,12 +11,14 @@ import { handleBalloAdsWebhook } from "@/modules/integrations/webhook";
 import { prismaWebhookStore } from "@/modules/integrations/webhook-store";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
-import { markConversationRead, retryMessage, sendMessage } from "./mutations";
+import { addMessageContact, markConversationRead, retryMessage, sendMessage } from "./mutations";
 import {
   countUnreadConversations,
   getThread,
   listConversations,
+  searchAccountOptions,
   searchMessageContacts,
+  searchMessageLeads,
 } from "./queries";
 
 // E9-10 against a real database. The HTTP side of the adapters is faked (no service needed); the
@@ -412,5 +414,81 @@ describe("E9-10 read-only organisation (E12-11)", () => {
     } finally {
       await ro.remove();
     }
+  });
+});
+
+describe("E9-10 picker: add a contact, find leads", () => {
+  it("adds a contact to an account the user may edit, ready to message", async () => {
+    const { id } = await addMessageContact(rep, {
+      accountId,
+      firstName: "Chipo",
+      lastName: "Lungu",
+      phone: "097 765 4321",
+      email: "",
+    });
+    const thread = await getThread(rep, id);
+    expect(thread?.contact).toMatchObject({ name: "Chipo Lungu", phone: "+260977654321" });
+    expect(thread?.defaultChannel).toBe("whatsapp");
+    expect(
+      await org.db.auditLog.count({ where: { entity: "Contact", entityId: id, action: "CREATE" } }),
+    ).toBe(1);
+  });
+
+  it("needs a phone or an email, a real phone, and an account the user may edit", async () => {
+    const base = { accountId, firstName: "No", lastName: "Way" };
+    const none = await caught(addMessageContact(rep, base));
+    expect(none.code).toBe("VALIDATION");
+    const badPhone = await caught(addMessageContact(rep, { ...base, phone: "abc" }));
+    expect(badPhone.code).toBe("VALIDATION");
+    const notMine = await caught(
+      addMessageContact(rep, {
+        ...base,
+        accountId: (
+          await org.db.contact.findUniqueOrThrow({ where: { id: otherAccountContactId } })
+        ).accountId,
+        phone: "0971112223",
+      }),
+    );
+    expect(["FORBIDDEN", "NOT_FOUND"]).toContain(notMine.code);
+    expect((await caught(addMessageContact(readonly, { ...base, phone: "0971112223" }))).code).toBe(
+      "FORBIDDEN",
+    );
+  });
+
+  it("offers reps only their own accounts to add a contact to", async () => {
+    const mine = await searchAccountOptions(rep, TAG);
+    expect(mine.map((a) => a.id)).toEqual([accountId]);
+    expect((await searchAccountOptions(manager, TAG)).length).toBe(2);
+    expect(await searchAccountOptions(readonly, TAG)).toEqual([]);
+  });
+
+  it("finds worked, unconverted leads the user may see", async () => {
+    const lead = (data: {
+      contactName: string;
+      status?: "NEW" | "SUGGESTED";
+      ownerId?: string;
+      convertedAccountId?: string;
+    }) =>
+      org.db.lead.create({
+        data: { company: `${TAG} Leadco`, phone: "+260955123456", status: "NEW", ...data },
+      });
+    const open = await lead({ contactName: "Thandiwe Open", ownerId: rep.id });
+    await lead({ contactName: "Thandiwe Suggested", status: "SUGGESTED", ownerId: rep.id });
+    await lead({
+      contactName: "Thandiwe Converted",
+      ownerId: rep.id,
+      convertedAccountId: accountId,
+    });
+    const theirs = await lead({ contactName: "Thandiwe Theirs", ownerId: otherRep.id });
+
+    const forRep = await searchMessageLeads(rep, `thandiwe ${TAG}`);
+    expect(forRep).toEqual([
+      expect.objectContaining({ id: open.id, hasPhone: true, hasEmail: false, status: "NEW" }),
+    ]);
+    expect((await searchMessageLeads(manager, "thandiwe")).map((l) => l.id).sort()).toEqual(
+      [open.id, theirs.id].sort(),
+    );
+    expect(await searchMessageLeads(rep, "")).toEqual([]);
+    expect(await searchMessageLeads(outsider, "thandiwe")).toEqual([]);
   });
 });

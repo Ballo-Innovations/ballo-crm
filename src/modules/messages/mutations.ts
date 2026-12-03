@@ -5,7 +5,7 @@
 
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
+import { Stance, type Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
@@ -14,12 +14,14 @@ import { assertOrganisationWritable } from "@/lib/organisation";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { createContact } from "@/modules/accounts/mutations";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { getAdapter, type RegistryDeps } from "@/modules/integrations/registry";
 import type { AdapterResult } from "@/modules/integrations/types";
 
 import { channelsFor, markedRead, outboundTitle, resendContent, withDelivery } from "./service";
 import {
+  addMessageContactSchema,
   CHANNEL_LABEL,
   MESSAGE_TYPES,
   OUTBOUND_TYPE,
@@ -273,4 +275,25 @@ export async function markConversationRead(user: SessionUser, raw: unknown): Pro
       ),
   );
   return unread.length;
+}
+
+/**
+ * Adds a contact from the New message picker, so a rep can message someone who is not on file yet
+ * without leaving the page. Goes through the accounts module's audited createContact (records.edit
+ * on the account, phone to E.164, email checked); influence and stance start neutral and can be
+ * set on the account later. Returns the new contact's id.
+ */
+export async function addMessageContact(user: SessionUser, raw: unknown): Promise<{ id: string }> {
+  assertCan(user, "engagement.log");
+  const input = parseInput(addMessageContactSchema, raw);
+  const contact = await createContact(user, input.accountId, {
+    firstName: input.firstName,
+    lastName: input.lastName,
+    phone: input.phone,
+    email: input.email,
+    title: null,
+    influence: 3,
+    stance: Stance.NEUTRAL,
+  });
+  return { id: contact.id };
 }

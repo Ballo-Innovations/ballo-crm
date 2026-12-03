@@ -15,6 +15,7 @@ test.afterAll(async () => {
     select: { id: true },
   });
   const ids = accounts.map((a) => a.id);
+  await db.lead.deleteMany({ where: { company: { startsWith: TAG } } });
   await db.engagementEvent.deleteMany({ where: { accountId: { in: ids } } });
   await db.contact.deleteMany({ where: { accountId: { in: ids } } });
   await db.account.deleteMany({ where: { id: { in: ids } } });
@@ -164,5 +165,62 @@ test("New message opens the picker; an email-only contact gets Email with the ot
   // Empty send is refused with the field named.
   await composer.getByRole("button", { name: "Send Email" }).click();
   await expect(composer.getByText("Add a subject.")).toBeVisible();
+  await expectNoHorizontalScroll(page);
+});
+
+test("the picker lists matching leads, and adds a new contact to message straight away", async ({
+  page,
+}, info) => {
+  test.slow();
+  const prefix = `${TAG}-${info.project.name}${info.retry}c`;
+  const { account } = await setup(prefix);
+  const suffix = prefix.slice(-4);
+  const lead = await db.lead.create({
+    data: {
+      company: `${prefix} Leadco`,
+      contactName: `Kabwe Lead${suffix}`,
+      phone: "+260955000444",
+    },
+  });
+
+  await signIn(page);
+  await page.goto("/messages");
+  await page.getByRole("button", { name: "New message" }).first().click();
+  const picker = page.getByRole("dialog", { name: "New message" });
+  await picker.getByPlaceholder("Search a contact or account").fill(`Lead${suffix}`);
+  const leads = picker.getByRole("list", { name: "Leads" });
+  await expect(
+    leads.getByRole("link", { name: new RegExp(`Kabwe Lead${suffix}`) }),
+  ).toHaveAttribute("href", `/leads?open=${lead.id}`);
+
+  // Someone not on file: add them here, then the conversation opens ready to type.
+  await picker.getByPlaceholder("Search a contact or account").fill(`Natasha New${suffix}`);
+  await expect(picker.getByText(`No contacts match "Natasha New${suffix}".`)).toBeVisible();
+  await picker.getByRole("button", { name: "Add a contact" }).click();
+  const add = page.getByRole("dialog", { name: "Add a contact" });
+  await expect(add.getByLabel("First name")).toHaveValue("Natasha");
+  await expect(add.getByLabel("Last name")).toHaveValue(`New${suffix}`);
+  await add.getByRole("button", { name: "Add and message" }).click();
+  await expect(add.getByText("Pick an account.")).toBeVisible();
+  await expect(
+    add.getByText("Add a phone or an email, so there is a way to message them."),
+  ).toBeVisible();
+  await add.getByPlaceholder("Search an account").fill(prefix);
+  await add.getByRole("button", { name: account.name }).click();
+  await add.getByLabel("Phone").fill("97 555 0101");
+  await add.getByRole("button", { name: "Add and message" }).click();
+
+  await expect(page).toHaveURL(/c=/, { timeout: 15_000 });
+  const composer = page.getByRole("form", { name: `Message Natasha New${suffix}` });
+  await expect(composer.getByRole("radio", { name: "WhatsApp" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(composer.getByRole("radio", { name: "Email" })).toBeDisabled();
+  await expect(composer.getByLabel("Message")).toBeFocused();
+  const saved = await db.contact.findFirstOrThrow({
+    where: { accountId: account.id, lastName: `New${suffix}` },
+  });
+  expect(saved.phone).toBe("+260975550101");
   await expectNoHorizontalScroll(page);
 });

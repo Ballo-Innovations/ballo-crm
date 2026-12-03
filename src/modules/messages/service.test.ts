@@ -22,7 +22,12 @@ import {
   unavailableReason,
   withDelivery,
 } from "./service";
-import { messagesParamsSchema, sendMessageSchema, type MessageEventRow } from "./types";
+import {
+  addMessageContactSchema,
+  messagesParamsSchema,
+  sendMessageSchema,
+  type MessageEventRow,
+} from "./types";
 
 const at = (iso: string) => new Date(iso);
 const row = (over: Partial<MessageEventRow>): MessageEventRow => ({
@@ -341,5 +346,29 @@ describe("input schemas", () => {
 describe("scoring", () => {
   it("WhatsApp adds no engagement points (scoring spec lists only tours, demos, events, meetings and email replies)", () => {
     expect(ENGAGEMENT_WEIGHTS.WHATSAPP).toBe(0);
+  });
+});
+
+describe("addMessageContactSchema", () => {
+  const base = { accountId: "a1", firstName: "Chipo", lastName: "Lungu" };
+  it("needs a phone or an email, and names the phone field when both are missing", () => {
+    const r = addMessageContactSchema.safeParse(base);
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]).toMatchObject({
+      path: ["phone"],
+      message: "Add a phone or an email, so there is a way to message them.",
+    });
+    expect(addMessageContactSchema.safeParse({ ...base, phone: "0971234567" }).success).toBe(true);
+    expect(addMessageContactSchema.safeParse({ ...base, email: "c@kafue.test" }).success).toBe(
+      true,
+    );
+  });
+  it("needs an account and both names", () => {
+    expect(addMessageContactSchema.safeParse({ ...base, accountId: " ", phone: "1" }).success).toBe(
+      false,
+    );
+    expect(addMessageContactSchema.safeParse({ ...base, lastName: "", phone: "1" }).success).toBe(
+      false,
+    );
   });
 });
