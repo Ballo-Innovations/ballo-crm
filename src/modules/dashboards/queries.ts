@@ -6,11 +6,12 @@
 
 import "server-only";
 
+import { AppError } from "@/lib/errors";
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, assertCan, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
 import { getStageConfig } from "@/modules/pipeline/queries";
-
-import type { Sector } from "@prisma/client";
+import { listSectorOptions } from "@/modules/sectors/queries";
+import type { SectorKey } from "@/modules/sectors/types";
 
 import {
   arrAsOf,
@@ -91,7 +92,8 @@ export async function getExecutiveDashboard(
 export async function getVsi(user: RbacUser, now: Date = new Date()): Promise<VsiRow[]> {
   const db = tenantDb(user.organisationId);
   assertCan(user, "dashboards.executive");
-  const [accounts, deals] = await Promise.all([
+  const [sectors, accounts, deals] = await Promise.all([
+    listSectorOptions(db),
     db.account.findMany({
       select: {
         id: true,
@@ -107,6 +109,7 @@ export async function getVsi(user: RbacUser, now: Date = new Date()): Promise<Vs
   ]);
   return buildVsi(
     {
+      sectors,
       accounts,
       deals: deals.map((d) => ({
         sector: d.account.sector,
@@ -126,7 +129,7 @@ const OPEN = ["QUALIFY", "DISCOVER", "PROPOSE", "NEGOTIATE"] as const;
  */
 export async function getSectorDrilldown(
   user: RbacUser,
-  sector: Sector,
+  sector: SectorKey,
   now: Date = new Date(),
 ): Promise<SectorDrilldown> {
   const db = tenantDb(user.organisationId);
@@ -164,10 +167,14 @@ export async function getSectorDrilldown(
     }),
     db.product.findMany({ select: { code: true, name: true } }),
   ]);
+  const row = vsi.find((r) => r.sector === sector);
+  if (!row) throw new AppError("NOT_FOUND", "That sector isn't available.");
   const subs = accounts.flatMap((a) => a.subscriptions);
   return {
     sector,
-    vsi: vsi.find((r) => r.sector === sector)!,
+    name: row.name,
+    vsi: row,
+    ranked: vsi.length,
     accounts: accounts
       .map((a) => ({
         id: a.id,

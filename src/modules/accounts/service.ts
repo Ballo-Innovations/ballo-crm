@@ -4,17 +4,17 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`service.test.ts`).
 
-import type { EngagementType, Lifecycle, Role, Sector, Tier } from "@prisma/client";
+import type { EngagementType, Lifecycle, Role, Tier } from "@prisma/client";
 import { Stage } from "@prisma/client";
 
 import { toISODate } from "@/lib/dates";
 import { scopeFor } from "@/lib/rbac";
+import { DEFAULT_SECTOR_KEYS, type SectorKey } from "@/modules/sectors/types";
 
 import {
   ACCOUNT_SORTS,
   EVENT_TYPES,
   LIFECYCLES,
-  SECTORS,
   TIERS,
   type AccountListParams,
   type AccountOverview,
@@ -55,16 +55,20 @@ function int(v: string | undefined, fallback: number, max = Number.MAX_SAFE_INTE
 
 /**
  * Reads the list's URL state. Unknown values are dropped rather than rejected: URLs are
- * shared and hand-edited, and a bad filter should never break the page.
+ * shared and hand-edited, and a bad filter should never break the page. `sectorKeys` are the
+ * organisation's own sectors (E12-15).
  */
-export function parseListParams(raw: Raw): AccountListParams {
+export function parseListParams(
+  raw: Raw,
+  sectorKeys: readonly SectorKey[] = DEFAULT_SECTOR_KEYS,
+): AccountListParams {
   const sortRaw = first(raw.sort) ?? "";
   const desc = sortRaw.startsWith("-");
   const key = (desc ? sortRaw.slice(1) : sortRaw) as AccountSortKey;
   const known = ACCOUNT_SORTS.includes(key);
   return {
     q: (first(raw.q) ?? "").trim().slice(0, MAX_SEARCH),
-    sector: list(raw.sector, SECTORS),
+    sector: list(raw.sector, sectorKeys),
     tier: list(raw.tier, TIERS),
     lifecycle: list(raw.lifecycle, LIFECYCLES),
     sort: known ? key : DEFAULT_SORT,
@@ -104,7 +108,8 @@ export type RawAccount = {
   id: string;
   name: string;
   city: string | null;
-  sector: Sector;
+  sector: SectorKey;
+  sectorOption: { name: string };
   tier: Tier;
   lifecycle: Lifecycle;
   engagementScore: number;
@@ -120,6 +125,7 @@ export function toAccountRow(a: RawAccount): AccountRow {
     name: a.name,
     city: a.city,
     sector: a.sector,
+    sectorName: a.sectorOption.name,
     tier: a.tier,
     lifecycle: a.lifecycle,
     engagementScore: a.engagementScore,
@@ -136,7 +142,7 @@ const text = (a: string, b: string) => a.localeCompare(b, "en", { sensitivity: "
 
 const COMPARE: Record<AccountSortKey, (a: AccountRow, b: AccountRow) => number> = {
   name: (a, b) => text(a.name, b.name),
-  sector: (a, b) => text(a.sector, b.sector),
+  sector: (a, b) => text(a.sectorName, b.sectorName),
   tier: (a, b) => TIER_ORDER.get(a.tier)! - TIER_ORDER.get(b.tier)!,
   lifecycle: (a, b) => LIFECYCLE_ORDER.get(a.lifecycle)! - LIFECYCLE_ORDER.get(b.lifecycle)!,
   owner: (a, b) => text(a.owner, b.owner),
@@ -177,6 +183,7 @@ export function toAccountOverview(a: RawAccountOverview): AccountOverview {
     name: a.name,
     city: a.city,
     sector: a.sector,
+    sectorName: a.sectorOption.name,
     tier: a.tier,
     lifecycle: a.lifecycle,
     owner: a.owner.name,

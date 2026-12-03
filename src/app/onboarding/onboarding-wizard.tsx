@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { ArrowLeft, ArrowRight, Check, Info, Plus, Sparkles, Trash2 } from "lucide-react";
 
+import { newRowId, SectorEditor, type SectorDraft } from "@/components/sectors/sector-editor";
 import { AppButton } from "@/components/shared/app-button";
 import { LoaderPill } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
@@ -18,10 +19,11 @@ import { MAX_SETUP_PRODUCTS, type Setup } from "@/modules/onboarding/types";
 import { stageFieldErrors } from "@/modules/pipeline/service";
 import type { StageSetting } from "@/modules/pipeline/types";
 
-type Step = "business" | "pipeline" | "products";
+type Step = "business" | "pipeline" | "sectors" | "products";
 const STEPS: { key: Step; label: string }[] = [
   { key: "business", label: "Your business" },
   { key: "pipeline", label: "Pipeline" },
+  { key: "sectors", label: "Sectors" },
   { key: "products", label: "Products" },
 ];
 
@@ -36,6 +38,17 @@ const toRows = (setup: Setup): ProductRow[] =>
     price: String(p.listPrice / 100),
   }));
 
+/** Sector names as editor rows; onboarding only adds, renames, reorders and removes. */
+const toSectorRows = (names: readonly string[] = []): SectorDraft[] =>
+  names.map((name) => ({
+    id: newRowId(),
+    key: null,
+    name,
+    archived: false,
+    accounts: 0,
+    leads: 0,
+  }));
+
 const fieldClass =
   "bg-soft focus:bg-card focus:border-ink h-11 w-full min-w-0 rounded-full border-[1.5px] border-transparent px-4 text-[15px] outline-none transition-colors";
 
@@ -43,6 +56,7 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
   const [step, setStep] = useState<Step>("business");
   const [industry, setIndustry] = useState("");
   const [stages, setStages] = useState(templateSetup().stages);
+  const [sectors, setSectors] = useState(() => toSectorRows(templateSetup().sectors));
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [source, setSource] = useState<"ai" | "template" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +74,7 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
         return;
       }
       setStages(res.data.setup.stages);
+      setSectors(toSectorRows(res.data.setup.sectors));
       setProducts(toRows(res.data.setup));
       setSource(res.data.source);
       setStep("pipeline");
@@ -70,6 +85,7 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
       setError(null);
       const res = await completeOnboardingAction({
         stages,
+        sectors: sectors.map((s) => s.name.trim()).filter(Boolean),
         products: products
           .filter((p) => p.code.trim() || p.name.trim())
           .map((p) => ({
@@ -84,9 +100,15 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
       // A stage rule is shown next to its field, back on the stages step.
       const refused = stageFieldErrors(res.error.fields, stages).fields;
       setStageErrors(refused);
+      const sectorError = Object.entries(res.error.fields ?? {}).find(([k]) =>
+        k.startsWith("sectors"),
+      )?.[1];
       if (Object.keys(refused).length) {
         setStep("pipeline");
         setError("Fix the highlighted stages, then finish again.");
+      } else if (sectorError) {
+        setStep("sectors");
+        setError(sectorError);
       } else {
         setError(res.error.message);
       }
@@ -143,8 +165,8 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
             </h1>
             <p className="text-mute mt-2 text-[15px]">
               Tell us what you sell and who you sell it to. Brutus, our AI assistant, will draft
-              your pipeline stages and a starter product list. You review and change everything
-              before it is saved.
+              your pipeline stages, the sectors you sell into and a starter product list. You review
+              and change everything before it is saved.
             </p>
           </div>
           <label className="flex flex-col gap-2 text-sm font-semibold">
@@ -186,6 +208,38 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
           <StageEditor stages={stages} errors={stageErrors} onChange={setStage} disabled={saving} />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("business")}>
+              Back
+            </AppButton>
+            <AppButton icon={ArrowRight} onClick={() => setStep("sectors")}>
+              Next: sectors
+            </AppButton>
+          </div>
+        </section>
+      )}
+
+      {step === "sectors" && (
+        <section className="mt-6 flex flex-col gap-4">
+          <div>
+            <h1 className="text-[26px] leading-tight font-bold tracking-tight">
+              The sectors you sell into
+            </h1>
+            <p className="text-mute mt-2 text-[15px]">
+              Every account and lead gets one, and your sales index ranks them. Rename, reorder, add
+              or remove them; you can change them later in Settings.
+            </p>
+            <SourceNote source={source} />
+          </div>
+          <SectorEditor
+            rows={sectors}
+            onChange={(rows) => {
+              setSectors(rows);
+              setError(null);
+            }}
+            disabled={saving}
+            archivable={false}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("pipeline")}>
               Back
             </AppButton>
             <AppButton icon={ArrowRight} onClick={() => setStep("products")}>
@@ -273,7 +327,7 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
             Add a product
           </AppButton>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("pipeline")}>
+            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("sectors")}>
               Back
             </AppButton>
             <AppButton variant="hero" icon={Check} onClick={finish} loading={saving}>

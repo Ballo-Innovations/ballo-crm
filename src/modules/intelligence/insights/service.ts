@@ -5,10 +5,11 @@
 // Pure business logic - no DB access, no I/O. Unit tests: `insights.test.ts`. Every rule is one
 // entry in RULES; the thresholds are the constants below.
 
-import type { InsightSeverity, Sector } from "@prisma/client";
+import type { InsightSeverity } from "@prisma/client";
 
 import { formatZMWCompact } from "@/lib/money";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
+import { sectorName, sectorNames, sectorSlug } from "@/modules/sectors/service";
+import { DEFAULT_SECTORS, type SectorKey } from "@/modules/sectors/types";
 
 import type { InsightDraft, InsightSnapshot } from "./types";
 
@@ -24,6 +25,7 @@ export const INSIGHT_THRESHOLDS = {
 } as const;
 
 const DAY_MS = 86_400_000;
+const STANDARD_NAMES = sectorNames(DEFAULT_SECTORS);
 const OPEN = new Set(["QUALIFY", "DISCOVER", "PROPOSE", "NEGOTIATE"]);
 const HIGH = new Set(["GOLD", "PLATINUM"]);
 
@@ -105,11 +107,11 @@ const RULES: readonly Rule[] = [
   },
   // "Mining sector pipeline up 32% QoQ - 3 Gold+ deals in Negotiate." Nothing stores last
   // quarter's pipeline yet, so this states the share instead of a change.
-  function sectorPipeline({ deals }) {
+  function sectorPipeline({ deals, sectorNames: names = STANDARD_NAMES }) {
     const open = deals.filter(isOpen);
     const total = sum(open, (d) => d.weightedValue);
     if (!total) return [];
-    const bySector = new Map<Sector, Deal[]>();
+    const bySector = new Map<SectorKey, Deal[]>();
     for (const d of open) bySector.set(d.sector, [...(bySector.get(d.sector) ?? []), d]);
     const [sector, mine] = [...bySector].sort(
       (a, b) =>
@@ -122,7 +124,7 @@ const RULES: readonly Rule[] = [
       {
         type: "SECTOR_PIPELINE",
         severity: "INFO",
-        title: `${SECTOR_LABEL[sector]} holds ${pct(weighted / total)} of the weighted pipeline`,
+        title: `${sectorName(names, sector)} holds ${pct(weighted / total)} of the weighted pipeline`,
         body: `${formatZMWCompact(weighted)} across ${count(mine.length, "open deal", "open deals")}, ${strong} of them Gold or better in Negotiate.`,
         linkHref: `/pipeline?view=list&sector=${sector}`,
         accountId: null,
@@ -198,8 +200,8 @@ const RULES: readonly Rule[] = [
       ];
     });
   },
-  function sectorWhitespace({ accounts }) {
-    const bySector = new Map<Sector, typeof accounts>();
+  function sectorWhitespace({ accounts, sectorNames: names = STANDARD_NAMES }) {
+    const bySector = new Map<SectorKey, typeof accounts>();
     for (const a of accounts) {
       if (a.whitespaceValue > 0) bySector.set(a.sector, [...(bySector.get(a.sector) ?? []), a]);
     }
@@ -214,9 +216,9 @@ const RULES: readonly Rule[] = [
       {
         type: "SECTOR_WHITESPACE",
         severity: "OPPORTUNITY",
-        title: `${SECTOR_LABEL[sector]} has ${formatZMWCompact(sum(mine, (a) => a.whitespaceValue))} of whitespace`,
+        title: `${sectorName(names, sector)} has ${formatZMWCompact(sum(mine, (a) => a.whitespaceValue))} of whitespace`,
         body: `${count(mine.length, "account has", "accounts have")} recommended products they do not have yet, at list price.`,
-        linkHref: `/forecast/vsi/${sector.toLowerCase().replace(/_/g, "-")}`,
+        linkHref: `/forecast/vsi/${sectorSlug(sector)}`,
         accountId: null,
       },
     ];

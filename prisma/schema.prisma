@@ -23,17 +23,6 @@ enum Role {
   READONLY
 }
 
-enum Sector {
-  BANKING
-  MINING
-  TELECOMS
-  GOVERNMENT
-  NGO
-  RETAIL
-  ENERGY
-  EDUCATION_HEALTH
-}
-
 enum Lifecycle {
   PROSPECT
   ONBOARDING
@@ -284,6 +273,7 @@ model Organisation {
   integrationLogs    IntegrationLog[]
   aiArtifacts        AiArtifact[]
   pipelineStages     PipelineStage[]
+  sectorOptions      SectorOption[]
   notifications      Notification[]
   leadEvidence       LeadEvidence[]
   leadMessages       LeadMessage[]
@@ -371,8 +361,10 @@ model Account {
   organisationId   String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
   organisation     Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   name             String
-  sector           Sector
-  tier             Tier              @default(TIER3)
+  /// The key of one of the organisation's sectors (SectorOption, E12-15).
+  sector           String
+  sectorOption     SectorOption      @relation(fields: [organisationId, sector], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
+  tier            Tier              @default(TIER3)
   lifecycle        Lifecycle         @default(PROSPECT)
   employees        Int?
   sites            Int               @default(1)
@@ -396,7 +388,7 @@ model Account {
   leads            Lead[]
   watchedPages     WatchedPage[]
 
-  @@index([sector])
+  @@index([organisationId, sector])
   @@index([ownerId])
   @@index([organisationId])
 }
@@ -430,8 +422,10 @@ model Lead {
   contactName            String
   email                  String?
   phone                  String?
-  sector                 Sector?
-  source                 String?
+  /// The key of one of the organisation's sectors (SectorOption, E12-15).
+  sector                 String?
+  sectorOption           SectorOption?    @relation(fields: [organisationId, sector], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
+  source                String?
   status                 LeadStatus       @default(NEW)
   notes                  String?
   ownerId                String?
@@ -479,6 +473,7 @@ model Lead {
   watchedPages           WatchedPage[]
 
   @@unique([organisationId, channel, channelRef])
+  @@index([organisationId, sector])
   @@index([channel])
   @@index([organisationId, status, createdAt])
   @@index([organisationId, sourceKey])
@@ -537,6 +532,29 @@ model PipelineStage {
   enabled        Boolean      @default(true)
 
   @@unique([organisationId, stage])
+}
+
+/// One of an organisation's sectors (E12-15). Accounts and leads name it by `key`, which never
+/// changes: renaming changes `name` only, and the key is also the sector's address in links
+/// (/forecast/vsi/education-health). Every organisation starts with the standard eight, written
+/// by a trigger on Organisation (migration 20261203140000_sector_options). A sector in use
+/// cannot be deleted: the foreign keys from Account and Lead refuse it.
+model SectorOption {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// Upper-case letters, digits and underscores: BANKING, EDUCATION_HEALTH.
+  key            String
+  name           String
+  order          Int
+  /// Not offered for new accounts and leads; the ones that have it keep it.
+  archived       Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  accounts       Account[]
+  leads          Lead[]
+
+  @@unique([organisationId, key])
+  @@index([organisationId, order])
 }
 
 model CommitteeMember {
@@ -1034,7 +1052,8 @@ model LeadProfile {
   organisation     Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   /// Product codes from the organisation's catalogue.
   products         String[]
-  sectors          Sector[]
+  /// Keys of the organisation's sectors (SectorOption).
+  sectors          String[]
   /// Company size bands, e.g. "1-49", "50-500", "500+".
   sizeBands        String[]
   buyerRoles       String[]
@@ -1045,7 +1064,7 @@ model LeadProfile {
   signals          String[]
   searchPhrases    String[]
   keywords         String[]
-  excludedSectors  Sector[]
+  excludedSectors  String[]
   competitors      String[]
   partners         String[]
   exampleCustomers String[]

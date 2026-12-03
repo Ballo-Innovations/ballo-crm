@@ -49,7 +49,9 @@ describe("accountInputSchema", () => {
 
   it("names each field that is wrong", () => {
     try {
-      parseInput(accountInputSchema, { name: "", sector: "SPACE", tier: "TIER9", sites: "0" });
+      // "space!" is not a sector key at all; whether a well-formed key is one of the
+      // organisation's own sectors is checked on save (E12-15, sectors.int.test.ts).
+      parseInput(accountInputSchema, { name: "", sector: "space!", tier: "TIER9", sites: "0" });
       throw new Error("expected a validation error");
     } catch (e) {
       expect(e).toBeInstanceOf(AppError);

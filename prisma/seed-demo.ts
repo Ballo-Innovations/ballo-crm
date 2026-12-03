@@ -4,11 +4,12 @@ import type {
   EngagementType,
   Grade,
   Lifecycle,
-  Sector,
   Stage,
   Stance,
   Tier,
 } from "@prisma/client";
+
+import type { SectorKey } from "../src/modules/sectors/types";
 
 import { seedAccounts, seedUsers, type SeedAccount } from "./seed-data";
 
@@ -31,14 +32,14 @@ export const SEED_TODAY = new Date(Math.floor(Date.now() / DAY) * DAY);
 /** The oldest subscriptions: before last year, so they count in every comparison. */
 const LONG_STANDING = new Date("2025-01-01T00:00:00Z");
 /** Sectors that signed a lot of new services this quarter, so the index shows movement. */
-const GROWING: readonly Sector[] = ["MINING", "ENERGY", "NGO"];
+const GROWING: readonly SectorKey[] = ["MINING", "ENERGY", "NGO"];
 
 /**
  * When a demo account's subscription started. Most are long-standing; some started within the
  * last year (growth year on year); and in the growing sectors about half started this quarter
  * (growth quarter on quarter, and a change in the sector ranking, TC-51).
  */
-export function demoSubscriptionStart(sector: Sector, account: number, product: number): Date {
+export function demoSubscriptionStart(sector: SectorKey, account: number, product: number): Date {
   const quarterStart = Date.UTC(
     SEED_TODAY.getUTCFullYear(),
     Math.floor(SEED_TODAY.getUTCMonth() / 3) * 3,
@@ -86,7 +87,7 @@ const daysAhead = (n: number) => new Date(SEED_TODAY.getTime() + n * DAY);
 
 // ---------- the spec's tables ----------
 
-const SECTORS: Record<Sector, { count: number; tier1: number; names: string[] }> = {
+const SECTORS: Record<SectorKey, { count: number; tier1: number; names: string[] }> = {
   BANKING: {
     count: 10,
     tier1: 3,
@@ -380,7 +381,7 @@ function scoreDemo(accounts: SeedAccount[], deals: DemoOpportunity[], events: De
     if (SEED_TODAY.getTime() - e.occurredAt.getTime() >= 90 * DAY) continue;
     engagement.set(e.account, (engagement.get(e.account) ?? 0) + (EVENT_POINTS[e.type] ?? 0));
   }
-  const sectorMedian = new Map<Sector, number | null>();
+  const sectorMedian = new Map<SectorKey, number | null>();
   for (const a of accounts) {
     if (sectorMedian.has(a.sector)) continue;
     sectorMedian.set(
@@ -519,7 +520,10 @@ export function buildDemo(): Demo {
     (Object.entries(lifecycleLeft) as [Lifecycle, number][]).flatMap(([l, n]) => repeat(l, n)),
   );
   const accounts: DemoAccount[] = [];
-  for (const [sector, spec] of Object.entries(SECTORS) as [Sector, (typeof SECTORS)[Sector]][]) {
+  for (const [sector, spec] of Object.entries(SECTORS) as [
+    SectorKey,
+    (typeof SECTORS)[SectorKey],
+  ][]) {
     const have = v0.filter((a) => a.sector === sector);
     let tier1Left = spec.tier1 - have.filter((a) => a.tier === "TIER1").length;
     for (const name of spec.names.slice(0, spec.count - have.length)) {

@@ -18,18 +18,19 @@ import {
   NoResults,
 } from "@/components/shared/page-states";
 import { Pagination } from "@/components/shared/pagination";
+import { SectorName, useSectors } from "@/components/sectors/sectors-provider";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/modules/accounts/phone";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
 import { convertLeadAction, createLeadAction, updateLeadAction } from "@/modules/pipeline/actions";
 import { accountForConvert, leadAge, leadListToQuery } from "@/modules/pipeline/service";
 import { CHANNEL_LABEL } from "@/modules/pipeline/intake/types";
+import { offeredSectors, sectorFilterOptions, sectorOptionLabel } from "@/modules/sectors/service";
+import type { SectorOption } from "@/modules/sectors/types";
 import {
   EDITABLE_LEAD_STATUSES,
   LEAD_CHANNELS,
-  LEAD_SECTORS,
   LEAD_STATUS_LABEL,
   LEAD_STATUSES,
   LEAD_KIND_LABEL,
@@ -40,7 +41,8 @@ import {
 
 import { ImportLeadsDialog } from "./import-leads-dialog";
 
-const GROUPS: FilterGroup[] = [
+/** The filters; the sector list is the organisation's own (E12-15). */
+const groups = (sectors: readonly SectorOption[]): FilterGroup[] => [
   {
     key: "status",
     label: "Status",
@@ -49,7 +51,7 @@ const GROUPS: FilterGroup[] = [
   {
     key: "sector",
     label: "Sector",
-    options: LEAD_SECTORS.map((v) => ({ value: v, label: SECTOR_LABEL[v] })),
+    options: sectorFilterOptions(sectors),
   },
   {
     key: "channel",
@@ -82,7 +84,7 @@ const COLUMNS: Column<LeadRow>[] = [
     header: "Status",
     cell: (r) => <Pill strong={r.status === "QUALIFIED"}>{LEAD_STATUS_LABEL[r.status]}</Pill>,
   },
-  { key: "sector", header: "Sector", cell: (r) => (r.sector ? SECTOR_LABEL[r.sector] : "-") },
+  { key: "sector", header: "Sector", cell: (r) => <SectorName sector={r.sector} /> },
   {
     key: "channel",
     header: "Came in via",
@@ -128,6 +130,7 @@ export function LeadsList({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const { options: sectors } = useSectors();
   const [pending, startTransition] = useTransition();
   const [drawerPending, startDrawer] = useTransition();
   const [view, setView] = useOptimistic(params);
@@ -202,7 +205,7 @@ export function LeadsList({
                   searchPlaceholder="Search company, contact or email"
                   search={view.q}
                   onSearchChange={(q) => go({ q })}
-                  groups={GROUPS}
+                  groups={groups(sectors)}
                   selected={{
                     status: view.status,
                     sector: view.sector,
@@ -298,11 +301,11 @@ export function LeadsList({
 }
 
 function LeadDetails({ lead }: { lead: LeadRow }) {
-  const rows: [string, string | null][] = [
+  const rows: [string, React.ReactNode][] = [
     ["Contact", lead.contactName],
     ["Email", lead.email],
     ["Phone", lead.phone && formatPhone(lead.phone)],
-    ["Sector", lead.sector && SECTOR_LABEL[lead.sector]],
+    ["Sector", lead.sector && <SectorName sector={lead.sector} />],
     ["Came in via", CHANNEL_LABEL[lead.channel]],
     ["Kind", !lead.kind || lead.kind === "NEW_BUSINESS" ? null : LEAD_KIND_LABEL[lead.kind]],
     ["Account", lead.account?.name ?? null],
@@ -352,6 +355,7 @@ function LeadForm({
   onCancel: () => void;
 }) {
   const form = useRef<HTMLFormElement>(null);
+  const { options: sectors } = useSectors();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<string>(lead?.status ?? "NEW");
   const [saving, startSaving] = useTransition();
@@ -449,9 +453,9 @@ function LeadForm({
           )}
         >
           <option value="">Not set</option>
-          {LEAD_SECTORS.map((s) => (
-            <option key={s} value={s}>
-              {SECTOR_LABEL[s]}
+          {offeredSectors(sectors, lead?.sector).map((s) => (
+            <option key={s.key} value={s.key}>
+              {sectorOptionLabel(s)}
             </option>
           ))}
         </select>
@@ -589,6 +593,7 @@ function ConvertForm({
   onConverted: (opportunityId: string) => void;
   onCancel: () => void;
 }) {
+  const { options: sectors } = useSectors();
   const match = accounts.find((a) => a.name.toLowerCase() === lead.company.toLowerCase());
   const [target, setTarget] = useState<"new" | "existing">(match ? "existing" : "new");
   // A renewal, expansion or win-back lead converts onto its own account without asking (E13-03).
@@ -710,9 +715,9 @@ function ConvertForm({
                 className={cn(selectClass, errors.sector && "border-danger")}
               >
                 <option value="">Pick a sector</option>
-                {LEAD_SECTORS.map((s) => (
-                  <option key={s} value={s}>
-                    {SECTOR_LABEL[s]}
+                {offeredSectors(sectors, lead.sector).map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {sectorOptionLabel(s)}
                   </option>
                 ))}
               </select>

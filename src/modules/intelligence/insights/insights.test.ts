@@ -1,5 +1,7 @@
-import type { Grade, Sector, Stage } from "@prisma/client";
+import type { Grade, Stage } from "@prisma/client";
 import { describe, expect, it } from "vitest";
+
+import type { SectorKey } from "@/modules/sectors/types";
 
 import { generateInsights, insightKey, planInsightSync } from "./service";
 import { INSIGHT_TYPES, type InsightSnapshot } from "./types";
@@ -23,14 +25,14 @@ const deal = (over: Partial<InsightSnapshot["deals"][number]> = {}) => ({
   closeDate: ahead(90),
   lastActivityAt: ago(1),
   accountId: "a1",
-  sector: "MINING" as Sector,
+  sector: "MINING" as SectorKey,
   hasEconomicBuyer: true,
   ...over,
 });
 const account = (over: Partial<InsightSnapshot["accounts"][number]> = {}) => ({
   id: `a${++n}`,
   name: "Konkola Copper Resources",
-  sector: "MINING" as Sector,
+  sector: "MINING" as SectorKey,
   lifecycle: "ACTIVE" as const,
   arr: 300_000_00,
   toured: false,

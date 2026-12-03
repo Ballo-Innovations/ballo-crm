@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_SECTORS } from "@/modules/sectors/types";
+
 import {
   DEFAULT_PAGE_SIZE,
   formatHealth,
@@ -55,6 +57,12 @@ describe("parseListParams", () => {
   it("reads a leading minus as descending", () => {
     expect(parseListParams({ sort: "-name" })).toMatchObject({ sort: "name", dir: "desc" });
     expect(parseListParams({ sort: "arr" })).toMatchObject({ sort: "arr", dir: "asc" });
+  });
+
+  it("keeps only the organisation's own sectors (E12-15)", () => {
+    expect(parseListParams({ sector: "AGRI,BANKING" }, ["AGRI", "MINING"]).sector).toEqual([
+      "AGRI",
+    ]);
   });
 
   it("ignores values it does not know instead of failing (URLs get hand-edited)", () => {
@@ -129,6 +137,7 @@ describe("toAccountRow", () => {
     name: "Zambezi Commercial Bank",
     city: "Lusaka",
     sector: "BANKING" as const,
+    sectorOption: { name: "Financial services" },
     tier: "TIER1" as const,
     lifecycle: "ACTIVE" as const,
     engagementScore: 64,
@@ -152,6 +161,7 @@ describe("toAccountRow", () => {
       name: "Zambezi Commercial Bank",
       city: "Lusaka",
       sector: "BANKING",
+      sectorName: "Financial services",
       tier: "TIER1",
       lifecycle: "ACTIVE",
       engagementScore: 64,
@@ -169,11 +179,14 @@ describe("toAccountRow", () => {
   });
 });
 
+const STANDARD = new Map(DEFAULT_SECTORS.map((s) => [s.key, s.name]));
+
 const row = (name: string, extra: Partial<AccountRow> = {}): AccountRow => ({
   id: name,
   name,
   city: null,
   sector: "BANKING",
+  sectorName: STANDARD.get(extra.sector ?? "BANKING") ?? "",
   tier: "TIER2",
   lifecycle: "ACTIVE",
   engagementScore: 0,
@@ -235,6 +248,14 @@ describe("sortRows", () => {
     expect(names(sortRows(more, "engagement", "desc"))).toEqual(["B", "C", "A"]);
   });
 
+  it("sorts by the organisation's name for the sector, not its key (E12-15)", () => {
+    const renamed = [
+      row("A", { sector: "BANKING", sectorName: "Zambian banks" }),
+      row("B", { sector: "RETAIL", sectorName: "Agri dealers" }),
+    ];
+    expect(names(sortRows(renamed, "sector", "asc"))).toEqual(["B", "A"]);
+  });
+
   it("does not change the input array", () => {
     const before = names(rows);
     sortRows(rows, "name", "desc");
@@ -270,6 +291,7 @@ describe("toAccountOverview", () => {
     name: "Zambezi Commercial Bank",
     city: "Lusaka",
     sector: "BANKING" as const,
+    sectorOption: { name: "Financial services" },
     tier: "TIER1" as const,
     lifecycle: "ACTIVE" as const,
     engagementScore: 72,
@@ -294,6 +316,7 @@ describe("toAccountOverview", () => {
       name: "Zambezi Commercial Bank",
       city: "Lusaka",
       sector: "BANKING",
+      sectorName: "Financial services",
       tier: "TIER1",
       lifecycle: "ACTIVE",
       owner: "Mutale Banda",

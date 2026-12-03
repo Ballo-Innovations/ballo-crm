@@ -4,7 +4,9 @@
 // reply), `extractStructured` and `classifyText` return null and these rules decide. E13-28,
 // E13-29 and E13-32 extend the tables; the labelled sets in ../ai-fixtures/ hold them to a floor.
 
-import type { LeadTriage, Sector } from "@prisma/client";
+import type { LeadTriage } from "@prisma/client";
+
+import type { SectorKey } from "../../sectors/types";
 
 import { normaliseText } from "../../../lib/extraction-client";
 import type { CompanyProfile, TenderDocument } from "./schemas";
@@ -189,7 +191,7 @@ export const ZAMBIAN_TOWNS: readonly string[] = [
 ];
 
 /** Sector words, checked in this order; the first sector with a word in the text wins. */
-export const SECTOR_WORDS: readonly [Sector, readonly string[]][] = [
+export const SECTOR_WORDS: readonly [SectorKey, readonly string[]][] = [
   ["BANKING", ["bank", "banking", "microfinance", "lending", "savings and credit", "insurance"]],
   ["MINING", ["mine", "mining", "copper", "cobalt", "smelter", "ore", "quarry"]],
   ["TELECOMS", ["telecoms", "telecommunications", "internet service provider", "isp"]],

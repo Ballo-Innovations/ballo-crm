@@ -7,17 +7,17 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { DrawerActions } from "@/components/shared/docked-drawer";
 import { PillField } from "@/components/shared/pill-field";
+import { useSectors } from "@/components/sectors/sectors-provider";
 import { cn } from "@/lib/utils";
 import { updateAccountAction } from "@/modules/accounts/actions";
 import {
   LIFECYCLE_LABEL,
   LIFECYCLES,
-  SECTOR_LABEL,
-  SECTORS,
   TIER_LABEL,
   TIERS,
   type AccountEditFields,
 } from "@/modules/accounts/types";
+import { offeredSectors, sectorOptionLabel } from "@/modules/sectors/service";
 
 const FIX_TOAST = "account-form-errors";
 const SELECT =
@@ -39,6 +39,7 @@ export function AccountForm({
   owners: { id: string; name: string }[];
   onDone: () => void;
 }) {
+  const { options: sectors } = useSectors();
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -114,7 +115,7 @@ export function AccountForm({
         "sector",
         "Sector",
         account.sector,
-        SECTORS.map((s) => [s, SECTOR_LABEL[s]]),
+        offeredSectors(sectors, account.sector).map((s) => [s.key, sectorOptionLabel(s)]),
       )}
       <div className="grid gap-x-3 sm:grid-cols-2">
         {select(

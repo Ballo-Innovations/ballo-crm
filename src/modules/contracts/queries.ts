@@ -11,7 +11,6 @@ import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, can } from "@/lib/rbac";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
 
 import { appUrl } from "./links";
 import {
@@ -177,7 +176,7 @@ export async function prefillFor(
     select: {
       name: true,
       city: true,
-      sector: true,
+      sectorOption: { select: { name: true } },
       contacts: {
         select: { firstName: true, lastName: true, title: true },
         orderBy: { influence: "desc" },
@@ -208,7 +207,7 @@ export async function prefillFor(
       account: {
         name: account.name,
         city: account.city,
-        sectorLabel: SECTOR_LABEL[account.sector],
+        sectorLabel: account.sectorOption.name,
       },
       contact: contact
         ? { name: `${contact.firstName} ${contact.lastName}`, title: contact.title }

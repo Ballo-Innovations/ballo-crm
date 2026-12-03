@@ -21,16 +21,21 @@ import {
   playbookProgress,
   togglePlaybookTask,
 } from "./service";
+import { DEFAULT_SECTORS } from "@/modules/sectors/types";
+
 import type { CommitteeMemberView, StrategicRow } from "./types";
 
 // E3-03: the ABM tab lists only Tier 1 and Tier 2 accounts with sector, tier, owner, ARR,
 // engagement score and open pipeline; sortable and searchable.
+
+const STANDARD = new Map(DEFAULT_SECTORS.map((s) => [s.key, s.name]));
 
 const row = (over: Partial<StrategicRow>): StrategicRow => ({
   id: "a",
   name: "Zambezi Commercial Bank",
   city: "Lusaka",
   sector: "BANKING",
+  sectorName: STANDARD.get(over.sector ?? "BANKING") ?? "",
   tier: "TIER1",
   owner: "Mutale Banda",
   engagementScore: 50,
@@ -84,6 +89,7 @@ describe("toStrategicRow", () => {
         name: "ZedMobile",
         city: null,
         sector: "TELECOMS",
+        sectorOption: { name: "Telecoms" },
         tier: "TIER2",
         engagementScore: 61,
         owner: { name: "Chanda Mwila" },
@@ -101,6 +107,7 @@ describe("toStrategicRow", () => {
       name: "ZedMobile",
       city: null,
       sector: "TELECOMS",
+      sectorName: "Telecoms",
       tier: "TIER2",
       owner: "Chanda Mwila",
       engagementScore: 61,

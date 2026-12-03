@@ -6,7 +6,8 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import type { Sector } from "@prisma/client";
+import type { SectorKey } from "@/modules/sectors/types";
+
 import { z } from "zod";
 
 import { normalizePhone } from "@/modules/accounts/phone";
@@ -465,7 +466,7 @@ export function formatCallDuration(seconds: number): string {
 
 /** Assumed eSPF contract: the account and the product codes of its active services, sorted. */
 export function buildEspfPayload(
-  account: { id: string; name: string; sector: Sector },
+  account: { id: string; name: string; sector: SectorKey },
   subscriptions: readonly { productCode: string; active: boolean }[],
 ): EspfAccountPayload {
   const services = [

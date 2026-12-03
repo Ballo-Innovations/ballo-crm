@@ -8,6 +8,7 @@ import type { CommitteeRole, LeadChannel, LeadKind, Role, Stage } from "@prisma/
 import { toISODate } from "@/lib/dates";
 
 import { canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
+import { DEFAULT_SECTOR_KEYS, type SectorKey } from "@/modules/sectors/types";
 
 import {
   type BoardCard,
@@ -16,7 +17,6 @@ import {
   GRADES,
   KEY_COMMITTEE_ROLES,
   LEAD_CHANNELS,
-  LEAD_SECTORS,
   LEAD_STATUSES,
   type LeadListParams,
   OPEN_STAGES,
@@ -42,12 +42,15 @@ function int(v: string | undefined, fallback: number, max = Number.MAX_SAFE_INTE
   return Number.isInteger(n) && n >= 1 ? Math.min(n, max) : fallback;
 }
 
-/** The leads list's URL state; unknown values are dropped, never an error. */
-export function parseLeadListParams(raw: Raw): LeadListParams {
+/** The leads list's URL state; unknown values (sectors the organisation lacks) are dropped. */
+export function parseLeadListParams(
+  raw: Raw,
+  sectorKeys: readonly SectorKey[] = DEFAULT_SECTOR_KEYS,
+): LeadListParams {
   return {
     q: (first(raw.q) ?? "").trim().slice(0, 100),
     status: list(raw.status, LEAD_STATUSES),
-    sector: list(raw.sector, LEAD_SECTORS),
+    sector: list(raw.sector, sectorKeys),
     ...channelParam(list(raw.channel, LEAD_CHANNELS)),
     page: int(first(raw.page), 1),
     pageSize: int(first(raw.pageSize), LEAD_PAGE_SIZE, 100),
@@ -240,13 +243,16 @@ function ids(v: string | string[] | undefined): string[] {
   return [...new Set(values.map((s) => s.trim()).filter((s) => /^[\w-]{1,40}$/.test(s)))];
 }
 
-/** The board's URL state; unknown values are dropped, never an error. */
-export function parseBoardParams(raw: Raw): BoardParams {
+/** The board's URL state; unknown values (sectors the organisation lacks) are dropped. */
+export function parseBoardParams(
+  raw: Raw,
+  sectorKeys: readonly SectorKey[] = DEFAULT_SECTOR_KEYS,
+): BoardParams {
   return {
     q: (first(raw.q) ?? "").trim().slice(0, 100),
     owner: ids(raw.owner),
     grade: list(raw.grade, GRADES),
-    sector: list(raw.sector, LEAD_SECTORS),
+    sector: list(raw.sector, sectorKeys),
   };
 }
 

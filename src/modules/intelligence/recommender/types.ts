@@ -1,7 +1,9 @@
 // intelligence module, recommender - types for the cross-sell rule engine (E5-01).
 // Spec: docs/01-product/04-cross-sell-recommender-spec.md.
 
-import type { Lifecycle, Sector } from "@prisma/client";
+import type { Lifecycle } from "@prisma/client";
+
+import type { SectorKey } from "@/modules/sectors/types";
 
 export type CatalogueProduct = {
   code: string;
@@ -19,7 +21,7 @@ export type Rule = {
   /** The account must have at least one product in this category. */
   hasCategory?: string;
   /** The account's sector must be one of these. */
-  sectors?: readonly Sector[];
+  sectors?: readonly SectorKey[];
   /** The account must have at least this many sites. */
   minSites?: number;
   /** Share of sector peers that must have the product (rule 6); recommends any such product. */
@@ -41,7 +43,7 @@ export type ModifierKey =
 
 /** Everything the rules and modifiers read about one account. Plain values: the engine is pure. */
 export type AccountFacts = {
-  sector: Sector;
+  sector: SectorKey;
   sites: number;
   lifecycle: Lifecycle;
   /** Product codes the account has an active subscription for. */

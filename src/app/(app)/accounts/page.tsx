@@ -22,6 +22,7 @@ import { listAccountDeals, listRecommendations } from "@/modules/intelligence/qu
 import { AccountsList } from "./accounts-list";
 import { AccountsTabs } from "./accounts-tabs";
 import { getMarketingConsent } from "@/modules/cims/queries";
+import { sectorKeys } from "@/modules/sectors/queries";
 
 export const metadata: Metadata = { title: "Accounts" };
 
@@ -45,7 +46,7 @@ export default async function AccountsPage({
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
   // The ABM tab (`?tab=abm`) is rewritten to src/app/(app)/abm (next.config.ts).
   const showAbm = can(user, "abm.manage");
-  const params = parseListParams(raw);
+  const params = parseListParams(raw, await sectorKeys(user));
   const section: AccountSection =
     (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
   const eventLimit = Math.min(Math.max(Number(raw.events) || TIMELINE_PAGE, TIMELINE_PAGE), 500);

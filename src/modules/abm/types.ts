@@ -5,8 +5,10 @@
 // a stage, grade or role.
 
 import { CommitteeRole, Tier } from "@prisma/client";
-import type { Sector, Stage, Stance } from "@prisma/client";
+import type { Stage, Stance } from "@prisma/client";
 import { z } from "zod";
+
+import type { SectorKey } from "@/modules/sectors/types";
 
 // ---------- Strategic accounts (E3-03) ----------
 
@@ -38,7 +40,9 @@ export type StrategicRow = {
   id: string;
   name: string;
   city: string | null;
-  sector: Sector;
+  sector: SectorKey;
+  /** The organisation's name for the sector (E12-15). */
+  sectorName: string;
   tier: Tier;
   owner: string;
   engagementScore: number;
@@ -161,7 +165,8 @@ export type PlaybookToggleInput = z.output<typeof playbookToggleSchema>;
 export type AbmAccountDetail = {
   id: string;
   name: string;
-  sector: Sector;
+  sector: SectorKey;
+  sectorName: string;
   tier: Tier;
   owner: string;
   plan: AccountPlanView | null;

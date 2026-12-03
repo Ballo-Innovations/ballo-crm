@@ -3,7 +3,9 @@
 //
 // Types for this module. Enums come from Prisma - never string-literal a stage, grade or role.
 
-import type { Grade, Sector, Stage } from "@prisma/client";
+import type { Grade, Stage } from "@prisma/client";
+
+import type { SectorKey } from "@/modules/sectors/types";
 
 // ---------- Executive dashboard (E6-01) ----------
 
@@ -66,7 +68,7 @@ export type TopAccount = {
   rank: number;
   id: string;
   name: string;
-  sector: Sector;
+  sector: SectorKey;
   /** Sum of active subscriptions, ngwee. */
   arr: number;
   /** The open deal with the biggest amount, for its grade badge; null with no open deal. */
@@ -96,10 +98,12 @@ export type VsiSubscription = {
   active: boolean;
 };
 
-export type VsiAccount = { id: string; sector: Sector; subscriptions: VsiSubscription[] };
+export type VsiAccount = { id: string; sector: SectorKey; subscriptions: VsiSubscription[] };
 
 export type VsiRow = {
-  sector: Sector;
+  sector: SectorKey;
+  /** The organisation's name for the sector (E12-15). */
+  name: string;
   /** 1 is the sector with the most ARR. */
   rank: number;
   /** Rank at the start of this quarter; null when the sector had no ARR then. */
@@ -128,9 +132,13 @@ export type TrendPoint = { key: string; label: string; current: boolean; arr: nu
 export type MixSlice = { code: string; name: string; arr: number; /** 0 to 1. */ share: number };
 
 export type SectorDrilldown = {
-  sector: Sector;
+  sector: SectorKey;
+  /** The organisation's name for the sector (E12-15). */
+  name: string;
   /** The sector's row of the index. */
   vsi: VsiRow;
+  /** How many sectors the index ranks, for "Rank 2 of 8". */
+  ranked: number;
   accounts: {
     id: string;
     name: string;

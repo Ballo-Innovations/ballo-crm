@@ -4,10 +4,11 @@ import { ArrowUpRight, X } from "lucide-react";
 import Link from "next/link";
 
 import { useStageConfig } from "@/components/pipeline/stage-settings";
+import { SectorName } from "@/components/sectors/sectors-provider";
 import { GradeBadge } from "@/components/shared/pills";
 import { formatDate } from "@/lib/dates";
 import { formatZMWCompact } from "@/lib/money";
-import { SECTOR_LABEL, TIER_LABEL } from "@/modules/accounts/types";
+import { TIER_LABEL } from "@/modules/accounts/types";
 import { ENGAGEMENT_TYPE_LABEL } from "@/modules/engagement/types";
 import type { AccountContext, ThreadContact } from "@/modules/messages/types";
 
@@ -29,7 +30,7 @@ export function AccountPanel({
         <div className="min-w-0 flex-1">
           <h2 className="text-lg leading-tight font-semibold">{account.name}</h2>
           <p className="text-mute mt-0.5 text-[13px]">
-            {SECTOR_LABEL[account.sector]} · {TIER_LABEL[account.tier]}
+            <SectorName sector={account.sector} /> · {TIER_LABEL[account.tier]}
           </p>
         </div>
         {onClose && (

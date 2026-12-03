@@ -14,6 +14,7 @@ import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 import { saveStageSettings } from "@/modules/pipeline/mutations";
+import { applyProposedSectors } from "@/modules/sectors/mutations";
 
 import { acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
 import { businessProfileSchema, setupSchema, type Setup, type SetupDraft } from "./types";
@@ -88,7 +89,7 @@ function safeJson(text: string): unknown {
 }
 
 /**
- * The last step (ADMIN only): saves the stage settings and the starter products the admin
+ * The last step (ADMIN only): saves the stage settings, the sectors and the starter products the admin
  * confirmed, and marks the organisation as set up. Products already in the catalogue with the
  * same code are updated, so running it twice changes nothing. Audited.
  */
@@ -103,6 +104,8 @@ export async function completeOnboarding(
   const db = tenantDb(org.id);
 
   await saveStageSettings(user, setup.stages);
+  // The sectors it confirmed (E12-15): matching ones keep their key, unused ones go.
+  if (setup.sectors) await applyProposedSectors(user, setup.sectors);
   return withAudit<Setup>(
     {
       actor: user,

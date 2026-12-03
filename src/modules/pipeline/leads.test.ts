@@ -53,7 +53,9 @@ describe("leadInputSchema", () => {
         contactName: "",
         email: "nope",
         phone: "1",
-        sector: "PIRATES",
+        // Not a sector key at all. Whether a well-formed key is one of the organisation's own
+        // sectors is checked when the lead is saved (E12-15, sectors.int.test.ts).
+        sector: "pirates!",
         status: "CONVERTED",
       });
     } catch (e) {

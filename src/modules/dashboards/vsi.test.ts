@@ -1,5 +1,6 @@
-import type { Sector } from "@prisma/client";
 import { describe, expect, it } from "vitest";
+
+import { DEFAULT_SECTORS, type SectorKey } from "@/modules/sectors/types";
 
 import { arrAsOf, buildVsi, formatGrowth, type VsiAccount } from "./service";
 
@@ -16,7 +17,7 @@ const sub = (annualValue: number, start: string, end: string | null = null, acti
   active,
 });
 let n = 0;
-const account = (sector: Sector, subscriptions: VsiAccount["subscriptions"]): VsiAccount => ({
+const account = (sector: SectorKey, subscriptions: VsiAccount["subscriptions"]): VsiAccount => ({
   id: `a${++n}`,
   sector,
   subscriptions,
@@ -57,13 +58,13 @@ describe("buildVsi", () => {
     account("RETAIL", [sub(40, "2026-11-01")]),
   ];
   const deals = [
-    { sector: "BANKING" as Sector, stage: "NEGOTIATE" as const, weightedValue: 500 },
-    { sector: "BANKING" as Sector, stage: "QUALIFY" as const, weightedValue: 50 },
-    { sector: "BANKING" as Sector, stage: "CLOSED_WON" as const, weightedValue: 999 },
-    { sector: "MINING" as Sector, stage: "PROPOSE" as const, weightedValue: 70 },
+    { sector: "BANKING" as SectorKey, stage: "NEGOTIATE" as const, weightedValue: 500 },
+    { sector: "BANKING" as SectorKey, stage: "QUALIFY" as const, weightedValue: 50 },
+    { sector: "BANKING" as SectorKey, stage: "CLOSED_WON" as const, weightedValue: 999 },
+    { sector: "MINING" as SectorKey, stage: "PROPOSE" as const, weightedValue: 70 },
   ];
-  const vsi = buildVsi({ accounts, deals }, NOW);
-  const row = (s: Sector) => vsi.find((r) => r.sector === s)!;
+  const vsi = buildVsi({ sectors: DEFAULT_SECTORS, accounts, deals }, NOW);
+  const row = (s: SectorKey) => vsi.find((r) => r.sector === s)!;
 
   it("has one row per sector, ranked by ARR, highest first", () => {
     expect(vsi).toHaveLength(8);
@@ -122,6 +123,7 @@ describe("buildVsi", () => {
   it("breaks an ARR tie by pipeline, then by sector, so ranks are stable", () => {
     const tied = buildVsi(
       {
+        sectors: DEFAULT_SECTORS,
         accounts: [
           account("ENERGY", [sub(100, "2025-01-01")]),
           account("NGO", [sub(100, "2025-01-01")]),
@@ -164,9 +166,10 @@ describe("growth = (ARR now - ARR prior) / ARR prior, for one sector", () => {
     [0, 100, null], // nothing to grow from
     [0, 0, null],
   ])("prior %i, now %i -> QoQ and YoY %s", (prior, current, expected) => {
-    const row = buildVsi({ accounts: sector(prior, current), deals: [] }, NOW).find(
-      (r) => r.sector === "ENERGY",
-    )!;
+    const row = buildVsi(
+      { sectors: DEFAULT_SECTORS, accounts: sector(prior, current), deals: [] },
+      NOW,
+    ).find((r) => r.sector === "ENERGY")!;
     expect(row.arr).toBe(current);
     if (expected === null) {
       expect(row.growthQoQ).toBeNull();
@@ -183,6 +186,7 @@ describe("rank by ARR with movement against last quarter", () => {
   // Now: NGO 400, Mining 300, Banking 0 (its only contract ended in October).
   const vsi = buildVsi(
     {
+      sectors: DEFAULT_SECTORS,
       accounts: [
         account("MINING", [sub(300, "2025-01-01")]),
         account("BANKING", [sub(200, "2025-01-01", "2026-10-15", false)]),
@@ -192,7 +196,7 @@ describe("rank by ARR with movement against last quarter", () => {
     },
     NOW,
   );
-  it.each<[Sector, number | null, number, number | null]>([
+  it.each<[SectorKey, number | null, number, number | null]>([
     ["NGO", 3, 1, 2], // up two places
     ["MINING", 1, 2, -1],
     ["BANKING", 2, 3, -1], // first of the sectors with no ARR, by name
@@ -205,6 +209,7 @@ describe("rank by ARR with movement against last quarter", () => {
 describe("penetration counts only accounts with an active subscription", () => {
   const vsi = buildVsi(
     {
+      sectors: DEFAULT_SECTORS,
       accounts: [
         account("ENERGY", [sub(100, "2025-01-01")]), // customer
         account("ENERGY", [sub(100, "2025-01-01", "2026-06-30", false)]), // ended
@@ -222,5 +227,33 @@ describe("penetration counts only accounts with an active subscription", () => {
       customers: 1,
       penetration: 0.2,
     });
+  });
+});
+
+describe("the rows are the organisation's own sectors (E12-15)", () => {
+  const sectors = [
+    { key: "AGRI", name: "Agriculture", archived: false },
+    { key: "BANKING", name: "Financial services", archived: false },
+    { key: "MINING", name: "Mining", archived: true }, // archived, still has an account
+    { key: "NGO", name: "NGO", archived: true }, // archived, nothing left
+  ];
+  const vsi = buildVsi(
+    {
+      sectors,
+      accounts: [
+        account("AGRI", [sub(50, "2025-01-01")]),
+        account("MINING", [sub(10, "2025-01-01")]),
+      ],
+      deals: [],
+    },
+    NOW,
+  );
+
+  it("has a row per sector in use, plus an archived one that still has accounts", () => {
+    expect(vsi.map((r) => r.sector)).toEqual(["AGRI", "MINING", "BANKING"]);
+  });
+
+  it("carries the organisation's name for each sector", () => {
+    expect(vsi.map((r) => r.name)).toEqual(["Agriculture", "Mining", "Financial services"]);
   });
 });

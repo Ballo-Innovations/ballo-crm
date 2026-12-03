@@ -19,6 +19,7 @@ import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queri
 import { listInvites } from "@/modules/organisations/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
+import { getSectorSettings } from "@/modules/sectors/queries";
 
 import { ApiDocsTab } from "./api-docs-tab";
 import { ApiKeysTab } from "./api-keys-tab";
@@ -28,6 +29,7 @@ import { BillingTab } from "./billing-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
+import { SectorsLoading, SectorsTab } from "./sectors-tab";
 import { StagesLoading, StagesTab } from "./stages-tab";
 import { UsersTab } from "./users-tab";
 import { WebhookSecretsLoading, WebhookSecretsSection } from "./webhook-secrets-section";
@@ -39,6 +41,7 @@ const TABS = [
   { key: "audit", label: "Audit log" },
   { key: "products", label: "Products" },
   { key: "stages", label: "Pipeline stages" },
+  { key: "sectors", label: "Sectors" },
   { key: "keys", label: "API keys" },
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
@@ -91,6 +94,10 @@ export default async function SettingsPage({
           <Suspense fallback={<StagesLoading />}>
             <StagesSection user={user} />
           </Suspense>
+        ) : tab === "sectors" ? (
+          <Suspense fallback={<SectorsLoading />}>
+            <SectorsSection user={user} />
+          </Suspense>
         ) : tab === "products" ? (
           <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
         ) : tab === "dnc" ? (
@@ -129,6 +136,11 @@ async function WebhookSecretsServer({ user }: { user: SessionUser }) {
   return (
     <WebhookSecretsSection data={await listWebhookSecrets(user).catch(() => "error" as const)} />
   );
+}
+
+/** Read inside its own boundary, so the tab shows its loading state while the sectors load. */
+async function SectorsSection({ user }: { user: SessionUser }) {
+  return <SectorsTab sectors={await getSectorSettings(user).catch(() => "error" as const)} />;
 }
 
 /** Read inside its own boundary, so the tab shows its loading state while the stages load. */

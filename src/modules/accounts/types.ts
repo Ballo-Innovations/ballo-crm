@@ -4,27 +4,18 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
-import { EngagementType, Lifecycle, Sector, Stance, Tier } from "@prisma/client";
+import { EngagementType, Lifecycle, Stance, Tier } from "@prisma/client";
 import { z } from "zod";
+
+import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
 
 import { normalizePhone } from "./phone";
 
-export const SECTORS = Object.values(Sector);
+// Sectors are each organisation's own list (E12-15): see src/modules/sectors.
 export const TIERS = Object.values(Tier);
 export const LIFECYCLES = Object.values(Lifecycle);
 
 /** Sentence-case labels for the UI (design system, "Text"). */
-export const SECTOR_LABEL: Record<Sector, string> = {
-  BANKING: "Banking",
-  MINING: "Mining",
-  TELECOMS: "Telecoms",
-  GOVERNMENT: "Government",
-  NGO: "NGO",
-  RETAIL: "Retail",
-  ENERGY: "Energy",
-  EDUCATION_HEALTH: "Education & health",
-};
-
 export const TIER_LABEL: Record<Tier, string> = {
   TIER1: "Tier 1",
   TIER2: "Tier 2",
@@ -55,7 +46,7 @@ export type SortDir = "asc" | "desc";
 /** The accounts list's URL state: `?q&sector&tier&lifecycle&sort&page&pageSize`. */
 export type AccountListParams = {
   q: string;
-  sector: Sector[];
+  sector: SectorKey[];
   tier: Tier[];
   lifecycle: Lifecycle[];
   sort: AccountSortKey;
@@ -69,7 +60,9 @@ export type AccountRow = {
   id: string;
   name: string;
   city: string | null;
-  sector: Sector;
+  sector: SectorKey;
+  /** The organisation's name for the sector (E12-15). */
+  sectorName: string;
   tier: Tier;
   lifecycle: Lifecycle;
   owner: string;
@@ -95,7 +88,9 @@ export type AccountOverview = {
   id: string;
   name: string;
   city: string | null;
-  sector: Sector;
+  sector: SectorKey;
+  /** The organisation's name for the sector (E12-15). */
+  sectorName: string;
   tier: Tier;
   lifecycle: Lifecycle;
   owner: string;
@@ -274,7 +269,7 @@ export const accountInputSchema = z.object({
     .trim()
     .min(1, "Enter the account name.")
     .max(120, "Keep it under 120 characters."),
-  sector: z.enum(Sector, { error: "Pick a sector from the list." }),
+  sector: sectorKeySchema,
   tier: z.enum(Tier, { error: "Pick Tier 1, 2 or 3." }),
   lifecycle: z.enum(Lifecycle, { error: "Pick a lifecycle stage." }),
   city: z.preprocess(blankToNull, z.string().max(80, "Keep the city short.").nullable()),
@@ -300,7 +295,7 @@ export type AccountInput = z.output<typeof accountInputSchema>;
 export type AccountEditFields = {
   id: string;
   name: string;
-  sector: Sector;
+  sector: SectorKey;
   tier: Tier;
   lifecycle: Lifecycle;
   city: string | null;

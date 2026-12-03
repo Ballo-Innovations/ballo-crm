@@ -4,7 +4,9 @@
 // Later tickets replace a step's body: triage E13-28, enrich E13-29/32/39, score E13-30,
 // assign E13-18.
 
-import type { Grade, LeadChannel, LeadKind, LeadStatus, LeadTriage, Sector } from "@prisma/client";
+import type { Grade, LeadChannel, LeadKind, LeadStatus, LeadTriage } from "@prisma/client";
+
+import type { SectorKey } from "@/modules/sectors/types";
 
 import type { TenantClient } from "@/lib/tenant-db";
 
@@ -17,7 +19,7 @@ export type StepLead = {
   contactName: string;
   email: string | null;
   phone: string | null;
-  sector: Sector | null;
+  sector: SectorKey | null;
   notes: string;
   channel: LeadChannel;
   kind: LeadKind;

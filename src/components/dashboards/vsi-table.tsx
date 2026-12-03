@@ -3,7 +3,6 @@ import { ArrowDown, ArrowUp, Minus, Sparkle } from "lucide-react";
 
 import { formatZMWCompact } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
 import { formatGrowth, formatRate, sectorSlug } from "@/modules/dashboards/service";
 import type { VsiRow } from "@/modules/dashboards/types";
 
@@ -62,10 +61,10 @@ export function VsiTable({ rows, linkToSector }: { rows: VsiRow[]; linkToSector?
               <th scope="row" className="px-3 py-2.5 text-left font-semibold">
                 {linkToSector ? (
                   <Link href={`/forecast/vsi/${sectorSlug(r.sector)}`} className="hover:underline">
-                    {SECTOR_LABEL[r.sector]}
+                    {r.name}
                   </Link>
                 ) : (
-                  SECTOR_LABEL[r.sector]
+                  r.name
                 )}
               </th>
               <td className="px-3 py-2.5">

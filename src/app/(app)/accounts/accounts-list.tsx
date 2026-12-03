@@ -13,14 +13,15 @@ import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import { EmptyState, LoadingVeil, NoResults } from "@/components/shared/page-states";
 import { Pagination } from "@/components/shared/pagination";
+import { useSectors } from "@/components/sectors/sectors-provider";
 import { Pill } from "@/components/shared/pills";
 import { formatZMW, formatZMWCompact } from "@/lib/money";
 import { listParamsToQuery, toggleSort } from "@/modules/accounts/service";
+import { sectorFilterOptions } from "@/modules/sectors/service";
+import type { SectorOption } from "@/modules/sectors/types";
 import {
   LIFECYCLE_LABEL,
   LIFECYCLES,
-  SECTOR_LABEL,
-  SECTORS,
   TIER_LABEL,
   TIERS,
   type AccountEditFields,
@@ -38,12 +39,9 @@ import type { ContactsState } from "./contacts-tab";
 import type { ServicesState } from "./services-tab";
 import type { TimelineState } from "./timeline-tab";
 
-const GROUPS: FilterGroup[] = [
-  {
-    key: "sector",
-    label: "Sector",
-    options: SECTORS.map((v) => ({ value: v, label: SECTOR_LABEL[v] })),
-  },
+/** The filters; the sector list is the organisation's own (E12-15). */
+const groups = (sectors: readonly SectorOption[]): FilterGroup[] => [
+  { key: "sector", label: "Sector", options: sectorFilterOptions(sectors) },
   { key: "tier", label: "Tier", options: TIERS.map((v) => ({ value: v, label: TIER_LABEL[v] })) },
   {
     key: "lifecycle",
@@ -85,7 +83,7 @@ const COLUMNS: Column<AccountRow>[] = [
       </span>
     ),
   },
-  { key: "sector", header: "Sector", sortKey: "sector", cell: (r) => SECTOR_LABEL[r.sector] },
+  { key: "sector", header: "Sector", sortKey: "sector", cell: (r) => r.sectorName },
   { key: "tier", header: "Tier", sortKey: "tier", cell: (r) => TIER_LABEL[r.tier] },
   {
     key: "lifecycle",
@@ -167,6 +165,7 @@ export function AccountsList({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const { options: sectors } = useSectors();
   const [pending, startTransition] = useTransition();
   const [drawerPending, startDrawer] = useTransition();
   // What the user just asked for, before the server answers: quick clicks build on each other
@@ -262,7 +261,7 @@ export function AccountsList({
               searchPlaceholder="Search accounts or contacts"
               search={view.q}
               onSearchChange={(q) => go({ q })}
-              groups={GROUPS}
+              groups={groups(sectors)}
               selected={{ sector: view.sector, tier: view.tier, lifecycle: view.lifecycle }}
               onSelectedChange={(key, values) => go({ [key]: values })}
               shown={result.total}

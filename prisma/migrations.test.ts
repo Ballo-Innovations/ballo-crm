@@ -34,13 +34,14 @@ describe("prisma migrations", () => {
     // and PipelineStage; 26 with PasswordResetToken (self-service reset); 36 with the lead
     // engine (E13-02): LeadEvidence, LeadMessage, LeadIdentity, LeadSource, LeadSourceRun,
     // ChannelConnection, IntakeLink, WatchedPage, LeadProfile and DoNotContact; 37 with
-    // Payment (E12-10); 38 with WebhookSecret (E12-19).
-    expect(models).toHaveLength(38);
+    // Payment (E12-10); 38 with WebhookSecret (E12-19); 39 with SectorOption (E12-15).
+    expect(models).toHaveLength(39);
     // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005); 26 with the lead
     // engine's LeadKind, LeadLawfulBasis, LeadTriage, MessageDirection, IdentityKind,
     // LeadSourceRunStatus, ChannelProvider, ConnectionStatus, IntakeLinkKind, DoNotContactKind;
-    // 28 with billing's PaymentStatus and PaymentKind (E12-10); 29 with WebhookKind (E12-19).
-    expect(enums).toHaveLength(29);
+    // 28 with billing's PaymentStatus and PaymentKind (E12-10); 29 with WebhookKind (E12-19);
+    // 28 once Sector became each organisation's own list (E12-15).
+    expect(enums).toHaveLength(28);
   });
 
   it("are locked to PostgreSQL", () => {

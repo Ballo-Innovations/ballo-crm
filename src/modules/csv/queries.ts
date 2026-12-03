@@ -10,6 +10,7 @@ import { listAccounts } from "@/modules/accounts/queries";
 import { parseListParams } from "@/modules/accounts/service";
 import { listBoard, listLeads } from "@/modules/pipeline/queries";
 import { parseBoardParams, parseLeadListParams } from "@/modules/pipeline/service";
+import { sectorKeys } from "@/modules/sectors/queries";
 
 import { accountsCsv, leadsCsv, opportunitiesCsv } from "./service";
 import type { ExportEntity } from "./types";
@@ -26,15 +27,16 @@ const ENTITY: Record<ExportEntity, string> = {
 };
 
 async function build(user: SessionUser, entity: ExportEntity, raw: Raw) {
+  const keys = await sectorKeys(user);
   if (entity === "leads") {
-    const { rows } = await listLeads(user, { ...parseLeadListParams(raw), ...ALL });
+    const { rows } = await listLeads(user, { ...parseLeadListParams(raw, keys), ...ALL });
     return { csv: leadsCsv(rows), count: rows.length };
   }
   if (entity === "accounts") {
-    const { rows } = await listAccounts(user, { ...parseListParams(raw), ...ALL });
+    const { rows } = await listAccounts(user, { ...parseListParams(raw, keys), ...ALL });
     return { csv: accountsCsv(rows), count: rows.length };
   }
-  const { cards, owners } = await listBoard(user, parseBoardParams(raw));
+  const { cards, owners } = await listBoard(user, parseBoardParams(raw, keys));
   return {
     csv: opportunitiesCsv(cards, new Map(owners.map((o) => [o.id, o.name]))),
     count: cards.length,

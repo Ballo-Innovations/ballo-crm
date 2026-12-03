@@ -5,9 +5,11 @@
 // (`service.test.ts`).
 
 import { CommitteeRole, Stage } from "@prisma/client";
-import type { Sector, Stance, Tier } from "@prisma/client";
+import type { Stance, Tier } from "@prisma/client";
 
-import { SECTOR_LABEL, TIERS } from "@/modules/accounts/types";
+import type { SectorKey } from "@/modules/sectors/types";
+
+import { TIERS } from "@/modules/accounts/types";
 import { KEY_COMMITTEE_ROLES } from "@/modules/pipeline/types";
 
 import {
@@ -47,7 +49,8 @@ export type RawStrategicAccount = {
   id: string;
   name: string;
   city: string | null;
-  sector: Sector;
+  sector: SectorKey;
+  sectorOption: { name: string };
   tier: Tier;
   engagementScore: number;
   owner: { name: string };
@@ -61,6 +64,7 @@ export function toStrategicRow(a: RawStrategicAccount): StrategicRow {
     name: a.name,
     city: a.city,
     sector: a.sector,
+    sectorName: a.sectorOption.name,
     tier: a.tier,
     owner: a.owner.name,
     engagementScore: a.engagementScore,
@@ -78,9 +82,7 @@ export function filterStrategic(rows: StrategicRow[], params: Pick<AbmParams, "q
   return rows.filter((r) => {
     if (!isStrategicTier(r.tier)) return false;
     if (params.tier.length && !params.tier.includes(r.tier)) return false;
-    const haystack = [r.name, r.city ?? "", SECTOR_LABEL[r.sector], r.owner]
-      .join(" ")
-      .toLowerCase();
+    const haystack = [r.name, r.city ?? "", r.sectorName, r.owner].join(" ").toLowerCase();
     return words.every((w) => haystack.includes(w));
   });
 }
@@ -90,7 +92,7 @@ const TIER_ORDER = new Map(TIERS.map((t, i) => [t, i]));
 
 const COMPARE: Record<AbmSortKey, (a: StrategicRow, b: StrategicRow) => number> = {
   name: (a, b) => text(a.name, b.name),
-  sector: (a, b) => text(SECTOR_LABEL[a.sector], SECTOR_LABEL[b.sector]),
+  sector: (a, b) => text(a.sectorName, b.sectorName),
   tier: (a, b) => TIER_ORDER.get(a.tier)! - TIER_ORDER.get(b.tier)!,
   owner: (a, b) => text(a.owner, b.owner),
   arr: (a, b) => a.arr - b.arr,

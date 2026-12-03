@@ -10,6 +10,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, canEditRecord } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
+import { assertSectorOffered } from "@/modules/sectors/queries";
 
 import { resolveAccountOwner } from "./service";
 import { accountInputSchema, contactInputSchema, type ContactRow } from "./types";
@@ -132,6 +133,8 @@ export async function updateAccount(user: SessionUser, accountId: string, raw: u
     where: { id: accountId },
     select: ACCOUNT_EDIT_FIELDS,
   });
+  // One of the organisation's own sectors, in use (an account keeps an archived one it had).
+  await assertSectorOffered(db, data.sector, { current: before.sector });
   const ownerId = resolveAccountOwner(user, before.ownerId, requested);
   if (ownerId !== before.ownerId) {
     // Through the tenant client a user lookup only sees this organisation's members.

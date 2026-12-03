@@ -1,11 +1,12 @@
 // pipeline module - lead intake rules (E9-09). Pure: no database, no network. Unit-tested in
 // service.test.ts. Rules are tables (free-mail domains, sector keywords), not scattered ifs.
 
-import type { LeadChannel, LeadStatus, Sector } from "@prisma/client";
+import type { LeadChannel, LeadStatus } from "@prisma/client";
 
 import { formatDateTime } from "@/lib/dates";
 import { formatPhone, normalizePhone } from "@/modules/accounts/phone";
 import { senderEmail } from "@/modules/integrations/email-inbound/service";
+import { DEFAULT_SECTORS, type SectorKey, type SectorOption } from "@/modules/sectors/types";
 
 import { CHANNEL_LABEL, type DraftResult, type IntakeItem } from "./types";
 
@@ -44,8 +45,12 @@ const FREE_MAIL = new Set([
 /** Second-level labels under a country code ("co.zm", "gov.zm", "ac.uk"). */
 const SECOND_LEVEL = new Set(["co", "com", "org", "gov", "ac", "net", "edu", "ltd", "or"]);
 
-/** First match wins, in table order. Words match whole, with an optional plural "s". */
-const SECTOR_KEYWORDS: readonly (readonly [Sector, readonly string[]])[] = [
+/**
+ * Words that point at one of the standard sectors. First match wins, in table order. Words match
+ * whole, with an optional plural "s". An organisation that has renamed, archived or deleted a
+ * standard sector only gets it if it still uses that key (E12-15).
+ */
+const SECTOR_KEYWORDS: readonly (readonly [SectorKey, readonly string[]])[] = [
   ["BANKING", ["bank", "banking", "microfinance", "insurance", "insurer", "finance", "lender"]],
   ["MINING", ["mine", "mining", "copper", "quarry", "minerals", "cobalt"]],
   ["TELECOMS", ["telecom", "telecoms", "telco", "isp"]],
@@ -119,10 +124,24 @@ export function findPhone(text: string): string | null {
   return null;
 }
 
-export function guessSector(text: string): Sector | null {
+/**
+ * The organisation's sector the text most likely belongs to: the keyword table for the standard
+ * sectors it uses, then any of its own sectors whose name appears in the text ("Agriculture").
+ * Archived sectors are never guessed.
+ */
+export function guessSector(
+  text: string,
+  sectors: readonly SectorOption[] = DEFAULT_SECTORS,
+): SectorKey | null {
   const words = new Set(text.toLowerCase().match(/[a-z]+/g) ?? []);
+  const has = (w: string) => words.has(w) || words.has(`${w}s`);
+  const offered = sectors.filter((s) => !s.archived);
   for (const [sector, keywords] of SECTOR_KEYWORDS) {
-    if (keywords.some((k) => words.has(k) || words.has(`${k}s`))) return sector;
+    if (offered.some((s) => s.key === sector) && keywords.some(has)) return sector;
+  }
+  for (const s of offered) {
+    const nameWords = s.name.toLowerCase().match(/[a-z]+/g) ?? [];
+    if (nameWords.some((w) => w.length > 2 && has(w))) return s.key;
   }
   return null;
 }
@@ -180,7 +199,11 @@ const clean = (v: string | null | undefined, max = 120) => {
  * and the message. Refused when there is no email or phone, since nobody could follow it up,
  * unless it carries evidence, names an account or gives a channel id (lead engine, E13-03).
  */
-export function buildLeadDraft(item: IntakeItem, now: Date): DraftResult {
+export function buildLeadDraft(
+  item: IntakeItem,
+  now: Date,
+  sectors: readonly SectorOption[] = DEFAULT_SECTORS,
+): DraftResult {
   const email =
     (item.email ? senderEmail(item.email) : null) ?? (item.from ? senderEmail(item.from) : null);
   const phone =
@@ -210,7 +233,11 @@ export function buildLeadDraft(item: IntakeItem, now: Date): DraftResult {
       contactName,
       email,
       phone,
-      sector: item.sector ?? guessSector(`${company} ${item.message ?? ""}`),
+      // A sector the sender named counts only if it is one the organisation uses.
+      sector:
+        (item.sector && sectors.some((s) => s.key === item.sector && !s.archived)
+          ? item.sector
+          : null) ?? guessSector(`${company} ${item.message ?? ""}`, sectors),
       notes: intakeNote(item.channel, item.message, now),
     },
   };
