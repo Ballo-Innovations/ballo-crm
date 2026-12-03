@@ -61,6 +61,9 @@ before was a merge nobody had tested; these steps exist to stop that.
      root alias, or your team key with `DEPLOY_SSH=crm-<name>@<host> DEPLOY_CMD=""`) and local
      ports 13100 and 13101 free. With `BALLOCRM_VERIFY=server` in your shell the pre-push hook
      runs its fast check on the host too.
+   - `pnpm verify:host` runs the whole gate, e2e included, on the host, detached from your
+     laptop (`ballocrm dev verify-bg`, followed with `verify-status`): a stalled laptop or a
+     dropped SSH session does not stop it. Use it when the laptop is too busy even for a browser.
 5. **Merging:** rebase on dev, run `pnpm verify` again (anything merged since counts), read the
    whole diff, then squash-merge. Never merge with `[skip ci]` or "tests pass on my branch" from
    before the rebase. After merging, pull dev and spend a minute in the app.

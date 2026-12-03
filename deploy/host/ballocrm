@@ -30,6 +30,10 @@ Usage: ssh <you>@<host> <env> <action> [argument]
                     throwaway containers (pnpm verify --server); not on prod
   verify-no-e2e <sha>   the same without e2e
   verify-fast <sha>     lint, typecheck and unit tests (the pre-push hook)
+  verify-bg <sha>   start a full `verify` of a source tar on stdin, detached from this SSH
+                    session (survives a dropped connection); follow it with verify-status
+  verify-status <sha>   RUNNING, PASSED or FAILED with the log's last lines
+                    (exit 0 passed, 1 failed, 3 running, 4 unknown)
   e2e-up <sha>      build a source tar on stdin and serve it with a fresh, minimally seeded
                     database on this host's 127.0.0.1:13100 (app) and :13101 (db), for
                     Playwright on your machine through an SSH tunnel (pnpm verify --server)
@@ -197,7 +201,7 @@ case "$action" in
     # its dependencies installed (cached per lockfile), capped at 2 CPUs and 3.5 GB; and its
     # own Postgres on tmpfs, capped at 768 MB. Nothing here touches the environments' own
     # containers, data or deploy files, and the containers, network and source are removed
-    # when it ends, pass or fail. One run at a time, at most 90 minutes.
+    # when it ends, pass or fail. One run at a time (others queue, up to 3 hours), each at most 90 minutes.
     [[ "$arg" =~ ^[0-9a-f]{40}$ ]] || die "$action needs a full 40-character commit SHA"
     [ "$env" != "prod" ] || die "verify runs on dev or stage only"
     mode="${action#verify}"
@@ -205,7 +209,10 @@ case "$action" in
     mode="${mode:-full}"
     mkdir -p /var/lib/ballocrm
     exec 9>/var/lib/ballocrm/verify.lock
-    flock -w 1800 9 || die "verify: another run is still going after 30 minutes"
+    if ! flock -n 9; then
+      echo "==> queued behind another verify run"
+      flock -w 10800 9 || die "verify: another run is still going after 3 hours"
+    fi
     run="ballocrm-verify-${arg:0:12}-$$"
     tmp="$(mktemp -d)"
     cleanup() {
@@ -214,7 +221,8 @@ case "$action" in
       rm -rf "$tmp"
     }
     trap cleanup EXIT
-    mkdir "$tmp/src" "$tmp/ctx"
+    mkdir "$tmp/src" "$tmp/ctx" "$tmp/out"
+    chmod 777 "$tmp/out"
     tar -x --no-same-owner --no-same-permissions -C "$tmp/src" -f -
     for f in package.json pnpm-lock.yaml prisma/schema.prisma; do
       [ -f "$tmp/src/$f" ] && [ ! -L "$tmp/src/$f" ] || die "verify: $f missing from the upload"
@@ -258,8 +266,9 @@ DOCKERFILE
     fi
     # The whole source tree is mounted read-only and copied over /app (which keeps the image's
     # node_modules), so the checks see every file, e2e/ and docs/ included.
+    set +e
     timeout 90m docker run --name "$run-app" --network "$run" --cpus 2 --memory 3584m \
-      --shm-size=1g -v "$tmp/src:/work:ro" \
+      --shm-size=1g -v "$tmp/src:/work:ro" -v "$tmp/out:/out" \
       -e VERIFY_MODE="$mode" \
       -e DB_URL="postgresql://compass:compass@$run-db:5432/compass" \
       -e NEXT_TELEMETRY_DISABLED=1 -e NODE_OPTIONS=--max-old-space-size=2560 \
@@ -287,9 +296,65 @@ DOCKERFILE
         rm -rf .next/standalone/.next/static .next/standalone/public
         cp -r .next/static .next/standalone/.next/static
         cp -r public .next/standalone/public
+        # Keep what explains a failure (page snapshots, the app log) for verify-status.
+        keep() {
+          code=$?
+          mkdir -p /out/e2e
+          find test-results -name error-context.md 2>/dev/null | while read -r f; do
+            cp "$f" "/out/e2e/$(dirname "$f" | sed "s#^test-results/##; s#/#_#g").md"
+          done
+          exit $code
+        }
+        trap keep EXIT
         step e2e pnpm exec playwright test --workers=2 --reporter=line
       '
+    code=$?
+    set -e
+    if [ -n "$(ls -A "$tmp/out" 2>/dev/null)" ]; then
+      art="/var/lib/ballocrm/runs/$arg-artifacts"
+      rm -rf "$art"
+      cp -r "$tmp/out" "$art"
+      echo "failure details kept in $art"
+    fi
+    [ "$code" = 0 ] || exit "$code"
     echo "verify ($mode) $arg passed"
+    ;;
+
+  verify-bg)
+    # A full `verify`, detached from the SSH session, so a laptop that stalls or drops the
+    # connection does not kill a long run. The source is kept until the run ends; the log and
+    # exit code stay in /var/lib/ballocrm/runs for verify-status (the newest 20 runs are kept).
+    [[ "$arg" =~ ^[0-9a-f]{40}$ ]] || die "verify-bg needs a full 40-character commit SHA"
+    [ "$env" != "prod" ] || die "verify runs on dev or stage only"
+    runs=/var/lib/ballocrm/runs
+    mkdir -p "$runs"
+    rm -f "$runs/$arg.exit" "$runs/$arg.log"
+    cat >"$runs/$arg.tar"
+    tar -tf "$runs/$arg.tar" package.json >/dev/null 2>&1 || { rm -f "$runs/$arg.tar"; die "verify-bg: not a source tar"; }
+    setsid nohup bash -c '
+      /usr/local/bin/ballocrm "$1" verify "$2" <"$3/$2.tar" >"$3/$2.log" 2>&1
+      echo $? >"$3/$2.exit"
+      rm -f "$3/$2.tar"
+      ls -t "$3"/*.log 2>/dev/null | tail -n +21 | sed "s/\.log$//" | while read -r old; do rm -f "$old.log" "$old.exit"; done
+    ' _ "$env" "$arg" "$runs" </dev/null >/dev/null 2>&1 &
+    echo "verify-bg $arg started; follow with: ballocrm $env verify-status $arg"
+    ;;
+  verify-status)
+    [[ "$arg" =~ ^[0-9a-f]{40}$ ]] || die "verify-status needs a full 40-character commit SHA"
+    runs=/var/lib/ballocrm/runs
+    [ -f "$runs/$arg.log" ] || { echo "UNKNOWN: no run for $arg"; exit 4; }
+    if [ -f "$runs/$arg.exit" ]; then
+      code="$(cat "$runs/$arg.exit")"
+      grep -E '^==>|[0-9]+ (passed|failed|flaky|skipped)|Tests |Test Files|FAIL|ERROR|error TS|^ +[0-9]+\) \[' "$runs/$arg.log" | tail -40 || true
+      if [ "$code" = 0 ]; then echo "PASSED"; exit 0; fi
+      echo "--- last lines ---"
+      tail -60 "$runs/$arg.log"
+      echo "FAILED (exit $code)"
+      exit 1
+    fi
+    grep -E '^==>' "$runs/$arg.log" | tail -3 || true
+    echo "RUNNING"
+    exit 3
     ;;
 
   e2e-up)
