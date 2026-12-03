@@ -181,12 +181,12 @@ describe("changing a task", () => {
   it("is for the owner, the creator and managers; a teammate who only sees it cannot", async () => {
     const task = await createTask(rep, deal(), input({ title: "Rep only" }));
     for (const attempt of [
-      updateTask(mate, task.id, input()),
-      completeTask(mate, task.id),
-      reopenTask(mate, task.id),
-      deleteTask(mate, task.id),
+      () => updateTask(mate, task.id, input()),
+      () => completeTask(mate, task.id),
+      () => reopenTask(mate, task.id),
+      () => deleteTask(mate, task.id),
     ]) {
-      expect((await caught(attempt)).code).toBe("FORBIDDEN");
+      expect((await caught(attempt())).code).toBe("FORBIDDEN");
     }
     // Someone outside the team cannot even tell it exists.
     expect((await caught(completeTask(outsider, task.id))).code).toBe("NOT_FOUND");

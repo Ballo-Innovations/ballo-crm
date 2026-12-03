@@ -86,7 +86,7 @@ export async function dispatchAutomation(
     if (!rules.length) return;
     for (const plan of planRun(rules, event)) {
       if (plan.status === "SKIPPED") {
-        await logRun(db, plan.rule.id, event, "SKIPPED", plan.reason);
+        await logRun(db, plan.rule.id, event, "SKIPPED", plan.reason, deps.now);
         continue;
       }
       const errors: string[] = [];
@@ -100,7 +100,14 @@ export async function dispatchAutomation(
       if (plan.dropped) {
         errors.push(`${plan.dropped} more actions skipped: one change runs at most 10.`);
       }
-      await logRun(db, plan.rule.id, event, errors.length ? "FAILED" : "OK", errors.join(" "));
+      await logRun(
+        db,
+        plan.rule.id,
+        event,
+        errors.length ? "FAILED" : "OK",
+        errors.join(" "),
+        deps.now,
+      );
     }
   } catch (err) {
     report(`rules for ${event.trigger}`, organisationId, err);
@@ -113,9 +120,12 @@ async function logRun(
   event: AutomationEvent,
   status: "OK" | "FAILED" | "SKIPPED",
   error: string,
+  /** The engine's clock (a scheduled run, a test); the database's when not given. */
+  at?: Date,
 ) {
   await db.automationRun.create({
     data: {
+      ...(at ? { at } : {}),
       ruleId,
       entity: event.entity,
       entityId: event.entityId,

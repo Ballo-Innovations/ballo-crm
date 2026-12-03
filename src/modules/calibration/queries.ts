@@ -43,24 +43,20 @@ export async function getCalibration(
       scoreHistory: { select: { score: true, grade: true, at: true } },
     },
   });
-  // When each deal was closed: its latest move to the stage it is in now, from the audit log.
+  // When each deal was closed: its latest move to the stage it is in now (E17-02). That time is
+  // the one the closing rescore is stored at, so "before the close" leaves the rescore out.
   const moves = deals.length
-    ? await db.auditLog.findMany({
-        where: {
-          entity: "Opportunity",
-          entityId: { in: deals.map((d) => d.id) },
-          OR: CLOSED.map((stage) => ({ after: { path: ["stage"], equals: stage } })),
-        },
-        select: { entityId: true, at: true, after: true },
+    ? await db.stageChange.findMany({
+        where: { opportunityId: { in: deals.map((d) => d.id) }, toStage: { in: [...CLOSED] } },
+        select: { opportunityId: true, toStage: true, at: true },
       })
     : [];
+  const stageOf = new Map(deals.map((d) => [d.id, d.stage]));
   const closedAt = new Map<string, Date>();
   for (const m of moves) {
-    const deal = deals.find((d) => d.id === m.entityId);
-    const stage = (m.after as { stage?: string } | null)?.stage;
-    if (!deal || stage !== deal.stage) continue;
-    const prev = closedAt.get(m.entityId);
-    if (!prev || m.at > prev) closedAt.set(m.entityId, m.at);
+    if (stageOf.get(m.opportunityId) !== m.toStage) continue;
+    const prev = closedAt.get(m.opportunityId);
+    if (!prev || m.at > prev) closedAt.set(m.opportunityId, m.at);
   }
   const scored: ClosedDeal[] = [];
   for (const d of deals) {

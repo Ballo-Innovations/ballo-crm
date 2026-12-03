@@ -160,7 +160,7 @@ describe("cims writes by id are NOT_FOUND across organisations", () => {
   });
 
   it("erasing A's account does not touch B's contact with the same phone", async () => {
-    expect(await eraseAccount(adminA, accountA)).toEqual({ contactsErased: 1 });
+    expect(await eraseAccount(adminA, accountA)).toEqual({ contactsErased: 1, filesDeleted: 0 });
     const contact = await orgB.db.contact.findFirstOrThrow({ where: { accountId: accountB } });
     expect(contact).toMatchObject({ firstName: "Ruth", phone: "+260977123456" });
   });
