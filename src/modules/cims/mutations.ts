@@ -16,12 +16,7 @@ import { planAllows } from "@/lib/plans";
 import { parseInput } from "@/lib/validation";
 import { assertSeatFree } from "@/modules/organisations/mutations";
 import { normalizePhone } from "@/modules/accounts/phone";
-import {
-  eraseLeadData,
-  exportLeadData,
-  leadIdsFor,
-  type LeadErase,
-} from "@/modules/privacy/store";
+import { eraseLeadData, exportLeadData, leadIdsFor, type LeadErase } from "@/modules/privacy/store";
 import { personSchema } from "@/modules/privacy/types";
 
 import { MEMBER_FIELDS, toUserRow } from "./queries";

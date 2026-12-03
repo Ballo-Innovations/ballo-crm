@@ -273,7 +273,11 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
     await recordOptOut(
       db,
       organisationId,
-      { channel: item.channel, address: item.channel === "EMAIL" ? draft.email : draft.phone, ...person },
+      {
+        channel: item.channel,
+        address: item.channel === "EMAIL" ? draft.email : draft.phone,
+        ...person,
+      },
       ctx.sendDeps,
     );
     return { kind: "SUPPRESSED", reason: "OPTED_OUT" };

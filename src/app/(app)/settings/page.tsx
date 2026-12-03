@@ -17,9 +17,11 @@ import {
 import { parseAuditParams } from "@/modules/cims/service";
 import { listInvites } from "@/modules/organisations/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
+import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
 
 import { ApiDocsTab } from "./api-docs-tab";
 import { ApiKeysTab } from "./api-keys-tab";
+import { DoNotContactLoading, DoNotContactTab } from "./do-not-contact-tab";
 import { AuditTab } from "./audit-tab";
 import { BillingTab } from "./billing-tab";
 import { IntegrationsTab } from "./integrations-tab";
@@ -38,6 +40,7 @@ const TABS = [
   { key: "keys", label: "API keys" },
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
+  { key: "dnc", label: "Do not contact" },
   { key: "integrations", label: "Integrations" },
   { key: "billing", label: "Billing" },
 ] as const;
@@ -82,6 +85,10 @@ export default async function SettingsPage({
           </Suspense>
         ) : tab === "products" ? (
           <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
+        ) : tab === "dnc" ? (
+          <Suspense fallback={<DoNotContactLoading />}>
+            <DoNotContactSection user={user} />
+          </Suspense>
         ) : tab === "api" ? (
           <ApiDocsTab />
         ) : tab === "privacy" ? (
@@ -112,4 +119,13 @@ export default async function SettingsPage({
 /** Read inside its own boundary, so the tab shows its loading state while the stages load. */
 async function StagesSection({ user }: { user: SessionUser }) {
   return <StagesTab view={await getStageSettings(user).catch(() => "error" as const)} />;
+}
+
+/** E13-46: the list and the retention periods, read inside their own loading boundary. */
+async function DoNotContactSection({ user }: { user: SessionUser }) {
+  const [rows, retention] = await Promise.all([
+    listDoNotContact(user).catch(() => "error" as const),
+    getRetention(user).catch(() => "error" as const),
+  ]);
+  return <DoNotContactTab rows={rows} retention={retention} />;
 }

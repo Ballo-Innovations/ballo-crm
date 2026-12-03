@@ -68,7 +68,10 @@ export type WebhookStore = {
    * The reply is an opt-out (STOP, or its Bemba or Nyanja form, E13-46): the sender goes on the
    * do-not-contact list and gets one confirmation. Optional, as intakeLead.
    */
-  optOut?(input: { channel: BalloAdsReply["channel"]; from: string }): Promise<{ added: number; confirmed: boolean }>;
+  optOut?(input: {
+    channel: BalloAdsReply["channel"];
+    from: string;
+  }): Promise<{ added: number; confirmed: boolean }>;
   /**
    * What the organisation may do right now. The real store always answers; a store without it
    * (a unit test's) is treated as having full access.
