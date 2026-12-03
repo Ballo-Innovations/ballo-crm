@@ -145,15 +145,14 @@ export default async function SettingsPage({
         ) : tab === "templates" ? (
           <TemplatesManager templates={await listTemplates(user).catch(() => "error" as const)} />
         ) : tab === "products" ? (
-          <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
-        ) : tab === "dnc" ? (
-          <Suspense fallback={<DoNotContactLoading />}>
-            <DoNotContactSection user={user} />
-          </Suspense>
           <>
             <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
             <DiscountLimits limits={await getDiscountLimits(user).catch(() => "error" as const)} />
           </>
+        ) : tab === "dnc" ? (
+          <Suspense fallback={<DoNotContactLoading />}>
+            <DoNotContactSection user={user} />
+          </Suspense>
         ) : tab === "webhooks" ? (
           <WebhooksTab view={await listWebhookEndpoints(user).catch(() => "error" as const)} />
         ) : tab === "api" ? (
