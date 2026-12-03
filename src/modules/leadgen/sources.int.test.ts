@@ -76,7 +76,7 @@ const broken = testSource(`${TAG}-broken`, async () => {
   throw new Error("Provider is down");
 });
 const strict = testSource(`${TAG}-strict`, async () => [], {
-  configSchema: z.object({ query: z.string() }).refine(() => false, "Add a keyword."),
+  configSchema: z.looseObject({}).refine(() => false, "Add a keyword."),
 });
 const webhook = testSource(`${TAG}-hook`, async () => [], { mode: "webhook" });
 const stub = testSource(`${TAG}-stub`, async () => [], { built: false, load: undefined });
