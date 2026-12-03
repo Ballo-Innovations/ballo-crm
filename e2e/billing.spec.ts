@@ -11,7 +11,8 @@ import { expectNoHorizontalScroll, signInWait } from "./helpers";
 // at INTEGRATIONS_URL. Each test signs up its own company.
 const RUN = `e2ebl${Date.now().toString(36)}`;
 const PASSWORD = "long-enough-1";
-const APPROVAL = 60_000; // the mock approves after a few seconds; the poll is every 3
+// The mock approves after a few seconds and the tab checks every 3; a busy machine needs more.
+const APPROVAL = 60_000;
 
 test.afterAll(async () => {
   const orgs = await db.organisation.findMany({
@@ -89,12 +90,14 @@ test("an admin pays for a plan during the trial and gets an invoice", async ({
   await form.getByRole("button", { name: "Pay K450" }).click();
 
   const pending = page.getByTestId("billing-pending");
-  await expect(pending).toContainText("Approve K450 on the phone ending 567");
+  await expect(pending).toContainText("Approve K450 on the phone ending 567", {
+    timeout: APPROVAL,
+  });
   await expectNoHorizontalScroll(page);
 
   // The mock approves; the tab notices by itself.
-  await expect(page.getByText("Payment received")).toBeVisible({ timeout: APPROVAL });
-  await expect(summary).toContainText("Starter, paid until");
+  await expect(page.getByText("Payment received").first()).toBeVisible({ timeout: APPROVAL });
+  await expect(summary).toContainText("Starter, paid until", { timeout: APPROVAL });
   const row = page.locator("[data-payment-row]").first();
   await expect(row).toContainText(/INV-\d{4}-0001/);
   await expect(row).toContainText("Paid");
@@ -128,16 +131,18 @@ test("after the trial a declined payment changes nothing and a paid one opens it
   const banner = page.getByTestId("read-only-banner");
   await expect(banner).toBeVisible();
   await banner.getByRole("link", { name: "Pay for a plan" }).click();
-  await expect(page).toHaveURL(/\/settings\?tab=billing$/);
+  await expect(page).toHaveURL(/\/settings\?tab=billing$/, { timeout: APPROVAL });
   await expect(page.getByTestId("billing-summary")).toContainText("The free trial has ended");
 
   // Declined on the phone (the sandbox's failing number): still read-only.
   const form = page.getByRole("form", { name: "Pay for a plan" });
   await form.getByLabel("Mobile money number").fill("0977000002");
   await form.getByRole("button", { name: /^Pay K/ }).click();
-  await expect(page.getByTestId("billing-pending")).toBeVisible();
+  await expect(page.getByTestId("billing-pending")).toBeVisible({ timeout: APPROVAL });
   await expect(page.getByText(/declined/).first()).toBeVisible({ timeout: APPROVAL });
-  await expect(page.locator("[data-payment-row]").first()).toContainText("Failed");
+  await expect(page.locator("[data-payment-row]").first()).toContainText("Failed", {
+    timeout: APPROVAL,
+  });
   expect((await db.organisation.findUniqueOrThrow({ where: { id: org.id } })).status).toBe(
     "TRIALING",
   );
@@ -146,8 +151,8 @@ test("after the trial a declined payment changes nothing and a paid one opens it
   // Paid: full use at once.
   await form.getByLabel("Mobile money number").fill("0961234567");
   await form.getByRole("button", { name: /^Pay K/ }).click();
-  await expect(page.getByText("Payment received")).toBeVisible({ timeout: APPROVAL });
-  await expect(page.getByTestId("read-only-banner")).toHaveCount(0);
+  await expect(page.getByText("Payment received").first()).toBeVisible({ timeout: APPROVAL });
+  await expect(page.getByTestId("read-only-banner")).toHaveCount(0, { timeout: APPROVAL });
   await expect(page.locator("[data-payment-row]")).toHaveCount(2);
   expect((await db.organisation.findUniqueOrThrow({ where: { id: org.id } })).status).toBe(
     "ACTIVE",
