@@ -10,8 +10,8 @@ import { createHash } from "node:crypto";
 import type { Plan, Prisma } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth";
-import { db as platformDb } from "@/lib/db";
 import { getEnv } from "@/lib/env";
+import { organisationPlan } from "@/lib/organisation";
 import { leadAllowance } from "@/lib/plans";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { fetchPage } from "@/modules/integrations/web/fetch-page";
@@ -81,24 +81,6 @@ export async function ensureLeadSources(db: TenantClient): Promise<number> {
 }
 
 /**
- * For a new organisation (signup, "add an organisation"): its LeadSource rows. A platform write
- * stamped with the new organisation's id, part of creating it, so it is made whatever the
- * organisation's trial dates say (as the organisation row itself is).
- */
-export async function provisionLeadSources(organisationId: string): Promise<number> {
-  const out = await platformDb.leadSource.createMany({
-    data: sourceTemplates().map((t) => ({
-      organisationId,
-      key: t.key,
-      enabled: t.enabled,
-      config: t.config as Prisma.InputJsonValue,
-    })),
-    skipDuplicates: true,
-  });
-  return out.count;
-}
-
-/**
  * An item with no reference of its own gets one from its content, so running a source twice
  * over the same data finds the first lead (DUPLICATE) instead of making a second.
  */
@@ -154,12 +136,10 @@ export async function runSource(
       row = await db.leadSource.findFirst({ where: { key } });
     }
     if (!row) throw new Error(`The ${key} source has no row for this organisation.`);
-    const org = await platformDb.organisation.findUniqueOrThrow({
-      where: { id: organisationId },
-      select: { plan: true },
-    });
+    const plan = await organisationPlan(organisationId);
+    if (!plan) throw new Error("There is no such organisation.");
 
-    const reason = sourceSkipReason(def, row, org.plan);
+    const reason = sourceSkipReason(def, row, plan);
     if (reason) {
       const error = skipMessage(reason, def);
       const run = await db.leadSourceRun.create({
@@ -184,7 +164,7 @@ export async function runSource(
     let counts = { ...ZERO_COUNTS };
     let error: string | null = null;
     try {
-      counts = await work(def, row, org.plan, { organisationId, db, now, actor, usage, deps });
+      counts = await work(def, row, plan, { organisationId, db, now, actor, usage, deps });
     } catch (err) {
       error = runError(err);
     }

@@ -5,7 +5,7 @@
 import "server-only";
 
 import { db } from "@/lib/db";
-import { writableOrganisationIds } from "@/lib/organisation";
+import { organisationPlan, writableOrganisationIds } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { jobsEnabled } from "@/modules/intelligence/service";
 
@@ -85,10 +85,8 @@ async function tickUnlocked(
   for (const organisationId of organisationIds) {
     try {
       const tdb = tenantDb(organisationId);
-      const org = await db.organisation.findUniqueOrThrow({
-        where: { id: organisationId },
-        select: { plan: true },
-      });
+      const plan = await organisationPlan(organisationId);
+      if (!plan) continue;
       await ensureLeadSources(tdb);
       const rows = await tdb.leadSource.findMany({
         select: {
@@ -100,7 +98,7 @@ async function tickUnlocked(
         },
         orderBy: { key: "asc" },
       });
-      const { run, needsUpgrade } = sourcesToRun(rows, org.plan, now, lookup);
+      const { run, needsUpgrade } = sourcesToRun(rows, plan, now, lookup);
       const mark = rows
         .filter((r) => needsUpgrade.includes(r.key) && r.lastStatus !== "NEEDS_UPGRADE")
         .map((r) => r.key);

@@ -240,6 +240,8 @@ describe("the platform client", () => {
     "modules/integrations/webhook-store.ts",
     // The scheduler's advisory lock is one per server, not per organisation.
     "modules/intelligence/scheduler.ts",
+    // The lead source tick's advisory lock, likewise one per server (E13-04).
+    "modules/leadgen/scheduler.ts",
     "modules/onboarding/mutations.ts",
     "modules/organisations/mutations.ts",
     "modules/organisations/queries.ts",
