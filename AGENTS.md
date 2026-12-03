@@ -196,7 +196,10 @@ Full rules: `docs/05-qa/01-test-strategy.md`. In short:
 ## Scoring & recommender
 
 Implement exactly per spec. The worked example (Negotiate, committee 0.7, engagement 60 →
-58/GOLD) is a unit test and must pass. Rules and modifiers are tables in code, not scattered ifs.
+58/GOLD) is a unit test and must pass. Rules and modifiers are tables, not scattered ifs. The
+cross-sell rules are each organisation's own rows (`RecommendationRule`, E12-20); the spec's table
+in code (`RULES`) is only the default set. Every reader passes the organisation's rules
+(`loadRules`) to the engine.
 
 ## LLM
 

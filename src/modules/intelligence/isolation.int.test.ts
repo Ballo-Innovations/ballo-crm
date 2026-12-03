@@ -22,6 +22,8 @@ import {
   sectorMedianAmount,
   setInsightDismissed,
 } from "./mutations";
+import { setRuleEnabled, updateRule } from "./rules/mutations";
+import { getRuleSettings } from "./rules/queries";
 import {
   getOpportunityPrefill,
   getScoreView,
@@ -65,6 +67,7 @@ async function snapshot(organisationId: string) {
     events: await db.engagementEvent.findMany({ where, orderBy }),
     insights: await db.insight.findMany({ where, orderBy }),
     recommendations: await db.recommendation.findMany({ where, orderBy }),
+    rules: await db.recommendationRule.findMany({ where, orderBy }),
     plans: await db.accountPlan.findMany({ where, orderBy }),
     artifacts: await db.aiArtifact.findMany({ where, orderBy }),
     audit: await db.auditLog.findMany({ where, orderBy }),
@@ -157,6 +160,7 @@ describe("lists and dashboards show only the user's organisation", () => {
     expect(bBefore.accounts).toHaveLength(2);
     expect(bBefore.deals).toHaveLength(2);
     expect(bBefore.insights.length).toBeGreaterThanOrEqual(2);
+    expect(bBefore.rules).toHaveLength(6);
   });
 
   it("listFocus", async () => {
@@ -210,6 +214,32 @@ describe("a record of another organisation is not there, by id", () => {
     expect(await code(regenerateRecommendations(a.admin, b.twinId, OFFLINE))).toBe("NOT_FOUND");
     expect(await code(setInsightDismissed(a.admin, b.insightId, true))).toBe("NOT_FOUND");
     expect(await code(generatePlaybook(a.admin, b.shakyId, NOW))).toBe("NOT_FOUND");
+    // E12-20: B's recommendation rules cannot be edited or switched off from A.
+    const bRule = bBefore.rules[0]!;
+    expect(await code(setRuleEnabled(a.admin, bRule.id, false))).toBe("NOT_FOUND");
+    expect(
+      await code(
+        updateRule(a.admin, bRule.id, {
+          recommend: "DRAAS",
+          has: ["COLO"],
+          probability: 0.9,
+          reason: "Changed from A",
+        }),
+      ),
+    ).toBe("NOT_FOUND");
+  });
+
+  it("A's recommendations run A's rules only (E12-20)", async () => {
+    // A switches its rule 1 off; B's identical account still gets DRaaS from B's own rule 1.
+    const aRules = (await getRuleSettings(a.admin)).rules;
+    expect(aRules.some((r) => bBefore.rules.some((x) => x.id === r.id))).toBe(false);
+    const aRule1 = aRules.find((r) => r.number === 1)!;
+    await setRuleEnabled(a.admin, aRule1.id, false);
+    const mine = await computeRecommendations(a.org.db, a.twinId, NOW);
+    expect(mine!.results.some((r) => r.ruleIds.includes(1))).toBe(false);
+    const theirs = await computeRecommendations(b.org.db, b.twinId, NOW);
+    expect(theirs!.results.find((r) => r.productCode === "DRAAS")?.ruleIds).toContain(1);
+    await setRuleEnabled(a.admin, aRule1.id, true);
   });
 
   it("the engine on A's client: nothing found, nothing done", async () => {

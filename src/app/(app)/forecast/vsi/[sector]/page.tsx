@@ -14,6 +14,7 @@ import { LIFECYCLE_LABEL } from "@/modules/accounts/types";
 import { getSectorDrilldown } from "@/modules/dashboards/queries";
 import { formatGrowth, formatRate, parseSector } from "@/modules/dashboards/service";
 import { getSectorWhitespace } from "@/modules/intelligence/queries";
+import { countEnabledRules } from "@/modules/intelligence/rules/queries";
 import { getStageLabels } from "@/modules/pipeline/queries";
 import { getSectors } from "@/modules/sectors/queries";
 
@@ -46,6 +47,8 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
   const data = await Promise.all([
     getSectorDrilldown(user, sector),
     getSectorWhitespace(user, sector),
+    // E12-20: with no rule switched on nothing is recommended; the section says so.
+    countEnabledRules(user),
   ]).catch((err: unknown) =>
     // An archived sector with no accounts has no place on the index.
     err instanceof AppError && err.code === "NOT_FOUND" ? ("missing" as const) : ("error" as const),
@@ -74,7 +77,7 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
       </>
     );
   }
-  const [d, whitespace] = data;
+  const [d, whitespace, rulesOn] = data;
 
   return (
     <>
@@ -206,6 +209,12 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
             What each account has and what the rules recommend next, with the adoption probability.
             The whitespace value is the list price of everything recommended.
           </p>
+          {rulesOn === 0 && (
+            <p className="text-mute mt-1 max-w-[70ch] text-sm" data-testid="whitespace-no-rules">
+              Your organisation has no recommendation rules switched on, so nothing is recommended
+              yet. An admin can add them in Settings, Recommendations.
+            </p>
+          )}
         </div>
         <WhitespaceMatrix
           matrix={whitespace}

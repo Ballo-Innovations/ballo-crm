@@ -154,6 +154,7 @@ organisation is Luangwa Networks; each case is repeated as a second organisation
 - [ ] TC-145 (E13-46) Add an email to the do-not-contact list: a message from it creates no lead; a STOP reply adds the sender and gets one confirmation; rejected leads older than 90 days are gone after the nightly job
 - [ ] TC-146 (E13-47) In a WhatsApp lead's drawer, reply as the owner: the message shows as sent; a failed send can be retried; outside the reply window the box explains why
 - [ ] TC-147 (E13-48) A new GOLD lead alerts its owner in the bell at once; the 08:00 digest lists suggested leads waiting and overdue responses; alerts can be turned off in settings
+- [ ] TC-148 (E12-20) As an admin of a new organisation with its own products, add a rule in Settings, Recommendations naming a product it lacks: refused; naming its own products: Account 360 shows that product with the rule's probability and reason; switched off, Account 360 says no rules are on; the demo organisation still shows DRAAS for a colocation customer
 
 ## Non-functional
 

@@ -460,7 +460,7 @@ function RuleForm({
             name="minSites"
             label="At least this many sites (optional)"
             inputMode="numeric"
-            defaultValue={rule?.minSites != null ? String(rule.minSites) : undefined}
+            defaultValue={rule && rule.minSites !== null ? String(rule.minSites) : undefined}
             error={errors.minSites}
           />
         </>

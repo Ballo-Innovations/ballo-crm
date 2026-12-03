@@ -22,6 +22,7 @@ import { parseEventTypes, parseListParams } from "@/modules/accounts/service";
 import { ACCOUNT_SECTIONS, TIMELINE_PAGE, type AccountSection } from "@/modules/accounts/types";
 
 import { listAccountDeals, listRecommendations } from "@/modules/intelligence/queries";
+import { countEnabledRules } from "@/modules/intelligence/rules/queries";
 import { AccountsList } from "./accounts-list";
 import { getMarketingConsent } from "@/modules/cims/queries";
 import { sectorKeys } from "@/modules/sectors/queries";
@@ -54,32 +55,44 @@ export default async function AccountsPage({
   const section: AccountSection =
     (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
   const eventLimit = Math.min(Math.max(Number(raw.events) || TIMELINE_PAGE, TIMELINE_PAGE), 500);
-  const [result, overview, contacts, services, timeline, canEdit, consent, deals, recommendations] =
-    await Promise.all([
-      listAccounts(user, params),
-      // A failed drawer load shows its own error; it must not take the list down with it.
-      openId ? getAccountOverview(user, openId).catch(() => "error" as const) : null,
-      openId && section === "contacts"
-        ? listContacts(user, openId)
-            .then((c) => c ?? [])
-            .catch(() => "error" as const)
-        : null,
-      openId && section === "services"
-        ? listServices(user, openId).catch(() => "error" as const)
-        : null,
-      openId && section === "timeline"
-        ? listTimeline(user, openId, {
-            types: parseEventTypes(raw.types),
-            limit: eventLimit,
-          }).catch(() => "error" as const)
-        : null,
-      openId ? canEditAccount(user, openId).catch(() => false) : false,
-      openId && section === "overview" ? getMarketingConsent(user, openId).catch(() => null) : null,
-      // E4-04: the account's open deals with their grade badges; without them the tab still works.
-      openId && section === "overview" ? listAccountDeals(user, openId).catch(() => []) : [],
-      // E5-03: the top three recommendations; null hides the section (not visible, or it failed).
-      openId && section === "overview" ? listRecommendations(user, openId).catch(() => null) : null,
-    ]);
+  const [
+    result,
+    overview,
+    contacts,
+    services,
+    timeline,
+    canEdit,
+    consent,
+    deals,
+    recommendations,
+    rulesOn,
+  ] = await Promise.all([
+    listAccounts(user, params),
+    // A failed drawer load shows its own error; it must not take the list down with it.
+    openId ? getAccountOverview(user, openId).catch(() => "error" as const) : null,
+    openId && section === "contacts"
+      ? listContacts(user, openId)
+          .then((c) => c ?? [])
+          .catch(() => "error" as const)
+      : null,
+    openId && section === "services"
+      ? listServices(user, openId).catch(() => "error" as const)
+      : null,
+    openId && section === "timeline"
+      ? listTimeline(user, openId, {
+          types: parseEventTypes(raw.types),
+          limit: eventLimit,
+        }).catch(() => "error" as const)
+      : null,
+    openId ? canEditAccount(user, openId).catch(() => false) : false,
+    openId && section === "overview" ? getMarketingConsent(user, openId).catch(() => null) : null,
+    // E4-04: the account's open deals with their grade badges; without them the tab still works.
+    openId && section === "overview" ? listAccountDeals(user, openId).catch(() => []) : [],
+    // E5-03: the top three recommendations; null hides the section (not visible, or it failed).
+    openId && section === "overview" ? listRecommendations(user, openId).catch(() => null) : null,
+    // E12-20: whether any rule is on, so an empty list says why.
+    openId && section === "overview" ? countEnabledRules(user).catch(() => 1) : 1,
+  ]);
 
   // E19-05: the open account's open cases by severity, above the drawer's tabs.
   const openCases =
@@ -113,6 +126,7 @@ export default async function AccountsPage({
         consent={consent}
         deals={deals}
         recommendations={recommendations}
+        rulesOn={rulesOn > 0}
         canCreateDeal={can(user, "records.edit")}
         canRegenerate={user.role === Role.ADMIN || user.role === Role.MANAGER}
         canContact={can(user, "engagement.log")}

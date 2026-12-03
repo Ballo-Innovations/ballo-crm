@@ -167,6 +167,10 @@ describe("a rule names only what the organisation has", () => {
       "FIB is no longer in your catalogue.",
       "No product is in the category Connectivity any more.",
     ]);
+    const inSector = { ...row, sectors: ["BANKING"] };
+    expect(ruleProblems(inSector, refs({ sectorKeys: new Set() }))).toEqual([
+      "The sector BANKING no longer exists.",
+    ]);
   });
 });
 

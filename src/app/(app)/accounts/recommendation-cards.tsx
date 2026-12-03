@@ -21,9 +21,12 @@ export function RecommendationCards({
   cards,
   canCreate,
   canRegenerate,
+  rulesOn = true,
 }: {
   accountId: string;
   cards: RecommendationCard[];
+  /** False when the organisation has no recommendation rules switched on (E12-20). */
+  rulesOn?: boolean;
   canCreate: boolean;
   canRegenerate: boolean;
 }) {
@@ -64,8 +67,10 @@ export function RecommendationCards({
         )}
       </div>
       {cards.length === 0 ? (
-        <p className="text-mute text-sm">
-          No recommendation right now: this account already has what the rules would suggest.
+        <p className="text-mute text-sm" data-testid="recommendations-empty">
+          {rulesOn
+            ? "No recommendation right now: this account already has what the rules would suggest."
+            : "No recommendations yet: your organisation has no recommendation rules switched on. An admin can add them in Settings, Recommendations."}
         </p>
       ) : (
         <ul className="flex flex-col gap-2">

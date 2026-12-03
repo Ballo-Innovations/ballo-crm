@@ -206,7 +206,14 @@ pricing page and the limits.
 - Each organisation has its own products. A product code is unique inside an organisation, so
   two organisations may use the same code.
 - Subscriptions, whitespace and recommendations work from the organisation's own catalogue.
-- The recommendation rules themselves are still one shared table (6.9).
+- The recommendation rules are the organisation's own too (E12-20): each rule names its own
+  product codes, categories and sector keys. Settings, Recommendations lists them; an admin
+  adds, edits and switches off a rule, and a rule naming anything the organisation does not
+  have is refused. A new organisation starts with the rules it kept in onboarding (drafted by
+  Brutus for its own products) or with none, and then sees no recommendations and is told why.
+  A sector a rule names cannot be deleted, only archived; a rule whose product category has gone
+  is flagged and recommends nothing until fixed (product codes never change and products cannot
+  be deleted).
 
 ### 6.8 Public entry points
 
@@ -279,5 +286,4 @@ Each has a ticket in epic E12 (`docs/04-delivery/03-tickets.csv`):
 
 - Billing and payment for a plan (out of scope for now).
 - Free-form stages beyond the six.
-- Per-organisation webhook secrets and recommendation rules.
 - Postgres row-level security as a second layer of isolation (E12-09).
