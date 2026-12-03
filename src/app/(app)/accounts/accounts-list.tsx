@@ -210,6 +210,9 @@ export function AccountsList({
   }
 
   function setOpen(id: string | null) {
+    // A second click on the record that is already opening must not start the navigation
+    // again: on a slow server each restart cancels the one in flight and the drawer never opens.
+    if (id !== null && id === latest.current.open) return;
     latest.current = { ...latest.current, open: id };
     const url = href(latest.current.view, id, latest.current.tab);
     startDrawer(() => {

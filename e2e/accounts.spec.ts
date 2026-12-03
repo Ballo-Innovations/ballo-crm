@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { expectNoHorizontalScroll, signIn, signInWait } from "./helpers";
+import { expectNoHorizontalScroll, signIn, signInWait, waitForHydration } from "./helpers";
 
 // E2-01: accounts list - paginated, sortable, search, sector/tier/lifecycle filters (seed v0).
 const password = process.env.E2E_PASSWORD ?? "Compass!2026";
@@ -141,11 +141,13 @@ test("a sales rep sees only their team's accounts (TC-03)", async ({ page }) => 
 
 // E2-02: Account 360 header + Overview tab, in the docked drawer (?open=<id>).
 async function openAccount(page: Page, name: string) {
-  // A click that lands before hydration does nothing on a fast production build: retry it.
-  await expect(async () => {
-    await page.locator("[data-account-name]:visible", { hasText: name }).click();
-    await expect(page).toHaveURL(/open=/, { timeout: 2_000 });
-  }).toPass({ timeout: 20_000 });
+  // Click once the row is hydrated (a click before that does nothing), then give the drawer
+  // time to render. Re-clicking every couple of seconds used to restart the navigation each
+  // time, so on a busy server the drawer never opened.
+  const row = page.locator("[data-account-name]:visible", { hasText: name });
+  await waitForHydration(row);
+  await row.click();
+  await expect(page).toHaveURL(/open=/, { timeout: 20_000 });
   const drawer = page.getByRole("dialog", { name });
   await expect(drawer.getByRole("heading", { name })).toBeVisible();
   return drawer;
@@ -274,6 +276,8 @@ test("adds, edits and deletes a contact from the Contacts tab", async ({ page },
 });
 
 test("a teammate sees contacts but only the owner can change them", async ({ page }) => {
+  // Two sign-ins and two drawers: more than the default 30 s on a busy shared host.
+  test.slow();
   // Zambezi Commercial Bank belongs to Mutale (Lusaka); Bwalya is on the same team.
   await signInAs(page, "bwalya@compass.zm");
   await page.goto("/accounts");

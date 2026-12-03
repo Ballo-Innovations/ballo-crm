@@ -221,7 +221,8 @@ laptop cannot even run a browser.
 The containers use the official Playwright image matching the lockfile's `@playwright/test`, with
 dependencies installed once per lockfile and schema (`ballo-crm-verify:<hash>`, the three newest
 kept). The checks container is capped at 2 CPUs and 3.5 GB (3 GB when serving), the database at
-768 MB on tmpfs. Checks run on an internal network with no outside access. Nothing touches the
+1 GB on the container's disk. Checks run on a private Docker network with outside access, as
+the old CI had. Nothing touches the
 environments' own containers, data or deploy files. Two lanes, one run at a time in each, 90
 minutes at most: `verify` and `verify-no-e2e` share `/var/lib/ballocrm/verify.lock`, while
 `verify-fast` has its own (`verify-fast.lock`) and smaller caps (1.5 CPUs, 2.25 GB, no

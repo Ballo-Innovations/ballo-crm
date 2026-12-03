@@ -222,7 +222,7 @@ case "$action" in
     run="ballocrm-verify-${arg:0:12}-$$"
     tmp="$(mktemp -d)"
     cleanup() {
-      docker rm -f "$run-app" "$run-db" >/dev/null 2>&1 || true
+      docker rm -f -v "$run-app" "$run-db" >/dev/null 2>&1 || true
       docker network rm "$run" >/dev/null 2>&1 || true
       rm -rf "$tmp"
     }
@@ -258,17 +258,23 @@ DOCKERFILE
     # Keep the three newest dependency images for the cache; drop older ones.
     docker image ls ballo-crm-verify --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r |
       tail -n +4 | cut -d'|' -f2 | xargs -r docker image rm -f >/dev/null 2>&1 || true
-    docker network create --internal "$run" >/dev/null
+    # Outside access as the old CI had: an app call to an outside service (Brutus, integrations)
+    # must answer or fail as it would in a real environment, not hang on a closed network.
+    docker network create "$run" >/dev/null
     if [ "$mode" != "fast" ]; then
-      docker run -d --name "$run-db" --network "$run" --memory 768m --cpus 1 \
-        --tmpfs /var/lib/postgresql/data \
+      # Data on the container's own disk: tmpfs counted against the memory cap and left Postgres
+      # unable to come back after its init restart on a busy host.
+      docker run -d --name "$run-db" --network "$run" --memory 1g --cpus 1 \
         -e POSTGRES_USER=compass -e POSTGRES_PASSWORD=compass -e POSTGRES_DB=compass \
         postgres:16-alpine >/dev/null
-      for _ in $(seq 1 60); do
+      for _ in $(seq 1 180); do
         docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1 && break
         sleep 1
       done
-      docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1 || die "verify: test database did not start"
+      if ! docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1; then
+        docker logs --tail 30 "$run-db" 2>&1 || true
+        die "verify: test database did not start within 3 minutes"
+      fi
     fi
     # The whole source tree is mounted read-only and copied over /app (which keeps the image's
     # node_modules), so the checks see every file, e2e/ and docs/ included.
@@ -312,7 +318,9 @@ DOCKERFILE
           exit $code
         }
         trap keep EXIT
-        step e2e pnpm exec playwright test --workers=2 --reporter=line
+        # One worker: with 2 CPUs for the app, the browser and the runner, two browsers starved
+        # the app on a busy host and timed out at random.
+        step e2e pnpm exec playwright test --workers=1 --reporter=line
       '
     code=$?
     set -e
@@ -375,7 +383,7 @@ DOCKERFILE
     exec 9>/var/lib/ballocrm/verify.lock
     flock -w 1800 9 || die "e2e-up: a verify run is still going after 30 minutes"
     run="ballocrm-e2e"
-    docker rm -f "$run-app" "$run-db" >/dev/null 2>&1 || true
+    docker rm -f -v "$run-app" "$run-db" >/dev/null 2>&1 || true
     docker network rm "$run" >/dev/null 2>&1 || true
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
@@ -409,11 +417,11 @@ DOCKERFILE
     docker volume create "$run-src" >/dev/null
     docker run --rm -v "$tmp/src:/from:ro" -v "$run-src:/to" "$image" cp -a /from/. /to/
     docker network create "$run" >/dev/null
-    docker run -d --name "$run-db" --network "$run" --memory 768m --cpus 1 \
-      -p 127.0.0.1:13101:5432 --tmpfs /var/lib/postgresql/data \
+    docker run -d --name "$run-db" --network "$run" --memory 1g --cpus 1 \
+      -p 127.0.0.1:13101:5432 \
       -e POSTGRES_USER=compass -e POSTGRES_PASSWORD=compass -e POSTGRES_DB=compass \
       postgres:16-alpine >/dev/null
-    for _ in $(seq 1 60); do
+    for _ in $(seq 1 180); do
       docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1 && break
       sleep 1
     done
@@ -457,7 +465,7 @@ DOCKERFILE
     ;;
   e2e-down)
     no_arg
-    docker rm -f ballocrm-e2e-app ballocrm-e2e-db >/dev/null 2>&1 || true
+    docker rm -f -v ballocrm-e2e-app ballocrm-e2e-db >/dev/null 2>&1 || true
     docker network rm ballocrm-e2e >/dev/null 2>&1 || true
     docker volume rm -f ballocrm-e2e-src >/dev/null 2>&1 || true
     echo "e2e-down: removed"
