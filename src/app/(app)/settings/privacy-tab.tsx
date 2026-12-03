@@ -113,7 +113,8 @@ export function PrivacyTab({ accounts }: { accounts: PrivacyAccount[] }) {
                   Export holds the account with its {account._count.contacts}{" "}
                   {account._count.contacts === 1 ? "contact" : "contacts"}, deals and contracts.
                   Erase replaces each contact&apos;s name with &quot;Erased&quot; and removes email,
-                  phone and title; deals, contracts and the signed record stay.
+                  phone and title, and deletes the files on the account and its deals; deals,
+                  contracts and the signed record stay.
                 </p>
               </>
             )}
@@ -189,7 +190,7 @@ export function PrivacyTab({ accounts }: { accounts: PrivacyAccount[] }) {
         destructive
         icon={Eraser}
         title={`Erase personal data at ${account?.name ?? "this account"}?`}
-        description="Every contact's name, email, phone and title is removed for good. This can't be undone."
+        description="Every contact's name, email, phone and title, and every file on the account and its deals, is removed for good. This can't be undone."
         actionLabel="Erase"
         busyLabel="Erasing"
         busy={busy}
@@ -198,8 +199,12 @@ export function PrivacyTab({ accounts }: { accounts: PrivacyAccount[] }) {
           if (!account || typed.trim() !== account.name) return;
           start(async () => {
             const res = await eraseAccountAction(account.id);
-            if (res.ok) notify.success(`${res.data.contactsErased} contacts erased`);
-            else notify.error(res.error.message);
+            if (res.ok) {
+              const { contactsErased, filesDeleted } = res.data;
+              notify.success(
+                `${contactsErased} contacts erased${filesDeleted ? `, ${filesDeleted} files deleted` : ""}`,
+              );
+            } else notify.error(res.error.message);
             setErasing(false);
             setTyped("");
           });

@@ -14,6 +14,8 @@ import { hashPassword } from "@/lib/password";
 import { assertCan } from "@/lib/rbac";
 import { planAllows } from "@/lib/plans";
 import { parseInput } from "@/lib/validation";
+import type { FileStore } from "@/modules/contracts/storage";
+import { accountFiles, eraseAccountFiles } from "@/modules/files/mutations";
 import { assertSeatFree } from "@/modules/organisations/mutations";
 import { normalizePhone } from "@/modules/accounts/phone";
 import { eraseLeadData, exportLeadData, leadIdsFor, type LeadErase } from "@/modules/privacy/store";
@@ -191,6 +193,7 @@ export async function exportAccount(actor: SessionUser, accountId: string): Prom
         opportunities: b.opportunities.length,
         contracts: b.contracts.length,
         leads: b.leads.length,
+        files: b.files.length,
       }),
     },
     async () => {
@@ -213,6 +216,8 @@ export async function exportAccount(actor: SessionUser, accountId: string): Prom
           phones: contacts.flatMap((c) => (c.phone ? [c.phone] : [])),
         }),
       );
+      // E15-06: the files on the account and its deals are listed (names and sizes, not bytes).
+      const files = await accountFiles(db, accountId);
       return {
         exportedAt: new Date().toISOString(),
         account,
@@ -220,6 +225,7 @@ export async function exportAccount(actor: SessionUser, accountId: string): Prom
         opportunities,
         contracts,
         leads,
+        files,
       };
     },
   );
@@ -227,13 +233,15 @@ export async function exportAccount(actor: SessionUser, accountId: string): Prom
 
 /**
  * Data-protection erase (TC-72, ADMIN only): every contact at the account becomes "Erased" with
- * no email, phone or title. Deals, contracts and the account itself stay, as do contract
- * signers (the signed record). Audited as ERASE with counts only.
+ * no email, phone or title, and the files on the account and its deals are deleted (E15-06).
+ * Deals, contracts and the account itself stay, as do contract signers (the signed record).
+ * Audited as ERASE with counts only.
  */
 export async function eraseAccount(
   actor: SessionUser,
   accountId: string,
-): Promise<{ contactsErased: number }> {
+  deps: { store?: Pick<FileStore, "remove"> } = {},
+): Promise<{ contactsErased: number; filesDeleted: number }> {
   const db = tenantDb(actor.organisationId);
   assertCan(actor, "admin.manage");
   await accountOrThrow(db, accountId);
@@ -251,7 +259,7 @@ export async function eraseAccount(
       entityId: accountId,
       action: "ERASE",
       before,
-      after: (r: { contactsErased: number }) => ({ ...r, ...leads }),
+      after: (r: { contactsErased: number; filesDeleted: number }) => ({ ...r, ...leads }),
     },
     async () => {
       // E13-46: erase reaches the lead engine first, while the contacts still say who they are.
@@ -266,7 +274,9 @@ export async function eraseAccount(
         where: { accountId },
         data: { firstName: ERASED_NAME, lastName: "", email: null, phone: null, title: null },
       });
-      return { contactsErased: count };
+      // E15-06: files may hold personal data, so they go too, from the store and the list.
+      const filesDeleted = await eraseAccountFiles(db, accountId, deps.store);
+      return { contactsErased: count, filesDeleted };
     },
   );
 }

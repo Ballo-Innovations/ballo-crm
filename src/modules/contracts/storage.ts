@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
   PutObjectCommand,
@@ -82,6 +83,21 @@ export const objectStore: ObjectStore = {
       const res = await c.s3.send(new GetObjectCommand({ Bucket: c.bucket, Key: key }));
       if (!res.Body) throw new Error("empty");
       return await res.Body.transformToByteArray();
+    } catch {
+      throw down();
+    }
+  },
+};
+
+/** The store for record files (E15-06): the same bucket, plus delete. */
+export type FileStore = ObjectStore & { remove(key: string): Promise<void> };
+
+export const fileStore: FileStore = {
+  ...objectStore,
+  async remove(key) {
+    try {
+      const c = s3();
+      await c.s3.send(new DeleteObjectCommand({ Bucket: c.bucket, Key: key }));
     } catch {
       throw down();
     }

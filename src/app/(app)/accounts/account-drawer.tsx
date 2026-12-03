@@ -10,6 +10,7 @@ import { DockedDrawer } from "@/components/shared/docked-drawer";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
 import { GradeBadge, Pill } from "@/components/shared/pills";
+import { FilesPanel } from "@/components/files/files-panel";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { formatZMW, formatZMWCompact } from "@/lib/money";
 import { formatHealth } from "@/modules/accounts/service";
@@ -229,6 +230,7 @@ export function AccountDrawer({
             {account.city && <Stat label="City" value={account.city} />}
           </dl>
           <TasksPanel key={`tasks-${account.id}`} type="account" id={account.id} />
+          <FilesPanel key={`files-${account.id}`} type="account" id={account.id} />
           {deals.length > 0 && (
             <section aria-labelledby="open-deals-h" className="flex flex-col gap-1.5">
               <h3 id="open-deals-h" className="text-[15px] font-semibold">

@@ -17,6 +17,7 @@ import { GradeBadge, Pill } from "@/components/shared/pills";
 import { CompetitorsPanel } from "@/components/competitors/deal-competitors";
 import { DiscoveryPanel, ObjectionsPanel } from "@/components/playbook/deal-playbook";
 import { QuotesPanel } from "@/components/quotes/quotes-panel";
+import { FilesPanel } from "@/components/files/files-panel";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { formatDate, formatRelative } from "@/lib/dates";
 import { formatZMW, formatZMWCompact } from "@/lib/money";
@@ -402,6 +403,8 @@ function DealSummary({
           </dl>
 
           <TasksPanel key={`tasks-${deal.id}`} type="opportunity" id={deal.id} />
+
+          <FilesPanel key={`files-${deal.id}`} type="opportunity" id={deal.id} />
 
           <QuotesPanel key={`quotes-${deal.id}`} dealId={deal.id} />
 

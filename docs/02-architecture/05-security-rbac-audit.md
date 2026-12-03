@@ -128,6 +128,13 @@ Enforced server-side in `requireRole()` and row filters in `queries.ts`. UI hide
   closes every other open link for that person. The change is audited (`User` UPDATE, no actor).
   The email goes through the email adapter and is logged in `IntegrationLog` like any other.
 - Invitation links: single-use tokens stored hashed, 7-day expiry.
+- Record files (E15-06): stored in the object store under `org/<organisationId>/files/`; the
+  allowed types and the 10 MB limit are one table in `src/modules/files/service.ts`, and a file
+  is always served as the type its extension names (`nosniff`, always a download). Downloads go
+  through `GET /files/{id}`, which checks the user can open the lead, deal or account the file
+  is on; there is no public link. Uploads (`POST /files/upload`) and deletes are audited
+  (`Attachment`). A lead's files move to its account on conversion; an account erase deletes
+  the files on the account and its deals, and the export lists them.
 
 ## Checklist before demo
 

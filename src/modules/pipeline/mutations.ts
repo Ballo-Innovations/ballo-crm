@@ -15,6 +15,7 @@ import { parseInput } from "@/lib/validation";
 import { fireDealStageChanged, fireLeadEvent } from "@/modules/automation/engine";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { pushWonOrder, type IntegrationDeps } from "@/modules/integrations/mutations";
+import { moveLeadFiles } from "@/modules/files/mutations";
 import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
 import { assertSectorOffered } from "@/modules/sectors/queries";
@@ -678,6 +679,8 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
           },
           select: { id: true },
         });
+        // E15-06: the lead's files move to the account.
+        await moveLeadFiles(tx, leadId, accountId);
         return tx.lead.update({
           where: { id: leadId },
           data: {

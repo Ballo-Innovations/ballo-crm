@@ -22,6 +22,7 @@ import { SectorName, useSectors } from "@/components/sectors/sectors-provider";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
 import { NextStepLine } from "@/components/tasks/next-step";
+import { FilesPanel } from "@/components/files/files-panel";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -378,6 +379,7 @@ export function LeadsList({
             <div className="flex flex-col gap-4">
               <LeadDetails lead={current} />
               <TasksPanel key={`tasks-${current.id}`} type="lead" id={current.id} />
+              <FilesPanel key={`files-${current.id}`} type="lead" id={current.id} />
             </div>
           )
         )}
@@ -675,6 +677,7 @@ function LeadEditor({
       )}
       <NurtureControls key={`nurture-${lead.id}-${lead.status}`} lead={lead} />
       <TasksPanel key={`tasks-${lead.id}`} type="lead" id={lead.id} />
+      <FilesPanel key={`files-${lead.id}`} type="lead" id={lead.id} />
       <LeadForm lead={lead} owners={owners} onDone={onDone} onCancel={onDone} />
     </div>
   );
