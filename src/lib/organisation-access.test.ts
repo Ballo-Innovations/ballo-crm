@@ -242,6 +242,8 @@ describe("the platform client", () => {
     "modules/intelligence/scheduler.ts",
     // The lead source tick's advisory lock, likewise one per server (E13-04).
     "modules/leadgen/scheduler.ts",
+    // E15-09: a public material link (/m/<code>) names its organisation by its code.
+    "modules/materials/queries.ts",
     "modules/onboarding/mutations.ts",
     "modules/organisations/mutations.ts",
     "modules/organisations/queries.ts",
@@ -251,6 +253,8 @@ describe("the platform client", () => {
     // E12-14, the platform console: the one place that reads across organisations.
     "modules/platform/mutations.ts",
     "modules/platform/queries.ts",
+    // E15-04: a public quote link (/quote/<token>) names its organisation by its token.
+    "modules/quotes/mutations.ts",
   ];
 
   function files(dir: string): string[] {

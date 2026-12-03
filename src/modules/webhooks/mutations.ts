@@ -6,8 +6,8 @@ import { lookup } from "node:dns/promises";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db as platformDb } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { organisationPlan } from "@/lib/organisation";
 import { planAllows } from "@/lib/plans";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
@@ -31,10 +31,7 @@ const resolveHost = async (host: string) =>
 /** The admin of an organisation whose plan includes webhooks, or a clear refusal. */
 export async function assertWebhooksAllowed(user: SessionUser): Promise<void> {
   assertCan(user, "admin.manage");
-  const { plan } = await platformDb.organisation.findUniqueOrThrow({
-    where: { id: user.organisationId },
-    select: { plan: true },
-  });
+  const plan = (await organisationPlan(user.organisationId)) ?? "STARTER";
   if (!planAllows(plan, "api")) {
     throw new AppError("FORBIDDEN", "Webhooks are part of the Growth plan. Move up to use them.");
   }

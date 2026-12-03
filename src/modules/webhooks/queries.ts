@@ -3,7 +3,7 @@
 import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
-import { db as platformDb } from "@/lib/db";
+import { organisationPlan } from "@/lib/organisation";
 import { planAllows } from "@/lib/plans";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
@@ -16,10 +16,7 @@ export const LOG_SIZE = 20;
 /** The Settings tab: the endpoints with their latest deliveries, or that the plan lacks them. */
 export async function listWebhookEndpoints(user: SessionUser): Promise<WebhooksView> {
   assertCan(user, "admin.manage");
-  const { plan } = await platformDb.organisation.findUniqueOrThrow({
-    where: { id: user.organisationId },
-    select: { plan: true },
-  });
+  const plan = (await organisationPlan(user.organisationId)) ?? "STARTER";
   if (!planAllows(plan, "api")) return { allowed: false };
   const endpoints = await tenantDb(user.organisationId).webhookEndpoint.findMany({
     orderBy: { createdAt: "asc" },
