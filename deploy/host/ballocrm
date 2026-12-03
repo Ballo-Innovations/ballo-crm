@@ -281,12 +281,14 @@ DOCKERFILE
       # unable to come back after its init restart on a busy host.
       docker run -d --name "$run-db" --network "$run" --memory 1g --cpus 1 \
         -e POSTGRES_USER=compass -e POSTGRES_PASSWORD=compass -e POSTGRES_DB=compass \
-        postgres:16-alpine >/dev/null
+        --shm-size=256m postgres:16-alpine \
+        postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
       for _ in $(seq 1 180); do
         docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1 && break
         sleep 1
       done
       if ! docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1; then
+        docker inspect -f 'db state: {{.State.Status}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}}' "$run-db" 2>&1 || true
         docker logs --tail 30 "$run-db" 2>&1 || true
         die "verify: test database did not start within 3 minutes"
       fi
@@ -439,7 +441,8 @@ DOCKERFILE
     docker run -d --name "$run-db" --network "$run" --memory 1g --cpus 1 \
       -p 127.0.0.1:13101:5432 \
       -e POSTGRES_USER=compass -e POSTGRES_PASSWORD=compass -e POSTGRES_DB=compass \
-      postgres:16-alpine >/dev/null
+      --shm-size=256m postgres:16-alpine \
+      postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
     for _ in $(seq 1 180); do
       docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1 && break
       sleep 1
