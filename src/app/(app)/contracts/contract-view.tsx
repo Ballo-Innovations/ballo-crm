@@ -619,7 +619,7 @@ function SummaryCard({ contract: c }: { contract: ContractDetail }) {
           <span className="bg-soft h-3 w-4/5 animate-pulse rounded-full" />
         </div>
       ) : summary === "error" ? (
-        <p className="text-mute text-sm">The summary isn't available right now.</p>
+        <p className="text-mute text-sm">The summary isn&apos;t available right now.</p>
       ) : (
         <p className="text-sm leading-relaxed" data-contract-summary>
           {summary.text}

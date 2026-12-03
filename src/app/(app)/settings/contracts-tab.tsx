@@ -301,7 +301,7 @@ function TemplateEditor({
             value={body}
             onChange={(e) => {
               setBody(e.target.value);
-              if (errors.body) setErrors(({ body: _b, ...rest }) => rest);
+              if (errors.body) setErrors((cur) => ({ ...cur, body: "" }));
             }}
             rows={16}
             spellCheck
