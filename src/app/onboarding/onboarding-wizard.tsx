@@ -388,13 +388,11 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
       {step === "profile" && (
         <section className="mt-6 flex flex-col gap-4">
           <div>
-            <h1 className="text-[26px] leading-tight font-bold tracking-tight">
-              Who you sell to
-            </h1>
+            <h1 className="text-[26px] leading-tight font-bold tracking-tight">Who you sell to</h1>
             <p className="text-mute mt-2 text-[15px]">
               Your lead profile: the sectors, places and search phrases the lead engine looks for
-              new customers with. Add at least one sector or search phrase so it can start. You
-              can change it any time in Settings.
+              new customers with. Add at least one sector or search phrase so it can start. You can
+              change it any time in Settings.
             </p>
             <p
               className="text-mute mt-3 flex items-center gap-1.5 text-[13px]"

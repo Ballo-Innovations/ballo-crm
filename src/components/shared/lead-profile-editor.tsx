@@ -72,7 +72,9 @@ export function LeadProfileEditor({
       <Group title="What you sell">
         <Field name="products" label="Products" error={errors.products}>
           {catalogue.length === 0 ? (
-            <p className="text-mute text-sm">No products yet. Add them first, then pick them here.</p>
+            <p className="text-mute text-sm">
+              No products yet. Add them first, then pick them here.
+            </p>
           ) : (
             <Toggles
               name="products"
@@ -112,7 +114,11 @@ export function LeadProfileEditor({
       {GROUPS.map((group) => (
         <Group key={group.title} title={group.title}>
           {group.title === "Leave out" && (
-            <Field name="excludedSectors" label="Sectors you do not serve" error={errors.excludedSectors}>
+            <Field
+              name="excludedSectors"
+              label="Sectors you do not serve"
+              error={errors.excludedSectors}
+            >
               <Toggles
                 name="excludedSectors"
                 options={SECTORS.map((s) => ({ value: s, label: SECTOR_LABEL[s] }))}
@@ -142,7 +148,9 @@ export function LeadProfileEditor({
                     placeholder={meta.placeholder}
                     aria-invalid={error ? true : undefined}
                     aria-describedby={`lp-${key}-hint`}
-                    onChange={(e) => onChange({ text: { ...form.text, [key]: e.target.value } }, key)}
+                    onChange={(e) =>
+                      onChange({ text: { ...form.text, [key]: e.target.value } }, key)
+                    }
                     className={cn(
                       "bg-soft focus:bg-card focus:border-ink placeholder:text-mute min-h-[84px] rounded-[18px] border-[1.5px] border-transparent px-4 py-2.5 text-[15px] outline-none",
                       error && "border-danger",

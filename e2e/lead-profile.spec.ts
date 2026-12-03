@@ -63,10 +63,9 @@ test("onboarding drafts the lead profile and saves it only when the admin finish
   // Step 4: the profile, with where it came from. Nothing is saved yet.
   await expect(page.getByRole("heading", { level: 1, name: "Who you sell to" })).toBeVisible();
   await expect(page.getByTestId("profile-source")).toBeVisible();
-  await expect(page.getByTestId("lp-products").getByRole("button", { name: "Tower space" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(
+    page.getByTestId("lp-products").getByRole("button", { name: "Tower space" }),
+  ).toHaveAttribute("aria-pressed", "true");
   const org = await db.organisation.findFirstOrThrow({ where: { name: company } });
   expect(await db.leadProfile.count({ where: { organisationId: org.id } })).toBe(0);
   await expectNoHorizontalScroll(page);
@@ -105,7 +104,13 @@ async function organisationWithAdmin(info: { project: { name: string }; retry: n
     },
   });
   await db.product.create({
-    data: { organisationId: org.id, code: "FIB", name: "Fibre", category: "Connectivity", listPrice: 1 },
+    data: {
+      organisationId: org.id,
+      code: "FIB",
+      name: "Fibre",
+      category: "Connectivity",
+      listPrice: 1,
+    },
   });
   const admin = await db.user.create({
     data: {

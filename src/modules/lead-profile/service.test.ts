@@ -109,7 +109,10 @@ describe("acceptLeadProfile", () => {
   });
 
   it("refuses something that is not a profile at all", () => {
-    expect(acceptLeadProfile(null)).toMatchObject({ ok: false, fields: { _form: expect.any(String) } });
+    expect(acceptLeadProfile(null)).toMatchObject({
+      ok: false,
+      fields: { _form: expect.any(String) },
+    });
     expect(acceptLeadProfile({ ...template, towns: "Lusaka" })).toMatchObject({
       ok: false,
       fields: { towns: expect.any(String) },
@@ -178,10 +181,12 @@ describe("the editor's form", () => {
   });
 
   it("maps a refusal's dotted keys to the profile field, with or without a prefix", () => {
-    expect(profileFieldErrors({ "towns.3": "Too long", towns: "Second", sectors: "Pick" })).toEqual({
-      towns: "Too long",
-      sectors: "Pick",
-    });
+    expect(profileFieldErrors({ "towns.3": "Too long", towns: "Second", sectors: "Pick" })).toEqual(
+      {
+        towns: "Too long",
+        sectors: "Pick",
+      },
+    );
     expect(
       profileFieldErrors(
         { "leadProfile.profile.keywords.0": "Bad", "stages.QUALIFY.name": "Name it" },

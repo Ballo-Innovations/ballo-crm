@@ -196,7 +196,12 @@ describe("seedLeadProfile", () => {
     const seeded = seedLeadProfile();
     const check = acceptLeadProfile(seeded);
     expect(check.ok).toBe(true);
-    expect(unknownProducts(seeded.products, seedProducts().map((p) => p.code))).toEqual([]);
+    expect(
+      unknownProducts(
+        seeded.products,
+        seedProducts().map((p) => p.code),
+      ),
+    ).toEqual([]);
     expect(profileReady(seeded)).toBe(true);
     expect(seeded.towns).toEqual(expect.arrayContaining(["Lusaka", "Ndola", "Kitwe"]));
     expect(seeded.keywords).toEqual(expect.arrayContaining(["fibre", "towers", "data centre"]));

@@ -114,7 +114,10 @@ export async function completeOnboarding(
   const org = await organisationOf(user);
   const db = tenantDb(org.id);
   if (leadProfile) {
-    const known = [...setup.products.map((p) => p.code), ...(await catalogueOf(db)).map((p) => p.code)];
+    const known = [
+      ...setup.products.map((p) => p.code),
+      ...(await catalogueOf(db)).map((p) => p.code),
+    ];
     const unknown = unknownProducts(leadProfile.profile.products, known);
     if (unknown.length) throw productsError(unknown, "leadProfile.profile.products");
   }

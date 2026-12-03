@@ -119,9 +119,7 @@ describe("isolation (ADR-005)", () => {
     await saveLeadProfile(adminB, profile({ products: ["MAIZE"], towns: ["Chipata"] }));
     expect((await getLeadProfile(a.id)).towns).toEqual(["Ndola"]);
     expect((await getLeadProfile(b.id)).towns).toEqual(["Chipata"]);
-    expect(await db.leadProfile.count({ where: { organisationId: { in: [a.id, b.id] } } })).toBe(
-      2,
-    );
+    expect(await db.leadProfile.count({ where: { organisationId: { in: [a.id, b.id] } } })).toBe(2);
   });
 });
 
@@ -163,9 +161,7 @@ describe("draftLeadProfileFor", () => {
 
   it("falls back to the template when Brutus's draft breaks a rule", async () => {
     const long = "k".repeat(90);
-    const fake = createFakeBrutus(
-      extractReply({ keywords: { value: [long], quote: long } }),
-    );
+    const fake = createFakeBrutus(extractReply({ keywords: { value: [long], quote: long } }));
     const draft = await draftLeadProfileFor(adminA, `${DESCRIPTION} ${long}`, fake.deps);
     expect(draft.source).toBe("template");
   });
@@ -208,9 +204,9 @@ describe("onboarding saves the confirmed profile", () => {
       }),
     );
     expect(err.code).toBe("VALIDATION");
-    expect(Object.keys(err.fields ?? {}).some((k) => k.startsWith("leadProfile.profile.sectors"))).toBe(
-      true,
-    );
+    expect(
+      Object.keys(err.fields ?? {}).some((k) => k.startsWith("leadProfile.profile.sectors")),
+    ).toBe(true);
   });
 
   it("saves the profile with where it came from, after the products it names", async () => {

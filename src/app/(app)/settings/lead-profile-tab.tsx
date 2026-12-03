@@ -98,8 +98,8 @@ function LeadProfileFormView({ view }: { view: LeadProfileView }) {
           Lead profile
         </h2>
         <p className="text-mute mt-1 max-w-[720px] text-sm leading-normal">
-          What you sell, to whom and where. Every lead source searches with it and every new lead
-          is scored against it.
+          What you sell, to whom and where. Every lead source searches with it and every new lead is
+          scored against it.
         </p>
       </div>
       {!stored && (
@@ -108,8 +108,8 @@ function LeadProfileFormView({ view }: { view: LeadProfileView }) {
           className="bg-main flex items-start gap-2 rounded-2xl px-4 py-3 text-sm"
         >
           <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-          This is the starting template. Add who you sell to and save it, so lead sources can
-          search for you.
+          This is the starting template. Add who you sell to and save it, so lead sources can search
+          for you.
         </p>
       )}
       {!ready && (
@@ -118,8 +118,8 @@ function LeadProfileFormView({ view }: { view: LeadProfileView }) {
           className="bg-main text-mute flex items-start gap-2 rounded-2xl px-4 py-3 text-sm"
         >
           <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-          Lead sources that search by your profile are not set up: add at least one sector or
-          search phrase.
+          Lead sources that search by your profile are not set up: add at least one sector or search
+          phrase.
         </p>
       )}
       {formError && (
