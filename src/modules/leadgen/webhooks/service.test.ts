@@ -124,8 +124,12 @@ describe("verifyCall and signCall", () => {
       expect(verifyCall(verifier, ["other"], call)).toBe(false);
       expect(verifyCall(verifier, [], call)).toBe(false);
       expect(verifyCall(verifier, [""], call)).toBe(false);
-      const tampered = signed.rawBody.replace("world", "w0rld");
-      expect(verifyCall(verifier, ["s3cret"], { ...call, rawBody: tampered })).toBe(false);
+      // A form key is a shared password in the body, not a signature over it: only the signing
+      // schemes notice a changed body.
+      if (verifier.kind !== "body-key") {
+        const tampered = signed.rawBody.replace("world", "w0rld");
+        expect(verifyCall(verifier, ["s3cret"], { ...call, rawBody: tampered })).toBe(false);
+      }
     });
   }
 
