@@ -266,10 +266,10 @@ function amountAfter(
 ): { value: number; currency: string; quote: string } | null {
   const m = new RegExp(`(?:${label})[^.\\n]{0,40}?${AMOUNT}`, "i").exec(norm);
   if (!m) return null;
-  const scale = m[4] === "million" || m[4] === "m" ? 1e6 : m[4] === "thousand" ? 1e3 : 1;
-  const prefix = m[2]!.trim();
+  const scale = m[3] === "million" || m[3] === "m" ? 1e6 : m[3] === "thousand" ? 1e3 : 1;
+  const prefix = m[1]!.trim();
   return {
-    value: Number(m[3]) * scale,
+    value: Number(m[2]) * scale,
     currency: prefix === "k" || prefix === "zmw" ? "ZMW" : "USD",
     quote: m[0],
   };
