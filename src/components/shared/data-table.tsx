@@ -10,7 +10,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
+import type { TermKey } from "@/modules/glossary/terms";
+
 import { KitCheckbox as Box } from "./kit-checkbox";
+import { Term } from "./term";
 
 export type Column<T> = {
   key: string;
@@ -22,6 +25,8 @@ export type Column<T> = {
   lowPriority?: boolean;
   /** Makes the header a sort button (with `sort` and `onSortChange` on the table). */
   sortKey?: string;
+  /** A jargon header (ARR, Tier...): shown with its plain meaning on hover, focus or tap. */
+  term?: TermKey;
   className?: string;
 };
 
@@ -113,7 +118,27 @@ export function DataTable<T>({
                   }
                   className={cn("px-3.5 py-1 font-medium", c.numeric && "text-right", c.className)}
                 >
-                  {sortable ? (
+                  {sortable && c.term ? (
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1",
+                        c.numeric && "flex-row-reverse",
+                        active && "text-ink font-semibold",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSortChange!(c.sortKey!)}
+                        aria-label={`Sort by ${c.header}`}
+                        className="hover:text-ink rounded-full p-0.5 transition-colors"
+                      >
+                        <Arrow aria-hidden className={cn("size-3.5", !active && "opacity-50")} />
+                      </button>
+                      <Term k={c.term}>{c.header}</Term>
+                    </span>
+                  ) : c.term ? (
+                    <Term k={c.term}>{c.header}</Term>
+                  ) : sortable ? (
                     <button
                       type="button"
                       onClick={() => onSortChange!(c.sortKey!)}
@@ -252,7 +277,9 @@ export function DataTable<T>({
                   .filter((c) => c.key !== first.key)
                   .map((c) => (
                     <div key={c.key} className="min-w-0">
-                      <dt className="text-mute text-xs">{c.header}</dt>
+                      <dt className="text-mute text-xs">
+                        {c.term ? <Term k={c.term}>{c.header}</Term> : c.header}
+                      </dt>
                       <dd className={cn("truncate", c.numeric && "tabular-nums")}>{c.cell(row)}</dd>
                     </div>
                   ))}

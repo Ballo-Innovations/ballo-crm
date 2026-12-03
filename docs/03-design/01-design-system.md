@@ -82,10 +82,12 @@ KPI numbers 24px/700, body 15px, secondary 13px, labels 12px. Money right-aligne
 ## Layout
 
 - **Sidebar** (248px, collapsible to 84px icon rail via a round chevron button by the logo):
-  Dashboard · Pipeline · Accounts · Leads · Forecast · Engagement · Messages · Contracts ·
-  Intelligence · Settings (routes `/dashboard` … `/settings`; ABM lives in Accounts, VSI in Forecast, CIMS admin
-  in Settings). Active item = black pill with the icon in a white circle. User card at the bottom.
-  Target (ABM) accounts live under Accounts as a tab, not a nav item.
+  Dashboard · Pipeline · Leads · Accounts · Contracts · Engagement · Messages · Settings.
+  Related pages are tabs inside one item, under the item's title (`SectionHeader`), each keeping
+  its own URL: Dashboard = Executive · Sales · Forecast (`/forecast`, the VSI) · Insights
+  (`/intelligence`); Accounts = All accounts · Key accounts (ABM). CIMS admin is in Settings. The
+  item stays highlighted on any of its tabs.
+  Active item = black pill with the icon in a white circle. User card at the bottom.
 - **Content panel**: one `--main` rounded panel with a 16px gap from the top, right and bottom
   edges of the window. The page never scrolls; the panel scrolls inside itself, so its edges
   stay visible.

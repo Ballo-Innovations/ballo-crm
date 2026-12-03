@@ -5,6 +5,7 @@ import { contactInputSchema } from "@/modules/accounts/types";
 import { newApiKeySchema, newUserSchema, userChangeSchema } from "@/modules/cims/types";
 import { logEventInputSchema } from "@/modules/engagement/types";
 import { inboundEmailSchema } from "@/modules/integrations/email-inbound/types";
+import { mergeLeadSchema, rejectLeadSchema, updateLeadSourceSchema } from "@/modules/leadgen/types";
 import { apiLeadSchema } from "@/modules/pipeline/intake/types";
 import { balloAdsWebhookSchema } from "@/modules/integrations/service";
 import {
@@ -54,6 +55,9 @@ const SCHEMAS = {
   LeadInput: leadInputSchema,
   LeadIntake: apiLeadSchema,
   ConvertLead: convertLeadSchema,
+  RejectLead: rejectLeadSchema,
+  MergeLead: mergeLeadSchema,
+  LeadSourceUpdate: updateLeadSourceSchema,
   AccountInput: accountInputSchema,
   ContactInput: contactInputSchema,
   EngagementEventInput: logEventInputSchema,
@@ -114,6 +118,26 @@ const ROUTES: RouteDef[] = [
     summary: "Convert a lead to an account and a Qualify deal",
     role: "REP+",
     body: "ConvertLead",
+  },
+  {
+    method: "post",
+    path: "/leads/{id}/accept",
+    summary: "Accept a suggested lead: it becomes New, with its owner",
+    role: "REP+",
+  },
+  {
+    method: "post",
+    path: "/leads/{id}/reject",
+    summary: "Reject a suggested lead, with the reason",
+    role: "REP+",
+    body: "RejectLead",
+  },
+  {
+    method: "post",
+    path: "/leads/{id}/merge",
+    summary: "Merge a suggested lead into an open lead",
+    role: "REP+",
+    body: "MergeLead",
   },
   {
     method: "get",
@@ -398,6 +422,19 @@ const ROUTES: RouteDef[] = [
     path: "/admin/jobs/nightly",
     summary: "Run the nightly recompute job now",
     role: "ADMIN",
+  },
+  {
+    method: "get",
+    path: "/admin/lead-sources",
+    summary: "List the lead sources with status, settings, runs and use (secrets never returned)",
+    role: "ADMIN",
+  },
+  {
+    method: "patch",
+    path: "/admin/lead-sources/{key}",
+    summary: "Turn a lead source on or off and set its interval, threshold and settings",
+    role: "ADMIN",
+    body: "LeadSourceUpdate",
   },
   {
     method: "post",

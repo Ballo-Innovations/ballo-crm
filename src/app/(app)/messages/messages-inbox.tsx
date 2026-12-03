@@ -20,6 +20,7 @@ import {
 } from "@/modules/messages/types";
 
 import { AccountPanel } from "./account-panel";
+import { ComposeFlow } from "./compose-flow";
 import { ContactPicker } from "./contact-picker";
 import { CHANNEL_ICON, ThreadView } from "./thread-view";
 
@@ -62,6 +63,7 @@ export function MessagesInbox({
   const [navigating, startNav] = useTransition();
   const [search, setSearch] = useState(params.q);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [composeOpen, setComposeOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [focusComposer, setFocusComposer] = useState(false);
   const now = new Date();
@@ -123,7 +125,7 @@ export function MessagesInbox({
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-[26px] font-bold tracking-tight">Messages</h1>
         {canSend && !empty && (
-          <AppButton variant="hero" icon={Plus} onClick={() => setPickerOpen(true)}>
+          <AppButton variant="hero" icon={Plus} onClick={() => setComposeOpen(true)}>
             New message
           </AppButton>
         )}
@@ -136,7 +138,7 @@ export function MessagesInbox({
             text="Message a customer contact by SMS, email or WhatsApp. Their replies land here, beside the account."
             actions={
               canSend ? (
-                <AppButton variant="hero" icon={Plus} onClick={() => setPickerOpen(true)}>
+                <AppButton variant="hero" icon={Plus} onClick={() => setComposeOpen(true)}>
                   New message
                 </AppButton>
               ) : (
@@ -281,6 +283,22 @@ export function MessagesInbox({
         </div>
       )}
 
+      {canSend && (
+        <ComposeFlow
+          open={composeOpen}
+          canAddContact={canAddContact}
+          onClose={() => setComposeOpen(false)}
+          onAddContact={() => {
+            setComposeOpen(false);
+            setPickerOpen(true);
+          }}
+          onOpenConversation={(id) => {
+            setComposeOpen(false);
+            open(id, true);
+          }}
+          onSent={() => router.refresh()}
+        />
+      )}
       {canSend && (
         <ContactPicker
           open={pickerOpen}

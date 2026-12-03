@@ -7,6 +7,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Changed
+
+- The menu has eight items instead of ten: Forecast and Intelligence (now Insights) are tabs of
+  Dashboard. Every page keeps its URL; the command palette still goes straight to each.
+
 ### Removed
 
 - The e2e suite is no longer part of the gate: `pnpm verify` runs lint, typecheck and the unit
@@ -15,6 +20,23 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Settings, Lead sources (E13-09, admins only): every registered source with its status (not built, needs plan upgrade, not set up, off, failing, on), mode, last and next run and what the last run and the last 30 days brought in. Open a source to turn it on or off, set its interval and review threshold and edit its settings in a form built from its config schema (errors per field), run it now and see the result, read its run history with errors, and, for a webhook source, its callback address and setup steps (secrets are never shown). Channel accounts show their connection state with Connect, Reconnect and Disconnect (they say "coming soon" until E13-05's routes are deployed). The plan's daily allowance, today's use and this month's use are shown. `GET /api/v1/admin/lead-sources` and `PATCH /api/v1/admin/lead-sources/{key}`; `POST /api/v1/leads/{id}/accept|reject|merge` for the review queue. Every change is audited.
+- Suggested leads review queue on /leads (E13-08): Suggested (with how many wait for you) and Rejected lists beside All leads. Each suggestion shows company, source, kind, confidence, fit grade and the first evidence quote; filters by source, kind, how it came in and confidence combine. The drawer shows every piece of evidence (link, quote, date), the conversation, each enriched field with where it came from, look-alike leads and the person's channel ids (link and unlink). Accept makes it a New lead with its owner, Reject asks for a reason from a short list, Merge adds it to an open lead; bulk accept and reject. Managers and admins review every suggestion, a rep the ones that are theirs or unassigned; every action is audited. Suggested and rejected leads appear only in the queue. The seed adds suggestions from nine sources with their evidence, and three rejected ones.
+- Smart forms (E5-10 to E5-14) on the new-deal and new-lead forms:
+  - **Defaults:** the expected close starts at today plus your typical won-deal cycle.
+  - **Suggestions:** one tap fills the typical value of similar deals or adds a recommended
+    product.
+  - **Duplicate check:** a likely duplicate lead, account or open deal is flagged with a link
+    to it.
+  - **Fill with Brutus:** reads pasted notes, an email or a signature into the fields, with
+    Undo. Brutus keeps only values quoted from the text; rules fill in without Brutus.
+  - **Before you save:** notes on a past or far-off close date, an unusual amount, a missing
+    product or no contacts. They never block saving.
+  - **Edit in form:** Brutus's confirm card for a new deal or lead can open the normal form,
+    filled with the proposed values.
+
+  Nothing is saved until you tap Save.
+- Lead profile (E13-45): one per organisation, what it sells, to whom and where. `getLeadProfile` is the one read for every lead source and the fit score; onboarding gains a "Who you sell to" step drafted by Brutus (template when Brutus is off) and saved only on finish; Settings has a Lead profile tab with field errors; every change audited; the demo organisation is seeded with its connectivity, towers, fibre and data-centre profile.
 - Accounts: Quick add and the command palette have New account, which opens a form in the
   Accounts drawer (name, sector, tier, lifecycle, city, website, size; managers pick the owner)
   and opens the new account once saved. The empty Accounts list offers it too.

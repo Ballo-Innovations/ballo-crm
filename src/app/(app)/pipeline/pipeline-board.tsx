@@ -1,5 +1,6 @@
 "use client";
 
+import { Term } from "@/components/shared/term";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -80,6 +81,7 @@ export function PipelineBoard({
   dealTab = "overview",
   layout = "board",
   prefill = null,
+  fill = null,
 }: {
   params: BoardParams;
   result: BoardResult | "error";
@@ -103,6 +105,8 @@ export function PipelineBoard({
   layout?: DealLayout;
   /** What the new-deal form starts with when opened from a recommendation (E5-03). */
   prefill?: OpportunityPrefill | null;
+  /** Values from Brutus's confirm card for the new-deal form (E5-13). */
+  fill?: Record<string, string> | null;
 }) {
   const stageConfig = useStageConfig();
   const { options: sectors } = useSectors();
@@ -489,6 +493,7 @@ export function PipelineBoard({
             score={score}
             initialTab={dealTab}
             prefill={prefill}
+            fill={fill}
             onMove={(stage) => dealCard && void move(dealCard, stage)}
             onCloseDeal={(stage) => dealCard && setClosing({ card: dealCard, stage })}
             onSaved={(id) => (openView === "new" ? setOpen(id) : router.refresh())}
@@ -685,15 +690,18 @@ function DealList({
     <div className="flex flex-col gap-2">
       {/* column names for the wide layout; on phones each row labels itself */}
       <div
-        aria-hidden
         data-testid="deal-list-head"
         className={cn("text-mute hidden gap-x-3 px-3.5 text-xs md:grid", grid)}
       >
         <span>Deal</span>
         <span>Stage</span>
-        <span>Grade</span>
+        <span>
+          <Term k="grade" />
+        </span>
         <span className="justify-self-end">Value</span>
-        <span className="justify-self-end">Weighted</span>
+        <span className="justify-self-end">
+          <Term k="weighted" />
+        </span>
         <span>Owner</span>
         <span className="justify-self-end">Close</span>
       </div>

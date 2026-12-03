@@ -13,12 +13,24 @@ export type NavItem = {
   /** Primary spec for the module, relative to the repo root. */
   spec: string;
   summary: string;
+  /**
+   * The pages this item holds as tabs, in order (the first is the item's own page). Each stays
+   * at its own URL; the menu highlights the item on any of them. `capability` hides a tab from
+   * roles that may not open it.
+   */
+  tabs?: NavTab[];
+};
+
+export type NavTab = {
+  title: string;
+  href: string;
+  capability?: "dashboards.executive" | "abm.manage";
 };
 
 /**
  * Nav order and names follow docs/03-design/01-design-system.md "Layout".
  * Challenge terms (ABM, VSI, CIMS) live inside these modules: ABM in Accounts,
- * VSI in Forecast, CIMS in Settings.
+ * VSI in Dashboard (Forecast tab), CIMS in Settings. Related pages share one item as tabs.
  */
 export const primaryNav: NavItem[] = [
   {
@@ -26,7 +38,14 @@ export const primaryNav: NavItem[] = [
     href: "/dashboard",
     epic: "E6",
     spec: "docs/01-product/03-vsi-and-dashboards-spec.md",
-    summary: "Executive KPIs, forecast, VSI table, top accounts and the insights feed.",
+    summary:
+      "Executive and sales dashboards, the weighted forecast with the Vertical Sales Index, and the insights feed.",
+    tabs: [
+      { title: "Executive", href: "/dashboard", capability: "dashboards.executive" },
+      { title: "Sales", href: "/dashboard/sales" },
+      { title: "Forecast", href: "/forecast" },
+      { title: "Insights", href: "/intelligence" },
+    ],
   },
   {
     title: "Pipeline",
@@ -36,14 +55,6 @@ export const primaryNav: NavItem[] = [
     summary: "Opportunity Kanban with weighted totals, score drawer and Focus List.",
   },
   {
-    title: "Accounts",
-    href: "/accounts",
-    epic: "E2, E3",
-    spec: "docs/03-design/02-wireframes.md",
-    summary:
-      "Account list and Account 360: contacts, services, timeline, contracts, plus ABM (strategic accounts, buying committee, account plan).",
-  },
-  {
     title: "Leads",
     href: "/leads",
     epic: "E1",
@@ -51,12 +62,23 @@ export const primaryNav: NavItem[] = [
     summary: "Lead capture, qualification and grading, and conversion to opportunities.",
   },
   {
-    title: "Forecast",
-    href: "/forecast",
-    epic: "E5, E6",
-    spec: "docs/01-product/03-vsi-and-dashboards-spec.md",
+    title: "Accounts",
+    href: "/accounts",
+    epic: "E2, E3",
+    spec: "docs/03-design/02-wireframes.md",
     summary:
-      "Weighted forecast and the Vertical Sales Index: sectors ranked by ARR and growth, drilldown, whitespace.",
+      "Account list and Account 360: contacts, services, timeline, plus ABM (strategic accounts, buying committee, account plan).",
+    tabs: [
+      { title: "All accounts", href: "/accounts" },
+      { title: "Key accounts", href: "/accounts?tab=abm", capability: "abm.manage" },
+    ],
+  },
+  {
+    title: "Contracts",
+    href: "/contracts",
+    epic: "E7",
+    spec: "docs/03-design/02-wireframes.md",
+    summary: "Templates, PDF generation, e-signature and renewals.",
   },
   {
     title: "Engagement",
@@ -71,20 +93,6 @@ export const primaryNav: NavItem[] = [
     epic: "E9",
     spec: "docs/03-design/01-design-system.md",
     summary: "SMS, email and WhatsApp with customer contacts, beside the account.",
-  },
-  {
-    title: "Contracts",
-    href: "/contracts",
-    epic: "E7",
-    spec: "docs/03-design/02-wireframes.md",
-    summary: "Templates, PDF generation, e-signature and renewals.",
-  },
-  {
-    title: "Intelligence",
-    href: "/intelligence",
-    epic: "E5",
-    spec: "docs/01-product/04-cross-sell-recommender-spec.md",
-    summary: "Automated insights feed and cross-sell recommendations.",
   },
   {
     title: "Settings",

@@ -214,6 +214,12 @@ case "$action" in
     if [ "$mode" = fast ]; then
       lock=/var/lib/ballocrm/verify-fast.lock cpus=1.5 mem=2304m heap=1792
     fi
+    # Read the whole upload first, with a time limit, and only then queue: a dead SSH connection
+    # once held the lock for hours with tar waiting on stdin, and every other run waited behind it.
+    upload="$(mktemp)"
+    trap 'rm -f "$upload"' EXIT
+    timeout 600 cat >"$upload" || die "verify: the upload did not arrive within 10 minutes"
+    [ -s "$upload" ] || die "verify: empty upload"
     exec 9>"$lock"
     if ! flock -n 9; then
       echo "==> queued behind another ${mode/full/verify} run in the same lane"
@@ -222,18 +228,18 @@ case "$action" in
     run="ballocrm-verify-${arg:0:12}-$$"
     tmp="$(mktemp -d)"
     cleanup() {
-      docker rm -f -v "$run-app" "$run-db" >/dev/null 2>&1 || true
+      docker rm -f -v "$run-app" "$run-db" "$run-hold" >/dev/null 2>&1 || true
       docker network rm "$run" >/dev/null 2>&1 || true
-      rm -rf "$tmp"
-      # Keep the shared disk from filling (it reached 100% on 2026-12-03): untagged images and
-      # build cache older than two days only, so tagged releases and warm caches stay.
-      docker image prune -f >/dev/null 2>&1 || true
+      rm -rf "$tmp" "$upload"
+      # Keep the shared disk from filling (it reached 100% on 2026-12-03): build cache older than
+      # two days only. Not `docker image prune`: with runs in two lanes it deleted another run's
+      # freshly built image before that run started it.
       docker builder prune -f --filter until=48h >/dev/null 2>&1 || true
     }
     trap cleanup EXIT
     mkdir "$tmp/src" "$tmp/ctx" "$tmp/out"
     chmod 777 "$tmp/out"
-    tar -x --no-same-owner --no-same-permissions -C "$tmp/src" -f -
+    tar -x --no-same-owner --no-same-permissions -C "$tmp/src" -f "$upload"
     for f in package.json pnpm-lock.yaml prisma/schema.prisma; do
       [ -f "$tmp/src/$f" ] && [ ! -L "$tmp/src/$f" ] || die "verify: $f missing from the upload"
     done
@@ -259,9 +265,14 @@ DOCKERFILE
     image="ballo-crm-verify:$deps"
     echo "==> dependencies (Playwright $pw; reused while the lockfile and schema are unchanged)"
     docker image inspect "$image" >/dev/null 2>&1 || docker build -t "$image" "$tmp/ctx"
-    # Keep the three newest dependency images for the cache; drop older ones.
+    # Hold the image with a stopped container until this run ends: the host's disk janitor
+    # prunes images no container uses, and it removed freshly built verify images before their
+    # run could start them ("Unable to find image", exit 125).
+    docker create --name "$run-hold" "$image" true >/dev/null
+    # Keep the three newest dependency images for the cache; drop older ones, never this run's
+    # (a cache-hit rebuild keeps its old date) and without -f, so the hold container protects it.
     docker image ls ballo-crm-verify --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r |
-      tail -n +4 | cut -d'|' -f2 | xargs -r docker image rm -f >/dev/null 2>&1 || true
+      tail -n +4 | cut -d'|' -f2 | grep -vx "$image" | xargs -r docker image rm >/dev/null 2>&1 || true
     # Outside access as the old CI had: an app call to an outside service (Brutus, integrations)
     # must answer or fail as it would in a real environment, not hang on a closed network.
     docker network create "$run" >/dev/null
@@ -270,12 +281,14 @@ DOCKERFILE
       # unable to come back after its init restart on a busy host.
       docker run -d --name "$run-db" --network "$run" --memory 1g --cpus 1 \
         -e POSTGRES_USER=compass -e POSTGRES_PASSWORD=compass -e POSTGRES_DB=compass \
-        postgres:16-alpine >/dev/null
+        --shm-size=256m postgres:16-alpine \
+        postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
       for _ in $(seq 1 180); do
         docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1 && break
         sleep 1
       done
       if ! docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1; then
+        docker inspect -f 'db state: {{.State.Status}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}}' "$run-db" 2>&1 || true
         docker logs --tail 30 "$run-db" 2>&1 || true
         die "verify: test database did not start within 3 minutes"
       fi
@@ -387,7 +400,7 @@ DOCKERFILE
     exec 9>/var/lib/ballocrm/verify.lock
     flock -w 1800 9 || die "e2e-up: a verify run is still going after 30 minutes"
     run="ballocrm-e2e"
-    docker rm -f -v "$run-app" "$run-db" >/dev/null 2>&1 || true
+    docker rm -f -v "$run-app" "$run-db" "$run-hold" >/dev/null 2>&1 || true
     docker network rm "$run" >/dev/null 2>&1 || true
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
@@ -416,6 +429,10 @@ DOCKERFILE
     image="ballo-crm-verify:$deps"
     echo "==> dependencies (Playwright $pw; reused while the lockfile and schema are unchanged)"
     docker image inspect "$image" >/dev/null 2>&1 || docker build -t "$image" "$tmp/ctx"
+    # Hold the image with a stopped container until this run ends: the host's disk janitor
+    # prunes images no container uses, and it removed freshly built verify images before their
+    # run could start them ("Unable to find image", exit 125).
+    docker create --name "$run-hold" "$image" true >/dev/null
     # The source goes into a volume so the app container keeps it after this command ends.
     docker volume rm -f "$run-src" >/dev/null 2>&1 || true
     docker volume create "$run-src" >/dev/null
@@ -424,7 +441,8 @@ DOCKERFILE
     docker run -d --name "$run-db" --network "$run" --memory 1g --cpus 1 \
       -p 127.0.0.1:13101:5432 \
       -e POSTGRES_USER=compass -e POSTGRES_PASSWORD=compass -e POSTGRES_DB=compass \
-      postgres:16-alpine >/dev/null
+      --shm-size=256m postgres:16-alpine \
+      postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
     for _ in $(seq 1 180); do
       docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1 && break
       sleep 1
@@ -469,7 +487,7 @@ DOCKERFILE
     ;;
   e2e-down)
     no_arg
-    docker rm -f -v ballocrm-e2e-app ballocrm-e2e-db >/dev/null 2>&1 || true
+    docker rm -f -v ballocrm-e2e-app ballocrm-e2e-db ballocrm-e2e-hold >/dev/null 2>&1 || true
     docker network rm ballocrm-e2e >/dev/null 2>&1 || true
     docker volume rm -f ballocrm-e2e-src >/dev/null 2>&1 || true
     echo "e2e-down: removed"

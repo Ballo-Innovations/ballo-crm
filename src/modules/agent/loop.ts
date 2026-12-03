@@ -17,6 +17,7 @@ import { AppError } from "@/lib/errors";
 import { fetchTransport } from "@/lib/llm";
 import { BRUTUS_PRODUCT_ID, type Transport } from "@/lib/narrative-client";
 import { tenantDb } from "@/lib/tenant-db";
+import { formHrefFor } from "@/modules/assist/service";
 import { answerQuestion } from "@/modules/assistant/queries";
 import type { AnswerLink, ChatAnswer, PageContext } from "@/modules/assistant/types";
 
@@ -294,7 +295,12 @@ export async function runAgentTurn(
         links: linksFor(summary, links),
         followUps: [],
         activity,
-        proposal: { tool: def.name, summary, token },
+        proposal: {
+          tool: def.name,
+          summary,
+          token,
+          formHref: formHrefFor(def.name, decision.call.args),
+        },
         source: "brutus",
       };
     }

@@ -66,6 +66,7 @@ src/
     organisations/     sign-up, memberships, switching     (ADR-005)
     onboarding/        first-run setup drafted by Brutus   (ADR-005)
     agent/             Brutus copilot tools and loop       (ADR-006)
+    assist/            smart forms: defaults, suggestions, Fill with Brutus (E5-10..14)
     search/            global search
   lib/                 db, tenant-db, tenant-scope, organisation, plans, auth, audit, errors, validation
   components/ui/       shadcn

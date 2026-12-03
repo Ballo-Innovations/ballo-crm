@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
@@ -6,11 +7,9 @@ import { can } from "@/lib/rbac";
 import { getAbmAccount, listStrategicAccounts } from "@/modules/abm/queries";
 import { parseAbmParams } from "@/modules/abm/service";
 
-import { AccountsTabs } from "../../../accounts/accounts-tabs";
-
 import { AbmView } from "./abm-view";
 
-export const metadata: Metadata = { title: "ABM - Accounts" };
+export const metadata: Metadata = { title: "Key accounts - Accounts" };
 
 /**
  * The ABM tab of Accounts (E3-03). Users see `/accounts?tab=abm` (and `/abm` redirects there);
@@ -38,8 +37,7 @@ export default async function AbmPage({
 
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Accounts</h1>
-      <AccountsTabs current="abm" />
+      <SectionHeader />
       <AbmView params={params} result={result} openId={openId} detail={detail} />
     </>
   );

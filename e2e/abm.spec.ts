@@ -48,7 +48,7 @@ test("lists strategic accounts with their columns, searchable and sortable", asy
   await page.goto("/accounts?tab=abm&q=Lusaka");
 
   await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "ABM" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "Key accounts" })).toHaveAttribute("aria-current", "page");
   await expect(names(page)).toHaveText(["Zambezi Commercial Bank", "ZedMobile"]);
 
   if (!isPhone(page)) {
@@ -151,7 +151,7 @@ test("/abm opens the ABM tab for marketing", async ({ page }) => {
   const response = await page.goto("/abm");
   expect(response?.status()).toBe(200);
   await expect(page).toHaveURL(/\/accounts\?tab=abm/);
-  await expect(page.getByRole("link", { name: "ABM" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "Key accounts" })).toHaveAttribute("aria-current", "page");
 });
 
 for (const email of ["mutale@compass.zm", "legal@compass.zm"]) {
@@ -167,7 +167,7 @@ for (const email of ["mutale@compass.zm", "legal@compass.zm"]) {
     expect(viaShortcut?.status()).toBe(403);
 
     await page.goto("/accounts");
-    await expect(page.getByRole("link", { name: "ABM" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Key accounts" })).toHaveCount(0);
   });
 }
 

@@ -54,6 +54,8 @@ export type Proposal = {
   summary: string;
   /** Signed, bound to the user and organisation, valid for ten minutes, single use. */
   token: string;
+  /** For a new deal or lead: the normal form, filled with these values (E5-13). */
+  formHref?: string | null;
 };
 
 /** Where an answer came from: Brutus, the rule-based assistant, or the template over the tools. */

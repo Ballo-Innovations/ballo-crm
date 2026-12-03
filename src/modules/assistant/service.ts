@@ -7,6 +7,7 @@
 import type { Grade, Stage } from "@prisma/client";
 
 import { formatZMWCompact } from "@/lib/money";
+import { findTerm, GLOSSARY, type TermKey } from "@/modules/glossary/terms";
 
 import type { AnswerLink, ChatAnswer, Intent, PageContext, SmallTalk } from "./types";
 
@@ -55,6 +56,9 @@ const STAGES = /\b(summar\w*|stages?|pipeline|overview|how many|total|forecast)\
 const ACCOUNT = /\b(account|customer|client|tell me about)\b/;
 /** "How is X?" is about an account only when X turns out to be one; the queries decide. */
 const SOFT_ACCOUNT = /\b(how is|how are|hows)\b/;
+/** "What is ARR?", "what does tier mean", "define weighted": a definition, not a lookup. */
+const DEFINE =
+  /^(what (is|s|are|does)|whats|define|meaning of|explain the term|what do you mean by)\b|\bmean(s|ing)?\b/;
 const HELP =
   /\b(help|what can (you|i|we)|what (do|does) (you|brutus)|how do (you|i) (work|use)|what are you for)\b/;
 
@@ -68,6 +72,10 @@ export function detectIntent(question: string, ctx: PageContext): Intent {
   if (!q || GREETING.test(q)) return { kind: "greeting" };
   const talk = SMALL_TALK.find(([, re]) => re.test(q));
   if (talk) return { kind: "smalltalk", topic: talk[0] };
+  if (has(q, DEFINE)) {
+    const term = findTerm(q);
+    if (term) return { kind: "define", term };
+  }
   if (has(q, HELP)) return { kind: "help" };
   if (has(q, RENEWALS)) return { kind: "renewals" };
   if (has(q, SCORE)) return { kind: "score" };
@@ -129,6 +137,13 @@ export function greetingAnswer(firstName: string): ChatAnswer {
     links: [],
     followUps: SUGGESTIONS,
   };
+}
+
+/** A plain definition from the glossary, the same words as the tooltips. */
+export function defineAnswer(term: TermKey): ChatAnswer {
+  const g = GLOSSARY[term];
+  const name = g.name === g.term ? g.term : `${g.term} (${g.name})`;
+  return { text: `${name}: ${g.definition}`, links: [], followUps: SUGGESTIONS };
 }
 
 export function helpAnswer(): ChatAnswer {

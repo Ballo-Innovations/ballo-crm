@@ -17,7 +17,7 @@ export function KpiCard({
 }: {
   icon: LucideIcon;
   value: React.ReactNode;
-  label: string;
+  label: React.ReactNode;
   highlight?: boolean;
   href?: string;
 }) {

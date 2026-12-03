@@ -2,17 +2,21 @@
 // Unit-tested in service.test.ts. Rules are tables in code (review-first, legal suffixes,
 // inbound channels), not scattered ifs.
 
-import type {
-  IdentityKind,
-  LeadSourceRunStatus,
-  Plan,
+import {
   LeadChannel,
   LeadKind,
-  LeadLawfulBasis,
-  LeadStatus,
+  type ChannelProvider,
+  type IdentityKind,
+  type LeadLawfulBasis,
+  type LeadSourceRunStatus,
+  type LeadStatus,
+  type Plan,
+  type Prisma,
+  type Role,
 } from "@prisma/client";
 
 import { PLANS, leadSourcePlanNeeded, planIncludesLeadSource } from "@/lib/plans";
+import { scopeFor } from "@/lib/rbac";
 import { normalizePhone } from "@/modules/accounts/phone";
 import type { IntakeOutcome } from "@/modules/pipeline/intake/types";
 
@@ -20,7 +24,13 @@ import { SOURCES, sourceDefinition } from "./sources/registry";
 import type { AnySourceDefinition } from "./sources/types";
 
 import {
+  CONFIDENCE_BANDS,
   DEFAULT_THRESHOLD,
+  REVIEW_PAGE_SIZE,
+  type ConfidenceBand,
+  type EnrichedField,
+  type ReviewListParams,
+  type SourceStatus,
   EVIDENCE_MAX,
   MERGE_SUGGESTIONS_KEY,
   MESSAGE_BODY_MAX,
@@ -583,4 +593,230 @@ export function runCapped<T>(
     };
     pump();
   });
+}
+
+// ---------- The review queue on /leads (E13-08) ----------
+
+const LEAD_KINDS = Object.values(LeadKind);
+const LEAD_CHANNEL_VALUES = Object.values(LeadChannel);
+
+type RawParams = Record<string, string | string[] | undefined>;
+
+const firstOf = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+/** "a,b" or ["a", "b"] -> the values that are allowed, each once, in the given order. */
+function listOf<T extends string>(v: string | string[] | undefined, allowed: readonly T[]): T[] {
+  const given = (Array.isArray(v) ? v.join(",") : (v ?? "")).split(",").map((s) => s.trim());
+  return allowed.filter((a) => given.includes(a));
+}
+
+function positive(v: string | undefined, fallback: number, max = 10_000): number {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 ? Math.min(n, max) : fallback;
+}
+
+/** The queue's state from the URL. Unknown values are dropped, so an old link still opens. */
+export function parseReviewParams(raw: RawParams): ReviewListParams {
+  const view = firstOf(raw.view);
+  return {
+    view: view === "rejected" ? "rejected" : "suggested",
+    q: (firstOf(raw.q) ?? "").trim().slice(0, 100),
+    source: listOf(
+      raw.source,
+      SOURCES.map((s) => s.key),
+    ),
+    kind: listOf(raw.kind, LEAD_KINDS),
+    channel: listOf(raw.channel, LEAD_CHANNEL_VALUES),
+    confidence: listOf(raw.confidence, CONFIDENCE_BANDS),
+    page: positive(firstOf(raw.page), 1),
+    pageSize: positive(firstOf(raw.pageSize), REVIEW_PAGE_SIZE, 100),
+  };
+}
+
+/** The queue's state as URL params; defaults are left out. */
+export function reviewParamsToQuery(p: ReviewListParams): Record<string, string> {
+  const out: Record<string, string> = { view: p.view };
+  if (p.q) out.q = p.q;
+  if (p.source.length) out.source = p.source.join(",");
+  if (p.kind.length) out.kind = p.kind.join(",");
+  if (p.channel.length) out.channel = p.channel.join(",");
+  if (p.confidence.length) out.confidence = p.confidence.join(",");
+  if (p.page !== 1) out.page = String(p.page);
+  if (p.pageSize !== REVIEW_PAGE_SIZE) out.pageSize = String(p.pageSize);
+  return out;
+}
+
+/** The confidence range of each band (inclusive). A lead with no confidence is in none. */
+export const CONFIDENCE_RANGE: Record<ConfidenceBand, { gte: number; lte: number }> = {
+  HIGH: { gte: 70, lte: 100 },
+  MEDIUM: { gte: 40, lte: 69 },
+  LOW: { gte: 0, lte: 39 },
+};
+
+export function confidenceBand(confidence: number | null | undefined): ConfidenceBand | null {
+  if (typeof confidence !== "number") return null;
+  return (
+    CONFIDENCE_BANDS.find((b) => {
+      const r = CONFIDENCE_RANGE[b];
+      return confidence >= r.gte && confidence <= r.lte;
+    }) ?? null
+  );
+}
+
+/**
+ * Who reviews which suggestions: managers and admins every one; a rep the ones that are theirs
+ * or unassigned; anyone who cannot change leads, none.
+ */
+export function reviewScope(user: { id: string; role: Role }): Prisma.LeadWhereInput {
+  const scope = scopeFor(user.role, "records.edit");
+  if (scope === "all") return {};
+  if (scope === "own") return { OR: [{ ownerId: user.id }, { ownerId: null }] };
+  return { id: { in: [] } };
+}
+
+/** The lead's enriched fields with where each came from; the merge suggestions are not one. */
+export function enrichedFields(enrichment: unknown): EnrichedField[] {
+  return Object.entries(asEnrichment(enrichment))
+    .filter(([field]) => field !== MERGE_SUGGESTIONS_KEY)
+    .flatMap(([field, v]) => {
+      if (!v || typeof v !== "object") return [];
+      const value = displayValue((v as EnrichedValue).value);
+      if (!value) return [];
+      const str = (x: unknown) => (typeof x === "string" && x.trim() ? x : null);
+      return [
+        {
+          field,
+          value,
+          url: str(v.url),
+          quote: str(v.quote),
+          at: str(v.at),
+        },
+      ];
+    });
+}
+
+function displayValue(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (Array.isArray(v)) return v.map(displayValue).filter(Boolean).join(", ");
+  if (typeof v === "object") return JSON.stringify(v);
+  return String(v).trim();
+}
+
+/** The source's name for the queue, from the registry; its key when the engine does not know it. */
+export function sourceLabel(key: string | null | undefined): string | null {
+  if (!key) return null;
+  return sourceDefinition(key)?.label ?? key;
+}
+
+// ---------- The Lead sources page (E13-09) ----------
+
+/**
+ * The provider account a source receives through (E13-05 connects them). A source that needs
+ * one is "not set up" until the organisation has connected it.
+ */
+export const SOURCE_PROVIDER: Readonly<Record<string, ChannelProvider>> = {
+  whatsapp: "WHATSAPP",
+  "facebook-messenger": "FACEBOOK",
+  "meta-lead-ads": "FACEBOOK",
+  "meta-comments": "FACEBOOK",
+  "instagram-dm": "INSTAGRAM",
+  "linkedin-lead-forms": "LINKEDIN",
+  "linkedin-companies": "LINKEDIN",
+  "tiktok-leads": "TIKTOK",
+  x: "X",
+  "google-ads-leads": "GOOGLE_ADS",
+  mailbox: "MAILBOX",
+  calendar: "CALENDAR",
+  telephony: "TELEPHONY",
+};
+
+/**
+ * How a source stands for the organisation, checked in this order: not built yet, not in the
+ * plan, not set up (its provider account or webhook secret is missing), switched off, its last
+ * run failed, or on.
+ */
+export function sourceStatus(
+  def: AnySourceDefinition,
+  row: { enabled: boolean; lastStatus: string | null },
+  plan: Plan,
+  setUp: boolean,
+): SourceStatus {
+  if (!def.built) return "NOT_BUILT";
+  if (!planIncludesLeadSource(plan, def.plan)) return "NEEDS_UPGRADE";
+  if (!setUp) return "NOT_SET_UP";
+  if (!row.enabled) return "OFF";
+  if (row.lastStatus === "FAILED") return "FAILING";
+  return "ON";
+}
+
+/**
+ * When a switched-on poll or internal source runs next: its interval after the last run, or at
+ * the next tick when it is due or has never run. Null for a webhook source or one that is off.
+ */
+export function nextRunAt(
+  def: AnySourceDefinition,
+  row: SourceRowState,
+  status: SourceStatus,
+  now: Date,
+): Date | null {
+  if (status !== "ON" && status !== "FAILING") return null;
+  const minutes = sourceInterval(def, row);
+  if (minutes === null) return null;
+  if (!row.lastRunAt) return now;
+  const next = new Date(row.lastRunAt.getTime() + minutes * 60_000);
+  return next < now ? now : next;
+}
+
+/** The setup steps of the webhook sources, a table in code. Others get the general steps. */
+const SETUP_STEPS: Readonly<Record<string, readonly string[]>> = {
+  "web-form": [
+    "Link your website's contact page to your public enquiry form, or post your own form's answers to the address below with an API key.",
+    "Each enquiry becomes a new lead with the message in its notes.",
+  ],
+  email: [
+    "In Settings, Integrations, make the inbound email webhook secret.",
+    "Ask your email provider to forward inbound mail to the address below, signed with that secret.",
+  ],
+  sms: [
+    "SMS replies arrive through BalloAds. In Settings, Integrations, make the BalloAds webhook secret.",
+    "Give BalloAds the address below as its callback.",
+  ],
+  api: [
+    "Make an API key in Settings, API keys.",
+    "Post each lead to the address below with the key in the Authorization header.",
+  ],
+};
+
+const GENERAL_STEPS = [
+  "Connect the account the leads arrive on, below under Channel accounts.",
+  "Give the provider the callback address below.",
+  "Turn the source on. Its first lead shows here as the last run.",
+];
+
+/** Where a webhook source's calls go and how to set it up; null for other sources. */
+export function sourceSetup(
+  def: AnySourceDefinition,
+  urls: { appUrl: string; slug: string; emailWebhook: string | null; smsWebhook: string | null },
+): { callbackUrl: string | null; steps: string[] } | null {
+  if (def.mode !== "webhook") return null;
+  const base = urls.appUrl.replace(/\/+$/, "");
+  const callbackUrl =
+    def.key === "web-form"
+      ? `${base}/enquiry?org=${urls.slug}`
+      : def.key === "api"
+        ? `${base}/api/v1/leads/intake`
+        : def.key === "email"
+          ? urls.emailWebhook
+          : def.key === "sms"
+            ? urls.smsWebhook
+            : `${base}/api/v1/webhooks/leads/${def.key}?org=${urls.slug}`;
+  return { callbackUrl, steps: [...(SETUP_STEPS[def.key] ?? GENERAL_STEPS)] };
+}
+
+/** The first moment of the UTC day and month `now` is in (allowances are per UTC day). */
+export function usageWindows(now: Date): { day: Date; month: Date } {
+  return {
+    day: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())),
+    month: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)),
+  };
 }

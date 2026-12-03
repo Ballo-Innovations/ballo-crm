@@ -117,8 +117,9 @@ adding anything that is not on it.
   `CommandPalette`, `KpiCard`, `AppButton`, `Pill`, `GradeBadge`, `EntityAvatar`, `DataTable`,
   `DockedDrawer` + `useOpenParam`, and the page states in `src/components/shared/page-states.tsx`.
   Toasts only through `notify` (`src/components/feedback/notify.tsx`). Compact money with
-  `formatZMWCompact`. App routes: `/dashboard /pipeline /accounts /leads /forecast /engagement
-/contracts /intelligence /settings` (`src/lib/site.ts`). Outside the app shell: `/signup`,
+  `formatZMWCompact`. Menu: Dashboard, Pipeline, Leads, Accounts, Contracts,
+  Engagement, Messages, Settings (`src/lib/site.ts`); `/forecast` and `/intelligence` are
+  Dashboard tabs and ABM an Accounts tab, each at its own URL, headed by `SectionHeader`. Outside the app shell: `/signup`,
   `/pricing`, `/onboarding` (and `/login`, `/enquiry`), and `/platform`, the platform admin
   console (E12-14), which is outside any organisation: `src/modules/platform/` is the only
   module that may read across organisations, behind `assertPlatformAdmin`.
