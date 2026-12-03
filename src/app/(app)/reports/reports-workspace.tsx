@@ -26,11 +26,11 @@ import {
   MAX_COLUMNS,
   MAX_FILTERS,
   MEASURE_LABEL,
-  MEASURES,
   REPORT_SOURCES,
   SOURCE_FIELDS,
   SOURCE_LABEL,
   VIEWS,
+  type MeasureFn,
   type ReportDefinition,
   type ReportResult,
   type ReportSource,
@@ -210,7 +210,7 @@ export function ReportsWorkspace({
                       const [fn, field] = e.target.value.split(":");
                       change({
                         measure: {
-                          fn: (fn as (typeof MEASURES)[number]) ?? "count",
+                          fn: (fn as MeasureFn) ?? "count",
                           field: field ?? null,
                         },
                       });

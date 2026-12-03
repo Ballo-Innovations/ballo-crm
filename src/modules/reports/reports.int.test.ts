@@ -48,7 +48,7 @@ beforeAll(async () => {
   await org.db.opportunity.createMany({
     data: [
       { accountId: mine.id, name: "Fibre", amount: 100_000, stage: "QUALIFY", closeDate: close, ownerId: rep.id },
-      { accountId: mine.id, name: "Tower", amount: 300_000, stage: "WON", closeDate: close, ownerId: rep.id },
+      { accountId: mine.id, name: "Tower", amount: 300_000, stage: "CLOSED_WON", closeDate: close, ownerId: rep.id },
       { accountId: theirs.id, name: "Link", amount: 900_000, stage: "QUALIFY", closeDate: close, ownerId: other.id },
     ],
   });
@@ -63,11 +63,11 @@ describe("running a report", () => {
     const all = await runReport(manager, byStage);
     expect(all.groups?.map((g) => [g.key, g.value])).toEqual([
       ["QUALIFY", 1_000_000],
-      ["WON", 300_000],
+      ["CLOSED_WON", 300_000],
     ]);
     const own = await runReport(rep, byStage);
     expect(own.groups?.map((g) => [g.key, g.value])).toEqual([
-      ["WON", 300_000],
+      ["CLOSED_WON", 300_000],
       ["QUALIFY", 100_000],
     ]);
   });

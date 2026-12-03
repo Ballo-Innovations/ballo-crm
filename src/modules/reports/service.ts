@@ -209,8 +209,8 @@ export const STARTER_REPORTS: { name: string; definition: ReportDefinition }[] =
       source: "deals",
       columns: ["name", "account", "stage", "amount", "closeDate"],
       filters: [
-        { field: "stage", op: "not", value: "WON" },
-        { field: "stage", op: "not", value: "LOST" },
+        { field: "stage", op: "not", value: "CLOSED_WON" },
+        { field: "stage", op: "not", value: "CLOSED_LOST" },
       ],
       groupBy: "stage",
       measure: { fn: "sum", field: "amount" },
@@ -223,7 +223,7 @@ export const STARTER_REPORTS: { name: string; definition: ReportDefinition }[] =
     definition: {
       source: "deals",
       columns: ["name", "account", "amount", "closeDate", "owner"],
-      filters: [{ field: "stage", op: "is", value: "WON" }],
+      filters: [{ field: "stage", op: "is", value: "CLOSED_WON" }],
       groupBy: "closeDate",
       measure: { fn: "sum", field: "amount" },
       view: "line",
