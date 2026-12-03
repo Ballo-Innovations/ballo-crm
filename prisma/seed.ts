@@ -16,7 +16,7 @@ import bcrypt from "bcryptjs";
 
 import { STARTER_TEMPLATES } from "../src/modules/templates/service";
 
-import { buildDemo, demoSubscriptionStart, SEED_TODAY } from "./seed-demo";
+import { buildDemo, demoStageHistory, demoSubscriptionStart, SEED_TODAY } from "./seed-demo";
 import {
   DEMO_PASSWORD,
   DEMO_PLATFORM_ADMIN,
@@ -273,15 +273,21 @@ const HEALTH: Record<string, number> = {
   CHURNED: 0.2,
 };
 
+const TOUCHED = new Set<string>(["CONTACTED", "QUALIFIED", "CONVERTED", "DISQUALIFIED", "NURTURE"]);
+
 /**
  * Demo leads, so the Leads page is not empty in a demo. Keyed by channel + channelRef, so a
  * rerun never duplicates them and leaves any a user has since worked on as they are.
  */
 async function seedDemoLeads(users: Map<string, string>): Promise<number> {
-  for (const l of seedLeads()) {
+  for (const [i, l] of seedLeads().entries()) {
     const { ownerEmail, ageDays, ...fields } = l;
     const ownerId = ownerEmail ? (users.get(ownerEmail) ?? null) : null;
     const createdAt = new Date(SEED_TODAY.getTime() - ageDays * 86_400_000 + 9 * 3_600_000);
+    // E17-02: a lead someone has worked was first touched 1 to 47 hours after it came in.
+    const firstTouchAt = TOUCHED.has(l.status)
+      ? new Date(createdAt.getTime() + (((i * 7) % 47) + 1) * 3_600_000)
+      : null;
     await db.lead.upsert({
       where: {
         organisationId_channel_channelRef: {
@@ -290,7 +296,7 @@ async function seedDemoLeads(users: Map<string, string>): Promise<number> {
           channelRef: l.channelRef,
         },
       },
-      create: { ...ORG, ...fields, ownerId, createdAt },
+      create: { ...ORG, ...fields, ownerId, createdAt, firstTouchAt },
       update: {},
     });
   }
@@ -376,6 +382,10 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
       select: { id: true },
     });
     oppId.set(o.name, saved.id);
+    // E17-02: how the deal got where it is, for the funnel.
+    await db.stageChange.createMany({
+      data: demoStageHistory(o).map((c) => ({ ...c, opportunityId: saved.id })),
+    });
   }
 
   // Deals with a competitor present name one of the seeded competitors (E15-07), in turn.

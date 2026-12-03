@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDemo, SEED_TODAY } from "./seed-demo";
+import { buildDemo, demoStageHistory, SEED_TODAY } from "./seed-demo";
 import { seedAccounts } from "./seed-data";
 
 // E10-01: seed v1, from docs/05-qa/03-demo-data-seed-spec.md. The v0 accounts stay as they are and
@@ -247,5 +247,36 @@ describe("contracts", () => {
 describe("determinism", () => {
   it("builds the same data every time", () => {
     expect(JSON.stringify(buildDemo())).toBe(JSON.stringify(demo));
+  });
+});
+
+describe("demoStageHistory (E17-02)", () => {
+  const base = {
+    createdAt: new Date("2026-01-01T00:00:00Z"),
+    lastActivityAt: new Date("2026-01-31T00:00:00Z"),
+    wonAt: null,
+  };
+
+  it("walks from Qualify to an open deal's stage, ending when it was last touched", () => {
+    const h = demoStageHistory({ ...base, name: "ab", stage: "PROPOSE" });
+    expect(h[0]).toMatchObject({ fromStage: null, toStage: "QUALIFY", at: base.createdAt });
+    expect(h.at(-1)).toMatchObject({ toStage: "PROPOSE", at: base.lastActivityAt });
+    for (let i = 1; i < h.length; i++) expect(h[i]!.fromStage).toBe(h[i - 1]!.toStage);
+  });
+
+  it("a won deal passes every stage; a lost one ends lost; every fifth goes back once", () => {
+    const demo = buildDemo();
+    const histories = demo.opportunities.map((o) => ({ o, h: demoStageHistory(o) }));
+    for (const { o, h } of histories) {
+      expect(h.at(-1)!.toStage).toBe(o.stage);
+      if (o.stage === "CLOSED_WON") expect(h.map((x) => x.toStage)).toContain("NEGOTIATE");
+      const times = h.map((x) => x.at.getTime());
+      expect([...times].sort((a, b) => a - b)).toEqual(times);
+    }
+    expect(
+      histories.some(({ h }) =>
+        h.some((x) => x.fromStage === "PROPOSE" && x.toStage === "DISCOVER"),
+      ),
+    ).toBe(true);
   });
 });

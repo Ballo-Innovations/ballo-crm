@@ -860,3 +860,35 @@ export function buildDemo(): Demo {
 
   return { accounts, contacts, opportunities, events, contracts };
 }
+
+const HISTORY_OPEN: Stage[] = ["QUALIFY", "DISCOVER", "PROPOSE", "NEGOTIATE"];
+
+/**
+ * E17-02: the stage history a demo deal would have had, so the funnel has something to show.
+ * It walks from Qualify to the deal's stage, the steps spread evenly from when it opened to when
+ * it was won or last touched. A lost deal got as far as its name decides (always the same), and
+ * every fifth deal that reached Propose went back to Discover once on the way.
+ */
+export function demoStageHistory(
+  o: Pick<DemoOpportunity, "name" | "stage" | "createdAt" | "wonAt" | "lastActivityAt">,
+): { fromStage: Stage | null; toStage: Stage; at: Date }[] {
+  const seed = [...o.name].reduce((n, c) => n + c.charCodeAt(0), 0);
+  let path: Stage[];
+  if (o.stage === "CLOSED_WON") path = [...HISTORY_OPEN, "CLOSED_WON"];
+  else if (o.stage === "CLOSED_LOST")
+    path = [...HISTORY_OPEN.slice(0, 1 + (seed % 4)), "CLOSED_LOST"];
+  else path = HISTORY_OPEN.slice(0, HISTORY_OPEN.indexOf(o.stage) + 1);
+  const reachedPropose = path.includes("PROPOSE");
+  if (reachedPropose && seed % 5 === 0) {
+    const i = path.indexOf("PROPOSE");
+    path = [...path.slice(0, i + 1), "DISCOVER", ...path.slice(i)];
+  }
+  const start = o.createdAt.getTime();
+  const end = Math.max(start, (o.wonAt ?? o.lastActivityAt).getTime());
+  const step = path.length > 1 ? (end - start) / (path.length - 1) : 0;
+  return path.map((toStage, i) => ({
+    fromStage: i === 0 ? null : path[i - 1]!,
+    toStage,
+    at: new Date(Math.round(start + step * i)),
+  }));
+}

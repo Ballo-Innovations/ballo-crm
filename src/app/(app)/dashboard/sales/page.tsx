@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
 
+import { FunnelSection } from "@/components/funnel/funnel-section";
 import { GradeBadge, Pill } from "@/components/shared/pills";
 import { getSessionUser } from "@/lib/auth";
 import { formatZMWCompact } from "@/lib/money";
 import { can } from "@/lib/rbac";
 import { getSalesDashboard } from "@/modules/dashboards/queries";
 import { formatRate, STALE_AFTER_DAYS } from "@/modules/dashboards/service";
+import { getFunnel } from "@/modules/funnel/queries";
 import { getStageLabels } from "@/modules/pipeline/queries";
 
 import { DashboardLoadError } from "../dashboard-error";
@@ -20,14 +22,30 @@ const card = "bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]";
 /**
  * Sales dashboard (E6-05): pipeline by stage (the kanban's own totals), the conversion funnel,
  * stale deals, the grade distribution and the rep leaderboard. A rep sees their team's deals,
- * a manager everyone's.
+ * a manager everyone's. The funnel (E17-02) is for a date range: a rep's own, a manager's team.
  */
-export default async function SalesDashboardPage() {
+export default async function SalesDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const user = await getSessionUser();
   if (!user) redirect("/login?callbackUrl=%2Fdashboard%2Fsales");
   if (!can(user, "records.view")) forbidden();
 
-  const data = await getSalesDashboard(user).catch(() => "error" as const);
+  const sp = await searchParams;
+  const one = (k: string) => (typeof sp[k] === "string" ? sp[k] : undefined);
+  const [data, funnel] = await Promise.all([
+    getSalesDashboard(user).catch(() => "error" as const),
+    getFunnel(user, {
+      from: one("ffrom"),
+      to: one("fto"),
+      ownerId: one("fowner"),
+      sector: one("fsector"),
+      source: one("fsource"),
+      drill: one("fd"),
+    }).catch(() => "error" as const),
+  ]);
   const STAGE_LABEL = await getStageLabels(user);
   const heading = (
     <div className="flex flex-col gap-3">
@@ -284,6 +302,8 @@ export default async function SalesDashboardPage() {
           )}
         </section>
       </div>
+
+      <FunnelSection view={funnel} labels={STAGE_LABEL} />
     </>
   );
 }

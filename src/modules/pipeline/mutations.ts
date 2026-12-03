@@ -16,6 +16,7 @@ import { fireDealStageChanged, fireLeadEvent } from "@/modules/automation/engine
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { pushWonOrder, type IntegrationDeps } from "@/modules/integrations/mutations";
 import { moveLeadFiles } from "@/modules/files/mutations";
+import { recordStageChange } from "@/modules/funnel/record";
 import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
 import { assertSectorOffered } from "@/modules/sectors/queries";
@@ -386,14 +387,24 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
       after: (o: SavedOpportunity) => o,
     },
     () =>
-      db.opportunity.create({
-        data: {
-          ...data,
-          stage,
-          ownerId: user.id,
-          weightedValue: provisionalWeightedValue(data.amount, stage),
-        },
-        select: OPP_FIELDS,
+      db.$transaction(async (tx) => {
+        const created = await tx.opportunity.create({
+          data: {
+            ...data,
+            stage,
+            ownerId: user.id,
+            weightedValue: provisionalWeightedValue(data.amount, stage),
+          },
+          select: OPP_FIELDS,
+        });
+        // E17-02: the deal's first stage, in the same transaction as the deal.
+        await recordStageChange(tx, {
+          opportunityId: created.id,
+          fromStage: null,
+          toStage: stage,
+          byId: user.id,
+        });
+        return created as SavedOpportunity;
       }),
   );
   // E4-02: the engine scores the new deal and replaces the stand-in weighted value.
@@ -485,29 +496,42 @@ export async function changeOpportunityStage(
       after: (o: SavedOpportunity) => o,
     },
     () =>
-      db.opportunity.update({
-        where: { id },
-        data: {
-          stage: change.stage,
-          lastActivityAt: now,
-          weightedValue: provisionalWeightedValue(before.amount, change.stage),
-          ...closeFields(change, now),
-          lostToCompetitorId: lostTo,
-          ...(lostTo
-            ? {
-                competitorPresent: true,
-                competitors: {
-                  connectOrCreate: {
-                    where: {
-                      opportunityId_competitorId: { opportunityId: id, competitorId: lostTo },
+      db.$transaction(async (tx) => {
+        const moved = await tx.opportunity.update({
+          where: { id },
+          data: {
+            stage: change.stage,
+            lastActivityAt: now,
+            weightedValue: provisionalWeightedValue(before.amount, change.stage),
+            ...closeFields(change, now),
+            lostToCompetitorId: lostTo,
+            ...(lostTo
+              ? {
+                  competitorPresent: true,
+                  competitors: {
+                    connectOrCreate: {
+                      where: {
+                        opportunityId_competitorId: { opportunityId: id, competitorId: lostTo },
+                      },
+                      create: { competitorId: lostTo },
                     },
-                    create: { competitorId: lostTo },
                   },
-                },
-              }
-            : {}),
-        },
-        select: OPP_FIELDS,
+                }
+              : {}),
+          },
+          select: OPP_FIELDS,
+        });
+        // E17-02: a move to the same stage (lost again, a new reason) is not a stage change.
+        if (change.stage !== before.stage) {
+          await recordStageChange(tx, {
+            opportunityId: id,
+            fromStage: before.stage,
+            toStage: change.stage,
+            byId: user.id,
+            at: now,
+          });
+        }
+        return moved as SavedOpportunity;
       }),
   );
   await recomputeOpportunity(db, id, { now });
@@ -678,6 +702,12 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
             weightedValue: provisionalWeightedValue(data.amount, startStage),
           },
           select: { id: true },
+        });
+        await recordStageChange(tx, {
+          opportunityId: opp.id,
+          fromStage: null,
+          toStage: startStage,
+          byId: user.id,
         });
         // E15-06: the lead's files move to the account.
         await moveLeadFiles(tx, leadId, accountId);
