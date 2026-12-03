@@ -9,6 +9,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Accounts: Quick add and the command palette have New account, which opens a form in the
+  Accounts drawer (name, sector, tier, lifecycle, city, website, size; managers pick the owner)
+  and opens the new account once saved. The empty Accounts list offers it too.
 - Messages: the New message picker lists matching leads with an "Open lead" link, and "Add a
   contact" saves someone new on an account (name and a phone or email) and opens the
   conversation with them.

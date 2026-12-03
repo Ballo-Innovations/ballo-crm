@@ -121,6 +121,52 @@ const ACCOUNT_EDIT_FIELDS = {
   ownerId: true,
 } as const;
 
+/** A user who may own an account: an active member of this organisation. */
+async function assertActiveOwner(user: SessionUser, ownerId: string) {
+  // Through the tenant client a user lookup only sees this organisation's members.
+  const owner = await tenantDb(user.organisationId).user.findFirst({
+    where: {
+      id: ownerId,
+      memberships: { some: { organisationId: user.organisationId, active: true } },
+    },
+    select: { id: true },
+  });
+  if (!owner) {
+    throw new AppError("VALIDATION", "Pick an active user to own the account.", {
+      ownerId: "Pick an active user to own the account.",
+    });
+  }
+}
+
+/**
+ * New account (Quick add): the same fields as Edit account. The creator owns it; a manager or
+ * admin may hand it to another active member. Audited.
+ */
+export async function createAccount(user: SessionUser, raw: unknown): Promise<{ id: string }> {
+  assertCan(user, "records.edit");
+  const { ownerId: requested, ...data } = parseInput(accountInputSchema, raw);
+  const ownerId = resolveAccountOwner(user, user.id, requested);
+  if (ownerId !== user.id) await assertActiveOwner(user, ownerId);
+  const db = tenantDb(user.organisationId);
+  // One of the organisation's own sectors, and not an archived one.
+  await assertSectorOffered(db, data.sector);
+  const made = await withAudit(
+    {
+      actor: user,
+      entity: "Account",
+      entityId: (a: { id: string }) => a.id,
+      action: "CREATE",
+      after: (a: { id: string }) => a,
+    },
+    () =>
+      db.account.create({
+        data: { ...data, ownerId },
+        select: ACCOUNT_EDIT_FIELDS,
+      }),
+  );
+  return { id: made.id };
+}
+
 /**
  * Edit an account's name, sector, tier, lifecycle, city, website, size and (managers and admins
  * only) owner. The owner must be an active user. Audited with before and after.
@@ -136,21 +182,7 @@ export async function updateAccount(user: SessionUser, accountId: string, raw: u
   // One of the organisation's own sectors, in use (an account keeps an archived one it had).
   await assertSectorOffered(db, data.sector, { current: before.sector });
   const ownerId = resolveAccountOwner(user, before.ownerId, requested);
-  if (ownerId !== before.ownerId) {
-    // Through the tenant client a user lookup only sees this organisation's members.
-    const owner = await db.user.findFirst({
-      where: {
-        id: ownerId,
-        memberships: { some: { organisationId: user.organisationId, active: true } },
-      },
-      select: { id: true },
-    });
-    if (!owner) {
-      throw new AppError("VALIDATION", "Pick an active user to own the account.", {
-        ownerId: "Pick an active user to own the account.",
-      });
-    }
-  }
+  if (ownerId !== before.ownerId) await assertActiveOwner(user, ownerId);
   return withAudit(
     {
       actor: user,

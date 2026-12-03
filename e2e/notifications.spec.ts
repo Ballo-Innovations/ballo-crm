@@ -118,6 +118,7 @@ test("Quick add opens the real create forms", async ({ page }) => {
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem")).toHaveText([
     "New lead",
+    "New account",
     "New opportunity",
     "Log engagement",
   ]);
