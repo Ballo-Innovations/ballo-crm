@@ -9,9 +9,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
-- The menu has six items instead of ten. Forecast and Intelligence (now Insights) are tabs of
-  Dashboard, Leads a tab of Pipeline, and Contracts a tab of Accounts beside Key accounts. Every
-  page keeps its URL; the command palette still goes straight to each.
+- The menu has eight items instead of ten: Forecast and Intelligence (now Insights) are tabs of
+  Dashboard. Every page keeps its URL; the command palette still goes straight to each.
 
 ### Removed
 

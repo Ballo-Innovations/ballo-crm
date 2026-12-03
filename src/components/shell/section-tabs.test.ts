@@ -16,17 +16,17 @@ describe("matchTab", () => {
     expect(at("/dashboard/sales")).toBe("Dashboard/Sales");
     expect(at("/forecast")).toBe("Dashboard/Forecast");
     expect(at("/intelligence")).toBe("Dashboard/Insights");
-    expect(at("/pipeline")).toBe("Pipeline/Deals");
-    expect(at("/leads?open=new")).toBe("Pipeline/Leads");
+    expect(at("/pipeline")).toBe("Pipeline/-");
+    expect(at("/leads?open=new")).toBe("Leads/-");
     expect(at("/accounts")).toBe("Accounts/All accounts");
     expect(at("/accounts?tab=abm&q=x")).toBe("Accounts/Key accounts");
-    expect(at("/contracts")).toBe("Accounts/Contracts");
+    expect(at("/contracts")).toBe("Contracts/-");
   });
 
   it("keeps a deeper page on its tab", () => {
     expect(at("/forecast/vsi/mining")).toBe("Dashboard/Forecast");
-    expect(at("/pipeline/focus")).toBe("Pipeline/Deals");
-    expect(at("/contracts/renewals")).toBe("Accounts/Contracts");
+    expect(at("/pipeline/focus")).toBe("Pipeline/-");
+    expect(at("/contracts/renewals")).toBe("Contracts/-");
   });
 
   it("matches items without tabs, and nothing else", () => {
@@ -39,11 +39,13 @@ describe("matchTab", () => {
 });
 
 describe("the menu", () => {
-  it("has six items, the rest as tabs", () => {
+  it("has eight items, the rest as tabs", () => {
     expect(primaryNav.map((i) => i.title)).toEqual([
       "Dashboard",
       "Pipeline",
+      "Leads",
       "Accounts",
+      "Contracts",
       "Engagement",
       "Messages",
       "Settings",
@@ -61,7 +63,7 @@ describe("tabsFor", () => {
       "Forecast",
       "Insights",
     ]);
-    expect(tabsFor(accounts, "REP").map((t) => t.title)).toEqual(["All accounts", "Contracts"]);
+    expect(tabsFor(accounts, "REP").map((t) => t.title)).toEqual(["All accounts"]);
   });
 
   it("shows managers every tab", () => {
@@ -74,7 +76,6 @@ describe("tabsFor", () => {
     expect(tabsFor(accounts, "MANAGER").map((t) => t.title)).toEqual([
       "All accounts",
       "Key accounts",
-      "Contracts",
     ]);
   });
 });
