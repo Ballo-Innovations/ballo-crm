@@ -2,11 +2,14 @@ import { z } from "zod";
 
 import { committeeAddSchema, committeeUpdateSchema } from "@/modules/abm/types";
 import { contactInputSchema } from "@/modules/accounts/types";
+import { apiCaseSchema } from "@/modules/cases/types";
 import { newApiKeySchema, newUserSchema, userChangeSchema } from "@/modules/cims/types";
 import { logEventInputSchema } from "@/modules/engagement/types";
 import { inboundEmailSchema } from "@/modules/integrations/email-inbound/types";
 import { apiLeadSchema } from "@/modules/pipeline/intake/types";
 import { balloAdsWebhookSchema } from "@/modules/integrations/service";
+import { SIGNATURE_HEADER } from "@/modules/webhooks/service";
+import { TEST_EVENT, WEBHOOK_EVENTS } from "@/modules/webhooks/types";
 import {
   activityInputSchema,
   convertLeadSchema,
@@ -77,6 +80,7 @@ const SCHEMAS = {
   ErpPush: erpPushSchema,
   EspfSync: espfSyncSchema,
   PlatformCommand: consoleCommandSchema,
+  CaseIntake: apiCaseSchema,
 } satisfies Record<string, z.ZodType>;
 
 type SchemaName = keyof typeof SCHEMAS;
@@ -101,6 +105,13 @@ interface RouteDef {
 const ROUTES: RouteDef[] = [
   { method: "get", path: "/leads", summary: "List leads", role: "REP+", list: true },
   { method: "post", path: "/leads", summary: "Create a lead", role: "REP+", body: "LeadInput" },
+  {
+    method: "post",
+    path: "/cases",
+    summary: "Send in a support case from a help desk (the same source and reference is made once)",
+    role: "REP+",
+    body: "CaseIntake",
+  },
   {
     method: "post",
     path: "/leads/intake",
@@ -523,6 +534,8 @@ export interface OpenApiDocument {
   servers: { url: string }[];
   security: { bearerAuth: never[] }[];
   paths: Record<string, PathItem>;
+  /** Outgoing record events (E18-05): what we POST to an organisation's own endpoints. */
+  webhooks: Record<string, { post: Record<string, unknown> }>;
   components: {
     schemas: Record<string, Record<string, unknown>>;
     securitySchemes: { bearerAuth: { type: "http"; scheme: "bearer" } };
@@ -624,6 +637,40 @@ export function buildOpenApiDocument(): OpenApiDocument {
     },
   };
   for (const [name, schema] of Object.entries(SCHEMAS)) schemas[name] = toJson(schema);
+  schemas.WebhookEvent = {
+    type: "object",
+    description:
+      "Sent as the JSON body of a POST to each endpoint that subscribes to the event. " +
+      `\`${SIGNATURE_HEADER}\` holds \`sha256=<hex HMAC-SHA256 of the raw body with the endpoint's secret>\`; ` +
+      "`X-BalloCRM-Event` the type and `X-BalloCRM-Delivery` the event id, the same on every retry " +
+      "and resend. Answer with any 2xx within 10 seconds; anything else is retried after 1, 5, 30, " +
+      "120 and 720 minutes. `data` holds the record under its kind (`lead`, `deal`, `quote`, " +
+      "`contract`, `message`); amounts are integer ngwee.",
+    properties: {
+      id: { type: "string", description: "The event id, unique per event" },
+      type: { type: "string", enum: [...WEBHOOK_EVENTS.map((e) => e.key), TEST_EVENT] },
+      time: { type: "string", format: "date-time" },
+      data: { type: "object" },
+    },
+    required: ["id", "type", "time", "data"],
+  };
+  const webhooks: OpenApiDocument["webhooks"] = {};
+  for (const e of [...WEBHOOK_EVENTS, { key: TEST_EVENT, label: "Test event" }]) {
+    webhooks[e.key] = {
+      post: {
+        operationId: `webhook${e.key.split(/[._]/).map(cap).join("")}`,
+        summary: e.label,
+        tags: ["Webhooks"],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/WebhookEvent" } },
+          },
+        },
+        responses: { "200": { description: "Any 2xx: received" } },
+      },
+    };
+  }
 
   return {
     openapi: "3.1.0",
@@ -637,6 +684,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     servers: [{ url: "/api/v1" }],
     security: [{ bearerAuth: [] }],
     paths,
+    webhooks,
     components: { schemas, securitySchemes: { bearerAuth: { type: "http", scheme: "bearer" } } },
   };
 }

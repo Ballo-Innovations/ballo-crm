@@ -23,6 +23,7 @@ import { createNotifications } from "@/modules/notifications/mutations";
 import type { NotificationDraft } from "@/modules/notifications/types";
 import { loadPricedProducts } from "@/modules/pricing/queries";
 import { priceQuote, type LineInput } from "@/modules/pricing/service";
+import { emitWebhookEvent } from "@/modules/webhooks/deliver";
 
 import { QUOTE_INCLUDE, lineView, loadDiscountLimits, visibleDeal } from "./queries";
 import {
@@ -687,6 +688,12 @@ export async function decideQuote(raw: unknown, opts: Now = {}) {
     href: `/pipeline?open=${result.quote.opportunity.id}`,
   }));
   await createNotifications(found.organisationId, drafts, null);
+  if (accept) {
+    await emitWebhookEvent(found.organisationId, "quote.accepted", {
+      kind: "quote",
+      id: result.quote.id,
+    });
+  }
   return { status, label: result.label, validUntil: formatDate(result.quote.validUntil) };
 }
 

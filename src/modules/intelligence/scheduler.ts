@@ -11,6 +11,7 @@ import { tenantDb } from "@/lib/tenant-db";
 
 import { runTimedAutomations } from "@/modules/automation/engine";
 import { returnDueNurtureLeads } from "@/modules/pipeline/mutations";
+import { deliverDueWebhooks } from "@/modules/webhooks/deliver";
 
 import { countUnscoredDeals, lastNightlyRun, runNightlyJob } from "./mutations";
 import { jobsEnabled, nightlyDue } from "./service";
@@ -85,6 +86,8 @@ async function tickUnlocked(now: Date): Promise<"ran" | "idle" | "failed"> {
       });
       // Idle deals, overdue tasks and renewals (E14-05): every tick, each record once a stretch.
       await runTimedAutomations(organisationId);
+      // Webhook retries (E18-05) that no timer is waiting for, e.g. after a restart. Never throws.
+      await deliverDueWebhooks(organisationId);
       const db = tenantDb(organisationId);
       const due = nightlyDue(now, await lastNightlyRun(db)) || (await countUnscoredDeals(db)) > 0;
       if (!due) continue;

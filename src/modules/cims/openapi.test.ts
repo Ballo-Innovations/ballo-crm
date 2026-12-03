@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { newApiKeySchema } from "@/modules/cims/types";
 import { leadInputSchema, stageChangeSchema } from "@/modules/pipeline/types";
+import { WEBHOOK_EVENTS } from "@/modules/webhooks/types";
 
 import { buildOpenApiDocument } from "./openapi";
 
@@ -30,6 +31,15 @@ const doc = buildOpenApiDocument();
 const jsonOf = (s: z.ZodType) => z.toJSONSchema(s, { io: "input", unrepresentable: "any" });
 
 describe("buildOpenApiDocument", () => {
+  it("lists every outgoing webhook event with the signed payload (E18-05)", () => {
+    for (const e of WEBHOOK_EVENTS) {
+      expect(doc.webhooks[e.key]?.post.requestBody).toMatchObject({
+        content: { "application/json": { schema: { $ref: "#/components/schemas/WebhookEvent" } } },
+      });
+    }
+    expect(doc.components.schemas.WebhookEvent?.description).toContain("X-BalloCRM-Signature");
+  });
+
   it("includes every route and method in the API spec", () => {
     const routes = specRoutes();
     expect(routes.length).toBeGreaterThan(50);

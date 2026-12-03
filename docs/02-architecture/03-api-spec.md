@@ -79,6 +79,29 @@ switcher and `/onboarding`, not REST routes.
 | POST            | /integrations/espf/sync                   | MANAGER           | adapter                                                                                                                                                                                                                                                        |
 | GET             | /openapi.json                             | public            |                                                                                                                                                                                                                                                                |
 
+## Outgoing webhooks (E18-05)
+
+An admin adds endpoints in Settings, Webhooks (Growth plan and up). Each event is a `POST` of
+JSON to the endpoint's https address:
+
+| Header                 | Value                                                                       |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `X-BalloCRM-Signature` | `sha256=<hex HMAC-SHA256 of the raw body with the endpoint's secret>`       |
+| `X-BalloCRM-Event`     | The event type, e.g. `deal.won`                                             |
+| `X-BalloCRM-Delivery`  | The event id; the same on every retry and resend, so repeats can be dropped |
+
+The body is `{ id, type, time, data }`; `data` holds the record under its kind (`lead`, `deal`,
+`quote`, `contract`, `message`), and a stage event adds `fromStage` and `toStage`. Events:
+`lead.created`, `lead.converted`, `deal.created`, `deal.stage_changed`, `deal.won`, `deal.lost`,
+`quote.accepted`, `contract.signed`, `message.received`, and `webhook.test` from Send test event.
+The same list is under `webhooks` in `/openapi.json`.
+
+Sending is queued: the action that caused the event never waits. A 2xx answer within 10 seconds
+is delivered; anything else (redirects are not followed) is retried after 1, 5, 30, 120 and 720
+minutes. After the sixth failed try the endpoint is marked failing and the admins are notified;
+the next success clears it. Addresses that are, or resolve to, private, loopback or link-local
+addresses are refused when the endpoint is saved and again at each send.
+
 ## Planned routes (lead engine, E13): not built yet
 
 Kept out of the table above, which `openapi.test.ts` checks against the generated document: each

@@ -15,6 +15,7 @@ import { assertCan } from "@/lib/rbac";
 import { fieldErrors, parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { fireLeadEvent } from "@/modules/automation/engine";
+import { emitWebhookEvent } from "@/modules/webhooks/deliver";
 import { createNotification } from "@/modules/notifications/mutations";
 import { leadAssigned, leadBackFromNurture } from "@/modules/notifications/service";
 import { listSectorOptions } from "@/modules/sectors/queries";
@@ -262,8 +263,13 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
   const organisationId = ctx.actor?.organisationId ?? ctx.organisationId;
   if (organisationId && outcome.kind === "CREATED") {
     await fireLeadEvent(organisationId, "LEAD_CREATED", outcome.leadId);
+    await emitWebhookEvent(organisationId, "lead.created", { kind: "lead", id: outcome.leadId });
   } else if (organisationId && outcome.kind === "MERGED") {
     await fireLeadEvent(organisationId, "MESSAGE_RECEIVED", outcome.leadId);
+    await emitWebhookEvent(organisationId, "message.received", {
+      kind: "lead",
+      id: outcome.leadId,
+    });
   }
   return outcome;
 }

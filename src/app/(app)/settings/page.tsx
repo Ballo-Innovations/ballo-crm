@@ -6,6 +6,7 @@ import { forbidden } from "next/navigation";
 import { AutomationsManager } from "@/components/automation/automations-manager";
 import { HandoverTemplates } from "@/components/handover/handover-templates";
 import { TemplatesManager } from "@/components/templates/templates-manager";
+import { WebhooksTab } from "@/components/webhooks/webhooks-tab";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ import { getStageSettings } from "@/modules/pipeline/queries";
 import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
 import { getSectorSettings } from "@/modules/sectors/queries";
 import { listTemplates } from "@/modules/templates/queries";
+import { listWebhookEndpoints } from "@/modules/webhooks/queries";
 
 import { ApiDocsTab } from "./api-docs-tab";
 import { ApiKeysTab } from "./api-keys-tab";
@@ -54,6 +56,7 @@ const TABS = [
   { key: "automations", label: "Automations" },
   { key: "handover", label: "Handover" },
   { key: "keys", label: "API keys" },
+  { key: "webhooks", label: "Webhooks" },
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
   { key: "dnc", label: "Do not contact" },
@@ -130,6 +133,8 @@ export default async function SettingsPage({
             <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
             <DiscountLimits limits={await getDiscountLimits(user).catch(() => "error" as const)} />
           </>
+        ) : tab === "webhooks" ? (
+          <WebhooksTab view={await listWebhookEndpoints(user).catch(() => "error" as const)} />
         ) : tab === "api" ? (
           <ApiDocsTab />
         ) : tab === "privacy" ? (

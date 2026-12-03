@@ -40,6 +40,7 @@ const PAGES = [
   "/settings",
   "/settings?tab=audit",
   "/settings?tab=keys",
+  "/settings?tab=webhooks",
   "/settings?tab=privacy",
   "/settings?tab=api",
   "/kit",

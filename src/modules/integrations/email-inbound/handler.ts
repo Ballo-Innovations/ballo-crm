@@ -12,6 +12,7 @@ import { webhookRefusal } from "@/lib/organisation-access";
 import { tenantDb } from "@/lib/tenant-db";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
+import { emitWebhookEvent } from "@/modules/webhooks/deliver";
 
 import { verifyWithAny } from "../webhook-secrets/service";
 import { emailTitle, senderEmail, verifySignature } from "./service";
@@ -182,6 +183,7 @@ export async function handleInboundEmail({
         }),
     );
     eventIds.push(event.id);
+    await emitWebhookEvent(organisationId, "message.received", { kind: "message", id: event.id });
   }
   await logInbound(INBOUND_STATUS.processed, { ...logged, eventIds });
   return { status: 201, body: { data: { status: "created", eventIds } } };

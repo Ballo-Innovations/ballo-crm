@@ -18,6 +18,8 @@ import { pushWonOrder, type IntegrationDeps } from "@/modules/integrations/mutat
 import { moveLeadFiles } from "@/modules/files/mutations";
 import { recordStageChange } from "@/modules/funnel/record";
 import { startHandover } from "@/modules/handover/mutations";
+import { emitWebhookEvent } from "@/modules/webhooks/deliver";
+import { stageEvents } from "@/modules/webhooks/service";
 import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
 import { assertSectorOffered } from "@/modules/sectors/queries";
@@ -110,6 +112,8 @@ export async function createLead(user: SessionUser, raw: unknown) {
   ).then(async (lead) => {
     // Rules run after the save and never undo or block it (E14-05).
     await fireLeadEvent(user.organisationId, "LEAD_CREATED", lead.id);
+    // E18-05: queued for the organisation's webhooks; sent in the background.
+    await emitWebhookEvent(user.organisationId, "lead.created", { kind: "lead", id: lead.id });
     return lead;
   });
 }
@@ -411,6 +415,7 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
   // E4-02: the engine scores the new deal and replaces the stand-in weighted value.
   await recomputeOpportunity(db, saved.id);
   await notifyAccountOwner(user, saved, saved.accountId);
+  await emitWebhookEvent(user.organisationId, "deal.created", { kind: "deal", id: saved.id });
   return saved;
 }
 
@@ -547,6 +552,16 @@ export async function changeOpportunityStage(
     await startHandover(db, id, user, now).catch(() => null);
   }
   await fireDealStageChanged(user.organisationId, id, { integrations: opts.integrations });
+  if (saved.stage !== before.stage) {
+    for (const type of stageEvents(saved.stage)) {
+      await emitWebhookEvent(
+        user.organisationId,
+        type,
+        { kind: "deal", id },
+        { fromStage: before.stage, toStage: saved.stage },
+      );
+    }
+  }
   return saved;
 }
 
@@ -747,6 +762,11 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
       saved.convertedAccountId,
     );
   }
+  await emitWebhookEvent(user.organisationId, "lead.converted", { kind: "lead", id: leadId });
+  await emitWebhookEvent(user.organisationId, "deal.created", {
+    kind: "deal",
+    id: saved.convertedOpportunityId,
+  });
   return { accountId: saved.convertedAccountId, opportunityId: saved.convertedOpportunityId };
 }
 
