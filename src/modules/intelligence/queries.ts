@@ -13,6 +13,7 @@ import { InsightSeverity } from "@prisma/client";
 
 import { accountReadFilter, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
 
+import { accountCaseHold } from "@/modules/cases/queries";
 import { OPEN_STAGES } from "@/modules/pipeline/types";
 
 import { INSIGHT_TYPES, type InsightRow, type InsightType } from "./insights/types";
@@ -147,7 +148,10 @@ export async function listRecommendations(
     select: { id: true },
   });
   if (!visible) return null;
-  const computed = await computeRecommendations(db, accountId, now);
+  const [computed, hold] = await Promise.all([
+    computeRecommendations(db, accountId, now),
+    accountCaseHold(db, accountId),
+  ]);
   if (!computed) return null;
   const prompts = computed.results.map((r) =>
     buildRecommendationPrompt(computed.facts.get(r.productCode)!),
@@ -168,6 +172,7 @@ export async function listRecommendations(
       narrative: hit?.output ?? recommendationFallback(computed.facts.get(r.productCode)!),
       // A cache row written by the demo warm-up can hold the template itself (E10-02).
       narrativeSource: hit && hit.model !== TEMPLATE_MODEL ? "ai" : "template",
+      hold,
     };
   });
 }

@@ -4,6 +4,7 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
+import type { CaseHold } from "@/modules/cases/types";
 import type { CommitteeRole, EngagementType, Grade, Lifecycle, Stage } from "@prisma/client";
 
 // ---------- Scoring (E4-01), docs/01-product/02-scoring-and-grading-spec.md ----------
@@ -194,6 +195,8 @@ export type RecommendationCard = {
   narrative: string;
   /** "ai" when the text is a cached Brutus reply, "template" when it is the fallback. */
   narrativeSource: "ai" | "template";
+  /** E19-05: an open High or Critical support case holds upsell; null when nothing does. */
+  hold?: CaseHold | null;
 };
 
 /** What a new deal form starts with when it is opened from a recommendation (TC-42). */

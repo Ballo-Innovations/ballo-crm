@@ -8,6 +8,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth";
+import { openCasesByAccount } from "@/modules/cases/queries";
 import { db as platformDb } from "@/lib/db";
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, can } from "@/lib/rbac";
@@ -263,7 +264,14 @@ export async function listRenewals(user: SessionUser, now = new Date()): Promise
     },
     select: ROW,
   });
-  return renewalsDue(rows, now).map((r) => ({ ...toRow(r), days: r.days, mark: r.mark }));
+  const due = renewalsDue(rows, now);
+  const cases = await openCasesByAccount(db, [...new Set(due.map((r) => r.accountId))]);
+  return due.map((r) => ({
+    ...toRow(r),
+    days: r.days,
+    mark: r.mark,
+    openCases: cases.get(r.accountId) ?? [],
+  }));
 }
 
 /** The public signing page (no session): only this signer's own details. */

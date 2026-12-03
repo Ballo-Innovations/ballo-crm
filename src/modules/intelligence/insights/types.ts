@@ -16,6 +16,7 @@ export const INSIGHT_TYPES = [
   "AT_RISK_ACCOUNT",
   "SECTOR_WHITESPACE",
   "CONTRACT_RENEWAL",
+  "OPEN_CASE",
 ] as const;
 export type InsightType = (typeof INSIGHT_TYPES)[number];
 
@@ -62,6 +63,14 @@ export type InsightSnapshot = {
     topRecommendation: { productName: string; probability: number } | null;
     /** List price of everything recommended to the account. */
     whitespaceValue: number;
+  }[];
+  /** Open High and Critical support cases (E19-05). */
+  openCases?: {
+    caseId: string;
+    subject: string;
+    severity: "HIGH" | "CRITICAL";
+    accountId: string;
+    accountName: string;
   }[];
   /** Signed or active contracts ending within 90 days (E7-06). */
   renewals?: {

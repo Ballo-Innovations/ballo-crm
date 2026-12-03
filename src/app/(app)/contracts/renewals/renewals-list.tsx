@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-stat
 import { Pill } from "@/components/shared/pills";
 import { formatDate } from "@/lib/dates";
 import { formatZMWCompact } from "@/lib/money";
+import { SEVERITY_LABEL } from "@/modules/cases/types";
 import type { RenewalRow } from "@/modules/contracts/types";
 
 import { ContractView, type ContractState } from "../contracts-list";
@@ -34,6 +35,28 @@ const COLUMNS: Column<RenewalRow>[] = [
         <span data-renewal-mark>{r.mark} days</span>
       </Pill>
     ),
+  },
+  {
+    key: "cases",
+    header: "Open cases",
+    cell: (r) =>
+      r.openCases?.length ? (
+        <span
+          className="flex flex-col gap-0.5 leading-tight"
+          data-renewal-cases={r.openCases.length}
+        >
+          {r.openCases.slice(0, 2).map((c) => (
+            <span key={c.id} className="block max-w-[220px] truncate text-xs">
+              <b>{SEVERITY_LABEL[c.severity]}</b> {c.subject}
+            </span>
+          ))}
+          {r.openCases.length > 2 && (
+            <span className="text-mute text-xs">and {r.openCases.length - 2} more</span>
+          )}
+        </span>
+      ) : (
+        <span className="text-mute text-xs">None</span>
+      ),
   },
   {
     key: "value",

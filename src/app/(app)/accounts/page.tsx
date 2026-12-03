@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
+import { tenantDb } from "@/lib/tenant-db";
+import { openCaseCounts } from "@/modules/cases/queries";
 import { can } from "@/lib/rbac";
 import {
   canEditAccount,
@@ -30,8 +32,8 @@ export const metadata: Metadata = { title: "Accounts" };
  * Accounts list (E2-01): search, sector/tier/lifecycle filters, sortable columns and pages,
  * all in the URL so a view can be shared. Reps see their team's accounts only (TC-03).
  * `?open=<id>` opens the account in the docked drawer: header and Overview tab (E2-02);
- * `&section=contacts|services|timeline` shows the Contacts (E2-03), Services (E2-04) or
- * Timeline (E2-05, `&types=&events=`) tab.
+ * `&section=contacts|services|timeline|cases` shows the Contacts (E2-03), Services (E2-04),
+ * Timeline (E2-05, `&types=&events=`) or Cases (E19-05) tab.
  */
 export default async function AccountsPage({
   searchParams,
@@ -77,6 +79,12 @@ export default async function AccountsPage({
       openId && section === "overview" ? listRecommendations(user, openId).catch(() => null) : null,
     ]);
 
+  // E19-05: the open account's open cases by severity, above the drawer's tabs.
+  const openCases =
+    openId && overview && overview !== "error"
+      ? await openCaseCounts(tenantDb(user.organisationId), openId).catch(() => [])
+      : [];
+
   // Edit account (first-run audit): its starting values, and who it may be handed to.
   const [editFields, owners] =
     openId && canEdit && section === "overview"
@@ -109,6 +117,7 @@ export default async function AccountsPage({
         canSyncEspf={user.role === Role.ADMIN || user.role === Role.MANAGER}
         editFields={editFields}
         owners={owners}
+        openCases={openCases}
       />
     </>
   );

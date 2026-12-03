@@ -89,6 +89,15 @@ export function RecommendationCards({
                   {Math.round(c.probability * 100)}%
                 </span>
               </div>
+              {c.hold && (
+                <div
+                  data-recommendation-hold
+                  className="border-ink flex flex-col gap-1 rounded-2xl border px-3 py-2"
+                >
+                  <span className="text-xs font-bold">{c.hold.label}</span>
+                  <span className="text-xs leading-snug">{c.hold.why}</span>
+                </div>
+              )}
               <p data-testid="recommendation-narrative" className="text-[13px] leading-snug">
                 {c.narrativeSource === "ai" && (
                   <Sparkles

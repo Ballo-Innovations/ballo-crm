@@ -206,6 +206,7 @@ export const ACCOUNT_SECTIONS = [
   { key: "contacts", label: "Contacts" },
   { key: "services", label: "Services" },
   { key: "timeline", label: "Timeline" },
+  { key: "cases", label: "Cases" },
 ] as const;
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number]["key"];
 

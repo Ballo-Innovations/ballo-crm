@@ -619,7 +619,7 @@ export async function loadInsightSnapshot(
   db: Client,
   now: Date = new Date(),
 ): Promise<InsightSnapshot> {
-  const [sectors, deals, accounts, catalogue, renewals] = await Promise.all([
+  const [sectors, deals, accounts, catalogue, renewals, openCases] = await Promise.all([
     listSectorOptions(db),
     db.opportunity.findMany({
       select: {
@@ -688,6 +688,18 @@ export async function loadInsightSnapshot(
         account: { select: { name: true } },
       },
     }),
+    // E19-05: open High and Critical support cases.
+    db.supportCase.findMany({
+      where: { status: { not: "RESOLVED" }, severity: { in: ["HIGH", "CRITICAL"] } },
+      orderBy: { openedAt: "asc" },
+      select: {
+        id: true,
+        subject: true,
+        severity: true,
+        accountId: true,
+        account: { select: { name: true } },
+      },
+    }),
   ]);
 
   const tourSince = now.getTime() - 180 * DAY_MS;
@@ -732,6 +744,13 @@ export async function loadInsightSnapshot(
   return {
     now,
     sectorNames: sectorNames(sectors),
+    openCases: openCases.map((c) => ({
+      caseId: c.id,
+      subject: c.subject,
+      severity: c.severity === "CRITICAL" ? ("CRITICAL" as const) : ("HIGH" as const),
+      accountId: c.accountId,
+      accountName: c.account.name,
+    })),
     renewals: renewals.map((c) => ({
       contractId: c.id,
       title: c.title,

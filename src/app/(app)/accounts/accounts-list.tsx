@@ -1,5 +1,6 @@
 "use client";
 
+import type { SeverityCount } from "@/modules/cases/types";
 import { useOptimistic, useTransition, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
@@ -139,6 +140,7 @@ export function AccountsList({
   canSyncEspf = false,
   editFields = null,
   owners = [],
+  openCases = [],
 }: {
   params: AccountListParams;
   result: AccountListResult;
@@ -157,6 +159,8 @@ export function AccountsList({
   canCreateDeal?: boolean;
   editFields?: AccountEditFields | null;
   owners?: { id: string; name: string }[];
+  /** The open account's open support cases by severity (E19-05). */
+  openCases?: SeverityCount[];
   canRegenerate?: boolean;
   /** Call and SMS a contact (E9-06). */
   canContact?: boolean;
@@ -350,6 +354,7 @@ export function AccountsList({
         canSyncEspf={canSyncEspf}
         editFields={editFields}
         owners={owners}
+        openCases={openCases}
       />
     </DockedSplit>
   );

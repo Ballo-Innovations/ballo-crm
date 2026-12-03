@@ -183,6 +183,24 @@ const RULES: readonly Rule[] = [
   },
   // E7-06: one insight per contract at its 90, 60 and 30 day marks. The mark is in the link, so
   // reaching the next mark replaces the insight with a new one, and a re-run changes nothing.
+  // E19-05: an open High or Critical case tells the account owner, and holds upsell there.
+  function openCases({ openCases = [] }) {
+    const byAccount = new Map<string, typeof openCases>();
+    for (const c of openCases)
+      byAccount.set(c.accountId, [...(byAccount.get(c.accountId) ?? []), c]);
+    return [...byAccount.values()].map((cases) => {
+      const first = cases.find((c) => c.severity === "CRITICAL") ?? cases[0]!;
+      const more = cases.length - 1;
+      return {
+        type: "OPEN_CASE" as const,
+        severity: "WARNING" as const,
+        title: `${first.accountName}: ${first.severity === "CRITICAL" ? "critical" : "high"} support case open`,
+        body: `"${first.subject}"${more ? ` and ${count(more, "other case", "other cases")}` : ""} need${more ? "" : "s"} resolving. Hold upsell until then.`,
+        linkHref: `/accounts?open=${first.accountId}&section=cases`,
+        accountId: first.accountId,
+      };
+    });
+  },
   function contractRenewals({ renewals = [], now }) {
     return renewals.flatMap((c) => {
       const days = Math.ceil((c.endDate.getTime() - now.getTime()) / DAY_MS);
