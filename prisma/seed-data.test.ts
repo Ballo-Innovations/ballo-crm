@@ -2,12 +2,18 @@ import type { Role } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 
 import {
+  acceptLeadProfile,
+  profileReady,
+  unknownProducts,
+} from "../src/modules/lead-profile/service";
+import {
   DEMO_PASSWORD,
   DEMO_PLATFORM_ADMIN,
   platformAdminEmailArg,
   seedsDemoPlatformAdmin,
   seedAccounts,
   seedContractTemplates,
+  seedLeadProfile,
   seedLeads,
   seedProducts,
   seedUsers,
@@ -180,5 +186,24 @@ describe("seed leads (demo Leads page)", () => {
       if (l.ownerEmail) expect(userEmails.has(l.ownerEmail)).toBe(true);
       expect(accountNames.has(l.company)).toBe(false);
     }
+  });
+});
+
+// E13-45: the demo organisation's lead profile passes the rules a person's entries must pass,
+// names only products from its own catalogue, and is ready for the lead sources.
+describe("seedLeadProfile", () => {
+  it("passes the lead profile schema and names only seeded products", () => {
+    const seeded = seedLeadProfile();
+    const check = acceptLeadProfile(seeded);
+    expect(check.ok).toBe(true);
+    expect(
+      unknownProducts(
+        seeded.products,
+        seedProducts().map((p) => p.code),
+      ),
+    ).toEqual([]);
+    expect(profileReady(seeded)).toBe(true);
+    expect(seeded.towns).toEqual(expect.arrayContaining(["Lusaka", "Ndola", "Kitwe"]));
+    expect(seeded.keywords).toEqual(expect.arrayContaining(["fibre", "towers", "data centre"]));
   });
 });

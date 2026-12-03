@@ -13,11 +13,21 @@ import type { NarrativeDeps } from "@/lib/narrative-client";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { productsError, saveLeadProfile } from "@/modules/lead-profile/mutations";
+import { catalogueOf } from "@/modules/lead-profile/queries";
+import { resolveSectors, unknownProducts } from "@/modules/lead-profile/service";
 import { saveStageSettings } from "@/modules/pipeline/mutations";
 import { applyProposedSectors } from "@/modules/sectors/mutations";
+import { listSectorOptions } from "@/modules/sectors/queries";
 
 import { acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
-import { businessProfileSchema, setupSchema, type Setup, type SetupDraft } from "./types";
+import {
+  businessProfileSchema,
+  onboardingSchema,
+  setupSchema,
+  type Setup,
+  type SetupDraft,
+} from "./types";
 
 export const SETUP_KIND = "ONBOARDING_SETUP";
 /** A whole setup takes Brutus longer than a sentence does; after this the template is shown. */
@@ -89,9 +99,11 @@ function safeJson(text: string): unknown {
 }
 
 /**
- * The last step (ADMIN only): saves the stage settings, the sectors and the starter products the admin
- * confirmed, and marks the organisation as set up. Products already in the catalogue with the
- * same code are updated, so running it twice changes nothing. Audited.
+ * The last step (ADMIN only): saves the stage settings, the sectors (E12-15), the starter products and the lead
+ * profile (E13-45) the admin confirmed, and marks the organisation as set up. Products already in
+ * the catalogue with the same code are updated, so running it twice changes nothing. The profile
+ * may only name products from this setup or the catalogue; it is checked before anything is
+ * saved. Audited.
  */
 export async function completeOnboarding(
   user: SessionUser,
@@ -99,14 +111,36 @@ export async function completeOnboarding(
   now: Date = new Date(),
 ): Promise<Setup> {
   assertCan(user, "admin.manage");
-  const setup = parseInput(setupSchema, raw);
+  const { leadProfile, ...setup } = parseInput(onboardingSchema, raw);
   const org = await organisationOf(user);
   const db = tenantDb(org.id);
+  if (leadProfile) {
+    const known = [
+      ...setup.products.map((p) => p.code),
+      ...(await catalogueOf(db)).map((p) => p.code),
+    ];
+    const unknown = unknownProducts(leadProfile.profile.products, known);
+    if (unknown.length) throw productsError(unknown, "leadProfile.profile.products");
+    // Its sectors are named from this setup's sectors (by name) or the organisation's own.
+    const sectorChoices = [
+      ...(await listSectorOptions(db)),
+      ...(setup.sectors ?? []).map((name) => ({ key: name, name })),
+    ];
+    const fields: Record<string, string> = {};
+    for (const field of ["sectors", "excludedSectors"] as const) {
+      const bad = resolveSectors(leadProfile.profile[field], sectorChoices).unknown;
+      if (bad.length)
+        fields[`leadProfile.profile.${field}`] = `${bad.join(", ")}: pick sectors from your list.`;
+    }
+    if (Object.keys(fields).length) {
+      throw new AppError("VALIDATION", "Check the highlighted fields.", fields);
+    }
+  }
 
   await saveStageSettings(user, setup.stages);
   // The sectors it confirmed (E12-15): matching ones keep their key, unused ones go.
   if (setup.sectors) await applyProposedSectors(user, setup.sectors);
-  return withAudit<Setup>(
+  const saved = await withAudit<Setup>(
     {
       actor: user,
       entity: "Organisation",
@@ -130,6 +164,8 @@ export async function completeOnboarding(
       return setup;
     },
   );
+  if (leadProfile) await saveLeadProfile(user, leadProfile.profile, leadProfile.origin);
+  return saved;
 }
 
 /** "Skip for now" (ADMIN only): the organisation keeps the standard stages and no products. */

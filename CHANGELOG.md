@@ -21,6 +21,7 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Lead profile (E13-45): one per organisation, what it sells, to whom and where. `getLeadProfile` is the one read for every lead source and the fit score; onboarding gains a "Who you sell to" step drafted by Brutus (template when Brutus is off) and saved only on finish; Settings has a Lead profile tab with field errors; every change audited; the demo organisation is seeded with its connectivity, towers, fibre and data-centre profile.
 - Accounts: Quick add and the command palette have New account, which opens a form in the
   Accounts drawer (name, sector, tier, lifecycle, city, website, size; managers pick the owner)
   and opens the new account once saved. The empty Accounts list offers it too.

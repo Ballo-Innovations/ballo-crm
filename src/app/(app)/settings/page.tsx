@@ -17,6 +17,7 @@ import {
 import { parseAuditParams } from "@/modules/cims/service";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { listInvites } from "@/modules/organisations/queries";
+import { getLeadProfileView } from "@/modules/lead-profile/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
 import { getSectorSettings } from "@/modules/sectors/queries";
@@ -27,6 +28,7 @@ import { DoNotContactLoading, DoNotContactTab } from "./do-not-contact-tab";
 import { AuditTab } from "./audit-tab";
 import { BillingTab } from "./billing-tab";
 import { IntegrationsTab } from "./integrations-tab";
+import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
 import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
 import { SectorsLoading, SectorsTab } from "./sectors-tab";
@@ -42,6 +44,7 @@ const TABS = [
   { key: "products", label: "Products" },
   { key: "stages", label: "Pipeline stages" },
   { key: "sectors", label: "Sectors" },
+  { key: "lead-profile", label: "Lead profile" },
   { key: "keys", label: "API keys" },
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
@@ -97,6 +100,10 @@ export default async function SettingsPage({
         ) : tab === "sectors" ? (
           <Suspense fallback={<SectorsLoading />}>
             <SectorsSection user={user} />
+          </Suspense>
+        ) : tab === "lead-profile" ? (
+          <Suspense fallback={<LeadProfileLoading />}>
+            <LeadProfileSection user={user} />
           </Suspense>
         ) : tab === "products" ? (
           <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
@@ -155,4 +162,9 @@ async function DoNotContactSection({ user }: { user: SessionUser }) {
     getRetention(user).catch(() => "error" as const),
   ]);
   return <DoNotContactTab rows={rows} retention={retention} />;
+}
+
+/** Read inside its own boundary, so the tab shows its loading state while the profile loads. */
+async function LeadProfileSection({ user }: { user: SessionUser }) {
+  return <LeadProfileTab view={await getLeadProfileView(user).catch(() => "error" as const)} />;
 }

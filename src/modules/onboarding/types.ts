@@ -4,6 +4,11 @@
 
 import { z } from "zod";
 
+import {
+  LEAD_PROFILE_ORIGINS,
+  leadProfileSchema,
+  type LeadProfileDraft,
+} from "@/modules/lead-profile/types";
 import { stageSettingsSchema } from "@/modules/pipeline/types";
 import { proposedSectorsSchema } from "@/modules/sectors/types";
 
@@ -69,3 +74,22 @@ export type Setup = z.output<typeof setupSchema>;
 
 /** A drafted setup and where it came from, for the "Suggested by Brutus" label. */
 export type SetupDraft = { setup: Setup; source: "ai" | "template" };
+
+/**
+ * What finishing onboarding saves (E13-45): the setup, and the lead profile the admin confirmed
+ * on the last step, held to the same schema as Settings, Lead profile. `origin` says whether the
+ * admin kept Brutus's draft as it was (BRUTUS), the template (TEMPLATE) or changed it (MANUAL).
+ */
+export const onboardingSchema = setupSchema.extend({
+  leadProfile: z
+    .object({
+      profile: leadProfileSchema,
+      origin: z.enum(LEAD_PROFILE_ORIGINS, { error: "Pick where the profile came from." }),
+    })
+    .optional(),
+});
+
+export type OnboardingInput = z.output<typeof onboardingSchema>;
+
+/** Step 1's result: the drafted setup and the drafted lead profile. */
+export type OnboardingDraft = SetupDraft & { leadProfile: LeadProfileDraft };
