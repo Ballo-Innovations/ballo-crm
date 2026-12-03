@@ -74,6 +74,27 @@ covered by the row-level security of E12-09. It stays writable while the organis
 read-only (paying is the way out). No card, PIN or wallet secret is stored. Migration
 `20261203160000_billing_payments`.
 
+## Sectors (E12-15)
+
+Sectors are each organisation's own list, not an enum. `SectorOption` holds one sector: `key`
+(upper case, stable, unique per organisation), `name`, `order` and `archived`.
+
+- `Account.sector` and `Lead.sector` hold the key, as text, with a composite foreign key
+  `(organisationId, sector)` to `SectorOption(organisationId, key)`: a record can only name a
+  sector of its own organisation, and a sector in use cannot be deleted (`NO ACTION`, so
+  deleting the whole organisation still cascades). `LeadProfile.sectors` and `excludedSectors`
+  are text arrays of keys.
+- Renaming changes `name` only. The key never changes, so records, recommender rules that name a
+  standard key, and links (`/forecast/vsi/education-health`, from `sectorSlug(key)`) keep working.
+  Archived sectors are not offered for new records; the records that have one keep it, and it
+  stays on the sales index while accounts use it.
+- Every organisation starts with the standard eight (Banking, Mining, Telecoms, Government, NGO,
+  Retail, Energy, Education & health), written by the `Organisation_default_sectors` trigger
+  however the organisation is created. Onboarding can propose a different list.
+- Migration `20261203140000_sector_options` creates the table, writes the standard list for every
+  existing organisation, turns the enum columns into text keeping every value, adds the foreign
+  keys and the trigger, and drops the `Sector` enum.
+
 ## Password reset
 
 | Table                | What it holds                                                                                                                                             |
