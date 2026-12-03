@@ -351,7 +351,9 @@ ballocrm-admin init-env prod hackerthon-crm.balloinnovations.com
 
 `init-env` creates `/var/apps/ballocrm-<env>/deploy/.env` (mode 600) with freshly generated
 secrets, different in every environment. Edit it only to add `BRUTUS_API_KEY`, integration
-keys (`BALLOADS_API_URL`, `BALLOADS_API_KEY`, `BALLOADS_WEBHOOK_SECRET`) or to change
+keys (`BALLOADS_API_URL`, `BALLOADS_API_KEY`, `BALLOADS_WEBHOOK_SECRET`; Lipila payments,
+E12-10: `LIPILA_API_URL`, `LIPILA_API_KEY` (a sandbox `lsk_` key outside prod),
+`LIPILA_WEBHOOK_SECRET`, all blank until the Lipila contract is confirmed) or to change
 `PLATFORM_ORG_SLUG` from its default `ballo`. Then add the nightly backup to root's crontab, once per environment (not yet added on the
 VM):
 

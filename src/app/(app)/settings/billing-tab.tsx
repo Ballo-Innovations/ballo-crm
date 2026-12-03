@@ -352,22 +352,50 @@ function PayForm({ view }: { view: BillingView }) {
 function PendingPayment({ payment }: { payment: PaymentRow }) {
   const router = useRouter();
   const [checking, start] = useTransition();
+  /** The outcome once known, shown at once while the page reloads its data. */
+  const [settled, setSettled] = useState<PaymentOutcome | null>(null);
   const done = useRef(false);
 
+  const announce = useRef((o: PaymentOutcome) => {
+    if (done.current || o.status === "PENDING") return false;
+    done.current = true;
+    setSettled(o);
+    if (o.status === "PAID") notify.success("Payment received");
+    else notify.error(o.message ?? STATUS_LABEL[o.status]);
+    router.refresh();
+    return true;
+  });
+
+  // One check at a time: the next is asked PAYMENT_POLL_MS after the last answer, so a slow
+  // server never has a queue of checks piling up.
   useEffect(() => {
-    const announce = (o: PaymentOutcome) => {
-      if (done.current || o.status === "PENDING") return;
-      done.current = true;
-      if (o.status === "PAID") notify.success("Payment received");
-      else notify.error(o.message ?? STATUS_LABEL[o.status]);
-      router.refresh();
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      if (stopped || done.current) return;
+      const res = await checkPaymentAction(payment.id).catch(() => null);
+      if (res?.ok) announce.current(res.data);
+      if (!stopped && !done.current) timer = setTimeout(poll, PAYMENT_POLL_MS);
     };
-    const timer = setInterval(async () => {
-      const res = await checkPaymentAction(payment.id);
-      if (res.ok) announce(res.data);
-    }, PAYMENT_POLL_MS);
-    return () => clearInterval(timer);
-  }, [payment.id, router]);
+    timer = setTimeout(poll, PAYMENT_POLL_MS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [payment.id]);
+
+  if (settled) {
+    return (
+      <div role="status" data-testid="billing-pending" className="bg-soft rounded-[22px] p-4">
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          {settled.status === "PAID" ? <Check aria-hidden className="size-4" /> : null}
+          {settled.status === "PAID"
+            ? `Payment of ${formatZMW(payment.amount)} received. Updating your plan...`
+            : `${STATUS_LABEL[settled.status]}: ${settled.message ?? "nothing was charged."}`}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -394,8 +422,7 @@ function PendingPayment({ payment }: { payment: PaymentRow }) {
             start(async () => {
               const res = await checkPaymentAction(payment.id);
               if (!res.ok) notify.error(res.error.message);
-              else if (res.data.status === "PENDING") notify.info("Still waiting for approval");
-              else router.refresh();
+              else if (!announce.current(res.data)) notify.info("Still waiting for approval");
             })
           }
         >
