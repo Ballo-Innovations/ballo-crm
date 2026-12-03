@@ -132,7 +132,7 @@ Enforced server-side in `requireRole()` and row filters in `queries.ts`. UI hide
 ## Checklist before demo
 
 - [ ] No secrets in repo (`.env.example` only)
-- [ ] All routes behind auth except `/sign/*`, `/invite/*`, `/openapi.json`, webhooks (HMAC), `/signup`, `/pricing`, `/enquiry`, `/api/v1/health`
+- [ ] All routes behind auth except `/sign/*`, `/quote/*` (E15-04, token hashed at rest), `/invite/*`, `/openapi.json`, webhooks (HMAC), `/signup`, `/pricing`, `/enquiry`, `/api/v1/health`
 - [ ] Every module's `isolation.int.test.ts` is green
 - [ ] Rate-limit public routes (simple in-memory)
 - [ ] CSP headers via `next.config`

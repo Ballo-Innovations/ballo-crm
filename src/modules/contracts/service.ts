@@ -136,11 +136,14 @@ export function prefillValues(input: {
   contact?: { name: string; title: string | null } | null;
   products?: string[];
   annualValue?: number | null;
+  /** The term the accepted quote ran for (E15-04); twelve months otherwise. */
+  termMonths?: number;
   today: Date;
 }): MergeValues {
   const start = input.today;
+  const months = input.termMonths ?? 12;
   const end = new Date(
-    Date.UTC(start.getUTCFullYear() + 1, start.getUTCMonth(), start.getUTCDate()),
+    Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + months, start.getUTCDate()),
   );
   end.setUTCDate(end.getUTCDate() - 1);
   const out: MergeValues = {
@@ -149,7 +152,7 @@ export function prefillValues(input: {
     sector: input.account.sectorLabel,
     startDate: isoDate(start),
     endDate: isoDate(end),
-    termMonths: "12",
+    termMonths: String(months),
     paymentTerms: "30 days from invoice",
     uptime: "99.9%",
     responseHours: "4",
