@@ -4,6 +4,7 @@
 // facts come from the same queries the screens use, so a reply never shows a number or a record
 // the user could not open themselves (ADR-002: scores and figures come from rules, not a model).
 
+import type { TermKey } from "@/modules/glossary/terms";
 import { z } from "zod";
 
 /** What the user is looking at when they ask: the page and the record open in its drawer. */
@@ -25,7 +26,8 @@ export type Intent =
   | { kind: "stages" }
   /** `soft`: only a loose phrase ("how is ..."), so it counts only if a record is named or open. */
   | { kind: "account"; soft: boolean }
-  | { kind: "renewals" };
+  | { kind: "renewals" }
+  | { kind: "define"; term: TermKey };
 
 export type SmallTalk = "howareyou" | "thanks" | "who" | "ack" | "bye";
 

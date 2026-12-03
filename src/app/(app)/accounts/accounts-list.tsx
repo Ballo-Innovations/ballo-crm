@@ -85,7 +85,7 @@ const COLUMNS: Column<AccountRow>[] = [
     ),
   },
   { key: "sector", header: "Sector", sortKey: "sector", cell: (r) => r.sectorName },
-  { key: "tier", header: "Tier", sortKey: "tier", cell: (r) => TIER_LABEL[r.tier] },
+  { key: "tier", header: "Tier", term: "tier", sortKey: "tier", cell: (r) => TIER_LABEL[r.tier] },
   {
     key: "lifecycle",
     header: "Lifecycle",
@@ -96,6 +96,7 @@ const COLUMNS: Column<AccountRow>[] = [
   {
     key: "arr",
     header: "ARR",
+    term: "arr",
     sortKey: "arr",
     numeric: true,
     cell: (r) => <Money ngwee={r.arr} />,
@@ -103,6 +104,7 @@ const COLUMNS: Column<AccountRow>[] = [
   {
     key: "pipeline",
     header: "Open pipeline",
+    term: "openPipeline",
     sortKey: "pipeline",
     numeric: true,
     cell: (r) => <Money ngwee={r.pipeline} />,
@@ -110,6 +112,7 @@ const COLUMNS: Column<AccountRow>[] = [
   {
     key: "engagement",
     header: "Engagement",
+    term: "engagement",
     sortKey: "engagement",
     numeric: true,
     lowPriority: true,

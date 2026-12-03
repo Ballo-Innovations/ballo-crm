@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Term } from "@/components/shared/term";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Banknote, CalendarRange, Crosshair, Percent, Timer, TrendingUp } from "lucide-react";
@@ -90,7 +91,16 @@ export default async function DashboardPage() {
         className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"
       >
         <div data-testid="kpi-arr">
-          <KpiCard icon={Banknote} highlight value={formatZMWCompact(kpis.arr)} label="Total ARR" />
+          <KpiCard
+            icon={Banknote}
+            highlight
+            value={formatZMWCompact(kpis.arr)}
+            label={
+              <>
+                Total <Term k="arr" />
+              </>
+            }
+          />
         </div>
         <div data-testid="kpi-pipeline">
           <KpiCard
@@ -112,14 +122,24 @@ export default async function DashboardPage() {
                 </span>
               </>
             }
-            label={`Forecast ${kpis.quarter.label}: commit / best case`}
+            label={
+              <>
+                Forecast {kpis.quarter.label}: <Term k="commit">commit</Term> /{" "}
+                <Term k="bestCase">best case</Term>
+              </>
+            }
           />
         </div>
         <div data-testid="kpi-winrate">
           <KpiCard
             icon={Percent}
             value={formatRate(kpis.winRate)}
-            label={`Win rate, ${kpis.closedLast12Months.won} won of ${kpis.closedLast12Months.won + kpis.closedLast12Months.lost} closed in 12 months`}
+            label={
+              <>
+                <Term k="winRate" />
+                {`, ${kpis.closedLast12Months.won} won of ${kpis.closedLast12Months.won + kpis.closedLast12Months.lost} closed in 12 months`}
+              </>
+            }
           />
         </div>
         <div data-testid="kpi-cycle" className="col-span-2 md:col-span-1">

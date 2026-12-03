@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  defineAnswer,
   accountAnswer,
   accountHref,
   contractHref,
@@ -301,5 +302,24 @@ describe("answers with nothing to look up", () => {
       links: [],
       followUps: [],
     });
+  });
+});
+
+describe("glossary definitions", () => {
+  const ctx = { path: "/accounts", openId: null };
+  it("answers what a term means from the glossary", () => {
+    expect(detectIntent("What is ARR?", ctx)).toEqual({ kind: "define", term: "arr" });
+    expect(detectIntent("what does ABM mean", ctx)).toEqual({
+      kind: "define",
+      term: "keyAccounts",
+    });
+    expect(detectIntent("what is the weighted pipeline", ctx)).toEqual({
+      kind: "define",
+      term: "weighted",
+    });
+    expect(defineAnswer("arr").text).toContain("Annual recurring revenue");
+  });
+  it("still treats a grade question about a deal as a score question", () => {
+    expect(detectIntent("why is this deal Bronze", ctx).kind).toBe("score");
   });
 });
