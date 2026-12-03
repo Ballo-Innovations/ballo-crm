@@ -135,11 +135,16 @@ Enforced server-side in `requireRole()` and row filters in `queries.ts`. UI hide
   is on; there is no public link. Uploads (`POST /files/upload`) and deletes are audited
   (`Attachment`). A lead's files move to its account on conversion; an account erase deletes
   the files on the account and its deals, and the export lists them.
+- Proof material (E15-09): stored under `org/<organisationId>/materials/`; ADMIN, MANAGER and
+  MARKETING add and retire it. Each send makes a `TrackedLink` with a random 12-character code;
+  `GET /m/{code}` is public by design (the material is made for buyers), resolves the code on
+  the platform client and reads the item through `tenantDb` for the code's organisation.
+  Retired items still open from links already sent.
 
 ## Checklist before demo
 
 - [ ] No secrets in repo (`.env.example` only)
-- [ ] All routes behind auth except `/sign/*`, `/quote/*` (E15-04, token hashed at rest), `/invite/*`, `/openapi.json`, webhooks (HMAC), `/signup`, `/pricing`, `/enquiry`, `/api/v1/health`
+- [ ] All routes behind auth except `/sign/*`, `/quote/*` (E15-04, token hashed at rest), `/m/*` (E15-09, proof material a rep sent; 12-character random code), `/invite/*`, `/openapi.json`, webhooks (HMAC), `/signup`, `/pricing`, `/enquiry`, `/api/v1/health`
 - [ ] Every module's `isolation.int.test.ts` is green
 - [ ] Rate-limit public routes (simple in-memory)
 - [ ] CSP headers via `next.config`

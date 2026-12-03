@@ -135,6 +135,12 @@ export function CommandPalette({
       keywords: ["objections", "answers", "discovery", "questions", "guides"],
     },
     {
+      href: "/materials",
+      title: "Proof material",
+      icon: FileText,
+      keywords: ["case studies", "datasheets", "presentations", "collateral", "library"],
+    },
+    {
       href: "/products",
       title: "Product sheets",
       icon: BookOpen,

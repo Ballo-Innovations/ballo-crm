@@ -15,6 +15,7 @@ import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { GradeBadge, Pill } from "@/components/shared/pills";
 import { CompetitorsPanel } from "@/components/competitors/deal-competitors";
+import { MaterialsPanel } from "@/components/materials/deal-materials";
 import { DiscoveryPanel, ObjectionsPanel } from "@/components/playbook/deal-playbook";
 import { QuotesPanel } from "@/components/quotes/quotes-panel";
 import { FilesPanel } from "@/components/files/files-panel";
@@ -405,6 +406,11 @@ function DealSummary({
           <TasksPanel key={`tasks-${deal.id}`} type="opportunity" id={deal.id} />
 
           <FilesPanel key={`files-${deal.id}`} type="opportunity" id={deal.id} />
+
+          <MaterialsPanel
+            key={`materials-${deal.id}-${deal.productCodes.join(",")}`}
+            dealId={deal.id}
+          />
 
           <QuotesPanel key={`quotes-${deal.id}`} dealId={deal.id} />
 

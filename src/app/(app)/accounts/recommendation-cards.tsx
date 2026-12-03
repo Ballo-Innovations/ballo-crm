@@ -109,12 +109,20 @@ export function RecommendationCards({
                   ))}
                 </ul>
               )}
-              <Link
-                href={`/products?open=${encodeURIComponent(c.productCode)}`}
-                className="text-xs font-semibold underline underline-offset-2"
-              >
-                Product sheet
-              </Link>
+              <span className="flex flex-wrap gap-x-3 gap-y-1">
+                <Link
+                  href={`/products?open=${encodeURIComponent(c.productCode)}`}
+                  className="text-xs font-semibold underline underline-offset-2"
+                >
+                  Product sheet
+                </Link>
+                <Link
+                  href={`/materials?product=${encodeURIComponent(c.productCode)}`}
+                  className="text-xs font-semibold underline underline-offset-2"
+                >
+                  Proof material
+                </Link>
+              </span>
               {canCreate && (
                 <Link
                   href={`/pipeline?open=new&account=${accountId}&product=${c.productCode}`}

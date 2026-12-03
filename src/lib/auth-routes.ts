@@ -21,10 +21,12 @@ const PUBLIC_EXACT = new Set([
 ]);
 // "/forgot-password" and "/reset-password/<token>" are the self-service reset; requests rate-limit.
 // "/quote/<token>" is a quote's buyer page (E15-04): the token is the secret, as for signing.
+// "/m/<code>" is a proof item a rep sent (E15-09): case studies and datasheets made to share.
 const PUBLIC_PREFIXES = [
   "/api/auth/",
   "/sign/",
   "/quote/",
+  "/m/",
   "/reset-password/",
   "/invite/",
   "/api/v1/webhooks/",
