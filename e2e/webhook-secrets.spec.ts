@@ -70,7 +70,9 @@ test("an admin makes and rotates the organisation's own webhook secret", async (
   page,
   request,
 }, info) => {
-  test.slow();
+  // One flow with three server round-trips, a reload and seven signed calls: on a busy shared
+  // host it can pass 90 seconds.
+  test.setTimeout(180_000);
   const { slug, email } = await newOrgAdmin(`${info.project.name}${info.retry}`);
 
   // Before: the shared server secret still verifies this organisation's calls.
