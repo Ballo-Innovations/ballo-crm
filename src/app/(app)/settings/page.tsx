@@ -28,6 +28,7 @@ import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
 import { StagesLoading, StagesTab } from "./stages-tab";
 import { UsersTab } from "./users-tab";
+import { WebhookSecretsLoading, WebhookSecretsSection } from "./webhook-secrets-section";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -77,7 +78,11 @@ export default async function SettingsPage({
           <BillingTab view={await getBilling(user).catch(() => "error" as const)} />
         ) : tab === "integrations" ? (
           <IntegrationsTab
-            webhooks={await listWebhookSecrets(user).catch(() => "error" as const)}
+            webhooks={
+              <Suspense fallback={<WebhookSecretsLoading />}>
+                <WebhookSecretsServer user={user} />
+              </Suspense>
+            }
           />
         ) : tab === "stages" ? (
           <Suspense fallback={<StagesLoading />}>
@@ -109,6 +114,13 @@ export default async function SettingsPage({
         )}
       </Suspense>
     </>
+  );
+}
+
+/** Read inside its own boundary, so the Integrations tab shows at once and the secrets stream in. */
+async function WebhookSecretsServer({ user }: { user: SessionUser }) {
+  return (
+    <WebhookSecretsSection data={await listWebhookSecrets(user).catch(() => "error" as const)} />
   );
 }
 

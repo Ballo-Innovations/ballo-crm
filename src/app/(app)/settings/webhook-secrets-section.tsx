@@ -8,7 +8,7 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { KitCheckbox } from "@/components/shared/kit-checkbox";
-import { ErrorState } from "@/components/shared/page-states";
+import { ErrorState, GhostRows, LoaderPill } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
 import { formatDateTime } from "@/lib/dates";
 import { generateWebhookSecretAction } from "@/modules/integrations/actions";
@@ -27,6 +27,21 @@ const SOURCE_LABEL: Record<WebhookSecretView["source"], string> = {
 function copy(text: string, what: string) {
   void navigator.clipboard?.writeText(text);
   notify.success(`${what} copied`);
+}
+
+/** While the page reads the secrets (the rest of the Integrations tab is already showing). */
+export function WebhookSecretsLoading() {
+  return (
+    <section
+      aria-busy
+      className="bg-card rounded-card flex flex-col items-start gap-4 p-4 md:p-[26px]"
+    >
+      <LoaderPill label="Loading webhook secrets" />
+      <div className="w-full">
+        <GhostRows count={2} />
+      </div>
+    </section>
+  );
 }
 
 /**
