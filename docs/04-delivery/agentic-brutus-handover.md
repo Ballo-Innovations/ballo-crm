@@ -107,6 +107,19 @@ module list, CHANGELOG.
 
 ## Not finished, or worth improving
 
+- **e2e still to run (deferred at George's request, 2026-12-03).** Merged without the final e2e
+  and without re-running the host gate on the rebased commit. Last green host gate: bd1f42c
+  (before the rebase). Changed since then:
+  - `playwright.config.ts`: merged with dev's #162 config (production build via
+    `scripts/e2e-server.sh`). The fake Brutus is now a second `webServer` entry, and the app gets
+    `BRUTUS_API_URL`/`BRUTUS_API_KEY`.
+  - `e2e/brutus.spec.ts`: the drawer locator (dialog by deal name, Negotiate radio checked) and
+    60 s timeouts.
+  - `CHANGELOG.md`: conflict resolved.
+
+  To run later: `pnpm test:e2e e2e/brutus.spec.ts` locally (starts the fake Brutus), then the
+  whole suite.
+
 - **brutus-dev's Anthropic key has no credit** ("credit balance is too low"), so the task falls
   back to the quality lane, and Gemini Pro hits its 429 quota under load. Top up the Anthropic
   balance for reliable answers.
