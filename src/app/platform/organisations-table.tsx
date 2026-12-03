@@ -24,6 +24,8 @@ export type ConsoleRow = {
   status: string;
   access: string;
   trialEnds: string | null;
+  /** The end of the last paid month (E12-10), written out; null when nothing has been paid. */
+  paidUntil: string | null;
   activeMembers: number;
   seats: number | null;
   created: string;
@@ -39,7 +41,7 @@ const EXTEND_OPTIONS = [7, 14, 30];
 
 function statusLabel(row: ConsoleRow): string {
   if (row.status === "SUSPENDED") return "Suspended";
-  if (row.status === "ACTIVE") return "Active";
+  if (row.status === "ACTIVE") return row.access === "READ_ONLY" ? "Payment overdue" : "Active";
   return row.access === "READ_ONLY" ? "Trial ended" : "Trialing";
 }
 
@@ -48,7 +50,7 @@ function StatusPill({ row }: { row: ConsoleRow }) {
   return (
     <Pill
       strong={row.status === "SUSPENDED"}
-      className={cn(label === "Trial ended" && "border-ink")}
+      className={cn(row.access === "READ_ONLY" && "border-ink")}
     >
       {label}
     </Pill>
@@ -77,6 +79,7 @@ const COLUMNS: Column<ConsoleRow>[] = [
   { key: "plan", header: "Plan", cell: (o) => o.planName },
   { key: "status", header: "Status", cell: (o) => <StatusPill row={o} /> },
   { key: "trial", header: "Trial ends", lowPriority: true, cell: trialText },
+  { key: "paid", header: "Paid until", lowPriority: true, cell: (o) => o.paidUntil ?? "-" },
   {
     key: "members",
     header: "Active members",
@@ -212,6 +215,12 @@ function OrganisationPanel({ row }: { row: ConsoleRow }) {
           </dd>
         </div>
         <div>
+          <dt className="text-mute text-xs">Paid until</dt>
+          <dd className="mt-1" data-testid="org-paid-until">
+            {row.paidUntil ?? "-"}
+          </dd>
+        </div>
+        <div>
           <dt className="text-mute text-xs">Active members</dt>
           <dd className="mt-1">
             {row.seats === null ? row.activeMembers : `${row.activeMembers} of ${row.seats}`}
@@ -227,9 +236,13 @@ function OrganisationPanel({ row }: { row: ConsoleRow }) {
         {row.status === "SUSPENDED"
           ? "Suspended: nobody can open it, and its API keys, webhooks and enquiry form are refused."
           : row.access === "READ_ONLY"
-            ? "Its trial has ended, so it is read-only: members can read and export, nothing can be changed."
+            ? row.status === "ACTIVE"
+              ? "Its paid month ran out without a renewal, so it is read-only until it pays: members can read and export, nothing can be changed. Activating it clears the paid month."
+              : "Its trial has ended, so it is read-only: members can read and export, nothing can be changed."
             : row.status === "ACTIVE"
-              ? "Active: full use, with no trial date to run out."
+              ? row.paidUntil
+                ? `Active: paid until ${row.paidUntil}, then read-only after a short grace period unless it renews.`
+                : "Active: full use, with no trial date to run out."
               : "On its free trial: full use until the trial ends."}
       </p>
 

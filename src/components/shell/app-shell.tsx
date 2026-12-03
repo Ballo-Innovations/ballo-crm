@@ -46,10 +46,15 @@ export type ShellOrganisation = {
   /** Days of trial left; null when the organisation is not on a trial. */
   trialDaysLeft: number | null;
   /**
-   * Set when the trial has ended and the organisation is read-only (E12-11): the day it ended
-   * as shown to people, and whether this person is an admin, who is told how to continue.
+   * Set when the organisation is read-only (E12-11, E12-10): why (the trial ended, or the paid
+   * month ran out), the day that happened as shown to people, and whether this person is an
+   * admin, who is offered the way to pay.
    */
-  readOnly?: { endedOn: string | null; admin: boolean } | null;
+  readOnly?: {
+    reason: "TRIAL_ENDED" | "PAYMENT_OVERDUE";
+    endedOn: string | null;
+    admin: boolean;
+  } | null;
   others: { id: string; name: string }[];
 };
 

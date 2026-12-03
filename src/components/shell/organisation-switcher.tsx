@@ -28,11 +28,13 @@ export function OrganisationSwitcher({
 }) {
   const [pending, start] = useTransition();
   const trial =
-    organisation.trialDaysLeft === null
-      ? null
-      : organisation.trialDaysLeft === 0
-        ? "Trial ended"
-        : `Trial: ${organisation.trialDaysLeft} ${organisation.trialDaysLeft === 1 ? "day" : "days"} left`;
+    organisation.readOnly?.reason === "PAYMENT_OVERDUE"
+      ? "Payment overdue"
+      : organisation.trialDaysLeft === null
+        ? null
+        : organisation.trialDaysLeft === 0
+          ? "Trial ended"
+          : `Trial: ${organisation.trialDaysLeft} ${organisation.trialDaysLeft === 1 ? "day" : "days"} left`;
 
   const label = (
     <>

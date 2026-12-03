@@ -46,6 +46,7 @@ export default async function PlatformPage() {
       status: o.status,
       access: o.access,
       trialEnds: o.trialEndsAt ? formatDate(o.trialEndsAt, { year: true }) : null,
+      paidUntil: o.paidUntil ? formatDate(o.paidUntil, { year: true }) : null,
       activeMembers: o.activeMembers,
       seats: PLANS[o.plan].seats,
       created: formatDate(o.createdAt, { year: true }),

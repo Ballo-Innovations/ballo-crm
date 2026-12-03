@@ -6,6 +6,7 @@ import { forbidden } from "next/navigation";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
+import { getBilling } from "@/modules/billing/queries";
 import {
   listAccountsForPrivacy,
   listApiKeys,
@@ -20,6 +21,7 @@ import { getStageSettings } from "@/modules/pipeline/queries";
 import { ApiDocsTab } from "./api-docs-tab";
 import { ApiKeysTab } from "./api-keys-tab";
 import { AuditTab } from "./audit-tab";
+import { BillingTab } from "./billing-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
@@ -37,6 +39,7 @@ const TABS = [
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
   { key: "integrations", label: "Integrations" },
+  { key: "billing", label: "Billing" },
 ] as const;
 
 /** Settings holds users, the audit log and API keys: admins only (security doc, TC-02). */
@@ -69,7 +72,9 @@ export default async function SettingsPage({
         ))}
       </nav>
       <Suspense>
-        {tab === "integrations" ? (
+        {tab === "billing" ? (
+          <BillingTab view={await getBilling(user).catch(() => "error" as const)} />
+        ) : tab === "integrations" ? (
           <IntegrationsTab />
         ) : tab === "stages" ? (
           <Suspense fallback={<StagesLoading />}>
