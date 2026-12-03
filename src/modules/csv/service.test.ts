@@ -140,6 +140,7 @@ describe("exports", () => {
           name: "Copperbelt Mining",
           city: null,
           sector: "MINING",
+          sectorName: "Mining",
           tier: "TIER1",
           lifecycle: "ACTIVE",
           owner: "Mutale Banda",
@@ -264,6 +265,34 @@ describe("validateLeadRows", () => {
     ]);
     // labels are accepted as well as codes, in any case; a blank status is New
     expect(rows[2]?.data).toMatchObject({ sector: "BANKING", status: "CONTACTED" });
+  });
+
+  it("matches sectors against the organisation's own list, by key or its name (E12-15)", () => {
+    const sectors = [
+      { key: "AGRICULTURE", name: "Agriculture", archived: false },
+      { key: "BANKING", name: "Financial services", archived: false },
+      { key: "MINING", name: "Mining", archived: true },
+    ];
+    const { rows } = validateLeadRows(
+      [
+        ["Company", "Contact name", "Sector"],
+        ["A", "Ruth", "agriculture"],
+        ["B", "Ben", "Financial services"],
+        ["C", "Joe", "RETAIL"], // a standard key this organisation does not have
+        ["D", "Ann", "Mining"], // archived
+      ],
+      sectors,
+    );
+    expect(rows.map((r) => r.data?.sector ?? null)).toEqual(["AGRICULTURE", "BANKING", null, null]);
+    expect(rows[2]?.errors).toEqual(["Sector: Pick a sector from the list."]);
+    expect(rows[3]?.errors).toEqual(["Sector: Pick a sector from the list."]);
+  });
+
+  it("the template's example uses one of the organisation's sectors", () => {
+    const sectors = [{ key: "AGRICULTURE", name: "Agriculture", archived: false }];
+    const table = parseCsv(leadTemplateCsv(sectors));
+    expect(table[1]?.[4]).toBe("Agriculture");
+    expect(validateLeadRows(table, sectors).rows[0]?.errors).toEqual([]);
   });
 
   it("matches headers in any case and order, ignores unknown columns", () => {

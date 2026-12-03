@@ -16,6 +16,7 @@ import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations"
 import { pushWonOrder, type IntegrationDeps } from "@/modules/integrations/mutations";
 import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
+import { assertSectorOffered } from "@/modules/sectors/queries";
 import {
   accountDealCreated,
   dealAssigned,
@@ -88,6 +89,7 @@ export async function createLead(user: SessionUser, raw: unknown) {
   // A rep's new lead is theirs; a manager's goes to the pool unless they pick an owner.
   const ownerId = resolveLeadOwner(user, undefined, requested);
   await assertCanOwnLead(db, ownerId);
+  if (data.sector) await assertSectorOffered(db, data.sector);
   return withAudit<SavedLead>(
     {
       actor: user,
@@ -118,6 +120,7 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
   // Picking up an unassigned lead makes it the rep's; a manager or admin may reassign it.
   const ownerId = resolveLeadOwner(user, before.ownerId, requested);
   if (ownerId !== before.ownerId) await assertCanOwnLead(db, ownerId);
+  if (data.sector) await assertSectorOffered(db, data.sector, { current: before.sector });
   return withAudit<SavedLead>(
     {
       actor: user,
@@ -435,6 +438,9 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
     throw new AppError("VALIDATION", "Pick a sector for the new account.", {
       sector: "Pick a sector for the new account.",
     });
+  } else if (data.sector) {
+    // The lead's own sector may be archived; a newly picked one must be in use.
+    await assertSectorOffered(db, data.sector, { current: before.sector });
   }
 
   type Converted = SavedLead & { convertedAccountId: string; convertedOpportunityId: string };

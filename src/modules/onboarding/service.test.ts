@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_STAGE_CONFIG } from "@/modules/pipeline/service";
+import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 
 import { acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
 import { businessProfileSchema, setupSchema } from "./types";
@@ -156,6 +157,54 @@ describe("acceptSetupReply", () => {
     }));
     const setup = accepted(JSON.stringify({ stages: JSON.parse(goodReply).stages, products }));
     expect(setup.products).toHaveLength(12);
+  });
+});
+
+// E12-15: onboarding can propose the organisation's sectors, with the same accept-or-template
+// safety as the stages and products.
+describe("proposed sectors", () => {
+  const stages = () => JSON.parse(goodReply).stages as unknown;
+  const accepted = (reply: unknown) => {
+    const out = acceptSetupReply(JSON.stringify(reply));
+    if (!out.ok) throw new Error(`rejected: ${out.reason}`);
+    return setupSchema.parse(JSON.parse(out.text));
+  };
+
+  it("the template proposes the standard list", () => {
+    expect(templateSetup().sectors).toEqual(DEFAULT_SECTORS.map((s) => s.name));
+  });
+
+  it("the prompt asks for sectors and names the standard ones", () => {
+    const prompt = buildSetupPrompt(profile);
+    expect(prompt).toContain('"sectors":["..."]');
+    expect(prompt).toContain("Education & health");
+  });
+
+  it("takes the sectors Brutus proposes, trimmed, without repeats, at most 12", () => {
+    const sectors = [
+      " Supermarkets ",
+      "Hotels",
+      "hotels",
+      ...Array.from({ length: 20 }, (_, i) => `S${i}`),
+    ];
+    const setup = accepted({ stages: stages(), sectors, products: [] });
+    expect(setup.sectors?.slice(0, 3)).toEqual(["Supermarkets", "Hotels", "S0"]);
+    expect(setup.sectors).toHaveLength(12);
+  });
+
+  it("keeps the standard list when the reply has no sectors", () => {
+    expect(accepted({ stages: stages(), products: [] }).sectors).toEqual(templateSetup().sectors);
+  });
+
+  it.each([
+    ["not a list", { sectors: "Retail" }],
+    ["a name that is not text", { sectors: ["Retail", 4] }],
+    ["an empty list", { sectors: [] }],
+    ["a name that is too long", { sectors: ["x".repeat(41)] }],
+  ])("rejects %s, so the template is used", (_what, extra) => {
+    expect(acceptSetupReply(JSON.stringify({ stages: stages(), products: [], ...extra })).ok).toBe(
+      false,
+    );
   });
 });
 

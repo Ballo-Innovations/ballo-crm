@@ -12,7 +12,6 @@ import { accountReadFilter, can, opportunityReadFilter } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 
 import { getAccountOverview } from "@/modules/accounts/queries";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
 import { listRenewals } from "@/modules/contracts/queries";
 import { getScoreView, listAccountDeals, listFocus } from "@/modules/intelligence/queries";
 import { getStageLabels } from "@/modules/pipeline/queries";
@@ -205,5 +204,5 @@ async function accountFor(
     listAccountDeals(user, accountId),
   ]);
   if (!overview) return noAccountAnswer();
-  return accountAnswer({ ...overview, sector: SECTOR_LABEL[overview.sector] }, open);
+  return accountAnswer({ ...overview, sector: overview.sectorName }, open);
 }

@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import type { LeadChannel, LeadStatus, Lifecycle, Role, Sector, Tier } from "@prisma/client";
+import type { LeadChannel, LeadStatus, Lifecycle, Role, Tier } from "@prisma/client";
+
+import type { SectorKey } from "../src/modules/sectors/types";
 
 /**
  * Seed v0 data (E0-10): the 8 demo users, the product catalogue and 5 accounts.
@@ -71,7 +73,7 @@ export function seedProducts(): SeedProduct[] {
 
 type SampleAccount = {
   name: string;
-  sector: Sector;
+  sector: SectorKey;
   tier: Tier;
   lifecycle: Lifecycle;
   sites: number;
@@ -212,7 +214,7 @@ export type SeedLead = {
   contactName: string;
   email: string | null;
   phone: string | null;
-  sector: Sector;
+  sector: SectorKey;
   source: string | null;
   status: LeadStatus;
   ownerEmail: string | null;
@@ -227,7 +229,7 @@ export function seedLeads(): SeedLead[] {
     n: number,
     company: string,
     contactName: string,
-    sector: Sector,
+    sector: SectorKey,
     status: LeadStatus,
     channel: LeadChannel,
     ownerEmail: string | null,

@@ -25,7 +25,7 @@ import { formatDate } from "@/lib/dates";
 import type { Scope } from "@/lib/rbac";
 import { formatZMWCompact } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
+import { sectorFilterOptions } from "@/modules/sectors/service";
 import { changeStageAction } from "@/modules/pipeline/actions";
 import {
   boardToQuery,
@@ -35,9 +35,9 @@ import {
   stageStep,
 } from "@/modules/pipeline/service";
 import { useStageConfig } from "@/components/pipeline/stage-settings";
+import { useSectors } from "@/components/sectors/sectors-provider";
 import {
   GRADES,
-  LEAD_SECTORS,
   LOST_REASONS,
   type BoardCard,
   type BoardParams,
@@ -105,6 +105,7 @@ export function PipelineBoard({
   prefill?: OpportunityPrefill | null;
 }) {
   const stageConfig = useStageConfig();
+  const { options: sectors } = useSectors();
   const STAGE_LABEL = stageLabels(stageConfig);
   const router = useRouter();
   const pathname = usePathname();
@@ -303,7 +304,7 @@ export function PipelineBoard({
     {
       key: "sector",
       label: "Sector",
-      options: LEAD_SECTORS.map((s) => ({ value: s, label: SECTOR_LABEL[s] })),
+      options: sectorFilterOptions(sectors),
     },
   ];
   const columns = buildBoard(cards, stageConfig);

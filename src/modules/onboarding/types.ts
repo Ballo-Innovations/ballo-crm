@@ -5,9 +5,12 @@
 import { z } from "zod";
 
 import { stageSettingsSchema } from "@/modules/pipeline/types";
+import { proposedSectorsSchema } from "@/modules/sectors/types";
 
 /** Most products the wizard sets up; the rest are added from the catalogue later. */
 export const MAX_SETUP_PRODUCTS = 12;
+/** Most sectors Brutus proposes; an admin can add more in Settings. */
+export const MAX_SETUP_SECTORS = 12;
 
 /** Step 1: what the company sells and to whom, in its own words. Brutus works from this. */
 export const businessProfileSchema = z.object({
@@ -46,9 +49,13 @@ export const setupProductSchema = z.object({
 
 export type SetupProduct = z.output<typeof setupProductSchema>;
 
-/** What the wizard saves: the organisation's stage settings and its starter catalogue. */
+/**
+ * What the wizard saves: the organisation's stage settings, its sectors (E12-15) and its starter
+ * catalogue. Sectors left out keep the organisation's list as it is.
+ */
 export const setupSchema = z.object({
   stages: stageSettingsSchema,
+  sectors: proposedSectorsSchema.optional(),
   products: z
     .array(setupProductSchema)
     .max(MAX_SETUP_PRODUCTS, `Add up to ${MAX_SETUP_PRODUCTS} products here; the rest can follow.`)

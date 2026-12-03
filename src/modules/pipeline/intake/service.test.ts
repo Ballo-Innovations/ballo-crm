@@ -63,6 +63,28 @@ describe("reading who sent it", () => {
     expect(guessSector("A supermarket chain")).toBe("RETAIL");
     expect(guessSector("Hello there")).toBeNull();
   });
+
+  it("guesses only from the organisation's own sectors, by keyword or by name (E12-15)", () => {
+    const sectors = [
+      { key: "AGRICULTURE", name: "Agriculture", archived: false },
+      { key: "BANKING", name: "Financial services", archived: false },
+      { key: "MINING", name: "Mining", archived: true },
+    ];
+    // A renamed standard sector keeps its keywords; an archived one is never guessed.
+    expect(guessSector("Kafue Microfinance Bank", sectors)).toBe("BANKING");
+    expect(guessSector("We run three copper mines", sectors)).toBeNull();
+    expect(guessSector("A supermarket chain", sectors)).toBeNull();
+    // Its own sectors are found by their name.
+    expect(guessSector("Mkushi agriculture co-operative", sectors)).toBe("AGRICULTURE");
+  });
+
+  it("keeps a sector the sender named only if the organisation uses it", () => {
+    const sectors = [{ key: "AGRICULTURE", name: "Agriculture", archived: false }];
+    const draft = (sector: string) =>
+      buildLeadDraft({ channel: "API", company: "X", email: "a@x.zm", sector }, AT, sectors);
+    expect(draft("AGRICULTURE")).toMatchObject({ ok: true, draft: { sector: "AGRICULTURE" } });
+    expect(draft("RETAIL")).toMatchObject({ ok: true, draft: { sector: null } });
+  });
 });
 
 describe("buildLeadDraft", () => {

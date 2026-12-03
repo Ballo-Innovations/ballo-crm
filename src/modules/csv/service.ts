@@ -2,11 +2,10 @@
 //
 // Pure functions only: parse and write CSV, map rows to columns, validate import rows.
 
-import { LeadStatus, Sector } from "@prisma/client";
+import { LeadStatus } from "@prisma/client";
 
 import { AppError } from "@/lib/errors";
 import type { AccountRow } from "@/modules/accounts/types";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
 import {
   type BoardCard,
   LEAD_STATUS_LABEL,
@@ -14,6 +13,7 @@ import {
   type LeadRow,
   leadInputSchema,
 } from "@/modules/pipeline/types";
+import { DEFAULT_SECTORS, type SectorOption } from "@/modules/sectors/types";
 
 import type { LeadImportRow, LeadImportValidation } from "./types";
 
@@ -197,15 +197,16 @@ export function opportunitiesCsv(
   );
 }
 
-/** The import template: the columns and one example row. */
-export function leadTemplateCsv(): string {
+/** The import template: the columns and one example row, with one of the organisation's sectors. */
+export function leadTemplateCsv(sectors: readonly SectorOption[] = DEFAULT_SECTORS): string {
+  const example = sectors.find((s) => !s.archived);
   return toCsv(LEAD_IMPORT_HEADERS, [
     [
       "Kafue Valley Foods",
       "Ruth Phiri",
       "ruth@kafuevalley.example",
       "097 712 3456",
-      Sector.RETAIL,
+      example?.name ?? "",
       "Trade show",
       LeadStatus.NEW,
       "Asked about fibre for three sites",
@@ -233,7 +234,14 @@ const unguard = (s: string) => (/^'[=+\-@\t\r]/.test(s) ? s.slice(1) : s);
  * back with its file line, its cells, its errors and, when valid, the lead to create.
  * The owner is never read from the file: the import decides it.
  */
-export function validateLeadRows(table: readonly string[][]): LeadImportValidation {
+export function validateLeadRows(
+  table: readonly string[][],
+  sectors: readonly SectorOption[] = DEFAULT_SECTORS,
+): LeadImportValidation {
+  // A sector is matched by its key or the organisation's name for it; archived ones are refused.
+  const sectorLabels = Object.fromEntries(
+    sectors.filter((s) => !s.archived).map((s) => [s.key, s.name]),
+  );
   const [header, ...body] = table;
   if (!header) return { rows: [], error: "The file is empty." };
   const columns = new Map<keyof LeadImportRow["values"], number>();
@@ -259,11 +267,14 @@ export function validateLeadRows(table: readonly string[][]): LeadImportValidati
     for (const [field, i] of columns) values[field] = unguard(cells[i] ?? "");
     const input = {
       ...values,
-      sector: enumValue(values.sector ?? "", SECTOR_LABEL),
+      sector: enumValue(values.sector ?? "", sectorLabels),
       status: enumValue(values.status ?? "", LEAD_STATUS_LABEL),
     };
     const parsed = leadInputSchema.safeParse(input);
     const line = index + 2;
+    if (parsed.success && parsed.data.sector && !(parsed.data.sector in sectorLabels)) {
+      return { line, values, errors: ["Sector: Pick a sector from the list."], data: null };
+    }
     if (parsed.success) {
       const { ownerId: _ignored, ...data } = parsed.data;
       return { line, values, errors: [], data: data as Omit<LeadInput, "ownerId"> };

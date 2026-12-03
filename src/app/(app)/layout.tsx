@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { signOutAction } from "@/app/login/actions";
 import { AppButton } from "@/components/shared/app-button";
 import { StageSettingsProvider } from "@/components/pipeline/stage-settings";
+import { SectorsProvider } from "@/components/sectors/sectors-provider";
 import { AppShell } from "@/components/shell/app-shell";
 import { getSessionIdentity } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
@@ -14,6 +15,7 @@ import { getStageConfig } from "@/modules/pipeline/queries";
 import { getCurrentOrganisation, listMyOrganisations } from "@/modules/organisations/queries";
 import type { CurrentOrganisation } from "@/modules/organisations/types";
 import { isPlatformAdmin } from "@/modules/platform/queries";
+import { listSectorOptions } from "@/modules/sectors/queries";
 
 /**
  * App shell: sidebar, rounded content panel and top bar (E0-07), signed-in users only (E0-04).
@@ -28,13 +30,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // members must reach the notice below instead of bouncing between here and the login page.
   const user = await getSessionIdentity();
   if (!user) redirect("/login");
-  const [organisation, mine, stageConfig, platformAdmin, unreadMessages] = await Promise.all([
-    getCurrentOrganisation(user),
-    listMyOrganisations(user),
-    getStageConfig(tenantDb(user.organisationId)),
-    isPlatformAdmin(user.id),
-    countUnreadConversations(user),
-  ]);
+  const db = tenantDb(user.organisationId);
+  const [organisation, mine, stageConfig, platformAdmin, unreadMessages, sectors] =
+    await Promise.all([
+      getCurrentOrganisation(user),
+      listMyOrganisations(user),
+      getStageConfig(db),
+      isPlatformAdmin(user.id),
+      countUnreadConversations(user),
+      listSectorOptions(db),
+    ]);
   if (!organisation || organisation.status === "SUSPENDED") {
     return <OrganisationUnavailable name={organisation?.name ?? null} />;
   }
@@ -52,7 +57,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       }}
       badges={{ "/messages": unreadMessages }}
     >
-      <StageSettingsProvider config={stageConfig}>{children}</StageSettingsProvider>
+      <StageSettingsProvider config={stageConfig}>
+        <SectorsProvider sectors={sectors}>{children}</SectorsProvider>
+      </StageSettingsProvider>
     </AppShell>
   );
 }

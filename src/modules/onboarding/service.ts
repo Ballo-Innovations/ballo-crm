@@ -6,16 +6,28 @@ import type { Stage } from "@prisma/client";
 
 import { DEFAULT_STAGE_CONFIG } from "@/modules/pipeline/service";
 import { OPEN_STAGES, type StageSetting } from "@/modules/pipeline/types";
+import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 
-import { MAX_SETUP_PRODUCTS, setupSchema, type BusinessProfile, type Setup } from "./types";
+import {
+  MAX_SETUP_PRODUCTS,
+  MAX_SETUP_SECTORS,
+  setupSchema,
+  type BusinessProfile,
+  type Setup,
+} from "./types";
 
 /** The setup every organisation starts from, and what is shown when Brutus cannot help. */
 export function templateSetup(): Setup {
-  return { stages: Object.values(DEFAULT_STAGE_CONFIG), products: [] };
+  return {
+    stages: Object.values(DEFAULT_STAGE_CONFIG),
+    sectors: DEFAULT_SECTORS.map((s) => s.name),
+    products: [],
+  };
 }
 
 /**
- * What Brutus is asked. It names and weights the four open stages and proposes products; it is
+ * What Brutus is asked. It names and weights the four open stages, proposes the sectors the
+ * company sells into (E12-15) and proposes products; it is
  * told the exact JSON to send back, and `acceptSetupReply` holds it to that.
  */
 export function buildSetupPrompt(profile: BusinessProfile): string {
@@ -24,13 +36,14 @@ export function buildSetupPrompt(profile: BusinessProfile): string {
     `Company: ${profile.company}`,
     `What it sells and to whom: ${profile.industry}`,
     "",
-    "Propose its sales pipeline and a starter product list.",
+    "Propose its sales pipeline, the sectors it sells into and a starter product list.",
     `The pipeline has up to four open stages, in this order, identified by these keys: ${OPEN_STAGES.join(", ")}.`,
     "Give each stage you keep a short name this company's sales team would use (at most 40 characters) and a win probability in percent (1 to 99) that never goes down from one stage to the next. Keep at least two stages; leave out a stage only if this kind of sale does not need it.",
+    `Propose between 3 and ${MAX_SETUP_SECTORS} sectors (industries) its customers are in, each a short name of at most 40 characters, most important first. Use the standard ones where they fit: ${DEFAULT_SECTORS.map((s) => s.name).join(", ")}.`,
     `Propose at most ${MAX_SETUP_PRODUCTS} products or services it sells: a short code (letters and digits, at most 12), a name, a category and a typical annual price in Zambian kwacha.`,
     "",
     "Reply with JSON only, no other text, in exactly this shape:",
-    '{"stages":[{"stage":"QUALIFY","name":"...","probability":10}],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}]}',
+    '{"stages":[{"stage":"QUALIFY","name":"...","probability":10}],"sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}]}',
   ].join("\n");
 }
 
@@ -103,7 +116,21 @@ export function acceptSetupReply(reply: string): ReplyCheck {
     if (products.length === MAX_SETUP_PRODUCTS) break;
   }
 
-  const parsed = setupSchema.safeParse({ stages, products });
+  // Sectors (E12-15): names only. Left out, the standard list stands; sent, they must pass the
+  // same rules as an admin's own list, or the whole reply falls back to the template.
+  let sectors: unknown = templateSetup().sectors;
+  if (json.sectors !== undefined) {
+    if (!Array.isArray(json.sectors)) return { ok: false, reason: "bad sectors" };
+    const names: string[] = [];
+    for (const name of json.sectors) {
+      if (typeof name !== "string") return { ok: false, reason: "bad sector" };
+      const clean = name.trim();
+      if (clean && !names.some((n) => n.toLowerCase() === clean.toLowerCase())) names.push(clean);
+    }
+    sectors = names.slice(0, MAX_SETUP_SECTORS);
+  }
+
+  const parsed = setupSchema.safeParse({ stages, sectors, products });
   if (!parsed.success) {
     return { ok: false, reason: parsed.error.issues[0]?.message ?? "invalid setup" };
   }

@@ -7,6 +7,7 @@ import { errorResponse } from "@/lib/validation";
 import { createLead } from "@/modules/pipeline/mutations";
 import { listLeads } from "@/modules/pipeline/queries";
 import { parseLeadListParams } from "@/modules/pipeline/service";
+import { sectorKeys } from "@/modules/sectors/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,10 @@ export async function GET(req: Request) {
   try {
     const user = assertCan(await requireApiUser(req), "records.view");
     const raw = Object.fromEntries(new URL(req.url).searchParams);
-    const { rows, total, page, pageCount } = await listLeads(user, parseLeadListParams(raw));
+    const { rows, total, page, pageCount } = await listLeads(
+      user,
+      parseLeadListParams(raw, await sectorKeys(user)),
+    );
     return NextResponse.json({ data: rows, meta: { total, page, pageCount } });
   } catch (err) {
     const { status, body } = errorResponse(err);

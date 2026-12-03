@@ -15,6 +15,7 @@ import {
 } from "@/modules/pipeline/queries";
 import { canEditOpportunity, parseBoardParams } from "@/modules/pipeline/service";
 import { OPEN_STAGES, type OpenStage } from "@/modules/pipeline/types";
+import { sectorKeys } from "@/modules/sectors/queries";
 
 import { PipelineBoard } from "./pipeline-board";
 
@@ -35,7 +36,7 @@ export default async function PipelinePage({
   if (!can(user, "records.view")) forbidden();
 
   const raw = await searchParams;
-  const params = parseBoardParams(raw);
+  const params = parseBoardParams(raw, await sectorKeys(user));
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
   const preset = (OPEN_STAGES as readonly string[]).includes(String(raw.stage))
     ? (raw.stage as OpenStage)

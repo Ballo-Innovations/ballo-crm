@@ -1,7 +1,9 @@
 // intelligence module, insights - types for the automated insights feed (E5-06).
 // Spec: docs/01-product/04-cross-sell-recommender-spec.md, "Automated insights feed".
 
-import type { Grade, InsightSeverity, Lifecycle, Sector, Stage } from "@prisma/client";
+import type { Grade, InsightSeverity, Lifecycle, Stage } from "@prisma/client";
+
+import type { SectorKey } from "@/modules/sectors/types";
 
 export const INSIGHT_TYPES = [
   "QUIET_HIGH_GRADE",
@@ -30,6 +32,8 @@ export type InsightDraft = {
 /** Everything the rules read, as plain values, so the generator stays pure. */
 export type InsightSnapshot = {
   now: Date;
+  /** The organisation's names for its sectors (E12-15); the standard names when left out. */
+  sectorNames?: ReadonlyMap<SectorKey, string>;
   deals: {
     id: string;
     stage: Stage;
@@ -40,13 +44,13 @@ export type InsightSnapshot = {
     closeDate: Date;
     lastActivityAt: Date;
     accountId: string;
-    sector: Sector;
+    sector: SectorKey;
     hasEconomicBuyer: boolean;
   }[];
   accounts: {
     id: string;
     name: string;
-    sector: Sector;
+    sector: SectorKey;
     lifecycle: Lifecycle;
     /** Sum of active subscriptions, ngwee. */
     arr: number;

@@ -4,7 +4,7 @@
 
 import "server-only";
 
-import { Prisma, Sector, type EngagementType } from "@prisma/client";
+import { Prisma, type EngagementType } from "@prisma/client";
 import { z } from "zod";
 
 import { withAudit } from "@/lib/audit";
@@ -21,6 +21,9 @@ import { accountEngagementScore, engagementWindowStart } from "@/modules/engagem
 import { EMPTY_PLAN_TEXT, parsePlaybook } from "@/modules/abm/service";
 import { getStageConfig } from "@/modules/pipeline/queries";
 import { OPEN_STAGES, STAGE_LABEL, type StageConfig } from "@/modules/pipeline/types";
+import { listSectorOptions } from "@/modules/sectors/queries";
+import { sectorNames } from "@/modules/sectors/service";
+import type { SectorKey } from "@/modules/sectors/types";
 
 import {
   accountHealth,
@@ -58,7 +61,7 @@ export type RecomputeOptions = {
   /** The organisation's stage settings, loaded once by a batch run (ADR-005). */
   stages?: StageConfig;
   /** Sector medians loaded once by a batch run, so each deal does not query them again. */
-  medians?: Map<Sector, number | null>;
+  medians?: Map<SectorKey, number | null>;
 };
 
 const DEAL_FACTS = {
@@ -85,7 +88,10 @@ const OPEN_ESCALATION = {
  * Median amount of the sector's deals that are open or won (lost deals say nothing about what
  * a normal deal looks like). Null when the sector has none.
  */
-export async function sectorMedianAmount(client: Client, sector: Sector): Promise<number | null> {
+export async function sectorMedianAmount(
+  client: Client,
+  sector: SectorKey,
+): Promise<number | null> {
   const rows = await client.opportunity.findMany({
     where: { account: { sector }, stage: { not: "CLOSED_LOST" } },
     select: { amount: true },
@@ -278,9 +284,9 @@ export async function runNightlyJob(opts: {
     async () => {
       const health = await rollUpAccountHealth(db, { now });
       // One query per sector for the medians, instead of one per deal.
-      const medians = new Map<Sector, number | null>();
-      for (const sector of Object.values(Sector)) {
-        medians.set(sector, await sectorMedianAmount(db, sector));
+      const medians = new Map<SectorKey, number | null>();
+      for (const { key } of await listSectorOptions(db)) {
+        medians.set(key, await sectorMedianAmount(db, key));
       }
       const stages = await getStageConfig(db);
       const deals = await db.opportunity.findMany({
@@ -613,7 +619,8 @@ export async function loadInsightSnapshot(
   db: Client,
   now: Date = new Date(),
 ): Promise<InsightSnapshot> {
-  const [deals, accounts, catalogue, renewals] = await Promise.all([
+  const [sectors, deals, accounts, catalogue, renewals] = await Promise.all([
+    listSectorOptions(db),
     db.opportunity.findMany({
       select: {
         id: true,
@@ -724,6 +731,7 @@ export async function loadInsightSnapshot(
 
   return {
     now,
+    sectorNames: sectorNames(sectors),
     renewals: renewals.map((c) => ({
       contractId: c.id,
       title: c.title,

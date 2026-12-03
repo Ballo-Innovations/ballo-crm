@@ -58,6 +58,7 @@ export async function listStrategicAccounts(
       name: true,
       city: true,
       sector: true,
+      sectorOption: { select: { name: true } },
       tier: true,
       engagementScore: true,
       owner: { select: { name: true } },
@@ -94,6 +95,7 @@ export async function getAbmAccount(
       id: true,
       name: true,
       sector: true,
+      sectorOption: { select: { name: true } },
       tier: true,
       owner: { select: { name: true } },
       accountPlan: {
@@ -123,6 +125,7 @@ export async function getAbmAccount(
     id: a.id,
     name: a.name,
     sector: a.sector,
+    sectorName: a.sectorOption.name,
     tier: a.tier,
     owner: a.owner.name,
     plan: a.accountPlan

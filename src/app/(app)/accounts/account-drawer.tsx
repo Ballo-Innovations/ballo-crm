@@ -17,7 +17,6 @@ import { useStageConfig } from "@/components/pipeline/stage-settings";
 import { stageLabels } from "@/modules/pipeline/service";
 import {
   LIFECYCLE_LABEL,
-  SECTOR_LABEL,
   TIER_LABEL,
   type AccountEditFields,
   type AccountOverview,
@@ -113,9 +112,7 @@ export function AccountDrawer({
       open={open}
       onClose={onClose}
       title={account?.name ?? "Account"}
-      subtitle={
-        account ? `${SECTOR_LABEL[account.sector]} · ${TIER_LABEL[account.tier]}` : undefined
-      }
+      subtitle={account ? `${account.sectorName} · ${TIER_LABEL[account.tier]}` : undefined}
       avatar={account && <EntityAvatar name={account.name} />}
       tabs={
         account && (

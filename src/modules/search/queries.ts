@@ -41,7 +41,7 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
   const [accounts, contacts, opps, contracts] = await Promise.all([
     db.account.findMany({
       where: { AND: [account, { name: has }] },
-      select: { id: true, name: true, city: true, sector: true },
+      select: { id: true, name: true, city: true, sectorOption: { select: { name: true } } },
       orderBy: { name: "asc" },
       take,
     }),
@@ -77,7 +77,7 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
       id: a.id,
       group: "Accounts" as const,
       title: a.name,
-      subtitle: [cap(a.sector), a.city].filter(Boolean).join(" · "),
+      subtitle: [a.sectorOption.name, a.city].filter(Boolean).join(" · "),
       initials: initialsOf(a.name),
       href: `/accounts?open=${a.id}`,
     })),

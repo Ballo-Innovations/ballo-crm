@@ -73,9 +73,21 @@ test("a new company signs up, sets up its pipeline and products, and lands in it
   await qualify.getByRole("textbox").fill("New enquiry");
   await qualify.getByRole("spinbutton").fill("5");
   await expectNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Next: sectors" }).click();
+
+  // Step 3: sectors (E12-15). The proposal is a list to change: rename one, add one.
+  await expect(
+    page.getByRole("heading", { level: 1, name: "The sectors you sell into" }),
+  ).toBeVisible();
+  const sectorRows = page.getByTestId("sector-row");
+  await expect(sectorRows.first()).toBeVisible();
+  await sectorRows.first().getByRole("textbox").fill("Supermarkets");
+  await page.getByRole("button", { name: "Add a sector" }).click();
+  await sectorRows.last().getByRole("textbox").fill("Hotels and lodges");
+  await expectNoHorizontalScroll(page);
   await page.getByRole("button", { name: "Next: products" }).click();
 
-  // Step 3: products.
+  // Step 4: products.
   await expect(page.getByRole("heading", { level: 1, name: "What you sell" })).toBeVisible();
   const rows = page.getByTestId("product-row");
   const before = await rows.count();
@@ -100,6 +112,15 @@ test("a new company signs up, sets up its pipeline and products, and lands in it
   expect(
     await db.pipelineStage.findFirst({ where: { organisationId: org.id, stage: "QUALIFY" } }),
   ).toMatchObject({ name: "New enquiry", probability: 0.05, enabled: true });
+
+  // The organisation's own sectors, in the order confirmed, the first renamed, one added.
+  const sectors = await db.sectorOption.findMany({
+    where: { organisationId: org.id },
+    orderBy: { order: "asc" },
+    select: { name: true },
+  });
+  expect(sectors[0]?.name).toBe("Supermarkets");
+  expect(sectors.at(-1)?.name).toBe("Hotels and lodges");
 
   // The sidebar names the organisation and its trial (the sidebar is a drawer on a phone).
   const menu = page.getByRole("button", { name: "Open menu" });

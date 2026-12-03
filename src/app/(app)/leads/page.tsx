@@ -10,6 +10,7 @@ import {
   listLeads,
 } from "@/modules/pipeline/queries";
 import { canEditLead, parseLeadListParams } from "@/modules/pipeline/service";
+import { sectorKeys } from "@/modules/sectors/queries";
 
 import { LeadsList } from "./leads-list";
 
@@ -30,7 +31,7 @@ export default async function LeadsPage({
   if (!can(user, "records.view")) forbidden();
 
   const raw = await searchParams;
-  const params = parseLeadListParams(raw);
+  const params = parseLeadListParams(raw, await sectorKeys(user));
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
   const [result, lead] = await Promise.all([
     listLeads(user, params),

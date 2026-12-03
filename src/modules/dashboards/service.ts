@@ -4,10 +4,12 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`service.test.ts`). Definitions: docs/01-product/03-vsi-and-dashboards-spec.md.
 
-import { Sector, type Grade, type Stage } from "@prisma/client";
+import type { Grade, Stage } from "@prisma/client";
 
 import { buildBoard } from "@/modules/pipeline/service";
 import type { StageConfig } from "@/modules/pipeline/types";
+import { sectorKeyFromSlug, sectorSlug } from "@/modules/sectors/service";
+import { DEFAULT_SECTOR_KEYS, type SectorKey, type SectorOption } from "@/modules/sectors/types";
 
 import type {
   ExecutiveKpis,
@@ -163,16 +165,22 @@ export function arrAsOf(subs: readonly VsiSubscription[], at: Date, now: Date): 
 }
 
 const growth = (now: number, before: number) => (before > 0 ? (now - before) / before : null);
+const byName = (a: { name: string; sector: SectorKey }, b: { name: string; sector: SectorKey }) =>
+  a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.sector.localeCompare(b.sector);
 
 /**
  * The index: one row per sector, ranked by ARR (ties go to the bigger pipeline, then the
  * sector name), with growth against the start of the quarter and against a year ago, the rank
  * movement since last quarter, weighted pipeline and penetration.
+ *
+ * The rows are the organisation's own sectors (E12-15): those in use, plus an archived one that
+ * still has accounts, so no revenue drops out of the index when a sector is retired.
  */
 export function buildVsi(
   input: {
+    sectors: readonly SectorOption[];
     accounts: readonly VsiAccount[];
-    deals: readonly { sector: Sector; stage: Stage; weightedValue: number }[];
+    deals: readonly { sector: SectorKey; stage: Stage; weightedValue: number }[];
   },
   now: Date,
 ): VsiRow[] {
@@ -180,12 +188,15 @@ export function buildVsi(
   const yearAgo = new Date(now);
   yearAgo.setUTCFullYear(yearAgo.getUTCFullYear() - 1);
 
-  const base = Object.values(Sector).map((sector) => {
+  const held = new Set(input.accounts.map((a) => a.sector));
+  const sectors = input.sectors.filter((s) => !s.archived || held.has(s.key));
+  const base = sectors.map(({ key: sector, name }) => {
     const mine = input.accounts.filter((a) => a.sector === sector);
     const subs = mine.flatMap((a) => a.subscriptions);
     const customers = mine.filter((a) => arrAsOf(a.subscriptions, now, now) > 0).length;
     return {
       sector,
+      name,
       arr: arrAsOf(subs, now, now),
       prior: arrAsOf(subs, quarterStart, now),
       lastYear: arrAsOf(subs, yearAgo, now),
@@ -198,13 +209,11 @@ export function buildVsi(
     };
   });
 
-  const byArr = [...base].sort(
-    (a, b) => b.arr - a.arr || b.pipeline - a.pipeline || a.sector.localeCompare(b.sector),
-  );
+  const byArr = [...base].sort((a, b) => b.arr - a.arr || b.pipeline - a.pipeline || byName(a, b));
   // Last quarter's ranking only has the sectors that had revenue then.
   const priorOrder = base
     .filter((r) => r.prior > 0)
-    .sort((a, b) => b.prior - a.prior || a.sector.localeCompare(b.sector))
+    .sort((a, b) => b.prior - a.prior || byName(a, b))
     .map((r) => r.sector);
 
   return byArr.map((r, i) => {
@@ -213,6 +222,7 @@ export function buildVsi(
     const priorRank = priorIndex >= 0 ? priorIndex + 1 : null;
     return {
       sector: r.sector,
+      name: r.name,
       rank,
       priorRank,
       movement: priorRank === null ? null : priorRank - rank,
@@ -284,14 +294,18 @@ export function productMix(
 }
 
 /** "EDUCATION_HEALTH" -> "education-health", for /forecast/vsi/[sector]. */
-export function sectorSlug(sector: Sector): string {
-  return sector.toLowerCase().replace(/_/g, "-");
-}
+export { sectorSlug };
 
-/** The sector a URL segment names, or null. */
-export function parseSector(slug: string): Sector | null {
-  const wanted = slug.toUpperCase().replace(/-/g, "_");
-  return Object.values(Sector).find((s) => s === wanted) ?? null;
+/**
+ * The sector a URL segment names, among the organisation's own sectors (`keys`), or null. Links
+ * carry the sector's key, never a database id, so they survive a rename (E12-15).
+ */
+export function parseSector(
+  slug: string,
+  keys: readonly SectorKey[] = DEFAULT_SECTOR_KEYS,
+): SectorKey | null {
+  const wanted = sectorKeyFromSlug(slug);
+  return wanted && keys.includes(wanted) ? wanted : null;
 }
 
 // ---------- Top accounts and tour conversion (E6-04) ----------
@@ -307,7 +321,7 @@ export function topAccountsByArr(
   accounts: readonly {
     id: string;
     name: string;
-    sector: Sector;
+    sector: SectorKey;
     subscriptions: readonly VsiSubscription[];
     deals: readonly {
       id: string;

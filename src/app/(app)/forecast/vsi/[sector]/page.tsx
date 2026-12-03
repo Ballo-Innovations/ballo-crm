@@ -9,11 +9,13 @@ import { GradeBadge, Pill } from "@/components/shared/pills";
 import { getSessionUser } from "@/lib/auth";
 import { formatZMWCompact } from "@/lib/money";
 import { can } from "@/lib/rbac";
-import { LIFECYCLE_LABEL, SECTOR_LABEL } from "@/modules/accounts/types";
+import { AppError } from "@/lib/errors";
+import { LIFECYCLE_LABEL } from "@/modules/accounts/types";
 import { getSectorDrilldown } from "@/modules/dashboards/queries";
 import { formatGrowth, formatRate, parseSector } from "@/modules/dashboards/service";
 import { getSectorWhitespace } from "@/modules/intelligence/queries";
 import { getStageLabels } from "@/modules/pipeline/queries";
+import { getSectors } from "@/modules/sectors/queries";
 
 import { DashboardLoadError } from "../../../dashboard/dashboard-error";
 
@@ -31,13 +33,23 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
   const { sector: slug } = await params;
   if (!user) redirect(`/login?callbackUrl=${encodeURIComponent(`/forecast/vsi/${slug}`)}`);
   if (!can(user, "dashboards.executive")) forbidden();
-  const sector = parseSector(slug);
+  // The link names the sector by its key (E12-15), so it keeps working after a rename.
+  const sectors = await getSectors(user);
+  const sector = parseSector(
+    slug,
+    sectors.map((s) => s.key),
+  );
   if (!sector) notFound();
+  const name = sectors.find((s) => s.key === sector)?.name ?? sector;
 
   const data = await Promise.all([
     getSectorDrilldown(user, sector),
     getSectorWhitespace(user, sector),
-  ]).catch(() => "error" as const);
+  ]).catch((err: unknown) =>
+    // An archived sector with no accounts has no place on the index.
+    err instanceof AppError && err.code === "NOT_FOUND" ? ("missing" as const) : ("error" as const),
+  );
+  if (data === "missing") notFound();
 
   const STAGE_LABEL = await getStageLabels(user);
 
@@ -55,7 +67,7 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
       <>
         <div className="flex flex-col gap-2">
           {back}
-          <h1 className="text-[26px] font-bold tracking-tight">{SECTOR_LABEL[sector]}</h1>
+          <h1 className="text-[26px] font-bold tracking-tight">{name}</h1>
         </div>
         <DashboardLoadError />
       </>
@@ -67,10 +79,10 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
     <>
       <div className="flex flex-col gap-2">
         {back}
-        <h1 className="text-[26px] font-bold tracking-tight">{SECTOR_LABEL[sector]}</h1>
+        <h1 className="text-[26px] font-bold tracking-tight">{name}</h1>
         <dl data-testid="sector-summary" className="flex flex-wrap gap-2 text-sm">
           {[
-            ["Rank", `${d.vsi.rank} of 8`],
+            ["Rank", `${d.vsi.rank} of ${d.ranked}`],
             ["ARR", formatZMWCompact(d.vsi.arr)],
             ["QoQ", formatGrowth(d.vsi.growthQoQ)],
             ["YoY", formatGrowth(d.vsi.growthYoY)],
@@ -194,7 +206,7 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
             The whitespace value is the list price of everything recommended.
           </p>
         </div>
-        <WhitespaceMatrix matrix={whitespace} label={`Whitespace in ${SECTOR_LABEL[sector]}`} />
+        <WhitespaceMatrix matrix={whitespace} label={`Whitespace in ${name}`} />
       </section>
     </>
   );

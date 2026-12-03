@@ -13,6 +13,7 @@ import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 import { resolveLeadOwner } from "@/modules/pipeline/service";
+import { getSectors } from "@/modules/sectors/queries";
 
 import { parseCsv, validateLeadRows } from "./service";
 import type { LeadImportPreview, LeadImportResult } from "./types";
@@ -22,10 +23,12 @@ const importSchema = z.object({
   csv: z.string().max(2_000_000, "The file is too large: keep it under 2 MB."),
 });
 
-function validate(user: SessionUser | null, raw: unknown) {
+async function validate(user: SessionUser | null, raw: unknown) {
   const actor = assertCan(user, "records.edit");
   const { csv } = parseInput(importSchema, raw);
-  const result = validateLeadRows(parseCsv(csv));
+  // Sectors are matched against the organisation's own list (E12-15).
+  const sectors = await getSectors(actor);
+  const result = validateLeadRows(parseCsv(csv), sectors);
   if (result.error) throw new AppError("VALIDATION", result.error);
   return { actor, rows: result.rows };
 }
@@ -35,7 +38,7 @@ export async function previewLeadImport(
   user: SessionUser | null,
   raw: unknown,
 ): Promise<LeadImportPreview> {
-  const { rows } = validate(user, raw);
+  const { rows } = await validate(user, raw);
   const valid = rows.filter((r) => r.data).length;
   return {
     rows: rows.map(({ data: _data, ...r }) => r),
@@ -53,7 +56,7 @@ export async function importLeads(
   user: SessionUser | null,
   raw: unknown,
 ): Promise<LeadImportResult> {
-  const { actor, rows } = validate(user, raw);
+  const { actor, rows } = await validate(user, raw);
   const valid = rows.flatMap((r) => (r.data ? [r.data] : []));
   const skipped = rows.filter((r) => !r.data).map((r) => ({ line: r.line, errors: r.errors }));
   if (!valid.length) throw new AppError("VALIDATION", "No row in the file can be imported.");

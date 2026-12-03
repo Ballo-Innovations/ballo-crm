@@ -6,9 +6,10 @@
 import "server-only";
 
 import { organisationCanWrite } from "@/lib/organisation";
+import type { SectorKey } from "@/modules/sectors/types";
 import { tenantDb } from "@/lib/tenant-db";
 import { TEMPLATE_MODEL } from "@/lib/narrative-client";
-import { InsightSeverity, type Sector } from "@prisma/client";
+import { InsightSeverity } from "@prisma/client";
 
 import { accountReadFilter, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
 
@@ -210,7 +211,7 @@ const DAY_MS = 86_400_000;
  */
 export async function getSectorWhitespace(
   user: RbacUser,
-  sector: Sector,
+  sector: SectorKey,
   now: Date = new Date(),
 ): Promise<WhitespaceMatrix> {
   const db = tenantDb(user.organisationId);

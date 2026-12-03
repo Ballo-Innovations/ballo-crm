@@ -11,7 +11,6 @@ import {
   LeadChannel,
   type LeadKind,
   LeadStatus,
-  Sector,
   Stage,
 } from "@prisma/client";
 import { z } from "zod";
@@ -19,6 +18,7 @@ import { z } from "zod";
 import { toISODate } from "@/lib/dates";
 import { normalizePhone } from "@/modules/accounts/phone";
 import type { TimelineEvent } from "@/modules/accounts/types";
+import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
 
 // ---------- Leads (E1-01) ----------
 
@@ -30,7 +30,7 @@ export const LEAD_STATUSES = Object.values(LeadStatus);
 export const EDITABLE_LEAD_STATUSES = LEAD_STATUSES.filter(
   (s) => s !== LeadStatus.CONVERTED && s !== LeadStatus.SUGGESTED && s !== LeadStatus.REJECTED,
 );
-export const LEAD_SECTORS = Object.values(Sector);
+// Sectors are each organisation's own list (E12-15): see src/modules/sectors.
 /** How a lead came in (E9-09). */
 export const LEAD_CHANNELS = Object.values(LeadChannel);
 
@@ -81,10 +81,7 @@ export const leadInputSchema = z.object({
         return e164;
       }),
   ),
-  sector: z.preprocess(
-    blankToNull,
-    z.enum(Sector, { error: "Pick a sector from the list." }).nullable(),
-  ),
+  sector: z.preprocess(blankToNull, sectorKeySchema.nullable()),
   source: z.preprocess(blankToNull, z.string().max(80, "Keep the source short.").nullable()),
   status: z.preprocess(
     (v) => blankToNull(v) ?? LeadStatus.NEW,
@@ -114,7 +111,7 @@ export type LeadRow = {
   contactName: string;
   email: string | null;
   phone: string | null;
-  sector: Sector | null;
+  sector: SectorKey | null;
   source: string | null;
   /** How the lead came in: by hand, website form, email, SMS or API (E9-09). */
   channel: LeadChannel;
@@ -138,7 +135,7 @@ export type LeadRow = {
 export type LeadListParams = {
   q: string;
   status: LeadStatus[];
-  sector: Sector[];
+  sector: SectorKey[];
   /** Only set when filtering by how leads came in (E9-09). */
   channel?: LeadChannel[];
   page: number;
@@ -361,7 +358,7 @@ export const OPEN_STAGES = [Stage.QUALIFY, Stage.DISCOVER, Stage.PROPOSE, Stage.
 export type OpenStage = (typeof OPEN_STAGES)[number];
 export const GRADES = Object.values(Grade);
 
-export type BoardParams = { q: string; owner: string[]; grade: Grade[]; sector: Sector[] };
+export type BoardParams = { q: string; owner: string[]; grade: Grade[]; sector: SectorKey[] };
 
 export type BoardCard = {
   id: string;
@@ -500,10 +497,7 @@ export const convertLeadSchema = opportunityInputSchema
   .pick({ name: true, amount: true, closeDate: true, productCodes: true })
   .extend({
     accountId: z.preprocess(blankToNull, z.string().max(40).nullable()),
-    sector: z.preprocess(
-      blankToNull,
-      z.enum(Sector, { error: "Pick a sector for the new account." }).nullable(),
-    ),
+    sector: z.preprocess(blankToNull, sectorKeySchema.nullable()),
   });
 
 export type ConvertLeadInput = z.output<typeof convertLeadSchema>;

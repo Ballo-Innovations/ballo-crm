@@ -16,6 +16,7 @@ import { fieldErrors, parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
 import { leadAssigned } from "@/modules/notifications/service";
+import { listSectorOptions } from "@/modules/sectors/queries";
 
 import {
   clampConfidence,
@@ -257,7 +258,7 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
   const organisationId = ctx.actor?.organisationId ?? ctx.organisationId;
   if (!organisationId) throw new Error("A lead needs the organisation it is for.");
   const db = tenantDb(organisationId);
-  const built = buildLeadDraft(item, now);
+  const built = buildLeadDraft(item, now, await listSectorOptions(db));
   if (!built.ok) return { kind: "REJECTED", reason: built.reason };
   const { draft } = built;
   const channelRef = item.channelRef?.trim() || null;

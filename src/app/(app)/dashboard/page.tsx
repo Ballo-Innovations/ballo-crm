@@ -6,12 +6,12 @@ import { Banknote, CalendarRange, Crosshair, Percent, Timer, TrendingUp } from "
 import { ForecastChart } from "@/components/charts/forecast-chart";
 import { VsiTable } from "@/components/dashboards/vsi-table";
 import { TourChart } from "@/components/charts/tour-chart";
+import { SectorName } from "@/components/sectors/sectors-provider";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { GradeBadge } from "@/components/shared/pills";
 import { getSessionUser } from "@/lib/auth";
 import { formatZMWCompact } from "@/lib/money";
 import { can } from "@/lib/rbac";
-import { SECTOR_LABEL } from "@/modules/accounts/types";
 import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
 import { formatCycle, formatRate } from "@/modules/dashboards/service";
 
@@ -199,7 +199,7 @@ export default async function DashboardPage() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{a.name}</span>
                       <span className="text-mute block truncate text-xs">
-                        {SECTOR_LABEL[a.sector]}
+                        <SectorName sector={a.sector} />
                         {a.biggestDeal ? ` · ${a.biggestDeal.name}` : " · no open deal"}
                       </span>
                     </span>

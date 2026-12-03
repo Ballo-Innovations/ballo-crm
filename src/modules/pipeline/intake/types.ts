@@ -1,11 +1,12 @@
 // pipeline module - lead intake (E9-09). Every channel that can bring in a lead (website form,
 // email, SMS, API) hands its item to `ingestLead` in handler.ts, which applies one set of rules.
 
-import { LeadChannel, type LeadKind, type LeadStatus, Sector } from "@prisma/client";
+import { LeadChannel, type LeadKind, type LeadStatus } from "@prisma/client";
 import { z } from "zod";
 
 import { normalizePhone } from "@/modules/accounts/phone";
 import type { EvidenceInput, IdentityInput, MessageInput } from "@/modules/leadgen/types";
+import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
 
 /** What a channel received, before any rule runs. Every field but `channel` is optional. */
 export type IntakeItem = {
@@ -20,7 +21,7 @@ export type IntakeItem = {
   phone?: string | null;
   /** What the person wrote. Kept on the lead's notes. */
   message?: string | null;
-  sector?: Sector | null;
+  sector?: SectorKey | null;
   /** The rep's own note on where the lead came from (the existing `source` field). */
   source?: string | null;
   /** What the channel sent, kept on the lead for the record. */
@@ -54,7 +55,7 @@ export type LeadDraft = {
   contactName: string;
   email: string | null;
   phone: string | null;
-  sector: Sector | null;
+  sector: SectorKey | null;
   notes: string;
 };
 
@@ -161,7 +162,7 @@ export const apiLeadSchema = z
         .optional()
         .refine((v) => v === undefined || normalizePhone(v) !== null, "Enter a valid phone."),
     ),
-    sector: z.preprocess(blankToUndefined, z.enum(Sector).optional()),
+    sector: z.preprocess(blankToUndefined, sectorKeySchema.optional()),
     message: optionalText(1500, "Keep the message under 1,500 characters."),
     source: optionalText(80, "Keep the source short."),
     /** The caller's own id for this lead; sending it again does not make a second lead. */

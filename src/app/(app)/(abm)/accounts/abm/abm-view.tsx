@@ -27,7 +27,7 @@ import {
   type StrategicListResult,
   type StrategicRow,
 } from "@/modules/abm/types";
-import { SECTOR_LABEL, TIER_LABEL } from "@/modules/accounts/types";
+import { TIER_LABEL } from "@/modules/accounts/types";
 import { useStageConfig } from "@/components/pipeline/stage-settings";
 import { stageLabels } from "@/modules/pipeline/service";
 
@@ -62,7 +62,7 @@ const COLUMNS: Column<StrategicRow>[] = [
       </span>
     ),
   },
-  { key: "sector", header: "Sector", sortKey: "sector", cell: (r) => SECTOR_LABEL[r.sector] },
+  { key: "sector", header: "Sector", sortKey: "sector", cell: (r) => r.sectorName },
   {
     key: "tier",
     header: "Tier",
@@ -244,7 +244,7 @@ function AbmDrawer({
       title={account?.name ?? "Account"}
       subtitle={
         account
-          ? `${SECTOR_LABEL[account.sector]} - ${TIER_LABEL[account.tier]} - ${account.owner}`
+          ? `${account.sectorName} - ${TIER_LABEL[account.tier]} - ${account.owner}`
           : undefined
       }
       avatar={account && <EntityAvatar name={account.name} />}

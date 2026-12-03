@@ -99,6 +99,12 @@ adding anything that is not on it.
   - Plans, prices and seat limits are one table in `src/lib/plans.ts`; change them only there.
 - Money is integer ngwee; format with `formatZMW`. Dates UTC in DB; display Africa/Lusaka.
 - Enums come from Prisma; never string-literal a stage/grade/role.
+- Sectors are not an enum: each organisation has its own list (`SectorOption`, E12-15). Records
+  hold a sector's stable key (`BANKING`); show its name from the organisation's list
+  (`useSectors()` / `<SectorName>` on the client, `getSectors` or a `sectorOption` select on the
+  server), never a hard-coded label. Links use `sectorSlug(key)`, never a database id. Code may
+  name a standard key (a recommender rule, a seed, a test); pickers and filters always offer the
+  organisation's list, and writes check it with `assertSectorOffered`.
 - UI: the monochrome design in `docs/03-design/01-design-system.md`. Use the built components
   first (list below); `src/components/ui/` holds shadcn primitives (dialog, select, popover,
   tabs, tooltip, inputs…) as bases to style to the kit, and `ui/button` and `ui/card` are for

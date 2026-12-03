@@ -5,8 +5,9 @@
 // implementation directly: they call `getAdapter(name)` (registry.ts), which logs every call to
 // IntegrationLog and turns any failure into a typed `AdapterResult` instead of throwing.
 
-import type { Sector } from "@prisma/client";
 import { z } from "zod";
+
+import type { SectorKey } from "@/modules/sectors/types";
 
 // ---------------------------------------------------------------------------------------------
 // Interfaces (match the spec exactly)
@@ -83,7 +84,7 @@ export type ErpOrder = {
 export type EspfAccountPayload = {
   externalRef: string;
   name: string;
-  sector: Sector;
+  sector: SectorKey;
   services: string[];
 };
 
