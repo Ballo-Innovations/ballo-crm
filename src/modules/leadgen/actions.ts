@@ -15,7 +15,9 @@ import {
   mergeSuggestedLead,
   rejectSuggestedLead,
   reviewSuggestedLeads,
+  runLeadSourceNow,
   unlinkLeadIdentity,
+  updateLeadSource,
 } from "./mutations";
 import { searchMergeTargets } from "./queries";
 
@@ -78,4 +80,30 @@ async function read<T>(work: (user: SessionUser) => Promise<T>): Promise<ActionR
   } catch (err) {
     return { ok: false, ...errorResponse(err).body };
   }
+}
+
+// ---------- Settings, Lead sources (E13-09) ----------
+
+function runSettings<T>(work: (user: SessionUser) => Promise<T>) {
+  return run(async (user) => {
+    const out = await work(user);
+    revalidatePath("/settings");
+    return out;
+  });
+}
+
+export async function updateLeadSourceAction(
+  key: string,
+  input: {
+    enabled?: boolean;
+    intervalMinutes?: number | string | null;
+    threshold?: number | string;
+    config?: Record<string, string | boolean>;
+  },
+) {
+  return runSettings((user) => updateLeadSource(user, key, input));
+}
+
+export async function runLeadSourceNowAction(key: string) {
+  return runSettings((user) => runLeadSourceNow(user, { key }));
 }

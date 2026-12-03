@@ -5,6 +5,7 @@
 import {
   LeadChannel,
   LeadKind,
+  type ChannelProvider,
   type IdentityKind,
   type LeadLawfulBasis,
   type LeadSourceRunStatus,
@@ -29,6 +30,7 @@ import {
   type ConfidenceBand,
   type EnrichedField,
   type ReviewListParams,
+  type SourceStatus,
   EVIDENCE_MAX,
   MERGE_SUGGESTIONS_KEY,
   MESSAGE_BODY_MAX,
@@ -704,4 +706,117 @@ function displayValue(v: unknown): string {
 export function sourceLabel(key: string | null | undefined): string | null {
   if (!key) return null;
   return sourceDefinition(key)?.label ?? key;
+}
+
+// ---------- The Lead sources page (E13-09) ----------
+
+/**
+ * The provider account a source receives through (E13-05 connects them). A source that needs
+ * one is "not set up" until the organisation has connected it.
+ */
+export const SOURCE_PROVIDER: Readonly<Record<string, ChannelProvider>> = {
+  whatsapp: "WHATSAPP",
+  "facebook-messenger": "FACEBOOK",
+  "meta-lead-ads": "FACEBOOK",
+  "meta-comments": "FACEBOOK",
+  "instagram-dm": "INSTAGRAM",
+  "linkedin-lead-forms": "LINKEDIN",
+  "linkedin-companies": "LINKEDIN",
+  "tiktok-leads": "TIKTOK",
+  x: "X",
+  "google-ads-leads": "GOOGLE_ADS",
+  mailbox: "MAILBOX",
+  calendar: "CALENDAR",
+  telephony: "TELEPHONY",
+};
+
+/**
+ * How a source stands for the organisation, checked in this order: not built yet, not in the
+ * plan, not set up (its provider account or webhook secret is missing), switched off, its last
+ * run failed, or on.
+ */
+export function sourceStatus(
+  def: AnySourceDefinition,
+  row: { enabled: boolean; lastStatus: string | null },
+  plan: Plan,
+  setUp: boolean,
+): SourceStatus {
+  if (!def.built) return "NOT_BUILT";
+  if (!planIncludesLeadSource(plan, def.plan)) return "NEEDS_UPGRADE";
+  if (!setUp) return "NOT_SET_UP";
+  if (!row.enabled) return "OFF";
+  if (row.lastStatus === "FAILED") return "FAILING";
+  return "ON";
+}
+
+/**
+ * When a switched-on poll or internal source runs next: its interval after the last run, or at
+ * the next tick when it is due or has never run. Null for a webhook source or one that is off.
+ */
+export function nextRunAt(
+  def: AnySourceDefinition,
+  row: SourceRowState,
+  status: SourceStatus,
+  now: Date,
+): Date | null {
+  if (status !== "ON" && status !== "FAILING") return null;
+  const minutes = sourceInterval(def, row);
+  if (minutes === null) return null;
+  if (!row.lastRunAt) return now;
+  const next = new Date(row.lastRunAt.getTime() + minutes * 60_000);
+  return next < now ? now : next;
+}
+
+/** The setup steps of the webhook sources, a table in code. Others get the general steps. */
+const SETUP_STEPS: Readonly<Record<string, readonly string[]>> = {
+  "web-form": [
+    "Link your website's contact page to your public enquiry form, or post your own form's answers to the address below with an API key.",
+    "Each enquiry becomes a new lead with the message in its notes.",
+  ],
+  email: [
+    "In Settings, Integrations, make the inbound email webhook secret.",
+    "Ask your email provider to forward inbound mail to the address below, signed with that secret.",
+  ],
+  sms: [
+    "SMS replies arrive through BalloAds. In Settings, Integrations, make the BalloAds webhook secret.",
+    "Give BalloAds the address below as its callback.",
+  ],
+  api: [
+    "Make an API key in Settings, API keys.",
+    "Post each lead to the address below with the key in the Authorization header.",
+  ],
+};
+
+const GENERAL_STEPS = [
+  "Connect the account the leads arrive on, below under Channel accounts.",
+  "Give the provider the callback address below.",
+  "Turn the source on. Its first lead shows here as the last run.",
+];
+
+/** Where a webhook source's calls go and how to set it up; null for other sources. */
+export function sourceSetup(
+  def: AnySourceDefinition,
+  urls: { appUrl: string; slug: string; emailWebhook: string | null; smsWebhook: string | null },
+): { callbackUrl: string | null; steps: string[] } | null {
+  if (def.mode !== "webhook") return null;
+  const base = urls.appUrl.replace(/\/+$/, "");
+  const callbackUrl =
+    def.key === "web-form"
+      ? `${base}/enquiry?org=${urls.slug}`
+      : def.key === "api"
+        ? `${base}/api/v1/leads/intake`
+        : def.key === "email"
+          ? urls.emailWebhook
+          : def.key === "sms"
+            ? urls.smsWebhook
+            : `${base}/api/v1/webhooks/leads/${def.key}?org=${urls.slug}`;
+  return { callbackUrl, steps: [...(SETUP_STEPS[def.key] ?? GENERAL_STEPS)] };
+}
+
+/** The first moment of the UTC day and month `now` is in (allowances are per UTC day). */
+export function usageWindows(now: Date): { day: Date; month: Date } {
+  return {
+    day: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())),
+    month: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)),
+  };
 }

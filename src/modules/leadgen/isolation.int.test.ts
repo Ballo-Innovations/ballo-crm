@@ -15,12 +15,15 @@ import {
   reviewSuggestedLeads,
   runLeadSourceNow,
   unlinkLeadIdentity,
+  updateLeadSource,
 } from "./mutations";
 import {
   countSuggested,
   getLeadReview,
+  getLeadSourcesView,
   getReviewLead,
   listReviewLeads,
+  listSourceRuns,
   searchMergeTargets,
 } from "./queries";
 import { parseReviewParams } from "./service";
@@ -245,6 +248,27 @@ describe("the review queue stays inside the organisation (E13-08)", () => {
     const out = await reviewSuggestedLeads(a.admin, { action: "accept", ids: [b.suggestedId] });
     expect(out.done).toEqual([]);
     expect(out.failed).toEqual([{ id: b.suggestedId, message: "That lead isn't available." }]);
+  });
+});
+
+describe("the Lead sources page stays inside the organisation (E13-09)", () => {
+  it("shows and changes only the organisation's own sources and runs", async () => {
+    await b.org.db.leadSource.updateMany({
+      where: { key: "tenders" },
+      data: { lastStatus: "FAILED" },
+    });
+    const view = await getLeadSourcesView(a.admin);
+    expect(view.sources.find((s) => s.key === "tenders")?.lastRun?.status).not.toBe("FAILED");
+    const aRunIds = (await listSourceRuns(a.admin, "tenders")).map((r) => r.id);
+    const bRunIds = (await b.org.db.leadSourceRun.findMany({ select: { id: true } })).map(
+      (r) => r.id,
+    );
+    expect(aRunIds.filter((id) => bRunIds.includes(id))).toEqual([]);
+    const bBefore = await b.org.db.leadSource.findFirstOrThrow({ where: { key: "tenders" } });
+    await updateLeadSource(a.admin, "tenders", { threshold: 12 });
+    expect(await b.org.db.leadSource.findFirstOrThrow({ where: { key: "tenders" } })).toEqual(
+      bBefore,
+    );
   });
 });
 
