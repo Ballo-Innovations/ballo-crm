@@ -82,17 +82,13 @@ const webhook = testSource(`${TAG}-hook`, async () => [], { mode: "webhook" });
 const stub = testSource(`${TAG}-stub`, async () => [], { built: false, load: undefined });
 const TEST_SOURCES = [good, broken, strict, webhook, stub];
 
-let searches = 0;
-let fetches = 0;
 const deps: Partial<RunnerDeps> = {
   definition: (key) => TEST_SOURCES.find((s) => s.key === key) ?? sourceDefinition(key),
   mode: () => "mock",
   search: (): WebSearch => async () => {
-    searches += 1;
     return { results: [], provider: "mock", cached: false, capped: false };
   },
   fetch: async (): Promise<FetchResult> => {
-    fetches += 1;
     return { ok: false, reason: "NETWORK" };
   },
 };

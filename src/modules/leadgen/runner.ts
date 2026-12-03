@@ -7,7 +7,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import { Prisma, type Plan } from "@prisma/client";
+import type { Plan, Prisma } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
