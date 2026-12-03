@@ -61,7 +61,7 @@ describe("which files are kept (E15-06)", () => {
     expect(checkFile({ name: "a.pdf", size: MAX_FILE_BYTES, type: PDF }).ok).toBe(true);
     expect(checkFile({ name: "a.pdf", size: MAX_FILE_BYTES + 1, type: PDF })).toEqual({
       ok: false,
-      reason: "a.pdf is 10.0 MB; files can be up to 10.0 MB.",
+      reason: "a.pdf is 10 MB; files can be up to 10 MB.",
     });
     expect(checkFile({ name: " / ", size: 1, type: PDF })).toEqual({
       ok: false,
