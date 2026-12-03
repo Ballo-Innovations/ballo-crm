@@ -15,6 +15,9 @@ import { assertCan } from "@/lib/rbac";
 import { planAllows } from "@/lib/plans";
 import { parseInput } from "@/lib/validation";
 import { assertSeatFree } from "@/modules/organisations/mutations";
+import { normalizePhone } from "@/modules/accounts/phone";
+import { eraseLeadData, exportLeadData, leadIdsFor, type LeadErase } from "@/modules/privacy/store";
+import { personSchema } from "@/modules/privacy/types";
 
 import { MEMBER_FIELDS, toUserRow } from "./queries";
 import { leavesNoAdmin } from "./service";
@@ -187,6 +190,7 @@ export async function exportAccount(actor: SessionUser, accountId: string): Prom
         contacts: b.contacts.length,
         opportunities: b.opportunities.length,
         contracts: b.contracts.length,
+        leads: b.leads.length,
       }),
     },
     async () => {
@@ -200,7 +204,23 @@ export async function exportAccount(actor: SessionUser, accountId: string): Prom
           },
         },
       );
-      return { exportedAt: new Date().toISOString(), account, contacts, opportunities, contracts };
+      // E13-46: the lead engine's data about the account and its people.
+      const leads = await exportLeadData(
+        db,
+        await leadIdsFor(db, {
+          accountId,
+          emails: contacts.flatMap((c) => (c.email ? [c.email] : [])),
+          phones: contacts.flatMap((c) => (c.phone ? [c.phone] : [])),
+        }),
+      );
+      return {
+        exportedAt: new Date().toISOString(),
+        account,
+        contacts,
+        opportunities,
+        contracts,
+        leads,
+      };
     },
   );
 }
@@ -217,7 +237,13 @@ export async function eraseAccount(
   const db = tenantDb(actor.organisationId);
   assertCan(actor, "admin.manage");
   await accountOrThrow(db, accountId);
-  const before = { contacts: await db.contact.count({ where: { accountId } }) };
+  const people = await db.contact.findMany({
+    where: { accountId },
+    select: { firstName: true, lastName: true, email: true, phone: true },
+  });
+  const before = { contacts: people.length };
+  // The lead side's counts go on the audit row; the result stays as it was (E8-05).
+  let leads: LeadErase | null = null;
   return withAudit(
     {
       actor,
@@ -225,15 +251,84 @@ export async function eraseAccount(
       entityId: accountId,
       action: "ERASE",
       before,
-      after: (r: { contactsErased: number }) => r,
+      after: (r: { contactsErased: number }) => ({ ...r, ...leads }),
     },
     async () => {
+      // E13-46: erase reaches the lead engine first, while the contacts still say who they are.
+      const emails = people.flatMap((c) => (c.email ? [c.email] : []));
+      const phones = people.flatMap((c) => (c.phone ? [c.phone] : []));
+      leads = await eraseLeadData(db, await leadIdsFor(db, { accountId, emails, phones }), {
+        names: people.map((c) => `${c.firstName} ${c.lastName}`.trim()),
+        emails,
+        phones,
+      });
       const { count } = await db.contact.updateMany({
         where: { accountId },
         data: { firstName: ERASED_NAME, lastName: "", email: null, phone: null, title: null },
       });
       return { contactsErased: count };
     },
+  );
+}
+
+/** A person found by email or phone, normalised as leads store them. */
+function personOf(raw: unknown): { emails: string[]; phones: string[] } {
+  const input = parseInput(personSchema, raw);
+  const phone = input.phone ? normalizePhone(input.phone) : null;
+  if (input.phone && !phone) {
+    throw new AppError("VALIDATION", "Check the phone number.", {
+      phone: "Enter a phone number like 0977 123 456.",
+    });
+  }
+  return {
+    emails: input.email ? [input.email.toLowerCase()] : [],
+    phones: phone ? [phone] : [],
+  };
+}
+
+/**
+ * Data-protection export of one person the lead engine holds (E13-46, ADMIN only): every lead
+ * with their email or phone, with its evidence, messages and channel ids. Audited with counts.
+ */
+export async function exportPerson(actor: SessionUser, raw: unknown) {
+  assertCan(actor, "admin.manage");
+  const person = personOf(raw);
+  const db = tenantDb(actor.organisationId);
+  return withAudit(
+    {
+      actor,
+      entity: "Lead",
+      entityId: "person",
+      action: "EXPORT",
+      after: (b: { leads: unknown[] }) => ({ leads: b.leads.length }),
+    },
+    async () => ({
+      exportedAt: new Date().toISOString(),
+      leads: await exportLeadData(db, await leadIdsFor(db, person)),
+    }),
+  );
+}
+
+/**
+ * Data-protection erase of one person the lead engine holds (E13-46, ADMIN only): their
+ * suggested and rejected leads go; other leads lose the person (see eraseLeadData). A contact
+ * with the same email or phone is erased through its account instead.
+ */
+export async function erasePerson(actor: SessionUser, raw: unknown): Promise<LeadErase> {
+  assertCan(actor, "admin.manage");
+  const person = personOf(raw);
+  const db = tenantDb(actor.organisationId);
+  const ids = await leadIdsFor(db, person);
+  return withAudit(
+    {
+      actor,
+      entity: "Lead",
+      entityId: "person",
+      action: "ERASE",
+      before: { leads: ids.length },
+      after: (r: LeadErase) => r,
+    },
+    () => eraseLeadData(db, ids, { names: [], ...person }),
   );
 }
 

@@ -18,6 +18,7 @@ import { createContact } from "@/modules/accounts/mutations";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { getAdapter, type RegistryDeps } from "@/modules/integrations/registry";
 import type { AdapterResult } from "@/modules/integrations/types";
+import { findSuppression } from "@/modules/privacy/store";
 
 import { channelsFor, markedRead, outboundTitle, resendContent, withDelivery } from "./service";
 import {
@@ -36,6 +37,27 @@ import {
 export type MessageDeps = Partial<RegistryDeps>;
 
 type Recipient = { name: string; phone: string | null; email: string | null };
+
+/**
+ * E13-46: nobody on the organisation's do-not-contact list is messaged from the CRM, by a rep or
+ * the bot. Checked against the address the channel would use.
+ */
+async function assertMayContact(
+  db: ReturnType<typeof tenantDb>,
+  channel: MessageChannel,
+  to: { name: string; email: string | null; phone: string | null },
+): Promise<void> {
+  const listed = await findSuppression(
+    db,
+    channel === "email" ? { email: to.email } : { phone: to.phone },
+  );
+  if (listed) {
+    throw new AppError(
+      "FORBIDDEN",
+      `${to.name || "This person"} is on the do-not-contact list, so ${CHANNEL_LABEL[channel]} to them is off.`,
+    );
+  }
+}
 
 type Delivery = { status: MessageStatus; messageId: string | null; error: string | null };
 
@@ -126,6 +148,8 @@ export async function sendMessage(
     );
   }
 
+  await assertMayContact(db, input.channel, { name, ...contact });
+
   const subject =
     input.channel === "email" ? input.subject : input.channel === "whatsapp" ? input.title : null;
   const sent = await deliver(
@@ -213,6 +237,7 @@ export async function retryMessage(
       `${name} can no longer receive ${CHANNEL_LABEL[content.channel]}.`,
     );
   }
+  await assertMayContact(db, content.channel, { name, ...contact });
   const sent = await deliver(user, content.channel, { name, ...contact }, content, deps);
   const before = event.meta;
   const after = {

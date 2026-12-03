@@ -7,7 +7,14 @@ import { createLeadFromApi } from "@/modules/pipeline/intake/handler";
 
 export const dynamic = "force-dynamic";
 
-const STATUS_FOR = { CREATED: 201, MERGED: 200, DUPLICATE: 200, EXISTING_CONTACT: 200 } as const;
+const STATUS_FOR = {
+  CREATED: 201,
+  MERGED: 200,
+  DUPLICATE: 200,
+  EXISTING_CONTACT: 200,
+  // E13-46: on the do-not-contact list; accepted, nothing stored.
+  SUPPRESSED: 200,
+} as const;
 
 /**
  * POST /api/v1/leads/intake (E9-09): a website backend or another system sends a lead with an API key.

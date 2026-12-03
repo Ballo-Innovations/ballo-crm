@@ -7,6 +7,7 @@ import { organisationAccessFor } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
+import { recordOptOut } from "@/modules/privacy/store";
 
 import { toJson } from "./log";
 import { LOG_DIRECTION } from "./types";
@@ -48,7 +49,11 @@ export async function organisationIdForMessage(messageId: string): Promise<strin
  * in `EngagementEvent.meta.status` (the SMS or email event a caller logged with
  * `meta.messageId`, E9-06) and in the outbound IntegrationLog row's `payload.deliveryStatus`.
  */
-export const prismaWebhookStore = (organisationId: string): WebhookStore => {
+export const prismaWebhookStore = (
+  organisationId: string,
+  /** Tests fake the adapter that sends the opt-out confirmation. */
+  sendDeps: Parameters<typeof recordOptOut>[3] = {},
+): WebhookStore => {
   const db = tenantDb(organisationId);
   return {
     access: () => organisationAccessFor(organisationId),
@@ -124,6 +129,25 @@ export const prismaWebhookStore = (organisationId: string): WebhookStore => {
       // E4-02: a reply is an engagement event, so the account's score and its open deals follow.
       await recomputeAccountEngagementScore(db, input.accountId);
       return event;
+    },
+    async optOut(input) {
+      // E13-46: the sender goes on the list; the confirmation goes back on the same channel.
+      const channel =
+        input.channel === "email"
+          ? LeadChannel.EMAIL
+          : input.channel === "whatsapp"
+            ? LeadChannel.WHATSAPP
+            : LeadChannel.SMS;
+      return recordOptOut(
+        db,
+        organisationId,
+        {
+          channel,
+          address: input.from,
+          ...(input.channel === "email" ? { email: input.from } : { phone: input.from }),
+        },
+        sendDeps,
+      );
     },
     async intakeLead(input) {
       // E9-09: someone not yet a contact replied; the lead intake dedupes by the provider event id.

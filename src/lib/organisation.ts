@@ -85,3 +85,23 @@ export async function writableOrganisationIds(now: Date = new Date()): Promise<s
   });
   return rows.filter((org) => organisationAccess(org, now) === "FULL").map((org) => org.id);
 }
+
+/** E13-46: the organisation's own retention periods for lead data (raw; privacy reads them). */
+export async function leadRetentionOf(organisationId: string): Promise<unknown> {
+  const row = await db.organisation.findUniqueOrThrow({
+    where: { id: organisationId },
+    select: { leadRetention: true },
+  });
+  return row.leadRetention;
+}
+
+/**
+ * E13-46: stores the organisation's retention periods for lead data. The privacy module's
+ * setRetention checks the role, validates the periods and audits the change.
+ */
+export async function storeLeadRetention(
+  organisationId: string,
+  periods: Record<string, number>,
+): Promise<void> {
+  await db.organisation.update({ where: { id: organisationId }, data: { leadRetention: periods } });
+}

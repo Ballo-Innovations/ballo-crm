@@ -7,7 +7,12 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/page-states";
-import { eraseAccountAction, exportAccountAction } from "@/modules/cims/actions";
+import {
+  eraseAccountAction,
+  erasePersonAction,
+  exportAccountAction,
+  exportPersonAction,
+} from "@/modules/cims/actions";
 import { RETENTION_DAYS } from "@/modules/cims/types";
 
 import { ConsentToggle } from "../accounts/consent-toggle";
@@ -116,6 +121,8 @@ export function PrivacyTab({ accounts }: { accounts: PrivacyAccount[] }) {
         )}
       </section>
 
+      <PersonSection />
+
       <section
         aria-labelledby="dp-policy"
         className="bg-card rounded-card flex flex-col gap-2 p-4 text-sm md:p-[26px]"
@@ -139,6 +146,36 @@ export function PrivacyTab({ accounts }: { accounts: PrivacyAccount[] }) {
           </li>
           <li>
             Every export and erase is recorded in the audit log, without the personal data itself.
+          </li>
+        </ul>
+        <h3 className="mt-3 font-semibold">What the lead engine collects</h3>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            Company facts first: name, sector, size, town and website, from public business
+            listings, tenders, registries, news and the company&apos;s own pages (robots.txt is
+            obeyed; never social media scraping or follower lists).
+          </li>
+          <li>
+            Personal data only when the person contacted us (a form, message, email or call), or
+            when it is a business contact printed on the company&apos;s own public pages. No guessed
+            emails.
+          </li>
+          <li>
+            For each lead: the lawful basis for holding it (asked us, public business listing or
+            existing customer), where each personal field came from and when, the evidence (a link
+            and a short quote), and the messages exchanged.
+          </li>
+          <li>
+            A do-not-contact list: anyone on it gets no lead and no message. Replying STOP (or its
+            Bemba or Nyanja form) adds a person at once, with one confirmation.
+          </li>
+          <li>
+            Rejected leads, their messages, raw intake payloads and fetched page text are deleted
+            after 90 days by default (Settings, Do not contact sets the periods).
+          </li>
+          <li>
+            Export includes an account&apos;s leads, evidence and messages; erase reaches suggested
+            and rejected leads, messages, quotes naming the person and decision-maker suggestions.
           </li>
         </ul>
       </section>
@@ -179,5 +216,112 @@ export function PrivacyTab({ accounts }: { accounts: PrivacyAccount[] }) {
         </label>
       </ConfirmDialog>
     </div>
+  );
+}
+
+/**
+ * E13-46: one person the lead engine holds but who may not be a contact (a suggested or rejected
+ * lead): export their lead data, or erase it.
+ */
+function PersonSection() {
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [busy, start] = useTransition();
+  const filled = !!(email.trim() || phone.trim());
+  const input = { email: email.trim() || undefined, phone: phone.trim() || undefined };
+
+  function download() {
+    start(async () => {
+      const res = await exportPersonAction(input);
+      if (!res.ok) {
+        notify.error(res.error.fields?.phone ?? res.error.message);
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([res.data], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "person-lead-data-export.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      notify.success("Export downloaded");
+    });
+  }
+
+  return (
+    <section
+      aria-labelledby="dp-person"
+      className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
+    >
+      <h2 id="dp-person" className="text-lg font-semibold">
+        A person&apos;s lead data
+      </h2>
+      <p className="text-mute text-sm">
+        For someone the lead engine holds who is not a contact yet. Enter their email or phone.
+      </p>
+      <div className="grid max-w-[640px] grid-cols-1 gap-3 md:grid-cols-2">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-semibold">Email</span>
+          <input
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            type="email"
+            className="bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none"
+          />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-semibold">Phone</span>
+          <input
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            inputMode="tel"
+            className="bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none"
+          />
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <AppButton
+          variant="secondary"
+          icon={Download}
+          onClick={download}
+          disabled={!filled}
+          loading={busy && !confirming}
+        >
+          Export their lead data
+        </AppButton>
+        <AppButton
+          variant="destructive"
+          icon={Eraser}
+          onClick={() => setConfirming(true)}
+          disabled={!filled}
+        >
+          Erase their lead data
+        </AppButton>
+      </div>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        destructive
+        icon={Eraser}
+        title="Erase this person's lead data?"
+        description="Their suggested and rejected leads are deleted; other leads lose their name, email, phone, messages and quotes that name them. This can't be undone."
+        actionLabel="Erase"
+        busyLabel="Erasing"
+        busy={busy}
+        onConfirm={() => {
+          start(async () => {
+            const res = await erasePersonAction(input);
+            if (res.ok) {
+              notify.success(
+                `${res.data.leadsDeleted} leads deleted, ${res.data.leadsErased} erased`,
+              );
+              setEmail("");
+              setPhone("");
+            } else notify.error(res.error.fields?.phone ?? res.error.message);
+            setConfirming(false);
+          });
+        }}
+      />
+    </section>
   );
 }

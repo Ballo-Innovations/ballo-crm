@@ -6,6 +6,7 @@ import "server-only";
 
 import { db } from "@/lib/db";
 import { writableOrganisationIds } from "@/lib/organisation";
+import { applyRetention } from "@/modules/privacy/mutations";
 import { tenantDb } from "@/lib/tenant-db";
 
 import { countUnscoredDeals, lastNightlyRun, runNightlyJob } from "./mutations";
@@ -77,6 +78,8 @@ async function tickUnlocked(now: Date): Promise<"ran" | "idle" | "failed"> {
       const due = nightlyDue(now, await lastNightlyRun(db)) || (await countUnscoredDeals(db)) > 0;
       if (!due) continue;
       await runNightlyJob({ actor: null, organisationId, now });
+      // E13-46: lead data past its retention period goes with the nightly run.
+      await applyRetention(organisationId, now);
       ran = true;
     } catch (err) {
       failed = true;

@@ -259,6 +259,8 @@ model Organisation {
   industry           String?
   /// Set when the onboarding wizard is finished or skipped; null sends an admin back to it.
   onboardedAt        DateTime?
+  /// Its own retention periods for lead data, days per kind (E13-46); null uses the defaults.
+  leadRetention      Json?
   createdAt          DateTime            @default(now())
   memberships        Membership[]
   invites            Invite[]
