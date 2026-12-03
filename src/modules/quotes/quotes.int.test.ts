@@ -34,8 +34,8 @@ const caught = async (p: Promise<unknown>) => (await p.catch((e: unknown) => e))
 const sent: { to: string; text: string }[] = [];
 const texts: { to: string; body: string }[] = [];
 const email = {
-  send: async (msg: { to: string; subject: string; text: string }) => {
-    sent.push({ to: msg.to, text: msg.text });
+  send: async (msg: { to: string; subject: string; text?: string }) => {
+    sent.push({ to: msg.to, text: msg.text ?? "" });
     return { ok: true as const, data: { messageId: `m${sent.length}` }, logId: null };
   },
 };

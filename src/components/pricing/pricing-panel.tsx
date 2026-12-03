@@ -245,10 +245,10 @@ function RuleEditor({
   onClose: (changed: boolean) => void;
 }) {
   const [rows, setRows] = useState<Row[]>(() => rowsOf(kind, saved?.config ?? null));
-  const [single, setSingle] = useState<Row>(() => {
+  const [single, setSingle] = useState<Row>((): Row => {
     const c = saved?.config;
     if (c?.kind === "VOLUME") return { minTotal: kw(c.minTotal), bps: pc(c.bps) };
-    if (c?.kind === "BUNDLE") return { bps: pc(c.bps) };
+    if (c?.kind === "BUNDLE") return { minTotal: "", bps: pc(c.bps) };
     return { minTotal: "", bps: "" };
   });
   const [codes, setCodes] = useState<string[]>(

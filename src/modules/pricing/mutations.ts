@@ -53,7 +53,7 @@ export async function savePriceRule(user: SessionUser, code: string, raw: unknow
         entityId: before.id,
         action: "UPDATE",
         before,
-        after: (r) => r,
+        after: (r: Record<string, unknown>) => r,
       },
       () =>
         db.priceRule.update({
@@ -69,7 +69,7 @@ export async function savePriceRule(user: SessionUser, code: string, raw: unknow
       entity: "PriceRule",
       entityId: (r: { id: string }) => r.id,
       action: "CREATE",
-      after: (r) => r,
+      after: (r: Record<string, unknown>) => r,
     },
     () =>
       db.priceRule.create({
