@@ -3,9 +3,9 @@
 import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
-import { db as platformDb } from "@/lib/db";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
+import { leadRetentionOf } from "@/modules/organisations/queries";
 
 import { readRetention, retentionDays } from "./service";
 import { RETENTION, type DncRow, type RetentionKind, type RetentionSetting } from "./types";
@@ -23,10 +23,7 @@ export async function listDoNotContact(user: SessionUser): Promise<DncRow[]> {
 /** Each retention kind with the organisation's period and its limits. */
 export async function getRetention(user: SessionUser): Promise<RetentionSetting[]> {
   assertCan(user, "admin.manage");
-  const org = await platformDb.organisation.findUniqueOrThrow({
-    where: { id: user.organisationId },
-    select: { leadRetention: true },
-  });
+  const org = { leadRetention: await leadRetentionOf(user.organisationId) };
   const chosen = readRetention(org.leadRetention);
   return (Object.keys(RETENTION) as RetentionKind[]).map((kind) => ({
     kind,

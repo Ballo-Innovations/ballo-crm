@@ -8,11 +8,12 @@ import { Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db as platformDb } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { storeLeadRetention } from "@/modules/organisations/mutations";
+import { leadRetentionOf } from "@/modules/organisations/queries";
 
 import { normaliseDnc, parseDncImport, readRetention, retentionCutoffs } from "./service";
 import {
@@ -130,10 +131,7 @@ export async function removeDoNotContact(actor: SessionUser, raw: unknown): Prom
 export async function setRetention(actor: SessionUser, raw: unknown): Promise<RetentionOverrides> {
   assertCan(actor, "admin.manage");
   const input = parseInput(retentionSchema, raw);
-  const current = await platformDb.organisation.findUniqueOrThrow({
-    where: { id: actor.organisationId },
-    select: { leadRetention: true },
-  });
+  const current = { leadRetention: await leadRetentionOf(actor.organisationId) };
   return withAudit(
     {
       actor,
@@ -144,10 +142,7 @@ export async function setRetention(actor: SessionUser, raw: unknown): Promise<Re
       after: (r: RetentionOverrides) => ({ leadRetention: r }),
     },
     async () => {
-      await platformDb.organisation.update({
-        where: { id: actor.organisationId },
-        data: { leadRetention: input },
-      });
+      await storeLeadRetention(actor.organisationId, input);
       return input;
     },
   );
@@ -167,10 +162,7 @@ export async function applyRetention(
   now: Date = new Date(),
 ): Promise<RetentionResult> {
   const db = tenantDb(organisationId);
-  const org = await platformDb.organisation.findUniqueOrThrow({
-    where: { id: organisationId },
-    select: { leadRetention: true },
-  });
+  const org = { leadRetention: await leadRetentionOf(organisationId) };
   const cut = retentionCutoffs(now, readRetention(org.leadRetention));
   return withAudit<RetentionResult>(
     {

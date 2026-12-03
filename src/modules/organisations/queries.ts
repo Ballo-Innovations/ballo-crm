@@ -127,3 +127,12 @@ export async function getInviteView(
     hasAccount: account !== null,
   };
 }
+
+/** E13-46: the organisation's own retention periods for lead data (raw; privacy reads them). */
+export async function leadRetentionOf(organisationId: string): Promise<unknown> {
+  const row = await db.organisation.findUniqueOrThrow({
+    where: { id: organisationId },
+    select: { leadRetention: true },
+  });
+  return row.leadRetention;
+}
