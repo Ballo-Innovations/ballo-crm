@@ -231,9 +231,9 @@ case "$action" in
       docker rm -f -v "$run-app" "$run-db" >/dev/null 2>&1 || true
       docker network rm "$run" >/dev/null 2>&1 || true
       rm -rf "$tmp" "$upload"
-      # Keep the shared disk from filling (it reached 100% on 2026-12-03): untagged images and
-      # build cache older than two days only, so tagged releases and warm caches stay.
-      docker image prune -f >/dev/null 2>&1 || true
+      # Keep the shared disk from filling (it reached 100% on 2026-12-03): build cache older than
+      # two days only. Not `docker image prune`: with runs in two lanes it deleted another run's
+      # freshly built image before that run started it.
       docker builder prune -f --filter until=48h >/dev/null 2>&1 || true
     }
     trap cleanup EXIT
