@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
 import type { AppError } from "@/lib/errors";
+import { createContract } from "@/modules/contracts/mutations";
 import { prefillFor } from "@/modules/contracts/queries";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
@@ -324,6 +325,23 @@ describe("sending, viewing and accepting", () => {
     expect(p?.values.services).toContain("Colocation rack (12 months)");
     expect(p?.values.termMonths).toBe("24");
     expect(p?.values.annualValue).toBe(String((2_155_000 + 2_400_000) / 100));
+
+    // The deal is not won yet, but the accepted quote is enough to save the contract.
+    const template = await org.db.contractTemplate.create({
+      data: {
+        name: `${TAG} MSA`,
+        body: "# MSA\n\n{{accountName}}: {{services}}, {{annualValue}} from {{startDate}} to {{endDate}}, {{termMonths}} months.\n\n{{customerSignatory}}",
+      },
+    });
+    const contract = await createContract(legal, {
+      templateId: template.id,
+      accountId,
+      opportunityId: dealId,
+      values: { ...p!.values, customerSignatory: "Ruth Phiri", accountCity: "Lusaka" },
+    });
+    const saved = await org.db.contract.findUniqueOrThrow({ where: { id: contract.id } });
+    expect(saved.opportunityId).toBe(dealId);
+    expect(saved.annualValue).toBe(2_155_000 + 2_400_000);
   });
 });
 

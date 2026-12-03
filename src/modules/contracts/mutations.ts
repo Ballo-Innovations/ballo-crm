@@ -64,7 +64,13 @@ export async function createContract(user: SessionUser, input: unknown) {
     data.opportunityId
       ? db.opportunity.findUnique({
           where: { id: data.opportunityId },
-          select: { id: true, accountId: true, stage: true },
+          select: {
+            id: true,
+            accountId: true,
+            stage: true,
+            // E15-04: a deal whose buyer accepted a quote can have its contract before it is won.
+            quotes: { where: { status: "ACCEPTED" }, select: { id: true }, take: 1 },
+          },
         })
       : null,
   ]);
@@ -78,9 +84,12 @@ export async function createContract(user: SessionUser, input: unknown) {
     if (
       !opportunity ||
       opportunity.accountId !== account.id ||
-      opportunity.stage !== "CLOSED_WON"
+      (opportunity.stage !== "CLOSED_WON" && !opportunity.quotes.length)
     ) {
-      throw new AppError("VALIDATION", "Contracts come from won deals on the same account.");
+      throw new AppError(
+        "VALIDATION",
+        "Contracts come from won deals or accepted quotes on the same account.",
+      );
     }
   }
 
