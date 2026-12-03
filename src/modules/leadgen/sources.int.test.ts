@@ -111,12 +111,12 @@ beforeAll(async () => {
   a = await createTestOrg(`${TAG}a`);
   b = await createTestOrg(`${TAG}b`);
   suspended = await createTestOrg(`${TAG}s`);
-  await db.organisation.update({ where: { id: suspended.id }, data: { status: "SUSPENDED" } });
   admin = await a.user("admin", "ADMIN");
   rep = await a.user("rep", "REP");
   await addRows(a);
   await addRows(b);
   await addRows(suspended);
+  await db.organisation.update({ where: { id: suspended.id }, data: { status: "SUSPENDED" } });
 });
 
 afterAll(async () => {
