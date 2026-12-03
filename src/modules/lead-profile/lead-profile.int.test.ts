@@ -80,7 +80,7 @@ describe("saveLeadProfile", () => {
     expect(profileFieldErrors(err.fields).towns).toContain("town");
     const product = await caught(saveLeadProfile(adminA, profile({ products: ["MAIZE"] })));
     expect(product.fields?.products).toBe("MAIZE is not in your product catalogue.");
-    const sector = await caught(saveLeadProfile(adminA, profile({ products: ["TOWER"], sectors: ["FARMING"] })));
+    const sector = await caught(saveLeadProfile(adminA, profile({ sectors: ["FARMING"] })));
     expect(sector.fields?.sectors).toBe("FARMING is not one of your sectors.");
     expect(await a.db.leadProfile.count()).toBe(0);
   });
@@ -217,7 +217,10 @@ describe("onboarding saves the confirmed profile", () => {
     const err = await caught(
       completeOnboarding(adminC, {
         ...setup,
-        leadProfile: { profile: profile({ products: ["TOWER"], sectors: ["FARMING"] }), origin: "MANUAL" },
+        leadProfile: {
+          profile: profile({ products: ["TOWER"], sectors: ["FARMING"] }),
+          origin: "MANUAL",
+        },
       }),
     );
     expect(err.code).toBe("VALIDATION");
