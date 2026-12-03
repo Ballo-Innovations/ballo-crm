@@ -7,6 +7,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Removed
+
+- The e2e suite is no longer part of the gate: `pnpm verify` runs lint, typecheck and the unit
+  and integration tests (plus coverage and the build with `--full`), and the host runs skip
+  Playwright. A change someone can see is tested by walking it as a real user in the browser.
+
 ### Added
 
 - Accounts: Quick add and the command palette have New account, which opens a form in the

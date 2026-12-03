@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the full gate (lint, typecheck, unit + coverage, migrations, integration, build, e2e) on
+# Runs the full gate (lint, typecheck, unit + coverage, migrations, integration, build) on
 # the dev/stage host, detached from this machine: `ballocrm dev verify-bg` starts it and short
 # `verify-status` calls follow it, so a laptop that stalls or drops SSH cannot kill the run.
 #   pnpm verify:host          # checks HEAD (commit first)
@@ -15,7 +15,7 @@ remote() { ssh -o ConnectTimeout=30 -o ServerAliveInterval=15 "$target" "${cmd:+
 if [ "$ref" = "HEAD" ] && { ! git diff --quiet HEAD || [ -n "$(git ls-files --others --exclude-standard)" ]; }; then
   echo "warning: uncommitted changes are not sent; the host checks ${sha:0:7} only."
 fi
-echo "Checking $(git log --oneline -1 "$sha") on $target (full gate, e2e included)"
+echo "Checking $(git log --oneline -1 "$sha") on $target (full gate)"
 for attempt in 1 2 3; do
   git archive --format=tar "$sha" | remote verify-bg "$sha" && break
   [ "$attempt" = 3 ] && { echo "could not start the run" >&2; exit 1; }

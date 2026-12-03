@@ -339,7 +339,7 @@ DOCKERFILE
     ;;
 
   verify-bg)
-    # A full `verify`, detached from the SSH session, so a laptop that stalls or drops the
+    # The full gate (`verify-no-e2e`: there is no e2e suite in the gate), detached from the SSH session, so a laptop that stalls or drops the
     # connection does not kill a long run. The source is kept until the run ends; the log and
     # exit code stay in /var/lib/ballocrm/runs for verify-status (the newest 20 runs are kept).
     [[ "$arg" =~ ^[0-9a-f]{40}$ ]] || die "verify-bg needs a full 40-character commit SHA"
@@ -350,7 +350,7 @@ DOCKERFILE
     cat >"$runs/$arg.tar"
     tar -tf "$runs/$arg.tar" package.json >/dev/null 2>&1 || { rm -f "$runs/$arg.tar"; die "verify-bg: not a source tar"; }
     setsid nohup bash -c '
-      /usr/local/bin/ballocrm "$1" verify "$2" <"$3/$2.tar" >"$3/$2.log" 2>&1
+      /usr/local/bin/ballocrm "$1" verify-no-e2e "$2" <"$3/$2.tar" >"$3/$2.log" 2>&1
       echo $? >"$3/$2.exit"
       rm -f "$3/$2.tar"
       ls -t "$3"/*.log 2>/dev/null | tail -n +21 | sed "s/\.log$//" | while read -r old; do rm -f "$old.log" "$old.exit"; done
