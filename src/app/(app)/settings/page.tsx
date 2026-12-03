@@ -4,6 +4,7 @@ import Link from "next/link";
 import { forbidden } from "next/navigation";
 
 import { AutomationsManager } from "@/components/automation/automations-manager";
+import { HandoverTemplates } from "@/components/handover/handover-templates";
 import { TemplatesManager } from "@/components/templates/templates-manager";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
@@ -20,6 +21,7 @@ import { parseAuditParams } from "@/modules/cims/service";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { listInvites } from "@/modules/organisations/queries";
 import { getRuleOptions, listRules } from "@/modules/automation/queries";
+import { listHandoverTemplates } from "@/modules/handover/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
 import { getSectorSettings } from "@/modules/sectors/queries";
@@ -50,6 +52,7 @@ const TABS = [
   { key: "sectors", label: "Sectors" },
   { key: "templates", label: "Templates" },
   { key: "automations", label: "Automations" },
+  { key: "handover", label: "Handover" },
   { key: "keys", label: "API keys" },
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
@@ -110,6 +113,10 @@ export default async function SettingsPage({
           <AutomationsManager
             rules={await listRules(user).catch(() => "error" as const)}
             options={await getRuleOptions(user).catch(() => ({ owners: [], templates: [] }))}
+          />
+        ) : tab === "handover" ? (
+          <HandoverTemplates
+            view={await listHandoverTemplates(user).catch(() => "error" as const)}
           />
         ) : tab === "templates" ? (
           <TemplatesManager templates={await listTemplates(user).catch(() => "error" as const)} />

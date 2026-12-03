@@ -60,7 +60,7 @@ describe("StageChange", () => {
 
 describe("Target and ForecastSnapshot", () => {
   it("hold amounts above 2^31 ngwee and stay in their organisation", async () => {
-    const big = 5_000_000_000n;
+    const big = BigInt(5_000_000_000);
     const t = await a.db.target.create({
       data: {
         periodStart: new Date("2031-01-01"),
@@ -78,8 +78,8 @@ describe("Target and ForecastSnapshot", () => {
         periodEnd: new Date("2031-03-31"),
         commit: big,
         bestCase: big,
-        closed: 0n,
-        weighted: 1n,
+        closed: BigInt(0),
+        weighted: BigInt(1),
         deals: {
           create: [
             { opportunityId, stage: "DISCOVER", amount: 100, closeDate: new Date("2030-01-31") },

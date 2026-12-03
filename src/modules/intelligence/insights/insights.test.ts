@@ -331,6 +331,7 @@ describe("generateInsights", () => {
       openCases: [
         { caseId: "k1", subject: "Link down", severity: "HIGH", accountId: "a1", accountName: "A" },
       ],
+      overdueHandovers: [{ accountId: "a1", accountName: "A", dealName: "D", steps: ["Install"] }],
     });
     expect(new Set(all.map((i) => i.type))).toEqual(new Set(INSIGHT_TYPES));
     for (const i of all) {
@@ -489,6 +490,32 @@ describe("open support cases (E19-05)", () => {
         '"Billing" needs resolving. Hold upsell until then.',
         "/accounts?open=a2&section=cases",
       ],
+    ]);
+  });
+});
+
+describe("overdue handovers (E19-04)", () => {
+  it("one warning per account, naming the first overdue step", () => {
+    const out = run({
+      overdueHandovers: [
+        {
+          accountId: "a1",
+          accountName: "Kafue",
+          dealName: "Fibre",
+          steps: ["Kick-off", "Install"],
+        },
+        { accountId: "a1", accountName: "Kafue", dealName: "Voice", steps: ["Port numbers"] },
+      ],
+    });
+    expect(out).toEqual([
+      {
+        type: "HANDOVER_OVERDUE",
+        severity: "WARNING",
+        title: "Kafue: 3 handover steps are overdue",
+        body: '"Kick-off" on Fibre is past its date. Chase it so the customer goes live on time.',
+        linkHref: "/accounts?open=a1",
+        accountId: "a1",
+      },
     ]);
   });
 });

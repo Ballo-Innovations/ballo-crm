@@ -17,6 +17,7 @@ export const INSIGHT_TYPES = [
   "SECTOR_WHITESPACE",
   "CONTRACT_RENEWAL",
   "OPEN_CASE",
+  "HANDOVER_OVERDUE",
 ] as const;
 export type InsightType = (typeof INSIGHT_TYPES)[number];
 
@@ -63,6 +64,14 @@ export type InsightSnapshot = {
     topRecommendation: { productName: string; probability: number } | null;
     /** List price of everything recommended to the account. */
     whitespaceValue: number;
+  }[];
+  /** Handovers with steps past their due date (E19-04). */
+  overdueHandovers?: {
+    accountId: string;
+    accountName: string;
+    dealName: string;
+    /** The overdue steps, earliest due first. */
+    steps: string[];
   }[];
   /** Open High and Critical support cases (E19-05). */
   openCases?: {

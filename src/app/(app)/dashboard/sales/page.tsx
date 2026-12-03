@@ -10,6 +10,8 @@ import { can } from "@/lib/rbac";
 import { getSalesDashboard } from "@/modules/dashboards/queries";
 import { formatRate, STALE_AFTER_DAYS } from "@/modules/dashboards/service";
 import { getFunnel } from "@/modules/funnel/queries";
+import { formatDays } from "@/modules/funnel/service";
+import { wonToLive } from "@/modules/handover/queries";
 import { getStageLabels } from "@/modules/pipeline/queries";
 
 import { DashboardLoadError } from "../dashboard-error";
@@ -35,8 +37,9 @@ export default async function SalesDashboardPage({
 
   const sp = await searchParams;
   const one = (k: string) => (typeof sp[k] === "string" ? sp[k] : undefined);
-  const [data, funnel] = await Promise.all([
+  const [data, live, funnel] = await Promise.all([
     getSalesDashboard(user).catch(() => "error" as const),
+    wonToLive(user).catch(() => null),
     getFunnel(user, {
       from: one("ffrom"),
       to: one("fto"),
@@ -304,6 +307,27 @@ export default async function SalesDashboardPage({
       </div>
 
       <FunnelSection view={funnel} labels={STAGE_LABEL} />
+
+      {live && (
+        <section
+          aria-labelledby="live-h"
+          className="bg-card rounded-card flex flex-wrap items-end justify-between gap-3 p-4 md:p-[26px]"
+          data-won-to-live
+        >
+          <div>
+            <h2 id="live-h" className="text-lg font-semibold">
+              Won to live
+            </h2>
+            <p className="text-mute text-sm">
+              Median days from a deal being won to its handover finishing. {live.live} live,{" "}
+              {live.open} still onboarding.
+            </p>
+          </div>
+          <span className="text-[28px] font-bold tabular-nums" data-won-to-live-days>
+            {live.medianDays === null ? "No handover finished yet" : formatDays(live.medianDays)}
+          </span>
+        </section>
+      )}
     </>
   );
 }

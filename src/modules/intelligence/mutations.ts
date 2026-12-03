@@ -619,7 +619,7 @@ export async function loadInsightSnapshot(
   db: Client,
   now: Date = new Date(),
 ): Promise<InsightSnapshot> {
-  const [sectors, deals, accounts, catalogue, renewals, openCases] = await Promise.all([
+  const [sectors, deals, accounts, catalogue, renewals, lateItems, openCases] = await Promise.all([
     listSectorOptions(db),
     db.opportunity.findMany({
       select: {
@@ -688,6 +688,22 @@ export async function loadInsightSnapshot(
         account: { select: { name: true } },
       },
     }),
+    // E19-04: handover steps past their due date.
+    db.handoverItem.findMany({
+      where: { done: false, dueAt: { lt: now } },
+      orderBy: [{ dueAt: "asc" }, { position: "asc" }],
+      select: {
+        label: true,
+        handover: {
+          select: {
+            id: true,
+            accountId: true,
+            account: { select: { name: true } },
+            opportunity: { select: { name: true } },
+          },
+        },
+      },
+    }),
     // E19-05: open High and Critical support cases.
     db.supportCase.findMany({
       where: { status: { not: "RESOLVED" }, severity: { in: ["HIGH", "CRITICAL"] } },
@@ -741,9 +757,24 @@ export async function loadInsightSnapshot(
   }
   const productName = new Map(catalogue.map((p) => [p.code, p.name]));
 
+  const late = new Map<
+    string,
+    { accountId: string; accountName: string; dealName: string; steps: string[] }
+  >();
+  for (const i of lateItems) {
+    const h = late.get(i.handover.id) ?? {
+      accountId: i.handover.accountId,
+      accountName: i.handover.account.name,
+      dealName: i.handover.opportunity.name,
+      steps: [],
+    };
+    h.steps.push(i.label);
+    late.set(i.handover.id, h);
+  }
   return {
     now,
     sectorNames: sectorNames(sectors),
+    overdueHandovers: [...late.values()],
     openCases: openCases.map((c) => ({
       caseId: c.id,
       subject: c.subject,

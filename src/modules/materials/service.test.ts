@@ -68,7 +68,7 @@ describe("sending", () => {
     expect(materialMessage("Bank case study", "Ruth", "SMS")).toBe(
       'Hello Ruth, here is "Bank case study": {link}',
     );
-    expect(materialMessage("Datasheet", "", "EMAIL")).toMatch(/^Hello,\n\n.*\{link\}/s);
+    expect(materialMessage("Datasheet", "", "EMAIL")).toMatch(/^Hello,\n\n[\s\S]*\{link\}/);
     expect(withLink("See {link} today", "https://x/m/a")).toBe("See https://x/m/a today");
     expect(withLink("See this", "https://x/m/a")).toBe("See this\nhttps://x/m/a");
   });

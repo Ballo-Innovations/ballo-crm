@@ -12,6 +12,7 @@ import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-stat
 import { GradeBadge, Pill } from "@/components/shared/pills";
 import { CasesTab } from "@/components/cases/cases-tab";
 import { FilesPanel } from "@/components/files/files-panel";
+import { HandoverPanel } from "@/components/handover/handover-panel";
 import { openCasesLabel } from "@/modules/cases/service";
 import { SEVERITY_LABEL, type SeverityCount } from "@/modules/cases/types";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
@@ -260,6 +261,7 @@ export function AccountDrawer({
             />
             {account.city && <Stat label="City" value={account.city} />}
           </dl>
+          <HandoverPanel key={`handover-${account.id}`} accountId={account.id} />
           <TasksPanel key={`tasks-${account.id}`} type="account" id={account.id} />
           <FilesPanel key={`files-${account.id}`} type="account" id={account.id} />
           {deals.length > 0 && (

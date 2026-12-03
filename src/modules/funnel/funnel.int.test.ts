@@ -202,7 +202,7 @@ describe("stage history is written with every move", () => {
       closeDate: "2032-03-31",
     });
     const conv = await org.db.stageChange.findMany({
-      where: { opportunityId: r.convertedOpportunityId },
+      where: { opportunityId: r.opportunityId },
     });
     expect(conv.map((c) => [c.fromStage, c.toStage])).toEqual([[null, "QUALIFY"]]);
   });

@@ -36,14 +36,14 @@ export const caseInputSchema = z.object({
     .max(4000)
     .optional()
     .transform((v) => v || null),
-  severity: z.nativeEnum(CaseSeverity, { errorMap: () => ({ message: "Pick a severity." }) }),
+  severity: z.enum(CaseSeverity, { message: "Pick a severity." }),
   contactId: optionalId,
   ownerId: optionalId,
 });
 export type CaseInput = z.input<typeof caseInputSchema>;
 
 export const moveCaseSchema = z.object({
-  status: z.nativeEnum(CaseStatus, { errorMap: () => ({ message: "Pick a status." }) }),
+  status: z.enum(CaseStatus, { message: "Pick a status." }),
 });
 
 /** POST /api/v1/cases: a help desk's case, named by its own id so a retry is not a new case. */
@@ -51,7 +51,7 @@ export const apiCaseSchema = z.object({
   accountId: z.string().trim().min(1, "Name the account.").max(40),
   subject: z.string().trim().min(1, "Say what the case is about.").max(200),
   body: z.string().trim().max(4000).optional(),
-  severity: z.nativeEnum(CaseSeverity).optional().default("MEDIUM"),
+  severity: z.enum(CaseSeverity).optional().default("MEDIUM"),
   contactEmail: z.string().trim().toLowerCase().email().max(200).optional(),
   source: z
     .string()

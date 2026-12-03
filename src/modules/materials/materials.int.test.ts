@@ -47,13 +47,17 @@ const sent: { to: string; text?: string }[] = [];
 const email = {
   async send(msg: { to: string; subject: string; text?: string }) {
     sent.push(msg);
-    return { ok: true as const, data: { messageId: `m${sent.length}` } };
+    return { ok: true as const, data: { messageId: `m${sent.length}` }, logId: null };
   },
 };
 const sms = {
   async send(to: string, text: string) {
     sent.push({ to, text });
-    return { ok: true as const, data: { id: `s${sent.length}`, status: "SENT" as const } };
+    return {
+      ok: true as const,
+      data: { id: `s${sent.length}`, status: "SENT" as const },
+      logId: null,
+    };
   },
 };
 const pdf = (text = "%PDF-1.4 case study") => ({

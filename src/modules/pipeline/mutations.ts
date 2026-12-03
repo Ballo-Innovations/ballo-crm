@@ -17,6 +17,7 @@ import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations"
 import { pushWonOrder, type IntegrationDeps } from "@/modules/integrations/mutations";
 import { moveLeadFiles } from "@/modules/files/mutations";
 import { recordStageChange } from "@/modules/funnel/record";
+import { startHandover } from "@/modules/handover/mutations";
 import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
 import { assertSectorOffered } from "@/modules/sectors/queries";
@@ -540,7 +541,11 @@ export async function changeOpportunityStage(
     dealStageChanged(saved, before.stage, saved.stage, user),
     user.id,
   );
-  if (change.stage === Stage.CLOSED_WON) await pushWonOrder(db, id, opts.integrations);
+  if (change.stage === Stage.CLOSED_WON) {
+    await pushWonOrder(db, id, opts.integrations);
+    // E19-04: the won deal's handover, once. It never undoes or blocks the win.
+    await startHandover(db, id, user, now).catch(() => null);
+  }
   await fireDealStageChanged(user.organisationId, id, { integrations: opts.integrations });
   return saved;
 }
