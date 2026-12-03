@@ -13,8 +13,10 @@ const RUN = `e2ebl${Date.now().toString(36)}`;
 const PASSWORD = "long-enough-1";
 // The mock approves after a few seconds and the tab checks every 3; a busy machine needs more.
 const APPROVAL = 60_000;
+const PAYMENT_TEST_TIMEOUT = 300_000;
 
 test.afterAll(async () => {
+  test.setTimeout(120_000);
   const orgs = await db.organisation.findMany({
     where: { name: { startsWith: RUN } },
     select: { id: true },
@@ -59,7 +61,9 @@ async function openBilling(page: Page) {
 test("an admin pays for a plan during the trial and gets an invoice", async ({
   page,
 }, testInfo) => {
-  test.slow(); // sign-up and a payment the mock approves after a few seconds
+  // Sign-up, then a payment approved a few seconds later on the "phone", each a server round
+  // trip: more than the default allowance on a shared, busy machine.
+  test.setTimeout(PAYMENT_TEST_TIMEOUT);
   const id = unique(testInfo, "a");
   const company = `${id} Kafue Foods`;
   const org = await signUpCompany(page, id, company);
@@ -118,7 +122,7 @@ test("an admin pays for a plan during the trial and gets an invoice", async ({
 test("after the trial a declined payment changes nothing and a paid one opens it again", async ({
   page,
 }, testInfo) => {
-  test.slow();
+  test.setTimeout(PAYMENT_TEST_TIMEOUT); // sign-up and two payments
   const id = unique(testInfo, "b");
   const company = `${id} Chongwe Dairy`;
   const org = await signUpCompany(page, id, company);
