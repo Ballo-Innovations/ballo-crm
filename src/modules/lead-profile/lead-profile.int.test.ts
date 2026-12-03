@@ -10,7 +10,7 @@ import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { draftLeadProfileFor, saveLeadProfile } from "./mutations";
 import { getLeadProfile, getLeadProfileView } from "./queries";
-import { profileReady, templateLeadProfile } from "./service";
+import { profileFieldErrors, profileReady, templateLeadProfile } from "./service";
 
 // E13-45 against a real database: one profile per organisation, the one read every source uses,
 // audited saves held to the schema and the catalogue, Brutus's draft (a fake: no test calls the
@@ -76,7 +76,8 @@ describe("saveLeadProfile", () => {
   it("refuses a wrong value with a message on its field, and saves nothing", async () => {
     const err = await caught(saveLeadProfile(adminA, profile({ towns: ["x".repeat(81)] })));
     expect(err.code).toBe("VALIDATION");
-    expect(err.fields?.towns).toContain("town");
+    // The item's own path ("towns.0"); the editor shows it on the towns field.
+    expect(profileFieldErrors(err.fields).towns).toContain("town");
     const product = await caught(saveLeadProfile(adminA, profile({ products: ["MAIZE"] })));
     expect(product.fields?.products).toBe("MAIZE is not in your product catalogue.");
     expect(await a.db.leadProfile.count()).toBe(0);
