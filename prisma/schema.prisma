@@ -156,15 +156,6 @@ enum DoNotContactKind {
   CHANNEL_ID
 }
 
-enum Stage {
-  QUALIFY
-  DISCOVER
-  PROPOSE
-  NEGOTIATE
-  CLOSED_WON
-  CLOSED_LOST
-}
-
 enum Grade {
   BRONZE
   SILVER
@@ -590,7 +581,10 @@ model Opportunity {
   name               String
   productCodes       String[]
   amount             Int // ngwee, annual value
-  stage              Stage                   @default(QUALIFY)
+  /// The key of one of the organisation's pipeline stages (PipelineStage, E12-17). The app
+  /// always sets it; the default only serves rows written by hand.
+  stage              String                  @default("QUALIFY")
+  pipelineStage      PipelineStage           @relation(fields: [organisationId, stage], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
   closeDate          DateTime
   ownerId            String
   owner              User                    @relation("oppOwner", fields: [ownerId], references: [id])
@@ -627,24 +621,31 @@ model Opportunity {
   customFields       Json                    @default("{}")
 
   @@index([accountId])
-  @@index([stage])
+  @@index([organisationId, stage])
   @@index([ownerId])
   @@index([organisationId])
 }
 
-/// How one organisation names and weights a pipeline stage (ADR-005). The six stages are fixed;
-/// a row here changes one stage's name, win probability and whether the organisation uses it.
-/// No row means the default for that stage.
+/// One of an organisation's pipeline stages (ADR-005, E12-17). Deals name it by `key`, which
+/// never changes: renaming or moving a stage changes `name` or `order` only. The open stages are
+/// every row but the two closed ones, in `order`; `CLOSED_WON` (100%) and `CLOSED_LOST` (0%)
+/// always exist and come last. Every organisation starts with the standard six, written by a
+/// trigger on Organisation (migration 20261204100000_pipeline_stage_keys). A stage that holds
+/// deals cannot be deleted: the foreign key from Opportunity refuses it.
 model PipelineStage {
-  id             String       @id @default(cuid())
-  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  stage          Stage
+  id             String        @id @default(cuid())
+  organisationId String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// Upper-case letters, digits and underscores: QUALIFY, SITE_SURVEY.
+  key            String
   name           String
   probability    Float
-  enabled        Boolean      @default(true)
+  /// Position in the pipeline, 1 = first. Won and lost sort after every open stage.
+  order          Int
+  opportunities  Opportunity[]
 
-  @@unique([organisationId, stage])
+  @@unique([organisationId, key])
+  @@index([organisationId, order])
 }
 
 /// One of an organisation's sectors (E12-15). Accounts and leads name it by `key`, which never
@@ -1594,7 +1595,8 @@ model DiscoveryGuide {
   organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
   organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   productCode    String
-  stageKey       Stage
+  /// A stage key of the organisation's pipeline (E12-17); text, so a guide outlives a removed stage.
+  stageKey       String
   questions      Json
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
@@ -2005,8 +2007,9 @@ model StageChange {
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   opportunityId  String
   opportunity    Opportunity  @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
-  fromStage      Stage?
-  toStage        Stage
+  /// Stage keys (E12-17): text, so history keeps a stage that was later removed.
+  fromStage      String?
+  toStage        String
   at             DateTime     @default(now())
   byId           String?
 
@@ -2057,7 +2060,8 @@ model ForecastSnapshotDeal {
   snapshotId     String
   snapshot       ForecastSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
   opportunityId  String
-  stage          Stage
+  /// The stage key it was in (E12-17).
+  stage          String
   amount         Int
   closeDate      DateTime
   grade          Grade?

@@ -62,12 +62,12 @@ Changed tables:
 - **Migrations:** `20261202180000_multi_tenancy` adds the tables and columns and moves the
   existing single-company data into one first organisation, "Infratel", turning each user's
   role into a membership of it. `20261202181000_pipeline_stages` adds `PipelineStage`.
-  `20261203180000_pipeline_stage_keys` (E12-17) makes it the organisation's own stage list:
+  `20261204100000_pipeline_stage_keys` (E12-17) makes it the organisation's own stage list:
   see "Pipeline stages" below.
 
 ## Pipeline stages (E12-17)
 
-Migration `20261203180000_pipeline_stage_keys` turns the fixed `Stage` enum into each
+Migration `20261204100000_pipeline_stage_keys` turns the fixed `Stage` enum into each
 organisation's own list, without rewriting a deal:
 
 - `PipelineStage.stage` becomes `key` (text) and gains `order`; `enabled` is dropped. Every
