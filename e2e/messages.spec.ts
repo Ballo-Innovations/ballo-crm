@@ -164,7 +164,7 @@ test("New message opens the picker; an email-only contact gets Email with the ot
 
   // Empty send is refused with the field named.
   await composer.getByRole("button", { name: "Send Email" }).click();
-  await expect(composer.getByText("Add a subject.")).toBeVisible();
+  await expect(composer.getByText("Add a subject and write a message first.")).toBeVisible();
   await expectNoHorizontalScroll(page);
 });
 

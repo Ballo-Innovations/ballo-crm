@@ -151,21 +151,6 @@ function SearchView({
         </p>
       ) : (
         <>
-          {contacts.length === 0 ? (
-            <p className="text-mute py-4 text-center text-sm">
-              {q ? `No contacts match "${q}".` : "No contacts yet."}
-              {canAddContact ? " Add them as a contact to message them." : ""}
-            </p>
-          ) : (
-            <ul className="flex flex-col gap-0.5" aria-label="Contacts">
-              {contacts.map((c) => (
-                <li key={c.id}>
-                  <ContactRow contact={c} onPick={() => onPick(c.id)} />
-                </li>
-              ))}
-            </ul>
-          )}
-
           {leads.length > 0 && (
             <section aria-labelledby="picker-leads" className="flex flex-col gap-1">
               <h3
@@ -202,6 +187,28 @@ function SearchView({
                 ))}
               </ul>
             </section>
+          )}
+
+          {contacts.length === 0 ? (
+            <p className="text-mute py-4 text-center text-sm">
+              {q ? `No contacts match "${q}".` : "No contacts yet."}
+              {canAddContact ? " Add them as a contact to message them." : ""}
+            </p>
+          ) : (
+            <>
+              {leads.length > 0 && (
+                <h3 className="text-mute px-2.5 pt-2 text-xs font-semibold tracking-wide uppercase">
+                  Contacts
+                </h3>
+              )}
+              <ul className="flex flex-col gap-0.5" aria-label="Contacts">
+                {contacts.map((c) => (
+                  <li key={c.id}>
+                    <ContactRow contact={c} onPick={() => onPick(c.id)} />
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
 
           {canAddContact && (
