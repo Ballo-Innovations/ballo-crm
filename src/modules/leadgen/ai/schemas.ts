@@ -5,8 +5,14 @@
 // Every value is read as written in the text, so `acceptExtraction` can find it there: a date
 // stays "15 December 2026", an amount stays kwacha as printed. Callers parse them after.
 
-import { LeadTriage, Sector } from "@prisma/client";
+import { LeadTriage } from "@prisma/client";
 import { z } from "zod";
+
+import { DEFAULT_SECTOR_KEYS } from "../../sectors/types";
+
+// The standard sector keys (E12-15): a closed list Brutus can pick from. Whether an
+// organisation uses the one picked is checked where a lead is written.
+const SECTOR_KEYS = DEFAULT_SECTOR_KEYS as [string, ...string[]];
 
 export const COMPANY_PROFILE_KIND = "company-profile";
 export const TENDER_DOCUMENT_KIND = "tender-document";
@@ -18,7 +24,7 @@ const amount = (description: string) => z.number().nonnegative().describe(descri
 /** E13-29: a company profile from its own website. */
 export const companyProfileSchema = z.object({
   companyName: text("The company's name as written on its own page"),
-  sector: z.enum(Sector).describe("The sector the company works in").optional(),
+  sector: z.enum(SECTOR_KEYS).describe("The sector the company works in").optional(),
   town: text("The Zambian town or city of its office"),
   phone: text("Its public switchboard number as printed"),
   email: text("Its public business email address as printed"),
