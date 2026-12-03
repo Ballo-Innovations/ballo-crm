@@ -65,20 +65,30 @@ export function MessagesInbox({
   const [focusComposer, setFocusComposer] = useState(false);
   const now = new Date();
 
+  // The filters last asked for. A navigation takes a moment, and `params` stays on the old
+  // filters until it lands: building the next URL from these keeps a quick second change (or
+  // the search debounce) from bringing back a filter that was just cleared.
+  const wanted = useRef(params);
+  useEffect(() => {
+    wanted.current = params;
+  }, [params]);
+
   const go = useCallback(
     (patch: Partial<MessagesParams>) => {
-      const qs = toQuery({ ...params, ...patch });
+      const next = { ...wanted.current, ...patch };
+      wanted.current = next;
+      const qs = toQuery(next);
       startNav(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
     },
-    [params, pathname, router],
+    [pathname, router],
   );
 
   // Search as you type, a beat after the last key.
   useEffect(() => {
-    if (search.trim() === params.q) return;
+    if (search.trim() === wanted.current.q) return;
     const t = setTimeout(() => go({ q: search.trim() }), 300);
     return () => clearTimeout(t);
-  }, [search, params.q, go]);
+  }, [search, go]);
 
   // Replies and delivery receipts arrive through the webhook: look for them while the tab is open.
   useEffect(() => {

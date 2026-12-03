@@ -82,6 +82,18 @@ test("opens a conversation, filters, and sends a WhatsApp from the composer", as
   await page.getByRole("button", { name: "WhatsApp", exact: true }).click();
   await expect(row).toBeVisible();
 
+  // Clear search resets every filter, even while the search debounce is still pending.
+  await page.getByPlaceholder("Search name or account").fill(`${prefix}-nobody`);
+  await expect(page.getByText("No conversations match")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(page).toHaveURL(/\/messages$/, { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByPlaceholder("Search name or account").fill(prefix);
+  await expect(row).toBeVisible({ timeout: 15_000 });
+
   await row.click();
   await expect(page).toHaveURL(new RegExp(`c=${contact.id}`));
   const thread = page.getByRole("log", { name: `Messages with ${name}` });
