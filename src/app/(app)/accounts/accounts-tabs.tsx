@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { key: "all", label: "All accounts", href: "/accounts" },
-  { key: "abm", label: "ABM", href: "/accounts?tab=abm" },
+  { key: "abm", label: "Key accounts", href: "/accounts?tab=abm" },
 ] as const;
 
 /** All accounts | ABM (E3-03). Only rendered for the roles that may open the ABM tab. */

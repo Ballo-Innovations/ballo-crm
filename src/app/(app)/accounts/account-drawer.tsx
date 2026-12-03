@@ -1,5 +1,6 @@
 "use client";
 
+import { Term } from "@/components/shared/term";
 import { useState } from "react";
 import Link from "next/link";
 import { Pencil } from "lucide-react";
@@ -204,24 +205,33 @@ export function AccountDrawer({
           </div>
 
           <dl className="grid grid-cols-2 gap-2.5">
-            <Stat label="ARR" testId="overview-arr" value={formatZMW(account.arr)} />
+            <Stat label={<Term k="arr" />} testId="overview-arr" value={formatZMW(account.arr)} />
             <Stat
-              label={`Open pipeline · ${account.openDeals} ${account.openDeals === 1 ? "deal" : "deals"}`}
+              label={
+                <>
+                  <Term k="openPipeline" /> · {account.openDeals}{" "}
+                  {account.openDeals === 1 ? "deal" : "deals"}
+                </>
+              }
               testId="overview-pipeline"
               value={formatZMW(account.pipeline)}
             />
             <Stat
-              label="Weighted pipeline"
+              label={
+                <>
+                  <Term k="weighted" /> pipeline
+                </>
+              }
               testId="overview-weighted"
               value={formatZMW(account.weightedPipeline)}
             />
             <Stat
-              label="Engagement score"
+              label={<Term k="engagement">Engagement score</Term>}
               testId="overview-engagement"
               value={`${account.engagementScore} / 100`}
             />
             <Stat
-              label="Health score"
+              label={<Term k="health">Health score</Term>}
               testId="overview-health"
               value={formatHealth(account.healthScore)}
             />
@@ -277,7 +287,15 @@ export function AccountDrawer({
   );
 }
 
-function Stat({ label, value, testId }: { label: string; value: string; testId?: string }) {
+function Stat({
+  label,
+  value,
+  testId,
+}: {
+  label: React.ReactNode;
+  value: string;
+  testId?: string;
+}) {
   return (
     <div className="bg-soft rounded-2xl px-3.5 py-3">
       <dt className="text-mute text-xs">{label}</dt>

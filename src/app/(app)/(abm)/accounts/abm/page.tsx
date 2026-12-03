@@ -10,7 +10,7 @@ import { AccountsTabs } from "../../../accounts/accounts-tabs";
 
 import { AbmView } from "./abm-view";
 
-export const metadata: Metadata = { title: "ABM - Accounts" };
+export const metadata: Metadata = { title: "Key accounts - Accounts" };
 
 /**
  * The ABM tab of Accounts (E3-03). Users see `/accounts?tab=abm` (and `/abm` redirects there);
