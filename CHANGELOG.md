@@ -9,6 +9,7 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Reports (E17-07): build a report from leads, deals, accounts, activities, contracts or quotes with columns, filters, a group and a count, sum or average; see it as a table, bar or line chart; save, share (managers), pin to the dashboard and export as CSV. Five starter reports.
 - Custom fields (E18-03): admins add fields to leads, accounts, contacts and deals in Settings, Custom fields (text, number, date, single choice, yes or no; required or not; ordered; choices), up to 10 on Starter, 50 on Growth and no limit on Enterprise; the fields show in each record's form and drawer, are checked on the server against their definitions, can be added as list columns and filters on Leads and Accounts, are columns in CSV export, the lead import and its template, are searched when they hold text, and are read and written as `customFields` in the REST API (with `GET /api/v1/custom-fields` and the OpenAPI document); switching a field off hides it and keeps its values, deleting one says how many records have a value first; a required field added later is asked for only when a record is next saved from its form; every change audited.
 - Messages: the New message picker lists matching leads with an "Open lead" link, and "Add a
   contact" saves someone new on an account (name and a phone or email) and opens the

@@ -7,6 +7,7 @@ import { ForecastChart } from "@/components/charts/forecast-chart";
 import { VsiTable } from "@/components/dashboards/vsi-table";
 import { TourChart } from "@/components/charts/tour-chart";
 import { SectorName } from "@/components/sectors/sectors-provider";
+import { PinnedReports } from "@/components/reports/pinned-reports";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { GradeBadge } from "@/components/shared/pills";
 import { getSessionUser } from "@/lib/auth";
@@ -62,6 +63,7 @@ export default async function DashboardPage() {
             </Link>
           </div>
         </section>
+        <PinnedReports user={user} />
       </>
     );
   }
@@ -237,6 +239,7 @@ export default async function DashboardPage() {
           <TourChart tour={tour} />
         </section>
       </div>
+      <PinnedReports user={user} />
     </>
   );
 }

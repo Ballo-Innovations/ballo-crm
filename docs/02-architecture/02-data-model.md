@@ -211,7 +211,7 @@ ngwee; `Target.amount` and the snapshot totals are `BIGINT` because a team's qua
 | `SyncedItem`           | An email or meeting (`EMAIL MEETING`) already brought in, unique per connection and external id, so nothing is logged twice                        |
 | `WebVisitor`           | A browser seen on the website by cookie (unique per organisation), matched to a lead, contact or account once known                                |
 | `WebVisit`             | One page view by a visitor: page, referrer, time                                                                                                   |
-| `SavedReport`          | A user's saved report: name, `definition` (JSON), `shared` with colleagues                                                                         |
+| `SavedReport`          | A user's saved report: name, `definition` (JSON: source, columns, filters, groupBy, measure, view, pinned; checked against `SOURCE_FIELDS` in `modules/reports`), `shared` with colleagues                                                                         |
 
 ## Marketing and customer success (E19)
 

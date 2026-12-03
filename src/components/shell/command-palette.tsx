@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import {
+  BarChart3,
   BookOpen,
   CornerDownLeft,
   FileText,
@@ -139,6 +140,12 @@ export function CommandPalette({
       title: "Proof material",
       icon: FileText,
       keywords: ["case studies", "datasheets", "presentations", "collateral", "library"],
+    },
+    {
+      href: "/reports",
+      title: "Reports",
+      icon: BarChart3,
+      keywords: ["report builder", "charts", "export", "csv", "saved reports"],
     },
     {
       href: "/products",
