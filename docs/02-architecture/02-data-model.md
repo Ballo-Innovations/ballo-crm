@@ -213,6 +213,26 @@ ngwee; `Target.amount` and the snapshot totals are `BIGINT` because a team's qua
 | `WebVisit`             | One page view by a visitor: page, referrer, time                                                                                                   |
 | `SavedReport`          | A user's saved report: name, `definition` (JSON), `shared` with colleagues                                                                         |
 
+## Marketing and customer success (E19)
+
+Added in one migration by E19-01 (`20261203300000_marketing_cs`). Every new table has
+`organisationId`; row-level security comes with E12-09 for all tables at once.
+
+| Table / change              | What it holds                                                                                                                                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Contact` (new fields)      | `consentMarketing`, `consentAt`, `consentSource`. The migration copies `Account.consentMarketing` to the account's contacts once (`account`)                                                                       |
+| `Organisation` (new field)  | `campaignApprovalOver`: a campaign to more people than this needs a second person to approve it (default 500)                                                                                                      |
+| `SequenceStep` (new fields) | `variants` (two or three templates) and `splitSeed`; `SequenceEvent.variant` records which one a person got                                                                                                        |
+| `Segment`                   | A named group of people: `kind` (`STATIC DYNAMIC`) and its `filter`                                                                                                                                                |
+| `SegmentMember`             | A contact or lead in a static segment, once each                                                                                                                                                                   |
+| `Campaign`                  | One template on one channel to a segment: `status` (`DRAFT PENDING_APPROVAL SCHEDULED SENDING SENT CANCELLED`), `sendTime` (`NOW SCHEDULED BEST_TIME`), variants, split seed, winner, approval and test-send times |
+| `CampaignSend`              | One person sent a campaign: address, variant, `status` (`QUEUED SENT DELIVERED FAILED SKIPPED`) with reason, sent, delivered, replied and opted-out times, and the lead it produced                                |
+| `SendTimeStat`              | Messages sent and answered per channel, weekday and hour (Africa/Lusaka), computed nightly                                                                                                                         |
+| `HandoverTemplate`          | The checklist a won deal's handover starts from, for one product or any (`steps` JSON)                                                                                                                             |
+| `Handover`                  | One per won deal: delivery owner, `status` (`OPEN IN_PROGRESS DONE`), won and live times, welcome sent                                                                                                             |
+| `HandoverItem`              | A step of a handover: label, owner, due date, done                                                                                                                                                                 |
+| `SupportCase`               | A case on an account: subject, `severity` (`LOW MEDIUM HIGH CRITICAL`), `status` (`OPEN PENDING RESOLVED`), opened and resolved times, owner, `source` and the help desk's `externalRef` (unique per source)       |
+
 ## Key design decisions
 
 - **One database, an `organisationId` on every business table** (ADR-005), read and written only through the tenant client. No schema or database per tenant, no row-level security yet (E12-09).

@@ -429,6 +429,8 @@ model Account {
   watchedPages     WatchedPage[]
   tasks            Task[]
   attachments      Attachment[]
+  supportCases     SupportCase[]
+  handovers        Handover[]
 
   @@index([organisationId, sector])
   @@index([ownerId])
@@ -452,6 +454,13 @@ model Contact {
   events               EngagementEvent[]
   identities           LeadIdentity[]
   enrolments           SequenceEnrolment[]
+  /// E19-01: marketing consent is the person's, not the account's.
+  consentMarketing     Boolean             @default(false)
+  consentAt            DateTime?
+  consentSource        String?
+  segmentMembers       SegmentMember[]
+  campaignSends        CampaignSend[]
+  supportCases         SupportCase[]
 
   @@index([accountId])
   @@index([organisationId])
@@ -521,6 +530,8 @@ model Lead {
   enrolments             SequenceEnrolment[]
   attachments            Attachment[]
   bookings               Booking[]
+  segmentMembers         SegmentMember[]
+  campaignSends          CampaignSend[]
 
   @@unique([organisationId, channel, channelRef])
   @@index([organisationId, sector])
@@ -571,6 +582,7 @@ model Opportunity {
   quotes             Quote[]
   dealRoom           DealRoom?
   stageChanges       StageChange[]
+  handover           Handover?
 
   @@index([accountId])
   @@index([stage])
@@ -1329,6 +1341,11 @@ model SequenceStep {
   template       MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   taskKind       TaskKind?
   taskTitle      String?
+  /// E19-03: two or three template variants ({ key, templateId }[]); null is the one template.
+  variants       Json?
+  /// The seed the split is drawn from, so it can be reproduced.
+  splitSeed      String?
+
   @@unique([sequenceId, order])
   @@index([organisationId])
 enum EnrolmentStatus {
@@ -1375,6 +1392,8 @@ model SequenceEvent {
   stepOrder      Int
   kind           SequenceEventKind
   detail         String?
+  /// E19-03: the variant this person was sent, when the step has variants.
+  variant        String?
   at             DateTime          @default(now())
   @@index([enrolmentId])
   @@index([organisationId])
@@ -2066,4 +2085,244 @@ model SavedReport {
   updatedAt      DateTime     @updatedAt
 
   @@index([organisationId, ownerId])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Marketing and customer success (E19-01): one migration for the whole epic.
+// ---------------------------------------------------------------------------------------------
+
+enum SegmentKind {
+  STATIC
+  DYNAMIC
+}
+
+/// A group of people to market to (E19-02): DYNAMIC re-runs its filter, STATIC keeps its members.
+model Segment {
+  id             String          @id @default(cuid())
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  name           String
+  kind           SegmentKind     @default(DYNAMIC)
+  /// The filters, checked by the segments module's own schema.
+  filter         Json
+  createdById    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  members        SegmentMember[]
+  campaigns      Campaign[]
+
+  @@index([organisationId])
+}
+
+/// One person in a static segment: a contact or a lead.
+model SegmentMember {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  segmentId      String
+  segment        Segment      @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?     @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  leadId         String?
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  addedAt        DateTime     @default(now())
+
+  @@unique([segmentId, contactId])
+  @@unique([segmentId, leadId])
+  @@index([organisationId])
+}
+
+enum CampaignStatus {
+  DRAFT
+  PENDING_APPROVAL
+  SCHEDULED
+  SENDING
+  SENT
+  CANCELLED
+}
+
+enum SendTimeMode {
+  NOW
+  SCHEDULED
+  BEST_TIME
+}
+
+/// One template sent on one channel to a segment (E19-02), with optional variants (E19-03).
+model Campaign {
+  id             String          @id @default(cuid())
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  name           String
+  channel        TemplateChannel
+  templateId     String?
+  segmentId      String?
+  segment        Segment?        @relation(fields: [segmentId], references: [id], onDelete: SetNull)
+  status         CampaignStatus  @default(DRAFT)
+  sendTime       SendTimeMode    @default(NOW)
+  scheduledAt    DateTime?
+  /// Two or three template variants ({ key, templateId }[]); null is the one template.
+  variants       Json?
+  /// The seed the split is drawn from, so it can be reproduced.
+  splitSeed      String?
+  /// The variant a person picked as the winner; nothing switches by itself.
+  winner         String?
+  createdById    String
+  approvedById   String?
+  approvedAt     DateTime?
+  testSentAt     DateTime?
+  sentAt         DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  sends          CampaignSend[]
+
+  @@index([organisationId, status])
+}
+
+enum CampaignSendStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+  SKIPPED
+}
+
+/// One person a campaign was sent to, with what happened.
+model CampaignSend {
+  id             String             @id @default(cuid())
+  organisationId String             @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation       @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  campaignId     String
+  campaign       Campaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?           @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  leadId         String?
+  lead           Lead?              @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  address        String
+  variant        String?
+  status         CampaignSendStatus @default(QUEUED)
+  /// Why it was skipped or failed.
+  reason         String?
+  sentAt         DateTime?
+  deliveredAt    DateTime?
+  repliedAt      DateTime?
+  optedOutAt     DateTime?
+  /// A lead that came from this send, for the campaign's pipeline and won value.
+  createdLeadId  String?
+
+  @@unique([campaignId, contactId])
+  @@unique([campaignId, leadId])
+  @@index([organisationId])
+}
+
+/// When this organisation's messages on a channel are answered (E19-03), computed nightly.
+model SendTimeStat {
+  id             String          @id @default(cuid())
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  channel        TemplateChannel
+  /// 0 Sunday to 6 Saturday, in Africa/Lusaka.
+  weekday        Int
+  hour           Int
+  sent           Int             @default(0)
+  replied        Int             @default(0)
+  computedAt     DateTime        @default(now())
+
+  @@unique([organisationId, channel, weekday, hour])
+}
+
+/// The checklist a won deal's handover starts from (E19-04): for one product, or (null) any.
+model HandoverTemplate {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  productCode    String?
+  /// { label, dueDays, role }[] in order.
+  steps          Json
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organisationId, productCode])
+}
+
+enum HandoverStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+}
+
+/// The hand-over of a won deal to delivery (E19-04), one per deal.
+model Handover {
+  id              String         @id @default(cuid())
+  organisationId  String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation    Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  opportunityId   String         @unique
+  opportunity     Opportunity    @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  accountId       String
+  account         Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  deliveryOwnerId String?
+  status          HandoverStatus @default(OPEN)
+  wonAt           DateTime
+  liveAt          DateTime?
+  welcomeSentAt   DateTime?
+  createdAt       DateTime       @default(now())
+  items           HandoverItem[]
+
+  @@index([organisationId, status])
+  @@index([accountId])
+}
+
+/// One step of a handover.
+model HandoverItem {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  handoverId     String
+  handover       Handover     @relation(fields: [handoverId], references: [id], onDelete: Cascade)
+  position       Int
+  label          String
+  done           Boolean      @default(false)
+  doneAt         DateTime?
+  dueAt          DateTime?
+  ownerId        String?
+
+  @@unique([handoverId, position])
+  @@index([organisationId])
+}
+
+enum CaseSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum CaseStatus {
+  OPEN
+  PENDING
+  RESOLVED
+}
+
+/// A customer's support case on an account (E19-05), logged by a user or sent by a help desk.
+model SupportCase {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  subject        String
+  body           String?
+  severity       CaseSeverity @default(MEDIUM)
+  status         CaseStatus   @default(OPEN)
+  openedAt       DateTime     @default(now())
+  resolvedAt     DateTime?
+  ownerId        String?
+  /// "manual", or the help desk that sent it through the API.
+  source         String       @default("manual")
+  /// The help desk's own id for the case, so a retry is not a new case.
+  externalRef    String?
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organisationId, source, externalRef])
+  @@index([accountId, status])
 }
