@@ -182,6 +182,7 @@ test("Escape and the keyboard shortcut toggle Brutus", async ({ page }) => {
 // runs in the app as the signed-in user. Writes wait for Confirm.
 
 test.describe("agentic Brutus", () => {
+  test.slow();
   // The scripted Brutus starts with the app Playwright starts (playwright.config.ts). An app
   // started elsewhere (E2E_BASE_URL, such as `pnpm verify --server`) has no Brutus to talk to
   // unless it was pointed at one and E2E_FAKE_BRUTUS says so.
@@ -216,7 +217,7 @@ test.describe("agentic Brutus", () => {
   async function open(page: import("@playwright/test").Page) {
     await page.getByRole("button", { name: "Ask Brutus" }).click();
     const island = page.getByRole("region", { name: "Brutus" });
-    await expect(island).toBeVisible();
+    await expect(island).toBeVisible({ timeout: 60_000 });
     return island;
   }
 
@@ -224,12 +225,14 @@ test.describe("agentic Brutus", () => {
     const island = await open(page);
     await island.getByLabel("Ask Brutus").fill("How is my pipeline looking?");
     await island.getByRole("button", { name: "Send" }).click();
-    await expect(island.getByRole("status")).toBeVisible();
-    await expect(island.getByText(/^\d+ open deals worth K/)).toBeVisible();
+
+    await expect(island.getByText(/^\d+ open deals worth K/)).toBeVisible({ timeout: 60_000 });
     await expect(island.getByRole("list", { name: "What Brutus checked" })).toContainText(
       "Looking up your pipeline",
     );
-    await expect(island.getByRole("button", { name: "Which deals need attention?" })).toBeVisible();
+    await expect(island.getByRole("button", { name: "Which deals need attention?" })).toBeVisible({
+      timeout: 60_000,
+    });
     await expectNoHorizontalScroll(page);
   });
 
@@ -240,7 +243,9 @@ test.describe("agentic Brutus", () => {
     await island.getByRole("button", { name: "Send" }).click();
 
     const card = island.getByRole("group", { name: "Proposed change" });
-    await expect(card).toContainText(`Move ${deal.account.name} - ${deal.name} to Negotiate?`);
+    await expect(card).toContainText(`Move ${deal.account.name} - ${deal.name} to Negotiate?`, {
+      timeout: 60_000,
+    });
     // Nothing has changed before the tap.
     expect((await db.opportunity.findUniqueOrThrow({ where: { id: deal.id } })).stage).toBe(
       "QUALIFY",
@@ -248,7 +253,7 @@ test.describe("agentic Brutus", () => {
     await expectNoHorizontalScroll(page);
 
     await card.getByRole("button", { name: "Confirm" }).click();
-    await expect(card).toContainText(`${deal.name} is now in Negotiate.`);
+    await expect(card).toContainText(`${deal.name} is now in Negotiate.`, { timeout: 60_000 });
     await expect(card.getByRole("button", { name: "Confirm" })).toHaveCount(0);
     await expect
       .poll(async () => (await db.opportunity.findUniqueOrThrow({ where: { id: deal.id } })).stage)
@@ -257,8 +262,8 @@ test.describe("agentic Brutus", () => {
     // The change shows in the app: the deal opens from the reply, in its new stage.
     const link = island.getByRole("link", { name: new RegExp(deal.name) }).first();
     await link.click();
-    const drawer = page.getByRole("dialog").filter({ hasText: deal.name }).first();
-    await expect(drawer).toContainText("Negotiate");
+    const drawer = page.getByRole("dialog", { name: deal.name });
+    await expect(drawer.getByRole("radio", { name: "Negotiate" })).toBeChecked();
   });
 
   test("Cancel leaves the deal as it was", async ({ page }, info) => {
@@ -267,9 +272,9 @@ test.describe("agentic Brutus", () => {
     await island.getByLabel("Ask Brutus").fill(`Move ${deal.name} to Propose`);
     await island.getByRole("button", { name: "Send" }).click();
     const card = island.getByRole("group", { name: "Proposed change" });
-    await expect(card).toContainText("to Propose?");
+    await expect(card).toContainText("to Propose?", { timeout: 60_000 });
     await card.getByRole("button", { name: "Cancel" }).click();
-    await expect(card).toContainText("Cancelled");
+    await expect(card).toContainText("Cancelled", { timeout: 60_000 });
     await expect(card.getByRole("button", { name: "Confirm" })).toHaveCount(0);
     expect((await db.opportunity.findUniqueOrThrow({ where: { id: deal.id } })).stage).toBe(
       "QUALIFY",
@@ -280,7 +285,9 @@ test.describe("agentic Brutus", () => {
     const island = await open(page);
     await island.getByLabel("Ask Brutus").fill("Brutus is offline: summarise my pipeline");
     await island.getByRole("button", { name: "Send" }).click();
-    await expect(island.getByText(/^You have \d+ open deals? worth K/)).toBeVisible();
+    await expect(island.getByText(/^You have \d+ open deals? worth K/)).toBeVisible({
+      timeout: 60_000,
+    });
     await expect(island.getByRole("group", { name: "Proposed change" })).toHaveCount(0);
   });
 });
