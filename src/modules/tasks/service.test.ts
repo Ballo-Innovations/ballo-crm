@@ -5,11 +5,13 @@ import {
   bucketOf,
   canAssignTasks,
   canChangeTask,
+  dueFields,
   isOverdue,
   nextStepOf,
   overdueBadge,
   resolveTaskOwner,
   sortTasks,
+  toNextStep,
   zonedToUtc,
 } from "./service";
 import { taskInputSchema } from "./types";
@@ -172,5 +174,39 @@ describe("task input", () => {
     expect(errors({ ...ok, note: "x".repeat(1001) }).note).toBe(
       "Keep the note under 1,000 characters.",
     );
+  });
+});
+
+describe("editing a due time", () => {
+  it("shows the stored UTC time back as the Lusaka date and time", () => {
+    expect(dueFields("2026-12-09T22:30:00.000Z")).toEqual({
+      dueDate: "2026-12-10",
+      dueTime: "00:30",
+    });
+    expect(dueFields(zonedToUtc("2026-12-10", "09:30"))).toEqual({
+      dueDate: "2026-12-10",
+      dueTime: "09:30",
+    });
+    expect(dueFields("2026-07-01T08:00:00.000Z", "Europe/London")).toEqual({
+      dueDate: "2026-07-01",
+      dueTime: "09:00",
+    });
+  });
+});
+
+describe("the next step shown on a record", () => {
+  it("is the first open task with whether it is overdue, or nothing", () => {
+    expect(toNextStep([], now)).toBeNull();
+    expect(
+      toNextStep([{ title: "Call back", dueAt: new Date("2026-12-02T08:00:00Z") }], now),
+    ).toEqual({
+      title: "Call back",
+      dueAt: "2026-12-02T08:00:00.000Z",
+      overdue: true,
+    });
+    expect(
+      toNextStep([{ title: "Send proposal", dueAt: new Date("2026-12-05T08:00:00Z") }], now)
+        ?.overdue,
+    ).toBe(false);
   });
 });

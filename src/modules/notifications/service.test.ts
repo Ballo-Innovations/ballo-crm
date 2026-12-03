@@ -8,8 +8,11 @@ import {
   dealUpdated,
   insightNotice,
   leadAssigned,
+  leadBackFromNurture,
   leadConverted,
   shouldNotify,
+  taskAssigned,
+  taskDue,
   unreadBadge,
 } from "./service";
 
@@ -165,5 +168,62 @@ describe("contractSigned", () => {
   it("skips a sender nobody recorded", () => {
     const drafts = contractSigned(contract, { accountOwnerId: "owner", sentById: null });
     expect(drafts.map((d) => d.userId)).toEqual(["owner"]);
+  });
+});
+
+describe("a lead back from nurture (E14-08)", () => {
+  const lead = {
+    id: "l1",
+    company: "Kafue Foods",
+    ownerId: "owner",
+    nurtureReason: "Budget in March",
+  };
+
+  it("says the lead wrote back, with the reason it was parked", () => {
+    const n = leadBackFromNurture(lead, "reply");
+    expect(n).toMatchObject({ userId: "owner", kind: "MESSAGE_RECEIVED", href: "/leads?open=l1" });
+    expect(n.title).toBe("Kafue Foods wrote back");
+    expect(n.body).toContain("You parked it because: Budget in March");
+  });
+
+  it("says its date has come, and leaves the reason out when there was none", () => {
+    const n = leadBackFromNurture({ ...lead, nurtureReason: null }, "date");
+    expect(n).toMatchObject({ kind: "TASK_ASSIGNED", title: "Time to revisit Kafue Foods" });
+    expect(n.body).not.toContain("parked");
+  });
+});
+
+describe("task notifications (E14-02)", () => {
+  const base = {
+    title: "Call Ruth",
+    ownerId: "owner",
+    dueAt: new Date("2026-12-04T08:00:00Z"),
+    lead: null,
+    opportunity: null,
+    account: null,
+  };
+
+  it("lead to the record the task sits on", () => {
+    expect(
+      taskAssigned({ ...base, lead: { id: "l1", company: "Kafue Foods" } }, actor),
+    ).toMatchObject({
+      userId: "owner",
+      kind: "TASK_ASSIGNED",
+      title: "New task: Call Ruth",
+      href: "/leads?open=l1",
+    });
+    expect(
+      taskAssigned({ ...base, lead: { id: "l1", company: "Kafue Foods" } }, actor).body,
+    ).toContain("Chanda Mwila gave you a task on Kafue Foods");
+    expect(taskDue({ ...base, opportunity: { id: "d1", name: "Racks" } })).toMatchObject({
+      kind: "TASK_DUE",
+      title: "Due now: Call Ruth",
+      href: "/pipeline?open=d1",
+    });
+    expect(taskDue({ ...base, account: { id: "a1", name: "Kafue" } }).href).toBe(
+      "/accounts?open=a1",
+    );
+    expect(taskDue(base)).toMatchObject({ href: "/tasks" });
+    expect(taskDue(base).body).toContain("Your task on a record was due");
   });
 });

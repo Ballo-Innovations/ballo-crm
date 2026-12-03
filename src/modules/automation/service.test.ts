@@ -10,6 +10,7 @@ import {
   planRun,
   ruleMatches,
   timedRunDue,
+  triggerOf,
   type Action,
   type AutomationEvent,
   type Conditions,
@@ -297,5 +298,11 @@ describe("the rule form", () => {
       });
       expect(parsed.success, s.name).toBe(true);
     }
+  });
+});
+
+describe("triggerOf", () => {
+  it("finds every trigger by its key", () => {
+    for (const t of TRIGGERS) expect(triggerOf(t.key)).toBe(t);
   });
 });
