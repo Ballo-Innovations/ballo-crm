@@ -101,8 +101,14 @@ describe("extractStructured with the AiArtifact cache", () => {
     expect(fake.calls).toHaveLength(1);
     expect(out?.values.town).toBe("Mansa");
     expect((await extractRows(b)).map((r) => r.organisationId)).toEqual([b.id]);
-    // And b's tenant client cannot read a's rows.
-    expect(await b.db.aiArtifact.count({ where: { organisationId: a.id } })).toBe(0);
+    // And b's tenant client cannot read a's rows: asking for a's organisation is overridden by
+    // b's own (src/lib/tenant-scope.ts), so everything it returns is b's.
+    const seen = await b.db.aiArtifact.findMany({
+      where: { organisationId: a.id },
+      select: { organisationId: true },
+    });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((r) => r.organisationId === b.id)).toBe(true);
   });
 
   it("an invented value is dropped and only the checked result is stored", async () => {
