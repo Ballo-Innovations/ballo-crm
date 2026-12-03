@@ -19,6 +19,7 @@ import {
   type LogAdapter,
   type SmsStatus,
 } from "./types";
+import { verifyWithAny } from "./webhook-secrets/service";
 
 /**
  * Inbound BalloAds webhook (E9-08): delivery receipts and replies. Verifies the HMAC first; an
@@ -85,7 +86,12 @@ export type WebhookResponse = {
 };
 
 export type WebhookDeps = {
-  secret: string | undefined;
+  /**
+   * The secret, or every secret accepted right now for this organisation (E12-19: its own, the
+   * one it replaced during a rotation overlap, or the environment-wide one while it has none).
+   * None means every request is refused.
+   */
+  secret: string | readonly string[] | undefined;
   /** Storage and log for the organisation the webhook URL names (ADR-005). */
   store: WebhookStore;
   log: IntegrationLogWriter;
@@ -182,7 +188,11 @@ export async function handleBalloAdsWebhook(
   input: { rawBody: string; signature: string | null },
   deps: WebhookDeps,
 ): Promise<WebhookResponse> {
-  if (!verifyWebhookSignature(input.rawBody, input.signature, deps.secret)) {
+  const secrets = deps.secret === undefined ? [] : [deps.secret].flat();
+  const signed = verifyWithAny(secrets, (secret) =>
+    verifyWebhookSignature(input.rawBody, input.signature, secret),
+  );
+  if (!signed) {
     return {
       status: 401,
       body: { error: { code: "UNAUTHENTICATED", message: "Invalid or missing signature." } },

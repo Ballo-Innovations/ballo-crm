@@ -15,6 +15,7 @@ import {
   listUsers,
 } from "@/modules/cims/queries";
 import { parseAuditParams } from "@/modules/cims/service";
+import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { listInvites } from "@/modules/organisations/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 
@@ -27,6 +28,7 @@ import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
 import { StagesLoading, StagesTab } from "./stages-tab";
 import { UsersTab } from "./users-tab";
+import { WebhookSecretsLoading, WebhookSecretsSection } from "./webhook-secrets-section";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -75,7 +77,13 @@ export default async function SettingsPage({
         {tab === "billing" ? (
           <BillingTab view={await getBilling(user).catch(() => "error" as const)} />
         ) : tab === "integrations" ? (
-          <IntegrationsTab />
+          <IntegrationsTab
+            webhooks={
+              <Suspense fallback={<WebhookSecretsLoading />}>
+                <WebhookSecretsServer user={user} />
+              </Suspense>
+            }
+          />
         ) : tab === "stages" ? (
           <Suspense fallback={<StagesLoading />}>
             <StagesSection user={user} />
@@ -106,6 +114,13 @@ export default async function SettingsPage({
         )}
       </Suspense>
     </>
+  );
+}
+
+/** Read inside its own boundary, so the Integrations tab shows at once and the secrets stream in. */
+async function WebhookSecretsServer({ user }: { user: SessionUser }) {
+  return (
+    <WebhookSecretsSection data={await listWebhookSecrets(user).catch(() => "error" as const)} />
   );
 }
 

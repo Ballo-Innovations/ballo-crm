@@ -20,7 +20,9 @@ const envSchema = z.object({
   BRUTUS_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   INTEGRATION_MODE: z.enum(["mock", "live"]).default("mock"),
   INTEGRATIONS_URL: z.string().url(),
-  EMAIL_WEBHOOK_SECRET: z.string().min(1),
+  // Environment-wide webhook secrets (E12-19): they verify only organisations that have not made
+  // their own in Settings yet. Blank = such an organisation's calls are refused (401).
+  EMAIL_WEBHOOK_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
   // BalloAds comms API (SMS, email): used only when INTEGRATION_MODE=live
   BALLOADS_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
   BALLOADS_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
@@ -41,6 +43,10 @@ const envSchema = z.object({
   // Lead engine (E13-02): encrypts lead source secrets and channel tokens at rest. 32+ characters,
   // different in every environment. Blank = connecting a channel is refused.
   LEADGEN_ENCRYPTION_KEY: z.preprocess(blankToUndefined, z.string().min(32).optional()),
+  // Per-organisation webhook secrets (E12-19): encrypts them at rest (AES-256-GCM). 32+
+  // characters, different in every environment, never changed once secrets exist (they would no
+  // longer decrypt). Blank = organisations cannot make their own secret.
+  WEBHOOK_ENCRYPTION_KEY: z.preprocess(blankToUndefined, z.string().min(32).optional()),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -51,4 +57,19 @@ export type Env = z.infer<typeof envSchema>;
  */
 export function getEnv(): Env {
   return envSchema.parse(process.env);
+}
+
+const webhookEnvSchema = envSchema.pick({
+  EMAIL_WEBHOOK_SECRET: true,
+  BALLOADS_WEBHOOK_SECRET: true,
+  WEBHOOK_ENCRYPTION_KEY: true,
+});
+
+/**
+ * Only the variables that verify inbound webhooks (E12-19), checked by the same rules as
+ * `getEnv`. Separate on purpose: an unrelated variable that is missing or wrong (storage, AI)
+ * must not make every webhook call fail its signature check.
+ */
+export function getWebhookEnv(): z.infer<typeof webhookEnvSchema> {
+  return webhookEnvSchema.parse(process.env);
 }

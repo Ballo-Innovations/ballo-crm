@@ -13,6 +13,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
 
+import { verifyWithAny } from "../webhook-secrets/service";
 import { emailTitle, senderEmail, verifySignature } from "./service";
 import {
   INBOUND_STATUS,
@@ -92,11 +93,13 @@ export async function handleInboundEmail({
   organisationId: string | null;
   rawBody: string;
   signature: string | null;
-  secret: string;
+  /** The secret, or every secret accepted right now for this organisation (E12-19). */
+  secret: string | readonly string[];
   now?: Date;
 }): Promise<WebhookResponse> {
   // An unknown organisation gets the same answer as a bad signature: nothing to learn from it.
-  if (!organisationId || !verifySignature(secret, rawBody, signature)) {
+  const signed = verifyWithAny([secret].flat(), (s) => verifySignature(s, rawBody, signature));
+  if (!organisationId || !signed) {
     return {
       status: 401,
       body: { error: { code: "UNAUTHENTICATED", message: "Invalid or missing signature." } },
