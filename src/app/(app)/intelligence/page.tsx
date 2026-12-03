@@ -3,7 +3,10 @@ import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
+import { CalibrationReport } from "@/components/calibration/calibration-report";
 import { CompetitorWinRates } from "@/components/competitors/win-rates";
+import { getCalibration } from "@/modules/calibration/queries";
+import { CALIBRATION_ROLES } from "@/modules/calibration/types";
 import { getCompetitorWinRates } from "@/modules/competitors/queries";
 import { listInsights, parseInsightFilter } from "@/modules/intelligence/queries";
 
@@ -28,11 +31,18 @@ export default async function IntelligencePage({
   const params = await searchParams;
   const filter = parseInsightFilter(params);
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-  const [feed, winRates] = await Promise.all([
+  const calibrates = CALIBRATION_ROLES.includes(user.role);
+  const [feed, winRates, calibration] = await Promise.all([
     listInsights(user, filter).catch(() => "error" as const),
     getCompetitorWinRates(user, { from: one(params.cfrom), to: one(params.cto) }).catch(
       () => "error" as const,
     ),
+    // E16-07: managers and admins only.
+    calibrates
+      ? getCalibration(user, { from: one(params.calfrom), to: one(params.calto) }).catch(
+          () => "error" as const,
+        )
+      : null,
   ]);
 
   return (
@@ -54,6 +64,7 @@ export default async function IntelligencePage({
         />
       )}
       <CompetitorWinRates view={winRates} />
+      {calibration && <CalibrationReport view={calibration} />}
     </>
   );
 }
