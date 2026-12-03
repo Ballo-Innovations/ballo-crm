@@ -118,6 +118,13 @@ facts)` rejects a reply that is empty, longer than 300 characters or three sente
    narratives with the real Brutus for ten seeded accounts, reads each against its facts, and
    records the result in the E5-02 PR or in the QA notes. Anything wrong becomes a new rejection
    rule in rule 3, with a test.
+10. **Extraction and classification follow the same rules (E13-06).** `extractStructured` and
+    `classifyText` take the fake Brutus from `src/lib/fake-brutus.ts`; no test calls the real one.
+    The pure `acceptExtraction` keeps a value only when it is in the source text with its quote,
+    and every failure returns null so the caller's rules decide. The labelled sets in
+    `src/modules/leadgen/ai-fixtures/` (20 or more examples per reader, triage in English, Bemba
+    and Nyanja) and the injection fixtures run as unit tests against recorded replies;
+    `scripts/ai-eval.ts` runs them against live Brutus for precision and recall, by hand only.
 
 ## Commands
 

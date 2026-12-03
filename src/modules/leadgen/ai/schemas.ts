@@ -1,0 +1,61 @@
+// leadgen AI - what each reader asks Brutus for (E13-06). The schemas go to `extractStructured`
+// and `classifyText` (src/lib/llm.ts); the enrichers and triage (E13-28, E13-29, E13-32) use
+// them, and the labelled example sets in ../ai-fixtures/ are scored against them.
+//
+// Every value is read as written in the text, so `acceptExtraction` can find it there: a date
+// stays "15 December 2026", an amount stays kwacha as printed. Callers parse them after.
+
+import { LeadTriage, Sector } from "@prisma/client";
+import { z } from "zod";
+
+export const COMPANY_PROFILE_KIND = "company-profile";
+export const TENDER_DOCUMENT_KIND = "tender-document";
+export const TRIAGE_KIND = "triage";
+
+const text = (description: string) => z.string().min(1).describe(description).optional();
+const amount = (description: string) => z.number().nonnegative().describe(description).optional();
+
+/** E13-29: a company profile from its own website. */
+export const companyProfileSchema = z.object({
+  companyName: text("The company's name as written on its own page"),
+  sector: z.enum(Sector).describe("The sector the company works in").optional(),
+  town: text("The Zambian town or city of its office"),
+  phone: text("Its public switchboard number as printed"),
+  email: text("Its public business email address as printed"),
+  services: text("What the company does, in the page's own words"),
+});
+export type CompanyProfile = z.infer<typeof companyProfileSchema>;
+export const COMPANY_PROFILE_FIELDS = [
+  "companyName",
+  "sector",
+  "town",
+  "phone",
+  "email",
+  "services",
+] as const;
+
+/** E13-32: a tender document or notice. */
+export const tenderDocumentSchema = z.object({
+  buyer: text("The procuring entity"),
+  reference: text("The tender or bid reference number"),
+  title: text("What is being procured"),
+  closingDate: text("The closing date as written"),
+  estimatedValue: amount("The estimated value or budget, in the document's currency units"),
+  currency: z.enum(["ZMW", "USD"]).describe("The currency of the amounts").optional(),
+  bidSecurity: amount("The bid security amount"),
+  clarificationEmail: text("The email address for clarifications"),
+});
+export type TenderDocument = z.infer<typeof tenderDocumentSchema>;
+export const TENDER_DOCUMENT_FIELDS = [
+  "buyer",
+  "reference",
+  "title",
+  "closingDate",
+  "estimatedValue",
+  "currency",
+  "bidSecurity",
+  "clarificationEmail",
+] as const;
+
+/** E13-28: what an inbound message is. */
+export const TRIAGE_LABELS: readonly LeadTriage[] = Object.values(LeadTriage);

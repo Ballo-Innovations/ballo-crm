@@ -1,6 +1,18 @@
 import "server-only";
 
+import type { Plan } from "@prisma/client";
+import type { z } from "zod";
+
 import { db } from "./db";
+import {
+  AI_CALL_KIND,
+  classify,
+  extract,
+  type Classification,
+  type ExtractionDeps,
+  type ExtractionSchema,
+  type Extraction,
+} from "./extraction-client";
 import { planAllows } from "./plans";
 import { tenantDb } from "./tenant-db";
 import {
@@ -87,11 +99,16 @@ export async function generateNarrativeResult(
 }
 
 async function planAllowsAi(organisationId: string): Promise<boolean> {
+  const plan = await planOf(organisationId);
+  return plan !== null && planAllows(plan, "ai");
+}
+
+async function planOf(organisationId: string): Promise<Plan | null> {
   const org = await db.organisation.findUnique({
     where: { id: organisationId },
     select: { plan: true },
   });
-  return org !== null && planAllows(org.plan, "ai");
+  return org?.plan ?? null;
 }
 
 /** `generateNarrativeResult`, returning only the text. */
@@ -102,4 +119,119 @@ export async function generateNarrative(
   opts: { everyPlan?: boolean } = {},
 ): Promise<string> {
   return (await generateNarrativeResult(organisationId, request, deps, opts)).text;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Extraction and classification (E13-06)
+// ---------------------------------------------------------------------------------------------
+
+/** Brutus reads for the lead engine per organisation per UTC day (lead engine spec, section 8). */
+export const AI_CALLS_PER_DAY: Record<Plan, number> = {
+  STARTER: 0,
+  GROWTH: 500,
+  ENTERPRISE: 3_000,
+};
+
+/** The start of today in UTC: the daily allowance resets at midnight UTC. */
+export function startOfUtcDay(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+/**
+ * The cache: `AiArtifact` rows of kind `EXTRACT:<kind>` or `CLASSIFY:<kind>`, keyed by a hash
+ * of the input (kept in `prompt`; the text itself is not stored). Per organisation through
+ * tenantDb, so one organisation is never answered with another's result. The allowance: one
+ * `AI_CALL` row per call to Brutus, counted since midnight UTC.
+ */
+function extractionDeps(organisationId: string, plan: Plan, now: () => Date): ExtractionDeps {
+  const store = tenantDb(organisationId);
+  return {
+    env: {
+      url: process.env.BRUTUS_API_URL || undefined,
+      apiKey: process.env.BRUTUS_API_KEY || undefined,
+    },
+    transport: fetchTransport,
+    store: {
+      async find(kind, key) {
+        const hit = await store.aiArtifact.findFirst({
+          where: { kind, prompt: key },
+          orderBy: { createdAt: "desc" },
+          select: { output: true },
+        });
+        return hit?.output ?? null;
+      },
+      async save({ kind, refId, key, output, model }) {
+        await store.$transaction([
+          store.aiArtifact.deleteMany({ where: { kind, prompt: key } }),
+          store.aiArtifact.create({ data: { kind, refId, prompt: key, output, model } }),
+        ]);
+      },
+    },
+    budget: {
+      async take(label) {
+        const used = await store.aiArtifact.count({
+          where: { kind: AI_CALL_KIND, createdAt: { gte: startOfUtcDay(now()) } },
+        });
+        if (used >= AI_CALLS_PER_DAY[plan]) return false;
+        await store.aiArtifact.create({
+          data: { kind: AI_CALL_KIND, refId: label, prompt: "", output: "", model: "brutus" },
+        });
+        return true;
+      },
+    },
+    warn: (message) => process.stderr.write(`${message}\n`),
+  };
+}
+
+type ExtractionOptions = { now?: () => Date };
+
+/** Null without running anything when the plan has no AI: the caller runs its rules. */
+async function aiDeps(
+  organisationId: string,
+  deps: Partial<ExtractionDeps>,
+  opts: ExtractionOptions,
+): Promise<ExtractionDeps | null> {
+  const plan = await planOf(organisationId);
+  if (plan === null || !planAllows(plan, "ai")) return null;
+  return { ...extractionDeps(organisationId, plan, opts.now ?? (() => new Date())), ...deps };
+}
+
+/**
+ * Structured values read from a page, document or message by Brutus (`crm-extract`), each kept
+ * only when it is in the text, with the quote it came from (`acceptExtraction`). Cached per
+ * organisation by kind and input hash, so a repeat makes no call. Returns null, and never
+ * throws, when the plan has no AI, the daily allowance is used up, `BRUTUS_API_KEY` is unset,
+ * or on any error, timeout, unreadable or refused reply: the caller then runs its rules.
+ * Tests pass `deps` (`createFakeBrutus` in `src/lib/fake-brutus.ts`); nothing else should.
+ */
+export async function extractStructured<S extends ExtractionSchema>(
+  organisationId: string,
+  request: { kind: string; schema: S; source: string; refId: string },
+  deps: Partial<ExtractionDeps> = {},
+  opts: ExtractionOptions = {},
+): Promise<Extraction<z.infer<S>> | null> {
+  try {
+    const ready = await aiDeps(organisationId, deps, opts);
+    return ready ? await extract(request, ready) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One of `labels` for the text, with the words that decided it, by Brutus (`crm-extract`,
+ * mode "classify"). Same rules as `extractStructured`: null means the caller's rules decide.
+ */
+export async function classifyText<L extends string>(
+  organisationId: string,
+  request: { kind: string; labels: readonly L[]; text: string; refId: string },
+  deps: Partial<ExtractionDeps> = {},
+  opts: ExtractionOptions = {},
+): Promise<Classification<L> | null> {
+  try {
+    const ready = await aiDeps(organisationId, deps, opts);
+    return ready ? await classify(request, ready) : null;
+  } catch {
+    return null;
+  }
 }
