@@ -11,6 +11,8 @@ import { CHANNEL_LABEL, type DraftResult, type IntakeItem } from "./types";
 
 export { createRateLimiter, type RateLimiter } from "@/modules/integrations/email-inbound/service";
 
+/** Shown until a rep finds out who to talk to (a tender notice names no person). */
+export const UNKNOWN_CONTACT = "Unknown contact";
 /** Shown until a rep finds out the company (an SMS from an unknown number has none). */
 export const UNKNOWN_COMPANY = "Unknown company";
 /** The lead form takes notes up to 2,000 characters; intake never writes more. */
@@ -175,7 +177,8 @@ const clean = (v: string | null | undefined, max = 120) => {
 
 /**
  * The lead fields for an item. Keeps what the person typed; fills the gaps from the email address
- * and the message. Refused when there is no email or phone, since nobody could follow it up.
+ * and the message. Refused when there is no email or phone, since nobody could follow it up,
+ * unless it carries evidence, names an account or gives a channel id (lead engine, E13-03).
  */
 export function buildLeadDraft(item: IntakeItem, now: Date): DraftResult {
   const email =
@@ -183,14 +186,18 @@ export function buildLeadDraft(item: IntakeItem, now: Date): DraftResult {
   const phone =
     (item.phone ? normalizePhone(item.phone) : null) ??
     (item.message ? findPhone(item.message) : null);
-  if (!email && !phone) return { ok: false, reason: "NO_CONTACT" };
+  // E13-03: a signal with evidence or about a known account is followed up from that, and a
+  // message on WhatsApp or Messenger is answered on the channel id it came from.
+  const signal =
+    (item.evidence?.length ?? 0) > 0 || !!item.accountId || (item.identities?.length ?? 0) > 0;
+  if (!email && !phone && !signal) return { ok: false, reason: "NO_CONTACT" };
 
   const contactName =
     clean(item.contactName) ??
     (item.from ? displayName(item.from) : null) ??
     (email ? nameFromEmail(email) : null) ??
     (phone ? formatPhone(phone) : null) ??
-    "Unknown contact";
+    UNKNOWN_CONTACT;
   const company =
     clean(item.company) ??
     (email ? (companyFromEmail(email) ?? contactName) : null) ??
