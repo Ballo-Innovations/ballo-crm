@@ -58,6 +58,67 @@ async function setup(prefix: string) {
   return { account, contact, emailOnly };
 }
 
+/** The single-contact picker now sits behind the compose flow's "Add a contact" link. */
+async function openPicker(page: import("@playwright/test").Page) {
+  await page.getByRole("button", { name: "New message" }).first().click();
+  const flow = page.getByRole("dialog", { name: "New message" });
+  await flow.getByLabel("Message").fill("Hello");
+  await flow.getByRole("button", { name: "Next: audience" }).click();
+  await flow.getByRole("button", { name: "Next: recipients" }).click();
+  await flow.getByRole("button", { name: "Not on file? Add a contact" }).click();
+}
+
+test("compose first: write, choose the audience, pick recipients, send to several", async ({
+  page,
+}, info) => {
+  test.slow();
+  const prefix = `${TAG}-${info.project.name}${info.retry}d`;
+  const { contact, emailOnly } = await setup(prefix);
+
+  await signIn(page);
+  await page.goto("/messages");
+  await page.getByRole("button", { name: "New message" }).first().click();
+  const flow = page.getByRole("dialog", { name: "New message" });
+
+  // Step 1: the message. Empty is refused.
+  await flow.getByRole("button", { name: "Next: audience" }).click();
+  await expect(flow.getByText("Write a message first.")).toBeVisible();
+  await flow.getByLabel("Message").fill("Our offices close at noon on Friday.");
+  await flow.getByRole("button", { name: "Next: audience" }).click();
+
+  // Step 2: the audience.
+  await expect(flow.getByRole("radio", { name: /Contacts/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await flow.getByRole("button", { name: "Next: recipients" }).click();
+
+  // Step 3: who. The email-only contact cannot get an SMS.
+  await flow.getByPlaceholder("Search a name or account").fill(prefix);
+  const list = flow.getByRole("list", { name: "Recipients" });
+  await expect(list.getByText(`${contact.firstName} ${contact.lastName}`)).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(list.getByText("No phone for SMS")).toBeVisible();
+  await expect(
+    list.getByRole("checkbox", {
+      name: new RegExp(`${emailOnly.firstName} ${emailOnly.lastName}`),
+    }),
+  ).toBeDisabled();
+  await flow.getByRole("checkbox", { name: /Select all who can get SMS \(1\)/ }).check();
+  await flow.getByRole("button", { name: "Send SMS to 1 person" }).click();
+
+  // One contact: straight to the conversation, the message on it.
+  await expect(page).toHaveURL(new RegExp(`c=${contact.id}`), { timeout: 15_000 });
+  const thread = page.getByRole("log", {
+    name: `Messages with ${contact.firstName} ${contact.lastName}`,
+  });
+  await expect(
+    thread.locator('[data-direction="out"]').filter({ hasText: "close at noon" }),
+  ).toBeVisible();
+  await expectNoHorizontalScroll(page);
+});
+
 test("opens a conversation, filters, and sends a WhatsApp from the composer", async ({
   page,
 }, info) => {
@@ -146,7 +207,7 @@ test("New message opens the picker; an email-only contact gets Email with the ot
 
   await signIn(page);
   await page.goto("/messages");
-  await page.getByRole("button", { name: "New message" }).first().click();
+  await openPicker(page);
   const picker = page.getByRole("dialog", { name: "New message" });
   await picker.getByPlaceholder("Search a contact or account").fill(emailOnly.lastName);
   await picker.getByRole("button", { name: new RegExp(name) }).click();
@@ -185,7 +246,7 @@ test("the picker lists matching leads, and adds a new contact to message straigh
 
   await signIn(page);
   await page.goto("/messages");
-  await page.getByRole("button", { name: "New message" }).first().click();
+  await openPicker(page);
   const picker = page.getByRole("dialog", { name: "New message" });
   await picker.getByPlaceholder("Search a contact or account").fill(`Lead${suffix}`);
   const leads = picker.getByRole("list", { name: "Leads" });

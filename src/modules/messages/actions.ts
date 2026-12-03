@@ -10,10 +10,24 @@ import { AppError } from "@/lib/errors";
 import { assertCan } from "@/lib/rbac";
 import { errorResponse, parseInput, type ErrorBody } from "@/lib/validation";
 
-import { addMessageContact, markConversationRead, retryMessage, sendMessage } from "./mutations";
-import { searchAccountOptions, searchMessageContacts, searchMessageLeads } from "./queries";
+import {
+  addMessageContact,
+  markConversationRead,
+  retryMessage,
+  sendBulkMessage,
+  sendMessage,
+} from "./mutations";
+import {
+  listAudience,
+  searchAccountOptions,
+  searchMessageContacts,
+  searchMessageLeads,
+} from "./queries";
 import {
   accountSearchSchema,
+  audienceQuerySchema,
+  type AudienceMember,
+  type BulkOutcome,
   contactSearchSchema,
   type AccountOption,
   type PickerResults,
@@ -101,6 +115,29 @@ export async function addContactAction(input: unknown): Promise<ActionResult<{ i
     const out = await addMessageContact(await sessionUser(), input);
     revalidatePath("/accounts");
     return { ok: true, data: out };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+/** Who the compose flow's message can go to, for the chosen audience and channel. */
+export async function listAudienceAction(input: unknown): Promise<ActionResult<AudienceMember[]>> {
+  try {
+    const user = await sessionUser();
+    assertCan(user, "records.view");
+    return { ok: true, data: await listAudience(user, parseInput(audienceQuerySchema, input)) };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+/** Sends one composed message to every picked contact or lead. */
+export async function sendBulkAction(input: unknown): Promise<ActionResult<BulkOutcome>> {
+  try {
+    const outcome = await sendBulkMessage(await sessionUser(), input);
+    revalidateMessages();
+    revalidatePath("/leads");
+    return { ok: true, data: outcome };
   } catch (err) {
     return { ok: false, ...errorResponse(err).body };
   }
