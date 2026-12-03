@@ -332,7 +332,8 @@ Reference: option B in `docs/03-design/reference/tabs-options.html` (click the t
 Reference: option A in `docs/03-design/reference/kanban-options.html` (drag the cards). Styles
 and markup: `kanban` in the UI kit.
 
-- **Columns** are the scoring stages: Qualify · Discover · Propose · Negotiate. Each column is a
+- **Columns** are the organisation's open stages, in its order (default Qualify · Discover ·
+  Propose · Negotiate). Each column is a
   22px-radius area tinted `--card` at 35% on the grey panel, 240px minimum width, 12px gaps.
 - **Column header:** stage name (15px/600) with the count in a small white pill; on the right
   the total and weighted total (`K3.0M · w K305K`, 12px `--mute`, tabular numbers). Under it a
