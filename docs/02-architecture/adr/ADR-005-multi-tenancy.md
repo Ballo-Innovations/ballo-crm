@@ -58,15 +58,18 @@ stages are configurable during onboarding; onboarding is helped by Brutus.
    into one first organisation, "Infratel", and turns each user's role into a membership of it.
 10. **Read-only and suspended organisations (E12-11).** What an organisation may do is one pure
     rule, `organisationAccess` in `src/lib/organisation-access.ts`: SUSPENDED when its status
-    says so; otherwise FULL when it is ACTIVE or on Enterprise; otherwise READ_ONLY from the
-    moment `trialEndsAt` has passed. Two places ask it, so no mutating path has to remember to:
+    says so; otherwise FULL on Enterprise; an ACTIVE one is FULL with no `paidUntil` (made
+    active by hand) and otherwise until `PAYMENT_GRACE_DAYS` (3) after `paidUntil`, READ_ONLY
+    from then (E12-10); a trialing one is READ_ONLY from the moment `trialEndsAt` has passed. Two places ask it, so no mutating path has to remember to:
     the tenant client refuses every create, update and delete (`isGatedWrite`; reads always
     pass), and `withAudit` refuses an audited action before it runs, which also covers the few
     audited writes to the platform's own tables (memberships, the organisation's settings) and
     stops an action before it sends or stores anything. The refusal is `FORBIDDEN` with a
     message that says how to continue. Three tables stay writable, because the platform writes
     them while an organisation only reads: `AuditLog` (an export is audited), `IntegrationLog`
-    and `AiArtifact` (the cache of Brutus replies). The two reads that tidy up as they go
+    and `AiArtifact` (the cache of Brutus replies); and `Payment` (E12-10), because paying is
+    the way out of read-only. Billing's audited writes use `asBilling`, which lets a read-only
+    organisation through and stops a suspended one; only the billing module may set it. The two reads that tidy up as they go
     (scoring a deal on first view, building an empty insights feed) skip the write instead of
     failing. Entry points with no session answer for themselves: a signed webhook gets 403 and
     stores nothing; the public enquiry form shows a notice in place of the fields; the nightly
@@ -95,7 +98,29 @@ interactive transactions the app uses. It remains the right second layer and is 
 - Each module has an `isolation.int.test.ts` that builds the same data in two organisations and
   shows one cannot read or change the other's. A new query or mutation extends it.
 - Integration tests build their own organisation (`src/test/tenant.ts`).
-- Not built yet (E12 tickets): billing and payment (until then an organisation leaves read-only
-  by being made ACTIVE from the platform console), per-organisation sectors,
+- **Billing (E12-10).** An ADMIN pays in Settings, Billing, by mobile money through Lipila
+  (`getAdapter('payments')`; the mock in mock mode). The rules are pure functions in
+  `src/modules/billing/service.ts`:
+  - The price is `seats x pricePerSeat` in ngwee for one calendar month, seats being the active
+    members (at least one, at most the plan's limit). Enterprise is "talk to us".
+  - The first payment starts the month when a running trial ends (no trial day is lost),
+    otherwise now. A renewal starts where the paid month ends, also during the grace period.
+  - Upgrading (a dearer plan while the month runs) starts now and credits the unused part of
+    the current month, rounded down to whole kwacha, leaving at least K1 to pay. A cheaper
+    plan is scheduled (`nextPlan`) and is what the renewal is for; nothing changes until the
+    month ends. During a running trial the plan switches at once without paying.
+  - A payment is PENDING until the provider confirms it: the payer approves on their phone. The
+    Billing tab asks the provider every few seconds, and the provider's callback
+    (`/api/v1/webhooks/lipila?org=<slug>`) triggers the same check; neither trusts anything
+    but the provider's status answer to our own request, and the amount and currency must
+    match ours. PENDING moves to PAID in one conditional update, so it confirms once however
+    many checks and callbacks race; the organisation is then made ACTIVE on the plan paid for
+    with `paidUntil` at the end of the month (never moved back), a patch that is safe to apply
+    again, which repairs a confirmation cut short. FAILED or ABANDONED (not approved within 15
+    minutes) changes nothing; an approval that arrives after abandoning still counts.
+  - Once `paidUntil` plus 3 days has passed without a renewal the organisation is read-only,
+    exactly like an ended trial, until it pays. The platform console's "activate" clears
+    `paidUntil` for one billed by hand.
+- Not built yet (E12 tickets): per-organisation sectors,
   currency and time zone (still the fixed list, kwacha and Lusaka time), free-form stages beyond
   the six, per-organisation webhook secrets and recommendation rules, and RLS.
