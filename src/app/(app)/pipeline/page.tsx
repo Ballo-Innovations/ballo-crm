@@ -7,6 +7,7 @@ import { Crosshair } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { getCommitteeView } from "@/modules/abm/queries";
 import { can, scopeFor } from "@/lib/rbac";
+import { decodeFill } from "@/modules/assist/service";
 import { getOpportunityPrefill, getScoreView } from "@/modules/intelligence/queries";
 import {
   getOpportunity,
@@ -63,6 +64,11 @@ export default async function PipelinePage({
     typeof raw.product === "string"
       ? await getOpportunityPrefill(user, raw.account, raw.product).catch(() => null)
       : null;
+  // E5-13: "Edit in form" on Brutus's confirm card opens the new-deal form with its values.
+  const fill =
+    openId === "new" && canCreate
+      ? decodeFill("deal", typeof raw.fill === "string" ? raw.fill : undefined)
+      : null;
   const canEditDeal = !!deal && deal !== "error" && canEditOpportunity(user, deal);
   // Managers and admins may hand an open deal to someone else; reps get an empty list.
   const owners = canEditDeal ? await listLeadOwnerOptions(user).catch(() => []) : [];
@@ -96,6 +102,7 @@ export default async function PipelinePage({
         committee={committee}
         score={score}
         prefill={prefill}
+        fill={fill}
         dealTab={raw.tab === "score" ? "score" : "overview"}
         layout={raw.view === "list" ? "list" : "board"}
       />

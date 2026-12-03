@@ -81,6 +81,7 @@ export function PipelineBoard({
   dealTab = "overview",
   layout = "board",
   prefill = null,
+  fill = null,
 }: {
   params: BoardParams;
   result: BoardResult | "error";
@@ -104,6 +105,8 @@ export function PipelineBoard({
   layout?: DealLayout;
   /** What the new-deal form starts with when opened from a recommendation (E5-03). */
   prefill?: OpportunityPrefill | null;
+  /** Values from Brutus's confirm card for the new-deal form (E5-13). */
+  fill?: Record<string, string> | null;
 }) {
   const stageConfig = useStageConfig();
   const { options: sectors } = useSectors();
@@ -490,6 +493,7 @@ export function PipelineBoard({
             score={score}
             initialTab={dealTab}
             prefill={prefill}
+            fill={fill}
             onMove={(stage) => dealCard && void move(dealCard, stage)}
             onCloseDeal={(stage) => dealCard && setClosing({ card: dealCard, stage })}
             onSaved={(id) => (openView === "new" ? setOpen(id) : router.refresh())}

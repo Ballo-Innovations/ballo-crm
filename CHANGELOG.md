@@ -21,6 +21,20 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Smart forms (E5-10 to E5-14) on the new-deal and new-lead forms:
+  - **Defaults:** the expected close starts at today plus your typical won-deal cycle.
+  - **Suggestions:** one tap fills the typical value of similar deals or adds a recommended
+    product.
+  - **Duplicate check:** a likely duplicate lead, account or open deal is flagged with a link
+    to it.
+  - **Fill with Brutus:** reads pasted notes, an email or a signature into the fields, with
+    Undo. Brutus keeps only values quoted from the text; rules fill in without Brutus.
+  - **Before you save:** notes on a past or far-off close date, an unusual amount, a missing
+    product or no contacts. They never block saving.
+  - **Edit in form:** Brutus's confirm card for a new deal or lead can open the normal form,
+    filled with the proposed values.
+
+  Nothing is saved until you tap Save.
 - Lead profile (E13-45): one per organisation, what it sells, to whom and where. `getLeadProfile` is the one read for every lead source and the fit score; onboarding gains a "Who you sell to" step drafted by Brutus (template when Brutus is off) and saved only on finish; Settings has a Lead profile tab with field errors; every change audited; the demo organisation is seeded with its connectivity, towers, fibre and data-centre profile.
 - Accounts: Quick add and the command palette have New account, which opens a form in the
   Accounts drawer (name, sector, tier, lifecycle, city, website, size; managers pick the owner)
