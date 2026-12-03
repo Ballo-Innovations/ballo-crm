@@ -188,7 +188,7 @@ describe("discovery on a deal", () => {
     const audits = await org.db.auditLog.findMany({
       where: { entity: "DiscoveryAnswer" },
       select: { action: true },
-      orderBy: { createdAt: "asc" },
+      orderBy: { at: "asc" },
     });
     expect(audits.map((a) => a.action)).toEqual(["CREATE", "UPDATE"]);
   });
