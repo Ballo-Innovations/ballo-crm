@@ -26,6 +26,7 @@ import {
 import { buildRecommendationPrompt, recommendationFallback } from "./narrative/service";
 import { buildWhitespaceMatrix } from "./recommender/service";
 import type { WhitespaceMatrix } from "./recommender/types";
+import { loadRules } from "./rules/queries";
 import { ESCALATION_META_KEY, ESCALATION_OPEN } from "./service";
 import { focusLimit, rankFocus, toScoreView } from "./service";
 import type {
@@ -221,11 +222,13 @@ export async function getSectorWhitespace(
   now: Date = new Date(),
 ): Promise<WhitespaceMatrix> {
   const db = tenantDb(user.organisationId);
-  const [catalogue, accounts] = await Promise.all([
+  const [catalogue, rules, accounts] = await Promise.all([
     db.product.findMany({
       select: { code: true, name: true, category: true, listPrice: true },
       orderBy: [{ category: "asc" }, { code: "asc" }],
     }),
+    // The organisation's own rules (E12-20).
+    loadRules(db),
     db.account.findMany({
       where: { AND: [accountReadFilter(user), { sector }] },
       take: 500,
@@ -290,6 +293,7 @@ export async function getSectorWhitespace(
       },
     })),
     catalogue,
+    rules,
   );
 }
 

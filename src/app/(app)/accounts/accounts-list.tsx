@@ -147,6 +147,7 @@ export function AccountsList({
   consent = null,
   deals = [],
   recommendations = null,
+  rulesOn = true,
   canCreateDeal = false,
   canRegenerate = false,
   canContact = false,
@@ -169,6 +170,8 @@ export function AccountsList({
   deals?: AccountDeal[];
   /** The open account's recommendations (E5-03); null hides the section. */
   recommendations?: RecommendationCard[] | null;
+  /** The organisation has recommendation rules switched on (E12-20); false explains an empty list. */
+  rulesOn?: boolean;
   canCreateDeal?: boolean;
   editFields?: AccountEditFields | null;
   owners?: { id: string; name: string }[];
@@ -399,6 +402,7 @@ export function AccountsList({
           consent={consent}
           deals={deals}
           recommendations={recommendations}
+          rulesOn={rulesOn}
           canCreateDeal={canCreateDeal}
           canRegenerate={canRegenerate}
           canContact={canContact}

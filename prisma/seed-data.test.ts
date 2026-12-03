@@ -19,8 +19,11 @@ import {
   seedPlaybook,
   seedSuggestedLeads,
   seedProducts,
+  seedRecommendationRules,
   seedUsers,
 } from "./seed-data";
+import { defaultRuleInputs } from "../src/modules/intelligence/rules/service";
+import { DEFAULT_SECTOR_KEYS } from "../src/modules/sectors/types";
 
 // E0-10: seed v0 = users, products, 5 accounts (docs/05-qa/03-demo-data-seed-spec.md).
 
@@ -113,6 +116,17 @@ describe("seed products", () => {
     expect(products.length).toBeGreaterThan(0);
     expect(new Set(products.map((product) => product.code)).size).toBe(products.length);
     for (const product of products) expect(Number.isInteger(product.listPrice)).toBe(true);
+  });
+});
+
+// E12-20: the demo organisation keeps the spec's six rules, each naming its own products.
+describe("seed recommendation rules", () => {
+  it("are the engine's default set for the seeded catalogue and sectors", () => {
+    const expected = defaultRuleInputs(seedProducts(), DEFAULT_SECTOR_KEYS).map(
+      ({ number, input: { enabled: _on, ...rule } }) => ({ number, ...rule }),
+    );
+    expect(seedRecommendationRules()).toEqual(expected);
+    expect(expected.map((r) => r.number)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });
 

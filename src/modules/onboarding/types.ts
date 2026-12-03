@@ -12,6 +12,7 @@ import {
 import { isTimeZone } from "@/lib/dates";
 import { isCurrency } from "@/lib/money";
 
+import { MAX_DRAFT_RULES, ruleInputSchema } from "@/modules/intelligence/rules/types";
 import { stageSettingsSchema } from "@/modules/pipeline/types";
 import { proposedSectorsSchema } from "@/modules/sectors/types";
 
@@ -71,12 +72,17 @@ export const setupProductSchema = z.object({
 export type SetupProduct = z.output<typeof setupProductSchema>;
 
 /**
- * What the wizard saves: the organisation's stage settings, its sectors (E12-15) and its starter
- * catalogue. Sectors left out keep the organisation's list as it is.
+ * What the wizard saves: the organisation's stage settings, its sectors (E12-15), its starter
+ * catalogue and the recommendation rules the admin kept (E12-20). Sectors left out keep the
+ * organisation's list as it is; rules left out add none.
  */
 export const setupSchema = z.object({
   stages: stageSettingsSchema,
   sectors: proposedSectorsSchema.optional(),
+  rules: z
+    .array(ruleInputSchema)
+    .max(MAX_DRAFT_RULES, `Keep up to ${MAX_DRAFT_RULES} rules here; add more in Settings.`)
+    .optional(),
   products: z
     .array(setupProductSchema)
     .max(MAX_SETUP_PRODUCTS, `Add up to ${MAX_SETUP_PRODUCTS} products here; the rest can follow.`)

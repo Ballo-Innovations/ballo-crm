@@ -72,6 +72,7 @@ export function AccountDrawer({
   consent = null,
   deals = [],
   recommendations = null,
+  rulesOn = true,
   canCreateDeal = false,
   canRegenerate = false,
   canContact = false,
@@ -100,6 +101,8 @@ export function AccountDrawer({
   deals?: AccountDeal[];
   /** The open account's recommendations (E5-03); null hides the section. */
   recommendations?: RecommendationCard[] | null;
+  /** The organisation has recommendation rules switched on (E12-20); false explains an empty list. */
+  rulesOn?: boolean;
   canCreateDeal?: boolean;
   canRegenerate?: boolean;
   /** Call and SMS buttons on contacts (E9-06). */
@@ -310,6 +313,7 @@ export function AccountDrawer({
             <RecommendationCards
               accountId={account.id}
               cards={recommendations}
+              rulesOn={rulesOn}
               canCreate={canCreateDeal}
               canRegenerate={canRegenerate}
             />

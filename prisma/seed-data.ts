@@ -151,6 +151,50 @@ export function seedPlaybook(): SeedPlaybook {
   return loadJson<SeedPlaybook>("playbook.json");
 }
 
+/** One of the demo organisation's recommendation rules (E12-20), as `RecommendationRule` stores it. */
+export type SeedRule = {
+  number: number;
+  has: string[];
+  hasCategory: string | null;
+  sectors: string[];
+  minSites: number | null;
+  peerAdoptionAbove: number | null;
+  recommend: string;
+  probability: number;
+  reason: string;
+};
+
+type JsonRule = {
+  id: number;
+  has?: string[];
+  hasCategory?: string;
+  sectors?: string[];
+  minSites?: number;
+  peerAdoptionAbove?: number;
+  recommend: string;
+  p: number;
+  reason: string;
+};
+
+/**
+ * The demo organisation's rules: the spec's six (prisma/seed/recommendation-rules.json, which a
+ * unit test holds equal to the engine's default set). The seed ships without src/, so it reads
+ * the JSON copy rather than the code.
+ */
+export function seedRecommendationRules(): SeedRule[] {
+  return loadJson<{ rules: JsonRule[] }>("recommendation-rules.json").rules.map((r) => ({
+    number: r.id,
+    has: r.has ?? [],
+    hasCategory: r.hasCategory ?? null,
+    sectors: r.sectors ?? [],
+    minSites: r.minSites ?? null,
+    peerAdoptionAbove: r.peerAdoptionAbove ?? null,
+    recommend: r.recommend,
+    probability: r.p,
+    reason: r.reason,
+  }));
+}
+
 type SampleAccount = {
   name: string;
   sector: SectorKey;

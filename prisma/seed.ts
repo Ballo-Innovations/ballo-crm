@@ -30,6 +30,7 @@ import {
   seedPlaybook,
   seedSuggestedLeads,
   seedProducts,
+  seedRecommendationRules,
   seedsDemoPlatformAdmin,
   seedSheets,
   seedUsers,
@@ -206,6 +207,16 @@ async function main() {
       where: { organisationId_name: { ...ORG, name: template.name } },
       update: {},
       create: template,
+    });
+  }
+
+  // The demo's recommendation rules (E12-20). A rule already there is left as it is, so an
+  // admin's edits on a shared environment survive a seed without --reset.
+  for (const { number, ...rule } of seedRecommendationRules()) {
+    await db.recommendationRule.upsert({
+      where: { organisationId_number: { ...ORG, number } },
+      update: {},
+      create: { number, ...rule },
     });
   }
 

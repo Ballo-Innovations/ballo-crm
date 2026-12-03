@@ -5,6 +5,7 @@
 import type { Stage } from "@prisma/client";
 
 import { currencyName, DEFAULT_CURRENCY, toMinorUnits } from "@/lib/money";
+import { acceptDraftRules, draftRulesPromptLines } from "@/modules/intelligence/rules/service";
 import { DEFAULT_STAGE_CONFIG } from "@/modules/pipeline/service";
 import { OPEN_STAGES, type StageSetting } from "@/modules/pipeline/types";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
@@ -23,6 +24,7 @@ export function templateSetup(): Setup {
     stages: Object.values(DEFAULT_STAGE_CONFIG),
     sectors: DEFAULT_SECTORS.map((s) => s.name),
     products: [],
+    rules: [],
   };
 }
 
@@ -42,9 +44,10 @@ export function buildSetupPrompt(profile: BusinessProfile): string {
     "Give each stage you keep a short name this company's sales team would use (at most 40 characters) and a win probability in percent (1 to 99) that never goes down from one stage to the next. Keep at least two stages; leave out a stage only if this kind of sale does not need it.",
     `Propose between 3 and ${MAX_SETUP_SECTORS} sectors (industries) its customers are in, each a short name of at most 40 characters, most important first. Use the standard ones where they fit: ${DEFAULT_SECTORS.map((s) => s.name).join(", ")}.`,
     `Propose at most ${MAX_SETUP_PRODUCTS} products or services it sells: a short code (letters and digits, at most 12), a name, a category and a typical annual price in ${currencyName(profile.currency ?? DEFAULT_CURRENCY)} (${profile.currency ?? DEFAULT_CURRENCY}).`,
+    ...draftRulesPromptLines(),
     "",
     "Reply with JSON only, no other text, in exactly this shape:",
-    '{"stages":[{"stage":"QUALIFY","name":"...","probability":10}],"sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}]}',
+    '{"stages":[{"stage":"QUALIFY","name":"...","probability":10}],"sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}],"rules":[{"has":["..."],"recommend":"...","probability":40,"reason":"..."}]}',
   ].join("\n");
 }
 
@@ -131,7 +134,18 @@ export function acceptSetupReply(reply: string, currency: string = DEFAULT_CURRE
     sectors = names.slice(0, MAX_SETUP_SECTORS);
   }
 
-  const parsed = setupSchema.safeParse({ stages, sectors, products });
+  // Recommendation rules (E12-20): only ones naming the products above survive.
+  const drafted = acceptDraftRules(
+    json.rules,
+    products.flatMap((p) =>
+      isRecord(p) && typeof p.code === "string" && typeof p.category === "string"
+        ? [{ code: p.code, category: p.category.trim() }]
+        : [],
+    ),
+  );
+  if (!drafted.ok) return { ok: false, reason: drafted.reason };
+
+  const parsed = setupSchema.safeParse({ stages, sectors, products, rules: drafted.rules });
   if (!parsed.success) {
     return { ok: false, reason: parsed.error.issues[0]?.message ?? "invalid setup" };
   }

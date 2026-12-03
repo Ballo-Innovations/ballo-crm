@@ -38,6 +38,7 @@ import { listTemplates } from "@/modules/templates/queries";
 import { listWebhookEndpoints } from "@/modules/webhooks/queries";
 
 import { getEmailTemplates, listTemplateRows } from "@/modules/contracts/queries";
+import { getRuleSettings } from "@/modules/intelligence/rules/queries";
 
 import { ApiDocsTab } from "./api-docs-tab";
 import { ContractsTab } from "./contracts-tab";
@@ -52,6 +53,7 @@ import { LeadWebhooksLoading, LeadWebhooksSection } from "./lead-webhooks-sectio
 import { OrganisationLoading, OrganisationTab } from "./organisation-tab";
 import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
+import { RulesLoading, RulesTab } from "./rules-tab";
 import { SectorsLoading, SectorsTab } from "./sectors-tab";
 import { DiscountLimits } from "@/components/quotes/discount-limits";
 import { getDiscountLimits } from "@/modules/quotes/queries";
@@ -76,6 +78,7 @@ const TABS = [
   { key: "contracts", label: "Contracts" },
   { key: "lead-profile", label: "Lead profile" },
   { key: "lead-sources", label: "Lead sources" },
+  { key: "rules", label: "Recommendations" },
   { key: "keys", label: "API keys" },
   { key: "webhooks", label: "Webhooks" },
   { key: "api", label: "API docs" },
@@ -183,6 +186,10 @@ export default async function SettingsPage({
           <Suspense fallback={<LeadProfileLoading />}>
             <LeadProfileSection user={user} />
           </Suspense>
+        ) : tab === "rules" ? (
+          <Suspense fallback={<RulesLoading />}>
+            <RulesSection user={user} />
+          </Suspense>
         ) : tab === "products" ? (
           <>
             <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
@@ -243,6 +250,11 @@ async function OrganisationSection({ user }: { user: SessionUser }) {
   return (
     <OrganisationTab settings={await getOrganisationSettings(user).catch(() => "error" as const)} />
   );
+}
+
+/** E12-20: the organisation's own recommendation rules, read inside their own loading boundary. */
+async function RulesSection({ user }: { user: SessionUser }) {
+  return <RulesTab view={await getRuleSettings(user).catch(() => "error" as const)} />;
 }
 
 /** Read inside its own boundary, so the tab shows its loading state while the stages load. */

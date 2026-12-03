@@ -89,8 +89,11 @@ export const sectorListSchema = z
     if (new Set(keys).size !== keys.length) issue("Send each sector once.");
   });
 
-/** A sector with how many records use it, for Settings. */
-export type SectorSetting = SectorOption & { accounts: number; leads: number };
+/**
+ * A sector with how many records use it, for Settings. `rules` counts the recommendation rules
+ * that name it (E12-20); left out, none do.
+ */
+export type SectorSetting = SectorOption & { accounts: number; leads: number; rules?: number };
 
 /** The names onboarding proposes (Brutus or the template), in order. */
 export const proposedSectorsSchema = z
