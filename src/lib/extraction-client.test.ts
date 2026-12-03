@@ -381,13 +381,13 @@ describe("the task sent to Brutus", () => {
     ]);
   });
 
-  it("the cache key changes with the text, the kind and the fields", () => {
+  it("the cache key changes with the text, the kind and the fields", async () => {
     const fields = describeFields(schema);
-    const a = inputHash(buildExtractTask("k", fields, "text one"));
-    expect(inputHash(buildExtractTask("k", fields, "text one"))).toBe(a);
-    expect(inputHash(buildExtractTask("k", fields, "text two"))).not.toBe(a);
-    expect(inputHash(buildExtractTask("other", fields, "text one"))).not.toBe(a);
-    expect(inputHash(buildExtractTask("k", fields.slice(1), "text one"))).not.toBe(a);
+    const a = await inputHash(buildExtractTask("k", fields, "text one"));
+    expect(await inputHash(buildExtractTask("k", fields, "text one"))).toBe(a);
+    expect(await inputHash(buildExtractTask("k", fields, "text two"))).not.toBe(a);
+    expect(await inputHash(buildExtractTask("other", fields, "text one"))).not.toBe(a);
+    expect(await inputHash(buildExtractTask("k", fields.slice(1), "text one"))).not.toBe(a);
     expect(a).toMatch(/^sha256:[0-9a-f]{64}$/);
   });
 });
