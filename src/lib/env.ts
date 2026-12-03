@@ -58,3 +58,18 @@ export type Env = z.infer<typeof envSchema>;
 export function getEnv(): Env {
   return envSchema.parse(process.env);
 }
+
+const webhookEnvSchema = envSchema.pick({
+  EMAIL_WEBHOOK_SECRET: true,
+  BALLOADS_WEBHOOK_SECRET: true,
+  WEBHOOK_ENCRYPTION_KEY: true,
+});
+
+/**
+ * Only the variables that verify inbound webhooks (E12-19), checked by the same rules as
+ * `getEnv`. Separate on purpose: an unrelated variable that is missing or wrong (storage, AI)
+ * must not make every webhook call fail its signature check.
+ */
+export function getWebhookEnv(): z.infer<typeof webhookEnvSchema> {
+  return webhookEnvSchema.parse(process.env);
+}

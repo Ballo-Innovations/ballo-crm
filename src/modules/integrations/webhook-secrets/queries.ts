@@ -4,7 +4,7 @@
 import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
-import { getEnv } from "@/lib/env";
+import { getEnv, getWebhookEnv } from "@/lib/env";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 
@@ -23,21 +23,30 @@ export type WebhookSecretConfig = {
   appUrl: string;
 };
 
-/** From the environment. A broken environment means no key and no fallback: every call is 401. */
+/**
+ * From the environment: only the webhook variables, so nothing unrelated can switch verification
+ * off. If those are invalid, there is no key and no fallback: every call is 401.
+ */
 export function webhookSecretConfig(): WebhookSecretConfig {
+  const appUrl = appUrlForDisplay();
   try {
-    const env = getEnv();
+    const env = getWebhookEnv();
     return {
       key: env.WEBHOOK_ENCRYPTION_KEY,
       fallback: { EMAIL_INBOUND: env.EMAIL_WEBHOOK_SECRET, BALLOADS: env.BALLOADS_WEBHOOK_SECRET },
-      appUrl: env.NEXTAUTH_URL,
+      appUrl,
     };
   } catch {
-    return {
-      key: undefined,
-      fallback: { EMAIL_INBOUND: undefined, BALLOADS: undefined },
-      appUrl: "",
-    };
+    return { key: undefined, fallback: { EMAIL_INBOUND: undefined, BALLOADS: undefined }, appUrl };
+  }
+}
+
+/** The app's address, only to show full webhook URLs; without it Settings shows the paths. */
+function appUrlForDisplay(): string {
+  try {
+    return getEnv().NEXTAUTH_URL;
+  } catch {
+    return "";
   }
 }
 
