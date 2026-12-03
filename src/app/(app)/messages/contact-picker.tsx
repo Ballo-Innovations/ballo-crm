@@ -56,6 +56,7 @@ export function ContactPicker({
 
   return (
     <DockedDrawer
+      record={false}
       open={open}
       onClose={onClose}
       title={mode === "add" ? "Add a contact" : "New message"}

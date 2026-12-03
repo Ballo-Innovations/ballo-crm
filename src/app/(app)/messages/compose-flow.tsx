@@ -163,6 +163,7 @@ export function ComposeFlow({
 
   return (
     <DockedDrawer
+      record={false}
       open={open}
       onClose={onClose}
       title="New message"
@@ -241,9 +242,13 @@ export function ComposeFlow({
               />
             </label>
           )}
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-semibold">Message</span>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="compose-body" className="text-[13px] font-semibold">
+              Message
+            </label>
             <textarea
+              id="compose-body"
+              aria-describedby="compose-count"
               ref={bodyRef}
               value={body}
               rows={channel === "email" ? 8 : 5}
@@ -251,6 +256,7 @@ export function ComposeFlow({
               className={cn(field, "resize-y")}
             />
             <span
+              id="compose-count"
               className={cn(
                 "text-mute self-end text-xs tabular-nums",
                 body.length > BODY_MAX[channel] && "text-danger",
@@ -258,7 +264,7 @@ export function ComposeFlow({
             >
               {body.length.toLocaleString("en-GB")} / {BODY_MAX[channel].toLocaleString("en-GB")}
             </span>
-          </label>
+          </div>
           {error && (
             <p role="alert" className="text-danger text-sm">
               {error}
@@ -424,7 +430,7 @@ export function ComposeFlow({
               {error}
             </p>
           )}
-          <div className="bg-shell sticky bottom-0 flex justify-between gap-2 pt-2">
+          <div className="bg-card border-line sticky -bottom-5 z-10 -mx-6 -mb-5 flex justify-between gap-2 border-t px-6 py-4">
             <AppButton variant="secondary" icon={ArrowLeft} onClick={() => setStep("audience")}>
               Back
             </AppButton>
