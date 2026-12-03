@@ -51,6 +51,8 @@ test("onboarding drafts the lead profile and saves it only when the admin finish
   await expect(page.getByRole("heading", { level: 1, name: "Your pipeline stages" })).toBeVisible({
     timeout: 40_000,
   });
+  await page.getByRole("button", { name: "Next: sectors" }).click();
+  await expect(page.getByTestId("sector-row").first()).toBeVisible();
   await page.getByRole("button", { name: "Next: products" }).click();
   await page.getByRole("button", { name: "Add a product" }).click();
   const row = page.getByTestId("product-row").last();

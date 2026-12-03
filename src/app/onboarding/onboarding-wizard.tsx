@@ -111,6 +111,13 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
     .map((p) => ({ code: p.code.trim().toUpperCase(), name: p.name.trim() || p.code }));
 
   const toProfile = () => {
+    // Sectors renamed or removed on the sectors step can no longer be picked.
+    const names = new Set(sectors.map((row) => row.name.trim()).filter(Boolean));
+    setProfile((f) => ({
+      ...f,
+      sectors: f.sectors.filter((n) => names.has(n)),
+      excludedSectors: f.excludedSectors.filter((n) => names.has(n)),
+    }));
     // Until the admin picks, the profile names every product they set up.
     if (!productsTouched) {
       setProfile((f) => ({ ...f, products: productChoices.map((p) => p.code) }));
@@ -415,6 +422,10 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
             form={profile}
             errors={profileErrors}
             catalogue={productChoices}
+            sectorOptions={sectors
+              .map((row) => row.name.trim())
+              .filter(Boolean)
+              .map((name) => ({ value: name, label: name }))}
             disabled={saving}
             onChange={(patch, field) => {
               if ("products" in patch) setProductsTouched(true);

@@ -135,6 +135,7 @@ function LeadProfileFormView({ view }: { view: LeadProfileView }) {
         form={form}
         errors={errors}
         catalogue={view.catalogue}
+        sectorOptions={view.sectorOptions.map((o) => ({ value: o.key, label: o.name }))}
         onChange={change}
         disabled={saving}
       />

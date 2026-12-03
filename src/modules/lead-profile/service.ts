@@ -65,14 +65,19 @@ export function profileReady(profile: Pick<LeadProfileData, "sectors" | "searchP
 
 /**
  * Brutus's reading of the business description laid over the template: each list Brutus found
- * replaces the template's, the rest stay. The result still has to pass `acceptLeadProfile`.
+ * replaces the template's, the rest stay. Sectors are kept only where they match one of the
+ * organisation's own (`sectorOptions`, by key or name). The result still has to pass
+ * `acceptLeadProfile`.
  */
 export function draftLeadProfile(
   template: LeadProfileData,
   found: LeadProfileExtraction,
+  sectorOptions: readonly { key: string; name: string }[] = [],
 ): ProfileCheck {
   const draft: Record<string, unknown> = { ...template };
-  for (const [key, value] of Object.entries(found)) {
+  const { sectors, ...rest } = found;
+  if (sectors?.length) draft.sectors = resolveSectors(sectors, sectorOptions).keys;
+  for (const [key, value] of Object.entries(rest)) {
     if (Array.isArray(value) && value.length > 0) draft[key] = value;
   }
   return acceptLeadProfile(draft);
@@ -145,4 +150,26 @@ export function profileFieldErrors(
     if (field && !(field in out)) out[field] = message;
   }
   return out;
+}
+
+export type SectorResolution = { keys: string[]; unknown: string[] };
+
+/**
+ * The organisation's sector keys for the values given, each matched by key or by name (any
+ * case), in order and without repeats. Values that match neither are returned as `unknown`.
+ */
+export function resolveSectors(
+  values: readonly string[],
+  options: readonly { key: string; name: string }[],
+): SectorResolution {
+  const byKey = new Map(options.map((o) => [o.key, o.key]));
+  const byName = new Map(options.map((o) => [o.name.trim().toLowerCase(), o.key]));
+  const keys: string[] = [];
+  const unknown: string[] = [];
+  for (const value of values) {
+    const key = byKey.get(value) ?? byName.get(value.trim().toLowerCase());
+    if (!key) unknown.push(value);
+    else if (!keys.includes(key)) keys.push(key);
+  }
+  return { keys, unknown };
 }

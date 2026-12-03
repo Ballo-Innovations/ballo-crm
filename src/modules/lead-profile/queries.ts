@@ -6,6 +6,7 @@ import "server-only";
 import type { SessionUser } from "@/lib/auth";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
+import { listSectorOptions } from "@/modules/sectors/queries";
 
 import { profileReady, templateLeadProfile } from "./service";
 import {
@@ -66,9 +67,15 @@ export async function getLeadProfile(organisationId: string): Promise<LeadProfil
 /** Settings, Lead profile (ADMIN only): the profile, the catalogue to pick from, and readiness. */
 export async function getLeadProfileView(user: SessionUser): Promise<LeadProfileView> {
   assertCan(user, "admin.manage");
-  const [profile, catalogue] = await Promise.all([
+  const db = tenantDb(user.organisationId);
+  const [profile, catalogue, sectors] = await Promise.all([
     getLeadProfile(user.organisationId),
-    catalogueOf(tenantDb(user.organisationId)),
+    catalogueOf(db),
+    listSectorOptions(db),
   ]);
-  return { profile, catalogue, ready: profileReady(profile) };
+  const named = new Set([...profile.sectors, ...profile.excludedSectors]);
+  const sectorOptions = sectors
+    .filter((s) => !s.archived || named.has(s.key))
+    .map(({ key, name }) => ({ key, name }));
+  return { profile, catalogue, sectorOptions, ready: profileReady(profile) };
 }

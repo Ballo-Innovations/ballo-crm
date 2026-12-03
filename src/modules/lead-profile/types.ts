@@ -1,10 +1,10 @@
 // lead-profile module - what an organisation sells, to whom and where (E13-45, lead engine spec).
 //
 // Types and zod schemas. One schema holds both a person's own entries and Brutus's draft
-// (`acceptLeadProfile`), so a draft can never hold what a person could not type. Enums come
-// from Prisma.
+// (`acceptLeadProfile`), so a draft can never hold what a person could not type. Sectors are
+// the organisation's own (E12-15): stored by key; onboarding may name one by its name before
+// it has a key, and the save resolves names to keys (`resolveSectors`).
 
-import { Sector } from "@prisma/client";
 import { z } from "zod";
 
 /** Company size bands, by staff count. The fit score matches a lead's size against these. */
@@ -82,10 +82,15 @@ function textList(noun: string) {
 }
 
 const sectorList = z
-  .array(z.enum(Sector, { error: "Pick sectors from the list." }), {
+  .array(z.string({ error: "Pick sectors from the list." }), {
     error: "Pick sectors from the list.",
   })
-  .transform((all) => [...new Set(all)]);
+  .transform(tidyList)
+  .pipe(
+    z
+      .array(z.string().max(40, "Pick sectors from the list."))
+      .max(MAX_ITEMS, `Add up to ${MAX_ITEMS} of these.`),
+  );
 
 const textLists = Object.fromEntries(
   TEXT_LISTS.map((key) => [key, textList(ITEM_NOUN[key])]),
@@ -114,7 +119,8 @@ export const leadProfileSchema = z
     ...textLists,
   })
   .superRefine((profile, ctx) => {
-    const both = profile.excludedSectors.filter((s) => profile.sectors.includes(s));
+    const sold = new Set(profile.sectors.map((s) => s.toLowerCase()));
+    const both = profile.excludedSectors.filter((s) => sold.has(s.toLowerCase()));
     if (both.length) {
       ctx.addIssue({
         code: "custom",
@@ -140,6 +146,8 @@ export type LeadProfileView = {
   profile: LeadProfile;
   /** The organisation's product catalogue, to pick from. */
   catalogue: { code: string; name: string }[];
+  /** The organisation's sectors in use (and any archived one the profile still names). */
+  sectorOptions: { key: string; name: string }[];
   ready: boolean;
 };
 
@@ -147,26 +155,40 @@ export type LeadProfileView = {
 export type LeadProfileDraft = { profile: LeadProfileData; source: "ai" | "template" };
 
 /**
- * What Brutus is asked to read out of a business description (`extractStructured`). Every value
- * must be in the description word for word, so the draft only repeats what the admin wrote.
+ * What Brutus is asked to read out of a business description (`extractStructured`), for one
+ * organisation: sectors are labels from its own list (`sectorKeys`), every other value must be
+ * in the description word for word, so the draft only repeats what the admin wrote.
  */
-export const leadProfileExtractionSchema = z.object({
-  sectors: z.array(z.enum(Sector)).describe("Sectors of the customers it sells to").optional(),
-  buyerRoles: z
-    .array(z.string().min(1))
-    .describe("Job titles of the people who buy from it")
-    .optional(),
-  countries: z.array(z.string().min(1)).describe("Countries it serves").optional(),
-  regions: z.array(z.string().min(1)).describe("Provinces or regions it serves").optional(),
-  towns: z.array(z.string().min(1)).describe("Towns or cities it serves").optional(),
-  searchPhrases: z
-    .array(z.string().min(1))
-    .describe("Short phrases naming what it sells, as a buyer would search for them")
-    .optional(),
-  keywords: z.array(z.string().min(1)).describe("Single words for what it sells").optional(),
-  exampleCustomers: z
-    .array(z.string().min(1))
-    .describe("Named companies that are its customers")
-    .optional(),
-});
-export type LeadProfileExtraction = z.infer<typeof leadProfileExtractionSchema>;
+export function leadProfileExtractionSchema(sectorKeys: readonly string[]) {
+  const text = (description: string) => z.array(z.string().min(1)).describe(description).optional();
+  const sectors =
+    sectorKeys.length > 0
+      ? z
+          .array(z.enum(sectorKeys as [string, ...string[]]))
+          .describe("Sectors of the customers it sells to")
+          .optional()
+      : text("Sectors of the customers it sells to");
+  return z.object({
+    sectors,
+    buyerRoles: text("Job titles of the people who buy from it"),
+    countries: text("Countries it serves"),
+    regions: text("Provinces or regions it serves"),
+    towns: text("Towns or cities it serves"),
+    searchPhrases: text("Short phrases naming what it sells, as a buyer would search for them"),
+    keywords: text("Single words for what it sells"),
+    exampleCustomers: text("Named companies that are its customers"),
+  });
+}
+export type LeadProfileExtraction = {
+  [
+    K in
+      | "sectors"
+      | "buyerRoles"
+      | "countries"
+      | "regions"
+      | "towns"
+      | "searchPhrases"
+      | "keywords"
+      | "exampleCustomers"
+  ]?: string[];
+};

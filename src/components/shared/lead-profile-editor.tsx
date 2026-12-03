@@ -1,9 +1,6 @@
 "use client";
 
-import type { Sector } from "@prisma/client";
-
 import { cn } from "@/lib/utils";
-import { SECTOR_LABEL, SECTORS } from "@/modules/accounts/types";
 import type { LeadProfileForm } from "@/modules/lead-profile/service";
 import { SIZE_BANDS, type TextList } from "@/modules/lead-profile/types";
 
@@ -55,12 +52,15 @@ export function LeadProfileEditor({
   form,
   errors,
   catalogue,
+  sectorOptions,
   onChange,
   disabled,
 }: {
   form: LeadProfileForm;
   errors: ProfileErrors;
   catalogue: { code: string; name: string }[];
+  /** The sectors to pick from: `value` is what is saved (a key, or a name during onboarding). */
+  sectorOptions: { value: string; label: string }[];
   onChange: (patch: Partial<LeadProfileForm>, field: string) => void;
   disabled?: boolean;
 }) {
@@ -90,10 +90,10 @@ export function LeadProfileEditor({
         <Field name="sectors" label="Sectors" error={errors.sectors}>
           <Toggles
             name="sectors"
-            options={SECTORS.map((s) => ({ value: s, label: SECTOR_LABEL[s] }))}
+            options={sectorOptions}
             picked={form.sectors}
             disabled={disabled}
-            onToggle={(v) => onChange({ sectors: toggle(form.sectors, v as Sector) }, "sectors")}
+            onToggle={(v) => onChange({ sectors: toggle(form.sectors, v) }, "sectors")}
           />
         </Field>
         <Field name="sizeBands" label="Company size (staff)" error={errors.sizeBands}>
@@ -121,14 +121,11 @@ export function LeadProfileEditor({
             >
               <Toggles
                 name="excludedSectors"
-                options={SECTORS.map((s) => ({ value: s, label: SECTOR_LABEL[s] }))}
+                options={sectorOptions}
                 picked={form.excludedSectors}
                 disabled={disabled}
                 onToggle={(v) =>
-                  onChange(
-                    { excludedSectors: toggle(form.excludedSectors, v as Sector) },
-                    "excludedSectors",
-                  )
+                  onChange({ excludedSectors: toggle(form.excludedSectors, v) }, "excludedSectors")
                 }
               />
             </Field>

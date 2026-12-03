@@ -9,6 +9,7 @@ import {
   profileFieldErrors,
   profileReady,
   profileToForm,
+  resolveSectors,
   sameProfile,
   templateLeadProfile,
   unknownProducts,
@@ -68,8 +69,9 @@ describe("acceptLeadProfile", () => {
     expect(out.ok && out.profile.sectors).toEqual(["MINING"]);
   });
 
-  it("refuses an unknown sector, size band or product code, on that field", () => {
-    const sector = acceptLeadProfile(filled({ sectors: ["FARMING" as "MINING"] }));
+  it("refuses a malformed sector, an unknown size band or product code, on that field", () => {
+    // Whether the organisation has the sector is the save's check (resolveSectors).
+    const sector = acceptLeadProfile(filled({ sectors: ["S".repeat(41)] }));
     expect(sector).toMatchObject({ ok: false, fields: { sectors: "Pick sectors from the list." } });
     const band = acceptLeadProfile(filled({ sizeBands: ["huge" as "1-49"] }));
     expect(band).toMatchObject({ ok: false, fields: { sizeBands: expect.any(String) } });
@@ -131,20 +133,28 @@ describe("profileReady", () => {
 
 describe("draftLeadProfile", () => {
   it("lays what Brutus found over the template and keeps the rest", () => {
-    const out = draftLeadProfile(template, {
-      sectors: ["BANKING"],
-      towns: ["Lusaka", "Ndola"],
-      keywords: [],
-    });
+    const out = draftLeadProfile(
+      template,
+      { sectors: ["BANKING", "Mining", "FARMING"], towns: ["Lusaka", "Ndola"], keywords: [] },
+      [
+        { key: "BANKING", name: "Banking" },
+        { key: "MINING", name: "Mining" },
+      ],
+    );
     expect(out.ok).toBe(true);
     if (!out.ok) return;
     expect(out.profile).toMatchObject({
       products: ["FIB", "COLO"],
       countries: ["Zambia"],
-      sectors: ["BANKING"],
+      sectors: ["BANKING", "MINING"],
       towns: ["Lusaka", "Ndola"],
       keywords: [],
     });
+  });
+
+  it("keeps the template's sectors when Brutus found none of the organisation's", () => {
+    const out = draftLeadProfile(template, { sectors: ["FARMING"] });
+    expect(out.ok && out.profile.sectors).toEqual([]);
   });
 
   it("refuses a draft that breaks a rule a person is held to", () => {
@@ -173,7 +183,7 @@ describe("helpers", () => {
 
 describe("the editor's form", () => {
   it("round-trips a profile through the form and back through the schema", () => {
-    const saved = { ...template, towns: ["Lusaka", "Kitwe"], sectors: ["MINING" as const] };
+    const saved = { ...template, towns: ["Lusaka", "Kitwe"], sectors: ["MINING"] };
     const form = profileToForm(saved);
     expect(form.text.towns).toBe("Lusaka\nKitwe");
     expect(form.sectors).toEqual(["MINING"]);
@@ -194,5 +204,17 @@ describe("the editor's form", () => {
       ),
     ).toEqual({ keywords: "Bad" });
     expect(profileFieldErrors(undefined)).toEqual({});
+  });
+});
+
+describe("resolveSectors", () => {
+  const options = [
+    { key: "BANKING", name: "Banking" },
+    { key: "EDUCATION_HEALTH", name: "Education & health" },
+  ];
+  it("matches by key or by name in any case, once each, and names the rest", () => {
+    expect(
+      resolveSectors(["BANKING", "education & HEALTH", "banking", "Farming"], options),
+    ).toEqual({ keys: ["BANKING", "EDUCATION_HEALTH"], unknown: ["Farming"] });
   });
 });

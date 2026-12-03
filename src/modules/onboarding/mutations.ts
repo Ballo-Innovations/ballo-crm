@@ -15,9 +15,10 @@ import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 import { productsError, saveLeadProfile } from "@/modules/lead-profile/mutations";
 import { catalogueOf } from "@/modules/lead-profile/queries";
-import { unknownProducts } from "@/modules/lead-profile/service";
+import { resolveSectors, unknownProducts } from "@/modules/lead-profile/service";
 import { saveStageSettings } from "@/modules/pipeline/mutations";
 import { applyProposedSectors } from "@/modules/sectors/mutations";
+import { listSectorOptions } from "@/modules/sectors/queries";
 
 import { acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
 import {
@@ -120,6 +121,20 @@ export async function completeOnboarding(
     ];
     const unknown = unknownProducts(leadProfile.profile.products, known);
     if (unknown.length) throw productsError(unknown, "leadProfile.profile.products");
+    // Its sectors are named from this setup's sectors (by name) or the organisation's own.
+    const sectorChoices = [
+      ...(await listSectorOptions(db)),
+      ...(setup.sectors ?? []).map((name) => ({ key: name, name })),
+    ];
+    const fields: Record<string, string> = {};
+    for (const field of ["sectors", "excludedSectors"] as const) {
+      const bad = resolveSectors(leadProfile.profile[field], sectorChoices).unknown;
+      if (bad.length)
+        fields[`leadProfile.profile.${field}`] = `${bad.join(", ")}: pick sectors from your list.`;
+    }
+    if (Object.keys(fields).length) {
+      throw new AppError("VALIDATION", "Check the highlighted fields.", fields);
+    }
   }
 
   await saveStageSettings(user, setup.stages);

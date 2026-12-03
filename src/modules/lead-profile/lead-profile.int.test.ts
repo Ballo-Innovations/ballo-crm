@@ -80,7 +80,22 @@ describe("saveLeadProfile", () => {
     expect(profileFieldErrors(err.fields).towns).toContain("town");
     const product = await caught(saveLeadProfile(adminA, profile({ products: ["MAIZE"] })));
     expect(product.fields?.products).toBe("MAIZE is not in your product catalogue.");
+    const sector = await caught(saveLeadProfile(adminA, profile({ sectors: ["FARMING"] })));
+    expect(sector.fields?.sectors).toBe("FARMING is not one of your sectors.");
     expect(await a.db.leadProfile.count()).toBe(0);
+  });
+
+  it("stores sectors named by name as the organisation's keys", async () => {
+    const saved = await saveLeadProfile(
+      adminB,
+      profile({
+        products: ["MAIZE"],
+        sectors: ["banking"],
+        excludedSectors: ["Education & health"],
+      }),
+    );
+    expect(saved).toMatchObject({ sectors: ["BANKING"], excludedSectors: ["EDUCATION_HEALTH"] });
+    await b.db.leadProfile.deleteMany();
   });
 
   it("creates the profile, then updates the same one; each change is audited", async () => {
@@ -149,9 +164,10 @@ describe("draftLeadProfileFor", () => {
     const draft = await draftLeadProfileFor(adminA, DESCRIPTION, fake.deps);
     expect(fake.calls).toHaveLength(1);
     expect(draft.source).toBe("ai");
+    // Sectors by name, as the onboarding step offers them.
     expect(draft.profile).toMatchObject({
       products: ["FIB"],
-      sectors: ["BANKING", "MINING"],
+      sectors: ["Banking", "Mining"],
       towns: ["Lusaka", "Kitwe"],
       regions: [],
       countries: ["Zambia"],

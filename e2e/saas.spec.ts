@@ -99,7 +99,7 @@ test("a new company signs up, sets up its pipeline and products, and lands in it
   await row.getByLabel("Category").fill("Staples");
   await row.getByLabel("Annual price in kwacha").fill("2500");
   await expectNoHorizontalScroll(page);
-  // Step 4 (E13-45): the lead profile, kept as drafted.
+  // Step 5 (E13-45): the lead profile, kept as drafted.
   await page.getByRole("button", { name: "Next: who you sell to" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Who you sell to" })).toBeVisible();
   await page.getByRole("button", { name: "Finish setup" }).click();

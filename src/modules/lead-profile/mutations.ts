@@ -14,9 +14,16 @@ import { extractStructured } from "@/lib/llm";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { listSectorOptions } from "@/modules/sectors/queries";
 
 import { catalogueOf, getLeadProfile } from "./queries";
-import { draftLeadProfile, sameProfile, templateLeadProfile, unknownProducts } from "./service";
+import {
+  draftLeadProfile,
+  resolveSectors,
+  sameProfile,
+  templateLeadProfile,
+  unknownProducts,
+} from "./service";
 import {
   leadProfileExtractionSchema,
   leadProfileSchema,
@@ -36,6 +43,9 @@ export function productsError(unknown: string[], field = "products"): AppError {
   });
 }
 
+const notASector = (values: string[]) =>
+  `${values.join(", ")} ${values.length === 1 ? "is not one of" : "are not"} your sectors.`;
+
 /**
  * Saves the organisation's lead profile (ADMIN only), held to `leadProfileSchema` and to its own
  * catalogue. Creates it the first time, then updates it. Audited, with the profile before and
@@ -54,6 +64,18 @@ export async function saveLeadProfile(
     (await catalogueOf(db)).map((p) => p.code),
   );
   if (unknown.length) throw productsError(unknown);
+  // Sectors are the organisation's own (E12-15), named by key or, from onboarding, by name.
+  const options = await listSectorOptions(db);
+  const sectors = resolveSectors(profile.sectors, options);
+  const excluded = resolveSectors(profile.excludedSectors, options);
+  const badSectors: Record<string, string> = {};
+  if (sectors.unknown.length) badSectors.sectors = notASector(sectors.unknown);
+  if (excluded.unknown.length) badSectors.excludedSectors = notASector(excluded.unknown);
+  if (Object.keys(badSectors).length) {
+    throw new AppError("VALIDATION", "Check the highlighted fields.", badSectors);
+  }
+  profile.sectors = sectors.keys;
+  profile.excludedSectors = excluded.keys;
 
   const existing = await db.leadProfile.findFirst();
   const data = { ...profile, origin, updatedById: user.id };
@@ -101,7 +123,8 @@ function strip(row: LeadProfileRow): Record<string, unknown> {
  * reads: each value must be in the description (`extractStructured`), and the draft is held by
  * `acceptLeadProfile` to the schema a person's own entries must pass. When Brutus is off, the
  * plan has no AI, the call fails or the draft is refused, the template is returned. Nothing is
- * saved here; the admin confirms first. Never throws for a Brutus failure.
+ * saved here; the admin confirms first. Sectors come back by name (the onboarding step offers
+ * them by name; the save resolves them to keys). Never throws for a Brutus failure.
  */
 export async function draftLeadProfileFor(
   user: SessionUser,
@@ -109,22 +132,27 @@ export async function draftLeadProfileFor(
   deps: Partial<ExtractionDeps> = {},
 ): Promise<LeadProfileDraft> {
   assertCan(user, "admin.manage");
-  const codes = (await catalogueOf(tenantDb(user.organisationId))).map((p) => p.code);
+  const db = tenantDb(user.organisationId);
+  const codes = (await catalogueOf(db)).map((p) => p.code);
+  const options = (await listSectorOptions(db)).filter((o) => !o.archived);
   const template = templateLeadProfile(codes);
   const found = await extractStructured(
     user.organisationId,
     {
       kind: LEAD_PROFILE_KIND,
-      schema: leadProfileExtractionSchema,
+      schema: leadProfileExtractionSchema(options.map((o) => o.key)),
       source: description,
       refId: user.organisationId,
     },
     deps,
   );
   if (!found) return { profile: template, source: "template" };
-  const check = draftLeadProfile(template, found.values);
+  const check = draftLeadProfile(template, found.values, options);
   if (!check.ok || sameProfile(check.profile, template)) {
     return { profile: template, source: "template" };
   }
-  return { profile: check.profile, source: "ai" };
+  // Named, not keyed: onboarding offers the sectors by name until they are saved.
+  const nameOf = new Map(options.map((o) => [o.key, o.name]));
+  const named = check.profile.sectors.map((key) => nameOf.get(key) ?? key);
+  return { profile: { ...check.profile, sectors: named }, source: "ai" };
 }
