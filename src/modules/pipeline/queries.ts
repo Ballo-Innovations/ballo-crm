@@ -16,7 +16,6 @@ import {
   opportunityReadFilter,
 } from "@/lib/rbac";
 
-
 import { eventPoints } from "@/modules/accounts/service";
 import { NEXT_STEP_SELECT, toNextStep } from "@/modules/tasks/service";
 

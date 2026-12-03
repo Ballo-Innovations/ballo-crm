@@ -1,12 +1,7 @@
 "use client";
 
 import { useStageConfig } from "@/components/pipeline/stage-settings";
-import {
-  isOpenStage,
-  lastOpenStage,
-  openStages,
-  stageLabels,
-} from "@/modules/pipeline/service";
+import { isOpenStage, lastOpenStage, openStages, stageLabels } from "@/modules/pipeline/service";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileSignature, Plus, Trophy, XCircle } from "lucide-react";
@@ -61,7 +56,6 @@ import {
   WON_STAGE,
   type OpportunityDetail,
 } from "@/modules/pipeline/types";
-
 
 import { ScorePanel } from "./score-panel";
 

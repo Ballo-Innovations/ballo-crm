@@ -1,4 +1,6 @@
-import type { Grade, Role, Stage } from "@prisma/client";
+import type { Grade, Role } from "@prisma/client";
+
+import type { DefaultStage as Stage } from "@/modules/pipeline/types";
 import { describe, expect, it } from "vitest";
 
 import { focusLimit, focusReason, rankFocus, urgencyFor, type FocusDeal } from "./service";

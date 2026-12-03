@@ -23,6 +23,8 @@ import type { RuleReferences } from "@/modules/intelligence/rules/types";
 import { saveStageSettings } from "@/modules/pipeline/mutations";
 import { hasMoneyRecorded } from "@/modules/organisations/queries";
 import { currencyChangeRefusal } from "@/modules/organisations/service";
+import { getStageConfig } from "@/modules/pipeline/queries";
+import { keepStageKeysByName } from "@/modules/pipeline/service";
 import { applyProposedSectors } from "@/modules/sectors/mutations";
 import { listSectorOptions } from "@/modules/sectors/queries";
 
@@ -186,7 +188,9 @@ export async function completeOnboarding(
     });
   }
 
-  await saveStageSettings(user, setup.stages);
+  // A drafted stage named like one the organisation already has keeps that stage (E12-17), so
+  // confirming again changes nothing and deals stay where they are.
+  await saveStageSettings(user, keepStageKeysByName(await getStageConfig(db), setup.stages));
   // The sectors it confirmed (E12-15): matching ones keep their key, unused ones go.
   if (setup.sectors) await applyProposedSectors(user, setup.sectors);
   const saved = await withAudit<Setup>(

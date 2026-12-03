@@ -424,7 +424,6 @@ export function buildSalesDashboard(
     stageConfig,
   ).map((c) => ({
     stage: c.stage,
-    label: stageName(stageConfig, c.stage),
     count: c.count,
     total: c.total,
     weighted: c.weighted,

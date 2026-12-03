@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { boardToQuery, buildBoard, moveOnBoard, parseBoardParams, stageStep } from "./service";
+import {
+  boardToQuery,
+  buildBoard,
+  buildStageConfig,
+  moveOnBoard,
+  parseBoardParams,
+  stageStep,
+} from "./service";
 import type { BoardCard } from "./types";
 
 // E1-04, from the design system's "Pipeline board" section and the scoring spec's stages.
@@ -96,5 +103,38 @@ describe("moveOnBoard (before the server answers)", () => {
 
   it("drops a closed deal off the board", () => {
     expect(moveOnBoard([card("a", "QUALIFY", 1)], "a", "CLOSED_WON")).toEqual([]);
+  });
+});
+
+// E12-17: the board is the organisation's own open stages, in its order.
+describe("a board of the organisation's own stages", () => {
+  const stages = buildStageConfig([
+    { key: "INTAKE", name: "Intake", probability: 0.1, order: 1 },
+    { key: "SITE_SURVEY", name: "Site survey", probability: 0.4, order: 2 },
+    { key: "TENDER", name: "Tender", probability: 0.7, order: 3 },
+    { key: "CLOSED_WON", name: "Signed", probability: 1, order: 4 },
+    { key: "CLOSED_LOST", name: "Lost", probability: 0, order: 5 },
+  ]);
+
+  it("has one column per open stage, in the organisation's order", () => {
+    const board = buildBoard([card("a", "TENDER", 100_00), card("b", "INTAKE", 300_00)], stages);
+    expect(board.map((c) => c.stage)).toEqual(["INTAKE", "SITE_SURVEY", "TENDER"]);
+    expect(board.map((c) => c.share)).toEqual([0.75, 0, 0.25]);
+  });
+
+  it("never loses a deal in a stage the list does not have: it gets a column at the end", () => {
+    const board = buildBoard([card("a", "OLD", 100_00)], stages);
+    expect(board.map((c) => c.stage)).toEqual(["INTAKE", "SITE_SURVEY", "TENDER", "OLD"]);
+  });
+
+  it("arrow keys step through the organisation's order", () => {
+    expect(stageStep("INTAKE", 1, stages)).toBe("SITE_SURVEY");
+    expect(stageStep("TENDER", 1, stages)).toBeNull();
+    expect(stageStep("SITE_SURVEY", -1, stages)).toBe("INTAKE");
+  });
+
+  it("a move reweights with the organisation's probability", () => {
+    const rows = moveOnBoard([card("a", "INTAKE", 100_00)], "a", "SITE_SURVEY", stages);
+    expect(rows[0]).toMatchObject({ stage: "SITE_SURVEY", weightedValue: 40_00 });
   });
 });

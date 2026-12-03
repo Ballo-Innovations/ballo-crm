@@ -24,6 +24,7 @@ import {
   listLeads,
 } from "./queries";
 import { DEFAULT_STAGE_CONFIG, parseBoardParams, parseLeadListParams } from "./service";
+import type { StageRow } from "./types";
 
 // ADR-005: one organisation never sees or changes another's leads and deals. Two organisations
 // hold the same kind of data; the user of A is an ADMIN, so no role filter is what hides B's rows.
@@ -228,33 +229,55 @@ describe("pipeline writes across organisations", () => {
   });
 });
 
-describe("stage settings across organisations (E12-18)", () => {
-  const standard = Object.values(DEFAULT_STAGE_CONFIG);
+describe("stages across organisations (E12-17, E12-18)", () => {
+  const standard = (): StageRow[] => DEFAULT_STAGE_CONFIG.map((s) => ({ ...s }));
 
-  it("counts only the caller's organisation's open deals", async () => {
+  it("counts only the caller's organisation's deals", async () => {
     const mine = await getStageSettings(a.admin);
     expect(mine.openDealTotal).toBe(await a.org.db.opportunity.count());
-    expect(mine.openDeals.QUALIFY).toBe(1);
+    expect(mine.deals.QUALIFY).toBe(1);
     expect((await getStageSettings(b.admin)).openDealTotal).toBe(1);
   });
 
-  it("saves for the caller's organisation only, and another's deals do not hold a stage open", async () => {
-    // Both organisations have a deal in Qualify. A moves its own on and switches Qualify off:
-    // B's deal in that stage must not block it, and B keeps the standard stages.
+  it("saves for the caller's organisation only, and another's deals do not hold a stage", async () => {
+    // Both organisations have a deal in Qualify. A moves its own on, removes Qualify and adds a
+    // stage of its own: B's deal in its own Qualify must not block it, and B keeps its stages.
     await changeOpportunityStage(a.admin, a.oppId, { stage: "NEGOTIATE" });
-    await saveStageSettings(
-      a.admin,
-      standard.map((s) => (s.stage === "QUALIFY" ? { ...s, name: "A only", enabled: false } : s)),
-    );
+    const rows = standard().filter((s) => s.stage !== "QUALIFY");
+    rows.unshift({ stage: null, name: "A only", probability: 0.05 });
+    await saveStageSettings(a.admin, rows);
     expect((await getStageSettings(a.admin)).stages[0]).toMatchObject({
+      stage: "A_ONLY",
       name: "A only",
-      enabled: false,
     });
     const theirs = await getStageSettings(b.admin);
     expect(theirs.customised).toBe(false);
-    expect(theirs.stages).toEqual(standard);
-    expect(theirs.openDeals.QUALIFY).toBe(1);
-    expect(await db.pipelineStage.count({ where: { organisationId: b.org.id } })).toBe(0);
+    expect(theirs.stages).toEqual(DEFAULT_STAGE_CONFIG);
+    expect(theirs.deals.QUALIFY).toBe(1);
+    expect(
+      await db.pipelineStage.count({ where: { organisationId: b.org.id, key: "A_ONLY" } }),
+    ).toBe(0);
+  });
+
+  it("a deal cannot use another organisation's stage, by the app or by the database", async () => {
+    expect(await code(changeOpportunityStage(b.admin, b.oppId, { stage: "A_ONLY" }))).toBe(
+      "VALIDATION",
+    );
+    await expect(
+      b.org.db.opportunity.update({ where: { id: b.oppId }, data: { stage: "A_ONLY" } }),
+    ).rejects.toThrow();
+  });
+
+  it("saving cannot touch another organisation's stage by naming its key", async () => {
+    const rows = standard();
+    rows.splice(1, 0, { stage: "A_ONLY", name: "Taken", probability: 0.15 });
+    expect(await code(saveStageSettings(b.admin, rows))).toBe("CONFLICT");
+    expect(
+      await db.pipelineStage.findFirst({
+        where: { organisationId: a.org.id, key: "A_ONLY" },
+        select: { name: true },
+      }),
+    ).toEqual({ name: "A only" });
   });
 });
 

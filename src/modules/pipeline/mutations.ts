@@ -467,6 +467,7 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
   // Managers and admins may hand the deal on; a rep's request is ignored.
   const ownerId = resolveDealOwner(user, before.ownerId, requested);
   const reassigned = ownerId !== before.ownerId;
+  const stages = await getStageConfig(db);
   if (reassigned) await assertCanOwnDeal(db, ownerId);
   const custom = customFieldsData(
     await customValuesFor(db, "OPPORTUNITY", raw, before.customFields),
@@ -488,7 +489,7 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
           ...custom,
           ownerId,
           stage: undefined, // the stage moves only through changeOpportunityStage
-          weightedValue: provisionalWeightedValue(data.amount, before.stage, await getStageConfig(db)),
+          weightedValue: provisionalWeightedValue(data.amount, before.stage, stages),
         },
         select: OPP_FIELDS,
       }),

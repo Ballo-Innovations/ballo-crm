@@ -219,6 +219,8 @@ export const DefaultStage = {
   CLOSED_WON: "CLOSED_WON",
   CLOSED_LOST: "CLOSED_LOST",
 } as const;
+/** One of the standard keys, as a type (seeds and tests). */
+export type DefaultStage = (typeof DefaultStage)[keyof typeof DefaultStage];
 
 /** The won stage: 100%, always present, never removed. */
 export const WON_STAGE: StageKey = DefaultStage.CLOSED_WON;
@@ -274,10 +276,7 @@ const stageRowSchema = z.object({
   /** The stage's key, or null for a stage the admin is adding. */
   stage: z.preprocess(
     blankToNull,
-    z
-      .string()
-      .regex(STAGE_KEY_PATTERN, "This stage no longer exists. Reload the page.")
-      .nullable(),
+    z.string().regex(STAGE_KEY_PATTERN, "This stage no longer exists. Reload the page.").nullable(),
   ),
   name: z
     .string({ error: "Give the stage a name." })
@@ -417,6 +416,7 @@ export const opportunityInputSchema = z.object({
     z
       .string({ error: "Pick an open stage." })
       .regex(STAGE_KEY_PATTERN, "Pick an open stage.")
+      .refine((v) => !CLOSED_STAGES.includes(v), "Pick an open stage.")
       .nullable()
       .optional()
       .transform((v) => v ?? undefined),

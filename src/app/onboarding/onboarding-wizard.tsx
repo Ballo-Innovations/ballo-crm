@@ -325,8 +325,8 @@ export function OnboardingWizard({
             </h1>
             <p className="text-mute mt-2 text-[15px]">
               Name each stage the way your team talks, and set how likely a deal in it is to be won.
-              Add the stages your sale needs, remove the ones it does not and put them in order; keep
-              at least two.
+              Add the stages your sale needs, remove the ones it does not and put them in order;
+              keep at least two.
             </p>
             <SourceNote source={source} />
           </div>

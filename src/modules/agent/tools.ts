@@ -249,6 +249,14 @@ async function userName(user: SessionUser, id: string): Promise<string> {
 // write it calls checks it against the organisation's stages (assertStageInUse). The pipeline
 // summary lists the keys as `code`.
 const STAGE_HINT = `the stage's key from the organisation's pipeline (the pipeline summary lists them as code), e.g. NEGOTIATE; ${WON_STAGE} is won and ${LOST_STAGE} is lost`;
+/** A stage key as the model may write it ("negotiate", " Site survey ") -> "NEGOTIATE", "SITE_SURVEY". */
+const stageKeyArg = (v: string | undefined): string | undefined =>
+  v === undefined
+    ? undefined
+    : v
+        .trim()
+        .toUpperCase()
+        .replace(/[\s-]+/g, "_");
 const ROLES: Role[] = ["ADMIN", "MANAGER", "REP", "MARKETING", "LEGAL", "READONLY"];
 // Sectors are each organisation's own list (E12-15), so a tool takes a sector key as text and
 // the write it calls checks it against the organisation's sectors (assertSectorOffered).
@@ -991,7 +999,7 @@ const WRITES: ToolDef[] = [
         amount: number(a, "amount"),
         closeDate: need(a, "closeDate"),
         productCodes: strings(a, "products") ?? [],
-        stage: text(a, "stage") ?? "",
+        stage: stageKeyArg(text(a, "stage")) ?? "",
       });
       return { summary: `Created the deal ${o.name}.`, links: [dealLink(o.id, o.name)] };
     },
@@ -1052,8 +1060,7 @@ const WRITES: ToolDef[] = [
   {
     name: "move_deal",
     kind: "write",
-    description:
-      `Move a deal to another stage of the organisation's pipeline, including won (${WON_STAGE}) or lost (${LOST_STAGE}, which needs a lost reason).`,
+    description: `Move a deal to another stage of the organisation's pipeline, including won (${WON_STAGE}) or lost (${LOST_STAGE}, which needs a lost reason).`,
     parameters: {
       dealId: str("Deal id", true),
       stage: str(`Target stage: ${STAGE_HINT}`, true),
@@ -1068,7 +1075,7 @@ const WRITES: ToolDef[] = [
         dealName(user, need(a, "dealId")),
         getStageLabels(user),
       ]);
-      const stage = need(a, "stage");
+      const stage = stageKeyArg(need(a, "stage"))!;
       if (stage === WON_STAGE) return `Mark ${name} as won?`;
       if (stage === LOST_STAGE) {
         if (!text(a, "lostReason")) throw new AppError("VALIDATION", "Say why the deal was lost.");
@@ -1084,7 +1091,7 @@ const WRITES: ToolDef[] = [
     },
     async run(user, a) {
       const o = await changeOpportunityStage(user, need(a, "dealId"), {
-        stage: need(a, "stage"),
+        stage: stageKeyArg(need(a, "stage")),
         lostReason: text(a, "lostReason"),
         lostNote: text(a, "lostNote"),
       });

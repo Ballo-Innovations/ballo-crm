@@ -8,7 +8,7 @@
 import type { InsightSeverity } from "@prisma/client";
 
 import { DEFAULT_CURRENCY, formatMoney } from "@/lib/money";
-import { isOpenStage } from "@/modules/pipeline/service";
+import { DEFAULT_STAGE_CONFIG, isOpenStage, lastOpenStage } from "@/modules/pipeline/service";
 import { LOST_STAGE, WON_STAGE } from "@/modules/pipeline/types";
 import { sectorName, sectorNames, sectorSlug } from "@/modules/sectors/service";
 import { DEFAULT_SECTORS, type SectorKey } from "@/modules/sectors/types";
@@ -28,6 +28,9 @@ export const INSIGHT_THRESHOLDS = {
 
 const DAY_MS = 86_400_000;
 const STANDARD_NAMES = sectorNames(DEFAULT_SECTORS);
+/** Negotiate: the standard list's last open stage, where no organisation's is given. */
+const STANDARD_LAST = lastOpenStage(DEFAULT_STAGE_CONFIG);
+const STANDARD_FINAL = { key: STANDARD_LAST.stage, name: STANDARD_LAST.name };
 const HIGH = new Set(["GOLD", "PLATINUM"]);
 
 type Deal = InsightSnapshot["deals"][number];
@@ -106,7 +109,7 @@ const RULES: readonly Rule[] = [
     ];
   },
   // The organisation's last open stage (Negotiate on the standard list, E12-17).
-  function noEconomicBuyer({ deals, currency, finalStage }) {
+  function noEconomicBuyer({ deals, currency, finalStage = STANDARD_FINAL }) {
     const bare = deals.filter((d) => d.stage === finalStage.key && !d.hasEconomicBuyer);
     if (!bare.length) return [];
     return [
@@ -125,7 +128,12 @@ const RULES: readonly Rule[] = [
   },
   // "Mining sector pipeline up 32% QoQ - 3 Gold+ deals in Negotiate." Nothing stores last
   // quarter's pipeline yet, so this states the share instead of a change.
-  function sectorPipeline({ deals, finalStage, sectorNames: names = STANDARD_NAMES, currency }) {
+  function sectorPipeline({
+    deals,
+    finalStage = STANDARD_FINAL,
+    sectorNames: names = STANDARD_NAMES,
+    currency,
+  }) {
     const open = deals.filter(isOpen);
     const total = sum(open, (d) => d.weightedValue);
     if (!total) return [];

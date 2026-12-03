@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { db } from "./db";
 import { e2eUser, expectNoHorizontalScroll, signInWait } from "./helpers";
 
-// E12-18: Settings, Pipeline stages. Stage names show on every screen, so each test works in an
+// E12-17, E12-18: Settings, Pipeline stages. Stage names show on every screen, so each test works in an
 // organisation of its own and leaves the demo organisation's stages alone.
 const RUN = `e2est${Date.now().toString(36)}`;
 
@@ -72,7 +72,7 @@ async function saveAndConfirm(page: Page) {
   await expect(dialog).toBeHidden({ timeout: 30_000 });
 }
 
-test("an admin renames a stage, is held to each rule next to its field, and cannot switch off a stage that holds deals", async ({
+test("an admin renames, adds, moves and removes stages, is held to each rule next to its field, and cannot remove a stage that holds deals", async ({
   page,
 }, testInfo) => {
   test.slow();
@@ -93,8 +93,9 @@ test("an admin renames a stage, is held to each rule next to its field, and cann
   await expect(page.getByTestId(/^stage-[A-Z_]+$/)).toHaveCount(6);
   await expect(row("QUALIFY").getByRole("textbox")).toHaveValue("Qualify");
   await expect(row("QUALIFY").getByRole("spinbutton")).toHaveValue("10");
-  await expect(row("QUALIFY").getByRole("switch")).toBeChecked();
   await expect(row("CLOSED_WON")).toContainText("100% (won)");
+  // Won and lost are renamed only: no probability, no move, no remove.
+  await expect(row("CLOSED_LOST").getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save stages" })).toBeDisabled();
   await expectNoHorizontalScroll(page);
 
@@ -109,17 +110,39 @@ test("an admin renames a stage, is held to each rule next to its field, and cann
   await expectNoHorizontalScroll(page);
   // Cancel keeps the edit and saves nothing.
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  expect(await db.pipelineStage.count({ where: { organisationId: org.id } })).toBe(0);
+  expect(
+    await db.pipelineStage.findFirst({ where: { organisationId: org.id, key: "QUALIFY" } }),
+  ).toMatchObject({ name: "Qualify" });
   await saveAndConfirm(page);
   await expect(page.getByText("Pipeline stages saved")).toBeVisible();
   await expect(page.getByTestId("stages-standard")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save stages" })).toBeDisabled();
   expect(
-    await db.pipelineStage.findFirst({ where: { organisationId: org.id, stage: "QUALIFY" } }),
-  ).toMatchObject({ name: "New enquiry", probability: 0.05, enabled: true });
+    await db.pipelineStage.findFirst({ where: { organisationId: org.id, key: "QUALIFY" } }),
+  ).toMatchObject({ name: "New enquiry", probability: 0.05, order: 1 });
   expect(
     await db.auditLog.count({ where: { organisationId: org.id, entity: "PipelineStage" } }),
   ).toBe(1);
+
+  // E12-17: add a stage of the organisation's own and move it into place.
+  await page.getByRole("button", { name: "Add a stage" }).click();
+  const added = page.getByRole("textbox", { name: "Name of open stage 5" });
+  await expect(added).toBeFocused();
+  await added.fill("Site survey");
+  await page
+    .getByRole("spinbutton", { name: "Win probability of Site survey, percent" })
+    .fill("40");
+  await page.getByRole("button", { name: "Move Site survey stage up" }).click();
+  await page.getByRole("button", { name: "Move Site survey stage up" }).click();
+  await expect(page.getByRole("textbox", { name: "Name of open stage 3" })).toHaveValue(
+    "Site survey",
+  );
+  await expectNoHorizontalScroll(page);
+  await saveAndConfirm(page);
+  await expect(page.getByText("Pipeline stages saved")).toBeVisible();
+  expect(
+    await db.pipelineStage.findFirst({ where: { organisationId: org.id, key: "SITE_SURVEY" } }),
+  ).toMatchObject({ name: "Site survey", probability: 0.4, order: 3 });
 
   // Wrong input: a name two stages share is refused next to both names.
   await row("DISCOVER").getByRole("textbox").fill("new enquiry");
@@ -152,21 +175,16 @@ test("an admin renames a stage, is held to each rule next to its field, and cann
   );
   await page.getByRole("button", { name: "Discard changes" }).click();
 
-  // Fewer than two open stages in use, next to the switches that are off.
-  for (const stage of ["DISCOVER", "PROPOSE", "NEGOTIATE"]) {
-    await row(stage).getByRole("switch").click();
+  // At least two open stages: once only two are left, neither can be removed.
+  for (const name of ["Discover", "Site survey", "Propose"]) {
+    await page.getByRole("button", { name: `Remove ${name} stage` }).click();
   }
-  await saveAndConfirm(page);
-  await expect(page.getByTestId("stage-PROPOSE-enabled-error")).toHaveText(
-    "Keep at least two open stages in use.",
-  );
+  await expect(page.getByRole("button", { name: "Remove New enquiry stage" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Remove Negotiate stage" })).toBeDisabled();
   await page.getByRole("button", { name: "Discard changes" }).click();
-  // Nothing refused was saved.
-  expect(await db.pipelineStage.count({ where: { organisationId: org.id, enabled: false } })).toBe(
-    0,
-  );
+  await expect(page.getByTestId(/^stage-[A-Z_]+$/)).toHaveCount(7);
 
-  // A stage that holds an open deal says why it cannot be switched off.
+  // A stage that holds a deal says why it cannot be removed.
   const account = await db.account.create({
     data: {
       organisationId: org.id,
@@ -175,7 +193,7 @@ test("an admin renames a stage, is held to each rule next to its field, and cann
       ownerId: admin.id,
     },
   });
-  await db.opportunity.create({
+  const deal = await db.opportunity.create({
     data: {
       organisationId: org.id,
       name: `${org.name} racks`,
@@ -188,14 +206,16 @@ test("an admin renames a stage, is held to each rule next to its field, and cann
   });
   await page.reload();
   await expect(page.getByTestId("stage-PROPOSE-locked")).toContainText(
-    "Holds 1 open deal, so it cannot be switched off.",
+    "Holds 1 deal, so it cannot be removed.",
   );
-  await expect(row("PROPOSE").getByRole("switch")).toBeDisabled();
-  await expect(row("DISCOVER").getByRole("switch")).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Remove Propose stage" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Remove Discover stage" })).toBeEnabled();
   await expectNoHorizontalScroll(page);
 
-  // Switching off an empty stage is allowed, and the confirmation counts the deals to rescore.
-  await row("DISCOVER").getByRole("switch").click();
+  // Removing an empty stage and renaming the busy one are allowed; the confirmation counts the
+  // deals to rescore, and the deal keeps its stage under the new name.
+  await page.getByRole("button", { name: "Remove Discover stage" }).click();
+  await row("PROPOSE").getByRole("textbox").fill("Quote sent");
   await page.getByRole("button", { name: "Save stages" }).click();
   await expect(dialog).toContainText("Every open deal will be rescored");
   await expect(dialog).toContainText("1 deal now");
@@ -203,13 +223,19 @@ test("an admin renames a stage, is held to each rule next to its field, and cann
   await expect(page.getByText("Pipeline stages saved. 1 open deal rescored.")).toBeVisible({
     timeout: 30_000,
   });
+  expect(await db.opportunity.findUniqueOrThrow({ where: { id: deal.id } })).toMatchObject({
+    stage: "PROPOSE",
+  });
 
-  // Saved for good, and the rest of the app uses it: the board has the new name and no Discover.
+  // Saved for good, and the rest of the app uses it: the board has the new names, the new
+  // stage and no Discover.
   await page.reload();
   await expect(row("QUALIFY").getByRole("textbox")).toHaveValue("New enquiry");
-  await expect(row("DISCOVER").getByRole("switch")).not.toBeChecked();
+  await expect(row("DISCOVER")).toHaveCount(0);
   await page.goto("/pipeline");
   await expect(page.getByText("New enquiry").locator("visible=true").first()).toBeVisible();
+  await expect(page.getByText("Site survey").first()).toBeAttached();
+  await expect(page.getByText("Quote sent").first()).toBeAttached();
   await expect(page.getByText("Discover", { exact: true })).toHaveCount(0);
 });
 

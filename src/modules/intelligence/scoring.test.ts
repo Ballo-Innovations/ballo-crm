@@ -1,8 +1,15 @@
-import type { CommitteeRole, Grade, Lifecycle, Stage } from "@prisma/client";
+import type { CommitteeRole, Grade, Lifecycle } from "@prisma/client";
+
+import type { DefaultStage as Stage } from "@/modules/pipeline/types";
 import { describe, expect, it } from "vitest";
 
 import { COMMITTEE_ROLE_WEIGHT } from "@/modules/abm/service";
-import { STAGE_PROBABILITY } from "@/modules/pipeline/service";
+import {
+  DEFAULT_STAGE_CONFIG,
+  DEFAULT_STAGE_PROBABILITY as STAGE_PROBABILITY,
+  stageName,
+  stageProbability,
+} from "@/modules/pipeline/service";
 
 import {
   BUDGET_FACTOR,
@@ -49,6 +56,18 @@ describe("computeScore: the spec's worked example", () => {
     const out = computeScore(example);
     expect(out.score).toBe(58);
     expect(out.grade).toBe("GOLD");
+  });
+
+  // E12-17: stages are each organisation's own list; on the standard list the example holds.
+  it("gives 58 / GOLD for an organisation on the standard stages, read from its stage list", () => {
+    const out = computeScore({
+      ...example,
+      stageProbability: stageProbability(DEFAULT_STAGE_CONFIG, "NEGOTIATE"),
+      stageLabel: stageName(DEFAULT_STAGE_CONFIG, "NEGOTIATE"),
+    });
+    expect(out.score).toBe(58);
+    expect(out.grade).toBe("GOLD");
+    expect(out.factors[0]).toMatchObject({ key: "stage", value: 0.75, label: "Stage: Negotiate" });
   });
 
   it("weighted value is amount x p_stage x (0.8 + 0.4 x score/100)", () => {
@@ -427,6 +446,31 @@ describe("computeScore with an organisation's own stage settings", () => {
   it("explains the stage by the organisation's name for it", () => {
     const out = computeScore({ ...base, stageLabel: "Contract review" });
     expect(out.factors.find((f) => f.key === "stage")?.label).toBe("Stage: Contract review");
+  });
+
+  // E12-17: a stage of the organisation's own has no standard probability; the score reads
+  // only the probability the organisation gave it (scoring spec, "Stages").
+  it("scores a stage of the organisation's own by its probability and name", () => {
+    const own = computeScore({
+      ...base,
+      stage: "SITE_SURVEY",
+      stageProbability: 0.5,
+      stageLabel: "Site survey",
+    });
+    expect(own.score).toBe(computeScore({ ...base, stageProbability: 0.5 }).score);
+    expect(own.factors.find((f) => f.key === "stage")).toMatchObject({
+      label: "Stage: Site survey",
+      value: 0.5,
+    });
+  });
+
+  it("an organisation on the standard stages scores exactly as the spec's defaults", () => {
+    const out = computeScore({
+      ...base,
+      stageProbability: stageProbability(DEFAULT_STAGE_CONFIG, "NEGOTIATE"),
+      stageLabel: stageName(DEFAULT_STAGE_CONFIG, "NEGOTIATE"),
+    });
+    expect(out).toEqual(computeScore(base));
   });
 
   it("is unchanged when no settings are passed (the spec's values)", () => {

@@ -22,9 +22,9 @@ const caught = async (p: Promise<unknown>) => (await p.catch((e: unknown) => e))
 const industry = "We supply packaged foods to supermarkets and hotels across Zambia.";
 const reply = JSON.stringify({
   stages: [
-    { stage: "QUALIFY", name: "New enquiry", probability: 15 },
-    { stage: "PROPOSE", name: "Quote sent", probability: 50 },
-    { stage: "NEGOTIATE", name: "Terms agreed", probability: 80 },
+    { name: "New enquiry", probability: 15 },
+    { name: "Quote sent", probability: 50 },
+    { name: "Terms agreed", probability: 80 },
   ],
   products: [{ code: "MAIZE", name: "Maize meal supply", category: "Staples", pricePerYear: 2500 }],
 });
@@ -77,11 +77,14 @@ describe("draftSetup", () => {
   it("returns Brutus's draft, keeps the description, and saves nothing to the pipeline yet", async () => {
     const draft = await draftSetup(admin, { industry }, brutus(reply).deps);
     expect(draft.source).toBe("ai");
-    expect(draft.setup.stages.find((s) => s.stage === "QUALIFY")).toMatchObject({
-      name: "New enquiry",
-      probability: 0.15,
-    });
-    expect(draft.setup.stages.find((s) => s.stage === "DISCOVER")?.enabled).toBe(false);
+    // E12-17: Brutus proposes the company's own open stages; they get keys when confirmed.
+    expect(draft.setup.stages.map((s) => [s.stage, s.name, s.probability])).toEqual([
+      [null, "New enquiry", 0.15],
+      [null, "Quote sent", 0.5],
+      [null, "Terms agreed", 0.8],
+      ["CLOSED_WON", "Closed won", 1],
+      ["CLOSED_LOST", "Closed lost", 0],
+    ]);
     expect(draft.setup.products).toEqual([
       { code: "MAIZE", name: "Maize meal supply", category: "Staples", listPrice: 250_000 },
     ]);
@@ -89,7 +92,7 @@ describe("draftSetup", () => {
     const saved = await db.organisation.findUniqueOrThrow({ where: { id: org.id } });
     expect(saved.industry).toBe(industry);
     expect(saved.onboardedAt).toBeNull();
-    expect(await org.db.pipelineStage.count()).toBe(0);
+    expect(await getStageConfig(org.db)).toEqual(DEFAULT_STAGE_CONFIG);
     expect(await org.db.product.count()).toBe(0);
   });
 
@@ -141,7 +144,7 @@ describe("completeOnboarding", () => {
     const bad = templateSetup();
     bad.stages = bad.stages.map((s) => (s.stage === "PROPOSE" ? { ...s, probability: 0.05 } : s));
     expect((await caught(completeOnboarding(admin, bad))).code).toBe("VALIDATION");
-    expect(await org.db.pipelineStage.count()).toBe(0);
+    expect(await getStageConfig(org.db)).toEqual(DEFAULT_STAGE_CONFIG);
   });
 
   it("saves the stages and products, marks the organisation set up, and audits it", async () => {
@@ -149,9 +152,13 @@ describe("completeOnboarding", () => {
     await completeOnboarding(admin, draft.setup, new Date("2026-12-02T08:00:00Z"));
 
     const config = await getStageConfig(org.db);
-    expect(config.QUALIFY).toMatchObject({ name: "New enquiry", probability: 0.15, enabled: true });
-    expect(config.DISCOVER.enabled).toBe(false);
-    expect(config.CLOSED_WON).toEqual(DEFAULT_STAGE_CONFIG.CLOSED_WON);
+    expect(config.map((s) => [s.stage, s.name, s.probability])).toEqual([
+      ["NEW_ENQUIRY", "New enquiry", 0.15],
+      ["QUOTE_SENT", "Quote sent", 0.5],
+      ["TERMS_AGREED", "Terms agreed", 0.8],
+      ["CLOSED_WON", "Closed won", 1],
+      ["CLOSED_LOST", "Closed lost", 0],
+    ]);
     expect(await org.db.product.findMany({ select: { code: true, listPrice: true } })).toEqual([
       { code: "MAIZE", listPrice: 250_000 },
     ]);
@@ -169,6 +176,14 @@ describe("completeOnboarding", () => {
     const draft = await draftSetup(admin, { industry }, brutus(reply).deps);
     await completeOnboarding(admin, draft.setup);
     expect(await org.db.product.count()).toBe(1);
+    // The same stages, under the same keys: nothing renamed, nothing added.
+    expect((await getStageConfig(org.db)).map((s) => s.stage)).toEqual([
+      "NEW_ENQUIRY",
+      "QUOTE_SENT",
+      "TERMS_AGREED",
+      "CLOSED_WON",
+      "CLOSED_LOST",
+    ]);
   });
 
   it("leaves the other organisation's pipeline and catalogue untouched", async () => {
@@ -190,7 +205,7 @@ describe("stage settings in use", () => {
         accountId: account.id,
         ownerId: admin.id,
         amount: 10_000_000,
-        stage: "PROPOSE",
+        stage: "QUOTE_SENT",
         closeDate: new Date("2027-03-31"),
         budgetConfirmed: true,
       },
@@ -203,12 +218,10 @@ describe("stage settings in use", () => {
     const stage = mine?.factors.find((f) => f.key === "stage");
     expect(stage).toMatchObject({ value: 0.5, label: "Stage: Quote sent" });
 
-    const defaults = Object.values(DEFAULT_STAGE_CONFIG);
+    const current = await getStageConfig(org.db);
     await saveStageSettings(
       admin,
-      defaults.map((s) =>
-        s.stage === "PROPOSE" ? { ...s, name: "Quote sent", probability: 0.3 } : s,
-      ),
+      current.map((s) => (s.stage === "QUOTE_SENT" ? { ...s, probability: 0.3 } : { ...s })),
     );
     // Saving rescored the deal: read what is stored.
     const stored = await org.db.opportunity.findUniqueOrThrow({ where: { id: dealId } });
@@ -219,29 +232,29 @@ describe("stage settings in use", () => {
     expect(stored.score).toBeLessThan(mine!.score);
   });
 
-  it("will not switch off a stage that still holds open deals", async () => {
-    const settings = Object.values(DEFAULT_STAGE_CONFIG).map((s) =>
-      s.stage === "PROPOSE" ? { ...s, enabled: false } : s,
-    );
-    const err = await caught(saveStageSettings(admin, settings));
+  it("will not remove a stage that still holds a deal", async () => {
+    const rows = (await getStageConfig(org.db))
+      .filter((s) => s.stage !== "QUOTE_SENT")
+      .map((s) => ({ ...s }));
+    const err = await caught(saveStageSettings(admin, rows));
     expect(err.code).toBe("CONFLICT");
-    expect(err.message).toMatch(/1 open deal/);
+    expect(err.message).toMatch(/1 deal/);
   });
 
-  it("will not move a deal into a stage the organisation has switched off", async () => {
-    const settings = Object.values(DEFAULT_STAGE_CONFIG).map((s) =>
-      s.stage === "DISCOVER" ? { ...s, enabled: false } : s,
-    );
-    await saveStageSettings(admin, settings);
-    const err = await caught(changeOpportunityStage(admin, dealId, { stage: "DISCOVER" }));
+  it("will not move a deal into a stage the organisation has removed", async () => {
+    const rows = (await getStageConfig(org.db))
+      .filter((s) => s.stage !== "NEW_ENQUIRY")
+      .map((s) => ({ ...s }));
+    await saveStageSettings(admin, rows);
+    const err = await caught(changeOpportunityStage(admin, dealId, { stage: "NEW_ENQUIRY" }));
     expect(err.code).toBe("VALIDATION");
     await expect(
-      changeOpportunityStage(admin, dealId, { stage: "NEGOTIATE" }),
-    ).resolves.toMatchObject({ stage: "NEGOTIATE" });
+      changeOpportunityStage(admin, dealId, { stage: "TERMS_AGREED" }),
+    ).resolves.toMatchObject({ stage: "TERMS_AGREED" });
   });
 
   it("only an admin may change the stages", async () => {
-    const err = await caught(saveStageSettings(rep, Object.values(DEFAULT_STAGE_CONFIG)));
+    const err = await caught(saveStageSettings(rep, [...(await getStageConfig(org.db))]));
     expect(err.code).toBe("FORBIDDEN");
   });
 });

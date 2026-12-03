@@ -1,7 +1,9 @@
-import type { Grade, Stage } from "@prisma/client";
+import type { Grade } from "@prisma/client";
+
+import type { DefaultStage as Stage } from "@/modules/pipeline/types";
 import { describe, expect, it } from "vitest";
 
-import { buildBoard } from "@/modules/pipeline/service";
+import { buildBoard, buildStageConfig } from "@/modules/pipeline/service";
 
 import { buildSalesDashboard, STALE_AFTER_DAYS, type SalesDeal } from "./service";
 
@@ -91,7 +93,38 @@ describe("conversion funnel", () => {
       { step: "DISCOVER", label: "Discover", count: 6, fromPrevious: 0.6 },
       { step: "PROPOSE", label: "Propose", count: 5, fromPrevious: 5 / 6 },
       { step: "NEGOTIATE", label: "Negotiate", count: 4, fromPrevious: 0.8 },
-      { step: "CLOSED_WON", label: "Won", count: 2, fromPrevious: 0.5 },
+      { step: "CLOSED_WON", label: "Closed won", count: 2, fromPrevious: 0.5 },
+    ]);
+  });
+
+  // E12-17 (dashboards spec): the funnel and the stage table follow the organisation's own
+  // stages, in its order, under its names; won is the last step.
+  it("follows the organisation's own stages, in its order and under its names", () => {
+    const stages = buildStageConfig([
+      { key: "INTAKE", name: "Intake", probability: 0.1, order: 1 },
+      { key: "TENDER", name: "Tender", probability: 0.6, order: 2 },
+      { key: "CLOSED_WON", name: "Signed", probability: 1, order: 3 },
+      { key: "CLOSED_LOST", name: "Lost", probability: 0, order: 4 },
+    ]);
+    const own = buildSalesDashboard(
+      [
+        deal({ stage: "INTAKE" }),
+        deal({ stage: "TENDER" }),
+        deal({ stage: "TENDER" }),
+        deal({ stage: "CLOSED_WON" }),
+        deal({ stage: "CLOSED_LOST" }),
+      ],
+      NOW,
+      stages,
+    );
+    expect(own.stages.map((s) => [s.stage, s.count])).toEqual([
+      ["INTAKE", 1],
+      ["TENDER", 2],
+    ]);
+    expect(own.funnel).toEqual([
+      { step: "INTAKE", label: "Intake", count: 5, fromPrevious: null },
+      { step: "TENDER", label: "Tender", count: 3, fromPrevious: 0.6 },
+      { step: "CLOSED_WON", label: "Signed", count: 1, fromPrevious: 1 / 3 },
     ]);
   });
 

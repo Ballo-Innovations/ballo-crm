@@ -124,7 +124,6 @@ export async function getVsi(user: RbacUser, now: Date = new Date()): Promise<Vs
   );
 }
 
-
 /**
  * One sector in detail (E6-03): its row of the index, its accounts by ARR, the ARR trend, the
  * product mix and its biggest open deals. Same permission as the index.

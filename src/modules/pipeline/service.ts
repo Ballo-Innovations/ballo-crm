@@ -214,11 +214,8 @@ export function stageName(config: StageConfig, key: StageKey): string {
 export function stageLabels(config: StageConfig): Record<StageKey, string> {
   const labels: Record<StageKey, string> = {};
   for (const s of config) labels[s.stage] = s.name;
-  // A key the list no longer has (old history) still reads as words, never as "undefined".
-  return new Proxy(labels, {
-    get: (target, key) =>
-      typeof key === "string" && !(key in target) ? keyWords(key) : Reflect.get(target, key),
-  });
+  // Every stored deal names a stage of the list (foreign key); for anything else use stageName.
+  return labels;
 }
 
 /**
@@ -228,9 +225,7 @@ export function stageLabels(config: StageConfig): Record<StageKey, string> {
 export function stageProbability(config: StageConfig, key: StageKey): number {
   if (key === WON_STAGE) return 1;
   if (key === LOST_STAGE) return 0;
-  return (
-    config.find((s) => s.stage === key)?.probability ?? DEFAULT_STAGE_PROBABILITY[key] ?? 0
-  );
+  return config.find((s) => s.stage === key)?.probability ?? DEFAULT_STAGE_PROBABILITY[key] ?? 0;
 }
 
 /** Whether a list is still exactly the standard one (names, probabilities and order). */
@@ -264,6 +259,27 @@ export function stageKeyFromName(name: string, taken: ReadonlySet<StageKey>): St
     const key = `${base}_${n}`;
     if (!taken.has(key)) return key;
   }
+}
+
+/**
+ * Rows with no key (new, as onboarding drafts them) that share a name with one of the
+ * organisation's open stages (ignoring case) take that stage's key, so saving the same draft
+ * again renames nothing and moves no deal. Each existing stage is matched at most once.
+ */
+export function keepStageKeysByName(current: StageConfig, rows: readonly StageRow[]): StageRow[] {
+  const sent = new Set(rows.flatMap((r) => (r.stage ? [r.stage] : [])));
+  return rows.map((r) => {
+    if (r.stage) return r;
+    const match = current.find(
+      (s) =>
+        isOpenStage(s.stage) &&
+        !sent.has(s.stage) &&
+        s.name.trim().toLowerCase() === r.name.trim().toLowerCase(),
+    );
+    if (!match) return r;
+    sent.add(match.stage);
+    return { ...r, stage: match.stage };
+  });
 }
 
 export type StageSavePlan = {

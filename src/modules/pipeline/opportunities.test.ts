@@ -4,7 +4,7 @@ import { AppError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 
 import {
-  STAGE_PROBABILITY,
+  DEFAULT_STAGE_PROBABILITY,
   canEditOpportunity,
   closeFields,
   formatLostReason,
@@ -37,7 +37,7 @@ const valid = {
 
 describe("stage probability (scoring spec, Inputs)", () => {
   it("matches the spec table", () => {
-    expect(STAGE_PROBABILITY).toEqual({
+    expect(DEFAULT_STAGE_PROBABILITY).toEqual({
       QUALIFY: 0.1,
       DISCOVER: 0.25,
       PROPOSE: 0.5,
@@ -100,8 +100,9 @@ describe("stageChangeSchema", () => {
     ).toBe("Pick a reason.");
   });
 
-  it("refuses an unknown stage", () => {
-    expect(fields(() => parseInput(stageChangeSchema, { stage: "WON" })).stage).toBe(
+  // E12-17: whether the organisation has the stage is the mutation's check; the shape is the schema's.
+  it("refuses something that cannot be a stage key", () => {
+    expect(fields(() => parseInput(stageChangeSchema, { stage: "won stage" })).stage).toBe(
       "Pick a stage.",
     );
   });

@@ -1,4 +1,6 @@
-import type { Grade, Stage } from "@prisma/client";
+import type { Grade } from "@prisma/client";
+
+import type { DefaultStage as Stage } from "@/modules/pipeline/types";
 import { describe, expect, it } from "vitest";
 
 import { topAccountsByArr, tourWinRates } from "./service";

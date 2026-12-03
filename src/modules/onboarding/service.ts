@@ -64,7 +64,9 @@ export function buildSetupPrompt(profile: BusinessProfile): string {
     "",
     "Propose its sales pipeline, the sectors it sells into and a starter product list.",
     `Propose its open pipeline stages, in the order a deal moves through them: between ${MIN_OPEN_STAGES} and ${MAX_OPEN_STAGES}, usually four to six. Won and lost are added after them; do not list them.`,
-    `Give each stage a short name this company's sales team would use (at most 40 characters, each different) and a win probability in percent (1 to 99) that never goes down from one stage to the next. A common start is ${DEFAULT_STAGES.filter((s) => isOpenStage(s.stage))
+    `Give each stage a short name this company's sales team would use (at most 40 characters, each different) and a win probability in percent (1 to 99) that never goes down from one stage to the next. A common start is ${DEFAULT_STAGES.filter(
+      (s) => isOpenStage(s.stage),
+    )
       .map((s) => `${s.name} ${Math.round(s.probability * 100)}`)
       .join(", ")}.`,
     `Propose between 3 and ${MAX_SETUP_SECTORS} sectors (industries) its customers are in, each a short name of at most 40 characters, most important first. Use the standard ones where they fit: ${DEFAULT_SECTORS.map((s) => s.name).join(", ")}.`,

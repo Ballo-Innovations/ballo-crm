@@ -57,7 +57,6 @@ import type { OpportunityPrefill, ScoreView } from "@/modules/intelligence/types
 
 import { OpportunityDrawerBody, type DealTab } from "./opportunity-drawer";
 
-
 const GRADE_LABEL = { PLATINUM: "Platinum", GOLD: "Gold", SILVER: "Silver", BRONZE: "Bronze" };
 const WON = WON_STAGE;
 const LOST = LOST_STAGE;

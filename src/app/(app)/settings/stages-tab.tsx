@@ -123,10 +123,10 @@ function StagesForm({ view }: { view: StageSettingsView }) {
           Pipeline stages
         </h2>
         <p className="text-mute mt-1 max-w-[720px] text-sm leading-normal">
-          Name each stage the way your team talks, put them in the order a deal moves through
-          them, and set how likely a deal in each is to be won. Add the stages your sale needs and
-          remove the ones it does not; keep at least two open stages. The names show on the board,
-          the dashboards and every deal, and the win probabilities feed each deal&apos;s score.
+          Name each stage the way your team talks, put them in the order a deal moves through them,
+          and set how likely a deal in each is to be won. Add the stages your sale needs and remove
+          the ones it does not; keep at least two open stages. The names show on the board, the
+          dashboards and every deal, and the win probabilities feed each deal&apos;s score.
         </p>
       </div>
       {!customised && (

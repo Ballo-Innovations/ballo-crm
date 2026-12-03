@@ -122,10 +122,7 @@ async function stagesFor(user: SessionUser, question: string): Promise<ChatAnswe
     }),
   ]);
   const open = openStages(stages);
-  const only = mentionedStage(
-    question,
-    Object.fromEntries(open.map((s) => [s.stage, s.name])),
-  );
+  const only = mentionedStage(question, Object.fromEntries(open.map((s) => [s.stage, s.name])));
   const rows: StageFact[] = open.map(({ stage, name }) => {
     const inStage = deals.filter((d) => d.stage === stage);
     return {

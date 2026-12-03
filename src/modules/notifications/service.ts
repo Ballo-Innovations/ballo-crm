@@ -4,12 +4,7 @@ import type { LeadChannel } from "@prisma/client";
 
 import { DEFAULT_TIME_ZONE, formatDateTime } from "@/lib/dates";
 import { DEFAULT_STAGE_CONFIG, stageName } from "@/modules/pipeline/service";
-import {
-  LOST_STAGE,
-  type StageConfig,
-  type StageKey,
-  WON_STAGE,
-} from "@/modules/pipeline/types";
+import { LOST_STAGE, type StageConfig, type StageKey, WON_STAGE } from "@/modules/pipeline/types";
 
 /** "3 Dec 2026, 09:15" in the organisation's time zone (E12-16). */
 const dueText = (at: Date, timeZone: string) =>

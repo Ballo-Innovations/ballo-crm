@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_STAGE_CONFIG } from "@/modules/pipeline/service";
+import { DEFAULT_STAGES } from "@/modules/pipeline/types";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 
 import { acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
@@ -18,10 +19,10 @@ const profile = {
 
 const goodReply = JSON.stringify({
   stages: [
-    { stage: "QUALIFY", name: "New enquiry", probability: 10 },
-    { stage: "DISCOVER", name: "Sampling", probability: 30 },
-    { stage: "PROPOSE", name: "Quote sent", probability: 55 },
-    { stage: "NEGOTIATE", name: "Terms agreed", probability: 80 },
+    { name: "New enquiry", probability: 10 },
+    { name: "Sampling", probability: 30 },
+    { name: "Quote sent", probability: 55 },
+    { name: "Terms agreed", probability: 80 },
   ],
   products: [
     { code: "MAIZE", name: "Maize meal supply", category: "Staples", pricePerYear: 250000 },
@@ -32,7 +33,7 @@ const goodReply = JSON.stringify({
 describe("templateSetup", () => {
   it("is the standard six stages and an empty product list", () => {
     const setup = templateSetup();
-    expect(setup.stages).toEqual(Object.values(DEFAULT_STAGE_CONFIG));
+    expect(setup.stages).toEqual(DEFAULT_STAGE_CONFIG);
     expect(setup.products).toEqual([]);
     expect(setupSchema.safeParse(setup).success).toBe(true);
   });
@@ -85,12 +86,8 @@ describe("acceptSetupReply", () => {
 
   it("takes a well-formed reply: stage names, percentages as probabilities, kwacha as ngwee", () => {
     const setup = accepted(goodReply);
-    expect(setup.stages.find((s) => s.stage === "PROPOSE")).toEqual({
-      stage: "PROPOSE",
-      name: "Quote sent",
-      probability: 0.55,
-      enabled: true,
-    });
+    // E12-17: Brutus proposes stages of the company's own; new ones get a key when saved.
+    expect(setup.stages[2]).toEqual({ stage: null, name: "Quote sent", probability: 0.55 });
     expect(setup.products[0]).toEqual({
       code: "MAIZE",
       name: "Maize meal supply",
@@ -103,9 +100,8 @@ describe("acceptSetupReply", () => {
 
   it("keeps won and lost as they are: Brutus only names the open stages", () => {
     const setup = accepted(goodReply);
-    expect(setup.stages.find((s) => s.stage === "CLOSED_WON")).toEqual(
-      DEFAULT_STAGE_CONFIG.CLOSED_WON,
-    );
+    expect(setup.stages.find((s) => s.stage === "CLOSED_WON")).toEqual(DEFAULT_STAGES[4]);
+    expect(setup.stages.slice(-2).map((s) => s.stage)).toEqual(["CLOSED_WON", "CLOSED_LOST"]);
     expect(setup.stages).toHaveLength(6);
   });
 
@@ -114,11 +110,26 @@ describe("acceptSetupReply", () => {
     expect(accepted("Here is your setup:\n" + goodReply + "\nGood luck!").products).toHaveLength(2);
   });
 
-  it("switches off an open stage the reply leaves out", () => {
-    const reply = JSON.parse(goodReply) as { stages: { stage: string }[] };
-    reply.stages = reply.stages.filter((s) => s.stage !== "DISCOVER");
-    const setup = accepted(JSON.stringify(reply));
-    expect(setup.stages.find((s) => s.stage === "DISCOVER")?.enabled).toBe(false);
+  // E12-17: the reply decides how many open stages there are and their order; a stage named like
+  // a standard one keeps that stage's key.
+  it("takes the open stages it proposes, in order, keeping a standard stage's key by name", () => {
+    const setup = accepted(
+      JSON.stringify({
+        stages: [
+          { name: "qualify", probability: 10 },
+          { name: "Site survey", probability: 30 },
+          { name: "Tender", probability: 60 },
+        ],
+        products: [],
+      }),
+    );
+    expect(setup.stages.map((s) => [s.stage, s.name])).toEqual([
+      ["QUALIFY", "qualify"],
+      [null, "Site survey"],
+      [null, "Tender"],
+      ["CLOSED_WON", "Closed won"],
+      ["CLOSED_LOST", "Closed lost"],
+    ]);
   });
 
   it("tidies product codes and drops repeats", () => {
@@ -153,12 +164,16 @@ describe("acceptSetupReply", () => {
       JSON.stringify({ stages: [{ stage: "QUALIFY", name: "A", probability: 10 }], products: [] }),
     ],
     [
-      "a stage that does not exist",
+      "a stage without a name",
       JSON.stringify({
-        stages: [
-          { stage: "QUALIFY", name: "A", probability: 10 },
-          { stage: "DEMO", name: "B", probability: 20 },
-        ],
+        stages: [{ name: "A", probability: 10 }, { probability: 20 }],
+        products: [],
+      }),
+    ],
+    [
+      "more than ten open stages",
+      JSON.stringify({
+        stages: Array.from({ length: 11 }, (_, i) => ({ name: `S${i}`, probability: 5 + i })),
         products: [],
       }),
     ],

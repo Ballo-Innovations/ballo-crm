@@ -127,8 +127,8 @@ test("a new company signs up, sets up its pipeline and products, and lands in it
   ).toMatchObject({ name: "Maize meal supply", listPrice: 250_000 });
 
   expect(
-    await db.pipelineStage.findFirst({ where: { organisationId: org.id, stage: "QUALIFY" } }),
-  ).toMatchObject({ name: "New enquiry", probability: 0.05, enabled: true });
+    await db.pipelineStage.findFirst({ where: { organisationId: org.id, key: "QUALIFY" } }),
+  ).toMatchObject({ name: "New enquiry", probability: 0.05 });
 
   // The organisation's own sectors, in the order confirmed, the first renamed, one added.
   const sectors = await db.sectorOption.findMany({
