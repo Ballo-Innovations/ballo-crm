@@ -34,6 +34,8 @@ export type BalloAdsSettings = {
   apiUrl?: string;
   apiKey?: string;
   webhookSecret?: string;
+  /** BALLOADS_ALLOW_LIVE: a live key may send outside prod. */
+  allowLive?: boolean;
 };
 
 export type BalloAdsAdapterOptions = {

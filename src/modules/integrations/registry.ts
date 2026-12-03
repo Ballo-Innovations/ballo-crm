@@ -79,6 +79,7 @@ export function configFromEnv(): RegistryConfig {
       apiUrl: env.BALLOADS_API_URL,
       apiKey: env.BALLOADS_API_KEY,
       webhookSecret: env.BALLOADS_WEBHOOK_SECRET,
+      allowLive: env.BALLOADS_ALLOW_LIVE === "true",
     },
     lipila: {
       appEnv: env.APP_ENV,

@@ -193,10 +193,31 @@ export function recipientRejection(body: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * True when the body lists recipient results and every one succeeded. BalloAds answers a direct
+ * send synchronously with `results[].success`; true means it handed the message to the channel,
+ * the same thing its `message.delivered` webhook reports a moment later, so we show it as Sent
+ * straight away (the webhook can arrive before the message is stored).
+ */
+export function allRecipientsAccepted(body: unknown): boolean {
+  const layers = isRecord(body) ? [body, body.data] : [];
+  for (const layer of layers) {
+    if (!isRecord(layer) || !Array.isArray(layer.results) || layer.results.length === 0) continue;
+    return layer.results.every((r) => isRecord(r) && r.success === true);
+  }
+  return false;
+}
+
+function sendStatus(body: unknown): SmsStatus {
+  if (recipientRejection(body)) return "FAILED";
+  if (allRecipientsAccepted(body)) return "SENT";
+  return mapSmsStatus(pickString(body, ["status"]));
+}
+
 export function parseSmsResponse(body: unknown): { id: string; status: SmsStatus } {
   return {
     id: requireString(body, ["id", "messageId", "batchId", "requestId"], "message id"),
-    status: recipientRejection(body) ? "FAILED" : mapSmsStatus(pickString(body, ["status"])),
+    status: sendStatus(body),
   };
 }
 
@@ -204,7 +225,7 @@ export function parseSmsResponse(body: unknown): { id: string; status: SmsStatus
 export function parseWhatsAppResponse(body: unknown): { id: string; status: SmsStatus } {
   return {
     id: requireString(body, MESSAGE_ID_KEYS, "message id"),
-    status: recipientRejection(body) ? "FAILED" : mapSmsStatus(pickString(body, ["status"])),
+    status: sendStatus(body),
   };
 }
 
@@ -240,22 +261,67 @@ export function checkBalloAdsSettings(settings: {
   appEnv: AppEnvName;
   apiUrl?: string;
   apiKey?: string;
+  allowLive?: boolean;
 }): { apiUrl: string; apiKey: string } {
   const apiUrl = settings.apiUrl?.trim();
   const apiKey = settings.apiKey?.trim();
   if (!apiUrl) throw new IntegrationError("CONFIG", "BALLOADS_API_URL is not set.");
   if (!apiKey) throw new IntegrationError("CONFIG", "BALLOADS_API_KEY is not set.");
-  if (settings.appEnv !== "prod" && !apiKey.startsWith(BALLOADS_TEST_KEY_PREFIX)) {
+  if (
+    settings.appEnv !== "prod" &&
+    !settings.allowLive &&
+    !apiKey.startsWith(BALLOADS_TEST_KEY_PREFIX)
+  ) {
     throw new IntegrationError(
       "CONFIG",
-      `Only a BalloAds test key (${BALLOADS_TEST_KEY_PREFIX}...) may be used outside prod (APP_ENV=${settings.appEnv}).`,
+      `Only a BalloAds test key (${BALLOADS_TEST_KEY_PREFIX}...) may be used outside prod (APP_ENV=${settings.appEnv}), unless BALLOADS_ALLOW_LIVE=true.`,
     );
   }
   return { apiUrl, apiKey };
 }
 
-/** Header that carries the webhook signature (assumed, see the integrations spec). */
+/** Header that carries the webhook signature in our first, assumed format (kept for the mock). */
 export const BALLOADS_SIGNATURE_HEADER = "x-balloads-signature";
+/**
+ * The BalloAds Developer Portal's webhook headers (ballo-ads-backend-v2,
+ * DevPortalWebhookService): `X-Ballo-Signature: sha256=<hex HMAC-SHA256 of the raw body>` and
+ * `X-Ballo-Event: <event name>`. The event name is only in the header, not in the body.
+ */
+export const BALLO_SIGNATURE_HEADER = "x-ballo-signature";
+export const BALLO_EVENT_HEADER = "x-ballo-event";
+
+/**
+ * A Developer Portal message event (`message.delivered`, `message.failed`), as ApiMessagingService
+ * sends it: one per recipient of a send, keyed by the send's requestId. "Delivered" means
+ * BalloAds handed it to the channel, which we show as Sent.
+ */
+const balloMessageEventSchema = z.object({
+  requestId: z.string().min(1),
+  channel: z.string().min(1),
+  recipient: z.string().optional(),
+  success: z.boolean().optional(),
+  error: z.string().optional(),
+  timestamp: z.string().optional(),
+});
+
+/** BalloAds' channel names (CampaignChannels: Sms, Email, WhatsApp, WhatsAppUtility) as ours. */
+export function channelOfBalloChannel(name: string): MessageChannel {
+  const n = name.toLowerCase();
+  if (n === "email") return "email";
+  if (n.startsWith("whatsapp")) return "whatsapp";
+  return "sms";
+}
+
+/** True for the Developer Portal's "Send test" ping, which needs a 200 and nothing stored. */
+export function isBalloPing(rawBody: string, eventHeader?: string | null): boolean {
+  if (eventHeader === "test.ping") return true;
+  try {
+    const json: unknown = JSON.parse(rawBody);
+    return typeof json === "object" && json !== null && (json as { event?: unknown }).event === "test.ping";
+  } catch {
+    return false;
+  }
+}
 
 /** Hex HMAC-SHA256 of the raw request body with the webhook secret. */
 export function signWebhookBody(rawBody: string, secret: string): string {
@@ -343,12 +409,29 @@ export type BalloAdsReply = {
 export type BalloAdsWebhookEvent = BalloAdsDelivery | BalloAdsReply;
 
 /** The raw body as a webhook event, or null when it is not JSON or not a known event. */
-export function parseBalloAdsWebhook(rawBody: string): BalloAdsWebhookEvent | null {
+export function parseBalloAdsWebhook(
+  rawBody: string,
+  eventHeader?: string | null,
+): BalloAdsWebhookEvent | null {
   let json: unknown;
   try {
     json = JSON.parse(rawBody);
   } catch {
     return null;
+  }
+  // The real Developer Portal format: the event in X-Ballo-Event, the message in the body.
+  if (eventHeader === "message.delivered" || eventHeader === "message.failed") {
+    const m = balloMessageEventSchema.safeParse(json);
+    if (!m.success) return null;
+    const delivered = eventHeader === "message.delivered" && m.data.success !== false;
+    return {
+      type: "delivery",
+      channel: channelOfBalloChannel(m.data.channel),
+      messageId: m.data.requestId,
+      status: delivered ? "SENT" : "FAILED",
+      error: delivered ? undefined : (m.data.error ?? "BalloAds could not send it."),
+      at: m.data.timestamp,
+    };
   }
   const parsed = balloAdsWebhookSchema.safeParse(json);
   if (!parsed.success) return null;

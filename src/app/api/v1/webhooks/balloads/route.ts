@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
 
 import { organisationIdForSlug } from "@/lib/organisation";
-import { BALLOADS_SIGNATURE_HEADER, parseBalloAdsWebhook } from "@/modules/integrations/service";
+import {
+  BALLO_EVENT_HEADER,
+  BALLO_SIGNATURE_HEADER,
+  BALLOADS_SIGNATURE_HEADER,
+  isBalloPing,
+  parseBalloAdsWebhook,
+  verifyWebhookSignature,
+} from "@/modules/integrations/service";
+import { getWebhookEnv } from "@/lib/env";
 import { prismaLogWriter } from "@/modules/integrations/log";
 import { handleBalloAdsWebhook } from "@/modules/integrations/webhook";
 import { organisationIdForMessage, prismaWebhookStore } from "@/modules/integrations/webhook-store";
@@ -24,11 +32,26 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: Request) {
   const rawBody = await req.text();
-  const signature = req.headers.get(BALLOADS_SIGNATURE_HEADER);
+  // The Developer Portal signs with X-Ballo-Signature and names the event in X-Ballo-Event; the
+  // older assumed format (and mock-integrations) uses X-Balloads-Signature with the event in the body.
+  const signature =
+    req.headers.get(BALLO_SIGNATURE_HEADER) ?? req.headers.get(BALLOADS_SIGNATURE_HEADER);
+  const eventHeader = req.headers.get(BALLO_EVENT_HEADER);
   const slug = new URL(req.url).searchParams.get("org");
+  // A Developer Portal "Send test" names no message, so no organisation: check it against the
+  // environment's secret (the one set when the endpoint was registered) and store nothing.
+  if (!slug && isBalloPing(rawBody, eventHeader)) {
+    const ok = verifyWebhookSignature(rawBody, signature, getWebhookEnv().BALLOADS_WEBHOOK_SECRET);
+    return ok
+      ? NextResponse.json({ data: { pong: true } })
+      : NextResponse.json(
+          { error: { code: "UNAUTHENTICATED", message: "Invalid or missing signature." } },
+          { status: 401 },
+        );
+  }
   const organisationId = slug
     ? await organisationIdForSlug(slug)
-    : await organisationOfReceipt(rawBody);
+    : await organisationOfReceipt(rawBody, eventHeader);
   if (!organisationId) {
     return NextResponse.json(
       { error: { code: "UNAUTHENTICATED", message: "Invalid or missing signature." } },
@@ -36,7 +59,7 @@ export async function POST(req: Request) {
     );
   }
   const result = await handleBalloAdsWebhook(
-    { rawBody, signature },
+    { rawBody, signature, event: eventHeader },
     {
       // Only this organisation's secrets: one organisation's secret never verifies another's call.
       secret: await acceptedWebhookSecrets(organisationId, "BALLOADS"),
@@ -48,7 +71,10 @@ export async function POST(req: Request) {
 }
 
 /** The organisation that sent the message a slug-less delivery receipt names (still unverified). */
-async function organisationOfReceipt(rawBody: string): Promise<string | null> {
-  const event = parseBalloAdsWebhook(rawBody);
+async function organisationOfReceipt(
+  rawBody: string,
+  eventHeader: string | null,
+): Promise<string | null> {
+  const event = parseBalloAdsWebhook(rawBody, eventHeader);
   return event?.type === "delivery" ? organisationIdForMessage(event.messageId) : null;
 }

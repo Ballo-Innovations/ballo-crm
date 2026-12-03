@@ -72,6 +72,8 @@ async function deliver(
   const opts = { ...deps, organisationId: user.organisationId };
   const fromResult = (
     res: AdapterResult<{ id?: string; messageId?: string; status?: MessageStatus }>,
+    // Email answers with an id only: the send was accepted (a refusal throws), so it is Sent.
+    fallback: MessageStatus = "QUEUED",
   ): Delivery & { logId: string | null } => {
     if (!res.ok) {
       return {
@@ -81,7 +83,7 @@ async function deliver(
         logId: res.logId,
       };
     }
-    const status = res.data.status ?? "QUEUED";
+    const status = res.data.status ?? fallback;
     return {
       status,
       messageId: res.data.messageId ?? res.data.id ?? null,
@@ -108,6 +110,7 @@ async function deliver(
           subject: content.subject ?? "",
           text: content.body,
         }),
+        "SENT",
       );
   }
 }

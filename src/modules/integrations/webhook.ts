@@ -1,6 +1,7 @@
 import {
   channelOfWebhookEvent,
   mapSmsStatus,
+  isBalloPing,
   parseBalloAdsWebhook,
   replySenderMatch,
   replyTitle,
@@ -206,7 +207,12 @@ async function handleReply(
 
 /** Never throws: storage errors become a 500 (BalloAds may retry), logged as FAILED. */
 export async function handleBalloAdsWebhook(
-  input: { rawBody: string; signature: string | null },
+  input: {
+    rawBody: string;
+    signature: string | null;
+    /** X-Ballo-Event from the BalloAds Developer Portal; absent in the older assumed format. */
+    event?: string | null;
+  },
   deps: WebhookDeps,
 ): Promise<WebhookResponse> {
   const secrets = deps.secret === undefined ? [] : [deps.secret].flat();
@@ -238,7 +244,13 @@ export async function handleBalloAdsWebhook(
     }
   };
 
-  const event = parseBalloAdsWebhook(input.rawBody);
+  // The Developer Portal's "Send test": signed, nothing to store.
+  if (isBalloPing(input.rawBody, input.event)) {
+    await writeLog(LOG_ADAPTER.sms, true, { event: "test.ping" });
+    return { status: 200, body: { data: { pong: true } } };
+  }
+
+  const event = parseBalloAdsWebhook(input.rawBody, input.event);
   if (!event) {
     await writeLog(channelAdapter(peekChannel(input.rawBody)), false, {
       error: "Unrecognised webhook payload.",

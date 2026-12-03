@@ -27,6 +27,9 @@ const envSchema = z.object({
   BALLOADS_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
   BALLOADS_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   BALLOADS_WEBHOOK_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  // "true" lets a live BalloAds key (ba_live_...) send outside prod: real messages, real credits.
+  // Off by default so a copied prod key never sends from dev or stage by accident.
+  BALLOADS_ALLOW_LIVE: z.preprocess(blankToUndefined, z.enum(["true", "false"]).default("false")),
   // Lipila payments (E12-10), live mode only. URL: sandbox https://api.lipila.dev, production
   // https://blz.lipila.io (unverified, see the integrations spec). Blank = paying answers "not
   // configured" in live mode; mock mode uses mock-integrations and needs none of these. Outside
