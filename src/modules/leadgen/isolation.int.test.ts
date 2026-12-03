@@ -12,6 +12,7 @@ import {
   linkLeadIdentity,
   mergeSuggestedLead,
   rejectSuggestedLead,
+  runLeadSourceNow,
   unlinkLeadIdentity,
 } from "./mutations";
 import { getLeadReview } from "./queries";
@@ -194,6 +195,21 @@ describe("review reads and writes across organisations", () => {
     expect(await code(unlinkLeadIdentity(a.admin, bLead.leadId!, b.identityId))).toBe("NOT_FOUND");
     // An id of B's on A's own lead is not B's identity row.
     expect(await code(unlinkLeadIdentity(a.admin, a.suggestedId, b.identityId))).toBe("NOT_FOUND");
+  });
+});
+
+describe("lead sources stay inside the organisation (E13-04)", () => {
+  it("a run in A reads and writes A's source row and run log only", async () => {
+    const bRow = await b.org.db.leadSource.create({
+      data: { key: "tenders", enabled: true, threshold: 40 },
+    });
+    const out = await runLeadSourceNow(a.admin, { key: "tenders" });
+    expect(out.status).toBe("SKIPPED");
+    const aRows = await a.org.db.leadSource.findMany({ select: { id: true } });
+    expect(aRows.map((r) => r.id)).not.toContain(bRow.id);
+    expect(await a.org.db.leadSourceRun.count({ where: { id: out.runId! } })).toBe(1);
+    expect(await b.org.db.leadSourceRun.count()).toBe(0);
+    expect(await b.org.db.leadSource.findUniqueOrThrow({ where: { id: bRow.id } })).toEqual(bRow);
   });
 });
 

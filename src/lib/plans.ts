@@ -95,6 +95,40 @@ export function planAllows(plan: Plan, feature: PlanFeature): boolean {
   return PLANS[plan].features[feature];
 }
 
+/**
+ * Lead sources (lead engine spec, section 8): "ALL" sources run on every plan, "GROWTH" ones on
+ * Growth and Enterprise. A source a plan does not include does not run and shows the plan it needs.
+ */
+export type LeadSourcePlan = "ALL" | "GROWTH";
+
+const LEAD_SOURCE_PLANS: Record<Plan, readonly LeadSourcePlan[]> = {
+  STARTER: ["ALL"],
+  GROWTH: ["ALL", "GROWTH"],
+  ENTERPRISE: ["ALL", "GROWTH"],
+};
+
+export function planIncludesLeadSource(plan: Plan, sourcePlan: LeadSourcePlan): boolean {
+  return LEAD_SOURCE_PLANS[plan].includes(sourcePlan);
+}
+
+/** The cheapest plan that includes a source of this kind ("Growth" for an upgrade prompt). */
+export function leadSourcePlanNeeded(sourcePlan: LeadSourcePlan): Plan {
+  return PLAN_ORDER.find((p) => planIncludesLeadSource(p, sourcePlan)) ?? "ENTERPRISE";
+}
+
+/** What the lead engine may use per organisation per UTC day (spec section 8). */
+export type LeadAllowance = { searches: number; fetches: number; aiCalls: number };
+
+const LEAD_ALLOWANCES: Record<Plan, LeadAllowance> = {
+  STARTER: { searches: 0, fetches: 50, aiCalls: 0 },
+  GROWTH: { searches: 50, fetches: 500, aiCalls: 500 },
+  ENTERPRISE: { searches: 300, fetches: 3_000, aiCalls: 3_000 },
+};
+
+export function leadAllowance(plan: Plan): LeadAllowance {
+  return LEAD_ALLOWANCES[plan];
+}
+
 /** "K450" for a listed price, "Talk to us" when the plan is priced on request. */
 export function planPriceLabel(plan: Plan): string {
   const price = PLANS[plan].pricePerSeat;

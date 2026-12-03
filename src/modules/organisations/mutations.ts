@@ -21,6 +21,7 @@ import { ROLE_LABEL } from "@/modules/cims/types";
 import { appUrl } from "@/modules/contracts/links";
 import { getAdapter } from "@/modules/integrations/registry";
 import type { SafeAdapter } from "@/modules/integrations/types";
+import { provisionLeadSources } from "@/modules/leadgen/runner";
 
 import { INVITE_FIELDS, toInviteRow } from "./queries";
 import {
@@ -107,6 +108,8 @@ export async function signUp(
       });
       userId = memberships[0]!.userId;
       await db.user.update({ where: { id: userId }, data: { lastOrganisationId: created.id } });
+      // Its lead sources, from each source's template (E13-04).
+      await provisionLeadSources(created.id);
       return created;
     },
   );
@@ -133,8 +136,8 @@ export async function createOrganisation(
       action: "CREATE",
       after: (o: NewOrganisation) => o,
     },
-    () =>
-      db.organisation.create({
+    async () => {
+      const created = await db.organisation.create({
         data: {
           name: input.company,
           slug,
@@ -144,7 +147,11 @@ export async function createOrganisation(
           memberships: { create: { role: "ADMIN", userId: user.id } },
         },
         select: ORG_FIELDS,
-      }),
+      });
+      // Its lead sources, from each source's template (E13-04).
+      await provisionLeadSources(created.id);
+      return created;
+    },
   );
 }
 

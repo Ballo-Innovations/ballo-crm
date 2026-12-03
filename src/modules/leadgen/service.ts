@@ -4,20 +4,26 @@
 
 import type {
   IdentityKind,
+  LeadSourceRunStatus,
+  Plan,
   LeadChannel,
   LeadKind,
   LeadLawfulBasis,
   LeadStatus,
 } from "@prisma/client";
 
+import { PLANS, leadSourcePlanNeeded, planIncludesLeadSource } from "@/lib/plans";
 import { normalizePhone } from "@/modules/accounts/phone";
+import type { IntakeOutcome } from "@/modules/pipeline/intake/types";
+
+import { SOURCES, sourceDefinition } from "./sources/registry";
+import type { AnySourceDefinition } from "./sources/types";
 
 import {
   DEFAULT_THRESHOLD,
   EVIDENCE_MAX,
   MERGE_SUGGESTIONS_KEY,
   MESSAGE_BODY_MAX,
-  REVIEW_FIRST,
   SIGNAL_MERGE_DAYS,
   SNIPPET_MAX,
   type EnrichedValue,
@@ -30,9 +36,12 @@ import {
 
 // ---------- Suggested or New (spec section 1, step 9) ----------
 
-/** Whether a source's leads are always Suggested (spec section 3). Unknown keys are not. */
+/**
+ * Whether a source's leads are always Suggested (spec section 3), read from the source registry
+ * (E13-04), the one place a source's review-first rule lives. Unknown keys are not.
+ */
 export function isReviewFirst(sourceKey: string | null | undefined): boolean {
-  return !!sourceKey && REVIEW_FIRST[sourceKey] === true;
+  return sourceDefinition(sourceKey)?.reviewFirst === true;
 }
 
 /**
@@ -363,3 +372,214 @@ export function fillEnrichment(current: unknown, found: Enrichment): Enrichment 
 }
 
 export { asEnrichment };
+
+// ---------- Sources: whether and when they run (E13-04) ----------
+
+/** Why a source did not run. Shown on the Lead sources page (E13-09). */
+export type SourceSkipReason = "UNKNOWN" | "NOT_BUILT" | "NEEDS_UPGRADE" | "DISABLED" | "WEBHOOK";
+
+/** The parts of a LeadSource row the run rules read. */
+export type SourceRowState = {
+  key: string;
+  enabled: boolean;
+  intervalMinutes: number | null;
+  lastRunAt: Date | null;
+};
+
+/**
+ * Null when the source can run now for this organisation, else why not, in this order: a key
+ * the engine does not know, a source not built yet, one the plan does not include, one the
+ * organisation has not switched on, and a webhook source (its items arrive on their own).
+ */
+export function sourceSkipReason(
+  def: AnySourceDefinition | undefined,
+  row: Pick<SourceRowState, "enabled"> | null | undefined,
+  plan: Plan,
+): SourceSkipReason | null {
+  if (!def) return "UNKNOWN";
+  if (!def.built) return "NOT_BUILT";
+  if (!planIncludesLeadSource(plan, def.plan)) return "NEEDS_UPGRADE";
+  if (!row?.enabled) return "DISABLED";
+  if (def.mode === "webhook") return "WEBHOOK";
+  return null;
+}
+
+/** The sentence stored on a skipped run. */
+export function skipMessage(reason: SourceSkipReason, def?: AnySourceDefinition): string {
+  switch (reason) {
+    case "UNKNOWN":
+      return "There is no source with this key.";
+    case "NOT_BUILT":
+      return "This source is not built yet.";
+    case "NEEDS_UPGRADE":
+      return `This source needs the ${PLANS[leadSourcePlanNeeded(def?.plan ?? "GROWTH")].name} plan.`;
+    case "DISABLED":
+      return "This source is switched off.";
+    case "WEBHOOK":
+      return "This source receives its leads by webhook; there is nothing to run.";
+  }
+}
+
+/** Minutes between runs: the organisation's own setting, else the source's default. */
+export function sourceInterval(def: AnySourceDefinition, row: SourceRowState): number | null {
+  if (def.mode === "webhook") return null;
+  const own = row.intervalMinutes;
+  return own && own > 0 ? own : def.defaultIntervalMinutes;
+}
+
+/** Whether a poll or internal source is due: never run, or its interval has passed. */
+export function sourceDue(def: AnySourceDefinition, row: SourceRowState, now: Date): boolean {
+  const minutes = sourceInterval(def, row);
+  if (minutes === null) return false;
+  if (!row.lastRunAt) return true;
+  return now.getTime() - row.lastRunAt.getTime() >= minutes * 60_000;
+}
+
+/**
+ * One organisation's tick: the keys to run now (enabled, built, in the plan, due), and the
+ * enabled ones its plan does not include, which are marked as needing an upgrade instead.
+ */
+export function sourcesToRun(
+  rows: readonly SourceRowState[],
+  plan: Plan,
+  now: Date,
+  lookup: (key: string) => AnySourceDefinition | undefined = sourceDefinition,
+): { run: string[]; needsUpgrade: string[] } {
+  const run: string[] = [];
+  const needsUpgrade: string[] = [];
+  for (const row of rows) {
+    const def = lookup(row.key);
+    const reason = sourceSkipReason(def, row, plan);
+    if (reason === "NEEDS_UPGRADE" && row.enabled) needsUpgrade.push(row.key);
+    if (reason === null && def && sourceDue(def, row, now)) run.push(row.key);
+  }
+  return { run, needsUpgrade };
+}
+
+/** The LeadSource row a new organisation starts with: built webhook channels on, the rest off. */
+export function sourceTemplate(def: AnySourceDefinition): {
+  key: string;
+  enabled: boolean;
+  config: unknown;
+} {
+  return { key: def.key, enabled: def.built && def.mode === "webhook", config: def.defaultConfig };
+}
+
+/** Every source's starting row, in registry order. */
+export function sourceTemplates(defs: readonly AnySourceDefinition[] = SOURCES) {
+  return defs.map(sourceTemplate);
+}
+
+/** The counts on a LeadSourceRun. */
+export type RunCounts = {
+  fetched: number;
+  created: number;
+  suggested: number;
+  merged: number;
+  duplicate: number;
+  suppressed: number;
+  rejected: number;
+};
+
+export const ZERO_COUNTS: RunCounts = {
+  fetched: 0,
+  created: 0,
+  suggested: 0,
+  merged: 0,
+  duplicate: 0,
+  suppressed: 0,
+  rejected: 0,
+};
+
+/**
+ * What ingestLead did with each item, as run counts. A new lead counts as created, suggested or
+ * rejected by its status; joining an open lead or an existing contact counts as merged; an item
+ * seen before is a duplicate; one ingestLead refused (or that failed) is rejected.
+ */
+export function tallyOutcomes(
+  fetched: number,
+  outcomes: readonly (IntakeOutcome | "FAILED")[],
+): RunCounts {
+  const counts = { ...ZERO_COUNTS, fetched };
+  for (const out of outcomes) {
+    if (out === "FAILED" || out.kind === "REJECTED") counts.rejected += 1;
+    else if (out.kind === "DUPLICATE") counts.duplicate += 1;
+    else if (out.kind === "MERGED" || out.kind === "EXISTING_CONTACT") counts.merged += 1;
+    else if (out.status === "SUGGESTED") counts.suggested += 1;
+    else if (out.status === "REJECTED") counts.rejected += 1;
+    else counts.created += 1;
+  }
+  return counts;
+}
+
+/** The status a run ends with, from whether the source failed. */
+export function runStatus(error: string | null): Extract<LeadSourceRunStatus, "OK" | "FAILED"> {
+  return error ? "FAILED" : "OK";
+}
+
+/** An error as a short line for the run log. */
+export function runError(err: unknown): string {
+  const text = err instanceof Error ? err.message : String(err);
+  return (text.trim() || "The source failed.").slice(0, 500);
+}
+
+/** A unit of work for `runCapped`, tagged with the group (organisation) it belongs to. */
+export type CappedTask<T> = { group: string; run: () => Promise<T> };
+
+/**
+ * Runs tasks with at most `global` running at once and at most `perGroup` per group, taking
+ * the groups in turn (one task of each, then the second of each...) so a group with many tasks
+ * cannot starve the others. A task that throws is reported as rejected and does not stop the
+ * rest. Results come back in the order the tasks were given.
+ */
+export function runCapped<T>(
+  tasks: readonly CappedTask<T>[],
+  caps: { global: number; perGroup: number },
+): Promise<PromiseSettledResult<T>[]> {
+  const global = Math.max(1, caps.global);
+  const perGroup = Math.max(1, caps.perGroup);
+  const results: PromiseSettledResult<T>[] = new Array(tasks.length);
+  if (!tasks.length) return Promise.resolve(results);
+
+  // Round-robin order across groups.
+  const byGroup = new Map<string, number[]>();
+  tasks.forEach((t, i) => byGroup.set(t.group, [...(byGroup.get(t.group) ?? []), i]));
+  const pending: number[] = [];
+  for (let round = 0; pending.length < tasks.length; round += 1) {
+    for (const ids of byGroup.values()) if (ids[round] !== undefined) pending.push(ids[round]!);
+  }
+
+  const active = new Map<string, number>();
+  let running = 0;
+  let done = 0;
+  return new Promise((resolve) => {
+    const pump = () => {
+      for (let i = 0; i < pending.length && running < global;) {
+        const index = pending[i]!;
+        const { group, run } = tasks[index]!;
+        if ((active.get(group) ?? 0) >= perGroup) {
+          i += 1;
+          continue;
+        }
+        pending.splice(i, 1);
+        running += 1;
+        active.set(group, (active.get(group) ?? 0) + 1);
+        Promise.resolve()
+          .then(run)
+          .then(
+            (value): PromiseSettledResult<T> => ({ status: "fulfilled", value }),
+            (reason: unknown): PromiseSettledResult<T> => ({ status: "rejected", reason }),
+          )
+          .then((settled) => {
+            results[index] = settled;
+            running -= 1;
+            active.set(group, (active.get(group) ?? 1) - 1);
+            done += 1;
+            if (done === tasks.length) resolve(results);
+            else pump();
+          });
+      }
+    };
+    pump();
+  });
+}
