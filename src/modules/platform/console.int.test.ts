@@ -175,6 +175,8 @@ describe("the list", () => {
       "createdAt",
       "id",
       "name",
+      // E12-10: the end of the paid month, a field of the organisation's own row.
+      "paidUntil",
       "plan",
       "slug",
       "status",

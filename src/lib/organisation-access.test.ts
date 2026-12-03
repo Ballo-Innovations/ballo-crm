@@ -228,6 +228,11 @@ describe("the platform client", () => {
     "lib/llm.ts",
     "lib/organisation.ts",
     "lib/tenant-db.ts",
+    // E12-10: the organisation's own row (plan, status, paid until) and its active-member count,
+    // read for the Billing tab and changed when a payment is confirmed or a plan is switched.
+    // Payments themselves go through tenantDb; the writes are inside withAudit.
+    "modules/billing/mutations.ts",
+    "modules/billing/queries.ts",
     "modules/cims/mutations.ts",
     "modules/cims/queries.ts",
     "modules/contracts/mutations.ts",
@@ -272,5 +277,12 @@ describe("the platform client", () => {
       .filter(({ path, text }) => path !== "lib/audit.ts" && /asPlatform: true/.test(text))
       .map(({ path }) => path);
     expect(users).toEqual(["modules/platform/mutations.ts"]);
+  });
+
+  it("lets a read-only organisation pay, and only billing takes that way (E12-10)", () => {
+    const users = sources
+      .filter(({ path, text }) => path !== "lib/audit.ts" && /asBilling: true/.test(text))
+      .map(({ path }) => path);
+    expect(users).toEqual(["modules/billing/mutations.ts"]);
   });
 });

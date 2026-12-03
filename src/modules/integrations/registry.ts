@@ -111,7 +111,7 @@ export function createAdapter<N extends AdapterName>(name: N, deps: RegistryDeps
   if (provider === "lipila") {
     const settings = config.lipila ?? { appEnv: config.balloads.appEnv };
     const live = new LipilaPaymentsAdapter({ settings, http, timeoutMs: config.timeoutMs });
-    return live as AdapterMap[N];
+    return live as unknown as AdapterMap[N];
   }
   if (provider === "balloads") {
     const opts = { settings: config.balloads, http, timeoutMs: config.timeoutMs };
