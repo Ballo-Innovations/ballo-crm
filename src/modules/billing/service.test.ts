@@ -226,6 +226,17 @@ describe("quote: upgrading", () => {
     ).toBe(0);
   });
 
+  it("never credits more than the last payment, also for a month paid ahead (from the trial end)", () => {
+    // K450 paid for a month that starts in 14 days, when the trial ends: 45 days of paid time
+    // are left, but only the K450 month was paid for.
+    const ahead = { amount: 45_000, periodStart: days(14), periodEnd: addMonths(days(14), 1) };
+    const credit = upgradeCredit(ahead, ahead.periodEnd, NOW, 95_000);
+    expect(credit).toBe(45_000);
+    // Half way through that month: half of it back.
+    const midway = new Date((ahead.periodStart.getTime() + ahead.periodEnd.getTime()) / 2);
+    expect(upgradeCredit(ahead, ahead.periodEnd, midway, 95_000)).toBe(22_500);
+  });
+
   it("never credits so much that less than K1 is left to pay", () => {
     expect(
       upgradeCredit(

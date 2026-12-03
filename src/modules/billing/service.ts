@@ -165,16 +165,18 @@ function seatsFor(plan: PayablePlan, activeMembers: number): number | Refusal {
 const wholeKwacha = (ngwee: number) => Math.floor(ngwee / 100) * 100;
 
 /**
- * The unused value of the current month: what the last payment cost per millisecond of its
- * month, times what is left of the paid time, to whole kwacha, and never so much that less than
- * K1 is left to pay.
+ * The unused value of the current month: the part of the last payment's own month that is still
+ * ahead (never before now, never past what is paid), at what that month cost, to whole kwacha.
+ * It is never more than was paid, and never so much that less than K1 is left to pay.
  */
 export function upgradeCredit(lastPaid: LastPaid, paidUntil: Date, now: Date, subtotal: number) {
   if (!lastPaid) return 0;
   const length = lastPaid.periodEnd.getTime() - lastPaid.periodStart.getTime();
-  const left = paidUntil.getTime() - now.getTime();
+  const from = Math.max(now.getTime(), lastPaid.periodStart.getTime());
+  const to = Math.min(paidUntil.getTime(), lastPaid.periodEnd.getTime());
+  const left = to - from;
   if (length <= 0 || left <= 0) return 0;
-  const credit = wholeKwacha((lastPaid.amount * left) / length);
+  const credit = Math.min(wholeKwacha((lastPaid.amount * left) / length), lastPaid.amount);
   return Math.max(0, Math.min(credit, subtotal - 100));
 }
 
