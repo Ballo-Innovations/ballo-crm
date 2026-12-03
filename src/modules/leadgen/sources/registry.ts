@@ -38,7 +38,7 @@ import { source as webForm } from "./web-form/index";
 import { source as whatsapp } from "./whatsapp/index";
 import { source as winback } from "./winback/index";
 import { source as xSource } from "./x/index";
-import type { AnySourceDefinition } from "./types/index";
+import type { AnySourceDefinition } from "./types";
 
 export const SOURCES: readonly AnySourceDefinition[] = [
   webForm,
