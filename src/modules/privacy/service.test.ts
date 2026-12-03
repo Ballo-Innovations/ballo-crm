@@ -13,6 +13,7 @@ import {
   optOutKeys,
   parseDncImport,
   personalProvenance,
+  readRetention,
   retentionCutoffs,
   retentionDays,
   withoutPersonalEnrichment,
@@ -284,5 +285,16 @@ describe("erase helpers", () => {
         source: "SMS",
       },
     });
+  });
+});
+
+describe("readRetention", () => {
+  it("keeps known kinds, clamped, and ignores the rest", () => {
+    expect(readRetention({ REJECTED_LEADS: 45, PAGE_TEXT: 1, OTHER: 5, RAW_INTAKE: "x" })).toEqual({
+      REJECTED_LEADS: 45,
+      PAGE_TEXT: 7,
+    });
+    expect(readRetention(null)).toEqual({});
+    expect(readRetention([1])).toEqual({});
   });
 });

@@ -161,3 +161,19 @@ export type ImportResult = { added: number; alreadyListed: number; problems: Imp
 
 /** At most this many lines in one import. */
 export const IMPORT_MAX_LINES = 2000;
+
+const days = (kind: RetentionKind) => {
+  const r = RETENTION[kind];
+  const msg = `${r.label}: choose ${r.minDays} to ${r.maxDays} days.`;
+  return z.coerce.number({ error: msg }).int(msg).min(r.minDays, msg).max(r.maxDays, msg);
+};
+
+/** The periods an admin sets on the Do-not-contact tab, each within its limits. */
+export const retentionSchema = z.object({
+  REJECTED_LEADS: days("REJECTED_LEADS"),
+  RAW_INTAKE: days("RAW_INTAKE"),
+  REJECTED_MESSAGES: days("REJECTED_MESSAGES"),
+  PAGE_TEXT: days("PAGE_TEXT"),
+});
+
+export type RetentionSetting = { kind: RetentionKind; days: number } & RetentionRule;

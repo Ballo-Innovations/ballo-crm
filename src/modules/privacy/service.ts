@@ -351,3 +351,14 @@ export function personalProvenance(
     ...(lead.phone ? { phone: entry(lead.phone) } : {}),
   };
 }
+
+/** The organisation's stored periods (Organisation.leadRetention), keeping only known kinds. */
+export function readRetention(stored: unknown): RetentionOverrides {
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {};
+  const out: RetentionOverrides = {};
+  for (const kind of Object.keys(RETENTION) as RetentionKind[]) {
+    const v = (stored as Record<string, unknown>)[kind];
+    if (typeof v === "number" && Number.isFinite(v)) out[kind] = retentionDays(kind, { [kind]: v });
+  }
+  return out;
+}
