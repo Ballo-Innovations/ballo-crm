@@ -228,7 +228,7 @@ case "$action" in
     run="ballocrm-verify-${arg:0:12}-$$"
     tmp="$(mktemp -d)"
     cleanup() {
-      docker rm -f -v "$run-app" "$run-db" >/dev/null 2>&1 || true
+      docker rm -f -v "$run-app" "$run-db" "$run-hold" >/dev/null 2>&1 || true
       docker network rm "$run" >/dev/null 2>&1 || true
       rm -rf "$tmp" "$upload"
       # Keep the shared disk from filling (it reached 100% on 2026-12-03): build cache older than
@@ -265,6 +265,10 @@ DOCKERFILE
     image="ballo-crm-verify:$deps"
     echo "==> dependencies (Playwright $pw; reused while the lockfile and schema are unchanged)"
     docker image inspect "$image" >/dev/null 2>&1 || docker build -t "$image" "$tmp/ctx"
+    # Hold the image with a stopped container until this run ends: the host's disk janitor
+    # prunes images no container uses, and it removed freshly built verify images before their
+    # run could start them ("Unable to find image", exit 125).
+    docker create --name "$run-hold" "$image" true >/dev/null
     # Keep the three newest dependency images for the cache; drop older ones.
     docker image ls ballo-crm-verify --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r |
       tail -n +4 | cut -d'|' -f2 | xargs -r docker image rm -f >/dev/null 2>&1 || true
@@ -393,7 +397,7 @@ DOCKERFILE
     exec 9>/var/lib/ballocrm/verify.lock
     flock -w 1800 9 || die "e2e-up: a verify run is still going after 30 minutes"
     run="ballocrm-e2e"
-    docker rm -f -v "$run-app" "$run-db" >/dev/null 2>&1 || true
+    docker rm -f -v "$run-app" "$run-db" "$run-hold" >/dev/null 2>&1 || true
     docker network rm "$run" >/dev/null 2>&1 || true
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
@@ -422,6 +426,10 @@ DOCKERFILE
     image="ballo-crm-verify:$deps"
     echo "==> dependencies (Playwright $pw; reused while the lockfile and schema are unchanged)"
     docker image inspect "$image" >/dev/null 2>&1 || docker build -t "$image" "$tmp/ctx"
+    # Hold the image with a stopped container until this run ends: the host's disk janitor
+    # prunes images no container uses, and it removed freshly built verify images before their
+    # run could start them ("Unable to find image", exit 125).
+    docker create --name "$run-hold" "$image" true >/dev/null
     # The source goes into a volume so the app container keeps it after this command ends.
     docker volume rm -f "$run-src" >/dev/null 2>&1 || true
     docker volume create "$run-src" >/dev/null
@@ -475,7 +483,7 @@ DOCKERFILE
     ;;
   e2e-down)
     no_arg
-    docker rm -f -v ballocrm-e2e-app ballocrm-e2e-db >/dev/null 2>&1 || true
+    docker rm -f -v ballocrm-e2e-app ballocrm-e2e-db ballocrm-e2e-hold >/dev/null 2>&1 || true
     docker network rm ballocrm-e2e >/dev/null 2>&1 || true
     docker volume rm -f ballocrm-e2e-src >/dev/null 2>&1 || true
     echo "e2e-down: removed"
