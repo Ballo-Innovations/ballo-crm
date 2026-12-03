@@ -127,7 +127,9 @@ export function DockedDrawer({
         data-modal-scrim=""
         aria-hidden
         onClick={onClose}
-        className="absolute inset-0 bg-black/30 backdrop-blur-[3px]"
+        // The blur only while open: a closed modal stays mounted on every page that has one, and
+        // a full-screen backdrop-filter costs a repaint of everything under it.
+        className={cn("absolute inset-0 bg-black/30", open && "backdrop-blur-[3px]")}
       />
       <div
         ref={panel}
