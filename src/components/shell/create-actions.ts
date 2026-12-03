@@ -3,11 +3,11 @@ import { can, type Capability } from "@/lib/rbac";
 
 /**
  * The "create" shortcuts shared by Quick add and the command palette. Each opens the real form
- * through the page's `?open=new` drawer, and only for roles that may save it. Accounts have no
- * create form of their own: they are made by converting a lead.
+ * through the page's `?open=new` drawer, and only for roles that may save it. An account can also
+ * still be made by converting a lead.
  */
 export type CreateAction = {
-  id: "new-lead" | "new-opportunity" | "log-engagement";
+  id: "new-lead" | "new-account" | "new-opportunity" | "log-engagement";
   title: string;
   href: string;
   capability: Capability;
@@ -21,6 +21,13 @@ export const CREATE_ACTIONS: CreateAction[] = [
     href: "/leads?open=new",
     capability: "records.edit",
     keywords: ["add", "create", "prospect", "enquiry"],
+  },
+  {
+    id: "new-account",
+    title: "New account",
+    href: "/accounts?open=new",
+    capability: "records.edit",
+    keywords: ["add", "create", "company", "customer", "client"],
   },
   {
     id: "new-opportunity",

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarPlus, Handshake, Plus, UserPlus, type LucideIcon } from "lucide-react";
+import { Building2, CalendarPlus, Handshake, Plus, UserPlus, type LucideIcon } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -15,6 +15,7 @@ import { createActionsFor, type CreateAction } from "./create-actions";
 
 export const CREATE_ICONS: Record<CreateAction["id"], LucideIcon> = {
   "new-lead": UserPlus,
+  "new-account": Building2,
   "new-opportunity": Handshake,
   "log-engagement": CalendarPlus,
 };

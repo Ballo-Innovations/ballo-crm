@@ -11,7 +11,13 @@ import { getSessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
-import { createContact, deleteContact, updateAccount, updateContact } from "./mutations";
+import {
+  createAccount,
+  createContact,
+  deleteContact,
+  updateAccount,
+  updateContact,
+} from "./mutations";
 import type { ContactRow } from "./types";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
@@ -48,6 +54,16 @@ export async function deleteContactAction(contactId: string): Promise<ActionResu
   return run(async (user) => {
     await deleteContact(user, contactId);
     return null;
+  });
+}
+
+export async function createAccountAction(
+  input: Record<string, string>,
+): Promise<ActionResult<{ id: string }>> {
+  return run(async (user) => {
+    const made = await createAccount(user, input);
+    revalidatePath("/accounts/abm");
+    return made;
   });
 }
 
