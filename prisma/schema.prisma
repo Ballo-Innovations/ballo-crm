@@ -239,91 +239,116 @@ model Organisation {
   plan                  Plan                    @default(STARTER)
   status                OrganisationStatus      @default(TRIALING)
   /// The status it had when the platform suspended it; reactivating gives it back (E12-14).
-  suspendedFrom      OrganisationStatus?
-  trialEndsAt        DateTime?
-  /// The end of the last paid month (E12-10). Null when nothing has been paid through BalloCRM
-  /// (on a trial, Enterprise, or made ACTIVE by hand from the platform console).
-  paidUntil          DateTime?
-  /// A cheaper plan chosen to start at the next renewal (E12-10); null when none is scheduled.
-  nextPlan           Plan?
   suspendedFrom         OrganisationStatus?
   trialEndsAt           DateTime?
+  /// The end of the last paid month (E12-10). Null when nothing has been paid through BalloCRM
+  /// (on a trial, Enterprise, or made ACTIVE by hand from the platform console).
+  paidUntil             DateTime?
+  /// A cheaper plan chosen to start at the next renewal (E12-10); null when none is scheduled.
+  nextPlan              Plan?
   /// What the company sells and to whom, in its own words (onboarding; context for Brutus).
   industry              String?
   /// Set when the onboarding wizard is finished or skipped; null sends an admin back to it.
-  onboardedAt        DateTime?
+  onboardedAt           DateTime?
   /// Its own retention periods for lead data, days per kind (E13-46); null uses the defaults.
-  leadRetention      Json?
-  createdAt          DateTime            @default(now())
-  createdAt          DateTime                @default(now())
-  memberships        Membership[]
-  invites            Invite[]
-  accounts           Account[]
-  contacts           Contact[]
-  leads              Lead[]
-  opportunitys       Opportunity[]
-  committeeMembers   CommitteeMember[]
-  scoreHistorys      ScoreHistory[]
-  products           Product[]
-  subscriptions      Subscription[]
-  engagementEvents   EngagementEvent[]
-  accountPlans       AccountPlan[]
-  recommendations    Recommendation[]
-  insights           Insight[]
-  contractTemplates  ContractTemplate[]
-  contracts          Contract[]
-  signers            Signer[]
-  auditLogs          AuditLog[]
-  apiKeys            ApiKey[]
-  integrationLogs    IntegrationLog[]
-  aiArtifacts        AiArtifact[]
-  pipelineStages     PipelineStage[]
-  sectorOptions      SectorOption[]
-  notifications      Notification[]
-  leadEvidence       LeadEvidence[]
-  leadMessages       LeadMessage[]
-  leadIdentities     LeadIdentity[]
-  leadSources        LeadSource[]
-  leadSourceRuns     LeadSourceRun[]
-  channelConnections ChannelConnection[]
-  intakeLinks        IntakeLink[]
-  watchedPages       WatchedPage[]
-  leadProfile        LeadProfile?
-  doNotContacts      DoNotContact[]
-  payments           Payment[]
-  webhookSecrets     WebhookSecret[]
-  tasks              Task[]
-  messageTemplates   MessageTemplate[]
-  sequences          Sequence[]
-  sequenceSteps      SequenceStep[]
-  sequenceEnrolments SequenceEnrolment[]
-  sequenceEvents     SequenceEvent[]
-  automationRules    AutomationRule[]
-  automationRuns     AutomationRun[]
-  queueSnoozes       QueueSnooze[]
-  productFaqs        ProductFaq[]
-  competitors        Competitor[]
-  dealCompetitors    OpportunityCompetitor[]
-  objections         Objection[]
-  discoveryGuides    DiscoveryGuide[]
-  discoveryAnswers   DiscoveryAnswer[]
-  salesAssets        SalesAsset[]
-  attachments        Attachment[]
-  priceRules         PriceRule[]
-  quotes             Quote[]
-  quoteLines         QuoteLine[]
-  quoteApprovals     QuoteApproval[]
-  discountLimits     DiscountLimit[]
-  bookingPages       BookingPage[]
-  meetingTypes       MeetingType[]
-  availability       Availability[]
-  bookings           Booking[]
-  dealRooms          DealRoom[]
-  dealRoomSteps      DealRoomStep[]
-  dealRoomViews      DealRoomView[]
-  trackedLinks       TrackedLink[]
-  messageEvents      MessageEvent[]
-  learningProgress   LearningProgress[]
+  leadRetention         Json?
+  createdAt             DateTime                @default(now())
+  memberships           Membership[]
+  invites               Invite[]
+  accounts              Account[]
+  contacts              Contact[]
+  leads                 Lead[]
+  opportunitys          Opportunity[]
+  committeeMembers      CommitteeMember[]
+  scoreHistorys         ScoreHistory[]
+  products              Product[]
+  subscriptions         Subscription[]
+  engagementEvents      EngagementEvent[]
+  accountPlans          AccountPlan[]
+  recommendations       Recommendation[]
+  insights              Insight[]
+  contractTemplates     ContractTemplate[]
+  contracts             Contract[]
+  signers               Signer[]
+  auditLogs             AuditLog[]
+  apiKeys               ApiKey[]
+  integrationLogs       IntegrationLog[]
+  aiArtifacts           AiArtifact[]
+  pipelineStages        PipelineStage[]
+  sectorOptions         SectorOption[]
+  notifications         Notification[]
+  leadEvidence          LeadEvidence[]
+  leadMessages          LeadMessage[]
+  leadIdentities        LeadIdentity[]
+  leadSources           LeadSource[]
+  leadSourceRuns        LeadSourceRun[]
+  channelConnections    ChannelConnection[]
+  intakeLinks           IntakeLink[]
+  watchedPages          WatchedPage[]
+  leadProfile           LeadProfile?
+  doNotContacts         DoNotContact[]
+  payments              Payment[]
+  webhookSecrets        WebhookSecret[]
+  /// E19-02: a campaign to more people than this needs a second person to approve it.
+  campaignApprovalOver  Int                     @default(500)
+  tasks                 Task[]
+  messageTemplates      MessageTemplate[]
+  sequences             Sequence[]
+  sequenceSteps         SequenceStep[]
+  sequenceEnrolments    SequenceEnrolment[]
+  sequenceEvents        SequenceEvent[]
+  automationRules       AutomationRule[]
+  automationRuns        AutomationRun[]
+  queueSnoozes          QueueSnooze[]
+  productFaqs           ProductFaq[]
+  competitors           Competitor[]
+  dealCompetitors       OpportunityCompetitor[]
+  objections            Objection[]
+  discoveryGuides       DiscoveryGuide[]
+  discoveryAnswers      DiscoveryAnswer[]
+  salesAssets           SalesAsset[]
+  attachments           Attachment[]
+  priceRules            PriceRule[]
+  quotes                Quote[]
+  quoteLines            QuoteLine[]
+  quoteApprovals        QuoteApproval[]
+  discountLimits        DiscountLimit[]
+  bookingPages          BookingPage[]
+  meetingTypes          MeetingType[]
+  availability          Availability[]
+  bookings              Booking[]
+  dealRooms             DealRoom[]
+  dealRoomSteps         DealRoomStep[]
+  dealRoomViews         DealRoomView[]
+  trackedLinks          TrackedLink[]
+  stageChanges          StageChange[]
+  targets               Target[]
+  forecastSnapshots     ForecastSnapshot[]
+  forecastSnapshotDeals ForecastSnapshotDeal[]
+  mailboxConnections    MailboxConnection[]
+  syncedItems           SyncedItem[]
+  webVisitors           WebVisitor[]
+  webVisits             WebVisit[]
+  savedReports          SavedReport[]
+  segments              Segment[]
+  segmentMembers        SegmentMember[]
+  campaigns             Campaign[]
+  campaignSends         CampaignSend[]
+  sendTimeStats         SendTimeStat[]
+  handoverTemplates     HandoverTemplate[]
+  handovers             Handover[]
+  handoverItems         HandoverItem[]
+  supportCases          SupportCase[]
+  teams                 Team[]
+  teamMembers           TeamMember[]
+  territories           Territory[]
+  customFieldDefs       CustomFieldDef[]
+  mergeLogs             MergeLog[]
+  webhookEndpoints      WebhookEndpoint[]
+  webhookDeliveries     WebhookDelivery[]
+  pushSubscriptions     PushSubscription[]
+  messageEvents         MessageEvent[]
+  learningProgress      LearningProgress[]
 }
 
 /// A user's place in one organisation. One person (email) may belong to several.
@@ -404,7 +429,7 @@ model Account {
   /// The key of one of the organisation's sectors (SectorOption, E12-15).
   sector           String
   sectorOption     SectorOption      @relation(fields: [organisationId, sector], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
-  tier            Tier              @default(TIER3)
+  tier             Tier              @default(TIER3)
   lifecycle        Lifecycle         @default(PROSPECT)
   employees        Int?
   sites            Int               @default(1)
@@ -480,9 +505,9 @@ model Lead {
   phone                  String?
   /// The key of one of the organisation's sectors (SectorOption, E12-15).
   sector                 String?
-  sectorOption           SectorOption?    @relation(fields: [organisationId, sector], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
-  source                String?
-  status                 LeadStatus       @default(NEW)
+  sectorOption           SectorOption?       @relation(fields: [organisationId, sector], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
+  source                 String?
+  status                 LeadStatus          @default(NEW)
   notes                  String?
   ownerId                String?
   convertedAccountId     String?
@@ -1196,78 +1221,23 @@ model DoNotContact {
   @@unique([organisationId, kind, value])
 }
 
-/// Where a payment is (E12-10). PENDING until the payer approves on their phone and the provider
-/// confirms it; PAID once; FAILED when the provider says so; ABANDONED when it was never approved.
-enum PaymentStatus {
-  PENDING
-  PAID
-  FAILED
-  ABANDONED
-}
-
-/// What a payment is for (E12-10): the first month (or the first after a lapse), the next month,
-/// or a move up to a dearer plan with the unused part of the current month credited.
-enum PaymentKind {
-  NEW
-  RENEWAL
-  UPGRADE
-}
-
-/// One attempt to pay for a month of a plan (E12-10). A PAID one is the invoice and receipt the
-/// Billing tab lists. No card or wallet secret is stored: only the network and the payer's
-/// number masked to its last digits.
-model Payment {
-  id               String        @id @default(cuid())
-  organisationId   String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation     Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  /// Our reference, sent to the provider as its referenceId; unique across the platform.
-  reference        String        @unique
-  /// mock | lipila
-  provider         String
-  /// The provider's own id for the transaction, once it has given one.
-  providerRef      String?
-  kind             PaymentKind
-  plan             Plan
-  seats            Int
-  /// Ngwee per seat per month, as priced when the payment was started.
-  pricePerSeat     Int
-  /// Ngwee taken off for the unused part of the current month (an upgrade); 0 otherwise.
-  credit           Int           @default(0)
-  /// Ngwee charged: seats x pricePerSeat - credit.
-  amount           Int
-  currency         String        @default("ZMW")
-  /// MOBILE_MONEY (the only method so far)
-  method           String
-  /// MTN | AIRTEL | ZAMTEL, from the payer's number.
-  network          String?
-  /// The payer's number with all but the last three digits hidden.
-  accountMasked    String
-  periodStart      DateTime
-  periodEnd        DateTime
-  status           PaymentStatus @default(PENDING)
-  /// Why it failed, in the provider's words or ours.
-  failureReason    String?
-  /// Set when it is PAID: INV-<year>-<4 digits>, counted per organisation.
-  invoiceNumber    String?
-  requestedById    String?
-  createdAt        DateTime      @default(now())
-  confirmedAt      DateTime?
-  updatedAt        DateTime      @updatedAt
-
-  @@unique([organisationId, invoiceNumber])
-  @@index([organisationId, createdAt])
 // ---------------------------------------------------------------------------------------------
 // E14 Conversations and Follow-up (one migration for the epic, E14-01).
+
 enum TaskKind {
   CALL
   EMAIL
   MESSAGE
   MEETING
   TODO
+}
+
 enum TaskSource {
   MANUAL
   AUTOMATION
   SEQUENCE
+}
+
 /// Something a person has to do by a time, on exactly one lead, deal or account (a database
 /// check enforces the "exactly one"). A record's next step is its earliest open task.
 model Task {
@@ -1293,15 +1263,20 @@ model Task {
   account        Account?     @relation(fields: [accountId], references: [id], onDelete: Cascade)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
+
   @@index([organisationId])
   @@index([ownerId, doneAt, dueAt])
   @@index([leadId])
   @@index([opportunityId])
   @@index([accountId])
+}
+
 enum TemplateChannel {
   SMS
   EMAIL
   WHATSAPP
+}
+
 /// A saved message with {{mergeFields}} (E14-04). `stageKey` offers it first at that stage.
 model MessageTemplate {
   organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
@@ -1317,7 +1292,10 @@ model MessageTemplate {
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   steps          SequenceStep[]
+
   @@unique([organisationId, name])
+}
+
 /// An ordered follow-up that stops when the person replies (E14-06).
 model Sequence {
   organisationId String              @default(dbgenerated("current_setting('app.organisation_id'::text)"))
@@ -1331,10 +1309,15 @@ model Sequence {
   updatedAt      DateTime            @updatedAt
   steps          SequenceStep[]
   enrolments     SequenceEnrolment[]
+
   @@unique([organisationId, name])
+}
+
 enum SequenceAction {
   SEND_TEMPLATE
   CREATE_TASK
+}
+
 model SequenceStep {
   organisationId String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
   organisation   Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
@@ -1356,11 +1339,15 @@ model SequenceStep {
 
   @@unique([sequenceId, order])
   @@index([organisationId])
+}
+
 enum EnrolmentStatus {
   ACTIVE
   PAUSED
   STOPPED
   DONE
+}
+
 /// One lead or contact going through a sequence.
 model SequenceEnrolment {
   organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
@@ -1381,15 +1368,21 @@ model SequenceEnrolment {
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   events         SequenceEvent[]
+
   @@index([organisationId])
   @@index([status, nextRunAt])
   @@index([leadId])
   @@index([contactId])
+}
+
 enum SequenceEventKind {
   SENT
+  FAILED
   TASK_CREATED
   REPLIED
   STOPPED
+}
+
 /// What happened at a step, for the per-step counts.
 model SequenceEvent {
   organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
@@ -1403,8 +1396,11 @@ model SequenceEvent {
   /// E19-03: the variant this person was sent, when the step has variants.
   variant        String?
   at             DateTime          @default(now())
+
   @@index([enrolmentId])
   @@index([organisationId])
+}
+
 /// "When this happens, do that" (E14-05). Trigger, conditions and actions name entries of the
 /// tables in src/modules/automation/service.ts; nothing here is code.
 model AutomationRule {
@@ -1420,10 +1416,16 @@ model AutomationRule {
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   runs           AutomationRun[]
+
   @@index([organisationId, trigger, enabled])
+}
+
 enum AutomationRunStatus {
   OK
+  FAILED
   SKIPPED
+}
+
 model AutomationRun {
   organisationId String              @default(dbgenerated("current_setting('app.organisation_id'::text)"))
   organisation   Organisation        @relation(fields: [organisationId], references: [id], onDelete: Cascade)
@@ -1435,8 +1437,11 @@ model AutomationRun {
   status         AutomationRunStatus
   error          String?
   at             DateTime            @default(now())
+
   @@index([ruleId, at])
   @@index([organisationId])
+}
+
 /// An item a person snoozed or dismissed in My day (E14-07). `itemKey` names the item, for
 /// example "deal-idle:<id>"; `until` null means dismissed for good.
 model QueueSnooze {
@@ -1448,6 +1453,7 @@ model QueueSnooze {
   until          DateTime?
   reason         String?
   createdAt      DateTime     @default(now())
+
   @@unique([organisationId, userId, itemKey])
 }
 
@@ -2501,4 +2507,66 @@ model PushSubscription {
   lastUsedAt     DateTime?
 
   @@index([organisationId, userId])
+}
+
+/// Where a payment is (E12-10). PENDING until the payer approves on their phone and the provider
+/// confirms it; PAID once; FAILED when the provider says so; ABANDONED when it was never approved.
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  ABANDONED
+}
+
+/// What a payment is for (E12-10): the first month (or the first after a lapse), the next month,
+/// or a move up to a dearer plan with the unused part of the current month credited.
+enum PaymentKind {
+  NEW
+  RENEWAL
+  UPGRADE
+}
+
+/// One attempt to pay for a month of a plan (E12-10). A PAID one is the invoice and receipt the
+/// Billing tab lists. No card or wallet secret is stored: only the network and the payer's
+/// number masked to its last digits.
+model Payment {
+  id             String        @id @default(cuid())
+  organisationId String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// Our reference, sent to the provider as its referenceId; unique across the platform.
+  reference      String        @unique
+  /// mock | lipila
+  provider       String
+  /// The provider's own id for the transaction, once it has given one.
+  providerRef    String?
+  kind           PaymentKind
+  plan           Plan
+  seats          Int
+  /// Ngwee per seat per month, as priced when the payment was started.
+  pricePerSeat   Int
+  /// Ngwee taken off for the unused part of the current month (an upgrade); 0 otherwise.
+  credit         Int           @default(0)
+  /// Ngwee charged: seats x pricePerSeat - credit.
+  amount         Int
+  currency       String        @default("ZMW")
+  /// MOBILE_MONEY (the only method so far)
+  method         String
+  /// MTN | AIRTEL | ZAMTEL, from the payer's number.
+  network        String?
+  /// The payer's number with all but the last three digits hidden.
+  accountMasked  String
+  periodStart    DateTime
+  periodEnd      DateTime
+  status         PaymentStatus @default(PENDING)
+  /// Why it failed, in the provider's words or ours.
+  failureReason  String?
+  /// Set when it is PAID: INV-<year>-<4 digits>, counted per organisation.
+  invoiceNumber  String?
+  requestedById  String?
+  createdAt      DateTime      @default(now())
+  confirmedAt    DateTime?
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([organisationId, invoiceNumber])
+  @@index([organisationId, createdAt])
 }
