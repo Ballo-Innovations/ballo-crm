@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  asValues,
   buildValuesSchema,
+  csvValue,
+  customFilterToQuery,
+  filterParam,
+  inputValue,
+  sortDefs,
   customParams,
   customParamsToQuery,
   filterOptions,
@@ -211,5 +217,30 @@ describe("a field definition", () => {
     expect(defInputSchema.safeParse({ entity: "ACCOUNT", label: " ", type: "TEXT" }).success).toBe(
       false,
     );
+  });
+});
+
+describe("small helpers", () => {
+  it("reads stored JSON safely and writes values back as typed", () => {
+    expect(asValues({ a: "x", b: 2, c: true, d: { no: 1 }, e: null })).toEqual({ a: "x", b: 2, c: true });
+    expect(asValues(null)).toEqual({});
+    expect(asValues([1])).toEqual({});
+    expect(inputValue(partner, true)).toBe("yes");
+    expect(inputValue(partner, false)).toBe("no");
+    expect(inputValue(sites, undefined)).toBe("");
+    expect(csvValue(sites, 12)).toBe("12");
+  });
+
+  it("names filter params, writes filters back and orders fields", () => {
+    expect(filterParam("region")).toBe("cf.region");
+    expect(customFilterToQuery({ region: ["Lusaka", "Copperbelt"], empty: [] })).toEqual({
+      "cf.region": "Lusaka,Copperbelt",
+    });
+    const sorted = sortDefs([
+      { order: 2, label: "B" },
+      { order: 1, label: "Z" },
+      { order: 1, label: "A" },
+    ]);
+    expect(sorted.map((d) => d.label)).toEqual(["A", "Z", "B"]);
   });
 });

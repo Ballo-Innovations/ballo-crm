@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { AppError } from "@/lib/errors";
+import type { FieldDef } from "@/modules/customfields/types";
 
 import {
   accountsCsv,
@@ -362,5 +363,120 @@ describe("validateLeadRows", () => {
     const { rows } = validateLeadRows([["Company", "Contact name", "Email"], ["Kafue"]]);
     expect(rows[0]?.errors).toEqual(["Contact name: Enter a contact name."]);
     expect(rows[0]?.values).toEqual({ company: "Kafue", contactName: "", email: "" });
+  });
+});
+
+// E18-03: custom fields are extra columns in every export, the template and the import.
+describe("custom field columns", () => {
+  const def = (over: Partial<FieldDef>): FieldDef => ({
+    id: over.key ?? "f",
+    entity: "LEAD",
+    key: "f",
+    label: "Field",
+    type: "TEXT",
+    options: [],
+    required: false,
+    order: 0,
+    active: true,
+    ...over,
+  });
+  const region = def({ key: "region", label: "Region", type: "SELECT", options: ["Lusaka", "Copperbelt"] });
+  const partner = def({ key: "partner", label: "Partner", type: "BOOLEAN" });
+  const sites = def({ key: "sites", label: "Sites", type: "NUMBER", required: true });
+
+  it("exports a column per field, as typed in", () => {
+    const [header, row] = parseCsv(
+      leadsCsv(
+        [
+          {
+            id: "l1",
+            company: "Kafue Valley Foods",
+            contactName: "Ruth Phiri",
+            email: null,
+            phone: null,
+            sector: null,
+            source: null,
+            channel: "MANUAL",
+            status: "NEW",
+            notes: null,
+            ownerId: null,
+            owner: null,
+            createdAt: when,
+            convertedOpportunityId: null,
+            customFields: { region: "Lusaka", partner: true },
+          },
+        ],
+        [region, partner],
+      ),
+    );
+    expect(header?.slice(-2)).toEqual(["Region", "Partner"]);
+    expect(row?.slice(-2)).toEqual(["Lusaka", "yes"]);
+  });
+
+  it("accounts and deals carry the fields too", () => {
+    const [aHeader, aRow] = parseCsv(
+      accountsCsv(
+        [
+          {
+            id: "a1",
+            name: "Copperbelt Mining",
+            city: null,
+            sector: "MINING",
+            sectorName: "Mining",
+            tier: "TIER1",
+            lifecycle: "ACTIVE",
+            owner: "Mutale Banda",
+            engagementScore: 70,
+            arr: 0,
+            pipeline: 0,
+            customFields: { region: "Copperbelt" },
+          },
+        ],
+        [region],
+      ),
+    );
+    expect(aHeader?.at(-1)).toBe("Region");
+    expect(aRow?.at(-1)).toBe("Copperbelt");
+    const [oHeader, oRow] = parseCsv(
+      opportunitiesCsv(
+        [
+          {
+            id: "o1",
+            name: "SD-WAN",
+            account: "Copperbelt Mining",
+            stage: "NEGOTIATE",
+            amount: 100000,
+            weightedValue: 50000,
+            grade: "GOLD",
+            score: 58,
+            ownerId: "u1",
+            closeDate: when,
+            customFields: { sites: 3 },
+          },
+        ],
+        new Map([["u1", "Mutale Banda"]]),
+        [sites],
+      ),
+    );
+    expect(oHeader?.at(-1)).toBe("Sites");
+    expect(oRow?.at(-1)).toBe("3");
+  });
+
+  it("the template lists the fields; an import reads, checks and requires them", () => {
+    const [header] = parseCsv(leadTemplateCsv(undefined, [region, sites]));
+    expect(header?.slice(-2)).toEqual(["Region", "Sites"]);
+    const { rows } = validateLeadRows(
+      [
+        ["Company", "Contact name", "Region", "Sites"],
+        ["Kafue", "Ruth", "lusaka", "4"],
+        ["Mwela", "Ann", "Eastern", "2"],
+        ["Chongwe", "Ben", "", ""],
+      ],
+      undefined,
+      [region, sites],
+    );
+    expect(rows[0]?.data?.customFields).toEqual({ region: "Lusaka", sites: 4 });
+    expect(rows[1]?.errors).toEqual(["Region: Pick one of the Region choices."]);
+    expect(rows[2]?.errors).toEqual(["Sites: Enter Sites."]);
   });
 });
