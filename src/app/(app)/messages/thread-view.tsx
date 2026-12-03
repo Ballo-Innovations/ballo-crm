@@ -323,7 +323,16 @@ function Composer({
       : channel === "whatsapp"
         ? `${body.length} / ${WHATSAPP_MAX} · BalloAds fits it to an approved template`
         : "Sent from the CRM address through BalloAds";
-  const firstError = errors.subject ?? errors.title ?? errors.body;
+  // Every missing field in one line: "Add a subject and write a message first."
+  const problems = [errors.subject, errors.title, errors.body].filter((e): e is string => !!e);
+  const firstError = problems.length
+    ? problems
+        .map((e, i) => {
+          const t = e.replace(/\.$/, "");
+          return i === 0 ? t : t.charAt(0).toLowerCase() + t.slice(1);
+        })
+        .join(" and ") + "."
+    : undefined;
   const field =
     "bg-soft w-full rounded-2xl border-[1.5px] border-transparent px-3.5 py-2.5 text-sm outline-none focus-visible:border-ink placeholder:text-mute";
 
