@@ -5,8 +5,9 @@ import "server-only";
 
 import { Stage, type Prisma } from "@prisma/client";
 
-import { accountReadFilter, type RbacUser } from "@/lib/rbac";
+import { accountReadFilter, scopeFor, type RbacUser } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
+import { leadReadFilter, REVIEWED_ONLY } from "@/modules/pipeline/queries";
 
 import {
   buildConversations,
@@ -16,11 +17,15 @@ import {
   toThreadMessage,
 } from "./service";
 import {
+  ACCOUNT_OPTION_LIMIT,
   CONVERSATION_SCAN_LIMIT,
   MESSAGE_TYPES,
+  PICKER_LEAD_LIMIT,
   PICKER_LIMIT,
   THREAD_LIMIT,
+  type AccountOption,
   type ContactChoice,
+  type LeadChoice,
   type ConversationRow,
   type MessagesParams,
   type Thread,
@@ -226,4 +231,58 @@ export async function searchMessageContacts(user: RbacUser, q: string): Promise<
     accountName: c.account.name,
     channels: channelsFor(c),
   }));
+}
+
+/**
+ * Leads matching the picker's search (company, contact name or email): worked leads the user may
+ * see that are not converted yet. A converted lead is a contact on its account by then.
+ */
+export async function searchMessageLeads(user: RbacUser, q: string): Promise<LeadChoice[]> {
+  const words = q.trim().split(/\s+/).filter(Boolean).slice(0, 4);
+  if (words.length === 0) return [];
+  const db = tenantDb(user.organisationId);
+  const leads = await db.lead.findMany({
+    where: {
+      AND: [
+        await leadReadFilter(user),
+        REVIEWED_ONLY,
+        { convertedAccountId: null },
+        ...words.map((w) => {
+          const contains = { contains: w, mode: "insensitive" as const };
+          return { OR: [{ company: contains }, { contactName: contains }, { email: contains }] };
+        }),
+      ],
+    },
+    orderBy: { createdAt: "desc" },
+    take: PICKER_LEAD_LIMIT,
+    select: { id: true, contactName: true, company: true, status: true, phone: true, email: true },
+  });
+  return leads.map((l) => ({
+    id: l.id,
+    contactName: l.contactName,
+    company: l.company,
+    status: l.status,
+    hasPhone: !!l.phone?.trim(),
+    hasEmail: !!l.email?.trim(),
+  }));
+}
+
+/** Accounts the user may add a contact to (records.edit), by name, for the picker's form. */
+export async function searchAccountOptions(user: RbacUser, q: string): Promise<AccountOption[]> {
+  const edit = scopeFor(user.role, "records.edit");
+  if (edit === "none") return [];
+  const db = tenantDb(user.organisationId);
+  const words = q.trim().split(/\s+/).filter(Boolean).slice(0, 4);
+  return db.account.findMany({
+    where: {
+      AND: [
+        accountReadFilter(user),
+        edit === "own" ? { ownerId: user.id } : {},
+        ...words.map((w) => ({ name: { contains: w, mode: "insensitive" as const } })),
+      ],
+    },
+    orderBy: { name: "asc" },
+    take: ACCOUNT_OPTION_LIMIT,
+    select: { id: true, name: true },
+  });
 }

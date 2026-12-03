@@ -10,9 +10,15 @@ import { AppError } from "@/lib/errors";
 import { assertCan } from "@/lib/rbac";
 import { errorResponse, parseInput, type ErrorBody } from "@/lib/validation";
 
-import { markConversationRead, retryMessage, sendMessage } from "./mutations";
-import { searchMessageContacts } from "./queries";
-import { contactSearchSchema, type ContactChoice, type SendOutcome } from "./types";
+import { addMessageContact, markConversationRead, retryMessage, sendMessage } from "./mutations";
+import { searchAccountOptions, searchMessageContacts, searchMessageLeads } from "./queries";
+import {
+  accountSearchSchema,
+  contactSearchSchema,
+  type AccountOption,
+  type PickerResults,
+  type SendOutcome,
+} from "./types";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -61,13 +67,40 @@ export async function markReadAction(contactId: string): Promise<ActionResult<{ 
   }
 }
 
-/** Contacts for the New message picker. */
-export async function searchContactsAction(q: string): Promise<ActionResult<ContactChoice[]>> {
+/** Contacts, and leads to open, for the New message picker. */
+export async function searchContactsAction(q: string): Promise<ActionResult<PickerResults>> {
   try {
     const user = await sessionUser();
     assertCan(user, "records.view");
     const input = parseInput(contactSearchSchema, { q });
-    return { ok: true, data: await searchMessageContacts(user, input.q) };
+    const [contacts, leads] = await Promise.all([
+      searchMessageContacts(user, input.q),
+      // the leads list is a hint under the contacts: a failure must not hide the contacts
+      searchMessageLeads(user, input.q).catch(() => []),
+    ]);
+    return { ok: true, data: { contacts, leads } };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+/** Accounts the user may add a contact to, for the picker's form. */
+export async function searchAccountsAction(q: string): Promise<ActionResult<AccountOption[]>> {
+  try {
+    const user = await sessionUser();
+    const input = parseInput(accountSearchSchema, { q });
+    return { ok: true, data: await searchAccountOptions(user, input.q) };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+/** Adds a contact from the picker and returns its id, to open the conversation. */
+export async function addContactAction(input: unknown): Promise<ActionResult<{ id: string }>> {
+  try {
+    const out = await addMessageContact(await sessionUser(), input);
+    revalidatePath("/accounts");
+    return { ok: true, data: out };
   } catch (err) {
     return { ok: false, ...errorResponse(err).body };
   }

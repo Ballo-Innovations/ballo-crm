@@ -48,6 +48,7 @@ export default async function MessagesPage({
       list={list}
       thread={thread}
       canSend={can(user, "engagement.log")}
+      canAddContact={can(user, "engagement.log") && can(user, "records.edit")}
     />
   );
 }

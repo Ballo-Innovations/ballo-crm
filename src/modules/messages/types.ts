@@ -6,7 +6,14 @@
 // one conversation per contact. Direction, delivery status and the provider's message id live in
 // `meta`, like E9-06's SMS events. Design: "Messages page" in docs/03-design/01-design-system.md.
 
-import { EngagementType, type Grade, type Sector, type Stage, type Tier } from "@prisma/client";
+import {
+  EngagementType,
+  type Grade,
+  type LeadStatus,
+  type Sector,
+  type Stage,
+  type Tier,
+} from "@prisma/client";
 import { z } from "zod";
 
 export const MESSAGE_CHANNELS = ["sms", "email", "whatsapp"] as const;
@@ -58,6 +65,10 @@ export const EMAIL_BODY_MAX = 10_000;
 export const CONVERSATION_SCAN_LIMIT = 3_000;
 export const THREAD_LIMIT = 200;
 export const PICKER_LIMIT = 20;
+/** Leads shown under the contacts in the New message picker. */
+export const PICKER_LEAD_LIMIT = 5;
+/** Accounts offered when adding a contact from the picker. */
+export const ACCOUNT_OPTION_LIMIT = 8;
 
 /** A stored message event, as the queries read it. */
 export type MessageEventRow = {
@@ -153,6 +164,25 @@ export type ContactChoice = {
   channels: ChannelAvailability;
 };
 
+/**
+ * A lead in the New message picker. Leads are messaged from the lead's own conversation (E13-47,
+ * `LeadMessage`), so the picker links there instead of opening a thread here.
+ */
+export type LeadChoice = {
+  id: string;
+  contactName: string;
+  company: string;
+  status: LeadStatus;
+  hasPhone: boolean;
+  hasEmail: boolean;
+};
+
+/** What the New message picker finds. */
+export type PickerResults = { contacts: ContactChoice[]; leads: LeadChoice[] };
+
+/** An account the person can add a contact to, from the picker. */
+export type AccountOption = { id: string; name: string };
+
 export type ChannelFilter = "all" | MessageChannel;
 
 export type MessagesParams = {
@@ -223,3 +253,26 @@ export const contactSearchSchema = z.object({
 });
 
 export type SendOutcome = { eventId: string; status: MessageStatus; error: string | null };
+
+/** Add a contact from the picker: the account, a name, and a phone or an email to message. */
+export const addMessageContactSchema = z
+  .object({
+    accountId: z.string({ error: "Pick an account." }).trim().min(1, "Pick an account.").max(64),
+    firstName: z
+      .string({ error: "Enter a first name." })
+      .trim()
+      .min(1, "Enter a first name.")
+      .max(80),
+    lastName: z.string({ error: "Enter a last name." }).trim().min(1, "Enter a last name.").max(80),
+    phone: z.string().trim().max(40).optional().default(""),
+    email: z.string().trim().max(200).optional().default(""),
+  })
+  .refine((v) => v.phone !== "" || v.email !== "", {
+    message: "Add a phone or an email, so there is a way to message them.",
+    path: ["phone"],
+  });
+export type AddMessageContactInput = z.output<typeof addMessageContactSchema>;
+
+export const accountSearchSchema = z.object({
+  q: z.string().trim().max(100).catch("").default(""),
+});

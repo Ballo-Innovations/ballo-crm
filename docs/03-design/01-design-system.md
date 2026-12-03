@@ -617,7 +617,10 @@ the event log and chart; every message still becomes an EngagementEvent on the a
   item shows unread conversations (hidden at 0).
 - **Header:** page title and the lime hero "New message". It opens a centred picker modal: search
   contacts or accounts; each row shows the channels that contact can receive (the others dimmed).
-  Picking one opens that conversation with the cursor in the message box.
+  Picking one opens that conversation with the cursor in the message box. Matching leads are
+  listed under the contacts with an "Open lead" link (leads are messaged from the lead's own
+  conversation, E13-47). "Add a contact" (roles that can edit accounts) asks for the account,
+  first and last name, and a phone or an email, then opens the new conversation.
 - **Three columns on desktop (≥1280px):** conversations 300px · thread · account panel 300px, each
   a `--card` with the 28px radius.
 - **Conversation list:** search pill, then channel filter pills (All · SMS · Email · WhatsApp ·
