@@ -179,7 +179,7 @@ describe("the default set is the spec's six rules", () => {
     const rules = defaultRuleInputs(SPEC_CATALOGUE, SPEC_SECTORS);
     expect(rules.map((r) => r.number)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(
-      rules.map((r) => toEngineRule({ ...r.input, id: `r${r.number}`, number: r.number })),
+      rules.map((r) => toEngineRule({ ...r.input, number: r.number })),
     ).toEqual(RULES.map((r) => ({ ...r })));
   });
 
@@ -234,7 +234,6 @@ describe("the engine runs only the organisation's own rules", () => {
       probability: 0.3,
       reason: "Bread buyers order cakes",
     }),
-    id: "x",
     number: 1,
   });
 
@@ -249,7 +248,7 @@ describe("the engine runs only the organisation's own rules", () => {
   });
 
   it("treats a stored rule's empty sector list as any sector", () => {
-    const stored = toEngineRule({ ...input({ sectors: [] }), id: "y", number: 9 });
+    const stored = toEngineRule({ ...input({ sectors: [] }), number: 9 });
     expect(stored.sectors).toBeUndefined();
     expect(
       recommend(facts({ owned: ["COLO"], sector: "MINING" }), SPEC_CATALOGUE, {}, [stored]),
