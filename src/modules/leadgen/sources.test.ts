@@ -177,15 +177,17 @@ describe("tallyOutcomes", () => {
       { kind: "EXISTING_CONTACT", accountId: "x", contactId: "y", eventId: "z" },
       { kind: "DUPLICATE", leadId: "a" },
       { kind: "REJECTED", reason: "NO_CONTACT" },
+      { kind: "SUPPRESSED", reason: "DO_NOT_CONTACT" },
+      { kind: "SUPPRESSED", reason: "OPTED_OUT" },
       "FAILED",
     ];
-    expect(tallyOutcomes(9, outcomes)).toEqual({
-      fetched: 9,
+    expect(tallyOutcomes(11, outcomes)).toEqual({
+      fetched: 11,
       created: 2,
       suggested: 1,
       merged: 2,
       duplicate: 1,
-      suppressed: 0,
+      suppressed: 2,
       rejected: 3,
     });
   });

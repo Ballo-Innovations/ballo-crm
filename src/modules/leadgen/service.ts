@@ -504,6 +504,7 @@ export function tallyOutcomes(
   for (const out of outcomes) {
     if (out === "FAILED" || out.kind === "REJECTED") counts.rejected += 1;
     else if (out.kind === "DUPLICATE") counts.duplicate += 1;
+    else if (out.kind === "SUPPRESSED") counts.suppressed += 1;
     else if (out.kind === "MERGED" || out.kind === "EXISTING_CONTACT") counts.merged += 1;
     else if (out.status === "SUGGESTED") counts.suggested += 1;
     else if (out.status === "REJECTED") counts.rejected += 1;
