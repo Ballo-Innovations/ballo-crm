@@ -1,8 +1,7 @@
 "use client";
 
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
-import { formatDate } from "@/lib/dates";
-import { formatZMW } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { usageLevel } from "@/modules/accounts/service";
 import type { ServiceRow, ServicesView } from "@/modules/accounts/types";
@@ -44,18 +43,19 @@ function UsageBar({ pct }: { pct: number | null }) {
 }
 
 function Service({ s }: { s: ServiceRow }) {
+  const fmt = useFormat();
   return (
     <li className="bg-soft flex flex-col gap-2 rounded-2xl p-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 leading-tight">
           <p className="truncate text-[15px] font-semibold">{s.name}</p>
           <p className="text-mute text-[13px]">
-            {[s.category, `since ${formatDate(s.startDate)}`].filter(Boolean).join(" · ")}
-            {s.endDate && ` · ended ${formatDate(s.endDate)}`}
+            {[s.category, `since ${fmt.day(s.startDate)}`].filter(Boolean).join(" · ")}
+            {s.endDate && ` · ended ${fmt.day(s.endDate)}`}
           </p>
         </div>
         <span className="shrink-0 text-sm font-semibold tabular-nums">
-          {formatZMW(s.annualValue)}
+          {fmt.money(s.annualValue)}
           <span className="text-mute font-normal"> /yr</span>
         </span>
       </div>
@@ -78,6 +78,7 @@ export function ServicesTab({
   loading: boolean;
   onRetry: () => void;
 }) {
+  const fmt = useFormat();
   if (loading || services === null) return <GhostRows count={3} />;
   if (services === "error") {
     return (
@@ -93,7 +94,7 @@ export function ServicesTab({
           <p className="text-mute text-[13px]">
             ARR{" "}
             <span data-testid="services-arr" className="text-ink font-semibold tabular-nums">
-              {formatZMW(services.arr)}
+              {fmt.money(services.arr)}
             </span>
           </p>
         </div>
@@ -122,7 +123,7 @@ export function ServicesTab({
                 data-testid="services-whitespace"
                 className="text-ink font-semibold tabular-nums"
               >
-                {formatZMW(services.whitespaceValue)}
+                {fmt.money(services.whitespaceValue)}
               </span>
             </p>
           </div>
@@ -137,7 +138,7 @@ export function ServicesTab({
                   <span className="text-mute block text-xs">{p.category}</span>
                 </span>
                 <span className="text-mute shrink-0 text-[13px] tabular-nums">
-                  {formatZMW(p.listPrice)} list
+                  {fmt.money(p.listPrice)} list
                 </span>
               </li>
             ))}

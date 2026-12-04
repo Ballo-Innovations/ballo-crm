@@ -26,12 +26,12 @@ import {
 } from "@/components/shared/page-states";
 import { Pagination } from "@/components/shared/pagination";
 import { SectorName, useSectors } from "@/components/sectors/sectors-provider";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
 import { NextStepLine } from "@/components/tasks/next-step";
 import { FilesPanel } from "@/components/files/files-panel";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
-import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { leadHintsAction } from "@/modules/assist/actions";
 import { leadChecks } from "@/modules/assist/service";
@@ -145,13 +145,19 @@ const COLUMNS: Column<LeadRow>[] = [
     key: "age",
     header: "Age",
     numeric: true,
-    cell: (r) => (
-      <span title={new Date(r.createdAt).toLocaleString("en-GB")}>
-        {leadAge(new Date(r.createdAt))}
-      </span>
-    ),
+    cell: (r) => <Age createdAt={r.createdAt} />,
   },
 ];
+
+/** How old a lead is, with when it came in (in the organisation's time zone) in a tooltip. */
+function Age({ createdAt }: { createdAt: Date | string }) {
+  const fmt = useFormat();
+  return <span title={fmt.dateTime(createdAt)}>{leadAge(new Date(createdAt))}</span>;
+}
+/** A revisit date, in the organisation's time zone (E12-16). */
+function RevisitDate({ at }: { at: Date | string }) {
+  return <>{useFormat().date(at)}</>;
+}
 
 /** The nurture view (E14-08): when each parked lead comes back, soonest first; sortable. */
 const REVISIT_COLUMN: Column<LeadRow> = {
@@ -161,7 +167,7 @@ const REVISIT_COLUMN: Column<LeadRow> = {
   cell: (r) =>
     r.revisitAt ? (
       <span data-revisit title={r.nurtureReason ?? undefined}>
-        {formatDate(r.revisitAt)}
+        <RevisitDate at={r.revisitAt} />
       </span>
     ) : (
       "-"
@@ -433,6 +439,7 @@ export function LeadsList({
 }
 
 function LeadDetails({ lead }: { lead: LeadRow }) {
+  const fmt = useFormat();
   const rows: [string, React.ReactNode][] = [
     ["Contact", lead.contactName],
     ["Email", lead.email],
@@ -447,7 +454,7 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
     [
       "Nurture",
       lead.status === "NURTURE" && lead.revisitAt
-        ? `Until ${formatDate(lead.revisitAt)}${lead.nurtureReason ? `: ${lead.nurtureReason}` : ""}`
+        ? `Until ${fmt.date(lead.revisitAt)}${lead.nurtureReason ? `: ${lead.nurtureReason}` : ""}`
         : null,
     ],
     ["Notes", lead.notes],
@@ -840,6 +847,7 @@ const NURTURE_TOAST = "nurture-form-errors";
  * disqualifying it; a parked lead shows when it returns and can be brought back now.
  */
 function NurtureControls({ lead }: { lead: LeadRow }) {
+  const fmt = useFormat();
   const [open, setOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, startBusy] = useTransition();
@@ -851,7 +859,7 @@ function NurtureControls({ lead }: { lead: LeadRow }) {
         className="border-line flex flex-col gap-2 rounded-[22px] border p-3"
       >
         <p className="text-sm font-semibold">
-          Being nurtured until {lead.revisitAt ? formatDate(lead.revisitAt) : "a date not set"}
+          Being nurtured until {lead.revisitAt ? fmt.date(lead.revisitAt) : "a date not set"}
         </p>
         <p className="text-mute text-sm">
           {lead.nurtureReason ? `Why: ${lead.nurtureReason}. ` : ""}
@@ -963,6 +971,7 @@ function ConvertForm({
   onCancel: () => void;
 }) {
   const { options: sectors } = useSectors();
+  const fmt = useFormat();
   const match = accounts.find((a) => a.name.toLowerCase() === lead.company.toLowerCase());
   const [target, setTarget] = useState<"new" | "existing">(match ? "existing" : "new");
   // A renewal, expansion or win-back lead converts onto its own account without asking (E13-03).
@@ -973,7 +982,7 @@ function ConvertForm({
       ? `Renewal: ${lead.contract.title}`.slice(0, 120)
       : lead.company;
   const dealAmount =
-    kind === "RENEWAL" && lead.contract ? String(lead.contract.annualValue / 100) : undefined;
+    kind === "RENEWAL" && lead.contract ? String(fmt.major(lead.contract.annualValue)) : undefined;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
   const selectClass =
@@ -1099,7 +1108,7 @@ function ConvertForm({
       <PillField
         name="amount"
         inputMode="decimal"
-        label="Annual value (K)"
+        label={`Annual value (${fmt.symbol})`}
         defaultValue={dealAmount}
         error={errors.amount}
       />

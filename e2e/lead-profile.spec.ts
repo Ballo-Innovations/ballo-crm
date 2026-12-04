@@ -59,7 +59,7 @@ test("onboarding drafts the lead profile and saves it only when the admin finish
   await row.getByLabel("Product code").fill("TOWER");
   await row.getByLabel("Product name").fill("Tower space");
   await row.getByLabel("Category").fill("Towers");
-  await row.getByLabel("Annual price in kwacha").fill("50000");
+  await row.getByLabel("Annual price in Zambian Kwacha").fill("50000");
   await page.getByRole("button", { name: "Next: who you sell to" }).click();
 
   // Step 4: the profile, with where it came from. Nothing is saved yet.

@@ -8,7 +8,7 @@ import { Check, MessageSquareQuote, Search } from "lucide-react";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { GhostRows } from "@/components/shared/page-states";
-import { formatDate } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { STAGE_LABEL } from "@/modules/pipeline/types";
 import {
@@ -112,6 +112,7 @@ function Question({
   canEdit: boolean;
   onSaved: () => void;
 }) {
+  const fmt = useFormat();
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState(item.answer);
   const [busy, start] = useTransition();
@@ -169,7 +170,7 @@ function Question({
               )}
               <p className="text-mute text-xs">
                 {item.answeredBy}
-                {item.answeredAt ? `, ${formatDate(item.answeredAt)}` : ""}
+                {item.answeredAt ? `, ${fmt.date(item.answeredAt)}` : ""}
               </p>
             </>
           )}

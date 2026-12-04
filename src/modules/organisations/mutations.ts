@@ -22,9 +22,11 @@ import { appUrl } from "@/modules/contracts/links";
 import { getAdapter } from "@/modules/integrations/registry";
 import type { SafeAdapter } from "@/modules/integrations/types";
 import { sourceTemplates } from "@/modules/leadgen/service";
+import type { OrganisationLocale } from "@/lib/format";
 
-import { INVITE_FIELDS, toInviteRow } from "./queries";
+import { hasMoneyRecorded, INVITE_FIELDS, toInviteRow } from "./queries";
 import {
+  currencyChangeRefusal,
   hashInviteToken,
   inviteEmail,
   inviteExpiresAt,
@@ -40,6 +42,7 @@ import {
   inviteSchema,
   type InviteRow,
   newOrganisationSchema,
+  organisationLocaleSchema,
   signupSchema,
 } from "./types";
 
@@ -152,6 +155,49 @@ export async function createOrganisation(
       await provisionLeadSources(created.id);
       return created;
     },
+  );
+}
+
+// ---------- Currency and time zone (E12-16) ----------
+
+/**
+ * An admin sets the currency and time zone the organisation shows its data in. Amounts are not
+ * converted: once money is recorded a change of currency needs `confirmCurrency`, and a
+ * currency with other decimals is refused (`currencyChangeRefusal`). BalloCRM's own prices and
+ * payments stay in kwacha. Audited; refused for a read-only organisation like every write.
+ */
+export async function updateOrganisationLocale(
+  user: SessionUser,
+  raw: unknown,
+): Promise<OrganisationLocale> {
+  assertCan(user, "admin.manage");
+  const { currency, timeZone, confirmCurrency } = parseInput(organisationLocaleSchema, raw);
+  const before = await db.organisation.findUniqueOrThrow({
+    where: { id: user.organisationId },
+    select: { currency: true, timeZone: true },
+  });
+  const refusal = currencyChangeRefusal({
+    from: before.currency,
+    to: currency,
+    hasMoney: before.currency !== currency && (await hasMoneyRecorded(user.organisationId)),
+    confirmed: confirmCurrency,
+  });
+  if (refusal) throw new AppError("VALIDATION", refusal, { currency: refusal });
+  return withAudit<OrganisationLocale>(
+    {
+      actor: user,
+      entity: "Organisation",
+      entityId: user.organisationId,
+      action: "UPDATE",
+      before,
+      after: { currency, timeZone },
+    },
+    () =>
+      db.organisation.update({
+        where: { id: user.organisationId },
+        data: { currency, timeZone },
+        select: { currency: true, timeZone: true },
+      }),
   );
 }
 

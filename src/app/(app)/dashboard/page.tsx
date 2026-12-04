@@ -13,7 +13,7 @@ import { PinnedReports } from "@/components/reports/pinned-reports";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { GradeBadge } from "@/components/shared/pills";
 import { getSessionUser } from "@/lib/auth";
-import { formatZMWCompact } from "@/lib/money";
+import { formatterFor } from "@/lib/organisation";
 import { can } from "@/lib/rbac";
 import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
 import { formatCycle, formatRate } from "@/modules/dashboards/service";
@@ -31,6 +31,7 @@ export const metadata: Metadata = { title: "Dashboard" };
 export default async function DashboardPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login?callbackUrl=%2Fdashboard");
+  const fmt = await formatterFor(user.organisationId);
 
   if (!can(user, "dashboards.executive")) {
     return (
@@ -95,7 +96,7 @@ export default async function DashboardPage() {
           <KpiCard
             icon={Banknote}
             highlight
-            value={formatZMWCompact(kpis.arr)}
+            value={fmt.moneyCompact(kpis.arr)}
             label={
               <>
                 Total <Term k="arr" />
@@ -106,7 +107,7 @@ export default async function DashboardPage() {
         <div data-testid="kpi-pipeline">
           <KpiCard
             icon={TrendingUp}
-            value={formatZMWCompact(kpis.weightedPipeline)}
+            value={fmt.moneyCompact(kpis.weightedPipeline)}
             label={`Weighted pipeline, ${kpis.openDeals} open ${kpis.openDeals === 1 ? "deal" : "deals"}`}
             href="/pipeline"
           />
@@ -116,10 +117,10 @@ export default async function DashboardPage() {
             icon={CalendarRange}
             value={
               <>
-                {formatZMWCompact(kpis.quarter.commit)}
+                {fmt.moneyCompact(kpis.quarter.commit)}
                 <span className="text-mute text-base font-semibold">
                   {" "}
-                  / {formatZMWCompact(kpis.quarter.best)}
+                  / {fmt.moneyCompact(kpis.quarter.best)}
                 </span>
               </>
             }
@@ -161,9 +162,9 @@ export default async function DashboardPage() {
             Forecast by month
           </h2>
           <p className="text-mute max-w-[70ch] text-sm">
-            Kwacha a year, by expected close month. Closed is what was won. Commit is the weighted
-            value of open Gold and Platinum deals; best case is the weighted value of every open
-            deal, so commit is always part of it.
+            A year, by expected close month. Closed is what was won. Commit is the weighted value of
+            open Gold and Platinum deals; best case is the weighted value of every open deal, so
+            commit is always part of it.
           </p>
         </div>
         <ForecastChart months={forecast} />
@@ -189,7 +190,7 @@ export default async function DashboardPage() {
             Open Forecast
           </Link>
         </div>
-        <VsiTable rows={vsi} linkToSector />
+        <VsiTable rows={vsi} currency={fmt.currency} linkToSector />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
@@ -231,7 +232,7 @@ export default async function DashboardPage() {
                       />
                     )}
                     <span className="w-16 shrink-0 text-right text-sm font-bold tabular-nums">
-                      {formatZMWCompact(a.arr)}
+                      {fmt.moneyCompact(a.arr)}
                     </span>
                   </Link>
                 </li>

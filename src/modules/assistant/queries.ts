@@ -9,6 +9,7 @@ import type { Stage } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth-session";
 import { accountReadFilter, can, opportunityReadFilter } from "@/lib/rbac";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 
 import { getAccountOverview } from "@/modules/accounts/queries";
@@ -92,7 +93,7 @@ export async function answerQuestion(
     }
     case "renewals": {
       const rows = await listRenewals(user, now);
-      return renewalsAnswer(rows);
+      return renewalsAnswer(rows, (await getOrganisationLocale(user.organisationId)).currency);
     }
     case "stages":
       return stagesFor(user, question);
@@ -140,7 +141,7 @@ async function stagesFor(user: SessionUser, question: string): Promise<ChatAnswe
     .filter((d) => !only || d.stage === only)
     .slice(0, 3)
     .map((d) => ({ id: d.id, name: d.name, account: d.account.name, amount: d.amount }));
-  return stagesAnswer(rows, top, only);
+  return stagesAnswer(rows, top, only, (await getOrganisationLocale(user.organisationId)).currency);
 }
 
 async function scoreFor(
@@ -206,5 +207,9 @@ async function accountFor(
     listAccountDeals(user, accountId),
   ]);
   if (!overview) return noAccountAnswer();
-  return accountAnswer({ ...overview, sector: overview.sectorName }, open);
+  return accountAnswer(
+    { ...overview, sector: overview.sectorName },
+    open,
+    (await getOrganisationLocale(user.organisationId)).currency,
+  );
 }

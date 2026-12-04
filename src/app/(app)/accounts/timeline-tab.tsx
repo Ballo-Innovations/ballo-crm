@@ -16,7 +16,7 @@ import {
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { EmptyState, ErrorState, GhostRows, LoadingVeil } from "@/components/shared/page-states";
-import { formatDateTime, formatRelative } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { groupTimeline } from "@/modules/accounts/service";
 import {
@@ -50,6 +50,7 @@ const DELIVERY_LABEL: Record<string, string> = {
 };
 
 function Row({ e }: { e: TimelineEvent }) {
+  const fmt = useFormat();
   const Icon = ICON[e.type];
   const summary = [EVENT_TYPE_LABEL[e.type], e.contact, e.createdBy && `by ${e.createdBy}`, e.body]
     .filter(Boolean)
@@ -71,10 +72,10 @@ function Row({ e }: { e: TimelineEvent }) {
       <div className="flex shrink-0 flex-col items-end gap-1">
         <time
           dateTime={new Date(e.occurredAt).toISOString()}
-          title={formatDateTime(e.occurredAt)}
+          title={fmt.dateTime(e.occurredAt)}
           className="text-mute text-xs"
         >
-          {formatRelative(e.occurredAt)}
+          {fmt.relative(e.occurredAt)}
         </time>
         {e.deliveryStatus && (
           <span
@@ -119,6 +120,7 @@ export function TimelineTab({
   const pathname = usePathname();
   const params = useSearchParams();
   const [pending, startTransition] = useTransition();
+  const fmt = useFormat();
 
   if (loading || timeline === null) return <GhostRows count={4} />;
   if (timeline === "error") {
@@ -151,7 +153,7 @@ export function TimelineTab({
     );
   }
 
-  const groups = groupTimeline(timeline.events);
+  const groups = groupTimeline(timeline.events, new Date(), fmt.timeZone);
   const chip = (on: boolean) =>
     cn(
       "h-8 rounded-full px-3 text-[13px] font-semibold transition-colors",

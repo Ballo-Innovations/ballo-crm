@@ -8,7 +8,7 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { GhostRows } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
-import { formatDate } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import {
   getAccountHandoversAction,
@@ -206,6 +206,7 @@ function StepRow({
   view: AccountHandovers;
   onChanged: () => Promise<void>;
 }) {
+  const fmt = useFormat();
   const [pending, start] = useTransition();
   const id = useId();
   const run = (
@@ -286,8 +287,8 @@ function StepRow({
       ) : (
         <span className="text-mute text-xs">
           {item.done
-            ? `Done ${item.doneAt ? formatDate(item.doneAt) : ""}`
-            : [item.ownerName, item.dueAt && `due ${formatDate(item.dueAt)}`]
+            ? `Done ${item.doneAt ? fmt.date(item.doneAt) : ""}`
+            : [item.ownerName, item.dueAt && `due ${fmt.date(item.dueAt)}`]
                 .filter(Boolean)
                 .join(", ")}
         </span>
@@ -305,6 +306,7 @@ function Welcome({
   view: AccountHandovers;
   onChanged: () => Promise<void>;
 }) {
+  const fmt = useFormat();
   const [open, setOpen] = useState(false);
   const [templates, setTemplates] = useState<{ id: string; name: string }[]>([]);
   const [contactId, setContactId] = useState(view.contacts[0]?.id ?? "");
@@ -327,7 +329,7 @@ function Welcome({
         </AppButton>
         {h.welcomeSentAt && (
           <span className="text-mute" data-welcome-sent>
-            Welcome sent {formatDate(h.welcomeSentAt)}
+            Welcome sent {fmt.date(h.welcomeSentAt)}
           </span>
         )}
       </div>

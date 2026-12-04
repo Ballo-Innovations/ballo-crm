@@ -5,6 +5,8 @@
 import type { OrganisationStatus } from "@prisma/client";
 import { Plan, Role } from "@prisma/client";
 
+import { isTimeZone } from "@/lib/dates";
+import { isCurrency } from "@/lib/money";
 import type { OrganisationAccess } from "@/lib/organisation-access";
 import { z } from "zod";
 
@@ -98,6 +100,48 @@ export type InviteView = {
   role: Role;
   /** The email already has a BalloCRM account: they sign in to accept and keep their password. */
   hasAccount: boolean;
+};
+
+// ---------- Currency and time zone (E12-16) ----------
+
+/**
+ * An admin sets the currency and time zone the organisation shows its data in.
+ * `confirmCurrency`: the admin has read that amounts are not converted (needed only when the
+ * currency changes and there is money already recorded).
+ */
+export const organisationLocaleSchema = z.object({
+  currency: z
+    .string({ error: "Pick a currency." })
+    .trim()
+    .toUpperCase()
+    .refine(isCurrency, "Pick a currency from the list."),
+  timeZone: z
+    .string({ error: "Pick a time zone." })
+    .trim()
+    .refine(isTimeZone, "Pick a time zone from the list."),
+  confirmCurrency: z.preprocess(
+    (v) => v === true || v === "true" || v === "on",
+    z.boolean().default(false),
+  ),
+});
+
+export type OrganisationLocaleInput = z.output<typeof organisationLocaleSchema>;
+
+/** One choice in a picker: the code or zone, and what the person reads. */
+export type LocaleOption = { value: string; label: string };
+
+/** Settings > Organisation: what is set now, and what an admin can change it to. */
+export type OrganisationSettings = {
+  name: string;
+  currency: string;
+  timeZone: string;
+  /**
+   * Deals, products, services or contracts already hold amounts. Changing the currency then
+   * needs a confirmation, and a currency with other decimals (kwacha to yen) is refused.
+   */
+  hasMoney: boolean;
+  currencies: LocaleOption[];
+  timeZones: LocaleOption[];
 };
 
 /** Who joined through an invitation, for the action to open their session. */

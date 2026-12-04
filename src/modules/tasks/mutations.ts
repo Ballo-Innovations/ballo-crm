@@ -7,6 +7,7 @@ import "server-only";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 import { createNotification, createNotifications } from "@/modules/notifications/mutations";
@@ -106,7 +107,11 @@ export async function createTask(user: SessionUser, rawSubject: unknown, raw: un
         select: TASK_SELECT,
       }),
   );
-  await createNotification(user.organisationId, taskAssigned(task, user), user.id);
+  await createNotification(
+    user.organisationId,
+    taskAssigned(task, user, (await getOrganisationLocale(user.organisationId)).timeZone),
+    user.id,
+  );
   return task;
 }
 
@@ -135,7 +140,11 @@ export async function updateTask(user: SessionUser, rawId: unknown, raw: unknown
       }),
   );
   if (ownerId !== before.ownerId) {
-    await createNotification(user.organisationId, taskAssigned(task, user), user.id);
+    await createNotification(
+      user.organisationId,
+      taskAssigned(task, user, (await getOrganisationLocale(user.organisationId)).timeZone),
+      user.id,
+    );
   }
   return task;
 }
@@ -238,7 +247,12 @@ export async function sweepDueTasks(
       });
       if (claimed.count) sent.push(task);
     }
-    return createNotifications(organisationId, sent.map(taskDue), null);
+    const { timeZone } = await getOrganisationLocale(organisationId);
+    return createNotifications(
+      organisationId,
+      sent.map((t) => taskDue(t, timeZone)),
+      null,
+    );
   } catch {
     return 0;
   }

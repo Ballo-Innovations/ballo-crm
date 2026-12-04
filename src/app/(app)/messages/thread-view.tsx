@@ -14,7 +14,7 @@ import type { LucideIcon } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
-import { formatTime, formatWeekday } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { retryMessageAction, sendMessageAction } from "@/modules/messages/actions";
 import { smsCounter, unavailableReason } from "@/modules/messages/service";
@@ -56,8 +56,6 @@ type FieldKey = "body" | "subject" | "title";
 /** Drafts survive switching conversations (kept per contact for this browser tab). */
 const drafts = new Map<string, Draft>();
 
-const dayKey = (d: Date) => formatWeekday(d);
-
 /** One conversation: header, the messages with day chips, and the composer. */
 export function ThreadView({
   thread,
@@ -76,6 +74,8 @@ export function ThreadView({
   onInfo: () => void;
   onSent: () => void;
 }) {
+  const fmt = useFormat();
+  const dayKey = (d: Date) => fmt.weekday(d);
   const { contact, messages } = thread;
   const scroller = useRef<HTMLDivElement>(null);
   const lastId = messages.at(-1)?.id;
@@ -163,6 +163,7 @@ function Bubble({
   canSend: boolean;
   onRetried: () => void;
 }) {
+  const fmt = useFormat();
   const [pending, start] = useTransition();
   const out = m.direction === "out";
   const failed = m.status === "FAILED";
@@ -200,7 +201,7 @@ function Bubble({
       <span className="text-mute flex flex-wrap items-center gap-1.5 text-[11px]">
         <Icon aria-hidden className="size-3" />
         <span className="sr-only">{CHANNEL_LABEL[m.channel]},</span>
-        {formatTime(m.at)}
+        {fmt.time(m.at)}
         {out && m.status && (
           <span className={cn(failed && "text-danger font-semibold")}>
             · {STATUS_LABEL[m.status]}

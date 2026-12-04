@@ -90,7 +90,7 @@ describe("setTarget", () => {
     const bad = await caught(
       setTarget(manager, { userId: rep.id, period: "2031-Q1", amount: "-5" }),
     );
-    expect(bad.fields?.amount).toMatch(/kwacha/);
+    expect(bad.fields?.amount).toBe("Enter the target, like 250000.");
     expect(
       (await caught(setTarget(manager, { userId: rep.id, period: "2031-Q9", amount: "5" }))).code,
     ).toBe("VALIDATION");

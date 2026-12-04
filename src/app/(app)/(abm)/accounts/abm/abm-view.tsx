@@ -17,7 +17,7 @@ import {
   NoResults,
 } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
-import { formatZMW, formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { abmParamsToQuery, toggleAbmSort } from "@/modules/abm/service";
 import {
   STRATEGIC_TIERS,
@@ -45,7 +45,8 @@ const GROUPS: FilterGroup[] = [
 ];
 
 function Money({ ngwee }: { ngwee: number }) {
-  return <span title={formatZMW(ngwee)}>{formatZMWCompact(ngwee)}</span>;
+  const fmt = useFormat();
+  return <span title={fmt.money(ngwee)}>{fmt.moneyCompact(ngwee)}</span>;
 }
 
 const COLUMNS: Column<StrategicRow>[] = [
@@ -240,6 +241,7 @@ function AbmDrawer({
   onRetry: () => void;
 }) {
   const STAGE_LABEL = stageLabels(useStageConfig());
+  const fmt = useFormat();
   const account = detail && detail !== "error" && !loading ? detail : null;
   return (
     <DockedDrawer
@@ -283,7 +285,7 @@ function AbmDrawer({
                   <div className="flex items-baseline justify-between gap-2">
                     <h4 className="truncate text-sm font-semibold">{d.name}</h4>
                     <span className="text-mute shrink-0 text-xs">
-                      {STAGE_LABEL[d.stage]} - {formatZMWCompact(d.amount)}
+                      {STAGE_LABEL[d.stage]} - {fmt.moneyCompact(d.amount)}
                     </span>
                   </div>
                   <CommitteeEditor committee={d.committee} />

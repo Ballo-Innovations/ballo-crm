@@ -9,6 +9,7 @@ import { Prisma } from "@prisma/client";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { FORM_CLOSED_MESSAGE, organisationAccess } from "@/lib/organisation-access";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { assertCan } from "@/lib/rbac";
@@ -279,7 +280,12 @@ async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<Int
   const organisationId = ctx.actor?.organisationId ?? ctx.organisationId;
   if (!organisationId) throw new Error("A lead needs the organisation it is for.");
   const db = tenantDb(organisationId);
-  const built = buildLeadDraft(item, now, await listSectorOptions(db));
+  const built = buildLeadDraft(
+    item,
+    now,
+    await listSectorOptions(db),
+    (await getOrganisationLocale(db.organisationId)).timeZone,
+  );
   if (!built.ok) return { kind: "REJECTED", reason: built.reason };
   const { draft } = built;
   const channelRef = item.channelRef?.trim() || null;

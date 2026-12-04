@@ -6,8 +6,7 @@ import Link from "next/link";
 import { useStageConfig } from "@/components/pipeline/stage-settings";
 import { SectorName } from "@/components/sectors/sectors-provider";
 import { GradeBadge } from "@/components/shared/pills";
-import { formatDate } from "@/lib/dates";
-import { formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { TIER_LABEL } from "@/modules/accounts/types";
 import { ENGAGEMENT_TYPE_LABEL } from "@/modules/engagement/types";
 import type { AccountContext, ThreadContact } from "@/modules/messages/types";
@@ -24,6 +23,7 @@ export function AccountPanel({
   onClose?: () => void;
 }) {
   const stages = useStageConfig();
+  const fmt = useFormat();
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-start gap-3">
@@ -83,7 +83,7 @@ export function AccountPanel({
                   <span className="truncate text-[13px] font-semibold">{d.name}</span>
                   <span className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="text-mute">{stages[d.stage]?.name ?? d.stage}</span>
-                    <span className="font-semibold tabular-nums">{formatZMWCompact(d.amount)}</span>
+                    <span className="font-semibold tabular-nums">{fmt.moneyCompact(d.amount)}</span>
                     <GradeBadge grade={d.grade} score={d.score} />
                   </span>
                 </Link>
@@ -108,7 +108,7 @@ export function AccountPanel({
                   <span className="text-mute text-xs">{ENGAGEMENT_TYPE_LABEL[e.type]}</span>
                 </span>
                 <span className="text-mute shrink-0 text-xs">
-                  {formatDate(e.at, { year: false })}
+                  {fmt.date(e.at, { year: false })}
                 </span>
               </li>
             ))}

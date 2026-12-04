@@ -24,7 +24,7 @@ import { parseAuditParams } from "@/modules/cims/service";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { getLeadSourcesView, listSourceRuns } from "@/modules/leadgen/queries";
 import { listLeadWebhooks } from "@/modules/leadgen/webhooks/queries";
-import { listInvites } from "@/modules/organisations/queries";
+import { getOrganisationSettings, listInvites } from "@/modules/organisations/queries";
 import { getRuleOptions, listRules } from "@/modules/automation/queries";
 import { listCustomFields } from "@/modules/customfields/queries";
 import { CF_ENTITIES, CF_ENTITY_PARAM } from "@/modules/customfields/types";
@@ -49,6 +49,7 @@ import { IntegrationsTab } from "./integrations-tab";
 import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
 import { LeadSourcesLoading, LeadSourcesTab } from "./lead-sources-tab";
 import { LeadWebhooksLoading, LeadWebhooksSection } from "./lead-webhooks-section";
+import { OrganisationLoading, OrganisationTab } from "./organisation-tab";
 import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
 import { SectorsLoading, SectorsTab } from "./sectors-tab";
@@ -62,6 +63,7 @@ export const metadata: Metadata = { title: "Settings" };
 
 const TABS = [
   { key: "users", label: "Users & Roles" },
+  { key: "organisation", label: "Organisation" },
   { key: "audit", label: "Audit log" },
   { key: "products", label: "Products" },
   { key: "stages", label: "Pipeline stages" },
@@ -128,6 +130,10 @@ export default async function SettingsPage({
               </>
             }
           />
+        ) : tab === "organisation" ? (
+          <Suspense fallback={<OrganisationLoading />}>
+            <OrganisationSection user={user} />
+          </Suspense>
         ) : tab === "lead-sources" ? (
           <Suspense fallback={<LeadSourcesLoading />}>
             <LeadSourcesSection
@@ -230,6 +236,13 @@ async function WebhookSecretsServer({ user }: { user: SessionUser }) {
 /** Read inside its own boundary, so the tab shows its loading state while the sectors load. */
 async function SectorsSection({ user }: { user: SessionUser }) {
   return <SectorsTab sectors={await getSectorSettings(user).catch(() => "error" as const)} />;
+}
+
+/** E12-16: the currency and time zone, read inside their own loading boundary. */
+async function OrganisationSection({ user }: { user: SessionUser }) {
+  return (
+    <OrganisationTab settings={await getOrganisationSettings(user).catch(() => "error" as const)} />
+  );
 }
 
 /** Read inside its own boundary, so the tab shows its loading state while the stages load. */

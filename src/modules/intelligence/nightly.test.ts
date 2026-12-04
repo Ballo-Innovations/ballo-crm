@@ -106,6 +106,25 @@ describe("nightlyDue: the job runs once a day, after 02:00 in Lusaka (00:00 UTC)
   });
 });
 
+describe("nightlyDue in the organisation's time zone (E12-16): after 02:00 its own night", () => {
+  const at = (iso: string) => new Date(iso);
+  it.each<[string, string, string | null, boolean]>([
+    // New York in winter is UTC-5: 02:00 there is 07:00 UTC.
+    ["America/New_York", "2026-12-02T06:55:00Z", "2026-12-01T07:01:00Z", false],
+    ["America/New_York", "2026-12-02T07:05:00Z", "2026-12-01T07:01:00Z", true],
+    // ...and UTC-4 in summer: 02:00 there is 06:00 UTC.
+    ["America/New_York", "2026-07-02T06:05:00Z", "2026-07-01T06:01:00Z", true],
+    // Kolkata is UTC+5:30: 02:00 there is 20:30 UTC the evening before.
+    ["Asia/Kolkata", "2026-12-01T20:35:00Z", "2026-11-30T20:31:00Z", true],
+    ["Asia/Kolkata", "2026-12-01T20:25:00Z", "2026-11-30T20:31:00Z", false],
+    // Lusaka, named, is the same as the default.
+    ["Africa/Lusaka", "2026-12-02T00:05:00Z", "2026-12-01T00:01:00Z", true],
+    ["Africa/Lusaka", "2026-12-01T23:50:00Z", "2026-12-01T00:01:00Z", false],
+  ])("%s: now %s, last run %s -> %s", (zone, now, last, expected) => {
+    expect(nightlyDue(at(now), last ? at(last) : null, zone)).toBe(expected);
+  });
+});
+
 describe("jobsEnabled", () => {
   it("is on for deployed environments and off locally, unless JOBS_ENABLED says otherwise", () => {
     expect(jobsEnabled({ APP_ENV: "dev" })).toBe(true);

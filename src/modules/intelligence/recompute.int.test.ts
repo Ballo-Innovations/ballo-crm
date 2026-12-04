@@ -7,7 +7,7 @@ import {
   updateCommitteeMember,
 } from "@/modules/abm/mutations";
 import { logEngagementEvent } from "@/modules/engagement/mutations";
-import { lusakaDate } from "@/modules/engagement/service";
+import { localDate } from "@/modules/engagement/service";
 import {
   changeOpportunityStage,
   createOpportunity,
@@ -195,7 +195,7 @@ describe("recompute triggers: the score changes inside the request", () => {
       accountId,
       type: "DC_TOUR",
       title: `${TAG} second tour`,
-      date: lusakaDate(new Date()),
+      date: localDate(new Date()),
     });
     expect(out.engagementScore).toBe(85);
     const after = await opp();

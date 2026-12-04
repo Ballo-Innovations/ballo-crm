@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { CheckCircle2, Download, Link2Off, XCircle } from "lucide-react";
 
 import { CompassMark } from "@/components/shared/compass-mark";
-import { formatDate } from "@/lib/dates";
-import { formatZMW } from "@/lib/money";
+import { formatFor } from "@/lib/format";
 import { openPublicQuote } from "@/modules/quotes/mutations";
 
 import { DecideForm } from "./decide-form";
@@ -26,6 +25,7 @@ export default async function QuotePage({ params }: { params: Promise<{ token: s
       </Shell>
     );
   }
+  const fmt = formatFor(view);
 
   return (
     <Shell seller={view.sellerName}>
@@ -34,12 +34,12 @@ export default async function QuotePage({ params }: { params: Promise<{ token: s
           <div className="min-w-0 flex-1">
             <h1 className="text-[22px] leading-tight font-semibold">Quote {view.label}</h1>
             <p className="text-mute text-[13px]">
-              For {view.accountName} · Issued {formatDate(view.issuedAt)} · Valid until{" "}
-              {formatDate(view.validUntil)}
+              For {view.accountName} · Issued {fmt.date(view.issuedAt)} · Valid until{" "}
+              {fmt.day(view.validUntil)}
             </p>
           </div>
           <span className="text-[22px] font-bold tabular-nums" data-quote-total>
-            {formatZMW(view.total)}
+            {fmt.money(view.total)}
           </span>
         </div>
 
@@ -55,9 +55,9 @@ export default async function QuotePage({ params }: { params: Promise<{ token: s
                   {l.quantity} {l.quantity === 1 ? "unit" : "units"} · {l.termMonths} months
                 </p>
                 {[
-                  ...l.applied.map((r) => `${r.label}: -${formatZMW(r.amount)}`),
-                  l.manualDiscount ? `Discount: -${formatZMW(l.manualDiscount)}` : "",
-                  l.setupFee ? `One-off setup: ${formatZMW(l.setupFee)}` : "",
+                  ...l.applied.map((r) => `${r.label}: -${fmt.money(r.amount)}`),
+                  l.manualDiscount ? `Discount: -${fmt.money(l.manualDiscount)}` : "",
+                  l.setupFee ? `One-off setup: ${fmt.money(l.setupFee)}` : "",
                 ]
                   .filter(Boolean)
                   .map((t) => (
@@ -67,21 +67,21 @@ export default async function QuotePage({ params }: { params: Promise<{ token: s
                   ))}
               </div>
               <span className="shrink-0 text-sm font-semibold tabular-nums">
-                {formatZMW(l.total)}
+                {fmt.money(l.total)}
               </span>
             </li>
           ))}
         </ul>
 
         <dl className="bg-soft ml-auto flex w-full max-w-[320px] flex-col gap-1 rounded-[20px] p-4 text-sm">
-          <Row label="List price" value={formatZMW(view.listTotal)} />
+          <Row label="List price" value={fmt.money(view.listTotal)} />
           {view.discountTotal > 0 && (
-            <Row label="Discounts" value={`-${formatZMW(view.discountTotal)}`} />
+            <Row label="Discounts" value={`-${fmt.money(view.discountTotal)}`} />
           )}
-          {view.setupTotal > 0 && <Row label="One-off setup" value={formatZMW(view.setupTotal)} />}
+          {view.setupTotal > 0 && <Row label="One-off setup" value={fmt.money(view.setupTotal)} />}
           <div className="border-ink mt-1 flex justify-between border-t pt-2 font-semibold">
             <dt>Total</dt>
-            <dd className="tabular-nums">{formatZMW(view.total)}</dd>
+            <dd className="tabular-nums">{fmt.money(view.total)}</dd>
           </div>
         </dl>
 
@@ -108,14 +108,13 @@ export default async function QuotePage({ params }: { params: Promise<{ token: s
       ) : view.state === "accepted" ? (
         <Notice icon={<CheckCircle2 className="size-6" />} title="You accepted this quote">
           {view.decidedByName} accepted it
-          {view.decidedAt ? ` on ${formatDate(view.decidedAt)}` : ""}. {view.sellerName} will send
-          the contract next.
+          {view.decidedAt ? ` on ${fmt.date(view.decidedAt)}` : ""}. {view.sellerName} will send the
+          contract next.
         </Notice>
       ) : (
         <Notice icon={<XCircle className="size-6" />} title="You declined this quote">
           {view.decidedByName} declined it
-          {view.decidedAt ? ` on ${formatDate(view.decidedAt)}` : ""}. Thank you for letting us
-          know.
+          {view.decidedAt ? ` on ${fmt.date(view.decidedAt)}` : ""}. Thank you for letting us know.
         </Notice>
       )}
     </Shell>

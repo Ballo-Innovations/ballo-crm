@@ -6,7 +6,7 @@ import { CircleAlert, CircleCheck } from "lucide-react";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
-import { formatDateTime, formatRelative } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { integrationLogAction, testAdapterAction } from "@/modules/integrations/actions";
 import type { IntegrationLogView } from "@/modules/integrations/service";
@@ -141,6 +141,7 @@ export function IntegrationsTab({ webhooks }: { webhooks: React.ReactNode }) {
 }
 
 function LogRow({ row, fresh }: { row: IntegrationLogView; fresh: boolean }) {
+  const fmt = useFormat();
   const Icon = row.failed ? CircleAlert : CircleCheck;
   return (
     <li
@@ -179,10 +180,10 @@ function LogRow({ row, fresh }: { row: IntegrationLogView; fresh: boolean }) {
       </div>
       <time
         dateTime={new Date(row.at).toISOString()}
-        title={formatDateTime(row.at)}
+        title={fmt.dateTime(row.at)}
         className="text-mute shrink-0 text-xs"
       >
-        {formatRelative(row.at)}
+        {fmt.relative(row.at)}
       </time>
     </li>
   );

@@ -10,6 +10,7 @@ import type { Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
 import { openCasesByAccount } from "@/modules/cases/queries";
 import { db as platformDb } from "@/lib/db";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, can } from "@/lib/rbac";
 
@@ -243,7 +244,8 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
     ...toRow(c),
     opportunityId: c.opportunityId,
     opportunityName: c.opportunity?.name ?? null,
-    text: renderContract(body, values).text,
+    text: renderContract(body, values, (await getOrganisationLocale(user.organisationId)).currency)
+      .text,
     hasSignedPdf: !!c.signedPdfKey,
     createdAt: c.createdAt.toISOString(),
     templateId: c.templateId,
@@ -438,6 +440,7 @@ export async function prefillFor(
       annualValue: opp?.amount ?? null,
       termMonths: quoted.length ? Math.max(...quoted.map((l) => l.termMonths)) : undefined,
       today,
+      currency: (await getOrganisationLocale(user.organisationId)).currency,
     }),
     opportunity: opp ? { id: opp.id, name: opp.name } : null,
   };
@@ -495,6 +498,7 @@ export async function getSigningView(token: string): Promise<SigningView | null>
   if (!s) return null;
   const c = s.contract;
   const allSigned = c.signers.every((x) => x.signedAt);
+  const { currency, timeZone } = await getOrganisationLocale(s.organisationId);
   return {
     state: signingState(s, c.status, c.signers, new Date()),
     orgName: c.organisation.name,
@@ -504,7 +508,9 @@ export async function getSigningView(token: string): Promise<SigningView | null>
       title: c.title,
       accountName: c.account.name,
       annualValue: c.annualValue,
-      text: renderContract(c.body ?? c.template.body, mergeOf(c.mergeData)).text,
+      currency,
+      timeZone,
+      text: renderContract(c.body ?? c.template.body, mergeOf(c.mergeData), currency).text,
     },
     waitingOn: c.signers.filter((x) => !x.signedAt).length,
   };
@@ -540,6 +546,7 @@ export async function contractSummary(
     accountName: c.account.name,
     templateName: c.template.name,
     annualValue: c.annualValue,
+    currency: (await getOrganisationLocale(user.organisationId)).currency,
     startDate: c.startDate,
     endDate: c.endDate,
     values,

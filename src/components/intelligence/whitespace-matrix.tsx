@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Check, Star } from "lucide-react";
 
-import { formatZMWCompact } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import type { WhitespaceMatrix as Matrix } from "@/modules/intelligence/recommender/types";
 
 /**
@@ -10,7 +10,17 @@ import type { WhitespaceMatrix as Matrix } from "@/modules/intelligence/recommen
  * with that adoption probability; a dash means neither. It scrolls sideways inside its own box
  * on narrow screens, with the account column pinned.
  */
-export function WhitespaceMatrix({ matrix, label }: { matrix: Matrix; label: string }) {
+export function WhitespaceMatrix({
+  matrix,
+  label,
+  currency,
+}: {
+  matrix: Matrix;
+  label: string;
+  /** The organisation's currency (E12-16). */
+  currency: string;
+}) {
+  const compact = (minor: number) => formatMoney(minor, currency, { compact: true });
   if (!matrix.rows.length) {
     return <p className="text-mute text-sm">No accounts to show whitespace for yet.</p>;
   }
@@ -28,7 +38,7 @@ export function WhitespaceMatrix({ matrix, label }: { matrix: Matrix; label: str
           Recommended, with adoption probability
         </span>
         <span data-testid="whitespace-total" className="text-ink font-semibold">
-          Whitespace {formatZMWCompact(matrix.whitespaceValue)} a year at list price
+          Whitespace {compact(matrix.whitespaceValue)} a year at list price
         </span>
       </p>
       <div className="-mx-1 overflow-x-auto px-1 pb-1">
@@ -99,7 +109,7 @@ export function WhitespaceMatrix({ matrix, label }: { matrix: Matrix; label: str
                   </td>
                 ))}
                 <td className="rounded-r-2xl px-3 py-2.5 text-right font-bold tabular-nums">
-                  {row.whitespaceValue ? formatZMWCompact(row.whitespaceValue) : "-"}
+                  {row.whitespaceValue ? compact(row.whitespaceValue) : "-"}
                 </td>
               </tr>
             ))}

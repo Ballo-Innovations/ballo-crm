@@ -9,6 +9,9 @@ import {
   leadProfileSchema,
   type LeadProfileDraft,
 } from "@/modules/lead-profile/types";
+import { isTimeZone } from "@/lib/dates";
+import { isCurrency } from "@/lib/money";
+
 import { stageSettingsSchema } from "@/modules/pipeline/types";
 import { proposedSectorsSchema } from "@/modules/sectors/types";
 
@@ -24,9 +27,22 @@ export const businessProfileSchema = z.object({
     .trim()
     .min(20, "Add a little more: what you sell and who you sell it to.")
     .max(600, "Keep it under 600 characters."),
+  /** E12-16: the currency and time zone it shows its data in; left out, they stay as they are. */
+  currency: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine(isCurrency, "Pick a currency from the list.")
+    .optional(),
+  timeZone: z.string().trim().refine(isTimeZone, "Pick a time zone from the list.").optional(),
 });
 
-export type BusinessProfile = { company: string; industry: string };
+export type BusinessProfile = {
+  company: string;
+  industry: string;
+  /** The currency product prices are proposed in (E12-16); kwacha when left out. */
+  currency?: string;
+};
 
 export const setupProductSchema = z.object({
   code: z

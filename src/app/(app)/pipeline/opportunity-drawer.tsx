@@ -32,8 +32,8 @@ import { DiscoveryPanel, ObjectionsPanel } from "@/components/playbook/deal-play
 import { QuotesPanel } from "@/components/quotes/quotes-panel";
 import { FilesPanel } from "@/components/files/files-panel";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
-import { formatDate, formatRelative } from "@/lib/dates";
-import { formatZMW, formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
+import type { Formatter } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { dealHintsAction } from "@/modules/assist/actions";
 import { dealChecks } from "@/modules/assist/service";
@@ -209,6 +209,7 @@ function DealSummary({
 }) {
   const stageConfig = useStageConfig();
   const STAGE_LABEL = stageLabels(stageConfig);
+  const fmt = useFormat();
   const [logging, setLogging] = useState(false);
   const [tab, setTab] = useState<DealTab>(initialTab);
   /** The section a next best action sent the rep to; scrolled into view once it is on screen. */
@@ -244,10 +245,10 @@ function DealSummary({
   const open = (OPEN_STAGES as readonly Stage[]).includes(deal.stage);
   const missing = missingCommitteeRoles(deal.committee);
   const facts: [string, React.ReactNode][] = [
-    ["Weighted", formatZMWCompact(deal.weightedValue)],
+    ["Weighted", fmt.moneyCompact(deal.weightedValue)],
     [
       "Expected close",
-      `${formatDate(deal.closeDate, { year: true })} · ${open ? closeDateLabel(deal.closeDate) : STAGE_LABEL[deal.stage]}`,
+      `${fmt.day(deal.closeDate, { year: true })} · ${open ? closeDateLabel(deal.closeDate, new Date(), fmt.timeZone) : STAGE_LABEL[deal.stage]}`,
     ],
     ["Owner", deal.owner],
     [
@@ -269,7 +270,7 @@ function DealSummary({
     ],
     ["Budget", deal.budgetConfirmed ? "Confirmed" : "Not confirmed"],
     ["Lost because", deal.lostReason],
-    ["Last activity", formatRelative(deal.lastActivityAt)],
+    ["Last activity", fmt.relative(deal.lastActivityAt)],
   ];
 
   return (
@@ -281,7 +282,7 @@ function DealSummary({
             data-testid="deal-amount"
             className="text-[26px] font-bold tracking-tight tabular-nums"
           >
-            {formatZMW(deal.amount)}
+            {fmt.money(deal.amount)}
           </p>
         </div>
         {deal.score > 0 ? (
@@ -501,7 +502,7 @@ function DealSummary({
               />
             )}
             {deal.events.length ? (
-              groupTimeline(deal.events).map((g) => (
+              groupTimeline(deal.events, new Date(), fmt.timeZone).map((g) => (
                 <div key={g.label} className="flex flex-col gap-1">
                   <h4 className="text-mute text-xs font-semibold">{g.label}</h4>
                   <ul className="flex flex-col gap-1">
@@ -520,7 +521,7 @@ function DealSummary({
                           </span>
                         </span>
                         <span className="text-mute shrink-0 text-xs">
-                          {formatRelative(e.occurredAt)}
+                          {fmt.relative(e.occurredAt)}
                         </span>
                       </li>
                     ))}
@@ -550,11 +551,12 @@ function OverviewPanel({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Whole kwacha with thousands separators, for suggestion text. */
+/** Whole units with thousands separators, for suggestion text. */
 const kw = (k: number) => k.toLocaleString("en-US", { maximumFractionDigits: 0 });
 
-const kwacha = (ngwee: number) =>
-  (ngwee / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+/** Stored minor units as the amount a person types, in the organisation's currency: "250,000.5". */
+const amountText = (fmt: Formatter, minor: number) =>
+  fmt.major(minor).toLocaleString("en-US", { maximumFractionDigits: 3 });
 
 const DEAL_LABELS: Record<string, string> = {
   accountId: "Account",
@@ -585,6 +587,7 @@ function DealForm({
 }) {
   const router = useRouter();
   const STAGE_LABEL = stageLabels(useStageConfig());
+  const fmt = useFormat();
   const form = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
@@ -770,17 +773,22 @@ function DealForm({
       <PillField
         name="amount"
         inputMode="decimal"
-        label="Annual value (K)"
-        defaultValue={deal ? kwacha(deal.amount) : prefill ? kwacha(prefill.amount) : ""}
+        label={`Annual value (${fmt.symbol})`}
+        defaultValue={
+          deal ? amountText(fmt, deal.amount) : prefill ? amountText(fmt, prefill.amount) : ""
+        }
         error={errors.amount}
       />
       {assist && hints?.amount && (
-        <Suggestions title={`Similar deals: K${kw(hints.amount.low)} to K${kw(hints.amount.high)}`}>
+        <Suggestions
+          title={`Similar deals: ${fmt.symbol}${kw(hints.amount.low)} to ${fmt.symbol}${kw(hints.amount.high)}`}
+        >
           <SuggestionChip
             onPick={() => setField("amount", String(hints.amount!.typical))}
-            label={`Use the typical value, K${kw(hints.amount.typical)}`}
+            label={`Use the typical value, ${fmt.symbol}${kw(hints.amount.typical)}`}
           >
-            Use K{kw(hints.amount.typical)}
+            Use {fmt.symbol}
+            {kw(hints.amount.typical)}
           </SuggestionChip>
         </Suggestions>
       )}
@@ -878,7 +886,7 @@ function ActivityForm({
   const [type, setType] = useState<(typeof ACTIVITY_TYPES)[number]>("NOTE");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lusaka" });
+  const today = useFormat().isoDate(new Date());
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

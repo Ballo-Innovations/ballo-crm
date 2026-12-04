@@ -10,6 +10,8 @@ import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
+import { toMinorUnits } from "@/lib/money";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { hashPassword } from "@/lib/password";
 import { assertCan } from "@/lib/rbac";
 import { planAllows } from "@/lib/plans";
@@ -374,11 +376,20 @@ export async function setMarketingConsent(actor: SessionUser, accountId: string,
 
 const PRODUCT_FIELDS = { code: true, name: true, category: true, listPrice: true } as const;
 
+/** The typed list price as integer minor units of the organisation's currency (E12-16). */
+async function priceInMinorUnits<T extends { listPrice: number }>(
+  organisationId: string,
+  data: T,
+): Promise<T> {
+  const { currency } = await getOrganisationLocale(organisationId);
+  return { ...data, listPrice: toMinorUnits(data.listPrice, currency) };
+}
+
 /** Adds a product to the catalogue (ADMIN only). Codes are unique and never change. */
 export async function createProduct(actor: SessionUser, raw: unknown): Promise<ProductRow> {
   const db = tenantDb(actor.organisationId);
   assertCan(actor, "admin.manage");
-  const data = parseInput(productInputSchema, raw);
+  const data = await priceInMinorUnits(actor.organisationId, parseInput(productInputSchema, raw));
   const taken = await db.product.findUnique({
     where: { organisationId_code: { organisationId: actor.organisationId, code: data.code } },
     select: { code: true },
@@ -413,7 +424,10 @@ export async function updateProduct(
     select: PRODUCT_FIELDS,
   });
   if (!before) throw new AppError("NOT_FOUND", "That product isn't available.");
-  const { code: _ignored, ...data } = parseInput(productInputSchema, { ...(raw as object), code });
+  const { code: _ignored, ...data } = await priceInMinorUnits(
+    actor.organisationId,
+    parseInput(productInputSchema, { ...(raw as object), code }),
+  );
   return withAudit<ProductRow>(
     {
       actor,

@@ -23,17 +23,6 @@ enum Role {
   READONLY
 }
 
-enum Sector {
-  BANKING
-  MINING
-  TELECOMS
-  GOVERNMENT
-  NGO
-  RETAIL
-  ENERGY
-  EDUCATION_HEALTH
-}
-
 enum Lifecycle {
   PROSPECT
   ONBOARDING
@@ -206,6 +195,8 @@ enum EngagementType {
   EMAIL_IN
   EMAIL_OUT
   SMS
+  /// E9-10: a WhatsApp message to or from a contact, sent through BalloAds.
+  WHATSAPP
   NOTE
 }
 
@@ -217,6 +208,7 @@ enum ContractStatus {
   ACTIVE
   EXPIRED
   TERMINATED
+  VOIDED
 }
 
 enum InsightSeverity {
@@ -239,59 +231,70 @@ enum OrganisationStatus {
 
 /// A customer company (tenant). Every business record belongs to exactly one (ADR-005).
 model Organisation {
-  id                 String              @id @default(cuid())
-  name               String
+  id                     String              @id @default(cuid())
+  name                   String
   /// Short name for links that have no signed-in user: the enquiry form, webhooks.
-  slug               String              @unique
-  plan               Plan                @default(STARTER)
-  status             OrganisationStatus  @default(TRIALING)
+  slug                   String              @unique
+  plan                   Plan                @default(STARTER)
+  status                 OrganisationStatus  @default(TRIALING)
   /// The status it had when the platform suspended it; reactivating gives it back (E12-14).
-  suspendedFrom      OrganisationStatus?
-  trialEndsAt        DateTime?
+  suspendedFrom          OrganisationStatus?
+  trialEndsAt            DateTime?
   /// The end of the last paid month (E12-10). Null when nothing has been paid through BalloCRM
   /// (on a trial, Enterprise, or made ACTIVE by hand from the platform console).
-  paidUntil          DateTime?
+  paidUntil              DateTime?
   /// A cheaper plan chosen to start at the next renewal (E12-10); null when none is scheduled.
-  nextPlan           Plan?
+  nextPlan               Plan?
   /// What the company sells and to whom, in its own words (onboarding; context for Brutus).
-  industry           String?
+  industry               String?
   /// Set when the onboarding wizard is finished or skipped; null sends an admin back to it.
-  onboardedAt        DateTime?
-  createdAt          DateTime            @default(now())
-  memberships        Membership[]
-  invites            Invite[]
-  accounts           Account[]
-  contacts           Contact[]
-  leads              Lead[]
-  opportunitys       Opportunity[]
-  committeeMembers   CommitteeMember[]
-  scoreHistorys      ScoreHistory[]
-  products           Product[]
-  subscriptions      Subscription[]
-  engagementEvents   EngagementEvent[]
-  accountPlans       AccountPlan[]
-  recommendations    Recommendation[]
-  insights           Insight[]
-  contractTemplates  ContractTemplate[]
-  contracts          Contract[]
-  signers            Signer[]
-  auditLogs          AuditLog[]
-  apiKeys            ApiKey[]
-  integrationLogs    IntegrationLog[]
-  aiArtifacts        AiArtifact[]
-  pipelineStages     PipelineStage[]
-  notifications      Notification[]
-  leadEvidence       LeadEvidence[]
-  leadMessages       LeadMessage[]
-  leadIdentities     LeadIdentity[]
-  leadSources        LeadSource[]
-  leadSourceRuns     LeadSourceRun[]
-  channelConnections ChannelConnection[]
-  intakeLinks        IntakeLink[]
-  watchedPages       WatchedPage[]
-  leadProfile        LeadProfile?
-  doNotContacts      DoNotContact[]
-  payments           Payment[]
+  onboardedAt            DateTime?
+  /// Its own retention periods for lead data, days per kind (E13-46); null uses the defaults.
+  leadRetention          Json?
+  /// BalloAds email template ids for contract emails, by kind (see contracts/emails.ts).
+  contractEmailTemplates Json?
+  /// ISO 4217 code its money is shown in (E12-16). Amounts are minor units of it, never
+  /// converted; BalloCRM's own prices stay in kwacha whatever this is.
+  currency               String              @default("ZMW")
+  /// IANA time zone its dates are shown in and its nightly job keeps to (E12-16).
+  timeZone               String              @default("Africa/Lusaka")
+  createdAt              DateTime            @default(now())
+  memberships            Membership[]
+  invites                Invite[]
+  accounts               Account[]
+  contacts               Contact[]
+  leads                  Lead[]
+  opportunitys           Opportunity[]
+  committeeMembers       CommitteeMember[]
+  scoreHistorys          ScoreHistory[]
+  products               Product[]
+  subscriptions          Subscription[]
+  engagementEvents       EngagementEvent[]
+  accountPlans           AccountPlan[]
+  recommendations        Recommendation[]
+  insights               Insight[]
+  contractTemplates      ContractTemplate[]
+  contracts              Contract[]
+  signers                Signer[]
+  auditLogs              AuditLog[]
+  apiKeys                ApiKey[]
+  integrationLogs        IntegrationLog[]
+  aiArtifacts            AiArtifact[]
+  pipelineStages         PipelineStage[]
+  sectorOptions          SectorOption[]
+  notifications          Notification[]
+  leadEvidence           LeadEvidence[]
+  leadMessages           LeadMessage[]
+  leadIdentities         LeadIdentity[]
+  leadSources            LeadSource[]
+  leadSourceRuns         LeadSourceRun[]
+  channelConnections     ChannelConnection[]
+  intakeLinks            IntakeLink[]
+  watchedPages           WatchedPage[]
+  leadProfile            LeadProfile?
+  doNotContacts          DoNotContact[]
+  payments               Payment[]
+  webhookSecrets         WebhookSecret[]
 }
 
 /// A user's place in one organisation. One person (email) may belong to several.
@@ -366,7 +369,9 @@ model Account {
   organisationId   String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
   organisation     Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   name             String
-  sector           Sector
+  /// The key of one of the organisation's sectors (SectorOption, E12-15).
+  sector           String
+  sectorOption     SectorOption      @relation(fields: [organisationId, sector], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
   tier             Tier              @default(TIER3)
   lifecycle        Lifecycle         @default(PROSPECT)
   employees        Int?
@@ -391,7 +396,7 @@ model Account {
   leads            Lead[]
   watchedPages     WatchedPage[]
 
-  @@index([sector])
+  @@index([organisationId, sector])
   @@index([ownerId])
   @@index([organisationId])
 }
@@ -425,7 +430,9 @@ model Lead {
   contactName            String
   email                  String?
   phone                  String?
-  sector                 Sector?
+  /// The key of one of the organisation's sectors (SectorOption, E12-15).
+  sector                 String?
+  sectorOption           SectorOption?    @relation(fields: [organisationId, sector], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
   source                 String?
   status                 LeadStatus       @default(NEW)
   notes                  String?
@@ -474,6 +481,7 @@ model Lead {
   watchedPages           WatchedPage[]
 
   @@unique([organisationId, channel, channelRef])
+  @@index([organisationId, sector])
   @@index([channel])
   @@index([organisationId, status, createdAt])
   @@index([organisationId, sourceKey])
@@ -532,6 +540,29 @@ model PipelineStage {
   enabled        Boolean      @default(true)
 
   @@unique([organisationId, stage])
+}
+
+/// One of an organisation's sectors (E12-15). Accounts and leads name it by `key`, which never
+/// changes: renaming changes `name` only, and the key is also the sector's address in links
+/// (/forecast/vsi/education-health). Every organisation starts with the standard eight, written
+/// by a trigger on Organisation (migration 20261203140000_sector_options). A sector in use
+/// cannot be deleted: the foreign keys from Account and Lead refuse it.
+model SectorOption {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// Upper-case letters, digits and underscores: BANKING, EDUCATION_HEALTH.
+  key            String
+  name           String
+  order          Int
+  /// Not offered for new accounts and leads; the ones that have it keep it.
+  archived       Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  accounts       Account[]
+  leads          Lead[]
+
+  @@unique([organisationId, key])
+  @@index([organisationId, order])
 }
 
 model CommitteeMember {
@@ -674,37 +705,53 @@ model ContractTemplate {
   name           String
   body           String // markdown with {{mergeFields}}
   version        Int          @default(1)
+  /// Archived templates stay on old contracts but are not offered for new ones.
+  archivedAt     DateTime?
+  updatedAt      DateTime     @default(now()) @updatedAt
   contracts      Contract[]
 
   @@index([organisationId])
 }
 
 model Contract {
-  id                String           @id @default(cuid())
-  organisationId    String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation      Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  accountId         String
-  account           Account          @relation(fields: [accountId], references: [id])
-  opportunityId     String?
-  opportunity       Opportunity?     @relation(fields: [opportunityId], references: [id])
-  templateId        String
-  template          ContractTemplate @relation(fields: [templateId], references: [id])
-  title             String
-  status            ContractStatus   @default(DRAFT)
-  annualValue       Int
-  startDate         DateTime
-  endDate           DateTime
-  renewalNoticeDays Int              @default(90)
-  pdfKey            String? // MinIO object key
-  signedPdfKey      String?
-  mergeData         Json
-  signers           Signer[]
+  id                  String           @id @default(cuid())
+  organisationId      String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation        Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId           String
+  account             Account          @relation(fields: [accountId], references: [id])
+  opportunityId       String?
+  opportunity         Opportunity?     @relation(fields: [opportunityId], references: [id])
+  templateId          String
+  template            ContractTemplate @relation(fields: [templateId], references: [id])
+  title               String
+  status              ContractStatus   @default(DRAFT)
+  annualValue         Int
+  startDate           DateTime
+  endDate             DateTime
+  renewalNoticeDays   Int              @default(90)
+  pdfKey              String? // MinIO object key
+  signedPdfKey        String?
+  mergeData           Json
+  /// The template text as it was when the contract was made, so later template edits never change it.
+  body                String?
+  templateVersion     Int?
+  terminatedAt        DateTime?
+  terminationReason   String?
+  voidedAt            DateTime?
+  voidReason          String?
+  /// The last 90/60/30 renewal mark the account owner was emailed about.
+  renewalNotifiedMark Int?
+  /// The contract this one renews; one renewal per contract.
+  renewedFromId       String?          @unique
+  renewedFrom         Contract?        @relation("ContractRenewal", fields: [renewedFromId], references: [id], onDelete: SetNull)
+  renewal             Contract?        @relation("ContractRenewal")
+  signers             Signer[]
   /// Who sent it for signature; told when it is signed.
-  sentById          String?
-  sentBy            User?            @relation("ContractSentBy", fields: [sentById], references: [id], onDelete: SetNull)
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
-  leads             Lead[]
+  sentById            String?
+  sentBy              User?            @relation("ContractSentBy", fields: [sentById], references: [id], onDelete: SetNull)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  leads               Lead[]
 
   @@index([endDate])
   @@index([organisationId])
@@ -723,6 +770,13 @@ model Signer {
   signedAt       DateTime?
   signatureKey   String?
   ip             String?
+  /// When the signing email last went out (null: waiting for an earlier signer).
+  sentAt         DateTime?
+  viewedAt       DateTime?
+  remindedAt     DateTime?
+  reminderCount  Int          @default(0)
+  /// The link stops working after this; a resend gives a new link and date.
+  expiresAt      DateTime?
 
   @@index([organisationId])
 }
@@ -759,11 +813,38 @@ model ApiKey {
   @@index([organisationId])
 }
 
+/// Which inbound webhook a per-organisation secret signs (E12-19).
+enum WebhookKind {
+  EMAIL_INBOUND
+  BALLOADS
+}
+
+/// An organisation's own signing secret for one inbound webhook (E12-19). Shown once when made;
+/// stored encrypted with WEBHOOK_ENCRYPTION_KEY (AES-256-GCM), because checking an HMAC needs the
+/// secret itself, so a hash would not do. Never returned by any API. Without a row the
+/// environment-wide secret still verifies the organisation's calls (the migration path).
+model WebhookSecret {
+  id                 String       @id @default(cuid())
+  organisationId     String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation       Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  kind               WebhookKind
+  /// The current secret, encrypted.
+  secret             String
+  /// The secret it replaced, encrypted: still accepted until previousValidUntil (rotation).
+  previousSecret     String?
+  previousValidUntil DateTime?
+  createdAt          DateTime     @default(now())
+  /// When the current secret was made.
+  rotatedAt          DateTime     @default(now())
+
+  @@unique([organisationId, kind])
+}
+
 model IntegrationLog {
   id             String       @id @default(cuid())
   organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  adapter        String // ESPF ERP SMS TELEPHONY EMAIL
+  adapter        String // ESPF ERP SMS TELEPHONY EMAIL WHATSAPP
   direction      String // IN OUT
   payload        Json
   status         String
@@ -1002,7 +1083,8 @@ model LeadProfile {
   organisation     Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   /// Product codes from the organisation's catalogue.
   products         String[]
-  sectors          Sector[]
+  /// Keys of the organisation's sectors (SectorOption).
+  sectors          String[]
   /// Company size bands, e.g. "1-49", "50-500", "500+".
   sizeBands        String[]
   buyerRoles       String[]
@@ -1013,7 +1095,7 @@ model LeadProfile {
   signals          String[]
   searchPhrases    String[]
   keywords         String[]
-  excludedSectors  Sector[]
+  excludedSectors  String[]
   competitors      String[]
   partners         String[]
   exampleCustomers String[]
@@ -1064,42 +1146,42 @@ enum PaymentKind {
 /// Billing tab lists. No card or wallet secret is stored: only the network and the payer's
 /// number masked to its last digits.
 model Payment {
-  id               String        @id @default(cuid())
-  organisationId   String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation     Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String        @id @default(cuid())
+  organisationId String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   /// Our reference, sent to the provider as its referenceId; unique across the platform.
-  reference        String        @unique
+  reference      String        @unique
   /// mock | lipila
-  provider         String
+  provider       String
   /// The provider's own id for the transaction, once it has given one.
-  providerRef      String?
-  kind             PaymentKind
-  plan             Plan
-  seats            Int
+  providerRef    String?
+  kind           PaymentKind
+  plan           Plan
+  seats          Int
   /// Ngwee per seat per month, as priced when the payment was started.
-  pricePerSeat     Int
+  pricePerSeat   Int
   /// Ngwee taken off for the unused part of the current month (an upgrade); 0 otherwise.
-  credit           Int           @default(0)
+  credit         Int           @default(0)
   /// Ngwee charged: seats x pricePerSeat - credit.
-  amount           Int
-  currency         String        @default("ZMW")
+  amount         Int
+  currency       String        @default("ZMW")
   /// MOBILE_MONEY (the only method so far)
-  method           String
+  method         String
   /// MTN | AIRTEL | ZAMTEL, from the payer's number.
-  network          String?
+  network        String?
   /// The payer's number with all but the last three digits hidden.
-  accountMasked    String
-  periodStart      DateTime
-  periodEnd        DateTime
-  status           PaymentStatus @default(PENDING)
+  accountMasked  String
+  periodStart    DateTime
+  periodEnd      DateTime
+  status         PaymentStatus @default(PENDING)
   /// Why it failed, in the provider's words or ours.
-  failureReason    String?
+  failureReason  String?
   /// Set when it is PAID: INV-<year>-<4 digits>, counted per organisation.
-  invoiceNumber    String?
-  requestedById    String?
-  createdAt        DateTime      @default(now())
-  confirmedAt      DateTime?
-  updatedAt        DateTime      @updatedAt
+  invoiceNumber  String?
+  requestedById  String?
+  createdAt      DateTime      @default(now())
+  confirmedAt    DateTime?
+  updatedAt      DateTime      @updatedAt
 
   @@unique([organisationId, invoiceNumber])
   @@index([organisationId, createdAt])

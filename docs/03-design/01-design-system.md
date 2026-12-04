@@ -699,13 +699,16 @@ Target: WCAG 2.2 AA on every screen, checked with axe in CI and by hand with a k
 
 ## Numbers, dates and text (rules)
 
-The app is for Zambia: English (UK spelling), Zambian kwacha, Central Africa Time.
+English (UK spelling). Each organisation has its own currency and time zone (E12-16); the
+defaults are Zambian kwacha and Central Africa Time.
 
-- **Money:** kwacha with a "K" and no space, comma thousands: **K6,400,000**. Compact in KPIs,
-  cards and charts: **K6.4M**, **K450K**, **K1.2B** (one decimal, dropped when .0 is not useful).
-  Exact value in tooltips and drawers. Negative: **−K12,000** (true minus sign). No currency
-  code in the UI unless several currencies appear (then "ZMW 6,400,000"). Use `formatZMW` /
-  `formatZMWCompact`; never format by hand.
+- **Money:** the organisation's currency sign and no space, comma thousands: **K6,400,000**,
+  **$6,400,000**; a word-like sign takes a space (**KSh 6,400,000**, **CHF 6,400,000**). Compact
+  in KPIs, cards and charts: **K6.4M**, **K450K**, **K1.2B** (one decimal, dropped when .0 is
+  not useful). Exact value in tooltips and drawers. Negative: **−K12,000** (true minus sign).
+  Field labels carry the sign: "Annual value (K)". Amounts are never converted between
+  currencies. Use `formatFor(locale)` (`useFormat()` in client components); never format by
+  hand. BalloCRM's own prices are always kwacha (`formatZMW`).
 - **Numbers:** comma thousands, full stop decimals (12,480.5); tabular figures wherever numbers
   line up; counts under 10,000 in full.
 - **Percentages:** whole numbers by default (75%), one decimal only when it matters (5.1%);
@@ -715,7 +718,9 @@ The app is for Zambia: English (UK spelling), Zambian kwacha, Central Africa Tim
   tight spaces (**23 Nov**); with weekday: **Thu 26 Nov**. Never 11/23/2026 or 23/11/2026 in the UI
   (ambiguous). ISO 8601 (2026-11-23) only in exports and the API.
 - **Times:** 24-hour, **10:42**; with a date: **23 Nov 2026, 10:42**. Stored in UTC, shown in the
-  user's time zone (default Africa/Lusaka, CAT, UTC+2); show the zone only when it differs.
+  organisation's time zone (default Africa/Lusaka, CAT, UTC+2); show the zone only when it
+  differs. Calendar dates (a close date, a contract's start and end) are the same day in every
+  zone (`fmt.day`).
 - **Relative times:** for recent activity: "just now" (< 1 min), "5 min ago", "3h ago", "1d ago" up
   to 7 days, then the date. Future: "in 3 days". The exact date and time is always in the tooltip.
 - **Ranges:** en dash with no spaces: 1–7 Dec 2026, K1M–K5M, 15–30 days.

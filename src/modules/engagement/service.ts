@@ -6,6 +6,8 @@
 
 import { EngagementType } from "@prisma/client";
 
+import { DEFAULT_TIME_ZONE, dayStartIn, toISODate, zonedTime } from "@/lib/dates";
+
 import {
   ENGAGEMENT_CHART_GROUPS,
   ENGAGEMENT_CHART_MONTHS,
@@ -77,26 +79,29 @@ export function isLoggableType(type: string): type is LoggableType {
   return (LOGGABLE_TYPES as readonly string[]).includes(type);
 }
 
-const LUSAKA_OFFSET_MS = 2 * 60 * 60 * 1000; // CAT, UTC+2, no daylight saving
-
-/** The calendar date in Lusaka ("2026-11-30") for an instant. */
-export function lusakaDate(at: Date): string {
-  return new Date(at.getTime() + LUSAKA_OFFSET_MS).toISOString().slice(0, 10);
+/** The calendar date ("2026-11-30") of an instant in the organisation's zone (E12-16). */
+export function localDate(at: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
+  return toISODate(at, { timeZone });
 }
 
 /**
- * When an event logged for a calendar date (picked in Lusaka) happened, stored in UTC. Today
- * means now, so it counts at once; an earlier day means noon Lusaka on that day. Null for a
- * date that is not real or is in the future (the form logs what already happened).
+ * When an event logged for a calendar date (picked in the organisation's zone) happened, stored
+ * in UTC. Today means now, so it counts at once; an earlier day means noon on that day in the
+ * zone. Null for a date that is not real or is in the future (the form logs what already
+ * happened).
  */
-export function occurredAtFromDate(date: string, now: Date): Date | null {
+export function occurredAtFromDate(
+  date: string,
+  now: Date,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const noonUtc = new Date(`${date}T12:00:00.000Z`);
   if (Number.isNaN(noonUtc.getTime()) || noonUtc.toISOString().slice(0, 10) !== date) return null;
-  const today = lusakaDate(now);
+  const today = localDate(now, timeZone);
   if (date === today) return now;
   if (date > today) return null;
-  return new Date(noonUtc.getTime() - LUSAKA_OFFSET_MS);
+  return zonedTime(date, 12, timeZone);
 }
 
 // ---------- The /engagement list ----------
@@ -154,19 +159,27 @@ const MONTH_LABEL = [
   "Dec",
 ];
 
-/** The months the chart covers, oldest first, ending with the current month in Lusaka. */
-export function chartMonthKeys(now: Date, months = ENGAGEMENT_CHART_MONTHS): string[] {
-  const [y, m] = lusakaDate(now).split("-").map(Number) as [number, number];
+/** The months the chart covers, oldest first, ending with the current month in the zone. */
+export function chartMonthKeys(
+  now: Date,
+  months = ENGAGEMENT_CHART_MONTHS,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): string[] {
+  const [y, m] = localDate(now, timeZone).split("-").map(Number) as [number, number];
   return Array.from({ length: months }, (_, i) => {
     const index = y * 12 + (m - 1) - (months - 1 - i);
     return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
   });
 }
 
-/** The first instant of the chart's oldest month (midnight Lusaka), for the query. */
-export function chartWindowStart(now: Date, months = ENGAGEMENT_CHART_MONTHS): Date {
-  const first = chartMonthKeys(now, months)[0]!;
-  return new Date(new Date(`${first}-01T00:00:00.000Z`).getTime() - LUSAKA_OFFSET_MS);
+/** The first instant of the chart's oldest month (midnight in the zone), for the query. */
+export function chartWindowStart(
+  now: Date,
+  months = ENGAGEMENT_CHART_MONTHS,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): Date {
+  const first = chartMonthKeys(now, months, timeZone)[0]!;
+  return dayStartIn(`${first}-01`, timeZone);
 }
 
 function zeros<K extends string>(keys: readonly K[]): Record<K, number> {
@@ -182,8 +195,9 @@ export function monthlyEngagement(
   events: readonly ScoredEvent[],
   now: Date,
   months = ENGAGEMENT_CHART_MONTHS,
+  timeZone: string = DEFAULT_TIME_ZONE,
 ): EngagementMonth[] {
-  const keys = chartMonthKeys(now, months);
+  const keys = chartMonthKeys(now, months, timeZone);
   const firstYear = keys[0]!.slice(0, 4);
   const spansYears = firstYear !== keys[keys.length - 1]!.slice(0, 4);
   const rows = new Map<string, EngagementMonth>(
@@ -201,7 +215,7 @@ export function monthlyEngagement(
     ]),
   );
   for (const e of events) {
-    const row = rows.get(lusakaDate(e.occurredAt).slice(0, 7));
+    const row = rows.get(localDate(e.occurredAt, timeZone).slice(0, 7));
     if (!row) continue;
     row.total += 1;
     row.byType[e.type] += 1;

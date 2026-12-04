@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
-import { formatDateTime, formatRelative } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import {
   createWebhookEndpointAction,
   deleteWebhookEndpointAction,
@@ -158,6 +158,7 @@ export function WebhooksTab({ view }: { view: WebhooksView | "error" }) {
 }
 
 function EndpointCard({ endpoint: e }: { endpoint: EndpointRow }) {
+  const fmt = useFormat();
   const [busy, start] = useTransition();
   const [deleting, setDeleting] = useState(false);
   const act = (work: () => Promise<{ ok: boolean; error?: { message: string } }>, done: string) =>
@@ -181,13 +182,13 @@ function EndpointCard({ endpoint: e }: { endpoint: EndpointRow }) {
         <Pill strong={e.active}>{e.active ? "On" : "Off"}</Pill>
         {e.failingSince && (
           <span data-webhook-failing>
-            <Pill strong>Failing since {formatDateTime(e.failingSince)}</Pill>
+            <Pill strong>Failing since {fmt.dateTime(e.failingSince)}</Pill>
           </span>
         )}
       </div>
       <p className="text-mute text-xs">
         {e.events.map((k) => EVENT_LABEL[k] ?? k).join(", ")} · secret ending {e.secretLast4} ·
-        added {formatDateTime(e.createdAt)}
+        added {fmt.dateTime(e.createdAt)}
       </p>
       <div className="flex flex-wrap gap-1.5">
         <AppButton
@@ -247,6 +248,7 @@ function EndpointCard({ endpoint: e }: { endpoint: EndpointRow }) {
 }
 
 function DeliveryLog({ deliveries }: { deliveries: DeliveryRow[] }) {
+  const fmt = useFormat();
   const [busy, start] = useTransition();
   if (deliveries.length === 0) {
     return (
@@ -269,11 +271,11 @@ function DeliveryLog({ deliveries }: { deliveries: DeliveryRow[] }) {
             <span className="font-semibold">{EVENT_LABEL[d.event] ?? d.event}</span>
             <Pill strong={d.status === "FAILED"}>{STATUS_LABEL[d.status]}</Pill>
             <span className="text-mute">
-              {formatRelative(d.createdAt)} · {d.attempts}{" "}
+              {fmt.relative(d.createdAt)} · {d.attempts}{" "}
               {d.attempts === 1 ? "attempt" : "attempts"}
               {d.responseCode !== null ? ` · ${d.responseCode}` : ""}
               {d.status === "PENDING" && d.attempts > 0 && d.nextAttemptAt
-                ? ` · next try ${formatRelative(d.nextAttemptAt)}`
+                ? ` · next try ${fmt.relative(d.nextAttemptAt)}`
                 : ""}
             </span>
             {d.lastError && d.status !== "SUCCEEDED" && (
@@ -287,7 +289,7 @@ function DeliveryLog({ deliveries }: { deliveries: DeliveryRow[] }) {
                 variant="secondary"
                 className="ml-auto"
                 disabled={busy}
-                aria-label={`Resend ${EVENT_LABEL[d.event] ?? d.event} from ${formatDateTime(d.createdAt)}`}
+                aria-label={`Resend ${EVENT_LABEL[d.event] ?? d.event} from ${fmt.dateTime(d.createdAt)}`}
                 onClick={() =>
                   start(async () => {
                     const res = await resendWebhookDeliveryAction(d.id).catch(() => null);

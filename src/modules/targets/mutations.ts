@@ -5,12 +5,13 @@ import "server-only";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 
 import { canSetTargets } from "./queries";
 import { parsePeriod } from "./service";
-import { setTargetSchema } from "./types";
+import { setTargetSchemaFor } from "./types";
 
 type Saved = { userId: string; period: string; amount: number | null };
 
@@ -22,7 +23,8 @@ export async function setTarget(user: SessionUser, raw: unknown): Promise<Saved>
   if (!canSetTargets(user)) {
     throw new AppError("FORBIDDEN", "Only managers and admins set targets.");
   }
-  const input = parseInput(setTargetSchema, raw);
+  const { currency } = await getOrganisationLocale(user.organisationId);
+  const input = parseInput(setTargetSchemaFor(currency), raw);
   const period = parsePeriod(input.period)!;
   const db = tenantDb(user.organisationId);
   const member = await db.membership.findFirst({

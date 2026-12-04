@@ -7,7 +7,7 @@
 
 import type { InsightSeverity } from "@prisma/client";
 
-import { formatZMWCompact } from "@/lib/money";
+import { DEFAULT_CURRENCY, formatMoney } from "@/lib/money";
 import { sectorName, sectorNames, sectorSlug } from "@/modules/sectors/service";
 import { DEFAULT_SECTORS, type SectorKey } from "@/modules/sectors/types";
 
@@ -37,12 +37,16 @@ const pct = (n: number) => `${Math.round(n * 100)}%`;
 /** "1 deal has" / "3 deals have". */
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** Compact money in the organisation's currency (E12-16): "K1.2M", "$1.2M". */
+const compact = (currency: string | undefined, minor: number) =>
+  formatMoney(minor, currency ?? DEFAULT_CURRENCY, { compact: true });
+
 type Rule = (s: InsightSnapshot) => InsightDraft[];
 
 const RULES: readonly Rule[] = [
   // "4 Platinum deals have no activity in 10+ days." A Platinum deal cannot be quiet under the
   // scoring spec (it drops below 75 after 7 days), so this watches Gold and Platinum together.
-  function quietHighGrade({ deals, now }) {
+  function quietHighGrade({ deals, now, currency }) {
     const quiet = deals.filter(
       (d) => isOpen(d) && HIGH.has(d.grade) && quietFor(d, now) >= INSIGHT_THRESHOLDS.quietDays,
     );
@@ -52,13 +56,16 @@ const RULES: readonly Rule[] = [
         type: "QUIET_HIGH_GRADE",
         severity: "WARNING",
         title: `${count(quiet.length, "Gold or Platinum deal has", "Gold or Platinum deals have")} had no activity in ${INSIGHT_THRESHOLDS.quietDays}+ days`,
-        body: `${formatZMWCompact(sum(quiet, (d) => d.weightedValue))} of weighted pipeline is going quiet. Log a call or a meeting to keep the grades.`,
+        body: `${compact(
+          currency,
+          sum(quiet, (d) => d.weightedValue),
+        )} of weighted pipeline is going quiet. Log a call or a meeting to keep the grades.`,
         linkHref: "/pipeline?view=list&grade=GOLD%2CPLATINUM",
         accountId: null,
       },
     ];
   },
-  function staleDeals({ deals, now }) {
+  function staleDeals({ deals, now, currency }) {
     const stale = deals.filter((d) => isOpen(d) && quietFor(d, now) > INSIGHT_THRESHOLDS.staleDays);
     if (!stale.length) return [];
     return [
@@ -66,13 +73,16 @@ const RULES: readonly Rule[] = [
         type: "STALE_DEALS",
         severity: "WARNING",
         title: `${count(stale.length, "open deal has", "open deals have")} had no activity for over ${INSIGHT_THRESHOLDS.staleDays} days`,
-        body: `${stale.length === 1 ? "It has" : "Each has"} dropped a grade. ${stale.length === 1 ? "It holds" : "They hold"} ${formatZMWCompact(sum(stale, (d) => d.amount))} of pipeline.`,
+        body: `${stale.length === 1 ? "It has" : "Each has"} dropped a grade. ${stale.length === 1 ? "It holds" : "They hold"} ${compact(
+          currency,
+          sum(stale, (d) => d.amount),
+        )} of pipeline.`,
         linkHref: "/pipeline?view=list",
         accountId: null,
       },
     ];
   },
-  function closingWithoutBudget({ deals, now }) {
+  function closingWithoutBudget({ deals, now, currency }) {
     const due = deals.filter(
       (d) =>
         isOpen(d) &&
@@ -85,13 +95,16 @@ const RULES: readonly Rule[] = [
         type: "CLOSING_WITHOUT_BUDGET",
         severity: "WARNING",
         title: `${count(due.length, "deal closes", "deals close")} within ${INSIGHT_THRESHOLDS.closingDays} days without a confirmed budget`,
-        body: `${formatZMWCompact(sum(due, (d) => d.amount))} is due to close. Confirm the budget owner on each.`,
+        body: `${compact(
+          currency,
+          sum(due, (d) => d.amount),
+        )} is due to close. Confirm the budget owner on each.`,
         linkHref: "/pipeline?view=list",
         accountId: null,
       },
     ];
   },
-  function noEconomicBuyer({ deals }) {
+  function noEconomicBuyer({ deals, currency }) {
     const bare = deals.filter((d) => d.stage === "NEGOTIATE" && !d.hasEconomicBuyer);
     if (!bare.length) return [];
     return [
@@ -99,7 +112,10 @@ const RULES: readonly Rule[] = [
         type: "NO_ECONOMIC_BUYER",
         severity: "WARNING",
         title: `${count(bare.length, "deal in Negotiate has", "deals in Negotiate have")} no economic buyer on ${bare.length === 1 ? "its" : "their"} committee`,
-        body: `${formatZMWCompact(sum(bare, (d) => d.amount))} is being negotiated without the person who signs. Identify the economic buyer.`,
+        body: `${compact(
+          currency,
+          sum(bare, (d) => d.amount),
+        )} is being negotiated without the person who signs. Identify the economic buyer.`,
         linkHref: "/pipeline?view=list",
         accountId: null,
       },
@@ -107,7 +123,7 @@ const RULES: readonly Rule[] = [
   },
   // "Mining sector pipeline up 32% QoQ - 3 Gold+ deals in Negotiate." Nothing stores last
   // quarter's pipeline yet, so this states the share instead of a change.
-  function sectorPipeline({ deals, sectorNames: names = STANDARD_NAMES }) {
+  function sectorPipeline({ deals, sectorNames: names = STANDARD_NAMES, currency }) {
     const open = deals.filter(isOpen);
     const total = sum(open, (d) => d.weightedValue);
     if (!total) return [];
@@ -125,7 +141,7 @@ const RULES: readonly Rule[] = [
         type: "SECTOR_PIPELINE",
         severity: "INFO",
         title: `${sectorName(names, sector)} holds ${pct(weighted / total)} of the weighted pipeline`,
-        body: `${formatZMWCompact(weighted)} across ${count(mine.length, "open deal", "open deals")}, ${strong} of them Gold or better in Negotiate.`,
+        body: `${compact(currency, weighted)} across ${count(mine.length, "open deal", "open deals")}, ${strong} of them Gold or better in Negotiate.`,
         linkHref: `/pipeline?view=list&sector=${sector}`,
         accountId: null,
       },
@@ -167,7 +183,7 @@ const RULES: readonly Rule[] = [
       },
     ];
   },
-  function atRiskAccounts({ accounts }) {
+  function atRiskAccounts({ accounts, currency }) {
     return accounts
       .filter((a) => a.lifecycle === "AT_RISK" && a.arr > 0)
       .sort((a, b) => b.arr - a.arr || a.name.localeCompare(b.name))
@@ -176,7 +192,7 @@ const RULES: readonly Rule[] = [
         type: "AT_RISK_ACCOUNT" as const,
         severity: "WARNING" as const,
         title: `${a.name} is at risk`,
-        body: `${formatZMWCompact(a.arr)} of annual recurring revenue depends on it. Check its health and open issues.`,
+        body: `${compact(currency, a.arr)} of annual recurring revenue depends on it. Check its health and open issues.`,
         linkHref: `/accounts?open=${a.id}`,
         accountId: a.id,
       }));
@@ -237,7 +253,7 @@ const RULES: readonly Rule[] = [
       ];
     });
   },
-  function sectorWhitespace({ accounts, sectorNames: names = STANDARD_NAMES }) {
+  function sectorWhitespace({ accounts, sectorNames: names = STANDARD_NAMES, currency }) {
     const bySector = new Map<SectorKey, typeof accounts>();
     for (const a of accounts) {
       if (a.whitespaceValue > 0) bySector.set(a.sector, [...(bySector.get(a.sector) ?? []), a]);
@@ -253,7 +269,10 @@ const RULES: readonly Rule[] = [
       {
         type: "SECTOR_WHITESPACE",
         severity: "OPPORTUNITY",
-        title: `${sectorName(names, sector)} has ${formatZMWCompact(sum(mine, (a) => a.whitespaceValue))} of whitespace`,
+        title: `${sectorName(names, sector)} has ${compact(
+          currency,
+          sum(mine, (a) => a.whitespaceValue),
+        )} of whitespace`,
         body: `${count(mine.length, "account has", "accounts have")} recommended products they do not have yet, at list price.`,
         linkHref: `/forecast/vsi/${sectorSlug(sector)}`,
         accountId: null,

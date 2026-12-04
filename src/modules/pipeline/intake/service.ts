@@ -3,7 +3,7 @@
 
 import type { LeadChannel, LeadStatus } from "@prisma/client";
 
-import { formatDateTime } from "@/lib/dates";
+import { DEFAULT_TIME_ZONE, formatDateTime } from "@/lib/dates";
 import { formatPhone, normalizePhone } from "@/modules/accounts/phone";
 import { senderEmail } from "@/modules/integrations/email-inbound/service";
 import { DEFAULT_SECTORS, type SectorKey, type SectorOption } from "@/modules/sectors/types";
@@ -146,13 +146,14 @@ export function guessSector(
   return null;
 }
 
-/** "Website form, 1 Dec 2026, 10:30: <message>", in Lusaka time. */
+/** "Website form, 1 Dec 2026, 10:30: <message>", in the organisation's time zone (E12-16). */
 export function intakeNote(
   channel: LeadChannel,
   message: string | null | undefined,
   at: Date,
+  timeZone: string = DEFAULT_TIME_ZONE,
 ): string {
-  const head = `${CHANNEL_LABEL[channel]}, ${formatDateTime(at)}`;
+  const head = `${CHANNEL_LABEL[channel]}, ${formatDateTime(at, { timeZone, homeZone: timeZone })}`;
   const body = (message ?? "").trim().slice(0, MESSAGE_MAX);
   return body ? `${head}: ${body}` : head;
 }
@@ -203,6 +204,7 @@ export function buildLeadDraft(
   item: IntakeItem,
   now: Date,
   sectors: readonly SectorOption[] = DEFAULT_SECTORS,
+  timeZone: string = DEFAULT_TIME_ZONE,
 ): DraftResult {
   const email =
     (item.email ? senderEmail(item.email) : null) ?? (item.from ? senderEmail(item.from) : null);
@@ -238,7 +240,7 @@ export function buildLeadDraft(
         (item.sector && sectors.some((s) => s.key === item.sector && !s.archived)
           ? item.sector
           : null) ?? guessSector(`${company} ${item.message ?? ""}`, sectors),
-      notes: intakeNote(item.channel, item.message, now),
+      notes: intakeNote(item.channel, item.message, now, timeZone),
     },
   };
 }

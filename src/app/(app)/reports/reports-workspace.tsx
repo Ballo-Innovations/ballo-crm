@@ -9,6 +9,7 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ResultView } from "@/components/reports/report-result";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
 import {
@@ -61,6 +62,7 @@ export function ReportsWorkspace({
   initialResult: ReportResult | "error";
   canShare: boolean;
 }) {
+  const fmt = useFormat();
   const router = useRouter();
   const [def, setDef] = useState<ReportDefinition>(initialDefinition);
   const [result, setResult] = useState<ReportResult | "error">(initialResult);
@@ -105,7 +107,10 @@ export function ReportsWorkspace({
     });
   }
 
-  function act(work: () => Promise<{ ok: boolean; error?: { message: string } } | null>, done: string) {
+  function act(
+    work: () => Promise<{ ok: boolean; error?: { message: string } } | null>,
+    done: string,
+  ) {
     startSave(async () => {
       const res = await work().catch(() => null);
       if (!res?.ok) {
@@ -128,7 +133,10 @@ export function ReportsWorkspace({
       <aside aria-label="Saved reports" className="bg-card rounded-card flex flex-col gap-3 p-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold">Saved reports</h2>
-          <Link href="/reports" className="hover:bg-soft rounded-full px-2.5 py-1 text-sm font-semibold">
+          <Link
+            href="/reports"
+            className="hover:bg-soft rounded-full px-2.5 py-1 text-sm font-semibold"
+          >
             <Plus aria-hidden className="mr-1 inline size-4" />
             New
           </Link>
@@ -151,7 +159,10 @@ export function ReportsWorkspace({
       </aside>
 
       <div className="flex min-w-0 flex-col gap-4">
-        <section aria-label="Report builder" className="bg-card rounded-card flex flex-col gap-4 p-4 md:p-[26px]">
+        <section
+          aria-label="Report builder"
+          className="bg-card rounded-card flex flex-col gap-4 p-4 md:p-[26px]"
+        >
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1">
               <span className="text-[13px] font-semibold">About</span>
@@ -205,7 +216,11 @@ export function ReportsWorkspace({
                   <select
                     aria-label="Measure"
                     className={SELECT}
-                    value={def.measure.fn === "count" ? "count" : `${def.measure.fn}:${def.measure.field}`}
+                    value={
+                      def.measure.fn === "count"
+                        ? "count"
+                        : `${def.measure.fn}:${def.measure.field}`
+                    }
                     onChange={(e) => {
                       const [fn, field] = e.target.value.split(":");
                       change({
@@ -266,7 +281,9 @@ export function ReportsWorkspace({
                         change({
                           columns: on
                             ? def.columns.filter((c) => c !== f.key)
-                            : fields.map((x) => x.key).filter((k) => k === f.key || def.columns.includes(k)),
+                            : fields
+                                .map((x) => x.key)
+                                .filter((k) => k === f.key || def.columns.includes(k)),
                         })
                       }
                       className={cn(
@@ -284,7 +301,9 @@ export function ReportsWorkspace({
 
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-[13px] font-semibold">Filters</legend>
-            {def.filters.length === 0 && <p className="text-mute text-sm">Every record you can see is included.</p>}
+            {def.filters.length === 0 && (
+              <p className="text-mute text-sm">Every record you can see is included.</p>
+            )}
             {def.filters.map((flt, i) => {
               const field = fieldOf(def.source, flt.field) ?? fields[0]!;
               const setFilter = (next: Partial<typeof flt>) =>
@@ -327,7 +346,7 @@ export function ReportsWorkspace({
                     >
                       {field.values?.map((v) => (
                         <option key={v} value={v}>
-                          {formatCell(field, v)}
+                          {formatCell(field, v, fmt.currency)}
                         </option>
                       ))}
                     </select>
@@ -335,7 +354,9 @@ export function ReportsWorkspace({
                     <input
                       aria-label={`Filter ${i + 1} value`}
                       className={cn(INPUT, "w-44")}
-                      type={field.kind === "date" ? "date" : field.kind === "text" ? "text" : "number"}
+                      type={
+                        field.kind === "date" ? "date" : field.kind === "text" ? "text" : "number"
+                      }
                       placeholder={field.kind === "money" ? "Kwacha" : undefined}
                       value={flt.value}
                       onChange={(e) => setFilter({ value: e.target.value })}
@@ -358,7 +379,12 @@ export function ReportsWorkspace({
                 className="hover:bg-soft self-start rounded-full px-3 py-1.5 text-sm font-semibold"
                 onClick={() => {
                   const f = fields[0]!;
-                  change({ filters: [...def.filters, { field: f.key, op: opsFor(f)[0]!, value: f.values?.[0] ?? "" }] });
+                  change({
+                    filters: [
+                      ...def.filters,
+                      { field: f.key, op: opsFor(f)[0]!, value: f.values?.[0] ?? "" },
+                    ],
+                  });
                 }}
               >
                 <Plus aria-hidden className="mr-1 inline size-4" />
@@ -378,7 +404,9 @@ export function ReportsWorkspace({
               <Download aria-hidden className="size-4" />
               Export CSV
             </a>
-            {stale && <span className="text-mute text-sm">Changed. Run it to see the new figures.</span>}
+            {stale && (
+              <span className="text-mute text-sm">Changed. Run it to see the new figures.</span>
+            )}
           </div>
 
           <form
@@ -396,11 +424,23 @@ export function ReportsWorkspace({
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
-            <AppButton type="submit" size="sm" variant="secondary" loading={saving} disabled={!name.trim()}>
+            <AppButton
+              type="submit"
+              size="sm"
+              variant="secondary"
+              loading={saving}
+              disabled={!name.trim()}
+            >
               {open && mine ? "Save changes" : "Save report"}
             </AppButton>
             {open && (
-              <AppButton type="button" size="sm" variant="secondary" disabled={!name.trim() || saving} onClick={() => save(true)}>
+              <AppButton
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={!name.trim() || saving}
+                onClick={() => save(true)}
+              >
                 Save as a copy
               </AppButton>
             )}
@@ -414,7 +454,9 @@ export function ReportsWorkspace({
                   onClick={() =>
                     act(
                       () => pinReportAction(open.id, !open.definition.pinned),
-                      open.definition.pinned ? "Taken off your dashboard" : "Pinned to your dashboard",
+                      open.definition.pinned
+                        ? "Taken off your dashboard"
+                        : "Pinned to your dashboard",
                     )
                   }
                 >
@@ -436,7 +478,13 @@ export function ReportsWorkspace({
                     {open.shared ? "Stop sharing" : "Share"}
                   </AppButton>
                 )}
-                <AppButton type="button" size="sm" variant="secondary" icon={Trash2} onClick={() => setDeleting(true)}>
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  icon={Trash2}
+                  onClick={() => setDeleting(true)}
+                >
                   Delete
                 </AppButton>
               </span>
@@ -447,7 +495,13 @@ export function ReportsWorkspace({
           )}
         </section>
 
-        <ResultView def={def} result={result} running={running} onPage={(p) => run(p)} onRetry={() => run(1)} />
+        <ResultView
+          def={def}
+          result={result}
+          running={running}
+          onPage={(p) => run(p)}
+          onRetry={() => run(1)}
+        />
       </div>
 
       {open && (
@@ -483,11 +537,19 @@ export function ReportsWorkspace({
   );
 }
 
-function ReportList({ title, reports, openId }: { title: string; reports: SavedReportRow[]; openId?: string }) {
+function ReportList({
+  title,
+  reports,
+  openId,
+}: {
+  title: string;
+  reports: SavedReportRow[];
+  openId?: string;
+}) {
   if (!reports.length) return null;
   return (
     <div className="flex flex-col gap-1">
-      <h3 className="text-mute text-xs font-semibold uppercase tracking-wide">{title}</h3>
+      <h3 className="text-mute text-xs font-semibold tracking-wide uppercase">{title}</h3>
       <ul className="flex flex-col">
         {reports.map((r) => (
           <li key={r.id}>

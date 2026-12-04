@@ -9,7 +9,7 @@ import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
-import { formatDate } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import {
   archiveTemplateAction,
@@ -95,6 +95,7 @@ export function ContractsTab({
 
 function Templates({ templates }: { templates: TemplateRow[] }) {
   const router = useRouter();
+  const fmt = useFormat();
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [busy, start] = useTransition();
   const current = templates.find((t) => t.id === editing);
@@ -161,7 +162,7 @@ function Templates({ templates }: { templates: TemplateRow[] }) {
                 <span className="block font-semibold">{t.name}</span>
                 <span className="text-mute block text-xs">
                   Version {t.version} · {t.fields.length} fields · used by {t.contracts}{" "}
-                  {t.contracts === 1 ? "contract" : "contracts"} · changed {formatDate(t.updatedAt)}
+                  {t.contracts === 1 ? "contract" : "contracts"} · changed {fmt.date(t.updatedAt)}
                 </span>
               </span>
               {t.archived && <Pill>Archived</Pill>}

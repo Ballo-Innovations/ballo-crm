@@ -14,6 +14,7 @@ import { DockedDrawer } from "@/components/shared/docked-drawer";
 import { EmptyState, ErrorState, GhostRows, LoaderPill } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { runLeadSourceNowAction, updateLeadSourceAction } from "@/modules/leadgen/actions";
 import { formValue, type ConfigField } from "@/modules/leadgen/config-form";
@@ -60,17 +61,10 @@ const STATUS_HINT: Record<SourceStatus, string> = {
   ON: "On: its leads come in by themselves.",
 };
 
-/** "3 Dec 2026, 09:15" in Lusaka time. */
-function when(d: Date | string | null): string {
-  if (!d) return "-";
-  return new Date(d).toLocaleString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Africa/Lusaka",
-  });
+/** "3 Dec 2026, 09:15" in the organisation's time zone (E12-16). */
+function When({ at }: { at: Date | string | null }) {
+  const fmt = useFormat();
+  return <>{at ? fmt.dateTime(at) : "-"}</>;
 }
 
 /** "2 new, 3 suggested, 1 merged": only the counts that are not zero. */
@@ -121,8 +115,8 @@ const COLUMNS: Column<LeadSourceAdminRow>[] = [
     ),
   },
   { key: "status", header: "Status", cell: (s) => <StatusPill status={s.status} /> },
-  { key: "last", header: "Last run", lowPriority: true, cell: (s) => when(s.lastRunAt) },
-  { key: "next", header: "Next run", lowPriority: true, cell: (s) => when(s.nextRunAt) },
+  { key: "last", header: "Last run", lowPriority: true, cell: (s) => <When at={s.lastRunAt} /> },
+  { key: "next", header: "Next run", lowPriority: true, cell: (s) => <When at={s.nextRunAt} /> },
   {
     key: "lastCounts",
     header: "Last run found",
@@ -712,7 +706,9 @@ function RunHistory({ runs }: { runs: SourceRunRow[] | "error" | null }) {
           {runs.map((r) => (
             <li key={r.id} className="bg-soft rounded-2xl px-4 py-2.5 text-sm">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-semibold">{when(r.startedAt)}</span>
+                <span className="font-semibold">
+                  <When at={r.startedAt} />
+                </span>
                 <Pill
                   className={cn(
                     r.status === "FAILED" && "border-danger text-danger bg-transparent",

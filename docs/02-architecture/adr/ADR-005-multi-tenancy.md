@@ -122,7 +122,10 @@ interactive transactions the app uses. It remains the right second layer and is 
   - Once `paidUntil` plus 3 days has passed without a renewal the organisation is read-only,
     exactly like an ended trial, until it pays. The platform console's "activate" clears
     `paidUntil` for one billed by hand.
-- Not built yet (E12 tickets): per-organisation sectors,
-  currency and time zone (still the fixed list, kwacha and Lusaka time), free-form stages beyond
-  the six, per-organisation recommendation rules, and RLS. (Per-organisation webhook secrets
-  were added by E12-19.)
+- Each organisation has its own currency and time zone (E12-16, `Organisation.currency` and
+  `timeZone`, set in onboarding and Settings, Organisation): money is shown in its currency and
+  never converted, dates in its zone, and the nightly job runs after 02:00 its own time.
+  BalloCRM's own prices and payments stay in kwacha.
+- Not built yet (E12 tickets): free-form stages beyond the six, per-organisation
+  recommendation rules, and RLS. (Per-organisation webhook secrets were added by E12-19, and
+  per-organisation sectors by E12-15.)

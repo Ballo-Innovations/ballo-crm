@@ -5,7 +5,7 @@
 
 import "server-only";
 
-import { organisationCanWrite } from "@/lib/organisation";
+import { getOrganisationLocale, organisationCanWrite } from "@/lib/organisation";
 import type { SectorKey } from "@/modules/sectors/types";
 import { tenantDb } from "@/lib/tenant-db";
 import { TEMPLATE_MODEL } from "@/lib/narrative-client";
@@ -128,7 +128,8 @@ export async function listFocus(user: RbacUser, now: Date = new Date()): Promise
     owner: owner.name,
     nextBestActions: (explanation as unknown as ScoreExplanation | null)?.nextBestActions ?? [],
   }));
-  return { items: rankFocus(deals, now, limit), limit };
+  const locale = await getOrganisationLocale(user.organisationId);
+  return { items: rankFocus(deals, now, limit, locale), limit };
 }
 
 /**

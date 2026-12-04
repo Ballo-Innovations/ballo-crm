@@ -26,6 +26,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     setupTotal: view.setupTotal,
     total: view.total,
     lines: view.lines,
+    locale: { currency: view.currency, timeZone: view.timeZone },
   });
   return new NextResponse(Buffer.from(bytes), {
     headers: {

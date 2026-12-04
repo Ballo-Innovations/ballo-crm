@@ -3,12 +3,14 @@ import { redirect } from "next/navigation";
 import { signOutAction } from "@/app/login/actions";
 import { CustomFieldsProvider } from "@/components/customfields/custom-fields-provider";
 import { AppButton } from "@/components/shared/app-button";
+import { OrganisationLocaleProvider } from "@/components/shared/organisation-locale";
 import { StageSettingsProvider } from "@/components/pipeline/stage-settings";
 import { SectorsProvider } from "@/components/sectors/sectors-provider";
 import { RoleProvider } from "@/components/shell/role-context";
 import { AppShell } from "@/components/shell/app-shell";
 import { getSessionIdentity } from "@/lib/auth";
-import { formatDate } from "@/lib/dates";
+import { formatFor } from "@/lib/format";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { readOnlyReason } from "@/lib/organisation-access";
 import { can } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
@@ -34,7 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await getSessionIdentity();
   if (!user) redirect("/login");
   const db = tenantDb(user.organisationId);
-  const [organisation, mine, stageConfig, platformAdmin, unreadMessages, sectors, customFields] =
+  const [organisation, mine, stageConfig, platformAdmin, unreadMessages, sectors, customFields, locale] =
     await Promise.all([
       getCurrentOrganisation(user),
       listMyOrganisations(user),
@@ -44,36 +46,44 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       listSectorOptions(db),
       // E18-03: the active custom fields, for every record form, drawer and list.
       loadDefs(db, undefined, { activeOnly: true }).catch(() => []),
+      getOrganisationLocale(user.organisationId),
     ]);
   if (!organisation || organisation.status === "SUSPENDED") {
     return <OrganisationUnavailable name={organisation?.name ?? null} />;
   }
   if (!organisation.onboarded && can(user, "admin.manage")) redirect("/onboarding");
   return (
-    <AppShell
-      user={{ name: user.name, role: user.role, platformAdmin }}
-      organisation={{
-        name: organisation.name,
-        trialDaysLeft: organisation.trialDaysLeft,
-        // E12-11, E12-10: read-only after the trial, or once a paid month has run out, until
-        // an admin pays.
-        readOnly: readOnlyNotice(organisation, can(user, "admin.manage")),
-        others: mine.filter((o) => !o.current).map(({ id, name }) => ({ id, name })),
-      }}
-      badges={{ "/messages": unreadMessages }}
-    >
-      <RoleProvider role={user.role}>
-        <StageSettingsProvider config={stageConfig}>
-          <SectorsProvider sectors={sectors}>
-            <CustomFieldsProvider defs={customFields}>{children}</CustomFieldsProvider>
-          </SectorsProvider>
-        </StageSettingsProvider>
-      </RoleProvider>
-    </AppShell>
+    // The shell is inside too: the notification bell shows times.
+    <OrganisationLocaleProvider locale={locale}>
+      <AppShell
+        user={{ name: user.name, role: user.role, platformAdmin }}
+        organisation={{
+          name: organisation.name,
+          trialDaysLeft: organisation.trialDaysLeft,
+          // E12-11, E12-10: read-only after the trial, or once a paid month has run out, until
+          // an admin pays.
+          readOnly: readOnlyNotice(organisation, can(user, "admin.manage"), formatFor(locale).date),
+          others: mine.filter((o) => !o.current).map(({ id, name }) => ({ id, name })),
+        }}
+        badges={{ "/messages": unreadMessages }}
+      >
+        <RoleProvider role={user.role}>
+          <StageSettingsProvider config={stageConfig}>
+            <SectorsProvider sectors={sectors}>
+              <CustomFieldsProvider defs={customFields}>{children}</CustomFieldsProvider>
+            </SectorsProvider>
+          </StageSettingsProvider>
+        </RoleProvider>
+      </AppShell>
+    </OrganisationLocaleProvider>
   );
 }
 
-function readOnlyNotice(organisation: CurrentOrganisation, admin: boolean) {
+function readOnlyNotice(
+  organisation: CurrentOrganisation,
+  admin: boolean,
+  formatDate: (at: Date) => string,
+) {
   if (organisation.access !== "READ_ONLY") return null;
   const reason = readOnlyReason(organisation);
   const ended = reason === "PAYMENT_OVERDUE" ? organisation.paidUntil : organisation.trialEndsAt;

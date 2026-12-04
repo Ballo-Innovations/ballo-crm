@@ -4,7 +4,7 @@ import type { SessionUser } from "@/lib/auth";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { engagementByMonth, listEngagementEvents } from "./queries";
-import { lusakaDate, parseEngagementListParams } from "./service";
+import { localDate, parseEngagementListParams } from "./service";
 
 // E3-06 against a real database: events per month split by type for the last 12 months, with
 // monthly totals that match the event log under the same filters, scoped to what the user sees.
@@ -66,7 +66,7 @@ describe("engagementByMonth", () => {
       const log = await listEngagementEvents(rep, { ...params, page: 1 });
       const fromLog = new Map<string, number>();
       for (const r of log.rows) {
-        const key = lusakaDate(r.occurredAt).slice(0, 7);
+        const key = localDate(r.occurredAt).slice(0, 7);
         if (months.some((m) => m.key === key)) fromLog.set(key, (fromLog.get(key) ?? 0) + 1);
       }
       for (const m of months) expect(m.total).toBe(fromLog.get(m.key) ?? 0);

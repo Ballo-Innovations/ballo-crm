@@ -1,7 +1,8 @@
 /**
- * Date and time display for the UI. Dates are stored in UTC and shown in the user's time
- * zone, Africa/Lusaka (CAT, UTC+2) by default. Rules: docs/03-design/01-design-system.md
- * "Numbers, dates and text". Use these instead of formatting a date by hand.
+ * Date and time display for the UI. Dates are stored in UTC and shown in the organisation's
+ * time zone (E12-16), Africa/Lusaka (CAT, UTC+2) by default. Rules:
+ * docs/03-design/01-design-system.md "Numbers, dates and text". Use these instead of formatting
+ * a date by hand; `formatFor` in `src/lib/format.ts` binds them to the organisation's zone.
  */
 
 export const DEFAULT_TIME_ZONE = "Africa/Lusaka";
@@ -10,7 +11,11 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const EN_DASH = "–";
 
 export type DateInput = Date | string | number;
-type ZoneOption = { timeZone?: string };
+/**
+ * `timeZone`: the zone to show the date in (default Lusaka). `homeZone`: the zone the reader
+ * works in; a time is labelled with its zone only when the two differ (default Lusaka).
+ */
+type ZoneOption = { timeZone?: string; homeZone?: string };
 
 type Parts = {
   year: number;
@@ -77,12 +82,12 @@ export function formatWeekday(input: DateInput, opts: ZoneOption = {}): string {
   return `${p.weekday} ${dayMonth(p)}`;
 }
 
-/** "10:42", 24-hour. The zone is shown only when it is not Lusaka ("08:42 GMT"). */
+/** "10:42", 24-hour. The zone is shown only when it is not the reader's ("08:42 GMT"). */
 export function formatTime(input: DateInput, opts: ZoneOption = {}): string {
   const timeZone = opts.timeZone ?? DEFAULT_TIME_ZONE;
   const p = parts(input, timeZone);
   const time = `${p.hour}:${p.minute}`;
-  if (timeZone === DEFAULT_TIME_ZONE) return time;
+  if (timeZone === (opts.homeZone ?? DEFAULT_TIME_ZONE)) return time;
   const zone = new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: "short" })
     .formatToParts(toDate(input))
     .find((x) => x.type === "timeZoneName")?.value;
@@ -139,4 +144,39 @@ export function toISODate(input: DateInput, opts: ZoneOption = {}): string {
   const p = parts(input, opts.timeZone);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+}
+
+/** Whether Intl knows this IANA time zone ("Africa/Lusaka", "Europe/London", "UTC"). */
+export function isTimeZone(zone: unknown): zone is string {
+  if (typeof zone !== "string" || !zone || zone.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** How far the zone's wall clock is ahead of UTC at this instant, in milliseconds. */
+function offsetMs(at: number, timeZone: string): number {
+  const p = parts(at, timeZone);
+  const wall = Date.UTC(p.year, p.month - 1, p.day, Number(p.hour) % 24, Number(p.minute));
+  return wall - Math.floor(at / MINUTE) * MINUTE;
+}
+
+/**
+ * The instant a wall-clock hour happens in a zone: `zonedTime("2026-11-30", 2, "Africa/Lusaka")`
+ * is 2026-11-30T00:00Z. Follows daylight saving; an hour skipped by the clocks going forward
+ * lands just after the gap.
+ */
+export function zonedTime(day: string, hour: number, timeZone: string = DEFAULT_TIME_ZONE): Date {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const wall = Date.UTC(y, m - 1, d, hour);
+  const first = wall - offsetMs(wall, timeZone);
+  return new Date(wall - offsetMs(first, timeZone));
+}
+
+/** The start of a calendar day ("2026-11-30") in a zone, as a UTC instant. */
+export function dayStartIn(day: string, timeZone: string = DEFAULT_TIME_ZONE): Date {
+  return zonedTime(day, 0, timeZone);
 }

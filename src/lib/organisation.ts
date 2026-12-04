@@ -2,7 +2,12 @@ import "server-only";
 
 import type { Plan } from "@prisma/client";
 
+import { cache } from "react";
+
+import { isTimeZone } from "./dates";
 import { db } from "./db";
+import { DEFAULT_LOCALE, formatFor, type Formatter, type OrganisationLocale } from "./format";
+import { isCurrency } from "./money";
 import { organisationAccess, writeRefusal, type OrganisationAccess } from "./organisation-access";
 
 /**
@@ -86,6 +91,29 @@ export async function writableOrganisationIds(now: Date = new Date()): Promise<s
     orderBy: { createdAt: "asc" },
   });
   return rows.filter((org) => organisationAccess(org, now) === "FULL").map((org) => org.id);
+}
+
+/**
+ * E12-16: the currency and time zone the organisation shows its data in. Read once per request
+ * (React `cache`) and passed to the formatters; an organisation that is gone gets the defaults,
+ * and a stored value Intl no longer knows falls back to its default rather than breaking a page.
+ */
+export const getOrganisationLocale = cache(
+  async (organisationId: string): Promise<OrganisationLocale> => {
+    const row = await db.organisation.findUnique({
+      where: { id: organisationId },
+      select: { currency: true, timeZone: true },
+    });
+    return {
+      currency: isCurrency(row?.currency) ? row.currency : DEFAULT_LOCALE.currency,
+      timeZone: isTimeZone(row?.timeZone) ? row.timeZone : DEFAULT_LOCALE.timeZone,
+    };
+  },
+);
+
+/** The organisation's formatter (`formatFor`), for server components and server-built text. */
+export async function formatterFor(organisationId: string): Promise<Formatter> {
+  return formatFor(await getOrganisationLocale(organisationId));
 }
 
 /** E13-46: the organisation's own retention periods for lead data (raw; privacy reads them). */

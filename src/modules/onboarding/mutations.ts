@@ -17,6 +17,8 @@ import { productsError, saveLeadProfile } from "@/modules/lead-profile/mutations
 import { catalogueOf } from "@/modules/lead-profile/queries";
 import { resolveSectors, unknownProducts } from "@/modules/lead-profile/service";
 import { saveStageSettings } from "@/modules/pipeline/mutations";
+import { hasMoneyRecorded } from "@/modules/organisations/queries";
+import { currencyChangeRefusal } from "@/modules/organisations/service";
 import { applyProposedSectors } from "@/modules/sectors/mutations";
 import { listSectorOptions } from "@/modules/sectors/queries";
 
@@ -36,7 +38,14 @@ const SETUP_TIMEOUT_MS = 20_000;
 async function organisationOf(user: SessionUser) {
   const org = await platformDb.organisation.findUnique({
     where: { id: user.organisationId },
-    select: { id: true, name: true, industry: true, onboardedAt: true },
+    select: {
+      id: true,
+      name: true,
+      industry: true,
+      onboardedAt: true,
+      currency: true,
+      timeZone: true,
+    },
   });
   if (!org) throw new AppError("NOT_FOUND", "That organisation isn't available.");
   return org;
@@ -55,22 +64,38 @@ export async function draftSetup(
   deps: Partial<NarrativeDeps> = {},
 ): Promise<SetupDraft> {
   assertCan(user, "admin.manage");
-  const { industry } = parseInput(businessProfileSchema, raw);
+  const input = parseInput(businessProfileSchema, raw);
+  const { industry } = input;
   const org = await organisationOf(user);
+  // E12-16: the currency and time zone picked on this step. Amounts are not converted, so the
+  // same rule as Settings applies if money is somehow recorded already.
+  const currency = input.currency ?? org.currency;
+  const timeZone = input.timeZone ?? org.timeZone;
+  const refusal = currencyChangeRefusal({
+    from: org.currency,
+    to: currency,
+    hasMoney: currency !== org.currency && (await hasMoneyRecorded(org.id)),
+    confirmed: false,
+  });
+  if (refusal) throw new AppError("VALIDATION", refusal, { currency: refusal });
   await withAudit(
     {
       actor: user,
       entity: "Organisation",
       entityId: org.id,
       action: "UPDATE",
-      before: { industry: org.industry },
-      after: { industry },
+      before: { industry: org.industry, currency: org.currency, timeZone: org.timeZone },
+      after: { industry, currency, timeZone },
     },
-    () => platformDb.organisation.update({ where: { id: org.id }, data: { industry } }),
+    () =>
+      platformDb.organisation.update({
+        where: { id: org.id },
+        data: { industry, currency, timeZone },
+      }),
   );
 
   const fallback = JSON.stringify(templateSetup());
-  const prompt = buildSetupPrompt({ company: org.name, industry });
+  const prompt = buildSetupPrompt({ company: org.name, industry, currency });
   const out = await generateNarrativeResult(
     org.id,
     {
@@ -79,7 +104,7 @@ export async function draftSetup(
       prompt,
       task: { kind: "draft", instructions: prompt },
       fallback,
-      accept: acceptSetupReply,
+      accept: (reply) => acceptSetupReply(reply, currency),
     },
     { timeoutMs: SETUP_TIMEOUT_MS, ...deps },
     { everyPlan: true },

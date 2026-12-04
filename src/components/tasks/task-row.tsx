@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Check, Pencil, RotateCcw, Trash2 } from "lucide-react";
 
 import { Pill } from "@/components/shared/pills";
-import { formatDateTime, formatRelative } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { SUBJECT_LABEL, TASK_KIND_LABEL, type TaskView } from "@/modules/tasks/types";
 
@@ -30,8 +30,9 @@ export function TaskRow({
   onEdit?: (task: TaskView) => void;
   onDelete?: (task: TaskView) => void;
 }) {
+  const fmt = useFormat();
   const done = !!task.doneAt;
-  const when = done ? `Done ${formatRelative(task.doneAt!)}` : `Due ${formatDateTime(task.dueAt)}`;
+  const when = done ? `Done ${fmt.relative(task.doneAt!)}` : `Due ${fmt.dateTime(task.dueAt)}`;
   return (
     <li data-task-id={task.id} className="bg-soft flex items-start gap-3 rounded-2xl px-3 py-2.5">
       <button
@@ -55,7 +56,7 @@ export function TaskRow({
         </p>
         <p
           className="text-mute mt-0.5 text-xs"
-          title={formatDateTime(done ? task.doneAt! : task.dueAt)}
+          title={fmt.dateTime(done ? task.doneAt! : task.dueAt)}
         >
           {[TASK_KIND_LABEL[task.kind], when, showOwner ? task.owner.name : null]
             .filter(Boolean)

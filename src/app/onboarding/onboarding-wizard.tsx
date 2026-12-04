@@ -6,9 +6,17 @@ import { ArrowLeft, ArrowRight, Check, Info, Plus, Sparkles, Trash2 } from "luci
 import { newRowId, SectorEditor, type SectorDraft } from "@/components/sectors/sector-editor";
 import { AppButton } from "@/components/shared/app-button";
 import { LeadProfileEditor, type ProfileErrors } from "@/components/shared/lead-profile-editor";
+import { LocaleSelect } from "@/components/shared/locale-select";
 import { LoaderPill } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
 import { StageEditor, type StageErrors } from "@/components/shared/stage-editor";
+import {
+  currencyName,
+  currencySymbol,
+  fromMinorUnits,
+  parseMajorAmount,
+  toMinorUnits,
+} from "@/lib/money";
 import { cn } from "@/lib/utils";
 import {
   completeOnboardingAction,
@@ -25,6 +33,7 @@ import {
 import { templateSetup } from "@/modules/onboarding/service";
 import { MAX_SETUP_PRODUCTS, type Setup } from "@/modules/onboarding/types";
 import { stageFieldErrors } from "@/modules/pipeline/service";
+import type { OrganisationSettings } from "@/modules/organisations/types";
 import type { StageSetting } from "@/modules/pipeline/types";
 
 type Step = "business" | "pipeline" | "sectors" | "products" | "profile";
@@ -40,15 +49,15 @@ const PROFILE_PREFIX = "leadProfile.profile.";
 /** The form without its products, to tell whether the admin changed the drafted profile. */
 const profileKey = (f: LeadProfileForm) => JSON.stringify({ ...f, products: [] });
 
-/** A product row as typed: the price is kwacha text until it is saved as ngwee. */
+/** A product row as typed: the price is text in the main unit until it is saved as minor units. */
 type ProductRow = { code: string; name: string; category: string; price: string };
 
-const toRows = (setup: Setup): ProductRow[] =>
+const toRows = (setup: Setup, currency: string): ProductRow[] =>
   setup.products.map((p) => ({
     code: p.code,
     name: p.name,
     category: p.category,
-    price: String(p.listPrice / 100),
+    price: String(fromMinorUnits(p.listPrice, currency)),
   }));
 
 /** Sector names as editor rows; onboarding only adds, renames, reorders and removes. */
@@ -65,9 +74,20 @@ const toSectorRows = (names: readonly string[] = []): SectorDraft[] =>
 const fieldClass =
   "bg-soft focus:bg-card focus:border-ink h-11 w-full min-w-0 rounded-full border-[1.5px] border-transparent px-4 text-[15px] outline-none transition-colors";
 
-export function OnboardingWizard({ company, firstName }: { company: string; firstName: string }) {
+export function OnboardingWizard({
+  company,
+  firstName,
+  locale,
+}: {
+  company: string;
+  firstName: string;
+  /** E12-16: the currency and time zone now, and the choices. */
+  locale: Pick<OrganisationSettings, "currency" | "timeZone" | "currencies" | "timeZones">;
+}) {
   const [step, setStep] = useState<Step>("business");
   const [industry, setIndustry] = useState("");
+  const [currency, setCurrency] = useState(locale.currency);
+  const [timeZone, setTimeZone] = useState(locale.timeZone);
   const [stages, setStages] = useState(templateSetup().stages);
   const [sectors, setSectors] = useState(() => toSectorRows(templateSetup().sectors));
   const [products, setProducts] = useState<ProductRow[]>([]);
@@ -88,14 +108,15 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
   const draft = () =>
     startDraft(async () => {
       setError(null);
-      const res = await draftSetupAction({ industry });
+      const res = await draftSetupAction({ industry, currency, timeZone });
       if (!res.ok) {
-        setError(res.error.fields?.industry ?? res.error.message);
+        const f = res.error.fields;
+        setError(f?.industry ?? f?.currency ?? f?.timeZone ?? res.error.message);
         return;
       }
       setStages(res.data.setup.stages);
       setSectors(toSectorRows(res.data.setup.sectors));
-      setProducts(toRows(res.data.setup));
+      setProducts(toRows(res.data.setup, currency));
       setSource(res.data.source);
       const drafted = profileToForm(res.data.leadProfile.profile);
       setProfile(drafted);
@@ -142,7 +163,7 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
             code: p.code,
             name: p.name,
             category: p.category,
-            listPrice: Math.round(Number(p.price.replace(/[, ]/g, "")) * 100),
+            listPrice: p.price.trim() ? toMinorUnits(parseMajorAmount(p.price), currency) : 0,
           })),
       });
       // A successful save redirects, so a result here is always a refusal.
@@ -236,6 +257,28 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
               className="bg-soft focus:bg-card focus:border-ink placeholder:text-mute min-h-[120px] rounded-[22px] border-[1.5px] border-transparent px-4 py-3 text-[15px] font-normal transition-colors outline-none"
             />
           </label>
+          <div className="grid gap-4 md:grid-cols-2">
+            <LocaleSelect
+              label="Currency"
+              name="currency"
+              value={currency}
+              options={locale.currencies}
+              onChange={setCurrency}
+              disabled={busy}
+            />
+            <LocaleSelect
+              label="Time zone"
+              name="timeZone"
+              value={timeZone}
+              options={locale.timeZones}
+              onChange={setTimeZone}
+              disabled={busy}
+            />
+          </div>
+          <p className="text-mute -mt-2 text-[13px]">
+            Money is shown in this currency and dates in this time zone. You can change them later
+            in Settings, Organisation.
+          </p>
           {drafting && <LoaderPill label="Brutus is drafting your setup…" />}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <AppButton variant="ghost" onClick={skip} disabled={busy}>
@@ -309,8 +352,9 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
           <div>
             <h1 className="text-[26px] leading-tight font-bold tracking-tight">What you sell</h1>
             <p className="text-mute mt-2 text-[15px]">
-              A starter list of your products or services with a typical annual price in kwacha.
-              Deals and recommendations use it. You can add the rest later.
+              A starter list of your products or services with a typical annual price in{" "}
+              {currencyName(currency)}. Deals and recommendations use it. You can add the rest
+              later.
             </p>
             <SourceNote source={source} />
           </div>
@@ -351,8 +395,8 @@ export function OnboardingWizard({ company, firstName }: { company: string; firs
                     className={fieldClass}
                   />
                   <input
-                    aria-label="Annual price in kwacha"
-                    placeholder="K per year"
+                    aria-label={`Annual price in ${currencyName(currency)}`}
+                    placeholder={`${currencySymbol(currency)} per year`}
                     inputMode="decimal"
                     value={p.price}
                     onChange={(e) => setProduct(i, { price: e.target.value })}

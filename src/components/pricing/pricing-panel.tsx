@@ -7,7 +7,9 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { GhostRows } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
-import { formatZMW } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
+import type { Formatter } from "@/lib/format";
+import { toMinorUnits } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import {
   deletePriceRuleAction,
@@ -23,18 +25,19 @@ import {
   type RuleKind,
 } from "@/modules/pricing/service";
 
-const kw = (ngwee: number) => String(ngwee / 100);
+/** Minor units as the amount a person types, in the organisation's currency (E12-16). */
+const kw = (fmt: Formatter, minor: number) => String(fmt.major(minor));
 const pc = (bps: number) => String(bps / 100);
 
 /** One line on what a saved rule does. */
-function summary(rule: RuleConfig, names: Map<string, string>): string {
+function summary(rule: RuleConfig, names: Map<string, string>, fmt: Formatter): string {
   switch (rule.kind) {
     case "TIER":
-      return rule.tiers.map((t) => `${t.minQty}+ at ${formatZMW(t.unitPrice)}`).join(", ");
+      return rule.tiers.map((t) => `${t.minQty}+ at ${fmt.money(t.unitPrice)}`).join(", ");
     case "TERM":
       return rule.steps.map((s) => `${s.minMonths}+ months ${pc(s.bps)}% off`).join(", ");
     case "VOLUME":
-      return `${pc(rule.bps)}% off from ${formatZMW(rule.minTotal)}`;
+      return `${pc(rule.bps)}% off from ${fmt.money(rule.minTotal)}`;
     case "BUNDLE":
       return `${pc(rule.bps)}% off with ${rule.withCodes.map((c) => names.get(c) ?? c).join(" and ")}`;
   }
@@ -77,6 +80,7 @@ export function PricingPanel({ code }: { code: string }) {
 }
 
 function Pricing({ data, onChanged }: { data: ProductPricing; onChanged: () => void }) {
+  const fmt = useFormat();
   const names = new Map(data.catalogue.map((p) => [p.code, p.name]));
   const [editing, setEditing] = useState<RuleKind | null>(null);
   const [drafts, setDrafts] = useState<Partial<Record<RuleKind, RuleConfig>>>({});
@@ -97,7 +101,7 @@ function Pricing({ data, onChanged }: { data: ProductPricing; onChanged: () => v
       <div>
         <h3 className="text-base font-semibold">Pricing</h3>
         <p className="text-mute text-sm">
-          List price {formatZMW(data.product.listPrice)} a unit a year. Rules apply in this order;
+          List price {fmt.money(data.product.listPrice)} a unit a year. Rules apply in this order;
           quotes show each one and what it took off.
         </p>
       </div>
@@ -109,7 +113,7 @@ function Pricing({ data, onChanged }: { data: ProductPricing; onChanged: () => v
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <h4 className="text-sm font-semibold">{label}</h4>
-                <p className="text-mute text-xs">{saved ? summary(saved.config, names) : help}</p>
+                <p className="text-mute text-xs">{saved ? summary(saved.config, names, fmt) : help}</p>
               </div>
               {editing !== kind && (
                 <AppButton
@@ -148,7 +152,8 @@ function Pricing({ data, onChanged }: { data: ProductPricing; onChanged: () => v
 }
 
 function SetupFee({ code, fee, onSaved }: { code: string; fee: number; onSaved: () => void }) {
-  const [value, setValue] = useState(kw(fee));
+  const fmt = useFormat();
+  const [value, setValue] = useState(kw(fmt, fee));
   const [error, setError] = useState<string | undefined>();
   const [busy, start] = useTransition();
   return (
@@ -172,7 +177,7 @@ function SetupFee({ code, fee, onSaved }: { code: string; fee: number; onSaved: 
     >
       <PillField
         className="flex-1"
-        label="Setup fee, kwacha, once per line"
+        label={`Setup fee (${fmt.symbol}), once per line`}
         inputMode="decimal"
         value={value}
         onChange={(e) => {
@@ -190,9 +195,9 @@ function SetupFee({ code, fee, onSaved }: { code: string; fee: number; onSaved: 
 
 type Row = Record<string, string>;
 
-function rowsOf(kind: RuleKind, saved: RuleConfig | null): Row[] {
+function rowsOf(kind: RuleKind, saved: RuleConfig | null, fmt: Formatter): Row[] {
   if (saved?.kind === "TIER") {
-    return saved.tiers.map((t) => ({ minQty: String(t.minQty), unitPrice: kw(t.unitPrice) }));
+    return saved.tiers.map((t) => ({ minQty: String(t.minQty), unitPrice: kw(fmt, t.unitPrice) }));
   }
   if (saved?.kind === "TERM") {
     return saved.steps.map((s) => ({ minMonths: String(s.minMonths), bps: pc(s.bps) }));
@@ -203,12 +208,18 @@ function rowsOf(kind: RuleKind, saved: RuleConfig | null): Row[] {
 }
 
 /** What the form would save, if it reads as numbers; for the live example only. */
-function draftOf(kind: RuleKind, rows: Row[], single: Row, codes: string[]): RuleConfig | null {
+function draftOf(
+  kind: RuleKind,
+  rows: Row[],
+  single: Row,
+  codes: string[],
+  currency: string,
+): RuleConfig | null {
   const n = (v: string | undefined) => (v === undefined || v.trim() === "" ? NaN : Number(v));
   if (kind === "TIER") {
     const tiers = rows.map((r) => ({
       minQty: n(r.minQty),
-      unitPrice: Math.round(n(r.unitPrice) * 100),
+      unitPrice: toMinorUnits(n(r.unitPrice), currency),
     }));
     return tiers.every((t) => Number.isFinite(t.minQty) && Number.isFinite(t.unitPrice))
       ? { kind, tiers }
@@ -223,7 +234,7 @@ function draftOf(kind: RuleKind, rows: Row[], single: Row, codes: string[]): Rul
   const bps = Math.round(n(single.bps) * 100);
   if (!Number.isFinite(bps)) return null;
   if (kind === "VOLUME") {
-    const minTotal = Math.round(n(single.minTotal) * 100);
+    const minTotal = toMinorUnits(n(single.minTotal), currency);
     return Number.isFinite(minTotal) ? { kind, minTotal, bps } : null;
   }
   return codes.length ? { kind: "BUNDLE", withCodes: codes, bps } : null;
@@ -244,10 +255,11 @@ function RuleEditor({
   onDraft: (rule: RuleConfig | null) => void;
   onClose: (changed: boolean) => void;
 }) {
-  const [rows, setRows] = useState<Row[]>(() => rowsOf(kind, saved?.config ?? null));
+  const fmt = useFormat();
+  const [rows, setRows] = useState<Row[]>(() => rowsOf(kind, saved?.config ?? null, fmt));
   const [single, setSingle] = useState<Row>((): Row => {
     const c = saved?.config;
-    if (c?.kind === "VOLUME") return { minTotal: kw(c.minTotal), bps: pc(c.bps) };
+    if (c?.kind === "VOLUME") return { minTotal: kw(fmt, c.minTotal), bps: pc(c.bps) };
     if (c?.kind === "BUNDLE") return { minTotal: "", bps: pc(c.bps) };
     return { minTotal: "", bps: "" };
   });
@@ -258,7 +270,10 @@ function RuleEditor({
   const [busy, start] = useTransition();
   const [removing, startRemove] = useTransition();
 
-  const draft = useMemo(() => draftOf(kind, rows, single, codes), [kind, rows, single, codes]);
+  const draft = useMemo(
+    () => draftOf(kind, rows, single, codes, fmt.currency),
+    [kind, rows, single, codes, fmt.currency],
+  );
   useEffect(() => onDraft(draft), [draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isRows = kind === "TIER" || kind === "TERM";
@@ -323,7 +338,7 @@ function RuleEditor({
               <PillField
                 className="flex-1"
                 label={
-                  kind === "TIER" ? `Unit price, kwacha (tier ${i + 1})` : `% off (step ${i + 1})`
+                  kind === "TIER" ? `Unit price, ${fmt.symbol} (tier ${i + 1})` : `% off (step ${i + 1})`
                 }
                 inputMode="decimal"
                 value={row[second] ?? ""}
@@ -362,7 +377,7 @@ function RuleEditor({
       )}
       {kind === "VOLUME" && (
         <PillField
-          label="From a line of, kwacha"
+          label={`From a line of, ${fmt.symbol}`}
           inputMode="decimal"
           value={single.minTotal ?? ""}
           onChange={(e) => setSingle((s) => ({ ...s, minTotal: e.target.value }))}
@@ -430,6 +445,7 @@ function WorkedExample({
   product: Parameters<typeof priceQuoteLine>[0];
   bundleCodes: string[];
 }) {
+  const fmt = useFormat();
   const [qty, setQty] = useState("1");
   const [months, setMonths] = useState("12");
   const [bundled, setBundled] = useState(false);
@@ -471,22 +487,22 @@ function WorkedExample({
       )}
       <dl data-example className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm tabular-nums">
         <dt>List price for the term</dt>
-        <dd className="text-right">{formatZMW(line.listTotal)}</dd>
+        <dd className="text-right">{fmt.money(line.listTotal)}</dd>
         {line.applied.map((r) => (
           <div key={r.kind} className="contents">
             <dt className="text-mute">{r.label}</dt>
-            <dd className="text-right">-{formatZMW(r.amount)}</dd>
+            <dd className="text-right">-{fmt.money(r.amount)}</dd>
           </div>
         ))}
         {line.setupFee > 0 && (
           <>
             <dt className="text-mute">Setup fee</dt>
-            <dd className="text-right">{formatZMW(line.setupFee)}</dd>
+            <dd className="text-right">{fmt.money(line.setupFee)}</dd>
           </>
         )}
         <dt className="font-semibold">Line total</dt>
         <dd data-example-total className="text-right font-semibold">
-          {formatZMW(line.total)}
+          {fmt.money(line.total)}
         </dd>
       </dl>
     </div>

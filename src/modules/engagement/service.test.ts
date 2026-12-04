@@ -11,7 +11,7 @@ import {
   engagementWeight,
   engagementWindowStart,
   isLoggableType,
-  lusakaDate,
+  localDate,
   occurredAtFromDate,
   pageCount,
   parseEngagementListParams,
@@ -109,8 +109,8 @@ describe("logging", () => {
   });
 
   it("reads the Lusaka calendar date", () => {
-    expect(lusakaDate(new Date("2026-11-30T21:30:00Z"))).toBe("2026-11-30");
-    expect(lusakaDate(new Date("2026-11-30T22:30:00Z"))).toBe("2026-12-01");
+    expect(localDate(new Date("2026-11-30T21:30:00Z"))).toBe("2026-11-30");
+    expect(localDate(new Date("2026-11-30T22:30:00Z"))).toBe("2026-12-01");
   });
 
   it("turns today into now, so the event counts at once", () => {

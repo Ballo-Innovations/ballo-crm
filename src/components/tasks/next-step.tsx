@@ -1,5 +1,7 @@
+"use client";
+
 import { Pill } from "@/components/shared/pills";
-import { formatDateTime, formatRelative } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import type { NextStep } from "@/modules/tasks/types";
 
@@ -14,6 +16,7 @@ export function NextStepLine({
   step: NextStep | null | undefined;
   className?: string;
 }) {
+  const fmt = useFormat();
   if (!step) {
     return (
       <span data-next-step="none" className={className}>
@@ -24,7 +27,7 @@ export function NextStepLine({
   return (
     <span
       data-next-step={step.overdue ? "overdue" : "planned"}
-      title={`${step.title}, due ${formatDateTime(step.dueAt)}`}
+      title={`${step.title}, due ${fmt.dateTime(step.dueAt)}`}
       className={cn("block min-w-0 text-xs leading-snug", className)}
     >
       <span className="block truncate">
@@ -33,7 +36,7 @@ export function NextStepLine({
       </span>
       <span className={cn("block", step.overdue ? "font-semibold" : "text-mute")}>
         {step.overdue ? "Was due " : "Due "}
-        {formatRelative(step.dueAt)}
+        {fmt.relative(step.dueAt)}
       </span>
     </span>
   );

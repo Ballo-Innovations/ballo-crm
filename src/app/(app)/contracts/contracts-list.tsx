@@ -17,8 +17,7 @@ import {
 } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
-import { formatDate } from "@/lib/dates";
-import { formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import {
   createContractAction,
@@ -49,6 +48,16 @@ import { ContractView } from "./contract-view";
 const STRONG = new Set(["SIGNED", "ACTIVE"]);
 const FILTER_KEYS = Object.keys(CONTRACT_FILTERS) as ContractFilter[];
 
+/** Compact money in the organisation's currency, for a table cell. */
+export function CompactMoney({ minor }: { minor: number }) {
+  return <>{useFormat().moneyCompact(minor)}</>;
+}
+
+/** A calendar date (stored as midnight UTC), for a table cell. */
+export function Day({ at }: { at: Date | string }) {
+  return <>{useFormat().day(at)}</>;
+}
+
 const COLUMNS: Column<ContractRow>[] = [
   {
     key: "title",
@@ -74,14 +83,14 @@ const COLUMNS: Column<ContractRow>[] = [
     header: "Annual value",
     numeric: true,
     sortKey: "value",
-    cell: (r) => formatZMWCompact(r.annualValue),
+    cell: (r) => <CompactMoney minor={r.annualValue} />,
   },
   {
     key: "ends",
     header: "Ends",
     numeric: true,
     sortKey: "ends",
-    cell: (r) => formatDate(r.endDate),
+    cell: (r) => <Day at={r.endDate} />,
   },
 ];
 
@@ -126,6 +135,7 @@ export function ContractsList({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const fmt = useFormat();
   const [pending, startTransition] = useTransition();
   const [drawerPending, startDrawer] = useTransition();
   const [search, setSearch] = useState(q);
@@ -236,10 +246,10 @@ export function ContractsList({
                           onClick={() => go({ filter: k.filter })}
                           className="hover:underline"
                         >
-                          {formatZMWCompact(k.value)}
+                          {fmt.moneyCompact(k.value)}
                         </button>
                       ) : (
-                        formatZMWCompact(k.value)
+                        fmt.moneyCompact(k.value)
                       )}
                     </p>
                     <p className="text-[11px] leading-tight opacity-75 md:text-xs">
@@ -455,10 +465,12 @@ function NewContract({
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, startBusy] = useTransition();
+  const fmt = useFormat();
   const template = templates.find((t) => t.id === templateId);
   const preview = useMemo(
-    () => (template ? renderContract(template.body, values) : { text: "", missing: [] }),
-    [template, values],
+    () =>
+      template ? renderContract(template.body, values, fmt.currency) : { text: "", missing: [] },
+    [template, values, fmt.currency],
   );
   const unresolved = unresolvedFields(preview.text).length > 0;
 
@@ -490,7 +502,7 @@ function NewContract({
 
   function toPreview() {
     if (!template) return;
-    const e = validateMergeValues(template.fields, values);
+    const e = validateMergeValues(template.fields, values, fmt.currency);
     setErrors(e);
     if (Object.keys(e).length) {
       notify.error("Fix the highlighted fields", { id: "contract-form" });

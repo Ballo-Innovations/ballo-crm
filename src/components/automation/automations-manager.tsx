@@ -18,7 +18,7 @@ import {
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
-import { formatDateTime } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { sectorName, sectorNames } from "@/modules/sectors/service";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
@@ -108,7 +108,7 @@ const COLUMNS: Column<RuleView>[] = [
     key: "last",
     header: "Last run",
     lowPriority: true,
-    cell: (r) => (r.lastRunAt ? formatDateTime(r.lastRunAt) : "Not yet"),
+    cell: (r) => <LastRun at={r.lastRunAt} />,
   },
   {
     key: "status",
@@ -307,6 +307,12 @@ function payloadOf(a: ActionDraft) {
   }
 }
 
+/** When a rule last ran, in the organisation's time zone (E12-16). */
+function LastRun({ at }: { at: Date | string | null }) {
+  const fmt = useFormat();
+  return <>{at ? fmt.dateTime(at) : "Not yet"}</>;
+}
+
 const FIX_TOAST = "rule-form-errors";
 const SELECT =
   "bg-soft focus:bg-card focus:border-ink h-[46px] w-full rounded-full border-[1.5px] border-transparent px-4 text-sm font-normal outline-none";
@@ -321,6 +327,7 @@ function RuleForm({
   onDone: () => void;
 }) {
   const router = useRouter();
+  const fmt = useFormat();
   const form = useRef<HTMLFormElement>(null);
   const [name, setName] = useState(rule?.name ?? "");
   const [trigger, setTrigger] = useState<TriggerKey>(rule?.trigger ?? "LEAD_CREATED");
@@ -334,7 +341,7 @@ function RuleForm({
     ownerIds: rule?.conditions.ownerIds ?? [],
   });
   const [minAmount, setMinAmount] = useState(
-    typeof rule?.conditions.minAmount === "number" ? String(rule.conditions.minAmount / 100) : "",
+    typeof rule?.conditions.minAmount === "number" ? String(fmt.major(rule.conditions.minAmount)) : "",
   );
   const [actions, setActions] = useState<ActionDraft[]>(
     rule?.actions.length ? rule.actions.map(draftOf) : [blankAction()],
@@ -499,7 +506,7 @@ function RuleForm({
               key={key}
               name="minAmount"
               data-field="conditions.minAmount"
-              label="Amount at least, kwacha"
+              label={`Amount at least (${fmt.symbol})`}
               inputMode="decimal"
               value={minAmount}
               onChange={(e) => {
@@ -769,6 +776,7 @@ const RUN_STATUS: Record<RunView["status"], string> = {
 
 /** The rule's newest runs: when, on which record, and what went wrong. */
 function RunLog({ ruleId }: { ruleId: string }) {
+  const fmt = useFormat();
   const [runs, setRuns] = useState<RunView[] | "loading" | "error">("loading");
   const [, start] = useTransition();
 
@@ -822,7 +830,7 @@ function RunLog({ ruleId }: { ruleId: string }) {
                 ) : (
                   <span className="font-semibold">{r.label}</span>
                 )}
-                <span className="text-mute ml-auto text-xs">{formatDateTime(r.at)}</span>
+                <span className="text-mute ml-auto text-xs">{fmt.dateTime(r.at)}</span>
               </span>
               {r.error && <span className="text-mute text-xs">{r.error}</span>}
             </li>

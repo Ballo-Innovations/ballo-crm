@@ -9,6 +9,7 @@ import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { EmptyState, ErrorState, GhostRows, LoaderPill } from "@/components/shared/page-states";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
 import {
@@ -57,15 +58,14 @@ const COLUMNS: Column<DncRow>[] = [
     key: "createdAt",
     header: "Since",
     lowPriority: true,
-    cell: (r) =>
-      new Date(r.createdAt).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        timeZone: "Africa/Lusaka",
-      }),
+    cell: (r) => <Since at={r.createdAt} />,
   },
 ];
+
+/** When an entry was added, in the organisation's time zone. */
+function Since({ at }: { at: Date | string }) {
+  return <>{useFormat().date(at)}</>;
+}
 
 /** Shown while the list loads. */
 export function DoNotContactLoading() {

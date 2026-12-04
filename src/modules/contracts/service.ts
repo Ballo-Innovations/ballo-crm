@@ -7,7 +7,7 @@
 import type { ContractStatus } from "@prisma/client";
 
 import { formatDate } from "@/lib/dates";
-import { formatZMW } from "@/lib/money";
+import { DEFAULT_CURRENCY, formatMoney, fromMinorUnits, parseMoney } from "@/lib/money";
 
 import { MERGE_FIELD_DEFS, type MergeFieldDef, type MergeValues, type RenewalMark } from "./types";
 
@@ -65,12 +65,13 @@ export function fieldDef(name: string): MergeFieldDef {
   );
 }
 
-/** "250,000" or "K 250 000.50" -> 25000000 ngwee; null when it is not a positive amount. */
-export function parseKwacha(input: string): number | null {
-  const cleaned = input.replace(/[\s,]/g, "").replace(/^(ZMW|K)/i, "");
-  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
-  const ngwee = Math.round(Number(cleaned) * 100);
-  return ngwee > 0 && Number.isSafeInteger(ngwee) ? ngwee : null;
+/**
+ * "250,000" or "K 250 000.50" -> 25000000 minor units of the organisation's currency (E12-16);
+ * null when it is not a positive amount with at most the currency's decimals.
+ */
+export function parseAmount(input: string, currency: string = DEFAULT_CURRENCY): number | null {
+  const minor = parseMoney(input, currency);
+  return minor !== null && minor > 0 ? minor : null;
 }
 
 /** "2027-01-31" -> that UTC midnight, or null for anything else (including 2027-02-30). */
@@ -92,14 +93,15 @@ export function isoDate(d: Date): string {
 export function validateMergeValues(
   fields: readonly string[],
   values: Readonly<Record<string, string | undefined>>,
+  currency: string = DEFAULT_CURRENCY,
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   for (const name of fields) {
     const value = values[name]?.trim() ?? "";
     const def = fieldDef(name);
     if (!value) errors[name] = `Enter the ${def.label.toLowerCase()}.`;
-    else if (def.kind === "money" && parseKwacha(value) === null) {
-      errors[name] = "Enter an amount in kwacha, for example 250,000.";
+    else if (def.kind === "money" && parseAmount(value, currency) === null) {
+      errors[name] = "Enter an amount, for example 250,000.";
     } else if (def.kind === "date" && parseIsoDate(value) === null) {
       errors[name] = "Pick a date.";
     }
@@ -112,22 +114,37 @@ export function validateMergeValues(
   return errors;
 }
 
-/** What the contract text shows for each value: money as ZMW, dates as "31 Jan 2027". */
-export function displayValues(values: MergeValues): MergeValues {
+/**
+ * What the contract text shows for each value: money in the organisation's currency ("K250,000"),
+ * dates as "31 Jan 2027" (a calendar date, the same in every zone).
+ */
+export function displayValues(
+  values: MergeValues,
+  currency: string = DEFAULT_CURRENCY,
+): MergeValues {
   const out: MergeValues = {};
   for (const [name, raw] of Object.entries(values)) {
     const value = raw.trim();
     const kind = fieldDef(name).kind;
-    const ngwee = kind === "money" ? parseKwacha(value) : null;
+    const minor = kind === "money" ? parseAmount(value, currency) : null;
     const date = kind === "date" ? parseIsoDate(value) : null;
-    out[name] = ngwee !== null ? formatZMW(ngwee) : date ? formatDate(date) : value;
+    out[name] =
+      minor !== null
+        ? formatMoney(minor, currency)
+        : date
+          ? formatDate(date, { timeZone: "UTC" })
+          : value;
   }
   return out;
 }
 
 /** The contract text for a template and the form values, formatted for reading. */
-export function renderContract(body: string, values: MergeValues) {
-  return fillTemplate(body, displayValues(values));
+export function renderContract(
+  body: string,
+  values: MergeValues,
+  currency: string = DEFAULT_CURRENCY,
+) {
+  return fillTemplate(body, displayValues(values, currency));
 }
 
 /** The values the form starts with, from the account, the deal and today's date. */
@@ -139,6 +156,8 @@ export function prefillValues(input: {
   /** The term the accepted quote ran for (E15-04); twelve months otherwise. */
   termMonths?: number;
   today: Date;
+  /** The organisation's currency: the annual value is minor units of it. */
+  currency?: string;
 }): MergeValues {
   const start = input.today;
   const months = input.termMonths ?? 12;
@@ -160,7 +179,9 @@ export function prefillValues(input: {
     customerTitle: input.contact?.title ?? "",
   };
   if (input.products?.length) out.services = input.products.join(", ");
-  if (input.annualValue) out.annualValue = String(input.annualValue / 100);
+  if (input.annualValue) {
+    out.annualValue = String(fromMinorUnits(input.annualValue, input.currency ?? DEFAULT_CURRENCY));
+  }
   return out;
 }
 

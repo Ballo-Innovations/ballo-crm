@@ -1,7 +1,7 @@
 import type { Stage } from "@prisma/client";
 import Link from "next/link";
 
-import { formatZMWCompact } from "@/lib/money";
+import { formatFor, type Formatter, type OrganisationLocale } from "@/lib/format";
 import { SectorOptions } from "@/components/sectors/sector-options";
 import { formatRate } from "@/modules/dashboards/service";
 import { formatDays, formatHours } from "@/modules/funnel/service";
@@ -30,10 +30,14 @@ function linkTo(view: FunnelView, drill: string | null): string {
 export function FunnelSection({
   view,
   labels,
+  locale,
 }: {
   view: FunnelView | "error";
   labels: Record<Stage, string>;
+  /** The organisation's currency and time zone (E12-16). */
+  locale: OrganisationLocale;
 }) {
+  const fmt = formatFor(locale);
   return (
     <section aria-labelledby="funnel-h" className={card} data-funnel>
       <div className="flex flex-col gap-3">
@@ -63,9 +67,9 @@ export function FunnelSection({
           range.
         </p>
       ) : (
-        <FunnelFigures view={view} labels={labels} />
+        <FunnelFigures view={view} labels={labels} fmt={fmt} />
       )}
-      {view !== "error" && view.drill && <FunnelRecords view={view} labels={labels} />}
+      {view !== "error" && view.drill && <FunnelRecords view={view} labels={labels} fmt={fmt} />}
     </section>
   );
 }
@@ -150,7 +154,15 @@ function Figure({
   );
 }
 
-function FunnelFigures({ view, labels }: { view: FunnelView; labels: Record<Stage, string> }) {
+function FunnelFigures({
+  view,
+  labels,
+  fmt,
+}: {
+  view: FunnelView;
+  labels: Record<Stage, string>;
+  fmt: Formatter;
+}) {
   const widest = Math.max(1, ...view.conversion.map((s) => s.reached));
   const longest = Math.max(1, ...view.timeInStage.map((s) => s.medianDays ?? 0));
   const last = view.conversion.length - 1;
@@ -330,7 +342,7 @@ function FunnelFigures({ view, labels }: { view: FunnelView; labels: Record<Stag
                       </Link>
                     </th>
                     <td className="py-2 text-right tabular-nums">{r.count}</td>
-                    <td className="py-2 text-right tabular-nums">{formatZMWCompact(r.value)}</td>
+                    <td className="py-2 text-right tabular-nums">{fmt.moneyCompact(r.value)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -342,7 +354,15 @@ function FunnelFigures({ view, labels }: { view: FunnelView; labels: Record<Stag
   );
 }
 
-function FunnelRecords({ view, labels }: { view: FunnelView; labels: Record<Stage, string> }) {
+function FunnelRecords({
+  view,
+  labels,
+  fmt,
+}: {
+  view: FunnelView;
+  labels: Record<Stage, string>;
+  fmt: Formatter;
+}) {
   const drill = view.drill!;
   return (
     <div
@@ -377,7 +397,7 @@ function FunnelRecords({ view, labels }: { view: FunnelView; labels: Record<Stag
                       </span>
                     </span>
                     <span className="shrink-0 text-right text-sm tabular-nums">
-                      {d.days === undefined ? formatZMWCompact(d.amount) : formatDays(d.days)}
+                      {d.days === undefined ? fmt.moneyCompact(d.amount) : formatDays(d.days)}
                     </span>
                   </Link>
                 </li>

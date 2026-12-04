@@ -6,6 +6,7 @@ import { Role } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth";
 import { withAudit } from "@/lib/audit";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { assertRole } from "@/lib/rbac";
@@ -13,7 +14,7 @@ import { parseInput } from "@/lib/validation";
 
 import { RULE_FIELDS, RULE_MANAGERS, type SavedRule } from "./queries";
 import { STARTER_RULES, type Action, type Conditions } from "./service";
-import { ruleIdSchema, ruleInputSchema } from "./types";
+import { ruleIdSchema, ruleInputSchemaFor } from "./types";
 
 const NAME_TAKEN = "Another rule already has this name.";
 
@@ -88,7 +89,10 @@ const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as object;
 
 export async function createRule(user: SessionUser, raw: unknown): Promise<SavedRule> {
   assertRole(user, RULE_MANAGERS);
-  const rule = parseInput(ruleInputSchema, raw);
+  const rule = parseInput(
+    ruleInputSchemaFor((await getOrganisationLocale(user.organisationId)).currency),
+    raw,
+  );
   await checkReferences(user, rule);
   return withAudit<SavedRule>(
     {
@@ -120,7 +124,10 @@ export async function updateRule(
   raw: unknown,
 ): Promise<SavedRule> {
   assertRole(user, RULE_MANAGERS);
-  const rule = parseInput(ruleInputSchema, raw);
+  const rule = parseInput(
+    ruleInputSchemaFor((await getOrganisationLocale(user.organisationId)).currency),
+    raw,
+  );
   const before = await findRule(user, rawId);
   await checkReferences(user, rule, before.id);
   return withAudit<SavedRule>(

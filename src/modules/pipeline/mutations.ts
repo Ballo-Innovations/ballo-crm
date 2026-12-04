@@ -10,6 +10,8 @@ import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
+import { toMinorUnits } from "@/lib/money";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { accountReadFilter, assertCan, opportunityReadFilter } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { fireDealStageChanged, fireLeadEvent } from "@/modules/automation/engine";
@@ -385,11 +387,26 @@ async function assertCanOwnDeal(db: TenantClient, ownerId: string) {
   }
 }
 
+/**
+ * The typed amount (main unit) as integer minor units of the organisation's currency (E12-16):
+ * 250,000.50 kwacha is 25,000,050 ngwee; 250,000 yen is 250,000.
+ */
+async function inMinorUnits<T extends { amount: number }>(
+  organisationId: string,
+  data: T,
+): Promise<T> {
+  const { currency } = await getOrganisationLocale(organisationId);
+  return { ...data, amount: toMinorUnits(data.amount, currency) };
+}
+
 export async function createOpportunity(user: SessionUser, raw: unknown) {
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   // A new deal is always the creator's: the ownerId below overrides any in the input.
-  const data = withoutCustom(parseInput(opportunityInputSchema, raw));
+  const data = await inMinorUnits(
+    user.organisationId,
+    withoutCustom(parseInput(opportunityInputSchema, raw)),
+  );
   await assertAccountVisible(user, data.accountId);
   // A new deal starts in the first stage the organisation uses, unless one was picked.
   const stage = data.stage ?? (await firstStage(db));
@@ -436,7 +453,10 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const before = await editableOpportunity(user, id);
-  const { ownerId: requested, ...data } = withoutCustom(parseInput(opportunityInputSchema, raw));
+  const { ownerId: requested, ...data } = await inMinorUnits(
+    user.organisationId,
+    withoutCustom(parseInput(opportunityInputSchema, raw)),
+  );
   if (data.accountId !== before.accountId) await assertAccountVisible(user, data.accountId);
   // Managers and admins may hand the deal on; a rep's request is ignored.
   const ownerId = resolveDealOwner(user, before.ownerId, requested);
@@ -666,7 +686,7 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
   if (!canEditLead(user, { ownerId: before.ownerId })) {
     throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can convert it.");
   }
-  const parsed = parseInput(convertLeadSchema, raw);
+  const parsed = await inMinorUnits(user.organisationId, parseInput(convertLeadSchema, raw));
   // A renewal, expansion or win-back lead converts onto its own account without asking (E13-03).
   const onAccount = accountForConvert(
     await db.lead.findUniqueOrThrow({

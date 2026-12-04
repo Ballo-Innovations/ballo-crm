@@ -6,10 +6,11 @@ import type { SessionUser } from "@/lib/auth";
 import { withAudit } from "@/lib/audit";
 import { AppError } from "@/lib/errors";
 import { assertCan } from "@/lib/rbac";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 
-import { ruleConfigSchema, setupFeeSchema } from "./types";
+import { pricingSchemasFor } from "./types";
 
 async function productOf(user: SessionUser, code: string) {
   const product = await tenantDb(user.organisationId).product.findFirst({
@@ -23,7 +24,8 @@ async function productOf(user: SessionUser, code: string) {
 /** Adds the product's rule of this kind, or replaces it: one active rule per kind. */
 export async function savePriceRule(user: SessionUser, code: string, raw: unknown) {
   assertCan(user, "admin.manage");
-  const config = parseInput(ruleConfigSchema, raw);
+  const { currency } = await getOrganisationLocale(user.organisationId);
+  const config = parseInput(pricingSchemasFor(currency).ruleConfigSchema, raw);
   const product = await productOf(user, code);
   const db = tenantDb(user.organisationId);
   if (config.kind === "BUNDLE") {
@@ -96,7 +98,8 @@ export async function deletePriceRule(user: SessionUser, id: string) {
 
 export async function setSetupFee(user: SessionUser, code: string, raw: unknown) {
   assertCan(user, "admin.manage");
-  const { setupFee } = parseInput(setupFeeSchema, raw);
+  const { currency } = await getOrganisationLocale(user.organisationId);
+  const { setupFee } = parseInput(pricingSchemasFor(currency).setupFeeSchema, raw);
   const before = await productOf(user, code);
   const db = tenantDb(user.organisationId);
   return withAudit(

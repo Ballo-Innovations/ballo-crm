@@ -24,9 +24,8 @@ import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import { EmptyState, ErrorState, GhostRows, NoResults } from "@/components/shared/page-states";
 import { GradeBadge, Pill } from "@/components/shared/pills";
 import { NextStepLine } from "@/components/tasks/next-step";
-import { formatDate } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import type { Scope } from "@/lib/rbac";
-import { formatZMWCompact } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { sectorFilterOptions } from "@/modules/sectors/service";
 import { changeStageAction } from "@/modules/pipeline/actions";
@@ -113,6 +112,7 @@ export function PipelineBoard({
   const stageConfig = useStageConfig();
   const { options: sectors } = useSectors();
   const STAGE_LABEL = stageLabels(stageConfig);
+  const fmt = useFormat();
   const router = useRouter();
   const pathname = usePathname();
   const [, startTransition] = useTransition();
@@ -409,7 +409,7 @@ export function PipelineBoard({
                           data-testid="column-totals"
                           className="text-mute text-xs tabular-nums"
                         >
-                          {formatZMWCompact(col.total)} · w {formatZMWCompact(col.weighted)}
+                          {fmt.moneyCompact(col.total)} · w {fmt.moneyCompact(col.weighted)}
                         </span>
                       </div>
                       <div
@@ -513,7 +513,7 @@ export function PipelineBoard({
           onOpenChange={(o) => !o && setClosing(null)}
           icon={Trophy}
           title={`Mark ${closing.card.name} as won?`}
-          description={`${formatZMWCompact(closing.card.amount)} moves from the pipeline to won deals.`}
+          description={`${fmt.moneyCompact(closing.card.amount)} moves from the pipeline to won deals.`}
           actionLabel="Mark as won"
           onConfirm={() => {
             const card = closing.card;
@@ -581,6 +581,7 @@ function DealCard({
   onOpen: () => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
 }) {
+  const fmt = useFormat();
   const { setNodeRef, listeners, attributes, transform } = useDraggable({
     id: card.id,
     disabled: !movable,
@@ -594,7 +595,7 @@ function DealCard({
       tabIndex={0}
       data-deal-id={card.id}
       aria-roledescription="deal"
-      aria-label={`${card.name}, ${card.account}, ${formatZMWCompact(card.amount)}`}
+      aria-label={`${card.name}, ${card.account}, ${fmt.moneyCompact(card.amount)}`}
       aria-describedby={undefined}
       aria-pressed={selected}
       onClick={onOpen}
@@ -621,7 +622,7 @@ function DealCard({
       {card.account !== card.name && <span className="text-mute text-xs">{card.account}</span>}
       <span className="flex items-center justify-between">
         <GradeBadge grade={card.grade} score={card.score || undefined} />
-        <span className="text-sm font-bold tabular-nums">{formatZMWCompact(card.amount)}</span>
+        <span className="text-sm font-bold tabular-nums">{fmt.moneyCompact(card.amount)}</span>
       </span>
       <NextStepLine step={card.nextStep} />
     </div>
@@ -686,6 +687,7 @@ function DealList({
   onOpen: (id: string) => void;
 }) {
   const STAGE_LABEL = stageLabels(useStageConfig());
+  const fmt = useFormat();
   const ownerName = new Map(owners.map((o) => [o.id, o.name]));
   const rows = [...cards].sort((a, b) => b.amount - a.amount);
   const grid = "md:grid-cols-[minmax(0,2.2fr)_92px_124px_88px_88px_minmax(0,1fr)_92px]";
@@ -739,16 +741,16 @@ function DealList({
               <GradeBadge grade={c.grade} score={c.score || undefined} />
             </span>
             <span className="justify-self-end text-sm font-bold tabular-nums">
-              {formatZMWCompact(c.amount)}
+              {fmt.moneyCompact(c.amount)}
             </span>
             <span className="text-mute hidden justify-self-end text-sm tabular-nums md:block">
-              <span className="sr-only">Weighted </span>w {formatZMWCompact(c.weightedValue)}
+              <span className="sr-only">Weighted </span>w {fmt.moneyCompact(c.weightedValue)}
             </span>
             <span className="text-mute hidden truncate text-sm md:block">
               {ownerName.get(c.ownerId) ?? ""}
             </span>
             <span className="text-mute hidden justify-self-end text-xs md:block">
-              {c.closeDate ? formatDate(c.closeDate, { year: false }) : ""}
+              {c.closeDate ? fmt.day(c.closeDate, { year: false }) : ""}
             </span>
           </li>
         ))}

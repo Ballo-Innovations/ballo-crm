@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { KitCheckbox } from "@/components/shared/kit-checkbox";
 import { ErrorState, GhostRows, LoaderPill } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
-import { formatDateTime } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { generateWebhookSecretAction } from "@/modules/integrations/actions";
 import {
   ROTATION_OVERLAP_HOURS,
@@ -52,6 +52,7 @@ export function WebhookSecretsLoading() {
  */
 export function WebhookSecretsSection({ data }: { data: WebhookSecretsTab | "error" }) {
   const router = useRouter();
+  const fmt = useFormat();
   const [fresh, setFresh] = useState<{ label: string; secret: string } | null>(null);
   const [making, setMaking] = useState<WebhookSecretView | null>(null);
   const [keepPrevious, setKeepPrevious] = useState(true);
@@ -165,14 +166,14 @@ export function WebhookSecretsSection({ data }: { data: WebhookSecretsTab | "err
             <p className="text-mute text-xs">
               Header <code className="text-ink">{w.header}</code> ·{" "}
               {w.source === "own" && w.rotatedAt
-                ? `made ${formatDateTime(w.rotatedAt)}`
+                ? `made ${fmt.dateTime(w.rotatedAt)}`
                 : w.source === "environment"
                   ? "verified with the server's shared secret until you make your own"
                   : "every call is refused until you make a secret"}
             </p>
             {w.previousValidUntil && (
               <p className="text-xs">
-                The previous secret still works until {formatDateTime(w.previousValidUntil)}.
+                The previous secret still works until {fmt.dateTime(w.previousValidUntil)}.
               </p>
             )}
             {!w.readable && (

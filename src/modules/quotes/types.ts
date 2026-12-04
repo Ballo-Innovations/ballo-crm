@@ -1,7 +1,10 @@
-// quotes module - forms and views (E15-04). Kwacha as typed; stored in ngwee.
+// quotes module - forms and views (E15-04). Amounts as typed in the main unit of the
+// organisation's currency; stored as its minor units (E12-16).
 
 import type { QuoteStatus, Role } from "@prisma/client";
 import { z } from "zod";
+
+import { DEFAULT_CURRENCY, toMinorUnits } from "@/lib/money";
 
 import type { AppliedRule, PricedProduct } from "@/modules/pricing/service";
 
@@ -10,25 +13,28 @@ import type { QuoteChannel } from "./service";
 const whole = (message: string, min: number, max: number) =>
   z.coerce.number({ error: message }).int(message).min(min, message).max(max, message);
 
-export const quoteLineSchema = z.object({
-  productCode: z.string().trim().min(1, "Pick a product.").max(40),
-  quantity: whole("Enter a whole number of units, 1 or more.", 1, 100_000),
-  termMonths: whole("Enter a term of 1 to 120 months.", 1, 120),
-  manualDiscount: z.coerce
-    .number({ error: "Enter the discount in kwacha, like 500." })
-    .min(0, "A discount cannot be negative.")
-    .max(100_000_000, "That discount is too large.")
-    .optional()
-    .default(0)
-    .transform((v) => Math.round(v * 100)),
-});
+export const quoteLineSchemaFor = (currency: string = DEFAULT_CURRENCY) =>
+  z.object({
+    productCode: z.string().trim().min(1, "Pick a product.").max(40),
+    quantity: whole("Enter a whole number of units, 1 or more.", 1, 100_000),
+    termMonths: whole("Enter a term of 1 to 120 months.", 1, 120),
+    manualDiscount: z.coerce
+      .number({ error: "Enter the discount, like 500." })
+      .min(0, "A discount cannot be negative.")
+      .max(100_000_000, "That discount is too large.")
+      .optional()
+      .default(0)
+      .transform((v) => toMinorUnits(v, currency)),
+  });
+
+export const quoteLineSchema = quoteLineSchemaFor();
 
 const isoDay = /^\d{4}-\d{2}-\d{2}$/;
 
-export const quoteInputSchema = (now: Date) =>
+export const quoteInputSchema = (now: Date, currency: string = DEFAULT_CURRENCY) =>
   z.object({
     lines: z
-      .array(quoteLineSchema)
+      .array(quoteLineSchemaFor(currency))
       .min(1, "Add at least one product.")
       .max(30, "Use up to 30 lines."),
     validUntil: z
@@ -179,6 +185,9 @@ export type PublicQuoteView =
       discountTotal: number;
       setupTotal: number;
       total: number;
+      /** The seller's currency and time zone (E12-16): totals are minor units of `currency`. */
+      currency: string;
+      timeZone: string;
       decidedByName: string | null;
       decidedAt: string | null;
       lines: QuoteLineView[];

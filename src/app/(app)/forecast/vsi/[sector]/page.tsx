@@ -7,7 +7,7 @@ import { ArrTrendChart, ProductMixChart } from "@/components/charts/sector-chart
 import { WhitespaceMatrix } from "@/components/intelligence/whitespace-matrix";
 import { GradeBadge, Pill } from "@/components/shared/pills";
 import { getSessionUser } from "@/lib/auth";
-import { formatZMWCompact } from "@/lib/money";
+import { formatterFor } from "@/lib/organisation";
 import { can } from "@/lib/rbac";
 import { AppError } from "@/lib/errors";
 import { LIFECYCLE_LABEL } from "@/modules/accounts/types";
@@ -33,6 +33,7 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
   const { sector: slug } = await params;
   if (!user) redirect(`/login?callbackUrl=${encodeURIComponent(`/forecast/vsi/${slug}`)}`);
   if (!can(user, "dashboards.executive")) forbidden();
+  const fmt = await formatterFor(user.organisationId);
   // The link names the sector by its key (E12-15), so it keeps working after a rename.
   const sectors = await getSectors(user);
   const sector = parseSector(
@@ -83,10 +84,10 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
         <dl data-testid="sector-summary" className="flex flex-wrap gap-2 text-sm">
           {[
             ["Rank", `${d.vsi.rank} of ${d.ranked}`],
-            ["ARR", formatZMWCompact(d.vsi.arr)],
+            ["ARR", fmt.moneyCompact(d.vsi.arr)],
             ["QoQ", formatGrowth(d.vsi.growthQoQ)],
             ["YoY", formatGrowth(d.vsi.growthYoY)],
-            ["Weighted pipeline", formatZMWCompact(d.vsi.pipeline)],
+            ["Weighted pipeline", fmt.moneyCompact(d.vsi.pipeline)],
             ["Penetration", formatRate(d.vsi.penetration)],
           ].map(([k, v]) => (
             <div key={k} className="bg-card flex items-baseline gap-1.5 rounded-full px-3.5 py-1.5">
@@ -104,7 +105,7 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
               ARR trend
             </h2>
             <p className="text-mute text-sm">
-              Annual recurring revenue at the end of each month, kwacha a year. A rising line is new
+              Annual recurring revenue at the end of each month, a year. A rising line is new
               services; a drop is a service that ended.
             </p>
           </div>
@@ -150,7 +151,7 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
                   </span>
                   <span className="shrink-0 text-right">
                     <span className="block text-sm font-bold tabular-nums">
-                      {formatZMWCompact(a.arr)}
+                      {fmt.moneyCompact(a.arr)}
                     </span>
                     <span className="text-mute block text-[11px]">ARR</span>
                   </span>
@@ -184,7 +185,7 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
                     <Pill>{STAGE_LABEL[o.stage]}</Pill>
                     <GradeBadge grade={o.grade} score={o.score || undefined} />
                     <span className="text-sm font-bold tabular-nums">
-                      w {formatZMWCompact(o.weightedValue)}
+                      w {fmt.moneyCompact(o.weightedValue)}
                     </span>
                   </span>
                 </Link>
@@ -206,7 +207,11 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
             The whitespace value is the list price of everything recommended.
           </p>
         </div>
-        <WhitespaceMatrix matrix={whitespace} label={`Whitespace in ${name}`} />
+        <WhitespaceMatrix
+          matrix={whitespace}
+          label={`Whitespace in ${name}`}
+          currency={fmt.currency}
+        />
       </section>
     </>
   );

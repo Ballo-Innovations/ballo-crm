@@ -4,7 +4,7 @@
 
 import { TemplateChannel } from "@prisma/client";
 
-import { formatZMW } from "@/lib/money";
+import { DEFAULT_CURRENCY, formatMoney } from "@/lib/money";
 
 /** Every merge field a template may use. The editor lists these; nothing else is accepted. */
 export const MERGE_FIELDS = [
@@ -24,8 +24,10 @@ export type MergeContext = {
   company?: string | null;
   ownerName?: string | null;
   product?: string | null;
-  /** Integer ngwee; shown through formatZMW. */
+  /** Minor units of `currency`; shown in it (E12-16). */
   dealAmount?: number | null;
+  /** The organisation's currency; kwacha when left out. */
+  currency?: string;
   meetingLink?: string | null;
 };
 
@@ -34,7 +36,10 @@ const VALUE: Record<MergeFieldKey, (c: MergeContext) => string | null> = {
   company: (c) => text(c.company),
   owner_name: (c) => text(c.ownerName),
   product: (c) => text(c.product),
-  deal_amount: (c) => (typeof c.dealAmount === "number" ? formatZMW(c.dealAmount) : null),
+  deal_amount: (c) =>
+    typeof c.dealAmount === "number"
+      ? formatMoney(c.dealAmount, c.currency ?? DEFAULT_CURRENCY)
+      : null,
   meeting_link: (c) => text(c.meetingLink),
 };
 

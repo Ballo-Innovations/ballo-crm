@@ -4,6 +4,7 @@ import "server-only";
 
 import { Role, type Prisma } from "@prisma/client";
 
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import {
@@ -123,6 +124,7 @@ export async function mergeContextFor(
       ownerName: contact.account.owner.name,
       product: deal ? await productName(user, deal.productCodes) : null,
       dealAmount: deal?.amount ?? null,
+      currency: (await getOrganisationLocale(user.organisationId)).currency,
     };
   }
   if (subject.type === "lead") {
@@ -161,6 +163,7 @@ export async function mergeContextFor(
     ownerName: deal.owner.name,
     product: await productName(user, deal.productCodes),
     dealAmount: deal.amount,
+    currency: (await getOrganisationLocale(user.organisationId)).currency,
   };
 }
 

@@ -111,7 +111,10 @@ describe("getDealHints", () => {
     expect(hints.closeDate).toBe(new Date(NOW.getTime() + 40 * DAY).toISOString().slice(0, 10));
     // The account's six deals (not lost): 100k, 200k, 300k and three of 150k.
     expect(hints.amount).toEqual({ low: 150_000, typical: 150_000, high: 187_500, count: 6 });
-    expect(hints.openDeals.map((d) => d.name).sort()).toEqual(["Cloud phase one", "Cloud phase two"]);
+    expect(hints.openDeals.map((d) => d.name).sort()).toEqual([
+      "Cloud phase one",
+      "Cloud phase two",
+    ]);
     expect(hints.openDeals.find((d) => d.name === "Cloud phase two")?.stage).toBe("Negotiate");
     expect(hints.contactCount).toBe(0);
   });
@@ -150,15 +153,22 @@ describe("getLeadHints", () => {
   it("finds a visible account by company", async () => {
     const out = await getLeadHints(rep, { company: `${TAG} Kafue Mining`, email: "" });
     expect(out.duplicates).toEqual([
-      expect.objectContaining({ id: accountId, detail: "Account", href: `/accounts?open=${accountId}` }),
+      expect.objectContaining({
+        id: accountId,
+        detail: "Account",
+        href: `/accounts?open=${accountId}`,
+      }),
     ]);
   });
 
   it("does not show another team's lead or another organisation's", async () => {
-    expect((await getLeadHints(rep, { company: `${TAG} Hidden Haulage`, email: "" })).duplicates).toEqual(
-      [],
-    );
-    const strangerView = await getLeadHints(stranger, { company: `${TAG} Lusaka Logistics`, email: "" });
+    expect(
+      (await getLeadHints(rep, { company: `${TAG} Hidden Haulage`, email: "" })).duplicates,
+    ).toEqual([]);
+    const strangerView = await getLeadHints(stranger, {
+      company: `${TAG} Lusaka Logistics`,
+      email: "",
+    });
     expect(strangerView.duplicates.map((d) => d.label)).toEqual([`${TAG} Lusaka Logistics`]);
   });
 

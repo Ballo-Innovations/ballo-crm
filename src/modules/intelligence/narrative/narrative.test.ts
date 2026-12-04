@@ -378,3 +378,36 @@ describe("a reply cut off before its full stop (seen on brutus-dev, 2026-12-02)"
     expect(acceptOneLiner("Quiet 18 days, call today!", focus).ok).toBe(true);
   });
 });
+
+// E12-16: an organisation that works in another currency gets its facts, and the checker, in
+// that currency. Amounts are minor units of it and are never converted.
+describe("a dollar organisation", () => {
+  const usd: RecommendationFacts = { ...facts, currency: "USD" };
+
+  it("tells Brutus the value in its own currency", () => {
+    expect(buildRecommendationPrompt(usd)).toContain("Estimated annual value: $200,000");
+    expect(recommendationTask(usd).numbers).toContain(200_000);
+  });
+
+  it("accepts a reply that uses its own sign and the value from the facts", () => {
+    expect(acceptNarrative("DRaaS is worth $200,000 a year to this bank.", usd).ok).toBe(true);
+  });
+
+  it("still refuses another currency, or a number not in the facts", () => {
+    expect(acceptNarrative("DRaaS is worth €200,000 a year to this bank.", usd)).toEqual({
+      ok: false,
+      reason: "number not in the facts",
+    });
+    expect(acceptNarrative("DRaaS is worth $350,000 a year to this bank.", usd).ok).toBe(false);
+  });
+
+  it("a kwacha organisation still refuses a dollar amount", () => {
+    expect(acceptNarrative("DRaaS is worth $200,000 a year to this bank.", facts).ok).toBe(false);
+  });
+
+  it("reads yen, which have no minor unit, at face value", () => {
+    const yen: RecommendationFacts = { ...facts, currency: "JPY", estimatedValue: 2_000_000 };
+    expect(buildRecommendationPrompt(yen)).toContain("¥2,000,000");
+    expect(acceptNarrative("DRaaS is worth ¥2,000,000 a year to this bank.", yen).ok).toBe(true);
+  });
+});

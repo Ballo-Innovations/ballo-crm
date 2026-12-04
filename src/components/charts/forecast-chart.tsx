@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { formatZMW, formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import type { ForecastMonth } from "@/modules/dashboards/types";
 
@@ -19,9 +19,10 @@ const HATCH =
 /**
  * Monthly forecast (E6-01; design system, "Charts"): closed, commit and best case as pill bars.
  * The three series differ by fill and pattern, never by shade alone, with a legend and a
- * "View as table" switch. Values are kwacha a year.
+ * "View as table" switch. Values are a year, in the organisation's currency.
  */
 export function ForecastChart({ months }: { months: ForecastMonth[] }) {
+  const fmt = useFormat();
   const [asTable, setAsTable] = useState(false);
   const empty = months.every((m) => !m.closed && !m.commit && !m.best);
 
@@ -78,7 +79,7 @@ export function ForecastChart({ months }: { months: ForecastMonth[] }) {
                   </th>
                   {SERIES.map((s) => (
                     <td key={s.key} className="py-2 text-right tabular-nums">
-                      {m[s.key] ? formatZMW(m[s.key]) : "-"}
+                      {m[s.key] ? fmt.money(m[s.key]) : "-"}
                     </td>
                   ))}
                 </tr>
@@ -93,7 +94,7 @@ export function ForecastChart({ months }: { months: ForecastMonth[] }) {
             .filter((m) => m.closed || m.best)
             .map(
               (m) =>
-                `${m.label}: closed ${formatZMWCompact(m.closed)}, commit ${formatZMWCompact(m.commit)}, best case ${formatZMWCompact(m.best)}`,
+                `${m.label}: closed ${fmt.moneyCompact(m.closed)}, commit ${fmt.moneyCompact(m.commit)}, best case ${fmt.moneyCompact(m.best)}`,
             )
             .join("; ")}.`}
           data-testid="forecast-chart"
@@ -130,7 +131,7 @@ export function ForecastChart({ months }: { months: ForecastMonth[] }) {
                 tickLine={false}
                 axisLine={false}
                 tick={{ fontSize: 11, fill: "var(--mute)" }}
-                tickFormatter={(v: number) => formatZMWCompact(v)}
+                tickFormatter={(v: number) => fmt.moneyCompact(v)}
               />
               <Tooltip
                 cursor={{ fill: "var(--soft)" }}
@@ -142,7 +143,7 @@ export function ForecastChart({ months }: { months: ForecastMonth[] }) {
                         <p key={s.key} className="flex justify-between gap-4 tabular-nums">
                           <span>{s.label}</span>
                           <span>
-                            {formatZMW(Number((payload[0]!.payload as ForecastMonth)[s.key]))}
+                            {fmt.money(Number((payload[0]!.payload as ForecastMonth)[s.key]))}
                           </span>
                         </p>
                       ))}

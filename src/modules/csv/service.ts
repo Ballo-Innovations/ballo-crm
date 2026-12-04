@@ -5,6 +5,7 @@
 import { LeadStatus } from "@prisma/client";
 
 import { AppError } from "@/lib/errors";
+import { DEFAULT_CURRENCY, minorUnitDigits } from "@/lib/money";
 import type { AccountRow } from "@/modules/accounts/types";
 import {
   type BoardCard,
@@ -90,11 +91,17 @@ export function toCsv(header: readonly string[], rows: readonly Cell[][]): strin
   return [header, ...rows].map((r) => r.map(writeCell).join(",")).join("\r\n") + "\r\n";
 }
 
-/** Integer ngwee as kwacha with two decimals and no separators, for spreadsheets. */
-export function kwacha(ngwee: number): string {
-  const sign = ngwee < 0 ? "-" : "";
-  const abs = Math.abs(Math.round(ngwee));
-  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+/**
+ * Integer minor units as a plain amount in the main unit, with the currency's own decimals and
+ * no separators, for spreadsheets (E12-16): 640000000 ZMW -> "6400000.00", 1500 JPY -> "1500".
+ */
+export function plainAmount(minor: number, currency: string = DEFAULT_CURRENCY): string {
+  const digits = minorUnitDigits(currency);
+  const sign = minor < 0 ? "-" : "";
+  const abs = Math.abs(Math.round(minor));
+  if (digits === 0) return `${sign}${abs}`;
+  const unit = 10 ** digits;
+  return `${sign}${Math.floor(abs / unit)}.${String(abs % unit).padStart(digits, "0")}`;
 }
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -150,7 +157,11 @@ export function leadsCsv(rows: readonly LeadRow[], defs: readonly FieldDef[] = [
   );
 }
 
-export function accountsCsv(rows: readonly AccountRow[], defs: readonly FieldDef[] = []): string {
+export function accountsCsv(
+  rows: readonly AccountRow[],
+  defs: readonly FieldDef[] = [],
+  currency: string = DEFAULT_CURRENCY,
+): string {
   return toCsv(
     [
       "Name",
@@ -160,8 +171,8 @@ export function accountsCsv(rows: readonly AccountRow[], defs: readonly FieldDef
       "Lifecycle",
       "Owner",
       "Engagement",
-      "ARR (ZMW)",
-      "Open pipeline (ZMW)",
+      `ARR (${currency})`,
+      `Open pipeline (${currency})`,
       ...defs.map((d) => d.label),
     ],
     rows.map((a) => [
@@ -172,8 +183,8 @@ export function accountsCsv(rows: readonly AccountRow[], defs: readonly FieldDef
       a.lifecycle,
       a.owner,
       a.engagementScore,
-      kwacha(a.arr),
-      kwacha(a.pipeline),
+      plainAmount(a.arr, currency),
+      plainAmount(a.pipeline, currency),
       ...customCells(defs, a.customFields),
     ]),
   );
@@ -183,14 +194,15 @@ export function opportunitiesCsv(
   cards: readonly BoardCard[],
   owners: ReadonlyMap<string, string>,
   defs: readonly FieldDef[] = [],
+  currency: string = DEFAULT_CURRENCY,
 ): string {
   return toCsv(
     [
       "Name",
       "Account",
       "Stage",
-      "Amount (ZMW)",
-      "Weighted (ZMW)",
+      `Amount (${currency})`,
+      `Weighted (${currency})`,
       "Score",
       "Grade",
       "Owner",
@@ -201,8 +213,8 @@ export function opportunitiesCsv(
       o.name,
       o.account,
       o.stage,
-      kwacha(o.amount),
-      kwacha(o.weightedValue),
+      plainAmount(o.amount, currency),
+      plainAmount(o.weightedValue, currency),
       o.score,
       o.grade,
       owners.get(o.ownerId) ?? null,

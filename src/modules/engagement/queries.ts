@@ -7,6 +7,7 @@ import "server-only";
 
 import { Stage, type Prisma } from "@prisma/client";
 
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, type RbacUser } from "@/lib/rbac";
 
@@ -61,13 +62,18 @@ export async function engagementByMonth(
   now: Date = new Date(),
 ): Promise<EngagementMonth[]> {
   const db = tenantDb(user.organisationId);
+  // Months in the organisation's time zone (E12-16).
+  const { timeZone } = await getOrganisationLocale(user.organisationId);
   const events = await db.engagementEvent.findMany({
     where: {
-      AND: [logWhere(user, params), { occurredAt: { gte: chartWindowStart(now), lte: now } }],
+      AND: [
+        logWhere(user, params),
+        { occurredAt: { gte: chartWindowStart(now, undefined, timeZone), lte: now } },
+      ],
     },
     select: { type: true, occurredAt: true },
   });
-  return monthlyEngagement(events, now);
+  return monthlyEngagement(events, now, undefined, timeZone);
 }
 
 /**

@@ -5,7 +5,7 @@ import type { FieldDef } from "@/modules/customfields/types";
 
 import {
   accountsCsv,
-  kwacha,
+  plainAmount,
   LEAD_IMPORT_HEADERS,
   leadTemplateCsv,
   leadsCsv,
@@ -84,13 +84,19 @@ describe("toCsv", () => {
   });
 });
 
-describe("kwacha", () => {
+describe("plainAmount", () => {
   it("turns integer ngwee into kwacha with two decimals", () => {
-    expect(kwacha(640000000)).toBe("6400000.00");
-    expect(kwacha(12345)).toBe("123.45");
-    expect(kwacha(5)).toBe("0.05");
-    expect(kwacha(0)).toBe("0.00");
-    expect(kwacha(-150)).toBe("-1.50");
+    expect(plainAmount(640000000)).toBe("6400000.00");
+    expect(plainAmount(12345)).toBe("123.45");
+    expect(plainAmount(5)).toBe("0.05");
+    expect(plainAmount(0)).toBe("0.00");
+    expect(plainAmount(-150)).toBe("-1.50");
+  });
+
+  it("uses the organisation's currency and its own decimals (E12-16)", () => {
+    expect(plainAmount(12345, "USD")).toBe("123.45");
+    expect(plainAmount(1500, "JPY")).toBe("1500");
+    expect(plainAmount(1234, "KWD")).toBe("1.234");
   });
 });
 

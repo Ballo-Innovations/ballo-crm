@@ -6,7 +6,8 @@ import { forbidden, redirect } from "next/navigation";
 import { FunnelSection } from "@/components/funnel/funnel-section";
 import { GradeBadge, Pill } from "@/components/shared/pills";
 import { getSessionUser } from "@/lib/auth";
-import { formatZMWCompact } from "@/lib/money";
+import type { Formatter } from "@/lib/format";
+import { formatterFor } from "@/lib/organisation";
 import { can } from "@/lib/rbac";
 import { getSalesDashboard } from "@/modules/dashboards/queries";
 import { formatRate, STALE_AFTER_DAYS } from "@/modules/dashboards/service";
@@ -36,6 +37,7 @@ export default async function SalesDashboardPage({
   const user = await getSessionUser();
   if (!user) redirect("/login?callbackUrl=%2Fdashboard%2Fsales");
   if (!can(user, "records.view")) forbidden();
+  const fmt = await formatterFor(user.organisationId);
 
   const sp = await searchParams;
   const one = (k: string) => (typeof sp[k] === "string" ? sp[k] : undefined);
@@ -72,7 +74,7 @@ export default async function SalesDashboardPage({
     <>
       {heading}
       <p className="text-mute -mt-2 text-sm">
-        {mine ? "Your team's deals." : "Every team's deals."} Values are kwacha a year.
+        {mine ? "Your team's deals." : "Every team's deals."} Values are a year.
       </p>
 
       <section aria-labelledby="stages-h" className={card}>
@@ -119,13 +121,13 @@ export default async function SalesDashboardPage({
                     {s.count}
                   </td>
                   <td data-testid="stage-total" className="px-3 py-2.5 text-right tabular-nums">
-                    {formatZMWCompact(s.total)}
+                    {fmt.moneyCompact(s.total)}
                   </td>
                   <td
                     data-testid="stage-weighted"
                     className="rounded-r-2xl px-3 py-2.5 text-right font-bold tabular-nums"
                   >
-                    {formatZMWCompact(s.weighted)}
+                    {fmt.moneyCompact(s.weighted)}
                   </td>
                 </tr>
               ))}
@@ -137,10 +139,10 @@ export default async function SalesDashboardPage({
                 </th>
                 <td className="px-3 py-2 text-right tabular-nums">{data.open.count}</td>
                 <td className="px-3 py-2 text-right tabular-nums">
-                  {formatZMWCompact(data.open.total)}
+                  {fmt.moneyCompact(data.open.total)}
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">
-                  {formatZMWCompact(data.open.weighted)}
+                  {fmt.moneyCompact(data.open.weighted)}
                 </td>
               </tr>
             </tfoot>
@@ -232,7 +234,7 @@ export default async function SalesDashboardPage({
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold">{d.name}</span>
                       <span className="text-mute block truncate text-xs">
-                        {STAGE_LABEL[d.stage]} · {d.owner} · {formatZMWCompact(d.amount)}
+                        {STAGE_LABEL[d.stage]} · {d.owner} · {fmt.moneyCompact(d.amount)}
                       </span>
                     </span>
                     <Pill strong>{d.daysQuiet} days quiet</Pill>
@@ -293,17 +295,17 @@ export default async function SalesDashboardPage({
                         {r.owner}
                       </th>
                       <td className="px-3 py-2.5 text-right font-bold tabular-nums">
-                        {formatZMWCompact(r.won)}
+                        {fmt.moneyCompact(r.won)}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums" data-attainment>
-                        <QuarterTarget q={data.quarterTargets?.byOwner[r.ownerId]} />
+                        <QuarterTarget q={data.quarterTargets?.byOwner[r.ownerId]} fmt={fmt} />
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">
                         {formatRate(r.winRate)}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">{r.openCount}</td>
                       <td className="rounded-r-2xl px-3 py-2.5 text-right tabular-nums">
-                        {formatZMWCompact(r.weightedPipeline)}
+                        {fmt.moneyCompact(r.weightedPipeline)}
                       </td>
                     </tr>
                   ))}
@@ -316,7 +318,7 @@ export default async function SalesDashboardPage({
         </section>
       </div>
 
-      <FunnelSection view={funnel} labels={STAGE_LABEL} />
+      <FunnelSection view={funnel} labels={STAGE_LABEL} locale={fmt} />
 
       {live && (
         <section
@@ -343,11 +345,11 @@ export default async function SalesDashboardPage({
 }
 
 /** "62% of K1.2M" against the quarter target, or "No target set" (E17-03). */
-function QuarterTarget({ q }: { q?: QuarterAttainment }) {
+function QuarterTarget({ q, fmt }: { q?: QuarterAttainment; fmt: Formatter }) {
   if (!q || q.target === null) return <span className="text-mute">No target set</span>;
   return (
-    <span title={`${formatZMWCompact(q.closed)} closed this quarter`}>
-      {formatAttainment(q.attainment)} of {formatZMWCompact(q.target)}
+    <span title={`${fmt.moneyCompact(q.closed)} closed this quarter`}>
+      {formatAttainment(q.attainment)} of {fmt.moneyCompact(q.target)}
     </span>
   );
 }

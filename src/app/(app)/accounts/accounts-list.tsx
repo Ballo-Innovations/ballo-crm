@@ -24,7 +24,7 @@ import {
 import { Pagination } from "@/components/shared/pagination";
 import { useSectors } from "@/components/sectors/sectors-provider";
 import { Pill } from "@/components/shared/pills";
-import { formatZMW, formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { listParamsToQuery, toggleSort } from "@/modules/accounts/service";
 import { sectorFilterOptions } from "@/modules/sectors/service";
 import type { SectorOption } from "@/modules/sectors/types";
@@ -73,7 +73,8 @@ const PHONE_SORTS: { value: string; label: string }[] = [
 ];
 
 function Money({ ngwee }: { ngwee: number }) {
-  return <span title={formatZMW(ngwee)}>{formatZMWCompact(ngwee)}</span>;
+  const fmt = useFormat();
+  return <span title={fmt.money(ngwee)}>{fmt.moneyCompact(ngwee)}</span>;
 }
 
 const COLUMNS: Column<AccountRow>[] = [

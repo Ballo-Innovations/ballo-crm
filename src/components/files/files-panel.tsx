@@ -7,7 +7,7 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { GhostRows } from "@/components/shared/page-states";
-import { formatDate } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { deleteFileAction, listFilesAction, renameFileAction } from "@/modules/files/actions";
 import {
@@ -170,6 +170,7 @@ export function FilesPanel({ type, id }: FileTarget) {
 }
 
 function FileItem({ file: f, onChanged }: { file: FileRow; onChanged: () => void }) {
+  const fmt = useFormat();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(f.name);
   const [error, setError] = useState<string | null>(null);
@@ -254,7 +255,7 @@ function FileItem({ file: f, onChanged }: { file: FileRow; onChanged: () => void
             </a>
             <span className="text-mute block truncate text-xs">
               {sizeLabel(f.size)}
-              {f.uploadedBy ? ` · ${f.uploadedBy}` : ""} · {formatDate(f.createdAt)}
+              {f.uploadedBy ? ` · ${f.uploadedBy}` : ""} · {fmt.date(f.createdAt)}
             </span>
           </div>
           <a

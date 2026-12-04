@@ -13,11 +13,12 @@ import {
   YAxis,
 } from "recharts";
 
-import { formatZMW, formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import type { MixSlice, TrendPoint } from "@/modules/dashboards/types";
 
 /** ARR over the last twelve months as a line (design system, "Charts": 3px ink, a dot a point). */
 export function ArrTrendChart({ points }: { points: TrendPoint[] }) {
+  const fmt = useFormat();
   const last = points.at(-1);
   const first = points[0];
   if (!last || points.every((p) => p.arr === 0)) {
@@ -29,7 +30,7 @@ export function ArrTrendChart({ points }: { points: TrendPoint[] }) {
     <div className="flex flex-col gap-2">
       <div
         role="img"
-        aria-label={`ARR trend: ${formatZMWCompact(first!.arr)} in ${first!.label}, ${formatZMWCompact(last.arr)} now.`}
+        aria-label={`ARR trend: ${fmt.moneyCompact(first!.arr)} in ${first!.label}, ${fmt.moneyCompact(last.arr)} now.`}
         data-testid="arr-trend"
         className="h-[220px] w-full"
       >
@@ -47,7 +48,7 @@ export function ArrTrendChart({ points }: { points: TrendPoint[] }) {
               tickLine={false}
               axisLine={false}
               tick={{ fontSize: 11, fill: "var(--mute)" }}
-              tickFormatter={(v: number) => formatZMWCompact(v)}
+              tickFormatter={(v: number) => fmt.moneyCompact(v)}
             />
             <Tooltip
               cursor={{ stroke: "var(--line)" }}
@@ -55,7 +56,7 @@ export function ArrTrendChart({ points }: { points: TrendPoint[] }) {
                 active && payload?.length ? (
                   <div className="bg-ink text-shell rounded-[14px] px-3 py-2 text-xs shadow-lg">
                     <p className="font-bold">{label}</p>
-                    <p className="tabular-nums">ARR {formatZMW(Number(payload[0]!.value))}</p>
+                    <p className="tabular-nums">ARR {fmt.money(Number(payload[0]!.value))}</p>
                   </div>
                 ) : null
               }
@@ -73,7 +74,7 @@ export function ArrTrendChart({ points }: { points: TrendPoint[] }) {
         </ResponsiveContainer>
       </div>
       <p className="text-mute text-xs">
-        {formatZMWCompact(first!.arr)} in {first!.label}, {formatZMWCompact(last.arr)} now.
+        {fmt.moneyCompact(first!.arr)} in {first!.label}, {fmt.moneyCompact(last.arr)} now.
       </p>
     </div>
   );
@@ -89,6 +90,7 @@ const SWATCH = [
 
 /** Product mix as a donut with the total in the middle and a legend with values beside it. */
 export function ProductMixChart({ slices }: { slices: MixSlice[] }) {
+  const fmt = useFormat();
   if (!slices.length) {
     return (
       <p className="text-mute py-8 text-center text-sm">No services sold in this sector yet.</p>
@@ -150,7 +152,7 @@ export function ProductMixChart({ slices }: { slices: MixSlice[] }) {
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
           <span>
             <span className="block text-[22px] leading-none font-bold tabular-nums">
-              {formatZMWCompact(total)}
+              {fmt.moneyCompact(total)}
             </span>
             <span className="text-mute text-xs">ARR</span>
           </span>
@@ -163,7 +165,7 @@ export function ProductMixChart({ slices }: { slices: MixSlice[] }) {
             <span className="min-w-0 flex-1 truncate">{s.name}</span>
             <span className="text-mute tabular-nums">{Math.round(s.share * 100)}%</span>
             <span className="w-16 text-right font-semibold tabular-nums">
-              {formatZMWCompact(s.arr)}
+              {fmt.moneyCompact(s.arr)}
             </span>
           </li>
         ))}

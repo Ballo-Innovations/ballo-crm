@@ -97,7 +97,14 @@ adding anything that is not on it.
     (`getStageConfig`, `getStageLabels` in `src/modules/pipeline/queries.ts`), not from the
     `STAGE_LABEL` and `STAGE_PROBABILITY` constants, which are only the defaults.
   - Plans, prices and seat limits are one table in `src/lib/plans.ts`; change them only there.
-- Money is integer ngwee; format with `formatZMW`. Dates UTC in DB; display Africa/Lusaka.
+- Money is integer minor units of the organisation's currency (`Organisation.currency`, default
+  ZMW, so ngwee), never converted; dates UTC in DB, shown in its `Organisation.timeZone`
+  (default Africa/Lusaka). Format with the organisation-aware `formatFor(locale)`
+  (`src/lib/format.ts`): `useFormat()` in client components, `formatterFor(organisationId)` or
+  `getOrganisationLocale` on the server; pass the locale into pure functions, never read a
+  global. Calendar dates stored as UTC midnight (close dates, contract dates) use `fmt.day`.
+  Typed amounts become minor units with `toMinorUnits(major, currency)`. `formatZMW` is only for
+  BalloCRM's own prices, which stay in kwacha (pinned in `src/lib/money-callers.test.ts`).
 - Enums come from Prisma; never string-literal a stage/grade/role.
 - Sectors are not an enum: each organisation has its own list (`SectorOption`, E12-15). Records
   hold a sector's stable key (`BANKING`); show its name from the organisation's list
@@ -117,7 +124,7 @@ adding anything that is not on it.
   `CommandPalette`, `KpiCard`, `AppButton`, `Pill`, `GradeBadge`, `EntityAvatar`, `DataTable`,
   `DockedDrawer` + `useOpenParam`, and the page states in `src/components/shared/page-states.tsx`.
   Toasts only through `notify` (`src/components/feedback/notify.tsx`). Compact money with
-  `formatZMWCompact`. Menu: Dashboard, Pipeline, Leads, Accounts, Contracts,
+  `fmt.moneyCompact`. Menu: Dashboard, Pipeline, Leads, Accounts, Contracts,
   Engagement, Messages, Settings (`src/lib/site.ts`); `/forecast` and `/intelligence` are
   Dashboard tabs and ABM an Accounts tab, each at its own URL, headed by `SectionHeader`. Outside the app shell: `/signup`,
   `/pricing`, `/onboarding` (and `/login`, `/enquiry`), and `/platform`, the platform admin

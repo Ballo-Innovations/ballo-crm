@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { DEFAULT_CURRENCY, parseMoney } from "@/lib/money";
+
 // targets module (E17-03) - sales targets per rep for a month or a quarter, and attainment.
 
 export type PeriodKind = "MONTH" | "QUARTER";
@@ -49,19 +51,18 @@ export type TargetsView = {
   canSet: boolean;
 };
 
-export const setTargetSchema = z.object({
-  userId: z.string().min(1, "Pick a rep."),
-  period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2]|Q[1-4])$/, "Pick a month or a quarter."),
-  /** Kwacha; blank clears the target. */
-  amount: z
-    .string()
-    .trim()
-    .max(20, "That amount is too large.")
-    .transform((s) => s.replace(/[\s,]/g, "").replace(/^(ZMW|K)/i, ""))
-    .refine(
-      (s) => s === "" || /^\d+(\.\d{1,2})?$/.test(s),
-      "Enter the target in kwacha, like 250000.",
-    )
-    .transform((s) => (s === "" ? null : Math.round(Number(s) * 100)))
-    .refine((n) => n === null || n <= 100_000_000_000, "That amount is too large."),
-});
+export const setTargetSchemaFor = (currency: string = DEFAULT_CURRENCY) =>
+  z.object({
+    userId: z.string().min(1, "Pick a rep."),
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2]|Q[1-4])$/, "Pick a month or a quarter."),
+    /** In the main unit of the organisation's currency (E12-16); blank clears the target. */
+    amount: z
+      .string()
+      .trim()
+      .max(20, "That amount is too large.")
+      .refine((s) => s === "" || parseMoney(s, currency) !== null, "Enter the target, like 250000.")
+      .transform((s) => (s === "" ? null : parseMoney(s, currency)))
+      .refine((n) => n === null || n <= 100_000_000_000, "That amount is too large."),
+  });
+
+export const setTargetSchema = setTargetSchemaFor();

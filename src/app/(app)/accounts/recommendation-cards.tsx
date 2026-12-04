@@ -7,7 +7,7 @@ import { Plus, RefreshCw, Sparkles } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
-import { formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { regenerateRecommendationsAction } from "@/modules/intelligence/actions";
 import type { RecommendationCard } from "@/modules/intelligence/types";
 
@@ -28,6 +28,7 @@ export function RecommendationCards({
   canRegenerate: boolean;
 }) {
   const router = useRouter();
+  const fmt = useFormat();
   const [busy, start] = useTransition();
 
   function regenerate() {
@@ -78,7 +79,7 @@ export function RecommendationCards({
                 <div className="min-w-0">
                   <p className="text-sm leading-tight font-semibold">{c.productName}</p>
                   <p className="text-mute text-xs">
-                    {formatZMWCompact(c.estimatedValue)} a year at list price
+                    {fmt.moneyCompact(c.estimatedValue)} a year at list price
                   </p>
                 </div>
                 <span

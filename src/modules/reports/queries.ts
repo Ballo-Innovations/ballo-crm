@@ -6,6 +6,7 @@ import "server-only";
 import { assertCan, accountReadFilter, opportunityReadFilter, type RbacUser } from "@/lib/rbac";
 import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { leadReadFilter } from "@/modules/pipeline/queries";
 import { listSectorOptions } from "@/modules/sectors/queries";
@@ -25,7 +26,9 @@ import {
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
 async function memberNames(db: TenantClient): Promise<Map<string, string>> {
-  const members = await db.membership.findMany({ select: { user: { select: { id: true, name: true } } } });
+  const members = await db.membership.findMany({
+    select: { user: { select: { id: true, name: true } } },
+  });
   return new Map(members.map((m) => [m.user.id, m.user.name]));
 }
 
@@ -123,7 +126,12 @@ export async function loadRows(user: RbacUser, source: ReportSource): Promise<Re
         where: { account: accountReadFilter(user) },
         orderBy: { occurredAt: "desc" },
         take,
-        select: { title: true, type: true, occurredAt: true, account: { select: { name: true, sector: true } } },
+        select: {
+          title: true,
+          type: true,
+          occurredAt: true,
+          account: { select: { name: true, sector: true } },
+        },
       });
       return rows.map((r) => ({
         title: r.title,
@@ -186,18 +194,32 @@ export async function runReport(user: SessionUser, raw: unknown, page = 1): Prom
   assertCan(user, "records.view");
   const def = parseDefinition(raw);
   const rows = await loadRows(user, def.source);
-  return runOnRows(rows.slice(0, ROW_CAP), def, page, { capped: rows.length > ROW_CAP });
+  return runOnRows(rows.slice(0, ROW_CAP), def, page, {
+    capped: rows.length > ROW_CAP,
+    currency: (await getOrganisationLocale(user.organisationId)).currency,
+  });
 }
 
 /** The report as CSV, for the export route. */
 export async function reportCsvFor(user: SessionUser, def: ReportDefinition): Promise<string> {
   assertCan(user, "records.view");
   const rows = await loadRows(user, def.source);
-  return reportCsv(rows.slice(0, ROW_CAP), def);
+  return reportCsv(
+    rows.slice(0, ROW_CAP),
+    def,
+    (await getOrganisationLocale(user.organisationId)).currency,
+  );
 }
 
 function toRow(
-  r: { id: string; name: string; shared: boolean; ownerId: string; definition: unknown; updatedAt: Date },
+  r: {
+    id: string;
+    name: string;
+    shared: boolean;
+    ownerId: string;
+    definition: unknown;
+    updatedAt: Date;
+  },
   user: SessionUser,
   names: Map<string, string>,
 ): SavedReportRow | null {
@@ -214,7 +236,14 @@ function toRow(
   };
 }
 
-const REPORT_FIELDS = { id: true, name: true, shared: true, ownerId: true, definition: true, updatedAt: true } as const;
+const REPORT_FIELDS = {
+  id: true,
+  name: true,
+  shared: true,
+  ownerId: true,
+  definition: true,
+  updatedAt: true,
+} as const;
 
 /** The user's own reports and those shared with the organisation, newest first. */
 export async function listReports(user: SessionUser): Promise<SavedReportRow[]> {
@@ -255,7 +284,10 @@ export async function pinnedReports(
       const rows = await bySource.get(s)!;
       return {
         report,
-        result: runOnRows(rows.slice(0, ROW_CAP), report.definition, 1, { capped: rows.length > ROW_CAP }),
+        result: runOnRows(rows.slice(0, ROW_CAP), report.definition, 1, {
+          capped: rows.length > ROW_CAP,
+          currency: (await getOrganisationLocale(user.organisationId)).currency,
+        }),
       };
     }),
   );
