@@ -357,6 +357,7 @@ model Organisation {
   pushSubscriptions      PushSubscription[]
   messageEvents          MessageEvent[]
   learningProgress       LearningProgress[]
+  recommendationRules    RecommendationRule[]
 }
 
 /// A user's place in one organisation. One person (email) may belong to several.
@@ -780,6 +781,37 @@ model AccountPlan {
   updatedAt      DateTime     @updatedAt
 
   @@index([organisationId])
+}
+
+/// One cross-sell rule of an organisation (E12-20): IF the account has these products, this
+/// category, this sector and this many sites (and lacks the product) THEN recommend the product
+/// with this base probability and reason. Product codes and sector keys are the organisation's
+/// own; the recommender reads only its enabled rules.
+model RecommendationRule {
+  id                String       @id @default(cuid())
+  organisationId    String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation      Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// The rule's number within the organisation, shown as "Rule 3"; never reused.
+  number            Int
+  /// Product codes the account must already have (all of them).
+  has               String[]
+  /// The account must have at least one product in this category.
+  hasCategory       String?
+  /// Sector keys; the account's sector must be one of them. Empty: any sector.
+  sectors           String[]
+  minSites          Int?
+  /// Share of sector peers (0 to 1) that must have a product; only with recommend "*".
+  peerAdoptionAbove Float?
+  /// A product code, or "*" for any product the sector's peers have adopted.
+  recommend         String
+  /// Base probability, 0.05 to 0.95.
+  probability       Float
+  reason            String
+  enabled           Boolean      @default(true)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@unique([organisationId, number])
 }
 
 model Recommendation {

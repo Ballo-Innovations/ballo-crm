@@ -44,8 +44,9 @@ describe("prisma migrations", () => {
     // and SavedReport; 86 with marketing and customer success (E19-01): Segment, SegmentMember,
     // Campaign, CampaignSend, SendTimeStat, HandoverTemplate, Handover, HandoverItem and
     // SupportCase; 94 with platform scale (E18-01): Team, TeamMember, Territory, CustomFieldDef,
-    // MergeLog, WebhookEndpoint, WebhookDelivery and PushSubscription.
-    expect(models).toHaveLength(97);
+    // MergeLog, WebhookEndpoint, WebhookDelivery and PushSubscription; 98 with
+    // RecommendationRule (E12-20).
+    expect(models).toHaveLength(98);
     // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005); 26 with the lead
     // engine's LeadKind, LeadLawfulBasis, LeadTriage, MessageDirection, IdentityKind,
     // LeadSourceRunStatus, ChannelProvider, ConnectionStatus, IntakeLinkKind, DoNotContactKind;

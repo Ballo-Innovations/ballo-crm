@@ -1,6 +1,8 @@
 // intelligence module, recommender - the cross-sell rule engine (E5-01).
 // Spec: docs/01-product/04-cross-sell-recommender-spec.md. Deterministic and explainable: the
-// rules and the modifiers are the two tables below, and nothing else decides a recommendation.
+// rules and the modifiers are the only things that decide a recommendation. Each organisation
+// keeps its own rules (E12-20, `RecommendationRule`); `RULES` below is the spec's table, the
+// default set the demo organisation and the tests use.
 //
 // Pure business logic - no DB access, no I/O. Unit tests: `recommender.test.ts`.
 
@@ -15,7 +17,11 @@ import type {
   WhitespaceMatrix,
 } from "./types";
 
-/** `IF conditions THEN recommend product WITH base probability AND reason` (the spec's table). */
+/**
+ * `IF conditions THEN recommend product WITH base probability AND reason` (the spec's table).
+ * The default set: the migration `20261203190000_recommendation_rules` copied it to every
+ * organisation that has the products it names, and the seed writes it for the demo.
+ */
 export const RULES: readonly Rule[] = [
   {
     id: 1,
@@ -138,7 +144,8 @@ function fires(
   ) {
     return [];
   }
-  if (rule.sectors && !rule.sectors.includes(facts.sector)) return [];
+  // No sectors means any sector (a stored rule keeps an empty list).
+  if (rule.sectors?.length && !rule.sectors.includes(facts.sector)) return [];
   if (rule.minSites !== undefined && facts.sites < rule.minSites) return [];
   const candidates =
     rule.recommend === "*"
@@ -159,18 +166,19 @@ export function recommend(
   facts: AccountFacts,
   catalogue: readonly CatalogueProduct[],
   peers: PeerAdoption = {},
+  rules: readonly Rule[] = RULES,
 ): RecommendationResult[] {
   const byProduct = new Map<string, Rule[]>();
-  for (const rule of RULES) {
+  for (const rule of rules) {
     for (const code of fires(rule, facts, catalogue, peers)) {
       byProduct.set(code, [...(byProduct.get(code) ?? []), rule]);
     }
   }
   const out: RecommendationResult[] = [];
-  for (const [code, rules] of byProduct) {
+  for (const [code, fired] of byProduct) {
     const product = catalogue.find((p) => p.code === code);
     if (!product) continue; // a rule naming a product that is not in the catalogue
-    const ranked = [...rules].sort((a, b) => b.p - a.p || a.id - b.id);
+    const ranked = [...fired].sort((a, b) => b.p - a.p || a.id - b.id);
     const base = ranked[0]!.p;
     const applied = MODIFIERS.filter((m) => m.applies(facts, code));
     out.push({
@@ -200,8 +208,9 @@ export function topRecommendations(
   facts: AccountFacts,
   catalogue: readonly CatalogueProduct[],
   peers: PeerAdoption = {},
+  rules: readonly Rule[] = RULES,
 ): RecommendationResult[] {
-  return recommend(facts, catalogue, peers).slice(0, TOP_RECOMMENDATIONS);
+  return recommend(facts, catalogue, peers, rules).slice(0, TOP_RECOMMENDATIONS);
 }
 
 /**
@@ -234,6 +243,7 @@ export function recommendationTemplate(
 export function buildWhitespaceMatrix(
   accounts: readonly { id: string; name: string; facts: AccountFacts }[],
   catalogue: readonly CatalogueProduct[],
+  rules: readonly Rule[] = RULES,
 ): WhitespaceMatrix {
   const rows = accounts
     .map((account) => {
@@ -241,7 +251,10 @@ export function buildWhitespaceMatrix(
         accounts.filter((a) => a.id !== account.id).map((a) => a.facts.owned),
       );
       const recommended = new Map(
-        recommend(account.facts, catalogue, peers).map((r) => [r.productCode, r.probability]),
+        recommend(account.facts, catalogue, peers, rules).map((r) => [
+          r.productCode,
+          r.probability,
+        ]),
       );
       const owned = new Set(account.facts.owned);
       const cells: WhitespaceCell[] = catalogue.map((p) =>

@@ -233,6 +233,54 @@ describe("proposed sectors", () => {
   });
 });
 
+// E12-20: onboarding drafts recommendation rules for the products it drafts, with the same
+// accept-or-template safety; the template has none, so a new organisation starts honest.
+describe("drafted recommendation rules", () => {
+  const base = JSON.parse(goodReply) as Record<string, unknown>;
+  const accepted = (reply: unknown) => {
+    const out = acceptSetupReply(JSON.stringify(reply));
+    if (!out.ok) throw new Error(`rejected: ${out.reason}`);
+    return setupSchema.parse(JSON.parse(out.text));
+  };
+
+  it("the template has no rules", () => {
+    expect(templateSetup().rules).toEqual([]);
+  });
+
+  it("the prompt asks for rules in a fixed shape, naming only its own products", () => {
+    const prompt = buildSetupPrompt(profile);
+    expect(prompt).toContain('"rules":[{"has":["..."],"recommend":"...","probability":40');
+    expect(prompt).toMatch(/Name only codes and categories from your product list/);
+  });
+
+  it("keeps a rule that names the drafted products, as a probability", () => {
+    const setup = accepted({
+      ...base,
+      rules: [{ has: ["MAIZE"], recommend: "OIL", probability: 35, reason: "Maize buyers fry" }],
+    });
+    expect(setup.rules).toEqual([
+      expect.objectContaining({ has: ["MAIZE"], recommend: "OIL", probability: 0.35 }),
+    ]);
+  });
+
+  it("drops a rule naming a product Brutus did not draft", () => {
+    const setup = accepted({
+      ...base,
+      rules: [{ has: ["FIB"], recommend: "OIL", probability: 35, reason: "Not ours" }],
+    });
+    expect(setup.rules).toEqual([]);
+  });
+
+  it("has no rules when the reply has none", () => {
+    expect(accepted(base).rules).toEqual([]);
+  });
+
+  it("rejects rules that are not a list of objects, so the template is used", () => {
+    expect(acceptSetupReply(JSON.stringify({ ...base, rules: "cross-sell" })).ok).toBe(false);
+    expect(acceptSetupReply(JSON.stringify({ ...base, rules: [7] })).ok).toBe(false);
+  });
+});
+
 describe("businessProfileSchema", () => {
   it("needs a description long enough to work from", () => {
     expect(businessProfileSchema.safeParse({ industry: "Food" }).success).toBe(false);

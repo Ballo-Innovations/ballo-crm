@@ -99,7 +99,20 @@ test("a new company signs up, sets up its pipeline and products, and lands in it
   await row.getByLabel("Category").fill("Staples");
   await row.getByLabel("Annual price in Zambian Kwacha").fill("2500");
   await expectNoHorizontalScroll(page);
-  // Step 5 (E13-45): the lead profile, kept as drafted.
+  await page.getByRole("button", { name: "Next: recommendations" }).click();
+
+  // Step 5: recommendation rules (E12-20): Brutus's drafted ones to keep, or an honest empty
+  // state when it was not available. Either way the telecom rules never appear.
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Cross-sell recommendations" }),
+  ).toBeVisible();
+  await expect(
+    page.getByTestId("draft-rule").or(page.getByTestId("rules-empty")).first(),
+  ).toBeVisible();
+  await expect(page.getByText("Colocation customers without disaster recovery")).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
+
+  // Step 6 (E13-45): the lead profile, kept as drafted.
   await page.getByRole("button", { name: "Next: who you sell to" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Who you sell to" })).toBeVisible();
   await page.getByRole("button", { name: "Finish setup" }).click();

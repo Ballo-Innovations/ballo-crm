@@ -7,6 +7,7 @@ import { newRowId, SectorEditor, type SectorDraft } from "@/components/sectors/s
 import { AppButton } from "@/components/shared/app-button";
 import { LeadProfileEditor, type ProfileErrors } from "@/components/shared/lead-profile-editor";
 import { LocaleSelect } from "@/components/shared/locale-select";
+import { KitCheckbox } from "@/components/shared/kit-checkbox";
 import { LoaderPill } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
 import { StageEditor, type StageErrors } from "@/components/shared/stage-editor";
@@ -31,23 +32,28 @@ import {
   type LeadProfileForm,
 } from "@/modules/lead-profile/service";
 import { templateSetup } from "@/modules/onboarding/service";
+import type { RuleInput } from "@/modules/intelligence/rules/types";
 import { MAX_SETUP_PRODUCTS, type Setup } from "@/modules/onboarding/types";
 import { stageFieldErrors } from "@/modules/pipeline/service";
 import type { OrganisationSettings } from "@/modules/organisations/types";
 import type { StageSetting } from "@/modules/pipeline/types";
 
-type Step = "business" | "pipeline" | "sectors" | "products" | "profile";
+type Step = "business" | "pipeline" | "sectors" | "products" | "rules" | "profile";
 const STEPS: { key: Step; label: string }[] = [
   { key: "business", label: "Your business" },
   { key: "pipeline", label: "Pipeline" },
   { key: "sectors", label: "Sectors" },
   { key: "products", label: "Products" },
+  { key: "rules", label: "Recommendations" },
   { key: "profile", label: "Who you sell to" },
 ];
 
 const PROFILE_PREFIX = "leadProfile.profile.";
 /** The form without its products, to tell whether the admin changed the drafted profile. */
 const profileKey = (f: LeadProfileForm) => JSON.stringify({ ...f, products: [] });
+
+/** A drafted recommendation rule (E12-20) and whether the admin keeps it. */
+type RuleDraft = { rule: RuleInput; keep: boolean };
 
 /** A product row as typed: the price is text in the main unit until it is saved as minor units. */
 type ProductRow = { code: string; name: string; category: string; price: string };
@@ -91,6 +97,7 @@ export function OnboardingWizard({
   const [stages, setStages] = useState(templateSetup().stages);
   const [sectors, setSectors] = useState(() => toSectorRows(templateSetup().sectors));
   const [products, setProducts] = useState<ProductRow[]>([]);
+  const [rules, setRules] = useState<RuleDraft[]>([]);
   const [source, setSource] = useState<"ai" | "template" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stageErrors, setStageErrors] = useState<StageErrors>({});
@@ -117,6 +124,7 @@ export function OnboardingWizard({
       setStages(res.data.setup.stages);
       setSectors(toSectorRows(res.data.setup.sectors));
       setProducts(toRows(res.data.setup, currency));
+      setRules((res.data.setup.rules ?? []).map((rule) => ({ rule, keep: true })));
       setSource(res.data.source);
       const drafted = profileToForm(res.data.leadProfile.profile);
       setProfile(drafted);
@@ -146,6 +154,16 @@ export function OnboardingWizard({
     setStep("profile");
   };
 
+  // A rule can only be kept while every product it names is still on the list.
+  const codes = new Set(products.map((p) => p.code.trim().toUpperCase()).filter(Boolean));
+  const categories = new Set(products.map((p) => p.category.trim()).filter(Boolean));
+  const usable = (rule: RuleInput) =>
+    codes.has(rule.recommend) &&
+    rule.has.every((c) => codes.has(c)) &&
+    (!rule.hasCategory || categories.has(rule.hasCategory));
+  const productName = (code: string) =>
+    products.find((p) => p.code.trim().toUpperCase() === code)?.name.trim() || code;
+
   const finish = () =>
     startSave(async () => {
       setError(null);
@@ -155,6 +173,7 @@ export function OnboardingWizard({
           profile: formToInput(profile),
           origin: !unchanged ? "MANUAL" : profileSource === "ai" ? "BRUTUS" : "TEMPLATE",
         },
+        rules: rules.filter((r) => r.keep && usable(r.rule)).map((r) => r.rule),
         stages,
         sectors: sectors.map((s) => s.name.trim()).filter(Boolean),
         products: products
@@ -182,6 +201,9 @@ export function OnboardingWizard({
       } else if (Object.keys(refused).length) {
         setStep("pipeline");
         setError("Fix the highlighted stages, then finish again.");
+      } else if (Object.keys(res.error.fields ?? {}).some((k) => k.startsWith("rules"))) {
+        setStep("rules");
+        setError(res.error.message);
       } else if (sectorError) {
         setStep("sectors");
         setError(sectorError);
@@ -429,6 +451,92 @@ export function OnboardingWizard({
             <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("sectors")}>
               Back
             </AppButton>
+            <AppButton icon={ArrowRight} onClick={() => setStep("rules")}>
+              Next: recommendations
+            </AppButton>
+          </div>
+        </section>
+      )}
+
+      {step === "rules" && (
+        <section className="mt-6 flex flex-col gap-4">
+          <div>
+            <h1 className="text-[26px] leading-tight font-bold tracking-tight">
+              Cross-sell recommendations
+            </h1>
+            <p className="text-mute mt-2 text-[15px]">
+              Rules that suggest what an account should buy next, from what it already has. Keep the
+              ones that fit your business; you can edit them or add more in Settings,
+              Recommendations.
+            </p>
+            <SourceNote source={source} />
+          </div>
+          {rules.length === 0 ? (
+            <p
+              className="bg-main text-mute rounded-[22px] px-4 py-6 text-center text-[15px]"
+              data-testid="rules-empty"
+            >
+              No rules yet, so accounts get no recommendations until you add some in Settings,
+              Recommendations. That is fine: finish now and add them once you know your customers.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2.5">
+              {rules.map((r, i) => {
+                const ok = usable(r.rule);
+                const id = `draft-rule-${i}`;
+                return (
+                  <li
+                    key={i}
+                    data-testid="draft-rule"
+                    className={cn(
+                      "bg-main flex items-start gap-3 rounded-[22px] p-4",
+                      !ok && "opacity-60",
+                    )}
+                  >
+                    <span className="pt-0.5">
+                      <KitCheckbox
+                        id={id}
+                        checked={ok && r.keep}
+                        onChange={() =>
+                          ok &&
+                          setRules((all) =>
+                            all.map((x, j) => (j === i ? { ...x, keep: !x.keep } : x)),
+                          )
+                        }
+                      />
+                    </span>
+                    <label htmlFor={id} className="min-w-0 flex-1 text-sm">
+                      <span className="block font-semibold">
+                        Recommend {productName(r.rule.recommend)} (
+                        {Math.round(r.rule.probability * 100)}%)
+                      </span>
+                      <span className="text-mute block">
+                        {[
+                          ...(r.rule.has.length
+                            ? [`To accounts with ${r.rule.has.map(productName).join(" and ")}`]
+                            : []),
+                          ...(r.rule.hasCategory
+                            ? [`To accounts with any ${r.rule.hasCategory} product`]
+                            : []),
+                          ...(r.rule.minSites ? [`${r.rule.minSites}+ sites`] : []),
+                        ].join(", ")}
+                        . {r.rule.reason}
+                      </span>
+                      {!ok && (
+                        <span className="text-danger mt-1 block text-[13px] font-medium">
+                          It names a product you removed, so it will not be saved.
+                        </span>
+                      )}
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("products")}>
+              Back
+            </AppButton>
             <AppButton icon={ArrowRight} onClick={toProfile}>
               Next: who you sell to
             </AppButton>
@@ -480,7 +588,7 @@ export function OnboardingWizard({
             }}
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("products")}>
+            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("rules")}>
               Back
             </AppButton>
             <AppButton variant="hero" icon={Check} onClick={finish} loading={saving}>

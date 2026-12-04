@@ -17,6 +17,12 @@
 
 Each rule: `IF conditions THEN recommend product WITH base probability AND reason`.
 
+Each organisation keeps its own rules (E12-20, Settings, Recommendations), naming its own
+products, categories and sectors. The table below is the default set: the demo organisation and
+every organisation that had these products when E12-20 shipped have it; a new organisation
+starts with the rules it kept in onboarding, or none. Only enabled rules run. The modifiers and
+the clamp are the same for every organisation.
+
 | #   | Condition                                                    | Recommend    | Base p |
 | --- | ------------------------------------------------------------ | ------------ | ------ |
 | 1   | Has COLO, not DRAAS                                          | DRAAS        | 0.55   |

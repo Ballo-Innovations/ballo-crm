@@ -250,3 +250,42 @@ describe("rowsFromProposal: taking onboarding's proposed sectors", () => {
     expect(proposedSectorsSchema.safeParse(["Agriculture"]).success).toBe(true);
   });
 });
+
+// E12-20: a recommendation rule names sectors by key. Deleting a sector a rule names would
+// silently widen or break the rule, so it is refused like one in use; archiving keeps it working.
+describe("a sector a recommendation rule names", () => {
+  const ruled: SectorSetting = { ...setting("MINING", "Mining"), rules: 2 };
+
+  it("counts in what uses it", () => {
+    expect(usageText({ accounts: 0, leads: 0, rules: 1 })).toBe("1 recommendation rule");
+    expect(usageText({ accounts: 3, leads: 0, rules: 2 })).toBe(
+      "3 accounts and 2 recommendation rules",
+    );
+    expect(usageText({ accounts: 1, leads: 1, rules: 1 })).toBe(
+      "1 account, 1 lead and 1 recommendation rule",
+    );
+  });
+
+  it("cannot be deleted, only renamed or archived", () => {
+    const res = planSectorSave(
+      [ruled, setting("NGO", "NGO")],
+      [{ key: "NGO", name: "NGO", archived: false }],
+    );
+    expect(res).toMatchObject({ ok: false, message: expect.stringMatching(/recommendation rule/) });
+    const archived = planSectorSave(
+      [ruled, setting("NGO", "NGO")],
+      [
+        { key: "NGO", name: "NGO", archived: false },
+        { key: "MINING", name: "Mining", archived: true },
+      ],
+    );
+    expect(archived.ok).toBe(true);
+  });
+
+  it("is archived, not deleted, when onboarding's proposal leaves it out", () => {
+    expect(rowsFromProposal([ruled], ["Hospitality"])).toEqual([
+      { key: null, name: "Hospitality", archived: false },
+      { key: "MINING", name: "Mining", archived: true },
+    ]);
+  });
+});

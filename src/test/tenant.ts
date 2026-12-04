@@ -92,6 +92,7 @@ const TENANT_TABLES = [
   "contract",
   "contractTemplate",
   "recommendation",
+  "recommendationRule",
   "insight",
   "accountPlan",
   "engagementEvent",

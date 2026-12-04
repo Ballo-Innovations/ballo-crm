@@ -74,6 +74,18 @@ covered by the row-level security of E12-09. It stays writable while the organis
 read-only (paying is the way out). No card, PIN or wallet secret is stored. Migration
 `20261203160000_billing_payments`.
 
+## Recommendation rules (E12-20)
+
+`RecommendationRule` holds one cross-sell rule of an organisation: `number` (unique per
+organisation, never reused, shown as "Rule 3" and used as the engine's rule id), `has` (product
+codes, all required), `hasCategory`, `sectors` (sector keys; empty means any), `minSites`,
+`peerAdoptionAbove` (only with `recommend = "*"`), `recommend` (a product code or `*`),
+`probability` (0.05 to 0.95), `reason` and `enabled`. Codes and keys are plain text checked by
+the mutations against the organisation's own `Product` and `SectorOption` rows (arrays cannot
+carry foreign keys); `sectorSettings` counts the rules naming each sector so one in use by a
+rule cannot be deleted. The migration `20261203190000_recommendation_rules` copied the spec's six
+rules to every organisation that had the products they name; new organisations start with none.
+
 ## Sectors (E12-15)
 
 Sectors are each organisation's own list, not an enum. `SectorOption` holds one sector: `key`

@@ -44,10 +44,12 @@ export async function getSectorSettings(user: RbacUser): Promise<SectorSetting[]
 }
 
 export async function sectorSettings(db: TenantClient): Promise<SectorSetting[]> {
-  const [options, accounts, leads] = await Promise.all([
+  const [options, accounts, leads, rules] = await Promise.all([
     listSectorOptions(db),
     db.account.groupBy({ by: ["sector"], _count: { _all: true } }),
     db.lead.groupBy({ by: ["sector"], _count: { _all: true } }),
+    // Recommendation rules name sectors by key (E12-20); one they name cannot be deleted.
+    db.recommendationRule.findMany({ select: { sectors: true } }),
   ]);
   const count = (rows: { sector: string | null; _count: { _all: number } }[], key: string) =>
     rows.find((r) => r.sector === key)?._count._all ?? 0;
@@ -55,6 +57,7 @@ export async function sectorSettings(db: TenantClient): Promise<SectorSetting[]>
     ...o,
     accounts: count(accounts, o.key),
     leads: count(leads, o.key),
+    rules: rules.filter((r) => r.sectors.includes(o.key)).length,
   }));
 }
 

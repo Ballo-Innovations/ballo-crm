@@ -52,6 +52,7 @@ import { generateInsights, planInsightSync } from "./insights/service";
 import type { InsightSnapshot } from "./insights/types";
 import { buildWhitespaceMatrix, peerAdoption, topRecommendations } from "./recommender/service";
 import type { RecommendationResult } from "./recommender/types";
+import { loadRules } from "./rules/queries";
 import type { FocusItem, FocusList, RecommendationCard, ScoreExplanation } from "./types";
 import { runContractJobs } from "@/modules/contracts/mutations";
 
@@ -401,13 +402,15 @@ export async function computeRecommendations(
     },
   });
   if (!account) return null;
-  const [catalogue, openEscalations, peers] = await Promise.all([
+  const [catalogue, openEscalations, peers, rules] = await Promise.all([
     db.product.findMany({ select: { code: true, name: true, category: true, listPrice: true } }),
     db.engagementEvent.count({ where: { accountId, ...OPEN_ESCALATION } }),
     db.account.findMany({
       where: { sector: account.sector, id: { not: accountId } },
       select: { subscriptions: { where: { active: true }, select: { productCode: true } } },
     }),
+    // The organisation's own rules (E12-20): none means no recommendations.
+    loadRules(db),
   ]);
   const results = topRecommendations(
     {
@@ -425,6 +428,7 @@ export async function computeRecommendations(
     },
     catalogue,
     peerAdoption(peers.map((p) => p.subscriptions.map((s) => s.productCode))),
+    rules,
   );
   const names = catalogue.map(({ code, name }) => ({ code, name }));
   const { currency } = await getOrganisationLocale(db.organisationId);
@@ -631,7 +635,7 @@ export async function loadInsightSnapshot(
   db: Client,
   now: Date = new Date(),
 ): Promise<InsightSnapshot> {
-  const [sectors, deals, accounts, catalogue, renewals, lateItems, openCases] = await Promise.all([
+  const [sectors, deals, accounts, catalogue, renewals, lateItems, openCases, rules] = await Promise.all([
     listSectorOptions(db),
     db.opportunity.findMany({
       select: {
@@ -728,6 +732,7 @@ export async function loadInsightSnapshot(
         account: { select: { name: true } },
       },
     }),
+    loadRules(db),
   ]);
 
   const tourSince = now.getTime() - 180 * DAY_MS;
@@ -760,7 +765,7 @@ export async function loadInsightSnapshot(
     { whitespaceValue: number; top: { code: string; p: number } | null }
   >();
   for (const group of bySector.values()) {
-    for (const row of buildWhitespaceMatrix(group, catalogue).rows) {
+    for (const row of buildWhitespaceMatrix(group, catalogue, rules).rows) {
       const best = row.cells
         .flatMap((c) => (c.state === "recommended" ? [{ code: c.code, p: c.probability }] : []))
         .sort((x, y) => y.p - x.p)[0];

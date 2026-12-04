@@ -107,13 +107,20 @@ export type SectorSaveCheck =
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+/** Anything still uses it: accounts, leads or recommendation rules (E12-20). */
+export const inUse = (s: { accounts: number; leads: number; rules?: number }) =>
+  s.accounts + s.leads + (s.rules ?? 0) > 0;
+
 /** "3 accounts and 1 lead": what still uses a sector. */
-export function usageText(s: { accounts: number; leads: number }): string {
+export function usageText(s: { accounts: number; leads: number; rules?: number }): string {
   const parts = [
     ...(s.accounts ? [plural(s.accounts, "account")] : []),
     ...(s.leads ? [plural(s.leads, "lead")] : []),
+    ...(s.rules ? [plural(s.rules, "recommendation rule")] : []),
   ];
-  return parts.join(" and ");
+  return parts.length > 2
+    ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
+    : parts.join(" and ");
 }
 
 /**
@@ -139,7 +146,7 @@ export function planSectorSave(
 
   const sent = new Set(rows.flatMap((r) => (r.key ? [r.key] : [])));
   const removed = current.filter((s) => !sent.has(s.key));
-  const busy = removed.find((s) => s.accounts + s.leads > 0);
+  const busy = removed.find((s) => inUse(s));
   if (busy) {
     const message = `${busy.name} is used by ${usageText(busy)}, so it cannot be deleted. Rename or archive it instead.`;
     return { ok: false, message, fields: { _form: message } };
@@ -172,7 +179,7 @@ export function rowsFromProposal(
   });
   const kept = new Set(rows.flatMap((r) => (r.key ? [r.key] : [])));
   for (const s of current) {
-    if (!kept.has(s.key) && s.accounts + s.leads > 0) {
+    if (!kept.has(s.key) && inUse(s)) {
       rows.push({ key: s.key, name: s.name, archived: true });
     }
   }

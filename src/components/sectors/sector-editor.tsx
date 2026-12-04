@@ -24,6 +24,8 @@ export type SectorDraft = {
   /** Records using it; a sector in use cannot be deleted. */
   accounts: number;
   leads: number;
+  /** Recommendation rules naming it (E12-20). */
+  rules?: number;
 };
 
 /** Messages by row id and field, e.g. `"r3.name"`. */
@@ -68,7 +70,7 @@ export function SectorEditor({
     <div className="flex flex-col gap-3">
       <ul className="flex flex-col gap-2.5" aria-label="Sectors">
         {rows.map((r, i) => {
-          const used = r.accounts + r.leads;
+          const used = r.accounts + r.leads + (r.rules ?? 0);
           const label = r.name.trim() || "the new sector";
           const nameError = errors[`${r.id}.name`];
           const id = (part: string) => `sector-${r.id}-${part}`;

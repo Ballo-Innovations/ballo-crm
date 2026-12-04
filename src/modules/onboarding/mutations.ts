@@ -16,6 +16,10 @@ import { parseInput } from "@/lib/validation";
 import { productsError, saveLeadProfile } from "@/modules/lead-profile/mutations";
 import { catalogueOf } from "@/modules/lead-profile/queries";
 import { resolveSectors, unknownProducts } from "@/modules/lead-profile/service";
+import { addConfirmedRules } from "@/modules/intelligence/rules/mutations";
+import { ruleReferences } from "@/modules/intelligence/rules/queries";
+import { ruleReferenceErrors } from "@/modules/intelligence/rules/service";
+import type { RuleReferences } from "@/modules/intelligence/rules/types";
 import { saveStageSettings } from "@/modules/pipeline/mutations";
 import { hasMoneyRecorded } from "@/modules/organisations/queries";
 import { currencyChangeRefusal } from "@/modules/organisations/service";
@@ -162,6 +166,26 @@ export async function completeOnboarding(
     }
   }
 
+  // The rules it kept (E12-20) may name only products it is saving or already has: checked
+  // before anything is written, so a refused setup saves nothing.
+  const rules = setup.rules ?? [];
+  if (rules.length) {
+    const refs = await ruleReferences(db);
+    const withSetup: RuleReferences = {
+      ...refs,
+      productCodes: new Set([...refs.productCodes, ...setup.products.map((p) => p.code)]),
+      categories: new Set([...refs.categories, ...setup.products.map((p) => p.category)]),
+    };
+    rules.forEach((rule, i) => {
+      const first = Object.values(ruleReferenceErrors(rule, withSetup))[0];
+      if (first) {
+        throw new AppError("VALIDATION", `Recommendation rule ${i + 1}: ${first}`, {
+          [`rules.${i}`]: first,
+        });
+      }
+    });
+  }
+
   await saveStageSettings(user, setup.stages);
   // The sectors it confirmed (E12-15): matching ones keep their key, unused ones go.
   if (setup.sectors) await applyProposedSectors(user, setup.sectors);
@@ -182,6 +206,8 @@ export async function completeOnboarding(
           create: { code, ...product },
         });
       }
+      // Added once: an organisation that already has rules keeps them (E12-20).
+      await addConfirmedRules(user, rules);
       await platformDb.organisation.update({
         where: { id: org.id },
         data: { onboardedAt: org.onboardedAt ?? now },

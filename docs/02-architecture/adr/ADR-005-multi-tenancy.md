@@ -126,6 +126,5 @@ interactive transactions the app uses. It remains the right second layer and is 
   `timeZone`, set in onboarding and Settings, Organisation): money is shown in its currency and
   never converted, dates in its zone, and the nightly job runs after 02:00 its own time.
   BalloCRM's own prices and payments stay in kwacha.
-- Not built yet (E12 tickets): free-form stages beyond the six, per-organisation
-  recommendation rules, and RLS. (Per-organisation webhook secrets were added by E12-19, and
-  per-organisation sectors by E12-15.)
+- Not built yet (E12 tickets): free-form stages beyond the six, and RLS. (Per-organisation
+  webhook secrets were added by E12-19, sectors by E12-15 and recommendation rules by E12-20.)
