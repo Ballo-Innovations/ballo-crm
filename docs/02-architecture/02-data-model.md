@@ -80,6 +80,9 @@ organisation's own list, without rewriting a deal:
   so deleting a whole organisation still cascades). The column default stays `QUALIFY`; the app
   always sets the stage itself.
 - Won and lost are the rows keyed `CLOSED_WON` and `CLOSED_LOST`; the app never deletes them.
+- `StageChange.fromStage`/`toStage`, `ForecastSnapshotDeal.stage` and `DiscoveryGuide.stageKey`
+  become text keys too, without a foreign key: history and guides outlive a removed stage. The
+  migration runs after the ones that created those tables.
 - The `Stage` enum is dropped. Code names a standard key through `DefaultStage`, and won and lost
   through `WON_STAGE` and `LOST_STAGE` (`src/modules/pipeline/types.ts`).
 
