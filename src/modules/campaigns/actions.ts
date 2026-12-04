@@ -42,6 +42,9 @@ import {
 } from "./types";
 import { z } from "zod";
 
+import { createNextStepTask, replyAssist, type ReplyAssist } from "./replies";
+import { enrolInSequence, listSequences, saveSequence, type SequenceRow } from "./sequences";
+
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
 async function sessionUser() {
@@ -167,5 +170,41 @@ export async function playMessageAction(
     await sessionUser();
     const { playKey, channel } = parseInput(audienceSchema, input);
     return playOf(playKey).messages[channel];
+  });
+}
+
+// ---- Replies ----
+
+export async function replyAssistAction(contactId: string): Promise<ActionResult<ReplyAssist | null>> {
+  return run(async () => replyAssist(await sessionUser(), String(contactId)));
+}
+
+export async function nextStepTaskAction(input: unknown) {
+  return run(async () => {
+    const out = await createNextStepTask(await sessionUser(), input);
+    revalidatePath("/messages");
+    return out;
+  });
+}
+
+// ---- Sequences ----
+
+export async function listSequencesAction(): Promise<ActionResult<SequenceRow[]>> {
+  return run(async () => listSequences(await sessionUser()));
+}
+
+export async function saveSequenceAction(input: unknown) {
+  return run(async () => {
+    const out = await saveSequence(await sessionUser(), input);
+    revalidatePath("/campaigns");
+    return out;
+  });
+}
+
+export async function enrolAction(input: unknown) {
+  return run(async () => {
+    const out = await enrolInSequence(await sessionUser(), input);
+    revalidateComms();
+    return out;
   });
 }

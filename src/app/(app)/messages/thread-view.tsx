@@ -9,6 +9,7 @@ import {
   Mail,
   MessageCircle,
   MessageSquare,
+  Sparkles,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -16,6 +17,8 @@ import { notify } from "@/components/feedback/notify";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
+import { nextStepTaskAction, replyAssistAction } from "@/modules/campaigns/actions";
+import type { ReplyAssist } from "@/modules/campaigns/replies";
 import { retryMessageAction, sendMessageAction } from "@/modules/messages/actions";
 import { smsCounter, unavailableReason } from "@/modules/messages/service";
 import {
@@ -337,6 +340,8 @@ function Composer({
   const field =
     "bg-soft w-full rounded-2xl border-[1.5px] border-transparent px-3.5 py-2.5 text-sm outline-none focus-visible:border-ink placeholder:text-mute";
 
+  const lastIn = thread.messages.at(-1)?.direction === "in";
+
   return (
     <form
       className="border-line flex flex-col gap-2.5 border-t px-4 py-3 md:px-5"
@@ -346,6 +351,16 @@ function Composer({
       }}
       aria-label={`Message ${contact.name}`}
     >
+      {lastIn && (
+        <ReplyHelp
+          key={thread.messages.at(-1)?.id}
+          contactId={contact.id}
+          onUse={(text) => {
+            setDraft({ body: text });
+            bodyRef.current?.focus();
+          }}
+        />
+      )}
       <div role="radiogroup" aria-label="Channel" className="flex flex-wrap items-center gap-1.5">
         {MESSAGE_CHANNELS.map((c) => {
           const on = c === channel;
@@ -438,5 +453,69 @@ function Composer({
         {!firstError && <span className="ml-auto hidden md:inline">Ctrl or ⌘ + Enter to send</span>}
       </p>
     </form>
+  );
+}
+
+/**
+ * Help with the latest reply: what kind of reply it is, the next steps (one click makes the
+ * task) and a suggested answer to put in the box. Loads after the conversation opens.
+ */
+function ReplyHelp({ contactId, onUse }: { contactId: string; onUse: (text: string) => void }) {
+  const [help, setHelp] = useState<ReplyAssist | null | "loading" | "error">("loading");
+  const [made, setMade] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let live = true;
+    replyAssistAction(contactId).then((r) => {
+      if (live) setHelp(r.ok ? r.data : "error");
+    });
+    return () => {
+      live = false;
+    };
+  }, [contactId]);
+  if (help === null || help === "error") return null;
+  if (help === "loading")
+    return <p className="text-mute text-xs">Brutus is reading the reply…</p>;
+  return (
+    <section aria-label="Reply help" className="bg-soft flex flex-col gap-2 rounded-2xl p-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <Sparkles aria-hidden className="size-3.5" />
+        <span className="font-semibold">{help.labelText}</span>
+        {help.steps
+          .filter((s) => s.task)
+          .map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              disabled={made.has(s.key)}
+              onClick={async () => {
+                const r = await nextStepTaskAction({ contactId, label: help.label, step: s.key });
+                if (!r.ok) return notify.error(r.error.message);
+                setMade((m) => new Set(m).add(s.key));
+                notify.success("Task added");
+              }}
+              className="border-line bg-card hover:bg-shell h-7 rounded-full border px-2.5 font-semibold disabled:opacity-50"
+            >
+              {made.has(s.key) ? `${s.label}: added` : s.label}
+            </button>
+          ))}
+      </div>
+      {help.label !== "UNSUBSCRIBE" && (
+        <div className="flex items-start gap-2">
+          <p className="flex-1 text-sm">{help.suggestedReply}</p>
+          <button
+            type="button"
+            onClick={() => onUse(help.suggestedReply)}
+            className="text-ink shrink-0 text-xs font-semibold underline"
+          >
+            Use this
+          </button>
+        </div>
+      )}
+      {help.label === "UNSUBSCRIBE" && (
+        <p className="text-mute text-xs">
+          A STOP reply puts them on the do-not-contact list automatically.
+        </p>
+      )}
+    </section>
   );
 }

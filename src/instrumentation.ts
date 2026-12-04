@@ -1,6 +1,6 @@
 /**
  * Runs once when the server starts. Starts the in-process job schedulers on the Node runtime
- * only: the nightly recompute (E4-05) and the lead sources (E13-04). Each decides whether jobs
+ * only: the nightly recompute (E4-05), the lead sources (E13-04) and the comms tick (campaigns and sequences). Each decides whether jobs
  * are enabled for this environment.
  *
  * The imports must sit inside a positive `=== "nodejs"` branch: webpack drops that branch from
@@ -14,5 +14,7 @@ export async function register() {
     startScheduler();
     const { startLeadSourceScheduler } = await import("@/modules/leadgen/scheduler");
     startLeadSourceScheduler();
+    const { startCommsScheduler } = await import("@/modules/campaigns/scheduler");
+    startCommsScheduler();
   }
 }
