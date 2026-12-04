@@ -532,3 +532,86 @@ describe("unknown routes", () => {
     assert.equal((await res.json()).status, 404);
   });
 });
+
+// E13-05: lead source feeds, the platform apps' OAuth stand-in and the Meta Send API.
+const postJson = (url, body) =>
+  fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+describe("lead source feeds", () => {
+  test("serves a source's fixtures and 404s an unknown key", async () => {
+    const { url } = await startMock();
+    const res = await fetch(`${url}/leadgen/feeds/whatsapp`);
+    assert.equal(res.status, 200);
+    const feed = await res.json();
+    assert.equal(feed.source, "whatsapp");
+    assert.ok(feed.fixtures && typeof feed.fixtures === "object");
+    assert.equal((await fetch(`${url}/leadgen/feeds/no-such-source`)).status, 404);
+    assert.equal((await fetch(`${url}/leadgen/feeds/..%2Fsrc`)).status, 404);
+  });
+});
+
+describe("mock OAuth", () => {
+  test("a code grants fresh accounts of every kind; the same code answers the same", async () => {
+    const { url } = await startMock();
+    const first = await (await postJson(`${url}/oauth/meta/token`, { code: "mock_a" })).json();
+    assert.deepEqual(
+      first.accounts.map((a) => a.provider),
+      ["FACEBOOK", "INSTAGRAM", "WHATSAPP"],
+    );
+    assert.ok(first.expires_in > 0);
+    const again = await (await postJson(`${url}/oauth/meta/token`, { code: "mock_a" })).json();
+    assert.deepEqual(again.accounts, first.accounts);
+    const other = await (await postJson(`${url}/oauth/meta/token`, { code: "mock_b" })).json();
+    assert.notEqual(other.accounts[0].id, first.accounts[0].id);
+  });
+
+  test("a refresh token gives a new access token once", async () => {
+    const { url } = await startMock();
+    const grant = await (await postJson(`${url}/oauth/linkedin/token`, { code: "mock_c" })).json();
+    const res = await postJson(`${url}/oauth/linkedin/token`, {
+      refresh_token: grant.refresh_token,
+    });
+    assert.equal(res.status, 200);
+    assert.notEqual((await res.json()).access_token, grant.access_token);
+    const reused = await postJson(`${url}/oauth/linkedin/token`, {
+      refresh_token: grant.refresh_token,
+    });
+    assert.equal(reused.status, 400);
+  });
+
+  test("subscribe, unsubscribe and revoke answer; an unknown provider is 404", async () => {
+    const { url } = await startMock();
+    const sub = await postJson(`${url}/oauth/meta/subscriptions`, {
+      account: "p1",
+      action: "subscribe",
+    });
+    assert.equal((await sub.json()).subscribed, true);
+    const unsub = await postJson(`${url}/oauth/meta/subscriptions`, {
+      account: "p1",
+      action: "unsubscribe",
+    });
+    assert.equal((await unsub.json()).subscribed, false);
+    assert.equal(
+      (await (await postJson(`${url}/oauth/meta/revoke`, { account: "p1" })).json()).revoked,
+      true,
+    );
+    assert.equal((await postJson(`${url}/oauth/nope/token`, { code: "x" })).status, 404);
+  });
+});
+
+describe("Meta Send API", () => {
+  test("a reply gets a message id; a missing recipient is 400", async () => {
+    const { url } = await startMock();
+    const ok = await postJson(`${url}/meta/messages`, {
+      recipient: { id: "psid1" },
+      message: { text: "Hi" },
+    });
+    assert.equal(ok.status, 200);
+    assert.match((await ok.json()).message_id, /^m_/);
+    assert.equal((await postJson(`${url}/meta/messages`, { message: { text: "Hi" } })).status, 400);
+  });
+});

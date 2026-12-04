@@ -46,6 +46,21 @@ const envSchema = z.object({
   // Lead engine (E13-02): encrypts lead source secrets and channel tokens at rest. 32+ characters,
   // different in every environment. Blank = connecting a channel is refused.
   LEADGEN_ENCRYPTION_KEY: z.preprocess(blankToUndefined, z.string().min(32).optional()),
+  // Platform-wide apps for the lead engine (E13-05). One app per provider serves every
+  // organisation: each organisation connects its own accounts (OAuth) and the app's webhook
+  // calls are routed by account id. Blank = that provider cannot be connected and its webhook
+  // answers 503 "not set up". In mock mode the connect flow uses mock-integrations, so only the
+  // secrets that sign webhooks matter there.
+  META_APP_ID: z.preprocess(blankToUndefined, z.string().optional()),
+  META_APP_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  // The token Meta echoes on the GET subscription challenge (set in the app's webhook settings).
+  META_VERIFY_TOKEN: z.preprocess(blankToUndefined, z.string().optional()),
+  // Graph API base with its version. Blank = https://graph.facebook.com/v21.0.
+  META_GRAPH_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
+  LINKEDIN_CLIENT_ID: z.preprocess(blankToUndefined, z.string().optional()),
+  LINKEDIN_CLIENT_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  TIKTOK_APP_ID: z.preprocess(blankToUndefined, z.string().optional()),
+  TIKTOK_APP_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
   // Per-organisation webhook secrets (E12-19): encrypts them at rest (AES-256-GCM). 32+
   // characters, different in every environment, never changed once secrets exist (they would no
   // longer decrypt). Blank = organisations cannot make their own secret.
@@ -75,4 +90,20 @@ const webhookEnvSchema = envSchema.pick({
  */
 export function getWebhookEnv(): z.infer<typeof webhookEnvSchema> {
   return webhookEnvSchema.parse(process.env);
+}
+
+const leadWebhookEnvSchema = envSchema.pick({
+  INTEGRATION_MODE: true,
+  LEADGEN_ENCRYPTION_KEY: true,
+  META_APP_SECRET: true,
+  META_VERIFY_TOKEN: true,
+  TIKTOK_APP_SECRET: true,
+});
+
+/**
+ * Only what the lead webhook receiver needs (E13-05), for the same reason as `getWebhookEnv`:
+ * an unrelated broken variable must not turn every lead callback into a failure.
+ */
+export function getLeadWebhookEnv(): z.infer<typeof leadWebhookEnvSchema> {
+  return leadWebhookEnvSchema.parse(process.env);
 }

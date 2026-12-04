@@ -999,6 +999,8 @@ enum NotificationKind {
   QUOTE_ACCEPTED
   APPROVAL_REQUESTED
   MEETING_BOOKED
+  /// A connected channel's token is about to expire or was refused (E13-05).
+  CHANNEL_NEEDS_ATTENTION
 }
 
 /// In-app notifications for one user (bell in the top bar).

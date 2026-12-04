@@ -13,6 +13,7 @@ import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
+import { releaseOrganisationChannels } from "@/modules/leadgen/channels/store";
 
 import { assertPlatformAdmin, CONSOLE_FIELDS, platformOrganisationSlug } from "./queries";
 import { applyCommand } from "./service";
@@ -90,6 +91,11 @@ export async function runConsoleCommand(
         select: CONSOLE_FIELDS,
       }),
   );
+  // A suspended organisation's channel tokens are revoked and deleted, its webhook subscriptions
+  // removed and its channel sources stopped (E13-05). Never throws.
+  if (command.action === "suspend") {
+    await releaseOrganisationChannels(org.id, { actor, reason: "SUSPENDED" });
+  }
   const { id, name, plan, status, trialEndsAt } = saved;
   return { id, name, plan, status, trialEndsAt };
 }

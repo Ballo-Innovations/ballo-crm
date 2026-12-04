@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
@@ -5,8 +7,10 @@ import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
 import type { IntakeItem, IntakeOutcome } from "@/modules/pipeline/intake/types";
+import { sealValue } from "@/modules/integrations/webhook-secrets/service";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
+import { disconnectChannel } from "./channels/store";
 import {
   acceptSuggestedLead,
   linkLeadIdentity,
@@ -27,6 +31,9 @@ import {
   searchMergeTargets,
 } from "./queries";
 import { parseReviewParams } from "./service";
+import { handleLeadWebhook } from "./webhooks/handler";
+import { generateLeadSourceSecret } from "./webhooks/mutations";
+import { leadSecretContext } from "./webhooks/service";
 
 // ADR-005 for the lead engine intake (E13-03): account matching, merging and dedupe happen only
 // inside the organisation. Two organisations hold the same company, the same website, the same
@@ -269,6 +276,86 @@ describe("the Lead sources page stays inside the organisation (E13-09)", () => {
     expect(await b.org.db.leadSource.findFirstOrThrow({ where: { key: "tenders" } })).toEqual(
       bBefore,
     );
+  });
+});
+
+describe("lead webhooks and connected channels stay inside the organisation (E13-05)", () => {
+  const KEY = `${TAG}-leadgen-encryption-key-at-least-32-chars`;
+  const config = {
+    key: KEY,
+    metaAppSecret: `${TAG}-meta`,
+    metaVerifyToken: undefined,
+    tiktokAppSecret: undefined,
+  };
+  const hmac = (secret: string, body: string) =>
+    `sha256=${createHmac("sha256", secret).update(body, "utf8").digest("hex")}`;
+  const post = (source: string, slug: string | null, body: string, h: Record<string, string>) =>
+    handleLeadWebhook(
+      {
+        method: "POST",
+        source,
+        query: new URLSearchParams(slug ? { org: slug } : {}),
+        headers: { get: (n: string) => h[n.toLowerCase()] ?? null },
+        rawBody: body,
+      },
+      { config: () => config, now: () => AT },
+    );
+
+  it("one organisation's source secret never verifies a call for another", async () => {
+    const saved = process.env.LEADGEN_ENCRYPTION_KEY;
+    process.env.LEADGEN_ENCRYPTION_KEY = KEY;
+    try {
+      const { secret } = await generateLeadSourceSecret(a.admin, { key: "events" });
+      const aBox = (await a.org.db.leadSource.findFirstOrThrow({ where: { key: "events" } }))
+        .secret;
+      // B holds A's sealed value: it is bound to A's row, so it does not open for B.
+      await b.org.db.leadSource.upsert({
+        where: { organisationId_key: { organisationId: b.org.id, key: "events" } },
+        create: { key: "events", secret: aBox },
+        update: { secret: aBox },
+      });
+      const body = JSON.stringify({ event: "x" });
+      const toB = await post("events", b.org.slug, body, { "x-signature": hmac(secret, body) });
+      expect(toB.status).toBe(503);
+      const bSecret = `${TAG}-b-secret`;
+      await b.org.db.leadSource.updateMany({
+        where: { key: "events" },
+        data: { secret: sealValue(bSecret, KEY, leadSecretContext(b.org.id, "events")) },
+      });
+      expect(
+        (await post("events", a.org.slug, body, { "x-signature": hmac(bSecret, body) })).status,
+      ).toBe(401);
+      expect(
+        (await post("events", b.org.slug, body, { "x-signature": hmac(secret, body) })).status,
+      ).toBe(401);
+      expect(
+        (await post("events", b.org.slug, body, { "x-signature": hmac(bSecret, body) })).status,
+      ).toBe(202);
+      expect(await a.org.db.integrationLog.count({ where: { adapter: "LEAD_WEBHOOK" } })).toBe(0);
+    } finally {
+      if (saved === undefined) delete process.env.LEADGEN_ENCRYPTION_KEY;
+      else process.env.LEADGEN_ENCRYPTION_KEY = saved;
+    }
+  });
+
+  it("A's connected account routes only to A, and B cannot see or disconnect it", async () => {
+    const page = await a.org.db.channelConnection.create({
+      data: { provider: "FACEBOOK", externalAccountId: `${TAG}-page-a` },
+    });
+    const body = JSON.stringify({
+      object: "page",
+      entry: [{ id: `${TAG}-page-a`, messaging: [{}] }],
+    });
+    const res = await post("meta", null, body, {
+      "x-hub-signature-256": hmac(`${TAG}-meta`, body),
+    });
+    expect(res.status).toBe(202);
+    expect(await a.org.db.integrationLog.count({ where: { adapter: "LEAD_WEBHOOK" } })).toBe(1);
+    // B's one row is its own events call above; the page's call wrote nothing in B.
+    expect(await b.org.db.integrationLog.count({ where: { adapter: "LEAD_WEBHOOK" } })).toBe(1);
+    expect(await code(disconnectChannel(b.admin, { id: page.id }))).toBe("NOT_FOUND");
+    expect(await b.org.db.channelConnection.count({ where: { id: page.id } })).toBe(0);
+    expect(await a.org.db.channelConnection.count({ where: { id: page.id } })).toBe(1);
   });
 });
 

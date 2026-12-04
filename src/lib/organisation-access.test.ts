@@ -240,8 +240,18 @@ describe("the platform client", () => {
     "modules/integrations/webhook-store.ts",
     // The scheduler's advisory lock is one per server, not per organisation.
     "modules/intelligence/scheduler.ts",
+    // E13-05: connected channel accounts. The account id is unique across the platform, so a
+    // connect checks no other organisation holds it; releasing (disconnect, suspension) deletes
+    // the token and stops the sources with an explicit organisation filter, which must work for
+    // an organisation that may no longer write (taking access away is always allowed); the
+    // token check walks every organisation's expiring tokens like the tick does.
+    "modules/leadgen/channels/store.ts",
     // The lead source tick's advisory lock, likewise one per server (E13-04).
     "modules/leadgen/scheduler.ts",
+    // E13-05: a platform app's webhook names an account, not an organisation: the account is
+    // looked up across the platform (like a slug in lib/organisation.ts), then everything goes
+    // through that organisation's tenant client.
+    "modules/leadgen/webhooks/handler.ts",
     // E15-09: a public material link (/m/<code>) names its organisation by its code.
     "modules/materials/queries.ts",
     "modules/onboarding/mutations.ts",

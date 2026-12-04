@@ -23,6 +23,7 @@ import {
 import { parseAuditParams } from "@/modules/cims/service";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { getLeadSourcesView, listSourceRuns } from "@/modules/leadgen/queries";
+import { listLeadWebhooks } from "@/modules/leadgen/webhooks/queries";
 import { listInvites } from "@/modules/organisations/queries";
 import { getRuleOptions, listRules } from "@/modules/automation/queries";
 import { listCustomFields } from "@/modules/customfields/queries";
@@ -47,6 +48,7 @@ import { BillingTab } from "./billing-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
 import { LeadSourcesLoading, LeadSourcesTab } from "./lead-sources-tab";
+import { LeadWebhooksLoading, LeadWebhooksSection } from "./lead-webhooks-section";
 import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
 import { SectorsLoading, SectorsTab } from "./sectors-tab";
@@ -116,9 +118,14 @@ export default async function SettingsPage({
         ) : tab === "integrations" ? (
           <IntegrationsTab
             webhooks={
-              <Suspense fallback={<WebhookSecretsLoading />}>
-                <WebhookSecretsServer user={user} />
-              </Suspense>
+              <>
+                <Suspense fallback={<WebhookSecretsLoading />}>
+                  <WebhookSecretsServer user={user} />
+                </Suspense>
+                <Suspense fallback={<LeadWebhooksLoading />}>
+                  <LeadWebhooksServer user={user} />
+                </Suspense>
+              </>
             }
           />
         ) : tab === "lead-sources" ? (
@@ -206,6 +213,11 @@ export default async function SettingsPage({
       </Suspense>
     </>
   );
+}
+
+/** The lead webhooks and connected channels (E13-05), streamed in like the secrets. */
+async function LeadWebhooksServer({ user }: { user: SessionUser }) {
+  return <LeadWebhooksSection data={await listLeadWebhooks(user).catch(() => "error" as const)} />;
 }
 
 /** Read inside its own boundary, so the Integrations tab shows at once and the secrets stream in. */

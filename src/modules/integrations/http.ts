@@ -25,10 +25,18 @@ export function createFetchHttpClient(
         method: req.method,
         headers: {
           accept: "application/json",
-          ...(req.body === undefined ? {} : { "content-type": "application/json" }),
+          ...(req.form
+            ? { "content-type": "application/x-www-form-urlencoded" }
+            : req.body === undefined
+              ? {}
+              : { "content-type": "application/json" }),
           ...req.headers,
         },
-        body: req.body === undefined ? undefined : JSON.stringify(req.body),
+        body: req.form
+          ? new URLSearchParams(req.form).toString()
+          : req.body === undefined
+            ? undefined
+            : JSON.stringify(req.body),
         signal: controller.signal,
       });
       const text = await res.text();

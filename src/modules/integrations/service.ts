@@ -652,6 +652,9 @@ export function summariseLogRow(row: {
     detail = `Delivery receipt · ${str(event.status) ?? "unknown"}`;
   } else if (event.type === "reply") {
     detail = `Reply from ${str(event.from) ?? "unknown sender"}`;
+  } else if (str(p.summary)) {
+    // Lead webhooks and channel connections (E13-05) write their own one-line summary.
+    detail = str(p.summary) as string;
   } else {
     detail = "OK";
   }

@@ -29,40 +29,52 @@ function aesKey(key: string): Buffer {
   return createHash("sha256").update(key, "utf8").digest();
 }
 
-function aad(owner: SecretOwner): Buffer {
-  return Buffer.from(`webhook-secret:${owner.organisationId}:${owner.kind}`, "utf8");
+function aad(owner: SecretOwner): string {
+  return `webhook-secret:${owner.organisationId}:${owner.kind}`;
 }
 
 /**
- * Encrypts a secret for storage: AES-256-GCM with a fresh 12-byte IV, as
- * `v1:<iv>:<tag>:<ciphertext>` (base64url). The organisation and webhook are authenticated data,
- * so a value copied onto another organisation's row does not decrypt there.
+ * Encrypts a value for storage: AES-256-GCM with a fresh 12-byte IV, as
+ * `v1:<iv>:<tag>:<ciphertext>` (base64url). `context` is authenticated data naming the row the
+ * value belongs to, so a value copied onto another row (another organisation) does not decrypt
+ * there. Shared by every secret stored at rest: webhook secrets (E12-19), lead source secrets and
+ * channel tokens (E13-05).
  */
-export function encryptSecret(secret: string, key: string, owner: SecretOwner): string {
+export function sealValue(value: string, key: string, context: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", aesKey(key), iv);
-  cipher.setAAD(aad(owner));
-  const data = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
+  cipher.setAAD(Buffer.from(context, "utf8"));
+  const data = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
   return [VERSION, iv, tag, data]
     .map((p) => (typeof p === "string" ? p : p.toString("base64url")))
     .join(":");
 }
 
-/** The stored secret in clear, or null when it cannot be read (other key, other row, tampered). */
-export function decryptSecret(box: string, key: string, owner: SecretOwner): string | null {
+/** The sealed value in clear, or null when it cannot be read (other key, other row, tampered). */
+export function openValue(box: string, key: string, context: string): string | null {
   const parts = box.split(":");
   if (parts.length !== 4 || parts[0] !== VERSION) return null;
   try {
     const [iv, tag, data] = parts.slice(1).map((p) => Buffer.from(p, "base64url"));
     if (iv.length !== 12 || tag.length !== 16) return null;
     const decipher = createDecipheriv("aes-256-gcm", aesKey(key), iv);
-    decipher.setAAD(aad(owner));
+    decipher.setAAD(Buffer.from(context, "utf8"));
     decipher.setAuthTag(tag);
     return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
   } catch {
     return null;
   }
+}
+
+/** A webhook secret sealed for its row (organisation and webhook), see `sealValue`. */
+export function encryptSecret(secret: string, key: string, owner: SecretOwner): string {
+  return sealValue(secret, key, aad(owner));
+}
+
+/** The stored webhook secret in clear, or null when it cannot be read. */
+export function decryptSecret(box: string, key: string, owner: SecretOwner): string | null {
+  return openValue(box, key, aad(owner));
 }
 
 export type AcceptedSecretsOptions = SecretOwner & {

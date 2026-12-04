@@ -9,6 +9,7 @@ import { organisationPlan, writableOrganisationIds } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { jobsEnabled } from "@/modules/intelligence/service";
 
+import { checkChannelTokens } from "./channels/store";
 import { ensureLeadSources, runSource, type RunnerDeps, type SourceRunResult } from "./runner";
 import { runCapped, sourcesToRun } from "./service";
 import { sourceDefinition } from "./sources/registry";
@@ -121,6 +122,9 @@ async function tickUnlocked(
   }
   const settled = await runCapped(tasks, opts.caps ?? LEAD_SOURCE_CAPS);
   const runs = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
+  // Connected channels (E13-05): renew tokens about to expire, or tell the admins once. A tick
+  // limited to some organisations (tests) leaves the platform-wide check out.
+  if (!opts.organisationIds) await checkChannelTokens({ now });
   return { runs, failedOrganisations };
 }
 

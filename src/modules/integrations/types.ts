@@ -255,10 +255,12 @@ export type IntegrationLogWriter = (entry: IntegrationLogEntry) => Promise<{ id:
 // ---------------------------------------------------------------------------------------------
 
 export type HttpRequest = {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "DELETE";
   url: string;
   headers?: Record<string, string>;
   body?: unknown;
+  /** Sent as application/x-www-form-urlencoded instead of a JSON body (OAuth token calls). */
+  form?: Record<string, string>;
   timeoutMs?: number;
 };
 

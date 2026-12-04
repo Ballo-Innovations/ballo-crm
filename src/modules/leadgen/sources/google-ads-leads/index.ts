@@ -5,6 +5,7 @@
 import { LeadChannel } from "@prisma/client";
 
 import { notBuilt } from "../define";
+import { GOOGLE_ADS_WEBHOOK } from "../webhook-presets";
 import items from "./fixtures/items.json";
 
 export const source = notBuilt({
@@ -17,4 +18,5 @@ export const source = notBuilt({
   plan: "GROWTH",
   defaultIntervalMinutes: null,
   fixtures: { items },
+  webhook: GOOGLE_ADS_WEBHOOK,
 });

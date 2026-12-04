@@ -42,6 +42,21 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - Accounts: Quick add and the command palette have New account, which opens a form in the
   Accounts drawer (name, sector, tier, lifecycle, city, website, size; managers pick the owner)
   and opens the new account once saved. The empty Accounts list offers it too.
+- Lead engine webhooks (E13-05): `GET/POST /api/v1/webhooks/leads/{source}` verifies each call
+  with the verifier its source declares (HMAC with the organisation's own secret, the Meta or
+  TikTok app signature, the Google Ads form key, the `hub.verify_token` challenge), is rate
+  limited, logs every call and hands the payload to the source's parse and the lead intake; a
+  provider retry is a duplicate. The Meta app's one callback (`/leads/meta`) routes each entry to
+  WhatsApp, Messenger, Instagram, comments or lead ads, and to the organisation that connected
+  the account, so one payload for two organisations is split. Settings, Integrations lists the
+  lead webhooks with "Make secret" and "Send test webhook", and connects or disconnects Meta,
+  LinkedIn and TikTok accounts (OAuth, tokens sealed with `LEADGEN_ENCRYPTION_KEY`); a token about
+  to expire or refused tells the admins once, and suspending an organisation revokes its tokens
+  and stops its channel sources. A ConversationAdapter sends replies on WhatsApp, Messenger,
+  Instagram, SMS and email (BalloAds in live mode), refusing do-not-contact people.
+  mock-integrations serves each source's fixtures (`pnpm leads:feeds`) and a mock OAuth;
+  `pnpm leads:replay` replays a recorded payload against a local app.
+
 - Messages: the New message picker lists matching leads with an "Open lead" link, and "Add a
   contact" saves someone new on an account (name and a phone or email) and opens the
   conversation with them.
