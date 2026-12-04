@@ -44,7 +44,7 @@ export function summaryFactLines(f: ContractSummaryFacts): string[] {
 
 export function buildSummaryPrompt(f: ContractSummaryFacts): string {
   return [
-    "You are helping a sales or legal colleague at a connectivity and data-centre provider in Zambia.",
+    "Summarise a customer contract for a colleague at a connectivity and data-centre provider in Zambia. Describe the contract; do not sell or suggest other products.",
     "In two or three plain sentences (under 400 characters), say what this contract commits both sides to, then name the one term most worth checking before it is sent. Write nothing else: no greeting, no list, no quotation marks.",
     "Use only the facts below. Do not add any number, date, price or product that is not listed.",
     "",
