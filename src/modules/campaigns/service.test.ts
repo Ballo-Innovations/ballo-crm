@@ -1,0 +1,258 @@
+import { describe, expect, it } from "vitest";
+
+import { smsSize } from "@/modules/templates/service";
+
+import {
+  acceptDraft,
+  bestHour,
+  CAMPAIGN_KEYS,
+  CAMPAIGN_PLAYS,
+  checkMessage,
+  draftFallback,
+  holdReason,
+  inQuietHours,
+  localClock,
+  nextSendSlot,
+  parseDraft,
+  personalise,
+  placeholdersIn,
+  playOf,
+  rankSuggestions,
+  variantFor,
+  type DraftFacts,
+} from "./service";
+
+describe("campaign plays", () => {
+  it("has a play for every key, each with a message on every channel", () => {
+    expect(CAMPAIGN_PLAYS.map((p) => p.key).sort()).toEqual([...CAMPAIGN_KEYS].sort());
+    for (const p of CAMPAIGN_PLAYS) {
+      for (const ch of ["sms", "email", "whatsapp"] as const) {
+        expect(p.messages[ch].body.length).toBeGreaterThan(0);
+        if (ch !== "sms") expect(p.messages[ch].subject.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("uses only the fields each play has", () => {
+    for (const p of CAMPAIGN_PLAYS) {
+      const allowed = new Set([
+        "contact_first_name",
+        "company",
+        "sender_name",
+        "owner_name",
+        "meeting_link",
+        ...p.fields,
+      ]);
+      for (const m of Object.values(p.messages)) {
+        for (const f of placeholdersIn(`${m.subject} ${m.body}`)) expect(allowed).toContain(f);
+      }
+    }
+  });
+
+  it("keeps every SMS template to one part once personalised with typical values", () => {
+    for (const p of CAMPAIGN_PLAYS) {
+      const text = personalise(p.messages.sms.body, {
+        contact_first_name: "Ruth",
+        company: "Kafue Foods",
+        sender_name: "Natasha Mwanza",
+        deal_name: "Head office fibre",
+        renewal_date: "30 Jan 2027",
+        product: "Managed Wi-Fi",
+      });
+      expect(smsSize(text).segments, p.key).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe("rankSuggestions", () => {
+  it("drops empty plays and puts the biggest first, ties in table order", () => {
+    const out = rankSuggestions({ renewals: 4, new_leads: 4, upsell: 9, at_risk: 0 });
+    expect(out.map((s) => s.key)).toEqual(["upsell", "new_leads", "renewals"]);
+    expect(out[0]).toMatchObject({ count: 9, goal: "upsell", audience: "contacts" });
+  });
+
+  it("says what happens to a lead after an intro", () => {
+    expect(rankSuggestions({ new_leads: 1 })[0]!.after).toMatch(/Contacted/);
+  });
+});
+
+describe("personalise", () => {
+  it("fills each field and gives a neutral word for a missing one", () => {
+    expect(personalise("Hi {{contact_first_name}} at {{ company }}", { company: "Acme" })).toBe(
+      "Hi there at Acme",
+    );
+  });
+
+  it("leaves a placeholder that is not a field alone", () => {
+    expect(personalise("Hi {{nickname}}", {})).toBe("Hi {{nickname}}");
+  });
+});
+
+describe("parseDraft", () => {
+  it("reads the subject line of an email draft", () => {
+    expect(parseDraft("Subject: Renewal\n\nHi there.", "email")).toEqual({
+      subject: "Renewal",
+      body: "Hi there.",
+    });
+  });
+  it("keeps an SMS whole", () => {
+    expect(parseDraft("Subject: x\n\nHi", "sms").body).toBe("Subject: x\n\nHi");
+  });
+});
+
+describe("acceptDraft", () => {
+  const facts: DraftFacts = {
+    play: playOf("renewals"),
+    channel: "email",
+    organisation: "Luangwa Networks",
+  };
+
+  it("accepts a draft that uses this play's fields", () => {
+    const r = acceptDraft(
+      "Subject: Your renewal on {{renewal_date}}\n\nHi {{contact_first_name}}, can we review {{company}}'s service before then?\n\n{{sender_name}}",
+      facts,
+    );
+    expect(r.ok).toBe(true);
+  });
+
+  it("refuses a field the play does not have", () => {
+    const r = acceptDraft("Subject: Hi\n\nHi {{contact_first_name}}, about {{deal_name}}?", facts);
+    expect(r).toEqual({ ok: false, reason: "unknown placeholder" });
+  });
+
+  it("refuses an invented number", () => {
+    const r = acceptDraft("Subject: Hi\n\nRenew now and save 20 percent, {{contact_first_name}}.", facts);
+    expect(r).toEqual({ ok: false, reason: "number not in the facts" });
+  });
+
+  it("refuses an email without a subject", () => {
+    expect(acceptDraft("Hi {{contact_first_name}}, shall we talk?", facts)).toEqual({
+      ok: false,
+      reason: "no subject",
+    });
+  });
+
+  it("refuses an SMS over 160 characters", () => {
+    const r = acceptDraft("Hi {{contact_first_name}}, " + "a".repeat(170) + ".", {
+      ...facts,
+      channel: "sms",
+    });
+    expect(r).toEqual({ ok: false, reason: "too long" });
+  });
+
+  it("falls back to the play's own message, or a plain check-in with no play", () => {
+    expect(draftFallback({ play: playOf("upsell"), channel: "sms" })).toBe(
+      playOf("upsell").messages.sms,
+    );
+    expect(draftFallback({ play: null, channel: "email" }).subject).toBe("Checking in");
+  });
+});
+
+describe("timing", () => {
+  it("handles quiet hours that cross midnight", () => {
+    expect(inQuietHours(20, 19, 7)).toBe(true);
+    expect(inQuietHours(6, 19, 7)).toBe(true);
+    expect(inQuietHours(7, 19, 7)).toBe(false);
+    expect(inQuietHours(12, 12, 14)).toBe(true);
+    expect(inQuietHours(12, 9, 9)).toBe(false);
+  });
+
+  const zone = { quietStart: 19, quietEnd: 7, timeZone: "Africa/Lusaka" };
+
+  it("sends now inside working hours", () => {
+    const tue10 = new Date("2026-12-08T08:00:00Z"); // 10:00 in Lusaka
+    expect(nextSendSlot(tue10, zone)).toEqual(tue10);
+  });
+
+  it("moves a send at night to 07:00 the next working morning", () => {
+    const tue21 = new Date("2026-12-08T19:00:00Z"); // 21:00
+    const slot = nextSendSlot(tue21, zone);
+    expect(slot.toISOString()).toBe("2026-12-09T05:00:00.000Z");
+    expect(localClock(slot, "Africa/Lusaka").hour).toBe(7);
+  });
+
+  it("skips the weekend", () => {
+    const sat = new Date("2026-12-12T10:00:00Z");
+    expect(localClock(nextSendSlot(sat, zone), "Africa/Lusaka").weekday).toBe(1);
+  });
+
+  it("finds a set hour for best-time sends", () => {
+    const slot = nextSendSlot(new Date("2026-12-08T08:30:00Z"), zone, { hour: 15 });
+    expect(slot.toISOString()).toBe("2026-12-08T13:00:00.000Z");
+  });
+
+  it("picks the hour with the best reply rate, or 10:00 with too little data", () => {
+    expect(bestHour([{ weekday: 1, hour: 9, sent: 5, replied: 4 }])).toBe(10);
+    expect(
+      bestHour([
+        { weekday: 1, hour: 9, sent: 10, replied: 1 },
+        { weekday: 2, hour: 14, sent: 10, replied: 6 },
+        { weekday: 3, hour: 16, sent: 2, replied: 2 },
+      ]),
+    ).toBe(14);
+  });
+});
+
+describe("variantFor", () => {
+  it("gives the same person the same version, and splits a crowd roughly in half", () => {
+    expect(variantFor("s", "p1")).toBe(variantFor("s", "p1"));
+    const ids = Array.from({ length: 400 }, (_, i) => `id${i}`);
+    const a = ids.filter((id) => variantFor("seed", id) === "A").length;
+    expect(a).toBeGreaterThan(150);
+    expect(a).toBeLessThan(250);
+  });
+});
+
+describe("holdReason", () => {
+  const now = new Date("2026-12-08T10:00:00Z");
+  const clear = {
+    lastCampaignAt: null,
+    inSequence: false,
+    openCase: false,
+    needsConsent: false,
+    consent: false,
+  };
+
+  it("lets a person through when nothing holds them", () => {
+    expect(holdReason(clear, 3, now)).toBeNull();
+  });
+
+  it("names each hold", () => {
+    expect(holdReason({ ...clear, needsConsent: true }, 3, now)).toMatch(/consent/);
+    expect(holdReason({ ...clear, openCase: true }, 3, now)).toMatch(/support case/);
+    expect(holdReason({ ...clear, inSequence: true }, 3, now)).toMatch(/sequence/);
+    expect(
+      holdReason({ ...clear, lastCampaignAt: new Date("2026-12-06T10:00:00Z") }, 3, now),
+    ).toBe("Messaged by a campaign 2 days ago");
+  });
+
+  it("lets a person through once the cap has passed", () => {
+    expect(
+      holdReason({ ...clear, lastCampaignAt: new Date("2026-12-01T10:00:00Z") }, 3, now),
+    ).toBeNull();
+  });
+});
+
+describe("checkMessage", () => {
+  it("warns about a long SMS, a missing call to action and spam words", () => {
+    const notes = checkMessage(
+      { subject: "", body: `FREE offer. ${"x".repeat(200)}` },
+      "sms",
+      smsSize,
+    ).map((n) => n.text);
+    expect(notes.some((t) => /SMS parts/.test(t))).toBe(true);
+    expect(notes.some((t) => /call to action/.test(t))).toBe(true);
+    expect(notes.some((t) => /spam: free/.test(t))).toBe(true);
+    expect(notes.some((t) => /Not personalised/.test(t))).toBe(true);
+  });
+
+  it("is quiet for a good message", () => {
+    expect(
+      checkMessage(
+        { subject: "", body: "Hi {{contact_first_name}}, could we talk this week?" },
+        "sms",
+        smsSize,
+      ),
+    ).toEqual([]);
+  });
+});

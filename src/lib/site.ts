@@ -81,18 +81,18 @@ export const primaryNav: NavItem[] = [
     summary: "Templates, PDF generation, e-signature and renewals.",
   },
   {
-    title: "Engagement",
+    title: "Communications",
     href: "/engagement",
-    epic: "E3",
+    epic: "E3, E9, E14, E19",
     spec: "docs/03-design/02-wireframes.md",
-    summary: "DC tours, demos and events, with engagement analytics.",
-  },
-  {
-    title: "Messages",
-    href: "/messages",
-    epic: "E9",
-    spec: "docs/03-design/01-design-system.md",
-    summary: "SMS, email and WhatsApp with customer contacts, beside the account.",
+    summary:
+      "Engagement (tours, demos, events), messages by SMS, email and WhatsApp, the template library and campaigns.",
+    tabs: [
+      { title: "Engagement", href: "/engagement" },
+      { title: "Messages", href: "/messages" },
+      { title: "Templates", href: "/templates" },
+      { title: "Campaigns", href: "/campaigns" },
+    ],
   },
   {
     title: "Settings",

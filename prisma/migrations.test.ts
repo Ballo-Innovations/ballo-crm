@@ -57,8 +57,9 @@ describe("prisma migrations", () => {
     // SyncedItemKind; 51 with E19-01: SegmentKind, CampaignStatus, SendTimeMode,
     // CampaignSendStatus, HandoverStatus, CaseSeverity and CaseStatus; 54 with E18-01:
     // CustomFieldEntity, CustomFieldType and WebhookDeliveryStatus; one fewer once Stage became
-    // each organisation's own list (E12-17).
-    expect(enums).toHaveLength(55);
+    // each organisation's own list (E12-17); 57 with communications: TemplateApproval and
+    // WhatsAppTemplateStatus.
+    expect(enums).toHaveLength(57);
   });
 
   it("are locked to PostgreSQL", () => {

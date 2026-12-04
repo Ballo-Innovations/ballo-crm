@@ -21,7 +21,6 @@ import { z } from "zod";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
-import { db as rootDb } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { assertOrganisationWritable } from "@/lib/organisation";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
@@ -64,7 +63,7 @@ export const CHANNEL_OF: Record<TemplateChannel, CampaignChannel> = {
 };
 
 export async function commsSettings(organisationId: string): Promise<CommsSettings> {
-  const org = await rootDb.organisation.findUnique({
+  const org = await tenantDb(organisationId).organisation.findFirst({
     where: { id: organisationId },
     select: {
       commsQuietStart: true,
@@ -572,7 +571,7 @@ export async function actorFor(
   organisationId: string,
   userId: string,
 ): Promise<SessionUser | null> {
-  const m = await rootDb.membership.findFirst({
+  const m = await tenantDb(organisationId).membership.findFirst({
     where: { organisationId, userId, active: true },
     select: { role: true, teamId: true, user: { select: { id: true, email: true, name: true } } },
   });

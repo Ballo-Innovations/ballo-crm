@@ -30,8 +30,10 @@ describe("matchTab", () => {
   });
 
   it("matches items without tabs, and nothing else", () => {
-    expect(at("/engagement")).toBe("Engagement/-");
-    expect(at("/messages")).toBe("Messages/-");
+    expect(at("/engagement")).toBe("Communications/Engagement");
+    expect(at("/messages")).toBe("Communications/Messages");
+    expect(at("/templates")).toBe("Communications/Templates");
+    expect(at("/campaigns")).toBe("Communications/Campaigns");
     expect(at("/settings/users")).toBe("Settings/-");
     expect(at("/kit")).toBeNull();
     expect(at("/leadsx")).toBeNull();

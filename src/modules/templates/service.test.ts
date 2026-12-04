@@ -24,7 +24,7 @@ const FULL = {
 };
 
 describe("the merge fields table", () => {
-  it("holds the six fields the ticket names", () => {
+  it("holds the six fields the ticket names, then the campaign fields", () => {
     expect(MERGE_FIELDS.map((f) => f.key)).toEqual([
       "contact_first_name",
       "company",
@@ -32,6 +32,9 @@ describe("the merge fields table", () => {
       "product",
       "deal_amount",
       "meeting_link",
+      "sender_name",
+      "deal_name",
+      "renewal_date",
     ]);
   });
 });
