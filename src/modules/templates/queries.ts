@@ -29,7 +29,8 @@ import {
 } from "./types";
 
 /** Who may add, change, switch off and delete templates. */
-export const TEMPLATE_MANAGERS: readonly Role[] = [Role.ADMIN, Role.MANAGER];
+/** Who may add and change templates. Marketing writes them too; with approval on, theirs wait. */
+export const TEMPLATE_MANAGERS: readonly Role[] = [Role.ADMIN, Role.MANAGER, Role.MARKETING];
 
 export const TEMPLATE_FIELDS = {
   id: true,
@@ -40,6 +41,17 @@ export const TEMPLATE_FIELDS = {
   stageKey: true,
   active: true,
   updatedAt: true,
+  purpose: true,
+  language: true,
+  design: true,
+  approval: true,
+  waName: true,
+  waCategory: true,
+  waHeader: true,
+  waFooter: true,
+  waButtons: true,
+  waStatus: true,
+  waReason: true,
 } as const;
 
 export type SavedTemplate = Prisma.MessageTemplateGetPayload<{ select: typeof TEMPLATE_FIELDS }>;
@@ -49,17 +61,38 @@ export function toTemplateRow(t: SavedTemplate): TemplateRow {
     ...t,
     stageKey: t.stageKey as TemplateRow["stageKey"],
     updatedAt: t.updatedAt.toISOString(),
+    design: Array.isArray(t.design) ? (t.design as TemplateRow["design"]) : null,
+    waButtons: Array.isArray(t.waButtons) ? (t.waButtons as TemplateRow["waButtons"]) : null,
   };
 }
 
-/** Every template, switched off ones too, for the people who manage them. */
+/** Who approves templates when the organisation asks for approval. */
+export const TEMPLATE_APPROVERS: readonly Role[] = [Role.ADMIN, Role.MANAGER];
+
+/**
+ * Every template, switched off ones too, with how often campaigns used it and got a reply.
+ * Anyone who sends messages may look; TEMPLATE_MANAGERS may change them.
+ */
 export async function listTemplates(user: RbacUser): Promise<TemplateRow[]> {
-  assertRole(user, TEMPLATE_MANAGERS);
-  const rows = await tenantDb(user.organisationId).messageTemplate.findMany({
+  assertCan(user, "engagement.log");
+  const db = tenantDb(user.organisationId);
+  const rows = await db.messageTemplate.findMany({
     select: TEMPLATE_FIELDS,
     orderBy: [{ channel: "asc" }, { name: "asc" }],
   });
-  return rows.map(toTemplateRow);
+  const used = await db.campaign.findMany({
+    where: { templateId: { in: rows.map((r) => r.id) } },
+    select: { templateId: true, sends: { select: { status: true, repliedAt: true } } },
+  });
+  const stats = new Map<string, { sent: number; replied: number }>();
+  for (const c of used) {
+    if (!c.templateId) continue;
+    const s = stats.get(c.templateId) ?? { sent: 0, replied: 0 };
+    s.sent += c.sends.filter((x) => x.status === "SENT" || x.status === "DELIVERED").length;
+    s.replied += c.sends.filter((x) => x.repliedAt).length;
+    stats.set(c.templateId, s);
+  }
+  return rows.map((r) => ({ ...toTemplateRow(r), stats: stats.get(r.id) ?? { sent: 0, replied: 0 } }));
 }
 
 /** The templates a composer offers for a channel and, when the record has one, its stage. */
@@ -67,7 +100,7 @@ export async function listComposerTemplates(user: RbacUser, raw: unknown): Promi
   assertCan(user, "engagement.log");
   const want = parseInput(composerQuerySchema, raw);
   const rows = await tenantDb(user.organisationId).messageTemplate.findMany({
-    where: { active: true, channel: want.channel },
+    where: { active: true, channel: want.channel, approval: "APPROVED" },
     select: TEMPLATE_FIELDS,
   });
   return templatesFor(rows, want).map(toTemplateRow);

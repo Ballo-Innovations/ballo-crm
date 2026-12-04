@@ -17,6 +17,13 @@ import {
   setTemplateActive,
   updateTemplate,
 } from "./mutations";
+import {
+  addCampaignTemplates,
+  decideTemplate,
+  refreshWhatsAppStatuses,
+  sendTestEmail,
+  submitWhatsAppTemplate,
+} from "./library";
 import { listComposerTemplates, resolveTemplate, TEMPLATE_MANAGERS } from "./queries";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
@@ -77,4 +84,24 @@ export async function resolveTemplateAction(
   subject: { type: "contact" | "lead" | "opportunity"; id: string },
 ) {
   return run((user) => resolveTemplate(user, id, subject), false);
+}
+
+export async function decideTemplateAction(id: string, approve: boolean) {
+  return run((user) => decideTemplate(user, id, approve));
+}
+
+export async function submitWhatsAppTemplateAction(id: string) {
+  return run((user) => submitWhatsAppTemplate(user, id));
+}
+
+export async function refreshWhatsAppStatusesAction() {
+  return run((user) => refreshWhatsAppStatuses(user));
+}
+
+export async function sendTestEmailAction(id: string) {
+  return run((user) => sendTestEmail(user, id), false);
+}
+
+export async function addCampaignTemplatesAction() {
+  return run((user) => addCampaignTemplates(user));
 }
