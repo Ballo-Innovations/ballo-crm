@@ -1,9 +1,16 @@
 "use client";
 
-import { useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Plus } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
+import {
+  FillWithBrutus,
+  FilledNote,
+  FormChecks,
+  readFields,
+  useFill,
+} from "@/components/assist/form-assist";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
@@ -26,6 +33,9 @@ import { FilesPanel } from "@/components/files/files-panel";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { leadHintsAction } from "@/modules/assist/actions";
+import { leadChecks } from "@/modules/assist/service";
+import { LEAD_FIELDS, type DuplicateHint, type LeadFields } from "@/modules/assist/types";
 import { formatPhone } from "@/modules/accounts/phone";
 import {
   convertLeadAction,
@@ -43,7 +53,7 @@ import {
   EDITABLE_LEAD_STATUSES,
   LEAD_CHANNELS,
   LEAD_STATUS_LABEL,
-  LEAD_STATUSES,
+  WORKED_LEAD_STATUSES,
   LEAD_KIND_LABEL,
   OPEN_LEAD_STATUSES,
   type LeadListParams,
@@ -72,7 +82,7 @@ const groups = (sectors: readonly SectorOption[]): FilterGroup[] => [
   {
     key: "status",
     label: "Status",
-    options: LEAD_STATUSES.map((v) => ({ value: v, label: LEAD_STATUS_LABEL[v] })),
+    options: WORKED_LEAD_STATUSES.map((v) => ({ value: v, label: LEAD_STATUS_LABEL[v] })),
   },
   {
     key: "sector",
@@ -176,6 +186,7 @@ export function LeadsList({
   canEdit,
   accounts,
   owners,
+  fill = null,
 }: {
   params: LeadListParams;
   result: LeadListResult;
@@ -186,6 +197,8 @@ export function LeadsList({
   accounts: { id: string; name: string }[];
   /** Users a manager or admin may assign; empty hides the Owner field. */
   owners: { id: string; name: string }[];
+  /** Values from Brutus's confirm card for the new-lead form (E5-13). */
+  fill?: Record<string, string> | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -401,6 +414,7 @@ export function LeadsList({
             lead={current}
             accounts={accounts}
             owners={owners}
+            fill={isNew ? fill : null}
             onDone={() => setOpen(null)}
             onConverted={(oppId) => router.push(`/pipeline?open=${oppId}`)}
           />
@@ -468,14 +482,26 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
 
 const FIX_TOAST = "lead-form-errors";
 
+const LEAD_LABELS: Record<string, string> = {
+  company: "Company",
+  contactName: "Contact name",
+  email: "Email",
+  phone: "Phone",
+  source: "Source",
+  sector: "Sector",
+  notes: "Notes",
+};
+
 function LeadForm({
   lead,
   owners,
+  fill = null,
   onDone,
   onCancel,
 }: {
   lead: LeadRow | null;
   owners: { id: string; name: string }[];
+  fill?: Record<string, string> | null;
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -491,6 +517,42 @@ function LeadForm({
     input: Record<string, string>;
   } | null>(null);
   const createAnyway = useRef(false);
+  // Smart forms (E5-11 to E5-14), for a new lead only.
+  const assist = !lead;
+  const filler = useFill(form, LEAD_FIELDS);
+  const [fields, setFields] = useState<LeadFields>({});
+  const [duplicates, setDuplicates] = useState<DuplicateHint[]>([]);
+  const company = fields.company ?? "";
+  const email = fields.email ?? "";
+
+  useEffect(() => {
+    if (!assist) return;
+    if (fill && Object.keys(fill).length) filler.apply(fill, "proposal");
+    setFields(readFields(form.current, LEAD_FIELDS));
+    // Once, on open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The duplicate check, a moment after the company or email stops changing.
+  useEffect(() => {
+    if (!assist) return;
+    if (company.trim().length < 3 && !email.includes("@")) {
+      setDuplicates([]);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      leadHintsAction({ company, email }).then((res) => {
+        if (live && res.ok) setDuplicates(res.data.duplicates);
+      });
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [assist, company, email]);
+
+  const checks = assist ? leadChecks(fields, duplicates) : [];
 
   function fixing(name: string) {
     if (!(name in errors)) return;
@@ -542,12 +604,19 @@ function LeadForm({
     <form
       ref={form}
       onSubmit={submit}
-      onChange={(e) =>
-        fixing(e.target instanceof HTMLElement ? (e.target.getAttribute("name") ?? "") : "")
-      }
+      onChange={(e) => {
+        fixing(e.target instanceof HTMLElement ? (e.target.getAttribute("name") ?? "") : "");
+        if (assist) setFields(readFields(form.current, LEAD_FIELDS));
+      }}
       noValidate
       className="flex flex-col gap-1"
     >
+      {assist && (
+        <div className="flex flex-col gap-2 pb-1">
+          <FillWithBrutus form="lead" onFill={(values, source) => filler.apply(values, source)} />
+          <FilledNote filled={filler.filled} labels={LEAD_LABELS} onUndo={filler.undo} />
+        </div>
+      )}
       <PillField
         name="company"
         label="Company"
@@ -701,6 +770,7 @@ function LeadForm({
         />
       )}
 
+      {assist && <FormChecks checks={checks} />}
       <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel
@@ -718,17 +788,21 @@ function LeadEditor({
   lead,
   accounts,
   owners,
+  fill = null,
   onDone,
   onConverted,
 }: {
   lead: LeadRow | null;
   accounts: { id: string; name: string }[];
   owners: { id: string; name: string }[];
+  fill?: Record<string, string> | null;
   onDone: () => void;
   onConverted: (opportunityId: string) => void;
 }) {
   const [converting, setConverting] = useState(false);
-  if (!lead) return <LeadForm lead={null} owners={owners} onDone={onDone} onCancel={onDone} />;
+  if (!lead) {
+    return <LeadForm lead={null} owners={owners} fill={fill} onDone={onDone} onCancel={onDone} />;
+  }
   if (converting) {
     return (
       <ConvertForm

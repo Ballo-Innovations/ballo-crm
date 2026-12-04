@@ -196,7 +196,7 @@ Added in one migration by E15-01 (`20261203190500_quoting`). Every new table has
 
 ## Capture and visibility (E17)
 
-Added in one migration by E17-01 (`20261203200000_capture`). Every new table has
+Added in one migration by E17-01 (`20261203205000_capture`). Every new table has
 `organisationId`; row-level security comes with E12-09 for all tables at once. Amounts are
 ngwee; `Target.amount` and the snapshot totals are `BIGINT` because a team's quarter can pass
 2^31 ngwee.

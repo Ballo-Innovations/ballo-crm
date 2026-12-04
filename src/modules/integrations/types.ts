@@ -103,6 +103,8 @@ export type OutboundEmail = {
   html?: string;
   templateId?: string;
   variables?: Record<string, string>;
+  /** With `html`: BalloAds keeps the (tokenised) HTML as an email template under this name. */
+  saveAsTemplateName?: string;
 };
 
 /** One WhatsApp message: the title is the template header (BalloAds `subject`). */

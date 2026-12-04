@@ -14,8 +14,12 @@ import {
   linkLeadIdentity,
   mergeSuggestedLead,
   rejectSuggestedLead,
+  reviewSuggestedLeads,
+  runLeadSourceNow,
   unlinkLeadIdentity,
+  updateLeadSource,
 } from "./mutations";
+import { searchMergeTargets } from "./queries";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -52,4 +56,54 @@ export async function linkLeadIdentityAction(
 
 export async function unlinkLeadIdentityAction(leadId: string, identityId: string) {
   return run((user) => unlinkLeadIdentity(user, leadId, identityId));
+}
+
+export async function reviewSuggestedLeadsAction(input: {
+  action: "accept" | "reject";
+  ids: string[];
+  reason?: string;
+}) {
+  return run((user) => reviewSuggestedLeads(user, input));
+}
+
+/** The merge picker's search: open leads the user may merge this one into (a read). */
+export async function searchMergeTargetsAction(leadId: string, q: string) {
+  return read((user) => searchMergeTargets(user, leadId, String(q ?? "")));
+}
+
+/** A read: signed in, no revalidation. */
+async function read<T>(work: (user: SessionUser) => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+    return { ok: true, data: await work(user) };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+// ---------- Settings, Lead sources (E13-09) ----------
+
+function runSettings<T>(work: (user: SessionUser) => Promise<T>) {
+  return run(async (user) => {
+    const out = await work(user);
+    revalidatePath("/settings");
+    return out;
+  });
+}
+
+export async function updateLeadSourceAction(
+  key: string,
+  input: {
+    enabled?: boolean;
+    intervalMinutes?: number | string | null;
+    threshold?: number | string;
+    config?: Record<string, string | boolean>;
+  },
+) {
+  return runSettings((user) => updateLeadSource(user, key, input));
+}
+
+export async function runLeadSourceNowAction(key: string) {
+  return runSettings((user) => runLeadSourceNow(user, { key }));
 }

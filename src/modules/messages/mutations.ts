@@ -5,7 +5,7 @@
 
 import "server-only";
 
-import { Stance, type Prisma } from "@prisma/client";
+import { LeadChannel, MessageDirection, Stance, type Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
@@ -15,6 +15,7 @@ import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 import { createContact } from "@/modules/accounts/mutations";
+import { leadReadFilter, REVIEWED_ONLY } from "@/modules/pipeline/queries";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { getAdapter, type RegistryDeps } from "@/modules/integrations/registry";
 import type { AdapterResult } from "@/modules/integrations/types";
@@ -23,6 +24,9 @@ import { findSuppression } from "@/modules/privacy/store";
 import { channelsFor, markedRead, outboundTitle, resendContent, withDelivery } from "./service";
 import {
   addMessageContactSchema,
+  bulkSendSchema,
+  type BulkOutcome,
+  type BulkResult,
   CHANNEL_LABEL,
   MESSAGE_TYPES,
   OUTBOUND_TYPE,
@@ -324,4 +328,108 @@ export async function addMessageContact(user: SessionUser, raw: unknown): Promis
     stance: Stance.NEUTRAL,
   });
   return { id: contact.id };
+}
+
+const LEAD_CHANNEL: Record<MessageChannel, LeadChannel> = {
+  sms: LeadChannel.SMS,
+  email: LeadChannel.EMAIL,
+  whatsapp: LeadChannel.WHATSAPP,
+};
+
+/**
+ * Sends one message to a lead and stores it on the lead's conversation (LeadMessage), audited.
+ * Same rules as a contact: the channel's address must be on file and not on the do-not-contact list.
+ */
+async function sendToLead(
+  user: SessionUser,
+  leadId: string,
+  channel: MessageChannel,
+  content: { subject: string | null; body: string },
+  deps: MessageDeps,
+): Promise<BulkResult> {
+  const db = tenantDb(user.organisationId);
+  const lead = await db.lead.findFirst({
+    where: { AND: [{ id: leadId }, await leadReadFilter(user), REVIEWED_ONLY] },
+    select: { id: true, contactName: true, phone: true, email: true },
+  });
+  if (!lead)
+    return { id: leadId, name: "", status: "SKIPPED", error: "That lead is not available." };
+  const to = { name: lead.contactName, phone: lead.phone, email: lead.email };
+  if (!channelsFor(to)[channel]) {
+    const missing = channel === "email" ? "no email address" : "no phone number";
+    return { id: lead.id, name: to.name, status: "SKIPPED", error: `Has ${missing}.` };
+  }
+  try {
+    await assertMayContact(db, channel, to);
+  } catch (err) {
+    return { id: lead.id, name: to.name, status: "SKIPPED", error: (err as Error).message };
+  }
+  const sent = await deliver(user, channel, to, content, deps);
+  const body =
+    content.subject && channel !== "sms" ? `${content.subject}\n\n${content.body}` : content.body;
+  await withAudit(
+    {
+      actor: user,
+      entity: "LeadMessage",
+      entityId: (m: { id: string }) => m.id,
+      action: "CREATE",
+      after: (m: Record<string, unknown>) => m,
+    },
+    () =>
+      db.leadMessage.create({
+        data: {
+          leadId: lead.id,
+          channel: LEAD_CHANNEL[channel],
+          direction: MessageDirection.OUT,
+          externalId: sent.messageId,
+          body,
+          status: sent.status,
+          sentById: user.id,
+        },
+      }),
+  );
+  return { id: lead.id, name: to.name, status: sent.status, error: sent.error };
+}
+
+/**
+ * Compose once, send to many: the message goes to each picked contact or lead, one at a time, and
+ * is stored like a single send (contacts on the account timeline and in /messages, leads on the
+ * lead's conversation). Someone who cannot get it (no address, do-not-contact, gone) is skipped,
+ * not a failure of the whole send.
+ */
+export async function sendBulkMessage(
+  user: SessionUser,
+  raw: unknown,
+  deps: MessageDeps = {},
+): Promise<BulkOutcome> {
+  assertCan(user, "engagement.log");
+  const input = parseInput(bulkSendSchema, raw);
+  await assertOrganisationWritable(user.organisationId);
+  const subject =
+    input.channel === "email" ? input.subject : input.channel === "whatsapp" ? input.title : null;
+  const results: BulkResult[] = [];
+  for (const id of [...new Set(input.ids)]) {
+    if (input.audience === "leads") {
+      results.push(await sendToLead(user, id, input.channel, { subject, body: input.body }, deps));
+      continue;
+    }
+    const single =
+      input.channel === "email"
+        ? { channel: "email", contactId: id, subject: input.subject, body: input.body }
+        : input.channel === "whatsapp"
+          ? { channel: "whatsapp", contactId: id, title: input.title, body: input.body }
+          : { channel: "sms", contactId: id, body: input.body };
+    try {
+      const out = await sendMessage(user, single, deps);
+      results.push({ id, name: "", status: out.status, error: out.error });
+    } catch (err) {
+      results.push({ id, name: "", status: "SKIPPED", error: (err as Error).message });
+    }
+  }
+  return {
+    sent: results.filter((r) => r.status !== "FAILED" && r.status !== "SKIPPED").length,
+    failed: results.filter((r) => r.status === "FAILED").length,
+    skipped: results.filter((r) => r.status === "SKIPPED").length,
+    results,
+  };
 }

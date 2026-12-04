@@ -45,6 +45,7 @@ export const CONTRACT_STATUS_LABEL: Record<ContractStatus, string> = {
   ACTIVE: "Active",
   EXPIRED: "Expired",
   TERMINATED: "Terminated",
+  VOIDED: "Cancelled",
 };
 export const CONTRACT_STATUSES = Object.values(ContractStatus);
 
@@ -80,6 +81,40 @@ export const sendContractSchema = z.object({
 });
 export type SendContractInput = z.input<typeof sendContractSchema>;
 
+export const updateDraftSchema = z.object({
+  title: z.string().trim().max(160).optional().default(""),
+  values: z.record(z.string(), z.string().max(2000)),
+});
+
+export const reasonSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Say why, in a few words.")
+    .max(500, "Keep it under 500 characters."),
+});
+
+export const renewSchema = z.object({ createDeal: z.boolean().optional().default(false) });
+
+const templateBody = z
+  .string()
+  .trim()
+  .min(20, "Write the contract text.")
+  .max(60_000, "Keep the template under 60,000 characters.");
+
+export const templateSchema = z.object({
+  name: z.string().trim().min(2, "Name the template.").max(80, "Keep it under 80 characters."),
+  body: templateBody,
+});
+
+export const emailTemplatesSchema = z.record(
+  z.string(),
+  z
+    .string()
+    .trim()
+    .regex(/^\d{0,10}$/, "Use the number of the template in BalloAds."),
+);
+
 export const signSchema = z.object({
   token: z.string().trim().min(20).max(100),
   signature: z.string().min(1, "Add a signature to continue.").max(700_100),
@@ -108,9 +143,17 @@ export type SignerView = {
   email: string;
   order: number;
   signedAt: string | null;
+  sentAt: string | null;
+  viewedAt: string | null;
+  expiresAt: string | null;
+  reminderCount: number;
+  /** "ready" to sign, "waiting" for an earlier signer, "expired", or "used"/"closed". */
+  state: "ready" | "used" | "closed" | "waiting" | "expired";
   /** Only for the people who send contracts: the link to pass on by hand if an email is lost. */
   link: string | null;
 };
+
+export type ContractEvent = { at: string; text: string };
 
 export type ContractDetail = ContractRow & {
   opportunityId: string | null;
@@ -119,9 +162,28 @@ export type ContractDetail = ContractRow & {
   hasSignedPdf: boolean;
   signers: SignerView[];
   createdAt: string;
+  templateId: string;
+  /** The template text this contract renders from (its own copy). */
+  body: string;
+  values: MergeValues;
+  fields: string[];
+  terminatedAt: string | null;
+  terminationReason: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  renewedFrom: { id: string; title: string } | null;
+  renewal: { id: string; title: string; status: ContractStatus } | null;
+  risks: { key: string; level: "high" | "medium"; text: string }[];
+  events: ContractEvent[];
 };
 
 export type TemplateOption = { id: string; name: string; body: string; fields: string[] };
+export type TemplateRow = TemplateOption & {
+  version: number;
+  archived: boolean;
+  contracts: number;
+  updatedAt: string;
+};
 export type AccountOption = { id: string; name: string };
 
 export type RenewalRow = ContractRow & {
@@ -129,11 +191,16 @@ export type RenewalRow = ContractRow & {
   mark: RenewalMark;
   /** E19-05: the account's open support cases, oldest first. */
   openCases?: { id: string; subject: string; severity: CaseSeverity }[];
+  renewal: { id: string; status: ContractStatus } | null;
 };
 
 /** What the public signing page needs: nothing about other signers' tokens. */
 export type SigningView = {
-  state: "ready" | "used" | "closed";
+  state: "ready" | "used" | "closed" | "waiting" | "expired";
+  /** Once everyone has signed, a signer can download the signed copy with their link. */
+  signedPdf: boolean;
+  /** Who sent it: the organisation's name, shown in the header. */
+  orgName: string;
   signer: { name: string; email: string; signedAt: string | null };
   contract: { title: string; accountName: string; annualValue: number; text: string };
   waitingOn: number;

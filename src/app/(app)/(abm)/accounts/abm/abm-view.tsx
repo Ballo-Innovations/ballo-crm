@@ -66,6 +66,7 @@ const COLUMNS: Column<StrategicRow>[] = [
   {
     key: "tier",
     header: "Tier",
+    term: "tier",
     sortKey: "tier",
     cell: (r) => <Pill strong={r.tier === Tier.TIER1}>{TIER_LABEL[r.tier]}</Pill>,
   },
@@ -73,6 +74,7 @@ const COLUMNS: Column<StrategicRow>[] = [
   {
     key: "arr",
     header: "ARR",
+    term: "arr",
     sortKey: "arr",
     numeric: true,
     cell: (r) => <Money ngwee={r.arr} />,
@@ -80,6 +82,7 @@ const COLUMNS: Column<StrategicRow>[] = [
   {
     key: "engagement",
     header: "Engagement",
+    term: "engagement",
     sortKey: "engagement",
     numeric: true,
     cell: (r) => r.engagementScore,
@@ -87,6 +90,7 @@ const COLUMNS: Column<StrategicRow>[] = [
   {
     key: "pipeline",
     header: "Open pipeline",
+    term: "openPipeline",
     sortKey: "pipeline",
     numeric: true,
     cell: (r) => <Money ngwee={r.pipeline} />,

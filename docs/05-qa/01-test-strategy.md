@@ -9,7 +9,7 @@ the ticket asked rather than what the AI decided to build. The rules below apply
 | ----------- | ------------------------------ | -------------------------------------------------------------- | ------------------------------------------ | ----------------------------- |
 | Unit        | Vitest (`*.test.ts`)           | `service.ts` in every module; pure helpers in `src/lib`        | Every PR (`pnpm test:coverage`)            | each dev                      |
 | Integration | Vitest (`*.int.test.ts`) + DB  | server actions and queries with audit + RBAC, against Postgres | Every PR (`pnpm test:int`)                 | each dev; Dev A owns the kit  |
-| End-to-end  | Playwright (`e2e/*.spec.ts`)   | each user-facing feature, at desktop and 390px                 | Every PR (`pnpm test:e2e`)                 | the dev who builds the screen |
+| Real user   | Browser walkthrough            | the change that was built, at desktop and 390px                | Every ticket with a screen, before its PR  | the dev who builds the screen |
 | Manual      | Checklist (`02-test-cases.md`) | every demo beat + every role                                   | Dev C each evening on stage, all in week 3 | Dev C                         |
 | Performance | Lighthouse + manual            | dashboard, kanban, account 360 on full seed                    | Week 3 (E10-06)                            | Dev A                         |
 | Security    | Checklist in architecture/05   | auth, RBAC bypass attempts, token reuse                        | Week 3, and on every auth change           | Dev A                         |
@@ -17,19 +17,20 @@ the ticket asked rather than what the AI decided to build. The rules below apply
 ## Rules
 
 1. **Tests come from the acceptance criteria, not from the code.** Before writing code, list
-   each acceptance criterion of the ticket and the test that will prove it (unit, integration
-   or end-to-end). Write those tests first, from the ticket and the spec, and see them fail.
+   each acceptance criterion of the ticket and the test that will prove it (unit, integration,
+   or a browser walkthrough for what is only visible on screen). Write those tests first, from the ticket and the spec, and see them fail.
    `/start-ticket` produces this list.
 2. **Every acceptance criterion has a named test.** The PR description maps each criterion to
    the test that proves it. A criterion that cannot be automated (for example "rehearsed 3
    times") says "manual" and how it was checked.
-3. **End-to-end tests are written per feature, not nightly.** A ticket that adds or changes a
-   screen adds or extends a Playwright spec in the same PR, covering the ticket's main path.
-   The whole suite runs on every pull request and before every deploy. There is no nightly run.
-   E10-04 (the full demo journey) builds on these specs; it does not replace them.
-4. **Walk it in the browser before the PR.** For a UI ticket, the developer (or Claude through
-   the Playwright MCP server) opens the running app, walks the ticket's main path at desktop and
-   390px, and attaches screenshots to the PR.
+3. **No e2e suite.** Nobody writes, extends or runs Playwright specs in `e2e/` as a gate, and no
+   check waits on them. The specs still in `e2e/` are history, not a requirement.
+4. **Test what was built as a real user, in the browser.** For a change someone can see, the
+   developer (or Claude, through the Playwright or Chrome DevTools MCP server or a throwaway
+   script) opens the running app and walks the change the way a user would: sign in, reach the
+   screen through the menu, click, type, submit, go back, reload, with empty and wrong input, at
+   desktop and 390px. Screenshots are taken and looked at, and attached to the PR. Only the
+   change is walked, not the whole app.
 5. **A bug fix starts with a failing test.** Reproduce the bug in a test, see it fail, then fix
    it. The test stays in the suite.
 6. **Coverage floor.** Every `src/modules/**/service.ts` must keep at least 90% line, function
@@ -74,10 +75,6 @@ scoped, so it is proven by tests, not by review.
 6. **Sign-up, switching, seat limit and onboarding** are covered by
    `src/modules/organisations/signup.int.test.ts`,
    `src/modules/onboarding/onboarding.int.test.ts` and `src/lib/auth-session.test.ts`.
-7. **End-to-end specs run in the seeded demo organisation.** They import the database client
-   from `e2e/db.ts`, which sets the session setting that stamps their rows with the demo
-   organisation, and use its `withRole` and `demoMembership` helpers where a spec needs a
-   user's role or team. A spec never creates a `PrismaClient` of its own.
 
 ## AI features (Brutus narratives and one-liners)
 
@@ -128,14 +125,12 @@ facts)` rejects a reply that is empty, longer than 300 characters or three sente
 
 ## Commands
 
-| Command              | What it runs                                                            |
-| -------------------- | ----------------------------------------------------------------------- |
-| `pnpm test`          | Unit tests                                                              |
-| `pnpm test:coverage` | Unit tests with the coverage floor (run before every merge)             |
-| `pnpm test:int`      | Integration tests; needs `docker compose up -d db` and `pnpm db:deploy` |
-| `pnpm test:e2e`      | Playwright; starts `pnpm dev` itself, or set `E2E_BASE_URL`             |
-
-First time on a machine: `pnpm exec playwright install chromium`.
+| Command              | What it runs                                                             |
+| -------------------- | ------------------------------------------------------------------------ |
+| `pnpm test`          | Unit tests                                                               |
+| `pnpm test:coverage` | Unit tests with the coverage floor (run before every merge)              |
+| `pnpm test:int`      | Integration tests; needs `docker compose up -d db` and `pnpm db:deploy`  |
+| `pnpm verify`        | The gate after each ticket, sized to the change; `--full` once per batch |
 
 ## Where tests live
 
@@ -143,8 +138,7 @@ First time on a machine: `pnpm exec playwright install chromium`.
 - Integration: next to the file, `actions.int.test.ts` or `queries.int.test.ts`; tenant
   isolation in `isolation.int.test.ts`, one per module. The test organisation helper is
   `src/test/tenant.ts`.
-- End-to-end: `e2e/<module>.spec.ts`, one file per module, one `test` per user path. Shared
-  helpers in `e2e/helpers.ts`, the database client in `e2e/db.ts`. Every spec runs twice: desktop and 390px wide.
+- Browser walkthroughs: screenshots in the PR, not files in the repo.
 
 ## Bug triage
 

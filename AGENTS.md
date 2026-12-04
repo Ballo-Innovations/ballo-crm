@@ -40,7 +40,7 @@ before any non-trivial change.
 
 ## Locked design decisions (do not undo)
 
-The owner chose these one by one; they are guarded by tests in `e2e/landing.spec.ts`. Do not
+The owner chose these one by one. Do not
 change, revert or "tidy" them unless the developer asks for exactly that in this session. If a
 ticket or another branch seems to need a different colour, ask first. When resolving merge
 conflicts, keep these.
@@ -70,7 +70,7 @@ adding anything that is not on it.
 ## Commands
 
 `pnpm dev` · `pnpm db:migrate` · `pnpm db:seed --reset` · `pnpm test` · `pnpm test:coverage` ·
-`pnpm test:int` · `pnpm test:e2e` · `pnpm lint` · `pnpm typecheck` · `docker compose up`
+`pnpm test:int` · `pnpm verify` · `pnpm lint` · `pnpm typecheck` · `docker compose up`
 
 ## Conventions
 
@@ -117,8 +117,9 @@ adding anything that is not on it.
   `CommandPalette`, `KpiCard`, `AppButton`, `Pill`, `GradeBadge`, `EntityAvatar`, `DataTable`,
   `DockedDrawer` + `useOpenParam`, and the page states in `src/components/shared/page-states.tsx`.
   Toasts only through `notify` (`src/components/feedback/notify.tsx`). Compact money with
-  `formatZMWCompact`. App routes: `/dashboard /pipeline /accounts /leads /forecast /engagement
-/contracts /intelligence /settings` (`src/lib/site.ts`). Outside the app shell: `/signup`,
+  `formatZMWCompact`. Menu: Dashboard, Pipeline, Leads, Accounts, Contracts,
+  Engagement, Messages, Settings (`src/lib/site.ts`); `/forecast` and `/intelligence` are
+  Dashboard tabs and ABM an Accounts tab, each at its own URL, headed by `SectionHeader`. Outside the app shell: `/signup`,
   `/pricing`, `/onboarding` (and `/login`, `/enquiry`), and `/platform`, the platform admin
   console (E12-14), which is outside any organisation: `src/modules/platform/` is the only
   module that may read across organisations, behind `assertPlatformAdmin`.
@@ -135,21 +136,20 @@ Full rules: `docs/05-qa/01-test-strategy.md`. In short:
   code. List each criterion with the test that will prove it, write the tests, see them fail,
   then write the code.
 - Unit tests (`*.test.ts`) for `service.ts`; integration tests (`*.int.test.ts`) for server
-  actions and queries against a real database (never mock Prisma); a Playwright spec in `e2e/`
-  for every new or changed screen, in the same PR.
+  actions and queries against a real database (never mock Prisma). There is no e2e suite: do
+  not write or run Playwright specs in `e2e/` as a gate. A screen is tested by walking it in
+  the browser as a real user (below).
 - Integration tests build their own organisation with `createTestOrg` (`src/test/tenant.ts`)
   and remove it afterwards; they never rely on the seed. Every module keeps an
   `isolation.int.test.ts` (the same data in two organisations, neither can read or change the
   other's); a new query or mutation extends it.
-- End-to-end specs use the database client in `e2e/db.ts`, which writes into the seeded demo
-  organisation (`withRole`, `demoMembership` for role and team lookups).
 - A bug fix starts with a test that reproduces the bug.
 - Never edit, skip or delete a test, loosen an assertion or lower a threshold to get to green.
   If a test looks wrong, check the spec and tell the developer.
-- Walk a UI change in the running app at desktop and 390px before the PR.
-- Test as a real user: every implementation is followed by a Playwright walkthrough as a real
-  user (sign in, navigate through the menu, click, type, submit, reload, error paths) at desktop
-  and 390px, taking screenshots and reviewing them. Audit the UI, UX and functionality along the
+- Test what was built as a real user, in the browser: every change someone can see is walked in
+  the running app (sign in, navigate through the menu, click, type, submit, reload, empty and
+  wrong input) at desktop and 390px, with screenshots that are looked at. Only the change that
+  was built is walked, not the whole app. Audit the UI, UX and functionality along the
   way: fix what is in the change's scope, and report the other findings.
 - AI text (Brutus): no live call in any test; every reply passes `acceptNarrative` (no number
   or product that is not in the rule output) or falls back to the template. See "AI features" in

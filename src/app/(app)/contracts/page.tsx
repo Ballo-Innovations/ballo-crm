@@ -1,9 +1,12 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
+import { syncContractLifecycle } from "@/modules/contracts/mutations";
+import { parseFilter, parseSort } from "@/modules/contracts/service";
 import {
   getContract,
   listAccountOptions,
@@ -33,6 +36,10 @@ export default async function ContractsPage({
 
   const raw = await searchParams;
   const q = one(raw.q);
+  const filter = parseFilter(one(raw.status));
+  const sort = parseSort(one(raw.sort));
+  // Statuses follow the dates the moment the page is opened, not only overnight.
+  await syncContractLifecycle(user.organisationId).catch(() => null);
   const openId = one(raw.open) || null;
   const canSend = can(user, "contracts.send");
   const isNew = openId === "new" && canSend;
@@ -40,7 +47,7 @@ export default async function ContractsPage({
   const opportunityId = one(raw.opportunity) || null;
 
   const [result, contract, templates, accounts, prefill] = await Promise.all([
-    listContracts(user, q),
+    listContracts(user, q, { filter, sort }),
     openId && openId !== "new" ? getContract(user, openId).catch(() => "error" as const) : null,
     canSend ? listTemplates(user) : [],
     canSend ? listAccountOptions(user) : [],
@@ -49,21 +56,25 @@ export default async function ContractsPage({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-[26px] font-bold tracking-tight">Contracts</h1>
-        <Link
-          href="/contracts/renewals"
-          className="bg-soft hover:bg-line ml-auto rounded-full px-4 py-2 text-sm font-semibold"
-        >
-          Renewals
-        </Link>
-      </div>
+      <SectionHeader
+        actions={
+          <Link
+            href="/contracts/renewals"
+            className="bg-soft hover:bg-line ml-auto rounded-full px-4 py-2 text-sm font-semibold"
+          >
+            Renewals
+          </Link>
+        }
+      />
       <ContractsList
         q={q}
+        filter={filter}
+        sort={sort}
         result={result}
         openId={openId === "new" && !canSend ? null : openId}
         contract={contract}
         canSend={canSend}
+        canCreateDeals={can(user, "records.edit")}
         templates={templates}
         accounts={accounts}
         start={

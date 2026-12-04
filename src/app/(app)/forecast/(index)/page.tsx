@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -48,7 +49,7 @@ export default async function ForecastPage({
   if (!can(user, "dashboards.executive")) {
     return (
       <>
-        <h1 className="text-[26px] font-bold tracking-tight">Forecast</h1>
+        <SectionHeader />
         {targetsSection}
         <section className="bg-card rounded-card flex flex-col items-start gap-3 p-4 md:p-[26px]">
           <h2 className="text-lg font-semibold">The sector index is for managers</h2>
@@ -76,7 +77,7 @@ export default async function ForecastPage({
   if (data === "error") {
     return (
       <>
-        <h1 className="text-[26px] font-bold tracking-tight">Forecast</h1>
+        <SectionHeader />
         <DashboardLoadError />
       </>
     );
@@ -85,7 +86,7 @@ export default async function ForecastPage({
 
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Forecast</h1>
+      <SectionHeader />
       {targetsSection}
       {snapshots === "error" ? (
         <DashboardLoadError />

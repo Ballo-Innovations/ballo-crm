@@ -1,8 +1,10 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
+import { decodeFill } from "@/modules/assist/service";
 import {
   getLead,
   listAccountOptions,
@@ -10,16 +12,26 @@ import {
   listLeads,
 } from "@/modules/pipeline/queries";
 import { canEditLead, parseLeadListParams } from "@/modules/pipeline/service";
+import {
+  countSuggested,
+  getLeadReview,
+  getReviewLead,
+  listReviewLeads,
+} from "@/modules/leadgen/queries";
+import { parseReviewParams } from "@/modules/leadgen/service";
 import { sectorKeys } from "@/modules/sectors/queries";
 
 import { LeadsList } from "./leads-list";
+import { LeadsTabs } from "./leads-tabs";
+import { ReviewQueue } from "./review-queue";
 
 export const metadata: Metadata = { title: "Leads" };
 
 /**
  * Leads (E1-01): search, status and sector filters, pages, all in the URL. `?open=new` opens
  * the drawer to add a lead; `?open=<id>` edits one. Reps see their team's leads and the
- * unassigned pool; they change their own and the pool.
+ * unassigned pool; they change their own and the pool. `?view=suggested` (or `rejected`) is the
+ * review queue (E13-08), for anyone who can change leads.
  */
 export default async function LeadsPage({
   searchParams,
@@ -31,8 +43,35 @@ export default async function LeadsPage({
   if (!can(user, "records.view")) forbidden();
 
   const raw = await searchParams;
-  const params = parseLeadListParams(raw, await sectorKeys(user));
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
+  const reviews = can(user, "records.edit");
+  const suggestedCount = reviews ? await countSuggested(user).catch(() => null) : null;
+
+  // The review queue (E13-08): suggested and rejected leads, only here.
+  if (reviews && (raw.view === "suggested" || raw.view === "rejected")) {
+    const params = parseReviewParams(raw);
+    const [result, detail, review] = await Promise.all([
+      listReviewLeads(user, params).catch(() => "error" as const),
+      openId ? getReviewLead(user, openId).catch(() => "error" as const) : null,
+      openId ? getLeadReview(user, openId).catch(() => null) : null,
+    ]);
+    return (
+      <>
+        <SectionHeader />
+        <LeadsTabs view={params.view} suggested={suggestedCount} />
+        <ReviewQueue
+          key={params.view}
+          params={params}
+          result={result}
+          openId={openId}
+          lead={detail}
+          review={review}
+        />
+      </>
+    );
+  }
+
+  const params = parseLeadListParams(raw, await sectorKeys(user));
   const [result, lead] = await Promise.all([
     listLeads(user, params),
     openId && openId !== "new" ? getLead(user, openId).catch(() => "error" as const) : null,
@@ -45,9 +84,16 @@ export default async function LeadsPage({
     canEdit ? listLeadOwnerOptions(user) : [],
   ]);
 
+  // E5-13: "Edit in form" on Brutus's confirm card opens the new-lead form with its values.
+  const fill =
+    openId === "new" && canCreate
+      ? decodeFill("lead", typeof raw.fill === "string" ? raw.fill : undefined)
+      : null;
+
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Leads</h1>
+      <SectionHeader />
+      {reviews && <LeadsTabs view="all" suggested={suggestedCount} />}
       <LeadsList
         params={params}
         result={result}
@@ -57,6 +103,7 @@ export default async function LeadsPage({
         canEdit={canEdit}
         accounts={accounts}
         owners={owners}
+        fill={fill}
       />
     </>
   );

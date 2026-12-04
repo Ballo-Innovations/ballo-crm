@@ -38,6 +38,13 @@ export const EDITABLE_LEAD_STATUSES = LEAD_STATUSES.filter(
     s !== LeadStatus.REJECTED &&
     s !== LeadStatus.NURTURE,
 );
+/**
+ * The statuses of leads a person works, the ones the leads list shows and filters by. Suggested
+ * and rejected leads are seen only in the review queue (E13-08).
+ */
+export const WORKED_LEAD_STATUSES = LEAD_STATUSES.filter(
+  (s) => s !== LeadStatus.SUGGESTED && s !== LeadStatus.REJECTED,
+);
 // Sectors are each organisation's own list (E12-15): see src/modules/sectors.
 /** Leads still being worked: the ones that should have a next step (E14-02). */
 export const OPEN_LEAD_STATUSES: readonly LeadStatus[] = [

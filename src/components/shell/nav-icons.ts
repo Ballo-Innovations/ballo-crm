@@ -12,7 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-/** Icons live here (not in site.ts) so the nav config stays serialisable. */
+/** Icons live here (not in site.ts) so the nav config stays serialisable. Tabs keep theirs for the command palette. */
 export const NAV_ICONS: Record<string, LucideIcon> = {
   "/dashboard": LayoutDashboard,
   "/pipeline": Kanban,

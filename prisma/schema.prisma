@@ -210,6 +210,7 @@ enum ContractStatus {
   ACTIVE
   EXPIRED
   TERMINATED
+  VOIDED
 }
 
 enum InsightSeverity {
@@ -232,123 +233,125 @@ enum OrganisationStatus {
 
 /// A customer company (tenant). Every business record belongs to exactly one (ADR-005).
 model Organisation {
-  id                    String                  @id @default(cuid())
-  name                  String
+  id                     String                  @id @default(cuid())
+  name                   String
   /// Short name for links that have no signed-in user: the enquiry form, webhooks.
-  slug                  String                  @unique
-  plan                  Plan                    @default(STARTER)
-  status                OrganisationStatus      @default(TRIALING)
+  slug                   String                  @unique
+  plan                   Plan                    @default(STARTER)
+  status                 OrganisationStatus      @default(TRIALING)
   /// The status it had when the platform suspended it; reactivating gives it back (E12-14).
-  suspendedFrom         OrganisationStatus?
-  trialEndsAt           DateTime?
+  suspendedFrom          OrganisationStatus?
+  trialEndsAt            DateTime?
   /// The end of the last paid month (E12-10). Null when nothing has been paid through BalloCRM
   /// (on a trial, Enterprise, or made ACTIVE by hand from the platform console).
-  paidUntil             DateTime?
+  paidUntil              DateTime?
   /// A cheaper plan chosen to start at the next renewal (E12-10); null when none is scheduled.
-  nextPlan              Plan?
+  nextPlan               Plan?
   /// What the company sells and to whom, in its own words (onboarding; context for Brutus).
-  industry              String?
+  industry               String?
   /// Set when the onboarding wizard is finished or skipped; null sends an admin back to it.
-  onboardedAt           DateTime?
+  onboardedAt            DateTime?
   /// Its own retention periods for lead data, days per kind (E13-46); null uses the defaults.
-  leadRetention         Json?
-  createdAt             DateTime                @default(now())
-  memberships           Membership[]
-  invites               Invite[]
-  accounts              Account[]
-  contacts              Contact[]
-  leads                 Lead[]
-  opportunitys          Opportunity[]
-  committeeMembers      CommitteeMember[]
-  scoreHistorys         ScoreHistory[]
-  products              Product[]
-  subscriptions         Subscription[]
-  engagementEvents      EngagementEvent[]
-  accountPlans          AccountPlan[]
-  recommendations       Recommendation[]
-  insights              Insight[]
-  contractTemplates     ContractTemplate[]
-  contracts             Contract[]
-  signers               Signer[]
-  auditLogs             AuditLog[]
-  apiKeys               ApiKey[]
-  integrationLogs       IntegrationLog[]
-  aiArtifacts           AiArtifact[]
-  pipelineStages        PipelineStage[]
-  sectorOptions         SectorOption[]
-  notifications         Notification[]
-  leadEvidence          LeadEvidence[]
-  leadMessages          LeadMessage[]
-  leadIdentities        LeadIdentity[]
-  leadSources           LeadSource[]
-  leadSourceRuns        LeadSourceRun[]
-  channelConnections    ChannelConnection[]
-  intakeLinks           IntakeLink[]
-  watchedPages          WatchedPage[]
-  leadProfile           LeadProfile?
-  doNotContacts         DoNotContact[]
-  payments              Payment[]
-  webhookSecrets        WebhookSecret[]
+  leadRetention          Json?
+  /// BalloAds email template ids for contract emails, by kind (see contracts/emails.ts).
+  contractEmailTemplates Json?
+  createdAt              DateTime                @default(now())
+  memberships            Membership[]
+  invites                Invite[]
+  accounts               Account[]
+  contacts               Contact[]
+  leads                  Lead[]
+  opportunitys           Opportunity[]
+  committeeMembers       CommitteeMember[]
+  scoreHistorys          ScoreHistory[]
+  products               Product[]
+  subscriptions          Subscription[]
+  engagementEvents       EngagementEvent[]
+  accountPlans           AccountPlan[]
+  recommendations        Recommendation[]
+  insights               Insight[]
+  contractTemplates      ContractTemplate[]
+  contracts              Contract[]
+  signers                Signer[]
+  auditLogs              AuditLog[]
+  apiKeys                ApiKey[]
+  integrationLogs        IntegrationLog[]
+  aiArtifacts            AiArtifact[]
+  pipelineStages         PipelineStage[]
+  sectorOptions          SectorOption[]
+  notifications          Notification[]
+  leadEvidence           LeadEvidence[]
+  leadMessages           LeadMessage[]
+  leadIdentities         LeadIdentity[]
+  leadSources            LeadSource[]
+  leadSourceRuns         LeadSourceRun[]
+  channelConnections     ChannelConnection[]
+  intakeLinks            IntakeLink[]
+  watchedPages           WatchedPage[]
+  leadProfile            LeadProfile?
+  doNotContacts          DoNotContact[]
+  payments               Payment[]
+  webhookSecrets         WebhookSecret[]
   /// E19-02: a campaign to more people than this needs a second person to approve it.
-  campaignApprovalOver  Int                     @default(500)
-  tasks                 Task[]
-  messageTemplates      MessageTemplate[]
-  sequences             Sequence[]
-  sequenceSteps         SequenceStep[]
-  sequenceEnrolments    SequenceEnrolment[]
-  sequenceEvents        SequenceEvent[]
-  automationRules       AutomationRule[]
-  automationRuns        AutomationRun[]
-  queueSnoozes          QueueSnooze[]
-  productFaqs           ProductFaq[]
-  competitors           Competitor[]
-  dealCompetitors       OpportunityCompetitor[]
-  objections            Objection[]
-  discoveryGuides       DiscoveryGuide[]
-  discoveryAnswers      DiscoveryAnswer[]
-  salesAssets           SalesAsset[]
-  attachments           Attachment[]
-  priceRules            PriceRule[]
-  quotes                Quote[]
-  quoteLines            QuoteLine[]
-  quoteApprovals        QuoteApproval[]
-  discountLimits        DiscountLimit[]
-  bookingPages          BookingPage[]
-  meetingTypes          MeetingType[]
-  availability          Availability[]
-  bookings              Booking[]
-  dealRooms             DealRoom[]
-  dealRoomSteps         DealRoomStep[]
-  dealRoomViews         DealRoomView[]
-  trackedLinks          TrackedLink[]
-  stageChanges          StageChange[]
-  targets               Target[]
-  forecastSnapshots     ForecastSnapshot[]
-  forecastSnapshotDeals ForecastSnapshotDeal[]
-  mailboxConnections    MailboxConnection[]
-  syncedItems           SyncedItem[]
-  webVisitors           WebVisitor[]
-  webVisits             WebVisit[]
-  savedReports          SavedReport[]
-  segments              Segment[]
-  segmentMembers        SegmentMember[]
-  campaigns             Campaign[]
-  campaignSends         CampaignSend[]
-  sendTimeStats         SendTimeStat[]
-  handoverTemplates     HandoverTemplate[]
-  handovers             Handover[]
-  handoverItems         HandoverItem[]
-  supportCases          SupportCase[]
-  teams                 Team[]
-  teamMembers           TeamMember[]
-  territories           Territory[]
-  customFieldDefs       CustomFieldDef[]
-  mergeLogs             MergeLog[]
-  webhookEndpoints      WebhookEndpoint[]
-  webhookDeliveries     WebhookDelivery[]
-  pushSubscriptions     PushSubscription[]
-  messageEvents         MessageEvent[]
-  learningProgress      LearningProgress[]
+  campaignApprovalOver   Int                     @default(500)
+  tasks                  Task[]
+  messageTemplates       MessageTemplate[]
+  sequences              Sequence[]
+  sequenceSteps          SequenceStep[]
+  sequenceEnrolments     SequenceEnrolment[]
+  sequenceEvents         SequenceEvent[]
+  automationRules        AutomationRule[]
+  automationRuns         AutomationRun[]
+  queueSnoozes           QueueSnooze[]
+  productFaqs            ProductFaq[]
+  competitors            Competitor[]
+  dealCompetitors        OpportunityCompetitor[]
+  objections             Objection[]
+  discoveryGuides        DiscoveryGuide[]
+  discoveryAnswers       DiscoveryAnswer[]
+  salesAssets            SalesAsset[]
+  attachments            Attachment[]
+  priceRules             PriceRule[]
+  quotes                 Quote[]
+  quoteLines             QuoteLine[]
+  quoteApprovals         QuoteApproval[]
+  discountLimits         DiscountLimit[]
+  bookingPages           BookingPage[]
+  meetingTypes           MeetingType[]
+  availability           Availability[]
+  bookings               Booking[]
+  dealRooms              DealRoom[]
+  dealRoomSteps          DealRoomStep[]
+  dealRoomViews          DealRoomView[]
+  trackedLinks           TrackedLink[]
+  stageChanges           StageChange[]
+  targets                Target[]
+  forecastSnapshots      ForecastSnapshot[]
+  forecastSnapshotDeals  ForecastSnapshotDeal[]
+  mailboxConnections     MailboxConnection[]
+  syncedItems            SyncedItem[]
+  webVisitors            WebVisitor[]
+  webVisits              WebVisit[]
+  savedReports           SavedReport[]
+  segments               Segment[]
+  segmentMembers         SegmentMember[]
+  campaigns              Campaign[]
+  campaignSends          CampaignSend[]
+  sendTimeStats          SendTimeStat[]
+  handoverTemplates      HandoverTemplate[]
+  handovers              Handover[]
+  handoverItems          HandoverItem[]
+  supportCases           SupportCase[]
+  teams                  Team[]
+  teamMembers            TeamMember[]
+  territories            Territory[]
+  customFieldDefs        CustomFieldDef[]
+  mergeLogs              MergeLog[]
+  webhookEndpoints       WebhookEndpoint[]
+  webhookDeliveries      WebhookDelivery[]
+  pushSubscriptions      PushSubscription[]
+  messageEvents          MessageEvent[]
+  learningProgress       LearningProgress[]
 }
 
 /// A user's place in one organisation. One person (email) may belong to several.
@@ -816,37 +819,53 @@ model ContractTemplate {
   name           String
   body           String // markdown with {{mergeFields}}
   version        Int          @default(1)
+  /// Archived templates stay on old contracts but are not offered for new ones.
+  archivedAt     DateTime?
+  updatedAt      DateTime     @default(now()) @updatedAt
   contracts      Contract[]
 
   @@index([organisationId])
 }
 
 model Contract {
-  id                String           @id @default(cuid())
-  organisationId    String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation      Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  accountId         String
-  account           Account          @relation(fields: [accountId], references: [id])
-  opportunityId     String?
-  opportunity       Opportunity?     @relation(fields: [opportunityId], references: [id])
-  templateId        String
-  template          ContractTemplate @relation(fields: [templateId], references: [id])
-  title             String
-  status            ContractStatus   @default(DRAFT)
-  annualValue       Int
-  startDate         DateTime
-  endDate           DateTime
-  renewalNoticeDays Int              @default(90)
-  pdfKey            String? // MinIO object key
-  signedPdfKey      String?
-  mergeData         Json
-  signers           Signer[]
+  id                  String           @id @default(cuid())
+  organisationId      String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation        Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId           String
+  account             Account          @relation(fields: [accountId], references: [id])
+  opportunityId       String?
+  opportunity         Opportunity?     @relation(fields: [opportunityId], references: [id])
+  templateId          String
+  template            ContractTemplate @relation(fields: [templateId], references: [id])
+  title               String
+  status              ContractStatus   @default(DRAFT)
+  annualValue         Int
+  startDate           DateTime
+  endDate             DateTime
+  renewalNoticeDays   Int              @default(90)
+  pdfKey              String? // MinIO object key
+  signedPdfKey        String?
+  mergeData           Json
+  /// The template text as it was when the contract was made, so later template edits never change it.
+  body                String?
+  templateVersion     Int?
+  terminatedAt        DateTime?
+  terminationReason   String?
+  voidedAt            DateTime?
+  voidReason          String?
+  /// The last 90/60/30 renewal mark the account owner was emailed about.
+  renewalNotifiedMark Int?
+  /// The contract this one renews; one renewal per contract.
+  renewedFromId       String?          @unique
+  renewedFrom         Contract?        @relation("ContractRenewal", fields: [renewedFromId], references: [id], onDelete: SetNull)
+  renewal             Contract?        @relation("ContractRenewal")
+  signers             Signer[]
   /// Who sent it for signature; told when it is signed.
-  sentById          String?
-  sentBy            User?            @relation("ContractSentBy", fields: [sentById], references: [id], onDelete: SetNull)
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
-  leads             Lead[]
+  sentById            String?
+  sentBy              User?            @relation("ContractSentBy", fields: [sentById], references: [id], onDelete: SetNull)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  leads               Lead[]
 
   @@index([endDate])
   @@index([organisationId])
@@ -865,6 +884,13 @@ model Signer {
   signedAt       DateTime?
   signatureKey   String?
   ip             String?
+  /// When the signing email last went out (null: waiting for an earlier signer).
+  sentAt         DateTime?
+  viewedAt       DateTime?
+  remindedAt     DateTime?
+  reminderCount  Int          @default(0)
+  /// The link stops working after this; a resend gives a new link and date.
+  expiresAt      DateTime?
 
   @@index([organisationId])
 }

@@ -13,23 +13,37 @@ import { db as platformDb } from "@/lib/db";
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, can } from "@/lib/rbac";
 
+import { generateNarrativeResult } from "@/lib/llm";
+
 import { appUrl } from "./links";
+import { acceptSummary, buildSummaryPrompt, summaryFallback, summaryTask } from "./summary";
+import { parseEmailTemplates, type ContractEmailTemplates } from "./emails";
 import {
+  CONTRACT_FILTERS,
+  contractRisks,
+  contractTotals,
+  daysUntil,
   extractMergeFields,
   prefillValues,
   renderContract,
+  renewalMark,
   renewalsDue,
-  tokenState,
+  signingState,
+  type ContractFilter,
+  type ContractSort,
 } from "./service";
 import type {
   AccountOption,
   ContractDetail,
+  ContractEvent,
   ContractRow,
   MergeValues,
   RenewalRow,
   SigningView,
   TemplateOption,
+  TemplateRow,
 } from "./types";
+import { CONTRACT_STATUS_LABEL } from "./types";
 
 const ROW = {
   id: true,
@@ -74,15 +88,35 @@ function mergeOf(json: Prisma.JsonValue): MergeValues {
   );
 }
 
+export type ContractTotals = ReturnType<typeof contractTotals>;
+
 export async function listContracts(
   user: SessionUser,
   q = "",
-): Promise<{ rows: ContractRow[]; total: number }> {
+  opts: {
+    filter?: ContractFilter;
+    sort?: { key: ContractSort; dir: "asc" | "desc" };
+    now?: Date;
+  } = {},
+): Promise<{
+  rows: ContractRow[];
+  total: number;
+  totals: ContractTotals;
+  counts: Record<ContractFilter, number>;
+}> {
   const db = tenantDb(user.organisationId);
+  const now = opts.now ?? new Date();
+  const filter = opts.filter ?? "all";
+  const sort = opts.sort ?? { key: "updated", dir: "desc" };
   const search = q.trim();
+  const statuses = CONTRACT_FILTERS[filter].statuses;
   const where: Prisma.ContractWhereInput = {
     AND: [
       visible(user),
+      statuses ? { status: { in: statuses } } : {},
+      filter === "renewing"
+        ? { endDate: { gte: now, lte: new Date(now.getTime() + 91 * 86_400_000) } }
+        : {},
       search
         ? {
             OR: [
@@ -93,11 +127,82 @@ export async function listContracts(
         : {},
     ],
   };
-  const [rows, total] = await Promise.all([
-    db.contract.findMany({ where, select: ROW, orderBy: { updatedAt: "desc" }, take: 200 }),
-    db.contract.count({ where: visible(user) }),
+  const orderBy: Prisma.ContractOrderByWithRelationInput =
+    sort.key === "value"
+      ? { annualValue: sort.dir }
+      : sort.key === "ends"
+        ? { endDate: sort.dir }
+        : sort.key === "title"
+          ? { title: sort.dir }
+          : { updatedAt: sort.dir };
+  const [rows, all] = await Promise.all([
+    db.contract.findMany({ where, select: ROW, orderBy: [orderBy, { id: "asc" }], take: 200 }),
+    db.contract.findMany({
+      where: visible(user),
+      select: { status: true, annualValue: true, endDate: true },
+    }),
   ]);
-  return { rows: rows.map(toRow), total };
+  const counts = Object.fromEntries(
+    (Object.keys(CONTRACT_FILTERS) as ContractFilter[]).map((f) => {
+      const st = CONTRACT_FILTERS[f].statuses;
+      return [
+        f,
+        all.filter(
+          (c) =>
+            (!st || st.includes(c.status)) &&
+            (f !== "renewing" || renewalMark(daysUntil(c.endDate, now)) !== null),
+        ).length,
+      ];
+    }),
+  ) as Record<ContractFilter, number>;
+  return { rows: rows.map(toRow), total: all.length, totals: contractTotals(all, now), counts };
+}
+
+/** The contract's story for the drawer, from its own dates and the audit trail. */
+function eventsOf(
+  c: {
+    createdAt: Date;
+    voidedAt: Date | null;
+    voidReason: string | null;
+    terminatedAt: Date | null;
+    terminationReason: string | null;
+    signers: {
+      name: string;
+      sentAt: Date | null;
+      viewedAt: Date | null;
+      signedAt: Date | null;
+      remindedAt: Date | null;
+      reminderCount: number;
+    }[];
+  },
+  audit: { at: Date; after: Prisma.JsonValue }[],
+): ContractEvent[] {
+  const ev: { at: Date; text: string }[] = [{ at: c.createdAt, text: "Draft created" }];
+  for (const a of audit) {
+    const after = (a.after ?? {}) as Record<string, unknown>;
+    if (after.pdfKey) ev.push({ at: a.at, text: "PDF generated" });
+    if (after.status === "SENT") ev.push({ at: a.at, text: "Sent for signature" });
+    if (typeof after.resentTo === "string")
+      ev.push({ at: a.at, text: `New link sent to ${after.resentTo}` });
+    if (after.by === "schedule" && typeof after.status === "string") {
+      ev.push({
+        at: a.at,
+        text: `Became ${CONTRACT_STATUS_LABEL[after.status as keyof typeof CONTRACT_STATUS_LABEL]?.toLowerCase() ?? after.status}`,
+      });
+    }
+  }
+  for (const s of c.signers) {
+    if (s.viewedAt) ev.push({ at: s.viewedAt, text: `${s.name} opened the contract` });
+    if (s.remindedAt)
+      ev.push({ at: s.remindedAt, text: `Reminder ${s.reminderCount} sent to ${s.name}` });
+    if (s.signedAt) ev.push({ at: s.signedAt, text: `${s.name} signed` });
+  }
+  if (c.voidedAt) ev.push({ at: c.voidedAt, text: `Cancelled: ${c.voidReason ?? ""}`.trim() });
+  if (c.terminatedAt)
+    ev.push({ at: c.terminatedAt, text: `Terminated: ${c.terminationReason ?? ""}`.trim() });
+  return ev
+    .sort((x, y) => y.at.getTime() - x.at.getTime())
+    .map((e) => ({ at: e.at.toISOString(), text: e.text }));
 }
 
 export async function getContract(user: SessionUser, id: string): Promise<ContractDetail | null> {
@@ -110,29 +215,88 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
       opportunity: { select: { name: true } },
       signedPdfKey: true,
       mergeData: true,
+      body: true,
+      templateId: true,
       createdAt: true,
+      voidedAt: true,
+      voidReason: true,
+      terminatedAt: true,
+      terminationReason: true,
+      renewedFrom: { select: { id: true, title: true } },
+      renewal: { select: { id: true, title: true, status: true } },
       template: { select: { name: true, body: true } },
       signers: { orderBy: { order: "asc" } },
     },
   });
   if (!c) return null;
   const sender = can(user, "contracts.send");
+  const now = new Date();
+  const body = c.body ?? c.template.body;
+  const values = mergeOf(c.mergeData);
+  const audit = await db.auditLog.findMany({
+    where: { entity: "Contract", entityId: c.id },
+    select: { at: true, after: true },
+    orderBy: { at: "asc" },
+    take: 100,
+  });
   return {
     ...toRow(c),
     opportunityId: c.opportunityId,
     opportunityName: c.opportunity?.name ?? null,
-    text: renderContract(c.template.body, mergeOf(c.mergeData)).text,
+    text: renderContract(body, values).text,
     hasSignedPdf: !!c.signedPdfKey,
     createdAt: c.createdAt.toISOString(),
-    signers: c.signers.map((s) => ({
-      id: s.id,
-      name: s.name,
-      email: s.email,
-      order: s.order,
-      signedAt: s.signedAt?.toISOString() ?? null,
-      link: sender && tokenState(s, c.status) === "ready" ? `${appUrl()}/sign/${s.token}` : null,
-    })),
+    templateId: c.templateId,
+    body,
+    values,
+    fields: extractMergeFields(body),
+    voidedAt: c.voidedAt?.toISOString() ?? null,
+    voidReason: c.voidReason,
+    terminatedAt: c.terminatedAt?.toISOString() ?? null,
+    terminationReason: c.terminationReason,
+    renewedFrom: c.renewedFrom,
+    renewal: c.renewal,
+    risks: c.status === "DRAFT" ? contractRisks(values, c) : [],
+    events: eventsOf(c, audit),
+    signers: c.signers.map((s) => {
+      const state = signingState(s, c.status, c.signers, now);
+      return {
+        id: s.id,
+        name: s.name,
+        email: s.email,
+        order: s.order,
+        signedAt: s.signedAt?.toISOString() ?? null,
+        sentAt: s.sentAt?.toISOString() ?? null,
+        viewedAt: s.viewedAt?.toISOString() ?? null,
+        expiresAt: s.expiresAt?.toISOString() ?? null,
+        reminderCount: s.reminderCount,
+        state,
+        link: sender && state === "ready" ? `${appUrl()}/sign/${s.token}` : null,
+      };
+    }),
   };
+}
+
+/** For a signer's own download of the signed copy, by their link (once everyone has signed). */
+export async function signedFileForToken(token: string) {
+  if (!/^[\w-]{20,100}$/.test(token)) return null;
+  const s = await platformDb.signer.findUnique({
+    where: { token },
+    select: {
+      signedAt: true,
+      contract: {
+        select: {
+          title: true,
+          status: true,
+          signedPdfKey: true,
+          signers: { select: { signedAt: true } },
+        },
+      },
+    },
+  });
+  if (!s?.signedAt || !s.contract.signedPdfKey || s.contract.status === "VOIDED") return null;
+  if (!s.contract.signers.every((x) => x.signedAt)) return null;
+  return { title: s.contract.title, key: s.contract.signedPdfKey };
 }
 
 /** For the download route: the stored file keys of a contract the user can see. */
@@ -146,13 +310,43 @@ export async function contractFiles(user: SessionUser, id: string) {
 
 export async function listTemplates(user: SessionUser): Promise<TemplateOption[]> {
   const db = tenantDb(user.organisationId);
-  const rows = await db.contractTemplate.findMany({ orderBy: { name: "asc" } });
+  const rows = await db.contractTemplate.findMany({
+    where: { archivedAt: null },
+    orderBy: { name: "asc" },
+  });
   return rows.map((t) => ({
     id: t.id,
     name: t.name,
     body: t.body,
     fields: extractMergeFields(t.body),
   }));
+}
+
+/** Settings: every template, archived ones too, with how many contracts use each. */
+export async function listTemplateRows(user: SessionUser): Promise<TemplateRow[]> {
+  const db = tenantDb(user.organisationId);
+  const rows = await db.contractTemplate.findMany({
+    orderBy: [{ archivedAt: { sort: "asc", nulls: "first" } }, { name: "asc" }],
+    include: { _count: { select: { contracts: true } } },
+  });
+  return rows.map((t) => ({
+    id: t.id,
+    name: t.name,
+    body: t.body,
+    fields: extractMergeFields(t.body),
+    version: t.version,
+    archived: !!t.archivedAt,
+    contracts: t._count.contracts,
+    updatedAt: t.updatedAt.toISOString(),
+  }));
+}
+
+export async function getEmailTemplates(user: SessionUser): Promise<ContractEmailTemplates> {
+  const org = await platformDb.organisation.findUnique({
+    where: { id: user.organisationId },
+    select: { contractEmailTemplates: true },
+  });
+  return parseEmailTemplates(org?.contractEmailTemplates ?? null);
 }
 
 export async function listAccountOptions(user: SessionUser): Promise<AccountOption[]> {
@@ -262,7 +456,7 @@ export async function listRenewals(user: SessionUser, now = new Date()): Promise
         },
       ],
     },
-    select: ROW,
+    select: { ...ROW, renewal: { select: { id: true, status: true } } },
   });
   const due = renewalsDue(rows, now);
   const cases = await openCasesByAccount(db, [...new Set(due.map((r) => r.accountId))]);
@@ -271,6 +465,7 @@ export async function listRenewals(user: SessionUser, now = new Date()): Promise
     days: r.days,
     mark: r.mark,
     openCases: cases.get(r.accountId) ?? [],
+    renewal: r.renewal,
   }));
 }
 
@@ -288,23 +483,76 @@ export async function getSigningView(token: string): Promise<SigningView | null>
           annualValue: true,
           mergeData: true,
           account: { select: { name: true } },
+          body: true,
+          signedPdfKey: true,
+          organisation: { select: { name: true } },
           template: { select: { body: true } },
-          signers: { select: { signedAt: true } },
+          signers: { select: { signedAt: true, order: true } },
         },
       },
     },
   });
   if (!s) return null;
   const c = s.contract;
+  const allSigned = c.signers.every((x) => x.signedAt);
   return {
-    state: tokenState(s, c.status),
+    state: signingState(s, c.status, c.signers, new Date()),
+    orgName: c.organisation.name,
+    signedPdf: allSigned && !!c.signedPdfKey && !!s.signedAt && c.status !== "VOIDED",
     signer: { name: s.name, email: s.email, signedAt: s.signedAt?.toISOString() ?? null },
     contract: {
       title: c.title,
       accountName: c.account.name,
       annualValue: c.annualValue,
-      text: renderContract(c.template.body, mergeOf(c.mergeData)).text,
+      text: renderContract(c.body ?? c.template.body, mergeOf(c.mergeData)).text,
     },
     waitingOn: c.signers.filter((x) => !x.signedAt).length,
   };
+}
+
+/**
+ * The drawer's summary: Brutus words the contract's terms and risk flags, checked against them;
+ * the template when Brutus can't be used. Cached per contract text in AiArtifact.
+ */
+export async function contractSummary(
+  user: SessionUser,
+  id: string,
+  opts: { regenerate?: boolean } = {},
+): Promise<{ text: string; ai: boolean } | null> {
+  const db = tenantDb(user.organisationId);
+  const c = await db.contract.findFirst({
+    where: { AND: [visible(user), { id }] },
+    select: {
+      id: true,
+      title: true,
+      annualValue: true,
+      startDate: true,
+      endDate: true,
+      mergeData: true,
+      account: { select: { name: true } },
+      template: { select: { name: true } },
+    },
+  });
+  if (!c) return null;
+  const values = mergeOf(c.mergeData);
+  const facts = {
+    title: c.title,
+    accountName: c.account.name,
+    templateName: c.template.name,
+    annualValue: c.annualValue,
+    startDate: c.startDate,
+    endDate: c.endDate,
+    values,
+    risks: contractRisks(values, c),
+  };
+  const res = await generateNarrativeResult(user.organisationId, {
+    kind: "CONTRACT_SUMMARY",
+    refId: c.id,
+    prompt: buildSummaryPrompt(facts),
+    task: summaryTask(facts),
+    fallback: summaryFallback(facts),
+    accept: (reply) => acceptSummary(reply, facts),
+    regenerate: opts.regenerate,
+  });
+  return { text: res.text, ai: res.source !== "fallback" && !res.template };
 }

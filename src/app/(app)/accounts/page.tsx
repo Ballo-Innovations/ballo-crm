@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import { Role } from "@prisma/client";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
@@ -22,7 +23,6 @@ import { ACCOUNT_SECTIONS, TIMELINE_PAGE, type AccountSection } from "@/modules/
 
 import { listAccountDeals, listRecommendations } from "@/modules/intelligence/queries";
 import { AccountsList } from "./accounts-list";
-import { AccountsTabs } from "./accounts-tabs";
 import { getMarketingConsent } from "@/modules/cims/queries";
 import { sectorKeys } from "@/modules/sectors/queries";
 
@@ -33,7 +33,8 @@ export const metadata: Metadata = { title: "Accounts" };
  * all in the URL so a view can be shared. Reps see their team's accounts only (TC-03).
  * `?open=<id>` opens the account in the docked drawer: header and Overview tab (E2-02);
  * `&section=contacts|services|timeline|cases` shows the Contacts (E2-03), Services (E2-04),
- * Timeline (E2-05, `&types=&events=`) or Cases (E19-05) tab.
+ * Timeline (E2-05, `&types=&events=`) or Cases (E19-05) tab. `?open=new` opens the New account
+ * form (Quick add).
  */
 export default async function AccountsPage({
   searchParams,
@@ -45,9 +46,10 @@ export default async function AccountsPage({
   if (!can(user, "records.view")) forbidden();
 
   const raw = await searchParams;
-  const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
-  // The ABM tab (`?tab=abm`) is rewritten to src/app/(app)/abm (next.config.ts).
-  const showAbm = can(user, "abm.manage");
+  const openParam = typeof raw.open === "string" && raw.open ? raw.open : null;
+  const creating = openParam === "new";
+  // The account loads below are for an existing account only.
+  const openId = creating ? null : openParam;
   const params = parseListParams(raw, await sectorKeys(user));
   const section: AccountSection =
     (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
@@ -86,8 +88,9 @@ export default async function AccountsPage({
       : [];
 
   // Edit account (first-run audit): its starting values, and who it may be handed to.
-  const [editFields, owners] =
-    openId && canEdit && section === "overview"
+  const [editFields, owners] = creating
+    ? [null, can(user, "records.edit") ? await listAccountOwnerOptions(user).catch(() => []) : []]
+    : openId && canEdit && section === "overview"
       ? await Promise.all([
           getAccountEditFields(user, openId).catch(() => null),
           listAccountOwnerOptions(user).catch(() => []),
@@ -96,12 +99,11 @@ export default async function AccountsPage({
 
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Accounts</h1>
-      {showAbm && <AccountsTabs current="all" />}
+      <SectionHeader />
       <AccountsList
         params={params}
         result={result}
-        openId={openId}
+        openId={openParam}
         overview={overview}
         section={section}
         contacts={contacts}

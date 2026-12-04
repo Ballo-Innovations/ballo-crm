@@ -8,7 +8,7 @@ import { Plus } from "lucide-react";
 
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
-import { DockedSplit } from "@/components/shared/docked-drawer";
+import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
@@ -42,6 +42,7 @@ import {
 } from "@/modules/accounts/types";
 
 import { AccountDrawer, type OverviewState } from "./account-drawer";
+import { AccountForm } from "./account-form";
 import type { AccountDeal, RecommendationCard } from "@/modules/intelligence/types";
 
 import type { ContactsState } from "./contacts-tab";
@@ -93,7 +94,7 @@ const COLUMNS: Column<AccountRow>[] = [
     ),
   },
   { key: "sector", header: "Sector", sortKey: "sector", cell: (r) => r.sectorName },
-  { key: "tier", header: "Tier", sortKey: "tier", cell: (r) => TIER_LABEL[r.tier] },
+  { key: "tier", header: "Tier", term: "tier", sortKey: "tier", cell: (r) => TIER_LABEL[r.tier] },
   {
     key: "lifecycle",
     header: "Lifecycle",
@@ -104,6 +105,7 @@ const COLUMNS: Column<AccountRow>[] = [
   {
     key: "arr",
     header: "ARR",
+    term: "arr",
     sortKey: "arr",
     numeric: true,
     cell: (r) => <Money ngwee={r.arr} />,
@@ -111,6 +113,7 @@ const COLUMNS: Column<AccountRow>[] = [
   {
     key: "pipeline",
     header: "Open pipeline",
+    term: "openPipeline",
     sortKey: "pipeline",
     numeric: true,
     cell: (r) => <Money ngwee={r.pipeline} />,
@@ -118,6 +121,7 @@ const COLUMNS: Column<AccountRow>[] = [
   {
     key: "engagement",
     header: "Engagement",
+    term: "engagement",
     sortKey: "engagement",
     numeric: true,
     lowPriority: true,
@@ -253,18 +257,23 @@ export function AccountsList({
             title="No accounts yet"
             text={
               canCreateDeal
-                ? "An account is created when you convert a qualified lead. Add a lead to start."
+                ? "Add an account, or convert a qualified lead into one."
                 : "Accounts you or your team own will show here."
             }
             actions={
               canCreateDeal ? (
-                <AppButton
-                  variant="hero"
-                  icon={Plus}
-                  onClick={() => router.push("/leads?open=new")}
-                >
-                  Add a lead
-                </AppButton>
+                <>
+                  <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
+                    New account
+                  </AppButton>
+                  <AppButton
+                    variant="secondary"
+                    icon={Plus}
+                    onClick={() => router.push("/leads?open=new")}
+                  >
+                    Add a lead
+                  </AppButton>
+                </>
               ) : null
             }
           />
@@ -355,30 +364,49 @@ export function AccountsList({
         )}
       </section>
 
-      <AccountDrawer
-        open={!!openView}
-        loading={drawerPending && openView !== openId}
-        overview={overview}
-        onClose={() => setOpen(null)}
-        onRetry={() => router.refresh()}
-        section={sectionView}
-        onSectionChange={setSection}
-        sectionLoading={sectionPending && sectionView !== section}
-        contacts={contacts}
-        services={services}
-        timeline={timeline}
-        canEdit={canEdit}
-        consent={consent}
-        deals={deals}
-        recommendations={recommendations}
-        canCreateDeal={canCreateDeal}
-        canRegenerate={canRegenerate}
-        canContact={canContact}
-        canSyncEspf={canSyncEspf}
-        editFields={editFields}
-        owners={owners}
-        openCases={openCases}
-      />
+      {openView === "new" ? (
+        <DockedDrawer open onClose={() => setOpen(null)} title="New account">
+          {canCreateDeal ? (
+            <AccountForm
+              account={null}
+              ownerName=""
+              owners={owners ?? []}
+              onDone={() => setOpen(null)}
+            />
+          ) : (
+            <EmptyState
+              title="You can't add accounts"
+              text="Ask a manager or admin to add it for you."
+              actions={null}
+            />
+          )}
+        </DockedDrawer>
+      ) : (
+        <AccountDrawer
+          open={!!openView}
+          loading={drawerPending && openView !== openId}
+          overview={overview}
+          onClose={() => setOpen(null)}
+          onRetry={() => router.refresh()}
+          section={sectionView}
+          onSectionChange={setSection}
+          sectionLoading={sectionPending && sectionView !== section}
+          contacts={contacts}
+          services={services}
+          timeline={timeline}
+          canEdit={canEdit}
+          consent={consent}
+          deals={deals}
+          recommendations={recommendations}
+          canCreateDeal={canCreateDeal}
+          canRegenerate={canRegenerate}
+          canContact={canContact}
+          canSyncEspf={canSyncEspf}
+          editFields={editFields}
+          owners={owners}
+          openCases={openCases}
+        />
+      )}
     </DockedSplit>
   );
 }

@@ -19,6 +19,7 @@ import { OPEN_STAGES } from "@/modules/pipeline/types";
 
 import {
   accountAnswer,
+  defineAnswer,
   detectIntent,
   findNamed,
   focusAnswer,
@@ -79,6 +80,7 @@ export async function answerQuestion(
   const intent = detectIntent(question, ctx);
   if (intent.kind === "greeting") return greetingAnswer(user.name.split(/\s+/)[0] || user.name);
   if (intent.kind === "help") return helpAnswer();
+  if (intent.kind === "define") return defineAnswer(intent.term);
   if (intent.kind === "smalltalk") return smallTalkAnswer(intent.topic);
   if (intent.kind === "unknown") return unknownAnswer();
   if (!can(user, "records.view")) return noAccessAnswer();

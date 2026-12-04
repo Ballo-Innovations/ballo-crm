@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
@@ -17,7 +18,6 @@ import { getStageLabels } from "@/modules/pipeline/queries";
 import { formatAttainment } from "@/modules/targets/service";
 
 import { DashboardLoadError } from "../dashboard-error";
-import { DashboardTabs } from "../dashboard-tabs";
 
 export const metadata: Metadata = { title: "Sales dashboard" };
 
@@ -54,8 +54,7 @@ export default async function SalesDashboardPage({
   const STAGE_LABEL = await getStageLabels(user);
   const heading = (
     <div className="flex flex-col gap-3">
-      <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
-      <DashboardTabs current="sales" showExecutive={can(user, "dashboards.executive")} />
+      <SectionHeader />
     </div>
   );
   if (data === "error") {

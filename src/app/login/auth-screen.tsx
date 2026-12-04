@@ -40,10 +40,15 @@ export function AuthScreen({
     <main className="bg-shell text-ink grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
       <section className="relative isolate flex min-w-0 flex-col justify-between gap-8 overflow-hidden px-5 pt-6 pb-2 lg:py-8 lg:pr-6 lg:pl-10">
         <NebulaBackdrop fade={false} seed={3} intensity={0.4} />
-        <div data-logo-hover="" className="flex items-center gap-2.5 text-2xl font-bold">
+        <Link
+          href="/"
+          aria-label={`${siteConfig.name} home`}
+          data-logo-hover=""
+          className="focus-visible:ring-ink flex w-fit items-center gap-2.5 rounded-full text-2xl font-bold outline-none focus-visible:ring-2 focus-visible:ring-offset-4"
+        >
           <CompassMark label={siteConfig.name} motion="settle" />
           <span aria-hidden>{siteConfig.name}</span>
-        </div>
+        </Link>
         <div>
           <p className="text-[46px] leading-[0.92] font-bold tracking-[-0.045em] lg:text-[clamp(56px,6.4vw,104px)]">
             <span className="block">{greetingFor(now)}.</span>

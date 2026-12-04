@@ -76,7 +76,15 @@ function useSignaturePad() {
 }
 
 /** Sign with the pad, agree, submit. The signature, time and IP go into the signed PDF. */
-export function SignForm({ token, name }: { token: string; name: string }) {
+export function SignForm({
+  token,
+  name,
+  orgName,
+}: {
+  token: string;
+  name: string;
+  orgName: string;
+}) {
   const pad = useSignaturePad();
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,8 +100,8 @@ export function SignForm({ token, name }: { token: string; name: string }) {
         <h2 className="text-[22px] font-semibold">Thank you, {name}. The contract is signed.</h2>
         <p className="text-mute max-w-[420px] text-sm">
           {done === "SIGNED"
-            ? "Everyone has now signed. Infratel will send you the signed copy."
-            : "Your signature is in. The contract is waiting for the other signers."}
+            ? `Everyone has now signed. We've emailed you a link to the signed copy from ${orgName}.`
+            : "Your signature is in. The next signer has been emailed."}
         </p>
       </div>
     );

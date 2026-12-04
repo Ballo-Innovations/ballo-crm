@@ -72,6 +72,7 @@ export function DockedDrawer({
   avatar,
   tabs,
   footer,
+  record = true,
   children,
 }: {
   open: boolean;
@@ -81,6 +82,8 @@ export function DockedDrawer({
   avatar?: React.ReactNode;
   tabs?: React.ReactNode;
   footer?: React.ReactNode;
+  /** A record's detail (the default) gets "Ask Brutus about this record" on phones; a form does not. */
+  record?: boolean;
   children: React.ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -157,7 +160,7 @@ export function DockedDrawer({
               <h2 className="text-[22px] leading-tight font-semibold">{title}</h2>
               {subtitle && <p className="text-mute text-[13px]">{subtitle}</p>}
             </div>
-            {open && <BrutusRecordButton />}
+            {open && record && <BrutusRecordButton />}
             <button
               type="button"
               onClick={onClose}

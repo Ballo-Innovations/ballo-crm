@@ -3,7 +3,8 @@
 // tests pass fakes, so no test ever calls Brutus (docs/05-qa/01-test-strategy.md, "AI features").
 
 /** ONBOARDING_SETUP is a drafted setup as JSON text (src/modules/onboarding), not a sentence. */
-export type NarrativeKind = "RECO_NARRATIVE" | "FOCUS_ONELINER" | "ONBOARDING_SETUP";
+export type NarrativeKind =
+  "RECO_NARRATIVE" | "FOCUS_ONELINER" | "ONBOARDING_SETUP" | "CONTRACT_SUMMARY";
 
 export type ReplyCheck = { ok: true; text: string } | { ok: false; reason: string };
 

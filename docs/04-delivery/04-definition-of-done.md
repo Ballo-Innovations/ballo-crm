@@ -15,8 +15,8 @@ A ticket is Done when:
       written from the ticket and spec before the code (`docs/05-qa/01-test-strategy.md`)
 - [ ] `service.ts` logic has unit tests (Vitest) and stays above the coverage floor
 - [ ] Server actions and queries have an integration test against the database (`*.int.test.ts`)
-- [ ] A new or changed screen has a Playwright spec in `e2e/`, and was walked through in the
-      browser at desktop and 390px
+- [ ] A new or changed screen was walked as a real user in the browser at desktop and 390px,
+      with screenshots looked at (no e2e spec needed)
 - [ ] A bug fix includes the test that reproduces the bug
 - [ ] Screen has loading, empty and error states
 - [ ] Works on 390px width

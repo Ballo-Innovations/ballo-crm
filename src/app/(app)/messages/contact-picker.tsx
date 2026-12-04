@@ -21,6 +21,7 @@ import {
   MESSAGE_CHANNELS,
   type AccountOption,
   type ContactChoice,
+  type LeadChoice,
   type PickerResults,
 } from "@/modules/messages/types";
 
@@ -47,6 +48,7 @@ export function ContactPicker({
 }) {
   const [mode, setMode] = useState<"search" | "add">("search");
   const [q, setQ] = useState("");
+  const [fromLead, setFromLead] = useState<LeadChoice | null>(null);
 
   useEffect(() => {
     if (!open) setMode("search");
@@ -54,6 +56,7 @@ export function ContactPicker({
 
   return (
     <DockedDrawer
+      record={false}
       open={open}
       onClose={onClose}
       title={mode === "add" ? "Add a contact" : "New message"}
@@ -70,10 +73,22 @@ export function ContactPicker({
           setQ={setQ}
           canAddContact={canAddContact}
           onPick={onPick}
-          onAdd={() => setMode("add")}
+          onAdd={() => {
+            setFromLead(null);
+            setMode("add");
+          }}
+          onPickLead={(lead) => {
+            setFromLead(lead);
+            setMode("add");
+          }}
         />
       ) : (
-        <AddContactForm initialName={q} onBack={() => setMode("search")} onAdded={onPick} />
+        <AddContactForm
+          initialName={fromLead?.contactName ?? q}
+          lead={fromLead}
+          onBack={() => setMode("search")}
+          onAdded={onPick}
+        />
       )}
     </DockedDrawer>
   );
@@ -86,6 +101,7 @@ function SearchView({
   canAddContact,
   onPick,
   onAdd,
+  onPickLead,
 }: {
   open: boolean;
   q: string;
@@ -93,6 +109,7 @@ function SearchView({
   canAddContact: boolean;
   onPick: (contactId: string) => void;
   onAdd: () => void;
+  onPickLead: (lead: LeadChoice) => void;
 }) {
   const [results, setResults] = useState<PickerResults | null>(null);
   const [failed, setFailed] = useState(false);
@@ -160,14 +177,22 @@ function SearchView({
                 Leads
               </h3>
               <p className="text-mute px-2.5 text-xs">
-                Leads are messaged from their own conversation, on the lead.
+                {canAddContact
+                  ? "Pick a lead to save them as a contact, then message them."
+                  : "Leads are messaged once they are a contact on an account."}
               </p>
               <ul className="flex flex-col gap-0.5" aria-label="Leads">
                 {leads.map((l) => (
-                  <li key={l.id}>
-                    <Link
-                      href={`/leads?open=${l.id}`}
-                      className="hover:bg-soft flex items-center gap-3 rounded-2xl p-2.5 transition-colors"
+                  <li
+                    key={l.id}
+                    className="hover:bg-soft flex items-center gap-1 rounded-2xl pr-2.5 transition-colors"
+                  >
+                    <button
+                      type="button"
+                      disabled={!canAddContact}
+                      onClick={() => onPickLead(l)}
+                      aria-label={`Message ${l.contactName}, ${l.company}`}
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2.5 text-left disabled:cursor-default"
                     >
                       <EntityAvatar name={l.contactName} size={40} />
                       <span className="min-w-0 flex-1">
@@ -178,10 +203,14 @@ function SearchView({
                           {l.company} · {LEAD_STATUS_LABEL[l.status]}
                         </span>
                       </span>
-                      <span className="text-mute inline-flex shrink-0 items-center gap-1 text-xs font-semibold">
-                        Open lead
-                        <ArrowUpRight aria-hidden className="size-3.5" />
-                      </span>
+                    </button>
+                    <Link
+                      href={`/leads?open=${l.id}`}
+                      aria-label={`Open lead ${l.contactName}`}
+                      className="text-mute hover:text-ink inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold"
+                    >
+                      Open lead
+                      <ArrowUpRight aria-hidden className="size-3.5" />
                     </Link>
                   </li>
                 ))}
@@ -275,20 +304,22 @@ type FormErrors = Partial<
 
 function AddContactForm({
   initialName,
+  lead = null,
   onBack,
   onAdded,
 }: {
   initialName: string;
+  lead?: LeadChoice | null;
   onBack: () => void;
   onAdded: (contactId: string) => void;
 }) {
   const words = initialName.trim().split(/\s+/).filter(Boolean);
   const [firstName, setFirstName] = useState(words[0] ?? "");
   const [lastName, setLastName] = useState(words.slice(1).join(" "));
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState(lead?.phone ?? "");
+  const [email, setEmail] = useState(lead?.email ?? "");
   const [account, setAccount] = useState<AccountOption | null>(null);
-  const [accountQ, setAccountQ] = useState("");
+  const [accountQ, setAccountQ] = useState(lead?.company ?? "");
   const [options, setOptions] = useState<AccountOption[] | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const [pending, start] = useTransition();

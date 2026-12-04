@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Copy, Download, FileText, Plus, Search, Send, Trash2 } from "lucide-react";
+import { FileSignature, Plus, Repeat, Search, Wallet } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
-import { DataTable, type Column } from "@/components/shared/data-table";
+import { DataTable, type Column, type TableSort } from "@/components/shared/data-table";
 import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
 import {
   EmptyState,
@@ -18,19 +18,21 @@ import {
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
 import { formatDate } from "@/lib/dates";
-import { formatZMW, formatZMWCompact } from "@/lib/money";
+import { formatZMWCompact } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import {
   createContractAction,
-  generatePdfAction,
   prefillAction,
-  sendContractAction,
+  updateDraftAction,
 } from "@/modules/contracts/actions";
+import type { ContractTotals } from "@/modules/contracts/queries";
 import {
+  CONTRACT_FILTERS,
   fieldDef,
   renderContract,
   unresolvedFields,
   validateMergeValues,
+  type ContractFilter,
 } from "@/modules/contracts/service";
 import {
   CONTRACT_STATUS_LABEL,
@@ -41,14 +43,17 @@ import {
   type TemplateOption,
 } from "@/modules/contracts/types";
 
-import { ContractProgress, ContractText } from "./contract-parts";
+import { ContractText } from "./contract-parts";
+import { ContractView } from "./contract-view";
 
 const STRONG = new Set(["SIGNED", "ACTIVE"]);
+const FILTER_KEYS = Object.keys(CONTRACT_FILTERS) as ContractFilter[];
 
 const COLUMNS: Column<ContractRow>[] = [
   {
     key: "title",
     header: "Contract",
+    sortKey: "title",
     cell: (r) => (
       <span className="min-w-0 leading-tight">
         <span data-contract-title className="block truncate">
@@ -68,9 +73,16 @@ const COLUMNS: Column<ContractRow>[] = [
     key: "value",
     header: "Annual value",
     numeric: true,
+    sortKey: "value",
     cell: (r) => formatZMWCompact(r.annualValue),
   },
-  { key: "ends", header: "Ends", numeric: true, cell: (r) => formatDate(r.endDate) },
+  {
+    key: "ends",
+    header: "Ends",
+    numeric: true,
+    sortKey: "ends",
+    cell: (r) => formatDate(r.endDate),
+  },
 ];
 
 export type ContractState = ContractDetail | null | "error";
@@ -84,19 +96,30 @@ export type NewStart = {
 /** The contract repository with its detail modal and the new-contract flow (E7-02). */
 export function ContractsList({
   q,
+  filter,
+  sort,
   result,
   openId,
   contract,
   canSend,
+  canCreateDeals,
   templates,
   accounts,
   start,
 }: {
   q: string;
-  result: { rows: ContractRow[]; total: number };
+  filter: ContractFilter;
+  sort: TableSort;
+  result: {
+    rows: ContractRow[];
+    total: number;
+    totals: ContractTotals;
+    counts: Record<ContractFilter, number>;
+  };
   openId: string | null;
   contract: ContractState;
   canSend: boolean;
+  canCreateDeals: boolean;
   templates: TemplateOption[];
   accounts: AccountOption[];
   start: NewStart | null;
@@ -109,16 +132,27 @@ export function ContractsList({
   const [open, setOpenState] = useState(openId);
   useEffect(() => setOpenState(openId), [openId]);
 
-  function url(next: { q?: string; open?: string | null }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  function url(next: {
+    q?: string;
+    open?: string | null;
+    filter?: ContractFilter;
+    sort?: TableSort;
+  }) {
     const p = new URLSearchParams();
     const query = next.q ?? search;
     if (query) p.set("q", query);
+    const f = next.filter ?? filter;
+    if (f !== "all") p.set("status", f);
+    const so = next.sort ?? sort;
+    if (so.key !== "updated") p.set("sort", `${so.key}.${so.dir}`);
     const o = next.open === undefined ? open : next.open;
     if (o) p.set("open", o);
     const qs = p.toString();
     return qs ? `${pathname}?${qs}` : pathname;
   }
   function setOpen(id: string | null) {
+    setEditing(null);
     setOpenState(id);
     startDrawer(() => router.replace(url({ open: id }), { scroll: false }));
   }
@@ -130,6 +164,15 @@ export function ContractsList({
       () => startTransition(() => router.replace(url({ q: v }), { scroll: false })),
       250,
     );
+  }
+
+  function go(next: { filter?: ContractFilter; sort?: TableSort }) {
+    startTransition(() => router.replace(url(next), { scroll: false }));
+  }
+  function onSort(key: string) {
+    const dir =
+      sort.key === key ? (sort.dir === "asc" ? "desc" : "asc") : key === "value" ? "desc" : "asc";
+    go({ sort: { key, dir } });
   }
 
   const isNew = open === "new";
@@ -153,6 +196,89 @@ export function ContractsList({
           />
         ) : (
           <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Contract totals">
+              {[
+                {
+                  icon: Wallet,
+                  value: result.totals.live,
+                  label: "Live annual value",
+                  note: `${result.totals.liveCount} live`,
+                  highlight: true,
+                },
+                {
+                  icon: Repeat,
+                  value: result.totals.renewing,
+                  label: "Ending in 90 days",
+                  note: `${result.totals.renewingCount} to renew`,
+                  filter: "renewing" as const,
+                },
+                {
+                  icon: FileSignature,
+                  value: result.totals.out,
+                  label: "Out for signature",
+                  note: `${result.totals.outCount} waiting`,
+                  filter: "out" as const,
+                },
+              ].map((k) => (
+                <div
+                  key={k.label}
+                  className={cn(
+                    "flex min-w-0 flex-col gap-1 rounded-[18px] p-3 md:flex-row md:items-center md:gap-3 md:p-4",
+                    k.highlight ? "bg-signal text-signal-fg" : "bg-soft",
+                  )}
+                >
+                  <k.icon className="hidden size-5 shrink-0 md:block" aria-hidden />
+                  <div className="min-w-0">
+                    <p className="text-lg font-bold tabular-nums md:text-[22px]">
+                      {k.filter ? (
+                        <button
+                          type="button"
+                          onClick={() => go({ filter: k.filter })}
+                          className="hover:underline"
+                        >
+                          {formatZMWCompact(k.value)}
+                        </button>
+                      ) : (
+                        formatZMWCompact(k.value)
+                      )}
+                    </p>
+                    <p className="text-[11px] leading-tight opacity-75 md:text-xs">
+                      {k.label}
+                      <span className="block">{k.note}</span>
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div
+              role="tablist"
+              aria-label="Contract status"
+              className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5"
+            >
+              {FILTER_KEYS.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === f}
+                  onClick={() => go({ filter: f })}
+                  className={cn(
+                    "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap transition-colors",
+                    filter === f ? "bg-ink text-shell" : "bg-soft hover:bg-line",
+                  )}
+                >
+                  {CONTRACT_FILTERS[f].label}
+                  <span
+                    className={cn(
+                      "text-xs tabular-nums",
+                      filter === f ? "opacity-70" : "text-mute",
+                    )}
+                  >
+                    {result.counts[f]}
+                  </span>
+                </button>
+              ))}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <label className="bg-soft focus-within:border-ink focus-within:bg-card flex h-11 min-w-[200px] flex-1 items-center gap-2 rounded-full border-[1.5px] border-transparent px-4">
                 <Search className="text-mute size-4 shrink-0" aria-hidden />
@@ -166,7 +292,7 @@ export function ContractsList({
                 />
               </label>
               <span className="text-mute text-[13px]">
-                {result.rows.length} of {result.total}
+                {result.rows.length} of {result.counts[filter]}
               </span>
               {canSend && (
                 <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
@@ -178,8 +304,15 @@ export function ContractsList({
               {result.rows.length === 0 ? (
                 <NoResults
                   title="No contracts match"
-                  text={`Nothing matches "${q}". Try a contract title or an account name.`}
-                  onClear={() => onSearch("")}
+                  text={
+                    q
+                      ? `Nothing matches "${q}" in ${CONTRACT_FILTERS[filter].label.toLowerCase()}. Try a contract title or an account name.`
+                      : `No contracts are in ${CONTRACT_FILTERS[filter].label.toLowerCase()} right now.`
+                  }
+                  onClear={() => {
+                    setSearch("");
+                    go({ filter: "all" });
+                  }}
                 />
               ) : (
                 <DataTable
@@ -189,6 +322,8 @@ export function ContractsList({
                   getRowId={(r) => r.id}
                   openId={open}
                   onRowClick={(r) => setOpen(r.id)}
+                  sort={sort}
+                  onSortChange={onSort}
                 />
               )}
             </LoadingVeil>
@@ -199,7 +334,13 @@ export function ContractsList({
       <DockedDrawer
         open={!!open}
         onClose={() => setOpen(null)}
-        title={isNew ? "New contract" : (current?.title ?? "Contract")}
+        title={
+          isNew
+            ? "New contract"
+            : editing && current
+              ? `Edit ${current.title}`
+              : (current?.title ?? "Contract")
+        }
         subtitle={
           isNew
             ? start?.opportunity
@@ -233,8 +374,35 @@ export function ContractsList({
             text="It may have been removed, or it belongs to another team."
             actions={null}
           />
+        ) : editing === current.id ? (
+          <NewContract
+            key={`edit-${current.id}`}
+            templates={[
+              {
+                id: current.templateId,
+                name: current.templateName,
+                body: current.body,
+                fields: current.fields,
+              },
+            ]}
+            accounts={[{ id: current.accountId, name: current.accountName }]}
+            start={null}
+            editing={current}
+            onCancel={() => setEditing(null)}
+            onSaved={() => {
+              setEditing(null);
+              router.refresh();
+            }}
+          />
         ) : (
-          <ContractView key={current.id} contract={current} canSend={canSend} />
+          <ContractView
+            key={current.id}
+            contract={current}
+            canSend={canSend}
+            canCreateDeals={canCreateDeals}
+            onEdit={() => setEditing(current.id)}
+            onOpen={setOpen}
+          />
         )}
       </DockedDrawer>
     </DockedSplit>
@@ -257,25 +425,34 @@ function NewContract({
   templates,
   accounts,
   start,
+  editing,
   onCancel,
   onSaved,
 }: {
   templates: TemplateOption[];
   accounts: AccountOption[];
   start: NewStart | null;
+  /** Editing a draft: starts at the details, saves over it. */
+  editing?: ContractDetail;
   onCancel: () => void;
   onSaved: (id: string) => void;
 }) {
-  const [step, setStep] = useState<1 | 2 | 3>(start?.accountId && start.values ? 2 : 1);
+  const [step, setStep] = useState<1 | 2 | 3>(
+    editing || (start?.accountId && start.values) ? 2 : 1,
+  );
+  const [title, setTitle] = useState(editing?.title ?? "");
   const [templateId, setTemplateId] = useState(
-    templates.find((t) => t.id === start?.templateId)?.id ??
+    editing?.templateId ??
+      templates.find((t) => t.id === start?.templateId)?.id ??
       templates.find((t) => t.name === "Master Services Agreement")?.id ??
       templates[0]?.id ??
       "",
   );
-  const [accountId, setAccountId] = useState(start?.accountId ?? "");
-  const [values, setValues] = useState<MergeValues>(start?.values ?? {});
-  const [prefilledFor, setPrefilledFor] = useState(start?.values ? start.accountId : "");
+  const [accountId, setAccountId] = useState(editing?.accountId ?? start?.accountId ?? "");
+  const [values, setValues] = useState<MergeValues>(editing?.values ?? start?.values ?? {});
+  const [prefilledFor, setPrefilledFor] = useState(
+    editing ? editing.accountId : start?.values ? start.accountId : "",
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, startBusy] = useTransition();
   const template = templates.find((t) => t.id === templateId);
@@ -289,7 +466,7 @@ function NewContract({
     return (
       <EmptyState
         title="No templates yet"
-        text="Ask an admin to load the contract templates (run the seed)."
+        text="An admin can add one in Settings, under Contracts."
         actions={null}
       />
     );
@@ -327,11 +504,24 @@ function NewContract({
   function save() {
     if (!template) return;
     startBusy(async () => {
+      const picked = Object.fromEntries(template.fields.map((f) => [f, values[f] ?? ""]));
+      if (editing) {
+        const res = await updateDraftAction(editing.id, { title, values: picked });
+        if (res.ok) {
+          notify.success(editing.hasPdf ? "Draft saved. Generate the PDF again." : "Draft saved");
+          onSaved(res.data);
+          return;
+        }
+        setErrors(res.error.fields ?? {});
+        notify.error(res.error.message);
+        if (res.error.fields) setStep(2);
+        return;
+      }
       const res = await createContractAction({
         templateId,
         accountId,
         opportunityId: start?.opportunity?.id ?? "",
-        values: Object.fromEntries(template.fields.map((f) => [f, values[f] ?? ""])),
+        values: picked,
       });
       if (res.ok) {
         notify.success("Draft contract saved");
@@ -432,9 +622,19 @@ function NewContract({
         >
           <p className="text-mute text-[13px]">
             {template.name} for {accounts.find((a) => a.id === accountId)?.name ?? "the account"}.
-            Filled from the account{start?.opportunity ? " and the won deal" : ""}; check every
-            field.
+            {editing
+              ? " Change what you need; the PDF is made again from the new text."
+              : ` Filled from the account${start?.opportunity ? " and the won deal" : ""}; check every field.`}
           </p>
+          {editing && (
+            <PillField
+              name="title"
+              label="Contract title"
+              value={title}
+              maxLength={160}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          )}
           <div className="grid gap-x-3 md:grid-cols-2">
             {template.fields.map((f) => {
               const def = fieldDef(f);
@@ -458,8 +658,13 @@ function NewContract({
             })}
           </div>
           <div className="mt-4 flex justify-between gap-2.5">
-            <AppButton type="button" variant="secondary" size="sm" onClick={() => setStep(1)}>
-              Back
+            <AppButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => (editing ? onCancel() : setStep(1))}
+            >
+              {editing ? "Cancel" : "Back"}
             </AppButton>
             <AppButton type="submit" size="sm">
               Preview
@@ -489,294 +694,11 @@ function NewContract({
               Back
             </AppButton>
             <AppButton type="button" size="sm" loading={busy} disabled={unresolved} onClick={save}>
-              {busy ? "Saving…" : "Save draft"}
+              {busy ? "Saving…" : editing ? "Save changes" : "Save draft"}
             </AppButton>
           </div>
         </>
       )}
     </div>
-  );
-}
-
-// ---------- Contract detail (E7-03, E7-04) ----------
-
-export function ContractView({
-  contract: c,
-  canSend,
-}: {
-  contract: ContractDetail;
-  canSend: boolean;
-}) {
-  const router = useRouter();
-  const [busy, startBusy] = useTransition();
-  const [sending, setSending] = useState(false);
-  const [storageError, setStorageError] = useState<string | null>(null);
-  const waiting = c.signers.filter((s) => !s.signedAt).length;
-
-  function generate() {
-    setStorageError(null);
-    startBusy(async () => {
-      const res = await generatePdfAction(c.id);
-      if (res.ok) {
-        notify.success("PDF generated");
-        router.refresh();
-      } else {
-        setStorageError(res.error.message);
-        notify.error("The PDF wasn't generated");
-      }
-    });
-  }
-
-  const card =
-    c.status === "DRAFT"
-      ? c.hasPdf
-        ? {
-            title: "The PDF is ready",
-            context: "Add the signers and send it for signature.",
-          }
-        : { title: "Generate the PDF", context: "The PDF is what the signers read and sign." }
-      : c.status === "SENT" || c.status === "PARTIALLY_SIGNED"
-        ? {
-            title: `Waiting for ${waiting} ${waiting === 1 ? "signature" : "signatures"}`,
-            context: "Each signer has an email with a link that works once.",
-          }
-        : {
-            title: "Signed by everyone",
-            context: "The signed PDF carries every signature, time and IP.",
-          };
-
-  return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <span
-          aria-hidden
-          className="bg-soft grid h-14 w-[46px] shrink-0 place-items-center rounded-[10px]"
-        >
-          <FileText className="text-mute size-5" />
-        </span>
-        <p className="text-mute min-w-0 flex-1 text-[13px]">
-          {c.accountName}
-          {c.opportunityName ? ` · from ${c.opportunityName}` : ""}
-        </p>
-        <span className="text-[22px] font-bold tabular-nums">{formatZMW(c.annualValue)}</span>
-      </div>
-
-      <ContractProgress status={c.status} />
-
-      <div className="bg-ink text-shell flex flex-wrap items-center gap-4 rounded-[22px] px-5 py-[18px]">
-        <div className="min-w-[200px] flex-1">
-          <p className="text-xs font-semibold tracking-[0.07em] uppercase opacity-60">
-            {CONTRACT_STATUS_LABEL[c.status]}
-          </p>
-          <p data-status-title className="my-0.5 text-xl font-semibold">
-            {card.title}
-          </p>
-          <p className="text-[13px] opacity-75">{card.context}</p>
-        </div>
-        {canSend && c.status === "DRAFT" && !c.hasPdf && (
-          <AppButton variant="hero" icon={FileText} loading={busy} onClick={generate}>
-            Generate PDF
-          </AppButton>
-        )}
-        {canSend && c.status === "DRAFT" && c.hasPdf && !sending && (
-          <AppButton variant="hero" icon={Send} onClick={() => setSending(true)}>
-            Send for signature
-          </AppButton>
-        )}
-        {c.hasSignedPdf && (c.status === "SIGNED" || c.status === "ACTIVE") && (
-          <a
-            href={`/contracts/${c.id}/pdf?signed=1`}
-            target="_blank"
-            rel="noreferrer"
-            className="bg-signal text-signal-fg inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold"
-          >
-            <Download className="size-4" aria-hidden /> Signed PDF
-          </a>
-        )}
-      </div>
-
-      {storageError && (
-        <p
-          role="alert"
-          className="border-danger text-danger rounded-[18px] border-[1.5px] px-4 py-3 text-sm"
-        >
-          {storageError} The contract is still a draft.
-        </p>
-      )}
-
-      {sending && (
-        <SendForm
-          contractId={c.id}
-          onCancel={() => setSending(false)}
-          onSent={() => {
-            setSending(false);
-            router.refresh();
-          }}
-        />
-      )}
-
-      <dl className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
-        {[
-          ["Start", formatDate(c.startDate)],
-          ["End", formatDate(c.endDate)],
-          ["Template", c.templateName],
-          ["Status", CONTRACT_STATUS_LABEL[c.status]],
-        ].map(([k, v]) => (
-          <div key={k} className="bg-soft rounded-[14px] px-3 py-2.5 text-xs">
-            <dt className="text-mute">{k}</dt>
-            <dd className="mt-0.5 text-sm font-semibold">{v}</dd>
-          </div>
-        ))}
-      </dl>
-
-      {c.signers.length > 0 && (
-        <section aria-label="Signers" className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">Signers</h3>
-          {c.signers.map((s) => (
-            <div
-              key={s.id}
-              data-signer
-              className="bg-soft flex flex-wrap items-center gap-2 rounded-[14px] px-3 py-2.5 text-sm"
-            >
-              <span className="text-mute w-5 tabular-nums">{s.order}.</span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold">{s.name}</span>
-                <span className="text-mute block truncate text-xs">{s.email}</span>
-              </span>
-              {s.signedAt ? (
-                <Pill strong>Signed {formatDate(s.signedAt, { year: false })}</Pill>
-              ) : (
-                <Pill>Waiting</Pill>
-              )}
-              {s.link && (
-                <AppButton
-                  variant="tertiary"
-                  size="sm"
-                  icon={Copy}
-                  data-sign-link={s.link}
-                  onClick={() =>
-                    navigator.clipboard?.writeText(s.link!).then(
-                      () => notify.success("Signing link copied"),
-                      () => notify.error("Couldn't copy the link"),
-                    )
-                  }
-                >
-                  Copy link
-                </AppButton>
-              )}
-            </div>
-          ))}
-        </section>
-      )}
-
-      {c.hasPdf && (
-        <a
-          href={`/contracts/${c.id}/pdf`}
-          target="_blank"
-          rel="noreferrer"
-          className="bg-soft hover:bg-line inline-flex h-[34px] items-center gap-1.5 self-start rounded-full px-3.5 text-[13px] font-semibold"
-        >
-          <Download className="size-3.5" aria-hidden /> Download PDF
-        </a>
-      )}
-
-      <details>
-        <summary className="cursor-pointer text-sm font-semibold">Contract text</summary>
-        <div className="bg-soft mt-2 rounded-[20px] p-5">
-          <ContractText text={c.text} />
-        </div>
-      </details>
-    </div>
-  );
-}
-
-function SendForm({
-  contractId,
-  onCancel,
-  onSent,
-}: {
-  contractId: string;
-  onCancel: () => void;
-  onSent: () => void;
-}) {
-  const [signers, setSigners] = useState([{ name: "", email: "" }]);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, startBusy] = useTransition();
-  const edit = (i: number, key: "name" | "email", v: string) =>
-    setSigners((cur) => cur.map((x, j) => (j === i ? { ...x, [key]: v } : x)));
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    startBusy(async () => {
-      const res = await sendContractAction(contractId, { signers });
-      if (res.ok) {
-        notify.success("Sent for signature");
-        onSent();
-        return;
-      }
-      setErrors(res.error.fields ?? {});
-      notify.error(res.error.message);
-    });
-  }
-
-  return (
-    <form
-      onSubmit={submit}
-      noValidate
-      aria-label="Send for signature"
-      className="border-line flex flex-col gap-2 rounded-[22px] border-[1.5px] p-4"
-    >
-      <h3 className="text-sm font-semibold">Who signs, in order</h3>
-      {signers.map((s, i) => (
-        <div key={i} className="grid items-start gap-x-2 md:grid-cols-[1fr_1fr_auto]">
-          <PillField
-            label={`Signer ${i + 1} name`}
-            value={s.name}
-            error={errors[`signers.${i}.name`]}
-            onChange={(e) => edit(i, "name", e.target.value)}
-          />
-          <PillField
-            label={`Signer ${i + 1} email`}
-            type="email"
-            value={s.email}
-            error={errors[`signers.${i}.email`]}
-            onChange={(e) => edit(i, "email", e.target.value)}
-          />
-          {signers.length > 1 && (
-            <button
-              type="button"
-              aria-label={`Remove signer ${i + 1}`}
-              onClick={() => setSigners((cur) => cur.filter((_, j) => j !== i))}
-              className="bg-soft hover:bg-line mt-[30px] grid size-9 place-items-center rounded-full"
-            >
-              <Trash2 className="size-4" />
-            </button>
-          )}
-        </div>
-      ))}
-      {(errors.signers || errors._form) && (
-        <p className="text-danger text-xs">{errors.signers ?? errors._form}</p>
-      )}
-      <div className="flex flex-wrap justify-between gap-2 pt-2">
-        <AppButton
-          type="button"
-          variant="ghost"
-          size="sm"
-          icon={Plus}
-          disabled={signers.length >= 5}
-          onClick={() => setSigners((cur) => [...cur, { name: "", email: "" }])}
-        >
-          Add signer
-        </AppButton>
-        <div className="flex gap-2">
-          <AppButton type="button" variant="secondary" size="sm" onClick={onCancel} disabled={busy}>
-            Cancel
-          </AppButton>
-          <AppButton type="submit" size="sm" loading={busy}>
-            {busy ? "Sending…" : "Send"}
-          </AppButton>
-        </div>
-      </div>
-    </form>
   );
 }

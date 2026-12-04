@@ -1,4 +1,6 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
+import { Term } from "@/components/shared/term";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Banknote, CalendarRange, Crosshair, Percent, Timer, TrendingUp } from "lucide-react";
@@ -17,7 +19,6 @@ import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
 import { formatCycle, formatRate } from "@/modules/dashboards/service";
 
 import { DashboardLoadError } from "./dashboard-error";
-import { DashboardTabs } from "./dashboard-tabs";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -34,7 +35,7 @@ export default async function DashboardPage() {
   if (!can(user, "dashboards.executive")) {
     return (
       <>
-        <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
+        <SectionHeader />
         <section className="bg-card rounded-card flex flex-col items-start gap-3 p-4 md:p-[26px]">
           <h2 className="text-lg font-semibold">Your day starts in the pipeline</h2>
           <p className="text-mute max-w-[56ch] text-sm">
@@ -74,7 +75,7 @@ export default async function DashboardPage() {
   if (data === "error") {
     return (
       <>
-        <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
+        <SectionHeader />
         <DashboardLoadError />
       </>
     );
@@ -84,15 +85,23 @@ export default async function DashboardPage() {
   return (
     <>
       <div className="flex flex-col gap-3">
-        <h1 className="text-[26px] font-bold tracking-tight">Dashboard</h1>
-        <DashboardTabs current="executive" showExecutive />
+        <SectionHeader />
       </div>
       <section
         aria-label="Key figures"
         className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"
       >
         <div data-testid="kpi-arr">
-          <KpiCard icon={Banknote} highlight value={formatZMWCompact(kpis.arr)} label="Total ARR" />
+          <KpiCard
+            icon={Banknote}
+            highlight
+            value={formatZMWCompact(kpis.arr)}
+            label={
+              <>
+                Total <Term k="arr" />
+              </>
+            }
+          />
         </div>
         <div data-testid="kpi-pipeline">
           <KpiCard
@@ -114,14 +123,24 @@ export default async function DashboardPage() {
                 </span>
               </>
             }
-            label={`Forecast ${kpis.quarter.label}: commit / best case`}
+            label={
+              <>
+                Forecast {kpis.quarter.label}: <Term k="commit">commit</Term> /{" "}
+                <Term k="bestCase">best case</Term>
+              </>
+            }
           />
         </div>
         <div data-testid="kpi-winrate">
           <KpiCard
             icon={Percent}
             value={formatRate(kpis.winRate)}
-            label={`Win rate, ${kpis.closedLast12Months.won} won of ${kpis.closedLast12Months.won + kpis.closedLast12Months.lost} closed in 12 months`}
+            label={
+              <>
+                <Term k="winRate" />
+                {`, ${kpis.closedLast12Months.won} won of ${kpis.closedLast12Months.won + kpis.closedLast12Months.lost} closed in 12 months`}
+              </>
+            }
           />
         </div>
         <div data-testid="kpi-cycle" className="col-span-2 md:col-span-1">

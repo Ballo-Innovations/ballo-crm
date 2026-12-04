@@ -52,6 +52,7 @@ import type { InsightSnapshot } from "./insights/types";
 import { buildWhitespaceMatrix, peerAdoption, topRecommendations } from "./recommender/service";
 import type { RecommendationResult } from "./recommender/types";
 import type { FocusItem, FocusList, RecommendationCard, ScoreExplanation } from "./types";
+import { runContractJobs } from "@/modules/contracts/mutations";
 
 /** The tenant client or a transaction on it; every function here runs for one organisation. */
 type Client = TenantClient;
@@ -250,6 +251,8 @@ export type NightlyResult = {
   /** Recommendations stored and Focus List one-liners cached by the demo warm-up (E10-02). */
   recommendations?: number;
   oneLiners?: number;
+  /** Contracts moved on by date, signing reminders and renewal emails sent. */
+  contracts?: { lifecycle: number; reminders: number; renewalEmails: number };
   ranAt: string;
 };
 
@@ -299,6 +302,9 @@ export async function runNightlyJob(opts: {
         const out = await recomputeOpportunity(db, d.id, { now, medians, stages });
         if (out && (out.score !== d.score || out.grade !== d.grade)) changed += 1;
       }
+      // Contracts move on by their dates, waiting signers get reminders, owners hear about
+      // renewals; before the feed, so renewal insights see today's statuses.
+      const contracts = await runContractJobs(organisationId, now);
       // The feed is rebuilt from the freshly scored deals (E5-06).
       const insights = await refreshInsights(db, now);
       // Recommendations and Focus List one-liners, so every screen has its text (E10-02).
@@ -310,6 +316,7 @@ export async function runNightlyJob(opts: {
         insights: insights.total,
         recommendations: warmed.recommendations,
         oneLiners: warmed.oneLiners,
+        contracts,
         ranAt: now.toISOString(),
       };
     },

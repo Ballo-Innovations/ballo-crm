@@ -17,7 +17,8 @@ import {
   rejectSuggestedLead,
   unlinkLeadIdentity,
 } from "./mutations";
-import { getLeadReview } from "./queries";
+import { getLeadReview, listReviewLeads } from "./queries";
+import { parseReviewParams } from "./service";
 import { DEFAULT_STEPS } from "./steps";
 import type { Steps } from "./steps/types";
 
@@ -548,7 +549,8 @@ describe("reviewing a suggested lead", () => {
 });
 
 describe("suggested and rejected leads stay out of the lists", () => {
-  it("leaves them out of the default view and its counts, and shows them when asked for", async () => {
+  // E13-08: only the review queue shows suggested and rejected leads, even when asked by status.
+  it("leaves them out of the leads list and its counts, even when asked for by status", async () => {
     const admin = { ...manager, role: "ADMIN" as const };
     const all = await listLeads(admin, parseLeadListParams({ q: TAG, pageSize: "100" }));
     expect(all.rows.some((r) => r.status === "SUGGESTED" || r.status === "REJECTED")).toBe(false);
@@ -560,8 +562,10 @@ describe("suggested and rejected leads stay out of the lists", () => {
       admin,
       parseLeadListParams({ q: TAG, status: "SUGGESTED", pageSize: "100" }),
     );
-    expect(suggested.rows.length).toBeGreaterThan(0);
-    expect(suggested.rows.every((r) => r.status === "SUGGESTED")).toBe(true);
+    expect(suggested.rows.some((r) => r.status === "SUGGESTED")).toBe(false);
+    const queue = await listReviewLeads(admin, parseReviewParams({ view: "suggested", q: TAG }));
+    expect(queue.rows.length).toBeGreaterThan(0);
+    expect(queue.rows.every((r) => r.id)).toBe(true);
   });
 });
 

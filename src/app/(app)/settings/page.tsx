@@ -22,24 +22,31 @@ import {
 } from "@/modules/cims/queries";
 import { parseAuditParams } from "@/modules/cims/service";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
+import { getLeadSourcesView, listSourceRuns } from "@/modules/leadgen/queries";
 import { listInvites } from "@/modules/organisations/queries";
 import { getRuleOptions, listRules } from "@/modules/automation/queries";
 import { listCustomFields } from "@/modules/customfields/queries";
 import { CF_ENTITIES, CF_ENTITY_PARAM } from "@/modules/customfields/types";
 import { listDuplicates } from "@/modules/duplicates/queries";
 import { listHandoverTemplates } from "@/modules/handover/queries";
+import { getLeadProfileView } from "@/modules/lead-profile/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
 import { getSectorSettings } from "@/modules/sectors/queries";
 import { listTemplates } from "@/modules/templates/queries";
 import { listWebhookEndpoints } from "@/modules/webhooks/queries";
 
+import { getEmailTemplates, listTemplateRows } from "@/modules/contracts/queries";
+
 import { ApiDocsTab } from "./api-docs-tab";
+import { ContractsTab } from "./contracts-tab";
 import { ApiKeysTab } from "./api-keys-tab";
 import { DoNotContactLoading, DoNotContactTab } from "./do-not-contact-tab";
 import { AuditTab } from "./audit-tab";
 import { BillingTab } from "./billing-tab";
 import { IntegrationsTab } from "./integrations-tab";
+import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
+import { LeadSourcesLoading, LeadSourcesTab } from "./lead-sources-tab";
 import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
 import { SectorsLoading, SectorsTab } from "./sectors-tab";
@@ -62,6 +69,9 @@ const TABS = [
   { key: "automations", label: "Automations" },
   { key: "handover", label: "Handover" },
   { key: "duplicates", label: "Duplicates" },
+  { key: "contracts", label: "Contracts" },
+  { key: "lead-profile", label: "Lead profile" },
+  { key: "lead-sources", label: "Lead sources" },
   { key: "keys", label: "API keys" },
   { key: "webhooks", label: "Webhooks" },
   { key: "api", label: "API docs" },
@@ -111,6 +121,13 @@ export default async function SettingsPage({
               </Suspense>
             }
           />
+        ) : tab === "lead-sources" ? (
+          <Suspense fallback={<LeadSourcesLoading />}>
+            <LeadSourcesSection
+              user={user}
+              open={typeof raw.open === "string" && raw.open ? raw.open : null}
+            />
+          </Suspense>
         ) : tab === "stages" ? (
           <Suspense fallback={<StagesLoading />}>
             <StagesSection user={user} />
@@ -144,6 +161,15 @@ export default async function SettingsPage({
           />
         ) : tab === "templates" ? (
           <TemplatesManager templates={await listTemplates(user).catch(() => "error" as const)} />
+        ) : tab === "contracts" ? (
+          <ContractsTab
+            templates={await listTemplateRows(user).catch(() => "error" as const)}
+            emails={await getEmailTemplates(user).catch(() => "error" as const)}
+          />
+        ) : tab === "lead-profile" ? (
+          <Suspense fallback={<LeadProfileLoading />}>
+            <LeadProfileSection user={user} />
+          </Suspense>
         ) : tab === "products" ? (
           <>
             <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
@@ -199,6 +225,15 @@ async function StagesSection({ user }: { user: SessionUser }) {
   return <StagesTab view={await getStageSettings(user).catch(() => "error" as const)} />;
 }
 
+/** E13-09: the sources, and the open one's run history, inside their own loading boundary. */
+async function LeadSourcesSection({ user, open }: { user: SessionUser; open: string | null }) {
+  const [view, runs] = await Promise.all([
+    getLeadSourcesView(user).catch(() => "error" as const),
+    open ? listSourceRuns(user, open).catch(() => "error" as const) : null,
+  ]);
+  return <LeadSourcesTab view={view} runs={runs} />;
+}
+
 /** E13-46: the list and the retention periods, read inside their own loading boundary. */
 async function DoNotContactSection({ user }: { user: SessionUser }) {
   const [rows, retention] = await Promise.all([
@@ -206,4 +241,9 @@ async function DoNotContactSection({ user }: { user: SessionUser }) {
     getRetention(user).catch(() => "error" as const),
   ]);
   return <DoNotContactTab rows={rows} retention={retention} />;
+}
+
+/** Read inside its own boundary, so the tab shows its loading state while the profile loads. */
+async function LeadProfileSection({ user }: { user: SessionUser }) {
+  return <LeadProfileTab view={await getLeadProfileView(user).catch(() => "error" as const)} />;
 }

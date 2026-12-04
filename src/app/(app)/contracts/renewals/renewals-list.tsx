@@ -10,9 +10,10 @@ import { Pill } from "@/components/shared/pills";
 import { formatDate } from "@/lib/dates";
 import { formatZMWCompact } from "@/lib/money";
 import { SEVERITY_LABEL } from "@/modules/cases/types";
-import type { RenewalRow } from "@/modules/contracts/types";
+import { CONTRACT_STATUS_LABEL, type RenewalRow } from "@/modules/contracts/types";
 
-import { ContractView, type ContractState } from "../contracts-list";
+import { ContractView } from "../contract-view";
+import type { ContractState } from "../contracts-list";
 
 const COLUMNS: Column<RenewalRow>[] = [
   {
@@ -59,6 +60,17 @@ const COLUMNS: Column<RenewalRow>[] = [
       ),
   },
   {
+    key: "renewal",
+    header: "Renewal",
+    lowPriority: true,
+    cell: (r) =>
+      r.renewal ? (
+        <Pill strong={r.renewal.status !== "DRAFT"}>{CONTRACT_STATUS_LABEL[r.renewal.status]}</Pill>
+      ) : (
+        <span className="text-mute text-xs font-normal">Not started</span>
+      ),
+  },
+  {
     key: "value",
     header: "Annual value",
     numeric: true,
@@ -85,11 +97,13 @@ export function RenewalsList({
   openId,
   contract,
   canSend,
+  canCreateDeals,
 }: {
   rows: RenewalRow[];
   openId: string | null;
   contract: ContractState;
   canSend: boolean;
+  canCreateDeals: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -150,7 +164,14 @@ export function RenewalsList({
             actions={null}
           />
         ) : (
-          <ContractView key={current.id} contract={current} canSend={canSend} />
+          <ContractView
+            key={current.id}
+            contract={current}
+            canSend={canSend}
+            canCreateDeals={canCreateDeals}
+            onEdit={() => router.push(`/contracts?open=${current.id}`)}
+            onOpen={(id) => (id ? router.push(`/contracts?open=${id}`) : setOpen(null))}
+          />
         )}
       </DockedDrawer>
     </DockedSplit>

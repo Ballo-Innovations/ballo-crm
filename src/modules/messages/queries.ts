@@ -8,6 +8,7 @@ import { Stage, type Prisma } from "@prisma/client";
 import { accountReadFilter, scopeFor, type RbacUser } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { leadReadFilter, REVIEWED_ONLY } from "@/modules/pipeline/queries";
+import { blockedBy, dncKeysFor } from "@/modules/privacy/service";
 
 import {
   buildConversations,
@@ -23,7 +24,11 @@ import {
   PICKER_LEAD_LIMIT,
   PICKER_LIMIT,
   THREAD_LIMIT,
+  BULK_MAX,
+  CHANNEL_LABEL,
   type AccountOption,
+  type AudienceMember,
+  type AudienceQuery,
   type ContactChoice,
   type LeadChoice,
   type ConversationRow,
@@ -264,6 +269,8 @@ export async function searchMessageLeads(user: RbacUser, q: string): Promise<Lea
     status: l.status,
     hasPhone: !!l.phone?.trim(),
     hasEmail: !!l.email?.trim(),
+    phone: l.phone?.trim() || null,
+    email: l.email?.trim() || null,
   }));
 }
 
@@ -285,4 +292,108 @@ export async function searchAccountOptions(user: RbacUser, q: string): Promise<A
     take: ACCOUNT_OPTION_LIMIT,
     select: { id: true, name: true },
   });
+}
+
+/**
+ * Who a message on `channel` can go to, for the compose flow's audience step: contacts (on
+ * accounts the user may see, optionally one tier) or worked leads (optionally one status), matched
+ * by the search. Each says why not when it cannot get the message: no address for the channel, or
+ * on the do-not-contact list. Up to BULK_MAX, reachable people first.
+ */
+export async function listAudience(
+  user: RbacUser,
+  query: AudienceQuery,
+): Promise<AudienceMember[]> {
+  const db = tenantDb(user.organisationId);
+  const words = query.q.split(/\s+/).filter(Boolean).slice(0, 4);
+  const contains = (w: string) => ({ contains: w, mode: "insensitive" as const });
+  const people: {
+    id: string;
+    name: string;
+    detail: string;
+    phone: string | null;
+    email: string | null;
+  }[] =
+    query.audience === "contacts"
+      ? (
+          await db.contact.findMany({
+            where: {
+              account: {
+                AND: [accountReadFilter(user), query.tier ? { tier: query.tier } : {}],
+              },
+              AND: words.map((w) => ({
+                OR: [
+                  { firstName: contains(w) },
+                  { lastName: contains(w) },
+                  { account: { name: contains(w) } },
+                ],
+              })),
+            },
+            orderBy: [{ account: { name: "asc" } }, { firstName: "asc" }],
+            take: BULK_MAX * 2,
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              title: true,
+              phone: true,
+              email: true,
+              account: { select: { name: true } },
+            },
+          })
+        ).map((c) => ({
+          id: c.id,
+          name: fullName(c),
+          detail: c.title ? `${c.title} · ${c.account.name}` : c.account.name,
+          phone: c.phone,
+          email: c.email,
+        }))
+      : (
+          await db.lead.findMany({
+            where: {
+              AND: [
+                await leadReadFilter(user),
+                REVIEWED_ONLY,
+                { convertedAccountId: null },
+                query.leadStatus ? { status: query.leadStatus } : {},
+                ...words.map((w) => ({
+                  OR: [
+                    { company: contains(w) },
+                    { contactName: contains(w) },
+                    { email: contains(w) },
+                  ],
+                })),
+              ],
+            },
+            orderBy: { createdAt: "desc" },
+            take: BULK_MAX * 2,
+            select: { id: true, contactName: true, company: true, phone: true, email: true },
+          })
+        ).map((l) => ({
+          id: l.id,
+          name: l.contactName,
+          detail: l.company,
+          phone: l.phone,
+          email: l.email,
+        }));
+
+  const listed = await db.doNotContact.findMany({
+    where: {
+      OR: people.flatMap((p) => dncKeysFor(p)).map((k) => ({ kind: k.kind, value: k.value })),
+    },
+    select: { kind: true, value: true },
+  });
+  const members = people.map((p): AudienceMember => {
+    const address = (query.channel === "email" ? p.email : p.phone)?.trim() || null;
+    const blocked = !address
+      ? `No ${query.channel === "email" ? "email" : "phone"} for ${CHANNEL_LABEL[query.channel]}`
+      : blockedBy(listed, query.channel === "email" ? { email: address } : { phone: address })
+        ? "On the do-not-contact list"
+        : null;
+    return { id: p.id, name: p.name, detail: p.detail, address, blocked };
+  });
+  return [...members.filter((m) => !m.blocked), ...members.filter((m) => m.blocked)].slice(
+    0,
+    BULK_MAX,
+  );
 }

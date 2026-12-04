@@ -33,8 +33,8 @@ Personal preferences go in `.claude/settings.local.json`, which is gitignored.
    so a test written after the code only proves the code does what it does. For every ticket:
    list the acceptance criteria and the test that will prove each one, write those tests from the
    ticket and the spec, see them fail, then write the code. Scoring, grading and recommender
-   tests come from the spec's worked examples. A UI ticket adds a Playwright spec and is walked
-   through in the browser before the PR. A bug fix starts with a failing test. Never accept a
+   tests come from the spec's worked examples. A UI ticket is walked through in the browser as
+   a real user, at desktop and 390px, before the PR (no e2e spec). A bug fix starts with a failing test. Never accept a
    change that edits, skips or deletes a test, or lowers a threshold, to make it pass without
    checking the spec. Full rules: `docs/05-qa/01-test-strategy.md`.
 6. **Claude never touches prod.** It may merge a green PR into `dev`, but does not push to `stage` or `main`, deploy
