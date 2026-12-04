@@ -599,7 +599,7 @@ export function ComposeFlow({
                         <span className="text-mute block truncate text-xs">
                           {m.blocked ? m.blocked : `${m.detail} · ${m.address}`}
                         </span>
-                        {"bestChannel" in m && m.bestChannel && m.bestChannel !== channel && (
+                        {"bestChannel" in m && typeof m.bestChannel === "string" && m.bestChannel !== channel && (
                           <span data-best-channel className="text-mute block text-xs">
                             Answers most on{" "}
                             {CHANNEL_LABEL[m.bestChannel as keyof typeof CHANNEL_LABEL]}

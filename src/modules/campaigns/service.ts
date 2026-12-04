@@ -695,17 +695,11 @@ export function isSilentLead(
 }
 
 export type SendTimeRow = { channel: string; sentAt: Date; repliedAt: Date | null };
-export type SendTimeCell = {
-  channel: string;
-  weekday: number;
-  hour: number;
-  sent: number;
-  replied: number;
-};
+export type ChannelTimeCell = SendTimeCell & { channel: string };
 
 /** Sends and replies by channel, local weekday and hour: what `bestHour` reads. */
-export function aggregateSendTimes(rows: SendTimeRow[], timeZone: string): SendTimeCell[] {
-  const cells = new Map<string, SendTimeCell>();
+export function aggregateSendTimes(rows: SendTimeRow[], timeZone: string): ChannelTimeCell[] {
+  const cells = new Map<string, ChannelTimeCell>();
   for (const r of rows) {
     const { weekday, hour } = localClock(r.sentAt, timeZone);
     const k = `${r.channel}|${weekday}|${hour}`;
