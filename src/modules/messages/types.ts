@@ -250,7 +250,13 @@ export const contactSearchSchema = z.object({
   q: z.string().trim().max(100).catch("").default(""),
 });
 
-export type SendOutcome = { eventId: string; status: MessageStatus; error: string | null };
+export type SendOutcome = {
+  eventId: string;
+  status: MessageStatus;
+  error: string | null;
+  /** The provider's id, to match delivery receipts. */
+  messageId?: string | null;
+};
 
 /** Add a contact from the picker: the account, a name, and a phone or an email to message. */
 export const addMessageContactSchema = z

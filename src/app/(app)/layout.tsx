@@ -65,7 +65,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           readOnly: readOnlyNotice(organisation, can(user, "admin.manage"), formatFor(locale).date),
           others: mine.filter((o) => !o.current).map(({ id, name }) => ({ id, name })),
         }}
-        badges={{ "/messages": unreadMessages }}
+        badges={{ "/engagement": unreadMessages }}
       >
         <RoleProvider role={user.role}>
           <StageSettingsProvider config={stageConfig}>

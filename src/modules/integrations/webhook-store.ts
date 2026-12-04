@@ -8,6 +8,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
 import { recordOptOut } from "@/modules/privacy/store";
+import { stopSequencesOnReply } from "@/modules/campaigns/sequences";
 
 import { toJson } from "./log";
 import { LOG_DIRECTION } from "./types";
@@ -89,7 +90,17 @@ export const prismaWebhookStore = (
             data: { payload: toJson({ ...asObject(l.payload), deliveryStatus: delivery }) },
           });
         }
-        return events.length + logs.length;
+        // A campaign send with this message id follows the receipt (Campaigns tab results).
+        const sends = await tx.campaignSend.updateMany({
+          where: { messageId: update.messageId },
+          data:
+            update.status !== "FAILED" && /deliver/i.test(update.providerStatus)
+              ? { status: "DELIVERED", deliveredAt: update.at }
+              : update.status === "FAILED"
+                ? { status: "FAILED", reason: update.error ?? "Not delivered" }
+                : {},
+        });
+        return events.length + logs.length + sends.count;
       });
     },
 
@@ -128,6 +139,7 @@ export const prismaWebhookStore = (
       });
       // E4-02: a reply is an engagement event, so the account's score and its open deals follow.
       await recomputeAccountEngagementScore(db, input.accountId);
+      await afterReply(organisationId, { contactId: input.contactId }, input.occurredAt);
       return event;
     },
     async optOut(input) {
@@ -162,7 +174,35 @@ export const prismaWebhookStore = (
         },
         { actor: null, organisationId, now: input.at },
       );
+      if ("leadId" in out && out.leadId) await afterReply(organisationId, { leadId: out.leadId }, input.at);
       return { outcome: out.kind, ...("leadId" in out ? { leadId: out.leadId } : {}) };
     },
   };
 };
+
+/**
+ * What a reply changes beyond the timeline: the person's follow-up sequences stop, and the
+ * campaign that last messaged them (within 14 days) counts the reply. Best effort.
+ */
+async function afterReply(
+  organisationId: string,
+  who: { contactId?: string; leadId?: string },
+  at: Date,
+): Promise<void> {
+  try {
+    await stopSequencesOnReply(organisationId, who, at);
+    const db = tenantDb(organisationId);
+    const last = await db.campaignSend.findFirst({
+      where: {
+        ...(who.contactId ? { contactId: who.contactId } : { leadId: who.leadId }),
+        sentAt: { gte: new Date(+at - 14 * 86_400_000), lte: at },
+        repliedAt: null,
+      },
+      orderBy: { sentAt: "desc" },
+      select: { id: true },
+    });
+    if (last) await db.campaignSend.update({ where: { id: last.id }, data: { repliedAt: at } });
+  } catch {
+    // The reply itself is stored; these counts never fail the webhook.
+  }
+}

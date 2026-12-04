@@ -323,3 +323,12 @@ describe("glossary definitions", () => {
     expect(detectIntent("why is this deal Bronze", ctx).kind).toBe("score");
   });
 });
+
+describe("detectIntent: who to contact", () => {
+  it.each(["Who should I contact today?", "any campaign ideas", "who to call", "who should we follow up"])(
+    "%s asks for people and campaigns",
+    (q) => {
+      expect(detectIntent(q, { path: "/dashboard", openId: null })).toEqual({ kind: "contact" });
+    },
+  );
+});

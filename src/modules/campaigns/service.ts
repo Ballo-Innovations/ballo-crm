@@ -1,0 +1,651 @@
+// campaigns module - campaign assistance for messaging. Pure: the table of plays (what each
+// campaign is for, who it goes to, a ready message per channel), personalisation of a message for
+// one person, the Brutus prompt for a draft and the check on its reply. The queries find the
+// people; nothing here touches the database.
+
+import type { DraftTask } from "@/lib/narrative-client";
+import { fieldLabel, isMergeField, type MergeFieldKey } from "@/modules/templates/service";
+import { checkFacts, type Accepted as FactsAccepted } from "@/modules/intelligence/narrative/service";
+
+export type Accepted = FactsAccepted | { ok: false; reason: "no subject" | "unknown placeholder" };
+
+export type CampaignChannel = "sms" | "email" | "whatsapp";
+
+export const CAMPAIGN_GOALS = [
+  "qualify",
+  "follow_up",
+  "disqualify",
+  "win",
+  "renew",
+  "upsell",
+  "retain",
+  "relationship",
+  "win_back",
+] as const;
+export type CampaignGoal = (typeof CAMPAIGN_GOALS)[number];
+
+export const GOAL_LABEL: Record<CampaignGoal, string> = {
+  qualify: "Qualify",
+  follow_up: "Follow up",
+  disqualify: "Qualify or close",
+  win: "Win the deal",
+  renew: "Renew",
+  upsell: "Upsell",
+  retain: "Retain",
+  relationship: "Strengthen the relationship",
+  win_back: "Win back",
+};
+
+export const CAMPAIGN_KEYS = [
+  "new_leads",
+  "lead_follow_up",
+  "lead_close_out",
+  "closing_deals",
+  "stalled_deals",
+  "renewals",
+  "upsell",
+  "at_risk",
+  "quiet_key_accounts",
+  "win_back",
+] as const;
+export type CampaignKey = (typeof CAMPAIGN_KEYS)[number];
+
+/**
+ * The personal fields a campaign message may use: the template merge fields (one table for the
+ * whole app, src/modules/templates/service.ts), filled in for each person when it is sent.
+ */
+export type MergeField = MergeFieldKey;
+export type MergeValues = Partial<Record<MergeField, string>>;
+
+/** What a field reads as when a person has no value for it, so no message shows a placeholder. */
+const MERGE_DEFAULT: Record<MergeField, string> = {
+  contact_first_name: "there",
+  company: "your team",
+  owner_name: "the team",
+  sender_name: "the team",
+  product: "our other services",
+  deal_amount: "",
+  meeting_link: "",
+  deal_name: "our proposal",
+  renewal_date: "soon",
+};
+
+export type CampaignMessage = { subject: string; body: string };
+
+export type CampaignPlay = {
+  key: CampaignKey;
+  goal: CampaignGoal;
+  title: string;
+  /** Why this campaign matters, shown on its card. */
+  why: string;
+  audience: "contacts" | "leads";
+  /** The fields this campaign's people have, beyond name, company and sender. */
+  fields: readonly MergeField[];
+  channel: CampaignChannel;
+  /** What happens after a send, said on the card. */
+  after?: string;
+  messages: Record<CampaignChannel, CampaignMessage>;
+};
+
+/**
+ * The plays, in the order they are offered when their audiences are the same size. A table, not
+ * scattered ifs: the queries find each play's people by its key.
+ */
+export const CAMPAIGN_PLAYS: readonly CampaignPlay[] = [
+  {
+    key: "new_leads",
+    goal: "qualify",
+    title: "Introduce yourself to new leads",
+    why: "New leads nobody has contacted yet. The first touch decides whether they stay warm.",
+    audience: "leads",
+    fields: [],
+    channel: "sms",
+    after: "Each lead messaged moves to Contacted.",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, this is {{sender_name}}. Thanks for your interest. Could we have a short call this week to see how we can help {{company}}?",
+      },
+      email: {
+        subject: "Helping {{company}} stay connected",
+        body: "Hi {{contact_first_name}},\n\nThank you for getting in touch. I would like to understand what {{company}} needs from its connectivity: how many sites, what you use today and what is not working.\n\nWould a 20 minute call this week suit you?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "Hello from {{sender_name}}",
+        body: "Hi {{contact_first_name}}, thanks for your interest. Could we have a short call this week to see how we can help {{company}}?",
+      },
+    },
+  },
+  {
+    key: "lead_follow_up",
+    goal: "follow_up",
+    title: "Follow up contacted leads",
+    why: "Contacted leads with no message in the last 5 days. Ask the questions that qualify them.",
+    audience: "leads",
+    fields: [],
+    channel: "sms",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here again. To point you to the right option: how many sites does {{company}} need connected, and by when?",
+      },
+      email: {
+        subject: "A quick question for {{company}}",
+        body: "Hi {{contact_first_name}},\n\nFollowing up on my last message. Two quick questions so I can suggest the right option:\n\n1. How many sites does {{company}} need connected?\n2. When would you like the service running?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "Following up",
+        body: "Hi {{contact_first_name}}, following up on my last message. How many sites does {{company}} need connected, and by when?",
+      },
+    },
+  },
+  {
+    key: "lead_close_out",
+    goal: "disqualify",
+    title: "Last check-in with silent leads",
+    why: "Leads messaged three times or more with no reply. One clear last message: they answer, or you close the file.",
+    audience: "leads",
+    fields: [],
+    channel: "email",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. I have not heard back, so I will close this for now. Reply YES if {{company}} would still like to talk.",
+      },
+      email: {
+        subject: "Should I close this?",
+        body: "Hi {{contact_first_name}},\n\nI have tried to reach you a few times and have not heard back, so I will assume the timing is not right for {{company}} and close this for now.\n\nIf you would still like to talk, just reply to this email.\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "Should I close this?",
+        body: "Hi {{contact_first_name}}, I have not heard back, so I will close this for now. Reply here if {{company}} would still like to talk.",
+      },
+    },
+  },
+  {
+    key: "closing_deals",
+    goal: "win",
+    title: "Push deals closing this month",
+    why: "Deals at Propose or Negotiate with a close date in the next 30 days. Keep the decision moving.",
+    audience: "contacts",
+    fields: ["deal_name"],
+    channel: "email",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. Is there anything you need from us to move {{deal_name}} forward this month?",
+      },
+      email: {
+        subject: "Next steps on {{deal_name}}",
+        body: "Hi {{contact_first_name}},\n\nI wanted to check where {{company}} is with {{deal_name}}. Is there anything you need from us, a revised quote, a technical call or references, to help you decide?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "Next steps on {{deal_name}}",
+        body: "Hi {{contact_first_name}}, is there anything you need from us to move {{deal_name}} forward this month?",
+      },
+    },
+  },
+  {
+    key: "stalled_deals",
+    goal: "win",
+    title: "Restart stalled deals",
+    why: "Open deals with no activity for 21 days. A short, useful message brings them back.",
+    audience: "contacts",
+    fields: ["deal_name"],
+    channel: "email",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. Checking in on {{deal_name}}. Is it still a priority for {{company}}?",
+      },
+      email: {
+        subject: "Checking in on {{deal_name}}",
+        body: "Hi {{contact_first_name}},\n\nIt has been a few weeks since we last spoke about {{deal_name}}. Is it still a priority for {{company}}? If something has changed, I am happy to adjust the proposal.\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "Checking in",
+        body: "Hi {{contact_first_name}}, checking in on {{deal_name}}. Is it still a priority for {{company}}?",
+      },
+    },
+  },
+  {
+    key: "renewals",
+    goal: "renew",
+    title: "Upcoming renewals",
+    why: "Contracts ending in the next 60 days. Start the renewal before the notice period runs out.",
+    audience: "contacts",
+    fields: ["renewal_date"],
+    channel: "email",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. {{company}}'s contract with us is up for renewal on {{renewal_date}}. Can we set up a short review?",
+      },
+      email: {
+        subject: "Your contract renews on {{renewal_date}}",
+        body: "Hi {{contact_first_name}},\n\n{{company}}'s contract with us is up for renewal on {{renewal_date}}. Before then I would like to review how the service has worked for you and whether anything should change.\n\nCould we find 30 minutes in the next two weeks?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "Renewal on {{renewal_date}}",
+        body: "Hi {{contact_first_name}}, {{company}}'s contract is up for renewal on {{renewal_date}}. Can we set up a short review before then?",
+      },
+    },
+  },
+  {
+    key: "upsell",
+    goal: "upsell",
+    title: "Offer the next best product",
+    why: "Active customers the recommendation rules say are likely to take another product.",
+    audience: "contacts",
+    fields: ["product"],
+    channel: "email",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. Teams like {{company}} often add {{product}}. Could I share how it would work for you?",
+      },
+      email: {
+        subject: "{{product}} for {{company}}",
+        body: "Hi {{contact_first_name}},\n\nThank you for working with us. Looking at how {{company}} uses our services, I think {{product}} could help you too.\n\nWould you be open to a short call so I can show you how it would work?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "An idea for {{company}}",
+        body: "Hi {{contact_first_name}}, I think {{product}} could help {{company}}. Could I share how it would work for you?",
+      },
+    },
+  },
+  {
+    key: "at_risk",
+    goal: "retain",
+    title: "Check in with at-risk customers",
+    why: "Accounts marked at risk. Hear the problem from them before they leave.",
+    audience: "contacts",
+    fields: [],
+    channel: "email",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. I want to make sure {{company}} is getting what it needs from us. Could we talk this week?",
+      },
+      email: {
+        subject: "How are things at {{company}}?",
+        body: "Hi {{contact_first_name}},\n\nI want to make sure {{company}} is getting what it needs from us. If anything has not been working, I would like to hear it and put it right.\n\nCould we talk this week?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "Checking in",
+        body: "Hi {{contact_first_name}}, I want to make sure {{company}} is getting what it needs from us. Could we talk this week?",
+      },
+    },
+  },
+  {
+    key: "quiet_key_accounts",
+    goal: "relationship",
+    title: "Stay close to key accounts",
+    why: "Tier 1 accounts with no contact in 14 days. Regular, useful contact keeps the relationship strong.",
+    audience: "contacts",
+    fields: [],
+    channel: "email",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. Just checking in. Is there anything coming up at {{company}} we can help plan for?",
+      },
+      email: {
+        subject: "Planning ahead with {{company}}",
+        body: "Hi {{contact_first_name}},\n\nI wanted to check in. Is there anything coming up at {{company}}, new sites, more staff or new systems, that we can help you plan for?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "Checking in",
+        body: "Hi {{contact_first_name}}, just checking in. Is there anything coming up at {{company}} we can help plan for?",
+      },
+    },
+  },
+  {
+    key: "win_back",
+    goal: "win_back",
+    title: "Win back lost customers",
+    why: "Churned accounts, and accounts that lost a deal in the last 180 days.",
+    audience: "contacts",
+    fields: [],
+    channel: "email",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. A lot has improved since we last worked with {{company}}. Would you be open to a short catch-up?",
+      },
+      email: {
+        subject: "It has been a while, {{contact_first_name}}",
+        body: "Hi {{contact_first_name}},\n\nIt has been a while since we last worked together. We have improved a lot since then, and I would like to hear what {{company}} needs today.\n\nWould you be open to a short catch-up?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "It has been a while",
+        body: "Hi {{contact_first_name}}, a lot has improved since we last worked with {{company}}. Would you be open to a short catch-up?",
+      },
+    },
+  },
+];
+
+export function playOf(key: CampaignKey): CampaignPlay {
+  const play = CAMPAIGN_PLAYS.find((p) => p.key === key);
+  if (!play) throw new Error(`Unknown campaign: ${key}`);
+  return play;
+}
+
+/** The fields a play's message may use. */
+export function fieldsOf(play: CampaignPlay | null): MergeField[] {
+  return ["contact_first_name", "company", "sender_name", "owner_name", "meeting_link", ...(play?.fields ?? [])];
+}
+
+export type CampaignSuggestion = {
+  key: CampaignKey;
+  goal: CampaignGoal;
+  title: string;
+  why: string;
+  audience: "contacts" | "leads";
+  channel: CampaignChannel;
+  after: string | null;
+  count: number;
+};
+
+/** Plays with people in them, biggest first; equal sizes keep the table order. Empty ones drop. */
+export function rankSuggestions(counts: Partial<Record<CampaignKey, number>>): CampaignSuggestion[] {
+  return CAMPAIGN_PLAYS.map((p, order) => ({ p, order, count: counts[p.key] ?? 0 }))
+    .filter((x) => x.count > 0)
+    .sort((a, b) => b.count - a.count || a.order - b.order)
+    .map(({ p, count }) => ({
+      key: p.key,
+      goal: p.goal,
+      title: p.title,
+      why: p.why,
+      audience: p.audience,
+      channel: p.channel,
+      after: p.after ?? null,
+      count,
+    }));
+}
+
+const PLACEHOLDER = /\{\{\s*([a-z_]+)\s*\}\}/g;
+
+/** The placeholders a text uses. */
+export function placeholdersIn(text: string): string[] {
+  return [...new Set([...text.matchAll(PLACEHOLDER)].map((m) => m[1]!))];
+}
+
+/** Fills in the fields for one person; a missing value reads as a neutral word, never "{x}". */
+export function personalise(text: string, values: MergeValues): string {
+  return text.replace(PLACEHOLDER, (whole, key: string) => {
+    if (!isMergeField(key)) return whole;
+    return values[key]?.trim() || MERGE_DEFAULT[key];
+  });
+}
+
+/** The first word of a name, for {{contact_first_name}}. */
+export function firstNameOf(name: string): string {
+  return name.trim().split(/\s+/)[0] ?? "";
+}
+
+// ---- Draft with Brutus ----
+
+export type DraftFacts = {
+  /** The play, or null for a message written to a goal of the user's own. */
+  play: CampaignPlay | null;
+  channel: CampaignChannel;
+  organisation: string;
+  /** What the user wants the message to do, when there is no play. */
+  goal?: string;
+  tone?: "friendly" | "formal" | "short";
+  language?: "en" | "bem" | "nya";
+  /** One person's record, for a one-to-one draft: "Label: value" lines only. */
+  record?: readonly string[];
+};
+
+const TONE_HINT = {
+  friendly: "Warm and friendly.",
+  formal: "Formal and polite, for a senior reader.",
+  short: "As short as it can be while still clear.",
+} as const;
+const LANGUAGE_HINT = {
+  en: "Write in English.",
+  bem: "Write in Bemba (iciBemba), simple everyday words. Keep the placeholders in English exactly as given.",
+  nya: "Write in Nyanja (Chinyanja), simple everyday words. Keep the placeholders in English exactly as given.",
+} as const;
+
+export const DRAFT_LIMITS: Record<CampaignChannel, { maxChars: number; maxSentences: number }> = {
+  sms: { maxChars: 160, maxSentences: 3 },
+  whatsapp: { maxChars: 600, maxSentences: 6 },
+  email: { maxChars: 1200, maxSentences: 12 },
+};
+
+export function draftFactLines(f: DraftFacts): string[] {
+  return [
+    `Sender organisation: ${f.organisation}`,
+    ...(f.play
+      ? [
+          `Campaign goal: ${GOAL_LABEL[f.play.goal]}`,
+          `Campaign: ${f.play.title}`,
+          `Who it goes to: ${f.play.why}`,
+        ]
+      : [`Goal: ${f.goal?.trim() || "A useful check-in with a customer"}`]),
+    `Channel: ${f.channel}`,
+    ...(f.record ?? []),
+  ];
+}
+
+export function buildDraftPrompt(f: DraftFacts): string {
+  const fields = fieldsOf(f.play)
+    .map((k) => `{{${k}}} (${fieldLabel(k)})`)
+    .join(", ");
+  const shape =
+    f.channel === "email"
+      ? "Write an email. First line: 'Subject: ' and the subject. Then a blank line and the body, with a greeting and a sign-off from {{sender_name}}."
+      : f.channel === "whatsapp"
+        ? "Write a WhatsApp message. First line: 'Title: ' and a short title. Then a blank line and the message, under 600 characters."
+        : "Write one SMS under 150 characters, signed by {{sender_name}} in the text.";
+  return [
+    "Write a sales message for a connectivity and data-centre provider in Zambia, sent to many people at once and personalised for each.",
+    shape,
+    `Use these placeholders, in double braces exactly as written, where they fit: ${fields}. Use no other placeholder.`,
+    `${TONE_HINT[f.tone ?? "friendly"]} One clear question or call to action. Do not invent any number, price, date, discount or product name. Do not use quotation marks or long dashes.`,
+    LANGUAGE_HINT[f.language ?? "en"],
+    ...(f.record?.length ? ["It goes to one person: use what their record says where it helps."] : []),
+    "",
+    ...draftFactLines(f),
+  ].join("\n");
+}
+
+export function draftTask(f: DraftFacts): DraftTask {
+  return { kind: "draft", instructions: buildDraftPrompt(f) };
+}
+
+/** The play's own message, as the fallback when Brutus can't be used. */
+export function draftFallback(f: Pick<DraftFacts, "play" | "channel">): CampaignMessage {
+  if (f.play) return f.play.messages[f.channel];
+  const body =
+    f.channel === "email"
+      ? "Hi {{contact_first_name}},\n\nI wanted to check in and see how things are going at {{company}}. Is there anything we can help with?\n\nKind regards,\n{{sender_name}}"
+      : "Hi {{contact_first_name}}, {{sender_name}} here. Checking in: is there anything we can help {{company}} with?";
+  return { subject: f.channel === "sms" ? "" : "Checking in", body };
+}
+
+/** A draft as stored text: the subject line first when the channel has one. */
+export function draftToText(m: CampaignMessage, channel: CampaignChannel): string {
+  if (channel === "sms") return m.body;
+  return `${channel === "email" ? "Subject" : "Title"}: ${m.subject}\n\n${m.body}`;
+}
+
+/** Reads a stored or replied draft back into subject and body. */
+export function parseDraft(text: string, channel: CampaignChannel): CampaignMessage {
+  const clean = text.replace(/\r\n/g, "\n").trim();
+  if (channel === "sms") return { subject: "", body: clean };
+  const m = clean.match(/^(?:subject|title)\s*:\s*(.+)\n+([\s\S]+)$/i);
+  return m ? { subject: m[1]!.trim(), body: m[2]!.trim() } : { subject: "", body: clean };
+}
+
+/**
+ * The check on a Brutus draft: a subject where the channel needs one, only this play's
+ * placeholders, within the channel's length, and the shared facts check (no number, currency or
+ * product the facts do not have). Returns the draft as stored text.
+ */
+export function acceptDraft(reply: string, f: DraftFacts): Accepted {
+  const draft = parseDraft(
+    (reply ?? "").replace(/[–—]/g, ", ").replace(/^["“]+|["”]+$/g, ""),
+    f.channel,
+  );
+  if (f.channel !== "sms" && !draft.subject) return { ok: false, reason: "no subject" };
+  const allowed = new Set<string>(fieldsOf(f.play));
+  const used = placeholdersIn(`${draft.subject} ${draft.body}`);
+  if (used.some((p) => !allowed.has(p))) return { ok: false, reason: "unknown placeholder" };
+  if (draft.body.length > DRAFT_LIMITS[f.channel].maxChars) return { ok: false, reason: "too long" };
+  // The facts check reads the text with its placeholders taken out, so "{{contact_first_name}}" is no word.
+  const flat = `${draft.subject ? `${draft.subject}. ` : ""}${draft.body}`.replace(PLACEHOLDER, "x");
+  const checked = checkFacts(flat, {
+    texts: draftFactLines(f),
+    numbers: [],
+    ownProducts: [],
+    catalogue: [],
+    limits: { maxChars: 4000, maxSentences: DRAFT_LIMITS[f.channel].maxSentences + 2 },
+  });
+  if (!checked.ok && checked.reason !== "unfinished") return checked;
+  return { ok: true, text: draftToText(draft, f.channel) };
+}
+
+// ---- Guardrails and timing ----
+
+export type CommsSettings = {
+  quietStart: number;
+  quietEnd: number;
+  dailyLimit: number;
+  capDays: number;
+  approvalOver: number;
+  timeZone: string;
+};
+
+/** The hour (0-23) and weekday (0 Sunday) of an instant in a time zone. */
+export function localClock(at: Date, timeZone: string): { hour: number; weekday: number } {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "numeric",
+    hourCycle: "h23",
+    weekday: "short",
+  }).formatToParts(at);
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
+  const wd = parts.find((p) => p.type === "weekday")?.value ?? "Sun";
+  return { hour, weekday: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(wd) };
+}
+
+/** True inside the quiet hours; a window that crosses midnight (19 to 7) is handled. */
+export function inQuietHours(hour: number, start: number, end: number): boolean {
+  if (start === end) return false;
+  return start < end ? hour >= start && hour < end : hour >= start || hour < end;
+}
+
+/**
+ * The first whole hour at or after `from` that is outside the quiet hours and on a working day
+ * (Monday to Friday), in the organisation's zone. Steps an hour at a time, at most two weeks.
+ */
+export function nextSendSlot(
+  from: Date,
+  s: Pick<CommsSettings, "quietStart" | "quietEnd" | "timeZone">,
+  opts: { hour?: number } = {},
+): Date {
+  const HOUR = 3_600_000;
+  const ok = (d: Date) => {
+    const c = localClock(d, s.timeZone);
+    if (c.weekday === 0 || c.weekday === 6) return false;
+    if (opts.hour !== undefined) return c.hour === opts.hour;
+    return !inQuietHours(c.hour, s.quietStart, s.quietEnd);
+  };
+  if (opts.hour === undefined && ok(from)) return from;
+  let t = new Date(Math.ceil(+from / HOUR) * HOUR);
+  for (let i = 0; i < 24 * 14; i++, t = new Date(+t + HOUR)) if (ok(t)) return t;
+  return from;
+}
+
+export type SendTimeCell = { weekday: number; hour: number; sent: number; replied: number };
+
+/** The hour people answer most, from at least 20 sends in all; 10:00 when there is too little. */
+export function bestHour(stats: readonly SendTimeCell[], fallback = 10): number {
+  const byHour = new Map<number, { sent: number; replied: number }>();
+  for (const s of stats) {
+    const h = byHour.get(s.hour) ?? { sent: 0, replied: 0 };
+    h.sent += s.sent;
+    h.replied += s.replied;
+    byHour.set(s.hour, h);
+  }
+  const total = [...byHour.values()].reduce((n, h) => n + h.sent, 0);
+  if (total < 20) return fallback;
+  let best = fallback;
+  let rate = -1;
+  for (const [hour, h] of [...byHour.entries()].sort((a, b) => a[0] - b[0])) {
+    if (h.sent < 3) continue;
+    const r = h.replied / h.sent;
+    if (r > rate) [best, rate] = [hour, r];
+  }
+  return best;
+}
+
+/** A stable A or B for a person, from the campaign's seed: the same split every time. */
+export function variantFor(seed: string, id: string): "A" | "B" {
+  let h = 2166136261;
+  for (const ch of `${seed}:${id}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return (h >>> 0) % 2 === 0 ? "A" : "B";
+}
+
+export type HoldFacts = {
+  /** The last time a campaign messaged this person. */
+  lastCampaignAt: Date | null;
+  inSequence: boolean;
+  openCase: boolean;
+  /** Marketing to a prospect or former customer needs consent; existing customers do not. */
+  needsConsent: boolean;
+  consent: boolean;
+};
+
+/** Why a person is held back from a campaign, or null when they can get it. */
+export function holdReason(f: HoldFacts, capDays: number, now: Date): string | null {
+  if (f.needsConsent && !f.consent) return "No marketing consent on the account";
+  if (f.openCase) return "Has an open support case";
+  if (f.inSequence) return "Already in a follow-up sequence";
+  if (f.lastCampaignAt && +now - +f.lastCampaignAt < capDays * 86_400_000) {
+    const days = Math.max(1, Math.round((+now - +f.lastCampaignAt) / 86_400_000));
+    return `Messaged by a campaign ${days === 1 ? "a day" : `${days} days`} ago`;
+  }
+  return null;
+}
+
+/** Plays that sell to people who are not customers today; these need marketing consent. */
+export const CONSENT_PLAYS: ReadonlySet<CampaignKey> = new Set(["win_back"]);
+
+// ---- Message checker ----
+
+export type CheckNote = { level: "warn" | "info"; text: string };
+
+const SPAMMY = ["free", "guarantee", "urgent", "act now", "winner", "100%", "click here", "cash"];
+
+/** Notes on a message before it goes: length, missing call to action, spam-like words. */
+export function checkMessage(
+  m: CampaignMessage,
+  channel: CampaignChannel,
+  smsParts: (text: string) => { segments: number; unicode: boolean },
+): CheckNote[] {
+  const notes: CheckNote[] = [];
+  const body = m.body.trim();
+  if (!body) return notes;
+  if (channel === "sms") {
+    const size = smsParts(personalise(body, {}));
+    if (size.segments > 1)
+      notes.push({ level: "warn", text: `About ${size.segments} SMS parts per person: each part is charged.` });
+    if (size.unicode)
+      notes.push({ level: "warn", text: "A special character makes this a Unicode SMS, so each part holds 70 characters." });
+  }
+  if (!/[?]/.test(body) && !/\b(call|reply|book|meet|let me know|visit)\b/i.test(body))
+    notes.push({ level: "warn", text: "No question or call to action: say what you want them to do." });
+  const lower = `${m.subject} ${body}`.toLowerCase();
+  const hits = SPAMMY.filter((w) => lower.includes(w));
+  if (hits.length) notes.push({ level: "warn", text: `Words that read as spam: ${hits.join(", ")}.` });
+  if (channel === "email" && m.subject.length > 70)
+    notes.push({ level: "info", text: "Long subject: phones cut it at about 40 characters." });
+  if (!placeholdersIn(`${m.subject} ${body}`).length)
+    notes.push({ level: "info", text: "Not personalised: add a field such as the first name." });
+  return notes;
+}

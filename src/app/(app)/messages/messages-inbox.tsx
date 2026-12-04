@@ -21,6 +21,8 @@ import {
 } from "@/modules/messages/types";
 
 import { AccountPanel } from "./account-panel";
+import type { CampaignKey } from "@/modules/campaigns/service";
+
 import { ComposeFlow } from "./compose-flow";
 import { ContactPicker } from "./contact-picker";
 import { CHANNEL_ICON, ThreadView } from "./thread-view";
@@ -51,6 +53,8 @@ export function MessagesInbox({
   thread,
   canSend,
   canAddContact,
+  initialCampaign = null,
+  openCompose = false,
 }: {
   params: MessagesParams;
   list: List;
@@ -58,13 +62,17 @@ export function MessagesInbox({
   canSend: boolean;
   /** May add a contact from the picker (records.edit on some account). */
   canAddContact: boolean;
+  /** A campaign to open New message on (?campaign=). */
+  initialCampaign?: CampaignKey | null;
+  /** Open New message straight away (?compose=1 or ?campaign=). */
+  openCompose?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const [navigating, startNav] = useTransition();
   const [search, setSearch] = useState(params.q);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [composeOpen, setComposeOpen] = useState(false);
+  const [composeOpen, setComposeOpen] = useState(openCompose);
   const [infoOpen, setInfoOpen] = useState(false);
   const [focusComposer, setFocusComposer] = useState(false);
   const now = new Date();
@@ -287,6 +295,7 @@ export function MessagesInbox({
       {canSend && (
         <ComposeFlow
           open={composeOpen}
+          initialPlay={initialCampaign}
           canAddContact={canAddContact}
           onClose={() => setComposeOpen(false)}
           onAddContact={() => {

@@ -233,6 +233,9 @@ describe("the platform client", () => {
     // Payments themselves go through tenantDb; the writes are inside withAudit.
     "modules/billing/mutations.ts",
     "modules/billing/queries.ts",
+    // The comms tick's advisory lock, one per server; it lists organisations, then works through
+    // each one's tenant client.
+    "modules/campaigns/scheduler.ts",
     "modules/cims/mutations.ts",
     "modules/cims/queries.ts",
     "modules/contracts/mutations.ts",

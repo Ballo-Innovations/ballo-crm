@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
@@ -20,20 +20,39 @@ import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
 import { StageName, useStageConfig } from "@/components/pipeline/stage-settings";
 import {
+  addCampaignTemplatesAction,
   addStarterTemplatesAction,
   createTemplateAction,
+  decideTemplateAction,
+  refreshWhatsAppStatusesAction,
+  sendTestEmailAction,
+  submitWhatsAppTemplateAction,
   deleteTemplateAction,
   setTemplateActiveAction,
   updateTemplateAction,
 } from "@/modules/templates/actions";
+import { draftMessageAction } from "@/modules/campaigns/actions";
+import { CAMPAIGN_PLAYS } from "@/modules/campaigns/service";
 import { MERGE_FIELDS, fieldToken, smsSizeLabel } from "@/modules/templates/service";
 import {
   BODY_MAX,
   CHANNEL_LABEL,
   SMS_BODY_MAX,
   TEMPLATE_CHANNELS,
+  type DesignBlock,
   type TemplateRow,
+  type WaButton,
 } from "@/modules/templates/types";
+
+import {
+  designToText,
+  EmailDesigner,
+  EmailPreview,
+  STARTER_DESIGN,
+  TemplatePreview,
+  WhatsAppParts,
+  WhatsAppPreview,
+} from "./template-extras";
 
 const COLUMNS: Column<TemplateRow>[] = [
   {
@@ -58,16 +77,55 @@ const COLUMNS: Column<TemplateRow>[] = [
   {
     key: "status",
     header: "Status",
-    cell: (t) => (t.active ? <Pill strong>On</Pill> : <Pill>Off</Pill>),
+    cell: (t) =>
+      t.approval === "PENDING" ? (
+        <Pill strong>Waiting for approval</Pill>
+      ) : t.approval === "REJECTED" ? (
+        <Pill>Not approved</Pill>
+      ) : t.active ? (
+        <Pill strong>On</Pill>
+      ) : (
+        <Pill>Off</Pill>
+      ),
+  },
+  {
+    key: "meta",
+    header: "Meta",
+    lowPriority: true,
+    cell: (t) => (t.channel === "WHATSAPP" ? <Pill>{WA_STATUS_LABEL[t.waStatus]}</Pill> : ""),
+  },
+  {
+    key: "results",
+    header: "Replies",
+    lowPriority: true,
+    cell: (t) =>
+      t.stats && t.stats.sent
+        ? `${Math.round((t.stats.replied / t.stats.sent) * 100)}% of ${t.stats.sent}`
+        : "-",
   },
 ];
+
+const WA_STATUS_LABEL: Record<TemplateRow["waStatus"], string> = {
+  NOT_SUBMITTED: "Not sent to Meta",
+  PENDING: "Meta reviewing",
+  APPROVED: "Meta approved",
+  REJECTED: "Meta rejected",
+};
 
 /**
  * Message templates (E14-04): managers and admins write the messages reps reuse, with merge
  * fields that are filled in from the record when a rep inserts one. Shown in Settings for
  * admins and on /templates for managers.
  */
-export function TemplatesManager({ templates }: { templates: TemplateRow[] | "error" }) {
+export function TemplatesManager({
+  templates,
+  canManage = true,
+  canApprove = false,
+}: {
+  templates: TemplateRow[] | "error";
+  canManage?: boolean;
+  canApprove?: boolean;
+}) {
   const router = useRouter();
   const [openId, setOpenId] = useOpenParam();
   const [adding, startAdding] = useTransition();
@@ -80,6 +138,26 @@ export function TemplatesManager({ templates }: { templates: TemplateRow[] | "er
     );
   }
   const current = templates.find((t) => t.id === openId) ?? null;
+
+  function addCampaign() {
+    startAdding(async () => {
+      const res = await addCampaignTemplatesAction();
+      if (!res.ok) { notify.error(res.error.message); return; }
+      notify.success(
+        res.data === 0 ? "The campaign templates are already here" : `${res.data} campaign templates added`,
+      );
+      router.refresh();
+    });
+  }
+
+  function refreshMeta() {
+    startAdding(async () => {
+      const res = await refreshWhatsAppStatusesAction();
+      if (!res.ok) { notify.error(res.error.message); return; }
+      notify.success(res.data.message);
+      router.refresh();
+    });
+  }
 
   function addStarters() {
     startAdding(async () => {
@@ -105,23 +183,46 @@ export function TemplatesManager({ templates }: { templates: TemplateRow[] | "er
             {templates.length} {templates.length === 1 ? "template" : "templates"}. Reps pick one
             with Insert template when they write a message.
           </p>
-          <AppButton variant="hero" icon={Plus} onClick={() => setOpenId("new")}>
-            New template
-          </AppButton>
+          {canManage && (
+            <div className="flex flex-wrap gap-2">
+              {templates.some((t) => t.channel === "WHATSAPP" && t.waStatus === "PENDING") && (
+                <AppButton variant="secondary" onClick={refreshMeta} loading={adding}>
+                  Check Meta reviews
+                </AppButton>
+              )}
+              {templates.length > 0 && (
+                <AppButton variant="secondary" onClick={addCampaign} loading={adding}>
+                  Add campaign templates
+                </AppButton>
+              )}
+              <AppButton variant="hero" icon={Plus} onClick={() => setOpenId("new")}>
+                New template
+              </AppButton>
+            </div>
+          )}
         </div>
         {templates.length === 0 ? (
           <EmptyState
             title="No templates yet"
-            text="Write a message once and reuse it. Start from nine ready-made ones, three each for SMS, email and WhatsApp, or write your own."
+            text={
+              canManage
+                ? "Write a message once and reuse it. Add the campaign templates (renewals, follow-ups, upsell and more, on every channel), the nine starters, or write your own."
+                : "A manager or marketing has not written any templates yet."
+            }
             actions={
-              <>
-                <AppButton onClick={addStarters} loading={adding}>
-                  Add starter templates
-                </AppButton>
-                <AppButton variant="secondary" onClick={() => setOpenId("new")}>
-                  Write my own
-                </AppButton>
-              </>
+              canManage ? (
+                <>
+                  <AppButton onClick={addCampaign} loading={adding}>
+                    Add campaign templates
+                  </AppButton>
+                  <AppButton variant="secondary" onClick={addStarters} loading={adding}>
+                    Add starter templates
+                  </AppButton>
+                  <AppButton variant="secondary" onClick={() => setOpenId("new")}>
+                    Write my own
+                  </AppButton>
+                </>
+              ) : null
             }
           />
         ) : (
@@ -146,10 +247,13 @@ export function TemplatesManager({ templates }: { templates: TemplateRow[] | "er
             : undefined
         }
       >
-        {openId === "new" || current ? (
+        {current && !canManage ? (
+          <TemplatePreview template={current} />
+        ) : (openId === "new" && canManage) || current ? (
           <TemplateForm
             key={current ? `${current.id}-${current.updatedAt}` : "new"}
             template={current}
+            canApprove={canApprove}
             onDone={() => setOpenId(null)}
           />
         ) : (
@@ -170,7 +274,15 @@ const FIX_TOAST = "template-form-errors";
 const FIELD =
   "bg-soft focus:bg-card focus:border-ink rounded-[18px] border-[1.5px] border-transparent px-4 text-[15px] font-normal outline-none";
 
-function TemplateForm({ template, onDone }: { template: TemplateRow | null; onDone: () => void }) {
+function TemplateForm({
+  template,
+  canApprove,
+  onDone,
+}: {
+  template: TemplateRow | null;
+  canApprove: boolean;
+  onDone: () => void;
+}) {
   const router = useRouter();
   const stages = useStageConfig();
   const form = useRef<HTMLFormElement>(null);
@@ -182,6 +294,55 @@ function TemplateForm({ template, onDone }: { template: TemplateRow | null; onDo
   const [saving, start] = useTransition();
   const [working, startWork] = useTransition();
   const isSms = channel === "SMS";
+  const [subject, setSubject] = useState(template?.subject ?? "");
+  const [design, setDesign] = useState<DesignBlock[] | null>(template?.design ?? null);
+  const [waHeader, setWaHeader] = useState(template?.waHeader ?? "");
+  const [waFooter, setWaFooter] = useState(template?.waFooter ?? "");
+  const [waButtons, setWaButtons] = useState<WaButton[]>(template?.waButtons ?? []);
+  const [waCategory, setWaCategory] = useState(template?.waCategory ?? "");
+  const [purpose, setPurpose] = useState(template?.purpose ?? "");
+  const [language, setLanguage] = useState(template?.language ?? "en");
+  const [drafting, setDrafting] = useState(false);
+  const designing = channel === "EMAIL" && design !== null;
+  const shownBody = designing ? designToText(design) : body;
+
+  async function writeWithBrutus() {
+    setDrafting(true);
+    const ch = channel === "EMAIL" ? "email" : channel === "WHATSAPP" ? "whatsapp" : "sms";
+    const r = await draftMessageAction({
+      playKey: purpose || null,
+      channel: ch,
+      language,
+      goal: form.current?.querySelector<HTMLInputElement>('[name="name"]')?.value ?? "",
+    });
+    setDrafting(false);
+    if (!r.ok) { notify.error(r.error.message); return; }
+    if (r.data.subject) setSubject(r.data.subject);
+    setDesign(null);
+    setBody(r.data.body);
+    notify.success(r.data.ai ? "Brutus wrote a draft: read it before saving" : "Brutus is not available: here is the standard message");
+  }
+
+  function metaAction(kind: "submit" | "test" | "approve" | "reject") {
+    if (!template) return;
+    startWork(async () => {
+      if (kind === "submit") {
+        const r = await submitWhatsAppTemplateAction(template.id);
+        if (!r.ok) { notify.error(r.error.message); return; }
+        if (r.data.status === "PENDING") notify.success(r.data.message);
+        else notify.error(r.data.message);
+      } else if (kind === "test") {
+        const r = await sendTestEmailAction(template.id);
+        if (!r.ok) { notify.error(r.error.message); return; }
+        notify.success(`Test sent to ${r.data.to}`);
+      } else {
+        const r = await decideTemplateAction(template.id, kind === "approve");
+        if (!r.ok) { notify.error(r.error.message); return; }
+        notify.success(kind === "approve" ? "Template approved" : "Template sent back");
+      }
+      router.refresh();
+    });
+  }
 
   function clear(name: string) {
     if (!(name in errors)) return;
@@ -294,21 +455,87 @@ function TemplateForm({ template, onDone }: { template: TemplateRow | null; onDo
         </select>
         {errors.channel && <span className="text-danger pl-2 text-xs">{errors.channel}</span>}
       </label>
-      {channel === "EMAIL" && (
+      {channel !== "SMS" && (
         <PillField
           name="subject"
-          label="Subject"
+          label={channel === "EMAIL" ? "Subject" : "Title (for messages inside the 24-hour window)"}
           maxLength={150}
-          defaultValue={template?.subject ?? ""}
+          value={subject}
           error={errors.subject}
-          onChange={() => clear("subject")}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+            setSubject(e.target.value);
+            clear("subject");
+          }}
         />
       )}
-      <label className="flex flex-col gap-1.5 pt-3 text-[13px] font-semibold">
+      <div className="flex flex-wrap items-end gap-2 pt-3">
+        <label className="flex min-w-40 flex-1 flex-col gap-1.5 text-[13px] font-semibold">
+          <span className="pl-2">For campaign</span>
+          <select
+            name="purpose"
+            value={purpose}
+            onChange={(e) => setPurpose(e.target.value)}
+            className={cn(FIELD, "h-[46px] rounded-full")}
+          >
+            <option value="">Any</option>
+            {CAMPAIGN_PLAYS.map((p) => (
+              <option key={p.key} value={p.key}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex w-36 flex-col gap-1.5 text-[13px] font-semibold">
+          <span className="pl-2">Language</span>
+          <select
+            name="language"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            className={cn(FIELD, "h-[46px] rounded-full")}
+          >
+            <option value="en">English</option>
+            <option value="bem">Bemba</option>
+            <option value="nya">Nyanja</option>
+          </select>
+        </label>
+        <AppButton type="button" variant="secondary" icon={Sparkles} loading={drafting} onClick={writeWithBrutus}>
+          Write with Brutus
+        </AppButton>
+      </div>
+      {channel === "EMAIL" && (
+        <div className="flex items-center justify-between pt-3">
+          <span className="pl-2 text-[13px] font-semibold">Email designer</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (designing) {
+                setBody(designToText(design));
+                setDesign(null);
+              } else setDesign(body.trim() ? [{ type: "text", text: body }] : STARTER_DESIGN);
+            }}
+            className="text-xs font-semibold underline"
+          >
+            {designing ? "Write as plain text" : "Design with blocks"}
+          </button>
+        </div>
+      )}
+      {designing && <EmailDesigner blocks={design} onChange={setDesign} />}
+      <input type="hidden" name="design" value={designing ? JSON.stringify(design) : ""} />
+      <input type="hidden" name="waHeader" value={channel === "WHATSAPP" ? waHeader : ""} />
+      <input type="hidden" name="waFooter" value={channel === "WHATSAPP" ? waFooter : ""} />
+      <input type="hidden" name="waCategory" value={channel === "WHATSAPP" ? waCategory : ""} />
+      <input type="hidden" name="waName" value={template?.waName ?? ""} />
+      <input
+        type="hidden"
+        name="waButtons"
+        value={channel === "WHATSAPP" && waButtons.length ? JSON.stringify(waButtons) : ""}
+      />
+      {designing && <input type="hidden" name="body" value={shownBody} />}
+      <label className={cn("flex flex-col gap-1.5 pt-3 text-[13px] font-semibold", designing && "hidden")}>
         <span className={cn("pl-2", errors.body && "text-danger")}>Message</span>
         <textarea
           ref={bodyRef}
-          name="body"
+          name={designing ? undefined : "body"}
           rows={isSms ? 5 : 9}
           maxLength={isSms ? SMS_BODY_MAX : BODY_MAX}
           value={body}
@@ -367,6 +594,70 @@ function TemplateForm({ template, onDone }: { template: TemplateRow | null; onDo
         </select>
         {errors.stageKey && <span className="text-danger pl-2 text-xs">{errors.stageKey}</span>}
       </label>
+
+      {channel === "WHATSAPP" && (
+        <WhatsAppParts
+          header={waHeader}
+          footer={waFooter}
+          buttons={waButtons}
+          category={waCategory}
+          onHeader={setWaHeader}
+          onFooter={setWaFooter}
+          onButtons={setWaButtons}
+          onCategory={setWaCategory}
+        />
+      )}
+      <div className="pt-3">
+        {channel === "EMAIL" ? (
+          <EmailPreview subject={subject} blocks={designing ? design : null} body={body} />
+        ) : channel === "WHATSAPP" ? (
+          <WhatsAppPreview header={waHeader} body={body} footer={waFooter} buttons={waButtons} />
+        ) : null}
+      </div>
+
+      {template && template.approval === "PENDING" && (
+        <div className="bg-soft mt-3 flex flex-wrap items-center gap-2 rounded-2xl p-3 text-sm">
+          <span className="flex-1">Waiting for a manager&apos;s approval. Reps do not see it yet.</span>
+          {canApprove && (
+            <>
+              <AppButton type="button" size="sm" variant="secondary" loading={working} onClick={() => metaAction("reject")}>
+                Send back
+              </AppButton>
+              <AppButton type="button" size="sm" loading={working} onClick={() => metaAction("approve")}>
+                Approve
+              </AppButton>
+            </>
+          )}
+        </div>
+      )}
+      {template && channel === "WHATSAPP" && (
+        <div className="bg-soft mt-3 flex flex-col gap-2 rounded-2xl p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Meta: <strong>{WA_STATUS_LABEL[template.waStatus]}</strong>
+              {template.waName ? <span className="text-mute"> · {template.waName}</span> : null}
+            </span>
+            {template.waStatus !== "PENDING" && template.waStatus !== "APPROVED" && (
+              <AppButton type="button" size="sm" loading={working} onClick={() => metaAction("submit")}>
+                {template.waStatus === "REJECTED" ? "Resubmit to Meta" : "Submit to Meta"}
+              </AppButton>
+            )}
+          </div>
+          {template.waReason && <p className="text-mute text-xs">{template.waReason}</p>}
+          <p className="text-mute text-xs">
+            Only a Meta-approved template can start a WhatsApp conversation, or reach someone who
+            has not written in the last 24 hours. Save changes first: a changed template goes back
+            to Meta.
+          </p>
+        </div>
+      )}
+      {template && channel === "EMAIL" && (
+        <div className="mt-3 flex justify-end">
+          <AppButton type="button" size="sm" variant="secondary" loading={working} onClick={() => metaAction("test")}>
+            Send me a test
+          </AppButton>
+        </div>
+      )}
 
       {template && (
         <div className="border-line mt-4 flex flex-wrap items-center gap-2 border-t pt-4">

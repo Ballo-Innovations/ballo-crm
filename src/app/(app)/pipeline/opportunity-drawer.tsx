@@ -8,6 +8,7 @@ import { FileSignature, Plus, Trophy, XCircle } from "lucide-react";
 import Link from "next/link";
 
 import { CommitteeEditor } from "@/components/abm/committee-map";
+import { DealCommsPanel } from "@/components/campaigns/deal-comms";
 import {
   FillWithBrutus,
   FilledNote,
@@ -492,6 +493,8 @@ function DealSummary({
               </p>
             )}
           </section>
+
+          <DealCommsPanel key={`comms-${deal.id}`} dealId={deal.id} />
 
           <section aria-labelledby="activity-h" className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">

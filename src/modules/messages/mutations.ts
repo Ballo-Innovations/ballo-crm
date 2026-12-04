@@ -5,7 +5,7 @@
 
 import "server-only";
 
-import { LeadChannel, MessageDirection, Stance, type Prisma } from "@prisma/client";
+import { LeadChannel, LeadStatus, MessageDirection, Stance, type Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
@@ -204,7 +204,7 @@ export async function sendMessage(
         return created;
       }),
   );
-  return { eventId: event.id, status: sent.status, error: sent.error };
+  return { eventId: event.id, status: sent.status, error: sent.error, messageId: sent.messageId };
 }
 
 /** Sends a FAILED outbound message again and records the new outcome on the same message. */
@@ -340,17 +340,17 @@ const LEAD_CHANNEL: Record<MessageChannel, LeadChannel> = {
  * Sends one message to a lead and stores it on the lead's conversation (LeadMessage), audited.
  * Same rules as a contact: the channel's address must be on file and not on the do-not-contact list.
  */
-async function sendToLead(
+export async function sendToLead(
   user: SessionUser,
   leadId: string,
   channel: MessageChannel,
   content: { subject: string | null; body: string },
-  deps: MessageDeps,
-): Promise<BulkResult> {
+  deps: MessageDeps = {},
+): Promise<BulkResult & { messageId?: string | null }> {
   const db = tenantDb(user.organisationId);
   const lead = await db.lead.findFirst({
     where: { AND: [{ id: leadId }, await leadReadFilter(user), REVIEWED_ONLY] },
-    select: { id: true, contactName: true, phone: true, email: true },
+    select: { id: true, contactName: true, phone: true, email: true, status: true, firstTouchAt: true },
   });
   if (!lead)
     return { id: leadId, name: "", status: "SKIPPED", error: "That lead is not available." };
@@ -388,7 +388,48 @@ async function sendToLead(
         },
       }),
   );
-  return { id: lead.id, name: to.name, status: sent.status, error: sent.error };
+  if (sent.status !== "FAILED") await markLeadContacted(user, lead);
+  return {
+    id: lead.id,
+    name: to.name,
+    status: sent.status,
+    error: sent.error,
+    messageId: sent.messageId,
+  };
+}
+
+/**
+ * A new lead that has been messaged is contacted: it moves from New to Contacted and its first
+ * touch is stamped, so the funnel's time-to-first-touch counts it. Audited; a lead past New keeps
+ * its status.
+ */
+async function markLeadContacted(
+  user: SessionUser,
+  lead: { id: string; status: LeadStatus; firstTouchAt: Date | null },
+): Promise<void> {
+  const toContacted = lead.status === LeadStatus.NEW;
+  if (!toContacted && lead.firstTouchAt) return;
+  const now = new Date();
+  const data = {
+    ...(toContacted ? { status: LeadStatus.CONTACTED } : {}),
+    ...(lead.firstTouchAt ? {} : { firstTouchAt: now }),
+  };
+  await withAudit(
+    {
+      actor: user,
+      entity: "Lead",
+      entityId: lead.id,
+      action: "UPDATE",
+      before: { status: lead.status, firstTouchAt: lead.firstTouchAt },
+      after: data,
+    },
+    () =>
+      tenantDb(user.organisationId).lead.update({
+        where: { id: lead.id },
+        data,
+        select: { id: true },
+      }),
+  );
 }
 
 /**

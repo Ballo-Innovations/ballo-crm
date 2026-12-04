@@ -1,4 +1,6 @@
 import { SectionHeader } from "@/components/shell/section-header";
+import { Suspense } from "react";
+import { CampaignPrompts } from "@/components/campaigns/campaign-prompts";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
@@ -93,6 +95,9 @@ export default async function LeadsPage({
   return (
     <>
       <SectionHeader />
+      <Suspense fallback={null}>
+        <CampaignPrompts user={user} keys={["new_leads", "lead_follow_up", "lead_close_out"]} title="Lead campaigns" />
+      </Suspense>
       {reviews && <LeadsTabs view="all" suggested={suggestedCount} />}
       <LeadsList
         params={params}

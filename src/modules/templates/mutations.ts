@@ -2,6 +2,9 @@
 
 import "server-only";
 
+import { Prisma } from "@prisma/client";
+import type { z } from "zod";
+
 import type { SessionUser } from "@/lib/auth";
 import { withAudit } from "@/lib/audit";
 import { tenantDb } from "@/lib/tenant-db";
@@ -9,11 +12,49 @@ import { AppError } from "@/lib/errors";
 import { assertRole } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 
-import { TEMPLATE_FIELDS, TEMPLATE_MANAGERS, type SavedTemplate } from "./queries";
+import {
+  TEMPLATE_APPROVERS,
+  TEMPLATE_FIELDS,
+  TEMPLATE_MANAGERS,
+  type SavedTemplate,
+} from "./queries";
 import { STARTER_TEMPLATES } from "./service";
 import { templateIdSchema, templateInputSchema } from "./types";
 
 const NAME_TAKEN = "Another template already has this name.";
+
+type TemplateData = z.output<typeof templateInputSchema>;
+
+/** The parsed form as columns: JSON parts as JSON, or cleared. */
+function toData(data: TemplateData) {
+  return {
+    ...data,
+    design: data.design ?? Prisma.DbNull,
+    waButtons: data.waButtons ?? Prisma.DbNull,
+  };
+}
+
+/**
+ * APPROVED unless the organisation approves templates and the writer is not a manager or admin:
+ * then it waits (PENDING) and reps do not see it until someone approves it.
+ */
+async function approvalFor(user: SessionUser): Promise<"APPROVED" | "PENDING"> {
+  if (TEMPLATE_APPROVERS.includes(user.role)) return "APPROVED";
+  const org = await tenantDb(user.organisationId).organisation.findFirst({
+    where: { id: user.organisationId },
+    select: { templateApproval: true },
+  });
+  return org?.templateApproval ? "PENDING" : "APPROVED";
+}
+
+function waChanged(before: SavedTemplate, data: TemplateData): boolean {
+  return (
+    before.body !== data.body ||
+    (before.waHeader ?? null) !== data.waHeader ||
+    (before.waFooter ?? null) !== data.waFooter ||
+    JSON.stringify(before.waButtons ?? null) !== JSON.stringify(data.waButtons ?? null)
+  );
+}
 
 async function assertNameFree(user: SessionUser, name: string, exceptId?: string) {
   const taken = await tenantDb(user.organisationId).messageTemplate.findFirst({
@@ -40,6 +81,7 @@ export async function createTemplate(user: SessionUser, raw: unknown): Promise<S
   assertRole(user, TEMPLATE_MANAGERS);
   const data = parseInput(templateInputSchema, raw);
   await assertNameFree(user, data.name);
+  const approval = await approvalFor(user);
   return withAudit<SavedTemplate>(
     {
       actor: user,
@@ -50,7 +92,11 @@ export async function createTemplate(user: SessionUser, raw: unknown): Promise<S
     },
     () =>
       tenantDb(user.organisationId).messageTemplate.create({
-        data: { ...data, createdById: user.id },
+        data: {
+          ...toData(data),
+          createdById: user.id,
+          approval,
+        },
         select: TEMPLATE_FIELDS,
       }),
   );
@@ -65,6 +111,7 @@ export async function updateTemplate(
   const data = parseInput(templateInputSchema, raw);
   const before = await findTemplate(user, rawId);
   await assertNameFree(user, data.name, before.id);
+  const approval = await approvalFor(user);
   return withAudit<SavedTemplate>(
     {
       actor: user,
@@ -77,7 +124,14 @@ export async function updateTemplate(
     () =>
       tenantDb(user.organisationId).messageTemplate.update({
         where: { id: before.id },
-        data,
+        data: {
+          ...toData(data),
+          approval,
+          // Meta reviews the words it approved: a changed WhatsApp template goes back for review.
+          ...(before.channel === "WHATSAPP" && waChanged(before, data)
+            ? { waStatus: "NOT_SUBMITTED", waReason: null }
+            : {}),
+        },
         select: TEMPLATE_FIELDS,
       }),
   );

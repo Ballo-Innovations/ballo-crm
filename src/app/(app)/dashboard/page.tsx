@@ -1,4 +1,7 @@
 import { SectionHeader } from "@/components/shell/section-header";
+import { Suspense } from "react";
+import { CampaignPrompts, TodayList } from "@/components/campaigns/campaign-prompts";
+import { CAMPAIGN_KEYS } from "@/modules/campaigns/service";
 import type { Metadata } from "next";
 import { Term } from "@/components/shared/term";
 import Link from "next/link";
@@ -88,6 +91,12 @@ export default async function DashboardPage() {
       <div className="flex flex-col gap-3">
         <SectionHeader />
       </div>
+      <Suspense fallback={null}>
+        <CampaignPrompts user={user} keys={CAMPAIGN_KEYS} title="Campaigns worth running" />
+      </Suspense>
+      <Suspense fallback={null}>
+        <TodayList user={user} />
+      </Suspense>
       <section
         aria-label="Key figures"
         className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"

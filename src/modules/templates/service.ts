@@ -14,6 +14,9 @@ export const MERGE_FIELDS = [
   { key: "product", label: "Product", example: "Dedicated Fibre" },
   { key: "deal_amount", label: "Deal amount", example: "K120,000" },
   { key: "meeting_link", label: "Meeting link", example: "https://meet.example/ruth" },
+  { key: "sender_name", label: "Your name", example: "Natasha Mwanza" },
+  { key: "deal_name", label: "Deal name", example: "Head office fibre" },
+  { key: "renewal_date", label: "Renewal date", example: "30 Jan 2027" },
 ] as const;
 
 export type MergeFieldKey = (typeof MERGE_FIELDS)[number]["key"];
@@ -29,6 +32,9 @@ export type MergeContext = {
   /** The organisation's currency; kwacha when left out. */
   currency?: string;
   meetingLink?: string | null;
+  senderName?: string | null;
+  dealName?: string | null;
+  renewalDate?: string | null;
 };
 
 const VALUE: Record<MergeFieldKey, (c: MergeContext) => string | null> = {
@@ -41,6 +47,9 @@ const VALUE: Record<MergeFieldKey, (c: MergeContext) => string | null> = {
       ? formatMoney(c.dealAmount, c.currency ?? DEFAULT_CURRENCY)
       : null,
   meeting_link: (c) => text(c.meetingLink),
+  sender_name: (c) => text(c.senderName),
+  deal_name: (c) => text(c.dealName),
+  renewal_date: (c) => text(c.renewalDate),
 };
 
 function text(v: string | null | undefined): string | null {
