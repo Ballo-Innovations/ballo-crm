@@ -7,7 +7,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column, type TableSort } from "@/components/shared/data-table";
-import { KpiCard } from "@/components/shared/kpi-card";
 import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
 import {
   EmptyState,
@@ -197,24 +196,59 @@ export function ContractsList({
           />
         ) : (
           <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <KpiCard
-                icon={Wallet}
-                highlight
-                value={formatZMWCompact(result.totals.live)}
-                label={`Live annual value, ${result.totals.liveCount} ${result.totals.liveCount === 1 ? "contract" : "contracts"}`}
-              />
-              <KpiCard
-                icon={Repeat}
-                value={formatZMWCompact(result.totals.renewing)}
-                label={`Ending in 90 days, ${result.totals.renewingCount} to renew`}
-                href="/contracts/renewals"
-              />
-              <KpiCard
-                icon={FileSignature}
-                value={formatZMWCompact(result.totals.out)}
-                label={`Out for signature, ${result.totals.outCount} waiting`}
-              />
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Contract totals">
+              {[
+                {
+                  icon: Wallet,
+                  value: result.totals.live,
+                  label: "Live annual value",
+                  note: `${result.totals.liveCount} live`,
+                  highlight: true,
+                },
+                {
+                  icon: Repeat,
+                  value: result.totals.renewing,
+                  label: "Ending in 90 days",
+                  note: `${result.totals.renewingCount} to renew`,
+                  filter: "renewing" as const,
+                },
+                {
+                  icon: FileSignature,
+                  value: result.totals.out,
+                  label: "Out for signature",
+                  note: `${result.totals.outCount} waiting`,
+                  filter: "out" as const,
+                },
+              ].map((k) => (
+                <div
+                  key={k.label}
+                  className={cn(
+                    "flex min-w-0 flex-col gap-1 rounded-[18px] p-3 md:flex-row md:items-center md:gap-3 md:p-4",
+                    k.highlight ? "bg-signal text-signal-fg" : "bg-soft",
+                  )}
+                >
+                  <k.icon className="hidden size-5 shrink-0 md:block" aria-hidden />
+                  <div className="min-w-0">
+                    <p className="text-lg font-bold tabular-nums md:text-[22px]">
+                      {k.filter ? (
+                        <button
+                          type="button"
+                          onClick={() => go({ filter: k.filter })}
+                          className="hover:underline"
+                        >
+                          {formatZMWCompact(k.value)}
+                        </button>
+                      ) : (
+                        formatZMWCompact(k.value)
+                      )}
+                    </p>
+                    <p className="text-[11px] leading-tight opacity-75 md:text-xs">
+                      {k.label}
+                      <span className="block">{k.note}</span>
+                    </p>
+                  </div>
+                </div>
+              ))}
             </div>
             <div
               role="tablist"

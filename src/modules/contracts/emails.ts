@@ -105,7 +105,7 @@ const BODY: Record<ContractEmailKind, Body> = {
     eyebrow: "Signature requested",
     headline: "@contractTitle",
     intro:
-      "Hello @recipientName, @orgName has sent you this contract for @accountName to read and sign. It takes about two minutes and works on your phone.",
+      "@orgName has sent you this contract for @accountName to read and sign. It takes about two minutes and works on your phone.",
     button: "Review and sign",
     note: "The link is personal to you and works once, until @expiresOn. If you weren't expecting this, you can ignore it.",
   },
@@ -113,7 +113,7 @@ const BODY: Record<ContractEmailKind, Body> = {
     eyebrow: "Friendly reminder",
     headline: "@contractTitle is waiting for you",
     intro:
-      "Hello @recipientName, a quick reminder that @orgName is waiting for your signature on this contract for @accountName.",
+      "A quick reminder that @orgName is waiting for your signature on this contract for @accountName.",
     button: "Review and sign",
     note: "Your link works until @expiresOn. Ask @orgName for a new one if it has run out.",
   },
@@ -121,7 +121,7 @@ const BODY: Record<ContractEmailKind, Body> = {
     eyebrow: "Signed by everyone",
     headline: "@contractTitle",
     intro:
-      "Hello @recipientName, every party has signed this contract for @accountName. Keep the signed PDF for your records: it carries each signature with its time.",
+      "Every party has signed this contract for @accountName. Keep the signed PDF for your records: it carries each signature with its time.",
     button: "Download the signed PDF",
     note: "Sent by @orgName through BalloCRM.",
   },
@@ -129,14 +129,14 @@ const BODY: Record<ContractEmailKind, Body> = {
     eyebrow: "Contract cancelled",
     headline: "@contractTitle",
     intro:
-      "Hello @recipientName, @orgName has cancelled this contract for @accountName, so it no longer needs your signature. Your signing link has stopped working.",
+      "@orgName has cancelled this contract for @accountName, so it no longer needs your signature. Your signing link has stopped working.",
     note: "Reason given: @reason",
   },
   renewalDue: {
     eyebrow: "Renewal coming up",
     headline: "@contractTitle ends in @daysLeft days",
     intro:
-      "Hello @recipientName, the contract with @accountName ends on @endsOn. Now is a good time to start the renewal conversation.",
+      "The contract with @accountName ends on @endsOn. Now is a good time to start the renewal conversation.",
     button: "Open the contract",
     note: "You get this at 90, 60 and 30 days before a contract ends.",
   },
@@ -165,7 +165,7 @@ export function contractEmailHtml(kind: ContractEmailKind): string {
 <h1 style="margin:8px 0 0 0;color:#ffffff;font-size:24px;line-height:1.25;font-weight:700;">${b.headline}</h1>
 <p style="margin:6px 0 0 0;color:#a3a095;font-size:14px;">@accountName</p>
 </td></tr>
-<tr><td style="padding:28px 40px 12px 40px;font-size:16px;line-height:1.55;">${b.intro}</td></tr>
+<tr><td style="padding:28px 40px 12px 40px;font-size:16px;line-height:1.55;"><p style="margin:0 0 12px 0;">Hello @recipientName,</p>${b.intro}</td></tr>
 ${button}
 <tr><td style="padding:16px 40px 32px 40px;font-size:13px;line-height:1.5;color:#6f6b62;">${b.note}</td></tr>
 <tr><td style="border-top:1px solid #e7e4dc;padding:18px 40px;font-size:12px;color:#6f6b62;">@orgName &middot; sent with BalloCRM</td></tr>

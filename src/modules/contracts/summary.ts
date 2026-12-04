@@ -5,7 +5,7 @@
 
 import { formatDate } from "@/lib/dates";
 import { formatZMW } from "@/lib/money";
-import type { NarrativeTask } from "@/lib/narrative-client";
+import type { DraftTask } from "@/lib/narrative-client";
 import { checkFacts, type Accepted } from "@/modules/intelligence/narrative/service";
 
 import type { ContractRisk } from "./service";
@@ -52,9 +52,12 @@ export function buildSummaryPrompt(f: ContractSummaryFacts): string {
   ].join("\n");
 }
 
-export function summaryTask(f: ContractSummaryFacts): NarrativeTask {
-  // Brutus's crm-narrative task words rule output; a recommendation is the closest kind.
-  return { kind: "recommendation", facts: summaryFactLines(f).slice(0, 24) };
+/**
+ * Our own prompt through Brutus's general task: the crm-narrative kinds are written for sales
+ * recommendations and turned a contract summary into a pitch. `acceptSummary` is the check.
+ */
+export function summaryTask(f: ContractSummaryFacts): DraftTask {
+  return { kind: "draft", instructions: buildSummaryPrompt(f) };
 }
 
 /** The template when Brutus can't be used: the same facts in fixed words. */
