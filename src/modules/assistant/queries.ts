@@ -9,6 +9,7 @@ import type { SessionUser } from "@/lib/auth-session";
 import { accountReadFilter, can, opportunityReadFilter } from "@/lib/rbac";
 import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
+import { campaignSuggestions, todayContacts } from "@/modules/campaigns/queries";
 
 import { getAccountOverview } from "@/modules/accounts/queries";
 import { listRenewals } from "@/modules/contracts/queries";
@@ -94,6 +95,8 @@ export async function answerQuestion(
       const rows = await listRenewals(user, now);
       return renewalsAnswer(rows, (await getOrganisationLocale(user.organisationId)).currency);
     }
+    case "contact":
+      return contactFor(user, now);
     case "stages":
       return stagesFor(user, question);
     case "score":
@@ -101,6 +104,44 @@ export async function answerQuestion(
     case "account":
       return accountFor(user, question, ctx, intent.soft);
   }
+}
+
+/** The people to contact today and the campaigns worth running, as links. */
+async function contactFor(user: SessionUser, now: Date): Promise<ChatAnswer> {
+  if (!can(user, "engagement.log")) return noAccessAnswer();
+  const [people, campaigns] = await Promise.all([
+    todayContacts(user, now),
+    campaignSuggestions(user, now),
+  ]);
+  if (!people.length && !campaigns.length)
+    return {
+      text: "Nobody needs a message right now: no new leads, renewals, stalled deals or quiet key accounts.",
+      links: [],
+      followUps: ["What should I focus on?"],
+    };
+  const top = campaigns.slice(0, 3);
+  const text = [
+    people.length
+      ? `Start with ${people.slice(0, 3).map((p) => `${p.name} (${p.reason.toLowerCase()})`).join(", ")}.`
+      : "",
+    top.length
+      ? `Campaigns worth running: ${top.map((c) => `${c.title.toLowerCase()} (${c.count})`).join(", ")}. Open one and I will help write it.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    text,
+    links: [
+      ...people.slice(0, 5).map((p) => ({ label: p.name, detail: p.reason, href: p.href })),
+      ...top.map((c) => ({
+        label: c.title,
+        detail: `${c.count} ${c.count === 1 ? "person" : "people"}`,
+        href: `/messages?campaign=${c.key}`,
+      })),
+    ],
+    followUps: ["What should I focus on?", "Which contracts are up for renewal?"],
+  };
 }
 
 async function stagesFor(user: SessionUser, question: string): Promise<ChatAnswer> {

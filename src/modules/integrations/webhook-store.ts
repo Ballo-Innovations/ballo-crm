@@ -94,7 +94,7 @@ export const prismaWebhookStore = (
         const sends = await tx.campaignSend.updateMany({
           where: { messageId: update.messageId },
           data:
-            update.status === "DELIVERED"
+            update.status !== "FAILED" && /deliver/i.test(update.providerStatus)
               ? { status: "DELIVERED", deliveredAt: update.at }
               : update.status === "FAILED"
                 ? { status: "FAILED", reason: update.error ?? "Not delivered" }

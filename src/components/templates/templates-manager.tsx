@@ -142,7 +142,7 @@ export function TemplatesManager({
   function addCampaign() {
     startAdding(async () => {
       const res = await addCampaignTemplatesAction();
-      if (!res.ok) return notify.error(res.error.message);
+      if (!res.ok) { notify.error(res.error.message); return; }
       notify.success(
         res.data === 0 ? "The campaign templates are already here" : `${res.data} campaign templates added`,
       );
@@ -153,7 +153,7 @@ export function TemplatesManager({
   function refreshMeta() {
     startAdding(async () => {
       const res = await refreshWhatsAppStatusesAction();
-      if (!res.ok) return notify.error(res.error.message);
+      if (!res.ok) { notify.error(res.error.message); return; }
       notify.success(res.data.message);
       router.refresh();
     });
@@ -316,7 +316,7 @@ function TemplateForm({
       goal: form.current?.querySelector<HTMLInputElement>('[name="name"]')?.value ?? "",
     });
     setDrafting(false);
-    if (!r.ok) return notify.error(r.error.message);
+    if (!r.ok) { notify.error(r.error.message); return; }
     if (r.data.subject) setSubject(r.data.subject);
     setDesign(null);
     setBody(r.data.body);
@@ -328,15 +328,16 @@ function TemplateForm({
     startWork(async () => {
       if (kind === "submit") {
         const r = await submitWhatsAppTemplateAction(template.id);
-        if (!r.ok) return notify.error(r.error.message);
-        (r.data.status === "PENDING" ? notify.success : notify.error)(r.data.message);
+        if (!r.ok) { notify.error(r.error.message); return; }
+        if (r.data.status === "PENDING") notify.success(r.data.message);
+        else notify.error(r.data.message);
       } else if (kind === "test") {
         const r = await sendTestEmailAction(template.id);
-        if (!r.ok) return notify.error(r.error.message);
+        if (!r.ok) { notify.error(r.error.message); return; }
         notify.success(`Test sent to ${r.data.to}`);
       } else {
         const r = await decideTemplateAction(template.id, kind === "approve");
-        if (!r.ok) return notify.error(r.error.message);
+        if (!r.ok) { notify.error(r.error.message); return; }
         notify.success(kind === "approve" ? "Template approved" : "Template sent back");
       }
       router.refresh();

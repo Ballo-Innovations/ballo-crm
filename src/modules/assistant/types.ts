@@ -27,6 +27,8 @@ export type Intent =
   /** `soft`: only a loose phrase ("how is ..."), so it counts only if a record is named or open. */
   | { kind: "account"; soft: boolean }
   | { kind: "renewals" }
+  /** Who to contact today and which campaigns to run. */
+  | { kind: "contact" }
   | { kind: "define"; term: TermKey };
 
 export type SmallTalk = "howareyou" | "thanks" | "who" | "ack" | "bye";

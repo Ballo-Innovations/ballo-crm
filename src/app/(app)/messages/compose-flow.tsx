@@ -285,7 +285,7 @@ export function ComposeFlow({
       regenerate,
     });
     setDrafting(false);
-    if (!r.ok) return notify.error(r.error.message);
+    if (!r.ok) { notify.error(r.error.message); return; }
     setSubject(r.data.subject);
     setBody(r.data.body);
     setTemplateId(null);
@@ -628,7 +628,7 @@ export function ComposeFlow({
                   setEnrolling(true);
                   const r = await enrolAction({ sequenceId, audience, ids: [...picked] });
                   setEnrolling(false);
-                  if (!r.ok) return notify.error(r.error.message);
+                  if (!r.ok) { notify.error(r.error.message); return; }
                   notify.success(
                     `${r.data.enrolled} added to the sequence${r.data.skipped ? `, ${r.data.skipped} already on one` : ""}`,
                   );

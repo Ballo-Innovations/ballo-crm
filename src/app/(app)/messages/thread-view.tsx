@@ -489,7 +489,7 @@ function ReplyHelp({ contactId, onUse }: { contactId: string; onUse: (text: stri
               disabled={made.has(s.key)}
               onClick={async () => {
                 const r = await nextStepTaskAction({ contactId, label: help.label, step: s.key });
-                if (!r.ok) return notify.error(r.error.message);
+                if (!r.ok) { notify.error(r.error.message); return; }
                 setMade((m) => new Set(m).add(s.key));
                 notify.success("Task added");
               }}

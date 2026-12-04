@@ -108,7 +108,7 @@ function CampaignList({ campaigns }: { campaigns: CampaignRow[] }) {
   const act = (fn: () => Promise<{ ok: boolean; error?: { message: string } }>, done: string) =>
     start(async () => {
       const r = await fn();
-      if (!r.ok) return notify.error(r.error?.message ?? "That did not work.");
+      if (!r.ok) { notify.error(r.error?.message ?? "That did not work."); return; }
       notify.success(done);
       router.refresh();
     });

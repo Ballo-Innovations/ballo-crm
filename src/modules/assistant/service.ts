@@ -49,6 +49,9 @@ const SMALL_TALK: readonly [SmallTalk, RegExp][] = [
   ["bye", /^(bye|goodbye|see you|later|good night)( brutus)?$/],
   ["ack", /^(ok|okay|k|cool|nice|great|got it|alright|sure|perfect|awesome|good)( brutus)?$/],
 ];
+/** "Who should I contact today?", "any campaign ideas?": the people and campaigns to act on. */
+const CONTACT =
+  /\b(who (should|do|can) (i|we) (contact|message|call|email|reach|follow up)|who to (contact|call|message)|campaigns?|reach out|follow ?ups? (today|to do)|message ideas)\b/;
 const RENEWALS = /\b(renew\w*|contracts?|expir\w*|ending|end soon|lapse\w*)\b/;
 const FOCUS =
   /\b(attention|focus|priorit\w*|work on|first|urgent|today|this week|at risk|stuck|clos(e|es|ing))\b/;
@@ -79,6 +82,7 @@ export function detectIntent(question: string, ctx: PageContext): Intent {
     if (term) return { kind: "define", term };
   }
   if (has(q, HELP)) return { kind: "help" };
+  if (has(q, CONTACT)) return { kind: "contact" };
   if (has(q, RENEWALS)) return { kind: "renewals" };
   if (has(q, SCORE)) return { kind: "score" };
   if (has(q, FOCUS)) return { kind: "focus" };
