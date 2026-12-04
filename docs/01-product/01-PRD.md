@@ -185,21 +185,29 @@ pricing page and the limits.
 - Only organisations the person can open are offered: not a suspended one, and not one they
   were deactivated in.
 
-### 6.6 Per-organisation stage settings
+### 6.6 Per-organisation pipeline stages
 
-- The six stages (Qualify, Discover, Propose, Negotiate, Closed won, Closed lost) are fixed,
-  because the scoring rules and dashboards are written against them.
-- Each organisation sets, per stage: its name, its win probability and, for the four open
-  stages, whether it is used.
-- Rules: every stage has a different name; at least two open stages stay in use; an open
+- Each organisation owns its pipeline (E12-17): an ordered list of open stages, then exactly
+  one won stage and one lost stage. It starts with the standard list (Qualify, Discover,
+  Propose, Negotiate, Closed won, Closed lost). The scoring and dashboards specs are written
+  against stage position and win probability, not against these names (scoring spec, "Stages").
+- An organisation adds open stages of its own, renames, re-weights and reorders them, and
+  removes the ones it does not use. Won and lost can be renamed but never removed or moved;
+  their win probabilities are fixed at 100% and 0%.
+- A stage keeps its identity (its key) when it is renamed or moved, so deals and history follow
+  it.
+- Rules: every stage has a different name; at least two and at most ten open stages; an open
   stage's probability is between 1% and 99% and never goes down from one stage to the next; a
-  stage that still holds open deals cannot be switched off; a deal cannot be moved into a stage
-  that is switched off.
-- Saving the settings rescores every open deal, because the probabilities feed the score.
-- The settings are first saved through onboarding and changed later in Settings, Pipeline
-  stages (Admin only), with the same editor and the same rules. Each rule's message shows next
-  to the field it is about; a stage that holds open deals has its switch locked and says how
-  many deals hold it; saving asks for confirmation, because every open deal is rescored.
+  stage that holds deals cannot be removed (move them first); a deal can only be put in a
+  stage of its own organisation's list.
+- Saving the list rescores every open deal, because the probabilities feed the score.
+- The list is first saved through onboarding (Brutus may propose two to ten open stages of its
+  own) and changed later in Settings, Pipeline stages (Admin only), with the same editor and the
+  same rules. Each rule's message shows next to the field it is about; a stage that holds deals
+  has its remove button locked and says how many deals hold it; saving asks for confirmation,
+  because every open deal is rescored.
+- Existing deals keep their stage when the list is introduced: the standard stages keep their
+  keys, so no deal is rewritten.
 
 ### 6.7 Per-organisation product catalogue
 
@@ -285,5 +293,4 @@ Requests with no signed-in user name their organisation explicitly:
 Each has a ticket in epic E12 (`docs/04-delivery/03-tickets.csv`):
 
 - Billing and payment for a plan (out of scope for now).
-- Free-form stages beyond the six.
 - Postgres row-level security as a second layer of isolation (E12-09).

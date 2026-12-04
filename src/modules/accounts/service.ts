@@ -6,8 +6,7 @@
 
 import type { EngagementType, Lifecycle, Role, Tier } from "@prisma/client";
 import { customParams, customParamsToQuery } from "@/modules/customfields/service";
-
-import { Stage } from "@prisma/client";
+import { CLOSED_STAGES, type StageKey } from "@/modules/pipeline/types";
 
 import { DEFAULT_TIME_ZONE, toISODate } from "@/lib/dates";
 import { scopeFor } from "@/lib/rbac";
@@ -106,7 +105,7 @@ export function toggleSort(
   return { sort: key, dir: NUMERIC_SORTS.has(key) ? "desc" : "asc" };
 }
 
-const CLOSED = new Set<Stage>([Stage.CLOSED_WON, Stage.CLOSED_LOST]);
+const CLOSED = new Set<StageKey>(CLOSED_STAGES);
 
 export type RawAccount = {
   id: string;
@@ -119,7 +118,7 @@ export type RawAccount = {
   engagementScore: number;
   owner: { name: string };
   subscriptions: { annualValue: number; active: boolean }[];
-  opportunities: { amount: number; stage: Stage }[];
+  opportunities: { amount: number; stage: StageKey }[];
   customFields?: unknown;
 };
 
@@ -178,7 +177,7 @@ export function paginate<T>(rows: T[], page: number, pageSize: number) {
 
 export type RawAccountOverview = Omit<RawAccount, "opportunities"> & {
   healthScore: number;
-  opportunities: { amount: number; weightedValue: number; stage: Stage }[];
+  opportunities: { amount: number; weightedValue: number; stage: StageKey }[];
 };
 
 /** Header fields and Overview numbers (E2-02); open deals are those not won or lost. */

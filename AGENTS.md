@@ -93,9 +93,9 @@ adding anything that is not on it.
   - A mutation with no actor (webhook, public form, job) passes `organisationId` to `withAudit`.
   - Public routes resolve the organisation from an API key or `?org=<slug>`; never trust an
     organisation id sent by the browser.
-  - Stage names and probabilities come from the organisation's stage settings
-    (`getStageConfig`, `getStageLabels` in `src/modules/pipeline/queries.ts`), not from the
-    `STAGE_LABEL` and `STAGE_PROBABILITY` constants, which are only the defaults.
+  - Stage names, order and probabilities come from the organisation's own stage list
+    (`getStageConfig`, `getStageLabels` in `src/modules/pipeline/queries.ts`); `DEFAULT_STAGES`
+    is only the starting list.
   - Plans, prices and seat limits are one table in `src/lib/plans.ts`; change them only there.
 - Money is integer minor units of the organisation's currency (`Organisation.currency`, default
   ZMW, so ngwee), never converted; dates UTC in DB, shown in its `Organisation.timeZone`
@@ -105,7 +105,12 @@ adding anything that is not on it.
   global. Calendar dates stored as UTC midnight (close dates, contract dates) use `fmt.day`.
   Typed amounts become minor units with `toMinorUnits(major, currency)`. `formatZMW` is only for
   BalloCRM's own prices, which stay in kwacha (pinned in `src/lib/money-callers.test.ts`).
-- Enums come from Prisma; never string-literal a stage/grade/role.
+- Enums come from Prisma; never string-literal a grade or role.
+- Stages are not an enum: each organisation has its own list (`PipelineStage`, E12-17). A deal
+  holds its stage's stable key; won and lost are always `WON_STAGE` and `LOST_STAGE`, open deals
+  are filtered with `OPEN_STAGE_FILTER` / `isOpenStage`. Never assume an open stage exists by
+  name: use stage position (`openStages`, `firstOpenStage`, `lastOpenStage`) and probability
+  (`stageProbability`). `DefaultStage.X` is for seeds, tests and templates only.
 - Sectors are not an enum: each organisation has its own list (`SectorOption`, E12-15). Records
   hold a sector's stable key (`BANKING`); show its name from the organisation's list
   (`useSectors()` / `<SectorName>` on the client, `getSectors` or a `sectorOption` select on the

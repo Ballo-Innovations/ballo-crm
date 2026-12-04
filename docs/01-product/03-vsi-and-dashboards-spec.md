@@ -29,12 +29,12 @@ Banking & Finance · Mining · Telecoms & ISPs · Government & Parastatal · NGO
 Used by the KPI strip and the forecast chart. An opportunity belongs to the month of its
 `closeDate`.
 
-| Series    | Formula                                                                    |
-| --------- | -------------------------------------------------------------------------- |
-| Closed    | Σ amount of opportunities at Closed Won                                    |
-| Commit    | Σ weighted value of open opportunities graded Gold or Platinum             |
-| Best case | Σ weighted value of all open opportunities (so commit ≤ best case, TC-53)  |
-| Win rate  | Closed Won / (Closed Won + Closed Lost), by count, over the last 12 months |
+| Series    | Formula                                                                   |
+| --------- | ------------------------------------------------------------------------- |
+| Closed    | Σ amount of opportunities in the won stage                                |
+| Commit    | Σ weighted value of open opportunities graded Gold or Platinum            |
+| Best case | Σ weighted value of all open opportunities (so commit ≤ best case, TC-53) |
+| Win rate  | Won / (Won + Lost), by count, over the last 12 months                     |
 
 Weighted value is the scoring spec's `weighted_value`.
 
@@ -64,10 +64,21 @@ the forecast definitions above for deals whose `closeDate` falls in the period:
 The total line adds the reps up; its target is the sum of the targets that are set. A rep sees
 their own row. The sales dashboard's leaderboard shows each rep's closed value this quarter as a
 share of their quarter target, or "No target set".
+Stages are the organisation's own list (scoring spec, "Stages"): an open opportunity is one in
+any stage other than won and lost, and nothing here names a particular open stage. Sector
+pipeline, the weighted pipeline, commit and best case therefore work unchanged for any stage
+list.
 
 ## Sales dashboard (`/dashboard/sales`)
 
 Pipeline by stage (count, value, weighted), conversion funnel, stale deals (>14d), grade distribution, rep leaderboard.
+
+- **Pipeline by stage:** one row per open stage, in the organisation's order, with its own
+  name; the same totals as the board's columns.
+- **Conversion funnel:** the open stages in order, then won. A step counts the deals that
+  reached it: a deal's current stage and every stage before it. Nothing records how far a lost
+  deal got, so lost deals count at the first step only. Each step after the first shows its
+  share of the step before.
 
 ## Sector drilldown (`/forecast/vsi/[sector]`)
 

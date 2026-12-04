@@ -1,7 +1,7 @@
 "use client";
 
 import { useStageConfig } from "@/components/pipeline/stage-settings";
-import { enabledOpenStages, stageLabels } from "@/modules/pipeline/service";
+import { isOpenStage, lastOpenStage, openStages, stageLabels } from "@/modules/pipeline/service";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileSignature, Plus, Trophy, XCircle } from "lucide-react";
@@ -51,12 +51,11 @@ import { closeDateLabel, missingCommitteeRoles } from "@/modules/pipeline/servic
 import {
   ACTIVITY_TYPES,
   COMMITTEE_ROLE_LABEL,
-  OPEN_STAGES,
-  type OpenStage,
+  LOST_STAGE,
+  type StageKey,
+  WON_STAGE,
   type OpportunityDetail,
 } from "@/modules/pipeline/types";
-
-import type { Stage } from "@prisma/client";
 
 import { ScorePanel } from "./score-panel";
 
@@ -85,7 +84,7 @@ export function OpportunityDrawerBody({
 }: {
   openId: string;
   deal: OpportunityDetail | "error" | null;
-  preset: OpenStage;
+  preset: StageKey;
   accounts: { id: string; name: string }[];
   /** Managers and admins may change the owner (empty for reps, who keep their deals). */
   owners?: { id: string; name: string }[];
@@ -103,8 +102,8 @@ export function OpportunityDrawerBody({
   prefill?: OpportunityPrefill | null;
   /** A new deal opened from Brutus's confirm card starts with these (E5-13). */
   fill?: Record<string, string> | null;
-  onMove: (stage: Stage) => void;
-  onCloseDeal: (stage: "CLOSED_WON" | "CLOSED_LOST") => void;
+  onMove: (stage: StageKey) => void;
+  onCloseDeal: (stage: StageKey) => void;
   onSaved: (id: string) => void;
   onCancel: () => void;
   onRetry: () => void;
@@ -204,8 +203,8 @@ function DealSummary({
   canEdit: boolean;
   canContract: boolean;
   onEdit: () => void;
-  onMove: (stage: Stage) => void;
-  onCloseDeal: (stage: "CLOSED_WON" | "CLOSED_LOST") => void;
+  onMove: (stage: StageKey) => void;
+  onCloseDeal: (stage: StageKey) => void;
 }) {
   const stageConfig = useStageConfig();
   const STAGE_LABEL = stageLabels(stageConfig);
@@ -242,7 +241,10 @@ function DealSummary({
     account: `/accounts?open=${deal.account.id}`,
   };
 
-  const open = (OPEN_STAGES as readonly Stage[]).includes(deal.stage);
+  const open = isOpenStage(deal.stage);
+  const stageChoices = openStages(stageConfig);
+  // Up to four stages fit one row of the switch; more wrap into rows of four.
+  const stageCols = Math.min(stageChoices.length, 4);
   const missing = missingCommitteeRoles(deal.committee);
   const facts: [string, React.ReactNode][] = [
     ["Weighted", fmt.moneyCompact(deal.weightedValue)],
@@ -340,9 +342,13 @@ function DealSummary({
             <div
               role="radiogroup"
               aria-label="Stage"
-              className="bg-soft grid grid-cols-4 gap-1 rounded-full p-1"
+              className={cn(
+                "bg-soft grid gap-1 p-1",
+                stageChoices.length > 4 ? "rounded-[22px]" : "rounded-full",
+              )}
+              style={{ gridTemplateColumns: `repeat(${stageCols}, minmax(0, 1fr))` }}
             >
-              {enabledOpenStages(stageConfig).map((s) => (
+              {stageChoices.map(({ stage: s, name }) => (
                 <button
                   key={s}
                   type="button"
@@ -351,11 +357,12 @@ function DealSummary({
                   disabled={!canEdit}
                   onClick={() => deal.stage !== s && onMove(s)}
                   className={cn(
-                    "rounded-full px-1 py-2 text-xs font-semibold transition-colors disabled:cursor-default",
+                    "truncate rounded-full px-1 py-2 text-xs font-semibold transition-colors disabled:cursor-default",
                     deal.stage === s ? "bg-ink text-shell" : "text-mute hover:text-ink",
                   )}
+                  title={name}
                 >
-                  {STAGE_LABEL[s]}
+                  {name}
                 </button>
               ))}
             </div>
@@ -363,14 +370,17 @@ function DealSummary({
             <div className="flex items-center justify-between gap-2">
               <Pill strong>{STAGE_LABEL[deal.stage]}</Pill>
               {canEdit && (
-                <AppButton variant="secondary" onClick={() => onMove("NEGOTIATE")}>
+                <AppButton
+                  variant="secondary"
+                  onClick={() => onMove(lastOpenStage(stageConfig).stage)}
+                >
                   Reopen
                 </AppButton>
               )}
             </div>
           )}
 
-          {canContract && deal.stage === "CLOSED_WON" && (
+          {canContract && deal.stage === WON_STAGE && (
             <Link
               href={`/contracts?open=new&account=${deal.account.id}&opportunity=${deal.id}`}
               onClick={(e) => e.stopPropagation()}
@@ -392,7 +402,7 @@ function DealSummary({
                     variant="secondary"
                     size="sm"
                     icon={Trophy}
-                    onClick={() => onCloseDeal("CLOSED_WON")}
+                    onClick={() => onCloseDeal(WON_STAGE)}
                   >
                     Mark as won
                   </AppButton>
@@ -400,7 +410,7 @@ function DealSummary({
                     variant="destructive"
                     size="sm"
                     icon={XCircle}
-                    onClick={() => onCloseDeal("CLOSED_LOST")}
+                    onClick={() => onCloseDeal(LOST_STAGE)}
                   >
                     Mark as lost
                   </AppButton>
@@ -579,7 +589,7 @@ function DealForm({
   deal: OpportunityDetail | null;
   prefill?: OpportunityPrefill | null;
   fill?: Record<string, string> | null;
-  preset: OpenStage;
+  preset: StageKey;
   accounts: { id: string; name: string }[];
   owners?: { id: string; name: string }[];
   onSaved: (id: string) => void;

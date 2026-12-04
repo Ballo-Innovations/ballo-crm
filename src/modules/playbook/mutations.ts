@@ -8,6 +8,7 @@ import { AppError } from "@/lib/errors";
 import { assertCan, assertRole, canEditRecord } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { getStageConfig } from "@/modules/pipeline/queries";
 import { assertSectorOffered } from "@/modules/sectors/queries";
 
 import { visiblePlaybookDeal } from "./queries";
@@ -112,6 +113,11 @@ export async function saveGuide(user: SessionUser, raw: unknown) {
   const db = tenantDb(user.organisationId);
   const data = parseInput(guideInputSchema, raw);
   const productCode = (await knownProduct(db, data.productCode, "productCode"))!;
+  // E12-17: a guide is for one of the organisation's own stages.
+  if (!(await getStageConfig(db)).some((s) => s.stage === data.stageKey)) {
+    const message = "Pick an open stage.";
+    throw new AppError("VALIDATION", message, { stageKey: message });
+  }
   const key = {
     organisationId_productCode_stageKey: {
       organisationId: user.organisationId,

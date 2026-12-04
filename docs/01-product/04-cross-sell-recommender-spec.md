@@ -48,7 +48,9 @@ Rank open opportunities by `priority = weightedValue × urgency` where urgency =
 
 Generated nightly (and on seed) by rules:
 
-- "Mining sector pipeline up 32% QoQ - 3 Gold+ deals in Negotiate."
+- "Mining sector pipeline up 32% QoQ - 3 Gold+ deals in Negotiate." Rules that name a stage
+  use the organisation's last open stage (scoring spec, "Stages") and its name: Negotiate on
+  the default stages.
 - "4 Platinum deals have no activity in 10+ days."
 - "Zambezi Commercial Bank contract renews in 42 days; DRAAS recommendation 74%."
 - "DC tour attendees convert 2.1× more often this quarter."

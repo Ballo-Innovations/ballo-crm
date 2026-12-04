@@ -85,7 +85,6 @@ const TENANT_TABLES = [
   "queueSnooze",
   "task",
   "notification",
-  "pipelineStage",
   "scoreHistory",
   "committeeMember",
   "signer",
@@ -98,6 +97,8 @@ const TENANT_TABLES = [
   "engagementEvent",
   "subscription",
   "opportunity",
+  // After the deals that name them (E12-17).
+  "pipelineStage",
   "lead",
   "contact",
   "account",

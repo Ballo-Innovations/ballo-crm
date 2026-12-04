@@ -18,7 +18,7 @@ import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
-import { STAGE_LABEL, STAGES } from "@/modules/pipeline/types";
+import { StageName, useStageConfig } from "@/components/pipeline/stage-settings";
 import {
   addStarterTemplatesAction,
   createTemplateAction,
@@ -53,7 +53,7 @@ const COLUMNS: Column<TemplateRow>[] = [
     key: "stage",
     header: "Stage",
     lowPriority: true,
-    cell: (t) => (t.stageKey ? STAGE_LABEL[t.stageKey] : "Any stage"),
+    cell: (t) => (t.stageKey ? <StageName stage={t.stageKey} /> : "Any stage"),
   },
   {
     key: "status",
@@ -172,6 +172,7 @@ const FIELD =
 
 function TemplateForm({ template, onDone }: { template: TemplateRow | null; onDone: () => void }) {
   const router = useRouter();
+  const stages = useStageConfig();
   const form = useRef<HTMLFormElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const [channel, setChannel] = useState<string>(template?.channel ?? "SMS");
@@ -358,9 +359,9 @@ function TemplateForm({ template, onDone }: { template: TemplateRow | null; onDo
           className={cn(FIELD, "h-[50px] rounded-full")}
         >
           <option value="">Any stage</option>
-          {STAGES.map((s) => (
-            <option key={s} value={s}>
-              {STAGE_LABEL[s]} only
+          {stages.map((s) => (
+            <option key={s.stage} value={s.stage}>
+              {s.name} only
             </option>
           ))}
         </select>

@@ -2,13 +2,12 @@
 
 import "server-only";
 
-import { Stage } from "@prisma/client";
-
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
-import { OPEN_STAGES } from "@/modules/pipeline/types";
+import { isOpenStage } from "@/modules/pipeline/service";
+import { LOST_STAGE, OPEN_STAGE_FILTER, WON_STAGE } from "@/modules/pipeline/types";
 import { canSetTargets } from "@/modules/targets/queries";
 import { figuresFor, quarterPeriod } from "@/modules/targets/service";
 
@@ -24,9 +23,9 @@ export async function takeSnapshot(db: TenantClient, now: Date = new Date()) {
   const deals = await db.opportunity.findMany({
     where: {
       OR: [
-        { stage: { in: [...OPEN_STAGES] } },
+        { stage: OPEN_STAGE_FILTER },
         {
-          stage: { in: [Stage.CLOSED_WON, Stage.CLOSED_LOST] },
+          stage: { in: [WON_STAGE, LOST_STAGE] },
           closeDate: { gte: quarter.start, lt: quarter.end },
         },
       ],
@@ -43,7 +42,7 @@ export async function takeSnapshot(db: TenantClient, now: Date = new Date()) {
   });
   const f = figuresFor(deals, quarter);
   const weighted = deals
-    .filter((d) => (OPEN_STAGES as readonly Stage[]).includes(d.stage))
+    .filter((d) => isOpenStage(d.stage))
     .reduce((n, d) => n + d.weightedValue, 0);
   return db.forecastSnapshot.create({
     data: {

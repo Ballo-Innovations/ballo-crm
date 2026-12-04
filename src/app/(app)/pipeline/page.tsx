@@ -9,14 +9,21 @@ import { getCommitteeView } from "@/modules/abm/queries";
 import { can, scopeFor } from "@/lib/rbac";
 import { decodeFill } from "@/modules/assist/service";
 import { getOpportunityPrefill, getScoreView } from "@/modules/intelligence/queries";
+import { tenantDb } from "@/lib/tenant-db";
 import {
   getOpportunity,
+  getStageConfig,
   listAccountOptions,
   listBoard,
   listLeadOwnerOptions,
 } from "@/modules/pipeline/queries";
-import { canEditOpportunity, parseBoardParams } from "@/modules/pipeline/service";
-import { OPEN_STAGES, type OpenStage } from "@/modules/pipeline/types";
+import {
+  canEditOpportunity,
+  firstOpenStage,
+  isOpenStage,
+  parseBoardParams,
+} from "@/modules/pipeline/service";
+import { STAGE_KEY_PATTERN } from "@/modules/pipeline/types";
 import { sectorKeys } from "@/modules/sectors/queries";
 
 import { PipelineBoard } from "./pipeline-board";
@@ -40,9 +47,13 @@ export default async function PipelinePage({
   const raw = await searchParams;
   const params = parseBoardParams(raw, await sectorKeys(user));
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
-  const preset = (OPEN_STAGES as readonly string[]).includes(String(raw.stage))
-    ? (raw.stage as OpenStage)
-    : "QUALIFY";
+  // The column a new deal was added from: one of the organisation's open stages, else its first.
+  const stages = await getStageConfig(tenantDb(user.organisationId));
+  const asked = String(raw.stage ?? "");
+  const preset =
+    STAGE_KEY_PATTERN.test(asked) && isOpenStage(asked) && stages.some((s) => s.stage === asked)
+      ? asked
+      : firstOpenStage(stages);
   const canCreate = can(user, "records.edit");
   // E4-03: the Score tab. Loaded first because a deal that has never been scored is scored
   // here, and the board and drawer below must show that same score. On failure the tab says

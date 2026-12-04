@@ -3,7 +3,7 @@
 //
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file.
 
-import type { CommitteeRole, LeadChannel, LeadKind, Role, Stage } from "@prisma/client";
+import type { CommitteeRole, LeadChannel, LeadKind, Role } from "@prisma/client";
 
 import { DEFAULT_TIME_ZONE, toISODate } from "@/lib/dates";
 import { customParams, customParamsToQuery } from "@/modules/customfields/service";
@@ -22,12 +22,16 @@ import {
   LEAD_STATUSES,
   WORKED_LEAD_STATUSES,
   type LeadListParams,
-  OPEN_STAGES,
-  type OpenStage,
-  STAGE_LABEL,
+  CLOSED_STAGES,
+  DEFAULT_STAGES,
+  DefaultStage,
+  LOST_STAGE,
+  MAX_STAGE_NAME,
   type StageConfig,
-  STAGES,
+  type StageKey,
+  type StageRow,
   type StageSetting,
+  WON_STAGE,
 } from "./types";
 
 export const LEAD_PAGE_SIZE = 25;
@@ -139,73 +143,215 @@ export function canEditLead(
 
 // ---------- Opportunities (E1-03) ----------
 
-/** Stage probability `p_stage`, from the scoring spec's Inputs table. */
-export const STAGE_PROBABILITY: Record<Stage, number> = {
-  QUALIFY: 0.1,
-  DISCOVER: 0.25,
-  PROPOSE: 0.5,
-  NEGOTIATE: 0.75,
-  CLOSED_WON: 1,
-  CLOSED_LOST: 0,
+// ---------- Pipeline stages (ADR-005, E12-17) ----------
+
+/** The standard win probabilities by key (scoring spec). Only where no organisation is involved. */
+export const DEFAULT_STAGE_PROBABILITY: Readonly<Record<StageKey, number>> = Object.fromEntries(
+  DEFAULT_STAGES.map((s) => [s.stage, s.probability]),
+);
+
+/** The list every organisation starts with, in pipeline order. */
+export const DEFAULT_STAGE_CONFIG: StageConfig = DEFAULT_STAGES;
+
+/** Every stage but won and lost is open. */
+export function isOpenStage(key: StageKey): boolean {
+  return !CLOSED_STAGES.includes(key);
+}
+
+/** "SITE_SURVEY" -> "Site survey": a key's words, for a stage the list does not have. */
+function keyWords(key: StageKey): string {
+  const words = key.toLowerCase().replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * An organisation's stage rows as one list in pipeline order: its open stages by position, then
+ * won (always 100%), then lost (always 0%). A won or lost row that is missing (the app never
+ * deletes them) gets its standard name.
+ */
+export function buildStageConfig(
+  rows: readonly { key: StageKey; name: string; probability: number; order: number }[],
+): StageConfig {
+  const open = rows
+    .filter((r) => isOpenStage(r.key))
+    .sort((a, b) => a.order - b.order || a.key.localeCompare(b.key))
+    .map((r) => ({ stage: r.key, name: r.name, probability: r.probability }));
+  const closed = (key: StageKey, probability: number): StageSetting => {
+    const row = rows.find((r) => r.key === key);
+    const standard = DEFAULT_STAGES.find((s) => s.stage === key)!;
+    return { stage: key, name: row?.name ?? standard.name, probability };
+  };
+  return [...open, closed(WON_STAGE, 1), closed(LOST_STAGE, 0)];
+}
+
+/** The open stages, in order: the board's columns. */
+export function openStages(config: StageConfig): StageSetting[] {
+  return config.filter((s) => isOpenStage(s.stage));
+}
+
+/** Where a new deal starts unless one is picked: the first open stage. */
+export function firstOpenStage(config: StageConfig): StageKey {
+  return openStages(config)[0]?.stage ?? DefaultStage.QUALIFY;
+}
+
+/** The open stage just before won (Negotiate on the standard list): reopening lands here. */
+export function lastOpenStage(config: StageConfig): StageSetting {
+  const open = openStages(config);
+  return open[open.length - 1] ?? DEFAULT_STAGES[3]!;
+}
+
+/** Whether the organisation's list has this stage. */
+export function hasStage(config: StageConfig, key: StageKey): boolean {
+  return config.some((s) => s.stage === key);
+}
+
+/** A stage's name in this organisation; a key the list does not have reads as words. */
+export function stageName(config: StageConfig, key: StageKey): string {
+  return config.find((s) => s.stage === key)?.name ?? keyWords(key);
+}
+
+/** Every stage's name in this organisation, by key. */
+export function stageLabels(config: StageConfig): Record<StageKey, string> {
+  const labels: Record<StageKey, string> = {};
+  for (const s of config) labels[s.stage] = s.name;
+  // Every stored deal names a stage of the list (foreign key); for anything else use stageName.
+  return labels;
+}
+
+/**
+ * `p_stage` for a key: the organisation's probability; won 1 and lost 0 always. A key the list
+ * does not have falls back to the standard probability, else 0.
+ */
+export function stageProbability(config: StageConfig, key: StageKey): number {
+  if (key === WON_STAGE) return 1;
+  if (key === LOST_STAGE) return 0;
+  return config.find((s) => s.stage === key)?.probability ?? DEFAULT_STAGE_PROBABILITY[key] ?? 0;
+}
+
+/** Whether a list is still exactly the standard one (names, probabilities and order). */
+export function isStandardStageList(config: StageConfig): boolean {
+  return (
+    config.length === DEFAULT_STAGES.length &&
+    config.every((s, i) => {
+      const d = DEFAULT_STAGES[i]!;
+      return s.stage === d.stage && s.name === d.name && s.probability === d.probability;
+    })
+  );
+}
+
+/**
+ * A key for a new stage, from its name: "Site survey" -> "SITE_SURVEY". Never one the
+ * organisation already has, so a stage never takes over another's deals.
+ */
+export function stageKeyFromName(name: string, taken: ReadonlySet<StageKey>): StageKey {
+  let base = name
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, MAX_STAGE_NAME - 4)
+    .replace(/_+$/, "");
+  if (!base) base = "STAGE";
+  if (!/^[A-Z]/.test(base)) base = `S_${base}`;
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const key = `${base}_${n}`;
+    if (!taken.has(key)) return key;
+  }
+}
+
+/**
+ * Rows with no key (new, as onboarding drafts them) that share a name with one of the
+ * organisation's open stages (ignoring case) take that stage's key, so saving the same draft
+ * again renames nothing and moves no deal. Each existing stage is matched at most once.
+ */
+export function keepStageKeysByName(current: StageConfig, rows: readonly StageRow[]): StageRow[] {
+  const sent = new Set(rows.flatMap((r) => (r.stage ? [r.stage] : [])));
+  return rows.map((r) => {
+    if (r.stage) return r;
+    const match = current.find(
+      (s) =>
+        isOpenStage(s.stage) &&
+        !sent.has(s.stage) &&
+        s.name.trim().toLowerCase() === r.name.trim().toLowerCase(),
+    );
+    if (!match) return r;
+    sent.add(match.stage);
+    return { ...r, stage: match.stage };
+  });
+}
+
+export type StageSavePlan = {
+  /** Every stage to keep, in pipeline order (1-based), new ones with their new key. */
+  keep: { key: StageKey; name: string; probability: number; order: number; isNew: boolean }[];
+  /** Keys of the stages to delete. */
+  remove: StageKey[];
 };
 
-// ---------- Stage settings (ADR-005) ----------
+export type StageSaveCheck =
+  | { ok: true; plan: StageSavePlan }
+  | { ok: false; message: string; fields: Record<string, string> };
 
-/** The scoring spec's names and probabilities: what an organisation has until it changes them. */
-export const DEFAULT_STAGE_CONFIG: StageConfig = Object.fromEntries(
-  STAGES.map((stage) => [
-    stage,
-    { stage, name: STAGE_LABEL[stage], probability: STAGE_PROBABILITY[stage], enabled: true },
-  ]),
-) as StageConfig;
+const deals = (n: number) => `${n} ${n === 1 ? "deal" : "deals"}`;
 
 /**
- * An organisation's saved settings over the defaults. Won is always 100% and lost 0%, and
- * neither can be switched off: only their names are the organisation's to choose.
+ * Turns the list an admin saved (already through `stageSettingsSchema`) into what to write: the
+ * rows to keep in their new order and the stages to delete. A row naming a key the organisation
+ * does not have is refused, so one organisation can never touch another's stages; a stage left
+ * out is deleted, which is refused while any deal is in it. Won and lost keep probabilities 1
+ * and 0 and always sort last.
  */
-export function buildStageConfig(saved: readonly StageSetting[]): StageConfig {
-  const config = { ...DEFAULT_STAGE_CONFIG };
-  for (const setting of saved) {
-    const closed = !isOpen(setting.stage);
-    config[setting.stage] = {
-      stage: setting.stage,
-      name: setting.name,
-      probability: closed ? STAGE_PROBABILITY[setting.stage] : setting.probability,
-      enabled: closed ? true : setting.enabled,
-    };
+export function planStageSave(
+  current: StageConfig,
+  held: Readonly<Record<StageKey, number>>,
+  rows: readonly StageRow[],
+): StageSaveCheck {
+  const known = new Set(current.map((s) => s.stage));
+  const fields: Record<string, string> = {};
+  rows.forEach((row, i) => {
+    if (row.stage && !known.has(row.stage)) {
+      fields[`${i}.name`] = "This stage no longer exists. Reload the page.";
+    }
+  });
+  if (Object.keys(fields).length) {
+    return { ok: false, message: "Reload the page: the stages have changed.", fields };
   }
-  return config;
-}
 
-/** The open stages this organisation uses, in pipeline order: its board columns. */
-export function enabledOpenStages(config: StageConfig): OpenStage[] {
-  return OPEN_STAGES.filter((stage) => config[stage].enabled);
-}
+  const sent = new Set(rows.flatMap((r) => (r.stage ? [r.stage] : [])));
+  const removed = current.filter((s) => !sent.has(s.stage));
+  const busy = removed.find((s) => (held[s.stage] ?? 0) > 0);
+  if (busy) {
+    const message = `${busy.name} still holds ${deals(held[busy.stage]!)}, so it cannot be removed. Move ${held[busy.stage] === 1 ? "it" : "them"} to another stage first.`;
+    return { ok: false, message, fields: { _form: message } };
+  }
 
-/** Every stage's name in this organisation. */
-export function stageLabels(config: StageConfig): Record<Stage, string> {
-  return Object.fromEntries(STAGES.map((stage) => [stage, config[stage].name])) as Record<
-    Stage,
-    string
-  >;
+  const taken = new Set(current.map((s) => s.stage));
+  const open = rows.filter((r) => !CLOSED_STAGES.includes(r.stage ?? ""));
+  const closed = CLOSED_STAGES.map((key) => rows.find((r) => r.stage === key)!);
+  const keep = [...open, ...closed].map((row, i) => {
+    const key = row.stage ?? stageKeyFromName(row.name, taken);
+    taken.add(key);
+    const probability = key === WON_STAGE ? 1 : key === LOST_STAGE ? 0 : row.probability;
+    return { key, name: row.name, probability, order: i + 1, isNew: !row.stage };
+  });
+  return { ok: true, plan: { keep, remove: removed.map((s) => s.stage) } };
 }
 
 /**
- * A refused save, ready for the stage editor (E12-18). The server names a field by the stage's
- * place in what was sent ("2.name", or "stages.2.name" from onboarding); the editor shows
- * messages by stage ("PROPOSE.name"). The first message that belongs to no stage field is kept
- * for the form as a whole.
+ * A refused save, ready for the stage editor (E12-18). The server names a field by the row's
+ * place in what was sent ("2.name", or "stages.2.name" from onboarding); the editor shows it
+ * under that row ("2.name"). The first message that belongs to no row is kept for the form.
  */
-export function stageFieldErrors(
-  fields: Record<string, string> | undefined,
-  sent: readonly { stage: Stage }[],
-): { fields: Record<string, string>; form: string | null } {
+export function stageFieldErrors(fields: Record<string, string> | undefined): {
+  fields: Record<string, string>;
+  form: string | null;
+} {
   const out: Record<string, string> = {};
   let form: string | null = null;
   for (const [key, message] of Object.entries(fields ?? {})) {
-    const match = /^(?:stages\.)?(\d+)\.(name|probability|enabled)$/.exec(key);
-    const stage = match ? sent[Number(match[1])]?.stage : undefined;
-    if (match && stage) out[`${stage}.${match[2]}`] = message;
+    const match = /^(?:stages\.)?(\d+)\.(name|probability)$/.exec(key);
+    if (match) out[`${match[1]}.${match[2]}`] = message;
     else form ??= message;
   }
   return { fields: out, form };
@@ -217,10 +363,10 @@ export function stageFieldErrors(
  */
 export function provisionalWeightedValue(
   amount: number,
-  stage: Stage,
+  stage: StageKey,
   config: StageConfig = DEFAULT_STAGE_CONFIG,
 ): number {
-  return Math.round(amount * config[stage].probability);
+  return Math.round(amount * stageProbability(config, stage));
 }
 
 /** "Price", or "Timing: Budget moves to Q3" when a note is given. */
@@ -231,11 +377,11 @@ export function formatLostReason(reason: string, note: string | null | undefined
 
 /** The close details that go with a stage: won stamps wonAt, lost keeps the reason, open clears both. */
 export function closeFields(
-  change: { stage: Stage; lostReason?: string | null; lostNote?: string | null },
+  change: { stage: StageKey; lostReason?: string | null; lostNote?: string | null },
   now: Date,
 ): { wonAt: Date | null; lostReason: string | null } {
-  if (change.stage === "CLOSED_WON") return { wonAt: now, lostReason: null };
-  if (change.stage === "CLOSED_LOST") {
+  if (change.stage === WON_STAGE) return { wonAt: now, lostReason: null };
+  if (change.stage === LOST_STAGE) {
     return {
       wonAt: null,
       lostReason: formatLostReason(change.lostReason ?? "Other", change.lostNote),
@@ -278,25 +424,20 @@ export function boardToQuery(p: BoardParams): Record<string, string> {
   return out;
 }
 
-function isOpen(s: Stage): s is OpenStage {
-  return (OPEN_STAGES as readonly Stage[]).includes(s);
-}
-
 /**
- * Columns for the open stages the organisation uses: biggest deals first, count, totals and
- * share of the whole. A stage that was switched off while it still held deals keeps its column,
- * so no deal disappears from the board.
+ * Columns for the organisation's open stages, in its order: biggest deals first, count, totals
+ * and share of the whole. A deal in a stage the list does not have (which the foreign key
+ * prevents for stored deals) gets a column of its own at the end, so no deal disappears.
  */
 export function buildBoard(
   cards: BoardCard[],
   config: StageConfig = DEFAULT_STAGE_CONFIG,
 ): BoardColumn[] {
-  const open = cards.filter((c) => isOpen(c.stage));
+  const open = cards.filter((c) => isOpenStage(c.stage));
   const whole = open.reduce((n, c) => n + c.amount, 0);
-  const columns = OPEN_STAGES.filter(
-    (stage) => config[stage].enabled || open.some((c) => c.stage === stage),
-  );
-  return columns.map((stage) => {
+  const listed = openStages(config).map((s) => s.stage);
+  const strays = [...new Set(open.map((c) => c.stage))].filter((s) => !listed.includes(s));
+  return [...listed, ...strays].map((stage) => {
     const here = open.filter((c) => c.stage === stage).sort((a, b) => b.amount - a.amount);
     const total = here.reduce((n, c) => n + c.amount, 0);
     return {
@@ -313,23 +454,27 @@ export function buildBoard(
 
 /** The next open stage left (-1) or right (+1), or null at either end. */
 export function stageStep(
-  stage: Stage,
+  stage: StageKey,
   dir: -1 | 1,
   config: StageConfig = DEFAULT_STAGE_CONFIG,
-): OpenStage | null {
-  // Among the stages in use, plus the deal's own if it sits in one that was switched off.
-  const steps = OPEN_STAGES.filter((s) => config[s].enabled || s === stage);
-  const i = (steps as readonly Stage[]).indexOf(stage);
+): StageKey | null {
+  const steps = openStages(config).map((s) => s.stage);
+  const i = steps.indexOf(stage);
   if (i < 0) return null;
   return steps[i + dir] ?? null;
 }
 
 /** The board after a move, before the server answers. Closing a deal takes it off the board. */
-export function moveOnBoard(cards: BoardCard[], id: string, stage: Stage): BoardCard[] {
+export function moveOnBoard(
+  cards: BoardCard[],
+  id: string,
+  stage: StageKey,
+  config: StageConfig = DEFAULT_STAGE_CONFIG,
+): BoardCard[] {
   return cards.flatMap((c) => {
     if (c.id !== id) return [c];
-    if (!isOpen(stage)) return [];
-    return [{ ...c, stage, weightedValue: provisionalWeightedValue(c.amount, stage) }];
+    if (!isOpenStage(stage)) return [];
+    return [{ ...c, stage, weightedValue: provisionalWeightedValue(c.amount, stage, config) }];
   });
 }
 

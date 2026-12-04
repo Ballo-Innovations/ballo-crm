@@ -5,7 +5,9 @@
 
 import "server-only";
 
-import { Stage, type Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
+
+import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 
 import { tenantDb } from "@/lib/tenant-db";
 import {
@@ -106,7 +108,7 @@ export async function getAbmAccount(
         orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
       },
       opportunities: {
-        where: { stage: { notIn: [Stage.CLOSED_WON, Stage.CLOSED_LOST] } },
+        where: { stage: OPEN_STAGE_FILTER },
         orderBy: [{ amount: "desc" }, { name: "asc" }],
         select: {
           id: true,

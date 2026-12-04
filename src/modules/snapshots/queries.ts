@@ -2,7 +2,7 @@
 
 import "server-only";
 
-import { Stage } from "@prisma/client";
+import { WON_STAGE } from "@/modules/pipeline/types";
 
 import type { SessionUser } from "@/lib/auth";
 import { assertCan } from "@/lib/rbac";
@@ -47,7 +47,7 @@ export async function lastQuarterAccuracy(db: TenantClient, now: Date): Promise<
   });
   if (!first) return { status: "NO_SNAPSHOT", periodLabel: period.label };
   const won = await db.opportunity.aggregate({
-    where: { stage: Stage.CLOSED_WON, closeDate: { gte: period.start, lt: period.end } },
+    where: { stage: WON_STAGE, closeDate: { gte: period.start, lt: period.end } },
     _sum: { amount: true },
   });
   const closed = won._sum.amount ?? 0;

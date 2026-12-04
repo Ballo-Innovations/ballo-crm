@@ -80,11 +80,11 @@ export async function logActivityAction(opportunityId: string, input: Record<str
 }
 
 /**
- * Settings, Pipeline stages (E12-18): saves through the same checked, audited write as
+ * Settings, Pipeline stages (E12-17, E12-18): saves through the same checked, audited write as
  * onboarding. Stage names and scores show on every screen, so everything is read again.
  */
 export async function saveStageSettingsAction(input: unknown) {
-  const result = await run(async (user) => Object.values(await saveStageSettings(user, input)));
+  const result = await run(async (user) => [...(await saveStageSettings(user, input))]);
   if (result.ok) revalidatePath("/", "layout");
   return result;
 }

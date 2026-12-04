@@ -3,7 +3,7 @@
 
 import "server-only";
 
-import { LeadStatus, Stage } from "@prisma/client";
+import { LeadStatus } from "@prisma/client";
 
 import { accountReadFilter, assertCan, opportunityReadFilter, type RbacUser } from "@/lib/rbac";
 import { getOrganisationLocale } from "@/lib/organisation";
@@ -11,7 +11,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { listRecommendations } from "@/modules/intelligence/queries";
 import { companySearchWord, sameCompany } from "@/modules/leadgen/service";
 import { getStageLabels, leadReadFilter } from "@/modules/pipeline/queries";
-import { OPEN_STAGES } from "@/modules/pipeline/types";
+import { LOST_STAGE, OPEN_STAGE_FILTER, WON_STAGE } from "@/modules/pipeline/types";
 
 import { amountRange, defaultCloseDate, typicalCycleDays } from "./service";
 import type { DealHints, DuplicateHint, LeadHints } from "./types";
@@ -43,28 +43,28 @@ export async function getDealHints(
 
   const [won, accountDeals, orgDeals, open, contactCount, recs, labels] = await Promise.all([
     db.opportunity.findMany({
-      where: { AND: [visible, { stage: Stage.CLOSED_WON, wonAt: { not: null } }] },
+      where: { AND: [visible, { stage: WON_STAGE, wonAt: { not: null } }] },
       orderBy: { wonAt: "desc" },
       take: SAMPLE,
       select: { createdAt: true, wonAt: true },
     }),
     account
       ? db.opportunity.findMany({
-          where: { AND: [visible, { accountId: account.id, stage: { not: Stage.CLOSED_LOST } }] },
+          where: { AND: [visible, { accountId: account.id, stage: { not: LOST_STAGE } }] },
           orderBy: { createdAt: "desc" },
           take: SAMPLE,
           select: { amount: true },
         })
       : [],
     db.opportunity.findMany({
-      where: { AND: [visible, { stage: { not: Stage.CLOSED_LOST } }] },
+      where: { AND: [visible, { stage: { not: LOST_STAGE } }] },
       orderBy: { createdAt: "desc" },
       take: SAMPLE,
       select: { amount: true },
     }),
     account
       ? db.opportunity.findMany({
-          where: { AND: [visible, { accountId: account.id, stage: { in: [...OPEN_STAGES] } }] },
+          where: { AND: [visible, { accountId: account.id, stage: OPEN_STAGE_FILTER }] },
           select: { id: true, name: true, stage: true },
         })
       : [],

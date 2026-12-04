@@ -6,7 +6,7 @@ import { assertCan, type RbacUser } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { winRateRange } from "@/modules/competitors/service";
 import { getStageConfig } from "@/modules/pipeline/queries";
-import { enabledOpenStages, stageLabels } from "@/modules/pipeline/service";
+import { openStages as openStagesOf, stageLabels } from "@/modules/pipeline/service";
 
 import { buildFunnel, drillDown } from "./service";
 import type { FunnelDeal, FunnelFilter, FunnelLead, FunnelView } from "./types";
@@ -127,7 +127,7 @@ export async function getFunnel(
     history: stageChanges,
   }));
   const leads: FunnelLead[] = leadRows;
-  const openStages = enabledOpenStages(config);
+  const openStages = openStagesOf(config).map((s) => s.stage);
   const labels = stageLabels(config);
   return {
     ...buildFunnel(deals, leads, openStages, now),

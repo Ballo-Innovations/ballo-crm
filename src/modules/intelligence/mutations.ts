@@ -21,7 +21,8 @@ import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { accountEngagementScore, engagementWindowStart } from "@/modules/engagement/service";
 import { EMPTY_PLAN_TEXT, parsePlaybook } from "@/modules/abm/service";
 import { getStageConfig } from "@/modules/pipeline/queries";
-import { OPEN_STAGES, STAGE_LABEL, type StageConfig } from "@/modules/pipeline/types";
+import { lastOpenStage, stageName, stageProbability } from "@/modules/pipeline/service";
+import { LOST_STAGE, OPEN_STAGE_FILTER, type StageConfig } from "@/modules/pipeline/types";
 import { listSectorOptions } from "@/modules/sectors/queries";
 import { sectorNames } from "@/modules/sectors/service";
 import type { SectorKey } from "@/modules/sectors/types";
@@ -96,7 +97,7 @@ export async function sectorMedianAmount(
   sector: SectorKey,
 ): Promise<number | null> {
   const rows = await client.opportunity.findMany({
-    where: { account: { sector }, stage: { not: "CLOSED_LOST" } },
+    where: { account: { sector }, stage: { not: LOST_STAGE } },
     select: { amount: true },
   });
   return median(rows.map((r) => r.amount));
@@ -146,8 +147,8 @@ export async function recomputeOpportunity(
   const stages = opts.stages ?? (await getStageConfig(client));
   const explanation = computeScore({
     stage: deal.stage,
-    stageProbability: stages[deal.stage].probability,
-    stageLabel: stages[deal.stage].name,
+    stageProbability: stageProbability(stages, deal.stage),
+    stageLabel: stageName(stages, deal.stage),
     amount: deal.amount,
     committee: deal.committee,
     engagementScore: accountEngagementScore(events, now),
@@ -194,7 +195,7 @@ export async function recomputeAccountOpportunities(
   opts: RecomputeOptions = {},
 ): Promise<number> {
   const deals = await client.opportunity.findMany({
-    where: { accountId, stage: { in: [...OPEN_STAGES] } },
+    where: { accountId, stage: OPEN_STAGE_FILTER },
     select: { id: true },
   });
   const stages = opts.stages ?? (await getStageConfig(client));
@@ -295,7 +296,7 @@ export async function runNightlyJob(opts: {
       }
       const stages = await getStageConfig(db);
       const deals = await db.opportunity.findMany({
-        where: { stage: { in: [...OPEN_STAGES] } },
+        where: { stage: OPEN_STAGE_FILTER },
         select: { id: true, score: true, grade: true },
         orderBy: { id: "asc" },
       });
@@ -338,7 +339,7 @@ export async function lastNightlyRun(db: Client): Promise<Date | null> {
 /** Open deals the engine has never scored (for example straight after a seed). */
 export function countUnscoredDeals(db: Client): Promise<number> {
   return db.opportunity.count({
-    where: { stage: { in: [...OPEN_STAGES] }, explanation: { equals: Prisma.DbNull } },
+    where: { stage: OPEN_STAGE_FILTER, explanation: { equals: Prisma.DbNull } },
   });
 }
 
@@ -395,7 +396,7 @@ export async function computeRecommendations(
         take: 1,
       },
       opportunities: {
-        where: { stage: { in: [...OPEN_STAGES] }, committee: { some: { role: "CHAMPION" } } },
+        where: { stage: OPEN_STAGE_FILTER, committee: { some: { role: "CHAMPION" } } },
         select: { id: true },
         take: 1,
       },
@@ -595,7 +596,7 @@ export async function withFocusOneLiners(
         currency,
         dealName: item.name,
         accountName: item.account,
-        stage: stages[item.stage].name,
+        stage: stageName(stages, item.stage),
         grade: GRADE_WORD[item.grade],
         score: item.score,
         weightedValue: item.weightedValue,
@@ -683,7 +684,7 @@ export async function loadInsightSnapshot(
           take: 1,
         },
         opportunities: {
-          where: { stage: { in: [...OPEN_STAGES] }, committee: { some: { role: "CHAMPION" } } },
+          where: { stage: OPEN_STAGE_FILTER, committee: { some: { role: "CHAMPION" } } },
           select: { id: true },
           take: 1,
         },
@@ -773,6 +774,7 @@ export async function loadInsightSnapshot(
     }
   }
   const productName = new Map(catalogue.map((p) => [p.code, p.name]));
+  const finalStage = lastOpenStage(await getStageConfig(db));
 
   const late = new Map<
     string,
@@ -800,6 +802,7 @@ export async function loadInsightSnapshot(
       accountName: c.account.name,
     })),
     currency: (await getOrganisationLocale(db.organisationId)).currency,
+    finalStage: { key: finalStage.stage, name: finalStage.name },
     renewals: renewals.map((c) => ({
       contractId: c.id,
       title: c.title,
@@ -951,7 +954,7 @@ export async function generatePlaybook(
       id: true,
       accountPlan: { select: { id: true, playbook: true } },
       opportunities: {
-        where: { stage: { in: [...OPEN_STAGES] } },
+        where: { stage: OPEN_STAGE_FILTER },
         orderBy: [{ amount: "desc" }, { id: "asc" }],
         select: { id: true, name: true, explanation: true },
       },
@@ -1054,7 +1057,7 @@ export async function warmDemoCache(
       select: { userId: true, role: true },
     }),
     db.opportunity.findMany({
-      where: { stage: { in: [...OPEN_STAGES] } },
+      where: { stage: OPEN_STAGE_FILTER },
       select: {
         id: true,
         name: true,

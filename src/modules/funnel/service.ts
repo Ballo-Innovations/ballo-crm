@@ -1,4 +1,4 @@
-import type { Stage } from "@prisma/client";
+import { LOST_STAGE, type StageKey as Stage, WON_STAGE } from "@/modules/pipeline/types";
 
 import type {
   ConversionStep,
@@ -39,7 +39,7 @@ export function movesOf(deal: Pick<FunnelDeal, "history" | "stage" | "createdAt"
  * won deal has passed every stage. -1 when it never entered one of them.
  */
 export function furthestStep(moves: readonly FunnelMove[], openStages: readonly Stage[]): number {
-  if (moves.some((m) => m.toStage === "CLOSED_WON")) return openStages.length;
+  if (moves.some((m) => m.toStage === WON_STAGE)) return openStages.length;
   let furthest = -1;
   for (const m of moves) furthest = Math.max(furthest, openStages.indexOf(m.toStage));
   return furthest;
@@ -50,7 +50,7 @@ export function stageConversion(
   deals: readonly FunnelDeal[],
   openStages: readonly Stage[],
 ): ConversionStep[] {
-  const steps: Stage[] = [...openStages, "CLOSED_WON"];
+  const steps: Stage[] = [...openStages, WON_STAGE];
   const furthest = deals.map((d) => furthestStep(movesOf(d), openStages));
   return steps.map((stage, i) => {
     const reached = furthest.filter((f) => f >= i).length;
@@ -110,8 +110,8 @@ export function leadToDeal(leads: readonly FunnelLead[]): FunnelFigures["leadToD
 
 /** Of the deals opened, how many were won (and lost); the rest are still open. */
 export function dealToWon(deals: readonly FunnelDeal[]): FunnelFigures["dealToWon"] {
-  const won = deals.filter((d) => d.stage === "CLOSED_WON").length;
-  const lost = deals.filter((d) => d.stage === "CLOSED_LOST").length;
+  const won = deals.filter((d) => d.stage === WON_STAGE).length;
+  const lost = deals.filter((d) => d.stage === LOST_STAGE).length;
   return { deals: deals.length, won, lost, rate: deals.length ? won / deals.length : null };
 }
 
@@ -146,7 +146,7 @@ export function reasonOf(lostReason: string | null): string {
 export function lostReasons(deals: readonly FunnelDeal[]): LostReasonRow[] {
   const rows = new Map<string, LostReasonRow>();
   for (const d of deals) {
-    if (d.stage !== "CLOSED_LOST") continue;
+    if (d.stage !== LOST_STAGE) continue;
     const reason = reasonOf(d.lostReason);
     const row = rows.get(reason) ?? { reason, count: 0, value: 0 };
     row.count += 1;
@@ -197,7 +197,7 @@ export function drillDown(
   });
   const byValue = <T extends { amount: number; name: string }>(rows: T[]) =>
     rows.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
-  const steps: Stage[] = [...openStages, "CLOSED_WON"];
+  const steps: Stage[] = [...openStages, WON_STAGE];
   switch (kind) {
     case "reach": {
       const i = steps.indexOf(arg as Stage);
@@ -224,7 +224,7 @@ export function drillDown(
       return { kind: "deal", key, title: "Deals opened", rows: byValue(deals.map(dealRow)) };
     case "won":
     case "lost": {
-      const stage = kind === "won" ? "CLOSED_WON" : "CLOSED_LOST";
+      const stage = kind === "won" ? WON_STAGE : LOST_STAGE;
       const rows = deals.filter((d) => d.stage === stage).map(dealRow);
       return {
         kind: "deal",
@@ -235,7 +235,7 @@ export function drillDown(
     }
     case "reason": {
       const rows = deals
-        .filter((d) => d.stage === "CLOSED_LOST" && reasonOf(d.lostReason) === arg)
+        .filter((d) => d.stage === LOST_STAGE && reasonOf(d.lostReason) === arg)
         .map(dealRow);
       return { kind: "deal", key, title: `Deals lost: ${arg}`, rows: byValue(rows) };
     }

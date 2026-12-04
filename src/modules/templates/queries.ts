@@ -16,7 +16,7 @@ import {
 } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { leadReadFilter } from "@/modules/pipeline/queries";
-import { OPEN_STAGES } from "@/modules/pipeline/types";
+import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 
 import { fieldLabel, mergeTemplate, templatesFor, type MergeContext } from "./service";
 import {
@@ -107,7 +107,7 @@ export async function mergeContextFor(
             name: true,
             owner: { select: { name: true } },
             opportunities: {
-              where: { stage: { in: [...OPEN_STAGES] } },
+              where: { stage: OPEN_STAGE_FILTER },
               orderBy: { createdAt: "desc" },
               take: 1,
               select: DEAL_FIELDS,

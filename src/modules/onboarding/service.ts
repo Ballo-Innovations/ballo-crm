@@ -2,12 +2,15 @@
 //
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file.
 
-import type { Stage } from "@prisma/client";
-
 import { currencyName, DEFAULT_CURRENCY, toMinorUnits } from "@/lib/money";
 import { acceptDraftRules, draftRulesPromptLines } from "@/modules/intelligence/rules/service";
-import { DEFAULT_STAGE_CONFIG } from "@/modules/pipeline/service";
-import { OPEN_STAGES, type StageSetting } from "@/modules/pipeline/types";
+import { isOpenStage } from "@/modules/pipeline/service";
+import {
+  DEFAULT_STAGES,
+  MAX_OPEN_STAGES,
+  MIN_OPEN_STAGES,
+  type StageRow,
+} from "@/modules/pipeline/types";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 
 import {
@@ -21,7 +24,7 @@ import {
 /** The setup every organisation starts from, and what is shown when Brutus cannot help. */
 export function templateSetup(): Setup {
   return {
-    stages: Object.values(DEFAULT_STAGE_CONFIG),
+    stages: DEFAULT_STAGES.map((s) => ({ ...s })),
     sectors: DEFAULT_SECTORS.map((s) => s.name),
     products: [],
     rules: [],
@@ -29,9 +32,29 @@ export function templateSetup(): Setup {
 }
 
 /**
- * What Brutus is asked. It names and weights the four open stages, proposes the sectors the
- * company sells into (E12-15) and proposes products; it is
- * told the exact JSON to send back, and `acceptSetupReply` holds it to that.
+ * The stage list after taking proposed open stages (E12-17): the proposed ones in order, then
+ * won and lost as they are. A proposed name that matches a standard stage (ignoring case) keeps
+ * that stage's key; the others are new stages and get a key when saved.
+ */
+export function stagesFromProposal(
+  proposed: readonly { name: string; probability: number }[],
+): StageRow[] {
+  const byName = new Map(DEFAULT_STAGES.map((s) => [s.name.toLowerCase(), s.stage]));
+  const used = new Set<string>();
+  const open = proposed.map((p) => {
+    const match = byName.get(p.name.trim().toLowerCase());
+    const stage = match && isOpenStage(match) && !used.has(match) ? match : null;
+    if (stage) used.add(stage);
+    return { stage, name: p.name, probability: p.probability };
+  });
+  const closed = DEFAULT_STAGES.filter((s) => !isOpenStage(s.stage)).map((s) => ({ ...s }));
+  return [...open, ...closed];
+}
+
+/**
+ * What Brutus is asked. It proposes the open stages (names, order and probabilities), the
+ * sectors the company sells into (E12-15) and products; it is told the exact JSON to send back,
+ * and `acceptSetupReply` holds it to that.
  */
 export function buildSetupPrompt(profile: BusinessProfile): string {
   return [
@@ -40,14 +63,18 @@ export function buildSetupPrompt(profile: BusinessProfile): string {
     `What it sells and to whom: ${profile.industry}`,
     "",
     "Propose its sales pipeline, the sectors it sells into and a starter product list.",
-    `The pipeline has up to four open stages, in this order, identified by these keys: ${OPEN_STAGES.join(", ")}.`,
-    "Give each stage you keep a short name this company's sales team would use (at most 40 characters) and a win probability in percent (1 to 99) that never goes down from one stage to the next. Keep at least two stages; leave out a stage only if this kind of sale does not need it.",
+    `Propose its open pipeline stages, in the order a deal moves through them: between ${MIN_OPEN_STAGES} and ${MAX_OPEN_STAGES}, usually four to six. Won and lost are added after them; do not list them.`,
+    `Give each stage a short name this company's sales team would use (at most 40 characters, each different) and a win probability in percent (1 to 99) that never goes down from one stage to the next. A common start is ${DEFAULT_STAGES.filter(
+      (s) => isOpenStage(s.stage),
+    )
+      .map((s) => `${s.name} ${Math.round(s.probability * 100)}`)
+      .join(", ")}.`,
     `Propose between 3 and ${MAX_SETUP_SECTORS} sectors (industries) its customers are in, each a short name of at most 40 characters, most important first. Use the standard ones where they fit: ${DEFAULT_SECTORS.map((s) => s.name).join(", ")}.`,
     `Propose at most ${MAX_SETUP_PRODUCTS} products or services it sells: a short code (letters and digits, at most 12), a name, a category and a typical annual price in ${currencyName(profile.currency ?? DEFAULT_CURRENCY)} (${profile.currency ?? DEFAULT_CURRENCY}).`,
     ...draftRulesPromptLines(),
     "",
     "Reply with JSON only, no other text, in exactly this shape:",
-    '{"stages":[{"stage":"QUALIFY","name":"...","probability":10}],"sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}],"rules":[{"has":["..."],"recommend":"...","probability":40,"reason":"..."}]}',
+    '{"stages":[{"name":"...","probability":10}],"sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}],"rules":[{"has":["..."],"recommend":"...","probability":40,"reason":"..."}]}',
   ].join("\n");
 }
 
@@ -70,9 +97,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 
 /**
  * Checks a Brutus reply and turns it into a setup, as JSON text (the form the narrative cache
- * keeps). Brutus only shapes the open stages and proposes products: won and lost stay as they
- * are, an open stage it leaves out is switched off, percentages become probabilities and prices
- * become minor units of the organisation's currency (E12-16). Anything that does not then pass `setupSchema` (the same rules a person's
+ * keeps). Brutus only proposes the open stages and products: won and lost stay as they are,
+ * percentages become probabilities and prices become minor units of the organisation's
+ * currency (E12-16). Anything that does not then pass `setupSchema` (the same rules a person's
  * own entries must pass) is rejected, and the caller shows the template instead.
  */
 export function acceptSetupReply(reply: string, currency: string = DEFAULT_CURRENCY): ReplyCheck {
@@ -80,25 +107,15 @@ export function acceptSetupReply(reply: string, currency: string = DEFAULT_CURRE
   if (!isRecord(json)) return { ok: false, reason: "not JSON" };
   if (!Array.isArray(json.stages)) return { ok: false, reason: "no stages" };
 
-  const proposed = new Map<Stage, { name: unknown; probability: unknown }>();
+  const proposed: { name: string; probability: number }[] = [];
   for (const row of json.stages) {
-    if (!isRecord(row) || typeof row.stage !== "string") return { ok: false, reason: "bad stage" };
-    if (!(OPEN_STAGES as readonly string[]).includes(row.stage)) {
-      return { ok: false, reason: `unknown stage ${row.stage}` };
-    }
-    proposed.set(row.stage as Stage, { name: row.name, probability: row.probability });
+    if (!isRecord(row) || typeof row.name !== "string") return { ok: false, reason: "bad stage" };
+    proposed.push({
+      name: row.name.trim(),
+      probability: typeof row.probability === "number" ? row.probability / 100 : Number.NaN,
+    });
   }
-  const stages: StageSetting[] = Object.values(DEFAULT_STAGE_CONFIG).map((standard) => {
-    if (!(OPEN_STAGES as readonly Stage[]).includes(standard.stage)) return standard;
-    const mine = proposed.get(standard.stage);
-    if (!mine) return { ...standard, enabled: false };
-    return {
-      stage: standard.stage,
-      name: typeof mine.name === "string" ? mine.name : "",
-      probability: typeof mine.probability === "number" ? mine.probability / 100 : Number.NaN,
-      enabled: true,
-    };
-  });
+  const stages = stagesFromProposal(proposed);
 
   const seen = new Set<string>();
   const products: unknown[] = [];

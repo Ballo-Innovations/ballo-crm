@@ -39,7 +39,7 @@ New tables:
 | `Organisation`  | A customer company (the tenant): `name`, unique `slug`, `plan` (`STARTER`, `GROWTH`, `ENTERPRISE`), `status` (`TRIALING`, `ACTIVE`, `SUSPENDED`), `suspendedFrom` (the status it had when the platform suspended it, given back on reactivating), `trialEndsAt`, `paidUntil` (end of the last paid month, E12-10), `nextPlan` (a cheaper plan scheduled for the renewal), `industry` (its own description), `onboardedAt`, `currency` (ISO 4217, default `ZMW`: every amount it holds is minor units of it, never converted; E12-16), `timeZone` (IANA, default `Africa/Lusaka`: dates are shown in it and its nightly job runs after 02:00 in it) |
 | `Membership`    | A user's place in one organisation: `role`, `teamId`, `active`. Unique per user and organisation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `Invite`        | An emailed invitation to join (E12-13): `email`, `role`, `teamId`, `invitedById`, `expiresAt` (7 days), `acceptedAt`. `token` holds the SHA-256 of the link's token, never the token. Revoking deletes the row                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `PipelineStage` | One organisation's settings for one stage: `name`, `probability`, `enabled`. Unique per organisation and stage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `PipelineStage` | One of an organisation's pipeline stages (E12-17): `key` (stable, never changes on rename), `name`, `probability`, `order` (position). Unique per organisation and key. Keys `CLOSED_WON` and `CLOSED_LOST` are the won and lost stages; every other row is an open stage                                                                                                                                                                                                                                                                                                                                                                          |
 
 Changed tables:
 
@@ -57,11 +57,34 @@ Changed tables:
 - **Uniqueness is per organisation where it used to be global:** `Product` is unique on
   `(organisationId, code)`, and `Subscription` points at its product through
   `(organisationId, productCode)`; `Lead` is unique on `(organisationId, channel, channelRef)`;
-  `PipelineStage` on `(organisationId, stage)`. `ApiKey.hash`, `Organisation.slug`,
+  `PipelineStage` on `(organisationId, key)`. `ApiKey.hash`, `Organisation.slug`,
   `Invite.token` and `User.email` stay unique across the platform.
 - **Migrations:** `20261202180000_multi_tenancy` adds the tables and columns and moves the
   existing single-company data into one first organisation, "Infratel", turning each user's
   role into a membership of it. `20261202181000_pipeline_stages` adds `PipelineStage`.
+  `20261204100000_pipeline_stage_keys` (E12-17) makes it the organisation's own stage list:
+  see "Pipeline stages" below.
+
+## Pipeline stages (E12-17)
+
+Migration `20261204100000_pipeline_stage_keys` turns the fixed `Stage` enum into each
+organisation's own list, without rewriting a deal:
+
+- `PipelineStage.stage` becomes `key` (text) and gains `order`; `enabled` is dropped. Every
+  organisation gets a row for each standard stage it had no row for (a trigger on
+  `Organisation` does the same for every new one), so the six standard keys always exist at
+  first. A stage that was switched off is deleted unless a deal still sits in it.
+- `Opportunity.stage` becomes text with the same values, and a foreign key on
+  `(organisationId, stage)` to `PipelineStage (organisationId, key)`: a deal can only name a
+  stage of its own organisation, and a stage that holds deals cannot be deleted (`NO ACTION`,
+  so deleting a whole organisation still cascades). The column default stays `QUALIFY`; the app
+  always sets the stage itself.
+- Won and lost are the rows keyed `CLOSED_WON` and `CLOSED_LOST`; the app never deletes them.
+- `StageChange.fromStage`/`toStage`, `ForecastSnapshotDeal.stage` and `DiscoveryGuide.stageKey`
+  become text keys too, without a foreign key: history and guides outlive a removed stage. The
+  migration runs after the ones that created those tables.
+- The `Stage` enum is dropped. Code names a standard key through `DefaultStage`, and won and lost
+  through `WON_STAGE` and `LOST_STAGE` (`src/modules/pipeline/types.ts`).
 
 ## Billing (E12-10)
 
@@ -213,17 +236,17 @@ Added in one migration by E17-01 (`20261203205000_capture`). Every new table has
 ngwee; `Target.amount` and the snapshot totals are `BIGINT` because a team's quarter can pass
 2^31 ngwee.
 
-| Table                  | What it holds                                                                                                                                      |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StageChange`          | Each move of a deal: `fromStage` (null when created), `toStage`, `at`, `byId`. Written with the move; earlier moves are backfilled from `AuditLog` |
-| `Target`               | A sales target for a period, for one user or one team, in ngwee                                                                                    |
-| `ForecastSnapshot`     | The forecast as it stood when taken: period, owner (null for everyone), commit, best case, closed and weighted totals                              |
-| `ForecastSnapshotDeal` | One deal in a snapshot as it was then: stage, amount, close date, grade                                                                            |
-| `MailboxConnection`    | A user's connected mailbox (`GOOGLE MICROSOFT`): address, encrypted tokens, scopes, `status` (`ACTIVE ERROR REVOKED`), last sync; one per provider |
-| `SyncedItem`           | An email or meeting (`EMAIL MEETING`) already brought in, unique per connection and external id, so nothing is logged twice                        |
-| `WebVisitor`           | A browser seen on the website by cookie (unique per organisation), matched to a lead, contact or account once known                                |
-| `WebVisit`             | One page view by a visitor: page, referrer, time                                                                                                   |
-| `SavedReport`          | A user's saved report: name, `definition` (JSON: source, columns, filters, groupBy, measure, view, pinned; checked against `SOURCE_FIELDS` in `modules/reports`), `shared` with colleagues                                                                         |
+| Table                  | What it holds                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `StageChange`          | Each move of a deal: `fromStage` (null when created), `toStage`, `at`, `byId`. Written with the move; earlier moves are backfilled from `AuditLog`                                         |
+| `Target`               | A sales target for a period, for one user or one team, in ngwee                                                                                                                            |
+| `ForecastSnapshot`     | The forecast as it stood when taken: period, owner (null for everyone), commit, best case, closed and weighted totals                                                                      |
+| `ForecastSnapshotDeal` | One deal in a snapshot as it was then: stage, amount, close date, grade                                                                                                                    |
+| `MailboxConnection`    | A user's connected mailbox (`GOOGLE MICROSOFT`): address, encrypted tokens, scopes, `status` (`ACTIVE ERROR REVOKED`), last sync; one per provider                                         |
+| `SyncedItem`           | An email or meeting (`EMAIL MEETING`) already brought in, unique per connection and external id, so nothing is logged twice                                                                |
+| `WebVisitor`           | A browser seen on the website by cookie (unique per organisation), matched to a lead, contact or account once known                                                                        |
+| `WebVisit`             | One page view by a visitor: page, referrer, time                                                                                                                                           |
+| `SavedReport`          | A user's saved report: name, `definition` (JSON: source, columns, filters, groupBy, measure, view, pinned; checked against `SOURCE_FIELDS` in `modules/reports`), `shared` with colleagues |
 
 ## Marketing and customer success (E19)
 
@@ -265,7 +288,7 @@ Added in one migration by E18-01 (`20261203400000_platform_scale`). Every new ta
 ## Key design decisions
 
 - **One database, an `organisationId` on every business table** (ADR-005), read and written only through the tenant client. No schema or database per tenant, no row-level security yet (E12-09).
-- **The six stages are fixed; their names, probabilities and use are per organisation.** The `Stage` enum stays because the scoring rules and dashboards are written against it; `PipelineStage` holds what an organisation changed, and a stage with no row uses the default.
+- **Stages are each organisation's own list** (E12-17). `Opportunity.stage` is the key of one of its organisation's `PipelineStage` rows; the scoring rules and dashboards are written against stage position and probability, never stage names.
 
 - **Lead is separate from Opportunity** (challenge: "lead vs pipeline separation"). Conversion creates Account (or links existing) + Opportunity and marks Lead CONVERTED.
 - **Buying committee is per-opportunity**, not per-account - the same contact can be Champion on one deal and Blocker on another.

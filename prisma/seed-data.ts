@@ -10,7 +10,6 @@ import type {
   Lifecycle,
   MessageDirection,
   Role,
-  Stage,
   Tier,
 } from "@prisma/client";
 
@@ -143,8 +142,14 @@ export function seedCompetitors(): SeedCompetitor[] {
 
 /** E15-08: fictional starter objections and discovery guides for the seeded products. */
 export type SeedPlaybook = {
-  guides: { productCode: string; stageKey: Stage; questions: string[] }[];
-  objections: { text: string; answer: string; productCode: string | null; sector: SectorKey | null }[];
+  /// A standard stage key (E12-17): the demo organisation keeps the standard stages.
+  guides: { productCode: string; stageKey: string; questions: string[] }[];
+  objections: {
+    text: string;
+    answer: string;
+    productCode: string | null;
+    sector: SectorKey | null;
+  }[];
 };
 
 export function seedPlaybook(): SeedPlaybook {

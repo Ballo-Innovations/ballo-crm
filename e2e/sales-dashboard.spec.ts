@@ -117,7 +117,7 @@ test("stage totals equal the kanban column totals, and every section shows", asy
   await expect(steps).toHaveCount(5);
   await expect(steps.nth(0)).toContainText("Qualify");
   await expect(steps.nth(0)).toContainText("6");
-  await expect(steps.nth(4)).toContainText("Won");
+  await expect(steps.nth(4)).toContainText("Closed won");
   await expect(steps.nth(4)).toContainText("1");
 
   // Stale: the deal untouched for 21 days, and only that one.

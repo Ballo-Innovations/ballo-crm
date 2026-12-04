@@ -4,7 +4,9 @@
 // Works out what a question asks and words the answer from facts the queries already loaded.
 // Every number in a reply comes from those facts, never from a model (ADR-002).
 
-import type { Grade, Stage } from "@prisma/client";
+import type { Grade } from "@prisma/client";
+
+import type { StageKey } from "@/modules/pipeline/types";
 
 import { DEFAULT_CURRENCY, formatMoney } from "@/lib/money";
 import { findTerm, GLOSSARY, type TermKey } from "@/modules/glossary/terms";
@@ -106,10 +108,10 @@ export function findNamed<T extends { name: string }>(question: string, items: r
 /** The open stage the question names, by the organisation's own label or the stage key. */
 export function mentionedStage(
   question: string,
-  labels: Partial<Record<Stage, string>>,
-): Stage | null {
+  labels: Partial<Record<StageKey, string>>,
+): StageKey | null {
   const q = ` ${normalise(question)} `;
-  for (const [stage, label] of Object.entries(labels) as [Stage, string][]) {
+  for (const [stage, label] of Object.entries(labels) as [StageKey, string][]) {
     const names = [normalise(label), normalise(stage)];
     if (names.some((n) => n && q.includes(` ${n} `))) return stage;
   }
@@ -274,7 +276,7 @@ export function noDealAnswer(): ChatAnswer {
 // ---------- Pipeline by stage ----------
 
 export type StageFact = {
-  stage: Stage;
+  stage: StageKey;
   label: string;
   count: number;
   /** Minor units of the organisation's currency. */
@@ -292,7 +294,7 @@ const compact = (currency: string, minor: number) =>
 export function stagesAnswer(
   rows: readonly StageFact[],
   top: readonly DealFact[],
-  only: Stage | null,
+  only: StageKey | null,
   currency: string = DEFAULT_CURRENCY,
 ): ChatAnswer {
   const links: AnswerLink[] = top.slice(0, 3).map((d) => ({

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Stage } from "@prisma/client";
+import type { StageKey as Stage } from "@/modules/pipeline/types";
 
 import type { TenantClient } from "@/lib/tenant-db";
 

@@ -10,7 +10,7 @@ import { AppButton } from "@/components/shared/app-button";
 import { GhostRows } from "@/components/shared/page-states";
 import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
-import { STAGE_LABEL } from "@/modules/pipeline/types";
+import { StageName } from "@/components/pipeline/stage-settings";
 import {
   clearDiscoveryAnswerAction,
   getDealDiscoveryAction,
@@ -70,11 +70,16 @@ export function DiscoveryPanel({ dealId }: { dealId: string }) {
       {state.status === "ready" &&
         (state.data.items.length === 0 ? (
           <p className="text-mute text-sm" data-discovery-empty>
-            {state.data.closed
-              ? "The deal is closed, so there is nothing left to ask."
-              : !state.data.hasProducts
-                ? "Add the deal's products to see the questions to ask."
-                : `No discovery guide for these products at ${STAGE_LABEL[state.data.stage]} yet. `}
+            {state.data.closed ? (
+              "The deal is closed, so there is nothing left to ask."
+            ) : !state.data.hasProducts ? (
+              "Add the deal's products to see the questions to ask."
+            ) : (
+              <>
+                No discovery guide for these products at <StageName stage={state.data.stage} />{" "}
+                yet.{" "}
+              </>
+            )}
             {state.data.noGuide && (
               <Link href="/playbook" className="underline">
                 Playbook

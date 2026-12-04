@@ -49,7 +49,9 @@ import {
   type RunView,
 } from "@/modules/automation/types";
 import { CHANNEL_LABEL } from "@/modules/pipeline/intake/types";
-import { LEAD_STATUS_LABEL, STAGE_LABEL } from "@/modules/pipeline/types";
+import { useStageConfig } from "@/components/pipeline/stage-settings";
+import { stageName } from "@/modules/pipeline/service";
+import { LEAD_STATUS_LABEL, type StageConfig } from "@/modules/pipeline/types";
 
 const GRADE_LABEL: Record<string, string> = {
   PLATINUM: "Platinum",
@@ -61,12 +63,17 @@ const GRADE_LABEL: Record<string, string> = {
 const DEFAULT_SECTOR_NAMES = sectorNames(DEFAULT_SECTORS);
 
 /** A chip's label for a condition value. */
-function optionLabel(key: string, value: string, options: RuleOptions): string {
+function optionLabel(
+  key: string,
+  value: string,
+  options: RuleOptions,
+  stages: StageConfig,
+): string {
   switch (key) {
     case "grades":
       return GRADE_LABEL[value] ?? value;
     case "stages":
-      return STAGE_LABEL[value as keyof typeof STAGE_LABEL] ?? value;
+      return stageName(stages, value);
     case "sectors":
       return sectorName(DEFAULT_SECTOR_NAMES, value);
     case "channels":
@@ -328,6 +335,8 @@ function RuleForm({
 }) {
   const router = useRouter();
   const fmt = useFormat();
+  // E12-17: the organisation's own stages are what a rule can filter on.
+  const stages = useStageConfig();
   const form = useRef<HTMLFormElement>(null);
   const [name, setName] = useState(rule?.name ?? "");
   const [trigger, setTrigger] = useState<TriggerKey>(rule?.trigger ?? "LEAD_CREATED");
@@ -341,7 +350,9 @@ function RuleForm({
     ownerIds: rule?.conditions.ownerIds ?? [],
   });
   const [minAmount, setMinAmount] = useState(
-    typeof rule?.conditions.minAmount === "number" ? String(fmt.major(rule.conditions.minAmount)) : "",
+    typeof rule?.conditions.minAmount === "number"
+      ? String(fmt.major(rule.conditions.minAmount))
+      : "",
   );
   const [actions, setActions] = useState<ActionDraft[]>(
     rule?.actions.length ? rule.actions.map(draftOf) : [blankAction()],
@@ -518,7 +529,11 @@ function RuleForm({
           );
         }
         const values: string[] =
-          key === "ownerIds" ? options.owners.map((o) => o.id) : [...def.options];
+          key === "ownerIds"
+            ? options.owners.map((o) => o.id)
+            : key === "stages"
+              ? stages.map((s) => s.stage)
+              : [...def.options];
         return (
           <fieldset key={key} className="flex flex-col gap-1.5 pt-2">
             <legend className="pb-1 pl-2 text-xs font-semibold">{def.label}</legend>
@@ -536,7 +551,7 @@ function RuleForm({
                       on ? "bg-ink text-shell border-ink" : "border-line bg-card hover:border-ink",
                     )}
                   >
-                    {optionLabel(key, v, options)}
+                    {optionLabel(key, v, options, stages)}
                   </button>
                 );
               })}

@@ -1,9 +1,12 @@
 // playbook module - forms and views (E15-08).
 
-import { type Role, type Stage } from "@prisma/client";
+import { type Role } from "@prisma/client";
+import type { StageKey as Stage } from "@/modules/pipeline/types";
 import { z } from "zod";
 
-import { cleanQuestions, GUIDE_STAGES } from "./service";
+import { CLOSED_STAGES, STAGE_KEY_PATTERN } from "@/modules/pipeline/types";
+
+import { cleanQuestions } from "./service";
 import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
 
 /** Who keeps objections and discovery guides; everyone reads and uses them. */
@@ -30,9 +33,11 @@ export type ObjectionInput = z.input<typeof objectionInputSchema>;
 export const guideInputSchema = z.object({
   productCode: z.string().trim().min(1, "Pick a product.").max(20),
   stageKey: z
-    .string()
-    .refine((s) => (GUIDE_STAGES as readonly string[]).includes(s), "Pick an open stage.")
-    .transform((s) => s as Stage),
+    .string({ error: "Pick an open stage." })
+    .regex(STAGE_KEY_PATTERN, "Pick an open stage.")
+    // Discovery questions are asked of open deals; whether the organisation has the stage is
+    // the mutation's check (E12-17).
+    .refine((s) => !CLOSED_STAGES.includes(s), "Pick an open stage."),
   questions: z
     .array(z.string().max(300, "Keep each question under 300 characters."))
     .max(20, "Use up to 20 questions.")

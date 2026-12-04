@@ -40,11 +40,14 @@ stages are configurable during onboarding; onboarding is helped by Brutus.
    is BalloCRM's own sales form, which writes to the organisation named by `PLATFORM_ORG_SLUG`.
    The nightly job runs once per organisation.
 6. **Per-organisation configuration.** The product catalogue (`Product.code` is unique per
-   organisation) and the pipeline stage settings (`PipelineStage`: each stage's name, win
-   probability and whether it is used). The six stages themselves stay fixed, because the scoring
-   rules and dashboards are written against them; an organisation renames them, re-weights them
-   and switches off open stages it does not use (at least two stay): at onboarding, and later in
-   Settings, Pipeline stages.
+   organisation) and the pipeline stages (`PipelineStage`: each stage's stable key, name, win
+   probability and position). Since E12-17 the stages are the organisation's own list: it adds,
+   renames, re-weights, reorders and removes open stages (two to ten), and exactly one won and
+   one lost stage always exist. The scoring rules and dashboards are written against stage
+   position and probability, not stage names. A deal names its stage by key, through a foreign
+   key on `(organisationId, stage)`, so it can only use a stage of its own organisation and a
+   stage that holds deals cannot be deleted. Set at onboarding, and later in Settings, Pipeline
+   stages.
 7. **Sign-up, plans and trial.** `/signup` creates the person, their organisation (`TRIALING`,
    14 days) and an ADMIN membership. Plans are a table in code (`src/lib/plans.ts`): Starter
    K450 and Growth K950 per user per month, Enterprise on request. Enforced today: the seat
@@ -126,5 +129,5 @@ interactive transactions the app uses. It remains the right second layer and is 
   `timeZone`, set in onboarding and Settings, Organisation): money is shown in its currency and
   never converted, dates in its zone, and the nightly job runs after 02:00 its own time.
   BalloCRM's own prices and payments stay in kwacha.
-- Not built yet (E12 tickets): free-form stages beyond the six, and RLS. (Per-organisation
-  webhook secrets were added by E12-19, sectors by E12-15 and recommendation rules by E12-20.)
+- Not built yet (E12 tickets): RLS. (Per-organisation webhook secrets were added by E12-19,
+  sectors by E12-15, recommendation rules by E12-20 and free-form stages by E12-17.)

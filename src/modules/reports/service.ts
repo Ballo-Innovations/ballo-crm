@@ -4,6 +4,7 @@
 import { AppError } from "@/lib/errors";
 import { DEFAULT_CURRENCY, formatMoney, toMinorUnits } from "@/lib/money";
 import { toCsv } from "@/modules/csv/service";
+import { LOST_STAGE, WON_STAGE } from "@/modules/pipeline/types";
 
 import {
   MAX_GROUPS,
@@ -255,8 +256,8 @@ export const STARTER_REPORTS: { name: string; definition: ReportDefinition }[] =
       source: "deals",
       columns: ["name", "account", "stage", "amount", "closeDate"],
       filters: [
-        { field: "stage", op: "not", value: "CLOSED_WON" },
-        { field: "stage", op: "not", value: "CLOSED_LOST" },
+        { field: "stage", op: "not", value: WON_STAGE },
+        { field: "stage", op: "not", value: LOST_STAGE },
       ],
       groupBy: "stage",
       measure: { fn: "sum", field: "amount" },
@@ -269,7 +270,7 @@ export const STARTER_REPORTS: { name: string; definition: ReportDefinition }[] =
     definition: {
       source: "deals",
       columns: ["name", "account", "amount", "closeDate", "owner"],
-      filters: [{ field: "stage", op: "is", value: "CLOSED_WON" }],
+      filters: [{ field: "stage", op: "is", value: WON_STAGE }],
       groupBy: "closeDate",
       measure: { fn: "sum", field: "amount" },
       view: "line",

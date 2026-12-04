@@ -3,7 +3,9 @@
 
 import "server-only";
 
-import { Stage, type Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
+
+import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 
 import { accountReadFilter, scopeFor, type RbacUser } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
@@ -160,7 +162,7 @@ export async function getThread(user: RbacUser, contactId: string): Promise<Thre
     db.opportunity.findMany({
       where: {
         accountId: contact.accountId,
-        stage: { notIn: [Stage.CLOSED_WON, Stage.CLOSED_LOST] },
+        stage: OPEN_STAGE_FILTER,
       },
       orderBy: { amount: "desc" },
       take: 4,

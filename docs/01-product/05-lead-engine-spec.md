@@ -240,7 +240,7 @@ enabled until its tier is approved.
 | X API tier                                          | Open: off until approved                                   |
 | Mailbox and calendar connector                      | Open: Google and Microsoft OAuth, restricted scopes        |
 | Brutus extraction task                              | Open: `crm-extract` in the Brutus repo if needed (E13-06)  |
-| Cost of usage (section 8)                           | Approved: included up to the allowances |
+| Cost of usage (section 8)                           | Approved: included up to the allowances                    |
 
 ## 12. Delivery order
 

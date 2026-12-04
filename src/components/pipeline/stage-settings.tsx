@@ -2,8 +2,8 @@
 
 import { createContext, useContext } from "react";
 
-import { DEFAULT_STAGE_CONFIG } from "@/modules/pipeline/service";
-import type { StageConfig } from "@/modules/pipeline/types";
+import { DEFAULT_STAGE_CONFIG, stageName } from "@/modules/pipeline/service";
+import type { StageConfig, StageKey } from "@/modules/pipeline/types";
 
 /**
  * The signed-in organisation's stage settings (ADR-005) for client components: its names for
@@ -24,4 +24,9 @@ export function StageSettingsProvider({
 
 export function useStageConfig(): StageConfig {
   return useContext(StageSettingsContext);
+}
+
+/** A stage's name in the signed-in organisation (E12-17), for a key held on a record. */
+export function StageName({ stage }: { stage: StageKey }) {
+  return <>{stageName(useStageConfig(), stage)}</>;
 }

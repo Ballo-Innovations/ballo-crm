@@ -4,7 +4,6 @@ import type {
   EngagementType,
   Grade,
   Lifecycle,
-  Stage,
   Stance,
   Tier,
 } from "@prisma/client";
@@ -12,6 +11,10 @@ import type {
 import type { SectorKey } from "../src/modules/sectors/types";
 
 import { seedAccounts, seedUsers, type SeedAccount } from "./seed-data";
+
+// The demo organisation keeps the standard stages (E12-17): the keys every organisation starts
+// with (DefaultStage in src/modules/pipeline/types.ts).
+type Stage = "QUALIFY" | "DISCOVER" | "PROPOSE" | "NEGOTIATE" | "CLOSED_WON" | "CLOSED_LOST";
 
 /**
  * Seed v1 (E10-01): the demo data around the five v0 accounts, per

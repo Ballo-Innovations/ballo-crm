@@ -1,4 +1,6 @@
-import type { Grade, Stage } from "@prisma/client";
+import type { Grade } from "@prisma/client";
+
+import type { DefaultStage as Stage } from "@/modules/pipeline/types";
 import { describe, expect, it } from "vitest";
 
 import type { SectorKey } from "@/modules/sectors/types";
@@ -138,6 +140,22 @@ describe("NO_ECONOMIC_BUYER: Negotiate deals with no economic buyer on the commi
       title: "1 deal in Negotiate has no economic buyer on its committee",
       linkHref: "/pipeline?view=list",
     });
+  });
+
+  // E12-17: the rule is about the organisation's last open stage, whatever it is called.
+  it("uses the organisation's last open stage and its name", () => {
+    const out = ofType(
+      {
+        finalStage: { key: "TENDER", name: "Tender" },
+        deals: [
+          deal({ hasEconomicBuyer: false, stage: "TENDER" }),
+          deal({ hasEconomicBuyer: false, stage: "TENDER" }),
+          deal({ hasEconomicBuyer: false }),
+        ],
+      },
+      "NO_ECONOMIC_BUYER",
+    );
+    expect(out[0]?.title).toBe("2 deals in Tender have no economic buyer on their committee");
   });
 });
 

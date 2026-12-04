@@ -1,7 +1,9 @@
 // templates module - types and form rules (E14-04).
 
-import { Stage, TemplateChannel } from "@prisma/client";
+import { TemplateChannel } from "@prisma/client";
 import { z } from "zod";
+
+import { STAGE_KEY_PATTERN, type StageKey } from "@/modules/pipeline/types";
 
 import { unknownPlaceholders, type MergeFieldKey } from "./service";
 
@@ -42,7 +44,10 @@ export const templateInputSchema = z
       .max(BODY_MAX, `Keep the message under ${BODY_MAX} characters.`),
     stageKey: z.preprocess(
       blankToNull,
-      z.enum(Stage, { error: "Pick a stage from the list." }).nullable(),
+      z
+        .string({ error: "Pick a stage from the list." })
+        .regex(STAGE_KEY_PATTERN, "Pick a stage from the list.")
+        .nullable(),
     ),
   })
   .superRefine((t, ctx) => {
@@ -79,7 +84,7 @@ export type TemplateSubject = z.infer<typeof templateSubjectSchema>;
 
 export const composerQuerySchema = z.object({
   channel: z.enum(TemplateChannel),
-  stageKey: z.preprocess(blankToNull, z.enum(Stage).nullable().optional()),
+  stageKey: z.preprocess(blankToNull, z.string().regex(STAGE_KEY_PATTERN).nullable().optional()),
 });
 
 export type TemplateRow = {
@@ -88,7 +93,7 @@ export type TemplateRow = {
   channel: TemplateChannel;
   subject: string | null;
   body: string;
-  stageKey: Stage | null;
+  stageKey: StageKey | null;
   active: boolean;
   updatedAt: string;
 };

@@ -5,7 +5,9 @@
 
 import "server-only";
 
-import { Stage, type Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
+
+import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 
 import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
@@ -154,7 +156,7 @@ export async function listAccountChoices(user: RbacUser): Promise<AccountChoice[
         orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
       },
       opportunities: {
-        where: { stage: { notIn: [Stage.CLOSED_WON, Stage.CLOSED_LOST] } },
+        where: { stage: OPEN_STAGE_FILTER },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       },

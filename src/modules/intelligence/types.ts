@@ -5,7 +5,9 @@
 // a stage, grade or role.
 
 import type { CaseHold } from "@/modules/cases/types";
-import type { CommitteeRole, EngagementType, Grade, Lifecycle, Stage } from "@prisma/client";
+import type { CommitteeRole, EngagementType, Grade, Lifecycle } from "@prisma/client";
+
+import type { StageKey } from "@/modules/pipeline/types";
 
 // ---------- Scoring (E4-01), docs/01-product/02-scoring-and-grading-spec.md ----------
 
@@ -100,8 +102,8 @@ export type CommitteeFact = { role: CommitteeRole; engaged: boolean };
 
 /** Everything the score is computed from. Plain values only, so the function stays pure. */
 export type ScoreInput = {
-  stage: Stage;
-  /** The organisation's win probability for that stage (ADR-005); the spec's when left out. */
+  stage: StageKey;
+  /** The organisation's win probability for that stage (E12-17); the standard list's when left out. */
   stageProbability?: number;
   /** The organisation's name for that stage; the spec's when left out. Only used in the label. */
   stageLabel?: string;
@@ -131,7 +133,7 @@ export type ScoreInput = {
 export type AccountDeal = {
   id: string;
   name: string;
-  stage: Stage;
+  stage: StageKey;
   grade: Grade;
   score: number;
   /** Annual value in ngwee. */
@@ -156,7 +158,9 @@ export type FocusDeal = {
   name: string;
   account: string;
   owner: string;
-  stage: Stage;
+  stage: StageKey;
+  /** The organisation's name for the stage (E12-17); the standard name when left out. */
+  stageName?: string;
   grade: Grade;
   score: number;
   amount: number;

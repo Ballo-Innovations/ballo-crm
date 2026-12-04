@@ -6,9 +6,10 @@
 // one conversation per contact. Direction, delivery status and the provider's message id live in
 // `meta`, like E9-06's SMS events. Design: "Messages page" in docs/03-design/01-design-system.md.
 
-import { EngagementType, LeadStatus, Tier, type Grade, type Stage } from "@prisma/client";
+import { EngagementType, LeadStatus, Tier, type Grade } from "@prisma/client";
 import { z } from "zod";
 
+import type { StageKey } from "@/modules/pipeline/types";
 import type { SectorKey } from "@/modules/sectors/types";
 
 export const MESSAGE_CHANNELS = ["sms", "email", "whatsapp"] as const;
@@ -123,7 +124,7 @@ export type ThreadContact = {
 export type ContextDeal = {
   id: string;
   name: string;
-  stage: Stage;
+  stage: StageKey;
   amount: number;
   grade: Grade;
   score: number;

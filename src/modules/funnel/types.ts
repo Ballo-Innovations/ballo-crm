@@ -1,4 +1,5 @@
-import type { LeadChannel, LeadStatus, Stage } from "@prisma/client";
+import type { LeadChannel, LeadStatus } from "@prisma/client";
+import type { StageKey as Stage } from "@/modules/pipeline/types";
 import { type SectorKey } from "@/modules/sectors/types";
 
 /** One move of a deal (StageChange). `fromStage` is null when the deal was created. */

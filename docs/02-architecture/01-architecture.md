@@ -108,9 +108,10 @@ Each module exposes: `actions.ts` (server actions), `queries.ts`, `service.ts` (
 - **The nightly job runs once per organisation** that is not suspended; one organisation's
   failure does not stop the others (`src/modules/intelligence/scheduler.ts`).
 - **Per-organisation configuration:** the product catalogue (`Product.code` is unique per
-  organisation) and the stage settings (`PipelineStage`: name, win probability, in use or not,
-  for each of the six fixed stages). `STAGE_LABEL` and `STAGE_PROBABILITY` are only the
-  defaults.
+  organisation) and the pipeline stages (`PipelineStage`: key, name, win probability, position;
+  E12-17). Every organisation has its own rows, written by a trigger when it is created.
+  `DEFAULT_STAGES` (`src/modules/pipeline/types.ts`) is only the starting list; code reads an
+  organisation's stages through `getStageConfig` and never assumes an open stage exists by name.
 - **Plans** are a table in code (`src/lib/plans.ts`): Starter, Growth, Enterprise, with prices
   in ngwee per user per month and seat limits of 5, 25 and none. The seat limit is checked when
   a member is added or reactivated.

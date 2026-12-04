@@ -6,22 +6,45 @@ Turn raw CRM data into an explainable 0–100 **Opportunity Score**, a **Weighte
 
 ## Inputs
 
-| Factor                           | Source                                    | Range                                                                                       |
-| -------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Stage probability `p_stage`      | Stage table                               | Qualify 10% · Discover 25% · Propose 50% · Negotiate 75% · Closed Won 100% · Closed Lost 0% |
-| Buying committee coverage `c_bc` | Contacts linked to opportunity with roles | 0–1 (Economic buyer 0.4, Champion 0.3, Technical 0.2, Procurement 0.1)                      |
-| Engagement score `e`             | EngagementEvents in last 90 days          | DC tour 25, Demo 20, Event 10, Meeting 8, Email replied 3; capped at 100                    |
-| Recency `r`                      | Days since last activity                  | 0–7d: 1.0 · 8–14: 0.8 · 15–30: 0.5 · >30: 0.2                                               |
-| Deal size fit `s`                | Amount vs sector median                   | 0.5×–2× median → 1.0; outside → 0.7                                                         |
-| Account health `h`               | Account lifecycle + open tickets          | Active 1.0 · Onboarding 0.9 · Prospect 0.8 · At-risk 0.5                                    |
-| Competitor present `k`           | Flag on opportunity                       | 1.0 none · 0.85 present                                                                     |
-| Budget confirmed `b`             | Flag                                      | 1.0 yes · 0.7 no                                                                            |
+| Factor                           | Source                                    | Range                                                                                  |
+| -------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| Stage probability `p_stage`      | The organisation's stage list (below)     | Default: Qualify 10% · Discover 25% · Propose 50% · Negotiate 75% · Won 100% · Lost 0% |
+| Buying committee coverage `c_bc` | Contacts linked to opportunity with roles | 0–1 (Economic buyer 0.4, Champion 0.3, Technical 0.2, Procurement 0.1)                 |
+| Engagement score `e`             | EngagementEvents in last 90 days          | DC tour 25, Demo 20, Event 10, Meeting 8, Email replied 3; capped at 100               |
+| Recency `r`                      | Days since last activity                  | 0–7d: 1.0 · 8–14: 0.8 · 15–30: 0.5 · >30: 0.2                                          |
+| Deal size fit `s`                | Amount vs sector median                   | 0.5×–2× median → 1.0; outside → 0.7                                                    |
+| Account health `h`               | Account lifecycle + open tickets          | Active 1.0 · Onboarding 0.9 · Prospect 0.8 · At-risk 0.5                               |
+| Competitor present `k`           | Flag on opportunity                       | 1.0 none · 0.85 present                                                                |
+| Budget confirmed `b`             | Flag                                      | 1.0 yes · 0.7 no                                                                       |
 
-**Stage probabilities are per organisation (ADR-005).** The stage table above is the default
-set. Each organisation may rename the six stages, set its own win probability for each and
-switch off open stages it does not use (`PipelineStage`; rules in the PRD, section 6.6). The
-formula below is unchanged: `p_stage` is the organisation's probability for the deal's stage.
-The worked example uses the defaults.
+## Stages (per organisation, E12-17)
+
+Each organisation owns its pipeline (`PipelineStage`; rules in the PRD, section 6.6):
+
+- **Open stages:** an ordered list of at least two and at most ten. Each has a stable key, a
+  name, a position (1 = first) and a win probability between 1% and 99% that never goes down
+  from one position to the next. The organisation adds, renames, re-weights, reorders and
+  removes its own open stages.
+- **Won and lost:** exactly one each, always present, after every open stage. Won is 100% and
+  lost is 0%; only their names can change. Their keys are fixed (`CLOSED_WON`, `CLOSED_LOST`).
+- **Identity:** a deal names its stage by key. Renaming or moving a stage never changes its key,
+  so deals, history and links keep pointing at the same stage.
+- **Default list:** every organisation starts with Qualify 10%, Discover 25%, Propose 50% and
+  Negotiate 75% (keys `QUALIFY`, `DISCOVER`, `PROPOSE`, `NEGOTIATE`), then Closed won and
+  Closed lost.
+
+Nothing in this spec depends on a stage's name or key, only on what the stage list says:
+
+| Term             | Meaning                                                                        |
+| ---------------- | ------------------------------------------------------------------------------ |
+| `p_stage`        | The organisation's win probability for the deal's stage                        |
+| Open deal        | A deal in any stage other than won and lost                                    |
+| First open stage | The open stage at position 1: where a new deal starts unless one is chosen     |
+| Last open stage  | The open stage at the highest position: the one before won (default Negotiate) |
+| Stage order      | Open stages by position, then won; lost is not a step of the pipeline          |
+
+The formula below is unchanged: `p_stage` is the organisation's probability for the deal's
+stage. The worked example uses the default stages, where Negotiate is 75%.
 
 ## Score formula
 
@@ -35,7 +58,7 @@ score = clamp(round(score), 0, 100)
 weighted_value = amount * p_stage * (0.8 + 0.4 * score/100)
 ```
 
-Worked example: Negotiate (75) × committee 0.7 → 0.88 × engagement 60 → 0.88 × recency 1.0 × size 1.0 × health 1.0 × no competitor 1.0 × budget 1.0 = **58**.
+Worked example (default stages): Negotiate (75) × committee 0.7 → 0.88 × engagement 60 → 0.88 × recency 1.0 × size 1.0 × health 1.0 × no competitor 1.0 × budget 1.0 = **58**.
 
 ## Grade thresholds
 
@@ -74,9 +97,12 @@ Worked example: Negotiate (75) × committee 0.7 → 0.88 × engagement 60 → 0.
 }
 ```
 
+The `stage` factor's label is the organisation's name for the stage ("Stage: Negotiate" on the
+default stages).
+
 ## Recompute triggers
 
-On any change to opportunity, its contacts, or an engagement event on its account. Nightly full recompute job. Store `scoreHistory` for trend sparkline.
+On any change to opportunity, its contacts, or an engagement event on its account. Nightly full recompute job. Store `scoreHistory` for trend sparkline. Saving the stage list rescores every open deal, because the probabilities feed the score.
 
 ## Account-level roll-ups
 

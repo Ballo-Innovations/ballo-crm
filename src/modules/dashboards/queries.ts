@@ -10,6 +10,7 @@ import { AppError } from "@/lib/errors";
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, assertCan, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
 import { getStageConfig } from "@/modules/pipeline/queries";
+import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 import { listSectorOptions } from "@/modules/sectors/queries";
 import type { SectorKey } from "@/modules/sectors/types";
 import { targetsFor } from "@/modules/targets/queries";
@@ -123,8 +124,6 @@ export async function getVsi(user: RbacUser, now: Date = new Date()): Promise<Vs
   );
 }
 
-const OPEN = ["QUALIFY", "DISCOVER", "PROPOSE", "NEGOTIATE"] as const;
-
 /**
  * One sector in detail (E6-03): its row of the index, its accounts by ARR, the ARR trend, the
  * product mix and its biggest open deals. Same permission as the index.
@@ -154,7 +153,7 @@ export async function getSectorDrilldown(
           },
         },
         opportunities: {
-          where: { stage: { in: [...OPEN] } },
+          where: { stage: OPEN_STAGE_FILTER },
           select: {
             id: true,
             name: true,

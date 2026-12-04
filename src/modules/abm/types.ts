@@ -5,7 +5,9 @@
 // a stage, grade or role.
 
 import { CommitteeRole, Tier } from "@prisma/client";
-import type { Stage, Stance } from "@prisma/client";
+import type { Stance } from "@prisma/client";
+
+import type { StageKey } from "@/modules/pipeline/types";
 import { z } from "zod";
 
 import type { SectorKey } from "@/modules/sectors/types";
@@ -170,5 +172,5 @@ export type AbmAccountDetail = {
   tier: Tier;
   owner: string;
   plan: AccountPlanView | null;
-  deals: { id: string; name: string; stage: Stage; amount: number; committee: CommitteeView }[];
+  deals: { id: string; name: string; stage: StageKey; amount: number; committee: CommitteeView }[];
 };

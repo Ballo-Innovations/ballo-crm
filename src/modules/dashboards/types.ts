@@ -3,8 +3,9 @@
 //
 // Types for this module. Enums come from Prisma - never string-literal a stage, grade or role.
 
-import type { Grade, Stage } from "@prisma/client";
+import type { Grade } from "@prisma/client";
 
+import type { StageKey } from "@/modules/pipeline/types";
 import type { SectorKey } from "@/modules/sectors/types";
 
 // ---------- Executive dashboard (E6-01) ----------
@@ -12,7 +13,7 @@ import type { SectorKey } from "@/modules/sectors/types";
 /** A deal as the forecast needs it. */
 export type ForecastDeal = {
   id: string;
-  stage: Stage;
+  stage: StageKey;
   grade: Grade;
   /** Annual value in ngwee. */
   amount: number;
@@ -154,7 +155,7 @@ export type SectorDrilldown = {
     id: string;
     name: string;
     account: string;
-    stage: Stage;
+    stage: StageKey;
     grade: Grade;
     score: number;
     amount: number;
@@ -168,7 +169,7 @@ export type SalesDeal = {
   id: string;
   name: string;
   account: string;
-  stage: Stage;
+  stage: StageKey;
   grade: Grade;
   score: number;
   amount: number;
@@ -189,18 +190,18 @@ export type QuarterAttainment = {
 export type SalesDashboard = {
   /** Per owner id, this quarter's closed value and target; the leaderboard shows it (E17-03). */
   quarterTargets?: { label: string; byOwner: Record<string, QuarterAttainment> };
-  /** The four open stages with the same count, total and weighted as the kanban's columns. */
-  stages: { stage: Stage; count: number; total: number; weighted: number }[];
+  /** The open stages, in order, with the same count, total and weighted as the kanban's columns. */
+  stages: { stage: StageKey; count: number; total: number; weighted: number }[];
   open: { count: number; total: number; weighted: number };
   /** Deals that reached each step, and the share that moved on from the step before. */
-  funnel: { step: Stage; label: string; count: number; fromPrevious: number | null }[];
+  funnel: { step: StageKey; label: string; count: number; fromPrevious: number | null }[];
   /** Open deals with no activity for more than 14 days, quietest first (the first eight). */
   stale: {
     id: string;
     name: string;
     account: string;
     owner: string;
-    stage: Stage;
+    stage: StageKey;
     amount: number;
     daysQuiet: number;
   }[];

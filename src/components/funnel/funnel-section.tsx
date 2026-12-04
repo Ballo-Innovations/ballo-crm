@@ -1,4 +1,4 @@
-import type { Stage } from "@prisma/client";
+import type { StageKey as Stage } from "@/modules/pipeline/types";
 import Link from "next/link";
 
 import { formatFor, type Formatter, type OrganisationLocale } from "@/lib/format";

@@ -6,6 +6,7 @@ import { isIP } from "node:net";
 
 import { isPrivateAddress } from "@/modules/integrations/web/service";
 import { signWebhookBody } from "@/modules/integrations/service";
+import { LOST_STAGE, WON_STAGE } from "@/modules/pipeline/types";
 
 import type { WebhookPayload } from "./types";
 
@@ -91,8 +92,8 @@ export function buildPayload(
 
 /** The events a stage move sends: always stage_changed, and won or lost when it closed. */
 export function stageEvents(toStage: string): ("deal.stage_changed" | "deal.won" | "deal.lost")[] {
-  if (toStage === "CLOSED_WON") return ["deal.stage_changed", "deal.won"];
-  if (toStage === "CLOSED_LOST") return ["deal.stage_changed", "deal.lost"];
+  if (toStage === WON_STAGE) return ["deal.stage_changed", "deal.won"];
+  if (toStage === LOST_STAGE) return ["deal.stage_changed", "deal.lost"];
   return ["deal.stage_changed"];
 }
 

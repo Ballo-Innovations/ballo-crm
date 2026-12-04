@@ -14,7 +14,9 @@ import { InsightSeverity } from "@prisma/client";
 import { accountReadFilter, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
 
 import { accountCaseHold } from "@/modules/cases/queries";
-import { OPEN_STAGES } from "@/modules/pipeline/types";
+import { getStageConfig } from "@/modules/pipeline/queries";
+import { stageName } from "@/modules/pipeline/service";
+import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 
 import { INSIGHT_TYPES, type InsightRow, type InsightType } from "./insights/types";
 import {
@@ -82,7 +84,7 @@ export async function listAccountDeals(user: RbacUser, accountId: string): Promi
   return db.opportunity.findMany({
     where: {
       accountId,
-      stage: { in: [...OPEN_STAGES] },
+      stage: OPEN_STAGE_FILTER,
       ...opportunityReadFilter(user),
     },
     orderBy: [{ amount: "desc" }, { id: "asc" }],
@@ -101,7 +103,7 @@ export async function listFocus(user: RbacUser, now: Date = new Date()): Promise
   const limit = focusLimit(user.role);
   const rows = await db.opportunity.findMany({
     where: {
-      stage: { in: [...OPEN_STAGES] },
+      stage: OPEN_STAGE_FILTER,
       ...opportunityReadFilter(user),
       ...(user.role === "REP" ? { ownerId: user.id } : {}),
     },
@@ -123,8 +125,10 @@ export async function listFocus(user: RbacUser, now: Date = new Date()): Promise
       owner: { select: { name: true } },
     },
   });
+  const stages = await getStageConfig(db);
   const deals = rows.map(({ account, owner, explanation, ...r }) => ({
     ...r,
+    stageName: stageName(stages, r.stage),
     account: account.name,
     owner: owner.name,
     nextBestActions: (explanation as unknown as ScoreExplanation | null)?.nextBestActions ?? [],
@@ -261,7 +265,7 @@ export async function getSectorWhitespace(
           take: 1,
         },
         opportunities: {
-          where: { stage: { in: [...OPEN_STAGES] }, committee: { some: { role: "CHAMPION" } } },
+          where: { stage: OPEN_STAGE_FILTER, committee: { some: { role: "CHAMPION" } } },
           select: { id: true },
           take: 1,
         },

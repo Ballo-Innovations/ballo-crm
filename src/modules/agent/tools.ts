@@ -11,7 +11,7 @@
 
 import "server-only";
 
-import { Stage, type Role } from "@prisma/client";
+import type { Role } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth-session";
 import { AppError } from "@/lib/errors";
@@ -103,7 +103,8 @@ import {
   ACTIVITY_TYPES,
   EDITABLE_LEAD_STATUSES,
   LOST_REASONS,
-  OPEN_STAGES,
+  LOST_STAGE,
+  WON_STAGE,
 } from "@/modules/pipeline/types";
 import { searchRecords } from "@/modules/search/queries";
 import type { AnswerLink } from "@/modules/assistant/types";
@@ -244,7 +245,18 @@ async function userName(user: SessionUser, id: string): Promise<string> {
   return u!.name;
 }
 
-const STAGES = Object.values(Stage);
+// Stages are each organisation's own list (E12-17), so a tool takes a stage key as text and the
+// write it calls checks it against the organisation's stages (assertStageInUse). The pipeline
+// summary lists the keys as `code`.
+const STAGE_HINT = `the stage's key from the organisation's pipeline (the pipeline summary lists them as code), e.g. NEGOTIATE; ${WON_STAGE} is won and ${LOST_STAGE} is lost`;
+/** A stage key as the model may write it ("negotiate", " Site survey ") -> "NEGOTIATE", "SITE_SURVEY". */
+const stageKeyArg = (v: string | undefined): string | undefined =>
+  v === undefined
+    ? undefined
+    : v
+        .trim()
+        .toUpperCase()
+        .replace(/[\s-]+/g, "_");
 const ROLES: Role[] = ["ADMIN", "MANAGER", "REP", "MARKETING", "LEGAL", "READONLY"];
 // Sectors are each organisation's own list (E12-15), so a tool takes a sector key as text and
 // the write it calls checks it against the organisation's sectors (assertSectorOffered).
@@ -414,11 +426,14 @@ const READS: ToolDef[] = [
     allowed: canDo("records.view"),
     async run(user, a) {
       const fmt = await formatterFor(user.organisationId);
-      const o = await getOpportunity(user, need(a, "dealId"));
+      const [o, labels] = await Promise.all([
+        getOpportunity(user, need(a, "dealId")),
+        getStageLabels(user),
+      ]);
       if (!o) notFound("deal");
       const d = o!;
       return {
-        summary: `${d.name} at ${d.account.name}: ${titleCase(d.stage)}, ${fmt.moneyCompact(d.amount)}, closing ${fmt.day(d.closeDate)}, owned by ${d.owner}, grade ${d.grade}.`,
+        summary: `${d.name} at ${d.account.name}: ${labels[d.stage] ?? titleCase(d.stage)}, ${fmt.moneyCompact(d.amount)}, closing ${fmt.day(d.closeDate)}, owned by ${d.owner}, grade ${d.grade}.`,
         data: {
           dealId: d.id,
           deal: d.name,
@@ -968,7 +983,7 @@ const WRITES: ToolDef[] = [
       amount: num("Annual value in the organisation's currency", true),
       closeDate: str("Expected close date, YYYY-MM-DD", true),
       products: list("Product codes"),
-      stage: str("Starting stage", false, OPEN_STAGES),
+      stage: str(`Starting stage: ${STAGE_HINT}; an open stage only. Left out: the first stage`),
     },
     activity: "Creating the deal",
     allowed: canDo("records.edit"),
@@ -984,7 +999,7 @@ const WRITES: ToolDef[] = [
         amount: number(a, "amount"),
         closeDate: need(a, "closeDate"),
         productCodes: strings(a, "products") ?? [],
-        stage: text(a, "stage") ?? "",
+        stage: stageKeyArg(text(a, "stage")) ?? "",
       });
       return { summary: `Created the deal ${o.name}.`, links: [dealLink(o.id, o.name)] };
     },
@@ -1045,12 +1060,11 @@ const WRITES: ToolDef[] = [
   {
     name: "move_deal",
     kind: "write",
-    description:
-      "Move a deal to another stage, including won (CLOSED_WON) or lost (CLOSED_LOST, which needs a lost reason).",
+    description: `Move a deal to another stage of the organisation's pipeline, including won (${WON_STAGE}) or lost (${LOST_STAGE}, which needs a lost reason).`,
     parameters: {
       dealId: str("Deal id", true),
-      stage: str("Target stage", true, STAGES),
-      lostReason: str("Why it was lost; required for CLOSED_LOST", false, LOST_REASONS),
+      stage: str(`Target stage: ${STAGE_HINT}`, true),
+      lostReason: str(`Why it was lost; required for ${LOST_STAGE}`, false, LOST_REASONS),
       lostNote: str("A short note on the loss"),
     },
     activity: "Moving the deal",
@@ -1061,17 +1075,23 @@ const WRITES: ToolDef[] = [
         dealName(user, need(a, "dealId")),
         getStageLabels(user),
       ]);
-      const stage = need(a, "stage") as Stage;
-      if (stage === Stage.CLOSED_WON) return `Mark ${name} as won?`;
-      if (stage === Stage.CLOSED_LOST) {
+      const stage = stageKeyArg(need(a, "stage"))!;
+      if (stage === WON_STAGE) return `Mark ${name} as won?`;
+      if (stage === LOST_STAGE) {
         if (!text(a, "lostReason")) throw new AppError("VALIDATION", "Say why the deal was lost.");
         return `Mark ${name} as lost (${text(a, "lostReason")})?`;
+      }
+      if (!(stage in labels)) {
+        throw new AppError(
+          "VALIDATION",
+          `The pipeline has no stage ${stage}. Its stages are ${Object.keys(labels).join(", ")}.`,
+        );
       }
       return `Move ${name} to ${labels[stage]}?`;
     },
     async run(user, a) {
       const o = await changeOpportunityStage(user, need(a, "dealId"), {
-        stage: need(a, "stage"),
+        stage: stageKeyArg(need(a, "stage")),
         lostReason: text(a, "lostReason"),
         lostNote: text(a, "lostNote"),
       });
