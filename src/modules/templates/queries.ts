@@ -10,7 +10,7 @@ import { AppError } from "@/lib/errors";
 import {
   accountReadFilter,
   assertCan,
-  assertRole,
+
   opportunityReadFilter,
   type RbacUser,
 } from "@/lib/rbac";

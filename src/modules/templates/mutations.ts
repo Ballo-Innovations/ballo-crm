@@ -81,6 +81,7 @@ export async function createTemplate(user: SessionUser, raw: unknown): Promise<S
   assertRole(user, TEMPLATE_MANAGERS);
   const data = parseInput(templateInputSchema, raw);
   await assertNameFree(user, data.name);
+  const approval = await approvalFor(user);
   return withAudit<SavedTemplate>(
     {
       actor: user,
@@ -94,7 +95,7 @@ export async function createTemplate(user: SessionUser, raw: unknown): Promise<S
         data: {
           ...toData(data),
           createdById: user.id,
-          approval: await approvalFor(user),
+          approval,
         },
         select: TEMPLATE_FIELDS,
       }),
@@ -110,6 +111,7 @@ export async function updateTemplate(
   const data = parseInput(templateInputSchema, raw);
   const before = await findTemplate(user, rawId);
   await assertNameFree(user, data.name, before.id);
+  const approval = await approvalFor(user);
   return withAudit<SavedTemplate>(
     {
       actor: user,
@@ -124,7 +126,7 @@ export async function updateTemplate(
         where: { id: before.id },
         data: {
           ...toData(data),
-          approval: await approvalFor(user),
+          approval,
           // Meta reviews the words it approved: a changed WhatsApp template goes back for review.
           ...(before.channel === "WHATSAPP" && waChanged(before, data)
             ? { waStatus: "NOT_SUBMITTED", waReason: null }
