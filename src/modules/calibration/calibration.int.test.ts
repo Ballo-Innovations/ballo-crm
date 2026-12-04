@@ -22,7 +22,7 @@ let accountId: string;
 const RANGE = { from: "2026-01-01", to: "2026-03-31" };
 const caught = async (p: Promise<unknown>) => (await p.catch((e: unknown) => e)) as AppError;
 
-/** A deal scored while open, then closed through the app (audited, then rescored). */
+/** A deal scored while open, then closed through the app (stage change recorded, then rescored). */
 async function closedDeal(
   i: number,
   won: boolean,
@@ -100,8 +100,8 @@ describe("score calibration", () => {
       JOIN LATERAL (
         SELECT s.grade FROM "ScoreHistory" s
         WHERE s."opportunityId" = o.id
-          AND s.at < (SELECT max(a.at) FROM "AuditLog" a
-                      WHERE a."entityId" = o.id AND a.after->>'stage' = o.stage::text)
+          AND s.at < (SELECT max(c.at) FROM "StageChange" c
+                      WHERE c."opportunityId" = o.id AND c."toStage" = o.stage)
         ORDER BY s.at DESC LIMIT 1
       ) sh ON true
       WHERE o."organisationId" = ${org.id}
