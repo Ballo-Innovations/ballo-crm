@@ -1,59 +1,94 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ArrowLeft, Check, Search, Send, UserPlus, Users } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  FlaskConical,
+  Megaphone,
+  Paperclip,
+  RefreshCw,
+  Search,
+  Send,
+  Sparkles,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { LeadStatus, Tier } from "@prisma/client";
+import Link from "next/link";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { DockedDrawer } from "@/components/shared/docked-drawer";
 import { LoaderPill } from "@/components/shared/page-states";
+import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
 import { TIER_LABEL } from "@/modules/accounts/types";
-import { listAudienceAction, sendBulkAction } from "@/modules/messages/actions";
+import {
+  campaignAudienceAction,
+  campaignSuggestionsAction,
+  checkMessageAction,
+  draftMessageAction,
+  launchCampaignAction,
+  playMessageAction,
+  previewMessageAction,
+} from "@/modules/campaigns/actions";
+import { GOAL_LABEL, type CampaignKey, type CampaignSuggestion, type CheckNote } from "@/modules/campaigns/service";
+import {
+  LANGUAGE_LABEL,
+  LANGUAGES,
+  TONE_LABEL,
+  TONES,
+  type Language,
+  type LaunchOutcome,
+  type Tone,
+} from "@/modules/campaigns/types";
+import { materialOptionsAction } from "@/modules/materials/actions";
+import { listAudienceAction } from "@/modules/messages/actions";
 import {
   AUDIENCE_LABEL,
   AUDIENCES,
   BULK_MAX,
   CHANNEL_LABEL,
-  EMAIL_BODY_MAX,
   EMAIL_SUBJECT_MAX,
   MESSAGE_CHANNELS,
-  SMS_MAX,
-  WHATSAPP_MAX,
   WHATSAPP_TITLE_MAX,
   type Audience,
   type AudienceMember,
-  type BulkOutcome,
   type MessageChannel,
 } from "@/modules/messages/types";
 import { LEAD_STATUS_LABEL } from "@/modules/pipeline/types";
+import { listComposerTemplatesAction } from "@/modules/templates/actions";
+import { MERGE_FIELDS } from "@/modules/templates/service";
+import type { TemplateRow } from "@/modules/templates/types";
 
 import { CHANNEL_ICON } from "./thread-view";
 
 const field =
   "bg-soft w-full rounded-2xl border-[1.5px] border-transparent px-3.5 py-2.5 text-sm outline-none focus-visible:border-ink placeholder:text-mute";
 
-const BODY_MAX: Record<MessageChannel, number> = {
-  sms: SMS_MAX,
-  email: EMAIL_BODY_MAX,
-  whatsapp: WHATSAPP_MAX,
-};
+const BODY_MAX: Record<MessageChannel, number> = { sms: 480, email: 10_000, whatsapp: 1000 };
+const TEMPLATE_CHANNEL = { sms: "SMS", email: "EMAIL", whatsapp: "WHATSAPP" } as const;
 
-type Step = "message" | "audience" | "recipients" | "done";
+type Step = "audience" | "recipients" | "message" | "done";
 const STEPS: { key: Exclude<Step, "done">; label: string }[] = [
-  { key: "message", label: "Message" },
   { key: "audience", label: "Audience" },
   { key: "recipients", label: "Recipients" },
+  { key: "message", label: "Message" },
 ];
+type When = "NOW" | "BEST_TIME" | "SCHEDULED";
 
 /**
- * New message, compose first: write it on a channel, choose the audience (contacts or leads, with
- * a filter), pick who gets it, send. One recipient or many: each is stored like a single send.
+ * New message, audience first: pick a suggested campaign (renewals, stalled deals, new leads...)
+ * or an audience of your own, choose who gets it, then write it with help: the campaign's own
+ * message, a saved template, or a Brutus draft in a tone and language; personal fields, a
+ * preview for a real person, the message checker, an optional version B, a library link, and
+ * when to send. Big sends wait for approval; quiet hours and the daily limit are kept.
  */
 export function ComposeFlow({
   open,
   canAddContact,
+  initialPlay = null,
   onClose,
   onAddContact,
   onOpenConversation,
@@ -61,95 +96,225 @@ export function ComposeFlow({
 }: {
   open: boolean;
   canAddContact: boolean;
+  initialPlay?: CampaignKey | null;
   onClose: () => void;
   onAddContact: () => void;
   onOpenConversation: (contactId: string) => void;
   onSent: () => void;
 }) {
-  const [step, setStep] = useState<Step>("message");
+  const [step, setStep] = useState<Step>("audience");
   const [channel, setChannel] = useState<MessageChannel>("sms");
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
+  const [play, setPlay] = useState<CampaignSuggestion | null>(null);
+  const [suggestions, setSuggestions] = useState<CampaignSuggestion[] | null | "error">(null);
   const [audience, setAudience] = useState<Audience>("contacts");
   const [tier, setTier] = useState<Tier | null>(null);
   const [leadStatus, setLeadStatus] = useState<LeadStatus | null>(null);
   const [q, setQ] = useState("");
   const [members, setMembers] = useState<AudienceMember[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [abOn, setAbOn] = useState(false);
+  const [subjectB, setSubjectB] = useState("");
+  const [bodyB, setBodyB] = useState("");
+  const [tone, setTone] = useState<Tone>("friendly");
+  const [language, setLanguage] = useState<Language>("en");
+  const [drafting, setDrafting] = useState(false);
+  const [aiNote, setAiNote] = useState<string | null>(null);
+  const [notes, setNotes] = useState<CheckNote[]>([]);
+  const [preview, setPreview] = useState<{ name: string; subject: string; body: string } | null>(
+    null,
+  );
+  const [templates, setTemplates] = useState<TemplateRow[]>([]);
+  const [materials, setMaterials] = useState<{ id: string; title: string }[]>([]);
+  const [materialId, setMaterialId] = useState<string>("");
+  const [meetingLink, setMeetingLink] = useState("");
+  const [when, setWhen] = useState<When>("NOW");
+  const [scheduledAt, setScheduledAt] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
+  const [outcome, setOutcome] = useState<LaunchOutcome | null>(null);
   const [sending, start] = useTransition();
   const seq = useRef(0);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
-  // A fresh start each time it opens.
+  // A fresh start each time it opens; the suggestions load straight away.
   useEffect(() => {
     if (!open) return;
-    setStep("message");
+    setStep("audience");
+    setPlay(null);
     setSubject("");
     setBody("");
+    setAbOn(false);
+    setSubjectB("");
+    setBodyB("");
     setPicked(new Set());
     setOutcome(null);
     setError(null);
     setQ("");
-  }, [open]);
+    setWhen("NOW");
+    setMaterialId("");
+    setMeetingLink("");
+    setAiNote(null);
+    setSuggestions(null);
+    campaignSuggestionsAction().then((r) => {
+      if (!r.ok) return setSuggestions("error");
+      setSuggestions(r.data);
+      const first = initialPlay ? r.data.find((s) => s.key === initialPlay) : null;
+      if (first) choosePlay(first);
+    });
+    materialOptionsAction().then((r) => {
+      if (r.ok) setMaterials(r.data.map((m) => ({ id: m.id, title: m.title })));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialPlay]);
 
-  const needsSubject = channel !== "sms";
-  const subjectLabel = channel === "email" ? "Subject" : "Title";
-  const subjectMax = channel === "email" ? EMAIL_SUBJECT_MAX : WHATSAPP_TITLE_MAX;
+  const choosePlay = (s: CampaignSuggestion) => {
+    setPlay(s);
+    setChannel(s.channel);
+    setAudience(s.audience);
+    setPicked(new Set());
+    setStep("recipients");
+  };
 
-  // The audience list, whenever the recipients step is shown or its filters change.
+  // The people, whenever the recipients step is shown or its filters change.
   useEffect(() => {
     if (!open || step !== "recipients") return;
     const n = ++seq.current;
     setMembers(null);
     const t = setTimeout(
       async () => {
-        const r = await listAudienceAction({ audience, channel, q, tier, leadStatus });
+        const r = play
+          ? await campaignAudienceAction({ playKey: play.key, channel })
+          : await listAudienceAction({ audience, channel, q, tier, leadStatus });
         if (n !== seq.current) return;
-        if (r.ok) setMembers(r.data);
-        else {
+        if (!r.ok) {
           setMembers([]);
           notify.error(r.error.message);
+          return;
         }
+        const list = play && q
+          ? r.data.filter((m) => `${m.name} ${m.detail}`.toLowerCase().includes(q.toLowerCase()))
+          : r.data;
+        setMembers(list);
+        // A campaign starts with everyone it can reach picked.
+        if (play && !q) setPicked(new Set(list.filter((m) => !m.blocked).map((m) => m.id)));
       },
       q ? 250 : 0,
     );
     return () => clearTimeout(t);
-  }, [open, step, audience, channel, q, tier, leadStatus]);
+  }, [open, step, play, audience, channel, q, tier, leadStatus]);
+
+  // The message step: the campaign's own message to start from, and the saved templates.
+  useEffect(() => {
+    if (!open || step !== "message") return;
+    listComposerTemplatesAction({ channel: TEMPLATE_CHANNEL[channel] }).then((r) => {
+      if (r.ok) setTemplates(r.data.templates);
+    });
+    if (play && !body.trim()) {
+      playMessageAction({ playKey: play.key, channel }).then((r) => {
+        if (r.ok) {
+          setSubject(r.data.subject);
+          setBody(r.data.body);
+        }
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, step, channel, play]);
+
+  // The checker and the preview follow the text, a moment after typing stops.
+  const firstPicked = useMemo(() => [...picked][0] ?? null, [picked]);
+  useEffect(() => {
+    if (!open || step !== "message") return;
+    const t = setTimeout(async () => {
+      const c = await checkMessageAction({ channel, subject, body });
+      if (c.ok) setNotes(c.data);
+      if (firstPicked && body.trim()) {
+        const p = await previewMessageAction({
+          playKey: play?.key ?? null,
+          audience,
+          channel,
+          id: firstPicked,
+          subject,
+          body,
+        });
+        if (p.ok) setPreview(p.data);
+      } else setPreview(null);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [open, step, channel, subject, body, firstPicked, play, audience]);
 
   const reachable = useMemo(() => (members ?? []).filter((m) => !m.blocked), [members]);
   const allPicked = reachable.length > 0 && reachable.every((m) => picked.has(m.id));
+  const needsSubject = channel !== "sms";
+  const subjectLabel = channel === "email" ? "Subject" : "Title";
+  const subjectMax = channel === "email" ? EMAIL_SUBJECT_MAX : WHATSAPP_TITLE_MAX;
 
-  const toMessageNext = () => {
-    if (needsSubject && !subject.trim()) return setError(`Add a ${subjectLabel.toLowerCase()}.`);
-    if (!body.trim()) return setError("Write a message first.");
-    if (body.length > BODY_MAX[channel])
-      return setError(`Keep it under ${BODY_MAX[channel].toLocaleString("en-GB")} characters.`);
-    setError(null);
-    setStep("audience");
+  const insertField = (key: string) => {
+    const token = `{{${key}}}`;
+    const el = bodyRef.current;
+    if (!el) return setBody((b) => b + token);
+    const [a, b] = [el.selectionStart ?? body.length, el.selectionEnd ?? body.length];
+    const next = body.slice(0, a) + token + body.slice(b);
+    setBody(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(a + token.length, a + token.length);
+    });
+  };
+
+  const draft = async (regenerate = false) => {
+    setDrafting(true);
+    setAiNote(null);
+    const r = await draftMessageAction({
+      playKey: play?.key ?? null,
+      channel,
+      tone,
+      language,
+      goal: play ? "" : body.slice(0, 280),
+      contactId: audience === "contacts" && picked.size === 1 ? firstPicked : null,
+      regenerate,
+    });
+    setDrafting(false);
+    if (!r.ok) return notify.error(r.error.message);
+    setSubject(r.data.subject);
+    setBody(r.data.body);
+    setAiNote(
+      r.data.ai
+        ? "Drafted by Brutus from this campaign's facts. Read it before sending."
+        : "Brutus is not available, so this is the standard message. Edit it as you like.",
+    );
   };
 
   const send = () => {
-    if (picked.size === 0) return setError("Pick at least one person.");
+    if (needsSubject && !subject.trim()) return setError(`Add a ${subjectLabel.toLowerCase()}.`);
+    if (!body.trim()) return setError("Write a message first.");
+    if (abOn && !bodyB.trim()) return setError("Write version B, or remove it.");
+    if (when === "SCHEDULED" && !scheduledAt) return setError("Pick when to send.");
     setError(null);
     const ids = [...picked];
     start(async () => {
-      const base = { channel, audience, ids, body };
-      const input =
-        channel === "email"
-          ? { ...base, subject }
-          : channel === "whatsapp"
-            ? { ...base, title: subject }
-            : base;
-      const r = await sendBulkAction(input);
-      if (!r.ok) {
-        setError(r.error.message);
-        return;
-      }
+      const r = await launchCampaignAction({
+        playKey: play?.key ?? null,
+        audience,
+        channel,
+        ids,
+        subject,
+        body,
+        variantB: abOn ? { subject: subjectB, body: bodyB } : null,
+        sendTime: when,
+        scheduledAt: when === "SCHEDULED" ? new Date(scheduledAt).toISOString() : null,
+        materialId: materialId || null,
+        meetingLink,
+      });
+      if (!r.ok) return setError(r.error.message);
       onSent();
-      // One contact: go straight to the conversation, as a single send always did.
-      if (audience === "contacts" && ids.length === 1 && r.data.skipped === 0) {
+      // One contact sent now: straight to the conversation, as a single send always did.
+      if (
+        audience === "contacts" &&
+        ids.length === 1 &&
+        r.data.sent === 1 &&
+        r.data.status === "SENT"
+      ) {
         notify.success(`${CHANNEL_LABEL[channel]} sent`);
         onOpenConversation(ids[0]!);
         return;
@@ -160,14 +325,27 @@ export function ComposeFlow({
   };
 
   const names = new Map((members ?? []).map((m) => [m.id, m.name]));
+  const usableFields = MERGE_FIELDS.filter(
+    (f) =>
+      !["deal_amount"].includes(f.key) &&
+      (f.key !== "deal_name" || play?.key === "closing_deals" || play?.key === "stalled_deals") &&
+      (f.key !== "renewal_date" || play?.key === "renewals") &&
+      (f.key !== "product" || play?.key === "upsell"),
+  );
 
   return (
     <DockedDrawer
       record={false}
       open={open}
       onClose={onClose}
-      title="New message"
-      subtitle={step === "done" ? "Sent" : "Write it, choose the audience, pick who gets it"}
+      title={play ? play.title : "New message"}
+      subtitle={
+        step === "done"
+          ? "Done"
+          : play
+            ? `${GOAL_LABEL[play.goal]} campaign`
+            : "Choose who, then write it with help"
+      }
     >
       {step !== "done" && (
         <ol aria-label="Steps" className="flex items-center gap-1.5 text-xs font-semibold">
@@ -185,11 +363,7 @@ export function ComposeFlow({
                   state === "next" && "text-mute",
                 )}
               >
-                {state === "done" ? (
-                  <Check aria-hidden className="size-3.5" />
-                ) : (
-                  <span>{i + 1}</span>
-                )}
+                {state === "done" ? <Check aria-hidden className="size-3.5" /> : <span>{i + 1}</span>}
                 {s.label}
               </li>
             );
@@ -197,146 +371,136 @@ export function ComposeFlow({
         </ol>
       )}
 
-      {step === "message" && (
-        <form
-          className="flex flex-col gap-3"
-          aria-label="Write the message"
-          onSubmit={(e) => {
-            e.preventDefault();
-            toMessageNext();
-          }}
-        >
-          <div role="radiogroup" aria-label="Channel" className="flex flex-wrap gap-1.5">
-            {MESSAGE_CHANNELS.map((c) => {
-              const Icon = CHANNEL_ICON[c];
-              const on = c === channel;
-              return (
-                <button
-                  key={c}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => {
-                    setChannel(c);
-                    setError(null);
-                  }}
-                  className={cn(
-                    "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors",
-                    on ? "bg-ink text-shell border-ink" : "border-line hover:bg-soft",
-                  )}
-                >
-                  <Icon aria-hidden className="size-4" />
-                  {CHANNEL_LABEL[c]}
-                </button>
-              );
-            })}
-          </div>
-          {needsSubject && (
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-semibold">{subjectLabel}</span>
-              <input
-                value={subject}
-                maxLength={subjectMax}
-                onChange={(e) => setSubject(e.target.value)}
-                className={field}
-              />
-            </label>
-          )}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="compose-body" className="text-[13px] font-semibold">
-              Message
-            </label>
-            <textarea
-              id="compose-body"
-              aria-describedby="compose-count"
-              ref={bodyRef}
-              value={body}
-              rows={channel === "email" ? 8 : 5}
-              onChange={(e) => setBody(e.target.value)}
-              className={cn(field, "resize-y")}
-            />
-            <span
-              id="compose-count"
-              className={cn(
-                "text-mute self-end text-xs tabular-nums",
-                body.length > BODY_MAX[channel] && "text-danger",
-              )}
-            >
-              {body.length.toLocaleString("en-GB")} / {BODY_MAX[channel].toLocaleString("en-GB")}
-            </span>
-          </div>
-          {error && (
-            <p role="alert" className="text-danger text-sm">
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end">
-            <AppButton type="submit">Next: audience</AppButton>
-          </div>
-        </form>
-      )}
-
       {step === "audience" && (
-        <div className="flex flex-col gap-3">
-          <div role="radiogroup" aria-label="Audience" className="grid grid-cols-2 gap-2">
-            {AUDIENCES.map((a) => {
-              const on = a === audience;
-              return (
-                <button
-                  key={a}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => {
-                    setAudience(a);
-                    setPicked(new Set());
-                  }}
-                  className={cn(
-                    "flex flex-col items-start gap-1 rounded-2xl border-[1.5px] p-3.5 text-left transition-colors",
-                    on ? "border-ink bg-soft" : "border-line hover:bg-soft",
-                  )}
-                >
-                  <span className="text-sm font-semibold">{AUDIENCE_LABEL[a]}</span>
-                  <span className="text-mute text-xs">
-                    {a === "contacts"
-                      ? "People on your accounts. Their messages show here, by conversation."
-                      : "Worked leads not converted yet. Messages go on each lead."}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          {audience === "contacts" ? (
-            <FilterChips
-              label="Account tier"
-              value={tier}
-              options={Object.values(Tier).map((t) => ({ value: t, label: TIER_LABEL[t] }))}
-              onChange={setTier}
-            />
-          ) : (
-            <FilterChips
-              label="Lead status"
-              value={leadStatus}
-              options={Object.values(LeadStatus).map((s) => ({
-                value: s,
-                label: LEAD_STATUS_LABEL[s],
-              }))}
-              onChange={setLeadStatus}
-            />
-          )}
-          <div className="flex justify-between gap-2">
-            <AppButton variant="secondary" icon={ArrowLeft} onClick={() => setStep("message")}>
-              Back
-            </AppButton>
-            <AppButton icon={Users} onClick={() => setStep("recipients")}>
-              Next: recipients
-            </AppButton>
-          </div>
+        <div className="flex flex-col gap-4">
+          <section aria-labelledby="suggested-h" className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles aria-hidden className="size-4" />
+              <h3 id="suggested-h" className="text-sm font-semibold">
+                Suggested campaigns
+              </h3>
+            </div>
+            <p className="text-mute text-xs">
+              Worked out from your pipeline, leads, contracts and accounts right now.
+            </p>
+            {suggestions === null ? (
+              <LoaderPill label="Finding campaigns worth running" />
+            ) : suggestions === "error" ? (
+              <p role="alert" className="text-danger text-sm">
+                Could not load suggestions. Choose your own audience below.
+              </p>
+            ) : suggestions.length === 0 ? (
+              <p className="text-mute bg-soft rounded-2xl p-3.5 text-sm">
+                Nothing needs a campaign right now: no new leads, renewals, stalled deals or quiet
+                key accounts. Choose your own audience below.
+              </p>
+            ) : (
+              <ul aria-label="Suggested campaigns" className="flex flex-col gap-1.5">
+                {suggestions.map((s) => {
+                  const Icon = CHANNEL_ICON[s.channel];
+                  return (
+                    <li key={s.key}>
+                      <button
+                        type="button"
+                        data-testid="campaign-suggestion"
+                        onClick={() => choosePlay(s)}
+                        className="border-line hover:bg-soft flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-colors"
+                      >
+                        <Megaphone aria-hidden className="mt-0.5 size-4 shrink-0" />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-semibold">{s.title}</span>
+                            <Pill>{GOAL_LABEL[s.goal]}</Pill>
+                          </span>
+                          <span className="text-mute mt-0.5 block text-xs">{s.why}</span>
+                          {s.after && (
+                            <span className="text-mute mt-0.5 block text-xs">{s.after}</span>
+                          )}
+                        </span>
+                        <span className="flex shrink-0 flex-col items-end gap-1">
+                          <span className="text-sm font-bold tabular-nums">{s.count}</span>
+                          <span className="text-mute inline-flex items-center gap-1 text-[11px]">
+                            <Icon aria-hidden className="size-3" />
+                            {CHANNEL_LABEL[s.channel]}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section aria-labelledby="own-h" className="flex flex-col gap-3">
+            <h3 id="own-h" className="text-sm font-semibold">
+              Or choose your own audience
+            </h3>
+            <ChannelPicker channel={channel} onChange={setChannel} />
+            <div role="radiogroup" aria-label="Audience" className="grid grid-cols-2 gap-2">
+              {AUDIENCES.map((a) => {
+                const on = a === audience;
+                return (
+                  <button
+                    key={a}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => {
+                      setAudience(a);
+                      setPicked(new Set());
+                    }}
+                    className={cn(
+                      "flex flex-col items-start gap-1 rounded-2xl border-[1.5px] p-3.5 text-left transition-colors",
+                      on ? "border-ink bg-soft" : "border-line hover:bg-soft",
+                    )}
+                  >
+                    <span className="text-sm font-semibold">{AUDIENCE_LABEL[a]}</span>
+                    <span className="text-mute text-xs">
+                      {a === "contacts"
+                        ? "People on your accounts. Their messages show here, by conversation."
+                        : "Worked leads not converted yet. A new lead you message moves to Contacted."}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {audience === "contacts" ? (
+              <FilterChips
+                label="Account tier"
+                value={tier}
+                options={Object.values(Tier).map((t) => ({ value: t, label: TIER_LABEL[t] }))}
+                onChange={setTier}
+              />
+            ) : (
+              <FilterChips
+                label="Lead status"
+                value={leadStatus}
+                options={Object.values(LeadStatus).map((s) => ({
+                  value: s,
+                  label: LEAD_STATUS_LABEL[s],
+                }))}
+                onChange={setLeadStatus}
+              />
+            )}
+            <div className="flex justify-end">
+              <AppButton
+                icon={Users}
+                onClick={() => {
+                  setPlay(null);
+                  setStep("recipients");
+                }}
+              >
+                Next: recipients
+              </AppButton>
+            </div>
+          </section>
         </div>
       )}
 
       {step === "recipients" && (
         <div className="flex min-h-0 flex-col gap-3">
+          {play && <ChannelPicker channel={channel} onChange={setChannel} />}
           <label className="bg-soft flex h-11 shrink-0 items-center gap-2 rounded-full px-4">
             <Search aria-hidden className="text-mute size-4 shrink-0" />
             <span className="sr-only">Search {AUDIENCE_LABEL[audience].toLowerCase()}</span>
@@ -357,7 +521,9 @@ export function ComposeFlow({
             <p className="text-mute py-4 text-center text-sm">
               {q
                 ? `No ${AUDIENCE_LABEL[audience].toLowerCase()} match "${q}".`
-                : `No ${AUDIENCE_LABEL[audience].toLowerCase()} in this audience.`}
+                : play
+                  ? "Nobody is in this campaign any more."
+                  : `No ${AUDIENCE_LABEL[audience].toLowerCase()} in this audience.`}
             </p>
           ) : (
             <>
@@ -414,7 +580,7 @@ export function ComposeFlow({
             </>
           )}
 
-          {canAddContact && audience === "contacts" && (
+          {canAddContact && audience === "contacts" && !play && (
             <button
               type="button"
               onClick={onAddContact}
@@ -425,39 +591,383 @@ export function ComposeFlow({
             </button>
           )}
 
+          <div className="bg-card border-line sticky -bottom-5 z-10 -mx-6 -mb-5 flex justify-between gap-2 border-t px-6 py-4">
+            <AppButton variant="secondary" icon={ArrowLeft} onClick={() => setStep("audience")}>
+              Back
+            </AppButton>
+            <AppButton onClick={() => setStep("message")} disabled={picked.size === 0}>
+              {picked.size === 0
+                ? "Pick who gets it"
+                : `Next: write to ${picked.size} ${picked.size === 1 ? "person" : "people"}`}
+            </AppButton>
+          </div>
+        </div>
+      )}
+
+      {step === "message" && (
+        <form
+          className="flex flex-col gap-3"
+          aria-label="Write the message"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <ChannelPicker channel={channel} onChange={setChannel} />
+
+          <fieldset className="bg-soft flex flex-col gap-2 rounded-2xl p-3">
+            <legend className="sr-only">Help writing</legend>
+            <div className="flex flex-wrap items-center gap-2">
+              <Sparkles aria-hidden className="size-4" />
+              <span className="text-[13px] font-semibold">Brutus</span>
+              <label className="flex items-center gap-1.5 text-xs">
+                <span className="text-mute">Tone</span>
+                <select
+                  value={tone}
+                  onChange={(e) => setTone(e.target.value as Tone)}
+                  className="bg-card rounded-full px-2 py-1 text-xs"
+                >
+                  {TONES.map((t) => (
+                    <option key={t} value={t}>
+                      {TONE_LABEL[t]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-center gap-1.5 text-xs">
+                <span className="text-mute">Language</span>
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as Language)}
+                  className="bg-card rounded-full px-2 py-1 text-xs"
+                >
+                  {LANGUAGES.map((l) => (
+                    <option key={l} value={l}>
+                      {LANGUAGE_LABEL[l]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <AppButton
+                type="button"
+                size="sm"
+                icon={Sparkles}
+                loading={drafting}
+                onClick={() => draft(false)}
+              >
+                Draft with Brutus
+              </AppButton>
+              {aiNote && (
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  icon={RefreshCw}
+                  disabled={drafting}
+                  onClick={() => draft(true)}
+                >
+                  Try another
+                </AppButton>
+              )}
+              {templates.length > 0 && (
+                <label className="flex items-center gap-1.5 text-xs">
+                  <span className="sr-only">Use a saved template</span>
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const t = templates.find((x) => x.id === e.target.value);
+                      if (!t) return;
+                      setSubject(t.subject ?? "");
+                      setBody(t.body);
+                      setAiNote(null);
+                    }}
+                    className="bg-card h-8 rounded-full px-3 text-xs font-semibold"
+                  >
+                    <option value="">Use a saved template…</option>
+                    {templates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            {!play && (
+              <p className="text-mute text-xs">
+                Without a campaign, Brutus writes to what you have typed so far as the goal, for
+                example &quot;invite them to our open day&quot;.
+              </p>
+            )}
+            {aiNote && (
+              <p role="status" className="text-mute text-xs">
+                {aiNote}
+              </p>
+            )}
+          </fieldset>
+
+          {needsSubject && (
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-semibold">{subjectLabel}</span>
+              <input
+                value={subject}
+                maxLength={subjectMax}
+                onChange={(e) => setSubject(e.target.value)}
+                className={field}
+              />
+            </label>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="compose-body" className="text-[13px] font-semibold">
+              Message
+            </label>
+            <textarea
+              id="compose-body"
+              aria-describedby="compose-count"
+              ref={bodyRef}
+              value={body}
+              rows={channel === "email" ? 9 : 5}
+              onChange={(e) => setBody(e.target.value)}
+              className={cn(field, "resize-y")}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1" aria-label="Personal fields">
+                {usableFields.map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => insertField(f.key)}
+                    className="border-line hover:bg-soft h-7 rounded-full border px-2.5 text-[11px] font-semibold"
+                    title={`Insert ${f.label}, filled in for each person`}
+                  >
+                    + {f.label}
+                  </button>
+                ))}
+              </div>
+              <span
+                id="compose-count"
+                className={cn(
+                  "text-mute text-xs tabular-nums",
+                  body.length > BODY_MAX[channel] && "text-danger",
+                )}
+              >
+                {body.length.toLocaleString("en-GB")} / {BODY_MAX[channel].toLocaleString("en-GB")}
+              </span>
+            </div>
+          </div>
+
+          {body.includes("{{meeting_link}}") && (
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-semibold">Meeting link</span>
+              <input
+                type="url"
+                value={meetingLink}
+                onChange={(e) => setMeetingLink(e.target.value)}
+                placeholder="https://… your booking page"
+                className={field}
+              />
+            </label>
+          )}
+
+          {notes.length > 0 && (
+            <ul aria-label="Message check" className="flex flex-col gap-1">
+              {notes.map((n) => (
+                <li
+                  key={n.text}
+                  className={cn(
+                    "rounded-xl px-3 py-1.5 text-xs",
+                    n.level === "warn" ? "bg-soft text-ink" : "text-mute",
+                  )}
+                >
+                  {n.text}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {preview && (
+            <section aria-labelledby="preview-h" className="border-line rounded-2xl border p-3">
+              <h3 id="preview-h" className="text-mute text-xs font-semibold">
+                Preview for {preview.name || "the first person"}
+              </h3>
+              {preview.subject && channel !== "sms" && (
+                <p className="mt-1 text-sm font-semibold">{preview.subject}</p>
+              )}
+              <p className="mt-1 text-sm whitespace-pre-wrap">{preview.body}</p>
+            </section>
+          )}
+
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => setAbOn((v) => !v)}
+              className="text-mute hover:text-ink inline-flex items-center gap-1.5 self-start text-xs font-semibold"
+              aria-expanded={abOn}
+            >
+              <FlaskConical aria-hidden className="size-3.5" />
+              {abOn ? "Remove version B" : "Test a second version (A/B)"}
+            </button>
+            {abOn && (
+              <div className="flex flex-col gap-2">
+                <p className="text-mute text-xs">
+                  Half the people get version B. The Campaigns tab shows which one got more replies.
+                </p>
+                {needsSubject && (
+                  <input
+                    aria-label={`${subjectLabel} B`}
+                    value={subjectB}
+                    maxLength={subjectMax}
+                    onChange={(e) => setSubjectB(e.target.value)}
+                    placeholder={`${subjectLabel} B (blank uses version A's)`}
+                    className={field}
+                  />
+                )}
+                <textarea
+                  aria-label="Message B"
+                  value={bodyB}
+                  rows={4}
+                  onChange={(e) => setBodyB(e.target.value)}
+                  className={cn(field, "resize-y")}
+                />
+              </div>
+            )}
+          </div>
+
+          {audience === "contacts" && materials.length > 0 && (
+            <label className="flex flex-col gap-1.5">
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
+                <Paperclip aria-hidden className="size-3.5" />
+                Add a library item
+              </span>
+              <select
+                value={materialId}
+                onChange={(e) => setMaterialId(e.target.value)}
+                className={field}
+              >
+                <option value="">None</option>
+                {materials.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.title}
+                  </option>
+                ))}
+              </select>
+              <span className="text-mute text-xs">
+                Each person gets their own link, so you can see who opened it.
+              </span>
+            </label>
+          )}
+
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="text-[13px] font-semibold">When</legend>
+            <div role="radiogroup" aria-label="When" className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["NOW", "Now"],
+                  ["BEST_TIME", "Best time"],
+                  ["SCHEDULED", "Pick a time"],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={when === v}
+                  onClick={() => setWhen(v)}
+                  className={cn(
+                    "h-8 rounded-full border px-3 text-xs font-semibold transition-colors",
+                    when === v ? "bg-ink text-shell border-ink" : "border-line hover:bg-soft",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {when === "SCHEDULED" && (
+              <input
+                type="datetime-local"
+                aria-label="Send at"
+                value={scheduledAt}
+                onChange={(e) => setScheduledAt(e.target.value)}
+                className={field}
+              />
+            )}
+            <span className="text-mute text-xs">
+              {when === "BEST_TIME"
+                ? "Goes at the hour your customers answer most, on the next working day."
+                : "Nothing goes out at night or at the weekend: those sends wait for the next working morning."}
+            </span>
+          </fieldset>
+
           {error && (
             <p role="alert" className="text-danger text-sm">
               {error}
             </p>
           )}
           <div className="bg-card border-line sticky -bottom-5 z-10 -mx-6 -mb-5 flex justify-between gap-2 border-t px-6 py-4">
-            <AppButton variant="secondary" icon={ArrowLeft} onClick={() => setStep("audience")}>
+            <AppButton
+              type="button"
+              variant="secondary"
+              icon={ArrowLeft}
+              onClick={() => setStep("recipients")}
+            >
               Back
             </AppButton>
-            <AppButton icon={Send} loading={sending} onClick={send} disabled={picked.size === 0}>
-              {picked.size === 0
-                ? "Pick who gets it"
-                : `Send ${CHANNEL_LABEL[channel]} to ${picked.size} ${picked.size === 1 ? "person" : "people"}`}
+            <AppButton type="submit" icon={Send} loading={sending}>
+              {when === "NOW"
+                ? `Send to ${picked.size} ${picked.size === 1 ? "person" : "people"}`
+                : `Schedule for ${picked.size}`}
             </AppButton>
           </div>
-        </div>
+        </form>
       )}
 
       {step === "done" && outcome && (
         <div className="flex flex-col gap-3">
           <p className="text-sm" role="status">
-            <strong>{outcome.sent}</strong> sent
-            {outcome.failed > 0 && (
+            {outcome.status === "PENDING_APPROVAL" ? (
               <>
-                , <strong>{outcome.failed}</strong> failed
+                This campaign is big enough to need a second person&apos;s approval. A manager or
+                admin can approve it in the Campaigns tab; it sends then.
+              </>
+            ) : outcome.status === "SCHEDULED" ? (
+              <>
+                Scheduled for{" "}
+                <strong>
+                  {outcome.scheduledAt
+                    ? new Date(outcome.scheduledAt).toLocaleString("en-GB", {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : "later"}
+                </strong>
+                .
+              </>
+            ) : (
+              <>
+                <strong>{outcome.sent}</strong> sent
+                {outcome.failed > 0 && (
+                  <>
+                    , <strong>{outcome.failed}</strong> failed
+                  </>
+                )}
+                {outcome.queued > 0 && (
+                  <>
+                    , <strong>{outcome.queued}</strong> queued for later today&apos;s limit
+                  </>
+                )}
               </>
             )}
             {outcome.skipped > 0 && (
               <>
-                , <strong>{outcome.skipped}</strong> skipped
+                {" "}
+                <strong>{outcome.skipped}</strong> held back.
               </>
             )}
-            .
           </p>
           {outcome.results.some((r) => r.status === "FAILED" || r.status === "SKIPPED") && (
             <ul aria-label="Not sent" className="flex flex-col gap-1 text-sm">
@@ -467,7 +977,7 @@ export function ComposeFlow({
                   <li key={r.id} className="bg-soft rounded-2xl px-3.5 py-2">
                     <span className="font-semibold">{r.name || names.get(r.id) || "Someone"}</span>
                     <span className="text-mute block text-xs">
-                      {r.status === "FAILED" ? "Failed" : "Skipped"}: {r.error}
+                      {r.status === "FAILED" ? "Failed" : "Held back"}: {r.reason}
                     </span>
                   </li>
                 ))}
@@ -475,15 +985,54 @@ export function ComposeFlow({
           )}
           <p className="text-mute text-xs">
             {audience === "contacts"
-              ? "Each message is in its conversation here and on the account timeline. A failed one can be retried from the conversation."
-              : "Each message is on the lead's conversation in Leads."}
+              ? "Each message is in its conversation here and on the account timeline."
+              : "Each message is on the lead's conversation in Leads; new leads are now Contacted."}
           </p>
-          <div className="flex justify-end">
+          <div className="flex justify-between gap-2">
+            <Link
+              href="/campaigns"
+              className="text-mute hover:text-ink self-center text-sm font-semibold underline"
+            >
+              See results in Campaigns
+            </Link>
             <AppButton onClick={onClose}>Done</AppButton>
           </div>
         </div>
       )}
     </DockedDrawer>
+  );
+}
+
+function ChannelPicker({
+  channel,
+  onChange,
+}: {
+  channel: MessageChannel;
+  onChange: (c: MessageChannel) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label="Channel" className="flex flex-wrap gap-1.5">
+      {MESSAGE_CHANNELS.map((c) => {
+        const Icon = CHANNEL_ICON[c];
+        const on = c === channel;
+        return (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(c)}
+            className={cn(
+              "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors",
+              on ? "bg-ink text-shell border-ink" : "border-line hover:bg-soft",
+            )}
+          >
+            <Icon aria-hidden className="size-4" />
+            {CHANNEL_LABEL[c]}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

@@ -2298,6 +2298,8 @@ model Campaign {
   /// The message as sent when it was written in place, not from a template.
   subject        String?
   body           String?
+  /// A library item each contact gets their own tracked link to (materials module).
+  materialId     String?
   createdById    String
   approvedById   String?
   approvedAt     DateTime?

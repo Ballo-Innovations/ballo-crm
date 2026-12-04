@@ -24,7 +24,13 @@ import {
   previewFor,
   type CampaignMember,
 } from "./queries";
-import { CAMPAIGN_KEYS, checkMessage, type CampaignSuggestion, type CheckNote } from "./service";
+import {
+  CAMPAIGN_KEYS,
+  checkMessage,
+  playOf,
+  type CampaignSuggestion,
+  type CheckNote,
+} from "./service";
 import { smsSize } from "@/modules/templates/service";
 import {
   draftSchema,
@@ -151,4 +157,15 @@ export async function pickWinnerAction(input: unknown) {
 
 export async function listCampaignsAction(): Promise<ActionResult<CampaignRow[]>> {
   return run(async () => listCampaigns(await sessionUser()));
+}
+
+/** A play's own message on a channel, to start the message step from. */
+export async function playMessageAction(
+  input: unknown,
+): Promise<ActionResult<{ subject: string; body: string }>> {
+  return run(async () => {
+    await sessionUser();
+    const { playKey, channel } = parseInput(audienceSchema, input);
+    return playOf(playKey).messages[channel];
+  });
 }

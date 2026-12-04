@@ -27,6 +27,7 @@ import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 import { sendMessage, sendToLead, type MessageDeps } from "@/modules/messages/mutations";
+import { materialLinkForContact } from "@/modules/materials/mutations";
 import { leadReadFilter } from "@/modules/pipeline/queries";
 
 import { campaignAudience } from "./queries";
@@ -289,8 +290,13 @@ export async function launchCampaign(
           splitSeed: variants ? seed : null,
           playKey: input.playKey,
           audience: input.audience,
-          subject: input.subject || null,
-          body: input.body,
+          subject: input.meetingLink
+            ? input.subject.replaceAll("{{meeting_link}}", input.meetingLink)
+            : input.subject || null,
+          body: input.meetingLink
+            ? input.body.replaceAll("{{meeting_link}}", input.meetingLink)
+            : input.body,
+          materialId: input.materialId,
           createdById: user.id,
           sends: {
             create: people.map((p) => {
@@ -374,6 +380,7 @@ export async function dispatchCampaign(
       subject: true,
       body: true,
       variants: true,
+      materialId: true,
       sends: {
         where: { status: CampaignSendStatus.QUEUED },
         select: { id: true, contactId: true, leadId: true, variant: true },
@@ -418,7 +425,15 @@ export async function dispatchCampaign(
     };
     const fields = person?.fields ?? {};
     const subject = personalise(content.subject, fields);
-    const body = personalise(content.body, fields);
+    let body = personalise(content.body, fields);
+    if (campaign.materialId && s.contactId && person) {
+      try {
+        const { link } = await materialLinkForContact(user, campaign.materialId, s.contactId);
+        body = `${body}\n\n${link}`;
+      } catch {
+        // A retired or removed item: the message still goes, without the link.
+      }
+    }
     let result: { status: string; error: string | null; messageId?: string | null };
     if (!person) {
       result = { status: "SKIPPED", error: "No longer available." };

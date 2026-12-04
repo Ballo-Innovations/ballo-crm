@@ -53,6 +53,10 @@ export const launchSchema = z
     sendTime: z.enum(SendTimeMode).catch(SendTimeMode.NOW).default(SendTimeMode.NOW),
     scheduledAt: z.coerce.date().nullable().catch(null).default(null),
     templateId: id.nullable().catch(null).default(null),
+    /** A library item each contact gets their own tracked link to, added at the end. */
+    materialId: id.nullable().catch(null).default(null),
+    /** Fills {{meeting_link}} for everyone in this send. */
+    meetingLink: z.string().trim().max(500).catch("").default(""),
   })
   .superRefine((v, ctx) => {
     if (v.channel !== "sms" && !v.subject)

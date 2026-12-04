@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
+import { CAMPAIGN_KEYS, type CampaignKey } from "@/modules/campaigns/service";
 import { can } from "@/lib/rbac";
 import { getThread, listConversations } from "@/modules/messages/queries";
 import { messagesParamsSchema, type MessagesParams } from "@/modules/messages/types";
@@ -37,6 +38,11 @@ export default async function MessagesPage({
     unread: parsed.unread,
     contactId: parsed.c,
   };
+  // ?campaign=<key> (from Leads, Forecast, Contracts, Accounts, the dashboard or Brutus) opens
+  // New message on that campaign.
+  const campaign = (CAMPAIGN_KEYS as readonly string[]).includes(String(raw.campaign))
+    ? (raw.campaign as CampaignKey)
+    : null;
   const [list, thread] = await Promise.all([
     listConversations(user, params),
     params.contactId ? getThread(user, params.contactId) : null,
@@ -48,6 +54,7 @@ export default async function MessagesPage({
       list={list}
       thread={thread}
       canSend={can(user, "engagement.log")}
+      initialCampaign={can(user, "engagement.log") ? campaign : null}
       canAddContact={can(user, "engagement.log") && can(user, "records.edit")}
     />
   );

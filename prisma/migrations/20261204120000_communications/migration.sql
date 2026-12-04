@@ -22,7 +22,8 @@ ALTER TABLE "Campaign"
   ADD COLUMN "playKey" TEXT,
   ADD COLUMN "audience" TEXT,
   ADD COLUMN "subject" TEXT,
-  ADD COLUMN "body" TEXT;
+  ADD COLUMN "body" TEXT,
+  ADD COLUMN "materialId" TEXT;
 
 ALTER TABLE "CampaignSend" ADD COLUMN "messageId" TEXT;
 CREATE INDEX "CampaignSend_messageId_idx" ON "CampaignSend"("messageId");
