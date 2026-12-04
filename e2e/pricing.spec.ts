@@ -40,10 +40,10 @@ test("an admin adds a tier and the worked example prices with it", async ({ page
   await pricing.getByRole("button", { name: "Add quantity tiers" }).click();
   const form = pricing.getByRole("form", { name: "Pricing rule" });
   // Two tiers from the same quantity are refused.
-  await form.getByLabel("Unit price, kwacha (tier 1)").fill("120000");
+  await form.getByLabel("Unit price, K (tier 1)").fill("120000");
   await form.getByRole("button", { name: "Add tier" }).click();
   await form.getByLabel("From units (tier 2)").fill("1");
-  await form.getByLabel("Unit price, kwacha (tier 2)").fill("108000");
+  await form.getByLabel("Unit price, K (tier 2)").fill("108000");
   await form.getByRole("button", { name: "Save rule" }).click();
   await expect(form.getByText("Two tiers start at the same quantity.")).toBeVisible();
   expect(await db.priceRule.count({ where: { productCode: code } })).toBe(0);

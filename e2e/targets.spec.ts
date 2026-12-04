@@ -58,11 +58,11 @@ test("set a rep's target and read attainment on the Forecast page", async ({ pag
     });
   }).toPass({ timeout: 20_000 });
   const form = page.getByRole("form", { name: `Target for ${rep.name}` });
-  await form.getByLabel("Target in kwacha").fill("lots");
+  await form.getByLabel("Target (K)").fill("lots");
   await form.getByRole("button", { name: "Save target" }).click();
   await expect(form.getByRole("alert")).toContainText("Enter the target, like 250000.");
 
-  await form.getByLabel("Target in kwacha").fill("1,000,000");
+  await form.getByLabel("Target (K)").fill("1,000,000");
   await form.getByRole("button", { name: "Save target" }).click();
   await expect(row).toHaveAttribute("data-target-status", "BEHIND");
   await expect(row.locator('[data-col="target"]')).toHaveText("K1M");
@@ -71,7 +71,7 @@ test("set a rep's target and read attainment on the Forecast page", async ({ pag
 
   // Hitting it: a target at the closed value.
   await row.getByRole("button", { name: `Set target for ${rep.name}` }).click();
-  await form.getByLabel("Target in kwacha").fill("400000");
+  await form.getByLabel("Target (K)").fill("400000");
   await form.getByRole("button", { name: "Save target" }).click();
   await expect(row).toHaveAttribute("data-target-status", "HIT");
   await expect(row.locator('[data-col="attainment"]')).toHaveText("100%");
