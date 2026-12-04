@@ -1,6 +1,6 @@
 // campaigns module - input rules and shared types.
 
-import { CampaignStatus, SendTimeMode } from "@prisma/client";
+import { SendTimeMode, type CampaignStatus } from "@prisma/client";
 import { z } from "zod";
 
 import { BULK_MAX } from "@/modules/messages/types";
