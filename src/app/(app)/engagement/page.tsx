@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
@@ -42,7 +43,7 @@ export default async function EngagementPage({
 
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Engagement</h1>
+      <SectionHeader />
       <EngagementChartCard months={months} filtered={!!params.q || params.types.length > 0} />
       <EngagementLog
         params={params}

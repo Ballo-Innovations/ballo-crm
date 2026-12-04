@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
@@ -29,7 +30,7 @@ export default async function CampaignsPage() {
   ]);
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Campaigns</h1>
+      <SectionHeader />
       <CampaignsView
         campaigns={campaigns}
         team={team}

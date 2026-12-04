@@ -1,5 +1,7 @@
 "use client";
 
+import { SectionHeader } from "@/components/shell/section-header";
+
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Plus, Search } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -131,14 +133,16 @@ export function MessagesInbox({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-[26px] font-bold tracking-tight">Messages</h1>
-        {canSend && !empty && (
-          <AppButton variant="hero" icon={Plus} onClick={() => setComposeOpen(true)}>
-            New message
-          </AppButton>
-        )}
-      </div>
+      <SectionHeader
+        actions={
+          canSend &&
+          !empty && (
+            <AppButton variant="hero" icon={Plus} onClick={() => setComposeOpen(true)}>
+              New message
+            </AppButton>
+          )
+        }
+      />
 
       {empty ? (
         <section className="bg-card rounded-card p-4 md:p-[26px]">

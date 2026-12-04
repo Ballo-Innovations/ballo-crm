@@ -1,10 +1,11 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import { GhostRows, LoaderPill } from "@/components/shared/page-states";
 
 /** First load of the chart and the event log: a placeholder and ghost rows (design system, "Empty, loading and error"). */
 export default function Loading() {
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Engagement</h1>
+      <SectionHeader />
       <section
         aria-label="Loading the engagement chart"
         className="bg-card rounded-card p-4 md:p-[26px]"
