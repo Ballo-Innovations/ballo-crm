@@ -5,7 +5,10 @@
 
 import type { DraftTask } from "@/lib/narrative-client";
 import { fieldLabel, isMergeField, type MergeFieldKey } from "@/modules/templates/service";
-import { checkFacts, type Accepted as FactsAccepted } from "@/modules/intelligence/narrative/service";
+import {
+  checkFacts,
+  type Accepted as FactsAccepted,
+} from "@/modules/intelligence/narrative/service";
 
 export type Accepted = FactsAccepted | { ok: false; reason: "no subject" | "unknown placeholder" };
 
@@ -333,7 +336,14 @@ export function playOf(key: CampaignKey): CampaignPlay {
 
 /** The fields a play's message may use. */
 export function fieldsOf(play: CampaignPlay | null): MergeField[] {
-  return ["contact_first_name", "company", "sender_name", "owner_name", "meeting_link", ...(play?.fields ?? [])];
+  return [
+    "contact_first_name",
+    "company",
+    "sender_name",
+    "owner_name",
+    "meeting_link",
+    ...(play?.fields ?? []),
+  ];
 }
 
 export type CampaignSuggestion = {
@@ -348,7 +358,9 @@ export type CampaignSuggestion = {
 };
 
 /** Plays with people in them, biggest first; equal sizes keep the table order. Empty ones drop. */
-export function rankSuggestions(counts: Partial<Record<CampaignKey, number>>): CampaignSuggestion[] {
+export function rankSuggestions(
+  counts: Partial<Record<CampaignKey, number>>,
+): CampaignSuggestion[] {
   return CAMPAIGN_PLAYS.map((p, order) => ({ p, order, count: counts[p.key] ?? 0 }))
     .filter((x) => x.count > 0)
     .sort((a, b) => b.count - a.count || a.order - b.order)
@@ -447,7 +459,9 @@ export function buildDraftPrompt(f: DraftFacts): string {
     `Use these placeholders, in double braces exactly as written, where they fit: ${fields}. Use no other placeholder.`,
     `${TONE_HINT[f.tone ?? "friendly"]} One clear question or call to action. Do not invent any number, price, date, discount or product name. Do not use quotation marks or long dashes.`,
     LANGUAGE_HINT[f.language ?? "en"],
-    ...(f.record?.length ? ["It goes to one person: use what their record says where it helps."] : []),
+    ...(f.record?.length
+      ? ["It goes to one person: use what their record says where it helps."]
+      : []),
     "",
     ...draftFactLines(f),
   ].join("\n");
@@ -495,9 +509,13 @@ export function acceptDraft(reply: string, f: DraftFacts): Accepted {
   const allowed = new Set<string>(fieldsOf(f.play));
   const used = placeholdersIn(`${draft.subject} ${draft.body}`);
   if (used.some((p) => !allowed.has(p))) return { ok: false, reason: "unknown placeholder" };
-  if (draft.body.length > DRAFT_LIMITS[f.channel].maxChars) return { ok: false, reason: "too long" };
+  if (draft.body.length > DRAFT_LIMITS[f.channel].maxChars)
+    return { ok: false, reason: "too long" };
   // The facts check reads the text with its placeholders taken out, so "{{contact_first_name}}" is no word.
-  const flat = `${draft.subject ? `${draft.subject}. ` : ""}${draft.body}`.replace(PLACEHOLDER, "x");
+  const flat = `${draft.subject ? `${draft.subject}. ` : ""}${draft.body}`.replace(
+    PLACEHOLDER,
+    "x",
+  );
   const checked = checkFacts(flat, {
     texts: draftFactLines(f),
     numbers: [],
@@ -634,18 +652,86 @@ export function checkMessage(
   if (channel === "sms") {
     const size = smsParts(personalise(body, {}));
     if (size.segments > 1)
-      notes.push({ level: "warn", text: `About ${size.segments} SMS parts per person: each part is charged.` });
+      notes.push({
+        level: "warn",
+        text: `About ${size.segments} SMS parts per person: each part is charged.`,
+      });
     if (size.unicode)
-      notes.push({ level: "warn", text: "A special character makes this a Unicode SMS, so each part holds 70 characters." });
+      notes.push({
+        level: "warn",
+        text: "A special character makes this a Unicode SMS, so each part holds 70 characters.",
+      });
   }
   if (!/[?]/.test(body) && !/\b(call|reply|book|meet|let me know|visit)\b/i.test(body))
-    notes.push({ level: "warn", text: "No question or call to action: say what you want them to do." });
+    notes.push({
+      level: "warn",
+      text: "No question or call to action: say what you want them to do.",
+    });
   const lower = `${m.subject} ${body}`.toLowerCase();
   const hits = SPAMMY.filter((w) => lower.includes(w));
-  if (hits.length) notes.push({ level: "warn", text: `Words that read as spam: ${hits.join(", ")}.` });
+  if (hits.length)
+    notes.push({ level: "warn", text: `Words that read as spam: ${hits.join(", ")}.` });
   if (channel === "email" && m.subject.length > 70)
     notes.push({ level: "info", text: "Long subject: phones cut it at about 40 characters." });
   if (!placeholdersIn(`${m.subject} ${body}`).length)
     notes.push({ level: "info", text: "Not personalised: add a field such as the first name." });
   return notes;
+}
+
+/** Days with no reply after a lead campaign before its silent leads are offered for disqualifying. */
+export const SILENT_AFTER_DAYS = 7;
+
+/** A lead still open, sent to over SILENT_AFTER_DAYS ago, that never replied. */
+export function isSilentLead(
+  s: { sentAt: Date | null; repliedAt: Date | null; leadStatus: string | null },
+  now: Date,
+): boolean {
+  return (
+    !!s.sentAt &&
+    !s.repliedAt &&
+    (s.leadStatus === "NEW" || s.leadStatus === "CONTACTED") &&
+    +now - +s.sentAt >= SILENT_AFTER_DAYS * 86_400_000
+  );
+}
+
+export type SendTimeRow = { channel: string; sentAt: Date; repliedAt: Date | null };
+export type SendTimeCell = {
+  channel: string;
+  weekday: number;
+  hour: number;
+  sent: number;
+  replied: number;
+};
+
+/** Sends and replies by channel, local weekday and hour: what `bestHour` reads. */
+export function aggregateSendTimes(rows: SendTimeRow[], timeZone: string): SendTimeCell[] {
+  const cells = new Map<string, SendTimeCell>();
+  for (const r of rows) {
+    const { weekday, hour } = localClock(r.sentAt, timeZone);
+    const k = `${r.channel}|${weekday}|${hour}`;
+    const c = cells.get(k) ?? { channel: r.channel, weekday, hour, sent: 0, replied: 0 };
+    c.sent++;
+    if (r.repliedAt) c.replied++;
+    cells.set(k, c);
+  }
+  return [...cells.values()];
+}
+
+/** Fewest sends on a channel before a person's reply rate on it counts. */
+const BEST_CHANNEL_MIN = 2;
+
+/**
+ * The channel a person answers on most, from their past campaign messages; only a channel they
+ * can be reached on, and only with enough history. Null when nothing stands out.
+ */
+export function bestChannel(
+  history: { channel: CampaignChannel; sent: number; replied: number }[],
+  reach: { email: boolean; phone: boolean },
+): CampaignChannel | null {
+  const ok = (c: CampaignChannel) => (c === "email" ? reach.email : reach.phone);
+  const ranked = history
+    .filter((h) => ok(h.channel) && h.sent >= BEST_CHANNEL_MIN && h.replied > 0)
+    .map((h) => ({ c: h.channel, rate: h.replied / h.sent }))
+    .sort((a, b) => b.rate - a.rate);
+  return ranked[0]?.c ?? null;
 }

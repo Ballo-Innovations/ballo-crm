@@ -41,6 +41,9 @@ import { getEmailTemplates, listTemplateRows } from "@/modules/contracts/queries
 import { getRuleSettings } from "@/modules/intelligence/rules/queries";
 
 import { ApiDocsTab } from "./api-docs-tab";
+import { getCommsRules } from "@/modules/campaigns/settings";
+
+import { CommsTab } from "./comms-tab";
 import { ContractsTab } from "./contracts-tab";
 import { ApiKeysTab } from "./api-keys-tab";
 import { DoNotContactLoading, DoNotContactTab } from "./do-not-contact-tab";
@@ -84,6 +87,7 @@ const TABS = [
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
   { key: "dnc", label: "Do not contact" },
+  { key: "comms", label: "Messaging rules" },
   { key: "integrations", label: "Integrations" },
   { key: "billing", label: "Billing" },
 ] as const;
@@ -199,6 +203,8 @@ export default async function SettingsPage({
           <Suspense fallback={<DoNotContactLoading />}>
             <DoNotContactSection user={user} />
           </Suspense>
+        ) : tab === "comms" ? (
+          <CommsTab rules={await getCommsRules(user).catch(() => "error" as const)} />
         ) : tab === "webhooks" ? (
           <WebhooksTab view={await listWebhookEndpoints(user).catch(() => "error" as const)} />
         ) : tab === "api" ? (

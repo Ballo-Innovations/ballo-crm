@@ -179,7 +179,10 @@ export async function saveSequence(user: SessionUser, raw: unknown): Promise<{ i
     },
     async () => {
       if (input.id) {
-        const existing = await db.sequence.findFirst({ where: { id: input.id }, select: { id: true } });
+        const existing = await db.sequence.findFirst({
+          where: { id: input.id },
+          select: { id: true },
+        });
         if (!existing) throw new AppError("NOT_FOUND", "That sequence is not available.");
         await db.$transaction([
           db.sequenceStep.deleteMany({ where: { sequenceId: input.id } }),
@@ -294,7 +297,12 @@ export async function stopSequencesOnReply(
       data: { status: EnrolmentStatus.STOPPED, stoppedReason: "Replied", nextRunAt: null },
     });
     await db.sequenceEvent.create({
-      data: { enrolmentId: e.id, stepOrder: e.currentStep, kind: SequenceEventKind.REPLIED, at: now },
+      data: {
+        enrolmentId: e.id,
+        stepOrder: e.currentStep,
+        kind: SequenceEventKind.REPLIED,
+        at: now,
+      },
     });
   }
   return active.length;
@@ -321,7 +329,11 @@ export async function stopEnrolment(user: SessionUser, raw: unknown): Promise<{ 
     () =>
       db.sequenceEnrolment.update({
         where: { id: e.id },
-        data: { status: EnrolmentStatus.STOPPED, stoppedReason: "Stopped by hand", nextRunAt: null },
+        data: {
+          status: EnrolmentStatus.STOPPED,
+          stoppedReason: "Stopped by hand",
+          nextRunAt: null,
+        },
       }),
   );
   return { id: e.id };
@@ -331,7 +343,10 @@ export async function stopEnrolment(user: SessionUser, raw: unknown): Promise<{ 
  * The comms tick's sequence part: each due enrolment runs its current step, as the person who
  * enrolled it, then moves to the next step after its wait, or is done. Outside quiet hours only.
  */
-export async function runDueSequenceSteps(organisationId: string, now: Date = new Date()): Promise<number> {
+export async function runDueSequenceSteps(
+  organisationId: string,
+  now: Date = new Date(),
+): Promise<number> {
   const settings = await commsSettings(organisationId);
   if (inQuietHours(localClock(now, settings.timeZone).hour, settings.quietStart, settings.quietEnd))
     return 0;
@@ -408,7 +423,12 @@ async function runStep(
     action: SequenceAction;
     taskKind: TaskKind | null;
     taskTitle: string | null;
-    template: { channel: keyof typeof CHANNEL_OF; subject: string | null; body: string; active: boolean } | null;
+    template: {
+      channel: keyof typeof CHANNEL_OF;
+      subject: string | null;
+      body: string;
+      active: boolean;
+    } | null;
   },
   now: Date,
 ): Promise<{ kind: SequenceEventKind; detail: string | null }> {
@@ -416,11 +436,19 @@ async function runStep(
   const who = e.contactId
     ? await db.contact.findFirst({
         where: { id: e.contactId },
-        select: { firstName: true, lastName: true, accountId: true, account: { select: { name: true } } },
+        select: {
+          firstName: true,
+          lastName: true,
+          accountId: true,
+          account: { select: { name: true } },
+        },
       })
     : null;
   const lead = e.leadId
-    ? await db.lead.findFirst({ where: { id: e.leadId }, select: { contactName: true, company: true } })
+    ? await db.lead.findFirst({
+        where: { id: e.leadId },
+        select: { contactName: true, company: true },
+      })
     : null;
   const name = who ? `${who.firstName} ${who.lastName}`.trim() : (lead?.contactName ?? "");
 
@@ -440,7 +468,8 @@ async function runStep(
   }
 
   const t = step.template;
-  if (!t || !t.active) return { kind: SequenceEventKind.FAILED, detail: "The template is switched off." };
+  if (!t || !t.active)
+    return { kind: SequenceEventKind.FAILED, detail: "The template is switched off." };
   const fields: MergeValues = {
     contact_first_name: who?.firstName ?? firstNameOf(lead?.contactName ?? ""),
     company: who?.account.name ?? lead?.company ?? "",

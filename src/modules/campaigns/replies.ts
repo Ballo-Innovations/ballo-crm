@@ -84,9 +84,20 @@ export const NEXT_STEPS: Record<ReplyLabel, NextStep[]> = {
 
 const RULES: { label: ReplyLabel; words: RegExp }[] = [
   { label: "UNSUBSCRIBE", words: /\b(stop|unsubscribe|remove me|no more|leka|siya)\b/i },
-  { label: "WRONG_PERSON", words: /\b(wrong person|not the right|no longer (work|with)|left the company|speak to|contact (my|our) )/i },
-  { label: "NOT_NOW", words: /\b(not now|later|next (month|quarter|year)|busy|no budget|not at the moment|after)\b/i },
-  { label: "INTERESTED", words: /\b(yes|interested|sounds good|let'?s (meet|talk)|call me|send (me )?(a )?(quote|proposal|details)|book|available)\b/i },
+  {
+    label: "WRONG_PERSON",
+    words:
+      /\b(wrong person|not the right|no longer (work|with)|left the company|speak to|contact (my|our) )/i,
+  },
+  {
+    label: "NOT_NOW",
+    words: /\b(not now|later|next (month|quarter|year)|busy|no budget|not at the moment|after)\b/i,
+  },
+  {
+    label: "INTERESTED",
+    words:
+      /\b(yes|interested|sounds good|let'?s (meet|talk)|call me|send (me )?(a )?(quote|proposal|details)|book|available)\b/i,
+  },
   { label: "QUESTION", words: /\?|\b(how much|what is|price|cost|when can|do you)\b/i },
 ];
 
@@ -117,7 +128,10 @@ export type ReplyAssist = {
  * Help for the latest reply in a conversation: its label, next steps and a suggested answer.
  * Null when the conversation has no reply.
  */
-export async function replyAssist(user: SessionUser, contactId: string): Promise<ReplyAssist | null> {
+export async function replyAssist(
+  user: SessionUser,
+  contactId: string,
+): Promise<ReplyAssist | null> {
   assertCan(user, "engagement.log");
   const db = tenantDb(user.organisationId);
   const reply = await db.engagementEvent.findFirst({
@@ -158,7 +172,9 @@ export async function replyAssist(user: SessionUser, contactId: string): Promise
     `Our company replies to: ${reply.contact?.firstName ?? "the customer"} at ${reply.account.name}`,
     `Their message: ${text}`,
     `Kind of reply: ${REPLY_LABEL_TEXT[label]}`,
-    ...(reply.account.opportunities[0] ? [`Open deal: ${reply.account.opportunities[0].name}`] : []),
+    ...(reply.account.opportunities[0]
+      ? [`Open deal: ${reply.account.opportunities[0].name}`]
+      : []),
     `Sender: ${user.name}`,
   ];
   const fallback = FALLBACK_REPLY[label];

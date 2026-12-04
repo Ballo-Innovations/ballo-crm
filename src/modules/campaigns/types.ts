@@ -72,7 +72,11 @@ export const launchSchema = z
         message: `Keep it under ${CAMPAIGN_BODY_MAX[v.channel].toLocaleString("en-GB")} characters.`,
       });
     if (v.variantB && !v.variantB.body)
-      ctx.addIssue({ code: "custom", path: ["variantB"], message: "Write version B, or remove it." });
+      ctx.addIssue({
+        code: "custom",
+        path: ["variantB"],
+        message: "Write version B, or remove it.",
+      });
     if (v.sendTime === SendTimeMode.SCHEDULED && !v.scheduledAt)
       ctx.addIssue({ code: "custom", path: ["scheduledAt"], message: "Pick when to send." });
   });
@@ -136,6 +140,8 @@ export type CampaignRow = {
   winner: string | null;
   /** Deals on the recipients' accounts created or moved within 30 days of the send. */
   dealsMoved: number;
+  /** Leads sent to a week ago or more that never replied and are still open. */
+  silentLeads: number;
   canApprove: boolean;
 };
 
