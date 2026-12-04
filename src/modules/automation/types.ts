@@ -1,9 +1,10 @@
 // automation module - types and the rule form (E14-05).
 
-import { Grade, LeadChannel, LeadStatus, Stage } from "@prisma/client";
+import { Grade, LeadChannel, LeadStatus } from "@prisma/client";
 import { z } from "zod";
 
 import { DEFAULT_CURRENCY, toMinorUnits } from "@/lib/money";
+import { STAGE_KEY_PATTERN } from "@/modules/pipeline/types";
 
 import {
   LEAD_TRIGGERS,
@@ -26,7 +27,10 @@ const many = <T extends Record<string, string>>(values: T, message: string) =>
 const conditionsSchema = z
   .object({
     grades: many(Grade, "Pick grades from the list."),
-    stages: many(Stage, "Pick stages from the list."),
+    stages: z
+      .array(z.string().regex(STAGE_KEY_PATTERN, "Pick stages from the list."))
+      .max(20)
+      .optional(),
     sectors: z.array(sectorKeySchema).max(20).optional(),
     channels: many(LeadChannel, "Pick channels from the list."),
     leadStatuses: many(LeadStatus, "Pick statuses from the list."),

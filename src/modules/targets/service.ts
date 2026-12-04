@@ -1,15 +1,15 @@
 // targets module - pure rules (E17-03): periods, attainment, gap, coverage and on-track status.
 // The forecast definitions (closed, commit, best case) are the dashboards spec's.
 
-import { Stage, type Grade } from "@prisma/client";
+import type { Grade } from "@prisma/client";
 
 import { COMMIT_GRADES } from "@/modules/dashboards/service";
-import { OPEN_STAGES } from "@/modules/pipeline/types";
+import { isOpenStage } from "@/modules/pipeline/service";
+import { type StageKey, WON_STAGE } from "@/modules/pipeline/types";
 
 import type { Period, RepFigures, TargetFigures, TargetStatus } from "./types";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const OPEN: readonly Stage[] = OPEN_STAGES;
 
 export function monthPeriod(year: number, month: number): Period {
   const start = new Date(Date.UTC(year, month, 1));
@@ -67,7 +67,7 @@ export function pickPeriod(key: string | null | undefined, now: Date): Period {
 
 export type TargetDeal = {
   ownerId: string;
-  stage: Stage;
+  stage: StageKey;
   grade: Grade;
   amount: number;
   weightedValue: number;
@@ -79,8 +79,8 @@ export function figuresFor(deals: readonly TargetDeal[], period: Period): RepFig
   const out: RepFigures = { closed: 0, commit: 0, best: 0 };
   for (const d of deals) {
     if (d.closeDate < period.start || d.closeDate >= period.end) continue;
-    if (d.stage === Stage.CLOSED_WON) out.closed += d.amount;
-    if (OPEN.includes(d.stage)) {
+    if (d.stage === WON_STAGE) out.closed += d.amount;
+    if (isOpenStage(d.stage)) {
       out.best += d.weightedValue;
       if (COMMIT_GRADES.includes(d.grade)) out.commit += d.weightedValue;
     }

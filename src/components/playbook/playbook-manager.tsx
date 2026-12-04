@@ -20,14 +20,15 @@ import { cn } from "@/lib/utils";
 import { useSectors } from "@/components/sectors/sectors-provider";
 import { SectorOptions } from "@/components/sectors/sector-options";
 import { sectorName } from "@/modules/sectors/service";
-import { STAGE_LABEL } from "@/modules/pipeline/types";
+import { StageName, useStageConfig } from "@/components/pipeline/stage-settings";
+import { openStages, stageName } from "@/modules/pipeline/service";
 import {
   createObjectionAction,
   deleteObjectionAction,
   saveGuideAction,
   updateObjectionAction,
 } from "@/modules/playbook/actions";
-import { GUIDE_STAGES, matchObjections } from "@/modules/playbook/service";
+import { matchObjections } from "@/modules/playbook/service";
 import type { GuideView, ObjectionView, PlaybookView } from "@/modules/playbook/types";
 
 const FIELD =
@@ -74,7 +75,15 @@ const GUIDE_COLUMNS: Column<GuideView>[] = [
       </span>
     ),
   },
-  { key: "stage", header: "Stage", cell: (g) => <Pill>{STAGE_LABEL[g.stageKey]}</Pill> },
+  {
+    key: "stage",
+    header: "Stage",
+    cell: (g) => (
+      <Pill>
+        <StageName stage={g.stageKey} />
+      </Pill>
+    ),
+  },
   { key: "count", header: "Questions", numeric: true, cell: (g) => g.questions.length },
 ];
 
@@ -84,6 +93,7 @@ const GUIDE_COLUMNS: Column<GuideView>[] = [
  */
 export function PlaybookManager({ view }: { view: PlaybookView | "error" }) {
   const router = useRouter();
+  const stages = useStageConfig();
   const [openId, setOpenId] = useOpenParam();
   const [query, setQuery] = useState("");
   const objections = useMemo(
@@ -111,7 +121,7 @@ export function PlaybookManager({ view }: { view: PlaybookView | "error" }) {
         : objection
           ? "Objection"
           : guide
-            ? `${guide.productName}, ${STAGE_LABEL[guide.stageKey]}`
+            ? `${guide.productName}, ${stageName(stages, guide.stageKey)}`
             : "Playbook";
 
   return (
@@ -499,8 +509,12 @@ function GuideForm({
   onDone: (id: string | null) => void;
 }) {
   const router = useRouter();
+  // Guides are for the organisation's open stages (E12-17); a new one starts at the second.
+  const choices = openStages(useStageConfig());
   const [productCode, setProductCode] = useState(guide?.productCode ?? "");
-  const [stageKey, setStageKey] = useState<string>(guide?.stageKey ?? "DISCOVER");
+  const [stageKey, setStageKey] = useState<string>(
+    guide?.stageKey ?? (choices[1] ?? choices[0])?.stage ?? "",
+  );
   const [text, setText] = useState(guide?.questions.join("\n") ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, start] = useTransition();
@@ -561,9 +575,9 @@ function GuideForm({
             ))}
           </Select>
           <Select label="Stage" value={stageKey} onChange={setStageKey} error={errors.stageKey}>
-            {GUIDE_STAGES.map((s) => (
-              <option key={s} value={s}>
-                {STAGE_LABEL[s]}
+            {choices.map((s) => (
+              <option key={s.stage} value={s.stage}>
+                {s.name}
               </option>
             ))}
           </Select>

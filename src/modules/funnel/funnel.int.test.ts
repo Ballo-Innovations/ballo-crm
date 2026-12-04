@@ -1,4 +1,4 @@
-import type { Stage } from "@prisma/client";
+import type { StageKey as Stage } from "@/modules/pipeline/types";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";

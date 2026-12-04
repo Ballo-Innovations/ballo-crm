@@ -1,7 +1,8 @@
 // snapshots module (E17-04) - weekly forecast snapshots, what changed between two, and forecast
 // accuracy once a period has closed.
 
-import type { Grade, Stage } from "@prisma/client";
+import type { Grade } from "@prisma/client";
+import type { StageKey as Stage } from "@/modules/pipeline/types";
 
 /** A deal as a snapshot holds it. */
 export type SnapDeal = {

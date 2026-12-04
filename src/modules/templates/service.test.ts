@@ -219,7 +219,9 @@ describe("the template form", () => {
     expect(errorsOf({ ...ok, body: "a".repeat(481) }).body).toBe(
       "Keep an SMS under 480 characters.",
     );
-    expect(errorsOf({ ...ok, stageKey: "MAYBE" }).stageKey).toBe("Pick a stage from the list.");
+    expect(errorsOf({ ...ok, stageKey: "maybe later" }).stageKey).toBe(
+      "Pick a stage from the list.",
+    );
     expect(templateInputSchema.parse({ ...ok, stageKey: "NEGOTIATE" }).stageKey).toBe("NEGOTIATE");
   });
 });

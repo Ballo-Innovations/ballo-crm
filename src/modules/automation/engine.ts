@@ -4,7 +4,9 @@
 
 import "server-only";
 
-import { Role, Stage, type Prisma } from "@prisma/client";
+import { Role, type Prisma } from "@prisma/client";
+
+import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 
 import { withAudit } from "@/lib/audit";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
@@ -39,7 +41,6 @@ type Rule = {
   actions: Action[];
 };
 
-const OPEN_STAGES: Stage[] = [Stage.QUALIFY, Stage.DISCOVER, Stage.PROPOSE, Stage.NEGOTIATE];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH = 200;
 
@@ -498,7 +499,7 @@ export async function runTimedAutomations(
       const cutoff = new Date(now.getTime() - fewest * DAY_MS);
       const deals = await db.opportunity.findMany({
         where: {
-          stage: { in: OPEN_STAGES },
+          stage: OPEN_STAGE_FILTER,
           lastActivityAt: { lte: cutoff },
         },
         select: DEAL_SELECT,

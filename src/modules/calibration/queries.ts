@@ -5,13 +5,14 @@ import "server-only";
 import type { SessionUser } from "@/lib/auth";
 import { assertRole, opportunityReadFilter } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
+import { LOST_STAGE, WON_STAGE } from "@/modules/pipeline/types";
 import { committeeCoverage } from "@/modules/abm/service";
 import { winRateRange } from "@/modules/competitors/service";
 
 import { byBand, byFactor, byGrade, scoreAtClose, type ClosedDeal } from "./service";
 import { CALIBRATION_ROLES, type CalibrationView } from "./types";
 
-const CLOSED = ["CLOSED_WON", "CLOSED_LOST"] as const;
+const CLOSED = [WON_STAGE, LOST_STAGE];
 
 /**
  * Closed deals with an expected close date in the range, each with the score it had when it
@@ -60,11 +61,11 @@ export async function getCalibration(
   }
   const scored: ClosedDeal[] = [];
   for (const d of deals) {
-    const at = closedAt.get(d.id) ?? (d.stage === "CLOSED_WON" ? d.wonAt : null);
+    const at = closedAt.get(d.id) ?? (d.stage === WON_STAGE ? d.wonAt : null);
     const point = scoreAtClose(d.scoreHistory, at);
     if (!point) continue;
     scored.push({
-      won: d.stage === "CLOSED_WON",
+      won: d.stage === WON_STAGE,
       score: point.score,
       grade: point.grade,
       factors: {

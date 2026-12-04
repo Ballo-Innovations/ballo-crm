@@ -8,11 +8,10 @@ import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { assertCan, canEditRecord, opportunityReadFilter } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
+import { LOST_STAGE, OPEN_STAGE_FILTER, WON_STAGE } from "@/modules/pipeline/types";
 
 import { competitorWinRates, winRateRange } from "./service";
 import type { Battlecard, DealCompetitors, WinRatesView } from "./types";
-
-const OPEN_STAGES = ["QUALIFY", "DISCOVER", "PROPOSE", "NEGOTIATE"] as const;
 
 const CARD_SELECT = {
   id: true,
@@ -23,7 +22,7 @@ const CARD_SELECT = {
   questions: true,
   active: true,
   updatedAt: true,
-  _count: { select: { deals: { where: { opportunity: { stage: { in: [...OPEN_STAGES] } } } } } },
+  _count: { select: { deals: { where: { opportunity: { stage: OPEN_STAGE_FILTER } } } } },
 } satisfies Prisma.CompetitorSelect;
 
 function card(c: Prisma.CompetitorGetPayload<{ select: typeof CARD_SELECT }>): Battlecard {
@@ -116,7 +115,7 @@ export async function getCompetitorWinRates(
       where: {
         AND: [
           opportunityReadFilter(user),
-          { stage: { in: ["CLOSED_WON", "CLOSED_LOST"] } },
+          { stage: { in: [WON_STAGE, LOST_STAGE] } },
           { closeDate: { gte: range.from, lte: range.to } },
         ],
       },
@@ -124,7 +123,7 @@ export async function getCompetitorWinRates(
     }),
   ]);
   const closed = deals.map((d) => ({
-    won: d.stage === "CLOSED_WON",
+    won: d.stage === WON_STAGE,
     competitorIds: d.competitors.map((c) => c.competitorId),
   }));
   return {

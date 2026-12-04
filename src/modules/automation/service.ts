@@ -3,7 +3,9 @@
 // per-event action cap, and when a timed rule has already run for a record.
 // No database and no clock in here.
 
-import { Grade, LeadChannel, LeadStatus, Stage } from "@prisma/client";
+import { Grade, LeadChannel, LeadStatus } from "@prisma/client";
+
+import { DEFAULT_STAGES, type StageKey } from "@/modules/pipeline/types";
 import { DEFAULT_SECTOR_KEYS, type SectorKey } from "@/modules/sectors/types";
 
 export type EntityKind = "Lead" | "Opportunity" | "Task" | "Contract" | "Subscription";
@@ -54,7 +56,13 @@ export function triggerOf(key: TriggerKey) {
  */
 export const CONDITIONS = [
   { key: "grades", label: "Grade", kind: "multi", options: Object.values(Grade) },
-  { key: "stages", label: "Deal stage", kind: "multi", options: Object.values(Stage) },
+  // The standard keys; the rule form offers the organisation's own stages instead (E12-17).
+  {
+    key: "stages",
+    label: "Deal stage",
+    kind: "multi",
+    options: DEFAULT_STAGES.map((s) => s.stage),
+  },
   { key: "sectors", label: "Sector", kind: "multi", options: [...DEFAULT_SECTOR_KEYS] },
   { key: "minAmount", label: "Deal amount at least", kind: "amount", options: [] },
   { key: "ownerIds", label: "Owner", kind: "multi", options: [] },
@@ -66,7 +74,7 @@ export type Conditions = {
   /** For DEAL_IDLE and RENEWAL_DUE. */
   days?: number;
   grades?: Grade[];
-  stages?: Stage[];
+  stages?: StageKey[];
   sectors?: SectorKey[];
   /** Ngwee. */
   minAmount?: number;
@@ -103,7 +111,7 @@ export const RUN_LOG_SIZE = 20;
 /** What is known about the record an event is about. Absent means unknown. */
 export type Facts = {
   grade?: Grade | null;
-  stage?: Stage | null;
+  stage?: StageKey | null;
   sector?: SectorKey | null;
   amount?: number | null;
   ownerId?: string | null;

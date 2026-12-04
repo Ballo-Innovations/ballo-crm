@@ -10,12 +10,18 @@ import {
   LeadStatus,
   Lifecycle,
   QuoteStatus,
-  Stage,
   Tier,
 } from "@prisma/client";
 import { z } from "zod";
 
-export const REPORT_SOURCES = ["leads", "deals", "accounts", "activities", "contracts", "quotes"] as const;
+export const REPORT_SOURCES = [
+  "leads",
+  "deals",
+  "accounts",
+  "activities",
+  "contracts",
+  "quotes",
+] as const;
 export type ReportSource = (typeof REPORT_SOURCES)[number];
 
 export const SOURCE_LABEL: Record<ReportSource, string> = {
@@ -57,7 +63,8 @@ export const SOURCE_FIELDS: Record<ReportSource, readonly ReportField[]> = {
   deals: [
     { key: "name", label: "Deal", kind: "text" },
     account,
-    { key: "stage", label: "Stage", kind: "enum", values: Object.values(Stage) },
+    // The stage key (E12-17): each organisation has its own stages, so any key, as text.
+    { key: "stage", label: "Stage", kind: "text" },
     { key: "grade", label: "Grade", kind: "enum", values: Object.values(Grade) },
     sector,
     { key: "amount", label: "Amount", kind: "money" },
@@ -133,7 +140,10 @@ export const MAX_GROUPS = 50;
 /** The shape of a definition; `checkDefinition` then checks it against the source's fields. */
 export const definitionSchema = z.object({
   source: z.enum(REPORT_SOURCES, { message: "Pick what the report is about." }),
-  columns: z.array(z.string().max(40)).max(MAX_COLUMNS, `Up to ${MAX_COLUMNS} columns.`).default([]),
+  columns: z
+    .array(z.string().max(40))
+    .max(MAX_COLUMNS, `Up to ${MAX_COLUMNS} columns.`)
+    .default([]),
   filters: z
     .array(
       z.object({

@@ -7,7 +7,10 @@ import { AppError } from "@/lib/errors";
 import { assertCan, canEditRecord, opportunityReadFilter } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 
-import { GUIDE_STAGES, guideFor, matchObjections, questionsOf, type DealContext } from "./service";
+import { getStageConfig } from "@/modules/pipeline/queries";
+import { isOpenStage } from "@/modules/pipeline/service";
+
+import { guideFor, matchObjections, questionsOf, type DealContext } from "./service";
 import {
   PLAYBOOK_EDITORS,
   type DealDiscovery,
@@ -50,6 +53,8 @@ export async function getPlaybook(user: SessionUser): Promise<PlaybookView> {
       select: { id: true, productCode: true, stageKey: true, questions: true, updatedAt: true },
     }),
   ]);
+  // Guides sort by the stage's place in the organisation's pipeline (E12-17).
+  const order = (await getStageConfig(db)).map((s) => s.stage);
   return {
     objections,
     guides: guides
@@ -64,7 +69,7 @@ export async function getPlaybook(user: SessionUser): Promise<PlaybookView> {
       .sort(
         (a, b) =>
           a.productName.localeCompare(b.productName) ||
-          GUIDE_STAGES.indexOf(a.stageKey) - GUIDE_STAGES.indexOf(b.stageKey),
+          order.indexOf(a.stageKey) - order.indexOf(b.stageKey),
       ),
     products: [...names]
       .map(([code, name]) => ({ code, name }))
@@ -99,7 +104,7 @@ export async function getDealDiscovery(
   assertCan(user, "records.view");
   const db = tenantDb(user.organisationId);
   const deal = await visibleDeal(db, user, opportunityId);
-  const closed = !GUIDE_STAGES.includes(deal.stage);
+  const closed = !isOpenStage(deal.stage);
   const [guides, answers, names] = await Promise.all([
     closed || !deal.productCodes.length
       ? Promise.resolve([])

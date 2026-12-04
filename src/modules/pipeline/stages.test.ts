@@ -70,7 +70,7 @@ describe("the standard stage list", () => {
     const sql = readFileSync(
       fileURLToPath(
         new URL(
-          "../../../prisma/migrations/20261203180000_pipeline_stage_keys/migration.sql",
+          "../../../prisma/migrations/20261204100000_pipeline_stage_keys/migration.sql",
           import.meta.url,
         ),
       ),

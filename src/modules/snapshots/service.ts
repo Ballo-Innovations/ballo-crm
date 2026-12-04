@@ -1,9 +1,9 @@
 // snapshots module - pure rules (E17-04): the weekly slot, the diff between two snapshots as a
 // waterfall, and forecast accuracy for a closed period.
 
-import { Stage } from "@prisma/client";
+import { isOpenStage } from "@/modules/pipeline/service";
 
-import { OPEN_STAGES } from "@/modules/pipeline/types";
+import { LOST_STAGE, WON_STAGE } from "@/modules/pipeline/types";
 
 import {
   CHANGE_ORDER,
@@ -13,7 +13,6 @@ import {
   type SnapshotDiff,
 } from "./types";
 
-const OPEN: readonly Stage[] = OPEN_STAGES;
 const inPeriod = (d: Date, p: { start: Date; end: Date }) => d >= p.start && d < p.end;
 
 /** Monday 00:00 UTC of the week a moment falls in: the weekly job takes one snapshot a week. */
@@ -35,7 +34,7 @@ export const START_WINDOW_DAYS = 14;
 
 /** A deal's value to the period's open pipeline: its amount when open and closing in the period. */
 export function openValue(d: SnapDeal | undefined, period: { start: Date; end: Date }): number {
-  return d && OPEN.includes(d.stage) && inPeriod(d.closeDate, period) ? d.amount : 0;
+  return d && isOpenStage(d.stage) && inPeriod(d.closeDate, period) ? d.amount : 0;
 }
 
 /**
@@ -75,14 +74,14 @@ export function diffSnapshots(
     let kind: ChangeKind | null = null;
     if (!a) kind = vb > 0 ? "ADDED" : null;
     else if (!b) kind = va > 0 ? "REMOVED" : null;
-    else if (b.stage === Stage.CLOSED_WON && OPEN.includes(a.stage)) kind = va > 0 ? "WON" : null;
-    else if (b.stage === Stage.CLOSED_LOST && OPEN.includes(a.stage)) kind = va > 0 ? "LOST" : null;
+    else if (b.stage === WON_STAGE && isOpenStage(a.stage)) kind = va > 0 ? "WON" : null;
+    else if (b.stage === LOST_STAGE && isOpenStage(a.stage)) kind = va > 0 ? "LOST" : null;
     else if (va > 0 && vb === 0) kind = "PUSHED_OUT";
     else if (va === 0 && vb > 0) kind = "PULLED_IN";
     else if (vb > va) kind = "AMOUNT_UP";
     else if (vb < va) kind = "AMOUNT_DOWN";
     if (kind) buckets.get(kind)!.push(row);
-    if (a && b && a.stage !== b.stage && OPEN.includes(a.stage) && OPEN.includes(b.stage)) {
+    if (a && b && a.stage !== b.stage && isOpenStage(a.stage) && isOpenStage(b.stage)) {
       moved.push(row);
     }
   }

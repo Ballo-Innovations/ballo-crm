@@ -2,7 +2,7 @@
 // objections fit a deal (its products and sector) and a search, and which discovery questions
 // a deal's products ask at its stage. Nothing here writes text: an empty guide stays empty.
 
-import type { Stage } from "@prisma/client";
+import type { StageKey as Stage } from "@/modules/pipeline/types";
 import { type SectorKey } from "@/modules/sectors/types";
 
 export type ObjectionCore = {
@@ -122,6 +122,3 @@ export function guideFor(
   }
   return out;
 }
-
-/** Discovery questions are asked of open deals; a closed deal has no guide. */
-export const GUIDE_STAGES: readonly Stage[] = ["QUALIFY", "DISCOVER", "PROPOSE", "NEGOTIATE"];
