@@ -89,6 +89,15 @@ export function RecommendationCards({
                   {Math.round(c.probability * 100)}%
                 </span>
               </div>
+              {c.hold && (
+                <div
+                  data-recommendation-hold
+                  className="border-ink flex flex-col gap-1 rounded-2xl border px-3 py-2"
+                >
+                  <span className="text-xs font-bold">{c.hold.label}</span>
+                  <span className="text-xs leading-snug">{c.hold.why}</span>
+                </div>
+              )}
               <p data-testid="recommendation-narrative" className="text-[13px] leading-snug">
                 {c.narrativeSource === "ai" && (
                   <Sparkles
@@ -109,6 +118,20 @@ export function RecommendationCards({
                   ))}
                 </ul>
               )}
+              <span className="flex flex-wrap gap-x-3 gap-y-1">
+                <Link
+                  href={`/products?open=${encodeURIComponent(c.productCode)}`}
+                  className="text-xs font-semibold underline underline-offset-2"
+                >
+                  Product sheet
+                </Link>
+                <Link
+                  href={`/materials?product=${encodeURIComponent(c.productCode)}`}
+                  className="text-xs font-semibold underline underline-offset-2"
+                >
+                  Proof material
+                </Link>
+              </span>
               {canCreate && (
                 <Link
                   href={`/pipeline?open=new&account=${accountId}&product=${c.productCode}`}

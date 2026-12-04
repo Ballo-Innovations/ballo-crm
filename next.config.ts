@@ -12,8 +12,13 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/**": ["./node_modules/.pnpm/pdfkit@*/node_modules/pdfkit/js/standard-fonts/**"],
   },
-  // Lets pages call forbidden() for a real 403 (role checks, E0-05).
-  experimental: { authInterrupts: true },
+  experimental: {
+    // Lets pages call forbidden() for a real 403 (role checks, E0-05).
+    authInterrupts: true,
+    // Record files (E15-06) are up to 10 MB; the middleware buffers the body, so it must hold
+    // a 10 MB file plus the multipart envelope, or the upload arrives cut short.
+    middlewareClientMaxBodySize: "11mb",
+  },
   // Old module URLs from before the nav followed the design system.
   async redirects() {
     return [

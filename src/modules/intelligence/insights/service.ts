@@ -183,6 +183,43 @@ const RULES: readonly Rule[] = [
   },
   // E7-06: one insight per contract at its 90, 60 and 30 day marks. The mark is in the link, so
   // reaching the next mark replaces the insight with a new one, and a re-run changes nothing.
+  // E19-04: a handover running late tells the account owner, once per account.
+  function overdueHandovers({ overdueHandovers = [] }) {
+    const byAccount = new Map<string, typeof overdueHandovers>();
+    for (const h of overdueHandovers) {
+      byAccount.set(h.accountId, [...(byAccount.get(h.accountId) ?? []), h]);
+    }
+    return [...byAccount.values()].map((hs) => {
+      const steps = hs.flatMap((h) => h.steps);
+      const first = hs[0]!;
+      return {
+        type: "HANDOVER_OVERDUE" as const,
+        severity: "WARNING" as const,
+        title: `${first.accountName}: ${count(steps.length, "handover step is", "handover steps are")} overdue`,
+        body: `"${steps[0]}" on ${first.dealName} is past its date. Chase it so the customer goes live on time.`,
+        linkHref: `/accounts?open=${first.accountId}`,
+        accountId: first.accountId,
+      };
+    });
+  },
+  // E19-05: an open High or Critical case tells the account owner, and holds upsell there.
+  function openCases({ openCases = [] }) {
+    const byAccount = new Map<string, typeof openCases>();
+    for (const c of openCases)
+      byAccount.set(c.accountId, [...(byAccount.get(c.accountId) ?? []), c]);
+    return [...byAccount.values()].map((cases) => {
+      const first = cases.find((c) => c.severity === "CRITICAL") ?? cases[0]!;
+      const more = cases.length - 1;
+      return {
+        type: "OPEN_CASE" as const,
+        severity: "WARNING" as const,
+        title: `${first.accountName}: ${first.severity === "CRITICAL" ? "critical" : "high"} support case open`,
+        body: `"${first.subject}"${more ? ` and ${count(more, "other case", "other cases")}` : ""} need${more ? "" : "s"} resolving. Hold upsell until then.`,
+        linkHref: `/accounts?open=${first.accountId}&section=cases`,
+        accountId: first.accountId,
+      };
+    });
+  },
   function contractRenewals({ renewals = [], now }) {
     return renewals.flatMap((c) => {
       const days = Math.ceil((c.endDate.getTime() - now.getTime()) / DAY_MS);

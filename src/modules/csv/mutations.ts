@@ -12,6 +12,9 @@ import { AppError } from "@/lib/errors";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { loadDefs } from "@/modules/customfields/queries";
+import { loadDupRecords } from "@/modules/duplicates/queries";
+import { RULE_LABEL, matchesFor } from "@/modules/duplicates/service";
 import { resolveLeadOwner } from "@/modules/pipeline/service";
 import { getSectors } from "@/modules/sectors/queries";
 
@@ -26,9 +29,12 @@ const importSchema = z.object({
 async function validate(user: SessionUser | null, raw: unknown) {
   const actor = assertCan(user, "records.edit");
   const { csv } = parseInput(importSchema, raw);
-  // Sectors are matched against the organisation's own list (E12-15).
-  const sectors = await getSectors(actor);
-  const result = validateLeadRows(parseCsv(csv), sectors);
+  // Sectors are matched against the organisation's own list (E12-15); active custom fields too (E18-03).
+  const [sectors, defs] = await Promise.all([
+    getSectors(actor),
+    loadDefs(tenantDb(actor.organisationId), "LEAD", { activeOnly: true }),
+  ]);
+  const result = validateLeadRows(parseCsv(csv), sectors, defs);
   if (result.error) throw new AppError("VALIDATION", result.error);
   return { actor, rows: result.rows };
 }
@@ -38,12 +44,38 @@ export async function previewLeadImport(
   user: SessionUser | null,
   raw: unknown,
 ): Promise<LeadImportPreview> {
-  const { rows } = await validate(user, raw);
+  const { actor, rows } = await validate(user, raw);
   const valid = rows.filter((r) => r.data).length;
+  // E18-04: rows that look like a lead already here are flagged, not dropped.
+  const existing = await loadDupRecords(tenantDb(actor.organisationId), "LEAD");
+  const out = rows.map(({ data, ...r }) => {
+    if (!data) return r;
+    const [match] = matchesFor(
+      "LEAD",
+      {
+        id: `line-${r.line}`,
+        title: data.company,
+        subtitle: "",
+        createdAt: new Date(),
+        fields: {},
+        email: data.email ?? null,
+        phone: data.phone ?? null,
+        name: data.company,
+      },
+      existing,
+    );
+    return match
+      ? {
+          ...r,
+          duplicateOf: `${match.record.title} (${match.rules.map((k) => RULE_LABEL[k].toLowerCase()).join(", ")})`,
+        }
+      : r;
+  });
   return {
-    rows: rows.map(({ data: _data, ...r }) => r),
+    rows: out,
     valid,
     invalid: rows.length - valid,
+    duplicates: out.filter((r) => "duplicateOf" in r && r.duplicateOf).length,
   };
 }
 

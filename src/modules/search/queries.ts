@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, can, type RbacUser } from "@/lib/rbac";
+import { customTextIds, loadDefs } from "@/modules/customfields/queries";
 
 import { initialsOf, searchTerm } from "./service";
 import { SEARCH_PER_GROUP, type SearchResult } from "./types";
@@ -19,12 +20,21 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
   const has = { contains: q, mode: "insensitive" as const };
   const account: Prisma.AccountWhereInput = accountReadFilter(user);
   const words = q.split(" ");
+  // E18-03: text custom fields are searched too.
+  const defs = await loadDefs(db, undefined, { activeOnly: true });
+  const [accountIds, contactIds, dealIds] = await Promise.all(
+    (["ACCOUNT", "CONTACT", "OPPORTUNITY"] as const).map((e) =>
+      customTextIds(user.organisationId, e, defs, q, 50),
+    ),
+  );
+  const byCustom = (ids: string[] | undefined) => (ids?.length ? [{ id: { in: ids } }] : []);
   const contactWhere: Prisma.ContactWhereInput = {
     account,
     OR: [
       { firstName: has },
       { lastName: has },
       { email: has },
+      ...byCustom(contactIds),
       ...(words.length > 1
         ? [
             {
@@ -38,9 +48,9 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
     ],
   };
   const take = SEARCH_PER_GROUP;
-  const [accounts, contacts, opps, contracts] = await Promise.all([
+  const [accounts, contacts, opps, contracts, products, objections] = await Promise.all([
     db.account.findMany({
-      where: { AND: [account, { name: has }] },
+      where: { AND: [account, { OR: [{ name: has }, ...byCustom(accountIds)] }] },
       select: { id: true, name: true, city: true, sectorOption: { select: { name: true } } },
       orderBy: { name: "asc" },
       take,
@@ -59,7 +69,7 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
       take,
     }),
     db.opportunity.findMany({
-      where: { account, name: has },
+      where: { account, OR: [{ name: has }, ...byCustom(dealIds)] },
       select: { id: true, name: true, stage: true, account: { select: { name: true } } },
       orderBy: { updatedAt: "desc" },
       take,
@@ -68,6 +78,20 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
       where: { account, title: has },
       select: { id: true, title: true, status: true, account: { select: { name: true } } },
       orderBy: { endDate: "asc" },
+      take,
+    }),
+    // E15-02: product sheets, by name, code or what the product is.
+    db.product.findMany({
+      where: { OR: [{ name: has }, { code: has }, { summary: has }] },
+      select: { code: true, name: true, category: true },
+      orderBy: { name: "asc" },
+      take,
+    }),
+    // E15-08: objections, by what the buyer says or the approved answer.
+    db.objection.findMany({
+      where: { OR: [{ text: has }, { answer: has }] },
+      select: { id: true, text: true, answer: true },
+      orderBy: { text: "asc" },
       take,
     }),
   ]);
@@ -107,6 +131,22 @@ export async function searchRecords(user: RbacUser, raw: string): Promise<Search
       subtitle: `${c.account.name} · ${cap(c.status)}`,
       initials: initialsOf(c.title),
       href: `/contracts?open=${c.id}`,
+    })),
+    ...products.map((p) => ({
+      id: `product:${p.code}`,
+      group: "Products" as const,
+      title: p.name,
+      subtitle: `${p.category} · product sheet`,
+      initials: initialsOf(p.name),
+      href: `/products?open=${encodeURIComponent(p.code)}`,
+    })),
+    ...objections.map((o) => ({
+      id: `objection:${o.id}`,
+      group: "Objections" as const,
+      title: o.text,
+      subtitle: o.answer.length > 80 ? `${o.answer.slice(0, 79)}...` : o.answer,
+      initials: "OB",
+      href: `/playbook?open=o:${o.id}`,
     })),
   ];
 }

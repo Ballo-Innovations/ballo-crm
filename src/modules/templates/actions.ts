@@ -1,0 +1,80 @@
+"use server";
+
+// templates module - Message templates with merge fields (E14-04).
+//
+// Server actions: the session user -> the checked, validated, audited write in mutations.ts.
+
+import { revalidatePath } from "next/cache";
+
+import { getSessionUser, type SessionUser } from "@/lib/auth";
+import { AppError } from "@/lib/errors";
+import { errorResponse, type ErrorBody } from "@/lib/validation";
+
+import {
+  addStarterTemplates,
+  createTemplate,
+  deleteTemplate,
+  setTemplateActive,
+  updateTemplate,
+} from "./mutations";
+import { listComposerTemplates, resolveTemplate, TEMPLATE_MANAGERS } from "./queries";
+
+export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
+
+async function run<T>(
+  work: (user: SessionUser) => Promise<T>,
+  changed = true,
+): Promise<ActionResult<T>> {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+    const data = await work(user);
+    if (changed) {
+      revalidatePath("/templates");
+      revalidatePath("/settings");
+    }
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+export async function createTemplateAction(input: Record<string, string>) {
+  return run(async (user) => (await createTemplate(user, input)).id);
+}
+
+export async function updateTemplateAction(id: string, input: Record<string, string>) {
+  return run(async (user) => (await updateTemplate(user, id, input)).id);
+}
+
+export async function setTemplateActiveAction(id: string, active: boolean) {
+  return run(async (user) => (await setTemplateActive(user, id, active)).active);
+}
+
+export async function deleteTemplateAction(id: string) {
+  return run((user) => deleteTemplate(user, id));
+}
+
+export async function addStarterTemplatesAction() {
+  return run((user) => addStarterTemplates(user));
+}
+
+/** The templates the composer offers for a channel and the record's stage. */
+export async function listComposerTemplatesAction(input: { channel: string; stageKey?: string }) {
+  return run(
+    async (user) => ({
+      templates: await listComposerTemplates(user, input),
+      /** Managers and admins get a link to write templates. */
+      canManage: TEMPLATE_MANAGERS.includes(user.role),
+    }),
+    false,
+  );
+}
+
+/** A template filled in for one record, with the fields that still need a value. */
+export async function resolveTemplateAction(
+  id: string,
+  subject: { type: "contact" | "lead" | "opportunity"; id: string },
+) {
+  return run((user) => resolveTemplate(user, id, subject), false);
+}

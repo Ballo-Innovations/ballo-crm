@@ -9,11 +9,15 @@ import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
 import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
+import { formatZMW } from "@/lib/money";
 import { parseInput } from "@/lib/validation";
 import { getAdapter } from "@/modules/integrations/registry";
 import type { SafeAdapter } from "@/modules/integrations/types";
+import { fireContractSigned } from "@/modules/automation/engine";
+import { emitWebhookEvent } from "@/modules/webhooks/deliver";
 import { createNotifications } from "@/modules/notifications/mutations";
 import { contractSigned } from "@/modules/notifications/service";
+import { annualValueOf } from "@/modules/quotes/service";
 
 import { formatDate } from "@/lib/dates";
 import { assertCan, assertRole, can } from "@/lib/rbac";
@@ -165,7 +169,18 @@ export async function createContract(user: SessionUser, input: unknown) {
     data.opportunityId
       ? db.opportunity.findUnique({
           where: { id: data.opportunityId },
-          select: { id: true, accountId: true, stage: true },
+          select: {
+            id: true,
+            accountId: true,
+            stage: true,
+            // E15-04: a deal whose buyer accepted a quote can have its contract before it is won.
+            quotes: {
+              where: { status: "ACCEPTED" },
+              orderBy: { decidedAt: "desc" },
+              take: 1,
+              select: { lines: { select: { total: true, setupFee: true, termMonths: true } } },
+            },
+          },
         })
       : null,
   ]);
@@ -179,12 +194,25 @@ export async function createContract(user: SessionUser, input: unknown) {
     if (
       !opportunity ||
       opportunity.accountId !== account.id ||
-      opportunity.stage !== "CLOSED_WON"
+      (opportunity.stage !== "CLOSED_WON" && !opportunity.quotes.length)
     ) {
-      throw new AppError("VALIDATION", "Contracts come from won deals on the same account.");
+      throw new AppError(
+        "VALIDATION",
+        "Contracts come from won deals or accepted quotes on the same account.",
+      );
     }
   }
   const checked = checkValues(template.body, data.values);
+  // E15-05: the contract carries the accepted (and, if needed, approved) quote's prices and is
+  // never lower than them.
+  const accepted = opportunity?.quotes[0];
+  if (accepted) {
+    const floor = annualValueOf(accepted.lines);
+    if (checked.annualValue < floor) {
+      const message = `The annual value can't be lower than the accepted quote's ${formatZMW(floor)}.`;
+      throw new AppError("VALIDATION", message, { annualValue: message });
+    }
+  }
   const title = data.title || `${account.name} - ${template.name}`;
   return withAudit(
     {
@@ -767,6 +795,11 @@ export async function signContract(input: unknown, meta: { ip: string | null }, 
       ),
       null,
     );
+    await fireContractSigned(signer.organisationId, result.contractId);
+    await emitWebhookEvent(signer.organisationId, "contract.signed", {
+      kind: "contract",
+      id: result.contractId,
+    });
   }
   return { status: result.status, contractId: result.contractId, title: result.title };
 }

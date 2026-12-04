@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomFieldValues } from "@/components/customfields/custom-field-values";
 import { Term } from "@/components/shared/term";
 import { useState } from "react";
 import Link from "next/link";
@@ -11,6 +12,12 @@ import { DockedDrawer } from "@/components/shared/docked-drawer";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
 import { GradeBadge, Pill } from "@/components/shared/pills";
+import { CasesTab } from "@/components/cases/cases-tab";
+import { FilesPanel } from "@/components/files/files-panel";
+import { HandoverPanel } from "@/components/handover/handover-panel";
+import { openCasesLabel } from "@/modules/cases/service";
+import { SEVERITY_LABEL, type SeverityCount } from "@/modules/cases/types";
+import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { formatZMW, formatZMWCompact } from "@/lib/money";
 import { formatHealth } from "@/modules/accounts/service";
 import type { AccountDeal, RecommendationCard } from "@/modules/intelligence/types";
@@ -71,6 +78,7 @@ export function AccountDrawer({
   canSyncEspf = false,
   editFields = null,
   owners = [],
+  openCases = [],
 }: {
   open: boolean;
   /** Another account was picked and is on its way. */
@@ -102,6 +110,8 @@ export function AccountDrawer({
   editFields?: AccountEditFields | null;
   /** Who a manager or admin may hand the account to; empty hides the Owner field. */
   owners?: { id: string; name: string }[];
+  /** Open support cases by severity, shown above the tabs (E19-05). */
+  openCases?: SeverityCount[];
 }) {
   const STAGE_LABEL = stageLabels(useStageConfig());
   const account = overview && overview !== "error" && !loading ? overview : null;
@@ -117,22 +127,43 @@ export function AccountDrawer({
       avatar={account && <EntityAvatar name={account.name} />}
       tabs={
         account && (
-          <div role="tablist" aria-label="Account sections" className="flex flex-wrap gap-1.5">
-            {SECTIONS.map((t) => (
+          <div className="flex flex-col gap-2">
+            {openCases.length > 0 && (
               <button
-                key={t.key}
                 type="button"
-                role="tab"
-                aria-selected={section === t.key}
-                onClick={() => onSectionChange(t.key)}
-                className={cn(
-                  "h-9 rounded-full px-4 text-sm font-semibold transition-colors",
-                  section === t.key ? "bg-ink text-shell" : "bg-soft hover:bg-line",
-                )}
+                onClick={() => onSectionChange("cases")}
+                data-open-cases
+                className="flex flex-wrap items-center gap-1.5 self-start text-left text-xs"
+                aria-label={`Open cases: ${openCasesLabel(openCases)}. Show cases`}
               >
-                {t.label}
+                <span className="text-mute font-semibold">Open cases</span>
+                {openCases.map((c) => (
+                  <Pill
+                    key={c.severity}
+                    strong={c.severity === "HIGH" || c.severity === "CRITICAL"}
+                  >
+                    {c.count} {SEVERITY_LABEL[c.severity].toLowerCase()}
+                  </Pill>
+                ))}
               </button>
-            ))}
+            )}
+            <div role="tablist" aria-label="Account sections" className="flex flex-wrap gap-1.5">
+              {SECTIONS.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={section === t.key}
+                  onClick={() => onSectionChange(t.key)}
+                  className={cn(
+                    "h-9 rounded-full px-4 text-sm font-semibold transition-colors",
+                    section === t.key ? "bg-ink text-shell" : "bg-soft hover:bg-line",
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
         )
       }
@@ -151,6 +182,10 @@ export function AccountDrawer({
           text="It may have been removed, or it belongs to another team."
           actions={null}
         />
+      ) : section === "cases" ? (
+        <div role="tabpanel" aria-label="Cases">
+          <CasesTab key={`cases-${account.id}`} accountId={account.id} />
+        </div>
       ) : section === "timeline" ? (
         <div role="tabpanel" aria-label="Timeline">
           <TimelineTab timeline={timeline} loading={sectionLoading} onRetry={onRetry} />
@@ -237,6 +272,14 @@ export function AccountDrawer({
             />
             {account.city && <Stat label="City" value={account.city} />}
           </dl>
+          <CustomFieldValues
+            entity="ACCOUNT"
+            values={account.customFields}
+            className="grid grid-cols-2 gap-2.5 text-sm"
+          />
+          <HandoverPanel key={`handover-${account.id}`} accountId={account.id} />
+          <TasksPanel key={`tasks-${account.id}`} type="account" id={account.id} />
+          <FilesPanel key={`files-${account.id}`} type="account" id={account.id} />
           {deals.length > 0 && (
             <section aria-labelledby="open-deals-h" className="flex flex-col gap-1.5">
               <h3 id="open-deals-h" className="text-[15px] font-semibold">

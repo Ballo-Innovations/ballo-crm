@@ -6,6 +6,7 @@
 import type { CommitteeRole, LeadChannel, LeadKind, Role, Stage } from "@prisma/client";
 
 import { toISODate } from "@/lib/dates";
+import { customParams, customParamsToQuery } from "@/modules/customfields/service";
 
 import { canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
 import { DEFAULT_SECTOR_KEYS, type SectorKey } from "@/modules/sectors/types";
@@ -17,6 +18,8 @@ import {
   GRADES,
   KEY_COMMITTEE_ROLES,
   LEAD_CHANNELS,
+  LEAD_SORTS,
+  LEAD_STATUSES,
   WORKED_LEAD_STATUSES,
   type LeadListParams,
   OPEN_STAGES,
@@ -52,6 +55,8 @@ export function parseLeadListParams(
     status: list(raw.status, WORKED_LEAD_STATUSES),
     sector: list(raw.sector, sectorKeys),
     ...channelParam(list(raw.channel, LEAD_CHANNELS)),
+    ...sortParam(first(raw.sort)),
+    ...customParams(raw),
     page: int(first(raw.page), 1),
     pageSize: int(first(raw.pageSize), LEAD_PAGE_SIZE, 100),
   };
@@ -62,12 +67,20 @@ function channelParam(channel: LeadChannel[]): Pick<LeadListParams, "channel"> {
   return channel.length ? { channel } : {};
 }
 
+/** The sort is left out of the params unless it is one we know, as the channel filter is. */
+function sortParam(raw: string | undefined): Pick<LeadListParams, "sort"> {
+  const sort = LEAD_SORTS.find((s) => s === raw);
+  return sort ? { sort } : {};
+}
+
 export function leadListToQuery(p: LeadListParams): Record<string, string> {
   const out: Record<string, string> = {};
   if (p.q) out.q = p.q;
   if (p.status.length) out.status = p.status.join(",");
   if (p.sector.length) out.sector = p.sector.join(",");
   if (p.channel?.length) out.channel = p.channel.join(",");
+  if (p.sort) out.sort = p.sort;
+  Object.assign(out, customParamsToQuery(p));
   if (p.page !== 1) out.page = String(p.page);
   if (p.pageSize !== LEAD_PAGE_SIZE) out.pageSize = String(p.pageSize);
   return out;

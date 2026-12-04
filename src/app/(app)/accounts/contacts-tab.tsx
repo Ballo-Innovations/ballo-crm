@@ -6,10 +6,16 @@ import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
+import { CustomFieldInputs } from "@/components/customfields/custom-field-inputs";
+import { CustomFieldValues } from "@/components/customfields/custom-field-values";
 import { DrawerActions } from "@/components/shared/docked-drawer";
+import { DuplicateWarning } from "@/components/duplicates/duplicate-warning";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
+import { MaterialPicker } from "@/components/materials/deal-materials";
+import { ObjectionPicker } from "@/components/playbook/deal-playbook";
+import { TemplatePicker } from "@/components/templates/template-picker";
 import { cn } from "@/lib/utils";
 import {
   createContactAction,
@@ -17,8 +23,11 @@ import {
   updateContactAction,
 } from "@/modules/accounts/actions";
 import { formatPhone } from "@/modules/accounts/service";
+import { checkDuplicatesAction, fillBlanksAction } from "@/modules/duplicates/actions";
+import type { DuplicateMatch } from "@/modules/duplicates/queries";
 import { callContactAction, smsContactAction } from "@/modules/integrations/actions";
 import { SMS_MAX } from "@/modules/integrations/types";
+import { smsSizeLabel, unfilledFieldsError } from "@/modules/templates/service";
 import { STANCE_LABEL, STANCES, type ContactRow } from "@/modules/accounts/types";
 
 /** What the page loaded for the tab: the contacts, or an error. */
@@ -186,6 +195,11 @@ export function ContactsTab({
                   )}
                 </div>
               )}
+              <CustomFieldValues
+                entity="CONTACT"
+                values={c.customFields}
+                className="grid grid-cols-2 gap-2 text-[13px]"
+              />
               {canContact && <ContactComms contact={c} />}
             </li>
           ))}
@@ -240,6 +254,12 @@ function ContactComms({ contact }: { contact: ContactRow }) {
 
   function send(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // A template field with no value holds the send and is named (E14-04).
+    const unfilled = unfilledFieldsError(message);
+    if (unfilled) {
+      setError(unfilled);
+      return;
+    }
     startSend(async () => {
       const res = await smsContactAction(contact.id, { message });
       if (!res.ok) {
@@ -286,9 +306,38 @@ function ContactComms({ contact }: { contact: ContactRow }) {
       </div>
       {composing && (
         <form onSubmit={send} className="flex flex-col gap-1.5" noValidate>
-          <label htmlFor={`sms-${contact.id}`} className="text-[13px] font-semibold">
-            Message to {name}
-          </label>
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <label htmlFor={`sms-${contact.id}`} className="text-[13px] font-semibold">
+              Message to {name}
+            </label>
+          </div>
+          <TemplatePicker
+            channel="SMS"
+            subject={{ type: "contact", id: contact.id }}
+            onInsert={(t) => {
+              setMessage(t.body.slice(0, SMS_MAX));
+              setError(
+                t.missing.length
+                  ? `This record has no ${t.missing.map((m) => m.label).join(", ")}. Replace the {{...}} in the message before sending.`
+                  : null,
+              );
+            }}
+          />
+          <MaterialPicker
+            contactId={contact.id}
+            onInsert={(link) => {
+              setMessage((m) => `${m.trimEnd()}${m.trim() ? " " : ""}${link}`.slice(0, SMS_MAX));
+              setError(null);
+            }}
+          />
+          <ObjectionPicker
+            onInsert={(answer) => {
+              setMessage((m) =>
+                `${m.trimEnd()}${m.trim() ? "\n\n" : ""}${answer}`.slice(0, SMS_MAX),
+              );
+              setError(null);
+            }}
+          />
           <textarea
             id={`sms-${contact.id}`}
             name="message"
@@ -311,7 +360,7 @@ function ContactComms({ contact }: { contact: ContactRow }) {
             id={`sms-${contact.id}-help`}
             className={cn("pl-1 text-xs", error ? "text-danger" : "text-mute")}
           >
-            {error ?? `${message.length} / ${SMS_MAX}`}
+            {error ?? `${smsSizeLabel(message)} (up to ${SMS_MAX} characters)`}
           </p>
           <div className="flex justify-end gap-2">
             <AppButton
@@ -353,6 +402,9 @@ function ContactForm({
   const [influence, setInfluence] = useState(String(contact?.influence ?? 3));
   const [stance, setStance] = useState<string>(contact?.stance ?? "NEUTRAL");
   const [saving, startSaving] = useTransition();
+  // E18-04: a new contact that looks like an existing one is held until the user chooses.
+  const [dupes, setDupes] = useState<{ matches: DuplicateMatch[]; input: Fields } | null>(null);
+  const createAnyway = useRef(false);
 
   /** The person is fixing a field: clear its error, and the toast so it never covers Save. */
   function fixing(name: string) {
@@ -370,6 +422,18 @@ function ContactForm({
     const data = Object.fromEntries(new FormData(e.currentTarget)) as Fields;
     const input = { ...data, influence, stance };
     startSaving(async () => {
+      if (!contact && !createAnyway.current) {
+        const check = await checkDuplicatesAction("CONTACT", {
+          email: data.email ?? "",
+          phone: data.phone ?? "",
+        }).catch(() => null);
+        if (check?.ok && check.data.length > 0) {
+          setDupes({ matches: check.data, input: data });
+          return;
+        }
+      }
+      createAnyway.current = false;
+      setDupes(null);
       const res = contact
         ? await updateContactAction(contact.id, input)
         : await createContactAction(accountId, input);
@@ -461,6 +525,37 @@ function ContactForm({
         }}
         error={errors.stance}
       />
+
+      <CustomFieldInputs entity="CONTACT" values={contact?.customFields} errors={errors} />
+
+      {dupes && (
+        <DuplicateWarning
+          kind="contact"
+          matches={dupes.matches}
+          busy={saving}
+          onFill={(id) =>
+            startSaving(async () => {
+              const res = await fillBlanksAction("CONTACT", id, dupes.input).catch(() => null);
+              if (!res?.ok) {
+                notify.error(res?.error.message ?? "The details weren't added. Try again.");
+                return;
+              }
+              notify.success(
+                res.data.filled.length
+                  ? "Details added to the existing contact"
+                  : "The existing contact already has those details",
+              );
+              setDupes(null);
+              router.refresh();
+              onDone();
+            })
+          }
+          onCreateAnyway={() => {
+            createAnyway.current = true;
+            form.current?.requestSubmit();
+          }}
+        />
+      )}
 
       <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onDone} disabled={saving}>

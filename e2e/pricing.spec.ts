@@ -1,110 +1,61 @@
 import { expect, test } from "@playwright/test";
 
-import { expectNoHorizontalScroll } from "./helpers";
+import { expectNoHorizontalScroll, signIn } from "./helpers";
+import { db } from "./db";
 
-// Pricing (SaaS, ADR-005): three plans in Zambian kwacha from src/lib/plans.ts, shown as a
-// section on the landing page and in full on /pricing. Public: no sign-in needed.
+// E15-03: an admin adds a quantity tier to a product and sees the worked example price a line.
+const TAG = `E2EPR${Date.now().toString(36)}`.toUpperCase();
 
-const PLANS = [
-  {
-    id: "starter",
-    name: "Starter",
-    price: "K450",
-    cta: "Start free trial",
-    href: "/signup?plan=starter",
-  },
-  {
-    id: "growth",
-    name: "Growth",
-    price: "K950",
-    cta: "Start free trial",
-    href: "/signup?plan=growth",
-  },
-  {
-    id: "enterprise",
-    name: "Enterprise",
-    price: "Talk to us",
-    cta: "Talk to sales",
-    href: "/enquiry",
-  },
-] as const;
-
-for (const path of ["/#pricing", "/pricing"]) {
-  test(`${path} shows the three plans with kwacha prices and where each button goes`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(path);
-    for (const plan of PLANS) {
-      const card = page.locator(`[data-plan="${plan.id}"]`);
-      await expect(card.getByRole("heading", { level: 3, name: plan.name })).toBeVisible();
-      await expect(card).toContainText(plan.price);
-      await expect(card.getByRole("link", { name: plan.cta })).toHaveAttribute("href", plan.href);
-    }
-    await expect(page.locator('[data-plan="starter"]')).toContainText("per user, per month");
-    await expect(page.locator('[data-plan="starter"]')).toContainText("Up to 5 users");
-    await expect(page.locator('[data-plan="growth"]')).toContainText("Up to 25 users");
-    await expect(page.locator('[data-plan="enterprise"]')).toContainText("Unlimited users");
-    await expect(page.locator('[data-plan="starter"]')).toContainText(
-      "14-day free trial. No card needed.",
-    );
+test.afterAll(async () => {
+  const rules = await db.priceRule.findMany({
+    where: { productCode: { startsWith: TAG } },
+    select: { id: true },
   });
-}
-
-test("Growth is the recommended plan, marked in the lime signal", async ({ page }) => {
-  await page.goto("/pricing");
-  const tag = page.getByText("Recommended", { exact: true });
-  await expect(tag).toHaveCount(1);
-  await expect(page.locator('[data-plan="growth"]').getByText("Recommended")).toBeVisible();
-  await expect(tag).toHaveCSS("background-color", "rgb(198, 242, 90)");
+  await db.auditLog.deleteMany({ where: { entityId: { in: rules.map((r) => r.id) } } });
+  await db.priceRule.deleteMany({ where: { productCode: { startsWith: TAG } } });
+  await db.product.deleteMany({ where: { code: { startsWith: TAG } } });
+  await db.$disconnect();
 });
 
-test("the landing page's pricing section links to the full comparison", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  const section = page.locator("#pricing");
-  await expect(section.getByRole("heading", { level: 2 })).toContainText("Priced in kwacha,");
-  await section.getByRole("link", { name: "Compare every feature" }).click();
-  await expect(page).toHaveURL(/\/pricing$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Simple pricing, in kwacha.");
-});
+test("an admin adds a tier and the worked example prices with it", async ({ page }, info) => {
+  test.slow();
+  const code = `${TAG}${info.project.name === "desktop" ? "D" : "M"}${info.retry}`.slice(0, 20);
+  await db.product.create({
+    data: { code, name: `Fibre ${code}`, category: "Connectivity", listPrice: 12_000_000 },
+  });
 
-test("/pricing is public and compares the plans feature by feature", async ({ page }) => {
-  await page.goto("/pricing");
-  await expect(page).toHaveURL(/\/pricing$/);
-  const table = page.getByRole("table", { name: "Features by plan" });
-  for (const name of ["Starter", "Growth", "Enterprise"]) {
-    await expect(table.getByRole("columnheader", { name })).toBeVisible();
-  }
-  const users = table.getByRole("row", { name: /^Users/ });
-  await expect(users).toContainText("Up to 5");
-  await expect(users).toContainText("Up to 25");
-  await expect(users).toContainText("Unlimited");
-  // API keys and webhooks: not on Starter, on the other two
-  const api = table.getByRole("row", { name: /^API keys and webhooks/ });
-  await expect(api.getByText("Not included")).toHaveCount(1);
-  await expect(api.getByText("Included", { exact: true })).toHaveCount(2);
-});
+  await signIn(page);
+  await page.goto(`/settings?tab=products&open=${code}`);
+  const drawer = page.getByRole("dialog", { name: `Fibre ${code}` });
+  const pricing = drawer.getByRole("region", { name: "Pricing" });
+  await expect(
+    pricing.getByText("List price K120,000 a unit a year.", { exact: false }),
+  ).toBeVisible({
+    timeout: 20_000,
+  });
+  const example = pricing.getByRole("group", { name: "Worked example" });
+  await example.getByLabel("Units").fill("5");
+  await expect(example.locator("[data-example-total]")).toHaveText("K600,000");
 
-test("the questions open to their answers, including data separation", async ({ page }) => {
-  await page.goto("/pricing");
-  const question = page.getByText("Is our data separate from other companies?");
-  await question.click();
-  await expect(page.getByText("Every company works in its own organisation")).toBeVisible();
-  await page.getByText("How are we billed?").click();
-  await expect(page.getByText("In Zambian kwacha, per active user, per month.")).toBeVisible();
-});
+  await pricing.getByRole("button", { name: "Add quantity tiers" }).click();
+  const form = pricing.getByRole("form", { name: "Pricing rule" });
+  // Two tiers from the same quantity are refused.
+  await form.getByLabel("Unit price, kwacha (tier 1)").fill("120000");
+  await form.getByRole("button", { name: "Add tier" }).click();
+  await form.getByLabel("From units (tier 2)").fill("1");
+  await form.getByLabel("Unit price, kwacha (tier 2)").fill("108000");
+  await form.getByRole("button", { name: "Save rule" }).click();
+  await expect(form.getByText("Two tiers start at the same quantity.")).toBeVisible();
+  expect(await db.priceRule.count({ where: { productCode: code } })).toBe(0);
 
-test("at 390px neither the pricing section nor the pricing page scrolls sideways", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await page.locator("#pricing").scrollIntoViewIfNeeded();
-  await expect(page.locator('[data-plan="growth"]')).toBeVisible();
-  await expectNoHorizontalScroll(page);
-
-  await page.goto("/pricing");
-  await expect(page.locator('[data-plan="enterprise"]')).toBeVisible();
+  // The example follows the draft before it is saved.
+  await form.getByLabel("From units (tier 2)").fill("5");
+  await expect(example.locator("[data-example-total]")).toHaveText("K540,000");
+  await expect(example.getByText("5+ units at the tier price")).toBeVisible();
+  await form.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("Pricing rule saved")).toBeVisible();
+  await expect(pricing.getByText("1+ at K120,000, 5+ at K108,000")).toBeVisible();
+  const rule = await db.priceRule.findFirstOrThrow({ where: { productCode: code } });
+  expect(rule).toMatchObject({ kind: "TIER", active: true });
   await expectNoHorizontalScroll(page);
 });

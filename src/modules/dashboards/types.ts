@@ -178,7 +178,17 @@ export type SalesDeal = {
   lastActivityAt: Date;
 };
 
+/** A rep's closed value this quarter against their quarter target (E17-03). */
+export type QuarterAttainment = {
+  closed: number;
+  /** Null when no target is set for the quarter. */
+  target: number | null;
+  attainment: number | null;
+};
+
 export type SalesDashboard = {
+  /** Per owner id, this quarter's closed value and target; the leaderboard shows it (E17-03). */
+  quarterTargets?: { label: string; byOwner: Record<string, QuarterAttainment> };
   /** The four open stages with the same count, total and weighted as the kanban's columns. */
   stages: { stage: Stage; count: number; total: number; weighted: number }[];
   open: { count: number; total: number; weighted: number };

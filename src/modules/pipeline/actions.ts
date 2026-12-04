@@ -17,6 +17,8 @@ import {
   createLead,
   createOpportunity,
   logActivity,
+  nurtureLead,
+  resumeLead,
   saveStageSettings,
   updateLead,
   updateOpportunity,
@@ -45,6 +47,16 @@ export async function updateLeadAction(leadId: string, input: Record<string, str
   return run(async (user) => (await updateLead(user, leadId, input)).id);
 }
 
+/** Parks a lead until a revisit date (E14-08). */
+export async function nurtureLeadAction(leadId: string, input: Record<string, string>) {
+  return run(async (user) => (await nurtureLead(user, leadId, input)).id);
+}
+
+/** Brings a nurtured lead back now (E14-08). */
+export async function resumeLeadAction(leadId: string) {
+  return run(async (user) => (await resumeLead(user, leadId)).id);
+}
+
 export async function createOpportunityAction(input: Record<string, string>) {
   return run(async (user) => (await createOpportunity(user, input)).id);
 }
@@ -55,7 +67,7 @@ export async function updateOpportunityAction(id: string, input: Record<string, 
 
 export async function changeStageAction(
   id: string,
-  input: { stage: string; lostReason?: string; lostNote?: string },
+  input: { stage: string; lostReason?: string; lostNote?: string; lostToCompetitorId?: string },
 ) {
   return run(async (user) => {
     const o = await changeOpportunityStage(user, id, input);

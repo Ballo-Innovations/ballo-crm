@@ -19,11 +19,19 @@ import {
   useFill,
 } from "@/components/assist/form-assist";
 import { notify } from "@/components/feedback/notify";
+import { CustomFieldInputs } from "@/components/customfields/custom-field-inputs";
+import { CustomFieldValues } from "@/components/customfields/custom-field-values";
 import { DrawerActions } from "@/components/shared/docked-drawer";
 import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { GradeBadge, Pill } from "@/components/shared/pills";
+import { CompetitorsPanel } from "@/components/competitors/deal-competitors";
+import { MaterialsPanel } from "@/components/materials/deal-materials";
+import { DiscoveryPanel, ObjectionsPanel } from "@/components/playbook/deal-playbook";
+import { QuotesPanel } from "@/components/quotes/quotes-panel";
+import { FilesPanel } from "@/components/files/files-panel";
+import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { formatDate, formatRelative } from "@/lib/dates";
 import { formatZMW, formatZMWCompact } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -242,9 +250,24 @@ function DealSummary({
       `${formatDate(deal.closeDate, { year: true })} · ${open ? closeDateLabel(deal.closeDate) : STAGE_LABEL[deal.stage]}`,
     ],
     ["Owner", deal.owner],
-    ["Products", deal.productCodes.length ? deal.productCodes.join(", ") : null],
+    [
+      "Products",
+      deal.productCodes.length ? (
+        // E15-02: each product opens its sheet.
+        <span className="flex flex-wrap gap-x-2">
+          {deal.productCodes.map((code) => (
+            <Link
+              key={code}
+              href={`/products?open=${encodeURIComponent(code)}`}
+              className="underline underline-offset-2"
+            >
+              {code}
+            </Link>
+          ))}
+        </span>
+      ) : null,
+    ],
     ["Budget", deal.budgetConfirmed ? "Confirmed" : "Not confirmed"],
-    ["Competitor", deal.competitorPresent ? "Present" : "None known"],
     ["Lost because", deal.lostReason],
     ["Last activity", formatRelative(deal.lastActivityAt)],
   ];
@@ -397,7 +420,31 @@ function DealSummary({
                   <dd>{v}</dd>
                 </div>
               ))}
+            <CustomFieldValues entity="OPPORTUNITY" values={deal.customFields} bare />
           </dl>
+
+          <TasksPanel key={`tasks-${deal.id}`} type="opportunity" id={deal.id} />
+
+          <FilesPanel key={`files-${deal.id}`} type="opportunity" id={deal.id} />
+
+          <MaterialsPanel
+            key={`materials-${deal.id}-${deal.productCodes.join(",")}`}
+            dealId={deal.id}
+          />
+
+          <QuotesPanel key={`quotes-${deal.id}`} dealId={deal.id} />
+
+          <CompetitorsPanel key={`competitors-${deal.id}`} dealId={deal.id} />
+
+          <DiscoveryPanel
+            key={`discovery-${deal.id}-${deal.stage}-${deal.productCodes.join(",")}`}
+            dealId={deal.id}
+          />
+
+          <ObjectionsPanel
+            key={`objections-${deal.id}-${deal.productCodes.join(",")}`}
+            dealId={deal.id}
+          />
 
           <section aria-labelledby="committee-h" className="flex flex-col gap-2">
             <h3 id="committee-h" className="scroll-mt-4 text-[15px] font-semibold">
@@ -611,7 +658,7 @@ function DealForm({
       amount: String(fd.get("amount") ?? ""),
       closeDate: String(fd.get("closeDate") ?? ""),
       productCodes: String(fd.get("productCodes") ?? ""),
-      competitorPresent: fd.get("competitorPresent") ? "true" : "false",
+      // E15-07: competitors are named in the deal's Competitors section, not switched on here.
       budgetConfirmed: fd.get("budgetConfirmed") ? "true" : "false",
       ...(deal ? {} : { stage: preset }),
       ...(deal && fd.has("ownerId") ? { ownerId: String(fd.get("ownerId") ?? "") } : {}),
@@ -800,16 +847,8 @@ function DealForm({
           />
           Budget confirmed
         </label>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            name="competitorPresent"
-            defaultChecked={deal?.competitorPresent}
-            className="accent-ink size-4"
-          />
-          A competitor is in the running
-        </label>
       </div>
+      <CustomFieldInputs entity="OPPORTUNITY" values={deal?.customFields} errors={errors} />
       {assist && <FormChecks checks={checks} />}
       <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>

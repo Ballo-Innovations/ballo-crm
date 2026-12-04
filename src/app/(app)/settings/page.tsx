@@ -3,6 +3,12 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { forbidden } from "next/navigation";
 
+import { AutomationsManager } from "@/components/automation/automations-manager";
+import { CustomFieldsTab } from "@/components/customfields/custom-fields-tab";
+import { DuplicatesTab } from "@/components/duplicates/duplicates-tab";
+import { HandoverTemplates } from "@/components/handover/handover-templates";
+import { TemplatesManager } from "@/components/templates/templates-manager";
+import { WebhooksTab } from "@/components/webhooks/webhooks-tab";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
@@ -18,10 +24,17 @@ import { parseAuditParams } from "@/modules/cims/service";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { getLeadSourcesView, listSourceRuns } from "@/modules/leadgen/queries";
 import { listInvites } from "@/modules/organisations/queries";
+import { getRuleOptions, listRules } from "@/modules/automation/queries";
+import { listCustomFields } from "@/modules/customfields/queries";
+import { CF_ENTITIES, CF_ENTITY_PARAM } from "@/modules/customfields/types";
+import { listDuplicates } from "@/modules/duplicates/queries";
+import { listHandoverTemplates } from "@/modules/handover/queries";
 import { getLeadProfileView } from "@/modules/lead-profile/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
 import { getSectorSettings } from "@/modules/sectors/queries";
+import { listTemplates } from "@/modules/templates/queries";
+import { listWebhookEndpoints } from "@/modules/webhooks/queries";
 
 import { getEmailTemplates, listTemplateRows } from "@/modules/contracts/queries";
 
@@ -37,6 +50,8 @@ import { LeadSourcesLoading, LeadSourcesTab } from "./lead-sources-tab";
 import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
 import { SectorsLoading, SectorsTab } from "./sectors-tab";
+import { DiscountLimits } from "@/components/quotes/discount-limits";
+import { getDiscountLimits } from "@/modules/quotes/queries";
 import { StagesLoading, StagesTab } from "./stages-tab";
 import { UsersTab } from "./users-tab";
 import { WebhookSecretsLoading, WebhookSecretsSection } from "./webhook-secrets-section";
@@ -49,10 +64,16 @@ const TABS = [
   { key: "products", label: "Products" },
   { key: "stages", label: "Pipeline stages" },
   { key: "sectors", label: "Sectors" },
+  { key: "fields", label: "Custom fields" },
+  { key: "templates", label: "Templates" },
+  { key: "automations", label: "Automations" },
+  { key: "handover", label: "Handover" },
+  { key: "duplicates", label: "Duplicates" },
   { key: "contracts", label: "Contracts" },
   { key: "lead-profile", label: "Lead profile" },
   { key: "lead-sources", label: "Lead sources" },
   { key: "keys", label: "API keys" },
+  { key: "webhooks", label: "Webhooks" },
   { key: "api", label: "API docs" },
   { key: "privacy", label: "Data protection" },
   { key: "dnc", label: "Do not contact" },
@@ -115,6 +136,31 @@ export default async function SettingsPage({
           <Suspense fallback={<SectorsLoading />}>
             <SectorsSection user={user} />
           </Suspense>
+        ) : tab === "automations" ? (
+          <AutomationsManager
+            rules={await listRules(user).catch(() => "error" as const)}
+            options={await getRuleOptions(user).catch(() => ({ owners: [], templates: [] }))}
+          />
+        ) : tab === "fields" ? (
+          <CustomFieldsTab
+            view={await listCustomFields(
+              user,
+              CF_ENTITIES.find((e) => CF_ENTITY_PARAM[e] === raw.ft) ?? "LEAD",
+            ).catch(() => "error" as const)}
+          />
+        ) : tab === "duplicates" ? (
+          <DuplicatesTab
+            view={await listDuplicates(
+              user,
+              raw.dt === "contacts" ? "CONTACT" : raw.dt === "accounts" ? "ACCOUNT" : "LEAD",
+            ).catch(() => "error" as const)}
+          />
+        ) : tab === "handover" ? (
+          <HandoverTemplates
+            view={await listHandoverTemplates(user).catch(() => "error" as const)}
+          />
+        ) : tab === "templates" ? (
+          <TemplatesManager templates={await listTemplates(user).catch(() => "error" as const)} />
         ) : tab === "contracts" ? (
           <ContractsTab
             templates={await listTemplateRows(user).catch(() => "error" as const)}
@@ -125,11 +171,16 @@ export default async function SettingsPage({
             <LeadProfileSection user={user} />
           </Suspense>
         ) : tab === "products" ? (
-          <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
+          <>
+            <ProductsTab products={await listProducts(user).catch(() => "error" as const)} />
+            <DiscountLimits limits={await getDiscountLimits(user).catch(() => "error" as const)} />
+          </>
         ) : tab === "dnc" ? (
           <Suspense fallback={<DoNotContactLoading />}>
             <DoNotContactSection user={user} />
           </Suspense>
+        ) : tab === "webhooks" ? (
+          <WebhooksTab view={await listWebhookEndpoints(user).catch(() => "error" as const)} />
         ) : tab === "api" ? (
           <ApiDocsTab />
         ) : tab === "privacy" ? (

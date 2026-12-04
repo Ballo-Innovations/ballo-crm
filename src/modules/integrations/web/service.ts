@@ -126,6 +126,12 @@ export function isPrivateAddress(ip: string): boolean {
   const lower = ip.toLowerCase();
   const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
   if (mapped) return ipv4Private(mapped[1]!);
+  // The URL parser writes an IPv4-mapped address in hex: [::ffff:127.0.0.1] -> [::ffff:7f00:1].
+  const hex = lower.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (hex) {
+    const [hi, lo] = [parseInt(hex[1]!, 16), parseInt(hex[2]!, 16)];
+    return ipv4Private(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+  }
   if (lower === "::" || lower === "::1") return true;
   const first = parseInt(lower.split(":")[0] || "0", 16);
   return (

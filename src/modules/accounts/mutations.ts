@@ -11,6 +11,8 @@ import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, canEditRecord } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { assertSectorOffered } from "@/modules/sectors/queries";
+import { customFieldsData, customValuesFor } from "@/modules/customfields/mutations";
+import { withoutCustom } from "@/modules/customfields/service";
 
 import { resolveAccountOwner } from "./service";
 import { accountInputSchema, contactInputSchema, type ContactRow } from "./types";
@@ -25,6 +27,7 @@ const CONTACT_FIELDS = {
   phone: true,
   influence: true,
   stance: true,
+  customFields: true,
 } as const;
 
 /**
@@ -61,7 +64,9 @@ export async function createContact(
 ): Promise<ContactRow> {
   const db = tenantDb(user.organisationId);
   await editableAccount(user, accountId);
-  const data = parseInput(contactInputSchema, raw);
+  const data = withoutCustom(parseInput(contactInputSchema, raw));
+  // E18-03: the organisation's custom fields, checked against their definitions.
+  const custom = customFieldsData(await customValuesFor(db, "CONTACT", raw));
   return withAudit<ContactRow & { accountId: string }>(
     {
       actor: user,
@@ -70,7 +75,7 @@ export async function createContact(
       action: "CREATE",
       after: (c: ContactRow) => c,
     },
-    () => db.contact.create({ data: { ...data, accountId }, select: CONTACT_FIELDS }),
+    () => db.contact.create({ data: { ...data, ...custom, accountId }, select: CONTACT_FIELDS }),
   );
 }
 
@@ -81,7 +86,8 @@ export async function updateContact(
 ): Promise<ContactRow> {
   const db = tenantDb(user.organisationId);
   const before = await editableContact(user, contactId);
-  const data = parseInput(contactInputSchema, raw);
+  const data = withoutCustom(parseInput(contactInputSchema, raw));
+  const custom = customFieldsData(await customValuesFor(db, "CONTACT", raw, before.customFields));
   return withAudit<ContactRow & { accountId: string }>(
     {
       actor: user,
@@ -91,7 +97,12 @@ export async function updateContact(
       before,
       after: (c: ContactRow) => c,
     },
-    () => db.contact.update({ where: { id: contactId }, data, select: CONTACT_FIELDS }),
+    () =>
+      db.contact.update({
+        where: { id: contactId },
+        data: { ...data, ...custom },
+        select: CONTACT_FIELDS,
+      }),
   );
 }
 
@@ -119,6 +130,7 @@ const ACCOUNT_EDIT_FIELDS = {
   employees: true,
   sites: true,
   ownerId: true,
+  customFields: true,
 } as const;
 
 /** A user who may own an account: an active member of this organisation. */
@@ -174,7 +186,7 @@ export async function createAccount(user: SessionUser, raw: unknown): Promise<{ 
 export async function updateAccount(user: SessionUser, accountId: string, raw: unknown) {
   const db = tenantDb(user.organisationId);
   await editableAccount(user, accountId);
-  const { ownerId: requested, ...data } = parseInput(accountInputSchema, raw);
+  const { ownerId: requested, ...data } = withoutCustom(parseInput(accountInputSchema, raw));
   const before = await db.account.findUniqueOrThrow({
     where: { id: accountId },
     select: ACCOUNT_EDIT_FIELDS,
@@ -182,6 +194,7 @@ export async function updateAccount(user: SessionUser, accountId: string, raw: u
   // One of the organisation's own sectors, in use (an account keeps an archived one it had).
   await assertSectorOffered(db, data.sector, { current: before.sector });
   const ownerId = resolveAccountOwner(user, before.ownerId, requested);
+  const custom = customFieldsData(await customValuesFor(db, "ACCOUNT", raw, before.customFields));
   if (ownerId !== before.ownerId) await assertActiveOwner(user, ownerId);
   return withAudit(
     {
@@ -195,7 +208,7 @@ export async function updateAccount(user: SessionUser, accountId: string, raw: u
     () =>
       db.account.update({
         where: { id: accountId },
-        data: { ...data, ownerId },
+        data: { ...data, ...custom, ownerId },
         select: ACCOUNT_EDIT_FIELDS,
       }),
   );

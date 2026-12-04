@@ -15,6 +15,9 @@ import {
 } from "@/modules/pipeline/types";
 import { DEFAULT_SECTORS, type SectorOption } from "@/modules/sectors/types";
 
+import { asValues, csvValue, parseValue, withoutCustom } from "@/modules/customfields/service";
+import type { CustomValue, FieldDef } from "@/modules/customfields/types";
+
 import type { LeadImportRow, LeadImportValidation } from "./types";
 
 /** The most rows one import may hold. */
@@ -121,9 +124,15 @@ const LEAD_FIELD: Record<(typeof LEAD_IMPORT_HEADERS)[number], keyof LeadImportR
   Notes: "notes",
 };
 
-export function leadsCsv(rows: readonly LeadRow[]): string {
+/** Custom field columns (E18-03): the label as header, the value as an import reads it. */
+function customCells(defs: readonly FieldDef[], values: unknown): string[] {
+  const v = asValues(values);
+  return defs.map((d) => csvValue(d, v[d.key]));
+}
+
+export function leadsCsv(rows: readonly LeadRow[], defs: readonly FieldDef[] = []): string {
   return toCsv(
-    [...LEAD_IMPORT_HEADERS, "Channel", "Owner", "Created"],
+    [...LEAD_IMPORT_HEADERS, "Channel", "Owner", "Created", ...defs.map((d) => d.label)],
     rows.map((l) => [
       l.company,
       l.contactName,
@@ -136,11 +145,12 @@ export function leadsCsv(rows: readonly LeadRow[]): string {
       l.channel,
       l.owner,
       iso(l.createdAt),
+      ...customCells(defs, l.customFields),
     ]),
   );
 }
 
-export function accountsCsv(rows: readonly AccountRow[]): string {
+export function accountsCsv(rows: readonly AccountRow[], defs: readonly FieldDef[] = []): string {
   return toCsv(
     [
       "Name",
@@ -152,6 +162,7 @@ export function accountsCsv(rows: readonly AccountRow[]): string {
       "Engagement",
       "ARR (ZMW)",
       "Open pipeline (ZMW)",
+      ...defs.map((d) => d.label),
     ],
     rows.map((a) => [
       a.name,
@@ -163,6 +174,7 @@ export function accountsCsv(rows: readonly AccountRow[]): string {
       a.engagementScore,
       kwacha(a.arr),
       kwacha(a.pipeline),
+      ...customCells(defs, a.customFields),
     ]),
   );
 }
@@ -170,6 +182,7 @@ export function accountsCsv(rows: readonly AccountRow[]): string {
 export function opportunitiesCsv(
   cards: readonly BoardCard[],
   owners: ReadonlyMap<string, string>,
+  defs: readonly FieldDef[] = [],
 ): string {
   return toCsv(
     [
@@ -182,6 +195,7 @@ export function opportunitiesCsv(
       "Grade",
       "Owner",
       "Close date",
+      ...defs.map((d) => d.label),
     ],
     cards.map((o) => [
       o.name,
@@ -193,25 +207,34 @@ export function opportunitiesCsv(
       o.grade,
       owners.get(o.ownerId) ?? null,
       iso(o.closeDate),
+      ...customCells(defs, o.customFields),
     ]),
   );
 }
 
-/** The import template: the columns and one example row, with one of the organisation's sectors. */
-export function leadTemplateCsv(sectors: readonly SectorOption[] = DEFAULT_SECTORS): string {
+/** The import template: the columns (custom fields last) and one example row, with one of the
+ *  organisation's sectors. */
+export function leadTemplateCsv(
+  sectors: readonly SectorOption[] = DEFAULT_SECTORS,
+  defs: readonly FieldDef[] = [],
+): string {
   const example = sectors.find((s) => !s.archived);
-  return toCsv(LEAD_IMPORT_HEADERS, [
+  return toCsv(
+    [...LEAD_IMPORT_HEADERS, ...defs.map((d) => d.label)],
     [
-      "Kafue Valley Foods",
-      "Ruth Phiri",
-      "ruth@kafuevalley.example",
-      "097 712 3456",
-      example?.name ?? "",
-      "Trade show",
-      LeadStatus.NEW,
-      "Asked about fibre for three sites",
+      [
+        "Kafue Valley Foods",
+        "Ruth Phiri",
+        "ruth@kafuevalley.example",
+        "097 712 3456",
+        example?.name ?? "",
+        "Trade show",
+        LeadStatus.NEW,
+        "Asked about fibre for three sites",
+        ...defs.map(() => ""),
+      ],
     ],
-  ]);
+  );
 }
 
 // ---------- Import ----------
@@ -237,6 +260,7 @@ const unguard = (s: string) => (/^'[=+\-@\t\r]/.test(s) ? s.slice(1) : s);
 export function validateLeadRows(
   table: readonly string[][],
   sectors: readonly SectorOption[] = DEFAULT_SECTORS,
+  defs: readonly FieldDef[] = [],
 ): LeadImportValidation {
   // A sector is matched by its key or the organisation's name for it; archived ones are refused.
   const sectorLabels = Object.fromEntries(
@@ -245,9 +269,13 @@ export function validateLeadRows(
   const [header, ...body] = table;
   if (!header) return { rows: [], error: "The file is empty." };
   const columns = new Map<keyof LeadImportRow["values"], number>();
+  // E18-03: a column named after an active custom field fills it (a required one must be set).
+  const customColumns = new Map<FieldDef, number>();
   header.forEach((h, i) => {
     const name = LEAD_IMPORT_HEADERS.find((c) => norm(c) === norm(h));
     if (name && !columns.has(LEAD_FIELD[name])) columns.set(LEAD_FIELD[name], i);
+    const def = defs.find((d) => d.active && norm(d.label) === norm(h));
+    if (!name && def && ![...customColumns.keys()].includes(def)) customColumns.set(def, i);
   });
   const missing = (["Company", "Contact name"] as const).filter((c) => !columns.has(LEAD_FIELD[c]));
   if (missing.length) {
@@ -275,14 +303,34 @@ export function validateLeadRows(
     if (parsed.success && parsed.data.sector && !(parsed.data.sector in sectorLabels)) {
       return { line, values, errors: ["Sector: Pick a sector from the list."], data: null };
     }
-    if (parsed.success) {
-      const { ownerId: _ignored, ...data } = parsed.data;
-      return { line, values, errors: [], data: data as Omit<LeadInput, "ownerId"> };
+    const custom: Record<string, CustomValue> = {};
+    const customErrors: string[] = [];
+    for (const [def, i] of customColumns) {
+      const result = parseValue(def, unguard(cells[i] ?? ""));
+      if (!result.ok) customErrors.push(`${def.label}: ${result.message}`);
+      else if (result.value === null && def.required) {
+        customErrors.push(`${def.label}: Enter ${def.label}.`);
+      } else if (result.value !== null) custom[def.key] = result.value;
     }
-    const errors = parsed.error.issues.map((issue) => {
-      const field = String(issue.path[0] ?? "") as keyof LeadImportRow["values"];
-      return `${headerFor.get(field) ?? field}: ${issue.message}`;
-    });
+    if (parsed.success && !customErrors.length) {
+      const { ownerId: _ignored, ...data } = withoutCustom(parsed.data);
+      return {
+        line,
+        values,
+        errors: [],
+        data: {
+          ...(data as Omit<LeadInput, "ownerId" | "customFields">),
+          ...(Object.keys(custom).length ? { customFields: custom } : {}),
+        },
+      };
+    }
+    const errors = [
+      ...(parsed.success ? [] : parsed.error.issues).map((issue) => {
+        const field = String(issue.path[0] ?? "") as keyof LeadImportRow["values"];
+        return `${headerFor.get(field) ?? field}: ${issue.message}`;
+      }),
+      ...customErrors,
+    ];
     return { line, values, errors, data: null };
   });
   return { rows };

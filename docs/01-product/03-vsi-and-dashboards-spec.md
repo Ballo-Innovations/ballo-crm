@@ -38,6 +38,33 @@ Used by the KPI strip and the forecast chart. An opportunity belongs to the mont
 
 Weighted value is the scoring spec's `weighted_value`.
 
+## Targets and attainment (E17-03)
+
+A MANAGER or ADMIN sets a target per rep for a calendar month or quarter, in ngwee (per team once
+teams exist, E18-02). The Forecast page shows, for the chosen period, per rep and in total, using
+the forecast definitions above for deals whose `closeDate` falls in the period:
+
+| Figure     | Formula                                                                      |
+| ---------- | ---------------------------------------------------------------------------- |
+| Target     | The rep's target for exactly that period; "No target set" when there is none |
+| Closed     | Σ amount at Closed Won                                                       |
+| Attainment | Closed ÷ target; shown as a dash for a zero target                           |
+| Gap        | max(0, target − closed)                                                      |
+| Coverage   | Best case ÷ gap (open weighted value over what is left); a dash once met     |
+
+**On-track rule.** With target `T`, closed `C`, commit `M` and best case `B`:
+
+| Status   | When                           |
+| -------- | ------------------------------ |
+| Hit      | `C ≥ T` (a zero target is hit) |
+| On track | `C + M ≥ T`                    |
+| At risk  | `C + B ≥ T`                    |
+| Behind   | otherwise                      |
+
+The total line adds the reps up; its target is the sum of the targets that are set. A rep sees
+their own row. The sales dashboard's leaderboard shows each rep's closed value this quarter as a
+share of their quarter target, or "No target set".
+
 ## Sales dashboard (`/dashboard/sales`)
 
 Pipeline by stage (count, value, weighted), conversion funnel, stale deals (>14d), grade distribution, rep leaderboard.

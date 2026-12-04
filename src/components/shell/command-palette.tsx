@@ -3,7 +3,20 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { CornerDownLeft, Moon, Search, Sun, type LucideIcon } from "lucide-react";
+import {
+  BarChart3,
+  BookOpen,
+  CornerDownLeft,
+  FileText,
+  ListChecks,
+  MessageSquareQuote,
+  Moon,
+  Search,
+  Sun,
+  Swords,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
 import { useTheme } from "next-themes";
 
 import { createActionsFor } from "@/components/shell/create-actions";
@@ -115,6 +128,71 @@ export function CommandPalette({
         run: () => router.push(t.href),
       })),
   ]);
+  // Follow-up pages off the main nav (E14): everyone has tasks; managers and admins the rest.
+  const followUp = [
+    {
+      href: "/tasks",
+      title: "My tasks",
+      icon: ListChecks,
+      keywords: ["tasks", "next steps", "overdue"],
+    },
+    {
+      href: "/competitors",
+      title: "Competitors",
+      icon: Swords,
+      keywords: ["battlecards", "rivals", "competition"],
+    },
+    {
+      href: "/playbook",
+      title: "Playbook",
+      icon: MessageSquareQuote,
+      keywords: ["objections", "answers", "discovery", "questions", "guides"],
+    },
+    {
+      href: "/materials",
+      title: "Proof material",
+      icon: FileText,
+      keywords: ["case studies", "datasheets", "presentations", "collateral", "library"],
+    },
+    {
+      href: "/reports",
+      title: "Reports",
+      icon: BarChart3,
+      keywords: ["report builder", "charts", "export", "csv", "saved reports"],
+    },
+    {
+      href: "/products",
+      title: "Product sheets",
+      icon: BookOpen,
+      keywords: ["products", "catalogue", "knowledge", "faq", "questions"],
+    },
+    ...(role === "ADMIN" || role === "MANAGER"
+      ? [
+          {
+            href: "/automations",
+            title: "Automations",
+            icon: Workflow,
+            keywords: ["rules", "workflow", "when"],
+          },
+          {
+            href: "/templates",
+            title: "Message templates",
+            icon: FileText,
+            keywords: ["templates", "sms", "email"],
+          },
+        ]
+      : []),
+  ];
+  for (const page of followUp) {
+    if (goTo.some((g) => g.id === "go-" + page.href)) continue;
+    goTo.push({
+      id: "go-" + page.href,
+      title: "Go to " + page.title,
+      icon: page.icon,
+      keywords: page.keywords,
+      run: () => router.push(page.href),
+    });
+  }
 
   return (
     <Command.Dialog

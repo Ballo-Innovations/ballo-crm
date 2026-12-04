@@ -230,7 +230,7 @@ test("a won deal opens the new-contract flow prefilled; the contract keeps the d
   await page.goto(`/pipeline?open=${won.id}`);
   await page.getByRole("link", { name: "Generate contract" }).click();
   const modal = page.getByRole("dialog", { name: "New contract" });
-  await expect(modal.getByText(`From the won deal ${won.name}`)).toBeVisible();
+  await expect(modal.getByText(`From the deal ${won.name}`)).toBeVisible();
   await expect(modal.getByLabel("Annual value (ZMW)")).toHaveValue("450000");
   await expect(modal.getByLabel("Customer name")).toHaveValue(account.name);
   await modal.getByLabel("Services").fill("Colocation");

@@ -2,6 +2,7 @@
 
 import type { LeadChannel, Stage } from "@prisma/client";
 
+import { formatDateTime } from "@/lib/dates";
 import { STAGE_LABEL } from "@/modules/pipeline/types";
 
 import type { NotificationDraft } from "./types";
@@ -147,6 +148,29 @@ export function leadConverted(
   };
 }
 
+/** A nurtured lead is back on its owner's list: its date came, or the person wrote in (E14-08). */
+export function leadBackFromNurture(
+  lead: { id: string; company: string; ownerId: string | null; nurtureReason?: string | null },
+  why: "date" | "reply",
+): NotificationDraft {
+  const reason = lead.nurtureReason ? ` You parked it because: ${lead.nurtureReason}` : "";
+  return why === "reply"
+    ? {
+        userId: lead.ownerId,
+        kind: "MESSAGE_RECEIVED",
+        title: `${lead.company} wrote back`,
+        body: `The lead was being nurtured and is back on your list.${reason}`,
+        href: `/leads?open=${lead.id}`,
+      }
+    : {
+        userId: lead.ownerId,
+        kind: "TASK_ASSIGNED",
+        title: `Time to revisit ${lead.company}`,
+        body: `Its nurture date has come, so it is back on your list with a task.${reason}`,
+        href: `/leads?open=${lead.id}`,
+      };
+}
+
 /** Insights worth a ping: warnings and opportunities on an account; plain info stays in the feed. */
 export function insightNotice(
   insight: { title: string; body: string; severity: string; linkHref: string | null },
@@ -159,5 +183,48 @@ export function insightNotice(
     title: insight.title,
     body: insight.body,
     href: insight.linkHref ?? "/intelligence",
+  };
+}
+
+type TaskNotice = {
+  title: string;
+  ownerId: string;
+  dueAt: Date;
+  lead: { id: string; company: string } | null;
+  opportunity: { id: string; name: string } | null;
+  account: { id: string; name: string } | null;
+};
+
+/** Where a task's notification leads: the record it sits on. */
+function taskPlace(task: TaskNotice): { label: string; href: string } {
+  if (task.lead) return { label: task.lead.company, href: `/leads?open=${task.lead.id}` };
+  if (task.opportunity) {
+    return { label: task.opportunity.name, href: `/pipeline?open=${task.opportunity.id}` };
+  }
+  if (task.account) return { label: task.account.name, href: `/accounts?open=${task.account.id}` };
+  return { label: "a record", href: "/tasks" };
+}
+
+/** Someone else gave you a task (E14-02). */
+export function taskAssigned(task: TaskNotice, actor: Actor): NotificationDraft {
+  const place = taskPlace(task);
+  return {
+    userId: task.ownerId,
+    kind: "TASK_ASSIGNED",
+    title: `New task: ${task.title}`,
+    body: `${actor.name} gave you a task on ${place.label}, due ${formatDateTime(task.dueAt)}.`,
+    href: place.href,
+  };
+}
+
+/** A task of yours has reached its time (E14-02). */
+export function taskDue(task: TaskNotice): NotificationDraft {
+  const place = taskPlace(task);
+  return {
+    userId: task.ownerId,
+    kind: "TASK_DUE",
+    title: `Due now: ${task.title}`,
+    body: `Your task on ${place.label} was due ${formatDateTime(task.dueAt)}.`,
+    href: place.href,
   };
 }

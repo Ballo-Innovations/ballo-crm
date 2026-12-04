@@ -33,15 +33,30 @@ describe("prisma migrations", () => {
     // 21 since Notification; 25 with multi-tenancy (ADR-005): Organisation, Membership, Invite
     // and PipelineStage; 26 with PasswordResetToken (self-service reset); 36 with the lead
     // engine (E13-02): LeadEvidence, LeadMessage, LeadIdentity, LeadSource, LeadSourceRun,
-    // ChannelConnection, IntakeLink, WatchedPage, LeadProfile and DoNotContact; 37 with
-    // Payment (E12-10); 38 with WebhookSecret (E12-19); 39 with SectorOption (E12-15).
-    expect(models).toHaveLength(39);
+    // ChannelConnection, IntakeLink, WatchedPage, LeadProfile and DoNotContact; plus Payment, WebhookSecret and SectorOption on dev (E12-10, E12-19, E12-15); 45 with follow-up
+    // (E14-01): Task, MessageTemplate, Sequence, SequenceStep, SequenceEnrolment, SequenceEvent,
+    // AutomationRule, AutomationRun and QueueSnooze; 68 with quoting (E15-01): ProductFaq,
+    // Competitor, OpportunityCompetitor, Objection, DiscoveryGuide, DiscoveryAnswer, SalesAsset,
+    // Attachment, PriceRule, Quote, QuoteLine, QuoteApproval, DiscountLimit, BookingPage,
+    // MeetingType, Availability, Booking, DealRoom, DealRoomStep, DealRoomView, TrackedLink,
+    // MessageEvent and LearningProgress; 77 with capture (E17-01): StageChange, Target,
+    // ForecastSnapshot, ForecastSnapshotDeal, MailboxConnection, SyncedItem, WebVisitor, WebVisit
+    // and SavedReport; 86 with marketing and customer success (E19-01): Segment, SegmentMember,
+    // Campaign, CampaignSend, SendTimeStat, HandoverTemplate, Handover, HandoverItem and
+    // SupportCase; 94 with platform scale (E18-01): Team, TeamMember, Territory, CustomFieldDef,
+    // MergeLog, WebhookEndpoint, WebhookDelivery and PushSubscription.
+    expect(models).toHaveLength(97);
     // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005); 26 with the lead
     // engine's LeadKind, LeadLawfulBasis, LeadTriage, MessageDirection, IdentityKind,
     // LeadSourceRunStatus, ChannelProvider, ConnectionStatus, IntakeLinkKind, DoNotContactKind;
-    // 28 with billing's PaymentStatus and PaymentKind (E12-10); 29 with WebhookKind (E12-19);
-    // 28 once Sector became each organisation's own list (E12-15).
-    expect(enums).toHaveLength(28);
+    // 33 with follow-up (E14-01): TaskKind, TaskSource, TemplateChannel, SequenceAction,
+    // EnrolmentStatus, SequenceEventKind and AutomationRunStatus; 41 with quoting (E15-01):
+    // SalesAssetKind, PriceRuleKind, QuoteStatus, ApprovalStatus, MeetingPlace, BookingStatus,
+    // PlanSide and MessageEventKind; 44 with capture (E17-01): MailboxProvider, MailboxStatus and
+    // SyncedItemKind; 51 with E19-01: SegmentKind, CampaignStatus, SendTimeMode,
+    // CampaignSendStatus, HandoverStatus, CaseSeverity and CaseStatus; 54 with E18-01:
+    // CustomFieldEntity, CustomFieldType and WebhookDeliveryStatus.
+    expect(enums).toHaveLength(56);
   });
 
   it("are locked to PostgreSQL", () => {

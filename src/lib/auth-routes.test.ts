@@ -15,6 +15,9 @@ describe("isPublicPath", () => {
     "/api/auth/callback/credentials",
     "/api/v1/health",
     "/sign/abc123",
+    "/quote/abc123",
+    "/quote/abc123/pdf",
+    "/m/abc123XYZ0",
     "/openapi.json",
     "/api/v1/webhooks/email/inbound",
     "/api/v1/webhooks/balloads",
@@ -33,6 +36,9 @@ describe("isPublicPath", () => {
     "/api/v1/accounts",
     "/loginx",
     "/signature",
+    "/quotes/abc123/pdf",
+    "/materials",
+    "/materials/upload",
     "/api/v1/healthz",
   ])("%s is protected", (path) => {
     expect(isPublicPath(path)).toBe(false);

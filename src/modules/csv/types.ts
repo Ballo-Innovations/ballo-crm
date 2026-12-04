@@ -11,15 +11,22 @@ export type LeadImportRow = {
   line: number;
   values: Partial<Record<LeadImportField, string>>;
   errors: string[];
-  /** The lead to create; null when the row has errors. */
-  data: Omit<LeadInput, "ownerId"> | null;
+  /** The lead to create; null when the row has errors. Custom field values per E18-03. */
+  data:
+    | (Omit<LeadInput, "ownerId" | "customFields"> & {
+        customFields?: Record<string, string | number | boolean>;
+      })
+    | null;
 };
 
 export type LeadImportValidation = { rows: LeadImportRow[]; error?: string };
 
 /** What the preview shows: the rows without the parsed data. */
 export type LeadImportPreview = {
-  rows: Omit<LeadImportRow, "data">[];
+  /** `duplicateOf`: an existing lead the row looks like (E18-04); it is still imported. */
+  rows: (Omit<LeadImportRow, "data"> & { duplicateOf?: string })[];
+  /** Valid rows that look like an existing lead. */
+  duplicates?: number;
   valid: number;
   invalid: number;
 };

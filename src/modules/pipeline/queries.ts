@@ -19,7 +19,11 @@ import {
 import type { Stage } from "@prisma/client";
 
 import { eventPoints } from "@/modules/accounts/service";
+import { NEXT_STEP_SELECT, toNextStep } from "@/modules/tasks/service";
 
+import { customFilterIds, customTextIds, loadDefs } from "@/modules/customfields/queries";
+
+import { leadOrder, statusFilter } from "./nurture";
 import { buildStageConfig, stageLabels } from "./service";
 import {
   OPEN_STAGES,
@@ -76,7 +80,17 @@ const LEAD_FIELDS = {
   contractId: true,
   account: { select: { name: true } },
   contract: { select: { title: true, annualValue: true } },
+  revisitAt: true,
+  nurtureReason: true,
+  customFields: true,
+  tasks: NEXT_STEP_SELECT,
 } as const;
+
+/** The row as the screens read it: the open-task relation becomes the next step. */
+function withNextStep<T extends { tasks: { title: string; dueAt: Date }[] }>(row: T) {
+  const { tasks, ...rest } = row;
+  return { ...rest, nextStep: toNextStep(tasks) };
+}
 
 async function withOwners<T extends { ownerId: string | null }>(db: TenantClient, rows: T[]) {
   const ids = [...new Set(rows.map((r) => r.ownerId).filter((id): id is string => !!id))];
@@ -93,14 +107,24 @@ export const REVIEWED_ONLY: Prisma.LeadWhereInput = {
   status: { notIn: ["SUGGESTED", "REJECTED"] },
 };
 
-/** Every word must appear in the company, the contact name or the email. */
-function searchFilter(q: string): Prisma.LeadWhereInput[] {
+/**
+ * Every word must appear in the company, the contact name, the email or (E18-03) a text custom
+ * field; `customIds[i]` are the leads whose custom text holds word i.
+ */
+function searchFilter(q: string, customIds: string[][] = []): Prisma.LeadWhereInput[] {
   return q
     .split(/\s+/)
     .filter(Boolean)
-    .map((word) => {
+    .map((word, i) => {
       const contains = { contains: word, mode: "insensitive" as const };
-      return { OR: [{ company: contains }, { contactName: contains }, { email: contains }] };
+      return {
+        OR: [
+          { company: contains },
+          { contactName: contains },
+          { email: contains },
+          ...(customIds[i]?.length ? [{ id: { in: customIds[i] } }] : []),
+        ],
+      };
     });
 }
 
@@ -108,31 +132,52 @@ function searchFilter(q: string): Prisma.LeadWhereInput[] {
 export async function listLeads(user: RbacUser, p: LeadListParams): Promise<LeadListResult> {
   const db = tenantDb(user.organisationId);
   const scope = await leadReadFilter(user);
+  // E18-03: custom field filters and text, read from the JSON column by id.
+  const defs = await loadDefs(db, "LEAD", { activeOnly: true });
+  const [cfIds, textIds] = await Promise.all([
+    p.cf ? customFilterIds(user.organisationId, "LEAD", defs, p.cf) : null,
+    Promise.all(
+      p.q
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => customTextIds(user.organisationId, "LEAD", defs, w)),
+    ),
+  ]);
   const where: Prisma.LeadWhereInput = {
     AND: [
       scope,
+      ...(cfIds ? [{ id: { in: cfIds } }] : []),
+      statusFilter(p.status),
       // Suggested and rejected leads wait in the review queue (E13-03, E13-08): they are shown
       // only when asked for by status, never in the default view or its counts.
-      p.status.length ? { status: { in: p.status } } : REVIEWED_ONLY,
+      ...(p.status.length ? [] : [REVIEWED_ONLY]),
       ...(p.sector.length ? [{ sector: { in: p.sector } }] : []),
       ...(p.channel?.length ? [{ channel: { in: p.channel } }] : []),
-      ...searchFilter(p.q),
+      ...searchFilter(p.q, textIds),
     ],
   };
-  const [total, grandTotal] = await Promise.all([
+  const [total, grandTotal, nurturing] = await Promise.all([
     db.lead.count({ where }),
     db.lead.count({ where: { AND: [scope, REVIEWED_ONLY] } }),
+    db.lead.count({ where: { AND: [scope, { status: "NURTURE" }] } }),
   ]);
   const pageCount = Math.max(1, Math.ceil(total / p.pageSize));
   const page = Math.min(p.page, pageCount);
   const rows = await db.lead.findMany({
     where,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: leadOrder(p),
     skip: (page - 1) * p.pageSize,
     take: p.pageSize,
     select: LEAD_FIELDS,
   });
-  return { rows: await withOwners(db, rows), total, grandTotal, page, pageCount };
+  return {
+    rows: await withOwners(db, rows.map(withNextStep)),
+    nurturing,
+    total,
+    grandTotal,
+    page,
+    pageCount,
+  };
 }
 
 /** One lead for the drawer; null when it does not exist or is not visible. */
@@ -142,7 +187,7 @@ export async function getLead(user: RbacUser, id: string): Promise<LeadRow | nul
     where: { AND: [await leadReadFilter(user), { id }] },
     select: LEAD_FIELDS,
   });
-  return lead ? (await withOwners(db, [lead]))[0]! : null;
+  return lead ? (await withOwners(db, [withNextStep(lead)]))[0]! : null;
 }
 
 // ---------- Board (E1-04) ----------
@@ -184,7 +229,9 @@ export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardRe
         score: true,
         ownerId: true,
         closeDate: true,
+        customFields: true,
         account: { select: { name: true } },
+        tasks: NEXT_STEP_SELECT,
       },
     }),
     db.opportunity.count({ where: visible }),
@@ -196,7 +243,11 @@ export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardRe
     }),
   ]);
   return {
-    cards: rows.map(({ account, ...r }) => ({ ...r, account: account.name })),
+    cards: rows.map(({ account, tasks, ...r }) => ({
+      ...r,
+      account: account.name,
+      nextStep: toNextStep(tasks),
+    })),
     grandTotal,
     owners,
   };
@@ -239,6 +290,7 @@ export async function getOpportunity(
       score: true,
       lastActivityAt: true,
       lostReason: true,
+      customFields: true,
       committee: {
         select: {
           id: true,

@@ -4,6 +4,7 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
+import type { CaseSeverity } from "@prisma/client";
 import { ContractStatus, Role } from "@prisma/client";
 import { z } from "zod";
 
@@ -188,6 +189,8 @@ export type AccountOption = { id: string; name: string };
 export type RenewalRow = ContractRow & {
   days: number;
   mark: RenewalMark;
+  /** E19-05: the account's open support cases, oldest first. */
+  openCases?: { id: string; subject: string; severity: CaseSeverity }[];
   renewal: { id: string; status: ContractStatus } | null;
 };
 

@@ -15,20 +15,28 @@ import {
 } from "@prisma/client";
 import { z } from "zod";
 
+import { customFieldsInput } from "@/modules/customfields/types";
+
 import { toISODate } from "@/lib/dates";
 import { normalizePhone } from "@/modules/accounts/phone";
 import type { TimelineEvent } from "@/modules/accounts/types";
 import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
+import type { NextStep } from "@/modules/tasks/types";
 
 // ---------- Leads (E1-01) ----------
 
 export const LEAD_STATUSES = Object.values(LeadStatus);
 /**
  * Statuses a person can pick in the lead form. CONVERTED is set only by the convert flow
- * (E1-02); SUGGESTED and REJECTED only by the lead engine's review queue (E13-08).
+ * (E1-02); SUGGESTED and REJECTED only by the lead engine's review queue (E13-08); NURTURE
+ * only with a revisit date (E14-08).
  */
 export const EDITABLE_LEAD_STATUSES = LEAD_STATUSES.filter(
-  (s) => s !== LeadStatus.CONVERTED && s !== LeadStatus.SUGGESTED && s !== LeadStatus.REJECTED,
+  (s) =>
+    s !== LeadStatus.CONVERTED &&
+    s !== LeadStatus.SUGGESTED &&
+    s !== LeadStatus.REJECTED &&
+    s !== LeadStatus.NURTURE,
 );
 /**
  * The statuses of leads a person works, the ones the leads list shows and filters by. Suggested
@@ -38,6 +46,12 @@ export const WORKED_LEAD_STATUSES = LEAD_STATUSES.filter(
   (s) => s !== LeadStatus.SUGGESTED && s !== LeadStatus.REJECTED,
 );
 // Sectors are each organisation's own list (E12-15): see src/modules/sectors.
+/** Leads still being worked: the ones that should have a next step (E14-02). */
+export const OPEN_LEAD_STATUSES: readonly LeadStatus[] = [
+  LeadStatus.NEW,
+  LeadStatus.CONTACTED,
+  LeadStatus.QUALIFIED,
+];
 /** How a lead came in (E9-09). */
 export const LEAD_CHANNELS = Object.values(LeadChannel);
 
@@ -49,6 +63,7 @@ export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
   CONVERTED: "Converted",
   SUGGESTED: "Suggested",
   REJECTED: "Rejected",
+  NURTURE: "Nurture",
 };
 
 /** How the lead relates to the organisation's customers (lead engine, E13-03). */
@@ -108,12 +123,15 @@ export const leadInputSchema = z.object({
     (v) => (v === undefined ? undefined : blankToNull(v)),
     z.string().max(40).nullable().optional(),
   ),
+  customFields: customFieldsInput,
 });
 
 export type LeadInput = z.output<typeof leadInputSchema>;
 
 export type LeadRow = {
   id: string;
+  /** The organisation's custom field values (E18-03), keyed by field key. */
+  customFields?: unknown;
   company: string;
   contactName: string;
   email: string | null;
@@ -137,7 +155,16 @@ export type LeadRow = {
   contractId?: string | null;
   account?: { name: string } | null;
   contract?: { title: string; annualValue: number } | null;
+  /** The earliest open task (E14-02); null when nothing is planned. */
+  nextStep?: NextStep | null;
+  /** Set while the lead is parked as NURTURE (E14-08). */
+  revisitAt?: Date | null;
+  nurtureReason?: string | null;
 };
+
+/** Sorts the leads list offers beyond newest first (E14-08). */
+export const LEAD_SORTS = ["revisit", "-revisit"] as const;
+export type LeadSort = (typeof LEAD_SORTS)[number];
 
 export type LeadListParams = {
   q: string;
@@ -145,12 +172,20 @@ export type LeadListParams = {
   sector: SectorKey[];
   /** Only set when filtering by how leads came in (E9-09). */
   channel?: LeadChannel[];
+  /** Only set when sorting by revisit date (E14-08); otherwise newest first. */
+  sort?: LeadSort;
+  /** Custom field filters, `cf.<key>=a,b` in the URL (E18-03); only set when used. */
+  cf?: Record<string, string[]>;
+  /** Custom fields shown as columns, `cols=a,b` (E18-03); only set when used. */
+  cols?: string[];
   page: number;
   pageSize: number;
 };
 
 export type LeadListResult = {
   rows: LeadRow[];
+  /** Leads parked as NURTURE that the user can see (E14-08): the default view leaves them out. */
+  nurturing?: number;
   total: number;
   grandTotal: number;
   page: number;
@@ -312,7 +347,14 @@ export const opportunityInputSchema = z.object({
           : [],
     z.array(z.string().max(40)).max(20),
   ),
-  competitorPresent: flag,
+  /**
+   * E15-07: set by naming competitors on the deal. Left out: unchanged on edit, false on create.
+   * Still accepted for API clients that send the old yes or no.
+   */
+  competitorPresent: z.preprocess(
+    (v) => (v === undefined ? undefined : v === true || v === "true" || v === "on"),
+    z.boolean().optional(),
+  ),
   budgetConfirmed: flag,
   /**
    * Edit only: hand the deal to another active user. Left out or blank: unchanged. Only managers
@@ -333,6 +375,7 @@ export const opportunityInputSchema = z.object({
       .optional()
       .transform((v) => v ?? undefined),
   ),
+  customFields: customFieldsInput,
 });
 
 export type OpportunityInput = z.output<typeof opportunityInputSchema>;
@@ -346,6 +389,8 @@ export const stageChangeSchema = z
       blankToNull,
       z.string().max(500, "Keep the note under 500 characters.").nullable().optional(),
     ),
+    /** E15-07: who the deal went to, when the reason is "Chose a competitor". */
+    lostToCompetitorId: z.preprocess(blankToNull, z.string().max(40).nullable().optional()),
   })
   .superRefine((v, ctx) => {
     if (
@@ -369,6 +414,8 @@ export type BoardParams = { q: string; owner: string[]; grade: Grade[]; sector: 
 
 export type BoardCard = {
   id: string;
+  /** Custom field values (E18-03), for the CSV export. */
+  customFields?: unknown;
   name: string;
   account: string;
   stage: Stage;
@@ -379,6 +426,8 @@ export type BoardCard = {
   ownerId: string;
   /** For the list view (E4-04). */
   closeDate?: Date;
+  /** The earliest open task (E14-02); null when nothing is planned. */
+  nextStep?: NextStep | null;
 };
 
 export type BoardColumn = {
@@ -428,6 +477,8 @@ export type CommitteeEntry = {
 
 export type OpportunityDetail = {
   id: string;
+  /** Custom field values (E18-03), keyed by field key. */
+  customFields?: unknown;
   name: string;
   account: { id: string; name: string };
   ownerId: string;

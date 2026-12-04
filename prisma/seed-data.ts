@@ -10,6 +10,7 @@ import type {
   Lifecycle,
   MessageDirection,
   Role,
+  Stage,
   Tier,
 } from "@prisma/client";
 
@@ -79,6 +80,75 @@ function loadJson<T>(name: string): T {
 
 export function seedProducts(): SeedProduct[] {
   return loadJson<SeedProduct[]>("products.json");
+}
+
+/** E15-02: a full, fictional product sheet for every seeded product. */
+export type SeedSheet = {
+  code: string;
+  summary: string;
+  audience: string;
+  benefits: string[];
+  specs: { name: string; value: string }[];
+  sla: string;
+  prerequisites: string;
+  availability: string;
+  faqs: { question: string; answer: string }[];
+};
+
+export function seedSheets(): SeedSheet[] {
+  return loadJson<SeedSheet[]>("product-sheets.json");
+}
+
+/** E15-07: fictional competitors with their battlecards. */
+export type SeedCompetitor = {
+  name: string;
+  strengths: string;
+  weaknesses: string;
+  positioning: string;
+  questions: string;
+};
+
+export function seedCompetitors(): SeedCompetitor[] {
+  return [
+    {
+      name: "Kafue Wireless",
+      strengths: "Low monthly price on wireless links.\nQuick to install outside Lusaka.",
+      weaknesses: "Shared wireless capacity slows at peak hours.\nNo on-site support after hours.",
+      positioning:
+        "Lead with the uncontended fibre line and the four-hour fix time. Show the cost of an hour of downtime against the price gap.",
+      questions:
+        "What happens to your branches when the link slows at month end?\nWho fixes it at 22:00 on a Saturday?",
+    },
+    {
+      name: "Zambezi Datacom",
+      strengths: "Large footprint along the line of rail.\nBundles voice and data in one bill.",
+      weaknesses:
+        "Long lead times for new sites.\nColocation is in a single building with no second site.",
+      positioning:
+        "Offer the tour of both data-centre halls and the disaster recovery pairing. Quote the install date in writing.",
+      questions:
+        "How long did your last new site take to go live?\nWhere do your backups go if the building is out?",
+    },
+    {
+      name: "Copperbelt Cloud",
+      strengths: "Cheap storage per terabyte.\nStrong with mining companies on the Copperbelt.",
+      weaknesses: "No local support team in Lusaka.\nData is held outside Zambia.",
+      positioning:
+        "Stress data held in-country and the local engineers. Pair backup with the dedicated line for a single support desk.",
+      questions:
+        "Does your regulator need the data kept in Zambia?\nWho do you call when a restore fails?",
+    },
+  ];
+}
+
+/** E15-08: fictional starter objections and discovery guides for the seeded products. */
+export type SeedPlaybook = {
+  guides: { productCode: string; stageKey: Stage; questions: string[] }[];
+  objections: { text: string; answer: string; productCode: string | null; sector: SectorKey | null }[];
+};
+
+export function seedPlaybook(): SeedPlaybook {
+  return loadJson<SeedPlaybook>("playbook.json");
 }
 
 type SampleAccount = {

@@ -344,7 +344,7 @@ export function ContractsList({
         subtitle={
           isNew
             ? start?.opportunity
-              ? `From the won deal ${start.opportunity.name}`
+              ? `From the deal ${start.opportunity.name}`
               : "From a template"
             : current
               ? `${current.accountName} · ${current.templateName}`

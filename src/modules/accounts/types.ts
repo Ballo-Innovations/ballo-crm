@@ -8,6 +8,7 @@ import { EngagementType, Lifecycle, Stance, Tier } from "@prisma/client";
 import { z } from "zod";
 
 import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
+import { customFieldsInput } from "@/modules/customfields/types";
 
 import { normalizePhone } from "./phone";
 
@@ -51,12 +52,18 @@ export type AccountListParams = {
   lifecycle: Lifecycle[];
   sort: AccountSortKey;
   dir: SortDir;
+  /** Custom field filters, `cf.<key>=a,b` (E18-03); only set when used. */
+  cf?: Record<string, string[]>;
+  /** Custom fields shown as columns, `cols=a,b` (E18-03); only set when used. */
+  cols?: string[];
   page: number;
   pageSize: number;
 };
 
 /** One row of the accounts list. Money is integer ngwee. */
 export type AccountRow = {
+  /** Custom field values (E18-03), keyed by field key. */
+  customFields?: unknown;
   id: string;
   name: string;
   city: string | null;
@@ -85,6 +92,8 @@ export type AccountListResult = {
 
 /** Account 360 header and Overview tab (E2-02). Money is integer ngwee. */
 export type AccountOverview = {
+  /** Custom field values (E18-03), keyed by field key. */
+  customFields?: unknown;
   id: string;
   name: string;
   city: string | null;
@@ -156,6 +165,7 @@ export const contactInputSchema = z.object({
     .min(1, "Pick an influence from 1 to 5.")
     .max(5, "Pick an influence from 1 to 5."),
   stance: z.enum(Stance, { error: "Pick a stance." }),
+  customFields: customFieldsInput,
 });
 
 export type ContactInput = z.output<typeof contactInputSchema>;
@@ -169,6 +179,8 @@ export type ContactRow = {
   phone: string | null;
   influence: number;
   stance: Stance;
+  /** Custom field values (E18-03), keyed by field key. */
+  customFields?: unknown;
 };
 
 // ---------- Services (E2-04) ----------
@@ -206,6 +218,7 @@ export const ACCOUNT_SECTIONS = [
   { key: "contacts", label: "Contacts" },
   { key: "services", label: "Services" },
   { key: "timeline", label: "Timeline" },
+  { key: "cases", label: "Cases" },
 ] as const;
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number]["key"];
 
@@ -287,6 +300,7 @@ export const accountInputSchema = z.object({
     (v) => (v === undefined || v === "" ? undefined : v),
     z.string().max(40).optional(),
   ),
+  customFields: customFieldsInput,
 });
 
 export type AccountInput = z.output<typeof accountInputSchema>;
@@ -303,4 +317,6 @@ export type AccountEditFields = {
   employees: number | null;
   sites: number;
   ownerId: string;
+  /** Custom field values (E18-03), keyed by field key. */
+  customFields?: unknown;
 };

@@ -14,9 +14,13 @@ import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { assertCan } from "@/lib/rbac";
 import { fieldErrors, parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { fireLeadEvent } from "@/modules/automation/engine";
+import { emitWebhookEvent } from "@/modules/webhooks/deliver";
 import { createNotification } from "@/modules/notifications/mutations";
-import { leadAssigned } from "@/modules/notifications/service";
+import { leadAssigned, leadBackFromNurture } from "@/modules/notifications/service";
 import { listSectorOptions } from "@/modules/sectors/queries";
+
+import { NURTURE_RETURN_STATUS } from "../nurture";
 
 import {
   clampConfidence,
@@ -254,6 +258,23 @@ async function logStepFailures(
  *    audited, and everything is read and written inside the organisation only (ADR-005).
  */
 export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<IntakeOutcome> {
+  const outcome = await ingestLeadOnce(item, ctx);
+  // Rules run after the lead is saved and never block it (E14-05).
+  const organisationId = ctx.actor?.organisationId ?? ctx.organisationId;
+  if (organisationId && outcome.kind === "CREATED") {
+    await fireLeadEvent(organisationId, "LEAD_CREATED", outcome.leadId);
+    await emitWebhookEvent(organisationId, "lead.created", { kind: "lead", id: outcome.leadId });
+  } else if (organisationId && outcome.kind === "MERGED") {
+    await fireLeadEvent(organisationId, "MESSAGE_RECEIVED", outcome.leadId);
+    await emitWebhookEvent(organisationId, "message.received", {
+      kind: "lead",
+      id: outcome.leadId,
+    });
+  }
+  return outcome;
+}
+
+async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<IntakeOutcome> {
   const now = ctx.now ?? new Date();
   const organisationId = ctx.actor?.organisationId ?? ctx.organisationId;
   if (!organisationId) throw new Error("A lead needs the organisation it is for.");
@@ -368,6 +389,43 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
       : [];
     const same = recent.find((l) => sameCompany(draft.company, l.company, UNKNOWN_COMPANY));
     if (same) return joinLead(db, same.id, audit, join);
+  }
+
+  // Someone being nurtured wrote in: the wait is over, the lead goes back to its owner (E14-08).
+  const parked = sameAs.length
+    ? await db.lead.findFirst({
+        where: { status: "NURTURE", OR: sameAs },
+        select: { ...LEAD_AUDIT_FIELDS, revisitAt: true, nurtureReason: true },
+        orderBy: { createdAt: "asc" },
+      })
+    : null;
+  if (parked) {
+    const data = {
+      status: NURTURE_RETURN_STATUS,
+      revisitAt: null,
+      notes: appendNote(parked.notes, draft.notes),
+      email: parked.email ?? draft.email,
+      phone: parked.phone ?? draft.phone,
+    };
+    await withAudit(
+      {
+        actor: ctx.actor,
+        organisationId,
+        entity: "Lead",
+        entityId: parked.id,
+        action: "UPDATE",
+        before: parked,
+        after: (l: unknown) => l,
+      },
+      () =>
+        db.lead.update({
+          where: { id: parked.id },
+          data,
+          select: { ...LEAD_AUDIT_FIELDS, revisitAt: true },
+        }),
+    );
+    await createNotification(organisationId, leadBackFromNurture(parked, "reply"), ctx.actor?.id);
+    return { kind: "MERGED", leadId: parked.id };
   }
 
   const account = await matchAccount(db, {

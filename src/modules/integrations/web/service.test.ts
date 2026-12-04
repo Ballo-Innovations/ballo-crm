@@ -105,16 +105,23 @@ describe("private addresses", () => {
     "fe80::1",
     "::ffff:127.0.0.1",
     "::ffff:10.1.2.3",
+    // The same two as the URL parser writes them.
+    "::ffff:7f00:1",
+    "::ffff:a01:203",
   ])("%s is refused", (ip) => {
     expect(isPrivateAddress(ip)).toBe(true);
   });
 
-  it.each(["8.8.8.8", "41.72.100.1", "172.32.0.1", "2606:4700::1111", "::ffff:8.8.8.8"])(
-    "%s is public",
-    (ip) => {
-      expect(isPrivateAddress(ip)).toBe(false);
-    },
-  );
+  it.each([
+    "8.8.8.8",
+    "41.72.100.1",
+    "172.32.0.1",
+    "2606:4700::1111",
+    "::ffff:8.8.8.8",
+    "::ffff:808:808",
+  ])("%s is public", (ip) => {
+    expect(isPrivateAddress(ip)).toBe(false);
+  });
 
   it("treats anything that is not an IP address as unsafe", () => {
     expect(isPrivateAddress("not-an-ip")).toBe(true);

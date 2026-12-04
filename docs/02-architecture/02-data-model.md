@@ -137,6 +137,119 @@ table below has `organisationId` and every unique key includes it, except where 
 
 Tokens and secrets are encrypted with `LEADGEN_ENCRYPTION_KEY`.
 
+## Conversations and follow-up (E14)
+
+Added in one migration by E14-01 (`20261203190000_follow_up`). Every table below has
+`organisationId`.
+
+| Table / change      | What it holds                                                                                                                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Task`              | Something to do by a time: `title`, `kind` (`CALL EMAIL MESSAGE MEETING TODO`), `note`, `dueAt`, `ownerId`, `doneAt`, `source` (`MANUAL AUTOMATION SEQUENCE`), on exactly one lead, deal or account (database check) |
+| `Lead` (new fields) | `revisitAt` and `nurtureReason`, for a lead parked as `NURTURE`                                                                                                                                                      |
+| `LeadStatus`        | gains `NURTURE`                                                                                                                                                                                                      |
+| `MessageTemplate`   | A saved message with merge fields: `name` (unique per organisation), `channel` (`SMS EMAIL WHATSAPP`), `subject`, `body`, `stageKey`, `active`                                                                       |
+| `Sequence`          | An ordered follow-up: `name` (unique per organisation), `description`, `active`                                                                                                                                      |
+| `SequenceStep`      | One step: `order` (unique per sequence), `waitDays` (business days), `action` (`SEND_TEMPLATE CREATE_TASK`), `templateId`, `taskKind`, `taskTitle`                                                                   |
+| `SequenceEnrolment` | One lead or contact in a sequence (database check: exactly one): `currentStep`, `status` (`ACTIVE PAUSED STOPPED DONE`), `stoppedReason`, `nextRunAt`                                                                |
+| `SequenceEvent`     | What happened at a step (`SENT FAILED TASK_CREATED REPLIED STOPPED`), for the per-step counts                                                                                                                        |
+| `AutomationRule`    | A "when this happens, do that" rule: `trigger`, `conditions`, `actions` (names from the tables in code), `enabled` (off by default)                                                                                  |
+| `AutomationRun`     | One run of a rule on one record: `status` (`OK FAILED SKIPPED`), `error`, `at`                                                                                                                                       |
+| `QueueSnooze`       | A My day item a person snoozed (`until`) or dismissed (`until` null), with a reason. Unique per organisation, user and item                                                                                          |
+| `Membership`        | gains `notificationsOff`: the notification kinds this member switched off                                                                                                                                            |
+| `NotificationKind`  | gains `MESSAGE_RECEIVED MESSAGE_FAILED TASK_DUE TASK_ASSIGNED`                                                                                                                                                       |
+
+A record's next step is its earliest open task, read from `Task`, so `Opportunity` and `Lead`
+carry no next-step columns that could drift from the tasks.
+
+## Product knowledge and quoting (E15)
+
+Added in one migration by E15-01 (`20261203190500_quoting`). Every new table has
+`organisationId`; row-level security comes with E12-09 for all tables at once.
+
+| Table / change          | What it holds                                                                                                                                                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Product` (new fields)  | Knowledge: `summary`, `audience`, `benefits`, `specs` (name and value rows), `sla`, `prerequisites`, `availability`, `knowledgeUpdatedAt`/`ById`; `setupFee` (ngwee)                                                                          |
+| `ProductFaq`            | A product's common question and approved answer, in order                                                                                                                                                                                     |
+| `Competitor`            | A named competitor and its battlecard: `strengths`, `weaknesses`, `positioning`, `questions`; name unique per organisation                                                                                                                    |
+| `OpportunityCompetitor` | Which competitors are named on a deal; `Opportunity.competitorPresent` stays and is derived from it. `Opportunity.lostToCompetitorId` is new                                                                                                  |
+| `Objection`             | An objection and its approved answer, optionally for a product and a sector                                                                                                                                                                   |
+| `DiscoveryGuide`        | The questions to ask for a product at a stage (unique per organisation, product and stage)                                                                                                                                                    |
+| `DiscoveryAnswer`       | A guide question answered on a deal                                                                                                                                                                                                           |
+| `SalesAsset`            | Proof material (`CASE_STUDY DATASHEET PRESENTATION OTHER`) with sector, products, the stored file, a send count and `retiredAt`                                                                                                               |
+| `Attachment`            | A file on exactly one lead, deal or account (database check), stored under the organisation's prefix                                                                                                                                          |
+| `PriceRule`             | A pricing rule on a product: `kind` (`TIER TERM VOLUME BUNDLE`), `config`, `active`                                                                                                                                                           |
+| `Quote`                 | A priced offer on a deal: `number` and `version` (unique per organisation), `status` (`DRAFT PENDING_APPROVAL APPROVED SENT VIEWED ACCEPTED DECLINED EXPIRED`), `validUntil`, totals in ngwee, `tokenHash` (the public token is never stored) |
+| `QuoteLine`             | One product on a quote: quantity, term, unit price, rule and manual discounts, setup fee, total and the rules applied                                                                                                                         |
+| `QuoteApproval`         | A request to send a quote over the sender's discount limit (`PENDING APPROVED REJECTED`), with reason and comment                                                                                                                             |
+| `DiscountLimit`         | The largest discount a role may give without approval, in basis points                                                                                                                                                                        |
+| `BookingPage`           | A user's public booking page: `handle` (unique), time zone                                                                                                                                                                                    |
+| `MeetingType`           | A kind of meeting a user offers: name, minutes, place (`IN_PERSON CALL VIDEO`)                                                                                                                                                                |
+| `Availability`          | A user's working hours per weekday, in minutes from midnight                                                                                                                                                                                  |
+| `Booking`               | A booked meeting with the visitor's details, `status` (`CONFIRMED CANCELLED`) and a hashed manage token                                                                                                                                       |
+| `DealRoom`              | One buyer page per deal: hashed token, welcome note, `sections`, `closedAt`                                                                                                                                                                   |
+| `DealRoomStep`          | A mutual action plan step: `side` (`BUYER SELLER`), owner name, due date, done                                                                                                                                                                |
+| `DealRoomView`          | Who opened a deal room, when and which section                                                                                                                                                                                                |
+| `TrackedLink`           | A link sent in a message: a short `code` (unique) and the only target it redirects to                                                                                                                                                         |
+| `MessageEvent`          | An `OPEN`, `CLICK` or `VIEW` of something sent                                                                                                                                                                                                |
+| `LearningProgress`      | A user's progress through a product on the Learn the catalogue page                                                                                                                                                                           |
+| `NotificationKind`      | gains `QUOTE_VIEWED QUOTE_ACCEPTED APPROVAL_REQUESTED MEETING_BOOKED`                                                                                                                                                                         |
+
+## Capture and visibility (E17)
+
+Added in one migration by E17-01 (`20261203205000_capture`). Every new table has
+`organisationId`; row-level security comes with E12-09 for all tables at once. Amounts are
+ngwee; `Target.amount` and the snapshot totals are `BIGINT` because a team's quarter can pass
+2^31 ngwee.
+
+| Table                  | What it holds                                                                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `StageChange`          | Each move of a deal: `fromStage` (null when created), `toStage`, `at`, `byId`. Written with the move; earlier moves are backfilled from `AuditLog` |
+| `Target`               | A sales target for a period, for one user or one team, in ngwee                                                                                    |
+| `ForecastSnapshot`     | The forecast as it stood when taken: period, owner (null for everyone), commit, best case, closed and weighted totals                              |
+| `ForecastSnapshotDeal` | One deal in a snapshot as it was then: stage, amount, close date, grade                                                                            |
+| `MailboxConnection`    | A user's connected mailbox (`GOOGLE MICROSOFT`): address, encrypted tokens, scopes, `status` (`ACTIVE ERROR REVOKED`), last sync; one per provider |
+| `SyncedItem`           | An email or meeting (`EMAIL MEETING`) already brought in, unique per connection and external id, so nothing is logged twice                        |
+| `WebVisitor`           | A browser seen on the website by cookie (unique per organisation), matched to a lead, contact or account once known                                |
+| `WebVisit`             | One page view by a visitor: page, referrer, time                                                                                                   |
+| `SavedReport`          | A user's saved report: name, `definition` (JSON: source, columns, filters, groupBy, measure, view, pinned; checked against `SOURCE_FIELDS` in `modules/reports`), `shared` with colleagues                                                                         |
+
+## Marketing and customer success (E19)
+
+Added in one migration by E19-01 (`20261203300000_marketing_cs`). Every new table has
+`organisationId`; row-level security comes with E12-09 for all tables at once.
+
+| Table / change              | What it holds                                                                                                                                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Contact` (new fields)      | `consentMarketing`, `consentAt`, `consentSource`. The migration copies `Account.consentMarketing` to the account's contacts once (`account`)                                                                       |
+| `Organisation` (new field)  | `campaignApprovalOver`: a campaign to more people than this needs a second person to approve it (default 500)                                                                                                      |
+| `SequenceStep` (new fields) | `variants` (two or three templates) and `splitSeed`; `SequenceEvent.variant` records which one a person got                                                                                                        |
+| `Segment`                   | A named group of people: `kind` (`STATIC DYNAMIC`) and its `filter`                                                                                                                                                |
+| `SegmentMember`             | A contact or lead in a static segment, once each                                                                                                                                                                   |
+| `Campaign`                  | One template on one channel to a segment: `status` (`DRAFT PENDING_APPROVAL SCHEDULED SENDING SENT CANCELLED`), `sendTime` (`NOW SCHEDULED BEST_TIME`), variants, split seed, winner, approval and test-send times |
+| `CampaignSend`              | One person sent a campaign: address, variant, `status` (`QUEUED SENT DELIVERED FAILED SKIPPED`) with reason, sent, delivered, replied and opted-out times, and the lead it produced                                |
+| `SendTimeStat`              | Messages sent and answered per channel, weekday and hour (Africa/Lusaka), computed nightly                                                                                                                         |
+| `HandoverTemplate`          | The checklist a won deal's handover starts from, for one product or any (`steps` JSON)                                                                                                                             |
+| `Handover`                  | One per won deal: delivery owner, `status` (`OPEN IN_PROGRESS DONE`), won and live times, welcome sent                                                                                                             |
+| `HandoverItem`              | A step of a handover: label, owner, due date, done                                                                                                                                                                 |
+| `SupportCase`               | A case on an account: subject, `severity` (`LOW MEDIUM HIGH CRITICAL`), `status` (`OPEN PENDING RESOLVED`), opened and resolved times, owner, `source` and the help desk's `externalRef` (unique per source)       |
+
+## Platform scale (E18)
+
+Added in one migration by E18-01 (`20261203400000_platform_scale`). Every new table has
+`organisationId`; row-level security comes with E12-09 for all tables at once.
+
+| Table / change                                    | What it holds                                                                                                                                                                  |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Lead`, `Account`, `Contact`, `Opportunity` (new) | `customFields`: the record's values for the organisation's custom fields, keyed by field key (`{}` by default)                                                                 |
+| `Team`                                            | A sales team: name (unique per organisation), manager, optional parent team                                                                                                    |
+| `TeamMember`                                      | A person in a team, once each. Moving someone does not change who owns their records                                                                                           |
+| `Territory`                                       | A territory by `regions` and `sectors`, worked by one team                                                                                                                     |
+| `CustomFieldDef`                                  | A custom field: record type (`LEAD ACCOUNT CONTACT OPPORTUNITY`), `key` (unique per type), label, `type` (`TEXT NUMBER DATE SELECT BOOLEAN`), choices, required, order, active |
+| `MergeLog`                                        | A merge of duplicates: the kept and merged ids, a snapshot of what was merged, who and when                                                                                    |
+| `WebhookEndpoint`                                 | Where record events go: HTTPS URL, the events, the signing secret stored encrypted (it is needed to sign) with its last four characters, active, failing since                 |
+| `WebhookDelivery`                                 | One event to one endpoint: event id, payload, `status` (`PENDING SUCCEEDED FAILED`), attempts, response code, next attempt                                                     |
+| `PushSubscription`                                | A device a user turned push alerts on for: endpoint (unique), keys, label                                                                                                      |
+
 ## Key design decisions
 
 - **One database, an `organisationId` on every business table** (ADR-005), read and written only through the tenant client. No schema or database per tenant, no row-level security yet (E12-09).
@@ -150,6 +263,8 @@ Tokens and secrets are encrypted with `LEADGEN_ENCRYPTION_KEY`.
 - **Recommendation and Insight are materialised**, regenerated by jobs - the UI never computes them on request.
 - **AiArtifact caches every LLM call** so demo works offline. The cache is per organisation: words cached for one are never served to another.
 - **Money as integers** (ngwee). Format with `formatZMW()`.
+- **Custom field values live on the record** (E18-03): `customFields` JSON keyed by the field's `key`, which never changes once made (a rename changes only the label). Values are checked against `CustomFieldDef` on save; switching a field off keeps them, deleting it removes them from every record. Filters and text search read the JSON with SQL that names the organisation itself, since the tenant client cannot scope raw SQL.
+- **Merging duplicates moves every relation found in the schema** (E18-04): `Prisma.dmmf` lists each foreign key to the record type, so a table added later is moved too. Where the kept record already holds the same compound key (a segment, a campaign send, a committee seat) the merged record's row is dropped; a one-to-one row (`AccountPlan`) is kept from the kept record when it has one. The match rules (same email 70, phone 50, company name 60, website domain 40, capped at 100) are a table in `src/modules/duplicates/service.ts`.
 
 ## Seed sizes
 

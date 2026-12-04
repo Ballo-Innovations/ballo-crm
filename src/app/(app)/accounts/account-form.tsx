@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { DrawerActions } from "@/components/shared/docked-drawer";
+import { CustomFieldInputs } from "@/components/customfields/custom-field-inputs";
 import { PillField } from "@/components/shared/pill-field";
 import { useSectors } from "@/components/sectors/sectors-provider";
 import { cn } from "@/lib/utils";
@@ -210,6 +211,7 @@ export function AccountForm({
           error={errors.sites}
         />
       </div>
+      <CustomFieldInputs entity="ACCOUNT" values={account.customFields} errors={errors} />
       <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onDone} disabled={saving}>
           Cancel

@@ -1,0 +1,67 @@
+import { z } from "zod";
+
+// targets module (E17-03) - sales targets per rep for a month or a quarter, and attainment.
+
+export type PeriodKind = "MONTH" | "QUARTER";
+
+/** A target period: [start, end) in UTC, keyed "2031-03" (a month) or "2031-Q1" (a quarter). */
+export type Period = { kind: PeriodKind; key: string; label: string; start: Date; end: Date };
+
+/**
+ * Whether a rep is on course for their target, by the rule in the dashboards spec
+ * ("Targets and attainment"): HIT when closed reaches the target; ON_TRACK when closed plus
+ * commit reaches it; AT_RISK when only closed plus best case reaches it; BEHIND otherwise.
+ */
+export type TargetStatus = "NO_TARGET" | "HIT" | "ON_TRACK" | "AT_RISK" | "BEHIND";
+
+export const TARGET_STATUS_LABEL: Record<TargetStatus, string> = {
+  NO_TARGET: "No target set",
+  HIT: "Target hit",
+  ON_TRACK: "On track",
+  AT_RISK: "At risk",
+  BEHIND: "Behind",
+};
+
+/** What one rep did in a period, in ngwee. */
+export type RepFigures = { closed: number; commit: number; best: number };
+
+export type TargetFigures = RepFigures & {
+  /** Null when no target is set for the period. */
+  target: number | null;
+  /** Closed over target, 0 to 1 and beyond; null with no target or a zero target. */
+  attainment: number | null;
+  /** What is left to close; 0 once the target is met; null with no target. */
+  gap: number | null;
+  /** Best case (open weighted value) over the gap; null with no target or nothing left. */
+  coverage: number | null;
+  status: TargetStatus;
+};
+
+export type TargetRow = TargetFigures & { userId: string; name: string };
+
+export type TargetsView = {
+  period: Period;
+  periods: Period[];
+  rows: TargetRow[];
+  /** Every row added up; the target is the sum of the targets set (null when none is). */
+  total: TargetFigures;
+  /** MANAGER and ADMIN set targets; a REP sees their own row only. */
+  canSet: boolean;
+};
+
+export const setTargetSchema = z.object({
+  userId: z.string().min(1, "Pick a rep."),
+  period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2]|Q[1-4])$/, "Pick a month or a quarter."),
+  /** Kwacha; blank clears the target. */
+  amount: z
+    .string()
+    .trim()
+    .max(20, "That amount is too large.")
+    .transform((s) => s.replace(/[\s,]/g, "").replace(/^(ZMW|K)/i, ""))
+    .refine(
+      (s) => s === "" || /^\d+(\.\d{1,2})?$/.test(s),
+      "Enter the target in kwacha, like 250000.",
+    )
+    .transform((s) => (s === "" ? null : Math.round(Number(s) * 100)))
+    .refine((n) => n === null || n <= 100_000_000_000, "That amount is too large."),
+});

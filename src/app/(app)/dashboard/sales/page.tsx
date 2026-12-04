@@ -3,13 +3,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
 
+import { FunnelSection } from "@/components/funnel/funnel-section";
 import { GradeBadge, Pill } from "@/components/shared/pills";
 import { getSessionUser } from "@/lib/auth";
 import { formatZMWCompact } from "@/lib/money";
 import { can } from "@/lib/rbac";
 import { getSalesDashboard } from "@/modules/dashboards/queries";
 import { formatRate, STALE_AFTER_DAYS } from "@/modules/dashboards/service";
+import type { QuarterAttainment } from "@/modules/dashboards/types";
+import { getFunnel } from "@/modules/funnel/queries";
+import { formatDays } from "@/modules/funnel/service";
+import { wonToLive } from "@/modules/handover/queries";
 import { getStageLabels } from "@/modules/pipeline/queries";
+import { formatAttainment } from "@/modules/targets/service";
 
 import { DashboardLoadError } from "../dashboard-error";
 
@@ -20,14 +26,31 @@ const card = "bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]";
 /**
  * Sales dashboard (E6-05): pipeline by stage (the kanban's own totals), the conversion funnel,
  * stale deals, the grade distribution and the rep leaderboard. A rep sees their team's deals,
- * a manager everyone's.
+ * a manager everyone's. The funnel (E17-02) is for a date range: a rep's own, a manager's team.
  */
-export default async function SalesDashboardPage() {
+export default async function SalesDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const user = await getSessionUser();
   if (!user) redirect("/login?callbackUrl=%2Fdashboard%2Fsales");
   if (!can(user, "records.view")) forbidden();
 
-  const data = await getSalesDashboard(user).catch(() => "error" as const);
+  const sp = await searchParams;
+  const one = (k: string) => (typeof sp[k] === "string" ? sp[k] : undefined);
+  const [data, live, funnel] = await Promise.all([
+    getSalesDashboard(user).catch(() => "error" as const),
+    wonToLive(user).catch(() => null),
+    getFunnel(user, {
+      from: one("ffrom"),
+      to: one("fto"),
+      ownerId: one("fowner"),
+      sector: one("fsector"),
+      source: one("fsource"),
+      drill: one("fd"),
+    }).catch(() => "error" as const),
+  ]);
   const STAGE_LABEL = await getStageLabels(user);
   const heading = (
     <div className="flex flex-col gap-3">
@@ -229,13 +252,16 @@ export default async function SalesDashboardPage() {
             <h2 id="leaders-h" className="text-lg font-semibold">
               Rep leaderboard
             </h2>
-            <p className="text-mute text-sm">By value won, then weighted pipeline.</p>
+            <p className="text-mute text-sm">
+              By value won, then weighted pipeline. The target column is this quarter&apos;s closed
+              value against the rep&apos;s quarter target.
+            </p>
           </div>
           {data.leaderboard.length ? (
             <div className="overflow-x-auto">
               <table
                 aria-label="Rep leaderboard"
-                className="w-full min-w-[420px] border-separate border-spacing-y-1.5 text-sm"
+                className="w-full min-w-[560px] border-separate border-spacing-y-1.5 text-sm"
               >
                 <thead>
                   <tr className="text-mute text-left text-xs">
@@ -244,6 +270,9 @@ export default async function SalesDashboardPage() {
                     </th>
                     <th scope="col" className="px-3 py-1 text-right font-medium">
                       Won
+                    </th>
+                    <th scope="col" className="px-3 py-1 text-right font-medium">
+                      {data.quarterTargets?.label ?? "Quarter"} target
                     </th>
                     <th scope="col" className="px-3 py-1 text-right font-medium">
                       Win rate
@@ -266,6 +295,9 @@ export default async function SalesDashboardPage() {
                       <td className="px-3 py-2.5 text-right font-bold tabular-nums">
                         {formatZMWCompact(r.won)}
                       </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums" data-attainment>
+                        <QuarterTarget q={data.quarterTargets?.byOwner[r.ownerId]} />
+                      </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">
                         {formatRate(r.winRate)}
                       </td>
@@ -283,6 +315,39 @@ export default async function SalesDashboardPage() {
           )}
         </section>
       </div>
+
+      <FunnelSection view={funnel} labels={STAGE_LABEL} />
+
+      {live && (
+        <section
+          aria-labelledby="live-h"
+          className="bg-card rounded-card flex flex-wrap items-end justify-between gap-3 p-4 md:p-[26px]"
+          data-won-to-live
+        >
+          <div>
+            <h2 id="live-h" className="text-lg font-semibold">
+              Won to live
+            </h2>
+            <p className="text-mute text-sm">
+              Median days from a deal being won to its handover finishing. {live.live} live,{" "}
+              {live.open} still onboarding.
+            </p>
+          </div>
+          <span className="text-[28px] font-bold tabular-nums" data-won-to-live-days>
+            {live.medianDays === null ? "No handover finished yet" : formatDays(live.medianDays)}
+          </span>
+        </section>
+      )}
     </>
+  );
+}
+
+/** "62% of K1.2M" against the quarter target, or "No target set" (E17-03). */
+function QuarterTarget({ q }: { q?: QuarterAttainment }) {
+  if (!q || q.target === null) return <span className="text-mute">No target set</span>;
+  return (
+    <span title={`${formatZMWCompact(q.closed)} closed this quarter`}>
+      {formatAttainment(q.attainment)} of {formatZMWCompact(q.target)}
+    </span>
   );
 }

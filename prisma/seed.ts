@@ -14,19 +14,24 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-import { buildDemo, demoSubscriptionStart, SEED_TODAY } from "./seed-demo";
+import { STARTER_TEMPLATES } from "../src/modules/templates/service";
+
+import { buildDemo, demoStageHistory, demoSubscriptionStart, SEED_TODAY } from "./seed-demo";
 import {
   DEMO_PASSWORD,
   DEMO_PLATFORM_ADMIN,
   MSA_TEMPLATE,
   platformAdminEmailArg,
   seedAccounts,
+  seedCompetitors,
   seedContractTemplates,
   seedLeadProfile,
   seedLeads,
+  seedPlaybook,
   seedSuggestedLeads,
   seedProducts,
   seedsDemoPlatformAdmin,
+  seedSheets,
   seedUsers,
 } from "./seed-data";
 import { LEAD_SOURCE_SEED } from "./seed-lead-sources";
@@ -154,6 +159,56 @@ async function main() {
     create: leadProfile,
   });
 
+  // Product sheets (E15-02): every seeded product gets a full sheet; questions replaced each run.
+  for (const { code, faqs, specs, ...sheet } of seedSheets()) {
+    await db.product.update({
+      where: { organisationId_code: { ...ORG, code } },
+      data: { ...sheet, specs, knowledgeUpdatedAt: new Date() },
+    });
+    await db.productFaq.deleteMany({ where: { ...ORG, productCode: code } });
+    await db.productFaq.createMany({
+      data: faqs.map((f, position) => ({ ...f, position, productCode: code })),
+    });
+  }
+
+  // Competitors with battlecards (E15-07); the cards are refreshed each run.
+  for (const competitor of seedCompetitors()) {
+    await db.competitor.upsert({
+      where: { organisationId_name: { ...ORG, name: competitor.name } },
+      update: competitor,
+      create: competitor,
+    });
+  }
+
+  // Playbook (E15-08): starter discovery guides (refreshed each run) and objections (added
+  // once; an objection someone has since edited or deleted is not brought back).
+  const playbook = seedPlaybook();
+  for (const g of playbook.guides) {
+    await db.discoveryGuide.upsert({
+      where: {
+        organisationId_productCode_stageKey: {
+          ...ORG,
+          productCode: g.productCode,
+          stageKey: g.stageKey,
+        },
+      },
+      update: { questions: g.questions },
+      create: g,
+    });
+  }
+  if (!(await db.objection.count({ where: ORG }))) {
+    await db.objection.createMany({ data: playbook.objections });
+  }
+
+  // Starter message templates (E14-04), three a channel; kept as they are if already there.
+  for (const template of STARTER_TEMPLATES) {
+    await db.messageTemplate.upsert({
+      where: { organisationId_name: { ...ORG, name: template.name } },
+      update: {},
+      create: template,
+    });
+  }
+
   const accounts = seedAccounts();
   for (const { subscriptions, ownerEmail, ...fields } of accounts) {
     const ownerId = users.get(ownerEmail);
@@ -228,15 +283,21 @@ const HEALTH: Record<string, number> = {
   CHURNED: 0.2,
 };
 
+const TOUCHED = new Set<string>(["CONTACTED", "QUALIFIED", "CONVERTED", "DISQUALIFIED", "NURTURE"]);
+
 /**
  * Demo leads, so the Leads page is not empty in a demo. Keyed by channel + channelRef, so a
  * rerun never duplicates them and leaves any a user has since worked on as they are.
  */
 async function seedDemoLeads(users: Map<string, string>): Promise<number> {
-  for (const l of seedLeads()) {
+  for (const [i, l] of seedLeads().entries()) {
     const { ownerEmail, ageDays, ...fields } = l;
     const ownerId = ownerEmail ? (users.get(ownerEmail) ?? null) : null;
     const createdAt = new Date(SEED_TODAY.getTime() - ageDays * 86_400_000 + 9 * 3_600_000);
+    // E17-02: a lead someone has worked was first touched 1 to 47 hours after it came in.
+    const firstTouchAt = TOUCHED.has(l.status)
+      ? new Date(createdAt.getTime() + (((i * 7) % 47) + 1) * 3_600_000)
+      : null;
     await db.lead.upsert({
       where: {
         organisationId_channel_channelRef: {
@@ -245,7 +306,7 @@ async function seedDemoLeads(users: Map<string, string>): Promise<number> {
           channelRef: l.channelRef,
         },
       },
-      create: { ...ORG, ...fields, ownerId, createdAt },
+      create: { ...ORG, ...fields, ownerId, createdAt, firstTouchAt },
       update: {},
     });
   }
@@ -384,6 +445,27 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
       select: { id: true },
     });
     oppId.set(o.name, saved.id);
+    // E17-02: how the deal got where it is, for the funnel.
+    await db.stageChange.createMany({
+      data: demoStageHistory(o).map((c) => ({ ...c, opportunityId: saved.id })),
+    });
+  }
+
+  // Deals with a competitor present name one of the seeded competitors (E15-07), in turn.
+  const competitors = await db.competitor.findMany({
+    where: { ...ORG, active: true },
+    select: { id: true },
+    orderBy: { name: "asc" },
+  });
+  if (competitors.length) {
+    await db.opportunityCompetitor.createMany({
+      data: demo.opportunities
+        .filter((o) => o.competitorPresent)
+        .map((o, i) => ({
+          opportunityId: oppId.get(o.name)!,
+          competitorId: competitors[i % competitors.length]!.id,
+        })),
+    });
   }
 
   // Engagement events, then each account's engagement score (points in the last 90 days, capped).

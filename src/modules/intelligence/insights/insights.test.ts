@@ -328,6 +328,10 @@ describe("generateInsights", () => {
       renewals: [
         { contractId: "c1", title: "MSA", accountId: "a1", accountName: "A", endDate: ahead(40) },
       ],
+      openCases: [
+        { caseId: "k1", subject: "Link down", severity: "HIGH", accountId: "a1", accountName: "A" },
+      ],
+      overdueHandovers: [{ accountId: "a1", accountName: "A", dealName: "D", steps: ["Install"] }],
     });
     expect(new Set(all.map((i) => i.type))).toEqual(new Set(INSIGHT_TYPES));
     for (const i of all) {
@@ -441,5 +445,77 @@ describe("CONTRACT_RENEWAL: a contract at its 90, 60 or 30 day mark (E7-06, TC-6
     expect(later.create).toHaveLength(1);
     expect(later.create[0]!.linkHref).toContain("mark=60");
     expect(later.remove).toEqual(["s0"]);
+  });
+});
+
+describe("open support cases (E19-05)", () => {
+  it("one warning per account, naming a critical case first, linking to its Cases tab", () => {
+    const out = run({
+      openCases: [
+        {
+          caseId: "k1",
+          subject: "Slow link",
+          severity: "HIGH",
+          accountId: "a1",
+          accountName: "Kafue",
+        },
+        {
+          caseId: "k2",
+          subject: "Site down",
+          severity: "CRITICAL",
+          accountId: "a1",
+          accountName: "Kafue",
+        },
+        {
+          caseId: "k3",
+          subject: "Billing",
+          severity: "HIGH",
+          accountId: "a2",
+          accountName: "Ndola",
+        },
+      ],
+    });
+    expect(out.map((i) => [i.type, i.accountId, i.title, i.body, i.linkHref])).toEqual([
+      [
+        "OPEN_CASE",
+        "a1",
+        "Kafue: critical support case open",
+        '"Site down" and 1 other case need resolving. Hold upsell until then.',
+        "/accounts?open=a1&section=cases",
+      ],
+      [
+        "OPEN_CASE",
+        "a2",
+        "Ndola: high support case open",
+        '"Billing" needs resolving. Hold upsell until then.',
+        "/accounts?open=a2&section=cases",
+      ],
+    ]);
+  });
+});
+
+describe("overdue handovers (E19-04)", () => {
+  it("one warning per account, naming the first overdue step", () => {
+    const out = run({
+      overdueHandovers: [
+        {
+          accountId: "a1",
+          accountName: "Kafue",
+          dealName: "Fibre",
+          steps: ["Kick-off", "Install"],
+        },
+        { accountId: "a1", accountName: "Kafue", dealName: "Voice", steps: ["Port numbers"] },
+      ],
+    });
+    expect(out).toEqual([
+      {
+        type: "HANDOVER_OVERDUE",
+        severity: "WARNING",
+        title: "Kafue: 3 handover steps are overdue",
+        body: '"Kick-off" on Fibre is past its date. Chase it so the customer goes live on time.',
+        linkHref: "/accounts?open=a1",
+        accountId: "a1",
+      },
+    ]);
   });
 });

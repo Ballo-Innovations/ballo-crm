@@ -8,6 +8,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth";
+import { openCasesByAccount } from "@/modules/cases/queries";
 import { db as platformDb } from "@/lib/db";
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, can } from "@/lib/rbac";
@@ -379,22 +380,49 @@ export async function prefillFor(
     },
   });
   if (!account) return null;
+  // A won deal, or one whose buyer accepted a quote (E15-04): its lines carry over.
   const opp = opportunityId
     ? await db.opportunity.findFirst({
-        where: { id: opportunityId, accountId, stage: "CLOSED_WON" },
-        select: { id: true, name: true, amount: true, productCodes: true },
+        where: {
+          id: opportunityId,
+          accountId,
+          OR: [{ stage: "CLOSED_WON" }, { quotes: { some: { status: "ACCEPTED" } } }],
+        },
+        select: {
+          id: true,
+          name: true,
+          amount: true,
+          productCodes: true,
+          quotes: {
+            where: { status: "ACCEPTED" },
+            orderBy: { decidedAt: "desc" },
+            take: 1,
+            select: {
+              lines: {
+                orderBy: { position: "asc" },
+                select: { description: true, quantity: true, termMonths: true },
+              },
+            },
+          },
+        },
       })
     : null;
-  const products = opp?.productCodes.length
-    ? (
-        await db.product.findMany({
-          where: { code: { in: opp.productCodes } },
-          select: { code: true, name: true },
-        })
+  const quoted = opp?.quotes[0]?.lines ?? [];
+  const products = quoted.length
+    ? quoted.map(
+        (l) =>
+          `${l.quantity > 1 ? `${l.quantity} x ` : ""}${l.description} (${l.termMonths} months)`,
       )
-        .sort((a, b) => opp.productCodes.indexOf(a.code) - opp.productCodes.indexOf(b.code))
-        .map((p) => p.name)
-    : undefined;
+    : opp?.productCodes.length
+      ? (
+          await db.product.findMany({
+            where: { code: { in: opp.productCodes } },
+            select: { code: true, name: true },
+          })
+        )
+          .sort((a, b) => opp.productCodes.indexOf(a.code) - opp.productCodes.indexOf(b.code))
+          .map((p) => p.name)
+      : undefined;
   const contact = account.contacts[0];
   return {
     values: prefillValues({
@@ -408,6 +436,7 @@ export async function prefillFor(
         : null,
       products,
       annualValue: opp?.amount ?? null,
+      termMonths: quoted.length ? Math.max(...quoted.map((l) => l.termMonths)) : undefined,
       today,
     }),
     opportunity: opp ? { id: opp.id, name: opp.name } : null,
@@ -429,10 +458,13 @@ export async function listRenewals(user: SessionUser, now = new Date()): Promise
     },
     select: { ...ROW, renewal: { select: { id: true, status: true } } },
   });
-  return renewalsDue(rows, now).map((r) => ({
+  const due = renewalsDue(rows, now);
+  const cases = await openCasesByAccount(db, [...new Set(due.map((r) => r.accountId))]);
+  return due.map((r) => ({
     ...toRow(r),
     days: r.days,
     mark: r.mark,
+    openCases: cases.get(r.accountId) ?? [],
     renewal: r.renewal,
   }));
 }

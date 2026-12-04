@@ -14,6 +14,7 @@ import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, assertRole } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { unfilledFieldsError } from "@/modules/templates/service";
 
 import { getAdapter, type RegistryDeps } from "./registry";
 import { buildErpOrder, buildEspfPayload, formatCallDuration } from "./service";
@@ -265,6 +266,9 @@ export async function smsContact(
 ): Promise<ContactCommsResult & { status: string }> {
   assertCan(user, "engagement.log");
   const { message } = parseInput(smsInputSchema, raw);
+  // A template placeholder never reaches a customer: the field is named and the send held.
+  const unfilled = unfilledFieldsError(message);
+  if (unfilled) throw new AppError("VALIDATION", unfilled, { message: unfilled });
   const contact = await reachableContact(user, contactId);
   const res = await getAdapter("sms", { ...deps, organisationId: user.organisationId }).send(
     contact.phone,

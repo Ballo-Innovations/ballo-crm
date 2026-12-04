@@ -28,12 +28,23 @@ import { Pagination } from "@/components/shared/pagination";
 import { SectorName, useSectors } from "@/components/sectors/sectors-provider";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
+import { NextStepLine } from "@/components/tasks/next-step";
+import { FilesPanel } from "@/components/files/files-panel";
+import { TasksPanel } from "@/components/tasks/tasks-panel";
+import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { leadHintsAction } from "@/modules/assist/actions";
 import { leadChecks } from "@/modules/assist/service";
 import { LEAD_FIELDS, type DuplicateHint, type LeadFields } from "@/modules/assist/types";
 import { formatPhone } from "@/modules/accounts/phone";
-import { convertLeadAction, createLeadAction, updateLeadAction } from "@/modules/pipeline/actions";
+import {
+  convertLeadAction,
+  createLeadAction,
+  nurtureLeadAction,
+  resumeLeadAction,
+  updateLeadAction,
+} from "@/modules/pipeline/actions";
+import { canNurture, defaultRevisitDate } from "@/modules/pipeline/nurture";
 import { accountForConvert, leadAge, leadListToQuery } from "@/modules/pipeline/service";
 import { CHANNEL_LABEL } from "@/modules/pipeline/intake/types";
 import { offeredSectors, sectorFilterOptions, sectorOptionLabel } from "@/modules/sectors/service";
@@ -44,10 +55,25 @@ import {
   LEAD_STATUS_LABEL,
   WORKED_LEAD_STATUSES,
   LEAD_KIND_LABEL,
+  OPEN_LEAD_STATUSES,
   type LeadListParams,
   type LeadListResult,
   type LeadRow,
 } from "@/modules/pipeline/types";
+
+import { CustomFieldInputs } from "@/components/customfields/custom-field-inputs";
+import { CustomFieldValues } from "@/components/customfields/custom-field-values";
+import { useCustomFields } from "@/components/customfields/custom-fields-provider";
+import {
+  CustomColumnsPicker,
+  customColumns,
+  customFilterGroups,
+  customSelected,
+  nextCustomFilter,
+} from "@/components/customfields/custom-list";
+import { DuplicateWarning } from "@/components/duplicates/duplicate-warning";
+import { checkDuplicatesAction, fillBlanksAction } from "@/modules/duplicates/actions";
+import type { DuplicateMatch } from "@/modules/duplicates/queries";
 
 import { ImportLeadsDialog } from "./import-leads-dialog";
 
@@ -96,6 +122,18 @@ const COLUMNS: Column<LeadRow>[] = [
   },
   { key: "sector", header: "Sector", cell: (r) => <SectorName sector={r.sector} /> },
   {
+    key: "nextStep",
+    header: "Next step",
+    lowPriority: true,
+    // A closed lead needs no follow-up, so it gets no chip.
+    cell: (r) =>
+      r.nextStep || OPEN_LEAD_STATUSES.includes(r.status) ? (
+        <NextStepLine step={r.nextStep} className="max-w-[220px]" />
+      ) : (
+        "-"
+      ),
+  },
+  {
     key: "channel",
     header: "Came in via",
     lowPriority: true,
@@ -113,6 +151,27 @@ const COLUMNS: Column<LeadRow>[] = [
       </span>
     ),
   },
+];
+
+/** The nurture view (E14-08): when each parked lead comes back, soonest first; sortable. */
+const REVISIT_COLUMN: Column<LeadRow> = {
+  key: "revisit",
+  header: "Revisit",
+  sortKey: "revisit",
+  cell: (r) =>
+    r.revisitAt ? (
+      <span data-revisit title={r.nurtureReason ?? undefined}>
+        {formatDate(r.revisitAt)}
+      </span>
+    ) : (
+      "-"
+    ),
+};
+/** In the nurture view the revisit date takes the place of the next step and the age. */
+const NURTURE_COLUMNS: Column<LeadRow>[] = [
+  ...COLUMNS.filter((c) => c.key === "company" || c.key === "status"),
+  REVISIT_COLUMN,
+  ...COLUMNS.filter((c) => !["company", "status", "nextStep", "age"].includes(c.key)),
 ];
 
 export type LeadState = LeadRow | null | "error";
@@ -185,7 +244,12 @@ export function LeadsList({
       router.replace(url, { scroll: false });
     });
   }
-  const clearAll = () => go({ q: "", status: [], sector: [], channel: [] });
+  const clearAll = () =>
+    go({ q: "", status: [], sector: [], channel: [], sort: undefined, cf: undefined });
+  // E18-03: the organisation's custom fields as filters and optional columns.
+  const cfDefs = useCustomFields("LEAD");
+  const nurtureView = view.status.length === 1 && view.status[0] === "NURTURE";
+  const nurturing = result.nurturing ?? 0;
   const isNew = openView === "new";
   const loadingDrawer = drawerPending && openView !== openId;
   const current = !isNew && lead && lead !== "error" && !loadingDrawer ? lead : null;
@@ -218,17 +282,27 @@ export function LeadsList({
                   searchPlaceholder="Search company, contact or email"
                   search={view.q}
                   onSearchChange={(q) => go({ q })}
-                  groups={groups(sectors)}
+                  groups={[...groups(sectors), ...customFilterGroups(cfDefs)]}
                   selected={{
                     status: view.status,
                     sector: view.sector,
                     channel: view.channel ?? [],
+                    ...customSelected(view.cf),
                   }}
-                  onSelectedChange={(key, values) => go({ [key]: values })}
+                  onSelectedChange={(key, values) => {
+                    const cf = nextCustomFilter(view.cf, key, values);
+                    go(cf ? { cf } : { [key]: values });
+                  }}
                   shown={result.total}
                   total={result.grandTotal}
                   onClearAll={clearAll}
-                />
+                >
+                  <CustomColumnsPicker
+                    defs={cfDefs}
+                    selected={view.cols ?? []}
+                    onChange={(cols) => go({ cols }, true)}
+                  />
+                </FilterBar>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <ExportCsvButton entity="leads" query={leadListToQuery(view)} />
@@ -240,6 +314,33 @@ export function LeadsList({
                 )}
               </div>
             </div>
+
+            {nurturing > 0 && !nurtureView && (
+              <p className="text-mute text-sm">
+                {nurturing} {nurturing === 1 ? "lead is" : "leads are"} being nurtured and not shown
+                here.{" "}
+                <button
+                  type="button"
+                  onClick={() => go({ status: ["NURTURE"], sort: undefined })}
+                  className="text-ink font-semibold underline underline-offset-2"
+                >
+                  Show nurtured leads
+                </button>
+              </p>
+            )}
+            {nurtureView && (
+              <p className="text-mute text-sm">
+                Nurtured leads, soonest revisit first. Each returns to the list on its date, or as
+                soon as the person writes back.{" "}
+                <button
+                  type="button"
+                  onClick={() => go({ status: [], sort: undefined })}
+                  className="text-ink font-semibold underline underline-offset-2"
+                >
+                  Back to open leads
+                </button>
+              </p>
+            )}
 
             <LoadingVeil loading={pending} label="Loading leads">
               {result.total === 0 ? (
@@ -256,7 +357,18 @@ export function LeadsList({
                 <DataTable
                   label="Leads"
                   rows={result.rows}
-                  columns={COLUMNS}
+                  columns={[
+                    ...(nurtureView ? NURTURE_COLUMNS : COLUMNS),
+                    ...customColumns<LeadRow>(cfDefs, view.cols),
+                  ]}
+                  sort={
+                    nurtureView
+                      ? { key: "revisit", dir: view.sort === "-revisit" ? "desc" : "asc" }
+                      : undefined
+                  }
+                  onSortChange={() =>
+                    go({ sort: view.sort === "-revisit" ? "revisit" : "-revisit" })
+                  }
                   getRowId={(r) => r.id}
                   openId={openView}
                   onRowClick={(r) => setOpen(r.id)}
@@ -307,7 +419,13 @@ export function LeadsList({
             onConverted={(oppId) => router.push(`/pipeline?open=${oppId}`)}
           />
         ) : (
-          current && <LeadDetails lead={current} />
+          current && (
+            <div className="flex flex-col gap-4">
+              <LeadDetails lead={current} />
+              <TasksPanel key={`tasks-${current.id}`} type="lead" id={current.id} />
+              <FilesPanel key={`files-${current.id}`} type="lead" id={current.id} />
+            </div>
+          )
         )}
       </DockedDrawer>
     </DockedSplit>
@@ -326,6 +444,12 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
     ["Contract", lead.contract?.title ?? null],
     ["Source", lead.source],
     ["Owner", lead.owner ?? "Unassigned"],
+    [
+      "Nurture",
+      lead.status === "NURTURE" && lead.revisitAt
+        ? `Until ${formatDate(lead.revisitAt)}${lead.nurtureReason ? `: ${lead.nurtureReason}` : ""}`
+        : null,
+    ],
     ["Notes", lead.notes],
   ];
   return (
@@ -338,6 +462,7 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
             <dd className="whitespace-pre-line">{v}</dd>
           </div>
         ))}
+      <CustomFieldValues entity="LEAD" values={lead.customFields} bare />
       {lead.convertedOpportunityId ? (
         <p className="text-sm">
           Converted.{" "}
@@ -385,6 +510,13 @@ function LeadForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<string>(lead?.status ?? "NEW");
   const [saving, startSaving] = useTransition();
+  const nurtured = lead?.status === "NURTURE";
+  // E18-04: a new lead that looks like an existing one is held until the user chooses.
+  const [dupes, setDupes] = useState<{
+    matches: DuplicateMatch[];
+    input: Record<string, string>;
+  } | null>(null);
+  const createAnyway = useRef(false);
   // Smart forms (E5-11 to E5-14), for a new lead only.
   const assist = !lead;
   const filler = useFill(form, LEAD_FIELDS);
@@ -436,9 +568,19 @@ function LeadForm({
     e.preventDefault();
     const input = {
       ...(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>),
-      status,
+      // A nurtured lead keeps its status through an edit; the server holds it there.
+      status: nurtured ? "" : status,
     };
     startSaving(async () => {
+      if (!lead && !createAnyway.current) {
+        const check = await checkDuplicatesAction("LEAD", input).catch(() => null);
+        if (check?.ok && check.data.length > 0) {
+          setDupes({ matches: check.data, input });
+          return;
+        }
+      }
+      createAnyway.current = false;
+      setDupes(null);
       const res = lead ? await updateLeadAction(lead.id, input) : await createLeadAction(input);
       if (res.ok) {
         notify.dismiss(FIX_TOAST);
@@ -556,7 +698,14 @@ function LeadForm({
         </label>
       )}
 
-      <div role="radiogroup" aria-label="Status" className="flex flex-col gap-1.5 pt-3">
+      <CustomFieldInputs entity="LEAD" values={lead?.customFields} errors={errors} />
+
+      <div
+        role="radiogroup"
+        aria-label="Status"
+        hidden={nurtured}
+        className={cn("flex-col gap-1.5 pt-3", nurtured ? "hidden" : "flex")}
+      >
         <span className={cn("text-[13px] font-semibold", errors.status && "text-danger")}>
           Status
         </span>
@@ -592,6 +741,34 @@ function LeadForm({
           className="bg-soft focus:border-ink focus:bg-card rounded-[22px] border-[1.5px] border-transparent px-[18px] py-3 text-[15px] outline-none"
         />
       </label>
+
+      {dupes && (
+        <DuplicateWarning
+          kind="lead"
+          matches={dupes.matches}
+          busy={saving}
+          onFill={(id) =>
+            startSaving(async () => {
+              const res = await fillBlanksAction("LEAD", id, dupes.input).catch(() => null);
+              if (!res?.ok) {
+                notify.error(res?.error.message ?? "The details weren't added. Try again.");
+                return;
+              }
+              notify.success(
+                res.data.filled.length
+                  ? "Details added to the existing lead"
+                  : "The existing lead already has those details",
+              );
+              setDupes(null);
+              onDone();
+            })
+          }
+          onCreateAnyway={() => {
+            createAnyway.current = true;
+            form.current?.requestSubmit();
+          }}
+        />
+      )}
 
       {assist && <FormChecks checks={checks} />}
       <DrawerActions>
@@ -648,8 +825,126 @@ function LeadEditor({
           <span>Their message is in the notes.</span>
         </p>
       )}
+      <NurtureControls key={`nurture-${lead.id}-${lead.status}`} lead={lead} />
+      <TasksPanel key={`tasks-${lead.id}`} type="lead" id={lead.id} />
+      <FilesPanel key={`files-${lead.id}`} type="lead" id={lead.id} />
       <LeadForm lead={lead} owners={owners} onDone={onDone} onCancel={onDone} />
     </div>
+  );
+}
+
+const NURTURE_TOAST = "nurture-form-errors";
+
+/**
+ * Nurture (E14-08): park a lead that is not ready to buy until a date, in place of
+ * disqualifying it; a parked lead shows when it returns and can be brought back now.
+ */
+function NurtureControls({ lead }: { lead: LeadRow }) {
+  const [open, setOpen] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, startBusy] = useTransition();
+
+  if (lead.status === "NURTURE") {
+    return (
+      <section
+        aria-label="Nurture"
+        className="border-line flex flex-col gap-2 rounded-[22px] border p-3"
+      >
+        <p className="text-sm font-semibold">
+          Being nurtured until {lead.revisitAt ? formatDate(lead.revisitAt) : "a date not set"}
+        </p>
+        <p className="text-mute text-sm">
+          {lead.nurtureReason ? `Why: ${lead.nurtureReason}. ` : ""}
+          It is off the leads list until then, and returns by itself with a task for its owner.
+        </p>
+        <div>
+          <AppButton
+            size="sm"
+            variant="secondary"
+            loading={busy}
+            onClick={() =>
+              startBusy(async () => {
+                const res = await resumeLeadAction(lead.id);
+                if (res.ok) notify.success("Lead brought back");
+                else notify.error(res.error.message);
+              })
+            }
+          >
+            Bring back now
+          </AppButton>
+        </div>
+      </section>
+    );
+  }
+  if (!canNurture(lead.status)) return null;
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <AppButton size="sm" variant="tertiary" onClick={() => setOpen(true)}>
+          Not ready yet? Nurture
+        </AppButton>
+        <span className="text-mute text-xs">Parks the lead until a date you pick.</span>
+      </div>
+    );
+  }
+
+  function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const input = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    startBusy(async () => {
+      const res = await nurtureLeadAction(lead.id, input);
+      if (res.ok) {
+        notify.dismiss(NURTURE_TOAST);
+        notify.success("Lead parked for nurture");
+        setOpen(false);
+        return;
+      }
+      setErrors(res.error.fields ?? {});
+      if (res.error.fields) notify.error("Fix the highlighted fields", { id: NURTURE_TOAST });
+      else notify.error(res.error.message);
+    });
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      noValidate
+      aria-label="Nurture lead"
+      className="bg-soft flex flex-col gap-1 rounded-[22px] p-3"
+    >
+      <p className="text-sm">
+        The lead leaves the list and comes back on the date below with a task for its owner, or
+        sooner if the person writes back.
+      </p>
+      <PillField
+        name="revisitDate"
+        type="date"
+        label="Come back on"
+        defaultValue={defaultRevisitDate()}
+        error={errors.revisitDate}
+      />
+      <PillField
+        name="reason"
+        label="Why (optional)"
+        maxLength={300}
+        error={errors.reason}
+        help="For example: budget opens in April."
+      />
+      <div className="mt-3 flex gap-2">
+        <AppButton type="submit" size="sm" loading={busy}>
+          Park lead
+        </AppButton>
+        <AppButton
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={() => setOpen(false)}
+          disabled={busy}
+        >
+          Cancel
+        </AppButton>
+      </div>
+    </form>
   );
 }
 

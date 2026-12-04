@@ -386,7 +386,7 @@ describe("export and erase of lead data", () => {
     expect(w.messages).toHaveLength(1);
     expect((await exportPerson(admin, { email })).leads.length).toBeGreaterThanOrEqual(2);
 
-    expect(await eraseAccount(admin, account.id)).toEqual({ contactsErased: 1 });
+    expect(await eraseAccount(admin, account.id)).toEqual({ contactsErased: 1, filesDeleted: 0 });
     const audit = await org.db.auditLog.findFirst({
       where: { entity: "Account", entityId: account.id, action: "ERASE" },
     });

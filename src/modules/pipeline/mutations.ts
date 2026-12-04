@@ -12,8 +12,16 @@ import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, opportunityReadFilter } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
+import { fireDealStageChanged, fireLeadEvent } from "@/modules/automation/engine";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { pushWonOrder, type IntegrationDeps } from "@/modules/integrations/mutations";
+import { moveLeadFiles } from "@/modules/files/mutations";
+import { recordStageChange } from "@/modules/funnel/record";
+import { startHandover } from "@/modules/handover/mutations";
+import { customFieldsData, customValuesFor } from "@/modules/customfields/mutations";
+import { withoutCustom } from "@/modules/customfields/service";
+import { emitWebhookEvent } from "@/modules/webhooks/deliver";
+import { stageEvents } from "@/modules/webhooks/service";
 import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
 import { assertSectorOffered } from "@/modules/sectors/queries";
@@ -22,9 +30,11 @@ import {
   dealAssigned,
   dealStageChanged,
   dealUpdated,
+  leadBackFromNurture,
   leadConverted,
 } from "@/modules/notifications/service";
 
+import { canNurture, NURTURE_RETURN_STATUS, nurtureInputSchema, revisitTaskTitle } from "./nurture";
 import { getStageConfig, leadReadFilter } from "./queries";
 import {
   accountForConvert,
@@ -61,6 +71,9 @@ const LEAD_FIELDS = {
   notes: true,
   ownerId: true,
   createdAt: true,
+  revisitAt: true,
+  nurtureReason: true,
+  customFields: true,
 } as const;
 
 type SavedLead = { id: string; status: string; ownerId: string | null } & Record<string, unknown>;
@@ -85,11 +98,13 @@ async function assertCanOwnLead(db: TenantClient, ownerId: string | null) {
 export async function createLead(user: SessionUser, raw: unknown) {
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
-  const { ownerId: requested, ...data } = parseInput(leadInputSchema, raw);
+  const { ownerId: requested, ...data } = withoutCustom(parseInput(leadInputSchema, raw));
   // A rep's new lead is theirs; a manager's goes to the pool unless they pick an owner.
   const ownerId = resolveLeadOwner(user, undefined, requested);
   await assertCanOwnLead(db, ownerId);
   if (data.sector) await assertSectorOffered(db, data.sector);
+  // E18-03: the organisation's custom fields, checked against their definitions.
+  const custom = customFieldsData(await customValuesFor(db, "LEAD", raw));
   return withAudit<SavedLead>(
     {
       actor: user,
@@ -98,8 +113,14 @@ export async function createLead(user: SessionUser, raw: unknown) {
       action: "CREATE",
       after: (l: SavedLead) => l,
     },
-    () => db.lead.create({ data: { ...data, ownerId }, select: LEAD_FIELDS }),
-  );
+    () => db.lead.create({ data: { ...data, ...custom, ownerId }, select: LEAD_FIELDS }),
+  ).then(async (lead) => {
+    // Rules run after the save and never undo or block it (E14-05).
+    await fireLeadEvent(user.organisationId, "LEAD_CREATED", lead.id);
+    // E18-05: queued for the organisation's webhooks; sent in the background.
+    await emitWebhookEvent(user.organisationId, "lead.created", { kind: "lead", id: lead.id });
+    return lead;
+  });
 }
 
 export async function updateLead(user: SessionUser, leadId: string, raw: unknown) {
@@ -116,11 +137,14 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
   if (!canEditLead(user, { ownerId: before.ownerId })) {
     throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can change it.");
   }
-  const { ownerId: requested, ...data } = parseInput(leadInputSchema, raw);
+  const { ownerId: requested, ...parsed } = withoutCustom(parseInput(leadInputSchema, raw));
+  // A nurtured lead stays parked while its details are edited; Bring back ends the nurture.
+  const data = before.status === "NURTURE" ? { ...parsed, status: before.status } : parsed;
   // Picking up an unassigned lead makes it the rep's; a manager or admin may reassign it.
   const ownerId = resolveLeadOwner(user, before.ownerId, requested);
   if (ownerId !== before.ownerId) await assertCanOwnLead(db, ownerId);
   if (data.sector) await assertSectorOffered(db, data.sector, { current: before.sector });
+  const custom = customFieldsData(await customValuesFor(db, "LEAD", raw, before.customFields));
   return withAudit<SavedLead>(
     {
       actor: user,
@@ -131,8 +155,155 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
       after: (l: SavedLead) => l,
     },
     () =>
-      db.lead.update({ where: { id: leadId }, data: { ...data, ownerId }, select: LEAD_FIELDS }),
+      db.lead.update({
+        where: { id: leadId },
+        data: { ...data, ...custom, ownerId },
+        select: LEAD_FIELDS,
+      }),
+  ).then(async (lead) => {
+    if (lead.status !== before.status) {
+      await fireLeadEvent(user.organisationId, "LEAD_STATUS_CHANGED", lead.id);
+    }
+    return lead;
+  });
+}
+
+// ---------- Nurture (E14-08) ----------
+
+/** The lead, if the user can see it and may change it. */
+async function editableLead(user: SessionUser, leadId: string) {
+  const db = tenantDb(user.organisationId);
+  assertCan(user, "records.edit");
+  const before = await db.lead.findFirst({
+    where: { AND: [await leadReadFilter(user), { id: leadId }] },
+    select: LEAD_FIELDS,
+  });
+  if (!before) throw new AppError("NOT_FOUND", "That lead isn't available.");
+  if (!canEditLead(user, { ownerId: before.ownerId })) {
+    throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can change it.");
+  }
+  return before;
+}
+
+/**
+ * Parks a lead that is not ready to buy: status NURTURE with the date to come back to it and,
+ * optionally, why. It leaves the default list until then. An unowned lead becomes the rep's,
+ * so someone is told when it returns.
+ */
+export async function nurtureLead(
+  user: SessionUser,
+  leadId: string,
+  raw: unknown,
+  now: Date = new Date(),
+) {
+  const db = tenantDb(user.organisationId);
+  const before = await editableLead(user, leadId);
+  if (!canNurture(before.status)) {
+    throw new AppError(
+      "CONFLICT",
+      before.status === "NURTURE"
+        ? "This lead is already being nurtured."
+        : "This lead is closed, so it cannot be nurtured.",
+    );
+  }
+  const data = parseInput(nurtureInputSchema(now), raw);
+  const ownerId = resolveLeadOwner(user, before.ownerId, undefined);
+  return withAudit<SavedLead>(
+    {
+      actor: user,
+      entity: "Lead",
+      entityId: leadId,
+      action: "UPDATE",
+      before,
+      after: (l: SavedLead) => l,
+    },
+    () =>
+      db.lead.update({
+        where: { id: leadId },
+        data: { ...data, status: "NURTURE", ownerId },
+        select: LEAD_FIELDS,
+      }),
   );
+}
+
+/** Ends a nurture early: the lead is back on the list as Contacted. The reason is kept. */
+export async function resumeLead(user: SessionUser, leadId: string) {
+  const db = tenantDb(user.organisationId);
+  const before = await editableLead(user, leadId);
+  if (before.status !== "NURTURE") {
+    throw new AppError("CONFLICT", "This lead is not being nurtured.");
+  }
+  return withAudit<SavedLead>(
+    {
+      actor: user,
+      entity: "Lead",
+      entityId: leadId,
+      action: "UPDATE",
+      before,
+      after: (l: SavedLead) => l,
+    },
+    () =>
+      db.lead.update({
+        where: { id: leadId },
+        data: { status: NURTURE_RETURN_STATUS, revisitAt: null },
+        select: LEAD_FIELDS,
+      }),
+  );
+}
+
+/**
+ * Brings back every nurtured lead whose revisit date has come: Contacted again, with a task
+ * for its owner due now and a notification. Run by the nightly job and whenever someone in the
+ * organisation has the app open, so a lead returns on its date. Safe to run twice: a lead is
+ * claimed by its status, so it returns once. Returns how many came back.
+ */
+export async function returnDueNurtureLeads(
+  organisationId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const db = tenantDb(organisationId);
+  const due = await db.lead.findMany({
+    where: { status: "NURTURE", revisitAt: { lte: now } },
+    select: LEAD_FIELDS,
+    orderBy: { revisitAt: "asc" },
+    take: 200,
+  });
+  let returned = 0;
+  for (const before of due) {
+    const claimed = await db.lead.updateMany({
+      where: { id: before.id, status: "NURTURE" },
+      data: { status: NURTURE_RETURN_STATUS, revisitAt: null },
+    });
+    if (!claimed.count) continue;
+    returned += 1;
+    await withAudit(
+      {
+        actor: null,
+        organisationId,
+        entity: "Lead",
+        entityId: before.id,
+        action: "UPDATE",
+        before: { status: before.status, revisitAt: before.revisitAt },
+        after: { status: NURTURE_RETURN_STATUS, revisitAt: null },
+      },
+      async () => null,
+    );
+    if (!before.ownerId) continue;
+    await db.task.create({
+      data: {
+        title: revisitTaskTitle(before.company),
+        note: before.nurtureReason,
+        dueAt: now,
+        // The notification below is the reminder; no second "due now" for the same thing.
+        dueNotifiedAt: now,
+        ownerId: before.ownerId,
+        source: "AUTOMATION",
+        leadId: before.id,
+      },
+    });
+    await createNotification(organisationId, leadBackFromNurture(before, "date"), null);
+  }
+  return returned;
 }
 
 // ---------- Opportunities (E1-03) ----------
@@ -152,6 +323,7 @@ const OPP_FIELDS = {
   lastActivityAt: true,
   wonAt: true,
   lostReason: true,
+  customFields: true,
 } as const;
 
 type SavedOpportunity = Prisma.OpportunityGetPayload<{ select: typeof OPP_FIELDS }>;
@@ -217,11 +389,12 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   // A new deal is always the creator's: the ownerId below overrides any in the input.
-  const data = parseInput(opportunityInputSchema, raw);
+  const data = withoutCustom(parseInput(opportunityInputSchema, raw));
   await assertAccountVisible(user, data.accountId);
   // A new deal starts in the first stage the organisation uses, unless one was picked.
   const stage = data.stage ?? (await firstStage(db));
   await assertStageInUse(db, stage);
+  const custom = customFieldsData(await customValuesFor(db, "OPPORTUNITY", raw));
   const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
@@ -231,19 +404,31 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
       after: (o: SavedOpportunity) => o,
     },
     () =>
-      db.opportunity.create({
-        data: {
-          ...data,
-          stage,
-          ownerId: user.id,
-          weightedValue: provisionalWeightedValue(data.amount, stage),
-        },
-        select: OPP_FIELDS,
+      db.$transaction(async (tx) => {
+        const created = await tx.opportunity.create({
+          data: {
+            ...data,
+            ...custom,
+            stage,
+            ownerId: user.id,
+            weightedValue: provisionalWeightedValue(data.amount, stage),
+          },
+          select: OPP_FIELDS,
+        });
+        // E17-02: the deal's first stage, in the same transaction as the deal.
+        await recordStageChange(tx, {
+          opportunityId: created.id,
+          fromStage: null,
+          toStage: stage,
+          byId: user.id,
+        });
+        return created as SavedOpportunity;
       }),
   );
   // E4-02: the engine scores the new deal and replaces the stand-in weighted value.
   await recomputeOpportunity(db, saved.id);
   await notifyAccountOwner(user, saved, saved.accountId);
+  await emitWebhookEvent(user.organisationId, "deal.created", { kind: "deal", id: saved.id });
   return saved;
 }
 
@@ -251,12 +436,15 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
   const before = await editableOpportunity(user, id);
-  const { ownerId: requested, ...data } = parseInput(opportunityInputSchema, raw);
+  const { ownerId: requested, ...data } = withoutCustom(parseInput(opportunityInputSchema, raw));
   if (data.accountId !== before.accountId) await assertAccountVisible(user, data.accountId);
   // Managers and admins may hand the deal on; a rep's request is ignored.
   const ownerId = resolveDealOwner(user, before.ownerId, requested);
   const reassigned = ownerId !== before.ownerId;
   if (reassigned) await assertCanOwnDeal(db, ownerId);
+  const custom = customFieldsData(
+    await customValuesFor(db, "OPPORTUNITY", raw, before.customFields),
+  );
   const saved = await withAudit<SavedOpportunity>(
     {
       actor: user,
@@ -271,6 +459,7 @@ export async function updateOpportunity(user: SessionUser, id: string, raw: unkn
         where: { id },
         data: {
           ...data,
+          ...custom,
           ownerId,
           stage: undefined, // the stage moves only through changeOpportunityStage
           weightedValue: provisionalWeightedValue(data.amount, before.stage),
@@ -307,6 +496,18 @@ export async function changeOpportunityStage(
   // Closed lost is the exception: marking it again may change the reason.
   if (change.stage === before.stage && change.stage !== "CLOSED_LOST") return before;
   await assertStageInUse(db, change.stage);
+  // E15-07: a deal lost to a competitor names it, and the competitor is named on the deal too.
+  const lostTo =
+    change.stage === "CLOSED_LOST" && change.lostReason === "Chose a competitor"
+      ? (change.lostToCompetitorId ?? null)
+      : null;
+  if (
+    lostTo &&
+    !(await db.competitor.findUnique({ where: { id: lostTo }, select: { id: true } }))
+  ) {
+    const message = "Pick a competitor from the list.";
+    throw new AppError("VALIDATION", message, { lostToCompetitorId: message });
+  }
   const now = new Date();
   const saved = await withAudit<SavedOpportunity>(
     {
@@ -318,15 +519,42 @@ export async function changeOpportunityStage(
       after: (o: SavedOpportunity) => o,
     },
     () =>
-      db.opportunity.update({
-        where: { id },
-        data: {
-          stage: change.stage,
-          lastActivityAt: now,
-          weightedValue: provisionalWeightedValue(before.amount, change.stage),
-          ...closeFields(change, now),
-        },
-        select: OPP_FIELDS,
+      db.$transaction(async (tx) => {
+        const moved = await tx.opportunity.update({
+          where: { id },
+          data: {
+            stage: change.stage,
+            lastActivityAt: now,
+            weightedValue: provisionalWeightedValue(before.amount, change.stage),
+            ...closeFields(change, now),
+            lostToCompetitorId: lostTo,
+            ...(lostTo
+              ? {
+                  competitorPresent: true,
+                  competitors: {
+                    connectOrCreate: {
+                      where: {
+                        opportunityId_competitorId: { opportunityId: id, competitorId: lostTo },
+                      },
+                      create: { competitorId: lostTo },
+                    },
+                  },
+                }
+              : {}),
+          },
+          select: OPP_FIELDS,
+        });
+        // E17-02: a move to the same stage (lost again, a new reason) is not a stage change.
+        if (change.stage !== before.stage) {
+          await recordStageChange(tx, {
+            opportunityId: id,
+            fromStage: before.stage,
+            toStage: change.stage,
+            byId: user.id,
+            at: now,
+          });
+        }
+        return moved as SavedOpportunity;
       }),
   );
   await recomputeOpportunity(db, id, { now });
@@ -335,7 +563,22 @@ export async function changeOpportunityStage(
     dealStageChanged(saved, before.stage, saved.stage, user),
     user.id,
   );
-  if (change.stage === Stage.CLOSED_WON) await pushWonOrder(db, id, opts.integrations);
+  if (change.stage === Stage.CLOSED_WON) {
+    await pushWonOrder(db, id, opts.integrations);
+    // E19-04: the won deal's handover, once. It never undoes or blocks the win.
+    await startHandover(db, id, user, now).catch(() => null);
+  }
+  await fireDealStageChanged(user.organisationId, id, { integrations: opts.integrations });
+  if (saved.stage !== before.stage) {
+    for (const type of stageEvents(saved.stage)) {
+      await emitWebhookEvent(
+        user.organisationId,
+        type,
+        { kind: "deal", id },
+        { fromStage: before.stage, toStage: saved.stage },
+      );
+    }
+  }
   return saved;
 }
 
@@ -497,6 +740,14 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
           },
           select: { id: true },
         });
+        await recordStageChange(tx, {
+          opportunityId: opp.id,
+          fromStage: null,
+          toStage: startStage,
+          byId: user.id,
+        });
+        // E15-06: the lead's files move to the account.
+        await moveLeadFiles(tx, leadId, accountId);
         return tx.lead.update({
           where: { id: leadId },
           data: {
@@ -528,6 +779,11 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
       saved.convertedAccountId,
     );
   }
+  await emitWebhookEvent(user.organisationId, "lead.converted", { kind: "lead", id: leadId });
+  await emitWebhookEvent(user.organisationId, "deal.created", {
+    kind: "deal",
+    id: saved.convertedOpportunityId,
+  });
   return { accountId: saved.convertedAccountId, opportunityId: saved.convertedOpportunityId };
 }
 
