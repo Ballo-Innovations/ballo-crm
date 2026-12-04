@@ -660,3 +660,75 @@ export async function teamStats(
     b.replied / Math.max(1, b.sent) - a.replied / Math.max(1, a.sent);
   return { people: [...people.values()].sort(byRate), plays: [...plays.values()].sort(byRate) };
 }
+
+/** How many people some plays reach now, for the campaign prompts on other pages. */
+export async function campaignCounts(
+  user: RbacUser,
+  keys: readonly CampaignKey[],
+  now: Date = new Date(),
+): Promise<CampaignSuggestion[]> {
+  const c = await ctxFor(user, now);
+  const counts = await Promise.all(keys.map(async (k) => [k, (await peopleOf(c, k)).length] as const));
+  return rankSuggestions(Object.fromEntries(counts));
+}
+
+/** How urgent each play's people are, for the daily list: higher first. A table, not ifs. */
+const URGENCY: Record<CampaignKey, number> = {
+  renewals: 100,
+  closing_deals: 90,
+  at_risk: 80,
+  new_leads: 70,
+  stalled_deals: 60,
+  lead_follow_up: 50,
+  quiet_key_accounts: 40,
+  upsell: 30,
+  lead_close_out: 20,
+  win_back: 10,
+};
+
+export type TodayPerson = {
+  id: string;
+  kind: "contact" | "lead";
+  name: string;
+  detail: string;
+  reason: string;
+  playKey: CampaignKey;
+  href: string;
+};
+
+/**
+ * Who to contact today: the people across the campaign plays, most urgent first (renewals, then
+ * deals closing, at-risk customers, new leads...), each once, with why. Ten at most.
+ */
+export async function todayContacts(user: RbacUser, now: Date = new Date()): Promise<TodayPerson[]> {
+  const c = await ctxFor(user, now);
+  const keys = [...CAMPAIGN_KEYS].sort((a, b) => URGENCY[b] - URGENCY[a]);
+  const seen = new Set<string>();
+  const out: TodayPerson[] = [];
+  for (const key of keys) {
+    if (out.length >= 10) break;
+    const play = playOf(key);
+    for (const p of await peopleOf(c, key, 10)) {
+      if (seen.has(p.id) || out.length >= 10) continue;
+      seen.add(p.id);
+      const why =
+        key === "renewals" && p.fields.renewal_date
+          ? `Contract renews ${p.fields.renewal_date}`
+          : (key === "closing_deals" || key === "stalled_deals") && p.fields.deal_name
+            ? `${key === "closing_deals" ? "Closing this month" : "Stalled"}: ${p.fields.deal_name}`
+            : key === "upsell" && p.fields.product
+              ? `Likely to take ${p.fields.product}`
+              : play.title;
+      out.push({
+        id: p.id,
+        kind: play.audience === "leads" ? "lead" : "contact",
+        name: p.name,
+        detail: p.detail,
+        reason: why,
+        playKey: key,
+        href: play.audience === "leads" ? `/leads?open=${p.id}` : `/messages?c=${p.id}`,
+      });
+    }
+  }
+  return out;
+}

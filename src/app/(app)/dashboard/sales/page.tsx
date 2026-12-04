@@ -1,4 +1,6 @@
 import { SectionHeader } from "@/components/shell/section-header";
+import { Suspense } from "react";
+import { TodayList } from "@/components/campaigns/campaign-prompts";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
@@ -76,6 +78,9 @@ export default async function SalesDashboardPage({
       <p className="text-mute -mt-2 text-sm">
         {mine ? "Your team's deals." : "Every team's deals."} Values are a year.
       </p>
+      <Suspense fallback={null}>
+        <TodayList user={user} />
+      </Suspense>
 
       <section aria-labelledby="stages-h" className={card}>
         <div>

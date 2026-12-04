@@ -1,4 +1,6 @@
 import { SectionHeader } from "@/components/shell/section-header";
+import { Suspense } from "react";
+import { CampaignPrompts } from "@/components/campaigns/campaign-prompts";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
@@ -66,6 +68,9 @@ export default async function ContractsPage({
           </Link>
         }
       />
+      <Suspense fallback={null}>
+        <CampaignPrompts user={user} keys={["renewals"]} title="Renewal campaign" />
+      </Suspense>
       <ContractsList
         q={q}
         filter={filter}

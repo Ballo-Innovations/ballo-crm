@@ -1,4 +1,6 @@
 import { SectionHeader } from "@/components/shell/section-header";
+import { Suspense } from "react";
+import { CampaignPrompts } from "@/components/campaigns/campaign-prompts";
 import { Role } from "@prisma/client";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
@@ -113,6 +115,9 @@ export default async function AccountsPage({
   return (
     <>
       <SectionHeader />
+      <Suspense fallback={null}>
+        <CampaignPrompts user={user} keys={["upsell", "at_risk", "quiet_key_accounts", "win_back"]} title="Account campaigns" />
+      </Suspense>
       <AccountsList
         params={params}
         result={result}

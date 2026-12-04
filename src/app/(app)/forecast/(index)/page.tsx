@@ -1,4 +1,6 @@
 import { SectionHeader } from "@/components/shell/section-header";
+import { Suspense } from "react";
+import { CampaignPrompts } from "@/components/campaigns/campaign-prompts";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -88,6 +90,9 @@ export default async function ForecastPage({
   return (
     <>
       <SectionHeader />
+      <Suspense fallback={null}>
+        <CampaignPrompts user={user} keys={["closing_deals", "stalled_deals", "at_risk"]} title="Strengthen the forecast" />
+      </Suspense>
       {targetsSection}
       {snapshots === "error" ? (
         <DashboardLoadError />
