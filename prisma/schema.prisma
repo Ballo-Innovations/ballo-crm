@@ -290,6 +290,14 @@ model Organisation {
   webhookSecrets         WebhookSecret[]
   /// E19-02: a campaign to more people than this needs a second person to approve it.
   campaignApprovalOver   Int                     @default(500)
+  /// Messaging guardrails: no campaign sends between these hours (local), at most this many
+  /// campaign messages a day, nobody messaged by a campaign twice within capDays.
+  commsQuietStart        Int                     @default(19)
+  commsQuietEnd          Int                     @default(7)
+  commsDailyLimit        Int                     @default(1000)
+  commsCapDays           Int                     @default(3)
+  /// Templates need a manager's approval before reps can use them.
+  templateApproval       Boolean                 @default(false)
   tasks                  Task[]
   messageTemplates       MessageTemplate[]
   sequences              Sequence[]
@@ -1337,6 +1345,20 @@ model Task {
   @@index([accountId])
 }
 
+enum TemplateApproval {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum WhatsAppTemplateStatus {
+  NOT_SUBMITTED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum TemplateChannel {
   SMS
   EMAIL
@@ -1345,19 +1367,39 @@ enum TemplateChannel {
 
 /// A saved message with {{mergeFields}} (E14-04). `stageKey` offers it first at that stage.
 model MessageTemplate {
-  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  id             String          @id @default(cuid())
+  organisationId String                 @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation           @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String                 @id @default(cuid())
   name           String
   channel        TemplateChannel
   subject        String?
   body           String
   stageKey       String?
-  active         Boolean         @default(true)
+  active         Boolean                @default(true)
   createdById    String?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
   steps          SequenceStep[]
+  /// The campaign play it is written for (src/modules/campaigns), or null for any.
+  purpose        String?
+  /// en, bem (Bemba) or nya (Nyanja).
+  language       String                 @default("en")
+  /// Email designer blocks ({ type, text?, url?, label? }[]); the body is rendered from them.
+  design         Json?
+  /// When the organisation approves templates, reps may use only APPROVED ones.
+  approval       TemplateApproval       @default(APPROVED)
+  approvedById   String?
+  approvedAt     DateTime?
+  /// WhatsApp: Meta's template name, category (UTILITY or MARKETING), parts and review status.
+  waName         String?
+  waCategory     String?
+  waHeader       String?
+  waFooter       String?
+  /// Buttons ({ type: QUICK_REPLY | URL, text, url? }[]).
+  waButtons      Json?
+  waStatus       WhatsAppTemplateStatus @default(NOT_SUBMITTED)
+  waReason       String?
+  waSubmittedAt  DateTime?
 
   @@unique([organisationId, name])
 }
@@ -2249,6 +2291,13 @@ model Campaign {
   splitSeed      String?
   /// The variant a person picked as the winner; nothing switches by itself.
   winner         String?
+  /// The campaign play it came from (src/modules/campaigns), if any.
+  playKey        String?
+  /// contacts or leads.
+  audience       String?
+  /// The message as sent when it was written in place, not from a template.
+  subject        String?
+  body           String?
   createdById    String
   approvedById   String?
   approvedAt     DateTime?
@@ -2291,9 +2340,12 @@ model CampaignSend {
   optedOutAt     DateTime?
   /// A lead that came from this send, for the campaign's pipeline and won value.
   createdLeadId  String?
+  /// The provider's message id, to match delivery receipts.
+  messageId      String?
 
   @@unique([campaignId, contactId])
   @@unique([campaignId, leadId])
+  @@index([messageId])
   @@index([organisationId])
 }
 

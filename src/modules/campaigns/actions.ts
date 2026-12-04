@@ -1,0 +1,154 @@
+"use server";
+
+// campaigns module - server actions. The session user -> the checked, validated write or read.
+// Every action returns a result instead of throwing.
+
+import { revalidatePath } from "next/cache";
+
+import { getSessionUser } from "@/lib/auth";
+import { AppError } from "@/lib/errors";
+import { assertCan } from "@/lib/rbac";
+import { errorResponse, parseInput, type ErrorBody } from "@/lib/validation";
+
+import {
+  approveCampaign,
+  cancelCampaign,
+  launchCampaign,
+  pickWinner,
+} from "./mutations";
+import {
+  campaignAudience,
+  campaignSuggestions,
+  draftCampaignMessage,
+  listCampaigns,
+  previewFor,
+  type CampaignMember,
+} from "./queries";
+import { CAMPAIGN_KEYS, checkMessage, type CampaignSuggestion, type CheckNote } from "./service";
+import { smsSize } from "@/modules/templates/service";
+import {
+  draftSchema,
+  previewSchema,
+  CAMPAIGN_CHANNELS,
+  type CampaignRow,
+  type DraftResult,
+  type LaunchOutcome,
+} from "./types";
+import { z } from "zod";
+
+export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
+
+async function sessionUser() {
+  const user = await getSessionUser();
+  if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+  return user;
+}
+
+async function run<T>(work: () => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    return { ok: true, data: await work() };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+function revalidateComms() {
+  revalidatePath("/messages");
+  revalidatePath("/communications");
+  revalidatePath("/leads");
+  revalidatePath("/accounts");
+  revalidatePath("/engagement");
+}
+
+export async function campaignSuggestionsAction(): Promise<ActionResult<CampaignSuggestion[]>> {
+  return run(async () => {
+    const user = await sessionUser();
+    assertCan(user, "engagement.log");
+    return campaignSuggestions(user);
+  });
+}
+
+const audienceSchema = z.object({
+  playKey: z.enum(CAMPAIGN_KEYS),
+  channel: z.enum(CAMPAIGN_CHANNELS),
+});
+
+export async function campaignAudienceAction(
+  input: unknown,
+): Promise<ActionResult<CampaignMember[]>> {
+  return run(async () => {
+    const user = await sessionUser();
+    assertCan(user, "engagement.log");
+    const { playKey, channel } = parseInput(audienceSchema, input);
+    return campaignAudience(user, playKey, channel);
+  });
+}
+
+export async function draftMessageAction(input: unknown): Promise<ActionResult<DraftResult>> {
+  return run(async () => {
+    const user = await sessionUser();
+    assertCan(user, "engagement.log");
+    return draftCampaignMessage(user, parseInput(draftSchema, input));
+  });
+}
+
+export async function previewMessageAction(
+  input: unknown,
+): Promise<ActionResult<{ name: string; subject: string; body: string }>> {
+  return run(async () => {
+    const user = await sessionUser();
+    assertCan(user, "engagement.log");
+    return previewFor(user, parseInput(previewSchema, input));
+  });
+}
+
+const checkSchema = z.object({
+  channel: z.enum(CAMPAIGN_CHANNELS),
+  subject: z.string().max(10_000).catch(""),
+  body: z.string().max(10_000).catch(""),
+});
+
+/** Notes on a message as it is written; no database. */
+export async function checkMessageAction(input: unknown): Promise<ActionResult<CheckNote[]>> {
+  return run(async () => {
+    await sessionUser();
+    const m = parseInput(checkSchema, input);
+    return checkMessage(m, m.channel, smsSize);
+  });
+}
+
+export async function launchCampaignAction(input: unknown): Promise<ActionResult<LaunchOutcome>> {
+  return run(async () => {
+    const out = await launchCampaign(await sessionUser(), input);
+    revalidateComms();
+    return out;
+  });
+}
+
+export async function approveCampaignAction(input: unknown) {
+  return run(async () => {
+    const out = await approveCampaign(await sessionUser(), input);
+    revalidateComms();
+    return out;
+  });
+}
+
+export async function cancelCampaignAction(input: unknown) {
+  return run(async () => {
+    const out = await cancelCampaign(await sessionUser(), input);
+    revalidateComms();
+    return out;
+  });
+}
+
+export async function pickWinnerAction(input: unknown) {
+  return run(async () => {
+    const out = await pickWinner(await sessionUser(), input);
+    revalidateComms();
+    return out;
+  });
+}
+
+export async function listCampaignsAction(): Promise<ActionResult<CampaignRow[]>> {
+  return run(async () => listCampaigns(await sessionUser()));
+}
