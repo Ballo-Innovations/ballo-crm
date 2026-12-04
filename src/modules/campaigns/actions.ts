@@ -19,6 +19,7 @@ import {
 import {
   campaignAudience,
   campaignSuggestions,
+  dealComms,
   draftCampaignMessage,
   listCampaigns,
   previewFor,
@@ -207,4 +208,8 @@ export async function enrolAction(input: unknown) {
     revalidateComms();
     return out;
   });
+}
+
+export async function dealCommsAction(opportunityId: string) {
+  return run(async () => dealComms(await sessionUser(), String(opportunityId)));
 }

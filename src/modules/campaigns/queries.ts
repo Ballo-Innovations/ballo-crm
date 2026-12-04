@@ -9,7 +9,7 @@ import { LeadStatus, Lifecycle, MessageDirection, Tier, type Prisma } from "@pri
 import { formatDate } from "@/lib/dates";
 import { generateNarrativeResult } from "@/lib/llm";
 import { getOrganisationLocale } from "@/lib/organisation";
-import { accountReadFilter, type RbacUser } from "@/lib/rbac";
+import { accountReadFilter, opportunityReadFilter, type RbacUser } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { BULK_MAX, CHANNEL_LABEL, type AudienceMember } from "@/modules/messages/types";
 import { leadReadFilter, REVIEWED_ONLY } from "@/modules/pipeline/queries";
@@ -731,4 +731,74 @@ export async function todayContacts(user: RbacUser, now: Date = new Date()): Pro
     }
   }
   return out;
+}
+
+export type DealComms = {
+  /** Committee members messaged or met in the last 30 days, of all on the committee. */
+  coverage: { reached: number; total: number; missing: { contactId: string; name: string; role: string }[] };
+  /** Moments worth a message, from what has happened on the deal. */
+  prompts: { text: string; href: string }[];
+};
+
+/**
+ * Communication help on a deal: who on the buying committee has not heard from us in 30 days,
+ * and prompts from signals (score dropped a grade, deal at Negotiate, no activity for 21 days,
+ * closing within 30 days, a contract just signed).
+ */
+export async function dealComms(user: RbacUser, opportunityId: string, now: Date = new Date()): Promise<DealComms | null> {
+  const db = tenantDb(user.organisationId);
+  const deal = await db.opportunity.findFirst({
+    where: { id: opportunityId, ...opportunityReadFilter(user) },
+    select: {
+      id: true,
+      name: true,
+      stage: true,
+      closeDate: true,
+      lastActivityAt: true,
+      accountId: true,
+      committee: {
+        select: { role: true, contact: { select: { id: true, firstName: true, lastName: true } } },
+      },
+      scoreHistory: { orderBy: { at: "desc" }, take: 2, select: { grade: true } },
+      contracts: {
+        where: { status: { in: ["SIGNED", "ACTIVE"] }, updatedAt: { gte: new Date(+now - 14 * DAY) } },
+        take: 1,
+        select: { id: true },
+      },
+    },
+  });
+  if (!deal) return null;
+  const ids = deal.committee.map((m) => m.contact.id);
+  const touched = new Set(
+    (
+      await db.engagementEvent.findMany({
+        where: { contactId: { in: ids }, occurredAt: { gte: new Date(+now - 30 * DAY) } },
+        select: { contactId: true },
+      })
+    ).map((e) => e.contactId),
+  );
+  const missing = deal.committee
+    .filter((m) => !touched.has(m.contact.id))
+    .map((m) => ({
+      contactId: m.contact.id,
+      name: `${m.contact.firstName} ${m.contact.lastName}`.trim(),
+      role: m.role,
+    }));
+  const RANK = { BRONZE: 0, SILVER: 1, GOLD: 2, PLATINUM: 3 } as const;
+  const [latest, before] = deal.scoreHistory;
+  const prompts: DealComms["prompts"] = [];
+  const champion = deal.committee.find((m) => m.role === "CHAMPION")?.contact.id;
+  const talkTo = champion ?? deal.committee[0]?.contact.id;
+  const conversation = talkTo ? `/messages?c=${talkTo}` : "/messages?campaign=stalled_deals";
+  if (latest && before && RANK[latest.grade] < RANK[before.grade])
+    prompts.push({ text: `The score dropped to ${latest.grade.toLowerCase()}: check in on what changed.`, href: conversation });
+  if (deal.stage === "NEGOTIATE")
+    prompts.push({ text: "At Negotiate: ask what they need to decide.", href: "/messages?campaign=closing_deals" });
+  if (+now - +deal.lastActivityAt > 21 * DAY)
+    prompts.push({ text: "No activity for three weeks: restart the conversation.", href: "/messages?campaign=stalled_deals" });
+  if (+deal.closeDate - +now < 30 * DAY && +deal.closeDate > +now)
+    prompts.push({ text: "Closing within 30 days: confirm the next step.", href: conversation });
+  if (deal.contracts.length)
+    prompts.push({ text: "Contract signed: send a thank-you and the onboarding plan.", href: conversation });
+  return { coverage: { reached: ids.length - missing.length, total: ids.length, missing }, prompts };
 }
