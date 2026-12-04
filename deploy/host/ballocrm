@@ -92,6 +92,26 @@ service() {
   esac
 }
 
+# The shared Postgres for verify runs (one database per run). Started once and kept running;
+# its init-then-restart happens only on first start, never during a run.
+verify_pg_up() {
+  docker network inspect ballocrm-verify-net >/dev/null 2>&1 || docker network create ballocrm-verify-net >/dev/null
+  if [ "$(docker inspect -f '{{.State.Running}}' ballocrm-verify-pg 2>/dev/null)" != "true" ]; then
+    docker rm -f ballocrm-verify-pg >/dev/null 2>&1 || true
+    docker run -d --name ballocrm-verify-pg --network ballocrm-verify-net --restart unless-stopped \
+      --memory 1536m --cpus 1.5 --shm-size=256m -v ballocrm-verify-pgdata:/var/lib/postgresql/data \
+      -e POSTGRES_USER=compass -e POSTGRES_PASSWORD=compass -e POSTGRES_DB=compass postgres:16-alpine \
+      postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300 >/dev/null
+  fi
+  # Over TCP, so the temporary init server (socket only) does not count as ready.
+  for _ in $(seq 1 300); do
+    docker exec ballocrm-verify-pg pg_isready -h 127.0.0.1 -U compass >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  docker logs --tail 30 ballocrm-verify-pg 2>&1 || true
+  die "verify: the shared test database is not ready after 5 minutes"
+}
+
 case "$action" in
   status)
     no_arg
@@ -228,8 +248,9 @@ case "$action" in
     run="ballocrm-verify-${arg:0:12}-$$"
     tmp="$(mktemp -d)"
     cleanup() {
-      docker rm -f -v "$run-app" "$run-db" "$run-hold" >/dev/null 2>&1 || true
-      docker network rm "$run" >/dev/null 2>&1 || true
+      docker rm -f -v "$run-app" "$run-hold" >/dev/null 2>&1 || true
+      [ -n "${dbname:-}" ] && docker exec ballocrm-verify-pg psql -U compass -d postgres -qc \
+        "DROP DATABASE IF EXISTS \"$dbname\" WITH (FORCE)" >/dev/null 2>&1 || true
       rm -rf "$tmp" "$upload"
       # Keep the shared disk from filling (it reached 100% on 2026-12-03): build cache older than
       # two days only. Not `docker image prune`: with runs in two lanes it deleted another run's
@@ -273,33 +294,24 @@ DOCKERFILE
     # (a cache-hit rebuild keeps its old date) and without -f, so the hold container protects it.
     docker image ls ballo-crm-verify --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r |
       tail -n +4 | cut -d'|' -f2 | grep -vx "$image" | xargs -r docker image rm >/dev/null 2>&1 || true
-    # Outside access as the old CI had: an app call to an outside service (Brutus, integrations)
-    # must answer or fail as it would in a real environment, not hang on a closed network.
-    docker network create "$run" >/dev/null
+    # One long-lived test Postgres serves every run, each in its own database: starting a fresh
+    # Postgres per run hung in the image's init-then-restart on this busy host and failed runs
+    # at random. The network has outside access, as the old CI had.
+    dbname=""
+    docker network inspect ballocrm-verify-net >/dev/null 2>&1 || docker network create ballocrm-verify-net >/dev/null
     if [ "$mode" != "fast" ]; then
-      # Data on the container's own disk: tmpfs counted against the memory cap and left Postgres
-      # unable to come back after its init restart on a busy host.
-      docker run -d --name "$run-db" --network "$run" --memory 1g --cpus 1 \
-        -e POSTGRES_USER=compass -e POSTGRES_PASSWORD=compass -e POSTGRES_DB=compass \
-        --shm-size=256m postgres:16-alpine \
-        postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
-      for _ in $(seq 1 180); do
-        docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1 && break
-        sleep 1
-      done
-      if ! docker exec "$run-db" pg_isready -U compass >/dev/null 2>&1; then
-        docker inspect -f 'db state: {{.State.Status}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}}' "$run-db" 2>&1 || true
-        docker logs --tail 30 "$run-db" 2>&1 || true
-        die "verify: test database did not start within 3 minutes"
-      fi
+      verify_pg_up
+      dbname="v_${arg:0:12}_$$"
+      docker exec ballocrm-verify-pg psql -U compass -d postgres -qc "CREATE DATABASE \"$dbname\"" >/dev/null ||
+        die "verify: could not create the test database"
     fi
     # The whole source tree is mounted read-only and copied over /app (which keeps the image's
     # node_modules), so the checks see every file, e2e/ and docs/ included.
     set +e
-    timeout 90m docker run --name "$run-app" --network "$run" --cpus "$cpus" --memory "$mem" \
+    timeout 90m docker run --name "$run-app" --network ballocrm-verify-net --cpus "$cpus" --memory "$mem" \
       --shm-size=1g -v "$tmp/src:/work:ro" -v "$tmp/out:/out" \
       -e VERIFY_MODE="$mode" \
-      -e DB_URL="postgresql://compass:compass@$run-db:5432/compass" \
+      -e DB_URL="postgresql://compass:compass@ballocrm-verify-pg:5432/$dbname" \
       -e NEXT_TELEMETRY_DISABLED=1 -e NODE_OPTIONS="--max-old-space-size=$heap" \
       "$image" bash -ec '
         cp -a /work/. /app/
