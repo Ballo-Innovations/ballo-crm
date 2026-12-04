@@ -10,7 +10,8 @@ import { AppButton } from "@/components/shared/app-button";
 import { ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
-import { formatDate, formatDateRange } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
+import type { Formatter } from "@/lib/format";
 import { formatZMW } from "@/lib/money";
 import { PLANS } from "@/lib/plans";
 import { cn } from "@/lib/utils";
@@ -75,14 +76,15 @@ function payHeading(view: BillingView): string {
 }
 
 /** One line on where the organisation stands, and what happens next. */
-function standingText(view: BillingView): { title: string; text: string } {
+/** Prices stay in kwacha (`formatZMW`); dates are in the organisation's time zone (E12-16). */
+function standingText(view: BillingView, fmt: Formatter): { title: string; text: string } {
   const plan = PLANS[view.plan].name;
-  const until = view.paidUntil ? formatDate(view.paidUntil) : null;
+  const until = view.paidUntil ? fmt.date(view.paidUntil) : null;
   switch (view.standing) {
     case "TRIAL":
       return {
         title: `Free trial of ${plan}`,
-        text: `The trial ends on ${formatDate(view.trialEndsAt!)}. Pay before then and the paid month starts when the trial ends, so you lose no trial days.`,
+        text: `The trial ends on ${fmt.date(view.trialEndsAt!)}. Pay before then and the paid month starts when the trial ends, so you lose no trial days.`,
       };
     case "TRIAL_ENDED":
       return {
@@ -99,7 +101,7 @@ function standingText(view: BillingView): { title: string; text: string } {
     case "GRACE":
       return {
         title: `${plan}: the paid month ended on ${until}`,
-        text: `Everything still works until ${formatDate(view.readOnlyFrom!)}. Renew before then, or ${view.name} becomes read-only.`,
+        text: `Everything still works until ${fmt.date(view.readOnlyFrom!)}. Renew before then, or ${view.name} becomes read-only.`,
       };
     case "LAPSED":
       return {
@@ -122,7 +124,8 @@ function standingText(view: BillingView): { title: string; text: string } {
 }
 
 function PlanSummary({ view }: { view: BillingView }) {
-  const { title, text } = standingText(view);
+  const fmt = useFormat();
+  const { title, text } = standingText(view, fmt);
   const price = PLANS[view.plan].pricePerSeat;
   const seats = Math.max(1, view.activeMembers);
   const readOnly = view.standing === "TRIAL_ENDED" || view.standing === "LAPSED";
@@ -205,6 +208,7 @@ function PlanSwitch({ view }: { view: BillingView }) {
 
 function PayForm({ view }: { view: BillingView }) {
   const router = useRouter();
+  const fmt = useFormat();
   const firstPayable = PAYABLE_PLANS.find((p) => view.quotes[p].ok);
   const preferred: PayablePlan | undefined =
     view.plan !== "ENTERPRISE" && view.quotes[view.plan].ok ? view.plan : firstPayable;
@@ -307,7 +311,7 @@ function PayForm({ view }: { view: BillingView }) {
             <p>Less {formatZMW(chosen.credit)} for the unused part of this month</p>
           )}
           <p className="font-semibold">
-            {formatZMW(chosen.amount)} for {formatDateRange(chosen.periodStart, chosen.periodEnd)}
+            {formatZMW(chosen.amount)} for {fmt.dateRange(chosen.periodStart, chosen.periodEnd)}
           </p>
         </div>
       )}
@@ -437,6 +441,7 @@ function PendingPayment({ payment }: { payment: PaymentRow }) {
 }
 
 function PaymentsList({ payments }: { payments: PaymentRow[] }) {
+  const fmt = useFormat();
   return (
     <section
       aria-labelledby="payments-heading"
@@ -467,8 +472,8 @@ function PaymentsList({ payments }: { payments: PaymentRow[] }) {
                   {p.kind === "NEW" ? "" : ` (${KIND_LABEL[p.kind].toLowerCase()})`}
                 </span>
                 <span className="text-mute block truncate text-xs">
-                  {formatDateRange(p.periodStart, p.periodEnd)} · {methodLabel(p)} ·{" "}
-                  {formatDate(p.confirmedAt ?? p.createdAt)}
+                  {fmt.dateRange(p.periodStart, p.periodEnd)} · {methodLabel(p)} ·{" "}
+                  {fmt.date(p.confirmedAt ?? p.createdAt)}
                 </span>
                 {p.failureReason && p.status !== "PAID" && (
                   <span className="text-mute block text-xs">{p.failureReason}</span>

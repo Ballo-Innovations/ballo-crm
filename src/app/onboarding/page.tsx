@@ -6,7 +6,7 @@ import { getSessionUser } from "@/lib/auth";
 import { HOME_PATH } from "@/lib/auth-routes";
 import { can } from "@/lib/rbac";
 import { siteConfig } from "@/lib/site";
-import { getCurrentOrganisation } from "@/modules/organisations/queries";
+import { getCurrentOrganisation, getOrganisationSettings } from "@/modules/organisations/queries";
 
 import { OnboardingWizard } from "./onboarding-wizard";
 
@@ -30,7 +30,11 @@ export default async function OnboardingPage() {
           <CompassMark label={siteConfig.name} />
           <span aria-hidden>{siteConfig.name}</span>
         </div>
-        <OnboardingWizard company={organisation.name} firstName={user.name.split(" ")[0] ?? ""} />
+        <OnboardingWizard
+          company={organisation.name}
+          firstName={user.name.split(" ")[0] ?? ""}
+          locale={await getOrganisationSettings(user)}
+        />
       </div>
     </main>
   );

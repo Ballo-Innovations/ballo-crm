@@ -4,7 +4,7 @@ import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import type { Transport } from "@/lib/narrative-client";
 import { logEngagementEvent } from "@/modules/engagement/mutations";
-import { lusakaDate } from "@/modules/engagement/service";
+import { localDate } from "@/modules/engagement/service";
 import { ensureCatalogue } from "@/test/catalogue";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
@@ -77,7 +77,7 @@ describe("listRecommendations", () => {
       type: "DEMO",
       title: `${TAG} DRaaS demo`,
       productCode: "DRAAS",
-      date: lusakaDate(new Date()),
+      date: localDate(new Date()),
     });
     const card = await draas();
     expect(card.probability).toBe(0.75);

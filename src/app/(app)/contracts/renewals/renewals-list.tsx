@@ -7,13 +7,11 @@ import { DataTable, type Column } from "@/components/shared/data-table";
 import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
 import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
-import { formatDate } from "@/lib/dates";
-import { formatZMWCompact } from "@/lib/money";
 import { SEVERITY_LABEL } from "@/modules/cases/types";
 import { CONTRACT_STATUS_LABEL, type RenewalRow } from "@/modules/contracts/types";
 
 import { ContractView } from "../contract-view";
-import type { ContractState } from "../contracts-list";
+import { CompactMoney, Day, type ContractState } from "../contracts-list";
 
 const COLUMNS: Column<RenewalRow>[] = [
   {
@@ -74,7 +72,7 @@ const COLUMNS: Column<RenewalRow>[] = [
     key: "value",
     header: "Annual value",
     numeric: true,
-    cell: (r) => formatZMWCompact(r.annualValue),
+    cell: (r) => <CompactMoney minor={r.annualValue} />,
   },
   {
     key: "ends",
@@ -82,7 +80,9 @@ const COLUMNS: Column<RenewalRow>[] = [
     numeric: true,
     cell: (r) => (
       <span className="leading-tight">
-        <span className="block">{formatDate(r.endDate)}</span>
+        <span className="block">
+          <Day at={r.endDate} />
+        </span>
         <span className="text-mute block text-xs font-normal">
           in {r.days} {r.days === 1 ? "day" : "days"}
         </span>

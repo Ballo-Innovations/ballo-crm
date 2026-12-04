@@ -18,6 +18,7 @@ import { z } from "zod";
 import { customFieldsInput } from "@/modules/customfields/types";
 
 import { toISODate } from "@/lib/dates";
+import { parseMajorAmount } from "@/lib/money";
 import { normalizePhone } from "@/modules/accounts/phone";
 import type { TimelineEvent } from "@/modules/accounts/types";
 import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
@@ -306,19 +307,16 @@ export type LostReason = (typeof LOST_REASONS)[number];
 
 const flag = z.preprocess((v) => v === true || v === "true" || v === "on", z.boolean());
 
-/** Kwacha as typed ("1,250,000" or "1250000.50") -> integer ngwee. */
-const kwachaToNgwee = z.preprocess(
-  (v) => {
-    if (typeof v === "number") return Math.round(v * 100);
-    if (typeof v !== "string") return NaN;
-    const clean = v.replace(/[,\s]/g, "").replace(/^K/i, "");
-    return /^\d+(\.\d{1,2})?$/.test(clean) ? Math.round(Number(clean) * 100) : NaN;
-  },
+/**
+ * The annual value as typed ("1,250,000" or "1250000.50"), in the main unit of the
+ * organisation's currency (E12-16). The mutation stores it as minor units with `toMinorUnits`.
+ */
+const annualValue = z.preprocess(
+  parseMajorAmount,
   z
-    .number({ error: "Enter the annual value in kwacha, like 250,000." })
-    .int()
-    .min(0, "Enter the annual value in kwacha, like 250,000.")
-    .max(1e13, "That value is too large."),
+    .number({ error: "Enter the annual value, like 250,000." })
+    .min(0, "Enter the annual value, like 250,000.")
+    .max(1e11, "That value is too large."),
 );
 
 /** Add or edit an opportunity's details. The stage moves only through stageChangeSchema. */
@@ -329,7 +327,7 @@ export const opportunityInputSchema = z.object({
     .trim()
     .min(1, "Enter a name for the deal.")
     .max(120, "Keep it under 120 characters."),
-  amount: kwachaToNgwee,
+  amount: annualValue,
   closeDate: z.preprocess(
     (v) =>
       typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00Z`) : v,

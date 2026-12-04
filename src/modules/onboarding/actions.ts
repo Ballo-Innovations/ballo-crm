@@ -30,7 +30,11 @@ async function run<T>(work: (user: SessionUser) => Promise<T>): Promise<ActionRe
 }
 
 /** Step 1: Brutus drafts the setup and the lead profile (E13-45) from the description. */
-export async function draftSetupAction(input: { industry: string }) {
+export async function draftSetupAction(input: {
+  industry: string;
+  currency?: string;
+  timeZone?: string;
+}) {
   return run<OnboardingDraft>(async (user) => {
     const setup = await draftSetup(user, input);
     // draftSetup has checked the role and the description.

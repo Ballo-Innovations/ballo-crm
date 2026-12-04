@@ -5,7 +5,7 @@
 import "server-only";
 
 import { db } from "@/lib/db";
-import { writableOrganisationIds } from "@/lib/organisation";
+import { getOrganisationLocale, writableOrganisationIds } from "@/lib/organisation";
 import { applyRetention } from "@/modules/privacy/mutations";
 import { tenantDb } from "@/lib/tenant-db";
 
@@ -96,7 +96,10 @@ async function tickUnlocked(now: Date): Promise<"ran" | "idle" | "failed"> {
         );
       });
       const db = tenantDb(organisationId);
-      const due = nightlyDue(now, await lastNightlyRun(db)) || (await countUnscoredDeals(db)) > 0;
+      // E12-16: after 02:00 in the organisation's own time zone.
+      const { timeZone } = await getOrganisationLocale(organisationId);
+      const due =
+        nightlyDue(now, await lastNightlyRun(db), timeZone) || (await countUnscoredDeals(db)) > 0;
       if (!due) continue;
       await runNightlyJob({ actor: null, organisationId, now });
       // E13-46: lead data past its retention period goes with the nightly run.

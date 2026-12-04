@@ -97,7 +97,7 @@ test("a new company signs up, sets up its pipeline and products, and lands in it
   await row.getByLabel("Product code").fill("maize");
   await row.getByLabel("Product name").fill("Maize meal supply");
   await row.getByLabel("Category").fill("Staples");
-  await row.getByLabel("Annual price in kwacha").fill("2500");
+  await row.getByLabel("Annual price in Zambian Kwacha").fill("2500");
   await expectNoHorizontalScroll(page);
   // Step 5 (E13-45): the lead profile, kept as drafted.
   await page.getByRole("button", { name: "Next: who you sell to" }).click();

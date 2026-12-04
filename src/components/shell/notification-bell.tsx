@@ -7,7 +7,7 @@ import { Bell, CheckCheck, Loader2 } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { formatDateTime, formatRelative } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import {
   markAllNotificationsReadAction,
@@ -28,6 +28,7 @@ type State =
  */
 export function NotificationBell({ insightsHref = null }: { insightsHref?: string | null }) {
   const router = useRouter();
+  const fmt = useFormat();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<State>({ status: "loading" });
   const [marking, setMarking] = useState(false);
@@ -220,10 +221,10 @@ export function NotificationBell({ insightsHref = null }: { insightsHref?: strin
                       </span>
                       <time
                         dateTime={n.createdAt}
-                        title={formatDateTime(n.createdAt)}
+                        title={fmt.dateTime(n.createdAt)}
                         className="text-mute mt-0.5 text-xs"
                       >
-                        {formatRelative(n.createdAt)}
+                        {fmt.relative(n.createdAt)}
                       </time>
                     </span>
                   </button>

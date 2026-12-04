@@ -23,6 +23,7 @@ import {
   resendInvite,
   revokeInvite,
   signUp,
+  updateOrganisationLocale,
 } from "./mutations";
 import { listMyOrganisations } from "./queries";
 import type { AcceptedInvite } from "./types";
@@ -127,6 +128,13 @@ async function asMember<T>(
   } catch (err) {
     return { ok: false, ...errorResponse(err).body };
   }
+}
+
+/** Settings > Organisation (E12-16): the currency and time zone. Every page shows them. */
+export async function updateOrganisationLocaleAction(input: Record<string, string | boolean>) {
+  const result = await asMember((user) => updateOrganisationLocale(user, input));
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
 }
 
 export async function inviteMemberAction(input: Record<string, string>) {

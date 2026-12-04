@@ -45,7 +45,7 @@ test("converts a lead to a new account and a Qualify deal", async ({ page }, inf
   );
 
   await form.getByRole("button", { name: "Convert" }).click();
-  await expect(form.getByText("Enter the annual value in kwacha, like 250,000.")).toBeVisible();
+  await expect(form.getByText("Enter the annual value, like 250,000.")).toBeVisible();
   await form.getByLabel("Annual value (K)").fill("250,000");
   await form.getByLabel("Expected close").fill("2027-03-31");
   await form.getByRole("button", { name: "Convert" }).click();

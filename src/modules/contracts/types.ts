@@ -23,7 +23,7 @@ export const MERGE_FIELD_DEFS: Record<string, MergeFieldDef> = {
   accountCity: { label: "Customer city", kind: "text" },
   sector: { label: "Sector", kind: "text" },
   services: { label: "Services", kind: "text", hint: "Comma separated" },
-  annualValue: { label: "Annual value (ZMW)", kind: "money" },
+  annualValue: { label: "Annual value", kind: "money" },
   startDate: { label: "Start date", kind: "date" },
   endDate: { label: "End date", kind: "date" },
   termMonths: { label: "Term (months)", kind: "number" },
@@ -202,6 +202,15 @@ export type SigningView = {
   /** Who sent it: the organisation's name, shown in the header. */
   orgName: string;
   signer: { name: string; email: string; signedAt: string | null };
-  contract: { title: string; accountName: string; annualValue: number; text: string };
+  contract: {
+    title: string;
+    accountName: string;
+    /** Minor units of `currency`, the organisation's (E12-16). */
+    annualValue: number;
+    currency: string;
+    /** The organisation's time zone, for the signing time. */
+    timeZone: string;
+    text: string;
+  };
   waitingOn: number;
 };

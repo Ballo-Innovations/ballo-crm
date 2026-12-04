@@ -9,7 +9,9 @@ import { productInputSchema } from "./types";
 // products for services, recommendations or demos, and no way to add one.
 
 describe("productInputSchema", () => {
-  it("upper-cases the code and takes the list price in kwacha, stored in ngwee", () => {
+  // E12-16: the schema reads the price in the main unit of the organisation's currency; the
+  // mutation stores it as minor units (locale.int.test.ts).
+  it("upper-cases the code and reads the list price as typed, in the main unit", () => {
     expect(
       parseInput(productInputSchema, {
         code: " voice ",
@@ -21,7 +23,7 @@ describe("productInputSchema", () => {
       code: "VOICE",
       name: "Business Voice",
       category: "Connectivity",
-      listPrice: 4_800_000,
+      listPrice: 48_000,
     });
   });
 

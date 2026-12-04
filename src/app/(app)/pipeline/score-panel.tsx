@@ -4,8 +4,7 @@ import Link from "next/link";
 import { ArrowRight, Minus, Plus } from "lucide-react";
 
 import { EmptyState } from "@/components/shared/page-states";
-import { formatDate } from "@/lib/dates";
-import { formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import type { ActionTarget, ScoreView } from "@/modules/intelligence/types";
 
@@ -35,6 +34,7 @@ export function ScorePanel({
   /** Actions done on another page (log a tour, open the account) are links. */
   actionHref?: Partial<Record<ActionTarget, string>>;
 }) {
+  const fmt = useFormat();
   if (!score) {
     return (
       <EmptyState
@@ -90,7 +90,7 @@ export function ScorePanel({
           )}
         </p>
         <p className="text-[13px] opacity-65">
-          Weighted value {formatZMWCompact(score.weightedValue)}
+          Weighted value {fmt.moneyCompact(score.weightedValue)}
         </p>
       </section>
 
@@ -256,6 +256,7 @@ export function ScorePanel({
 
 /** The score over time as a small line; one point is a dot and a sentence. */
 function Sparkline({ history }: { history: ScoreView["history"] }) {
+  const fmt = useFormat();
   if (!history.length) return <p className="text-mute text-[13px]">No changes recorded yet.</p>;
   const first = history[0]!;
   const last = history.at(-1)!;
@@ -266,8 +267,8 @@ function Sparkline({ history }: { history: ScoreView["history"] }) {
   const y = (s: number) => H - 4 - (s / 100) * (H - 8);
   const text =
     history.length === 1
-      ? `Scored ${last.score} on ${formatDate(last.at)}.`
-      : `${history.length} points: ${first.score} on ${formatDate(first.at)} to ${last.score} on ${formatDate(last.at)}.`;
+      ? `Scored ${last.score} on ${fmt.date(last.at)}.`
+      : `${history.length} points: ${first.score} on ${fmt.date(first.at)} to ${last.score} on ${fmt.date(last.at)}.`;
   return (
     <div className="bg-soft rounded-[14px] px-3 py-2.5">
       <svg

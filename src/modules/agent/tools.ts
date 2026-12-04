@@ -14,9 +14,9 @@ import "server-only";
 import { Stage, type Role } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth-session";
-import { formatDate, toISODate } from "@/lib/dates";
 import { AppError } from "@/lib/errors";
-import { formatZMWCompact } from "@/lib/money";
+import { toMinorUnits } from "@/lib/money";
+import { formatterFor } from "@/lib/organisation";
 import { can, scopeFor, type Capability } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 
@@ -171,8 +171,10 @@ const flag = (a: ToolArgs, key: string): boolean | undefined =>
 const strings = (a: ToolArgs, key: string): string[] | undefined =>
   Array.isArray(a[key]) ? (a[key] as string[]) : undefined;
 
-const money = (ngwee: number) => formatZMWCompact(ngwee);
-const day = (d: Date | string) => toISODate(d);
+// Money and dates go out in the organisation's currency and time zone (E12-16): each tool that
+// shows them starts with `const fmt = await formatterFor(user.organisationId)`.
+/** A calendar date stored as UTC midnight (a close date): "2027-01-31", the same in every zone. */
+const calendarDay = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 const titleCase = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
 
@@ -286,12 +288,13 @@ const READS: ToolDef[] = [
     activity: "Checking your Focus List",
     allowed: canDo("records.view"),
     async run(user, _a, now) {
+      const fmt = await formatterFor(user.organisationId);
       const { items } = await listFocus(user, now);
       return {
         summary: items.length
           ? `Your Focus List: ${items
               .slice(0, 5)
-              .map((f) => `${f.name} (${f.account}, ${f.grade}, ${money(f.amount)})`)
+              .map((f) => `${f.name} (${f.account}, ${f.grade}, ${fmt.moneyCompact(f.amount)})`)
               .join("; ")}.`
           : "Your Focus List is empty: no open deals need attention.",
         data: {
@@ -304,9 +307,9 @@ const READS: ToolDef[] = [
             stage: f.stage,
             grade: f.grade,
             score: f.score,
-            amount: money(f.amount),
-            weighted: money(f.weightedValue),
-            closeDate: day(f.closeDate),
+            amount: fmt.moneyCompact(f.amount),
+            weighted: fmt.moneyCompact(f.weightedValue),
+            closeDate: calendarDay(f.closeDate),
             urgency: f.urgency,
             why: f.reason,
             nextSteps: f.nextBestActions.slice(0, 2),
@@ -325,6 +328,7 @@ const READS: ToolDef[] = [
     activity: "Reading the deal's score",
     allowed: canDo("records.view"),
     async run(user, a, now) {
+      const fmt = await formatterFor(user.organisationId);
       const id = need(a, "dealId");
       const [view, name] = await Promise.all([getScoreView(user, id, now), dealName(user, id)]);
       if (!view) notFound("deal");
@@ -335,7 +339,7 @@ const READS: ToolDef[] = [
           deal: name,
           score: v.score,
           grade: v.grade,
-          weighted: money(v.weightedValue),
+          weighted: fmt.moneyCompact(v.weightedValue),
           stage: v.summary.stage,
           stageStartPoints: v.summary.start,
           biggestDrag: v.summary.worst,
@@ -360,21 +364,22 @@ const READS: ToolDef[] = [
     activity: "Looking up your pipeline",
     allowed: canDo("records.view"),
     async run(user, _a, now) {
+      const fmt = await formatterFor(user.organisationId);
       const [d, labels] = await Promise.all([getSalesDashboard(user, now), getStageLabels(user)]);
       return {
-        summary: `${d.open.count} open deals worth ${money(d.open.total)}, ${money(d.open.weighted)} weighted. ${d.stages.map((s) => `${labels[s.stage]}: ${s.count} (${money(s.total)})`).join(", ")}.`,
+        summary: `${d.open.count} open deals worth ${fmt.moneyCompact(d.open.total)}, ${fmt.moneyCompact(d.open.weighted)} weighted. ${d.stages.map((s) => `${labels[s.stage]}: ${s.count} (${fmt.moneyCompact(s.total)})`).join(", ")}.`,
         data: {
           open: {
             deals: d.open.count,
-            value: money(d.open.total),
-            weighted: money(d.open.weighted),
+            value: fmt.moneyCompact(d.open.total),
+            weighted: fmt.moneyCompact(d.open.weighted),
           },
           stages: d.stages.map((s) => ({
             stage: labels[s.stage],
             code: s.stage,
             deals: s.count,
-            value: money(s.total),
-            weighted: money(s.weighted),
+            value: fmt.moneyCompact(s.total),
+            weighted: fmt.moneyCompact(s.weighted),
           })),
           grades: d.grades.map((g) => ({ grade: g.grade, deals: g.count, share: pct(g.share) })),
           staleDeals: d.stale.map((s) => ({
@@ -383,13 +388,13 @@ const READS: ToolDef[] = [
             account: s.account,
             owner: s.owner,
             daysQuiet: s.daysQuiet,
-            amount: money(s.amount),
+            amount: fmt.moneyCompact(s.amount),
           })),
           staleCount: d.staleCount,
           leaderboard: d.leaderboard.slice(0, 5).map((l) => ({
             rank: l.rank,
             owner: l.owner,
-            won: money(l.won),
+            won: fmt.moneyCompact(l.won),
             wonDeals: l.wonCount,
             openDeals: l.openCount,
             winRate: l.winRate === null ? null : pct(l.winRate),
@@ -408,20 +413,21 @@ const READS: ToolDef[] = [
     activity: "Opening the deal",
     allowed: canDo("records.view"),
     async run(user, a) {
+      const fmt = await formatterFor(user.organisationId);
       const o = await getOpportunity(user, need(a, "dealId"));
       if (!o) notFound("deal");
       const d = o!;
       return {
-        summary: `${d.name} at ${d.account.name}: ${titleCase(d.stage)}, ${money(d.amount)}, closing ${formatDate(d.closeDate)}, owned by ${d.owner}, grade ${d.grade}.`,
+        summary: `${d.name} at ${d.account.name}: ${titleCase(d.stage)}, ${fmt.moneyCompact(d.amount)}, closing ${fmt.day(d.closeDate)}, owned by ${d.owner}, grade ${d.grade}.`,
         data: {
           dealId: d.id,
           deal: d.name,
           accountId: d.account.id,
           account: d.account.name,
           stage: d.stage,
-          amount: money(d.amount),
-          weighted: money(d.weightedValue),
-          closeDate: day(d.closeDate),
+          amount: fmt.moneyCompact(d.amount),
+          weighted: fmt.moneyCompact(d.weightedValue),
+          closeDate: calendarDay(d.closeDate),
           owner: d.owner,
           ownerId: d.ownerId,
           products: d.productCodes,
@@ -429,7 +435,7 @@ const READS: ToolDef[] = [
           budgetConfirmed: d.budgetConfirmed,
           grade: d.grade,
           score: d.score,
-          lastActivity: day(d.lastActivityAt),
+          lastActivity: fmt.isoDate(d.lastActivityAt),
           lostReason: d.lostReason,
           committee: d.committee.map((m) => ({
             memberId: m.id,
@@ -441,7 +447,7 @@ const READS: ToolDef[] = [
           contacts: d.contacts,
           recentActivity: d.events
             .slice(0, 5)
-            .map((e) => ({ type: e.type, title: e.title, date: day(e.occurredAt) })),
+            .map((e) => ({ type: e.type, title: e.title, date: fmt.isoDate(e.occurredAt) })),
         },
         links: [dealLink(d.id, d.name, d.account.name)],
       };
@@ -456,11 +462,12 @@ const READS: ToolDef[] = [
     activity: "Reading the account",
     allowed: canDo("records.view"),
     async run(user, a) {
+      const fmt = await formatterFor(user.organisationId);
       const o = await getAccountOverview(user, need(a, "accountId"));
       if (!o) notFound("account");
       const x = o!;
       return {
-        summary: `${x.name}: ${x.sectorName}, ${titleCase(x.lifecycle)}, owned by ${x.owner}. ARR ${money(x.arr)}, ${x.openDeals} open deals worth ${money(x.pipeline)}, health ${pct(x.healthScore)}.`,
+        summary: `${x.name}: ${x.sectorName}, ${titleCase(x.lifecycle)}, owned by ${x.owner}. ARR ${fmt.moneyCompact(x.arr)}, ${x.openDeals} open deals worth ${fmt.moneyCompact(x.pipeline)}, health ${pct(x.healthScore)}.`,
         data: {
           accountId: x.id,
           account: x.name,
@@ -469,10 +476,10 @@ const READS: ToolDef[] = [
           tier: x.tier,
           lifecycle: x.lifecycle,
           owner: x.owner,
-          arr: money(x.arr),
+          arr: fmt.moneyCompact(x.arr),
           openDeals: x.openDeals,
-          pipeline: money(x.pipeline),
-          weightedPipeline: money(x.weightedPipeline),
+          pipeline: fmt.moneyCompact(x.pipeline),
+          weightedPipeline: fmt.moneyCompact(x.weightedPipeline),
           engagementScore: x.engagementScore,
           health: pct(x.healthScore),
         },
@@ -527,6 +534,7 @@ const READS: ToolDef[] = [
     activity: "Checking renewals",
     allowed: canDo("records.view"),
     async run(user, _a, now) {
+      const fmt = await formatterFor(user.organisationId);
       const rows = await listRenewals(user, now);
       return {
         summary: rows.length
@@ -540,7 +548,7 @@ const READS: ToolDef[] = [
             contractId: r.id,
             contract: r.title,
             account: r.accountName,
-            annualValue: money(r.annualValue),
+            annualValue: fmt.moneyCompact(r.annualValue),
             endDate: r.endDate,
             daysLeft: r.days,
           })),
@@ -589,6 +597,7 @@ const READS: ToolDef[] = [
     activity: "Checking recommendations",
     allowed: canDo("records.view"),
     async run(user, a, now) {
+      const fmt = await formatterFor(user.organisationId);
       const id = need(a, "accountId");
       const cards = await listRecommendations(user, id, now);
       if (!cards) notFound("account");
@@ -598,7 +607,7 @@ const READS: ToolDef[] = [
               .slice(0, 3)
               .map(
                 (c) =>
-                  `${c.productName}: ${pct(c.probability)}, ${money(c.estimatedValue)} a year.`,
+                  `${c.productName}: ${pct(c.probability)}, ${fmt.moneyCompact(c.estimatedValue)} a year.`,
               )
               .join(" ")
           : "No recommendations for this account.",
@@ -607,7 +616,7 @@ const READS: ToolDef[] = [
             product: c.productName,
             code: c.productCode,
             probability: pct(c.probability),
-            annualValue: money(c.estimatedValue),
+            annualValue: fmt.moneyCompact(c.estimatedValue),
             reasons: c.reasons,
           })),
         },
@@ -623,6 +632,7 @@ const READS: ToolDef[] = [
     activity: "Looking up contracts",
     allowed: canDo("records.view"),
     async run(user, a) {
+      const fmt = await formatterFor(user.organisationId);
       const { rows, total } = await listContracts(user, text(a, "query") ?? "");
       return {
         summary: total
@@ -639,7 +649,7 @@ const READS: ToolDef[] = [
             status: r.status,
             account: r.accountName,
             accountId: r.accountId,
-            annualValue: money(r.annualValue),
+            annualValue: fmt.moneyCompact(r.annualValue),
             start: r.startDate,
             end: r.endDate,
             hasPdf: r.hasPdf,
@@ -657,17 +667,18 @@ const READS: ToolDef[] = [
     activity: "Opening the contract",
     allowed: canDo("records.view"),
     async run(user, a) {
+      const fmt = await formatterFor(user.organisationId);
       const c = await getContract(user, need(a, "contractId"));
       if (!c) notFound("contract");
       const x = c!;
       return {
-        summary: `${x.title} for ${x.accountName}: ${titleCase(x.status)}, ${money(x.annualValue)} a year, ${x.startDate} to ${x.endDate}.`,
+        summary: `${x.title} for ${x.accountName}: ${titleCase(x.status)}, ${fmt.moneyCompact(x.annualValue)} a year, ${x.startDate} to ${x.endDate}.`,
         data: {
           contractId: x.id,
           title: x.title,
           status: x.status,
           account: x.accountName,
-          annualValue: money(x.annualValue),
+          annualValue: fmt.moneyCompact(x.annualValue),
           start: x.startDate,
           end: x.endDate,
           hasPdf: x.hasPdf,
@@ -711,6 +722,7 @@ const READS: ToolDef[] = [
     activity: "Looking up leads",
     allowed: canDo("records.view"),
     async run(user, a) {
+      const fmt = await formatterFor(user.organisationId);
       const status = text(a, "status");
       const r = await listLeads(user, {
         q: text(a, "query") ?? "",
@@ -737,7 +749,7 @@ const READS: ToolDef[] = [
             sector: l.sector,
             status: l.status,
             owner: l.owner,
-            created: day(l.createdAt),
+            created: fmt.isoDate(l.createdAt),
           })),
         },
         links: r.rows.slice(0, 3).map((l) => leadLink(l.company)),
@@ -753,12 +765,13 @@ const READS: ToolDef[] = [
     activity: "Reading recent engagement",
     allowed: canDo("records.view"),
     async run(user, a) {
+      const fmt = await formatterFor(user.organisationId);
       const r = await listEngagementEvents(user, { q: text(a, "query") ?? "", types: [], page: 1 });
       return {
         summary: r.rows.length
           ? `Latest: ${r.rows
               .slice(0, 3)
-              .map((e) => `${e.title} at ${e.accountName} on ${formatDate(e.occurredAt)}`)
+              .map((e) => `${e.title} at ${e.accountName} on ${fmt.date(e.occurredAt)}`)
               .join("; ")}.`
           : "No engagement logged yet.",
         data: {
@@ -769,7 +782,7 @@ const READS: ToolDef[] = [
             accountId: e.accountId,
             contact: e.contact,
             deal: e.opportunity,
-            date: day(e.occurredAt),
+            date: fmt.isoDate(e.occurredAt),
             points: e.points,
           })),
         },
@@ -786,6 +799,7 @@ const READS: ToolDef[] = [
     activity: "Reading the account plan",
     allowed: canDo("abm.manage"),
     async run(user, a) {
+      const fmt = await formatterFor(user.organisationId);
       const d = await getAbmAccount(user, need(a, "accountId"));
       if (!d) notFound("strategic account");
       const x = d!;
@@ -807,7 +821,7 @@ const READS: ToolDef[] = [
             dealId: dl.id,
             deal: dl.name,
             stage: dl.stage,
-            amount: money(dl.amount),
+            amount: fmt.moneyCompact(dl.amount),
           })),
         },
         links: [{ label: x.name, detail: "Open the ABM plan", href: `/accounts/abm?open=${x.id}` }],
@@ -838,6 +852,7 @@ const READS: ToolDef[] = [
     activity: "Reading the catalogue",
     allowed: canDo("records.view"),
     async run(user) {
+      const fmt = await formatterFor(user.organisationId);
       const rows = await tenantDb(user.organisationId).product.findMany({
         select: { code: true, name: true, category: true, listPrice: true },
         orderBy: [{ category: "asc" }, { name: "asc" }],
@@ -849,7 +864,7 @@ const READS: ToolDef[] = [
             code: p.code,
             name: p.name,
             category: p.category,
-            listPrice: money(p.listPrice),
+            listPrice: fmt.moneyCompact(p.listPrice),
           })),
         },
       };
@@ -920,6 +935,7 @@ const READS: ToolDef[] = [
     activity: "Reading the integration log",
     allowed: admin,
     async run(user) {
+      const fmt = await formatterFor(user.organisationId);
       const rows = await listIntegrationLog(user);
       const failed = rows.filter((r) => r.failed).length;
       return {
@@ -930,7 +946,7 @@ const READS: ToolDef[] = [
             action: r.op,
             failed: r.failed,
             detail: r.detail,
-            at: day(r.at),
+            at: fmt.isoDate(r.at),
           })),
         },
       };
@@ -949,7 +965,7 @@ const WRITES: ToolDef[] = [
     parameters: {
       accountId: str("Account id", true),
       name: str("Deal name, for example CLOUD expansion", true),
-      amount: num("Annual value in kwacha", true),
+      amount: num("Annual value in the organisation's currency", true),
       closeDate: str("Expected close date, YYYY-MM-DD", true),
       products: list("Product codes"),
       stage: str("Starting stage", false, OPEN_STAGES),
@@ -958,7 +974,8 @@ const WRITES: ToolDef[] = [
     allowed: canDo("records.edit"),
     revalidate: ["/pipeline", "/accounts", "/dashboard"],
     async describe(user, a) {
-      return `Create the deal "${need(a, "name")}" on ${await accountName(user, need(a, "accountId"))}, ${money(Math.round((number(a, "amount") ?? 0) * 100))} a year, closing ${need(a, "closeDate")}?`;
+      const fmt = await formatterFor(user.organisationId);
+      return `Create the deal "${need(a, "name")}" on ${await accountName(user, need(a, "accountId"))}, ${fmt.moneyCompact(toMinorUnits(number(a, "amount") ?? 0, fmt.currency))} a year, closing ${need(a, "closeDate")}?`;
     },
     async run(user, a) {
       const o = await createOpportunity(user, {
@@ -980,7 +997,7 @@ const WRITES: ToolDef[] = [
     parameters: {
       dealId: str("Deal id", true),
       name: str("New name"),
-      amount: num("New annual value in kwacha"),
+      amount: num("New annual value in the organisation's currency"),
       closeDate: str("New expected close date, YYYY-MM-DD"),
       products: list("New product codes (replaces the list)"),
       competitorPresent: bool("A competitor is in the deal"),
@@ -990,11 +1007,12 @@ const WRITES: ToolDef[] = [
     allowed: canDo("records.edit"),
     revalidate: ["/pipeline", "/accounts", "/dashboard"],
     async describe(user, a) {
+      const fmt = await formatterFor(user.organisationId);
       const name = await dealName(user, need(a, "dealId"));
       const parts = [
         text(a, "name") && `rename it to "${text(a, "name")}"`,
         number(a, "amount") !== undefined &&
-          `set the amount to ${money(Math.round(number(a, "amount")! * 100))}`,
+          `set the amount to ${fmt.moneyCompact(toMinorUnits(number(a, "amount")!, fmt.currency))}`,
         text(a, "closeDate") && `set the close date to ${text(a, "closeDate")}`,
         strings(a, "products") && `set the products to ${strings(a, "products")!.join(", ")}`,
         flag(a, "competitorPresent") !== undefined &&
@@ -1008,14 +1026,15 @@ const WRITES: ToolDef[] = [
       return `Update ${name}: ${parts.join(", ")}?`;
     },
     async run(user, a) {
+      const fmt = await formatterFor(user.organisationId);
       const o = await getOpportunity(user, need(a, "dealId"));
       if (!o) notFound("deal");
       const d = o!;
       const saved = await updateOpportunity(user, d.id, {
         accountId: d.account.id,
         name: text(a, "name") ?? d.name,
-        amount: number(a, "amount") ?? d.amount / 100,
-        closeDate: text(a, "closeDate") ?? day(d.closeDate),
+        amount: number(a, "amount") ?? fmt.major(d.amount),
+        closeDate: text(a, "closeDate") ?? calendarDay(d.closeDate),
         productCodes: strings(a, "products") ?? d.productCodes,
         competitorPresent: flag(a, "competitorPresent") ?? d.competitorPresent,
         budgetConfirmed: flag(a, "budgetConfirmed") ?? d.budgetConfirmed,
@@ -1123,6 +1142,7 @@ const WRITES: ToolDef[] = [
       return `Hand ${name} to ${to}?`;
     },
     async run(user, a) {
+      const fmt = await formatterFor(user.organisationId);
       const id = need(a, "recordId");
       const ownerId = need(a, "userId");
       const kind = need(a, "recordType");
@@ -1132,8 +1152,8 @@ const WRITES: ToolDef[] = [
         await updateOpportunity(user, id, {
           accountId: d!.account.id,
           name: d!.name,
-          amount: d!.amount / 100,
-          closeDate: day(d!.closeDate),
+          amount: fmt.major(d!.amount),
+          closeDate: calendarDay(d!.closeDate),
           productCodes: d!.productCodes,
           competitorPresent: d!.competitorPresent,
           budgetConfirmed: d!.budgetConfirmed,
@@ -1419,7 +1439,7 @@ const WRITES: ToolDef[] = [
     parameters: {
       leadId: str("Lead id", true),
       dealName: str("Name for the new deal", true),
-      amount: num("Annual value in kwacha", true),
+      amount: num("Annual value in the organisation's currency", true),
       closeDate: str("Expected close date, YYYY-MM-DD", true),
       products: list("Product codes"),
       accountId: str("Existing account to attach to"),
@@ -1429,12 +1449,13 @@ const WRITES: ToolDef[] = [
     allowed: canDo("records.edit"),
     revalidate: ["/leads", "/pipeline", "/accounts"],
     async describe(user, a) {
+      const fmt = await formatterFor(user.organisationId);
       const l = await getLead(user, need(a, "leadId"));
       if (!l) notFound("lead");
       const target = text(a, "accountId")
         ? `on ${await accountName(user, text(a, "accountId")!)}`
         : "on a new account";
-      return `Convert ${l!.company} into the deal "${need(a, "dealName")}" ${target}, ${money(Math.round((number(a, "amount") ?? 0) * 100))}, closing ${need(a, "closeDate")}?`;
+      return `Convert ${l!.company} into the deal "${need(a, "dealName")}" ${target}, ${fmt.moneyCompact(toMinorUnits(number(a, "amount") ?? 0, fmt.currency))}, closing ${need(a, "closeDate")}?`;
     },
     async run(user, a) {
       const r = await convertLead(user, need(a, "leadId"), {
@@ -2027,14 +2048,15 @@ const WRITES: ToolDef[] = [
       code: str("Product code, 2 to 16 capitals, digits or _", true),
       name: str("Product name", true),
       category: str("Category, like Connectivity", true),
-      listPrice: num("List price in kwacha a year", true),
+      listPrice: num("List price a year in the organisation's currency", true),
       existing: bool("True to change an existing product"),
     },
     activity: "Saving the product",
     allowed: admin,
     revalidate: ["/settings"],
-    async describe(_user, a) {
-      return `${flag(a, "existing") ? "Update" : "Add"} the product ${need(a, "code")}, ${need(a, "name")}, at ${money(Math.round((number(a, "listPrice") ?? 0) * 100))} a year?`;
+    async describe(user, a) {
+      const fmt = await formatterFor(user.organisationId);
+      return `${flag(a, "existing") ? "Update" : "Add"} the product ${need(a, "code")}, ${need(a, "name")}, at ${fmt.moneyCompact(toMinorUnits(number(a, "listPrice") ?? 0, fmt.currency))} a year?`;
     },
     async run(user, a) {
       const input = {

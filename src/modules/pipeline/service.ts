@@ -5,7 +5,7 @@
 
 import type { CommitteeRole, LeadChannel, LeadKind, Role, Stage } from "@prisma/client";
 
-import { toISODate } from "@/lib/dates";
+import { DEFAULT_TIME_ZONE, toISODate } from "@/lib/dates";
 import { customParams, customParamsToQuery } from "@/modules/customfields/service";
 
 import { canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
@@ -342,8 +342,13 @@ export function missingCommitteeRoles(members: { role: CommitteeRole }[]): Commi
 }
 
 /** "Closes in 12 days", "Closes today", "3 days overdue", counted in Lusaka calendar days. */
-export function closeDateLabel(closeDate: Date, now: Date = new Date()): string {
-  const today = Date.parse(`${toISODate(now)}T00:00:00Z`);
+export function closeDateLabel(
+  closeDate: Date,
+  now: Date = new Date(),
+  timeZone: string = DEFAULT_TIME_ZONE,
+): string {
+  // Today in the organisation's zone (E12-16); a close date is a calendar date at UTC midnight.
+  const today = Date.parse(`${toISODate(now, { timeZone })}T00:00:00Z`);
   const close = Date.parse(`${closeDate.toISOString().slice(0, 10)}T00:00:00Z`);
   const days = Math.round((close - today) / 86_400_000);
   if (days === 0) return "Closes today";

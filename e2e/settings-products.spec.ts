@@ -30,7 +30,7 @@ test("an admin adds a product after fixing the form, then changes its price", as
   await dialog.getByLabel("Code").fill(code.toLowerCase());
   await dialog.getByLabel("Name").fill("Business Voice");
   await dialog.getByLabel("Category").fill("Connectivity");
-  await dialog.getByLabel("List price, kwacha a year").fill("48,000");
+  await dialog.getByLabel("List price a year (K)").fill("48,000");
   await expectNoHorizontalScroll(page);
   await dialog.getByRole("button", { name: "Add product" }).click();
   await expect(page.getByText("Product added")).toBeVisible();
@@ -44,7 +44,7 @@ test("an admin adds a product after fixing the form, then changes its price", as
   await page.goto(`/settings?tab=products&open=${code}`);
   const edit = page.getByRole("dialog", { name: "Business Voice" });
   await expect(edit.getByLabel("Code")).toHaveCount(0);
-  await edit.getByLabel("List price, kwacha a year").fill("50000");
+  await edit.getByLabel("List price a year (K)").fill("50000");
   await edit.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Product saved")).toBeVisible();
   expect(

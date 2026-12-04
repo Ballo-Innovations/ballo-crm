@@ -1,6 +1,8 @@
 // assist module - pure rules for smart forms (E5-10 to E5-14). No database, no Brutus.
 // The deal and lead forms import the checks, so this file stays free of server-only imports.
 
+import { DEFAULT_CURRENCY, fromMinorUnits } from "@/lib/money";
+
 import {
   DEAL_FIELDS,
   LEAD_FIELDS,
@@ -145,10 +147,16 @@ export function defaultCloseDate(now: Date, cycleDays: number | null) {
   };
 }
 
-/** The middle half and median of deal values (ngwee in, kwacha out); null with too few. */
-export function amountRange(ngwee: number[]): AmountRange | null {
-  if (ngwee.length < MIN_SAMPLES) return null;
-  const k = ngwee.map((n) => n / 100).sort((a, b) => a - b);
+/**
+ * The middle half and median of deal values (minor units in, the main unit of the
+ * organisation's currency out, E12-16); null with too few.
+ */
+export function amountRange(
+  minor: number[],
+  currency: string = DEFAULT_CURRENCY,
+): AmountRange | null {
+  if (minor.length < MIN_SAMPLES) return null;
+  const k = minor.map((n) => fromMinorUnits(n, currency)).sort((a, b) => a - b);
   return {
     low: Math.round(quantile(k, 0.25)),
     typical: Math.round(median(k)),
@@ -201,7 +209,10 @@ export function matchProducts(text: string, catalogue: { code: string; name: str
 }
 
 /** An open deal on the account with the same name, ignoring case and punctuation. */
-export function dealDuplicate<D extends { id?: string; name: string }>(name: string, open: D[]): D | null {
+export function dealDuplicate<D extends { id?: string; name: string }>(
+  name: string,
+  open: D[],
+): D | null {
   const key = words(name).trim();
   if (!key) return null;
   return open.find((d) => words(d.name).trim() === key) ?? null;
@@ -374,7 +385,10 @@ export function decodeFill(form: AssistForm, token: string | undefined): Record<
 }
 
 /** Which form a create tool's proposal can open instead (E5-13), and how its args map. */
-const FORM_FOR_TOOL: Record<string, { form: AssistForm; path: string; rename: Record<string, string> }> = {
+const FORM_FOR_TOOL: Record<
+  string,
+  { form: AssistForm; path: string; rename: Record<string, string> }
+> = {
   create_deal: { form: "deal", path: "/pipeline", rename: { products: "productCodes" } },
   create_lead: { form: "lead", path: "/leads", rename: {} },
 };

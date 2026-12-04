@@ -17,7 +17,7 @@ import {
   NoResults,
 } from "@/components/shared/page-states";
 import { GradeBadge, Pill, type Grade } from "@/components/shared/pills";
-import { formatZMW, formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 
 // Sample data: fictional companies only.
@@ -84,6 +84,11 @@ const DEALS: Deal[] = [
   },
 ];
 
+/** Money in the organisation's currency, for a table cell. */
+function Money({ minor }: { minor: number }) {
+  return <>{useFormat().money(minor)}</>;
+}
+
 const COLUMNS: Column<Deal>[] = [
   { key: "name", header: "Opportunity", cell: (d) => d.name },
   {
@@ -99,12 +104,13 @@ const COLUMNS: Column<Deal>[] = [
   { key: "stage", header: "Stage", cell: (d) => <Pill>{d.stage}</Pill>, lowPriority: true },
   { key: "owner", header: "Owner", cell: (d) => d.owner, lowPriority: true },
   { key: "grade", header: "Grade", cell: (d) => <GradeBadge grade={d.grade} score={d.score} /> },
-  { key: "value", header: "Value", cell: (d) => formatZMW(d.value), numeric: true },
+  { key: "value", header: "Value", cell: (d) => <Money minor={d.value} />, numeric: true },
 ];
 
 const STATES = ["Loaded", "Loading", "Empty", "No results", "Error"] as const;
 
 export function KitDemo() {
+  const fmt = useFormat();
   const [openId, setOpenId] = useOpenParam();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [state, setState] = useState<(typeof STATES)[number]>("Loaded");
@@ -124,7 +130,7 @@ export function KitDemo() {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
           <KpiCard
             icon={Wallet}
-            value={formatZMWCompact(total)}
+            value={fmt.moneyCompact(total)}
             label="Open pipeline"
             highlight
             href="/pipeline"
@@ -284,7 +290,7 @@ export function KitDemo() {
                   <dl className="grid grid-cols-2 gap-3 text-sm">
                     <div>
                       <dt className="text-mute text-xs">Value</dt>
-                      <dd className="font-semibold tabular-nums">{formatZMW(open.value)}</dd>
+                      <dd className="font-semibold tabular-nums">{fmt.money(open.value)}</dd>
                     </div>
                     <div>
                       <dt className="text-mute text-xs">Owner</dt>

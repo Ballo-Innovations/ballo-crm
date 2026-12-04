@@ -59,11 +59,6 @@ export function auditToQuery(p: AuditParams): Record<string, string> {
   return out;
 }
 
-/** The start of a Lusaka calendar day (UTC+2, no daylight saving) as a UTC instant. */
-export function lusakaDayStart(day: string): Date {
-  return new Date(`${day}T00:00:00+02:00`);
-}
-
 /** An expanded audit row: each field that appears before or after, by name. */
 export function diffRows(
   before: Record<string, unknown> | null,

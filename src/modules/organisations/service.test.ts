@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { TRIAL_DAYS } from "@/lib/plans";
 
 import {
+  currencyChangeRefusal,
+  currencyOptions,
+  timeZoneOptions,
   hashInviteToken,
   INVITE_DAYS,
   inviteEmail,
@@ -178,5 +181,50 @@ describe("invitations", () => {
       false,
     );
     expect(acceptInviteSchema.safeParse({ name: "Lombe", password: "short" }).success).toBe(false);
+  });
+});
+
+// ---------- Currency and time zone (E12-16) ----------
+
+describe("currencyOptions", () => {
+  it("lists ISO 4217 currencies by name, without withdrawn ones", () => {
+    const options = currencyOptions();
+    expect(options).toContainEqual({ value: "ZMW", label: "Zambian Kwacha (ZMW)" });
+    expect(options).toContainEqual({ value: "USD", label: "US Dollar (USD)" });
+    expect(options.some((o) => o.value === "ZMK")).toBe(false);
+    const labels = options.map((o) => o.label);
+    expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
+  });
+});
+
+describe("timeZoneOptions", () => {
+  it("lists every IANA zone and UTC with its offset at that moment", () => {
+    const options = timeZoneOptions(new Date("2026-12-01T12:00:00Z"));
+    expect(options).toContainEqual({ value: "Africa/Lusaka", label: "Africa/Lusaka (GMT+2)" });
+    expect(options).toContainEqual({ value: "UTC", label: "UTC (GMT+0)" });
+    expect(options).toContainEqual({
+      value: "America/New_York",
+      label: "America/New York (GMT-5)",
+    });
+    expect(options).toContainEqual({ value: "Asia/Kolkata", label: "Asia/Kolkata (GMT+5:30)" });
+  });
+});
+
+describe("currencyChangeRefusal", () => {
+  const change = (to: string, hasMoney: boolean, confirmed = false) =>
+    currencyChangeRefusal({ from: "ZMW", to, hasMoney, confirmed });
+
+  it("allows any change while no money is recorded, and keeping the same currency", () => {
+    expect(change("JPY", false)).toBeNull();
+    expect(change("ZMW", true)).toBeNull();
+  });
+
+  it("with money recorded, needs a confirmation, as amounts are not converted", () => {
+    expect(change("USD", true)).toMatch(/not converted/);
+    expect(change("USD", true, true)).toBeNull();
+  });
+
+  it("refuses a currency with other decimals once money is recorded, even confirmed", () => {
+    expect(change("JPY", true, true)).toMatch(/2 decimals; JPY has 0/);
   });
 });

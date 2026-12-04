@@ -11,8 +11,20 @@ import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { organisationAccess } from "@/lib/organisation-access";
 
-import { hashInviteToken, inviteState, trialDaysLeft } from "./service";
-import type { CurrentOrganisation, InviteRow, InviteView, OrganisationOption } from "./types";
+import {
+  currencyOptions,
+  hashInviteToken,
+  inviteState,
+  timeZoneOptions,
+  trialDaysLeft,
+} from "./service";
+import type {
+  CurrentOrganisation,
+  InviteRow,
+  InviteView,
+  OrganisationOption,
+  OrganisationSettings,
+} from "./types";
 
 /** The organisations this person can open (active membership, not suspended), by name. */
 export async function listMyOrganisations(user: SessionUser): Promise<OrganisationOption[]> {
@@ -59,6 +71,41 @@ export async function getCurrentOrganisation(
     paidUntil: org.paidUntil,
     access: organisationAccess(org, now),
     onboarded: org.onboardedAt !== null,
+  };
+}
+
+// ---------- Currency and time zone (E12-16) ----------
+
+/**
+ * Whether the organisation has money recorded: a deal, a product, a service or a contract. Then
+ * a change of currency is shown with a warning and needs a confirmation.
+ */
+export async function hasMoneyRecorded(organisationId: string): Promise<boolean> {
+  const db = tenantDb(organisationId);
+  const counts = await Promise.all([
+    db.opportunity.count({ take: 1 }),
+    db.product.count({ take: 1 }),
+    db.subscription.count({ take: 1 }),
+    db.contract.count({ take: 1 }),
+  ]);
+  return counts.some((n) => n > 0);
+}
+
+/** Settings > Organisation (ADMIN only): the currency and time zone, and the choices. */
+export async function getOrganisationSettings(user: SessionUser): Promise<OrganisationSettings> {
+  assertCan(user, "admin.manage");
+  const [org, hasMoney] = await Promise.all([
+    db.organisation.findUniqueOrThrow({
+      where: { id: user.organisationId },
+      select: { name: true, currency: true, timeZone: true },
+    }),
+    hasMoneyRecorded(user.organisationId),
+  ]);
+  return {
+    ...org,
+    hasMoney,
+    currencies: currencyOptions(),
+    timeZones: timeZoneOptions(),
   };
 }
 

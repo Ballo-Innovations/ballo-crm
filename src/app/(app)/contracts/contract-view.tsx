@@ -26,8 +26,8 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { KitCheckbox } from "@/components/shared/kit-checkbox";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
-import { formatDate } from "@/lib/dates";
-import { formatZMW } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
+import type { Formatter } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   contractSummaryAction,
@@ -52,7 +52,11 @@ import { ContractProgress, ContractText } from "./contract-parts";
 type Dialog = null | "delete" | "void" | "terminate" | "renew";
 
 /** The status card's words for each status. */
-function statusCard(c: ContractDetail, waiting: number): { title: string; context: string } {
+function statusCard(
+  c: ContractDetail,
+  waiting: number,
+  fmt: Formatter,
+): { title: string; context: string } {
   switch (c.status) {
     case "DRAFT":
       return c.hasPdf
@@ -68,26 +72,26 @@ function statusCard(c: ContractDetail, waiting: number): { title: string; contex
     case "SIGNED":
       return {
         title: "Signed by everyone",
-        context: `It goes live on ${formatDate(c.startDate)}. The signed PDF carries every signature, time and IP.`,
+        context: `It goes live on ${fmt.day(c.startDate)}. The signed PDF carries every signature, time and IP.`,
       };
     case "ACTIVE":
       return {
-        title: `Live until ${formatDate(c.endDate)}`,
+        title: `Live until ${fmt.day(c.endDate)}`,
         context: "The account owner is emailed 90, 60 and 30 days before it ends.",
       };
     case "EXPIRED":
       return {
-        title: `Ended on ${formatDate(c.endDate)}`,
+        title: `Ended on ${fmt.day(c.endDate)}`,
         context: "Renew it to start a new term.",
       };
     case "TERMINATED":
       return {
-        title: `Terminated on ${formatDate(c.terminatedAt ?? c.endDate)}`,
+        title: `Terminated on ${fmt.date(c.terminatedAt ?? c.endDate)}`,
         context: c.terminationReason ?? "",
       };
     case "VOIDED":
       return {
-        title: `Cancelled on ${formatDate(c.voidedAt ?? c.createdAt)}`,
+        title: `Cancelled on ${fmt.date(c.voidedAt ?? c.createdAt)}`,
         context: c.voidReason ?? "The signing links stopped working.",
       };
   }
@@ -115,6 +119,7 @@ export function ContractView({
   onOpen: (id: string | null) => void;
 }) {
   const router = useRouter();
+  const fmt = useFormat();
   const [busy, startBusy] = useTransition();
   const [sending, setSending] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -122,7 +127,7 @@ export function ContractView({
   const [createDeal, setCreateDeal] = useState(canCreateDeals);
   const [storageError, setStorageError] = useState<string | null>(null);
   const waiting = c.signers.filter((s) => !s.signedAt).length;
-  const card = statusCard(c, waiting);
+  const card = statusCard(c, waiting, fmt);
   const can = (a: Parameters<typeof canDo>[1]) => canSend && canDo(c.status, a);
 
   function act<T>(
@@ -165,7 +170,7 @@ export function ContractView({
           {c.accountName}
           {c.opportunityName ? ` · from ${c.opportunityName}` : ""}
         </p>
-        <span className="text-[22px] font-bold tabular-nums">{formatZMW(c.annualValue)}</span>
+        <span className="text-[22px] font-bold tabular-nums">{fmt.money(c.annualValue)}</span>
       </div>
 
       {c.status !== "VOIDED" && <ContractProgress status={c.status} />}
@@ -320,8 +325,8 @@ export function ContractView({
 
       <dl className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
         {[
-          ["Start", formatDate(c.startDate)],
-          ["End", formatDate(c.endDate)],
+          ["Start", fmt.day(c.startDate)],
+          ["End", fmt.day(c.endDate)],
           ["Template", c.templateName],
           ["Status", CONTRACT_STATUS_LABEL[c.status]],
         ].map(([k, v]) => (
@@ -382,7 +387,7 @@ export function ContractView({
             {c.events.map((e, i) => (
               <li key={`${e.at}-${i}`} className="flex gap-3 text-sm">
                 <span className="text-mute w-[88px] shrink-0 text-xs leading-5 tabular-nums">
-                  {formatDate(e.at)}
+                  {fmt.date(e.at)}
                 </span>
                 <span className="min-w-0">{e.text}</span>
               </li>
@@ -473,7 +478,7 @@ export function ContractView({
         onOpenChange={(o) => !o && setDialog(null)}
         icon={Repeat}
         title="Renew this contract?"
-        description={`A new draft starts the day after ${formatDate(c.endDate)}, for the same length and terms. You can edit it before sending.`}
+        description={`A new draft starts the day after ${fmt.day(c.endDate)}, for the same length and terms. You can edit it before sending.`}
         actionLabel="Create renewal"
         busyLabel="Creating…"
         busy={busy}
@@ -511,17 +516,18 @@ function SignerRow({
   busy: boolean;
   onResend: () => void;
 }) {
+  const fmt = useFormat();
   const detail = s.signedAt
     ? null
     : [
         s.viewedAt
-          ? `Opened ${formatDate(s.viewedAt, { year: false })}`
+          ? `Opened ${fmt.date(s.viewedAt, { year: false })}`
           : s.sentAt
             ? "Not opened yet"
             : null,
         s.reminderCount ? `${s.reminderCount} reminder${s.reminderCount === 1 ? "" : "s"}` : null,
         s.expiresAt && s.state === "ready"
-          ? `link until ${formatDate(s.expiresAt, { year: false })}`
+          ? `link until ${fmt.date(s.expiresAt, { year: false })}`
           : null,
       ]
         .filter(Boolean)
@@ -538,7 +544,7 @@ function SignerRow({
         {detail && <span className="text-mute block text-xs">{detail}</span>}
       </span>
       {s.signedAt ? (
-        <Pill strong>Signed {formatDate(s.signedAt, { year: false })}</Pill>
+        <Pill strong>Signed {fmt.date(s.signedAt, { year: false })}</Pill>
       ) : (
         <Pill className={cn(s.state === "expired" && "border-danger text-danger")}>
           {SIGNER_PILL[s.state]}

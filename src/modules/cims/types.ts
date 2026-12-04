@@ -6,6 +6,8 @@
 import { Role } from "@prisma/client";
 import { z } from "zod";
 
+import { parseMajorAmount } from "@/lib/money";
+
 // ---------- Users & Roles (E8-01) ----------
 
 export const ROLE_OPTIONS = Object.values(Role);
@@ -161,7 +163,10 @@ export const RETENTION_DAYS = 2555;
 const text = (message: string, max: number) =>
   z.string({ error: message }).trim().min(1, message).max(max, `Keep it under ${max} characters.`);
 
-/** Add or edit a product. The list price is typed in kwacha a year and stored in ngwee. */
+/**
+ * Add or edit a product. The list price is typed a year in the main unit of the organisation's
+ * currency; the mutation stores it as minor units (E12-16).
+ */
 export const productInputSchema = z.object({
   code: z.preprocess(
     (v) => (typeof v === "string" ? v.trim().toUpperCase() : v),
@@ -172,16 +177,11 @@ export const productInputSchema = z.object({
   name: text("Enter the product name.", 80),
   category: text("Enter a category, like Connectivity.", 40),
   listPrice: z.preprocess(
-    (v) => {
-      if (typeof v !== "string") return NaN;
-      const clean = v.replace(/[,\s]/g, "").replace(/^K/i, "");
-      return /^\d+(\.\d{1,2})?$/.test(clean) ? Math.round(Number(clean) * 100) : NaN;
-    },
+    parseMajorAmount,
     z
-      .number({ error: "Enter the list price in kwacha a year, like 48,000." })
-      .int()
-      .min(0, "Enter the list price in kwacha a year, like 48,000.")
-      .max(1e13, "That price is too large."),
+      .number({ error: "Enter the list price a year, like 48,000." })
+      .min(0, "Enter the list price a year, like 48,000.")
+      .max(1e11, "That price is too large."),
   ),
 });
 

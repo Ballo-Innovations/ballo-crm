@@ -7,12 +7,13 @@ import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
+import { dayStartIn } from "@/lib/dates";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, assertCan, can } from "@/lib/rbac";
 
 import type { Prisma } from "@prisma/client";
 
-import { lusakaDayStart } from "./service";
 import {
   type ApiKeyRow,
   AUDIT_PAGE_SIZE,
@@ -63,13 +64,19 @@ export async function listUsers(user: SessionUser): Promise<UserRow[]> {
 const asJson = (v: Prisma.JsonValue | null): AuditJson =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
+/** The calendar day after "2026-11-30": "2026-12-01". */
+const nextDay = (day: string) =>
+  new Date(Date.parse(`${day}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
 /** The audit log, newest first, 25 a page; entity, actor and date filters combine. ADMIN only. */
 export async function listAudit(user: SessionUser, p: AuditParams): Promise<AuditResult> {
   const db = tenantDb(user.organisationId);
   assertCan(user, "admin.manage");
   const at: Prisma.DateTimeFilter = {};
-  if (p.from) at.gte = lusakaDayStart(p.from);
-  if (p.to) at.lt = new Date(lusakaDayStart(p.to).getTime() + 86_400_000);
+  // Calendar days in the organisation's time zone (E12-16).
+  const { timeZone } = await getOrganisationLocale(user.organisationId);
+  if (p.from) at.gte = dayStartIn(p.from, timeZone);
+  if (p.to) at.lt = dayStartIn(nextDay(p.to), timeZone);
   const where: Prisma.AuditLogWhereInput = {
     ...(p.q ? { entityId: { contains: p.q } } : {}),
     ...(p.entity.length ? { entity: { in: p.entity } } : {}),

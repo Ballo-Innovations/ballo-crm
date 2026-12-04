@@ -4,7 +4,7 @@
 // not in the contract cannot reach the screen (test strategy, "AI features").
 
 import { formatDate } from "@/lib/dates";
-import { formatZMW } from "@/lib/money";
+import { DEFAULT_CURRENCY, formatMoney, fromMinorUnits } from "@/lib/money";
 import type { DraftTask } from "@/lib/narrative-client";
 import { checkFacts, type Accepted } from "@/modules/intelligence/narrative/service";
 
@@ -16,7 +16,10 @@ export type ContractSummaryFacts = {
   title: string;
   accountName: string;
   templateName: string;
+  /** Minor units of `currency`. */
   annualValue: number;
+  /** The organisation's currency (E12-16); kwacha when left out. */
+  currency?: string;
   startDate: Date;
   endDate: Date;
   values: MergeValues;
@@ -26,6 +29,9 @@ export type ContractSummaryFacts = {
 export const SUMMARY_LIMITS = { maxChars: 420, maxSentences: 4 } as const;
 
 const SKIP = new Set(["accountName", "annualValue", "startDate", "endDate"]);
+const currencyOf = (f: ContractSummaryFacts) => f.currency ?? DEFAULT_CURRENCY;
+/** Contract dates are calendar dates stored as UTC midnight: the same day in every zone. */
+const day = (d: Date) => formatDate(d, { timeZone: "UTC" });
 
 /** The contract as "Label: value" lines: only what is in the contract and the rules. */
 export function summaryFactLines(f: ContractSummaryFacts): string[] {
@@ -33,8 +39,8 @@ export function summaryFactLines(f: ContractSummaryFacts): string[] {
     `Contract: ${f.title}`,
     `Customer: ${f.accountName}`,
     `Type: ${f.templateName}`,
-    `Annual value: ${formatZMW(f.annualValue)}`,
-    `Runs from ${formatDate(f.startDate)} to ${formatDate(f.endDate)}`,
+    `Annual value: ${formatMoney(f.annualValue, currencyOf(f))}`,
+    `Runs from ${day(f.startDate)} to ${day(f.endDate)}`,
     ...Object.entries(f.values)
       .filter(([k, v]) => !SKIP.has(k) && v.trim())
       .map(([k, v]) => `${fieldDef(k).label}: ${v}`),
@@ -62,7 +68,7 @@ export function summaryTask(f: ContractSummaryFacts): DraftTask {
 
 /** The template when Brutus can't be used: the same facts in fixed words. */
 export function summaryFallback(f: ContractSummaryFacts): string {
-  const base = `${f.templateName} with ${f.accountName} worth ${formatZMW(f.annualValue)} a year, from ${formatDate(f.startDate)} to ${formatDate(f.endDate)}.`;
+  const base = `${f.templateName} with ${f.accountName} worth ${formatMoney(f.annualValue, currencyOf(f))} a year, from ${day(f.startDate)} to ${day(f.endDate)}.`;
   const first = f.risks[0];
   return first
     ? `${base} Check before sending: ${first.text}`
@@ -72,7 +78,8 @@ export function summaryFallback(f: ContractSummaryFacts): string {
 export function acceptSummary(reply: string, f: ContractSummaryFacts): Accepted {
   return checkFacts(reply, {
     texts: summaryFactLines(f),
-    numbers: [f.annualValue / 100],
+    numbers: [fromMinorUnits(f.annualValue, currencyOf(f))],
+    currency: currencyOf(f),
     ownProducts: [],
     catalogue: [],
     limits: SUMMARY_LIMITS,

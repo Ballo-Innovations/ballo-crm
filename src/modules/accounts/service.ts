@@ -9,7 +9,7 @@ import { customParams, customParamsToQuery } from "@/modules/customfields/servic
 
 import { Stage } from "@prisma/client";
 
-import { toISODate } from "@/lib/dates";
+import { DEFAULT_TIME_ZONE, toISODate } from "@/lib/dates";
 import { scopeFor } from "@/lib/rbac";
 import { DEFAULT_SECTOR_KEYS, type SectorKey } from "@/modules/sectors/types";
 
@@ -320,9 +320,9 @@ const MONTH_NAMES = [
 ];
 const DAY_MS = 86_400_000;
 
-/** Midnight UTC of the event's calendar day in Lusaka, and the Monday of its week. */
-function lusakaDay(d: Date) {
-  const iso = toISODate(d);
+/** Midnight UTC of the event's calendar day in the zone, and the Monday of its week. */
+function localDay(d: Date, timeZone: string) {
+  const iso = toISODate(d, { timeZone });
   const day = Date.parse(`${iso}T00:00:00Z`);
   const weekday = (new Date(day).getUTCDay() + 6) % 7; // Monday 0
   return {
@@ -334,19 +334,20 @@ function lusakaDay(d: Date) {
 }
 
 /**
- * Newest first, grouped "This week", "Last week", then by month ("November 2026"), in Lusaka
- * time (design system, "Activity timeline": weekly log).
+ * Newest first, grouped "This week", "Last week", then by month ("November 2026"), in the
+ * organisation's time zone (E12-16; design system, "Activity timeline": weekly log).
  */
 export function groupTimeline<T extends { occurredAt: Date }>(
   items: T[],
   now: Date = new Date(),
+  timeZone: string = DEFAULT_TIME_ZONE,
 ): { label: string; items: T[] }[] {
-  const thisMonday = lusakaDay(now).monday;
+  const thisMonday = localDay(now, timeZone).monday;
   const lastMonday = thisMonday - 7 * DAY_MS;
   const groups: { label: string; items: T[] }[] = [];
   const sorted = [...items].sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
   for (const item of sorted) {
-    const d = lusakaDay(item.occurredAt);
+    const d = localDay(item.occurredAt, timeZone);
     const label =
       d.day >= thisMonday
         ? "This week"

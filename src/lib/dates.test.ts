@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dayStartIn,
+  isTimeZone,
+  zonedTime,
   formatDate,
   formatDateRange,
   formatDateTime,
@@ -113,6 +116,52 @@ describe("toISODate", () => {
   it("gives the Lusaka calendar date as ISO 8601, for exports and the API", () => {
     expect(toISODate("2026-11-22T22:30:00Z")).toBe("2026-11-23");
     expect(toISODate(new Date("2026-01-05T10:00:00Z"))).toBe("2026-01-05");
+  });
+});
+
+describe("zone helpers (E12-16)", () => {
+  it("formatTime leaves off the zone the reader works in", () => {
+    expect(
+      formatTime("2026-11-23T08:42:00Z", { timeZone: "Europe/London", homeZone: "Europe/London" }),
+    ).toBe("08:42");
+    expect(
+      formatTime("2026-11-23T08:42:00Z", { timeZone: "Europe/London", homeZone: "Africa/Lusaka" }),
+    ).toBe("08:42 GMT");
+  });
+
+  it("isTimeZone accepts IANA zones Intl knows", () => {
+    expect(isTimeZone("Africa/Lusaka")).toBe(true);
+    expect(isTimeZone("America/New_York")).toBe(true);
+    expect(isTimeZone("UTC")).toBe(true);
+    expect(isTimeZone("Mars/Olympus")).toBe(false);
+    expect(isTimeZone("")).toBe(false);
+    expect(isTimeZone(42)).toBe(false);
+  });
+
+  it("zonedTime finds the instant of a wall-clock hour, across daylight saving", () => {
+    expect(zonedTime("2026-11-30", 2, "Africa/Lusaka").toISOString()).toBe(
+      "2026-11-30T00:00:00.000Z",
+    );
+    expect(zonedTime("2026-07-01", 2, "Europe/London").toISOString()).toBe(
+      "2026-07-01T01:00:00.000Z",
+    );
+    expect(zonedTime("2026-12-01", 2, "Europe/London").toISOString()).toBe(
+      "2026-12-01T02:00:00.000Z",
+    );
+    expect(zonedTime("2026-12-01", 2, "America/New_York").toISOString()).toBe(
+      "2026-12-01T07:00:00.000Z",
+    );
+    expect(zonedTime("2026-12-01", 2, "Asia/Kolkata").toISOString()).toBe(
+      "2026-11-30T20:30:00.000Z",
+    );
+  });
+
+  it("dayStartIn is midnight of that calendar day in the zone", () => {
+    expect(dayStartIn("2026-11-30").toISOString()).toBe("2026-11-29T22:00:00.000Z");
+    expect(dayStartIn("2026-11-30", "America/New_York").toISOString()).toBe(
+      "2026-11-30T05:00:00.000Z",
+    );
+    expect(dayStartIn("2026-11-30", "UTC").toISOString()).toBe("2026-11-30T00:00:00.000Z");
   });
 });
 

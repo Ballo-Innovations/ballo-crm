@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Minus, Sparkle } from "lucide-react";
 
-import { formatZMWCompact } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { formatGrowth, formatRate, sectorSlug } from "@/modules/dashboards/service";
 import type { VsiRow } from "@/modules/dashboards/types";
@@ -11,7 +11,17 @@ import type { VsiRow } from "@/modules/dashboards/types";
  * against last quarter and last year, weighted pipeline, rank movement and penetration. The
  * movement is an arrow with words, never colour alone. `linkToSector` makes each sector a link to its drilldown (E6-03).
  */
-export function VsiTable({ rows, linkToSector }: { rows: VsiRow[]; linkToSector?: boolean }) {
+export function VsiTable({
+  rows,
+  currency,
+  linkToSector,
+}: {
+  rows: VsiRow[];
+  /** The organisation's currency (E12-16). */
+  currency: string;
+  linkToSector?: boolean;
+}) {
+  const compact = (minor: number) => formatMoney(minor, currency, { compact: true });
   const top = Math.max(1, ...rows.map((r) => r.arr));
   if (rows.every((r) => r.accounts === 0)) {
     return <p className="text-mute text-sm">No accounts yet, so there is no index to rank.</p>;
@@ -75,14 +85,12 @@ export function VsiTable({ rows, linkToSector }: { rows: VsiRow[]; linkToSector?
                       style={{ width: `${Math.round((r.arr / top) * 100)}%` }}
                     />
                   </span>
-                  <span className="font-bold tabular-nums">{formatZMWCompact(r.arr)}</span>
+                  <span className="font-bold tabular-nums">{compact(r.arr)}</span>
                 </span>
               </td>
               <td className="px-3 py-2.5 text-right tabular-nums">{formatGrowth(r.growthQoQ)}</td>
               <td className="px-3 py-2.5 text-right tabular-nums">{formatGrowth(r.growthYoY)}</td>
-              <td className="px-3 py-2.5 text-right tabular-nums">
-                {formatZMWCompact(r.pipeline)}
-              </td>
+              <td className="px-3 py-2.5 text-right tabular-nums">{compact(r.pipeline)}</td>
               <td className="rounded-r-2xl px-3 py-2.5 text-right tabular-nums">
                 {formatRate(r.penetration)}
                 <span className="text-mute text-xs">

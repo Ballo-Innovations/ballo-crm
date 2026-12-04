@@ -74,7 +74,7 @@ test("@smoke a contract is generated, sent and signed", async ({ page, browser }
   await modal.getByRole("button", { name: "Next: details" }).click();
   await modal.getByLabel("Customer name").fill(customer);
   await modal.getByLabel("Services").fill("Colocation");
-  await modal.getByLabel("Annual value (ZMW)").fill("100,000");
+  await modal.getByLabel("Annual value", { exact: true }).fill("100,000");
   await modal.getByLabel("Customer signatory").fill("Ruth Phiri");
   await modal.getByLabel("Signatory title").fill("Chief Financial Officer");
   await modal.getByRole("button", { name: "Preview" }).click();

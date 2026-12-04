@@ -10,7 +10,7 @@ import {
   isoDate,
   markdownBlocks,
   parseIsoDate,
-  parseKwacha,
+  parseAmount,
   prefillValues,
   renderContract,
   renewalMark,
@@ -70,14 +70,14 @@ describe("fieldDef", () => {
   });
 });
 
-describe("parseKwacha / parseIsoDate", () => {
+describe("parseAmount / parseIsoDate", () => {
   it("parses kwacha into ngwee", () => {
-    expect(parseKwacha("250,000")).toBe(25_000_000);
-    expect(parseKwacha("K 1 200.50")).toBe(120_050);
-    expect(parseKwacha("ZMW12")).toBe(1200);
+    expect(parseAmount("250,000")).toBe(25_000_000);
+    expect(parseAmount("K 1 200.50")).toBe(120_050);
+    expect(parseAmount("ZMW12")).toBe(1200);
   });
   it("rejects zero, negatives and text", () => {
-    for (const bad of ["0", "-5", "abc", "1.234", ""]) expect(parseKwacha(bad)).toBeNull();
+    for (const bad of ["0", "-5", "abc", "1.234", ""]) expect(parseAmount(bad)).toBeNull();
   });
   it("parses real calendar dates only", () => {
     expect(parseIsoDate("2027-01-31")?.toISOString()).toBe("2027-01-31T00:00:00.000Z");
@@ -104,7 +104,7 @@ describe("validateMergeValues (E7-02)", () => {
       startDate: "x",
     });
     expect(Object.keys(e).sort()).toEqual(["accountName", "annualValue", "endDate", "startDate"]);
-    expect(e.annualValue).toMatch(/kwacha/);
+    expect(e.annualValue).toMatch(/Enter an amount/);
   });
   it("needs the end after the start", () => {
     expect(validateMergeValues(fields, { ...ok, endDate: "2026-12-31" }).endDate).toMatch(/after/);
@@ -150,7 +150,7 @@ describe("prefillValues (E7-02, E7-07)", () => {
     });
     expect(v.services).toBe("Colocation, SD-WAN");
     expect(v.annualValue).toBe("250000.5");
-    expect(parseKwacha(v.annualValue!)).toBe(25_000_050);
+    expect(parseAmount(v.annualValue!)).toBe(25_000_050);
   });
 });
 

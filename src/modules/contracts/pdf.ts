@@ -4,7 +4,7 @@ import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-p
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { createElement } from "react";
 
-import { formatDateTime } from "@/lib/dates";
+import { DEFAULT_TIME_ZONE, formatDateTime } from "@/lib/dates";
 
 import { markdownBlocks } from "./service";
 
@@ -97,6 +97,8 @@ export async function stampSignature(
     name: string;
     email: string;
     signedAt: Date;
+    /** The organisation's time zone (E12-16): the time is printed in it, with its name. */
+    timeZone?: string;
     ip: string | null;
     order: number;
     firstSignature: boolean;
@@ -147,7 +149,7 @@ export async function stampSignature(
   page.drawText(input.name, { x: MARGIN, y: top - 102, size: 11, font: bold, color: ink });
   const meta = [
     input.email,
-    `${formatDateTime(input.signedAt)} (Lusaka)`,
+    `${formatDateTime(input.signedAt, { timeZone: input.timeZone ?? DEFAULT_TIME_ZONE, homeZone: input.timeZone ?? DEFAULT_TIME_ZONE })} (${input.timeZone ?? DEFAULT_TIME_ZONE})`,
     input.ip ? `IP ${input.ip}` : null,
   ]
     .filter(Boolean)

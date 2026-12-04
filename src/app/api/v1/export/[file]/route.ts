@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/v1/export/{leads|accounts|opportunities}.csv?<list filters>: the list as CSV, with
  * the same visibility and filters as the screen (the query is the list's URL query). Money is
- * kwacha with two decimals; dates are ISO 8601 UTC. By session or API key; audited.
+ * in the organisation's currency, with its decimals (E12-16); dates are ISO 8601 UTC. By session or API key; audited.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ file: string }> }) {
   try {

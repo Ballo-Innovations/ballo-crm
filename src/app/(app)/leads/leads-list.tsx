@@ -26,6 +26,7 @@ import {
 } from "@/components/shared/page-states";
 import { Pagination } from "@/components/shared/pagination";
 import { SectorName, useSectors } from "@/components/sectors/sectors-provider";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
 import { NextStepLine } from "@/components/tasks/next-step";
@@ -145,13 +146,19 @@ const COLUMNS: Column<LeadRow>[] = [
     key: "age",
     header: "Age",
     numeric: true,
-    cell: (r) => (
-      <span title={new Date(r.createdAt).toLocaleString("en-GB")}>
-        {leadAge(new Date(r.createdAt))}
-      </span>
-    ),
+    cell: (r) => <Age createdAt={r.createdAt} />,
   },
 ];
+
+/** How old a lead is, with when it came in (in the organisation's time zone) in a tooltip. */
+function Age({ createdAt }: { createdAt: Date | string }) {
+  const fmt = useFormat();
+  return <span title={fmt.dateTime(createdAt)}>{leadAge(new Date(createdAt))}</span>;
+}
+/** A revisit date, in the organisation's time zone (E12-16). */
+function RevisitDate({ at }: { at: Date | string }) {
+  return <>{useFormat().date(at)}</>;
+}
 
 /** The nurture view (E14-08): when each parked lead comes back, soonest first; sortable. */
 const REVISIT_COLUMN: Column<LeadRow> = {
@@ -161,7 +168,7 @@ const REVISIT_COLUMN: Column<LeadRow> = {
   cell: (r) =>
     r.revisitAt ? (
       <span data-revisit title={r.nurtureReason ?? undefined}>
-        {formatDate(r.revisitAt)}
+        <RevisitDate at={r.revisitAt} />
       </span>
     ) : (
       "-"
@@ -963,6 +970,7 @@ function ConvertForm({
   onCancel: () => void;
 }) {
   const { options: sectors } = useSectors();
+  const fmt = useFormat();
   const match = accounts.find((a) => a.name.toLowerCase() === lead.company.toLowerCase());
   const [target, setTarget] = useState<"new" | "existing">(match ? "existing" : "new");
   // A renewal, expansion or win-back lead converts onto its own account without asking (E13-03).
@@ -973,7 +981,7 @@ function ConvertForm({
       ? `Renewal: ${lead.contract.title}`.slice(0, 120)
       : lead.company;
   const dealAmount =
-    kind === "RENEWAL" && lead.contract ? String(lead.contract.annualValue / 100) : undefined;
+    kind === "RENEWAL" && lead.contract ? String(fmt.major(lead.contract.annualValue)) : undefined;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
   const selectClass =
@@ -1099,7 +1107,7 @@ function ConvertForm({
       <PillField
         name="amount"
         inputMode="decimal"
-        label="Annual value (K)"
+        label={`Annual value (${fmt.symbol})`}
         defaultValue={dealAmount}
         error={errors.amount}
       />

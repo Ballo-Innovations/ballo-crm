@@ -7,7 +7,7 @@ import { z } from "zod";
 export const ASSIST_FORMS = ["deal", "lead"] as const;
 export type AssistForm = (typeof ASSIST_FORMS)[number];
 
-/** A value range of similar deals, in kwacha (not ngwee: it fills a kwacha field). */
+/** A value range of similar deals, in the main unit of the organisation's currency (it fills the amount field). */
 export type AmountRange = { low: number; typical: number; high: number; count: number };
 
 export type ProductSuggestion = { code: string; name: string };

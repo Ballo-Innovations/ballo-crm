@@ -6,6 +6,7 @@ import "server-only";
 import { LeadStatus, Stage } from "@prisma/client";
 
 import { accountReadFilter, assertCan, opportunityReadFilter, type RbacUser } from "@/lib/rbac";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { listRecommendations } from "@/modules/intelligence/queries";
 import { companySearchWord, sameCompany } from "@/modules/leadgen/service";
@@ -72,13 +73,21 @@ export async function getDealHints(
     getStageLabels(user),
   ]);
 
+  const { currency } = await getOrganisationLocale(user.organisationId);
   const cycle = typicalCycleDays(won.map((w) => ({ createdAt: w.createdAt, closedAt: w.wonAt! })));
   const close = defaultCloseDate(now, cycle);
   return {
     closeDate: close.date,
     closeDateReason: close.reason,
     amount:
-      amountRange(accountDeals.map((d) => d.amount)) ?? amountRange(orgDeals.map((d) => d.amount)),
+      amountRange(
+        accountDeals.map((d) => d.amount),
+        currency,
+      ) ??
+      amountRange(
+        orgDeals.map((d) => d.amount),
+        currency,
+      ),
     products: (recs ?? [])
       .slice(0, MAX_PRODUCTS)
       .map((r) => ({ code: r.productCode, name: r.productName })),
@@ -105,7 +114,9 @@ export async function getLeadHints(
     leadReadFilter(user),
     word
       ? db.account.findMany({
-          where: { AND: [accountReadFilter(user), { name: { contains: word, mode: "insensitive" } }] },
+          where: {
+            AND: [accountReadFilter(user), { name: { contains: word, mode: "insensitive" } }],
+          },
           take: 20,
           select: { id: true, name: true },
         })

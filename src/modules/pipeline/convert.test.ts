@@ -34,7 +34,7 @@ describe("convertLeadSchema", () => {
       accountId: null,
       sector: "RETAIL",
       name: "Colocation",
-      amount: 25_000_000,
+      amount: 250_000,
     });
   });
 
@@ -55,7 +55,7 @@ describe("convertLeadSchema", () => {
       expect(e).toBeInstanceOf(AppError);
       expect((e as AppError).fields).toMatchObject({
         name: "Enter a name for the deal.",
-        amount: "Enter the annual value in kwacha, like 250,000.",
+        amount: "Enter the annual value, like 250,000.",
       });
     }
   });

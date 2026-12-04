@@ -53,7 +53,7 @@ async function createDraft(page: Page, customer: string) {
   await modal.getByRole("button", { name: "Preview" }).click();
   await expect(modal.getByText("Enter the services.")).toBeVisible();
   await modal.getByLabel("Services").fill("Colocation, SD-WAN");
-  await modal.getByLabel("Annual value (ZMW)").fill("250,000");
+  await modal.getByLabel("Annual value", { exact: true }).fill("250,000");
   await modal.getByLabel("Customer signatory").fill("Ruth Phiri");
   await modal.getByLabel("Signatory title").fill("Chief Financial Officer");
   await modal.getByLabel("Customer name").fill(customer);
@@ -231,7 +231,7 @@ test("a won deal opens the new-contract flow prefilled; the contract keeps the d
   await page.getByRole("link", { name: "Generate contract" }).click();
   const modal = page.getByRole("dialog", { name: "New contract" });
   await expect(modal.getByText(`From the deal ${won.name}`)).toBeVisible();
-  await expect(modal.getByLabel("Annual value (ZMW)")).toHaveValue("450000");
+  await expect(modal.getByLabel("Annual value", { exact: true })).toHaveValue("450000");
   await expect(modal.getByLabel("Customer name")).toHaveValue(account.name);
   await modal.getByLabel("Services").fill("Colocation");
   await modal.getByLabel("Customer signatory").fill("Mwila Banda");

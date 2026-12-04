@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { CheckCircle2, Clock, Download, Link2Off } from "lucide-react";
 
 import { CompassMark } from "@/components/shared/compass-mark";
-import { formatDateTime } from "@/lib/dates";
-import { formatZMW } from "@/lib/money";
+import { formatFor } from "@/lib/format";
 import { recordSigningView } from "@/modules/contracts/mutations";
 import { getSigningView } from "@/modules/contracts/queries";
 
@@ -39,7 +38,10 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
             title="You've already signed this contract"
           >
             {view.signer.name} signed &ldquo;{view.contract.title}&rdquo;
-            {view.signer.signedAt ? ` on ${formatDateTime(view.signer.signedAt)}` : ""}.{" "}
+            {view.signer.signedAt
+              ? ` on ${formatFor(view.contract).dateTime(view.signer.signedAt)}`
+              : ""}
+            .{" "}
             {view.signedPdf
               ? "Everyone has signed: download your copy below."
               : "Each link works once, so there is nothing more to do here."}
@@ -79,7 +81,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
                   </p>
                 </div>
                 <span className="text-[22px] font-bold tabular-nums">
-                  {formatZMW(view.contract.annualValue)}
+                  {formatFor(view.contract).money(view.contract.annualValue)}
                 </span>
               </div>
               <div className="bg-soft max-h-[45dvh] overflow-y-auto rounded-[20px] p-5">

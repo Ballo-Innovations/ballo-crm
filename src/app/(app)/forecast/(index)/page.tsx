@@ -8,6 +8,7 @@ import { VsiTable } from "@/components/dashboards/vsi-table";
 import { SnapshotsSection } from "@/components/snapshots/snapshots-section";
 import { TargetsSection } from "@/components/targets/targets-section";
 import { getSessionUser } from "@/lib/auth";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { can } from "@/lib/rbac";
 import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
 import { getSnapshots } from "@/modules/snapshots/queries";
@@ -102,13 +103,17 @@ export default async function ForecastPage({
             Vertical Sales Index
           </h2>
           <p className="text-mute max-w-[72ch] text-sm">
-            Sectors ranked by annual recurring revenue (kwacha a year). The arrow shows the change
-            in rank since the start of this quarter. Growth compares with the start of the quarter
-            (QoQ) and the same day last year (YoY). Penetration is the share of a sector&apos;s
-            accounts that already buy from us.
+            Sectors ranked by annual recurring revenue (a year). The arrow shows the change in rank
+            since the start of this quarter. Growth compares with the start of the quarter (QoQ) and
+            the same day last year (YoY). Penetration is the share of a sector&apos;s accounts that
+            already buy from us.
           </p>
         </div>
-        <VsiTable rows={vsi} linkToSector />
+        <VsiTable
+          rows={vsi}
+          currency={(await getOrganisationLocale(user.organisationId)).currency}
+          linkToSector
+        />
       </section>
       <section
         aria-labelledby="forecast-h"
@@ -119,8 +124,8 @@ export default async function ForecastPage({
             Forecast by month
           </h2>
           <p className="text-mute max-w-[70ch] text-sm">
-            Kwacha a year, by expected close month: what was won, the weighted value of open Gold
-            and Platinum deals (commit), and of every open deal (best case).
+            A year, by expected close month: what was won, the weighted value of open Gold and
+            Platinum deals (commit), and of every open deal (best case).
           </p>
         </div>
         <ForecastChart months={forecast} />

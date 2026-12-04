@@ -6,7 +6,7 @@
 
 import type { Grade, Stage } from "@prisma/client";
 
-import { formatZMWCompact } from "@/lib/money";
+import { DEFAULT_CURRENCY, formatMoney } from "@/lib/money";
 import { findTerm, GLOSSARY, type TermKey } from "@/modules/glossary/terms";
 
 import type { AnswerLink, ChatAnswer, Intent, PageContext, SmallTalk } from "./types";
@@ -277,22 +277,27 @@ export type StageFact = {
   stage: Stage;
   label: string;
   count: number;
-  /** ngwee */
+  /** Minor units of the organisation's currency. */
   amount: number;
-  /** ngwee */
+  /** Minor units of the organisation's currency. */
   weighted: number;
 };
 
 export type DealFact = { id: string; name: string; account: string; amount: number };
 
+/** Compact money in the organisation's currency (E12-16). */
+const compact = (currency: string, minor: number) =>
+  formatMoney(minor, currency, { compact: true });
+
 export function stagesAnswer(
   rows: readonly StageFact[],
   top: readonly DealFact[],
   only: Stage | null,
+  currency: string = DEFAULT_CURRENCY,
 ): ChatAnswer {
   const links: AnswerLink[] = top.slice(0, 3).map((d) => ({
     label: d.name,
-    detail: `${d.account}, ${formatZMWCompact(d.amount)}`,
+    detail: `${d.account}, ${compact(currency, d.amount)}`,
     href: dealHref(d.id),
   }));
   if (only) {
@@ -305,7 +310,7 @@ export function stagesAnswer(
       };
     }
     return {
-      text: `${r.label} has ${plural(r.count, "open deal")} worth ${formatZMWCompact(r.amount)}, ${formatZMWCompact(r.weighted)} weighted.${links.length ? " The biggest:" : ""}`,
+      text: `${r.label} has ${plural(r.count, "open deal")} worth ${compact(currency, r.amount)}, ${compact(currency, r.weighted)} weighted.${links.length ? " The biggest:" : ""}`,
       links,
       followUps: ["Which deals need attention?", "Summarise my pipeline"],
     };
@@ -322,10 +327,10 @@ export function stagesAnswer(
   const weighted = rows.reduce((s, r) => s + r.weighted, 0);
   const lines = rows
     .filter((r) => r.count > 0)
-    .map((r) => `${r.label}: ${plural(r.count, "deal")}, ${formatZMWCompact(r.amount)}`);
+    .map((r) => `${r.label}: ${plural(r.count, "deal")}, ${compact(currency, r.amount)}`);
   return {
     text: [
-      `You have ${plural(count, "open deal")} worth ${formatZMWCompact(amount)}, ${formatZMWCompact(weighted)} weighted.`,
+      `You have ${plural(count, "open deal")} worth ${compact(currency, amount)}, ${compact(currency, weighted)} weighted.`,
       ...lines,
       ...(links.length ? ["The biggest:"] : []),
     ].join("\n"),
@@ -351,14 +356,18 @@ export type AccountFacts = {
   healthScore: number;
 };
 
-export function accountAnswer(a: AccountFacts, deals: readonly DealChoice[]): ChatAnswer {
+export function accountAnswer(
+  a: AccountFacts,
+  deals: readonly DealChoice[],
+  currency: string = DEFAULT_CURRENCY,
+): ChatAnswer {
   const where = a.city ? `${a.sector}, ${a.city}` : a.sector;
   const pipeline =
     a.openDeals > 0
-      ? `${plural(a.openDeals, "open deal")} worth ${formatZMWCompact(a.pipeline)} (${formatZMWCompact(a.weightedPipeline)} weighted)`
+      ? `${plural(a.openDeals, "open deal")} worth ${compact(currency, a.pipeline)} (${compact(currency, a.weightedPipeline)} weighted)`
       : "no open deals";
   return {
-    text: `${a.name} (${where}) is owned by ${a.owner}. It brings in ${formatZMWCompact(a.arr)} a year and has ${pipeline}. Engagement is ${a.engagementScore} out of 100 and health ${Math.round(a.healthScore * 100)}%.`,
+    text: `${a.name} (${where}) is owned by ${a.owner}. It brings in ${compact(currency, a.arr)} a year and has ${pipeline}. Engagement is ${a.engagementScore} out of 100 and health ${Math.round(a.healthScore * 100)}%.`,
     links: [
       { label: a.name, detail: "Open Account 360", href: accountHref(a.id) },
       ...deals.slice(0, 3).map((d) => ({
@@ -388,11 +397,14 @@ export type RenewalFact = {
   title: string;
   accountName: string;
   days: number;
-  /** ngwee a year */
+  /** Minor units of the organisation's currency, a year. */
   annualValue: number;
 };
 
-export function renewalsAnswer(rows: readonly RenewalFact[]): ChatAnswer {
+export function renewalsAnswer(
+  rows: readonly RenewalFact[],
+  currency: string = DEFAULT_CURRENCY,
+): ChatAnswer {
   if (rows.length === 0) {
     return {
       text: "No signed contracts end in the next 90 days.",
@@ -402,10 +414,10 @@ export function renewalsAnswer(rows: readonly RenewalFact[]): ChatAnswer {
   }
   const total = rows.reduce((s, r) => s + r.annualValue, 0);
   return {
-    text: `${plural(rows.length, "contract")} ${rows.length === 1 ? "ends" : "end"} in the next 90 days, worth ${formatZMWCompact(total)} a year. Soonest first:`,
+    text: `${plural(rows.length, "contract")} ${rows.length === 1 ? "ends" : "end"} in the next 90 days, worth ${compact(currency, total)} a year. Soonest first:`,
     links: rows.slice(0, 5).map((r) => ({
       label: r.title,
-      detail: `${r.accountName}, ${r.days === 0 ? "ends today" : `ends in ${plural(r.days, "day")}`}, ${formatZMWCompact(r.annualValue)} a year`,
+      detail: `${r.accountName}, ${r.days === 0 ? "ends today" : `ends in ${plural(r.days, "day")}`}, ${compact(currency, r.annualValue)} a year`,
       href: contractHref(r.id),
     })),
     followUps: ["Which deals need attention?"],

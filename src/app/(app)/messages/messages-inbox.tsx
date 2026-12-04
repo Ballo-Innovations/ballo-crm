@@ -7,7 +7,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { AppButton } from "@/components/shared/app-button";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { EmptyState, LoaderPill, NoResults } from "@/components/shared/page-states";
-import { formatDate, formatTime } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
+import type { Formatter } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { markReadAction } from "@/modules/messages/actions";
 import {
@@ -39,8 +40,8 @@ function toQuery(p: Partial<MessagesParams>): string {
 }
 
 /** "10:42" today, else "28 Nov". */
-function when(at: Date, now: Date): string {
-  return formatDate(at) === formatDate(now) ? formatTime(at) : formatDate(at, { year: false });
+function when(fmt: Formatter, at: Date, now: Date): string {
+  return fmt.date(at) === fmt.date(now) ? fmt.time(at) : fmt.date(at, { year: false });
 }
 
 /** The Messages page (E9-10): conversations, the open thread and the account beside it. */
@@ -349,6 +350,7 @@ function ConversationItem({
   now: Date;
   onOpen: () => void;
 }) {
+  const fmt = useFormat();
   const Icon = CHANNEL_ICON[r.lastChannel];
   return (
     <button
@@ -372,7 +374,9 @@ function ConversationItem({
           >
             {r.name}
           </span>
-          <span className="text-mute shrink-0 text-[11px] tabular-nums">{when(r.lastAt, now)}</span>
+          <span className="text-mute shrink-0 text-[11px] tabular-nums">
+            {when(fmt, r.lastAt, now)}
+          </span>
         </span>
         <span className="text-mute block truncate text-xs">{r.accountName}</span>
         <span className="mt-0.5 flex items-center gap-1.5">

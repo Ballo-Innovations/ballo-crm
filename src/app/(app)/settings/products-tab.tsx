@@ -19,9 +19,14 @@ import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PricingPanel } from "@/components/pricing/pricing-panel";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
-import { formatZMW } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { createProductAction, updateProductAction } from "@/modules/cims/actions";
 import type { ProductRow } from "@/modules/cims/types";
+
+/** A list price in the organisation's currency, for a table cell. */
+function Price({ minor }: { minor: number }) {
+  return <>{useFormat().money(minor)}</>;
+}
 
 const COLUMNS: Column<ProductRow>[] = [
   {
@@ -41,7 +46,7 @@ const COLUMNS: Column<ProductRow>[] = [
     key: "price",
     header: "List price a year",
     numeric: true,
-    cell: (p) => formatZMW(p.listPrice),
+    cell: (p) => <Price minor={p.listPrice} />,
   },
 ];
 
@@ -143,6 +148,7 @@ function ProductForm({
   onDone: () => void;
 }) {
   const router = useRouter();
+  const fmt = useFormat();
   const form = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, start] = useTransition();
@@ -216,9 +222,9 @@ function ProductForm({
       </datalist>
       <PillField
         name="listPrice"
-        label="List price, kwacha a year"
+        label={`List price a year (${fmt.symbol})`}
         inputMode="decimal"
-        defaultValue={product ? String(product.listPrice / 100) : undefined}
+        defaultValue={product ? String(fmt.major(product.listPrice)) : undefined}
         error={errors.listPrice}
       />
       <DrawerActions>

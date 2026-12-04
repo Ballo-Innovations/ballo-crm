@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { auditToQuery, diffRows, lusakaDayStart, parseAuditParams } from "./service";
+import { dayStartIn } from "@/lib/dates";
+
+import { auditToQuery, diffRows, parseAuditParams } from "./service";
 
 // E8-02: the audit log page's URL state and the expanded before/after view.
 
@@ -83,9 +85,9 @@ describe("parseAuditParams", () => {
   });
 });
 
-describe("lusakaDayStart (date filters are Lusaka calendar days)", () => {
+describe("dayStartIn (date filters are Lusaka calendar days)", () => {
   it("is midnight in Lusaka, 22:00 UTC the day before", () => {
-    expect(lusakaDayStart("2026-11-30").toISOString()).toBe("2026-11-29T22:00:00.000Z");
+    expect(dayStartIn("2026-11-30").toISOString()).toBe("2026-11-29T22:00:00.000Z");
   });
 });
 

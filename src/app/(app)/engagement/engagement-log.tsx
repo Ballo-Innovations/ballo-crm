@@ -14,10 +14,10 @@ import { EmptyState, LoadingVeil, NoResults } from "@/components/shared/page-sta
 import { Pagination } from "@/components/shared/pagination";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
-import { formatDate, formatDateTime } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { logEngagementAction } from "@/modules/engagement/actions";
-import { engagementListToQuery, lusakaDate } from "@/modules/engagement/service";
+import { engagementListToQuery } from "@/modules/engagement/service";
 import {
   ENGAGEMENT_TYPE_LABEL,
   ENGAGEMENT_TYPES,
@@ -67,7 +67,7 @@ const COLUMNS: Column<EngagementRow>[] = [
     key: "date",
     header: "Date",
     numeric: true,
-    cell: (r) => <span title={formatDateTime(r.occurredAt)}>{formatDate(r.occurredAt)}</span>,
+    cell: (r) => <When at={r.occurredAt} />,
   },
 ];
 
@@ -230,10 +230,17 @@ export function EngagementLog({
   );
 }
 
+/** When an event happened, in the organisation's time zone, with the time in a tooltip. */
+function When({ at }: { at: Date | string }) {
+  const fmt = useFormat();
+  return <span title={fmt.dateTime(at)}>{fmt.date(at)}</span>;
+}
+
 function EventDetails({ event }: { event: EngagementRow }) {
+  const fmt = useFormat();
   const rows: [string, string | null][] = [
     ["Account", event.accountName],
-    ["When", formatDateTime(event.occurredAt)],
+    ["When", fmt.dateTime(event.occurredAt)],
     ["Contact", event.contact],
     ["Deal", event.opportunity],
     ["Product", event.productCode],
@@ -268,6 +275,8 @@ const SELECT_CLASS =
   "bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none";
 
 function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () => void }) {
+  const fmt = useFormat();
+  const today = fmt.isoDate(new Date());
   const form = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [type, setType] = useState<LoggableType>("DC_TOUR");
@@ -416,8 +425,8 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
         name="date"
         type="date"
         label="Date"
-        defaultValue={lusakaDate(new Date())}
-        max={lusakaDate(new Date())}
+        defaultValue={today}
+        max={today}
         error={errors.date}
       />
       <PillField

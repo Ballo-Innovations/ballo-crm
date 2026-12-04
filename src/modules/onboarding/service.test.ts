@@ -49,6 +49,31 @@ describe("buildSetupPrompt", () => {
   it("is the same text for the same profile, so the reply can be cached", () => {
     expect(buildSetupPrompt(profile)).toBe(buildSetupPrompt({ ...profile }));
   });
+
+  it("asks for prices in the organisation's currency, kwacha by default (E12-16)", () => {
+    expect(buildSetupPrompt(profile)).toContain("Zambian Kwacha (ZMW)");
+    expect(buildSetupPrompt({ ...profile, currency: "USD" })).toContain("US Dollar (USD)");
+  });
+});
+
+describe("acceptSetupReply in another currency (E12-16)", () => {
+  const reply = (price: number) =>
+    JSON.stringify({
+      stages: [
+        { stage: "QUALIFY", name: "Qualify", probability: 10 },
+        { stage: "NEGOTIATE", name: "Negotiate", probability: 60 },
+      ],
+      products: [{ code: "BOX", name: "Box", category: "Goods", pricePerYear: price }],
+    });
+
+  it("stores the price as minor units of the currency", () => {
+    const usd = acceptSetupReply(reply(1200.5), "USD");
+    const jpy = acceptSetupReply(reply(1200), "JPY");
+    expect(usd.ok).toBe(true);
+    expect(jpy.ok).toBe(true);
+    expect(usd.ok && JSON.parse(usd.text).products[0].listPrice).toBe(120_050);
+    expect(jpy.ok && JSON.parse(jpy.text).products[0].listPrice).toBe(1_200);
+  });
 });
 
 describe("acceptSetupReply", () => {

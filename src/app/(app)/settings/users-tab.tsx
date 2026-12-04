@@ -17,7 +17,7 @@ import {
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
-import { formatDate } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { changeUserAction, createUserAction } from "@/modules/cims/actions";
 import { ROLE_LABEL, ROLE_OPTIONS, type UserRow } from "@/modules/cims/types";
@@ -271,6 +271,7 @@ function PendingInvites({
   onInvite: () => void;
 }) {
   const router = useRouter();
+  const fmt = useFormat();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<InviteRow | null>(null);
   const [, start] = useTransition();
@@ -329,8 +330,8 @@ function PendingInvites({
                 <span className="block truncate text-sm font-semibold">{invite.email}</span>
                 <span className={cn("block text-xs", invite.expired ? "text-danger" : "text-mute")}>
                   {invite.expired
-                    ? `Expired ${formatDate(invite.expiresAt)}: send it again to renew the link`
-                    : `Link works until ${formatDate(invite.expiresAt)}`}
+                    ? `Expired ${fmt.date(invite.expiresAt)}: send it again to renew the link`
+                    : `Link works until ${fmt.date(invite.expiresAt)}`}
                   {invite.teamId ? ` · Team ${invite.teamId}` : ""}
                 </span>
               </span>

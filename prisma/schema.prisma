@@ -255,6 +255,11 @@ model Organisation {
   leadRetention          Json?
   /// BalloAds email template ids for contract emails, by kind (see contracts/emails.ts).
   contractEmailTemplates Json?
+  /// ISO 4217 code its money is shown in (E12-16). Amounts are minor units of it, never
+  /// converted; BalloCRM's own prices stay in kwacha whatever this is.
+  currency               String                  @default("ZMW")
+  /// IANA time zone its dates are shown in and its nightly job keeps to (E12-16).
+  timeZone               String                  @default("Africa/Lusaka")
   createdAt              DateTime                @default(now())
   memberships            Membership[]
   invites                Invite[]

@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { KitCheckbox } from "@/components/shared/kit-checkbox";
-import { formatDate } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { saveAccountPlanAction, setPlaybookTaskDoneAction } from "@/modules/abm/actions";
 import { playbookProgress } from "@/modules/abm/service";
@@ -40,6 +40,7 @@ export function AccountPlan({
   accountId: string;
   plan: AccountPlanView | null;
 }) {
+  const fmt = useFormat();
   const [editing, setEditing] = useState(false);
   // The plan as last saved; ticks and edits replace it without waiting for the page to reload.
   const [saved, setSaved] = useState(plan);
@@ -102,7 +103,7 @@ export function AccountPlan({
           </div>
           <Checklist accountId={accountId} playbook={saved.playbook} onSaved={setSaved} />
           <p className="text-mute text-xs">
-            Updated {formatDate(new Date(saved.updatedAt), { year: true })}
+            Updated {fmt.date(new Date(saved.updatedAt), { year: true })}
           </p>
         </div>
       ) : (
@@ -129,6 +130,7 @@ function Checklist({
   onSaved: (plan: AccountPlanView) => void;
 }) {
   const router = useRouter();
+  const fmt = useFormat();
   // Ticks shown before the server confirms them, by task index.
   const [pending, setPending] = useState<Record<number, boolean>>({});
   const shown = playbook.map((t, i) => (i in pending ? { ...t, done: pending[i]! } : t));
@@ -183,7 +185,7 @@ function Checklist({
                   </span>
                   {t.dueDate && (
                     <span className="text-mute block text-xs">
-                      Due {formatDate(new Date(t.dueDate), { year: true })}
+                      Due {fmt.day(t.dueDate, { year: true })}
                     </span>
                   )}
                 </label>

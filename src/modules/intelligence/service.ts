@@ -6,7 +6,9 @@
 
 import type { CommitteeRole, EngagementType, Grade, Lifecycle, Role, Stage } from "@prisma/client";
 
-import { formatZMWCompact } from "@/lib/money";
+import { DEFAULT_TIME_ZONE, toISODate, zonedTime } from "@/lib/dates";
+import { DEFAULT_LOCALE, type OrganisationLocale } from "@/lib/format";
+import { formatMoney } from "@/lib/money";
 
 import { COMMITTEE_ROLE_WEIGHT, committeeCoverage } from "@/modules/abm/service";
 import { ENGAGEMENT_CAP } from "@/modules/engagement/service";
@@ -544,18 +546,29 @@ export function toScoreView(
 
 // ---------- Nightly job (E4-05) ----------
 
-/** The nightly recompute runs after this hour, UTC: 00:00 UTC is 02:00 in Lusaka. */
-export const NIGHTLY_HOUR_UTC = 0;
+/**
+ * The nightly recompute runs after this hour of the organisation's own night (E12-16): 02:00
+ * in its time zone, which is 00:00 UTC in Lusaka.
+ */
+export const NIGHTLY_LOCAL_HOUR = 2;
 
 /**
- * Whether the nightly job should run now: the most recent run time (today's, or yesterday's
- * when today's has not come yet) has passed and no run has happened since. A manual run counts,
- * and an app that was down at the hour catches up when it is back.
+ * Whether the nightly job should run now for an organisation in this time zone: the most recent
+ * run time (tonight's 02:00 local, or last night's when tonight's has not come yet) has passed
+ * and no run has happened since. A manual run counts, and an app that was down at the hour
+ * catches up when it is back.
  */
-export function nightlyDue(now: Date, lastRunAt: Date | null): boolean {
-  const slot = new Date(now);
-  slot.setUTCHours(NIGHTLY_HOUR_UTC, 0, 0, 0);
-  if (slot.getTime() > now.getTime()) slot.setUTCDate(slot.getUTCDate() - 1);
+export function nightlyDue(
+  now: Date,
+  lastRunAt: Date | null,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): boolean {
+  const today = toISODate(now, { timeZone });
+  let slot = zonedTime(today, NIGHTLY_LOCAL_HOUR, timeZone);
+  if (slot.getTime() > now.getTime()) {
+    const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000);
+    slot = zonedTime(yesterday.toISOString().slice(0, 10), NIGHTLY_LOCAL_HOUR, timeZone);
+  }
   return !lastRunAt || lastRunAt.getTime() < slot.getTime();
 }
 
@@ -593,13 +606,14 @@ export function focusLimit(role: Role): number {
 export function urgencyFor(
   deal: Pick<FocusDeal, "closeDate" | "lastActivityAt">,
   now: Date,
+  timeZone: string = DEFAULT_TIME_ZONE,
 ): Urgency {
   const closesIn = (deal.closeDate.getTime() - now.getTime()) / DAY_MS;
   if (closesIn < URGENCY.closingSoon.underDays) {
     return {
       kind: "CLOSING_SOON",
       factor: URGENCY.closingSoon.factor,
-      label: closeDateLabel(deal.closeDate, now),
+      label: closeDateLabel(deal.closeDate, now, timeZone),
     };
   }
   const quiet = daysBetween(deal.lastActivityAt, now);
@@ -619,14 +633,18 @@ const sentenceCase = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
  * The one line on a Focus List row: why the deal is here and what to do next. Deterministic
  * text; E5-04 swaps in the AI one-liner and keeps this as its fallback.
  */
-export function focusReason(deal: FocusDeal, now: Date): string {
-  const urgency = urgencyFor(deal, now);
+export function focusReason(
+  deal: FocusDeal,
+  now: Date,
+  locale: OrganisationLocale = DEFAULT_LOCALE,
+): string {
+  const urgency = urgencyFor(deal, now, locale.timeZone);
   const why =
     urgency.kind === "CLOSING_SOON"
       ? `${urgency.label}.`
       : urgency.kind === "NEEDS_RESCUE"
         ? `Quiet for ${daysBetween(deal.lastActivityAt, now)} days, needs rescue.`
-        : `${GRADE_NAME[deal.grade]} deal in ${STAGE_LABEL[deal.stage]}, ${formatZMWCompact(deal.weightedValue)} weighted.`;
+        : `${GRADE_NAME[deal.grade]} deal in ${STAGE_LABEL[deal.stage]}, ${formatMoney(deal.weightedValue, locale.currency, { compact: true })} weighted.`;
   const next = deal.nextBestActions[0];
   return next ? `${why} Next: ${sentenceCase(next)}.` : why;
 }
@@ -636,10 +654,15 @@ export function focusReason(deal: FocusDeal, now: Date): string {
  * to the top `limit`. Ties go to the bigger weighted value, then the name, so the order is
  * stable from one load to the next.
  */
-export function rankFocus(deals: readonly FocusDeal[], now: Date, limit: number): FocusItem[] {
+export function rankFocus(
+  deals: readonly FocusDeal[],
+  now: Date,
+  limit: number,
+  locale: OrganisationLocale = DEFAULT_LOCALE,
+): FocusItem[] {
   return deals
     .map((d) => {
-      const urgency = urgencyFor(d, now);
+      const urgency = urgencyFor(d, now, locale.timeZone);
       return { ...d, urgency, priority: Math.round(d.weightedValue * urgency.factor) };
     })
     .sort(
@@ -649,7 +672,7 @@ export function rankFocus(deals: readonly FocusDeal[], now: Date, limit: number)
         a.name.localeCompare(b.name),
     )
     .slice(0, limit)
-    .map((d, i) => ({ ...d, rank: i + 1, reason: focusReason(d, now) }));
+    .map((d, i) => ({ ...d, rank: i + 1, reason: focusReason(d, now, locale) }));
 }
 
 // ---------- Playbook from grade gaps (E3-05) ----------

@@ -9,6 +9,7 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { GradeBadge, Pill } from "@/components/shared/pills";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/modules/accounts/phone";
 import {
@@ -43,15 +44,10 @@ const MERGE_REASON: Record<string, string> = {
   ID_IN_MESSAGE: "Their message names this lead's email or phone",
 };
 
-/** "3 Dec 2026", or with the time, in Lusaka time. */
-function when(d: Date | string, time = false): string {
-  return new Date(d).toLocaleString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    ...(time && { hour: "2-digit", minute: "2-digit" }),
-    timeZone: "Africa/Lusaka",
-  });
+/** "3 Dec 2026", or with the time, in the organisation's time zone (E12-16). */
+function When({ at, time = false }: { at: Date | string; time?: boolean }) {
+  const fmt = useFormat();
+  return <>{time ? fmt.dateTime(at) : fmt.date(at)}</>;
 }
 
 function hostOf(url: string): string {
@@ -146,7 +142,7 @@ export function ReviewDrawer({
     ["Campaign", lead.campaign],
     ["Owner", lead.owner ?? "Unassigned"],
     ["Reason", lead.rejectedReason],
-    ["Reviewed", lead.reviewedAt && when(lead.reviewedAt, true)],
+    ["Reviewed", lead.reviewedAt && <When at={lead.reviewedAt} time />],
     ["Notes", lead.notes],
   ];
 
@@ -215,7 +211,9 @@ export function ReviewDrawer({
                   <li key={e.id} className="bg-soft rounded-2xl px-4 py-3 text-sm">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                       <Pill>{e.kind.toLowerCase()}</Pill>
-                      <span className="text-mute">{when(e.capturedAt)}</span>
+                      <span className="text-mute">
+                        <When at={e.capturedAt} />
+                      </span>
                       {e.url && (
                         <a
                           href={e.url}
@@ -259,7 +257,7 @@ export function ReviewDrawer({
                       )}
                     >
                       {m.direction === "IN" ? "From them" : "From us"} · {CHANNEL_LABEL[m.channel]}{" "}
-                      · {when(m.sentAt, true)}
+                      · <When at={m.sentAt} time />
                     </p>
                   </li>
                 ))}
@@ -291,7 +289,11 @@ export function ReviewDrawer({
                       ) : (
                         !f.quote && "Where it came from was not recorded"
                       )}
-                      {f.at && `, ${when(f.at)}`}
+                      {f.at && (
+                        <>
+                          , <When at={f.at} />
+                        </>
+                      )}
                     </dd>
                   </div>
                 ))}

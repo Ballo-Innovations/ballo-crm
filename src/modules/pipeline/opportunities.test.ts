@@ -55,9 +55,11 @@ describe("stage probability (scoring spec, Inputs)", () => {
 });
 
 describe("opportunityInputSchema", () => {
-  it("reads kwacha with separators into integer ngwee, and the flags and products", () => {
+  // E12-16: the amount is read in the main unit of the organisation's currency; the mutation
+  // stores it as minor units (organisations/locale.int.test.ts).
+  it("reads the amount with separators in the main unit, and the flags and products", () => {
     const v = parseInput(opportunityInputSchema, valid);
-    expect(v.amount).toBe(125_000_000);
+    expect(v.amount).toBe(1_250_000);
     expect(v.productCodes).toEqual(["COLO", "XCONN"]);
     expect(v.competitorPresent).toBe(false);
     expect(v.budgetConfirmed).toBe(true);
@@ -69,7 +71,7 @@ describe("opportunityInputSchema", () => {
       parseInput(opportunityInputSchema, { ...valid, name: " ", amount: "-5", closeDate: "soon" }),
     );
     expect(f.name).toBe("Enter a name for the deal.");
-    expect(f.amount).toBe("Enter the annual value in kwacha, like 250,000.");
+    expect(f.amount).toBe("Enter the annual value, like 250,000.");
     expect(f.closeDate).toBe("Pick an expected close date.");
   });
 

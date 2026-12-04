@@ -36,6 +36,8 @@ export type InsightSnapshot = {
   now: Date;
   /** The organisation's names for its sectors (E12-15); the standard names when left out. */
   sectorNames?: ReadonlyMap<SectorKey, string>;
+  /** The organisation's currency (E12-16); kwacha when left out. Amounts are minor units of it. */
+  currency?: string;
   deals: {
     id: string;
     stage: Stage;

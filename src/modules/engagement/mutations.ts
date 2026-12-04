@@ -8,6 +8,7 @@ import type { EngagementEvent } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
@@ -56,7 +57,8 @@ export async function logEngagementEvent(
   const db = tenantDb(user.organisationId);
   assertCan(user, "engagement.log");
   const input = parseInput(logEventInputSchema, raw);
-  const occurredAt = occurredAtFromDate(input.date, now);
+  const { timeZone } = await getOrganisationLocale(user.organisationId);
+  const occurredAt = occurredAtFromDate(input.date, now, timeZone);
   if (!occurredAt) {
     throw new AppError("VALIDATION", "Check the highlighted fields.", {
       date: "Pick a date up to today: log what already happened.",

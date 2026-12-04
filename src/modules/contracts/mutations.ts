@@ -7,9 +7,9 @@ import type { Prisma } from "@prisma/client";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
+import { formatterFor, getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
-import { formatZMW } from "@/lib/money";
 import { parseInput } from "@/lib/validation";
 import { getAdapter } from "@/modules/integrations/registry";
 import type { SafeAdapter } from "@/modules/integrations/types";
@@ -20,6 +20,7 @@ import { contractSigned } from "@/modules/notifications/service";
 import { annualValueOf } from "@/modules/quotes/service";
 
 import { formatDate } from "@/lib/dates";
+import { formatMoney, fromMinorUnits } from "@/lib/money";
 import { assertCan, assertRole, can } from "@/lib/rbac";
 import { createOpportunity } from "@/modules/pipeline/mutations";
 
@@ -36,7 +37,7 @@ import {
   linkExpiry,
   nextSigner,
   parseIsoDate,
-  parseKwacha,
+  parseAmount,
   reminderDue,
   renderContract,
   renewalMark,
@@ -126,23 +127,26 @@ const mailer = (organisationId: string, deps: Deps): Mailer =>
 const bodyOf = (c: { body: string | null; template: { body: string } }) =>
   c.body ?? c.template.body;
 
-/** Checks the form values against a template body; returns the parsed columns. */
-function checkValues(body: string, input: MergeValues) {
+/**
+ * Checks the form values against a template body; returns the parsed columns. The annual value
+ * is read in the organisation's currency (E12-16).
+ */
+function checkValues(body: string, input: MergeValues, currency: string) {
   const fields = extractMergeFields(body);
   const values: MergeValues = Object.fromEntries(fields.map((f) => [f, (input[f] ?? "").trim()]));
-  const errors = validateMergeValues(fields, values);
+  const errors = validateMergeValues(fields, values, currency);
   if (Object.keys(errors).length) {
     throw new AppError("VALIDATION", "Check the highlighted fields.", errors);
   }
   if (REQUIRED_TEMPLATE_FIELDS.some((f) => !fields.includes(f))) {
     throw new AppError("VALIDATION", "This template has no value or dates to save.");
   }
-  if (renderContract(body, values).missing.length) {
+  if (renderContract(body, values, currency).missing.length) {
     throw new AppError("VALIDATION", "Every merge field needs a value.");
   }
   return {
     values,
-    annualValue: parseKwacha(values.annualValue!)!,
+    annualValue: parseAmount(values.annualValue!, currency)!,
     startDate: parseIsoDate(values.startDate!)!,
     endDate: parseIsoDate(values.endDate!)!,
   };
@@ -202,14 +206,15 @@ export async function createContract(user: SessionUser, input: unknown) {
       );
     }
   }
-  const checked = checkValues(template.body, data.values);
+  const { currency } = await getOrganisationLocale(user.organisationId);
+  const checked = checkValues(template.body, data.values, currency);
   // E15-05: the contract carries the accepted (and, if needed, approved) quote's prices and is
   // never lower than them.
   const accepted = opportunity?.quotes[0];
   if (accepted) {
     const floor = annualValueOf(accepted.lines);
     if (checked.annualValue < floor) {
-      const message = `The annual value can't be lower than the accepted quote's ${formatZMW(floor)}.`;
+      const message = `The annual value can't be lower than the accepted quote's ${formatMoney(floor, currency)}.`;
       throw new AppError("VALIDATION", message, { annualValue: message });
     }
   }
@@ -253,7 +258,8 @@ export async function updateDraft(user: SessionUser, id: string, input: unknown)
   });
   if (!c) throw notFound();
   assertAction(c.status, "edit");
-  const checked = checkValues(bodyOf(c), data.values);
+  const { currency } = await getOrganisationLocale(user.organisationId);
+  const checked = checkValues(bodyOf(c), data.values, currency);
   return withAudit(
     {
       actor: user,
@@ -374,7 +380,9 @@ export async function renewContract(user: SessionUser, id: string, input: unknow
     const deal = await createOpportunity(user, {
       accountId: c.accountId,
       name: `${account?.name ?? c.title} renewal ${start.getUTCFullYear()}`.slice(0, 120),
-      amount: String(c.annualValue / 100),
+      amount: String(
+        fromMinorUnits(c.annualValue, (await getOrganisationLocale(user.organisationId)).currency),
+      ),
       closeDate: isoDate(c.endDate),
       productCodes: c.opportunity?.productCodes ?? [],
     });
@@ -421,7 +429,8 @@ export async function generateContractPdf(user: SessionUser, id: string, deps: D
   });
   if (!contract) throw notFound();
   assertAction(contract.status, "generate");
-  const { text } = renderContract(bodyOf(contract), mergeOf(contract.mergeData));
+  const { currency } = await getOrganisationLocale(user.organisationId);
+  const { text } = renderContract(bodyOf(contract), mergeOf(contract.mergeData), currency);
   const pdf = await renderContractPdf({
     title: contract.title,
     text,
@@ -482,7 +491,7 @@ export async function sendContract(user: SessionUser, id: string, input: unknown
     contractTitle: contract.title,
     accountName: contract.account.name,
     actionUrl: signLink(first.token),
-    expiresOn: formatDate(first.expiresAt!),
+    expiresOn: (await formatterFor(user.organisationId)).date(first.expiresAt!),
   });
   if (!res.ok) {
     throw new AppError(
@@ -555,7 +564,7 @@ export async function resendSigningLink(
       contractTitle: c.title,
       accountName: c.account.name,
       actionUrl: signLink(token),
-      expiresOn: formatDate(expiresAt),
+      expiresOn: (await formatterFor(user.organisationId)).date(expiresAt),
     },
   );
   if (!res.ok)
@@ -706,6 +715,7 @@ export async function signContract(input: unknown, meta: { ip: string | null }, 
         name: current.name,
         email: current.email,
         signedAt: now,
+        timeZone: (await getOrganisationLocale(contract.organisationId)).timeZone,
         ip: meta.ip,
         order: current.order,
         firstSignature: !contract.signedPdfKey,
@@ -775,7 +785,7 @@ export async function signContract(input: unknown, meta: { ip: string | null }, 
       ...common,
       recipientName: result.next.name,
       actionUrl: signLink(result.next.token),
-      expiresOn: formatDate(linkExpiry(now)),
+      expiresOn: (await formatterFor(signer.organisationId)).date(linkExpiry(now)),
     });
   }
   if (result.status === "SIGNED" && result.before !== "SIGNED") {
@@ -880,7 +890,7 @@ export async function sendSigningReminders(
       contractTitle: s.contract.title,
       accountName: s.contract.account.name,
       actionUrl: signLink(s.token),
-      expiresOn: s.expiresAt ? formatDate(s.expiresAt) : "",
+      expiresOn: s.expiresAt ? (await formatterFor(organisationId)).date(s.expiresAt) : "",
     });
     if (!res.ok) continue;
     await db.signer.update({
@@ -924,7 +934,7 @@ export async function sendRenewalEmails(organisationId: string, now = new Date()
         contractTitle: c.title,
         accountName: c.account.name,
         actionUrl: `${appUrl()}/contracts?open=${c.id}`,
-        endsOn: formatDate(c.endDate),
+        endsOn: formatDate(c.endDate, { timeZone: "UTC" }),
         daysLeft: String(days),
       });
       if (!res.ok) continue;

@@ -18,7 +18,7 @@ import { HandoverPanel } from "@/components/handover/handover-panel";
 import { openCasesLabel } from "@/modules/cases/service";
 import { SEVERITY_LABEL, type SeverityCount } from "@/modules/cases/types";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
-import { formatZMW, formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { formatHealth } from "@/modules/accounts/service";
 import type { AccountDeal, RecommendationCard } from "@/modules/intelligence/types";
 import { useStageConfig } from "@/components/pipeline/stage-settings";
@@ -114,6 +114,7 @@ export function AccountDrawer({
   openCases?: SeverityCount[];
 }) {
   const STAGE_LABEL = stageLabels(useStageConfig());
+  const fmt = useFormat();
   const account = overview && overview !== "error" && !loading ? overview : null;
   // Which account the form is open for, so moving to another account closes it.
   const [editing, setEditing] = useState<string | null>(null);
@@ -240,7 +241,7 @@ export function AccountDrawer({
           </div>
 
           <dl className="grid grid-cols-2 gap-2.5">
-            <Stat label={<Term k="arr" />} testId="overview-arr" value={formatZMW(account.arr)} />
+            <Stat label={<Term k="arr" />} testId="overview-arr" value={fmt.money(account.arr)} />
             <Stat
               label={
                 <>
@@ -249,7 +250,7 @@ export function AccountDrawer({
                 </>
               }
               testId="overview-pipeline"
-              value={formatZMW(account.pipeline)}
+              value={fmt.money(account.pipeline)}
             />
             <Stat
               label={
@@ -258,7 +259,7 @@ export function AccountDrawer({
                 </>
               }
               testId="overview-weighted"
-              value={formatZMW(account.weightedPipeline)}
+              value={fmt.money(account.weightedPipeline)}
             />
             <Stat
               label={<Term k="engagement">Engagement score</Term>}
@@ -295,7 +296,7 @@ export function AccountDrawer({
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold">{d.name}</span>
                         <span className="text-mute block text-xs">
-                          {STAGE_LABEL[d.stage]} · {formatZMWCompact(d.amount)}
+                          {STAGE_LABEL[d.stage]} · {fmt.moneyCompact(d.amount)}
                         </span>
                       </span>
                       <GradeBadge grade={d.grade} score={d.score || undefined} />

@@ -6,7 +6,7 @@ import { ArrowRight, Clock, LifeBuoy, Sparkles } from "lucide-react";
 
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { GradeBadge } from "@/components/shared/pills";
-import { formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import type { FocusList as FocusListData, Urgency } from "@/modules/intelligence/types";
 import { useStageConfig } from "@/components/pipeline/stage-settings";
@@ -18,6 +18,7 @@ const pillLink =
 /** The ranked rows: rank, deal, account, grade, weighted value, urgency chip, reason, Open. */
 export function FocusList({ list, showOwner }: { list: FocusListData; showOwner: boolean }) {
   const STAGE_LABEL = stageLabels(useStageConfig());
+  const fmt = useFormat();
   if (!list.items.length) {
     return (
       <section className="bg-card rounded-card p-4 md:p-[26px]">
@@ -79,7 +80,7 @@ export function FocusList({ list, showOwner }: { list: FocusListData; showOwner:
             <div className="col-span-2 flex items-center justify-between gap-3 md:col-span-1 md:justify-end">
               <span className="text-right">
                 <span className="block text-base font-bold tabular-nums">
-                  {formatZMWCompact(item.weightedValue)}
+                  {fmt.moneyCompact(item.weightedValue)}
                 </span>
                 <span className="text-mute block text-[11px]">weighted</span>
               </span>

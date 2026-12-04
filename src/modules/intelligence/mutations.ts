@@ -8,6 +8,7 @@ import { Prisma, type EngagementType } from "@prisma/client";
 import { z } from "zod";
 
 import { withAudit } from "@/lib/audit";
+import { getOrganisationLocale } from "@/lib/organisation";
 import type { SessionUser } from "@/lib/auth";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
@@ -426,6 +427,7 @@ export async function computeRecommendations(
     peerAdoption(peers.map((p) => p.subscriptions.map((s) => s.productCode))),
   );
   const names = catalogue.map(({ code, name }) => ({ code, name }));
+  const { currency } = await getOrganisationLocale(db.organisationId);
   return {
     accountId,
     accountName: account.name,
@@ -439,6 +441,7 @@ export async function computeRecommendations(
           productName: r.productName,
           probability: r.probability,
           estimatedValue: r.estimatedValue,
+          currency,
           reasons: r.reasons,
           catalogue: names,
         },
@@ -581,9 +584,11 @@ export async function withFocusOneLiners(
   if (!list.items.length) return list;
   const catalogue = await db.product.findMany({ select: { code: true, name: true } });
   const stages = await getStageConfig(db);
+  const { currency } = await getOrganisationLocale(db.organisationId);
   const items = await Promise.all(
     list.items.map(async (item) => {
       const facts = {
+        currency,
         dealName: item.name,
         accountName: item.account,
         stage: stages[item.stage].name,
@@ -789,6 +794,7 @@ export async function loadInsightSnapshot(
       accountId: c.accountId,
       accountName: c.account.name,
     })),
+    currency: (await getOrganisationLocale(db.organisationId)).currency,
     renewals: renewals.map((c) => ({
       contractId: c.id,
       title: c.title,
@@ -1062,6 +1068,7 @@ export async function warmDemoCache(
       },
     }),
   ]);
+  const locale = await getOrganisationLocale(db.organisationId);
   const rows = new Map<string, FocusItem>();
   const seenLimits = new Set<number>();
   for (const u of members.map((m) => ({ id: m.userId, role: m.role }))) {
@@ -1077,7 +1084,7 @@ export async function warmDemoCache(
         owner: owner.name,
         nextBestActions: (explanation as unknown as ScoreExplanation | null)?.nextBestActions ?? [],
       }));
-    for (const item of rankFocus(mine, now, limit)) rows.set(item.id, item);
+    for (const item of rankFocus(mine, now, limit, locale)) rows.set(item.id, item);
   }
   const items = [...rows.values()];
   for (let i = 0; i < items.length; i += WARM_BATCH) {

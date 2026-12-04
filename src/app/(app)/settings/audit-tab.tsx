@@ -8,7 +8,7 @@ import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import { EmptyState, ErrorState, LoadingVeil, NoResults } from "@/components/shared/page-states";
 import { Pagination } from "@/components/shared/pagination";
 import { Pill } from "@/components/shared/pills";
-import { formatDateTime } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { auditToQuery, diffRows } from "@/modules/cims/service";
 import type { AuditParams, AuditResult, AuditRow } from "@/modules/cims/types";
@@ -144,6 +144,7 @@ function AuditItem({
   open: boolean;
   onToggle: () => void;
 }) {
+  const fmt = useFormat();
   const diff = diffRows(row.before, row.after);
   return (
     <li className="bg-soft rounded-2xl">
@@ -159,7 +160,7 @@ function AuditItem({
             {row.entity} <span className="text-mute font-normal">{row.entityId}</span>
           </span>
           <span className="text-mute block truncate text-xs">
-            {row.actor ?? "System"} · {formatDateTime(row.at)}
+            {row.actor ?? "System"} · {fmt.dateTime(row.at)}
           </span>
         </span>
         <ChevronDown

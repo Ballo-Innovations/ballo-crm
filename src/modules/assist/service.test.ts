@@ -211,7 +211,13 @@ describe("dealChecks", () => {
   });
   it("notes each problem once, in a fixed order", () => {
     const out = dealChecks(
-      { ...good, name: "Kafue Cloud", amount: "1000000", closeDate: "2026-11-01", productCodes: "" },
+      {
+        ...good,
+        name: "Kafue Cloud",
+        amount: "1000000",
+        closeDate: "2026-11-01",
+        productCodes: "",
+      },
       hints,
       NOW,
     );
@@ -247,7 +253,11 @@ describe("leadChecks", () => {
         { id: "l1", label: "X Ltd", detail: "Lead, Qualified", href: "/leads?open=l1" },
       ]),
     ).toEqual([
-      { key: "duplicate", text: "X Ltd is already here (Lead, Qualified).", href: "/leads?open=l1" },
+      {
+        key: "duplicate",
+        text: "X Ltd is already here (Lead, Qualified).",
+        href: "/leads?open=l1",
+      },
     ]);
     expect(leadChecks({}, [])).toEqual([]);
   });

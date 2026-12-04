@@ -278,8 +278,6 @@ Requests with no signed-in user name their organisation explicitly:
 Each has a ticket in epic E12 (`docs/04-delivery/03-tickets.csv`):
 
 - Billing and payment for a plan (out of scope for now).
-- Per-organisation sectors, currency and time zone: still the fixed sector list, kwacha and
-  Lusaka time.
 - Free-form stages beyond the six.
 - Per-organisation webhook secrets and recommendation rules.
 - Postgres row-level security as a second layer of isolation (E12-09).

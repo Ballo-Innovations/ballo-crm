@@ -4,6 +4,7 @@
 
 import type { Stage } from "@prisma/client";
 
+import { currencyName, DEFAULT_CURRENCY, toMinorUnits } from "@/lib/money";
 import { DEFAULT_STAGE_CONFIG } from "@/modules/pipeline/service";
 import { OPEN_STAGES, type StageSetting } from "@/modules/pipeline/types";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
@@ -40,7 +41,7 @@ export function buildSetupPrompt(profile: BusinessProfile): string {
     `The pipeline has up to four open stages, in this order, identified by these keys: ${OPEN_STAGES.join(", ")}.`,
     "Give each stage you keep a short name this company's sales team would use (at most 40 characters) and a win probability in percent (1 to 99) that never goes down from one stage to the next. Keep at least two stages; leave out a stage only if this kind of sale does not need it.",
     `Propose between 3 and ${MAX_SETUP_SECTORS} sectors (industries) its customers are in, each a short name of at most 40 characters, most important first. Use the standard ones where they fit: ${DEFAULT_SECTORS.map((s) => s.name).join(", ")}.`,
-    `Propose at most ${MAX_SETUP_PRODUCTS} products or services it sells: a short code (letters and digits, at most 12), a name, a category and a typical annual price in Zambian kwacha.`,
+    `Propose at most ${MAX_SETUP_PRODUCTS} products or services it sells: a short code (letters and digits, at most 12), a name, a category and a typical annual price in ${currencyName(profile.currency ?? DEFAULT_CURRENCY)} (${profile.currency ?? DEFAULT_CURRENCY}).`,
     "",
     "Reply with JSON only, no other text, in exactly this shape:",
     '{"stages":[{"stage":"QUALIFY","name":"...","probability":10}],"sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}]}',
@@ -67,11 +68,11 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 /**
  * Checks a Brutus reply and turns it into a setup, as JSON text (the form the narrative cache
  * keeps). Brutus only shapes the open stages and proposes products: won and lost stay as they
- * are, an open stage it leaves out is switched off, percentages become probabilities and kwacha
- * become whole ngwee. Anything that does not then pass `setupSchema` (the same rules a person's
+ * are, an open stage it leaves out is switched off, percentages become probabilities and prices
+ * become minor units of the organisation's currency (E12-16). Anything that does not then pass `setupSchema` (the same rules a person's
  * own entries must pass) is rejected, and the caller shows the template instead.
  */
-export function acceptSetupReply(reply: string): ReplyCheck {
+export function acceptSetupReply(reply: string, currency: string = DEFAULT_CURRENCY): ReplyCheck {
   const json = extractJson(reply);
   if (!isRecord(json)) return { ok: false, reason: "not JSON" };
   if (!Array.isArray(json.stages)) return { ok: false, reason: "no stages" };
@@ -106,12 +107,12 @@ export function acceptSetupReply(reply: string): ReplyCheck {
       .slice(0, 12);
     if (seen.has(code)) continue;
     seen.add(code);
-    const kwacha = typeof row.pricePerYear === "number" ? row.pricePerYear : Number.NaN;
+    const price = typeof row.pricePerYear === "number" ? row.pricePerYear : Number.NaN;
     products.push({
       code,
       name: row.name,
       category: row.category,
-      listPrice: Math.round(kwacha * 100),
+      listPrice: toMinorUnits(price, currency),
     });
     if (products.length === MAX_SETUP_PRODUCTS) break;
   }

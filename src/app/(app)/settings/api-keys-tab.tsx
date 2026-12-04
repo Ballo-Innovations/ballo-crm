@@ -9,7 +9,7 @@ import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
-import { formatDateTime, formatRelative } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { createApiKeyAction, revokeApiKeyAction } from "@/modules/cims/actions";
 import { ROLE_LABEL, type ApiKeyRow, type UserRow } from "@/modules/cims/types";
 
@@ -24,6 +24,7 @@ export function ApiKeysTab({
   meId: string;
 }) {
   const router = useRouter();
+  const fmt = useFormat();
   const [adding, setAdding] = useState(false);
   const [fresh, setFresh] = useState<{ name: string; key: string } | null>(null);
   const [revoking, setRevoking] = useState<ApiKeyRow | null>(null);
@@ -118,8 +119,8 @@ export function ApiKeysTab({
                   {k.name}
                 </span>
                 <span className="text-mute block truncate text-xs">
-                  {k.owner} · {ROLE_LABEL[k.ownerRole]} · made {formatDateTime(k.createdAt)} ·{" "}
-                  {k.lastUsed ? `last used ${formatRelative(k.lastUsed)}` : "never used"}
+                  {k.owner} · {ROLE_LABEL[k.ownerRole]} · made {fmt.dateTime(k.createdAt)} ·{" "}
+                  {k.lastUsed ? `last used ${fmt.relative(k.lastUsed)}` : "never used"}
                 </span>
               </span>
               <AppButton

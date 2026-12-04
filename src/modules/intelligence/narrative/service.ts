@@ -5,7 +5,7 @@
 //
 // Pure business logic - no DB access, no I/O. Unit tests: `narrative.test.ts`.
 
-import { formatZMW, formatZMWCompact } from "@/lib/money";
+import { currencySymbol, DEFAULT_CURRENCY, formatMoney, fromMinorUnits } from "@/lib/money";
 import type { NarrativeTask } from "@/lib/narrative-client";
 
 import { recommendationTemplate } from "../recommender/service";
@@ -17,8 +17,10 @@ export type RecommendationFacts = {
   productName: string;
   /** 0.05 to 0.95. */
   probability: number;
-  /** Annual value in ngwee. */
+  /** Annual value in minor units of `currency`. */
   estimatedValue: number;
+  /** The organisation's currency (E12-16); kwacha when left out. */
+  currency?: string;
   reasons: readonly string[];
   /** The product catalogue, used only to spot a reply that names a product not in the facts. */
   catalogue: readonly { code: string; name: string }[];
@@ -37,6 +39,7 @@ export type RejectReason =
 export const NARRATIVE_LIMITS = { maxChars: 300, maxSentences: 3 } as const;
 
 const percent = (p: number) => Math.round(p * 100);
+const currencyOf = (f: { currency?: string }) => f.currency ?? DEFAULT_CURRENCY;
 
 /** The rule output as "Label: value" lines, shared by the prompt and the Brutus task. */
 function recommendationFactLines(f: RecommendationFacts): string[] {
@@ -44,7 +47,7 @@ function recommendationFactLines(f: RecommendationFacts): string[] {
     `Account: ${f.accountName}`,
     `Recommended product: ${f.productName}`,
     `Adoption probability: ${percent(f.probability)}%`,
-    `Estimated annual value: ${formatZMW(f.estimatedValue)}`,
+    `Estimated annual value: ${formatMoney(f.estimatedValue, currencyOf(f))}`,
   ];
 }
 
@@ -69,6 +72,10 @@ export function buildRecommendationPrompt(f: RecommendationFacts): string {
 export function recommendationFallback(f: RecommendationFacts): string {
   return recommendationTemplate(f);
 }
+
+/** Currency signs and the common ISO codes a reply might use. */
+const CURRENCY_MARK =
+  /[$€£¥₹₦₵]|\b(?:USD|EUR|GBP|ZAR|KES|UGX|TZS|NGN|GHS|BWP|MWK|ZMW|JPY|CNY|INR|AUD|CAD|CHF)\b/g;
 
 const NUMBER = /(\d[\d,]*(?:\.\d+)?)\s?([kKmM])?(?![A-Za-z0-9])/g;
 const MULTIPLIER: Record<string, number> = { k: 1_000, m: 1_000_000 };
@@ -107,6 +114,8 @@ export type CheckFacts = {
   texts: readonly string[];
   /** Numbers that are facts but are not spelled out in `texts` the way a reply would say them. */
   numbers: readonly number[];
+  /** The organisation's currency (E12-16): its code may be named; any other currency may not. */
+  currency?: string;
   /** Products the text is about; these may be named freely. */
   ownProducts: readonly string[];
   catalogue: readonly { code: string; name: string }[];
@@ -125,7 +134,14 @@ export function checkFacts(reply: string, f: CheckFacts): Accepted {
 
   const factsText = f.texts.join(" \n ");
   const allowed = new Set([...f.numbers, ...numbersIn(factsText)]);
-  if (/[$€£]|\bUSD\b/.test(text) || numbersIn(text).some((n) => !allowed.has(n))) {
+  // A currency sign or code is allowed only when the facts use it, or it is the organisation's
+  // own currency, by code or sign (E12-16): "$" for a dollar organisation, never for a kwacha one.
+  const own = f.currency ?? DEFAULT_CURRENCY;
+  const ownMarks = new Set([own, currencySymbol(own)]);
+  const foreign = [...text.matchAll(CURRENCY_MARK)].some(
+    ([mark]) => !ownMarks.has(mark) && !factsText.includes(mark),
+  );
+  if (foreign || numbersIn(text).some((n) => !allowed.has(n))) {
     return { ok: false, reason: "number not in the facts" };
   }
 
@@ -147,7 +163,8 @@ export function checkFacts(reply: string, f: CheckFacts): Accepted {
 export function acceptNarrative(reply: string, f: RecommendationFacts): Accepted {
   return checkFacts(reply, {
     texts: [f.accountName, f.productName, f.productCode, ...f.reasons],
-    numbers: [percent(f.probability), f.estimatedValue / 100],
+    numbers: [percent(f.probability), fromMinorUnits(f.estimatedValue, currencyOf(f))],
+    currency: currencyOf(f),
     ownProducts: [f.productCode],
     catalogue: f.catalogue,
     limits: NARRATIVE_LIMITS,
@@ -163,8 +180,10 @@ export type FocusFacts = {
   stage: string;
   grade: string;
   score: number;
-  /** Weighted value in ngwee. */
+  /** Weighted value in minor units of `currency`. */
   weightedValue: number;
+  /** The organisation's currency (E12-16); kwacha when left out. */
+  currency?: string;
   /** "Closes in 12 days", "Quiet 18 days", or null when nothing is urgent. */
   urgency: string | null;
   /** The first next best action, or null. */
@@ -194,7 +213,7 @@ function focusFactLines(f: FocusFacts): string[] {
     `Account: ${f.accountName}`,
     `Stage: ${f.stage}`,
     `Grade: ${f.grade} (score ${f.score})`,
-    `Weighted value: ${formatZMWCompact(f.weightedValue)}`,
+    `Weighted value: ${formatMoney(f.weightedValue, currencyOf(f), { compact: true })}`,
     `Urgency: ${f.urgency ?? "none"}`,
     `Next step: ${f.nextStep ?? "none"}`,
   ];
@@ -225,7 +244,7 @@ export function recommendationTask(f: RecommendationFacts): NarrativeTask {
   return {
     kind: "recommendation",
     facts: clipFacts([...recommendationFactLines(f), ...f.reasons.map((r) => `Reason: ${r}`)]),
-    numbers: [percent(f.probability), f.estimatedValue / 100],
+    numbers: [percent(f.probability), fromMinorUnits(f.estimatedValue, currencyOf(f))],
     avoidTerms: termsToAvoid(f.catalogue, [f.productCode]),
   };
 }
@@ -235,7 +254,7 @@ export function focusTask(f: FocusFacts): NarrativeTask {
   return {
     kind: "focus",
     facts: clipFacts(focusFactLines(f)),
-    numbers: [f.score, f.weightedValue / 100],
+    numbers: [f.score, fromMinorUnits(f.weightedValue, currencyOf(f))],
     avoidTerms: termsToAvoid(f.catalogue, f.productCodes),
   };
 }
@@ -250,10 +269,11 @@ export function acceptOneLiner(reply: string, f: FocusFacts): Accepted {
       f.grade,
       f.urgency ?? "",
       f.nextStep ?? "",
-      formatZMWCompact(f.weightedValue),
+      formatMoney(f.weightedValue, currencyOf(f), { compact: true }),
       ...f.productCodes,
     ],
-    numbers: [f.score, f.weightedValue / 100],
+    numbers: [f.score, fromMinorUnits(f.weightedValue, currencyOf(f))],
+    currency: currencyOf(f),
     ownProducts: f.productCodes,
     catalogue: f.catalogue,
     limits: ONELINER_LIMITS,
