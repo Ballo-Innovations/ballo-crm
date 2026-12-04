@@ -34,8 +34,14 @@ import {
   listSequencesAction,
   playMessageAction,
   previewMessageAction,
+  followUpTasksAction,
 } from "@/modules/campaigns/actions";
-import { GOAL_LABEL, type CampaignKey, type CampaignSuggestion, type CheckNote } from "@/modules/campaigns/service";
+import {
+  GOAL_LABEL,
+  type CampaignKey,
+  type CampaignSuggestion,
+  type CheckNote,
+} from "@/modules/campaigns/service";
 import {
   LANGUAGE_LABEL,
   LANGUAGES,
@@ -170,7 +176,8 @@ export function ComposeFlow({
       if (first) choosePlay(first);
     });
     listSequencesAction().then((r) => {
-      if (r.ok) setSequences(r.data.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name })));
+      if (r.ok)
+        setSequences(r.data.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name })));
     });
     materialOptionsAction().then((r) => {
       if (r.ok) setMaterials(r.data.map((m) => ({ id: m.id, title: m.title })));
@@ -202,9 +209,10 @@ export function ComposeFlow({
           notify.error(r.error.message);
           return;
         }
-        const list = play && q
-          ? r.data.filter((m) => `${m.name} ${m.detail}`.toLowerCase().includes(q.toLowerCase()))
-          : r.data;
+        const list =
+          play && q
+            ? r.data.filter((m) => `${m.name} ${m.detail}`.toLowerCase().includes(q.toLowerCase()))
+            : r.data;
         setMembers(list);
         // A campaign starts with everyone it can reach picked.
         if (play && !q) setPicked(new Set(list.filter((m) => !m.blocked).map((m) => m.id)));
@@ -285,7 +293,10 @@ export function ComposeFlow({
       regenerate,
     });
     setDrafting(false);
-    if (!r.ok) { notify.error(r.error.message); return; }
+    if (!r.ok) {
+      notify.error(r.error.message);
+      return;
+    }
     setSubject(r.data.subject);
     setBody(r.data.body);
     setTemplateId(null);
@@ -375,7 +386,11 @@ export function ComposeFlow({
                   state === "next" && "text-mute",
                 )}
               >
-                {state === "done" ? <Check aria-hidden className="size-3.5" /> : <span>{i + 1}</span>}
+                {state === "done" ? (
+                  <Check aria-hidden className="size-3.5" />
+                ) : (
+                  <span>{i + 1}</span>
+                )}
                 {s.label}
               </li>
             );
@@ -584,6 +599,12 @@ export function ComposeFlow({
                         <span className="text-mute block truncate text-xs">
                           {m.blocked ? m.blocked : `${m.detail} · ${m.address}`}
                         </span>
+                        {"bestChannel" in m && typeof m.bestChannel === "string" && m.bestChannel !== channel && (
+                          <span data-best-channel className="text-mute block text-xs">
+                            Answers most on{" "}
+                            {CHANNEL_LABEL[m.bestChannel as keyof typeof CHANNEL_LABEL]}
+                          </span>
+                        )}
                       </span>
                     </label>
                   </li>
@@ -628,7 +649,10 @@ export function ComposeFlow({
                   setEnrolling(true);
                   const r = await enrolAction({ sequenceId, audience, ids: [...picked] });
                   setEnrolling(false);
-                  if (!r.ok) { notify.error(r.error.message); return; }
+                  if (!r.ok) {
+                    notify.error(r.error.message);
+                    return;
+                  }
                   notify.success(
                     `${r.data.enrolled} added to the sequence${r.data.skipped ? `, ${r.data.skipped} already on one` : ""}`,
                   );
@@ -746,7 +770,9 @@ export function ComposeFlow({
                       .map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.name}
-                          {channel === "whatsapp" && t.waStatus === "APPROVED" ? " (Meta approved)" : ""}
+                          {channel === "whatsapp" && t.waStatus === "APPROVED"
+                            ? " (Meta approved)"
+                            : ""}
                         </option>
                       ))}
                   </select>
@@ -1041,6 +1067,7 @@ export function ComposeFlow({
                 ))}
             </ul>
           )}
+          {outcome.sent + outcome.queued > 0 && <FollowUpOffer campaignId={outcome.campaignId} />}
           <p className="text-mute text-xs">
             {audience === "contacts"
               ? "Each message is in its conversation here and on the account timeline."
@@ -1129,6 +1156,44 @@ function FilterChips<T extends string>({
           ),
         )}
       </div>
+    </div>
+  );
+}
+
+const FOLLOW_UP_DAYS = [2, 3, 5] as const;
+
+/** After a send: one click for a follow-up task on everyone who has not replied by then. */
+function FollowUpOffer({ campaignId }: { campaignId: string }) {
+  const [busy, start] = useTransition();
+  const [done, setDone] = useState<number | null>(null);
+  if (done !== null)
+    return (
+      <p className="text-sm" role="status">
+        {done
+          ? `${done} follow-up ${done === 1 ? "task" : "tasks"} added to your list.`
+          : "Nobody to follow up."}
+      </p>
+    );
+  return (
+    <div className="bg-soft flex flex-wrap items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm">
+      <span className="mr-auto font-semibold">Remind me to follow up if they don&apos;t reply</span>
+      {FOLLOW_UP_DAYS.map((d) => (
+        <AppButton
+          key={d}
+          size="sm"
+          variant="secondary"
+          disabled={busy}
+          onClick={() =>
+            start(async () => {
+              const res = await followUpTasksAction(campaignId, d);
+              if (res.ok) setDone(res.data.created);
+              else notify.error(res.error.message);
+            })
+          }
+        >
+          In {d} days
+        </AppButton>
+      ))}
     </div>
   );
 }

@@ -7,12 +7,14 @@ import { Megaphone, Plus, Trash2, Trophy } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
 import {
   approveCampaignAction,
   cancelCampaignAction,
+  disqualifySilentAction,
   pickWinnerAction,
   saveSequenceAction,
 } from "@/modules/campaigns/actions";
@@ -105,10 +107,14 @@ export function CampaignsView({
 function CampaignList({ campaigns }: { campaigns: CampaignRow[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [silent, setSilent] = useState<CampaignRow | null>(null);
   const act = (fn: () => Promise<{ ok: boolean; error?: { message: string } }>, done: string) =>
     start(async () => {
       const r = await fn();
-      if (!r.ok) { notify.error(r.error?.message ?? "That did not work."); return; }
+      if (!r.ok) {
+        notify.error(r.error?.message ?? "That did not work.");
+        return;
+      }
       notify.success(done);
       router.refresh();
     });
@@ -129,113 +135,159 @@ function CampaignList({ campaigns }: { campaigns: CampaignRow[] }) {
     );
 
   return (
-    <ul aria-label="Campaigns" className="flex flex-col gap-3">
-      {campaigns.map((c) => {
-        const k = c.counts;
-        return (
-          <li key={c.id} className={card} data-testid="campaign-row">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="truncate text-base font-semibold">{c.name}</h2>
-                <p className="text-mute text-xs">
-                  {CHANNEL[c.channel]} to {k.total} {c.audience ?? "people"} · {c.createdBy} ·{" "}
-                  {c.sentAt
-                    ? `sent ${when(c.sentAt)}`
-                    : c.scheduledAt
-                      ? `goes ${when(c.scheduledAt)}`
-                      : `created ${when(c.createdAt)}`}
-                </p>
-              </div>
-              <Pill strong={c.status === "PENDING_APPROVAL"}>{STATUS_LABEL[c.status]}</Pill>
-            </div>
-            <dl className="grid grid-cols-3 gap-2 text-center sm:grid-cols-6">
-              {(
-                [
-                  ["Sent", k.sent],
-                  ["Delivered", k.delivered],
-                  ["Replied", k.replied],
-                  ["Reply rate", pct(k.replied, k.sent)],
-                  ["Failed", k.failed],
-                  ["Held back", k.skipped],
-                ] as const
-              ).map(([label, v]) => (
-                <div key={label} className="bg-soft rounded-2xl px-2 py-2">
-                  <dt className="text-mute text-[11px]">{label}</dt>
-                  <dd className="text-sm font-bold tabular-nums">{v}</dd>
+    <>
+      <ConfirmDialog
+        open={!!silent}
+        onOpenChange={(o) => !o && setSilent(null)}
+        title={`Disqualify ${silent?.silentLeads ?? 0} silent leads?`}
+        description={`They were sent "${silent?.name ?? ""}" over a week ago and never replied. They leave the open lead list, with the campaign as the reason; you can reopen any of them from Leads.`}
+        actionLabel="Disqualify"
+        busy={pending}
+        onConfirm={() => {
+          const c = silent;
+          if (!c) return;
+          start(async () => {
+            const r = await disqualifySilentAction(c.id);
+            setSilent(null);
+            if (!r.ok) {
+              notify.error(r.error.message);
+              return;
+            }
+            notify.success(
+              `${r.data.disqualified} ${r.data.disqualified === 1 ? "lead" : "leads"} disqualified`,
+            );
+            router.refresh();
+          });
+        }}
+      />
+      <ul aria-label="Campaigns" className="flex flex-col gap-3">
+        {campaigns.map((c) => {
+          const k = c.counts;
+          return (
+            <li key={c.id} className={card} data-testid="campaign-row">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="truncate text-base font-semibold">{c.name}</h2>
+                  <p className="text-mute text-xs">
+                    {CHANNEL[c.channel]} to {k.total} {c.audience ?? "people"} · {c.createdBy} ·{" "}
+                    {c.sentAt
+                      ? `sent ${when(c.sentAt)}`
+                      : c.scheduledAt
+                        ? `goes ${when(c.scheduledAt)}`
+                        : `created ${when(c.createdAt)}`}
+                  </p>
                 </div>
-              ))}
-            </dl>
-            <p className="text-mute text-xs">
-              {c.dealsMoved > 0
-                ? `${c.dealsMoved} deal${c.dealsMoved === 1 ? "" : "s"} on these accounts created or moved within 30 days.`
-                : c.audience === "contacts"
-                  ? "No deal on these accounts has moved since."
-                  : `${k.queued ? `${k.queued} still queued. ` : ""}Replies show on each lead.`}
-            </p>
-            {c.variants && (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                {c.variants.map((v) => (
-                  <span
-                    key={v.key}
-                    className={cn(
-                      "rounded-full px-3 py-1",
-                      c.winner === v.key ? "bg-ink text-shell" : "bg-soft",
-                    )}
-                  >
-                    Version {v.key}: {v.replied}/{v.sent} replied ({pct(v.replied, v.sent)})
-                  </span>
-                ))}
-                {!c.winner &&
-                  c.variants.map((v) => (
-                    <AppButton
-                      key={v.key}
-                      size="sm"
-                      variant="secondary"
-                      icon={Trophy}
-                      disabled={pending}
-                      onClick={() =>
-                        act(
-                          () => pickWinnerAction({ campaignId: c.id, winner: v.key }),
-                          `Version ${v.key} marked as the winner`,
-                        )
-                      }
-                    >
-                      {v.key} won
-                    </AppButton>
-                  ))}
+                <Pill strong={c.status === "PENDING_APPROVAL"}>{STATUS_LABEL[c.status]}</Pill>
               </div>
-            )}
-            {(c.canApprove || ["PENDING_APPROVAL", "SCHEDULED", "SENDING"].includes(c.status)) && (
-              <div className="flex flex-wrap justify-end gap-2">
-                {["PENDING_APPROVAL", "SCHEDULED", "SENDING"].includes(c.status) && (
+              <dl className="grid grid-cols-3 gap-2 text-center sm:grid-cols-6">
+                {(
+                  [
+                    ["Sent", k.sent],
+                    ["Delivered", k.delivered],
+                    ["Replied", k.replied],
+                    ["Reply rate", pct(k.replied, k.sent)],
+                    ["Failed", k.failed],
+                    ["Held back", k.skipped],
+                  ] as const
+                ).map(([label, v]) => (
+                  <div key={label} className="bg-soft rounded-2xl px-2 py-2">
+                    <dt className="text-mute text-[11px]">{label}</dt>
+                    <dd className="text-sm font-bold tabular-nums">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="text-mute text-xs">
+                {c.dealsMoved > 0
+                  ? `${c.dealsMoved} deal${c.dealsMoved === 1 ? "" : "s"} on these accounts created or moved within 30 days.`
+                  : c.audience === "contacts"
+                    ? "No deal on these accounts has moved since."
+                    : `${k.queued ? `${k.queued} still queued. ` : ""}Replies show on each lead.`}
+              </p>
+              {c.variants && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  {c.variants.map((v) => (
+                    <span
+                      key={v.key}
+                      className={cn(
+                        "rounded-full px-3 py-1",
+                        c.winner === v.key ? "bg-ink text-shell" : "bg-soft",
+                      )}
+                    >
+                      Version {v.key}: {v.replied}/{v.sent} replied ({pct(v.replied, v.sent)})
+                    </span>
+                  ))}
+                  {!c.winner &&
+                    c.variants.map((v) => (
+                      <AppButton
+                        key={v.key}
+                        size="sm"
+                        variant="secondary"
+                        icon={Trophy}
+                        disabled={pending}
+                        onClick={() =>
+                          act(
+                            () => pickWinnerAction({ campaignId: c.id, winner: v.key }),
+                            `Version ${v.key} marked as the winner`,
+                          )
+                        }
+                      >
+                        {v.key} won
+                      </AppButton>
+                    ))}
+                </div>
+              )}
+              {c.silentLeads > 0 && (
+                <div className="bg-soft flex flex-wrap items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm">
+                  <span className="mr-auto">
+                    <strong>{c.silentLeads}</strong>{" "}
+                    {c.silentLeads === 1 ? "lead has" : "leads have"} not replied in a week.
+                  </span>
                   <AppButton
                     size="sm"
                     variant="secondary"
                     disabled={pending}
-                    onClick={() =>
-                      act(() => cancelCampaignAction({ campaignId: c.id }), "Campaign stopped")
-                    }
+                    onClick={() => setSilent(c)}
                   >
-                    Stop
+                    Disqualify them
                   </AppButton>
-                )}
-                {c.canApprove && (
-                  <AppButton
-                    size="sm"
-                    disabled={pending}
-                    onClick={() =>
-                      act(() => approveCampaignAction({ campaignId: c.id }), "Approved and sending")
-                    }
-                  >
-                    Approve and send
-                  </AppButton>
-                )}
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+                </div>
+              )}
+              {(c.canApprove ||
+                ["PENDING_APPROVAL", "SCHEDULED", "SENDING"].includes(c.status)) && (
+                <div className="flex flex-wrap justify-end gap-2">
+                  {["PENDING_APPROVAL", "SCHEDULED", "SENDING"].includes(c.status) && (
+                    <AppButton
+                      size="sm"
+                      variant="secondary"
+                      disabled={pending}
+                      onClick={() =>
+                        act(() => cancelCampaignAction({ campaignId: c.id }), "Campaign stopped")
+                      }
+                    >
+                      Stop
+                    </AppButton>
+                  )}
+                  {c.canApprove && (
+                    <AppButton
+                      size="sm"
+                      disabled={pending}
+                      onClick={() =>
+                        act(
+                          () => approveCampaignAction({ campaignId: c.id }),
+                          "Approved and sending",
+                        )
+                      }
+                    >
+                      Approve and send
+                    </AppButton>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
@@ -291,8 +343,8 @@ function Sequences({
             <h2 className="text-lg font-semibold">Follow-up sequences</h2>
             <p className="text-mute text-sm">
               Steps that run by themselves: a message, then another a few working days later, or a
-              call task. A person&apos;s sequence stops when they reply. Add people from a
-              record or the Messages tab.
+              call task. A person&apos;s sequence stops when they reply. Add people from a record or
+              the Messages tab.
             </p>
           </div>
           {manager && !editing && (
@@ -319,7 +371,10 @@ function Sequences({
                 const set = (patch: Partial<StepDraft>) =>
                   setSteps((all) => all.map((x, j) => (j === i ? { ...x, ...patch } : x)));
                 return (
-                  <li key={i} className="bg-soft flex flex-wrap items-center gap-2 rounded-2xl p-2.5">
+                  <li
+                    key={i}
+                    className="bg-soft flex flex-wrap items-center gap-2 rounded-2xl p-2.5"
+                  >
                     <span className="text-xs font-semibold">Step {i + 1}</span>
                     <label className="flex items-center gap-1 text-xs">
                       after
@@ -444,7 +499,10 @@ function Sequences({
               </div>
               <ol className="flex flex-col gap-1">
                 {s.steps.map((st) => (
-                  <li key={st.order} className="bg-soft flex flex-wrap justify-between gap-2 rounded-2xl px-3 py-2 text-sm">
+                  <li
+                    key={st.order}
+                    className="bg-soft flex flex-wrap justify-between gap-2 rounded-2xl px-3 py-2 text-sm"
+                  >
                     <span>
                       {st.order + 1}.{" "}
                       {st.waitDays ? `After ${st.waitDays} working days: ` : "Straight away: "}

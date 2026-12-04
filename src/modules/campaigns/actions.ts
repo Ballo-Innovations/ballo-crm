@@ -13,6 +13,8 @@ import { errorResponse, parseInput, type ErrorBody } from "@/lib/validation";
 import {
   approveCampaign,
   cancelCampaign,
+  createFollowUpTasks,
+  disqualifySilentLeads,
   launchCampaign,
   pickWinner,
 } from "./mutations";
@@ -44,6 +46,7 @@ import {
 import { z } from "zod";
 
 import { createNextStepTask, replyAssist, type ReplyAssist } from "./replies";
+import { saveCommsRules, type CommsRules } from "./settings";
 import { enrolInSequence, listSequences, saveSequence, type SequenceRow } from "./sequences";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
@@ -176,7 +179,9 @@ export async function playMessageAction(
 
 // ---- Replies ----
 
-export async function replyAssistAction(contactId: string): Promise<ActionResult<ReplyAssist | null>> {
+export async function replyAssistAction(
+  contactId: string,
+): Promise<ActionResult<ReplyAssist | null>> {
   return run(async () => replyAssist(await sessionUser(), String(contactId)));
 }
 
@@ -212,4 +217,36 @@ export async function enrolAction(input: unknown) {
 
 export async function dealCommsAction(opportunityId: string) {
   return run(async () => dealComms(await sessionUser(), String(opportunityId)));
+}
+
+export async function saveCommsRulesAction(
+  input: Record<string, string>,
+): Promise<ActionResult<CommsRules>> {
+  return run(async () => {
+    const r = await saveCommsRules(await sessionUser(), input);
+    revalidatePath("/settings");
+    return r;
+  });
+}
+
+export async function disqualifySilentAction(
+  campaignId: string,
+): Promise<ActionResult<{ disqualified: number }>> {
+  return run(async () => {
+    const r = await disqualifySilentLeads(await sessionUser(), campaignId);
+    revalidateComms();
+    revalidatePath("/campaigns");
+    return r;
+  });
+}
+
+export async function followUpTasksAction(
+  campaignId: string,
+  days: number,
+): Promise<ActionResult<{ created: number }>> {
+  return run(async () => {
+    const r = await createFollowUpTasks(await sessionUser(), campaignId, days);
+    revalidatePath("/tasks");
+    return r;
+  });
 }

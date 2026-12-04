@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { writableOrganisationIds } from "@/lib/organisation";
 import { jobsEnabled } from "@/modules/intelligence/service";
 
-import { runDueCampaigns } from "./mutations";
+import { refreshSendTimeStats, runDueCampaigns } from "./mutations";
 import { runDueSequenceSteps } from "./sequences";
 
 const TICK_MS = 5 * 60 * 1000;
@@ -32,6 +32,9 @@ export async function commsTick(now: Date = new Date()): Promise<CommsTickResult
           try {
             out.campaignSends += await runDueCampaigns(organisationId, now);
             out.sequenceSteps += await runDueSequenceSteps(organisationId, now);
+            // Once a night, in the first tick after 02:00 UTC: the best-time table.
+            if (now.getUTCHours() === 2 && now.getUTCMinutes() < TICK_MS / 60_000)
+              await refreshSendTimeStats(organisationId, now);
           } catch (err) {
             out.failed.push(organisationId);
             process.stderr.write(`[jobs] comms failed for ${organisationId}: ${String(err)}\n`);

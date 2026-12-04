@@ -29,7 +29,9 @@ import {
   draftFallback,
   draftTask,
   draftToText,
+  bestChannel,
   firstNameOf,
+  isSilentLead,
   parseDraft,
   playOf,
   rankSuggestions,
@@ -53,7 +55,11 @@ export const WINDOWS = {
 /** An upsell needs a recommendation at least this likely. */
 const UPSELL_MIN_PROBABILITY = 0.5;
 
-export type CampaignMember = AudienceMember & { fields: MergeValues };
+export type CampaignMember = AudienceMember & {
+  fields: MergeValues;
+  /** The channel they answer on most, when it stands out from their history. */
+  bestChannel: CampaignChannel | null;
+};
 
 type Person = {
   id: string;
@@ -81,11 +87,15 @@ const ACCOUNT_RULES: Partial<Record<CampaignKey, AccountRule>> = {
   closing_deals: {
     where: (c) => ({
       opportunities: {
-        some: openDeal(c, { closeDate: { gte: c.now, lte: new Date(+c.now + WINDOWS.closing * DAY) } }),
+        some: openDeal(c, {
+          closeDate: { gte: c.now, lte: new Date(+c.now + WINDOWS.closing * DAY) },
+        }),
       },
     }),
     fields: (c, ids) =>
-      dealNames(c, ids, { closeDate: { gte: c.now, lte: new Date(+c.now + WINDOWS.closing * DAY) } }),
+      dealNames(c, ids, {
+        closeDate: { gte: c.now, lte: new Date(+c.now + WINDOWS.closing * DAY) },
+      }),
   },
   stalled_deals: {
     where: (c) => ({
@@ -281,7 +291,14 @@ async function contactPeople(c: Ctx, key: CampaignKey, take: number): Promise<Pe
         where: { OR: [{ phone: { not: null } }, { email: { not: null } }] },
         orderBy: [{ influence: "desc" }, { firstName: "asc" }],
         take: 1,
-        select: { id: true, firstName: true, lastName: true, title: true, phone: true, email: true },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          title: true,
+          phone: true,
+          email: true,
+        },
       },
     },
   });
@@ -344,6 +361,34 @@ export async function campaignAudience(
       })
     : [];
   const sender = user.name?.trim() || "";
+  const leads = playOf(key).audience === "leads";
+  const history = people.length
+    ? await db.campaignSend.findMany({
+        where: {
+          ...(leads
+            ? { leadId: { in: people.map((p) => p.id) } }
+            : { contactId: { in: people.map((p) => p.id) } }),
+          sentAt: { not: null },
+        },
+        select: {
+          leadId: true,
+          contactId: true,
+          repliedAt: true,
+          campaign: { select: { channel: true } },
+        },
+      })
+    : [];
+  const byPerson = new Map<string, Map<CampaignChannel, { sent: number; replied: number }>>();
+  for (const h of history) {
+    const pid = (leads ? h.leadId : h.contactId) ?? "";
+    const ch = CHANNEL_OF_TEMPLATE[h.campaign.channel];
+    const m = byPerson.get(pid) ?? new Map();
+    const c = m.get(ch) ?? { sent: 0, replied: 0 };
+    c.sent++;
+    if (h.repliedAt) c.replied++;
+    m.set(ch, c);
+    byPerson.set(pid, m);
+  }
   const members = people.map((p): CampaignMember => {
     const address = (channel === "email" ? p.email : p.phone)?.trim() || null;
     const blocked = !address
@@ -357,6 +402,12 @@ export async function campaignAudience(
       detail: p.detail,
       address,
       blocked,
+      bestChannel: bestChannel(
+        [
+          ...(byPerson.get(p.id) ?? new Map<CampaignChannel, { sent: number; replied: number }>()),
+        ].map(([channel, v]) => ({ channel, ...v })),
+        { email: !!p.email, phone: !!p.phone },
+      ),
       fields: {
         ...p.fields,
         contact_first_name: firstNameOf(p.name),
@@ -539,6 +590,8 @@ export async function listCampaigns(user: RbacUser & { id: string }): Promise<Ca
           status: true,
           variant: true,
           repliedAt: true,
+          sentAt: true,
+          lead: { select: { status: true } },
           contact: { select: { accountId: true } },
         },
       },
@@ -600,6 +653,12 @@ export async function listCampaigns(user: RbacUser & { id: string }): Promise<Ca
         variants,
         winner: r.winner,
         dealsMoved,
+        silentLeads: r.sends.filter((x) =>
+          isSilentLead(
+            { sentAt: x.sentAt, repliedAt: x.repliedAt, leadStatus: x.lead?.status ?? null },
+            new Date(),
+          ),
+        ).length,
         canApprove: manager && r.status === "PENDING_APPROVAL" && r.createdById !== user.id,
       };
     }),
@@ -668,7 +727,9 @@ export async function campaignCounts(
   now: Date = new Date(),
 ): Promise<CampaignSuggestion[]> {
   const c = await ctxFor(user, now);
-  const counts = await Promise.all(keys.map(async (k) => [k, (await peopleOf(c, k)).length] as const));
+  const counts = await Promise.all(
+    keys.map(async (k) => [k, (await peopleOf(c, k)).length] as const),
+  );
   return rankSuggestions(Object.fromEntries(counts));
 }
 
@@ -700,7 +761,10 @@ export type TodayPerson = {
  * Who to contact today: the people across the campaign plays, most urgent first (renewals, then
  * deals closing, at-risk customers, new leads...), each once, with why. Ten at most.
  */
-export async function todayContacts(user: RbacUser, now: Date = new Date()): Promise<TodayPerson[]> {
+export async function todayContacts(
+  user: RbacUser,
+  now: Date = new Date(),
+): Promise<TodayPerson[]> {
   const c = await ctxFor(user, now);
   const keys = [...CAMPAIGN_KEYS].sort((a, b) => URGENCY[b] - URGENCY[a]);
   const seen = new Set<string>();
@@ -735,7 +799,11 @@ export async function todayContacts(user: RbacUser, now: Date = new Date()): Pro
 
 export type DealComms = {
   /** Committee members messaged or met in the last 30 days, of all on the committee. */
-  coverage: { reached: number; total: number; missing: { contactId: string; name: string; role: string }[] };
+  coverage: {
+    reached: number;
+    total: number;
+    missing: { contactId: string; name: string; role: string }[];
+  };
   /** Moments worth a message, from what has happened on the deal. */
   prompts: { text: string; href: string }[];
 };
@@ -745,7 +813,11 @@ export type DealComms = {
  * and prompts from signals (score dropped a grade, deal at Negotiate, no activity for 21 days,
  * closing within 30 days, a contract just signed).
  */
-export async function dealComms(user: RbacUser, opportunityId: string, now: Date = new Date()): Promise<DealComms | null> {
+export async function dealComms(
+  user: RbacUser,
+  opportunityId: string,
+  now: Date = new Date(),
+): Promise<DealComms | null> {
   const db = tenantDb(user.organisationId);
   const deal = await db.opportunity.findFirst({
     where: { id: opportunityId, ...opportunityReadFilter(user) },
@@ -761,7 +833,10 @@ export async function dealComms(user: RbacUser, opportunityId: string, now: Date
       },
       scoreHistory: { orderBy: { at: "desc" }, take: 2, select: { grade: true } },
       contracts: {
-        where: { status: { in: ["SIGNED", "ACTIVE"] }, updatedAt: { gte: new Date(+now - 14 * DAY) } },
+        where: {
+          status: { in: ["SIGNED", "ACTIVE"] },
+          updatedAt: { gte: new Date(+now - 14 * DAY) },
+        },
         take: 1,
         select: { id: true },
       },
@@ -791,14 +866,29 @@ export async function dealComms(user: RbacUser, opportunityId: string, now: Date
   const talkTo = champion ?? deal.committee[0]?.contact.id;
   const conversation = talkTo ? `/messages?c=${talkTo}` : "/messages?campaign=stalled_deals";
   if (latest && before && RANK[latest.grade] < RANK[before.grade])
-    prompts.push({ text: `The score dropped to ${latest.grade.toLowerCase()}: check in on what changed.`, href: conversation });
+    prompts.push({
+      text: `The score dropped to ${latest.grade.toLowerCase()}: check in on what changed.`,
+      href: conversation,
+    });
   if (deal.stage === "NEGOTIATE")
-    prompts.push({ text: "At Negotiate: ask what they need to decide.", href: "/messages?campaign=closing_deals" });
+    prompts.push({
+      text: "At Negotiate: ask what they need to decide.",
+      href: "/messages?campaign=closing_deals",
+    });
   if (+now - +deal.lastActivityAt > 21 * DAY)
-    prompts.push({ text: "No activity for three weeks: restart the conversation.", href: "/messages?campaign=stalled_deals" });
+    prompts.push({
+      text: "No activity for three weeks: restart the conversation.",
+      href: "/messages?campaign=stalled_deals",
+    });
   if (+deal.closeDate - +now < 30 * DAY && +deal.closeDate > +now)
     prompts.push({ text: "Closing within 30 days: confirm the next step.", href: conversation });
   if (deal.contracts.length)
-    prompts.push({ text: "Contract signed: send a thank-you and the onboarding plan.", href: conversation });
-  return { coverage: { reached: ids.length - missing.length, total: ids.length, missing }, prompts };
+    prompts.push({
+      text: "Contract signed: send a thank-you and the onboarding plan.",
+      href: conversation,
+    });
+  return {
+    coverage: { reached: ids.length - missing.length, total: ids.length, missing },
+    prompts,
+  };
 }

@@ -121,7 +121,10 @@ describe("acceptDraft", () => {
   });
 
   it("refuses an invented number", () => {
-    const r = acceptDraft("Subject: Hi\n\nRenew now and save 20 percent, {{contact_first_name}}.", facts);
+    const r = acceptDraft(
+      "Subject: Hi\n\nRenew now and save 20 percent, {{contact_first_name}}.",
+      facts,
+    );
     expect(r).toEqual({ ok: false, reason: "number not in the facts" });
   });
 
@@ -221,9 +224,9 @@ describe("holdReason", () => {
     expect(holdReason({ ...clear, needsConsent: true }, 3, now)).toMatch(/consent/);
     expect(holdReason({ ...clear, openCase: true }, 3, now)).toMatch(/support case/);
     expect(holdReason({ ...clear, inSequence: true }, 3, now)).toMatch(/sequence/);
-    expect(
-      holdReason({ ...clear, lastCampaignAt: new Date("2026-12-06T10:00:00Z") }, 3, now),
-    ).toBe("Messaged by a campaign 2 days ago");
+    expect(holdReason({ ...clear, lastCampaignAt: new Date("2026-12-06T10:00:00Z") }, 3, now)).toBe(
+      "Messaged by a campaign 2 days ago",
+    );
   });
 
   it("lets a person through once the cap has passed", () => {
@@ -254,5 +257,55 @@ describe("checkMessage", () => {
         smsSize,
       ),
     ).toEqual([]);
+  });
+});
+
+describe("comms extras", async () => {
+  const { aggregateSendTimes, bestChannel, isSilentLead } = await import("./service");
+  const now = new Date("2026-12-04T10:00:00Z");
+
+  it("offers a lead for disqualifying only after a week of silence", () => {
+    const old = new Date("2026-11-25T10:00:00Z");
+    expect(isSilentLead({ sentAt: old, repliedAt: null, leadStatus: "CONTACTED" }, now)).toBe(true);
+    expect(isSilentLead({ sentAt: old, repliedAt: now, leadStatus: "CONTACTED" }, now)).toBe(false);
+    expect(isSilentLead({ sentAt: old, repliedAt: null, leadStatus: "QUALIFIED" }, now)).toBe(
+      false,
+    );
+    expect(
+      isSilentLead(
+        { sentAt: new Date("2026-12-01T10:00:00Z"), repliedAt: null, leadStatus: "NEW" },
+        now,
+      ),
+    ).toBe(false);
+    expect(isSilentLead({ sentAt: null, repliedAt: null, leadStatus: "NEW" }, now)).toBe(false);
+  });
+
+  it("counts sends and replies by local weekday and hour", () => {
+    // 07:30 UTC is 09:30 in Lusaka on Friday 4 December.
+    const at = new Date("2026-12-04T07:30:00Z");
+    expect(
+      aggregateSendTimes(
+        [
+          { channel: "SMS", sentAt: at, repliedAt: now },
+          { channel: "SMS", sentAt: at, repliedAt: null },
+          { channel: "EMAIL", sentAt: at, repliedAt: null },
+        ],
+        "Africa/Lusaka",
+      ),
+    ).toEqual([
+      { channel: "SMS", weekday: 5, hour: 9, sent: 2, replied: 1 },
+      { channel: "EMAIL", weekday: 5, hour: 9, sent: 1, replied: 0 },
+    ]);
+  });
+
+  it("picks the channel a person answers on, if they can be reached there", () => {
+    const h = [
+      { channel: "sms" as const, sent: 4, replied: 1 },
+      { channel: "whatsapp" as const, sent: 3, replied: 2 },
+      { channel: "email" as const, sent: 1, replied: 1 },
+    ];
+    expect(bestChannel(h, { email: true, phone: true })).toBe("whatsapp");
+    expect(bestChannel(h, { email: true, phone: false })).toBeNull();
+    expect(bestChannel([], { email: true, phone: true })).toBeNull();
   });
 });

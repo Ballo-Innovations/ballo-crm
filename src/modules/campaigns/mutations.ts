@@ -11,6 +11,7 @@ import {
   CampaignSendStatus,
   CampaignStatus,
   EnrolmentStatus,
+  LeadStatus,
   Role,
   SendTimeMode,
   TemplateChannel,
@@ -30,9 +31,14 @@ import { sendMessage, sendToLead, type MessageDeps } from "@/modules/messages/mu
 import { materialLinkForContact } from "@/modules/materials/mutations";
 import { leadReadFilter } from "@/modules/pipeline/queries";
 
+import { createTask } from "@/modules/tasks/mutations";
+
 import { campaignAudience } from "./queries";
+import { addWorkingDays } from "./sequences";
 import {
+  aggregateSendTimes,
   bestHour,
+  isSilentLead,
   CONSENT_PLAYS,
   firstNameOf,
   holdReason,
@@ -238,10 +244,7 @@ export async function launchCampaign(
 
   let scheduledAt: Date;
   if (input.sendTime === SendTimeMode.SCHEDULED && input.scheduledAt) {
-    scheduledAt = nextSendSlot(
-      input.scheduledAt < now ? now : input.scheduledAt,
-      settings,
-    );
+    scheduledAt = nextSendSlot(input.scheduledAt < now ? now : input.scheduledAt, settings);
   } else if (input.sendTime === SendTimeMode.BEST_TIME) {
     scheduledAt = nextSendSlot(now, settings, {
       hour: await bestHourFor(user.organisationId, input.channel),
@@ -318,9 +321,7 @@ export async function launchCampaign(
   );
 
   const sent =
-    status === CampaignStatus.SENDING
-      ? await dispatchCampaign(user, campaign.id, deps, now)
-      : null;
+    status === CampaignStatus.SENDING ? await dispatchCampaign(user, campaign.id, deps, now) : null;
   return outcome(user.organisationId, campaign.id, people, due ? null : scheduledAt, sent?.status);
 }
 
@@ -393,7 +394,9 @@ export async function dispatchCampaign(
   if (inQuietHours(localClock(now, settings.timeZone).hour, settings.quietStart, settings.quietEnd))
     return { status: campaign.status, sent: 0 };
 
-  const sentToday = await db.campaignSend.count({ where: { sentAt: { gte: new Date(+now - DAY) } } });
+  const sentToday = await db.campaignSend.count({
+    where: { sentAt: { gte: new Date(+now - DAY) } },
+  });
   const room = Math.max(0, settings.dailyLimit - sentToday);
   const batch = campaign.sends.slice(0, room);
   const channel = CHANNEL_OF[campaign.channel];
@@ -628,4 +631,149 @@ export async function runDueCampaigns(
     sent += (await dispatchCampaign(actor, c.id, deps, now)).sent;
   }
   return sent;
+}
+
+/**
+ * Leads from a lead campaign who never replied in a week: disqualified in one go, with the
+ * campaign named as the reason, so the list stays about people who might buy.
+ */
+export async function disqualifySilentLeads(
+  user: SessionUser,
+  rawId: unknown,
+  now: Date = new Date(),
+): Promise<{ disqualified: number }> {
+  assertCan(user, "engagement.log");
+  const { campaignId: id } = parseInput(campaignRefSchema, { campaignId: rawId });
+  await assertOrganisationWritable(user.organisationId);
+  const db = tenantDb(user.organisationId);
+  const c = await db.campaign.findFirst({
+    where: {
+      id,
+      ...(user.role === "ADMIN" || user.role === "MANAGER" ? {} : { createdById: user.id }),
+    },
+    select: {
+      id: true,
+      name: true,
+      sends: {
+        where: { leadId: { not: null } },
+        select: { sentAt: true, repliedAt: true, lead: { select: { id: true, status: true } } },
+      },
+    },
+  });
+  if (!c) throw new AppError("NOT_FOUND", "That campaign is not available.");
+  const ids = c.sends
+    .filter((s) =>
+      isSilentLead(
+        { sentAt: s.sentAt, repliedAt: s.repliedAt, leadStatus: s.lead?.status ?? null },
+        now,
+      ),
+    )
+    .map((s) => s.lead!.id);
+  for (const leadId of ids) {
+    await withAudit(
+      {
+        actor: user,
+        entity: "Lead",
+        entityId: leadId,
+        action: "UPDATE",
+        after: { status: LeadStatus.DISQUALIFIED, reason: `No reply to ${c.name}` },
+      },
+      () =>
+        db.lead.update({
+          where: { id: leadId },
+          data: {
+            status: LeadStatus.DISQUALIFIED,
+            rejectedReason: `No reply to "${c.name}"`.slice(0, 200),
+          },
+          select: { id: true },
+        }),
+    );
+  }
+  return { disqualified: ids.length };
+}
+
+/**
+ * After a send: a follow-up task, due in a few working days, for each account or lead in the
+ * campaign that has not replied by then (capped, so a big send does not flood the task list).
+ */
+export async function createFollowUpTasks(
+  user: SessionUser,
+  rawId: unknown,
+  rawDays: unknown,
+): Promise<{ created: number }> {
+  assertCan(user, "engagement.log");
+  const { campaignId: id } = parseInput(campaignRefSchema, { campaignId: rawId });
+  const days = parseInput(z.coerce.number().int().min(1).max(30), rawDays);
+  const db = tenantDb(user.organisationId);
+  const c = await db.campaign.findFirst({
+    where: { id, createdById: user.id },
+    select: {
+      name: true,
+      sends: {
+        where: {
+          status: {
+            in: [CampaignSendStatus.SENT, CampaignSendStatus.DELIVERED, CampaignSendStatus.QUEUED],
+          },
+          repliedAt: null,
+        },
+        select: {
+          leadId: true,
+          lead: { select: { company: true } },
+          contact: { select: { accountId: true, account: { select: { name: true } } } },
+        },
+      },
+    },
+  });
+  if (!c) throw new AppError("NOT_FOUND", "That campaign is not available.");
+  const subjects = new Map<string, { type: "lead" | "account"; id: string; name: string }>();
+  for (const s of c.sends) {
+    if (s.leadId)
+      subjects.set(`l${s.leadId}`, { type: "lead", id: s.leadId, name: s.lead?.company ?? "" });
+    else if (s.contact)
+      subjects.set(`a${s.contact.accountId}`, {
+        type: "account",
+        id: s.contact.accountId,
+        name: s.contact.account.name,
+      });
+  }
+  const due = addWorkingDays(new Date(), days).toISOString().slice(0, 10);
+  let created = 0;
+  for (const s of [...subjects.values()].slice(0, FOLLOW_UP_MAX)) {
+    await createTask(
+      user,
+      { type: s.type, id: s.id },
+      {
+        title: `Follow up "${c.name}": ${s.name}`.slice(0, 140),
+        kind: "CALL",
+        dueDate: due,
+      },
+    );
+    created++;
+  }
+  return { created };
+}
+
+export const FOLLOW_UP_MAX = 50;
+
+/** Nightly: rebuilds the organisation's best-time table from the last 90 days of campaign sends. */
+export async function refreshSendTimeStats(
+  organisationId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const db = tenantDb(organisationId);
+  const settings = await commsSettings(organisationId);
+  const sends = await db.campaignSend.findMany({
+    where: { sentAt: { gte: new Date(+now - 90 * 86_400_000) } },
+    select: { sentAt: true, repliedAt: true, campaign: { select: { channel: true } } },
+  });
+  const cells = aggregateSendTimes(
+    sends.map((s) => ({ channel: s.campaign.channel, sentAt: s.sentAt!, repliedAt: s.repliedAt })),
+    settings.timeZone,
+  );
+  await db.sendTimeStat.deleteMany({ where: {} });
+  if (cells.length)
+    await db.sendTimeStat.createMany({
+      data: cells.map((c) => ({ ...c, channel: c.channel as TemplateChannel, computedAt: now })),
+    });
+  return cells.length;
 }
