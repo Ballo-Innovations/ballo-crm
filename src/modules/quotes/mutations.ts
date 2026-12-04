@@ -560,11 +560,12 @@ export async function openPublicQuote(token: string, opts: Now = {}): Promise<Pu
         },
         async () => null,
       );
+      const total = (await formatterFor(found.organisationId)).money(quote.total);
       const drafts: NotificationDraft[] = recipients(quote).map((userId) => ({
         userId,
         kind: "QUOTE_VIEWED",
         title: `Quote ${label} was opened`,
-        body: `${quote.opportunity.account.name} opened the quote for ${(await formatterFor(found.organisationId)).money(quote.total)}.`,
+        body: `${quote.opportunity.account.name} opened the quote for ${total}.`,
         href: `/pipeline?open=${quote.opportunity.id}`,
       }));
       await createNotifications(found.organisationId, drafts, null);
