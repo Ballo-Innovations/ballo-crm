@@ -206,7 +206,9 @@ describe("timeZoneOptions", () => {
       value: "America/New_York",
       label: "America/New York (GMT-5)",
     });
-    expect(options).toContainEqual({ value: "Asia/Kolkata", label: "Asia/Kolkata (GMT+5:30)" });
+    // Some ICU builds list India under its older name, Asia/Calcutta.
+    const india = options.find((o) => o.value === "Asia/Kolkata" || o.value === "Asia/Calcutta");
+    expect(india?.label).toMatch(/^Asia\/(Kolkata|Calcutta) \(GMT\+5:30\)$/);
   });
 });
 
