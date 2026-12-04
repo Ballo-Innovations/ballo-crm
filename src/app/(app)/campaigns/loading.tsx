@@ -1,9 +1,10 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import { GhostRows, LoaderPill } from "@/components/shared/page-states";
 
 export default function Loading() {
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Campaigns</h1>
+      <SectionHeader />
       <section className="bg-card rounded-card flex flex-col gap-4 p-4 md:p-[26px]">
         <LoaderPill label="Loading campaigns" />
         <GhostRows count={5} />

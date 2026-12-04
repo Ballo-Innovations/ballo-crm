@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import { forbidden, redirect } from "next/navigation";
 
 import { TemplatesManager } from "@/components/templates/templates-manager";
@@ -20,7 +21,7 @@ export default async function TemplatesPage() {
 
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Message templates</h1>
+      <SectionHeader />
       <TemplatesManager
         templates={templates}
         canManage={TEMPLATE_MANAGERS.includes(user.role)}

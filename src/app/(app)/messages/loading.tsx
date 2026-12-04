@@ -1,10 +1,11 @@
+import { SectionHeader } from "@/components/shell/section-header";
 import { GhostRows, LoaderPill } from "@/components/shared/page-states";
 
 /** First load of the inbox: ghost conversations and a placeholder thread. */
 export default function Loading() {
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Messages</h1>
+      <SectionHeader />
       <div className="flex min-h-[560px] flex-1 gap-4">
         <section className="bg-card rounded-card flex w-full flex-col gap-4 p-4 md:w-[300px] md:shrink-0">
           <LoaderPill label="Loading messages" />

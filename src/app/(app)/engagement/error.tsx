@@ -1,12 +1,14 @@
 "use client";
 
+import { SectionHeader } from "@/components/shell/section-header";
+
 import { ErrorState } from "@/components/shared/page-states";
 
 /** The event log could not load: say so and offer a retry. */
 export default function EngagementError({ reset }: { error: Error; reset: () => void }) {
   return (
     <>
-      <h1 className="text-[26px] font-bold tracking-tight">Engagement</h1>
+      <SectionHeader />
       <section className="bg-card rounded-card p-4 md:p-[26px]">
         <ErrorState
           title="Engagement didn't load"
