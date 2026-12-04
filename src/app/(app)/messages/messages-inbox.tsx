@@ -54,6 +54,7 @@ export function MessagesInbox({
   canSend,
   canAddContact,
   initialCampaign = null,
+  openCompose = false,
 }: {
   params: MessagesParams;
   list: List;
@@ -63,13 +64,15 @@ export function MessagesInbox({
   canAddContact: boolean;
   /** A campaign to open New message on (?campaign=). */
   initialCampaign?: CampaignKey | null;
+  /** Open New message straight away (?compose=1 or ?campaign=). */
+  openCompose?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const [navigating, startNav] = useTransition();
   const [search, setSearch] = useState(params.q);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [composeOpen, setComposeOpen] = useState(initialCampaign !== null);
+  const [composeOpen, setComposeOpen] = useState(openCompose);
   const [infoOpen, setInfoOpen] = useState(false);
   const [focusComposer, setFocusComposer] = useState(false);
   const now = new Date();

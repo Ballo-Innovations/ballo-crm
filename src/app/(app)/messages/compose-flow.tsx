@@ -29,7 +29,9 @@ import {
   campaignSuggestionsAction,
   checkMessageAction,
   draftMessageAction,
+  enrolAction,
   launchCampaignAction,
+  listSequencesAction,
   playMessageAction,
   previewMessageAction,
 } from "@/modules/campaigns/actions";
@@ -128,6 +130,9 @@ export function ComposeFlow({
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
   const [materials, setMaterials] = useState<{ id: string; title: string }[]>([]);
   const [materialId, setMaterialId] = useState<string>("");
+  const [sequences, setSequences] = useState<{ id: string; name: string }[]>([]);
+  const [sequenceId, setSequenceId] = useState("");
+  const [enrolling, setEnrolling] = useState(false);
   const [meetingLink, setMeetingLink] = useState("");
   const [when, setWhen] = useState<When>("NOW");
   const [scheduledAt, setScheduledAt] = useState("");
@@ -161,6 +166,9 @@ export function ComposeFlow({
       setSuggestions(r.data);
       const first = initialPlay ? r.data.find((s) => s.key === initialPlay) : null;
       if (first) choosePlay(first);
+    });
+    listSequencesAction().then((r) => {
+      if (r.ok) setSequences(r.data.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name })));
     });
     materialOptionsAction().then((r) => {
       if (r.ok) setMaterials(r.data.map((m) => ({ id: m.id, title: m.title })));
@@ -589,6 +597,44 @@ export function ComposeFlow({
               <UserPlus aria-hidden className="size-3.5" />
               Not on file? Add a contact
             </button>
+          )}
+
+          {sequences.length > 0 && picked.size > 0 && (
+            <div className="bg-soft flex flex-wrap items-center gap-2 rounded-2xl p-3 text-xs">
+              <span className="font-semibold">Or follow up over time:</span>
+              <select
+                aria-label="Sequence"
+                value={sequenceId}
+                onChange={(e) => setSequenceId(e.target.value)}
+                className="bg-card h-8 rounded-full px-3"
+              >
+                <option value="">Pick a sequence…</option>
+                {sequences.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+              <AppButton
+                size="sm"
+                variant="secondary"
+                loading={enrolling}
+                disabled={!sequenceId}
+                onClick={async () => {
+                  setEnrolling(true);
+                  const r = await enrolAction({ sequenceId, audience, ids: [...picked] });
+                  setEnrolling(false);
+                  if (!r.ok) return notify.error(r.error.message);
+                  notify.success(
+                    `${r.data.enrolled} added to the sequence${r.data.skipped ? `, ${r.data.skipped} already on one` : ""}`,
+                  );
+                  onSent();
+                  onClose();
+                }}
+              >
+                Add {picked.size} to sequence
+              </AppButton>
+            </div>
           )}
 
           <div className="bg-card border-line sticky -bottom-5 z-10 -mx-6 -mb-5 flex justify-between gap-2 border-t px-6 py-4">

@@ -55,6 +55,7 @@ export default async function MessagesPage({
       thread={thread}
       canSend={can(user, "engagement.log")}
       initialCampaign={can(user, "engagement.log") ? campaign : null}
+      openCompose={can(user, "engagement.log") && (raw.compose === "1" || campaign !== null)}
       canAddContact={can(user, "engagement.log") && can(user, "records.edit")}
     />
   );
