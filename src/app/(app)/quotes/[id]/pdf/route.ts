@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getSessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { errorResponse } from "@/lib/validation";
 import { renderQuotePdf } from "@/modules/quotes/pdf";
 import { getQuoteForPdf, lineView } from "@/modules/quotes/queries";
@@ -29,6 +30,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       setupTotal: q.setupTotal,
       total: q.total,
       lines: q.lines.map(lineView),
+      locale: await getOrganisationLocale(user.organisationId),
     });
     return new NextResponse(Buffer.from(bytes), {
       headers: {

@@ -3,8 +3,7 @@ import "server-only";
 import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { createElement } from "react";
 
-import { formatDate } from "@/lib/dates";
-import { formatZMW } from "@/lib/money";
+import { formatFor, type OrganisationLocale } from "@/lib/format";
 
 import type { QuoteLineView } from "./types";
 
@@ -80,9 +79,13 @@ export async function renderQuotePdf(input: {
   setupTotal: number;
   total: number;
   lines: QuoteLineView[];
+  /** The seller's currency and time zone (E12-16). */
+  locale: OrganisationLocale;
 }): Promise<Uint8Array> {
   // createElement rather than JSX keeps this file plain TypeScript for the test runner.
   const h = createElement;
+  const fmt = formatFor(input.locale);
+  const money = fmt.money;
   const lines = input.lines.map((l) =>
     h(
       View,
@@ -92,17 +95,17 @@ export async function renderQuotePdf(input: {
         { style: styles.item },
         h(Text, null, l.description),
         ...[
-          ...l.applied.map((r) => `${r.label}: -${formatZMW(r.amount)}`),
-          l.manualDiscount ? `Discount: -${formatZMW(l.manualDiscount)}` : "",
-          l.setupFee ? `One-off setup: ${formatZMW(l.setupFee)}` : "",
+          ...l.applied.map((r) => `${r.label}: -${money(r.amount)}`),
+          l.manualDiscount ? `Discount: -${money(l.manualDiscount)}` : "",
+          l.setupFee ? `One-off setup: ${money(l.setupFee)}` : "",
         ]
           .filter(Boolean)
           .map((t, i) => h(Text, { key: i, style: styles.small }, t)),
       ),
       h(Text, { style: styles.qty }, String(l.quantity)),
       h(Text, { style: styles.term }, `${l.termMonths} mo`),
-      h(Text, { style: styles.money }, formatZMW(l.listTotal)),
-      h(Text, { style: styles.money }, formatZMW(l.total)),
+      h(Text, { style: styles.money }, money(l.listTotal)),
+      h(Text, { style: styles.money }, money(l.total)),
     ),
   );
   const totalRow = (label: string, value: string) =>
@@ -118,7 +121,7 @@ export async function renderQuotePdf(input: {
       h(
         Text,
         { style: styles.meta },
-        `For ${input.accountName} · Issued ${formatDate(input.createdAt)} · Valid until ${formatDate(input.validUntil)}`,
+        `For ${input.accountName} · Issued ${fmt.date(input.createdAt)} · Valid until ${fmt.day(input.validUntil)}`,
       ),
       h(
         View,
@@ -133,15 +136,10 @@ export async function renderQuotePdf(input: {
       h(
         View,
         { style: styles.totals, wrap: false },
-        totalRow("List price", formatZMW(input.listTotal)),
-        input.discountTotal ? totalRow("Discounts", `-${formatZMW(input.discountTotal)}`) : null,
-        input.setupTotal ? totalRow("One-off setup", formatZMW(input.setupTotal)) : null,
-        h(
-          View,
-          { style: styles.grand },
-          h(Text, null, "Total"),
-          h(Text, null, formatZMW(input.total)),
-        ),
+        totalRow("List price", money(input.listTotal)),
+        input.discountTotal ? totalRow("Discounts", `-${money(input.discountTotal)}`) : null,
+        input.setupTotal ? totalRow("One-off setup", money(input.setupTotal)) : null,
+        h(View, { style: styles.grand }, h(Text, null, "Total"), h(Text, null, money(input.total))),
       ),
       input.notes
         ? h(

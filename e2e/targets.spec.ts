@@ -60,7 +60,7 @@ test("set a rep's target and read attainment on the Forecast page", async ({ pag
   const form = page.getByRole("form", { name: `Target for ${rep.name}` });
   await form.getByLabel("Target in kwacha").fill("lots");
   await form.getByRole("button", { name: "Save target" }).click();
-  await expect(form.getByRole("alert")).toContainText("Enter the target in kwacha");
+  await expect(form.getByRole("alert")).toContainText("Enter the target, like 250000.");
 
   await form.getByLabel("Target in kwacha").fill("1,000,000");
   await form.getByRole("button", { name: "Save target" }).click();

@@ -2,7 +2,11 @@
 
 import type { LeadChannel, Stage } from "@prisma/client";
 
-import { formatDateTime } from "@/lib/dates";
+import { DEFAULT_TIME_ZONE, formatDateTime } from "@/lib/dates";
+
+/** "3 Dec 2026, 09:15" in the organisation's time zone (E12-16). */
+const dueText = (at: Date, timeZone: string) =>
+  formatDateTime(at, { timeZone, homeZone: timeZone });
 import { STAGE_LABEL } from "@/modules/pipeline/types";
 
 import type { NotificationDraft } from "./types";
@@ -206,25 +210,29 @@ function taskPlace(task: TaskNotice): { label: string; href: string } {
 }
 
 /** Someone else gave you a task (E14-02). */
-export function taskAssigned(task: TaskNotice, actor: Actor): NotificationDraft {
+export function taskAssigned(
+  task: TaskNotice,
+  actor: Actor,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): NotificationDraft {
   const place = taskPlace(task);
   return {
     userId: task.ownerId,
     kind: "TASK_ASSIGNED",
     title: `New task: ${task.title}`,
-    body: `${actor.name} gave you a task on ${place.label}, due ${formatDateTime(task.dueAt)}.`,
+    body: `${actor.name} gave you a task on ${place.label}, due ${dueText(task.dueAt, timeZone)}.`,
     href: place.href,
   };
 }
 
 /** A task of yours has reached its time (E14-02). */
-export function taskDue(task: TaskNotice): NotificationDraft {
+export function taskDue(task: TaskNotice, timeZone: string = DEFAULT_TIME_ZONE): NotificationDraft {
   const place = taskPlace(task);
   return {
     userId: task.ownerId,
     kind: "TASK_DUE",
     title: `Due now: ${task.title}`,
-    body: `Your task on ${place.label} was due ${formatDateTime(task.dueAt)}.`,
+    body: `Your task on ${place.label} was due ${dueText(task.dueAt, timeZone)}.`,
     href: place.href,
   };
 }

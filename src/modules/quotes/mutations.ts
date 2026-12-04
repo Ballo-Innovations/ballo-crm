@@ -8,9 +8,8 @@ import { Prisma, type QuoteStatus, type Role } from "@prisma/client";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
-import { formatDate } from "@/lib/dates";
 import { AppError } from "@/lib/errors";
-import { formatZMW } from "@/lib/money";
+import { formatterFor, getOrganisationLocale } from "@/lib/organisation";
 import { assertCan, canEditRecord } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
@@ -116,7 +115,10 @@ export async function createQuote(
   const now = opts.now ?? new Date();
   const db = tenantDb(user.organisationId);
   const deal = await editableDeal(db, user, opportunityId);
-  const data = parseInput(quoteInputSchema(now), raw);
+  const data = parseInput(
+    quoteInputSchema(now, (await getOrganisationLocale(user.organisationId)).currency),
+    raw,
+  );
   const { totals, rows } = await priceLines(db, data.lines);
 
   // Two reps saving at once may pick the same number; the unique key catches it and we retry.
@@ -169,7 +171,10 @@ export async function updateQuote(user: SessionUser, id: string, raw: unknown, o
   if (!isEditable(quote.status)) {
     throw new AppError("CONFLICT", "A sent quote can't be changed. Make a new version instead.");
   }
-  const data = parseInput(quoteInputSchema(now), raw);
+  const data = parseInput(
+    quoteInputSchema(now, (await getOrganisationLocale(user.organisationId)).currency),
+    raw,
+  );
   const { totals, rows } = await priceLines(db, data.lines);
   return withAudit(
     {
@@ -559,13 +564,14 @@ export async function openPublicQuote(token: string, opts: Now = {}): Promise<Pu
         userId,
         kind: "QUOTE_VIEWED",
         title: `Quote ${label} was opened`,
-        body: `${quote.opportunity.account.name} opened the quote for ${formatZMW(quote.total)}.`,
+        body: `${quote.opportunity.account.name} opened the quote for ${(await formatterFor(found.organisationId)).money(quote.total)}.`,
         href: `/pipeline?open=${quote.opportunity.id}`,
       }));
       await createNotifications(found.organisationId, drafts, null);
     }
   }
 
+  const fmt = await formatterFor(found.organisationId);
   return {
     state:
       quote.status === "ACCEPTED" ? "accepted" : quote.status === "DECLINED" ? "declined" : "open",
@@ -579,6 +585,8 @@ export async function openPublicQuote(token: string, opts: Now = {}): Promise<Pu
     discountTotal: quote.discountTotal,
     setupTotal: quote.setupTotal,
     total: quote.total,
+    currency: fmt.currency,
+    timeZone: fmt.timeZone,
     decidedByName: quote.decidedByName,
     decidedAt: quote.decidedAt?.toISOString() ?? null,
     lines: quote.lines.map(lineView),
@@ -677,13 +685,14 @@ export async function decideQuote(raw: unknown, opts: Now = {}) {
   if (accept) await recomputeOpportunity(db, result.quote.opportunity.id, { now });
 
   const account = result.quote.opportunity.account.name;
+  const fmt = await formatterFor(found.organisationId);
   const drafts: NotificationDraft[] = recipients(result.quote).map((userId) => ({
     userId,
     // There is no "declined" kind; a declined quote is an insight for the deal's owner.
     kind: accept ? "QUOTE_ACCEPTED" : "INSIGHT",
     title: accept ? `Quote ${result.label} was accepted` : `Quote ${result.label} was declined`,
     body: accept
-      ? `${input.name} at ${account} accepted ${formatZMW(result.quote.total)}. The deal now carries the quote's value; generate the contract next.`
+      ? `${input.name} at ${account} accepted ${fmt.money(result.quote.total)}. The deal now carries the quote's value; generate the contract next.`
       : `${input.name} at ${account} declined: ${input.reason}`,
     href: `/pipeline?open=${result.quote.opportunity.id}`,
   }));
@@ -694,7 +703,7 @@ export async function decideQuote(raw: unknown, opts: Now = {}) {
       id: result.quote.id,
     });
   }
-  return { status, label: result.label, validUntil: formatDate(result.quote.validUntil) };
+  return { status, label: result.label, validUntil: fmt.day(result.quote.validUntil) };
 }
 
 // ---------- Discount approval (E15-05) ----------

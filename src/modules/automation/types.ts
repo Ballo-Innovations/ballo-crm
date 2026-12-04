@@ -3,6 +3,8 @@
 import { Grade, LeadChannel, LeadStatus, Stage } from "@prisma/client";
 import { z } from "zod";
 
+import { DEFAULT_CURRENCY, toMinorUnits } from "@/lib/money";
+
 import {
   LEAD_TRIGGERS,
   TRIGGER_KEYS,
@@ -29,11 +31,11 @@ const conditionsSchema = z
     channels: many(LeadChannel, "Pick channels from the list."),
     leadStatuses: many(LeadStatus, "Pick statuses from the list."),
     ownerIds: z.array(z.string().min(1).max(40)).max(50).optional(),
-    /** Kwacha, as typed. Stored in ngwee. */
+    /** In the main unit of the organisation's currency, as typed; stored as minor units. */
     minAmount: z.preprocess(
       (v) => (v === "" || v === null ? undefined : v),
       z.coerce
-        .number({ error: "Enter an amount in kwacha, like 50000." })
+        .number({ error: "Enter an amount, like 50000." })
         .min(0, "Enter an amount of 0 or more.")
         .max(1_000_000_000, "That amount is too large.")
         .optional(),
@@ -87,65 +89,72 @@ const actionSchema = z.discriminatedUnion(
   { error: "Pick what to do." },
 );
 
-/** Add or edit a rule. Comes out with amounts in ngwee and only the conditions that are set. */
-export const ruleInputSchema = z
-  .object({
-    name: z
-      .string({ error: "Give the rule a name." })
-      .trim()
-      .min(1, "Give the rule a name.")
-      .max(80, "Keep the name under 80 characters."),
-    trigger: z.enum(TRIGGER_KEYS, { error: "Pick when the rule runs." }),
-    days: z.preprocess(
-      (v) => (v === "" || v === null ? undefined : v),
-      z.coerce
-        .number({ error: "Enter a number of days." })
-        .int("Enter whole days.")
-        .min(1, "Enter 1 day or more.")
-        .max(365, "Enter a year or less.")
-        .optional(),
-    ),
-    conditions: conditionsSchema,
-    actions: z
-      .array(actionSchema)
-      .min(1, "Add at least one action.")
-      .max(MAX_ACTIONS_PER_RULE, `A rule can have up to ${MAX_ACTIONS_PER_RULE} actions.`),
-  })
-  .superRefine((r, ctx) => {
-    if (TRIGGERS_WITH_DAYS.includes(r.trigger) && r.days === undefined) {
-      ctx.addIssue({ code: "custom", path: ["days"], message: "Enter a number of days." });
-    }
-    r.actions.forEach((a, i) => {
-      if (
-        (a.type === "SET_LEAD_STATUS" || a.type === "SEND_TEMPLATE") &&
-        !LEAD_TRIGGERS.includes(r.trigger)
-      ) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["actions", i, "type"],
-          message: "This action needs a lead: pick a lead trigger or another action.",
-        });
+/**
+ * Add or edit a rule. Comes out with amounts in minor units of the organisation's currency
+ * (E12-16) and only the conditions that are set.
+ */
+export const ruleInputSchemaFor = (currency: string = DEFAULT_CURRENCY) =>
+  z
+    .object({
+      name: z
+        .string({ error: "Give the rule a name." })
+        .trim()
+        .min(1, "Give the rule a name.")
+        .max(80, "Keep the name under 80 characters."),
+      trigger: z.enum(TRIGGER_KEYS, { error: "Pick when the rule runs." }),
+      days: z.preprocess(
+        (v) => (v === "" || v === null ? undefined : v),
+        z.coerce
+          .number({ error: "Enter a number of days." })
+          .int("Enter whole days.")
+          .min(1, "Enter 1 day or more.")
+          .max(365, "Enter a year or less.")
+          .optional(),
+      ),
+      conditions: conditionsSchema,
+      actions: z
+        .array(actionSchema)
+        .min(1, "Add at least one action.")
+        .max(MAX_ACTIONS_PER_RULE, `A rule can have up to ${MAX_ACTIONS_PER_RULE} actions.`),
+    })
+    .superRefine((r, ctx) => {
+      if (TRIGGERS_WITH_DAYS.includes(r.trigger) && r.days === undefined) {
+        ctx.addIssue({ code: "custom", path: ["days"], message: "Enter a number of days." });
       }
+      r.actions.forEach((a, i) => {
+        if (
+          (a.type === "SET_LEAD_STATUS" || a.type === "SEND_TEMPLATE") &&
+          !LEAD_TRIGGERS.includes(r.trigger)
+        ) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["actions", i, "type"],
+            message: "This action needs a lead: pick a lead trigger or another action.",
+          });
+        }
+      });
+    })
+    .transform((r) => {
+      const c = r.conditions;
+      const conditions: Conditions = {};
+      if (TRIGGERS_WITH_DAYS.includes(r.trigger)) conditions.days = r.days;
+      for (const key of [
+        "grades",
+        "stages",
+        "sectors",
+        "channels",
+        "leadStatuses",
+        "ownerIds",
+      ] as const) {
+        const list = c[key];
+        if (list && list.length) (conditions as Record<string, unknown>)[key] = [...new Set(list)];
+      }
+      if (typeof c.minAmount === "number")
+        conditions.minAmount = toMinorUnits(c.minAmount, currency);
+      return { name: r.name, trigger: r.trigger, conditions, actions: r.actions as Action[] };
     });
-  })
-  .transform((r) => {
-    const c = r.conditions;
-    const conditions: Conditions = {};
-    if (TRIGGERS_WITH_DAYS.includes(r.trigger)) conditions.days = r.days;
-    for (const key of [
-      "grades",
-      "stages",
-      "sectors",
-      "channels",
-      "leadStatuses",
-      "ownerIds",
-    ] as const) {
-      const list = c[key];
-      if (list && list.length) (conditions as Record<string, unknown>)[key] = [...new Set(list)];
-    }
-    if (typeof c.minAmount === "number") conditions.minAmount = Math.round(c.minAmount * 100);
-    return { name: r.name, trigger: r.trigger, conditions, actions: r.actions as Action[] };
-  });
+
+export const ruleInputSchema = ruleInputSchemaFor();
 
 export type RuleInput = z.input<typeof ruleInputSchema>;
 

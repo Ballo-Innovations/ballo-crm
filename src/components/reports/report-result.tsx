@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormat } from "@/components/shared/organisation-locale";
 import {
   Bar,
   BarChart,
@@ -37,7 +38,11 @@ export function ResultView({
   if (result === "error") {
     return (
       <section className="bg-card rounded-card p-4 md:p-[26px]">
-        <ErrorState title="The report didn't run" text="Check its filters, then try again." onRetry={onRetry ?? (() => window.location.reload())} />
+        <ErrorState
+          title="The report didn't run"
+          text="Check its filters, then try again."
+          onRetry={onRetry ?? (() => window.location.reload())}
+        />
       </section>
     );
   }
@@ -59,7 +64,10 @@ export function ResultView({
     <section
       aria-label="Report result"
       aria-busy={running}
-      className={cn("bg-card rounded-card flex min-w-0 flex-col gap-3", compact ? "p-0" : "p-4 md:p-[26px]")}
+      className={cn(
+        "bg-card rounded-card flex min-w-0 flex-col gap-3",
+        compact ? "p-0" : "p-4 md:p-[26px]",
+      )}
     >
       {!compact && (
         <p className="text-mute text-sm" data-report-total>
@@ -73,6 +81,7 @@ export function ResultView({
 }
 
 function GroupTable({ def, result }: { def: ReportDefinition; result: ReportResult }) {
+  const { currency } = useFormat();
   const g = fieldOf(def.source, def.groupBy)!;
   const measure =
     def.measure.fn === "count"
@@ -85,15 +94,21 @@ function GroupTable({ def, result }: { def: ReportDefinition; result: ReportResu
           <tr className="text-mute text-left text-xs">
             <th className="py-2 pr-4 font-semibold">{g.label}</th>
             <th className="py-2 pr-4 text-right font-semibold">{measure}</th>
-            {def.measure.fn !== "count" && <th className="py-2 text-right font-semibold">Records</th>}
+            {def.measure.fn !== "count" && (
+              <th className="py-2 text-right font-semibold">Records</th>
+            )}
           </tr>
         </thead>
         <tbody>
           {result.groups!.map((x) => (
             <tr key={x.key} className="border-line border-t">
-              <td className="py-2 pr-4">{x.key ? formatCell(g, x.key) : "Not set"}</td>
-              <td className="py-2 pr-4 text-right tabular-nums">{formatMeasure(def, x.value)}</td>
-              {def.measure.fn !== "count" && <td className="py-2 text-right tabular-nums">{x.count}</td>}
+              <td className="py-2 pr-4">{x.key ? formatCell(g, x.key, currency) : "Not set"}</td>
+              <td className="py-2 pr-4 text-right tabular-nums">
+                {formatMeasure(def, x.value, currency)}
+              </td>
+              {def.measure.fn !== "count" && (
+                <td className="py-2 text-right tabular-nums">{x.count}</td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -111,6 +126,7 @@ function RowTable({
   running?: boolean;
   onPage?: (page: number) => void;
 }) {
+  const { currency } = useFormat();
   return (
     <>
       <div className="overflow-x-auto">
@@ -120,7 +136,10 @@ function RowTable({
               {result.columns.map((c) => (
                 <th
                   key={c.key}
-                  className={cn("py-2 pr-4 font-semibold whitespace-nowrap", (c.kind === "money" || c.kind === "number") && "text-right")}
+                  className={cn(
+                    "py-2 pr-4 font-semibold whitespace-nowrap",
+                    (c.kind === "money" || c.kind === "number") && "text-right",
+                  )}
                 >
                   {c.label}
                 </th>
@@ -133,9 +152,12 @@ function RowTable({
                 {result.columns.map((c) => (
                   <td
                     key={c.key}
-                    className={cn("py-2 pr-4", (c.kind === "money" || c.kind === "number") && "text-right tabular-nums")}
+                    className={cn(
+                      "py-2 pr-4",
+                      (c.kind === "money" || c.kind === "number") && "text-right tabular-nums",
+                    )}
                   >
-                    {formatCell(c, r[c.key] ?? null)}
+                    {formatCell(c, r[c.key] ?? null, currency)}
                   </td>
                 ))}
               </tr>
@@ -145,7 +167,12 @@ function RowTable({
       </div>
       {result.pageCount > 1 && onPage && (
         <nav aria-label="Pages" className="flex items-center justify-end gap-2 text-sm">
-          <AppButton size="sm" variant="secondary" disabled={result.page <= 1 || running} onClick={() => onPage(result.page - 1)}>
+          <AppButton
+            size="sm"
+            variant="secondary"
+            disabled={result.page <= 1 || running}
+            onClick={() => onPage(result.page - 1)}
+          >
             Previous
           </AppButton>
           <span>
@@ -165,16 +192,29 @@ function RowTable({
   );
 }
 
-function ReportChart({ def, result, compact }: { def: ReportDefinition; result: ReportResult; compact: boolean }) {
+function ReportChart({
+  def,
+  result,
+  compact,
+}: {
+  def: ReportDefinition;
+  result: ReportResult;
+  compact: boolean;
+}) {
+  const { currency } = useFormat();
   const g = fieldOf(def.source, def.groupBy)!;
   const data = result.groups!.map((x) => ({
-    label: x.key ? formatCell(g, x.key) : "Not set",
+    label: x.key ? formatCell(g, x.key, currency) : "Not set",
     value: x.value,
   }));
-  const fmt = (v: number) => formatMeasure(def, v);
+  const fmt = (v: number) => formatMeasure(def, v, currency);
   const axis = { fontSize: 12, fill: "var(--mute)" };
   return (
-    <div className={compact ? "h-48" : "h-72"} role="img" aria-label={`Chart of ${data.length} groups`}>
+    <div
+      className={compact ? "h-48" : "h-72"}
+      role="img"
+      aria-label={`Chart of ${data.length} groups`}
+    >
       <ResponsiveContainer width="100%" height="100%">
         {def.view === "line" ? (
           <LineChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
@@ -182,7 +222,13 @@ function ReportChart({ def, result, compact }: { def: ReportDefinition; result: 
             <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={false} />
             <YAxis tick={axis} tickLine={false} axisLine={false} width={80} tickFormatter={fmt} />
             <Tooltip formatter={(v) => fmt(Number(v))} />
-            <Line type="monotone" dataKey="value" stroke="var(--ink)" strokeWidth={2} dot={{ r: 3 }} />
+            <Line
+              type="monotone"
+              dataKey="value"
+              stroke="var(--ink)"
+              strokeWidth={2}
+              dot={{ r: 3 }}
+            />
           </LineChart>
         ) : (
           <BarChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>

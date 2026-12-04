@@ -2,7 +2,7 @@
 // filtering, grouping and measuring rows, paging and CSV. No database here.
 
 import { AppError } from "@/lib/errors";
-import { formatZMW } from "@/lib/money";
+import { DEFAULT_CURRENCY, formatMoney, toMinorUnits } from "@/lib/money";
 import { toCsv } from "@/modules/csv/service";
 
 import {
@@ -20,7 +20,10 @@ import {
   type ReportSource,
 } from "./types";
 
-export function fieldOf(source: ReportSource, key: string | null | undefined): ReportField | undefined {
+export function fieldOf(
+  source: ReportSource,
+  key: string | null | undefined,
+): ReportField | undefined {
   return key ? SOURCE_FIELDS[source].find((f) => f.key === key) : undefined;
 }
 
@@ -53,7 +56,10 @@ export function checkDefinition(def: ReportDefinition): string[] {
       errors.push(`${field.label} can't be filtered with "${flt.op}".`);
     } else if (field.kind === "enum" && !field.values?.includes(flt.value)) {
       errors.push(`${flt.value || "Blank"} is not a ${field.label}.`);
-    } else if ((field.kind === "number" || field.kind === "money") && !Number.isFinite(Number(flt.value))) {
+    } else if (
+      (field.kind === "number" || field.kind === "money") &&
+      !Number.isFinite(Number(flt.value))
+    ) {
       errors.push(`${field.label} needs a number.`);
     } else if (field.kind === "date" && !DATE_RE.test(flt.value)) {
       errors.push(`${field.label} needs a date (YYYY-MM-DD).`);
@@ -87,10 +93,17 @@ export function parseDefinition(raw: unknown): ReportDefinition {
   return def;
 }
 
-function matches(row: ReportRow, field: ReportField, op: FilterOp, value: string): boolean {
+function matches(
+  row: ReportRow,
+  field: ReportField,
+  op: FilterOp,
+  value: string,
+  currency: string,
+): boolean {
   const v = row[field.key];
   if (field.kind === "number" || field.kind === "money") {
-    const n = Number(value) * (field.kind === "money" ? 100 : 1); // filters are in kwacha
+    // Money filters are typed in the main unit of the organisation's currency (E12-16).
+    const n = field.kind === "money" ? toMinorUnits(Number(value), currency) : Number(value);
     if (typeof v !== "number") return op === "not";
     return op === "is" ? v === n : op === "not" ? v !== n : op === "gte" ? v >= n : v <= n;
   }
@@ -105,11 +118,15 @@ function matches(row: ReportRow, field: ReportField, op: FilterOp, value: string
   return op === "is" ? a === b : op === "not" ? a !== b : a.includes(b);
 }
 
-export function applyFilters(rows: readonly ReportRow[], def: ReportDefinition): ReportRow[] {
+export function applyFilters(
+  rows: readonly ReportRow[],
+  def: ReportDefinition,
+  currency: string = DEFAULT_CURRENCY,
+): ReportRow[] {
   const checks = def.filters
     .map((f) => ({ ...f, field: fieldOf(def.source, f.field) }))
     .filter((f): f is typeof f & { field: ReportField } => !!f.field);
-  return rows.filter((r) => checks.every((c) => matches(r, c.field, c.op, c.value)));
+  return rows.filter((r) => checks.every((c) => matches(r, c.field, c.op, c.value, currency)));
 }
 
 /** A group's key: the value, or its month for a date. */
@@ -137,10 +154,16 @@ export function aggregate(rows: readonly ReportRow[], def: ReportDefinition): Re
     label: key === "" ? "Not set" : key,
     count: g.count,
     value:
-      def.measure.fn === "count" ? g.count : def.measure.fn === "sum" ? g.sum : Math.round(g.sum / g.count),
+      def.measure.fn === "count"
+        ? g.count
+        : def.measure.fn === "sum"
+          ? g.sum
+          : Math.round(g.sum / g.count),
   }));
   groups.sort((a, b) =>
-    field.kind === "date" ? a.key.localeCompare(b.key) : b.value - a.value || a.label.localeCompare(b.label),
+    field.kind === "date"
+      ? a.key.localeCompare(b.key)
+      : b.value - a.value || a.label.localeCompare(b.label),
   );
   return groups.slice(0, MAX_GROUPS);
 }
@@ -150,17 +173,19 @@ export function runOnRows(
   rows: readonly ReportRow[],
   def: ReportDefinition,
   page = 1,
-  opts: { capped?: boolean } = {},
+  opts: { capped?: boolean; currency?: string } = {},
 ): ReportResult {
-  const kept = applyFilters(rows, def);
-  const columns = def.columns.map((c) => fieldOf(def.source, c)).filter((c): c is ReportField => !!c);
+  const kept = applyFilters(rows, def, opts.currency);
+  const columns = def.columns
+    .map((c) => fieldOf(def.source, c))
+    .filter((c): c is ReportField => !!c);
   const pageCount = Math.max(1, Math.ceil(kept.length / PAGE_SIZE));
   const p = Math.min(Math.max(1, page), pageCount);
   return {
     columns,
-    rows: kept.slice((p - 1) * PAGE_SIZE, p * PAGE_SIZE).map((r) =>
-      Object.fromEntries(columns.map((c) => [c.key, r[c.key] ?? null])),
-    ),
+    rows: kept
+      .slice((p - 1) * PAGE_SIZE, p * PAGE_SIZE)
+      .map((r) => Object.fromEntries(columns.map((c) => [c.key, r[c.key] ?? null]))),
     groups: def.groupBy ? aggregate(kept, def) : null,
     total: kept.length,
     page: p,
@@ -169,32 +194,53 @@ export function runOnRows(
   };
 }
 
-/** A cell as people read it: kwacha for money, the date for dates. */
-export function formatCell(field: Pick<ReportField, "kind">, v: ReportRow[string]): string {
+/** A cell as people read it: money in the organisation's currency (E12-16), the date for dates. */
+export function formatCell(
+  field: Pick<ReportField, "kind">,
+  v: ReportRow[string],
+  currency: string = DEFAULT_CURRENCY,
+): string {
   if (v === null || v === undefined || v === "") return "-";
-  if (field.kind === "money" && typeof v === "number") return formatZMW(v);
+  if (field.kind === "money" && typeof v === "number") return formatMoney(v, currency);
   if (field.kind === "date") return String(v).slice(0, 10);
-  if (field.kind === "enum") return String(v).charAt(0) + String(v).slice(1).toLowerCase().replace(/_/g, " ");
+  if (field.kind === "enum")
+    return String(v).charAt(0) + String(v).slice(1).toLowerCase().replace(/_/g, " ");
   return String(v);
 }
 
 /** The measure's value as people read it. */
-export function formatMeasure(def: ReportDefinition, value: number): string {
+export function formatMeasure(
+  def: ReportDefinition,
+  value: number,
+  currency: string = DEFAULT_CURRENCY,
+): string {
   const m = fieldOf(def.source, def.measure.field);
-  return def.measure.fn !== "count" && m?.kind === "money" ? formatZMW(value) : value.toLocaleString("en-GB");
+  return def.measure.fn !== "count" && m?.kind === "money"
+    ? formatMoney(value, currency)
+    : value.toLocaleString("en-GB");
 }
 
 /** The report as CSV: its groups when it groups, otherwise every row (not one page). */
-export function reportCsv(rows: readonly ReportRow[], def: ReportDefinition): string {
-  const kept = applyFilters(rows, def);
+export function reportCsv(
+  rows: readonly ReportRow[],
+  def: ReportDefinition,
+  currency: string = DEFAULT_CURRENCY,
+): string {
+  const kept = applyFilters(rows, def, currency);
   if (def.groupBy) {
     const g = fieldOf(def.source, def.groupBy)!;
     return toCsv(
-      [g.label, def.measure.fn === "count" ? "Count" : `${def.measure.fn} of ${def.measure.field}`, "Records"],
+      [
+        g.label,
+        def.measure.fn === "count" ? "Count" : `${def.measure.fn} of ${def.measure.field}`,
+        "Records",
+      ],
       aggregate(kept, def).map((x) => [x.label, x.value, x.count]),
     );
   }
-  const columns = def.columns.map((c) => fieldOf(def.source, c)).filter((c): c is ReportField => !!c);
+  const columns = def.columns
+    .map((c) => fieldOf(def.source, c))
+    .filter((c): c is ReportField => !!c);
   return toCsv(
     columns.map((c) => c.label),
     kept.map((r) => columns.map((c) => r[c.key] ?? null)),

@@ -16,6 +16,7 @@ const KWACHA_ONLY: Record<string, string> = {
   "components/marketing/product-showcase.tsx": "the marketing site's sample figures",
   "modules/agent/agent.int.test.ts": "expected text for a kwacha test organisation",
   "modules/assistant/assistant.int.test.ts": "expected text for a kwacha test organisation",
+  "modules/templates/service.test.ts": "expected text for a kwacha organisation (the default)",
 };
 
 const src = fileURLToPath(new URL("..", import.meta.url));
