@@ -6,6 +6,7 @@ import { forbidden, redirect } from "next/navigation";
 import { FunnelSection } from "@/components/funnel/funnel-section";
 import { GradeBadge, Pill } from "@/components/shared/pills";
 import { getSessionUser } from "@/lib/auth";
+import type { Formatter } from "@/lib/format";
 import { formatterFor } from "@/lib/organisation";
 import { can } from "@/lib/rbac";
 import { getSalesDashboard } from "@/modules/dashboards/queries";
@@ -297,7 +298,7 @@ export default async function SalesDashboardPage({
                         {fmt.moneyCompact(r.won)}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums" data-attainment>
-                        <QuarterTarget q={data.quarterTargets?.byOwner[r.ownerId]} />
+                        <QuarterTarget q={data.quarterTargets?.byOwner[r.ownerId]} fmt={fmt} />
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">
                         {formatRate(r.winRate)}
@@ -317,7 +318,7 @@ export default async function SalesDashboardPage({
         </section>
       </div>
 
-      <FunnelSection view={funnel} labels={STAGE_LABEL} />
+      <FunnelSection view={funnel} labels={STAGE_LABEL} locale={fmt} />
 
       {live && (
         <section
@@ -344,11 +345,11 @@ export default async function SalesDashboardPage({
 }
 
 /** "62% of K1.2M" against the quarter target, or "No target set" (E17-03). */
-function QuarterTarget({ q }: { q?: QuarterAttainment }) {
+function QuarterTarget({ q, fmt }: { q?: QuarterAttainment; fmt: Formatter }) {
   if (!q || q.target === null) return <span className="text-mute">No target set</span>;
   return (
-    <span title={`${formatZMWCompact(q.closed)} closed this quarter`}>
-      {formatAttainment(q.attainment)} of {formatZMWCompact(q.target)}
+    <span title={`${fmt.moneyCompact(q.closed)} closed this quarter`}>
+      {formatAttainment(q.attainment)} of {fmt.moneyCompact(q.target)}
     </span>
   );
 }

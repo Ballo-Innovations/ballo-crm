@@ -7,13 +7,14 @@ import { useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { Pill } from "@/components/shared/pills";
-import { formatDate } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { setStepDoneAction } from "@/modules/handover/actions";
 import type { MyHandoverStep } from "@/modules/handover/types";
 
 /** My tasks (E19-04): the handover steps I own, overdue first, each done in one click. */
 export function HandoverSteps({ steps }: { steps: MyHandoverStep[] | "error" }) {
   const router = useRouter();
+  const fmt = useFormat();
   const [pending, start] = useTransition();
   if (steps === "error") {
     return (
@@ -53,7 +54,7 @@ export function HandoverSteps({ steps }: { steps: MyHandoverStep[] | "error" }) 
                 className="text-mute block truncate text-xs hover:underline"
               >
                 {s.accountName} · {s.dealName}
-                {s.dueAt ? ` · due ${formatDate(s.dueAt)}` : ""}
+                {s.dueAt ? ` · due ${fmt.date(s.dueAt)}` : ""}
               </Link>
             </span>
             {s.overdue && <Pill strong>Overdue</Pill>}

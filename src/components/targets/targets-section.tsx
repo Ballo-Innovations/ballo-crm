@@ -6,7 +6,8 @@ import { Target as TargetIcon } from "lucide-react";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { Pill } from "@/components/shared/pills";
-import { formatZMWCompact } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
+import type { Formatter } from "@/lib/format";
 import { setTargetAction } from "@/modules/targets/actions";
 import { formatAttainment, formatCoverage } from "@/modules/targets/service";
 import {
@@ -16,7 +17,8 @@ import {
   type TargetsView,
 } from "@/modules/targets/types";
 
-const money = (n: number | null) => (n === null ? "-" : formatZMWCompact(n));
+/** Compact money in the organisation's currency (E12-16), or "-" when there is none. */
+const money = (fmt: Formatter, n: number | null) => (n === null ? "-" : fmt.moneyCompact(n));
 const cell = "px-3 py-2.5 text-right tabular-nums";
 
 /**
@@ -124,25 +126,26 @@ export function TargetsSection({
 }
 
 function Figures({ f }: { f: TargetFigures }) {
+  const fmt = useFormat();
   return (
     <>
       <td className={cell} data-col="target">
-        {f.target === null ? <span className="text-mute">No target set</span> : money(f.target)}
+        {f.target === null ? <span className="text-mute">No target set</span> : money(fmt, f.target)}
       </td>
       <td className={`${cell} font-bold`} data-col="closed">
-        {money(f.closed)}
+        {money(fmt, f.closed)}
       </td>
       <td className={cell} data-col="attainment">
         {formatAttainment(f.attainment)}
       </td>
       <td className={cell} data-col="commit">
-        {money(f.commit)}
+        {money(fmt, f.commit)}
       </td>
       <td className={cell} data-col="best">
-        {money(f.best)}
+        {money(fmt, f.best)}
       </td>
       <td className={cell} data-col="gap">
-        {money(f.gap)}
+        {money(fmt, f.gap)}
       </td>
       <td className={cell} data-col="coverage">
         {formatCoverage(f.coverage)}
@@ -157,6 +160,7 @@ function Figures({ f }: { f: TargetFigures }) {
 }
 
 function Row({ row, periodKey, canSet }: { row: TargetRow; periodKey: string; canSet: boolean }) {
+  const fmt = useFormat();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, start] = useTransition();
@@ -207,12 +211,12 @@ function Row({ row, periodKey, canSet }: { row: TargetRow; periodKey: string; ca
               }}
             >
               <label className="flex flex-col gap-1 text-[13px] font-semibold">
-                Target in kwacha
+                Target ({fmt.symbol})
                 <input
                   name="amount"
                   inputMode="decimal"
                   autoFocus
-                  defaultValue={row.target === null ? "" : String(row.target / 100)}
+                  defaultValue={row.target === null ? "" : String(fmt.major(row.target))}
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? `t-err-${row.userId}` : undefined}
                   className="bg-card h-10 w-48 rounded-full px-3 text-sm font-normal"

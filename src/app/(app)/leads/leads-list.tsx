@@ -32,7 +32,6 @@ import { Pill } from "@/components/shared/pills";
 import { NextStepLine } from "@/components/tasks/next-step";
 import { FilesPanel } from "@/components/files/files-panel";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
-import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { leadHintsAction } from "@/modules/assist/actions";
 import { leadChecks } from "@/modules/assist/service";
@@ -440,6 +439,7 @@ export function LeadsList({
 }
 
 function LeadDetails({ lead }: { lead: LeadRow }) {
+  const fmt = useFormat();
   const rows: [string, React.ReactNode][] = [
     ["Contact", lead.contactName],
     ["Email", lead.email],
@@ -454,7 +454,7 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
     [
       "Nurture",
       lead.status === "NURTURE" && lead.revisitAt
-        ? `Until ${formatDate(lead.revisitAt)}${lead.nurtureReason ? `: ${lead.nurtureReason}` : ""}`
+        ? `Until ${fmt.date(lead.revisitAt)}${lead.nurtureReason ? `: ${lead.nurtureReason}` : ""}`
         : null,
     ],
     ["Notes", lead.notes],
@@ -847,6 +847,7 @@ const NURTURE_TOAST = "nurture-form-errors";
  * disqualifying it; a parked lead shows when it returns and can be brought back now.
  */
 function NurtureControls({ lead }: { lead: LeadRow }) {
+  const fmt = useFormat();
   const [open, setOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, startBusy] = useTransition();
@@ -858,7 +859,7 @@ function NurtureControls({ lead }: { lead: LeadRow }) {
         className="border-line flex flex-col gap-2 rounded-[22px] border p-3"
       >
         <p className="text-sm font-semibold">
-          Being nurtured until {lead.revisitAt ? formatDate(lead.revisitAt) : "a date not set"}
+          Being nurtured until {lead.revisitAt ? fmt.date(lead.revisitAt) : "a date not set"}
         </p>
         <p className="text-mute text-sm">
           {lead.nurtureReason ? `Why: ${lead.nurtureReason}. ` : ""}

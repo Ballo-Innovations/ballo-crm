@@ -12,8 +12,8 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { GhostRows } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
-import { formatDate } from "@/lib/dates";
-import { formatZMW } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
+import { toMinorUnits } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { priceQuote, type PricedProduct } from "@/modules/pricing/service";
 import {
@@ -222,6 +222,7 @@ function QuoteRow({
   onDelete: () => void;
   onChanged: () => void;
 }) {
+  const fmt = useFormat();
   const [open, setOpen] = useState(isEditable(q.status) || !!link);
   const hasDraft = data.quotes.some((x) => x.number === q.number && isEditable(x.status));
   const overLimit = needsApproval(q.discountBps, data.me.limitBps);
@@ -238,12 +239,12 @@ function QuoteRow({
           <span className="block text-sm font-semibold">Quote {q.label}</span>
           <span className="text-mute block text-xs">
             {q.lines.length} {q.lines.length === 1 ? "line" : "lines"} · valid until{" "}
-            {formatDate(q.validUntil)}
+            {fmt.day(q.validUntil)}
             {q.superseded && " · replaced by a newer version"}
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
-          <span className="text-sm font-semibold tabular-nums">{formatZMW(q.total)}</span>
+          <span className="text-sm font-semibold tabular-nums">{fmt.money(q.total)}</span>
           <span data-quote-status={q.status}>
             <Pill strong={q.status === "ACCEPTED"}>{QUOTE_STATUS_LABEL[q.status]}</Pill>
           </span>
@@ -261,12 +262,12 @@ function QuoteRow({
           {q.status === "ACCEPTED" && (
             <p className="text-sm">
               <span className="font-semibold">Accepted by {q.decidedByName}</span>
-              {q.decidedAt && ` on ${formatDate(q.decidedAt)}`}. The deal now carries the
+              {q.decidedAt && ` on ${fmt.date(q.decidedAt)}`}. The deal now carries the
               quote&apos;s value and products.
             </p>
           )}
           {q.viewedAt && q.status !== "ACCEPTED" && q.status !== "DECLINED" && (
-            <p className="text-mute text-xs">Opened by the buyer {formatDate(q.viewedAt)}</p>
+            <p className="text-mute text-xs">Opened by the buyer {fmt.date(q.viewedAt)}</p>
           )}
           {link && <LinkBox url={link} />}
           <ApprovalBox
@@ -506,6 +507,7 @@ function ApprovalBox({
 }
 
 function LinesSummary({ quote: q }: { quote: QuoteView }) {
+  const fmt = useFormat();
   return (
     <div className="bg-card flex flex-col gap-1 rounded-xl px-3 py-2 text-sm">
       {q.lines.map((l) => (
@@ -518,19 +520,19 @@ function LinesSummary({ quote: q }: { quote: QuoteView }) {
               {[
                 `${l.termMonths} months`,
                 ...l.applied.map((r) => r.label),
-                l.manualDiscount ? `${formatZMW(l.manualDiscount)} off by hand` : "",
-                l.setupFee ? `${formatZMW(l.setupFee)} setup` : "",
+                l.manualDiscount ? `${fmt.money(l.manualDiscount)} off by hand` : "",
+                l.setupFee ? `${fmt.money(l.setupFee)} setup` : "",
               ]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
           </span>
-          <span className="shrink-0 tabular-nums">{formatZMW(l.total)}</span>
+          <span className="shrink-0 tabular-nums">{fmt.money(l.total)}</span>
         </div>
       ))}
       <div className="border-line mt-1 flex justify-between border-t pt-1 font-semibold">
         <span>Total</span>
-        <span className="tabular-nums">{formatZMW(q.total)}</span>
+        <span className="tabular-nums">{fmt.money(q.total)}</span>
       </div>
       {q.notes && <p className="text-mute text-xs whitespace-pre-line">{q.notes}</p>}
     </div>
@@ -582,13 +584,14 @@ function QuoteBuilder({
   quote: QuoteView | null;
   onDone: (saved: boolean) => void;
 }) {
+  const fmt = useFormat();
   const [lines, setLines] = useState<LineDraft[]>(
     quote
       ? quote.lines.map((l) => ({
           productCode: l.productCode,
           quantity: String(l.quantity),
           termMonths: String(l.termMonths),
-          discount: l.manualDiscount ? String(l.manualDiscount / 100) : "",
+          discount: l.manualDiscount ? String(fmt.major(l.manualDiscount)) : "",
         }))
       : [blankLine()],
   );
@@ -611,7 +614,7 @@ function QuoteBuilder({
           productCode: l.productCode,
           quantity,
           termMonths,
-          manualDiscount: Math.round(discount * 100),
+          manualDiscount: toMinorUnits(discount, fmt.currency),
         },
       ];
     });
@@ -620,7 +623,7 @@ function QuoteBuilder({
     } catch {
       return null;
     }
-  }, [lines, products]);
+  }, [lines, products, fmt.currency]);
 
   const set = (i: number, patch: Partial<LineDraft>) => {
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
@@ -705,7 +708,7 @@ function QuoteBuilder({
                 <option value="">Pick a product</option>
                 {products.map((p) => (
                   <option key={p.code} value={p.code}>
-                    {p.name} · {formatZMW(p.listPrice)} a year
+                    {p.name} · {fmt.money(p.listPrice)} a year
                   </option>
                 ))}
               </select>
@@ -731,7 +734,7 @@ function QuoteBuilder({
                 onChange={(e) => set(i, { termMonths: e.target.value })}
               />
               <PillField
-                label="Off, K"
+                label={`Off, ${fmt.symbol}`}
                 inputMode="decimal"
                 value={l.discount}
                 error={errors[`lines.${i}.manualDiscount`]}
@@ -741,13 +744,13 @@ function QuoteBuilder({
             {priced && (
               <div className="text-mute flex flex-wrap items-center justify-between gap-x-3 px-2 text-xs">
                 <span>
-                  List {formatZMW(priced.listTotal)}
-                  {priced.applied.map((r) => ` · ${r.label} -${formatZMW(r.amount)}`).join("")}
-                  {priced.manualDiscount ? ` · by hand -${formatZMW(priced.manualDiscount)}` : ""}
-                  {priced.setupFee ? ` · setup ${formatZMW(priced.setupFee)}` : ""}
+                  List {fmt.money(priced.listTotal)}
+                  {priced.applied.map((r) => ` · ${r.label} -${fmt.money(r.amount)}`).join("")}
+                  {priced.manualDiscount ? ` · by hand -${fmt.money(priced.manualDiscount)}` : ""}
+                  {priced.setupFee ? ` · setup ${fmt.money(priced.setupFee)}` : ""}
                 </span>
                 <span className="text-ink font-semibold tabular-nums" data-line-total>
-                  {formatZMW(priced.total)}
+                  {fmt.money(priced.total)}
                 </span>
               </div>
             )}
@@ -804,7 +807,7 @@ function QuoteBuilder({
         <span className="text-sm">
           Total{" "}
           <strong className="tabular-nums" data-quote-builder-total>
-            {preview ? formatZMW(preview.total) : "-"}
+            {preview ? fmt.money(preview.total) : "-"}
           </strong>
         </span>
         <span className="flex gap-2">
@@ -853,6 +856,7 @@ function SendComposer({
   data: QuotePanelData;
   onDone: (link: string | null) => void;
 }) {
+  const fmt = useFormat();
   const [channel, setChannel] = useState<QuoteChannel>("EMAIL");
   const reachable = data.contacts.filter((c) =>
     channel === "EMAIL" ? !!c.email : channel === "SMS" ? !!c.phone : true,
@@ -864,8 +868,8 @@ function SendComposer({
       contactFirstName: firstName,
       sellerName: data.sellerName,
       label: quote.label,
-      total: formatZMW(quote.total),
-      validUntil: formatDate(quote.validUntil),
+      total: fmt.money(quote.total),
+      validUntil: fmt.day(quote.validUntil),
     });
   const [message, setMessage] = useState(() => draftFor(contact?.firstName ?? ""));
   const [subject, setSubject] = useState(`Quote ${quote.label} from ${data.sellerName}`);

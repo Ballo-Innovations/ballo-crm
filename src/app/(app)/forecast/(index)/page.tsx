@@ -92,7 +92,11 @@ export default async function ForecastPage({
       {snapshots === "error" ? (
         <DashboardLoadError />
       ) : (
-        <SnapshotsSection view={snapshots} keep={{ tp }} />
+        <SnapshotsSection
+          view={snapshots}
+          keep={{ tp }}
+          locale={await getOrganisationLocale(user.organisationId)}
+        />
       )}
       <section
         aria-labelledby="vsi-h"

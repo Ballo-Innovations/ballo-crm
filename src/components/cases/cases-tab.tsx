@@ -8,7 +8,7 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ErrorState, GhostRows } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
-import { formatDate } from "@/lib/dates";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { createCaseAction, listCasesAction, moveCaseAction } from "@/modules/cases/actions";
 import { nextStatuses } from "@/modules/cases/service";
 import {
@@ -111,6 +111,7 @@ function CaseItem({
   canEdit: boolean;
   onChanged: () => Promise<void>;
 }) {
+  const fmt = useFormat();
   const [pending, start] = useTransition();
   const severe = row.severity === "HIGH" || row.severity === "CRITICAL";
   function move(status: keyof typeof MOVE_LABEL) {
@@ -134,8 +135,8 @@ function CaseItem({
         <Pill strong={severe && row.status !== "RESOLVED"}>{SEVERITY_LABEL[row.severity]}</Pill>
         <Pill>{CASE_STATUS_LABEL[row.status]}</Pill>
         <span className="text-mute ml-auto text-xs">
-          Opened {formatDate(row.openedAt)}
-          {row.resolvedAt ? `, resolved ${formatDate(row.resolvedAt)}` : ""}
+          Opened {fmt.date(row.openedAt)}
+          {row.resolvedAt ? `, resolved ${fmt.date(row.resolvedAt)}` : ""}
         </span>
       </div>
       <p className="text-sm font-semibold">{row.subject}</p>

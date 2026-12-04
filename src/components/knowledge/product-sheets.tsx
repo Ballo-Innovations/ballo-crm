@@ -17,8 +17,7 @@ import {
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
-import { formatDate } from "@/lib/dates";
-import { formatZMW } from "@/lib/money";
+import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { saveKnowledgeAction } from "@/modules/knowledge/actions";
 import {
@@ -57,13 +56,20 @@ const COLUMNS: Column<ProductSheet>[] = [
     key: "changed",
     header: "Last changed",
     lowPriority: true,
-    cell: (s) => (s.updatedAt ? formatDate(s.updatedAt) : "Never"),
+    cell: (s) => <Changed at={s.updatedAt} />,
   },
 ];
+
+/** When a sheet last changed, in the organisation's time zone; "Never" when it has not. */
+function Changed({ at }: { at: Date | string | null }) {
+  const fmt = useFormat();
+  return <>{at ? fmt.date(at) : "Never"}</>;
+}
 
 /** The Product sheets page (E15-02): search, the list, and a sheet in the drawer. */
 export function ProductSheets({ view }: { view: SheetsView | "error" }) {
   const router = useRouter();
+  const fmt = useFormat();
   const params = useSearchParams();
   const [openId, setOpenId] = useOpenParam();
   const [query, setQuery] = useState("");
@@ -168,7 +174,7 @@ export function ProductSheets({ view }: { view: SheetsView | "error" }) {
         onClose={() => open(null)}
         title={current?.name ?? "Product sheet"}
         subtitle={
-          current ? `${current.category} · ${formatZMW(current.listPrice)} a year` : undefined
+          current ? `${current.category} · ${fmt.money(current.listPrice)} a year` : undefined
         }
       >
         {current ? (
@@ -208,6 +214,7 @@ export function SheetBody({
   canEdit: boolean;
   onEdit: () => void;
 }) {
+  const fmt = useFormat();
   const { done, total, missing } = sheet.completeness;
   return (
     <div className="flex flex-col gap-4" data-sheet={sheet.code}>
@@ -225,7 +232,7 @@ export function SheetBody({
         )}
         <span className="text-mute text-xs">
           {sheet.updatedAt
-            ? `Last changed by ${sheet.updatedBy} on ${formatDate(sheet.updatedAt)}`
+            ? `Last changed by ${sheet.updatedBy} on ${fmt.date(sheet.updatedAt)}`
             : "Never changed"}
         </span>
       </div>

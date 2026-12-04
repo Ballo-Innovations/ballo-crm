@@ -1,12 +1,9 @@
-import { formatDate } from "@/lib/dates";
-import { formatZMWCompact } from "@/lib/money";
+import { formatFor, type Formatter, type OrganisationLocale } from "@/lib/format";
 import { CHANGE_LABEL, type SnapshotDiff, type SnapshotsView } from "@/modules/snapshots/types";
 import { formatAttainment } from "@/modules/targets/service";
 
 import { TakeSnapshotButton } from "./take-snapshot-button";
 
-const money = (n: number) => formatZMWCompact(n);
-const signed = (n: number) => (n > 0 ? `+${money(n)}` : n < 0 ? money(n) : "K0");
 
 /**
  * Forecast, What changed (E17-04): pick two snapshots and see how the open pipeline for the
@@ -16,11 +13,16 @@ const signed = (n: number) => (n > 0 ? `+${money(n)}` : n < 0 ? money(n) : "K0")
 export function SnapshotsSection({
   view,
   keep = {},
+  locale,
 }: {
   view: SnapshotsView;
   /** Other choices on the page, carried through when the comparison changes. */
   keep?: Record<string, string | null>;
+  /** The organisation's currency and time zone (E12-16). */
+  locale: OrganisationLocale;
 }) {
+  const fmt = formatFor(locale);
+  const money = fmt.moneyCompact;
   const { snapshots, diff, accuracy } = view;
   return (
     <section
@@ -52,7 +54,7 @@ export function SnapshotsSection({
             <span className="font-semibold">Forecast accuracy, {accuracy.periodLabel}:</span>{" "}
             <span data-accuracy-figure>{formatAttainment(accuracy.accuracy)}</span>.{" "}
             {money(accuracy.closed)} closed against a commit forecast of {money(accuracy.commit)}{" "}
-            taken {formatDate(accuracy.takenAt)}.
+            taken {fmt.date(accuracy.takenAt)}.
           </>
         )}
       </p>
@@ -97,7 +99,7 @@ export function SnapshotsSection({
             </button>
           </form>
           {diff ? (
-            <Waterfall diff={diff} />
+            <Waterfall diff={diff} fmt={fmt} />
           ) : (
             <p className="text-mute text-sm">Pick two different snapshots, the older one first.</p>
           )}
@@ -107,7 +109,9 @@ export function SnapshotsSection({
   );
 }
 
-function Waterfall({ diff }: { diff: SnapshotDiff }) {
+function Waterfall({ diff, fmt }: { diff: SnapshotDiff; fmt: Formatter }) {
+  const money = fmt.moneyCompact;
+  const signed = (n: number) => (n > 0 ? `+${money(n)}` : money(n));
   const bars = diff.bars.filter((b) => b.deals.length > 0);
   // Running totals: each bar starts where the one before ended.
   let running = diff.from;
@@ -161,7 +165,7 @@ function Waterfall({ diff }: { diff: SnapshotDiff }) {
                       {d.fromCloseDate &&
                       d.toCloseDate &&
                       d.fromCloseDate.getTime() !== d.toCloseDate.getTime()
-                        ? `close ${formatDate(d.fromCloseDate)} to ${formatDate(d.toCloseDate)} · `
+                        ? `close ${fmt.day(d.fromCloseDate)} to ${fmt.day(d.toCloseDate)} · `
                         : ""}
                       {signed(d.delta)}
                     </span>
