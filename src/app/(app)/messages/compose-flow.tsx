@@ -128,6 +128,7 @@ export function ComposeFlow({
     null,
   );
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
+  const [templateId, setTemplateId] = useState<string | null>(null);
   const [materials, setMaterials] = useState<{ id: string; title: string }[]>([]);
   const [materialId, setMaterialId] = useState<string>("");
   const [sequences, setSequences] = useState<{ id: string; name: string }[]>([]);
@@ -159,6 +160,7 @@ export function ComposeFlow({
     setWhen("NOW");
     setMaterialId("");
     setMeetingLink("");
+    setTemplateId(null);
     setAiNote(null);
     setSuggestions(null);
     campaignSuggestionsAction().then((r) => {
@@ -286,6 +288,7 @@ export function ComposeFlow({
     if (!r.ok) return notify.error(r.error.message);
     setSubject(r.data.subject);
     setBody(r.data.body);
+    setTemplateId(null);
     setAiNote(
       r.data.ai
         ? "Drafted by Brutus from this campaign's facts. Read it before sending."
@@ -312,6 +315,7 @@ export function ComposeFlow({
         sendTime: when,
         scheduledAt: when === "SCHEDULED" ? new Date(scheduledAt).toISOString() : null,
         materialId: materialId || null,
+        templateId,
         meetingLink,
       });
       if (!r.ok) return setError(r.error.message);
@@ -727,16 +731,24 @@ export function ComposeFlow({
                       if (!t) return;
                       setSubject(t.subject ?? "");
                       setBody(t.body);
+                      setTemplateId(t.id);
                       setAiNote(null);
                     }}
                     className="bg-card h-8 rounded-full px-3 text-xs font-semibold"
                   >
                     <option value="">Use a saved template…</option>
-                    {templates.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
+                    {[...templates]
+                      .sort(
+                        (a, b) =>
+                          Number(b.purpose === play?.key) - Number(a.purpose === play?.key) ||
+                          Number(b.waStatus === "APPROVED") - Number(a.waStatus === "APPROVED"),
+                      )
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                          {channel === "whatsapp" && t.waStatus === "APPROVED" ? " (Meta approved)" : ""}
+                        </option>
+                      ))}
                   </select>
                 </label>
               )}
