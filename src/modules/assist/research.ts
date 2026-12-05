@@ -6,7 +6,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import { db } from "@/lib/db";
+import { organisationPlan } from "@/lib/organisation";
 import { leadAllowance } from "@/lib/plans";
 import { assertCan, type RbacUser } from "@/lib/rbac";
 import { fetchPage } from "@/modules/integrations/web/fetch-page";
@@ -39,8 +39,8 @@ export async function researchCompany(
 ): Promise<ResearchResult> {
   assertCan(user, "records.edit");
   const { name } = researchInputSchema.parse(raw);
-  const org = await db.organisation.findUnique({ where: { id: user.organisationId }, select: { plan: true } });
-  const searches = org ? leadAllowance(org.plan).searches : 0;
+  const plan = await organisationPlan(user.organisationId);
+  const searches = plan ? leadAllowance(plan).searches : 0;
 
   const outcome = await webSearch(user.organisationId)(
     `"${name}" company`,

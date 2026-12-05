@@ -597,7 +597,9 @@ describe("extract: content-generation when crm-extract is not in Brutus", () => 
       fields: { company: { value: "Lusaka Gas", quote: "Lusaka Gas is great" } },
     });
     const t = twoStep({ status: 200, body: { success: true, data: { text: bad } } });
-    expect(await extract(request, t.deps)).toBeNull();
+    const out = await extract(request, t.deps);
+    expect(out?.values).toEqual({});
+    expect(out?.dropped).toEqual([{ field: "company", reason: "quote not in the source" }]);
   });
 
   it("does not retry on a server error or a timeout from crm-extract", async () => {
