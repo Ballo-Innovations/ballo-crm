@@ -48,14 +48,16 @@ export const GLOSSARY = {
       "How healthy the relationship is, from the account's lifecycle stage, lowered by each open escalation.",
   },
   commit: {
-    term: "Commit",
-    name: "Commit forecast",
-    definition: "Deals the owner is confident will close this quarter.",
+    term: "Likely",
+    name: "Likely (commit forecast)",
+    definition:
+      "The weighted value of open Gold and Platinum deals: the money we are confident will close. Sales teams call this the commit.",
   },
   bestCase: {
-    term: "Best case",
-    name: "Best case forecast",
-    definition: "Commit plus the deals that could close this quarter if things go well.",
+    term: "Possible",
+    name: "Possible (best case forecast)",
+    definition:
+      "The weighted value of every open deal: Likely plus what could close if things go well. Sales teams call this the best case.",
   },
   winRate: {
     term: "Win rate",

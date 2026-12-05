@@ -134,7 +134,7 @@ export default async function ForecastPage({
           </h2>
           <p className="text-mute max-w-[70ch] text-sm">
             A year, by expected close month: what was won, the weighted value of open Gold and
-            Platinum deals (commit), and of every open deal (best case).
+            Platinum deals (likely), and of every open deal (possible).
           </p>
         </div>
         <ForecastChart months={forecast} />

@@ -53,7 +53,7 @@ export function SnapshotsSection({
           <>
             <span className="font-semibold">Forecast accuracy, {accuracy.periodLabel}:</span>{" "}
             <span data-accuracy-figure>{formatAttainment(accuracy.accuracy)}</span>.{" "}
-            {money(accuracy.closed)} closed against a commit forecast of {money(accuracy.commit)}{" "}
+            {money(accuracy.closed)} closed against a likely forecast of {money(accuracy.commit)}{" "}
             taken {fmt.date(accuracy.takenAt)}.
           </>
         )}

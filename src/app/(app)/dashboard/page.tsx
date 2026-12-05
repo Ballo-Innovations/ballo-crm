@@ -131,8 +131,8 @@ export default async function DashboardPage() {
             }
             label={
               <>
-                Forecast {kpis.quarter.label}: <Term k="commit">commit</Term> /{" "}
-                <Term k="bestCase">best case</Term>
+                Forecast {kpis.quarter.label}: <Term k="commit">likely</Term> /{" "}
+                <Term k="bestCase">possible</Term>
               </>
             }
           />
@@ -171,9 +171,9 @@ export default async function DashboardPage() {
             Forecast by month
           </h2>
           <p className="text-mute max-w-[70ch] text-sm">
-            A year, by expected close month. Closed is what was won. Commit is the weighted value of
-            open Gold and Platinum deals; best case is the weighted value of every open deal, so
-            commit is always part of it.
+            A year, by expected close month. Closed is what was won. Likely is the weighted value of
+            open Gold and Platinum deals; possible is the weighted value of every open deal, so
+            likely is always part of it.
           </p>
         </div>
         <ForecastChart months={forecast} />
