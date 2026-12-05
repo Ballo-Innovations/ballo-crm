@@ -118,13 +118,15 @@ describe("managing templates", () => {
     expect(names).toEqual(expect.arrayContaining([`${TAG} Hello`, `${TAG} Mail`]));
   });
 
-  it("refuses a rep and a read-only user, for writes and for the full list", async () => {
+  it("refuses a rep and a read-only user writes; only a read-only user the list", async () => {
+    // Since #213 anyone who can message (reps included) reads the library to send from it.
     for (const user of [rep, readonly]) {
       expect((await caught(createTemplate(user, input({ name: `${TAG} Nope` })))).code).toBe(
         "FORBIDDEN",
       );
-      expect((await caught(listTemplates(user))).code).toBe("FORBIDDEN");
     }
+    expect(Array.isArray(await listTemplates(rep))).toBe(true);
+    expect((await caught(listTemplates(readonly))).code).toBe("FORBIDDEN");
     expect(await org.db.messageTemplate.count({ where: { name: `${TAG} Nope` } })).toBe(0);
   });
 
