@@ -35,7 +35,24 @@ export async function TodayBriefing({ user }: { user: SessionUser }) {
   const data = await loadToday(user).catch(() => null);
   if (!data) return null;
   const b = todayBriefing(data.people, data.contacted);
-  return <BriefingCard greeting={greetingFor(user.name)} {...b} />;
+  return (
+    <BriefingCard
+      greeting={greetingFor(user.name)}
+      headline={b.headline}
+      detail={b.detail}
+      ring={
+        b.total
+          ? {
+              value: b.done / b.total,
+              label: `${b.done}/${b.total}`,
+              caption: "reached",
+              aria: `${b.done} of ${b.total} people on today's list reached`,
+            }
+          : undefined
+      }
+      next={b.total > b.done ? { label: "Start my list", href: "#today-h" } : undefined}
+    />
+  );
 }
 
 const TONE = {
