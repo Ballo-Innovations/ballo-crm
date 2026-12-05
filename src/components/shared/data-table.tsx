@@ -95,7 +95,7 @@ export function DataTable<T>({
         className="hidden w-full border-separate border-spacing-y-2 md:table"
       >
         <thead>
-          <tr className="text-mute text-left text-xs">
+          <tr className="text-mute text-left text-xs [&>th:first-child]:pl-6 [&>th:last-child]:pr-6">
             {selectable && (
               <th className="w-10 px-3.5 font-medium">
                 <Box
@@ -174,7 +174,7 @@ export function DataTable<T>({
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
                 aria-selected={selectable ? selected!.has(id) : undefined}
                 className={cn(
-                  "bg-soft hover:bg-line text-sm transition-colors duration-150 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl",
+                  "bg-soft hover:bg-line text-sm transition-colors duration-150 [&>td]:py-4 [&>td:first-child]:rounded-l-2xl [&>td:first-child]:pl-6 [&>td:last-child]:rounded-r-2xl [&>td:last-child]:pr-6",
                   onRowClick && "cursor-pointer",
                   // rounded 2px ring: inset shadows on the cells follow their radii
                   open &&
@@ -238,7 +238,7 @@ export function DataTable<T>({
               className={cn(
                 // The title button stretches over the whole card (its ::after), so a tap anywhere
                 // opens the row; the checkbox, menu and any link in a cell sit above it.
-                "bg-soft relative rounded-2xl p-3.5",
+                "bg-soft relative rounded-2xl px-6 py-4",
                 onRowClick && "active:bg-line transition-colors",
                 openId === id && "outline-ink outline-2 -outline-offset-2",
               )}
