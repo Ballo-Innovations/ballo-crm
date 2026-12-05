@@ -5,6 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* Urbanist at 400 reads too thin and playful: regular text is 500 across the app. */
+  --font-weight-normal: 500;
   --color-shell: var(--shell);
   --color-main: var(--main);
   --color-soft: var(--soft);
@@ -183,6 +185,7 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-weight: 500;
     -webkit-font-smoothing: antialiased;
   }
   :focus-visible {
