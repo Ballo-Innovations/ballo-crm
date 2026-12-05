@@ -1,0 +1,3 @@
+document.querySelectorAll('.tabs').forEach(t=>{const bs=t.querySelectorAll('.tab');bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.setAttribute('aria-selected',x===b));const scope=t.parentElement;scope.querySelectorAll(':scope > .opt').forEach((o,j)=>o.classList.toggle('on',j===i))})});
+function typeInto(el,text,done){el.textContent='';el.classList.add('typing');let i=0;const iv=setInterval(()=>{el.textContent=text.slice(0,++i);if(i>=text.length){clearInterval(iv);el.classList.remove('typing');done&&done()}},14)}
+function show(id){const e=document.getElementById(id);e.hidden=false;e.classList.add('fadein')}
