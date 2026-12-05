@@ -1,5 +1,6 @@
 "use client";
 
+import { BRUTUS_ASK } from "./ask-event";
 import {
   createContext,
   useContext,
@@ -185,11 +186,21 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
     bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight });
   }, [turns, step]);
 
+  const askRef = useRef<(q: string) => void>(() => {});
+  useEffect(() => {
+    const onAsk = (e: Event) => askRef.current((e as CustomEvent<string>).detail);
+    window.addEventListener(BRUTUS_ASK, onAsk);
+    return () => window.removeEventListener(BRUTUS_ASK, onAsk);
+  }, []);
+
   const desktop = useDesktop();
   const pathname = usePathname();
   const openId = useSearchParams().get("open");
   const router = useRouter();
 
+  useEffect(() => {
+    askRef.current = (q) => void ask(q);
+  });
   async function ask(question: string) {
     const q = question.trim();
     if (!q || step !== null) return;

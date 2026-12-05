@@ -892,3 +892,43 @@ export async function dealComms(
     prompts,
   };
 }
+
+/** Start of today in Africa/Lusaka (UTC+2, no daylight saving), as a UTC instant. */
+function startOfLusakaDay(now: Date): Date {
+  const LUSAKA_MS = 2 * 60 * 60 * 1000;
+  const local = new Date(now.getTime() + LUSAKA_MS);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - LUSAKA_MS);
+}
+
+/**
+ * The ids of the people on today's list who were already reached today: a contact with an
+ * engagement logged since midnight Lusaka time, or a lead sent a message since then.
+ */
+export async function contactedToday(
+  user: RbacUser,
+  people: Pick<TodayPerson, "id" | "kind">[],
+  now: Date = new Date(),
+): Promise<Set<string>> {
+  const db = tenantDb(user.organisationId);
+  const since = startOfLusakaDay(now);
+  const contactIds = people.filter((p) => p.kind === "contact").map((p) => p.id);
+  const leadIds = people.filter((p) => p.kind === "lead").map((p) => p.id);
+  const [events, messages] = await Promise.all([
+    contactIds.length
+      ? db.engagementEvent.findMany({
+          where: { contactId: { in: contactIds }, occurredAt: { gte: since } },
+          select: { contactId: true },
+        })
+      : [],
+    leadIds.length
+      ? db.leadMessage.findMany({
+          where: { leadId: { in: leadIds }, direction: MessageDirection.OUT, sentAt: { gte: since } },
+          select: { leadId: true },
+        })
+      : [],
+  ]);
+  return new Set([
+    ...events.map((e) => e.contactId).filter((id): id is string => !!id),
+    ...messages.map((m) => m.leadId),
+  ]);
+}

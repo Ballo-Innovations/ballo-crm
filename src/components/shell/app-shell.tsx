@@ -1,5 +1,6 @@
 "use client";
 
+import { BRUTUS_ASK } from "@/components/brutus/ask-event";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -126,7 +127,12 @@ export function AppShell({
       if (e.key === "Escape" && !openModal()) setBrutusOpen(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const onAsk = () => setBrutusOpen(true);
+    window.addEventListener(BRUTUS_ASK, onAsk);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(BRUTUS_ASK, onAsk);
+    };
   }, []);
 
   function toggleCollapsed() {

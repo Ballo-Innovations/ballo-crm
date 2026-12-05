@@ -729,3 +729,81 @@ export function bestChannel(
     .sort((a, b) => b.rate - a.rate);
   return ranked[0]?.c ?? null;
 }
+
+/* ---------------------------------------------------------------- dashboard briefing ---- */
+
+/** How a person on today's list is tagged on the dashboard, by the play that put them there. */
+export const TODAY_TAG: Record<CampaignKey, { label: string; tone: "ink" | "signal" | "danger" | "soft" }> = {
+  renewals: { label: "Renewal", tone: "ink" },
+  closing_deals: { label: "Closing", tone: "signal" },
+  stalled_deals: { label: "Stalled", tone: "signal" },
+  at_risk: { label: "At risk", tone: "danger" },
+  new_leads: { label: "New lead", tone: "soft" },
+  lead_follow_up: { label: "Follow up", tone: "soft" },
+  lead_close_out: { label: "Close out", tone: "soft" },
+  upsell: { label: "Upsell", tone: "soft" },
+  quiet_key_accounts: { label: "Key account", tone: "soft" },
+  win_back: { label: "Win back", tone: "soft" },
+};
+
+export type BriefingPerson = {
+  id: string;
+  detail: string;
+  reason: string;
+  playKey: CampaignKey;
+};
+
+export type Briefing = { headline: string; detail: string; done: number; total: number };
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The company in a person's detail line ("Head of IT · Chambeshi Credit Union"). */
+export function companyOf(detail: string): string {
+  const parts = detail.split(" · ");
+  return parts[parts.length - 1]!.trim();
+}
+
+/**
+ * The one-sentence summary on top of the dashboard: what on today's list still needs the user,
+ * renewals and closing deals first, and how many of the list were already contacted today.
+ * Built from the list only, so it never states a number or a name the list does not hold.
+ */
+export function todayBriefing(people: BriefingPerson[], contacted: ReadonlySet<string>): Briefing {
+  const total = people.length;
+  const pending = people.filter((p) => !contacted.has(p.id));
+  const done = total - pending.length;
+  if (total === 0)
+    return { headline: "Nobody needs a message today.", detail: "New names appear here as renewals, closing deals and leads come up.", done, total };
+  if (pending.length === 0)
+    return { headline: "You have reached everyone on today's list.", detail: "Campaigns below are worth a look if you have time.", done, total };
+
+  const renewals = pending.filter((p) => p.playKey === "renewals").length;
+  const closing = pending.filter((p) => p.playKey === "closing_deals").length;
+  const atRisk = pending.filter((p) => p.playKey === "at_risk").length;
+  const parts = [
+    renewals && plural(renewals, "renewal", "renewals"),
+    closing && plural(closing, "deal closing", "deals closing"),
+    atRisk && plural(atRisk, "customer at risk", "customers at risk"),
+  ].filter(Boolean) as string[];
+  const subject =
+    parts.length === 0
+      ? plural(pending.length, "person is", "people are") + " worth a message"
+      : (parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`) +
+        (renewals + closing + atRisk === 1 ? " needs you" : " need you");
+  const headline = `${subject.charAt(0).toUpperCase()}${subject.slice(1)} today.`;
+  const detail = pending
+    .slice(0, 2)
+    .map((p) => `${companyOf(p.detail)}: ${p.reason.charAt(0).toLowerCase()}${p.reason.slice(1)}`)
+    .join("; ");
+  return { headline, detail: `${detail}.`, done, total };
+}
+
+/** Initials for an avatar: first letters of the first two words. */
+export function initialsOf(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+}

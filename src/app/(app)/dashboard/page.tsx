@@ -1,7 +1,6 @@
 import { SectionHeader } from "@/components/shell/section-header";
 import { Suspense } from "react";
-import { CampaignPrompts, TodayList } from "@/components/campaigns/campaign-prompts";
-import { CAMPAIGN_KEYS } from "@/modules/campaigns/service";
+import { TodayBriefing, TodayColumns } from "@/components/dashboards/today-panel";
 import type { Metadata } from "next";
 import { Term } from "@/components/shared/term";
 import Link from "next/link";
@@ -92,10 +91,7 @@ export default async function DashboardPage() {
         <SectionHeader />
       </div>
       <Suspense fallback={null}>
-        <CampaignPrompts user={user} keys={CAMPAIGN_KEYS} title="Campaigns worth running" />
-      </Suspense>
-      <Suspense fallback={null}>
-        <TodayList user={user} />
+        <TodayBriefing user={user} />
       </Suspense>
       <section
         aria-label="Key figures"
@@ -161,6 +157,10 @@ export default async function DashboardPage() {
           />
         </div>
       </section>
+
+      <Suspense fallback={null}>
+        <TodayColumns user={user} />
+      </Suspense>
 
       <section
         aria-labelledby="forecast-h"
