@@ -1,6 +1,18 @@
 "use client";
 
-import { useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { Mail, MessageSquareText, Mic } from "lucide-react";
+
+import { FilledNote, setFieldValue, useFill } from "@/components/assist/form-assist";
+import {
+  FORM_VIEW,
+  InputViews,
+  SayView,
+  TalkView,
+  useSpeechSupported,
+  useAssistFill,
+} from "@/components/assist/input-views";
+import { EngagementDrafts } from "@/components/assist/engagement-drafts";
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -283,6 +295,32 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
   const [accountId, setAccountId] = useState("");
   const [saving, startSaving] = useTransition();
   const account = accounts.find((a) => a.id === accountId);
+  const [view, setView] = useState<string>("talk");
+  const speech = useSpeechSupported();
+  const filler = useFill(form, ["title", "date", "productCode", "body"]);
+  // The contact and deal pickers remount when the account changes: set them once they have.
+  const pendingPicks = useRef<Record<string, string> | null>(null);
+
+  function applyValues(values: Record<string, string>, source: "brutus" | "rules") {
+    if ((LOGGABLE_TYPES as readonly string[]).includes(values.type ?? "")) setType(values.type as LoggableType);
+    if (values.accountId && accounts.some((a) => a.id === values.accountId)) {
+      pendingPicks.current = { contactId: values.contactId ?? "", opportunityId: values.opportunityId ?? "" };
+      setAccountId(values.accountId);
+    }
+    filler.apply(values, source);
+    setView(FORM_VIEW);
+  }
+  const ai = useAssistFill("engagement", applyValues);
+
+  useEffect(() => {
+    const picks = pendingPicks.current;
+    if (!picks) return;
+    pendingPicks.current = null;
+    for (const [name, value] of Object.entries(picks)) {
+      const el = form.current?.elements.namedItem(name);
+      if (value && el instanceof HTMLSelectElement) setFieldValue(el, value);
+    }
+  }, [accountId]);
 
   function fixing(name: string) {
     if (!(name in errors)) return;
@@ -310,6 +348,7 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
       }
       setErrors(res.error.fields ?? {});
       if (res.error.fields) {
+        setView(FORM_VIEW);
         notify.error("Fix the highlighted fields", { id: FIX_TOAST });
         const first = Object.keys(res.error.fields)[0];
         form.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
@@ -336,6 +375,50 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
       aria-label="Log engagement"
       className="flex flex-col gap-1"
     >
+      <InputViews
+        view={view}
+        onViewChange={setView}
+        views={[
+          {
+            key: "talk",
+            label: "Talk",
+            icon: Mic,
+            available: speech,
+            content: (
+              <TalkView
+                hint="Say what happened, with whom, at which account and when"
+                pending={ai.pending}
+                onText={(t) => ai.fill(t)}
+              />
+            ),
+          },
+          {
+            key: "type",
+            label: "Type it",
+            icon: MessageSquareText,
+            available: !speech,
+            content: (
+              <SayView
+                placeholder="For example: met Mutale at Kafue Agro yesterday, they want a quote"
+                pending={ai.pending}
+                onText={(t) => ai.fill(t)}
+              />
+            ),
+          },
+          {
+            key: "drafts",
+            label: "From your messages",
+            icon: Mail,
+            content: <EngagementDrafts onPick={(values) => applyValues(values, "rules")} />,
+          },
+        ]}
+        form={
+          <div className="flex flex-col gap-1">
+      <FilledNote
+        filled={filler.filled}
+        labels={{ title: "Title", date: "Date", productCode: "Product", body: "Notes" }}
+        onUndo={filler.undo}
+      />
       <div role="radiogroup" aria-label="Type" className="flex flex-col gap-1.5">
         {label("type", "What happened")}
         <div className="flex flex-wrap gap-1.5">
@@ -444,6 +527,9 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
         />
         {fieldError("body")}
       </label>
+          </div>
+        }
+      />
 
       <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onDone} disabled={saving}>

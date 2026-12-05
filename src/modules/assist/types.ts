@@ -75,8 +75,26 @@ export type FormCheck = { key: string; text: string; href?: string };
 
 export const MAX_FILL_TEXT = 4000;
 
+/**
+ * Every form an AI input view can fill (design system, "AI input modes on forms"): the smart
+ * forms above plus the forms that only get Fill. Values come back as the form's text fields.
+ */
+export const FILLABLE_FORMS = [...ASSIST_FORMS, "account", "contact", "engagement", "quote", "invite"] as const;
+export type FillableForm = (typeof FILLABLE_FORMS)[number];
+
+export const ACCOUNT_FIELDS = ["name", "website", "city", "employees", "sites"] as const;
+export const CONTACT_FIELDS = ["firstName", "lastName", "title", "email", "phone", "influence", "stance"] as const;
+export const ENGAGEMENT_FIELDS = ["type", "accountId", "contactId", "opportunityId", "title", "date", "productCode", "body"] as const;
+export const QUOTE_FIELDS = ["lines", "validUntil", "notes"] as const;
+
+/** One quote line as Fill returns it, JSON in the `lines` value. discountPct is a percentage the form turns into an amount. */
+export type QuoteLineFill = { productCode: string; quantity: string; termMonths: string; discountPct?: string };
+export const INVITE_FIELDS = ["name", "email", "role", "teamId"] as const;
+
 export const fillInputSchema = z.object({
-  form: z.enum(ASSIST_FORMS),
+  form: z.enum(FILLABLE_FORMS),
+  /** Ids that narrow the reading, for example the account a quote or engagement is for. */
+  context: z.record(z.string().max(40), z.string().max(200)).optional(),
   text: z
     .string()
     .trim()

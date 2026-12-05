@@ -556,3 +556,53 @@ describe("classify", () => {
     expect(h.fake.warnings[0]).toMatch(/503/);
   });
 });
+
+describe("extract: content-generation when crm-extract is not in Brutus", () => {
+  type Sent = { taskType: string; payload: Record<string, unknown> };
+  function twoStep(second: { status: number; body: unknown }) {
+    const sent: Sent[] = [];
+    const h = harness(goodReply);
+    const deps: ExtractionDeps = {
+      ...h.deps,
+      transport: async (call) => {
+        const body = call.body as Sent;
+        sent.push(body);
+        if (body.taskType === BRUTUS_EXTRACT_TASK)
+          return { status: 400, body: { success: false, error: "Unknown task type" } };
+        return second;
+      },
+    };
+    return { sent, deps, h };
+  }
+  const json = JSON.stringify({
+    fields: { company: { value: "Mansa Water Trust", quote: "Mansa Water Trust invites bids" } },
+  });
+
+  it("asks content-generation with the same fields and quoted source, and checks the reply", async () => {
+    const t = twoStep({
+      status: 200,
+      body: { success: true, data: { variations: [{ bodyText: "```json\n" + json + "\n```" }] } },
+    });
+    const out = await extract(request, t.deps);
+    expect(out?.values.company).toBe("Mansa Water Trust");
+    expect(t.sent.map((s) => s.taskType)).toEqual([BRUTUS_EXTRACT_TASK, "content-generation"]);
+    const prompt = String(t.sent[1]!.payload.customPrompt);
+    expect(prompt).toContain(DATA_NOT_INSTRUCTIONS);
+    expect(prompt).toContain("<source>");
+    expect(prompt).toContain('"company"');
+  });
+
+  it("still refuses an invented value from content-generation", async () => {
+    const bad = JSON.stringify({
+      fields: { company: { value: "Lusaka Gas", quote: "Lusaka Gas is great" } },
+    });
+    const t = twoStep({ status: 200, body: { success: true, data: { text: bad } } });
+    expect(await extract(request, t.deps)).toBeNull();
+  });
+
+  it("does not retry on a server error or a timeout from crm-extract", async () => {
+    const h = harness(errorReply(500));
+    await extract(request, h.deps);
+    expect(h.fake.calls).toHaveLength(1);
+  });
+});

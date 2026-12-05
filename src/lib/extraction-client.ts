@@ -14,11 +14,25 @@ import { BRUTUS_PRODUCT_ID, type Transport } from "./narrative-client";
 
 /**
  * The Brutus task for reading structured values out of text. It does not exist in Brutus yet
- * (lead engine spec, section 11: "Brutus extraction task: open"); until it does every call is
- * answered with an error and callers run their rules. Input and output: `ExtractTask`,
- * `ClassifyTask` and `readReply` below.
+ * (lead engine spec, section 11: "Brutus extraction task: open"). When Brutus answers that it
+ * does not know the task (400, 404 or 422), the same request goes once through the general
+ * `content-generation` task instead (`GENERAL_TASK`), and its reply passes the same checks.
+ * Input and output: `ExtractTask`, `ClassifyTask` and `readReply` below.
  */
 export const BRUTUS_EXTRACT_TASK = "crm-extract";
+/** Brutus's general task: the instructions, fields and quoted source are sent as one prompt. */
+export const GENERAL_TASK = "content-generation";
+/** crm-extract answers that mean "no such task here": the request is retried on GENERAL_TASK. */
+const NO_SUCH_TASK = new Set([400, 404, 422]);
+
+/** The prompt for GENERAL_TASK: the whole task as text, JSON reply only. */
+export function generalPrompt(payload: ExtractPayload): string {
+  const ask =
+    payload.mode === "extract"
+      ? `Fields to read (name, type, allowed values): ${JSON.stringify(payload.fields)}`
+      : `Labels: ${JSON.stringify(payload.labels)}`;
+  return `${payload.instructions}\nReply with the JSON only, no other words.\nWhat is being read: ${payload.kind}.\n${ask}\n${payload.source}`;
+}
 /** Reading a page takes longer than wording a sentence; steps time out at 10 s (E13-03). */
 export const EXTRACT_TIMEOUT_MS = 8000;
 /** Longer text is cut at the last space before this many characters, the same way every time. */
@@ -386,7 +400,12 @@ export function readReply(body: unknown): { value: unknown; model: string } | nu
   const model = typeof metadata?.model === "string" ? metadata.model : "brutus";
   if (data.result && typeof data.result === "object") return { value: data.result, model };
   if ("fields" in data || "label" in data) return { value: data, model };
-  const raw = typeof data.text === "string" ? data.text : data.json;
+  // content-generation answers with copy variations; the first one's text is the JSON.
+  const variation = Array.isArray(data.variations)
+    ? (data.variations[0] as { bodyText?: unknown } | undefined)?.bodyText
+    : undefined;
+  const raw =
+    typeof data.text === "string" ? data.text : typeof variation === "string" ? variation : data.json;
   if (typeof raw !== "string") return null;
   const json = raw
     .trim()
@@ -475,15 +494,24 @@ async function run<R>(job: Job<R>, deps: ExtractionDeps): Promise<R | null> {
     if (!(await deps.budget.take(label))) return fail("the daily AI allowance is used up");
 
     const timeoutMs = deps.timeoutMs ?? EXTRACT_TIMEOUT_MS;
-    const res = await withTimeout(
-      deps.transport({
-        url: `${url.replace(/\/+$/, "")}/brutus/v1/tasks`,
-        apiKey,
+    const call = (body: unknown) =>
+      withTimeout(
+        deps.transport({ url: `${url.replace(/\/+$/, "")}/brutus/v1/tasks`, apiKey, timeoutMs, body }),
         timeoutMs,
-        body: { productId: BRUTUS_PRODUCT_ID, taskType: BRUTUS_EXTRACT_TASK, payload: job.payload },
-      }),
-      timeoutMs,
-    );
+      );
+    let res = await call({
+      productId: BRUTUS_PRODUCT_ID,
+      taskType: BRUTUS_EXTRACT_TASK,
+      payload: job.payload,
+    });
+    if (NO_SUCH_TASK.has(res.status)) {
+      const prompt = generalPrompt(job.payload);
+      res = await call({
+        productId: BRUTUS_PRODUCT_ID,
+        taskType: GENERAL_TASK,
+        payload: { intent: prompt, customPrompt: prompt, variationCount: 1 },
+      });
+    }
     if (res.status < 200 || res.status >= 300) return fail(`Brutus answered ${res.status}`);
     const reply = readReply(res.body);
     if (!reply) return fail("Brutus sent a reply that could not be read");

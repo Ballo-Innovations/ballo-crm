@@ -16,6 +16,7 @@ import {
 import { leadAllowance, planAllows } from "./plans";
 import { tenantDb } from "./tenant-db";
 import {
+  BRUTUS_PRODUCT_ID,
   narrate,
   type NarrativeDeps,
   type NarrativeKind,
@@ -235,6 +236,72 @@ export async function classifyText<L extends string>(
     const ready = await aiDeps(organisationId, deps, opts);
     return ready ? await classify(request, ready) : null;
   } catch {
+    return null;
+  }
+}
+
+/** A person read off a business card photo by Brutus (`contact-extract` with images). */
+export type CardContact = {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  phone?: string;
+  company?: string;
+  jobTitle?: string;
+};
+
+/** Reading an image goes through a vision model first: it gets longer than text extraction. */
+export const CARD_TIMEOUT_MS = 25_000;
+
+/** The first contact in a `contact-extract` reply, or null. Pure; exported for tests. */
+export function readCardReply(body: unknown): CardContact | null {
+  if (!body || typeof body !== "object") return null;
+  const { success, data } = body as { success?: unknown; data?: { contacts?: unknown } | null };
+  if (success !== true || !data || !Array.isArray(data.contacts)) return null;
+  const c = data.contacts[0] as Record<string, unknown> | undefined;
+  if (!c) return null;
+  const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : undefined);
+  const custom = (c.customFields ?? {}) as Record<string, unknown>;
+  const out: CardContact = {
+    firstName: s(c.firstName),
+    lastName: s(c.lastName),
+    email: s(c.email),
+    phone: s(c.phoneNumber),
+    company: s(custom.company),
+    jobTitle: s(custom.jobTitle),
+  };
+  return out.email || out.phone || out.firstName ? out : null;
+}
+
+/**
+ * The person on a business card photo (a `data:image/...` URL), read by Brutus. Null, never a
+ * throw, when the plan has no AI, the allowance is used up, the key is unset, or Brutus fails or
+ * finds nobody: the caller then asks for the details another way. Not cached: photos differ.
+ */
+export async function readBusinessCard(
+  organisationId: string,
+  image: string,
+  deps: Partial<ExtractionDeps> = {},
+): Promise<CardContact | null> {
+  try {
+    const ready = await aiDeps(organisationId, deps, {});
+    if (!ready) return null;
+    const { url, apiKey } = ready.env;
+    if (!url || !apiKey) return null;
+    if (!(await ready.budget.take("card"))) return null;
+    const res = await ready.transport({
+      url: `${url.replace(/\/+$/, "")}/brutus/v1/tasks`,
+      apiKey,
+      timeoutMs: CARD_TIMEOUT_MS,
+      body: { productId: BRUTUS_PRODUCT_ID, taskType: "contact-extract", payload: { images: [image] } },
+    });
+    if (res.status < 200 || res.status >= 300) {
+      ready.warn(`[llm] card: Brutus answered ${res.status}`);
+      return null;
+    }
+    return readCardReply(res.body);
+  } catch (err) {
+    process.stderr.write(`[llm] card: ${String(err)}\n`);
     return null;
   }
 }

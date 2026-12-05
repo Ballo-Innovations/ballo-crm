@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Mail, MailX, Plus, Send, UserX } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
+import { Mail, MailX, MessageSquareText, Plus, Send, UserX } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+import { FilledNote, useFill } from "@/components/assist/form-assist";
+import { FORM_VIEW, InputViews, SayView, useAssistFill } from "@/components/assist/input-views";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -150,13 +152,50 @@ export function UsersTab({
 }
 
 const FIX_TOAST = "user-form-errors";
+const FILL_NAMES = ["name", "email", "teamId"] as const;
+const FILL_LABELS = { name: "Name", email: "Work email", teamId: "Team", role: "Role" };
+
+/**
+ * "Say it" on the user and invite forms (design system, "AI input modes on forms"): one sentence
+ * fills the form, which then opens to check. The form view stays available, and opens on errors.
+ */
+function useSayIt(setRole: (role: string) => void) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const filler = useFill(formRef, FILL_NAMES);
+  const [view, setView] = useState("say");
+  const ai = useAssistFill("invite", (values, source) => {
+    filler.apply(values, source);
+    if (values.role) setRole(values.role);
+    setView(FORM_VIEW);
+  });
+  const say = (example: string) => ({
+    key: "say",
+    label: "Say it",
+    icon: MessageSquareText,
+    content: (
+      <SayView
+        placeholder={example}
+        pending={ai.pending}
+        onText={(t) => ai.fill(t)}
+      />
+    ),
+  });
+  return { formRef, filler, view, setView, say };
+}
 
 function NewUserForm({ onDone }: { onDone: () => void }) {
   const [role, setRole] = useState("REP");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, start] = useTransition();
+  const sayIt = useSayIt(setRole);
   return (
+    <InputViews
+      view={sayIt.view}
+      onViewChange={sayIt.setView}
+      views={[sayIt.say("For example: add Peter Zulu, peter@luangwanet.co.zm, as a sales manager")]}
+      form={
     <form
+      ref={sayIt.formRef}
       aria-label="New user"
       noValidate
       className="flex flex-col gap-1"
@@ -179,12 +218,15 @@ function NewUserForm({ onDone }: { onDone: () => void }) {
             return;
           }
           setErrors(res.error.fields ?? {});
-          if (res.error.fields) notify.error("Fix the highlighted fields", { id: FIX_TOAST });
-          else notify.error(res.error.message);
+          if (res.error.fields) {
+            sayIt.setView(FORM_VIEW);
+            notify.error("Fix the highlighted fields", { id: FIX_TOAST });
+          } else notify.error(res.error.message);
         });
       }}
     >
-      <PillField name="name" label="Name" error={errors.name} autoFocus />
+      <FilledNote filled={sayIt.filler.filled} labels={FILL_LABELS} onUndo={sayIt.filler.undo} />
+      <PillField name="name" label="Name" error={errors.name} />
       <PillField name="email" type="email" label="Work email" error={errors.email} />
       <PillField name="teamId" label="Team (optional)" error={errors.teamId} />
       <PillField
@@ -205,6 +247,8 @@ function NewUserForm({ onDone }: { onDone: () => void }) {
         </AppButton>
       </DrawerActions>
     </form>
+      }
+    />
   );
 }
 
@@ -213,8 +257,15 @@ function InviteForm({ onDone }: { onDone: () => void }) {
   const [role, setRole] = useState("REP");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sending, start] = useTransition();
+  const sayIt = useSayIt(setRole);
   return (
+    <InputViews
+      view={sayIt.view}
+      onViewChange={sayIt.setView}
+      views={[sayIt.say("For example: invite joseph@luangwanet.co.zm as read only, finance")]}
+      form={
     <form
+      ref={sayIt.formRef}
       aria-label="Invite by email"
       noValidate
       className="flex flex-col gap-1"
@@ -235,18 +286,20 @@ function InviteForm({ onDone }: { onDone: () => void }) {
             return;
           }
           setErrors(res.error.fields ?? {});
-          if (res.error.fields) notify.error("Fix the highlighted fields", { id: FIX_TOAST });
-          else notify.error(res.error.message);
+          if (res.error.fields) {
+            sayIt.setView(FORM_VIEW);
+            notify.error("Fix the highlighted fields", { id: FIX_TOAST });
+          } else notify.error(res.error.message);
         });
       }}
     >
+      <FilledNote filled={sayIt.filler.filled} labels={FILL_LABELS} onUndo={sayIt.filler.undo} />
       <PillField
         name="email"
         type="email"
         label="Work email"
         help="We email a link that works once, for 7 days."
         error={errors.email}
-        autoFocus
       />
       <PillField name="teamId" label="Team (optional)" error={errors.teamId} />
       <RolePicker value={role} onChange={setRole} error={errors.role} />
@@ -259,6 +312,8 @@ function InviteForm({ onDone }: { onDone: () => void }) {
         </AppButton>
       </DrawerActions>
     </form>
+      }
+    />
   );
 }
 
