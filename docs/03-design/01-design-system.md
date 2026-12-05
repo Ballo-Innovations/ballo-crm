@@ -759,8 +759,13 @@ them render on the `/kit` page.
 ## AI input modes on forms (decided 2026-12-06)
 
 Forms offer more than one way to enter data. "Form" is the normal form; the other modes fill
-it, so the person always checks the values in the form and saves from there. A mode switch sits
-at the top of the form (segmented pills, Form first). Options pages:
+it, so the person always checks the values in the form and saves from there.
+
+Switcher (decided 2026-12-06, option C): round 36px icon buttons on the right of the row under the
+drawer title, active one filled ink; on the left the current view's name in muted text. The AI
+view is always first and is the default; the Form view (pencil icon) is always last. Icons are
+lucide line icons, each with an aria-label and tooltip. Mock: `reference/ai-forms/final.html`.
+Options pages:
 `docs/03-design/reference/ai-forms/`.
 
 | Form | Modes | Notes |
