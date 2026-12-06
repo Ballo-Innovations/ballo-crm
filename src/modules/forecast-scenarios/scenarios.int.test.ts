@@ -27,7 +27,14 @@ beforeAll(async () => {
   });
   const deal = (ownerId: string, o: Record<string, unknown>) =>
     org.db.opportunity.create({
-      data: { accountId: account.id, name: `${TAG} deal`, ownerId, amount: 0, ...o },
+      data: {
+        accountId: account.id,
+        name: `${TAG} deal`,
+        ownerId,
+        amount: 0,
+        closeDate: new Date("2031-02-20"),
+        ...o,
+      },
     });
   await deal(rep.id, {
     stage: "CLOSED_WON",
