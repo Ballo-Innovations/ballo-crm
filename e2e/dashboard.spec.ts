@@ -125,7 +125,7 @@ test("top accounts link to Account 360 and the tour chart explains itself", asyn
   await expect(chart).toContainText("Share of closed deals that were won (%)");
   // With closed deals there are two bars and a "what this means" line; without, a clear note.
   if (await chart.getByTestId("tour-with").count()) {
-    await expect(chart.getByTestId("tour-with")).toContainText("Toured the data centre");
+    await expect(chart.getByTestId("tour-with")).toContainText("Had a site visit");
     await expect(chart.getByTestId("tour-without")).toContainText("No tour");
     await expect(chart.getByTestId("tour-meaning")).toContainText("What this means");
     await expect(chart.getByTestId("tour-with")).toHaveAttribute(

@@ -10,6 +10,7 @@ import { Banknote, CalendarRange, Crosshair, Percent, Timer, TrendingUp } from "
 import { ForecastChart } from "@/components/charts/forecast-chart";
 import { VsiTable } from "@/components/dashboards/vsi-table";
 import { TourChart } from "@/components/charts/tour-chart";
+import { getIndustryView } from "@/modules/industry/queries";
 import { SectorName } from "@/components/sectors/sectors-provider";
 import { PinnedReports } from "@/components/reports/pinned-reports";
 import { KpiCard } from "@/components/shared/kpi-card";
@@ -34,6 +35,9 @@ export default async function DashboardPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login?callbackUrl=%2Fdashboard");
   const fmt = await formatterFor(user.organisationId);
+  // E20-10: the visit is named in the organisation's words.
+  const visit = (await getIndustryView(user.organisationId)).vocabulary.labels.engagementType
+    .DC_TOUR;
 
   if (!can(user, "dashboards.executive")) {
     return (
@@ -258,14 +262,14 @@ export default async function DashboardPage() {
         >
           <div>
             <h2 id="tour-h" className="text-lg font-semibold">
-              Data-centre tours and win rate
+              {visit} and win rate
             </h2>
             <p className="text-mute text-sm">
-              Share of closed deals that were won (%), on accounts that toured the data centre
-              against accounts that did not.
+              Share of closed deals that were won (%), with a {visit.toLowerCase()} against without
+              one.
             </p>
           </div>
-          <TourChart tour={tour} />
+          <TourChart tour={tour} visit={visit} />
         </section>
       </div>
       <PinnedReports user={user} />

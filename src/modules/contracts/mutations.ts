@@ -436,6 +436,7 @@ export async function generateContractPdf(user: SessionUser, id: string, deps: D
     title: contract.title,
     text,
     reference: `Contract ${contract.id}`,
+    issuer: (await mailContext(user.organisationId)).orgName,
   });
   const key = storageKeys.pdf(contract.id);
   await store.put(key, pdf, "application/pdf");

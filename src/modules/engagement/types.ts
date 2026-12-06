@@ -19,7 +19,7 @@ export type LoggableType = (typeof LOGGABLE_TYPES)[number];
 export const ENGAGEMENT_TYPES = Object.values(EngagementType);
 
 export const ENGAGEMENT_TYPE_LABEL: Record<EngagementType, string> = {
-  DC_TOUR: "Data-centre tour",
+  DC_TOUR: "Site visit",
   DEMO: "Demo",
   EVENT: "Event",
   MEETING: "Meeting",
@@ -40,7 +40,7 @@ const TITLE_HINT = 'Say what it was, like "DRaaS demo for IT".';
  * a UTC instant with `occurredAtFromDate`, since that needs "now".
  */
 export const logEventInputSchema = z.object({
-  type: z.enum(LOGGABLE_TYPES, { error: "Pick what happened: DC tour, demo, event or meeting." }),
+  type: z.enum(LOGGABLE_TYPES, { error: "Pick what happened from the list." }),
   accountId: z.string({ error: "Pick the account." }).trim().min(1, "Pick the account."),
   contactId: optionalId,
   opportunityId: optionalId,

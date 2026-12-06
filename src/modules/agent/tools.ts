@@ -775,7 +775,7 @@ const READS: ToolDef[] = [
     name: "list_engagement",
     kind: "read",
     description:
-      "Recent engagement events (DC tours, demos, events, meetings, calls, notes), newest first, optionally matching words.",
+      "Recent engagement events (site visits, demos, events, meetings, calls, notes), newest first, optionally matching words.",
     parameters: { query: str("Account or words to match") },
     activity: "Reading recent engagement",
     allowed: canDo("records.view"),
@@ -1733,7 +1733,7 @@ const WRITES: ToolDef[] = [
     name: "log_engagement",
     kind: "write",
     description:
-      "Log a DC tour, demo, event or meeting on an account. Adds to its engagement score.",
+      "Log a site visit, demo, event or meeting on an account. Adds to its engagement score.",
     parameters: {
       accountId: str("Account id", true),
       type: str("What it was", true, LOGGABLE_TYPES),

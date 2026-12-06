@@ -227,7 +227,7 @@ export type AccountSection = (typeof ACCOUNT_SECTIONS)[number]["key"];
 export const EVENT_TYPES = Object.values(EngagementType);
 
 export const EVENT_TYPE_LABEL: Record<EngagementType, string> = {
-  DC_TOUR: "Data-centre tour",
+  DC_TOUR: "Site visit",
   DEMO: "Demo",
   EVENT: "Event",
   MEETING: "Meeting",
