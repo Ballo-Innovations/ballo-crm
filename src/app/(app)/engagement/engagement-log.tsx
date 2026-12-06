@@ -407,7 +407,7 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
           },
           {
             key: "drafts",
-            label: "From your messages",
+            label: "From messages and calendar",
             icon: Mail,
             content: <EngagementDrafts onPick={(values) => applyValues(values, "rules")} />,
           },

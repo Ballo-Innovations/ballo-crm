@@ -20,7 +20,11 @@ import { CustomFieldInputs } from "@/components/customfields/custom-field-inputs
 import { PillField } from "@/components/shared/pill-field";
 import { useSectors } from "@/components/sectors/sectors-provider";
 import { cn } from "@/lib/utils";
-import { createAccountAction, updateAccountAction } from "@/modules/accounts/actions";
+import {
+  createAccountAction,
+  createContactAction,
+  updateAccountAction,
+} from "@/modules/accounts/actions";
 import { researchCompanyAction } from "@/modules/assist/actions";
 import type { ResearchResult } from "@/modules/assist/research";
 import { ACCOUNT_FIELDS } from "@/modules/assist/types";
@@ -83,6 +87,17 @@ export function AccountForm({
     filler.apply(values, source);
     setView(FORM_VIEW);
   });
+  // The person the pasted text is from, added as the new account's contact when it is saved.
+  const [contact, setContact] = useState<Record<string, string> | null>(null);
+  const [addContact, setAddContact] = useState(true);
+  const contactFill = useAssistFill("contact", (values) => {
+    setContact(values.firstName && values.lastName ? values : null);
+    setAddContact(true);
+  }, { quiet: true });
+  function pasted(text: string) {
+    paste.fill(text);
+    if (creating) contactFill.fill(text);
+  }
 
   function fixing(name: string) {
     if (!(name in errors)) return;
@@ -104,7 +119,19 @@ export function AccountForm({
       if (res.ok) {
         notify.dismiss(FIX_TOAST);
         if (creating) {
-          notify.success("Account created");
+          if (contact && addContact) {
+            const added = await createContactAction(res.data.id, contact).catch(() => null);
+            if (added?.ok) {
+              notify.success(`Account created, with ${contact.firstName} ${contact.lastName} as a contact`);
+            } else {
+              notify.success("Account created");
+              notify.error(
+                `${contact.firstName} ${contact.lastName} wasn't added as a contact: ${added?.error.message ?? "try again from Contacts"}`,
+              );
+            }
+          } else {
+            notify.success("Account created");
+          }
           router.push(`/accounts?open=${res.data.id}`);
           return;
         }
@@ -195,8 +222,8 @@ export function AccountForm({
                   content: (
                     <PasteView
                       placeholder="Paste an email, a signature or text from their website"
-                      pending={paste.pending}
-                      onText={(t) => paste.fill(t)}
+                      pending={paste.pending || contactFill.pending}
+                      onText={pasted}
                     />
                   ),
                 },
@@ -210,6 +237,25 @@ export function AccountForm({
               labels={{ name: "Name", website: "Website", city: "City", employees: "Employees", sites: "Sites" }}
               onUndo={filler.undo}
             />
+            {creating && contact && (
+              <label className="bg-soft flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-[13px]">
+                <input
+                  type="checkbox"
+                  checked={addContact}
+                  onChange={(e) => setAddContact(e.target.checked)}
+                  className="accent-ink mt-0.5 size-4"
+                />
+                <span>
+                  <span className="font-semibold">
+                    Also add {contact.firstName} {contact.lastName} as a contact
+                  </span>
+                  <span className="text-mute block">
+                    {[contact.title, contact.email, contact.phone].filter(Boolean).join(" · ") ||
+                      "Found in the text you pasted"}
+                  </span>
+                </span>
+              </label>
+            )}
       <PillField name="name" label="Name" defaultValue={account.name} error={errors.name} />
       {select(
         "sector",

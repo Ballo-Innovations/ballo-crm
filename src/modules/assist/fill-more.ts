@@ -23,7 +23,22 @@ type MoreForm = "account" | "contact" | "engagement" | "quote" | "invite";
 const text = (description: string) => z.string().describe(description).optional();
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
-async function contextFor(user: RbacUser, form: MoreForm, accountId?: string): Promise<FillMoreContext> {
+/** Team keys the form already knows ("lusaka,copperbelt"): people's teams are free-text keys. */
+function teamKeys(raw: string | undefined): { id: string; name: string }[] {
+  return (raw ?? "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter((t) => t && t.length <= 40)
+    .slice(0, 50)
+    .map((t) => ({ id: t, name: t }));
+}
+
+async function contextFor(
+  user: RbacUser,
+  form: MoreForm,
+  accountId?: string,
+  knownTeams?: string,
+): Promise<FillMoreContext> {
   const db = tenantDb(user.organisationId);
   const now = new Date();
   const needAccounts = form === "engagement";
@@ -57,7 +72,9 @@ async function contextFor(user: RbacUser, form: MoreForm, accountId?: string): P
       opportunities: a.opportunities,
     })),
     catalogue,
-    teams,
+    teams: [...teams.map((t) => ({ id: t.name, name: t.name })), ...teamKeys(knownTeams)].filter(
+      (t, i, all) => all.findIndex((x) => x.id === t.id) === i,
+    ),
   };
 }
 
@@ -204,7 +221,7 @@ export async function fillMore(
   context: Record<string, string> = {},
   deps: Partial<ExtractionDeps> = {},
 ): Promise<FillResult> {
-  const ctx = await contextFor(user, form, context.accountId);
+  const ctx = await contextFor(user, form, context.accountId, context.teams);
   const rules = rulesFillMore(form, source, ctx);
   const refId = `assist:${form}:${createHash("sha256").update(source).digest("hex").slice(0, 16)}`;
   const out = await extractStructured(

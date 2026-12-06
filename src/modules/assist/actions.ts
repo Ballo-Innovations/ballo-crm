@@ -11,11 +11,12 @@ import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
 import { readCard } from "./card";
-import { engagementDrafts, type EngagementDraft } from "./drafts";
+import { calendarDrafts, engagementDrafts, type EngagementDraft } from "./drafts";
 import { fillForm } from "./fill";
 import { planGoal } from "./goal";
 import { researchCompany, type ResearchResult } from "./research";
-import { reportFromWords, type WordsResult } from "./report-words";
+import { reportFromWordsWithBrutus } from "./report";
+import type { WordsResult } from "./report-words";
 import { checkDefinition } from "@/modules/reports/service";
 import { definitionSchema, type ReportDefinition } from "@/modules/reports/types";
 import { getDealHints, getLeadHints } from "./queries";
@@ -86,11 +87,23 @@ const wordsSchema = z.string().trim().min(1, "Say what you want to see.").max(50
 export async function reportFromWordsAction(
   text: string,
   base: ReportDefinition | null,
-): Promise<AssistResult<WordsResult>> {
-  return run(async () => {
-    const res = reportFromWords(wordsSchema.parse(text), base ? definitionSchema.parse(base) : null);
+): Promise<AssistResult<WordsResult & { source: "brutus" | "rules" }>> {
+  return run(async (user) => {
+    const res = await reportFromWordsWithBrutus(
+      user,
+      wordsSchema.parse(text),
+      base ? definitionSchema.parse(base) : null,
+    );
     const problems = checkDefinition(res.definition);
     if (problems.length) throw new AppError("VALIDATION", problems[0]!);
     return res;
   });
+}
+
+/** Engagements found in the person's calendar (.ics link or file), for the Log engagement form. */
+export async function calendarDraftsAction(input: {
+  url?: string;
+  ics?: string;
+}): Promise<AssistResult<EngagementDraft[]>> {
+  return run((user) => calendarDrafts(user, input));
 }

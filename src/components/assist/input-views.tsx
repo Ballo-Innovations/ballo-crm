@@ -127,20 +127,24 @@ export function InputViews({
 export function useAssistFill(
   form: FillableForm,
   onValues: (values: Record<string, string>, source: "brutus" | "rules") => void,
+  /** quiet: no toasts, for a second reading of the same text (the account form's contact). */
+  opts: { quiet?: boolean } = {},
 ) {
   const [pending, start] = useTransition();
   function fill(text: string, context?: Record<string, string>) {
     if (text.trim().length < 3) {
+      if (opts.quiet) return;
       notify.info("Give Brutus a bit more to go on.");
       return;
     }
     start(async () => {
       const res = await fillFormAction({ form, text, context });
       if (!res.ok) {
-        notify.error(res.error.message);
+        if (!opts.quiet) notify.error(res.error.message);
         return;
       }
       if (Object.keys(res.data.values).length === 0) {
+        if (opts.quiet) return onValues({}, res.data.source);
         notify.info("Nothing in that fits this form. Try more detail, or use the form.");
         return;
       }

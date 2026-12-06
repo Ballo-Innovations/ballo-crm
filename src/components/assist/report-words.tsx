@@ -48,7 +48,9 @@ function useWords(onBuilt: (d: ReportDefinition) => void) {
         return;
       }
       onBuilt(res.data.definition);
-      then?.(`Done: ${res.data.understood.join(", ") || "updated"}.`);
+      then?.(
+        `${res.data.source === "brutus" ? "Done" : "Done (read without Brutus)"}: ${res.data.understood.join(", ") || "updated"}.`,
+      );
     });
   }
   return { ask, pending, problem };

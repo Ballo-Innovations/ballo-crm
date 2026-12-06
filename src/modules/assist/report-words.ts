@@ -219,3 +219,71 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
   const unchanged = !!base && JSON.stringify(def) === JSON.stringify(base);
   return { definition: def, understood, unchanged };
 }
+
+/** What Brutus read from a report request (assist `report.ts`), already checked against the text. */
+export type ReportAi = {
+  source?: ReportSource;
+  groupBy?: string;
+  measure?: "count" | "sum" | "avg";
+  measureField?: string;
+  view?: "table" | "bar" | "line";
+  /** "field=VALUE" for choice filters, for example "grade=GOLD". */
+  choices?: string[];
+  atLeast?: number;
+  atMost?: number;
+};
+
+/**
+ * Brutus's reading laid over the rules' result: what Brutus read wins where it fits the source,
+ * the rest stays as the rules (or the report on screen) had it. Pure; the caller checks the result.
+ */
+export function applyReportAi(rules: WordsResult, ai: ReportAi, base: ReportDefinition | null): WordsResult {
+  const understood = [...rules.understood];
+  let def: ReportDefinition = { ...rules.definition, filters: [...rules.definition.filters] };
+  if (ai.source && ai.source !== def.source && (!base || ai.source !== base.source || !rules.understood.length)) {
+    const fresh = reportFromWords(SOURCE_LABEL[ai.source], null).definition;
+    def = { ...fresh, pinned: def.pinned };
+    understood.unshift(`about ${SOURCE_LABEL[ai.source].toLowerCase()}`);
+  }
+  const fields = SOURCE_FIELDS[def.source];
+  const field = (k?: string) => (k ? fields.find((f) => f.key === k) : undefined);
+  const g = field(ai.groupBy);
+  if (g && g.kind !== "number" && g.kind !== "money" && def.groupBy !== g.key) {
+    def.groupBy = g.key;
+    understood.push(`grouped by ${g.label.toLowerCase()}`);
+    if (def.view === "table") def.view = g.kind === "date" ? "line" : "bar";
+  }
+  if (ai.measure === "count") def.measure = { fn: "count", field: null };
+  else if (ai.measure) {
+    const m = field(ai.measureField) ?? field(def.measure.field ?? undefined) ?? fields.find((f) => f.kind === "money");
+    if (m && (m.kind === "money" || m.kind === "number")) def.measure = { fn: ai.measure, field: m.key };
+  }
+  for (const c of ai.choices ?? []) {
+    const [k, v] = c.split("=");
+    const f = field(k);
+    if (!f || f.kind !== "enum" || !v || !f.values?.includes(v)) continue;
+    if (def.filters.some((x) => x.field === f.key && x.value === v)) continue;
+    def.filters = [...def.filters.filter((x) => x.field !== f.key), { field: f.key, op: "is", value: v }];
+    understood.push(`${f.label.toLowerCase()} is ${v.toLowerCase().replace(/_/g, " ")}`);
+  }
+  const money = fields.find((f) => f.key === def.measure.field) ?? fields.find((f) => f.kind === "money");
+  for (const [n, op] of [[ai.atLeast, "gte"], [ai.atMost, "lte"]] as const) {
+    if (n === undefined || !money || def.filters.some((x) => x.op === op)) continue;
+    def.filters.push({ field: money.key, op, value: String(n) });
+  }
+  if (ai.view && (ai.view === "table" || def.groupBy)) def.view = ai.view;
+  if (!def.groupBy) def.view = "table";
+  const unchanged = !!base && JSON.stringify(def) === JSON.stringify(base);
+  return { definition: def, understood: [...new Set(understood)], unchanged };
+}
+
+/** Every groupable key, measurable key and "field=VALUE" choice across the sources, for Brutus. */
+export function reportVocabulary() {
+  const all = Object.values(SOURCE_FIELDS).flat();
+  const uniq = (xs: string[]) => [...new Set(xs)];
+  return {
+    groupBy: uniq(all.filter((f) => f.kind !== "number" && f.kind !== "money").map((f) => f.key)),
+    measureField: uniq(all.filter((f) => f.kind === "number" || f.kind === "money").map((f) => f.key)),
+    choices: uniq(all.flatMap((f) => (f.kind === "enum" ? (f.values ?? []).map((v) => `${f.key}=${v}`) : []))),
+  };
+}
