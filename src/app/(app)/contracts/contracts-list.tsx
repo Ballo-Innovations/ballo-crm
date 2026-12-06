@@ -252,7 +252,7 @@ export function ContractsList({
                         fmt.moneyCompact(k.value)
                       )}
                     </p>
-                    <p className="text-[11px] leading-tight opacity-75 md:text-xs">
+                    <p className="text-xs leading-tight opacity-75 md:text-xs">
                       {k.label}
                       <span className="block">{k.note}</span>
                     </p>

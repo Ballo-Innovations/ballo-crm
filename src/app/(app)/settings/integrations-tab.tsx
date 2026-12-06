@@ -164,7 +164,7 @@ function LogRow({ row, fresh }: { row: IntegrationLogView; fresh: boolean }) {
             {row.direction === "IN" ? "In" : "Out"} · {row.op}
           </span>
           {row.failed && (
-            <span className="bg-danger rounded-full px-2 py-px text-[11px] font-semibold text-white">
+            <span className="bg-danger rounded-full px-2 py-px text-xs font-semibold text-white">
               Failed
             </span>
           )}

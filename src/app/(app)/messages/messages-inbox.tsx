@@ -387,7 +387,7 @@ function ConversationItem({
           >
             {r.name}
           </span>
-          <span className="text-mute shrink-0 text-[11px] tabular-nums">
+          <span className="text-mute shrink-0 text-xs tabular-nums">
             {when(fmt, r.lastAt, now)}
           </span>
         </span>
