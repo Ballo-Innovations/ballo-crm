@@ -155,6 +155,7 @@ export const organisationIndustryRow = cache(async (organisationId: string) => {
       industryPack: true,
       vocabulary: true,
       disabledFeatures: true,
+      serves: true,
     },
   });
   return (
@@ -164,6 +165,7 @@ export const organisationIndustryRow = cache(async (organisationId: string) => {
       industryPack: "b2b",
       vocabulary: null,
       disabledFeatures: [] as string[],
+      serves: "ORGANISATIONS" as const,
     }
   );
 });
@@ -174,7 +176,12 @@ export const organisationIndustryRow = cache(async (organisationId: string) => {
  */
 export async function storeIndustrySettings(
   organisationId: string,
-  data: { industryPack: string; vocabulary: object; disabledFeatures: string[] },
+  data: {
+    industryPack: string;
+    vocabulary: object;
+    disabledFeatures: string[];
+    serves?: "ORGANISATIONS" | "PEOPLE" | "BOTH";
+  },
 ): Promise<void> {
   await db.organisation.update({ where: { id: organisationId }, data });
 }

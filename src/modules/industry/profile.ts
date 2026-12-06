@@ -12,16 +12,18 @@ import {
   LABEL_GROUPS,
   NOUN_KEYS,
   vocabularyOverridesSchema,
+  servesSchema,
   wordSchema,
   type FeatureKey,
   type VocabularyOverrides,
 } from "./types";
 import { PACKS } from "./packs";
-import { CommitteeRole, EngagementType, Lifecycle, Tier } from "@prisma/client";
+import { CommitteeRole, EngagementType, Lifecycle, Tier, type Serves } from "@prisma/client";
 
 /** An establishment's profile: the pack it starts from, its own words and switched-off features. */
 export type IndustryProfile = {
   pack: string;
+  serves: Serves;
   vocabulary: VocabularyOverrides;
   disabledFeatures: FeatureKey[];
 };
@@ -45,7 +47,12 @@ function cleanWord(raw: unknown): string | undefined {
 /** The profile when Brutus cannot help: the pack the description suggests, as it is. */
 export function templateProfile(description: string): IndustryProfile {
   const pack = matchPack(description);
-  return { pack, vocabulary: {}, disabledFeatures: [...packFor(pack).disabledFeatures] };
+  return {
+    pack,
+    serves: packFor(pack).serves,
+    vocabulary: {},
+    disabledFeatures: [...packFor(pack).disabledFeatures],
+  };
 }
 
 /** Takes the profile part of a Brutus reply, keeping only what passes the rules. */
@@ -92,7 +99,13 @@ export function acceptProfile(raw: unknown, description: string): IndustryProfil
 
   // Belt and braces: what is stored must pass the stored schema.
   const parsed = vocabularyOverridesSchema.safeParse(vocabulary);
-  return { pack: base, vocabulary: parsed.success ? parsed.data : {}, disabledFeatures: off };
+  const serves = servesSchema.safeParse(raw.serves);
+  return {
+    pack: base,
+    serves: serves.success ? serves.data : packFor(base).serves,
+    vocabulary: parsed.success ? parsed.data : {},
+    disabledFeatures: off,
+  };
 }
 
 /** What Brutus is told about the profile it should send back. */
@@ -102,6 +115,7 @@ export function profilePromptLines(): string[] {
   );
   return [
     "Also propose how the CRM should talk to this organisation, so it reads as if built for it.",
+    `"serves": "ORGANISATIONS" when it mainly serves companies or institutions, "PEOPLE" when it serves individuals (members, patients, parents, clients), "BOTH" when it serves both.`,
     `"kind": what it is in a few words (for example "Football club", "Law firm", "Church").`,
     `"base": the closest starting point, one of ${PACKS.map((p) => p.key).join(", ")} ("custom" when none fits).`,
     `"nouns": the word it uses, singular and plural, for each of: ${NOUN_KEYS.join(", ")}. account is the organisation or household it serves, contact a person there, lead a new enquiry or first contact, deal the thing it is working towards with someone, pipeline the journey those go through, product what it offers, contract a signed agreement, engagement an interaction, sector the groups it divides those it serves into.`,

@@ -62,8 +62,10 @@ describe("industry settings (E20-07)", () => {
       pack: "church",
       vocabulary: { nouns: { lead: { one: "Guest", many: "Guests" } } },
       disabledFeatures: ["contracts", "quotes"],
+      serves: "BOTH",
     });
     const view = await getIndustryView(a.id);
+    expect(view.serves).toBe("BOTH");
     expect(view.pack).toBe("church");
     expect(view.vocabulary.nouns.lead).toEqual({ one: "Guest", many: "Guests" });
     expect(view.vocabulary.nouns.account.one).toBe("Household");

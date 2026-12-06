@@ -9,6 +9,7 @@ const IndustryContext = createContext<IndustryView>({
   pack: "b2b",
   vocabulary: DEFAULT_VOCABULARY,
   disabledFeatures: [],
+  serves: "ORGANISATIONS",
 });
 
 /**

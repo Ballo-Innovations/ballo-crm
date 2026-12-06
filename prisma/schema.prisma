@@ -257,6 +257,8 @@ model Organisation {
   vocabulary             Json?
   /// Features it switched off (FeatureKey); their data stays.
   disabledFeatures       String[]                @default([])
+  /// E21-01: whether it mainly serves organisations, people (members, parents, patients) or both.
+  serves                 Serves                  @default(ORGANISATIONS)
   createdAt              DateTime                @default(now())
   memberships            Membership[]
   invites                Invite[]
@@ -435,8 +437,23 @@ model PasswordResetToken {
   @@index([userId])
 }
 
+/// E21-01: who an organisation mainly serves.
+enum Serves {
+  ORGANISATIONS
+  PEOPLE
+  BOTH
+}
+
+/// E21-01: an account is an organisation, or one person served on their own (its one contact).
+enum AccountKind {
+  ORGANISATION
+  PERSON
+}
+
 model Account {
   id               String            @id @default(cuid())
+  /// E21-01: a PERSON account is one person with no organisation; its name is theirs.
+  kind             AccountKind       @default(ORGANISATION)
   organisationId   String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
   organisation     Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   name             String

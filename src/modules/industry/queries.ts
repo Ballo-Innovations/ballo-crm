@@ -15,6 +15,7 @@ export const getIndustrySettings = cache(
     const row = await organisationIndustryRow(organisationId);
     return {
       pack: row.industryPack,
+      serves: row.serves,
       description: row.industry ?? "",
       overrides: parseOverrides(row.vocabulary),
       disabledFeatures: cleanFeatures(row.disabledFeatures),
@@ -27,6 +28,7 @@ export const getIndustryView = cache(async (organisationId: string): Promise<Ind
   const s = await getIndustrySettings(organisationId);
   return {
     pack: s.pack,
+    serves: s.serves,
     vocabulary: resolveVocabulary(s.pack, s.overrides),
     disabledFeatures: s.disabledFeatures,
   };

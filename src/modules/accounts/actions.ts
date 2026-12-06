@@ -13,6 +13,7 @@ import { errorResponse, type ErrorBody } from "@/lib/validation";
 
 import {
   createAccount,
+  createPerson,
   createContact,
   deleteContact,
   updateAccount,
@@ -76,4 +77,11 @@ export async function updateAccountAction(
     revalidatePath("/accounts/abm");
     return { id: a.id };
   });
+}
+
+/** E21-01: a person served on their own. */
+export async function createPersonAction(
+  input: Record<string, string>,
+): Promise<ActionResult<{ id: string }>> {
+  return run((user) => createPerson(user, input));
 }

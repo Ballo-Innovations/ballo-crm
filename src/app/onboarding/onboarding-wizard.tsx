@@ -38,7 +38,14 @@ import {
 } from "@/modules/lead-profile/service";
 import { templateSetup, withCorrection } from "@/modules/onboarding/service";
 
-import { AppPreview, DraftingState, FeatureChoices, SummaryCard } from "./review-parts";
+import {
+  AppPreview,
+  DraftingState,
+  FeatureChoices,
+  ServesChoice,
+  SummaryCard,
+  type ServesValue,
+} from "./review-parts";
 import { PACKS } from "@/modules/industry/packs";
 import {
   overridesFromVocabulary,
@@ -132,6 +139,7 @@ export function OnboardingWizard({
   const [profilePack, setProfilePack] = useState("b2b");
   const [words, setWords] = useState<Vocabulary>(() => resolveVocabulary("b2b"));
   const [disabled, setDisabled] = useState<FeatureKey[]>([]);
+  const [serves, setServes] = useState<ServesValue>("ORGANISATIONS");
   // What Brutus suggested switching off, marked on the Review step.
   const [suggestedOff, setSuggestedOff] = useState<FeatureKey[]>([]);
   const [note, setNote] = useState("");
@@ -179,6 +187,7 @@ export function OnboardingWizard({
       const off = [...(drafted_?.disabledFeatures ?? packFor(base).disabledFeatures)];
       setDisabled(off);
       setSuggestedOff(off);
+      setServes(drafted_?.serves ?? packFor(base).serves);
       setNote("");
       setWordErrors({});
       setStages(toEditorStages(res.data.setup.stages));
@@ -238,6 +247,7 @@ export function OnboardingWizard({
           pack: profilePack,
           vocabulary: overridesFromVocabulary(profilePack, words),
           disabledFeatures: FEATURE_KEYS.filter((f) => disabled.includes(f)),
+          serves,
         },
         leadProfile: {
           profile: formToInput(finalProfile),
@@ -496,6 +506,8 @@ export function OnboardingWizard({
               Brutus drafts again from your description and this note, replacing the changes above.
             </p>
           </div>
+
+          <ServesChoice value={serves} onChange={setServes} />
 
           <FeatureChoices
             disabled={disabled}

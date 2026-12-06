@@ -1,7 +1,7 @@
 "use client";
 
 import type { LabelGroups } from "@/modules/industry/types";
-import { useVocabulary, useWord } from "@/components/industry/industry-provider";
+import { useIndustry, useVocabulary, useWord } from "@/components/industry/industry-provider";
 import { withArticle } from "@/modules/industry/service";
 import type { SeverityCount } from "@/modules/cases/types";
 import { useOptimistic, useTransition, useRef } from "react";
@@ -44,6 +44,8 @@ import {
 
 import { AccountDrawer, type OverviewState } from "./account-drawer";
 import { AccountForm } from "./account-form";
+import { PersonForm } from "./person-form";
+import { cn } from "@/lib/utils";
 import type { AccountDeal, RecommendationCard } from "@/modules/intelligence/types";
 
 import type { ContactsState } from "./contacts-tab";
@@ -192,6 +194,27 @@ export function AccountsList({
 }) {
   const vocabulary = useVocabulary();
   const w = useWord();
+  // E21-01: who the organisation serves decides which New buttons and views it gets.
+  const { serves } = useIndustry();
+  const personWord = w("contact", { lower: true });
+  const newButtons = (variant: "hero" | "tertiary") => (
+    <>
+      {serves !== "PEOPLE" && (
+        <AppButton variant={variant} icon={Plus} onClick={() => setOpen("new")}>
+          {`New ${w("account", { lower: true })}`}
+        </AppButton>
+      )}
+      {serves !== "ORGANISATIONS" && (
+        <AppButton
+          variant={serves === "PEOPLE" ? variant : "secondary"}
+          icon={Plus}
+          onClick={() => setOpen("new-person")}
+        >
+          {`New ${personWord}`}
+        </AppButton>
+      )}
+    </>
+  );
   const router = useRouter();
   const pathname = usePathname();
   const { options: sectors } = useSectors();
@@ -276,9 +299,7 @@ export function AccountsList({
             actions={
               canCreateDeal ? (
                 <>
-                  <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
-                    {`New ${w("account", { lower: true })}`}
-                  </AppButton>
+                  {newButtons("hero")}
                   <AppButton
                     variant="secondary"
                     icon={Plus}
@@ -292,6 +313,45 @@ export function AccountsList({
           />
         ) : (
           <div className="flex flex-col gap-4">
+            {(serves === "BOTH" || canCreateDeal) && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {serves === "BOTH" ? (
+                  <div
+                    role="tablist"
+                    aria-label="Show"
+                    className="bg-soft flex gap-1 rounded-full p-1"
+                    data-testid="kind-tabs"
+                  >
+                    {(
+                      [
+                        [undefined, "All"],
+                        ["ORGANISATION", w("account", { plural: true })],
+                        ["PERSON", w("contact", { plural: true })],
+                      ] as const
+                    ).map(([kind, label]) => (
+                      <button
+                        key={label}
+                        type="button"
+                        role="tab"
+                        aria-selected={view.kind === kind}
+                        onClick={() => go({ kind })}
+                        className={cn(
+                          "h-8 rounded-full px-3.5 text-sm font-semibold transition-colors",
+                          view.kind === kind ? "bg-ink text-shell" : "hover:bg-line",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <span />
+                )}
+                {canCreateDeal && (
+                  <div className="flex flex-wrap gap-2">{newButtons("tertiary")}</div>
+                )}
+              </div>
+            )}
             <FilterBar
               searchLabel={`Search ${w("account", { plural: true, lower: true })}`}
               searchPlaceholder={`Search ${w("account", { plural: true, lower: true })} or ${w("contact", { plural: true, lower: true })}`}
@@ -388,7 +448,19 @@ export function AccountsList({
         )}
       </section>
 
-      {openView === "new" ? (
+      {openView === "new-person" ? (
+        <DockedDrawer open onClose={() => setOpen(null)} title={`New ${personWord}`}>
+          {canCreateDeal ? (
+            <PersonForm owners={owners ?? []} onDone={() => setOpen(null)} />
+          ) : (
+            <EmptyState
+              title={`You can't add ${w("contact", { plural: true, lower: true })}`}
+              text="Ask a manager or admin to add them for you."
+              actions={null}
+            />
+          )}
+        </DockedDrawer>
+      ) : openView === "new" ? (
         <DockedDrawer
           open
           onClose={() => setOpen(null)}

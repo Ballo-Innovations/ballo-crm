@@ -14,8 +14,13 @@ import { assertSectorOffered } from "@/modules/sectors/queries";
 import { customFieldsData, customValuesFor } from "@/modules/customfields/mutations";
 import { withoutCustom } from "@/modules/customfields/service";
 
-import { resolveAccountOwner } from "./service";
-import { accountInputSchema, contactInputSchema, type ContactRow } from "./types";
+import { personName, resolveAccountOwner } from "./service";
+import {
+  accountInputSchema,
+  contactInputSchema,
+  personInputSchema,
+  type ContactRow,
+} from "./types";
 
 const CONTACT_FIELDS = {
   id: true,
@@ -39,7 +44,7 @@ async function editableAccount(user: SessionUser, accountId: string) {
   assertCan(user, "records.edit");
   const account = await db.account.findFirst({
     where: { AND: [accountReadFilter(user), { id: accountId }] },
-    select: { id: true, ownerId: true },
+    select: { id: true, ownerId: true, kind: true },
   });
   if (!account) throw new AppError("NOT_FOUND", "That account isn't available.");
   if (!canEditRecord(user, account)) {
@@ -63,8 +68,15 @@ export async function createContact(
   raw: unknown,
 ): Promise<ContactRow> {
   const db = tenantDb(user.organisationId);
-  await editableAccount(user, accountId);
+  const account = await editableAccount(user, accountId);
   const data = withoutCustom(parseInput(contactInputSchema, raw));
+  // E21-01: a person served on their own is their account's one contact.
+  if (account.kind === "PERSON" && (await db.contact.count({ where: { accountId } })) > 0) {
+    throw new AppError(
+      "VALIDATION",
+      "A person has no other contacts. Add them as their own person.",
+    );
+  }
   // E18-03: the organisation's custom fields, checked against their definitions.
   const custom = customFieldsData(await customValuesFor(db, "CONTACT", raw));
   return withAudit<ContactRow & { accountId: string }>(
@@ -98,10 +110,18 @@ export async function updateContact(
       after: (c: ContactRow) => c,
     },
     () =>
-      db.contact.update({
-        where: { id: contactId },
-        data: { ...data, ...custom },
-        select: CONTACT_FIELDS,
+      db.$transaction(async (tx) => {
+        const saved = await tx.contact.update({
+          where: { id: contactId },
+          data: { ...data, ...custom },
+          select: CONTACT_FIELDS,
+        });
+        // E21-01: a person's account carries their name.
+        await tx.account.updateMany({
+          where: { id: saved.accountId, kind: "PERSON" },
+          data: { name: personName(saved.firstName, saved.lastName) },
+        });
+        return saved;
       }),
   );
 }
@@ -210,6 +230,62 @@ export async function updateAccount(user: SessionUser, accountId: string, raw: u
         where: { id: accountId },
         data: { ...data, ...custom, ownerId },
         select: ACCOUNT_EDIT_FIELDS,
+      }),
+  );
+}
+
+/**
+ * E21-01: a person served on their own (a member, a parent, a patient). Stored as a PERSON
+ * account named after them, holding them as its one contact, so deals, the timeline and
+ * messages work as for any account. The creator owns it unless a manager hands it on. Audited.
+ */
+export async function createPerson(user: SessionUser, raw: unknown): Promise<{ id: string }> {
+  assertCan(user, "records.edit");
+  const {
+    ownerId: requested,
+    firstName,
+    lastName,
+    email,
+    phone,
+    sector,
+    lifecycle,
+  } = parseInput(personInputSchema, raw);
+  const ownerId = resolveAccountOwner(user, user.id, requested);
+  if (ownerId !== user.id) await assertActiveOwner(user, ownerId);
+  const db = tenantDb(user.organisationId);
+  await assertSectorOffered(db, sector);
+  const contactData = withoutCustom(
+    parseInput(contactInputSchema, {
+      firstName,
+      lastName,
+      email,
+      phone,
+      influence: "3",
+      stance: "NEUTRAL",
+    }),
+  );
+  return withAudit(
+    {
+      actor: user,
+      entity: "Account",
+      entityId: (a: { id: string }) => a.id,
+      action: "CREATE",
+      after: (a: { id: string }) => ({ ...a, kind: "PERSON" }),
+    },
+    () =>
+      db.$transaction(async (tx) => {
+        const account = await tx.account.create({
+          data: {
+            kind: "PERSON",
+            name: personName(firstName, lastName),
+            sector,
+            ownerId,
+            ...(lifecycle ? { lifecycle } : {}),
+          },
+          select: { id: true },
+        });
+        await tx.contact.create({ data: { ...contactData, accountId: account.id } });
+        return account;
       }),
   );
 }

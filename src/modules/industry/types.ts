@@ -2,7 +2,7 @@
 //
 // Types and zod schemas for this module. Enums come from Prisma.
 
-import { CommitteeRole, EngagementType, Lifecycle, Tier } from "@prisma/client";
+import { CommitteeRole, EngagementType, Lifecycle, Serves, Tier } from "@prisma/client";
 import { z } from "zod";
 
 import { stageSettingsSchema } from "@/modules/pipeline/types";
@@ -165,8 +165,11 @@ export const vocabularyOverridesSchema = z
   })
   .strict();
 
+export const servesSchema = z.enum(Serves, { error: "Pick who you mainly serve." });
+
 /** Settings, Industry & wording: what an admin saves. */
 export const industrySettingsSchema = z.object({
+  serves: servesSchema.optional(),
   pack: z.string({ error: "Pick an industry." }).trim().min(1, "Pick an industry."),
   vocabulary: vocabularyOverridesSchema.default({}),
   disabledFeatures: z
@@ -178,6 +181,7 @@ export type IndustrySettingsInput = z.output<typeof industrySettingsSchema>;
 
 /** An establishment's whole profile: the pack it starts from, its words and switched-off features. */
 export const industryProfileSchema = z.object({
+  serves: servesSchema.optional(),
   pack: z.string({ error: "Pick an industry." }).trim().min(1, "Pick an industry.").max(40),
   vocabulary: vocabularyOverridesSchema.default({}),
   disabledFeatures: z
@@ -211,6 +215,8 @@ export const applyDraftSchema = z.object({
 /** One organisation's industry settings as stored, resolved for the app. */
 export type IndustrySettings = {
   pack: string;
+  /** E21-01: whether it mainly serves organisations, people or both. */
+  serves: Serves;
   /** What the organisation told us it does (onboarding), for Brutus to start from. */
   description: string;
   overrides: VocabularyOverrides;
@@ -220,6 +226,7 @@ export type IndustrySettings = {
 /** What the app layout hands to client components. */
 export type IndustryView = {
   pack: string;
+  serves: Serves;
   vocabulary: Vocabulary;
   disabledFeatures: FeatureKey[];
 };

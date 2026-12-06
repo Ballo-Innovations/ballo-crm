@@ -232,6 +232,7 @@ export async function completeOnboarding(
       if (profile) {
         await storeIndustrySettings(org.id, {
           industryPack: profile.pack,
+          ...(profile.serves ? { serves: profile.serves } : {}),
           vocabulary: profile.vocabulary,
           disabledFeatures: profile.disabledFeatures,
         });

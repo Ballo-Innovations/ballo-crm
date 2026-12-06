@@ -39,6 +39,7 @@ import {
 export function templateSetup(pack: string = DEFAULT_PACK): Setup {
   const profile = {
     pack: packFor(pack).key,
+    serves: packFor(pack).serves,
     vocabulary: {},
     disabledFeatures: [...packFor(pack).disabledFeatures],
   };
@@ -107,7 +108,7 @@ export function buildSetupPrompt(profile: BusinessProfile): string {
     ...profilePromptLines(),
     "",
     "Reply with JSON only, no other text, in exactly this shape:",
-    '{"stages":[{"name":"...","probability":10}],"won":"...","lost":"...","sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}],"rules":[{"has":["..."],"recommend":"...","probability":40,"reason":"..."}],"profile":{"kind":"...","base":"custom","nouns":{"account":{"one":"...","many":"..."}},"labels":{"tier":{"TIER1":"..."}},"off":["..."]}}',
+    '{"stages":[{"name":"...","probability":10}],"won":"...","lost":"...","sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}],"rules":[{"has":["..."],"recommend":"...","probability":40,"reason":"..."}],"profile":{"serves":"BOTH","kind":"...","base":"custom","nouns":{"account":{"one":"...","many":"..."}},"labels":{"tier":{"TIER1":"..."}},"off":["..."]}}',
   ].join("\n");
 }
 

@@ -336,3 +336,50 @@ export function FeatureChoices({
     </fieldset>
   );
 }
+
+const SERVES_OPTIONS = [
+  { value: "ORGANISATIONS", label: "Organisations", hint: "Companies, institutions, other bodies" },
+  { value: "PEOPLE", label: "People", hint: "Members, patients, students, clients" },
+  { value: "BOTH", label: "Both", hint: "Some of each" },
+] as const;
+
+export type ServesValue = (typeof SERVES_OPTIONS)[number]["value"];
+
+/** Who the organisation mainly works with (E21-01): decides whether people stand on their own. */
+export function ServesChoice({
+  value,
+  onChange,
+}: {
+  value: ServesValue;
+  onChange: (v: ServesValue) => void;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-2" data-testid="serves">
+      <legend className="mb-1 text-[17px] font-bold">Who you mainly serve</legend>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {SERVES_OPTIONS.map((o) => (
+          <label
+            key={o.value}
+            className={cn(
+              "flex cursor-pointer flex-col rounded-2xl border-[1.5px] px-3.5 py-3 transition-colors",
+              value === o.value ? "border-ink bg-main" : "bg-main/50 border-transparent",
+            )}
+          >
+            <span className="flex items-center gap-2 text-sm font-semibold">
+              <input
+                type="radio"
+                name="serves"
+                value={o.value}
+                checked={value === o.value}
+                onChange={() => onChange(o.value)}
+                className="accent-ink"
+              />
+              {o.label}
+            </span>
+            <span className="text-mute text-xs">{o.hint}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}

@@ -1,6 +1,10 @@
 "use client";
 
-import { useOrganisationFieldWord, useWord } from "@/components/industry/industry-provider";
+import {
+  useIndustry,
+  useOrganisationFieldWord,
+  useWord,
+} from "@/components/industry/industry-provider";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Inbox, Mic, Plus } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -531,6 +535,7 @@ function LeadForm({
 }) {
   const w = useWord();
   const orgWord = useOrganisationFieldWord();
+  const servesPeople = useIndustry().serves === "PEOPLE";
   const form = useRef<HTMLFormElement>(null);
   const { options: sectors } = useSectors();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -694,15 +699,20 @@ function LeadForm({
             {assist && (
               <FilledNote filled={filler.filled} labels={LEAD_LABELS} onUndo={filler.undo} />
             )}
-            <PillField
-              name="company"
-              label={orgWord}
-              defaultValue={lead?.company}
-              error={errors.company}
-            />
+            {/* E21-01: a people-only organisation files the lead under the person's name. */}
+            {servesPeople ? (
+              <input type="hidden" name="company" value="" />
+            ) : (
+              <PillField
+                name="company"
+                label={orgWord}
+                defaultValue={lead?.company}
+                error={errors.company}
+              />
+            )}
             <PillField
               name="contactName"
-              label="Contact name"
+              label={servesPeople ? "Name" : "Contact name"}
               defaultValue={lead?.contactName}
               error={errors.contactName}
             />

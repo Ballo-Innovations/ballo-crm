@@ -4,7 +4,7 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`service.test.ts`).
 
-import type { EngagementType, Lifecycle, Role, Tier } from "@prisma/client";
+import type { AccountKind, EngagementType, Lifecycle, Role, Serves, Tier } from "@prisma/client";
 import { customParams, customParamsToQuery } from "@/modules/customfields/service";
 import { CLOSED_STAGES, type StageKey } from "@/modules/pipeline/types";
 
@@ -67,8 +67,10 @@ export function parseListParams(
   const desc = sortRaw.startsWith("-");
   const key = (desc ? sortRaw.slice(1) : sortRaw) as AccountSortKey;
   const known = ACCOUNT_SORTS.includes(key);
+  const kind = KIND_PARAM[first(raw.kind) ?? ""];
   return {
     q: (first(raw.q) ?? "").trim().slice(0, MAX_SEARCH),
+    ...(kind ? { kind } : {}),
     sector: list(raw.sector, sectorKeys),
     tier: list(raw.tier, TIERS),
     lifecycle: list(raw.lifecycle, LIFECYCLES),
@@ -84,6 +86,7 @@ export function parseListParams(
 export function listParamsToQuery(p: AccountListParams): Record<string, string> {
   const out: Record<string, string> = {};
   if (p.q) out.q = p.q;
+  if (p.kind) out.kind = p.kind === "PERSON" ? "person" : "organisation";
   if (p.sector.length) out.sector = p.sector.join(",");
   if (p.tier.length) out.tier = p.tier.join(",");
   if (p.lifecycle.length) out.lifecycle = p.lifecycle.join(",");
@@ -109,6 +112,7 @@ const CLOSED = new Set<StageKey>(CLOSED_STAGES);
 
 export type RawAccount = {
   id: string;
+  kind?: AccountKind;
   name: string;
   city: string | null;
   sector: SectorKey;
@@ -137,6 +141,7 @@ export function toAccountRow(a: RawAccount): AccountRow {
     arr: a.subscriptions.reduce((sum, s) => (s.active ? sum + s.annualValue : sum), 0),
     pipeline: a.opportunities.reduce((sum, o) => (CLOSED.has(o.stage) ? sum : sum + o.amount), 0),
     ...(a.customFields !== undefined ? { customFields: a.customFields } : {}),
+    ...(a.kind !== undefined ? { kind: a.kind } : {}),
   };
 }
 
@@ -184,6 +189,7 @@ export type RawAccountOverview = Omit<RawAccount, "opportunities"> & {
 export function toAccountOverview(a: RawAccountOverview): AccountOverview {
   const open = a.opportunities.filter((o) => !CLOSED.has(o.stage));
   return {
+    ...(a.kind !== undefined ? { kind: a.kind } : {}),
     id: a.id,
     name: a.name,
     city: a.city,
@@ -358,4 +364,26 @@ export function groupTimeline<T extends { occurredAt: Date }>(
     else groups.push({ label, items: [item] });
   }
   return groups;
+}
+
+/** E21-01: `kind=person|organisation` in the URL. */
+const KIND_PARAM: Record<string, AccountKind | undefined> = {
+  person: "PERSON",
+  organisation: "ORGANISATION",
+};
+
+/**
+ * E21-01: what a converted lead becomes. An organisation that serves people makes a person; one
+ * that serves both makes a person when the lead names no company (or names the person).
+ */
+export function kindForConvert(serves: Serves, company: string, contactName: string): AccountKind {
+  if (serves === "PEOPLE") return "PERSON";
+  const c = company.trim().toLowerCase();
+  if (serves === "BOTH" && (!c || c === contactName.trim().toLowerCase())) return "PERSON";
+  return "ORGANISATION";
+}
+
+/** A person's full name, as their PERSON account is called. */
+export function personName(firstName: string, lastName: string): string {
+  return `${firstName.trim()} ${lastName.trim()}`.trim();
 }

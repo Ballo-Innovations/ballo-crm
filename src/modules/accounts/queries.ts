@@ -76,6 +76,7 @@ export async function listAccounts(
     AND: [
       scope,
       ...(cfIds ? [{ id: { in: cfIds } }] : []),
+      ...(params.kind ? [{ kind: params.kind }] : []),
       ...(params.sector.length ? [{ sector: { in: params.sector } }] : []),
       ...(params.tier.length ? [{ tier: { in: params.tier } }] : []),
       ...(params.lifecycle.length ? [{ lifecycle: { in: params.lifecycle } }] : []),
@@ -88,6 +89,7 @@ export async function listAccounts(
       where,
       select: {
         id: true,
+        kind: true,
         name: true,
         city: true,
         sector: true,
@@ -121,6 +123,7 @@ export async function getAccountOverview(
     where: { AND: [accountReadFilter(user), { id }] },
     select: {
       id: true,
+      kind: true,
       name: true,
       city: true,
       sector: true,

@@ -1,6 +1,8 @@
 "use client";
 
 import { useId, useState, useTransition } from "react";
+
+import { ServesChoice, type ServesValue } from "@/app/onboarding/review-parts";
 import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
@@ -87,6 +89,7 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
     resolveVocabulary(settings.pack, settings.overrides),
   );
   const [disabled, setDisabled] = useState<FeatureKey[]>(settings.disabledFeatures);
+  const [serves, setServes] = useState<ServesValue>(settings.serves);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, start] = useTransition();
   const [draft, setDraft] = useState<IndustryDraft | null>(null);
@@ -98,6 +101,7 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
     setPack(d.profile.pack);
     setWords(resolveVocabulary(d.profile.pack, d.profile.vocabulary));
     setDisabled([...d.profile.disabledFeatures]);
+    setServes(d.profile.serves);
     setErrors({});
   }
 
@@ -106,6 +110,7 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
     setPack(key);
     setWords(resolveVocabulary(key));
     setDisabled([...packFor(key).disabledFeatures]);
+    setServes(packFor(key).serves);
     setErrors({});
   }
 
@@ -128,6 +133,7 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
         pack,
         vocabulary: overridesFromVocabulary(pack, words),
         disabledFeatures: FEATURE_KEYS.filter((f) => disabled.includes(f)),
+        serves,
       });
       if (res.ok) {
         setErrors({});
@@ -172,6 +178,7 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
             </option>
           ))}
         </select>
+        <ServesChoice value={serves} onChange={setServes} />
         <p className="text-mute text-sm" data-testid="pack-description">
           {chosen.description}
         </p>

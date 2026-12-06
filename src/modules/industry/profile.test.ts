@@ -110,3 +110,12 @@ describe("overridesFromVocabulary (E20-13)", () => {
     expect(overridesFromVocabulary("church", resolveVocabulary("church"))).toEqual({});
   });
 });
+
+describe("who an organisation serves (E21-01)", () => {
+  it("keeps Brutus's answer when it is known, else what the pack suggests", () => {
+    expect(acceptProfile({ base: "custom", serves: "PEOPLE" }, "a club").serves).toBe("PEOPLE");
+    expect(acceptProfile({ base: "custom", serves: "ALIENS" }, "a club").serves).toBe("BOTH");
+    expect(acceptProfile({ base: "clinic" }, "a clinic").serves).toBe("PEOPLE");
+    expect(templateProfile("software for banks").serves).toBe("ORGANISATIONS");
+  });
+});

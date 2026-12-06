@@ -521,3 +521,17 @@ export function accountForConvert(lead: {
 }): string | null {
   return lead.kind !== "NEW_BUSINESS" && lead.accountId ? lead.accountId : null;
 }
+
+/**
+ * E21-01: an organisation that serves people has no company to ask for on a lead; the lead is
+ * filed under the person's own name. Other organisations' input is left as it is.
+ */
+export function withPersonCompany(
+  raw: unknown,
+  serves: "ORGANISATIONS" | "PEOPLE" | "BOTH",
+): unknown {
+  if (serves !== "PEOPLE" || typeof raw !== "object" || raw === null) return raw;
+  const r = raw as Record<string, unknown>;
+  const company = typeof r.company === "string" ? r.company.trim() : "";
+  return company ? raw : { ...r, company: r.contactName };
+}
