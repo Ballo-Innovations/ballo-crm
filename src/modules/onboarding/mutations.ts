@@ -27,6 +27,8 @@ import { getStageConfig } from "@/modules/pipeline/queries";
 import { keepStageKeysByName } from "@/modules/pipeline/service";
 import { applyProposedSectors } from "@/modules/sectors/mutations";
 import { listSectorOptions } from "@/modules/sectors/queries";
+import { storeIndustrySettings } from "@/lib/organisation";
+import { isPackKey, matchPack, packFor } from "@/modules/industry/service";
 
 import { acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
 import {
@@ -100,8 +102,10 @@ export async function draftSetup(
       }),
   );
 
-  const fallback = JSON.stringify(templateSetup());
-  const prompt = buildSetupPrompt({ company: org.name, industry, currency });
+  // E20-08: the pack the admin picked, or the one their description suggests.
+  const pack = input.pack && isPackKey(input.pack) ? input.pack : matchPack(industry);
+  const fallback = JSON.stringify(templateSetup(pack));
+  const prompt = buildSetupPrompt({ company: org.name, industry, currency, pack });
   const out = await generateNarrativeResult(
     org.id,
     {
@@ -117,7 +121,7 @@ export async function draftSetup(
   );
   // The cache holds text this module wrote; parse it again all the same, and fall back if not.
   const parsed = setupSchema.safeParse(safeJson(out.text));
-  if (out.template || !parsed.success) return { setup: templateSetup(), source: "template" };
+  if (out.template || !parsed.success) return { setup: templateSetup(pack), source: "template" };
   return { setup: parsed.data, source: "ai" };
 }
 
@@ -142,7 +146,12 @@ export async function completeOnboarding(
   now: Date = new Date(),
 ): Promise<Setup> {
   assertCan(user, "admin.manage");
-  const { leadProfile, ...setup } = parseInput(onboardingSchema, raw);
+  const { leadProfile, pack, ...setup } = parseInput(onboardingSchema, raw);
+  if (pack !== undefined && !isPackKey(pack)) {
+    throw new AppError("VALIDATION", "Pick an industry from the list.", {
+      pack: "Pick an industry from the list.",
+    });
+  }
   const org = await organisationOf(user);
   const db = tenantDb(org.id);
   if (leadProfile) {
@@ -200,7 +209,7 @@ export async function completeOnboarding(
       entityId: org.id,
       action: "UPDATE",
       before: { onboarded: org.onboardedAt !== null },
-      after: { onboarded: true, products: setup.products.map((p) => p.code) },
+      after: { onboarded: true, products: setup.products.map((p) => p.code), pack },
     },
     async () => {
       for (const { code, ...product } of setup.products) {
@@ -212,6 +221,14 @@ export async function completeOnboarding(
       }
       // Added once: an organisation that already has rules keeps them (E12-20).
       await addConfirmedRules(user, rules);
+      // E20-08: the pack it confirmed, with that pack's words and switched-off features.
+      if (pack) {
+        await storeIndustrySettings(org.id, {
+          industryPack: pack,
+          vocabulary: {},
+          disabledFeatures: [...packFor(pack).disabledFeatures],
+        });
+      }
       await platformDb.organisation.update({
         where: { id: org.id },
         data: { onboardedAt: org.onboardedAt ?? now },

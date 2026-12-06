@@ -38,6 +38,8 @@ import {
   type LeadProfileForm,
 } from "@/modules/lead-profile/service";
 import { templateSetup } from "@/modules/onboarding/service";
+import { DEFAULT_PACK, PACKS } from "@/modules/industry/packs";
+import { matchPack, packFor } from "@/modules/industry/service";
 import type { RuleInput } from "@/modules/intelligence/rules/types";
 import { MAX_SETUP_PRODUCTS, type Setup } from "@/modules/onboarding/types";
 import { stageFieldErrors } from "@/modules/pipeline/service";
@@ -98,6 +100,9 @@ export function OnboardingWizard({
 }) {
   const [step, setStep] = useState<Step>("business");
   const [industry, setIndustry] = useState("");
+  // E20-08: the kind of organisation, suggested from the description until the admin picks one.
+  const [pack, setPack] = useState(DEFAULT_PACK);
+  const [packTouched, setPackTouched] = useState(false);
   const [currency, setCurrency] = useState(locale.currency);
   const [timeZone, setTimeZone] = useState(locale.timeZone);
   const [stages, setStages] = useState(() => toEditorStages(templateSetup().stages));
@@ -121,12 +126,13 @@ export function OnboardingWizard({
   const draft = () =>
     startDraft(async () => {
       setError(null);
-      const res = await draftSetupAction({ industry, currency, timeZone });
+      const res = await draftSetupAction({ industry, currency, timeZone, pack });
       if (!res.ok) {
         const f = res.error.fields;
         setError(f?.industry ?? f?.currency ?? f?.timeZone ?? res.error.message);
         return;
       }
+      setPack(res.data.pack);
       setStages(toEditorStages(res.data.setup.stages));
       setStageErrors({});
       setSectors(toSectorRows(res.data.setup.sectors));
@@ -176,6 +182,7 @@ export function OnboardingWizard({
       setError(null);
       const unchanged = profileKey(profile) === draftedProfile;
       const res = await completeOnboardingAction({
+        pack,
         leadProfile: {
           profile: formToInput(profile),
           origin: !unchanged ? "MANUAL" : profileSource === "ai" ? "BRUTUS" : "TEMPLATE",
@@ -266,22 +273,48 @@ export function OnboardingWizard({
               Welcome{firstName ? `, ${firstName}` : ""}. Let&apos;s set up {company}.
             </h1>
             <p className="text-mute mt-2 text-[15px]">
-              Tell us what you sell and who you sell it to. Brutus, our AI assistant, will draft
-              your pipeline stages, the sectors you sell into and a starter product list. You review
-              and change everything before it is saved.
+              Tell us what you do and who you serve. Brutus, our AI assistant, will draft your
+              stages, the groups you work with and what you offer. You review and change everything
+              before it is saved.
             </p>
           </div>
           <label className="flex flex-col gap-2 text-sm font-semibold">
-            What does {company} sell, and to whom?
+            What does {company} do, and who does it serve?
             <textarea
               name="industry"
               rows={4}
               maxLength={600}
               value={industry}
-              onChange={(e) => setIndustry(e.target.value)}
+              onChange={(e) => {
+                setIndustry(e.target.value);
+                if (!packTouched) setPack(matchPack(e.target.value));
+              }}
               placeholder="For example: We supply packaged foods to supermarkets and hotels across Zambia, on annual supply contracts."
               className="bg-soft focus:bg-card focus:border-ink placeholder:text-mute min-h-[120px] rounded-[22px] border-[1.5px] border-transparent px-4 py-3 text-[15px] font-normal transition-colors outline-none"
             />
+          </label>
+          <label className="flex flex-col gap-2 text-sm font-semibold">
+            Kind of organisation
+            <select
+              name="pack"
+              value={pack}
+              disabled={busy}
+              onChange={(e) => {
+                setPack(e.target.value);
+                setPackTouched(true);
+              }}
+              className="bg-soft focus:bg-card focus:border-ink h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] font-normal outline-none"
+            >
+              {PACKS.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <span className="text-mute text-[13px] font-normal">
+              {packFor(pack).description} The app will use these words; you can change them later in
+              Settings, Industry &amp; wording.
+            </span>
           </label>
           <div className="grid gap-4 md:grid-cols-2">
             <LocaleSelect

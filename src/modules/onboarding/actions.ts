@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { HOME_PATH } from "@/lib/auth-routes";
 import { AppError } from "@/lib/errors";
+import { isPackKey, matchPack } from "@/modules/industry/service";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
 import { draftLeadProfileFor } from "@/modules/lead-profile/mutations";
@@ -34,12 +35,14 @@ export async function draftSetupAction(input: {
   industry: string;
   currency?: string;
   timeZone?: string;
+  pack?: string;
 }) {
   return run<OnboardingDraft>(async (user) => {
     const setup = await draftSetup(user, input);
     // draftSetup has checked the role and the description.
     const leadProfile = await draftLeadProfileFor(user, input.industry.trim());
-    return { ...setup, leadProfile };
+    const pack = input.pack && isPackKey(input.pack) ? input.pack : matchPack(input.industry);
+    return { ...setup, leadProfile, pack };
   });
 }
 

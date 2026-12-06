@@ -12,6 +12,13 @@ import {
   type StageRow,
 } from "@/modules/pipeline/types";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
+import { DEFAULT_PACK } from "@/modules/industry/packs";
+import {
+  packFor,
+  packStages,
+  resolveVocabulary,
+  vocabularyPromptLine,
+} from "@/modules/industry/service";
 
 import {
   MAX_SETUP_PRODUCTS,
@@ -21,8 +28,15 @@ import {
   type Setup,
 } from "./types";
 
-/** The setup every organisation starts from, and what is shown when Brutus cannot help. */
-export function templateSetup(): Setup {
+/**
+ * The setup every organisation starts from, and what is shown when Brutus cannot help. For an
+ * industry pack other than B2B (E20-08) it is the pack's stages and sectors.
+ */
+export function templateSetup(pack: string = DEFAULT_PACK): Setup {
+  if (pack !== DEFAULT_PACK && packFor(pack).key === pack) {
+    const p = packFor(pack);
+    return { stages: packStages(p), sectors: [...p.sectors], products: [], rules: [] };
+  }
   return {
     stages: DEFAULT_STAGES.map((s) => ({ ...s })),
     sectors: DEFAULT_SECTORS.map((s) => s.name),
@@ -57,8 +71,14 @@ export function stagesFromProposal(
  * and `acceptSetupReply` holds it to that.
  */
 export function buildSetupPrompt(profile: BusinessProfile): string {
+  const pack = profile.pack && profile.pack !== DEFAULT_PACK ? packFor(profile.pack) : null;
   return [
-    "You are setting up a B2B sales CRM for a company.",
+    ...(pack
+      ? [
+          "You are setting up a CRM for an organisation.",
+          vocabularyPromptLine(pack.key, resolveVocabulary(pack.key)),
+        ]
+      : ["You are setting up a B2B sales CRM for a company."]),
     `Company: ${profile.company}`,
     `What it sells and to whom: ${profile.industry}`,
     "",

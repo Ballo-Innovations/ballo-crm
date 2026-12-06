@@ -310,3 +310,32 @@ describe("setupSchema", () => {
     expect(setupSchema.safeParse({ ...setup, products: [product, product] }).success).toBe(false);
   });
 });
+
+describe("industry packs in onboarding (E20-08)", () => {
+  it("keeps the B2B template exactly as it was", () => {
+    expect(templateSetup("b2b")).toEqual(templateSetup());
+    expect(templateSetup("not-a-pack")).toEqual(templateSetup());
+  });
+
+  it("gives a church its own stages and sectors when Brutus cannot help", () => {
+    const setup = templateSetup("church");
+    expect(setupSchema.safeParse(setup).success).toBe(true);
+    expect(setup.stages.map((s) => s.name)).toEqual([
+      "First visit",
+      "Welcome call",
+      "Small group",
+      "Membership class",
+      "Became a member",
+      "Moved on",
+    ]);
+    expect(setup.sectors).toContain("Youth");
+  });
+
+  it("tells Brutus what kind of organisation it is instead of assuming a sales team", () => {
+    const church = buildSetupPrompt({ ...profile, pack: "church" });
+    expect(church).not.toContain("B2B sales CRM");
+    expect(church).toContain("church or faith community");
+    expect(church).toContain('"Visitors"');
+    expect(buildSetupPrompt({ ...profile, pack: "b2b" })).toBe(buildSetupPrompt(profile));
+  });
+});
