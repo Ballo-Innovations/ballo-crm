@@ -10,8 +10,8 @@ import { assertCan, canEditRecord, opportunityReadFilter } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { LOST_STAGE, OPEN_STAGE_FILTER, WON_STAGE } from "@/modules/pipeline/types";
 
-import { competitorWinRates, winRateRange } from "./service";
-import type { Battlecard, DealCompetitors, WinRatesView } from "./types";
+import { competitorWinRates, headToHead, topCompetitorId, winRateRange } from "./service";
+import type { Battlecard, DealCompetitors, HeadToHeadView, WinRatesView } from "./types";
 
 const CARD_SELECT = {
   id: true,
@@ -131,5 +131,53 @@ export async function getCompetitorWinRates(
     toIso: range.toIso,
     rows: competitorWinRates(competitors, closed),
     closed: closed.length,
+  };
+}
+
+/**
+ * Head to head (Insights tab): our record against the competitor named on the most closed deals
+ * the user can see in the range (the win-rate range): deals met, won, by sector, and the most
+ * common recorded loss reason. Null when no closed deal named a competitor.
+ */
+export async function getHeadToHead(
+  user: SessionUser,
+  raw: { from?: string; to?: string },
+  now = new Date(),
+): Promise<HeadToHeadView | null> {
+  assertCan(user, "records.view");
+  const db = tenantDb(user.organisationId);
+  const range = winRateRange(raw, now);
+  const rows = await db.opportunity.findMany({
+    where: {
+      AND: [
+        opportunityReadFilter(user),
+        { stage: { in: [WON_STAGE, LOST_STAGE] } },
+        { closeDate: { gte: range.from, lte: range.to } },
+        { competitors: { some: {} } },
+      ],
+    },
+    select: {
+      stage: true,
+      lostReason: true,
+      account: { select: { sector: true } },
+      competitors: { select: { competitorId: true } },
+    },
+  });
+  const deals = rows.map((d) => ({
+    won: d.stage === WON_STAGE,
+    competitorIds: d.competitors.map((c) => c.competitorId),
+    sector: d.account.sector,
+    lostReason: d.lostReason,
+  }));
+  const id = topCompetitorId(deals);
+  if (!id) return null;
+  const competitor = await db.competitor.findUnique({ where: { id }, select: { name: true } });
+  if (!competitor) return null;
+  return {
+    id,
+    name: competitor.name,
+    fromIso: range.fromIso,
+    toIso: range.toIso,
+    ...headToHead(id, deals),
   };
 }

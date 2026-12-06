@@ -1,16 +1,18 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowRight, Info, TrendingUp, X, type LucideIcon } from "lucide-react";
 import type { InsightSeverity } from "@prisma/client";
 
 import { notify } from "@/components/feedback/notify";
+import { SectorName } from "@/components/sectors/sectors-provider";
 import { EmptyState, ErrorState, NoResults } from "@/components/shared/page-states";
 import { cn } from "@/lib/utils";
 import { dismissInsightAction } from "@/modules/intelligence/actions";
-import type { InsightFeed } from "@/modules/intelligence/queries";
+import { groupInsightsByAccount, type BoardAccount } from "@/modules/intelligence/insights/board";
+import type { InsightRow } from "@/modules/intelligence/insights/types";
 
 const SEVERITY: Record<InsightSeverity, { label: string; plural: string; icon: LucideIcon }> = {
   WARNING: { label: "Warning", plural: "Warnings", icon: AlertTriangle },
@@ -19,13 +21,24 @@ const SEVERITY: Record<InsightSeverity, { label: string; plural: string; icon: L
 };
 const ORDER: InsightSeverity[] = ["WARNING", "OPPORTUNITY", "INFO"];
 
-/** The insights feed (E5-06): severity filter in the URL, a link to the records, dismiss. */
+/** An account on the board, with its money at stake already formatted on the server. */
+export type BoardAccountView = BoardAccount & { atStakeLabel: string };
+
+/**
+ * The insights feed (E5-06), grouped under the account each insight concerns (Insights tab,
+ * design E): the severity filter in the URL, a link to the records, dismiss. Insights with no
+ * account sit in "Across the business".
+ */
 export function InsightsFeed({
-  feed,
+  items: all,
+  counts,
+  accounts,
   severity,
   canDismiss,
 }: {
-  feed: InsightFeed;
+  items: InsightRow[];
+  counts: Record<InsightSeverity, number>;
+  accounts: BoardAccountView[];
   severity: InsightSeverity | null;
   canDismiss: boolean;
 }) {
@@ -33,30 +46,38 @@ export function InsightsFeed({
   const [, start] = useTransition();
   /** Dismissed here and not yet confirmed by the server: hidden at once. */
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const total = ORDER.reduce((n, s) => n + feed.counts[s], 0);
-  const items = feed.items.filter((i) => !hidden.has(i.id));
+  const total = ORDER.reduce((n, s) => n + counts[s], 0);
+  const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const { groups, across } = useMemo(
+    () =>
+      groupInsightsByAccount(
+        all.filter((i) => !hidden.has(i.id) && (!severity || i.severity === severity)),
+        byId,
+      ),
+    [all, hidden, severity, byId],
+  );
+
+  function unhide(id: string) {
+    setHidden((cur) => {
+      const next = new Set(cur);
+      next.delete(id);
+      return next;
+    });
+  }
 
   function dismiss(id: string, title: string) {
     setHidden((cur) => new Set(cur).add(id));
     start(async () => {
       const res = await dismissInsightAction(id, true);
       if (!res.ok) {
-        setHidden((cur) => {
-          const next = new Set(cur);
-          next.delete(id);
-          return next;
-        });
+        unhide(id);
         notify.error(res.error.message);
         return;
       }
       notify.undoable(`Dismissed: ${title}`, () => {
         void dismissInsightAction(id, false).then((r) => {
           if (!r.ok) notify.error(r.error.message);
-          setHidden((cur) => {
-            const next = new Set(cur);
-            next.delete(id);
-            return next;
-          });
+          unhide(id);
           router.refresh();
         });
       });
@@ -78,8 +99,25 @@ export function InsightsFeed({
 
   const tab =
     "h-9 rounded-full px-4 text-sm font-semibold transition-colors inline-flex items-center gap-1.5";
+  const row = (i: InsightRow) => (
+    <InsightItem
+      key={i.id}
+      insight={i}
+      canDismiss={canDismiss}
+      onDismiss={() => dismiss(i.id, i.title)}
+    />
+  );
   return (
-    <section className="bg-card rounded-card flex flex-col gap-4 p-3 md:p-4">
+    <section
+      aria-labelledby="by-account-h"
+      className="bg-card rounded-card flex min-w-0 flex-col gap-4 p-3 md:p-5"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
+        <h2 id="by-account-h" className="text-[17px] font-semibold">
+          By account
+        </h2>
+        <p className="text-mute text-[13px]">Most money at stake first</p>
+      </div>
       <nav aria-label="Filter by severity" className="flex flex-wrap gap-1.5">
         <Link
           href="/intelligence"
@@ -97,66 +135,129 @@ export function InsightsFeed({
             className={cn(tab, severity === s ? "bg-ink text-shell" : "bg-soft hover:bg-line")}
           >
             {SEVERITY[s].plural}
-            <span className="text-xs tabular-nums opacity-70">{feed.counts[s]}</span>
+            <span className="text-xs tabular-nums opacity-70">{counts[s]}</span>
           </Link>
         ))}
       </nav>
 
-      {items.length === 0 ? (
+      {groups.length === 0 && across.length === 0 ? (
         <NoResults
           title="No insights of this kind"
           text="Nothing is flagged at this severity right now."
           onClear={() => router.push("/intelligence")}
         />
       ) : (
-        <ul aria-label="Insights" className="flex flex-col gap-2">
-          {items.map((i) => {
-            const Icon = SEVERITY[i.severity].icon;
-            return (
-              <li
-                key={i.id}
-                data-testid="insight"
-                data-type={i.type}
-                className="bg-soft flex items-start gap-3 rounded-[20px] px-3.5 py-3.5 md:px-4"
-              >
-                <span
-                  className={cn(
-                    "grid size-9 shrink-0 place-items-center rounded-full",
-                    i.severity === "WARNING" ? "bg-ink text-shell" : "bg-card",
-                  )}
-                >
-                  <Icon aria-hidden className="size-4" />
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <p className="text-mute text-[11px] font-semibold tracking-[0.06em] uppercase">
-                    {SEVERITY[i.severity].label}
+        <div className="flex flex-col gap-3">
+          {groups.map((g) => (
+            <article
+              key={g.account.id}
+              data-testid="insight-account"
+              aria-labelledby={`acc-${g.account.id}`}
+              className="border-line flex flex-col gap-3 rounded-[20px] border p-3 md:p-4"
+            >
+              <header className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 id={`acc-${g.account.id}`} className="truncate text-[15px] font-semibold">
+                    {g.account.name}
+                  </h3>
+                  <p className="text-mute text-[13px]">
+                    <SectorName sector={g.account.sector} />
+                    {g.account.atStake > 0 && (
+                      <>
+                        {", "}
+                        <span className="text-ink font-semibold tabular-nums">
+                          {byId.get(g.account.id)?.atStakeLabel}
+                        </span>{" "}
+                        in open deals
+                      </>
+                    )}
                   </p>
-                  <p className="text-[15px] leading-tight font-semibold">{i.title}</p>
-                  <p className="text-[13px] leading-snug">{i.body}</p>
-                  <Link
-                    href={i.linkHref}
-                    className="hover:bg-line bg-card mt-1 inline-flex h-[34px] w-fit items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors"
-                  >
-                    View
-                    <ArrowRight aria-hidden className="size-3.5" />
-                  </Link>
                 </div>
-                {canDismiss && (
-                  <button
-                    type="button"
-                    aria-label={`Dismiss: ${i.title}`}
-                    onClick={() => dismiss(i.id, i.title)}
-                    className="hover:bg-line bg-card grid size-9 shrink-0 place-items-center rounded-full transition-colors"
-                  >
-                    <X aria-hidden className="size-4" />
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                <Link
+                  href={`/accounts?open=${g.account.id}`}
+                  aria-label={`Open ${g.account.name}`}
+                  className="border-line hover:bg-soft inline-flex h-[34px] shrink-0 items-center rounded-full border px-3.5 text-[13px] font-semibold"
+                >
+                  Open
+                </Link>
+              </header>
+              <ul aria-label={`Insights on ${g.account.name}`} className="flex flex-col gap-2">
+                {g.items.map(row)}
+              </ul>
+            </article>
+          ))}
+          {across.length > 0 && (
+            <article
+              data-testid="insight-across"
+              aria-labelledby="across-h"
+              className="border-line flex flex-col gap-3 rounded-[20px] border p-3 md:p-4"
+            >
+              <header>
+                <h3 id="across-h" className="text-[15px] font-semibold">
+                  Across the business
+                </h3>
+                <p className="text-mute text-[13px]">Not about a single account</p>
+              </header>
+              <ul aria-label="Insights across the business" className="flex flex-col gap-2">
+                {across.map(row)}
+              </ul>
+            </article>
+          )}
+        </div>
       )}
     </section>
+  );
+}
+
+function InsightItem({
+  insight: i,
+  canDismiss,
+  onDismiss,
+}: {
+  insight: InsightRow;
+  canDismiss: boolean;
+  onDismiss: () => void;
+}) {
+  const Icon = SEVERITY[i.severity].icon;
+  return (
+    <li
+      data-testid="insight"
+      data-type={i.type}
+      className="bg-soft flex items-start gap-3 rounded-[16px] px-3 py-3 md:px-3.5"
+    >
+      <span
+        className={cn(
+          "grid size-8 shrink-0 place-items-center rounded-full",
+          i.severity === "WARNING" ? "bg-ink text-shell" : "bg-card",
+        )}
+      >
+        <Icon aria-hidden className="size-4" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="text-mute text-[11px] font-semibold tracking-[0.06em] uppercase">
+          {SEVERITY[i.severity].label}
+        </p>
+        <p className="text-[14px] leading-tight font-semibold">{i.title}</p>
+        <p className="text-[13px] leading-snug">{i.body}</p>
+        <Link
+          href={i.linkHref}
+          className="hover:bg-line bg-card mt-1 inline-flex h-[32px] w-fit items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors"
+        >
+          View
+          <ArrowRight aria-hidden className="size-3.5" />
+        </Link>
+      </div>
+      {canDismiss && (
+        <button
+          type="button"
+          aria-label={`Dismiss: ${i.title}`}
+          onClick={onDismiss}
+          className="hover:bg-line bg-card grid size-9 shrink-0 place-items-center rounded-full transition-colors"
+        >
+          <X aria-hidden className="size-4" />
+        </button>
+      )}
+    </li>
   );
 }
 
