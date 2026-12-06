@@ -497,8 +497,17 @@ function personName(text: string): string | null {
   const lines = text.split(/\r?\n/).map((l) => l.split(/[|,]/)[0]!.trim()).filter(Boolean);
   const line = lines.find((l) => NAME_RE.test(l));
   if (line) return line;
-  const m = /\b([A-Z][a-z'-]+ [A-Z][a-z'-]+)\b/.exec(text.replace(/^(hi|hello|dear|add|met|call)\b/i, ""));
-  return m?.[1] ?? null;
+  // Two capitalised words, but not a company: not before Ltd, Bank and the like, nor after
+  // "from" or "at" ("Mutale here from Kafue Agro Ltd" names no second person).
+  const body = text.replace(/^(hi|hello|dear|add|met|call)\b/i, "");
+  for (const m of body.matchAll(/\b([A-Z][a-z'-]+ [A-Z][a-z'-]+)\b/g)) {
+    const after = body.slice(m.index + m[0].length);
+    const before = body.slice(0, m.index);
+    if (/^\s+(ltd|limited|plc|inc|group|holdings|bank|trust|company|co\b|networks?|mining|agro)/i.test(after)) continue;
+    if (/\b(from|at|of|with)\s+$/i.test(before)) continue;
+    return m[1]!;
+  }
+  return null;
 }
 
 function influenceOf(title: string): string | null {
