@@ -38,23 +38,54 @@ import {
   type LeadProfileForm,
 } from "@/modules/lead-profile/service";
 import { templateSetup } from "@/modules/onboarding/service";
-import { DEFAULT_PACK, PACKS } from "@/modules/industry/packs";
-import { matchPack, packFor } from "@/modules/industry/service";
+import { PACKS } from "@/modules/industry/packs";
+import {
+  overridesFromVocabulary,
+  packFor,
+  resolveVocabulary,
+  word,
+} from "@/modules/industry/service";
+import {
+  FEATURE_KEYS,
+  FEATURES,
+  NOUN_KEYS,
+  type FeatureKey,
+  type NounKey,
+  type Vocabulary,
+} from "@/modules/industry/types";
 import type { RuleInput } from "@/modules/intelligence/rules/types";
 import { MAX_SETUP_PRODUCTS, type Setup } from "@/modules/onboarding/types";
 import { stageFieldErrors } from "@/modules/pipeline/service";
 import type { OrganisationSettings } from "@/modules/organisations/types";
 import type { StageField } from "@/modules/pipeline/types";
 
-type Step = "business" | "pipeline" | "sectors" | "products" | "rules" | "profile";
-const STEPS: { key: Step; label: string }[] = [
-  { key: "business", label: "Your business" },
-  { key: "pipeline", label: "Pipeline" },
-  { key: "sectors", label: "Sectors" },
-  { key: "products", label: "Products" },
-  { key: "rules", label: "Recommendations" },
-  { key: "profile", label: "Who you sell to" },
-];
+type Step = "business" | "words" | "pipeline" | "sectors" | "products" | "rules" | "profile";
+
+/** E20-15: the step names in the organisation's words as drafted (B2B: as they always were). */
+function stepsFor(v: Vocabulary, b2b: boolean): { key: Step; label: string }[] {
+  return [
+    { key: "business", label: b2b ? "Your business" : "About you" },
+    { key: "words", label: "How we talk" },
+    { key: "pipeline", label: word(v, "pipeline") },
+    { key: "sectors", label: word(v, "sector", { plural: true }) },
+    { key: "products", label: word(v, "product", { plural: true }) },
+    { key: "rules", label: "Recommendations" },
+    { key: "profile", label: b2b ? "Who you sell to" : "Who you serve" },
+  ];
+}
+
+/** What each record word means, for the How we talk step. */
+const NOUN_MEANING: Record<NounKey, string> = {
+  account: "The organisations or households you work with",
+  contact: "The people at each of them",
+  lead: "Someone new who got in touch",
+  deal: "What you work towards with someone",
+  pipeline: "The journey those go through",
+  product: "What you offer",
+  contract: "Signed agreements",
+  engagement: "Visits, events and meetings you log",
+  sector: "The groups you sort them into",
+};
 
 const PROFILE_PREFIX = "leadProfile.profile.";
 /** The form without its products, to tell whether the admin changed the drafted profile. */
@@ -101,8 +132,12 @@ export function OnboardingWizard({
   const [step, setStep] = useState<Step>("business");
   const [industry, setIndustry] = useState("");
   // E20-08: the kind of organisation, suggested from the description until the admin picks one.
-  const [pack, setPack] = useState(DEFAULT_PACK);
-  const [packTouched, setPackTouched] = useState(false);
+  // "" lets Brutus pick from the description.
+  const [pack, setPack] = useState("");
+  // E20-13: how the app will talk, as Brutus drafted it; the admin changes it on its own step.
+  const [profilePack, setProfilePack] = useState("b2b");
+  const [words, setWords] = useState<Vocabulary>(() => resolveVocabulary("b2b"));
+  const [disabled, setDisabled] = useState<FeatureKey[]>([]);
   const [currency, setCurrency] = useState(locale.currency);
   const [timeZone, setTimeZone] = useState(locale.timeZone);
   const [stages, setStages] = useState(() => toEditorStages(templateSetup().stages));
@@ -119,6 +154,7 @@ export function OnboardingWizard({
   const [profileSource, setProfileSource] = useState<"ai" | "template">("template");
   const [productsTouched, setProductsTouched] = useState(false);
   const [profileErrors, setProfileErrors] = useState<ProfileErrors>({});
+  const [wordErrors, setWordErrors] = useState<Record<string, string>>({});
   const [drafting, startDraft] = useTransition();
   const [saving, startSave] = useTransition();
   const busy = drafting || saving;
@@ -132,7 +168,11 @@ export function OnboardingWizard({
         setError(f?.industry ?? f?.currency ?? f?.timeZone ?? res.error.message);
         return;
       }
-      setPack(res.data.pack);
+      const drafted_ = res.data.setup.profile;
+      const base = drafted_?.pack ?? res.data.pack;
+      setProfilePack(base);
+      setWords(resolveVocabulary(base, drafted_?.vocabulary));
+      setDisabled([...(drafted_?.disabledFeatures ?? packFor(base).disabledFeatures)]);
       setStages(toEditorStages(res.data.setup.stages));
       setStageErrors({});
       setSectors(toSectorRows(res.data.setup.sectors));
@@ -144,7 +184,7 @@ export function OnboardingWizard({
       setDraftedProfile(profileKey(drafted));
       setProfileSource(res.data.leadProfile.source);
       setProductsTouched(false);
-      setStep("pipeline");
+      setStep("words");
     });
 
   /** The products typed on step 3, as the profile can name them. */
@@ -182,7 +222,11 @@ export function OnboardingWizard({
       setError(null);
       const unchanged = profileKey(profile) === draftedProfile;
       const res = await completeOnboardingAction({
-        pack,
+        profile: {
+          pack: profilePack,
+          vocabulary: overridesFromVocabulary(profilePack, words),
+          disabledFeatures: FEATURE_KEYS.filter((f) => disabled.includes(f)),
+        },
         leadProfile: {
           profile: formToInput(profile),
           origin: !unchanged ? "MANUAL" : profileSource === "ai" ? "BRUTUS" : "TEMPLATE",
@@ -211,7 +255,18 @@ export function OnboardingWizard({
       )?.[1];
       const refusedProfile = profileFieldErrors(res.error.fields, PROFILE_PREFIX);
       setProfileErrors(refusedProfile);
-      if (Object.keys(refusedProfile).length) {
+      const wordError = Object.entries(res.error.fields ?? {}).find(([k]) =>
+        k.startsWith("profile."),
+      );
+      if (wordError) {
+        setWordErrors(
+          Object.fromEntries(
+            Object.entries(res.error.fields ?? {}).filter(([k]) => k.startsWith("profile.")),
+          ),
+        );
+        setStep("words");
+        setError("Fix the highlighted words, then finish again.");
+      } else if (Object.keys(refusedProfile).length) {
         setStep("profile");
         setError("Fix the highlighted fields, then finish again.");
       } else if (Object.keys(refused).length || listRule) {
@@ -241,7 +296,11 @@ export function OnboardingWizard({
   const setProduct = (index: number, change: Partial<ProductRow>) =>
     setProducts((all) => all.map((p, i) => (i === index ? { ...p, ...change } : p)));
 
+  const b2b = profilePack === "b2b";
+  const STEPS = stepsFor(words, b2b);
   const current = STEPS.findIndex((s) => s.key === step);
+  const setNoun = (k: NounKey, form: "one" | "many", value: string) =>
+    setWords((w) => ({ ...w, nouns: { ...w.nouns, [k]: { ...w.nouns[k], [form]: value } } }));
 
   return (
     <div className="bg-card rounded-card p-5 md:p-9">
@@ -285,10 +344,7 @@ export function OnboardingWizard({
               rows={4}
               maxLength={600}
               value={industry}
-              onChange={(e) => {
-                setIndustry(e.target.value);
-                if (!packTouched) setPack(matchPack(e.target.value));
-              }}
+              onChange={(e) => setIndustry(e.target.value)}
               placeholder="For example: We supply packaged foods to supermarkets and hotels across Zambia, on annual supply contracts."
               className="bg-soft focus:bg-card focus:border-ink placeholder:text-mute min-h-[120px] rounded-[22px] border-[1.5px] border-transparent px-4 py-3 text-[15px] font-normal transition-colors outline-none"
             />
@@ -299,12 +355,10 @@ export function OnboardingWizard({
               name="pack"
               value={pack}
               disabled={busy}
-              onChange={(e) => {
-                setPack(e.target.value);
-                setPackTouched(true);
-              }}
+              onChange={(e) => setPack(e.target.value)}
               className="bg-soft focus:bg-card focus:border-ink h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] font-normal outline-none"
             >
+              <option value="">Let Brutus decide from my description</option>
               {PACKS.map((p) => (
                 <option key={p.key} value={p.key}>
                   {p.name}
@@ -312,8 +366,10 @@ export function OnboardingWizard({
               ))}
             </select>
             <span className="text-mute text-[13px] font-normal">
-              {packFor(pack).description} The app will use these words; you can change them later in
-              Settings, Industry &amp; wording.
+              {pack
+                ? `${packFor(pack).description} Brutus starts from these words.`
+                : "Any organisation works: a business, church, school, club, clinic, charity or anything else."}{" "}
+              You check every word on the next step, and can change them later in Settings.
             </span>
           </label>
           <div className="grid gap-4 md:grid-cols-2">
@@ -350,11 +406,97 @@ export function OnboardingWizard({
         </section>
       )}
 
+      {step === "words" && (
+        <section className="mt-6 flex flex-col gap-4" data-testid="words-step">
+          <div>
+            <h1 className="text-[26px] leading-tight font-bold tracking-tight">
+              How we talk to you
+            </h1>
+            <p className="text-mute mt-2 text-[15px]">
+              The menu, lists, forms and Brutus will use these words. Change any of them, and switch
+              off what you will not use. Stored records never change, so you can adjust this later
+              in Settings.
+            </p>
+            <SourceNote source={source} />
+          </div>
+          <label className="flex max-w-[420px] flex-col gap-2 text-sm font-semibold">
+            What you are, in a few words
+            <input
+              name="kind"
+              value={words.kind}
+              maxLength={40}
+              onChange={(e) => setWords((w) => ({ ...w, kind: e.target.value }))}
+              aria-invalid={wordErrors["profile.vocabulary.kind"] ? true : undefined}
+              className={cn(fieldClass, "font-normal")}
+            />
+            {wordErrors["profile.vocabulary.kind"] && (
+              <span className="text-danger text-xs font-normal">
+                {wordErrors["profile.vocabulary.kind"]}
+              </span>
+            )}
+          </label>
+          <ul className="flex flex-col gap-3">
+            {NOUN_KEYS.map((k) => (
+              <li key={k} className="bg-soft rounded-2xl p-3">
+                <p className="text-mute mb-2 text-xs font-semibold">{NOUN_MEANING[k]}</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {(["one", "many"] as const).map((form) => {
+                    const err = wordErrors[`profile.vocabulary.nouns.${k}.${form}`];
+                    return (
+                      <label key={form} className="flex flex-col gap-1 text-xs font-semibold">
+                        {form === "one" ? "One" : "Many"}
+                        <input
+                          name={`${k}.${form}`}
+                          value={words.nouns[k][form]}
+                          maxLength={40}
+                          onChange={(e) => setNoun(k, form, e.target.value)}
+                          aria-invalid={err ? true : undefined}
+                          className={cn(fieldClass, "bg-card font-normal")}
+                        />
+                        {err && <span className="text-danger font-normal">{err}</span>}
+                      </label>
+                    );
+                  })}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm font-semibold">Features</legend>
+            {FEATURE_KEYS.map((f) => (
+              <div key={f} className="bg-soft flex items-start gap-3 rounded-2xl px-3.5 py-2.5">
+                <KitCheckbox
+                  id={`ob-feature-${f}`}
+                  checked={!disabled.includes(f)}
+                  onChange={() =>
+                    setDisabled((d) => (d.includes(f) ? d.filter((x) => x !== f) : [...d, f]))
+                  }
+                />
+                <label htmlFor={`ob-feature-${f}`} className="min-w-0 cursor-pointer">
+                  <span className="block text-sm font-semibold">{FEATURES[f].name}</span>
+                  <span className="text-mute block text-xs">{FEATURES[f].description}</span>
+                </label>
+              </div>
+            ))}
+          </fieldset>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("business")}>
+              Back
+            </AppButton>
+            <AppButton icon={ArrowRight} onClick={() => setStep("pipeline")}>
+              Next: {word(words, "pipeline", { lower: true })}
+            </AppButton>
+          </div>
+        </section>
+      )}
+
       {step === "pipeline" && (
         <section className="mt-6 flex flex-col gap-4">
           <div>
             <h1 className="text-[26px] leading-tight font-bold tracking-tight">
-              Your pipeline stages
+              {b2b
+                ? "Your pipeline stages"
+                : `Your ${word(words, "pipeline", { lower: true })} stages`}
             </h1>
             <p className="text-mute mt-2 text-[15px]">
               Name each stage the way your team talks, and set how likely a deal in it is to be won.
@@ -365,11 +507,11 @@ export function OnboardingWizard({
           </div>
           <StageEditor stages={stages} errors={stageErrors} onChange={setStage} disabled={saving} />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("business")}>
+            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("words")}>
               Back
             </AppButton>
             <AppButton icon={ArrowRight} onClick={() => setStep("sectors")}>
-              Next: sectors
+              Next: {word(words, "sector", { plural: true, lower: true })}
             </AppButton>
           </div>
         </section>
@@ -379,7 +521,9 @@ export function OnboardingWizard({
         <section className="mt-6 flex flex-col gap-4">
           <div>
             <h1 className="text-[26px] leading-tight font-bold tracking-tight">
-              The sectors you sell into
+              {b2b
+                ? "The sectors you sell into"
+                : `Your ${word(words, "sector", { plural: true, lower: true })}`}
             </h1>
             <p className="text-mute mt-2 text-[15px]">
               Every account and lead gets one, and your sales index ranks them. Rename, reorder, add
@@ -401,7 +545,7 @@ export function OnboardingWizard({
               Back
             </AppButton>
             <AppButton icon={ArrowRight} onClick={() => setStep("products")}>
-              Next: products
+              Next: {word(words, "product", { plural: true, lower: true })}
             </AppButton>
           </div>
         </section>
@@ -410,7 +554,9 @@ export function OnboardingWizard({
       {step === "products" && (
         <section className="mt-6 flex flex-col gap-4">
           <div>
-            <h1 className="text-[26px] leading-tight font-bold tracking-tight">What you sell</h1>
+            <h1 className="text-[26px] leading-tight font-bold tracking-tight">
+              {b2b ? "What you sell" : "What you offer"}
+            </h1>
             <p className="text-mute mt-2 text-[15px]">
               A starter list of your products or services with a typical annual price in{" "}
               {currencyName(currency)}. Deals and recommendations use it. You can add the rest
@@ -576,7 +722,7 @@ export function OnboardingWizard({
               Back
             </AppButton>
             <AppButton icon={ArrowRight} onClick={toProfile}>
-              Next: who you sell to
+              Next: {b2b ? "who you sell to" : "who you serve"}
             </AppButton>
           </div>
         </section>
@@ -585,7 +731,9 @@ export function OnboardingWizard({
       {step === "profile" && (
         <section className="mt-6 flex flex-col gap-4">
           <div>
-            <h1 className="text-[26px] leading-tight font-bold tracking-tight">Who you sell to</h1>
+            <h1 className="text-[26px] leading-tight font-bold tracking-tight">
+              {b2b ? "Who you sell to" : "Who you serve"}
+            </h1>
             <p className="text-mute mt-2 text-[15px]">
               Your lead profile: the sectors, places and search phrases the lead engine looks for
               new customers with. Add at least one sector or search phrase so it can start. You can
