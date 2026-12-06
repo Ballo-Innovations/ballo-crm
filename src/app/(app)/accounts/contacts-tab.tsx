@@ -1,7 +1,17 @@
 "use client";
 
+import { useWord } from "@/components/industry/industry-provider";
 import { useRef, useState, useTransition } from "react";
-import { ClipboardPaste, Mail, MessageSquare, Pencil, Phone, PhoneCall, Plus, Trash2 } from "lucide-react";
+import {
+  ClipboardPaste,
+  Mail,
+  MessageSquare,
+  Pencil,
+  Phone,
+  PhoneCall,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { FilledNote, useFill } from "@/components/assist/form-assist";
@@ -89,6 +99,7 @@ export function ContactsTab({
   loading: boolean;
   onRetry: () => void;
 }) {
+  const w = useWord();
   const [editing, setEditing] = useState<ContactRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<ContactRow | null>(null);
   const [busy, startBusy] = useTransition();
@@ -130,23 +141,23 @@ export function ContactsTab({
       {canEdit && (
         <div className="flex justify-end">
           <AppButton variant="tertiary" size="sm" icon={Plus} onClick={() => setEditing("new")}>
-            Add contact
+            {`Add ${w("contact", { lower: true })}`}
           </AppButton>
         </div>
       )}
 
       {contacts.length === 0 ? (
         <EmptyState
-          title="No contacts yet"
+          title={`No ${w("contact", { plural: true, lower: true })} yet`}
           text={
             canEdit
-              ? "Add the people you sell to here: who they are, how much they sway the deal and where they stand."
-              : "The account owner hasn't added any contacts yet."
+              ? "Add the people here: who they are, how much say they have and where they stand."
+              : `The ${w("account", { lower: true })} owner hasn't added any yet.`
           }
           actions={null}
         />
       ) : (
-        <ul aria-label="Contacts" className="flex flex-col gap-2">
+        <ul aria-label={w("contact", { plural: true })} className="flex flex-col gap-2">
           {contacts.map((c) => (
             <li key={c.id} className="bg-soft flex flex-col gap-2 rounded-2xl p-3.5">
               <div className="flex items-start gap-2">
@@ -399,6 +410,7 @@ function ContactForm({
   contact: ContactRow | null;
   onDone: () => void;
 }) {
+  const w = useWord();
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Fields>({});
@@ -475,7 +487,9 @@ function ContactForm({
       noValidate
       className="flex flex-col gap-1"
     >
-      <p className="text-[15px] font-semibold">{contact ? "Edit contact" : "New contact"}</p>
+      <p className="text-[15px] font-semibold">
+        {contact ? `Edit ${w("contact", { lower: true })}` : `New ${w("contact", { lower: true })}`}
+      </p>
       <InputViews
         view={view}
         onViewChange={setView}
@@ -501,72 +515,82 @@ function ContactForm({
           <div className="flex flex-col gap-1">
             <FilledNote
               filled={filler.filled}
-              labels={{ firstName: "First name", lastName: "Last name", title: "Job title", email: "Email", phone: "Phone" }}
+              labels={{
+                firstName: "First name",
+                lastName: "Last name",
+                title: "Job title",
+                email: "Email",
+                phone: "Phone",
+              }}
               onUndo={filler.undo}
             />
-      <div className="grid gap-x-3 sm:grid-cols-2">
-        <PillField
-          name="firstName"
-          label="First name"
-          defaultValue={contact?.firstName}
-          error={errors.firstName}
-          autoFocus={!!contact}
-        />
-        <PillField
-          name="lastName"
-          label="Last name"
-          defaultValue={contact?.lastName}
-          error={errors.lastName}
-        />
-      </div>
-      <PillField
-        name="title"
-        label="Job title (optional)"
-        defaultValue={contact?.title ?? ""}
-        error={errors.title}
-      />
-      <PillField
-        name="email"
-        type="email"
-        label="Email (optional)"
-        defaultValue={contact?.email ?? ""}
-        error={errors.email}
-      />
-      <PillField
-        name="phone"
-        type="tel"
-        label="Phone (optional)"
-        defaultValue={contact?.phone ? formatPhone(contact.phone) : ""}
-        error={errors.phone}
-      />
+            <div className="grid gap-x-3 sm:grid-cols-2">
+              <PillField
+                name="firstName"
+                label="First name"
+                defaultValue={contact?.firstName}
+                error={errors.firstName}
+                autoFocus={!!contact}
+              />
+              <PillField
+                name="lastName"
+                label="Last name"
+                defaultValue={contact?.lastName}
+                error={errors.lastName}
+              />
+            </div>
+            <PillField
+              name="title"
+              label="Job title (optional)"
+              defaultValue={contact?.title ?? ""}
+              error={errors.title}
+            />
+            <PillField
+              name="email"
+              type="email"
+              label="Email (optional)"
+              defaultValue={contact?.email ?? ""}
+              error={errors.email}
+            />
+            <PillField
+              name="phone"
+              type="tel"
+              label="Phone (optional)"
+              defaultValue={contact?.phone ? formatPhone(contact.phone) : ""}
+              error={errors.phone}
+            />
 
-      <Choice
-        label="Influence"
-        help="How much they sway the decision, 1 to 5."
-        options={["1", "2", "3", "4", "5"].map((v) => ({
-          value: v,
-          label: v,
-          aria: `Influence ${v}`,
-        }))}
-        value={influence}
-        onChange={(v) => {
-          setInfluence(v);
-          fixing("influence");
-        }}
-        error={errors.influence}
-      />
-      <Choice
-        label="Stance"
-        options={STANCES.map((s) => ({ value: s, label: STANCE_LABEL[s], aria: STANCE_LABEL[s] }))}
-        value={stance}
-        onChange={(v) => {
-          setStance(v);
-          fixing("stance");
-        }}
-        error={errors.stance}
-      />
+            <Choice
+              label="Influence"
+              help="How much they sway the decision, 1 to 5."
+              options={["1", "2", "3", "4", "5"].map((v) => ({
+                value: v,
+                label: v,
+                aria: `Influence ${v}`,
+              }))}
+              value={influence}
+              onChange={(v) => {
+                setInfluence(v);
+                fixing("influence");
+              }}
+              error={errors.influence}
+            />
+            <Choice
+              label="Stance"
+              options={STANCES.map((s) => ({
+                value: s,
+                label: STANCE_LABEL[s],
+                aria: STANCE_LABEL[s],
+              }))}
+              value={stance}
+              onChange={(v) => {
+                setStance(v);
+                fixing("stance");
+              }}
+              error={errors.stance}
+            />
 
-      <CustomFieldInputs entity="CONTACT" values={contact?.customFields} errors={errors} />
+            <CustomFieldInputs entity="CONTACT" values={contact?.customFields} errors={errors} />
           </div>
         }
       />

@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 
+import { useIndustry } from "@/components/industry/industry-provider";
+import { pathEnabled, word } from "@/modules/industry/service";
 import { createActionsFor } from "@/components/shell/create-actions";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
 import { tabsFor } from "@/components/shell/section-tabs";
@@ -58,6 +60,7 @@ export function CommandPalette({
   role?: Role;
 }) {
   const router = useRouter();
+  const { vocabulary, disabledFeatures } = useIndustry();
   const { resolvedTheme, setTheme } = useTheme();
   const [query, setQuery] = useState("");
   const [records, setRecords] = useState<PaletteRecord[]>([]);
@@ -94,7 +97,7 @@ export function CommandPalette({
   }
 
   const quick: PaletteAction[] = [
-    ...(role ? createActionsFor(role) : []).map((a) => ({
+    ...(role ? createActionsFor(role, vocabulary) : []).map((a) => ({
       id: a.id,
       title: a.title,
       icon: CREATE_ICONS[a.id],
@@ -162,7 +165,7 @@ export function CommandPalette({
     },
     {
       href: "/products",
-      title: "Product sheets",
+      title: `${word(vocabulary, "product")} sheets`,
       icon: BookOpen,
       keywords: ["products", "catalogue", "knowledge", "faq", "questions"],
     },
@@ -184,6 +187,8 @@ export function CommandPalette({
       : []),
   ];
   for (const page of followUp) {
+    // E20-06: nothing from a feature the organisation switched off.
+    if (!pathEnabled(page.href, disabledFeatures)) continue;
     if (goTo.some((g) => g.id === "go-" + page.href)) continue;
     goTo.push({
       id: "go-" + page.href,

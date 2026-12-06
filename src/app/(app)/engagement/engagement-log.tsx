@@ -1,5 +1,7 @@
 "use client";
 
+import type { LabelGroups } from "@/modules/industry/types";
+import { useVocabulary } from "@/components/industry/industry-provider";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Mail, MessageSquareText, Mic } from "lucide-react";
 
@@ -31,7 +33,6 @@ import { cn } from "@/lib/utils";
 import { logEngagementAction } from "@/modules/engagement/actions";
 import { engagementListToQuery } from "@/modules/engagement/service";
 import {
-  ENGAGEMENT_TYPE_LABEL,
   ENGAGEMENT_TYPES,
   LOGGABLE_TYPES,
   type AccountChoice,
@@ -41,7 +42,7 @@ import {
   type LoggableType,
 } from "@/modules/engagement/types";
 
-const GROUPS: FilterGroup[] = [
+const GROUPS = (ENGAGEMENT_TYPE_LABEL: LabelGroups["engagementType"]): FilterGroup[] => [
   {
     key: "types",
     label: "Type",
@@ -49,7 +50,7 @@ const GROUPS: FilterGroup[] = [
   },
 ];
 
-const COLUMNS: Column<EngagementRow>[] = [
+const COLUMNS = (ENGAGEMENT_TYPE_LABEL: LabelGroups["engagementType"]): Column<EngagementRow>[] => [
   {
     key: "title",
     header: "Event",
@@ -97,6 +98,7 @@ export function EngagementLog({
   canLog: boolean;
   accounts: AccountChoice[];
 }) {
+  const ENGAGEMENT_TYPE_LABEL = useVocabulary().labels.engagementType;
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
@@ -149,7 +151,7 @@ export function EngagementLog({
         {result.grandTotal === 0 ? (
           <EmptyState
             title="No engagement logged yet"
-            text="Log a DC tour, demo, event or meeting against an account. Each one lifts its engagement score."
+            text={`Log a ${ENGAGEMENT_TYPE_LABEL.DC_TOUR.toLowerCase()}, ${ENGAGEMENT_TYPE_LABEL.DEMO.toLowerCase()}, ${ENGAGEMENT_TYPE_LABEL.EVENT.toLowerCase()} or ${ENGAGEMENT_TYPE_LABEL.MEETING.toLowerCase()}. Each one lifts the engagement score.`}
             actions={logButton}
           />
         ) : (
@@ -162,7 +164,7 @@ export function EngagementLog({
                   searchPlaceholder="Search event, account or contact"
                   search={view.q}
                   onSearchChange={(q) => go({ q })}
-                  groups={GROUPS}
+                  groups={GROUPS(ENGAGEMENT_TYPE_LABEL)}
                   selected={{ types: view.types }}
                   onSelectedChange={(_key, values) =>
                     go({ types: values as EngagementListParams["types"] })
@@ -192,7 +194,7 @@ export function EngagementLog({
                 <DataTable
                   label="Engagement events"
                   rows={result.rows}
-                  columns={COLUMNS}
+                  columns={COLUMNS(ENGAGEMENT_TYPE_LABEL)}
                   getRowId={(r) => r.id}
                   openId={openView}
                   onRowClick={(r) => setOpen(r.id)}
@@ -287,6 +289,7 @@ const SELECT_CLASS =
   "bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none";
 
 function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () => void }) {
+  const ENGAGEMENT_TYPE_LABEL = useVocabulary().labels.engagementType;
   const fmt = useFormat();
   const today = fmt.isoDate(new Date());
   const form = useRef<HTMLFormElement>(null);
@@ -302,9 +305,13 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
   const pendingPicks = useRef<Record<string, string> | null>(null);
 
   function applyValues(values: Record<string, string>, source: "brutus" | "rules") {
-    if ((LOGGABLE_TYPES as readonly string[]).includes(values.type ?? "")) setType(values.type as LoggableType);
+    if ((LOGGABLE_TYPES as readonly string[]).includes(values.type ?? ""))
+      setType(values.type as LoggableType);
     if (values.accountId && accounts.some((a) => a.id === values.accountId)) {
-      pendingPicks.current = { contactId: values.contactId ?? "", opportunityId: values.opportunityId ?? "" };
+      pendingPicks.current = {
+        contactId: values.contactId ?? "",
+        opportunityId: values.opportunityId ?? "",
+      };
       setAccountId(values.accountId);
     }
     filler.apply(values, source);
@@ -414,119 +421,119 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
         ]}
         form={
           <div className="flex flex-col gap-1">
-      <FilledNote
-        filled={filler.filled}
-        labels={{ title: "Title", date: "Date", productCode: "Product", body: "Notes" }}
-        onUndo={filler.undo}
-      />
-      <div role="radiogroup" aria-label="Type" className="flex flex-col gap-1.5">
-        {label("type", "What happened")}
-        <div className="flex flex-wrap gap-1.5">
-          {LOGGABLE_TYPES.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="radio"
-              aria-checked={type === t}
-              onClick={() => {
-                setType(t);
-                fixing("type");
-              }}
-              className={cn(
-                "h-9 rounded-full px-3.5 text-sm font-semibold transition-colors",
-                type === t ? "bg-ink text-shell" : "bg-soft hover:bg-line",
-              )}
-            >
-              {ENGAGEMENT_TYPE_LABEL[t]}
-            </button>
-          ))}
-        </div>
-        {fieldError("type")}
-      </div>
+            <FilledNote
+              filled={filler.filled}
+              labels={{ title: "Title", date: "Date", productCode: "Product", body: "Notes" }}
+              onUndo={filler.undo}
+            />
+            <div role="radiogroup" aria-label="Type" className="flex flex-col gap-1.5">
+              {label("type", "What happened")}
+              <div className="flex flex-wrap gap-1.5">
+                {LOGGABLE_TYPES.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={type === t}
+                    onClick={() => {
+                      setType(t);
+                      fixing("type");
+                    }}
+                    className={cn(
+                      "h-9 rounded-full px-3.5 text-sm font-semibold transition-colors",
+                      type === t ? "bg-ink text-shell" : "bg-soft hover:bg-line",
+                    )}
+                  >
+                    {ENGAGEMENT_TYPE_LABEL[t]}
+                  </button>
+                ))}
+              </div>
+              {fieldError("type")}
+            </div>
 
-      <label className="flex flex-col gap-1.5 pt-3">
-        {label("accountId", "Account")}
-        <select
-          name="accountId"
-          aria-label="Account"
-          value={accountId}
-          onChange={(e) => setAccountId(e.target.value)}
-          className={cn(SELECT_CLASS, errors.accountId && "border-danger")}
-        >
-          <option value="">Pick the account</option>
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        {fieldError("accountId")}
-      </label>
+            <label className="flex flex-col gap-1.5 pt-3">
+              {label("accountId", "Account")}
+              <select
+                name="accountId"
+                aria-label="Account"
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                className={cn(SELECT_CLASS, errors.accountId && "border-danger")}
+              >
+                <option value="">Pick the account</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              {fieldError("accountId")}
+            </label>
 
-      <label className="flex flex-col gap-1.5 pt-3">
-        {label("contactId", "Contact (optional)")}
-        <select
-          key={`c-${accountId}`}
-          name="contactId"
-          aria-label="Contact (optional)"
-          defaultValue=""
-          disabled={!account?.contacts.length}
-          className={cn(SELECT_CLASS, errors.contactId && "border-danger")}
-        >
-          <option value="">{account ? "No contact" : "Pick the account first"}</option>
-          {account?.contacts.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-        {fieldError("contactId")}
-      </label>
+            <label className="flex flex-col gap-1.5 pt-3">
+              {label("contactId", "Contact (optional)")}
+              <select
+                key={`c-${accountId}`}
+                name="contactId"
+                aria-label="Contact (optional)"
+                defaultValue=""
+                disabled={!account?.contacts.length}
+                className={cn(SELECT_CLASS, errors.contactId && "border-danger")}
+              >
+                <option value="">{account ? "No contact" : "Pick the account first"}</option>
+                {account?.contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              {fieldError("contactId")}
+            </label>
 
-      <label className="flex flex-col gap-1.5 pt-3">
-        {label("opportunityId", "Deal (optional)")}
-        <select
-          key={`o-${accountId}`}
-          name="opportunityId"
-          aria-label="Deal (optional)"
-          defaultValue=""
-          disabled={!account?.opportunities.length}
-          className={cn(SELECT_CLASS, errors.opportunityId && "border-danger")}
-        >
-          <option value="">{account ? "No deal" : "Pick the account first"}</option>
-          {account?.opportunities.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </select>
-        {fieldError("opportunityId")}
-      </label>
+            <label className="flex flex-col gap-1.5 pt-3">
+              {label("opportunityId", "Deal (optional)")}
+              <select
+                key={`o-${accountId}`}
+                name="opportunityId"
+                aria-label="Deal (optional)"
+                defaultValue=""
+                disabled={!account?.opportunities.length}
+                className={cn(SELECT_CLASS, errors.opportunityId && "border-danger")}
+              >
+                <option value="">{account ? "No deal" : "Pick the account first"}</option>
+                {account?.opportunities.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+              {fieldError("opportunityId")}
+            </label>
 
-      <PillField name="title" label="Title" error={errors.title} />
-      <PillField
-        name="date"
-        type="date"
-        label="Date"
-        defaultValue={today}
-        max={today}
-        error={errors.date}
-      />
-      <PillField
-        name="productCode"
-        label="Product (optional, for demos)"
-        error={errors.productCode}
-      />
+            <PillField name="title" label="Title" error={errors.title} />
+            <PillField
+              name="date"
+              type="date"
+              label="Date"
+              defaultValue={today}
+              max={today}
+              error={errors.date}
+            />
+            <PillField
+              name="productCode"
+              label="Product (optional, for demos)"
+              error={errors.productCode}
+            />
 
-      <label className="flex flex-col gap-1.5 pt-3">
-        {label("body", "Notes (optional)")}
-        <textarea
-          name="body"
-          rows={3}
-          className="bg-soft focus:border-ink focus:bg-card rounded-[22px] border-[1.5px] border-transparent px-[18px] py-3 text-[15px] outline-none"
-        />
-        {fieldError("body")}
-      </label>
+            <label className="flex flex-col gap-1.5 pt-3">
+              {label("body", "Notes (optional)")}
+              <textarea
+                name="body"
+                rows={3}
+                className="bg-soft focus:border-ink focus:bg-card rounded-[22px] border-[1.5px] border-transparent px-[18px] py-3 text-[15px] outline-none"
+              />
+              {fieldError("body")}
+            </label>
           </div>
         }
       />

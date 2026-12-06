@@ -1,5 +1,6 @@
 "use client";
 
+import { useVocabulary } from "@/components/industry/industry-provider";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CommitteeRole, type Stance } from "@prisma/client";
@@ -16,7 +17,6 @@ import { groupByRole, mapRoles } from "@/modules/abm/service";
 import type { CommitteeMemberView, CommitteeView } from "@/modules/abm/types";
 import { STANCE_LABEL } from "@/modules/accounts/types";
 import { missingCommitteeRoles } from "@/modules/pipeline/service";
-import { COMMITTEE_ROLE_LABEL } from "@/modules/pipeline/types";
 
 /** Stance on the monochrome palette: supporters solid, sceptics dashed, neutral plain. */
 const STANCE_STYLE: Record<Stance, string> = {
@@ -73,6 +73,7 @@ export function CommitteeMap({
   /** Extra controls under the map (add / edit forms). */
   children?: React.ReactNode;
 }) {
+  const COMMITTEE_ROLE_LABEL = useVocabulary().labels.committeeRole;
   const groups = groupByRole(committee.members, mapRoles(committee.members));
   return (
     <div className="flex flex-col gap-2" data-testid="committee-map">
@@ -111,6 +112,7 @@ const selectClass =
   "bg-card focus:border-ink h-[46px] rounded-full border-[1.5px] border-transparent px-4 text-sm outline-none";
 
 function RoleSelect({ defaultValue, error }: { defaultValue?: CommitteeRole; error?: string }) {
+  const COMMITTEE_ROLE_LABEL = useVocabulary().labels.committeeRole;
   return (
     <label className="flex flex-col gap-1.5 pt-2">
       <span className={cn("text-[13px] font-semibold", error && "text-danger")}>Role</span>
@@ -132,6 +134,7 @@ function RoleSelect({ defaultValue, error }: { defaultValue?: CommitteeRole; err
  * still missing, and, for users who may edit the deal, add / change role or engaged / remove.
  */
 export function CommitteeEditor({ committee }: { committee: CommitteeView }) {
+  const COMMITTEE_ROLE_LABEL = useVocabulary().labels.committeeRole;
   const router = useRouter();
   const [mode, setMode] = useState<{ kind: "add" } | { kind: "edit"; id: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});

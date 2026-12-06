@@ -1,12 +1,12 @@
 "use client";
 
+import { useVocabulary } from "@/components/industry/industry-provider";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { MessageCircle } from "lucide-react";
 
 import { dealCommsAction } from "@/modules/campaigns/actions";
 import type { DealComms } from "@/modules/campaigns/queries";
-import { COMMITTEE_ROLE_LABEL } from "@/modules/pipeline/types";
 
 /**
  * On a deal: who on the buying committee has not heard from us in 30 days (one tap to message
@@ -14,6 +14,7 @@ import { COMMITTEE_ROLE_LABEL } from "@/modules/pipeline/types";
  * drawer opens; shows nothing when there is nothing to say.
  */
 export function DealCommsPanel({ dealId }: { dealId: string }) {
+  const COMMITTEE_ROLE_LABEL = useVocabulary().labels.committeeRole;
   const [data, setData] = useState<DealComms | null>(null);
   useEffect(() => {
     let live = true;
@@ -27,7 +28,11 @@ export function DealCommsPanel({ dealId }: { dealId: string }) {
   if (!data || (data.prompts.length === 0 && data.coverage.missing.length === 0)) return null;
   const { coverage } = data;
   return (
-    <section aria-labelledby="deal-comms-h" className="flex flex-col gap-2" data-testid="deal-comms">
+    <section
+      aria-labelledby="deal-comms-h"
+      className="flex flex-col gap-2"
+      data-testid="deal-comms"
+    >
       <h3 id="deal-comms-h" className="text-[15px] font-semibold">
         Communication
       </h3>
@@ -65,7 +70,10 @@ export function DealCommsPanel({ dealId }: { dealId: string }) {
         <ul className="flex flex-col gap-1">
           {data.prompts.map((p) => (
             <li key={p.text}>
-              <Link href={p.href} className="border-line hover:bg-soft block rounded-2xl border px-3 py-2 text-sm">
+              <Link
+                href={p.href}
+                className="border-line hover:bg-soft block rounded-2xl border px-3 py-2 text-sm"
+              >
                 {p.text}
               </Link>
             </li>

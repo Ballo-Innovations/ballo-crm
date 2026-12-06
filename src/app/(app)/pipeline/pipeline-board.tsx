@@ -1,5 +1,6 @@
 "use client";
 
+import { useWord } from "@/components/industry/industry-provider";
 import { Term } from "@/components/shared/term";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -110,6 +111,7 @@ export function PipelineBoard({
   /** Values from Brutus's confirm card for the new-deal form (E5-13). */
   fill?: Record<string, string> | null;
 }) {
+  const w = useWord();
   const stageConfig = useStageConfig();
   const { options: sectors } = useSectors();
   const STAGE_LABEL = stageLabels(stageConfig);
@@ -284,10 +286,10 @@ export function PipelineBoard({
   const drawerDeal = openView === openId ? deal : null;
   const drawerTitle =
     openView === "new"
-      ? "New opportunity"
+      ? `New ${w("deal", { lower: true })}`
       : drawerDeal && drawerDeal !== "error"
         ? drawerDeal.name
-        : "Deal";
+        : w("deal");
 
   if (result === "error") {
     return (
@@ -334,7 +336,7 @@ export function PipelineBoard({
               actions={
                 canCreate ? (
                   <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
-                    Add opportunity
+                    {`Add ${w("deal", { lower: true })}`}
                   </AppButton>
                 ) : (
                   <AppButton variant="secondary" onClick={() => router.push("/leads")}>
@@ -449,7 +451,7 @@ export function PipelineBoard({
                           onClick={() => setOpen("new", col.stage)}
                           className="border-bar2 text-mute hover:border-ink hover:text-ink rounded-[16px] border-[1.5px] border-dashed p-2.5 text-[13px] transition-colors"
                         >
-                          Add opportunity
+                          {`Add ${w("deal", { lower: true })}`}
                         </button>
                       )}
                     </Column>
@@ -689,6 +691,7 @@ function DealList({
   openId: string | null;
   onOpen: (id: string) => void;
 }) {
+  const w = useWord();
   const STAGE_LABEL = stageLabels(useStageConfig());
   const fmt = useFormat();
   const ownerName = new Map(owners.map((o) => [o.id, o.name]));
@@ -701,7 +704,7 @@ function DealList({
         data-testid="deal-list-head"
         className={cn("text-mute hidden gap-x-3 px-3.5 text-xs md:grid", grid)}
       >
-        <span>Deal</span>
+        <span>{w("deal")}</span>
         <span>Stage</span>
         <span>
           <Term k="grade" />

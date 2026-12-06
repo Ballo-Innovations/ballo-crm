@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
+import { useIndustry } from "@/components/industry/industry-provider";
+import { primaryNav } from "@/lib/site";
 import { cn } from "@/lib/utils";
+import { localiseNav } from "@/modules/industry/nav";
 
 import { useRole } from "./role-context";
 import { matchTab, tabsFor } from "./section-tabs";
@@ -17,7 +20,10 @@ export function SectionHeader({ actions }: { actions?: React.ReactNode }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const role = useRole();
-  const match = matchTab(pathname, search);
+  const industry = useIndustry();
+  // E20-04: the title and tabs in the organisation's words, without switched-off features.
+  const nav = localiseNav(primaryNav, industry.vocabulary, industry.disabledFeatures);
+  const match = matchTab(pathname, search, nav);
   if (!match) return null;
   const tabs = tabsFor(match.item, role);
   return (

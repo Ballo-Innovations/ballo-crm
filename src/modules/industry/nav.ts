@@ -1,0 +1,48 @@
+// industry module - the menu in the organisation's words, without switched-off features (E20-04,
+// E20-06). Pure.
+
+import type { NavItem, NavTab } from "@/lib/site";
+
+import { pathEnabled, word } from "./service";
+import type { FeatureKey, NounKey, Vocabulary } from "./types";
+
+/** Menu items named after a record type, by href. */
+const ITEM_NOUN: Record<string, { noun: NounKey; plural: boolean }> = {
+  "/pipeline": { noun: "pipeline", plural: false },
+  "/leads": { noun: "lead", plural: true },
+  "/accounts": { noun: "account", plural: true },
+  "/contracts": { noun: "contract", plural: true },
+};
+
+function tabTitle(tab: NavTab, v: Vocabulary): string {
+  if (tab.href === "/accounts") return `All ${word(v, "account", { plural: true, lower: true })}`;
+  if (tab.href === "/accounts?tab=abm")
+    return `Key ${word(v, "account", { plural: true, lower: true })}`;
+  if (tab.href === "/engagement") {
+    // B2B keeps "Engagement" as the area's name; other words read better in the plural.
+    const n = v.nouns.engagement;
+    return n.one === "Engagement" ? "Engagement" : n.many;
+  }
+  return tab.title;
+}
+
+/**
+ * The menu as this organisation sees it: items and tabs renamed in its words, and items and
+ * tabs that belong to a switched-off feature left out.
+ */
+export function localiseNav(
+  nav: readonly NavItem[],
+  v: Vocabulary,
+  disabled: readonly FeatureKey[],
+): NavItem[] {
+  return nav
+    .filter((item) => pathEnabled(item.href, disabled))
+    .map((item) => {
+      const named = ITEM_NOUN[item.href];
+      const title = named ? word(v, named.noun, { plural: named.plural }) : item.title;
+      const tabs = item.tabs
+        ?.filter((t) => pathEnabled(t.href, disabled))
+        .map((t) => ({ ...t, title: tabTitle(t, v) }));
+      return { ...item, title, ...(tabs ? { tabs } : {}) };
+    });
+}

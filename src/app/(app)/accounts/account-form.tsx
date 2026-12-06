@@ -1,5 +1,7 @@
 "use client";
 
+import { useVocabulary } from "@/components/industry/industry-provider";
+import { useWord } from "@/components/industry/industry-provider";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ClipboardPaste, ExternalLink, Search } from "lucide-react";
@@ -28,13 +30,7 @@ import {
 import { researchCompanyAction } from "@/modules/assist/actions";
 import type { ResearchResult } from "@/modules/assist/research";
 import { ACCOUNT_FIELDS } from "@/modules/assist/types";
-import {
-  LIFECYCLE_LABEL,
-  LIFECYCLES,
-  TIER_LABEL,
-  TIERS,
-  type AccountEditFields,
-} from "@/modules/accounts/types";
+import { LIFECYCLES, TIERS, type AccountEditFields } from "@/modules/accounts/types";
 import { offeredSectors, sectorOptionLabel } from "@/modules/sectors/service";
 
 const FIX_TOAST = "account-form-errors";
@@ -74,6 +70,9 @@ export function AccountForm({
   owners: { id: string; name: string }[];
   onDone: () => void;
 }) {
+  const LIFECYCLE_LABEL = useVocabulary().labels.lifecycle;
+  const TIER_LABEL = useVocabulary().labels.tier;
+  const w = useWord();
   const { options: sectors } = useSectors();
   const router = useRouter();
   const account = existing ?? BLANK;
@@ -90,10 +89,14 @@ export function AccountForm({
   // The person the pasted text is from, added as the new account's contact when it is saved.
   const [contact, setContact] = useState<Record<string, string> | null>(null);
   const [addContact, setAddContact] = useState(true);
-  const contactFill = useAssistFill("contact", (values) => {
-    setContact(values.firstName && values.lastName ? values : null);
-    setAddContact(true);
-  }, { quiet: true });
+  const contactFill = useAssistFill(
+    "contact",
+    (values) => {
+      setContact(values.firstName && values.lastName ? values : null);
+      setAddContact(true);
+    },
+    { quiet: true },
+  );
   function pasted(text: string) {
     paste.fill(text);
     if (creating) contactFill.fill(text);
@@ -122,7 +125,9 @@ export function AccountForm({
           if (contact && addContact) {
             const added = await createContactAction(res.data.id, contact).catch(() => null);
             if (added?.ok) {
-              notify.success(`Account created, with ${contact.firstName} ${contact.lastName} as a contact`);
+              notify.success(
+                `Account created, with ${contact.firstName} ${contact.lastName} as a contact`,
+              );
             } else {
               notify.success("Account created");
               notify.error(
@@ -186,7 +191,7 @@ export function AccountForm({
   return (
     <form
       ref={form}
-      aria-label={creating ? "New account" : "Edit account"}
+      aria-label={`${creating ? "New" : "Edit"} ${w("account", { lower: true })}`}
       onSubmit={submit}
       onChange={(e) =>
         fixing(e.target instanceof HTMLElement ? (e.target.getAttribute("name") ?? "") : "")
@@ -195,7 +200,9 @@ export function AccountForm({
       className="flex flex-col gap-1"
     >
       {/* A new account's drawer is already titled "New account". */}
-      {!creating && <p className="text-[15px] font-semibold">Edit account</p>}
+      {!creating && (
+        <p className="text-[15px] font-semibold">{`Edit ${w("account", { lower: true })}`}</p>
+      )}
       <InputViews
         view={view}
         onViewChange={setView}
@@ -234,7 +241,13 @@ export function AccountForm({
           <div className="flex flex-col gap-1">
             <FilledNote
               filled={filler.filled}
-              labels={{ name: "Name", website: "Website", city: "City", employees: "Employees", sites: "Sites" }}
+              labels={{
+                name: "Name",
+                website: "Website",
+                city: "City",
+                employees: "Employees",
+                sites: "Sites",
+              }}
               onUndo={filler.undo}
             />
             {creating && contact && (
@@ -256,69 +269,69 @@ export function AccountForm({
                 </span>
               </label>
             )}
-      <PillField name="name" label="Name" defaultValue={account.name} error={errors.name} />
-      {select(
-        "sector",
-        "Sector",
-        account.sector,
-        offeredSectors(sectors, account.sector).map((s) => [s.key, sectorOptionLabel(s)]),
-        creating ? "Pick a sector" : undefined,
-      )}
-      <div className="grid gap-x-3 sm:grid-cols-2">
-        {select(
-          "tier",
-          "Tier",
-          account.tier,
-          TIERS.map((t) => [t, TIER_LABEL[t]]),
-        )}
-        {select(
-          "lifecycle",
-          "Lifecycle",
-          account.lifecycle,
-          LIFECYCLES.map((l) => [l, LIFECYCLE_LABEL[l]]),
-        )}
-      </div>
-      <p className="text-mute pt-1 pl-1 text-xs">
-        Tier 1 and Tier 2 accounts are strategic: they show on the ABM tab.
-      </p>
-      {owners.length > 0 &&
-        select("ownerId", "Owner", account.ownerId, [
-          ...(creating
-            ? ([["", "You"]] as [string, string][])
-            : owners.some((o) => o.id === account.ownerId)
-              ? []
-              : ([[account.ownerId, ownerName]] as [string, string][])),
-          ...owners.map((o): [string, string] => [o.id, o.name]),
-        ])}
-      <div className="grid gap-x-3 sm:grid-cols-2">
-        <PillField
-          name="city"
-          label="City (optional)"
-          defaultValue={account.city ?? ""}
-          error={errors.city}
-        />
-        <PillField
-          name="website"
-          label="Website (optional)"
-          defaultValue={account.website ?? ""}
-          error={errors.website}
-        />
-        <PillField
-          name="employees"
-          label="Employees (optional)"
-          inputMode="numeric"
-          defaultValue={account.employees?.toString() ?? ""}
-          error={errors.employees}
-        />
-        <PillField
-          name="sites"
-          label="Sites"
-          inputMode="numeric"
-          defaultValue={String(account.sites)}
-          error={errors.sites}
-        />
-      </div>
-      <CustomFieldInputs entity="ACCOUNT" values={account.customFields} errors={errors} />
+            <PillField name="name" label="Name" defaultValue={account.name} error={errors.name} />
+            {select(
+              "sector",
+              "Sector",
+              account.sector,
+              offeredSectors(sectors, account.sector).map((s) => [s.key, sectorOptionLabel(s)]),
+              creating ? "Pick a sector" : undefined,
+            )}
+            <div className="grid gap-x-3 sm:grid-cols-2">
+              {select(
+                "tier",
+                "Tier",
+                account.tier,
+                TIERS.map((t) => [t, TIER_LABEL[t]]),
+              )}
+              {select(
+                "lifecycle",
+                "Lifecycle",
+                account.lifecycle,
+                LIFECYCLES.map((l) => [l, LIFECYCLE_LABEL[l]]),
+              )}
+            </div>
+            <p className="text-mute pt-1 pl-1 text-xs">
+              Tier 1 and Tier 2 accounts are strategic: they show on the ABM tab.
+            </p>
+            {owners.length > 0 &&
+              select("ownerId", "Owner", account.ownerId, [
+                ...(creating
+                  ? ([["", "You"]] as [string, string][])
+                  : owners.some((o) => o.id === account.ownerId)
+                    ? []
+                    : ([[account.ownerId, ownerName]] as [string, string][])),
+                ...owners.map((o): [string, string] => [o.id, o.name]),
+              ])}
+            <div className="grid gap-x-3 sm:grid-cols-2">
+              <PillField
+                name="city"
+                label="City (optional)"
+                defaultValue={account.city ?? ""}
+                error={errors.city}
+              />
+              <PillField
+                name="website"
+                label="Website (optional)"
+                defaultValue={account.website ?? ""}
+                error={errors.website}
+              />
+              <PillField
+                name="employees"
+                label="Employees (optional)"
+                inputMode="numeric"
+                defaultValue={account.employees?.toString() ?? ""}
+                error={errors.employees}
+              />
+              <PillField
+                name="sites"
+                label="Sites"
+                inputMode="numeric"
+                defaultValue={String(account.sites)}
+                error={errors.sites}
+              />
+            </div>
+            <CustomFieldInputs entity="ACCOUNT" values={account.customFields} errors={errors} />
           </div>
         }
       />
@@ -404,7 +417,9 @@ function ResearchView({
           )}
           {result.others.length > 0 && (
             <div className="flex flex-col gap-1">
-              <p className="text-mute text-xs font-semibold">Not this company? Use another match:</p>
+              <p className="text-mute text-xs font-semibold">
+                Not this company? Use another match:
+              </p>
               {result.others.map((o) => (
                 <button
                   key={o.url}

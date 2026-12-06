@@ -11,6 +11,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { Role } from "@/lib/auth-session";
 
+import { useVocabulary } from "@/components/industry/industry-provider";
+
 import { createActionsFor, type CreateAction } from "./create-actions";
 
 export const CREATE_ICONS: Record<CreateAction["id"], LucideIcon> = {
@@ -25,7 +27,7 @@ export const CREATE_ICONS: Record<CreateAction["id"], LucideIcon> = {
  * real form. Roles that can create nothing (Legal, Read only) don't get the button.
  */
 export function QuickAdd({ role }: { role: Role }) {
-  const actions = createActionsFor(role);
+  const actions = createActionsFor(role, useVocabulary());
   if (!actions.length) return null;
   return (
     <DropdownMenu>

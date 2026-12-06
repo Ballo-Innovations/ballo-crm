@@ -1,5 +1,7 @@
 "use client";
 
+import type { LabelGroups } from "@/modules/industry/types";
+import { useVocabulary } from "@/components/industry/industry-provider";
 import { useOptimistic, useRef, useTransition } from "react";
 import { Tier } from "@prisma/client";
 import { useRouter } from "next/navigation";
@@ -27,7 +29,6 @@ import {
   type StrategicListResult,
   type StrategicRow,
 } from "@/modules/abm/types";
-import { TIER_LABEL } from "@/modules/accounts/types";
 import { useStageConfig } from "@/components/pipeline/stage-settings";
 import { stageLabels } from "@/modules/pipeline/service";
 
@@ -36,7 +37,7 @@ import { AccountPlan } from "./account-plan";
 /** What the page loaded for `?open=`: the account, null (missing, hidden or Tier 3), or an error. */
 export type AbmDetailState = AbmAccountDetail | null | "error";
 
-const GROUPS: FilterGroup[] = [
+const GROUPS = (TIER_LABEL: LabelGroups["tier"]): FilterGroup[] => [
   {
     key: "tier",
     label: "Tier",
@@ -49,7 +50,7 @@ function Money({ ngwee }: { ngwee: number }) {
   return <span title={fmt.money(ngwee)}>{fmt.moneyCompact(ngwee)}</span>;
 }
 
-const COLUMNS: Column<StrategicRow>[] = [
+const COLUMNS = (TIER_LABEL: LabelGroups["tier"]): Column<StrategicRow>[] => [
   {
     key: "name",
     header: "Account",
@@ -113,6 +114,7 @@ export function AbmView({
   openId: string | null;
   detail: AbmDetailState;
 }) {
+  const vocabulary = useVocabulary();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [drawerPending, startDrawer] = useTransition();
@@ -178,7 +180,7 @@ export function AbmView({
               searchPlaceholder="Search name, sector or owner"
               search={view.q}
               onSearchChange={(q) => go({ q })}
-              groups={GROUPS}
+              groups={GROUPS(vocabulary.labels.tier)}
               selected={{ tier: view.tier }}
               onSelectedChange={(_key, values) =>
                 go({ tier: STRATEGIC_TIERS.filter((t) => values.includes(t)) })
@@ -202,7 +204,7 @@ export function AbmView({
                 <DataTable
                   label="Strategic accounts"
                   rows={result.rows}
-                  columns={COLUMNS}
+                  columns={COLUMNS(vocabulary.labels.tier)}
                   getRowId={(r) => r.id}
                   openId={openView}
                   onRowClick={(r) => setOpen(r.id)}
@@ -240,6 +242,7 @@ function AbmDrawer({
   onClose: () => void;
   onRetry: () => void;
 }) {
+  const TIER_LABEL = useVocabulary().labels.tier;
   const STAGE_LABEL = stageLabels(useStageConfig());
   const fmt = useFormat();
   const account = detail && detail !== "error" && !loading ? detail : null;

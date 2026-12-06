@@ -1,5 +1,8 @@
 "use client";
 
+import type { LabelGroups } from "@/modules/industry/types";
+import { useVocabulary } from "@/components/industry/industry-provider";
+import { useWord } from "@/components/industry/industry-provider";
 import type { SeverityCount } from "@/modules/cases/types";
 import { useOptimistic, useTransition, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -29,9 +32,7 @@ import { listParamsToQuery, toggleSort } from "@/modules/accounts/service";
 import { sectorFilterOptions } from "@/modules/sectors/service";
 import type { SectorOption } from "@/modules/sectors/types";
 import {
-  LIFECYCLE_LABEL,
   LIFECYCLES,
-  TIER_LABEL,
   TIERS,
   type AccountEditFields,
   type AccountListParams,
@@ -50,7 +51,10 @@ import type { ServicesState } from "./services-tab";
 import type { TimelineState } from "./timeline-tab";
 
 /** The filters; the sector list is the organisation's own (E12-15). */
-const groups = (sectors: readonly SectorOption[]): FilterGroup[] => [
+const groups = (
+  sectors: readonly SectorOption[],
+  { tier: TIER_LABEL, lifecycle: LIFECYCLE_LABEL }: LabelGroups,
+): FilterGroup[] => [
   { key: "sector", label: "Sector", options: sectorFilterOptions(sectors) },
   { key: "tier", label: "Tier", options: TIERS.map((v) => ({ value: v, label: TIER_LABEL[v] })) },
   {
@@ -77,7 +81,10 @@ function Money({ ngwee }: { ngwee: number }) {
   return <span title={fmt.money(ngwee)}>{fmt.moneyCompact(ngwee)}</span>;
 }
 
-const COLUMNS: Column<AccountRow>[] = [
+const COLUMNS = ({
+  tier: TIER_LABEL,
+  lifecycle: LIFECYCLE_LABEL,
+}: LabelGroups): Column<AccountRow>[] => [
   {
     key: "name",
     header: "Account",
@@ -183,6 +190,8 @@ export function AccountsList({
   /** Sync the account to eSPF (E9-07). */
   canSyncEspf?: boolean;
 }) {
+  const vocabulary = useVocabulary();
+  const w = useWord();
   const router = useRouter();
   const pathname = usePathname();
   const { options: sectors } = useSectors();
@@ -258,24 +267,24 @@ export function AccountsList({
       <section className="bg-card rounded-card min-w-0 flex-1 p-4 md:p-[26px]">
         {result.grandTotal === 0 ? (
           <EmptyState
-            title="No accounts yet"
+            title={`No ${w("account", { plural: true, lower: true })} yet`}
             text={
               canCreateDeal
-                ? "Add an account, or convert a qualified lead into one."
-                : "Accounts you or your team own will show here."
+                ? `Add one, or convert a qualified ${w("lead", { lower: true })} into one.`
+                : `${w("account", { plural: true })} you or your team own will show here.`
             }
             actions={
               canCreateDeal ? (
                 <>
                   <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
-                    New account
+                    {`New ${w("account", { lower: true })}`}
                   </AppButton>
                   <AppButton
                     variant="secondary"
                     icon={Plus}
                     onClick={() => router.push("/leads?open=new")}
                   >
-                    Add a lead
+                    {`Add a ${w("lead", { lower: true })}`}
                   </AppButton>
                 </>
               ) : null
@@ -284,11 +293,11 @@ export function AccountsList({
         ) : (
           <div className="flex flex-col gap-4">
             <FilterBar
-              searchLabel="Search accounts"
-              searchPlaceholder="Search accounts or contacts"
+              searchLabel={`Search ${w("account", { plural: true, lower: true })}`}
+              searchPlaceholder={`Search ${w("account", { plural: true, lower: true })} or ${w("contact", { plural: true, lower: true })}`}
               search={view.q}
               onSearchChange={(q) => go({ q })}
-              groups={[...groups(sectors), ...customFilterGroups(cfDefs)]}
+              groups={[...groups(sectors, vocabulary.labels), ...customFilterGroups(cfDefs)]}
               selected={{
                 sector: view.sector,
                 tier: view.tier,
@@ -336,7 +345,7 @@ export function AccountsList({
             <LoadingVeil loading={pending} label="Loading accounts">
               {result.total === 0 ? (
                 <NoResults
-                  title="No accounts match"
+                  title={`No ${w("account", { plural: true, lower: true })} match`}
                   text={
                     params.q
                       ? `Nothing matches "${params.q}" with these filters. Check the spelling or try a company or contact name.`
@@ -348,7 +357,11 @@ export function AccountsList({
                 <DataTable
                   label="Accounts"
                   rows={result.rows}
-                  columns={[...COLUMNS, ...customColumns<AccountRow>(cfDefs, view.cols)]}
+                  columns={[
+                    { ...COLUMNS(vocabulary.labels)[0], header: w("account") },
+                    ...COLUMNS(vocabulary.labels).slice(1),
+                    ...customColumns<AccountRow>(cfDefs, view.cols),
+                  ]}
                   getRowId={(r) => r.id}
                   openId={openView}
                   onRowClick={(r) => setOpen(r.id)}
@@ -369,7 +382,11 @@ export function AccountsList({
       </section>
 
       {openView === "new" ? (
-        <DockedDrawer open onClose={() => setOpen(null)} title="New account">
+        <DockedDrawer
+          open
+          onClose={() => setOpen(null)}
+          title={`New ${w("account", { lower: true })}`}
+        >
           {canCreateDeal ? (
             <AccountForm
               account={null}

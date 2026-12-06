@@ -20,6 +20,8 @@ import {
 import { CommandPalette } from "@/components/shell/command-palette";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
 import { matchTab } from "@/components/shell/section-tabs";
+import { useIndustry } from "@/components/industry/industry-provider";
+import { localiseNav } from "@/modules/industry/nav";
 import { NotificationBell } from "@/components/shell/notification-bell";
 import { QuickAdd } from "@/components/shell/quick-add";
 import { TasksButton } from "@/components/shell/tasks-button";
@@ -86,9 +88,11 @@ export function AppShell({
   badges?: Partial<Record<string, number>>;
   children: React.ReactNode;
 }) {
-  const nav = navFor(user.role);
+  // E20-04, E20-06: the menu in the organisation's words, without its switched-off features.
+  const industry = useIndustry();
+  const nav = localiseNav(navFor(user.role), industry.vocabulary, industry.disabledFeatures);
   const pathname = usePathname();
-  const activeItem = matchTab(pathname, new URLSearchParams())?.item;
+  const activeItem = matchTab(pathname, new URLSearchParams(), nav)?.item;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
