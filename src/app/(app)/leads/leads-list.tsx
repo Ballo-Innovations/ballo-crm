@@ -1,16 +1,23 @@
 "use client";
 
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { Plus } from "lucide-react";
+import { Inbox, Mic, Plus } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
 import {
-  FillWithBrutus,
   FilledNote,
   FormChecks,
   readFields,
   useFill,
 } from "@/components/assist/form-assist";
+import {
+  DropView,
+  FORM_VIEW,
+  InputViews,
+  TalkView,
+  useAssistFill,
+  useSpeechSupported,
+} from "@/components/assist/input-views";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
@@ -33,7 +40,7 @@ import { NextStepLine } from "@/components/tasks/next-step";
 import { FilesPanel } from "@/components/files/files-panel";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { cn } from "@/lib/utils";
-import { leadHintsAction } from "@/modules/assist/actions";
+import { leadHintsAction, readCardAction } from "@/modules/assist/actions";
 import { leadChecks } from "@/modules/assist/service";
 import { LEAD_FIELDS, type DuplicateHint, type LeadFields } from "@/modules/assist/types";
 import { formatPhone } from "@/modules/accounts/phone";
@@ -560,6 +567,22 @@ function LeadForm({
   }, [assist, company, email]);
 
   const checks = assist ? leadChecks(fields, duplicates) : [];
+  const [view, setView] = useState<string>(assist ? "drop" : FORM_VIEW);
+  const speech = useSpeechSupported();
+  const [reading, startReading] = useTransition();
+  const showFilled = (values: Record<string, string>, source: "brutus" | "rules") => {
+    filler.apply(values, source);
+    setFields(readFields(form.current, LEAD_FIELDS));
+    setView(FORM_VIEW);
+  };
+  const ai = useAssistFill("lead", showFilled);
+  function readPhoto(dataUrl: string) {
+    startReading(async () => {
+      const res = await readCardAction(dataUrl);
+      if (!res.ok) return void notify.error(res.error.message);
+      showFilled(res.data.values, "brutus");
+    });
+  }
 
   function fixing(name: string) {
     if (!(name in errors)) return;
@@ -598,6 +621,7 @@ function LeadForm({
       }
       setErrors(res.error.fields ?? {});
       if (res.error.fields) {
+        setView(FORM_VIEW);
         notify.error("Fix the highlighted fields", { id: FIX_TOAST });
         const first = Object.keys(res.error.fields)[0];
         form.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
@@ -618,18 +642,49 @@ function LeadForm({
       noValidate
       className="flex flex-col gap-1"
     >
-      {assist && (
-        <div className="flex flex-col gap-2 pb-1">
-          <FillWithBrutus form="lead" onFill={(values, source) => filler.apply(values, source)} />
-          <FilledNote filled={filler.filled} labels={LEAD_LABELS} onUndo={filler.undo} />
-        </div>
-      )}
+      <InputViews
+        view={view}
+        onViewChange={setView}
+        views={
+          assist
+            ? [
+                {
+                  key: "drop",
+                  label: "Drop anything",
+                  icon: Inbox,
+                  content: (
+                    <DropView
+                      hint="A business card photo, an email or notes"
+                      pending={ai.pending || reading}
+                      onText={(t) => ai.fill(t)}
+                      onImage={readPhoto}
+                    />
+                  ),
+                },
+                {
+                  key: "talk",
+                  label: "Talk",
+                  icon: Mic,
+                  available: speech,
+                  content: (
+                    <TalkView
+                      hint="Say who you met, the company, and how to reach them"
+                      pending={ai.pending}
+                      onText={(t) => ai.fill(t)}
+                    />
+                  ),
+                },
+              ]
+            : []
+        }
+        form={
+          <div className="flex flex-col gap-1">
+      {assist && <FilledNote filled={filler.filled} labels={LEAD_LABELS} onUndo={filler.undo} />}
       <PillField
         name="company"
         label="Company"
         defaultValue={lead?.company}
         error={errors.company}
-        autoFocus={!lead}
       />
       <PillField
         name="contactName"
@@ -778,6 +833,9 @@ function LeadForm({
       )}
 
       {assist && <FormChecks checks={checks} />}
+          </div>
+        }
+      />
       <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel

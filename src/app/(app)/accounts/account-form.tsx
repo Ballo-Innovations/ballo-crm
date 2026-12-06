@@ -2,6 +2,16 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { ClipboardPaste, ExternalLink, Search } from "lucide-react";
+
+import { FilledNote, useFill } from "@/components/assist/form-assist";
+import {
+  AiButton,
+  FORM_VIEW,
+  InputViews,
+  PasteView,
+  useAssistFill,
+} from "@/components/assist/input-views";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
@@ -10,7 +20,14 @@ import { CustomFieldInputs } from "@/components/customfields/custom-field-inputs
 import { PillField } from "@/components/shared/pill-field";
 import { useSectors } from "@/components/sectors/sectors-provider";
 import { cn } from "@/lib/utils";
-import { createAccountAction, updateAccountAction } from "@/modules/accounts/actions";
+import {
+  createAccountAction,
+  createContactAction,
+  updateAccountAction,
+} from "@/modules/accounts/actions";
+import { researchCompanyAction } from "@/modules/assist/actions";
+import type { ResearchResult } from "@/modules/assist/research";
+import { ACCOUNT_FIELDS } from "@/modules/assist/types";
 import {
   LIFECYCLE_LABEL,
   LIFECYCLES,
@@ -64,6 +81,23 @@ export function AccountForm({
   const form = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
+  const [view, setView] = useState<string>(creating ? "research" : FORM_VIEW);
+  const filler = useFill(form, ACCOUNT_FIELDS);
+  const paste = useAssistFill("account", (values, source) => {
+    filler.apply(values, source);
+    setView(FORM_VIEW);
+  });
+  // The person the pasted text is from, added as the new account's contact when it is saved.
+  const [contact, setContact] = useState<Record<string, string> | null>(null);
+  const [addContact, setAddContact] = useState(true);
+  const contactFill = useAssistFill("contact", (values) => {
+    setContact(values.firstName && values.lastName ? values : null);
+    setAddContact(true);
+  }, { quiet: true });
+  function pasted(text: string) {
+    paste.fill(text);
+    if (creating) contactFill.fill(text);
+  }
 
   function fixing(name: string) {
     if (!(name in errors)) return;
@@ -85,7 +119,19 @@ export function AccountForm({
       if (res.ok) {
         notify.dismiss(FIX_TOAST);
         if (creating) {
-          notify.success("Account created");
+          if (contact && addContact) {
+            const added = await createContactAction(res.data.id, contact).catch(() => null);
+            if (added?.ok) {
+              notify.success(`Account created, with ${contact.firstName} ${contact.lastName} as a contact`);
+            } else {
+              notify.success("Account created");
+              notify.error(
+                `${contact.firstName} ${contact.lastName} wasn't added as a contact: ${added?.error.message ?? "try again from Contacts"}`,
+              );
+            }
+          } else {
+            notify.success("Account created");
+          }
           router.push(`/accounts?open=${res.data.id}`);
           return;
         }
@@ -96,6 +142,7 @@ export function AccountForm({
       }
       setErrors(res.error.fields ?? {});
       if (res.error.fields) {
+        setView(FORM_VIEW);
         notify.error("Fix the highlighted fields", { id: FIX_TOAST });
         const first = Object.keys(res.error.fields)[0];
         form.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
@@ -149,6 +196,66 @@ export function AccountForm({
     >
       {/* A new account's drawer is already titled "New account". */}
       {!creating && <p className="text-[15px] font-semibold">Edit account</p>}
+      <InputViews
+        view={view}
+        onViewChange={setView}
+        views={
+          creating
+            ? [
+                {
+                  key: "research",
+                  label: "Research by name",
+                  icon: Search,
+                  content: (
+                    <ResearchView
+                      onValues={(values, source) => {
+                        filler.apply(values, source);
+                      }}
+                      onDone={() => setView(FORM_VIEW)}
+                    />
+                  ),
+                },
+                {
+                  key: "paste",
+                  label: "Paste text",
+                  icon: ClipboardPaste,
+                  content: (
+                    <PasteView
+                      placeholder="Paste an email, a signature or text from their website"
+                      pending={paste.pending || contactFill.pending}
+                      onText={pasted}
+                    />
+                  ),
+                },
+              ]
+            : []
+        }
+        form={
+          <div className="flex flex-col gap-1">
+            <FilledNote
+              filled={filler.filled}
+              labels={{ name: "Name", website: "Website", city: "City", employees: "Employees", sites: "Sites" }}
+              onUndo={filler.undo}
+            />
+            {creating && contact && (
+              <label className="bg-soft flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-[13px]">
+                <input
+                  type="checkbox"
+                  checked={addContact}
+                  onChange={(e) => setAddContact(e.target.checked)}
+                  className="accent-ink mt-0.5 size-4"
+                />
+                <span>
+                  <span className="font-semibold">
+                    Also add {contact.firstName} {contact.lastName} as a contact
+                  </span>
+                  <span className="text-mute block">
+                    {[contact.title, contact.email, contact.phone].filter(Boolean).join(" · ") ||
+                      "Found in the text you pasted"}
+                  </span>
+                </span>
+              </label>
+            )}
       <PillField name="name" label="Name" defaultValue={account.name} error={errors.name} />
       {select(
         "sector",
@@ -212,6 +319,9 @@ export function AccountForm({
         />
       </div>
       <CustomFieldInputs entity="ACCOUNT" values={account.customFields} errors={errors} />
+          </div>
+        }
+      />
       <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onDone} disabled={saving}>
           Cancel
@@ -221,5 +331,98 @@ export function AccountForm({
         </AppButton>
       </DrawerActions>
     </form>
+  );
+}
+
+/**
+ * Research by name: the company's own site, read into the form. Shows which page the values
+ * came from and the other matches, so the person can switch to the right company.
+ */
+function ResearchView({
+  onValues,
+  onDone,
+}: {
+  onValues: (values: Record<string, string>, source: "brutus" | "rules") => void;
+  onDone: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [result, setResult] = useState<ResearchResult | null>(null);
+  const [pending, start] = useTransition();
+
+  function research(pickUrl?: string) {
+    if (name.trim().length < 2) {
+      notify.info("Type the company's name.");
+      return;
+    }
+    start(async () => {
+      const res = await researchCompanyAction(name, pickUrl);
+      if (!res.ok) return void notify.error(res.error.message);
+      setResult(res.data);
+      onValues(res.data.values, res.data.source);
+      if (res.data.unavailable) notify.info(res.data.unavailable);
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <input
+        aria-label="Company name"
+        placeholder="Company name, for example Kafue Agro"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            research();
+          }
+        }}
+        className="bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none"
+      />
+      <AiButton pending={pending} onClick={() => research()}>
+        Research
+      </AiButton>
+      {result && (
+        <div className="flex flex-col gap-2 pt-1" aria-live="polite">
+          {result.from ? (
+            <div className="bg-soft rounded-2xl px-3.5 py-3 text-[13px]">
+              <p className="font-semibold">{result.from.title}</p>
+              <a
+                href={result.from.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-mute inline-flex items-center gap-1 underline"
+              >
+                {new URL(result.from.url).hostname}
+                <ExternalLink aria-hidden className="size-3" />
+              </a>
+              <p className="text-mute mt-1">
+                Filled {Object.keys(result.values).length} fields from this page.
+              </p>
+            </div>
+          ) : (
+            <p className="text-mute text-[13px]">{result.unavailable}</p>
+          )}
+          {result.others.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <p className="text-mute text-xs font-semibold">Not this company? Use another match:</p>
+              {result.others.map((o) => (
+                <button
+                  key={o.url}
+                  type="button"
+                  onClick={() => research(o.url)}
+                  className="hover:bg-soft rounded-xl px-3 py-2 text-left text-[13px]"
+                >
+                  <span className="block font-semibold">{o.title}</span>
+                  <span className="text-mute block truncate">{new URL(o.url).hostname}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <AppButton type="button" variant="secondary" size="sm" onClick={onDone}>
+            Check the form
+          </AppButton>
+        </div>
+      )}
+    </div>
   );
 }

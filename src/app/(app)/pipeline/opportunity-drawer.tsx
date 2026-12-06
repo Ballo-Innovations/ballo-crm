@@ -4,13 +4,15 @@ import { useStageConfig } from "@/components/pipeline/stage-settings";
 import { isOpenStage, lastOpenStage, openStages, stageLabels } from "@/modules/pipeline/service";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { FileSignature, Plus, Trophy, XCircle } from "lucide-react";
+import { ClipboardPaste, FileSignature, Plus, Sparkles, Trophy, XCircle } from "lucide-react";
+
+import { BrutusAsksMissing, DealSentence } from "@/components/assist/deal-views";
+import { FORM_VIEW, InputViews, PasteView, useAssistFill } from "@/components/assist/input-views";
 import Link from "next/link";
 
 import { CommitteeEditor } from "@/components/abm/committee-map";
 import { DealCommsPanel } from "@/components/campaigns/deal-comms";
 import {
-  FillWithBrutus,
   FilledNote,
   FormChecks,
   SuggestionChip,
@@ -611,6 +613,12 @@ function DealForm({
   const [hints, setHints] = useState<DealHints | null>(null);
   const [closeHelp, setCloseHelp] = useState<string | undefined>(undefined);
   const accountId = fields.accountId ?? "";
+  const [view, setView] = useState<string>(assist ? "sentence" : FORM_VIEW);
+  const paste = useAssistFill("deal", (values, source) => {
+    filler.apply(values, source);
+    track();
+    setView(FORM_VIEW);
+  });
 
   // Brutus's proposal opened here: fill the form once it is on screen.
   useEffect(() => {
@@ -691,6 +699,7 @@ function DealForm({
       }
       setErrors(res.error.fields ?? {});
       if (res.error.fields) {
+        setView(FORM_VIEW);
         notify.error("Fix the highlighted fields", { id: FIX_TOAST });
         const first = Object.keys(res.error.fields)[0];
         form.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
@@ -738,12 +747,51 @@ function DealForm({
       noValidate
       className="flex flex-col gap-1"
     >
-      {assist && (
-        <div className="flex flex-col gap-2 pb-1">
-          <FillWithBrutus form="deal" onFill={(values, source) => filler.apply(values, source)} />
-          <FilledNote filled={filler.filled} labels={DEAL_LABELS} onUndo={filler.undo} />
-        </div>
-      )}
+      <InputViews
+        view={view}
+        onViewChange={setView}
+        views={
+          assist
+            ? [
+                {
+                  key: "sentence",
+                  label: "Sentence",
+                  icon: Sparkles,
+                  content: (
+                    <DealSentence
+                      fields={fields}
+                      accounts={accounts}
+                      onApply={(values, source) => {
+                        filler.apply(values, source);
+                        track();
+                      }}
+                      onEdit={(field) => {
+                        setView(FORM_VIEW);
+                        requestAnimationFrame(() =>
+                          form.current?.querySelector<HTMLElement>(`[name="${field}"]`)?.focus(),
+                        );
+                      }}
+                    />
+                  ),
+                },
+                {
+                  key: "paste",
+                  label: "Paste notes",
+                  icon: ClipboardPaste,
+                  content: (
+                    <PasteView
+                      placeholder="Paste call notes, an email or a WhatsApp message about the deal"
+                      pending={paste.pending}
+                      onText={(t) => paste.fill(t)}
+                    />
+                  ),
+                },
+              ]
+            : []
+        }
+        form={
+          <div className="flex flex-col gap-1">
+      {assist && <FilledNote filled={filler.filled} labels={DEAL_LABELS} onUndo={filler.undo} />}
       {!deal && prefill && (
         <p data-testid="prefill-note" className="bg-soft rounded-2xl px-3.5 py-2.5 text-[13px]">
           Started from a recommendation: the product and its list price are filled in. Change
@@ -781,7 +829,7 @@ function DealForm({
         label="Deal name"
         defaultValue={deal?.name ?? prefill?.name}
         error={errors.name}
-        autoFocus={!deal}
+        autoFocus={false}
       />
       <PillField
         name="amount"
@@ -871,6 +919,24 @@ function DealForm({
       </div>
       <CustomFieldInputs entity="OPPORTUNITY" values={deal?.customFields} errors={errors} />
       {assist && <FormChecks checks={checks} />}
+          </div>
+        }
+      />
+      {assist && (
+        <BrutusAsksMissing
+          fields={fields}
+          accounts={accounts}
+          onSet={(field, value) => {
+            const el = form.current?.elements.namedItem(field);
+            if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) setFieldValue(el, value);
+            track();
+          }}
+          onApply={(values, source) => {
+            filler.apply(values, source);
+            track();
+          }}
+        />
+      )}
       <DrawerActions>
         <AppButton type="button" variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel

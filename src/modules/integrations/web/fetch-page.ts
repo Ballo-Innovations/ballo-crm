@@ -44,6 +44,11 @@ export type PageFetcherDeps = {
   /** Requests in flight at once, across every host. */
   maxConcurrent: number;
   robotsTtlMs: number;
+  /**
+   * False only for a feed the user gave us themselves (their calendar's private link): robots.txt
+   * is for crawlers. Every other check (addresses, size, time, redirects) still applies.
+   */
+  obeyRobots: boolean;
   /** Only for tests against a local server. Never set in the app. */
   allowPrivateAddresses: boolean;
 };
@@ -63,6 +68,7 @@ const DEFAULTS: PageFetcherDeps = {
   minIntervalMs: 2_000,
   maxConcurrent: 4,
   robotsTtlMs: 24 * 60 * 60 * 1000,
+  obeyRobots: true,
   allowPrivateAddresses: false,
 };
 
@@ -94,7 +100,7 @@ function kindOf(contentType: string | undefined, body: Buffer): FetchedPage["kin
   const type = (contentType ?? "").split(";")[0]!.trim().toLowerCase();
   if (type === "application/pdf") return "pdf";
   if (type === "text/html" || type === "application/xhtml+xml") return "html";
-  if (type === "text/plain") return "text";
+  if (type === "text/plain" || type === "text/calendar") return "text";
   if (type) return null;
   const head = body.subarray(0, 512).toString("latin1").trimStart();
   if (head.startsWith("%PDF-")) return "pdf";
@@ -245,7 +251,7 @@ export function createPageFetcher(overrides: Partial<PageFetcherDeps> = {}): Fet
   async function read(
     url: string,
   ): Promise<{ result: FetchResult; meta: Record<string, unknown> }> {
-    const got = await get(url, true);
+    const got = await get(url, deps.obeyRobots);
     if (!got.ok) return { result: { ok: false, reason: got.reason }, meta: {} };
     const res = got.value;
     const meta = { finalUrl: res.url.toString(), httpStatus: res.status, bytes: res.body.length };
@@ -321,4 +327,11 @@ const appFetcher = createPageFetcher();
  */
 export function fetchPage(organisationId: string, url: string): Promise<FetchResult> {
   return appFetcher(url, prismaLogWriter(organisationId));
+}
+
+const calendarFetcher = createPageFetcher({ obeyRobots: false, maxBytes: 5 * 1024 * 1024 });
+
+/** A calendar feed (.ics) from a private link the user pasted; logged for their organisation. */
+export function fetchCalendar(organisationId: string, url: string): Promise<FetchResult> {
+  return calendarFetcher(url, prismaLogWriter(organisationId));
 }

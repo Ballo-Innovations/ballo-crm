@@ -16,6 +16,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { listAccountOptions } from "@/modules/pipeline/queries";
 import { getSectors } from "@/modules/sectors/queries";
 
+import { fillMore } from "./fill-more";
 import { matchOption, mergeFill, parseCloseDate, parseKwacha, rulesFill } from "./service";
 import { fillInputSchema, type FillInput, type FillResult } from "./types";
 
@@ -64,8 +65,15 @@ export async function fillForm(
   deps: Partial<ExtractionDeps> = {},
   now: Date = new Date(),
 ): Promise<FillResult> {
-  assertCan(user, "records.edit");
   const input = fillInputSchema.parse(raw);
+  // The same permission as saving the form it fills.
+  assertCan(
+    user,
+    input.form === "invite" ? "admin.manage" : input.form === "engagement" ? "engagement.log" : "records.edit",
+  );
+  if (input.form !== "deal" && input.form !== "lead") {
+    return fillMore(user, input.form, input.text, input.context, deps);
+  }
   const db = tenantDb(user.organisationId);
   const refId = `assist:${input.form}:${createHash("sha256").update(input.text).digest("hex").slice(0, 16)}`;
 

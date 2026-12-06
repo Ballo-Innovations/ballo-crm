@@ -410,3 +410,225 @@ export function formHrefFor(tool: string, args: Record<string, unknown>): string
   }
   return `${target.path}?open=new&fill=${encodeFill(values)}`;
 }
+
+// ---------------------------------------------------------------------------------------------
+// AI input views on more forms (design system, "AI input modes on forms"): what the rules read
+// when Brutus is off. Each value is a form field as text; only what was found is returned.
+// ---------------------------------------------------------------------------------------------
+
+export type FillMoreContext = {
+  now: Date;
+  accounts: {
+    id: string;
+    name: string;
+    contacts: { id: string; name: string }[];
+    opportunities: { id: string; name: string }[];
+  }[];
+  catalogue: { code: string; name: string }[];
+  teams: { id: string; name: string }[];
+};
+
+/** Towns a Zambian account is likely to name. Matched as whole words. */
+export const TOWNS = [
+  "Lusaka", "Kitwe", "Ndola", "Kabwe", "Chingola", "Mufulira", "Livingstone", "Luanshya",
+  "Kasama", "Chipata", "Solwezi", "Mansa", "Mazabuka", "Choma", "Mongu", "Kafue", "Kalulushi",
+  "Chililabombwe", "Kapiri Mposhi", "Mpika", "Chongwe", "Monze", "Nakonde", "Samfya", "Siavonga",
+];
+const FREE_MAIL = new Set(["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "live.com", "zamtel.zm", "iconnect.zm"]);
+const NUMBER_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  twelve: 12, eighteen: 18, twenty: 20, thirty: 30, sixty: 60, ninety: 90,
+};
+const TITLE_RE =
+  /\b(chief [a-z ]*officer|ceo|cfo|cto|coo|cio|head of [a-z ]+|director[a-z ]*|[a-z ]*manager|managing director|owner|founder|engineer|officer|administrator|accountant|procurement[a-z ]*|partner)\b/i;
+const URL_RE = /\b(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|zm|co\.zm|org|net|io|co|africa)(?:\.zm)?)\b/i;
+
+const num = (w: string): number | null =>
+  /^\d+$/.test(w) ? Number(w) : (NUMBER_WORDS[w.toLowerCase()] ?? null);
+
+function personName(text: string): string | null {
+  const lines = text.split(/\r?\n/).map((l) => l.split(/[|,]/)[0]!.trim()).filter(Boolean);
+  const line = lines.find((l) => NAME_RE.test(l));
+  if (line) return line;
+  const m = /\b([A-Z][a-z'-]+ [A-Z][a-z'-]+)\b/.exec(text.replace(/^(hi|hello|dear|add|met|call)\b/i, ""));
+  return m?.[1] ?? null;
+}
+
+function influenceOf(title: string): string | null {
+  if (/\b(chief|ceo|cfo|cto|coo|cio|managing director|owner|founder)\b/i.test(title)) return "5";
+  if (/\b(head|director|partner)\b/i.test(title)) return "4";
+  if (/\bmanager\b/i.test(title)) return "3";
+  if (/\b(officer|engineer|administrator|accountant)\b/i.test(title)) return "2";
+  return null;
+}
+
+function relativeDay(text: string, now: Date): string | null {
+  const t = text.toLowerCase();
+  if (/\byesterday\b/.test(t)) return iso(new Date(utcDay(now) - DAY_MS));
+  if (/\btoday\b|\bthis morning\b|\bjust\b/.test(t)) return iso(now);
+  const m = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)? ${MONTH_RE}\\b`, "i").exec(t);
+  if (m) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), monthIndex(m[2]!), Number(m[1])));
+    if (d.getTime() > now.getTime()) d.setUTCFullYear(d.getUTCFullYear() - 1);
+    return iso(d);
+  }
+  return null;
+}
+
+/** "K152,000 gross at 8%" -> the discount in main units, whole. Blank when there is no price. */
+export function quoteDiscountAmount(grossMinor: number, pct: number, currency: string = DEFAULT_CURRENCY): string {
+  if (!(grossMinor > 0) || !(pct > 0)) return "";
+  return String(Math.round(fromMinorUnits(Math.round((grossMinor * pct) / 100), currency)));
+}
+
+function firstSentence(text: string): string {
+  return text.trim().split(/(?<=[.!?])\s|\n/)[0]!.replace(/[.!?]+$/, "").slice(0, 120);
+}
+
+/** What the rules can read from text for the account, contact, engagement, quote and invite forms. */
+export function rulesFillMore(
+  form: "account" | "contact" | "engagement" | "quote" | "invite",
+  text: string,
+  ctx: FillMoreContext,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  const email = EMAIL_RE.exec(text)?.[0] ?? null;
+  const phone = PHONE_RE.exec(text)?.[0] ?? null;
+
+  if (form === "account") {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const labelledName = labelled(lines, ["company", "name", "organisation"]);
+    const company = labelledName ?? /\b((?:[A-Z][\w&'-]*\s){0,4}(?:Ltd|Limited|PLC|Plc|Inc|Group|Holdings|Trust|Enterprises|Company))\b/.exec(text)?.[1];
+    if (company) out.name = company.trim();
+    const site = URL_RE.exec(text.replace(EMAIL_RE, " "))?.[1];
+    const domain = email?.split("@")[1]?.toLowerCase();
+    if (site) out.website = site.toLowerCase();
+    else if (domain && !FREE_MAIL.has(domain)) out.website = domain;
+    const town = TOWNS.find((t) => new RegExp(`\\b${t}\\b`, "i").test(text));
+    if (town) out.city = town;
+    const staff = /(\d[\d,]*)\s*(?:staff|employees|people|workers)\b/i.exec(text);
+    if (staff) out.employees = staff[1]!.replace(/,/g, "");
+    const sites = /\b(\d+|[a-z]+)\s+(?:sites|depots|branches|clinics|outlets|offices|schools|locations|stores|mines)\b/i.exec(text);
+    const n = sites ? num(sites[1]!) : null;
+    if (n) out.sites = String(n);
+    return out;
+  }
+
+  if (form === "contact") {
+    const name = personName(text);
+    if (name) {
+      const [first, ...rest] = name.split(" ");
+      out.firstName = first!;
+      if (rest.length) out.lastName = rest.join(" ");
+    }
+    const title = TITLE_RE.exec(text)?.[1]?.trim();
+    if (title) {
+      out.title = title.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\b(Of|And)\b/g, (w) => w.toLowerCase()).replace(/\b(Ceo|Cfo|Cto|Coo|Cio)\b/g, (w) => w.toUpperCase());
+      const inf = influenceOf(title);
+      if (inf) out.influence = inf;
+    }
+    if (email) out.email = email;
+    if (phone) out.phone = phone;
+    if (/\b(champion|supporter|supportive|on our side|keen|positive)\b/i.test(text)) out.stance = "SUPPORTER";
+    else if (/\b(sceptic|skeptic|against|blocker|negative|unhappy|doubtful)\b/i.test(text)) out.stance = "SKEPTIC";
+    return out;
+  }
+
+  if (form === "engagement") {
+    const t = text.toLowerCase();
+    if (/\b(data[- ]?cent(re|er) tour|dc tour|site tour)\b/.test(t)) out.type = "DC_TOUR";
+    else if (/\bdemo(ed|nstration)?\b/.test(t)) out.type = "DEMO";
+    else if (/\b(expo|event|conference|summit|workshop|breakfast)\b/.test(t)) out.type = "EVENT";
+    else if (/\b(met|meeting|meet|visited|visit|sat down)\b/.test(t)) out.type = "MEETING";
+    const accountId = matchOption(text, ctx.accounts);
+    const account = ctx.accounts.find((a) => a.id === accountId);
+    if (account) {
+      out.accountId = account.id;
+      const contact = account.contacts.find((c) => matchOption(text, [c]) || matchOption(text, [{ id: c.id, name: c.name.split(" ")[0]! }]));
+      if (contact) out.contactId = contact.id;
+      const deal = matchOption(text, account.opportunities);
+      if (deal) out.opportunityId = deal;
+    }
+    const date = relativeDay(text, ctx.now);
+    if (date) out.date = date;
+    const title = firstSentence(text);
+    if (title) out.title = title;
+    out.body = text.trim().slice(0, 2000);
+    const products = matchProducts(text, ctx.catalogue);
+    if (out.type === "DEMO" && products.length) out.productCode = products[0]!;
+    return out;
+  }
+
+  if (form === "quote") {
+    const term = /\b(\d+|[a-z]+)[\s-]+(years?|months?)\b/i.exec(text);
+    const termN = term ? num(term[1]!) : null;
+    const months = termN ? String(/year/i.test(term![2]!) ? termN * 12 : termN) : null;
+    const pct = /(\d+(?:\.\d+)?)\s*%/.exec(text)?.[1];
+    const hay = words(text);
+    const lines = ctx.catalogue
+      .filter((p) => hay.includes(words(p.code)) || hay.includes(words(p.name)) || hay.includes(words(p.name.split(" ").slice(0, 2).join(" "))))
+      .map((p) => {
+        const nameRe = new RegExp(`(\\d+)\\s*(?:x\\s*)?(?:${p.code}|${p.name.split(" ").slice(0, 2).join(" ")})`, "i");
+        const q = nameRe.exec(text)?.[1] ?? /\b(\d+)\s*(?:x\b|sites|links|units)/i.exec(text)?.[1];
+        return {
+          productCode: p.code,
+          quantity: q ?? "1",
+          termMonths: months ?? "12",
+          ...(pct ? { discountPct: pct } : {}),
+        };
+      });
+    if (lines.length) out.lines = JSON.stringify(lines);
+    const valid = /valid (?:to|until|till|through)\s+(.{3,30})/i.exec(text);
+    const until = valid ? parseCloseDate(valid[1]!, ctx.now) : null;
+    if (until) out.validUntil = until;
+    return out;
+  }
+
+  // invite
+  const name = personName(text.replace(EMAIL_RE, " "));
+  if (name) out.name = name;
+  if (email) out.email = email;
+  const t = text.toLowerCase();
+  if (/\b(read[- ]?only|viewer|view only|finance)\b/.test(t)) out.role = "READONLY";
+  else if (/\badmin(istrator)?\b/.test(t)) out.role = "ADMIN";
+  else if (/\bmanager|head of sales|team lead\b/.test(t)) out.role = "MANAGER";
+  else if (/\bmarketing\b/.test(t)) out.role = "MARKETING";
+  else if (/\blegal|lawyer\b/.test(t)) out.role = "LEGAL";
+  else if (/\b(rep|sales|account manager|seller)\b/.test(t)) out.role = "REP";
+  const team = matchOption(text, ctx.teams);
+  if (team) out.teamId = team;
+  return out;
+}
+
+/** What "Start from the goal" on New message sets up before the message is drafted. */
+export type GoalPlan = {
+  playKey: string | null;
+  audience: "contacts" | "leads";
+  channel: "sms" | "email" | "whatsapp" | null;
+  tier: "TIER1" | "TIER2" | "TIER3" | null;
+  leadStatus: "NEW" | "CONTACTED" | "QUALIFIED" | null;
+};
+
+/** Words that point at each suggested campaign, most specific first. */
+const GOAL_PLAYS: [RegExp, string][] = [
+  [/\brenew(al|als|ing)?\b|contract(s)? (ending|expir)/i, "renewals"],
+  [/\b(at[- ]risk|churn|unhappy|complain)/i, "at_risk"],
+  [/\b(upsell|cross[- ]sell|next (best )?product|add[- ]on|upgrade)/i, "upsell"],
+  [/\b(stalled|stuck|quiet deals?|gone quiet|no activity|restart)/i, "stalled_deals"],
+  [/\b(closing|close this month|push deals|end of (the )?month)/i, "closing_deals"],
+  [/\b(silent|last check|close[- ]out|no reply|not replied)/i, "lead_close_out"],
+  [/\b(follow[- ]?up|chase) (contacted )?leads?/i, "lead_follow_up"],
+  [/\b(new leads?|introduce|first touch|welcome)/i, "new_leads"],
+  [/\b(key accounts?|tier ?1|strategic|stay close|relationship)/i, "quiet_key_accounts"],
+];
+
+/** The rules' plan for a goal. A play when the words point at one; otherwise filters. */
+export function planFromGoal(goal: string): GoalPlan {
+  const t = goal.toLowerCase();
+  const play = GOAL_PLAYS.find(([re]) => re.test(goal))?.[1] ?? null;
+  const channel = /\bwhats ?app\b/.test(t) ? "whatsapp" : /\b(e-?mail|newsletter)\b/.test(t) ? "email" : /\b(sms|text)\b/.test(t) ? "sms" : null;
+  const leads = /\bleads?\b|prospects?\b/.test(t) && !/\bcustomers?|accounts?|clients?\b/.test(t);
+  const tier = /\btier ?1\b|strategic|key accounts?/.test(t) ? "TIER1" : /\btier ?2\b/.test(t) ? "TIER2" : /\btier ?3\b/.test(t) ? "TIER3" : null;
+  const leadStatus = !leads ? null : /\bqualified\b/.test(t) ? "QUALIFIED" : /\bcontacted\b/.test(t) ? "CONTACTED" : /\bnew\b/.test(t) ? "NEW" : null;
+  return { playKey: play, audience: leads ? "leads" : "contacts", channel, tier, leadStatus };
+}

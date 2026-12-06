@@ -1,9 +1,11 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Mail, MessageSquare, Pencil, Phone, PhoneCall, Plus, Trash2 } from "lucide-react";
+import { ClipboardPaste, Mail, MessageSquare, Pencil, Phone, PhoneCall, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+import { FilledNote, useFill } from "@/components/assist/form-assist";
+import { FORM_VIEW, InputViews, PasteView, useAssistFill } from "@/components/assist/input-views";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { CustomFieldInputs } from "@/components/customfields/custom-field-inputs";
@@ -23,6 +25,7 @@ import {
   updateContactAction,
 } from "@/modules/accounts/actions";
 import { formatPhone } from "@/modules/accounts/service";
+import { CONTACT_FIELDS } from "@/modules/assist/types";
 import { checkDuplicatesAction, fillBlanksAction } from "@/modules/duplicates/actions";
 import type { DuplicateMatch } from "@/modules/duplicates/queries";
 import { callContactAction, smsContactAction } from "@/modules/integrations/actions";
@@ -405,6 +408,14 @@ function ContactForm({
   // E18-04: a new contact that looks like an existing one is held until the user chooses.
   const [dupes, setDupes] = useState<{ matches: DuplicateMatch[]; input: Fields } | null>(null);
   const createAnyway = useRef(false);
+  const [view, setView] = useState<string>(contact ? FORM_VIEW : "paste");
+  const filler = useFill(form, CONTACT_FIELDS);
+  const paste = useAssistFill("contact", (values, source) => {
+    filler.apply(values, source);
+    if (values.influence) setInfluence(values.influence);
+    if (values.stance) setStance(values.stance);
+    setView(FORM_VIEW);
+  });
 
   /** The person is fixing a field: clear its error, and the toast so it never covers Save. */
   function fixing(name: string) {
@@ -446,6 +457,7 @@ function ContactForm({
       }
       setErrors(res.error.fields ?? {});
       if (res.error.fields) {
+        setView(FORM_VIEW);
         notify.error("Fix the highlighted fields", { id: FIX_TOAST });
         const first = Object.keys(res.error.fields)[0];
         form.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
@@ -464,13 +476,41 @@ function ContactForm({
       className="flex flex-col gap-1"
     >
       <p className="text-[15px] font-semibold">{contact ? "Edit contact" : "New contact"}</p>
+      <InputViews
+        view={view}
+        onViewChange={setView}
+        views={
+          contact
+            ? []
+            : [
+                {
+                  key: "paste",
+                  label: "Paste a signature",
+                  icon: ClipboardPaste,
+                  content: (
+                    <PasteView
+                      placeholder="Paste an email signature, a business card's text or an intro email"
+                      pending={paste.pending}
+                      onText={(t) => paste.fill(t)}
+                    />
+                  ),
+                },
+              ]
+        }
+        form={
+          <div className="flex flex-col gap-1">
+            <FilledNote
+              filled={filler.filled}
+              labels={{ firstName: "First name", lastName: "Last name", title: "Job title", email: "Email", phone: "Phone" }}
+              onUndo={filler.undo}
+            />
       <div className="grid gap-x-3 sm:grid-cols-2">
         <PillField
           name="firstName"
           label="First name"
           defaultValue={contact?.firstName}
           error={errors.firstName}
-          autoFocus
+          autoFocus={!!contact}
         />
         <PillField
           name="lastName"
@@ -527,6 +567,9 @@ function ContactForm({
       />
 
       <CustomFieldInputs entity="CONTACT" values={contact?.customFields} errors={errors} />
+          </div>
+        }
+      />
 
       {dupes && (
         <DuplicateWarning

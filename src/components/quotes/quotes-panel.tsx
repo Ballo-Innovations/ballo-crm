@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Copy, FileSignature, FileText, Plus, Send, Trash2 } from "lucide-react";
+import { Copy, FileSignature, FileText, MessageSquareText, Plus, Send, Trash2 } from "lucide-react";
+
+import { FORM_VIEW, InputViews, SayView, useAssistFill } from "@/components/assist/input-views";
+import { quoteDiscountAmount } from "@/modules/assist/service";
+import type { QuoteLineFill } from "@/modules/assist/types";
 
 import { notify } from "@/components/feedback/notify";
 import { ObjectionPicker } from "@/components/playbook/deal-playbook";
@@ -601,6 +605,42 @@ function QuoteBuilder({
   const [notes, setNotes] = useState(quote?.notes ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, start] = useTransition();
+  const [view, setView] = useState<string>(quote ? FORM_VIEW : "say");
+  const ai = useAssistFill("quote", (values) => {
+    let filled: QuoteLineFill[] = [];
+    try {
+      filled = values.lines ? (JSON.parse(values.lines) as QuoteLineFill[]) : [];
+    } catch {
+      filled = [];
+    }
+    const known = filled.filter((l) => products.some((p) => p.code === l.productCode));
+    if (known.length) {
+      setLines(
+        known.map((l) => {
+          let discount = "";
+          const pct = Number(l.discountPct);
+          if (pct > 0) {
+            try {
+              const priced = priceQuote(products, [
+                { productCode: l.productCode, quantity: Number(l.quantity), termMonths: Number(l.termMonths), manualDiscount: 0 },
+              ]).lines[0]!;
+              discount = quoteDiscountAmount(priced.listTotal - priced.ruleDiscount, pct, fmt.currency);
+            } catch {
+              discount = "";
+            }
+          }
+          return { productCode: l.productCode, quantity: l.quantity, termMonths: l.termMonths, discount };
+        }),
+      );
+    }
+    if (values.validUntil) setValidUntil(values.validUntil);
+    if (!known.length && !values.validUntil) {
+      notify.info("Brutus found no products from the catalogue in that. Name a product, or use the form.");
+      return;
+    }
+    notify.success("Quote built from what you said. Check the lines before you save.");
+    setView(FORM_VIEW);
+  });
 
   // Live pricing with the same pure function the server saves with; only complete lines count.
   const preview = useMemo(() => {
@@ -651,6 +691,7 @@ function QuoteBuilder({
         : await createQuoteAction(dealId, input);
       if (!res.ok) {
         setErrors(res.error.fields ?? {});
+        setView(FORM_VIEW);
         return void notify.error(res.error.message);
       }
       notify.success(quote ? "Quote saved" : "Draft quote saved");
@@ -680,6 +721,30 @@ function QuoteBuilder({
       noValidate
     >
       <h4 className="text-sm font-semibold">{quote ? `Edit quote ${quote.label}` : "New quote"}</h4>
+      <InputViews
+        view={view}
+        onViewChange={setView}
+        views={
+          quote
+            ? []
+            : [
+                {
+                  key: "say",
+                  label: "Say the quote",
+                  icon: MessageSquareText,
+                  content: (
+                    <SayView
+                      placeholder="For example: 40 fibre 100, three years, 8% off, valid to end of January"
+                      button="Build the quote"
+                      pending={ai.pending}
+                      onText={(t) => ai.fill(t)}
+                    />
+                  ),
+                },
+              ]
+        }
+        form={
+          <div className="flex flex-col gap-1">
       {lines.map((l, i) => {
         const priced = preview?.lines.find(
           (p, k) => p.productCode === l.productCode && k === previewIndex(lines, i),
@@ -803,6 +868,9 @@ function QuoteBuilder({
           className={cn(FIELD, "resize-y py-3 leading-relaxed")}
         />
       </label>
+          </div>
+        }
+      />
       <div className="flex items-center justify-between gap-3 pt-2">
         <span className="text-sm">
           Total{" "}

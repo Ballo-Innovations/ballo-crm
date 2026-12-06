@@ -17,11 +17,14 @@ import {
   Sparkles,
   UserPlus,
   Users,
+  Target,
 } from "lucide-react";
 import { LeadStatus, Tier } from "@prisma/client";
 import Link from "next/link";
 
+import { InputViews, PasteView } from "@/components/assist/input-views";
 import { notify } from "@/components/feedback/notify";
+import { planGoalAction } from "@/modules/assist/actions";
 import { AppButton } from "@/components/shared/app-button";
 import { DockedDrawer } from "@/components/shared/docked-drawer";
 import { LoaderPill } from "@/components/shared/page-states";
@@ -153,6 +156,35 @@ export function ComposeFlow({
   const [scheduledAt, setScheduledAt] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<LaunchOutcome | null>(null);
+  const [audienceView, setAudienceView] = useState<string>("goal");
+  const [planning, startPlanning] = useTransition();
+  // The goal typed in "Start from the goal": the message step drafts from it once.
+  const goalText = useRef<string | null>(null);
+
+  function planFromGoalText(goal: string) {
+    if (goal.trim().length < 5) return void notify.info("Say what the message should achieve.");
+    startPlanning(async () => {
+      const r = await planGoalAction(goal);
+      if (!r.ok) return void notify.error(r.error.message);
+      const plan = r.data;
+      goalText.current = goal.trim();
+      const s = Array.isArray(suggestions) ? suggestions.find((x) => x.key === plan.playKey) : undefined;
+      if (s) {
+        choosePlay(s);
+        if (plan.channel) setChannel(plan.channel);
+        notify.success(`Using the "${s.title}" campaign. Pick who gets it.`);
+        return;
+      }
+      setPlay(null);
+      setAudience(plan.audience);
+      setTier(plan.tier);
+      setLeadStatus(plan.leadStatus);
+      if (plan.channel) setChannel(plan.channel);
+      setPicked(new Set());
+      setStep("recipients");
+      notify.success("Audience set from your goal. Pick who gets it.");
+    });
+  }
   const [sending, start] = useTransition();
   const seq = useRef(0);
   const draftSeq = useRef(0);
@@ -239,8 +271,15 @@ export function ComposeFlow({
     listComposerTemplatesAction({ channel: TEMPLATE_CHANNEL[channel] }).then((r) => {
       if (r.ok) setTemplates(r.data.templates);
     });
-    // A campaign is drafted by Brutus as soon as its message step opens, for this channel.
-    if (play && draftedFor !== `${play.key}:${channel}`) void audienceDraft(false);
+    const goal = goalText.current;
+    if (goal && !body.trim()) {
+      // "Start from the goal": Brutus drafts the message from it.
+      goalText.current = null;
+      void audienceDraft(false, play ? undefined : goal.slice(0, 280));
+    } else if (play && draftedFor !== `${play.key}:${channel}`) {
+      // A campaign is drafted by Brutus as soon as its message step opens, for this channel.
+      void audienceDraft(false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, step, channel, play]);
 
@@ -279,7 +318,7 @@ export function ComposeFlow({
   const insertField = (key: string) => bodyRef.current?.insert(key);
 
   /** Brutus writes the shared message and, for those who need it, their own. */
-  const audienceDraft = async (regenerate: boolean) => {
+  const audienceDraft = async (regenerate: boolean, goalOverride?: string) => {
     const n = ++draftSeq.current;
     setDraftState("loading");
     const r = await draftAudienceAction({
@@ -287,7 +326,7 @@ export function ComposeFlow({
       channel,
       tone,
       language,
-      goal: play ? "" : body.slice(0, 280),
+      goal: goalOverride ?? (play ? "" : body.slice(0, 280)),
       audience,
       ids: [...picked],
       regenerate,
@@ -401,6 +440,27 @@ export function ComposeFlow({
       )}
 
       {step === "audience" && (
+        <InputViews
+          view={audienceView}
+          onViewChange={setAudienceView}
+          formLabel="Choose the audience"
+          views={[
+            {
+              key: "goal",
+              label: "Start from the goal",
+              icon: Target,
+              content: (
+                <PasteView
+                  placeholder="What should this message achieve? For example: win back last year's lost fibre deals with the new 3-year pricing"
+                  button="Plan it"
+                  rows={4}
+                  pending={planning}
+                  onText={planFromGoalText}
+                />
+              ),
+            },
+          ]}
+          form={
         <div className="flex flex-col gap-4">
           <section aria-labelledby="suggested-h" className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
@@ -525,6 +585,8 @@ export function ComposeFlow({
             </div>
           </section>
         </div>
+          }
+        />
       )}
 
       {step === "recipients" && (

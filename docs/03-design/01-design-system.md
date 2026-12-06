@@ -779,3 +779,33 @@ them render on the `/kit` page.
 - Toast on every write, with undo where cheap.
 - Hover states on everything clickable (soft background or a 3px lift on cards).
 - Check every screen at desktop and 390px, in light and dark.
+
+## AI input modes on forms (decided 2026-12-06)
+
+Forms offer more than one way to enter data. "Form" is the normal form; the other modes fill
+it, so the person always checks the values in the form and saves from there.
+
+Switcher (decided 2026-12-06, option C): round 36px icon buttons on the right of the row under the
+drawer title, active one filled ink; on the left the current view's name in muted text. The AI
+view is always first and is the default; the Form view (pencil icon) is always last. Icons are
+lucide line icons, each with an aria-label and tooltip. Mock: `reference/ai-forms/final.html`.
+Options pages:
+`docs/03-design/reference/ai-forms/`.
+
+| Form | Modes | Notes |
+| --- | --- | --- |
+| New account | Form · Research (type the name) · Paste text | Paste can also add the contact it finds |
+| Add contact | Form · Paste a signature | |
+| New deal | Form · Sentence · Paste notes | Brutus (floating button) asks for what is still missing |
+| New lead | Form · Drop anything (text, card photo) · Talk | Card photos go to Brutus contact extraction |
+| Log engagement | Form · Talk · Drafted from email and calendar | Drafts are confirmed, never logged silently |
+| New quote | Form · Say the quote | |
+| Compose message audience | Form · Start from the goal | |
+| Report builder | Ask in words · Chat and refine | No field form; the chips stay editable |
+| Invite a user | Form · Say it | |
+| Sign up | Form only | |
+
+Rules: Talk uses the browser's speech recognition and turns into the same text path as Paste;
+where the browser has none, the Talk pill is hidden. Every value AI set shows the Brutus mark
+until edited, with Undo. When Brutus is off or out of allowance, the rules fallback fills what it
+can and says so; the Form mode always works.
