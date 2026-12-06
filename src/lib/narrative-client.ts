@@ -4,7 +4,12 @@
 
 /** ONBOARDING_SETUP is a drafted setup as JSON text (src/modules/onboarding), not a sentence. */
 export type NarrativeKind =
-  "RECO_NARRATIVE" | "FOCUS_ONELINER" | "ONBOARDING_SETUP" | "CONTRACT_SUMMARY" | "CAMPAIGN_DRAFT";
+  | "RECO_NARRATIVE"
+  | "FOCUS_ONELINER"
+  | "ONBOARDING_SETUP"
+  | "CONTRACT_SUMMARY"
+  | "CAMPAIGN_DRAFT"
+  | "AUTOMATION_DRAFT";
 
 export type ReplyCheck = { ok: true; text: string } | { ok: false; reason: string };
 
