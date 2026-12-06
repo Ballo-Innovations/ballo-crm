@@ -598,9 +598,10 @@ export function salesBriefing(input: SalesBriefingInput): SalesBriefing {
 }
 
 /** This quarter's won value across reps, and the sum of the targets that are set. */
-export function quarterTotals(
-  byOwner: Record<string, QuarterAttainment> | undefined,
-): { closed: number; target: number | null } {
+export function quarterTotals(byOwner: Record<string, QuarterAttainment> | undefined): {
+  closed: number;
+  target: number | null;
+} {
   let closed = 0;
   let target: number | null = null;
   for (const q of Object.values(byOwner ?? {})) {

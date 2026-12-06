@@ -823,7 +823,10 @@ export function bestChannel(
 /* ---------------------------------------------------------------- dashboard briefing ---- */
 
 /** How a person on today's list is tagged on the dashboard, by the play that put them there. */
-export const TODAY_TAG: Record<CampaignKey, { label: string; tone: "ink" | "signal" | "danger" | "soft" }> = {
+export const TODAY_TAG: Record<
+  CampaignKey,
+  { label: string; tone: "ink" | "signal" | "danger" | "soft" }
+> = {
   renewals: { label: "Renewal", tone: "ink" },
   closing_deals: { label: "Closing", tone: "signal" },
   stalled_deals: { label: "Stalled", tone: "signal" },
@@ -863,9 +866,19 @@ export function todayBriefing(people: BriefingPerson[], contacted: ReadonlySet<s
   const pending = people.filter((p) => !contacted.has(p.id));
   const done = total - pending.length;
   if (total === 0)
-    return { headline: "Nobody needs a message today.", detail: "New names appear here as renewals, closing deals and leads come up.", done, total };
+    return {
+      headline: "Nobody needs a message today.",
+      detail: "New names appear here as renewals, closing deals and leads come up.",
+      done,
+      total,
+    };
   if (pending.length === 0)
-    return { headline: "You have reached everyone on today's list.", detail: "Campaigns below are worth a look if you have time.", done, total };
+    return {
+      headline: "You have reached everyone on today's list.",
+      detail: "Campaigns below are worth a look if you have time.",
+      done,
+      total,
+    };
 
   const renewals = pending.filter((p) => p.playKey === "renewals").length;
   const closing = pending.filter((p) => p.playKey === "closing_deals").length;

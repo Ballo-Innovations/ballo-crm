@@ -222,3 +222,17 @@ export function acceptSetupReply(
   }
   return { ok: true, text: JSON.stringify(parsed.data) };
 }
+
+/** The longest description Brutus is given (the same limit as step 1). */
+export const MAX_DESCRIPTION = 600;
+
+/**
+ * E20-16: the description for a re-draft, with the admin's note to Brutus added ("we also run a
+ * tuck shop"). Null when the two together are longer than a description may be.
+ */
+export function withCorrection(description: string, note: string): string | null {
+  const clean = note.trim();
+  if (!clean) return description;
+  const text = `${description}\nAlso: ${clean}`;
+  return text.length > MAX_DESCRIPTION ? null : text;
+}

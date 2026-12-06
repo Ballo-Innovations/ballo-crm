@@ -65,15 +65,19 @@ describe("rulesFillMore: contact", () => {
   });
 
   it("does not take a company for a person", () => {
-    const v = rulesFillMore("contact", "Hi, Mutale here from Kafue Agro Ltd in Kabwe (kafueagro.co.zm).", ctx);
+    const v = rulesFillMore(
+      "contact",
+      "Hi, Mutale here from Kafue Agro Ltd in Kabwe (kafueagro.co.zm).",
+      ctx,
+    );
     expect(v.firstName).toBeUndefined();
     expect(v.lastName).toBeUndefined();
   });
 
   it("reads a stance when the text gives one", () => {
-    expect(rulesFillMore("contact", "Grace Tembo, Ops Manager, a strong supporter", ctx)).toMatchObject(
-      { firstName: "Grace", lastName: "Tembo", stance: "SUPPORTER", influence: "3" },
-    );
+    expect(
+      rulesFillMore("contact", "Grace Tembo, Ops Manager, a strong supporter", ctx),
+    ).toMatchObject({ firstName: "Grace", lastName: "Tembo", stance: "SUPPORTER", influence: "3" });
   });
 });
 

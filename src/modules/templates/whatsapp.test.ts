@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { numberVariables, parseTemplateList, toMetaTemplate, waNameFor, waProblems } from "./whatsapp";
+import {
+  numberVariables,
+  parseTemplateList,
+  toMetaTemplate,
+  waNameFor,
+  waProblems,
+} from "./whatsapp";
 
 const base = {
   name: "Renewal reminder",
@@ -31,13 +37,20 @@ describe("WhatsApp templates", () => {
     expect(t.category).toBe("UTILITY");
     expect(t.variables).toEqual(["contact_first_name", "company", "renewal_date"]);
     const body = t.components.find((c) => c.type === "BODY");
-    expect(body).toMatchObject({ text: "Hi {{1}}, {{2}}'s contract renews on {{3}}. Shall we review it?" });
+    expect(body).toMatchObject({
+      text: "Hi {{1}}, {{2}}'s contract renews on {{3}}. Shall we review it?",
+    });
     expect(t.components.map((c) => c.type)).toEqual(["BODY", "FOOTER", "BUTTONS"]);
   });
 
   it("lists what Meta would refuse", () => {
     expect(waProblems(base)).toEqual([]);
-    const p = waProblems({ ...base, body: "{{company}} renews", waCategory: null, waFooter: "Hi {{company}}" });
+    const p = waProblems({
+      ...base,
+      body: "{{company}} renews",
+      waCategory: null,
+      waFooter: "Hi {{company}}",
+    });
     expect(p.join(" ")).toMatch(/starts or ends with a field/);
     expect(p.join(" ")).toMatch(/footer cannot have a field/);
     expect(p.join(" ")).toMatch(/category/);
@@ -48,7 +61,11 @@ describe("WhatsApp templates", () => {
       parseTemplateList({
         data: [
           { name: "a", status: "APPROVED" },
-          { name: "b", status: "rejected", rejected_reason: "Promotional content in a utility template" },
+          {
+            name: "b",
+            status: "rejected",
+            rejected_reason: "Promotional content in a utility template",
+          },
           { name: "c", status: "IN_APPEAL" },
         ],
       }),

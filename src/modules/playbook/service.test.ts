@@ -131,9 +131,9 @@ describe("forms", () => {
     expect(
       objectionInputSchema.parse({ text: "Too dear", answer: "Ok", productCode: "", sector: "" }),
     ).toMatchObject({ productCode: null, sector: null });
-    expect(objectionInputSchema.safeParse({ text: "x", answer: "y", sector: "not a sector" }).success).toBe(
-      false,
-    );
+    expect(
+      objectionInputSchema.safeParse({ text: "x", answer: "y", sector: "not a sector" }).success,
+    ).toBe(false);
   });
 
   it("a guide is for an open stage, its questions cleaned", () => {

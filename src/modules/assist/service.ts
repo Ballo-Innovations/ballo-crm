@@ -74,8 +74,9 @@ function nextOccurrence(month: number, day: number, now: Date): Date | null {
 /** "about 2.1m", "worth 850k", "2.1 million": the deal's amount when no currency is written. */
 export function looseAmount(text: string): number | null {
   const m =
-    /\b(?:about|around|roughly|worth|approx(?:imately)?|~)\s*(\d[\d,]*(?:\.\d+)?)\s*(m|million|k|thousand)?\b/i.exec(text) ??
-    /\b(\d[\d,]*(?:\.\d+)?)\s*(m|million)\b/i.exec(text);
+    /\b(?:about|around|roughly|worth|approx(?:imately)?|~)\s*(\d[\d,]*(?:\.\d+)?)\s*(m|million|k|thousand)?\b/i.exec(
+      text,
+    ) ?? /\b(\d[\d,]*(?:\.\d+)?)\s*(m|million)\b/i.exec(text);
   if (!m) return null;
   const n = Number(m[1]!.replace(/,/g, ""));
   if (!Number.isFinite(n) || n <= 0) return null;
@@ -85,14 +86,16 @@ export function looseAmount(text: string): number | null {
 
 /** "by June", "in March 2027", "before September": the end of that month, the next one to come. */
 export function byMonth(text: string, now: Date): string | null {
-  const m = new RegExp(String.raw`\b(?:by|in|before|until|closing|close)\s+(?:the end of\s+)?${MONTH_RE}(?:\s+(\d{4}))?`).exec(
-    text.toLowerCase(),
-  );
+  const m = new RegExp(
+    String.raw`\b(?:by|in|before|until|closing|close)\s+(?:the end of\s+)?${MONTH_RE}(?:\s+(\d{4}))?`,
+  ).exec(text.toLowerCase());
   if (!m) return null;
   const month = monthIndex(m[1]!);
   if (m[2]) return iso(endOfMonth(Number(m[2]), month));
   const thisYear = endOfMonth(now.getUTCFullYear(), month);
-  return iso(thisYear.getTime() >= utcDay(now) ? thisYear : endOfMonth(now.getUTCFullYear() + 1, month));
+  return iso(
+    thisYear.getTime() >= utcDay(now) ? thisYear : endOfMonth(now.getUTCFullYear() + 1, month),
+  );
 }
 
 /**
@@ -109,7 +112,8 @@ function dealSubject(text: string, ctx: FillContext): string | null {
     .replace(/\s+/g, " ")
     .trim();
   if (first.length < 3 || first.length > 80 || !/[a-z]{3}/i.test(first)) return null;
-  if (looseAmount(first) !== null || parseKwacha(first) !== null || byMonth(first, ctx.now)) return null;
+  if (looseAmount(first) !== null || parseKwacha(first) !== null || byMonth(first, ctx.now))
+    return null;
   if (ctx.accounts.some((a) => a.name.toLowerCase() === first.toLowerCase())) return null;
   return first.charAt(0).toUpperCase() + first.slice(1);
 }
@@ -477,24 +481,73 @@ export type FillMoreContext = {
 
 /** Towns a Zambian account is likely to name. Matched as whole words. */
 export const TOWNS = [
-  "Lusaka", "Kitwe", "Ndola", "Kabwe", "Chingola", "Mufulira", "Livingstone", "Luanshya",
-  "Kasama", "Chipata", "Solwezi", "Mansa", "Mazabuka", "Choma", "Mongu", "Kafue", "Kalulushi",
-  "Chililabombwe", "Kapiri Mposhi", "Mpika", "Chongwe", "Monze", "Nakonde", "Samfya", "Siavonga",
+  "Lusaka",
+  "Kitwe",
+  "Ndola",
+  "Kabwe",
+  "Chingola",
+  "Mufulira",
+  "Livingstone",
+  "Luanshya",
+  "Kasama",
+  "Chipata",
+  "Solwezi",
+  "Mansa",
+  "Mazabuka",
+  "Choma",
+  "Mongu",
+  "Kafue",
+  "Kalulushi",
+  "Chililabombwe",
+  "Kapiri Mposhi",
+  "Mpika",
+  "Chongwe",
+  "Monze",
+  "Nakonde",
+  "Samfya",
+  "Siavonga",
 ];
-const FREE_MAIL = new Set(["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "live.com", "zamtel.zm", "iconnect.zm"]);
+const FREE_MAIL = new Set([
+  "gmail.com",
+  "yahoo.com",
+  "outlook.com",
+  "hotmail.com",
+  "icloud.com",
+  "live.com",
+  "zamtel.zm",
+  "iconnect.zm",
+]);
 const NUMBER_WORDS: Record<string, number> = {
-  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-  twelve: 12, eighteen: 18, twenty: 20, thirty: 30, sixty: 60, ninety: 90,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  twelve: 12,
+  eighteen: 18,
+  twenty: 20,
+  thirty: 30,
+  sixty: 60,
+  ninety: 90,
 };
 const TITLE_RE =
   /\b(chief [a-z ]*officer|ceo|cfo|cto|coo|cio|head of [a-z ]+|director[a-z ]*|[a-z ]*manager|managing director|owner|founder|engineer|officer|administrator|accountant|procurement[a-z ]*|partner)\b/i;
-const URL_RE = /\b(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|zm|co\.zm|org|net|io|co|africa)(?:\.zm)?)\b/i;
+const URL_RE =
+  /\b(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|zm|co\.zm|org|net|io|co|africa)(?:\.zm)?)\b/i;
 
 const num = (w: string): number | null =>
   /^\d+$/.test(w) ? Number(w) : (NUMBER_WORDS[w.toLowerCase()] ?? null);
 
 function personName(text: string): string | null {
-  const lines = text.split(/\r?\n/).map((l) => l.split(/[|,]/)[0]!.trim()).filter(Boolean);
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.split(/[|,]/)[0]!.trim())
+    .filter(Boolean);
   const line = lines.find((l) => NAME_RE.test(l));
   if (line) return line;
   // Two capitalised words, but not a company: not before Ltd, Bank and the like, nor after
@@ -503,7 +556,12 @@ function personName(text: string): string | null {
   for (const m of body.matchAll(/\b([A-Z][a-z'-]+ [A-Z][a-z'-]+)\b/g)) {
     const after = body.slice(m.index + m[0].length);
     const before = body.slice(0, m.index);
-    if (/^\s+(ltd|limited|plc|inc|group|holdings|bank|trust|company|co\b|networks?|mining|agro)/i.test(after)) continue;
+    if (
+      /^\s+(ltd|limited|plc|inc|group|holdings|bank|trust|company|co\b|networks?|mining|agro)/i.test(
+        after,
+      )
+    )
+      continue;
     if (/\b(from|at|of|with)\s+$/i.test(before)) continue;
     return m[1]!;
   }
@@ -532,13 +590,21 @@ function relativeDay(text: string, now: Date): string | null {
 }
 
 /** "K152,000 gross at 8%" -> the discount in main units, whole. Blank when there is no price. */
-export function quoteDiscountAmount(grossMinor: number, pct: number, currency: string = DEFAULT_CURRENCY): string {
+export function quoteDiscountAmount(
+  grossMinor: number,
+  pct: number,
+  currency: string = DEFAULT_CURRENCY,
+): string {
   if (!(grossMinor > 0) || !(pct > 0)) return "";
   return String(Math.round(fromMinorUnits(Math.round((grossMinor * pct) / 100), currency)));
 }
 
 function firstSentence(text: string): string {
-  return text.trim().split(/(?<=[.!?])\s|\n/)[0]!.replace(/[.!?]+$/, "").slice(0, 120);
+  return text
+    .trim()
+    .split(/(?<=[.!?])\s|\n/)[0]!
+    .replace(/[.!?]+$/, "")
+    .slice(0, 120);
 }
 
 /** What the rules can read from text for the account, contact, engagement, quote and invite forms. */
@@ -552,9 +618,16 @@ export function rulesFillMore(
   const phone = PHONE_RE.exec(text)?.[0] ?? null;
 
   if (form === "account") {
-    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const lines = text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
     const labelledName = labelled(lines, ["company", "name", "organisation"]);
-    const company = labelledName ?? /\b((?:[A-Z][\w&'-]*\s){0,4}(?:Ltd|Limited|PLC|Plc|Inc|Group|Holdings|Trust|Enterprises|Company))\b/.exec(text)?.[1];
+    const company =
+      labelledName ??
+      /\b((?:[A-Z][\w&'-]*\s){0,4}(?:Ltd|Limited|PLC|Plc|Inc|Group|Holdings|Trust|Enterprises|Company))\b/.exec(
+        text,
+      )?.[1];
     if (company) out.name = company.trim();
     const site = URL_RE.exec(text.replace(EMAIL_RE, " "))?.[1];
     const domain = email?.split("@")[1]?.toLowerCase();
@@ -564,7 +637,10 @@ export function rulesFillMore(
     if (town) out.city = town;
     const staff = /(\d[\d,]*)\s*(?:staff|employees|people|workers)\b/i.exec(text);
     if (staff) out.employees = staff[1]!.replace(/,/g, "");
-    const sites = /\b(\d+|[a-z]+)\s+(?:sites|depots|branches|clinics|outlets|offices|schools|locations|stores|mines)\b/i.exec(text);
+    const sites =
+      /\b(\d+|[a-z]+)\s+(?:sites|depots|branches|clinics|outlets|offices|schools|locations|stores|mines)\b/i.exec(
+        text,
+      );
     const n = sites ? num(sites[1]!) : null;
     if (n) out.sites = String(n);
     return out;
@@ -579,14 +655,19 @@ export function rulesFillMore(
     }
     const title = TITLE_RE.exec(text)?.[1]?.trim();
     if (title) {
-      out.title = title.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\b(Of|And)\b/g, (w) => w.toLowerCase()).replace(/\b(Ceo|Cfo|Cto|Coo|Cio)\b/g, (w) => w.toUpperCase());
+      out.title = title
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+        .replace(/\b(Of|And)\b/g, (w) => w.toLowerCase())
+        .replace(/\b(Ceo|Cfo|Cto|Coo|Cio)\b/g, (w) => w.toUpperCase());
       const inf = influenceOf(title);
       if (inf) out.influence = inf;
     }
     if (email) out.email = email;
     if (phone) out.phone = phone;
-    if (/\b(champion|supporter|supportive|on our side|keen|positive)\b/i.test(text)) out.stance = "SUPPORTER";
-    else if (/\b(sceptic|skeptic|against|blocker|negative|unhappy|doubtful)\b/i.test(text)) out.stance = "SKEPTIC";
+    if (/\b(champion|supporter|supportive|on our side|keen|positive)\b/i.test(text))
+      out.stance = "SUPPORTER";
+    else if (/\b(sceptic|skeptic|against|blocker|negative|unhappy|doubtful)\b/i.test(text))
+      out.stance = "SKEPTIC";
     return out;
   }
 
@@ -600,7 +681,10 @@ export function rulesFillMore(
     const account = ctx.accounts.find((a) => a.id === accountId);
     if (account) {
       out.accountId = account.id;
-      const contact = account.contacts.find((c) => matchOption(text, [c]) || matchOption(text, [{ id: c.id, name: c.name.split(" ")[0]! }]));
+      const contact = account.contacts.find(
+        (c) =>
+          matchOption(text, [c]) || matchOption(text, [{ id: c.id, name: c.name.split(" ")[0]! }]),
+      );
       if (contact) out.contactId = contact.id;
       const deal = matchOption(text, account.opportunities);
       if (deal) out.opportunityId = deal;
@@ -622,9 +706,17 @@ export function rulesFillMore(
     const pct = /(\d+(?:\.\d+)?)\s*%/.exec(text)?.[1];
     const hay = words(text);
     const lines = ctx.catalogue
-      .filter((p) => hay.includes(words(p.code)) || hay.includes(words(p.name)) || hay.includes(words(p.name.split(" ").slice(0, 2).join(" "))))
+      .filter(
+        (p) =>
+          hay.includes(words(p.code)) ||
+          hay.includes(words(p.name)) ||
+          hay.includes(words(p.name.split(" ").slice(0, 2).join(" "))),
+      )
       .map((p) => {
-        const nameRe = new RegExp(`(\\d+)\\s*(?:x\\s*)?(?:${p.code}|${p.name.split(" ").slice(0, 2).join(" ")})`, "i");
+        const nameRe = new RegExp(
+          `(\\d+)\\s*(?:x\\s*)?(?:${p.code}|${p.name.split(" ").slice(0, 2).join(" ")})`,
+          "i",
+        );
         const q = nameRe.exec(text)?.[1] ?? /\b(\d+)\s*(?:x\b|sites|links|units)/i.exec(text)?.[1];
         return {
           productCode: p.code,
@@ -682,9 +774,29 @@ const GOAL_PLAYS: [RegExp, string][] = [
 export function planFromGoal(goal: string): GoalPlan {
   const t = goal.toLowerCase();
   const play = GOAL_PLAYS.find(([re]) => re.test(goal))?.[1] ?? null;
-  const channel = /\bwhats ?app\b/.test(t) ? "whatsapp" : /\b(e-?mail|newsletter)\b/.test(t) ? "email" : /\b(sms|text)\b/.test(t) ? "sms" : null;
+  const channel = /\bwhats ?app\b/.test(t)
+    ? "whatsapp"
+    : /\b(e-?mail|newsletter)\b/.test(t)
+      ? "email"
+      : /\b(sms|text)\b/.test(t)
+        ? "sms"
+        : null;
   const leads = /\bleads?\b|prospects?\b/.test(t) && !/\bcustomers?|accounts?|clients?\b/.test(t);
-  const tier = /\btier ?1\b|strategic|key accounts?/.test(t) ? "TIER1" : /\btier ?2\b/.test(t) ? "TIER2" : /\btier ?3\b/.test(t) ? "TIER3" : null;
-  const leadStatus = !leads ? null : /\bqualified\b/.test(t) ? "QUALIFIED" : /\bcontacted\b/.test(t) ? "CONTACTED" : /\bnew\b/.test(t) ? "NEW" : null;
+  const tier = /\btier ?1\b|strategic|key accounts?/.test(t)
+    ? "TIER1"
+    : /\btier ?2\b/.test(t)
+      ? "TIER2"
+      : /\btier ?3\b/.test(t)
+        ? "TIER3"
+        : null;
+  const leadStatus = !leads
+    ? null
+    : /\bqualified\b/.test(t)
+      ? "QUALIFIED"
+      : /\bcontacted\b/.test(t)
+        ? "CONTACTED"
+        : /\bnew\b/.test(t)
+          ? "NEW"
+          : null;
   return { playKey: play, audience: leads ? "leads" : "contacts", channel, tier, leadStatus };
 }

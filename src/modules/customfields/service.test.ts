@@ -222,7 +222,11 @@ describe("a field definition", () => {
 
 describe("small helpers", () => {
   it("reads stored JSON safely and writes values back as typed", () => {
-    expect(asValues({ a: "x", b: 2, c: true, d: { no: 1 }, e: null })).toEqual({ a: "x", b: 2, c: true });
+    expect(asValues({ a: "x", b: 2, c: true, d: { no: 1 }, e: null })).toEqual({
+      a: "x",
+      b: 2,
+      c: true,
+    });
     expect(asValues(null)).toEqual({});
     expect(asValues([1])).toEqual({});
     expect(inputValue(partner, true)).toBe("yes");

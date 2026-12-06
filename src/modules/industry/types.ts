@@ -68,6 +68,8 @@ export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 export type FeatureInfo = {
   name: string;
+  /** What it does, in words any organisation understands (E20-16). */
+  plain: string;
   description: string;
   /** App paths that belong to the feature: the path itself and everything under it. */
   paths: readonly string[];
@@ -76,36 +78,43 @@ export type FeatureInfo = {
 export const FEATURES: Record<FeatureKey, FeatureInfo> = {
   keyAccounts: {
     name: "Key accounts (ABM)",
+    plain: "Special plans for your most important relationships",
     description: "Tiered target lists, account plans and playbooks.",
     paths: ["/abm", "/accounts/abm", "/playbook"],
   },
   buyingCommittee: {
     name: "Buying committee",
+    plain: "Track who has a say in each decision, and where they stand",
     description: "Who decides on each deal, their influence and stance.",
     paths: [],
   },
   contracts: {
     name: "Contracts",
+    plain: "Prepare, sign and renew written agreements",
     description: "Templates, e-signature and renewals.",
     paths: ["/contracts"],
   },
   quotes: {
     name: "Quotes",
+    plain: "Send priced offers with discounts and approvals",
     description: "Priced quotes with discounts and approvals.",
     paths: ["/quotes"],
   },
   forecast: {
     name: "Forecast",
+    plain: "Predict what you will achieve this month and quarter",
     description: "Weighted forecast, scenarios and targets.",
     paths: ["/forecast"],
   },
   competitors: {
     name: "Competitors",
+    plain: "Keep notes on who you compete with",
     description: "Competitor profiles and head-to-head insights.",
     paths: ["/competitors"],
   },
   recommendations: {
     name: "Cross-sell recommendations",
+    plain: "Suggestions of what to offer each relationship next",
     description: "What to offer each account next, and the whitespace matrix.",
     paths: [],
   },

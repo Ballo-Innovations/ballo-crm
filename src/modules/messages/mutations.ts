@@ -350,7 +350,14 @@ export async function sendToLead(
   const db = tenantDb(user.organisationId);
   const lead = await db.lead.findFirst({
     where: { AND: [{ id: leadId }, await leadReadFilter(user), REVIEWED_ONLY] },
-    select: { id: true, contactName: true, phone: true, email: true, status: true, firstTouchAt: true },
+    select: {
+      id: true,
+      contactName: true,
+      phone: true,
+      email: true,
+      status: true,
+      firstTouchAt: true,
+    },
   });
   if (!lead)
     return { id: leadId, name: "", status: "SKIPPED", error: "That lead is not available." };

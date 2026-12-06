@@ -1012,7 +1012,9 @@ export async function dealComms(
 function startOfLusakaDay(now: Date): Date {
   const LUSAKA_MS = 2 * 60 * 60 * 1000;
   const local = new Date(now.getTime() + LUSAKA_MS);
-  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - LUSAKA_MS);
+  return new Date(
+    Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - LUSAKA_MS,
+  );
 }
 
 /**
@@ -1037,7 +1039,11 @@ export async function contactedToday(
       : [],
     leadIds.length
       ? db.leadMessage.findMany({
-          where: { leadId: { in: leadIds }, direction: MessageDirection.OUT, sentAt: { gte: since } },
+          where: {
+            leadId: { in: leadIds },
+            direction: MessageDirection.OUT,
+            sentAt: { gte: since },
+          },
           select: { leadId: true },
         })
       : [],

@@ -16,7 +16,10 @@ export const goalSchema = z.string().trim().min(5, "Say what the message should 
 
 const NONE = "none of these";
 
-export async function planGoal(user: RbacUser, raw: unknown): Promise<GoalPlan & { source: "brutus" | "rules" }> {
+export async function planGoal(
+  user: RbacUser,
+  raw: unknown,
+): Promise<GoalPlan & { source: "brutus" | "rules" }> {
   assertCan(user, "engagement.log");
   const goal = goalSchema.parse(raw);
   const rules = planFromGoal(goal);

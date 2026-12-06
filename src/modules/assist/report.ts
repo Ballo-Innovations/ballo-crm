@@ -14,7 +14,13 @@ import type { RbacUser } from "@/lib/rbac";
 import { checkDefinition } from "@/modules/reports/service";
 import { REPORT_SOURCES, type ReportDefinition } from "@/modules/reports/types";
 
-import { applyReportAi, reportFromWords, reportVocabulary, type ReportAi, type WordsResult } from "./report-words";
+import {
+  applyReportAi,
+  reportFromWords,
+  reportVocabulary,
+  type ReportAi,
+  type WordsResult,
+} from "./report-words";
 
 const tuple = (xs: string[]) => xs as [string, ...string[]];
 
@@ -22,11 +28,26 @@ function reportSchema() {
   const v = reportVocabulary();
   return z.object({
     source: z.enum(REPORT_SOURCES).describe("What the report is about").optional(),
-    groupBy: z.enum(tuple(v.groupBy)).describe("The field to group by, when the text says by or per").optional(),
-    measure: z.enum(["count", "sum", "avg"]).describe("Count records, total, or average").optional(),
-    measureField: z.enum(tuple(v.measureField)).describe("The number or money field to total or average").optional(),
-    view: z.enum(["table", "bar", "line"]).describe("How to show it, only when the text says").optional(),
-    choices: z.array(z.enum(tuple(v.choices))).describe("Filters on a choice field as field=VALUE").optional(),
+    groupBy: z
+      .enum(tuple(v.groupBy))
+      .describe("The field to group by, when the text says by or per")
+      .optional(),
+    measure: z
+      .enum(["count", "sum", "avg"])
+      .describe("Count records, total, or average")
+      .optional(),
+    measureField: z
+      .enum(tuple(v.measureField))
+      .describe("The number or money field to total or average")
+      .optional(),
+    view: z
+      .enum(["table", "bar", "line"])
+      .describe("How to show it, only when the text says")
+      .optional(),
+    choices: z
+      .array(z.enum(tuple(v.choices)))
+      .describe("Filters on a choice field as field=VALUE")
+      .optional(),
     atLeast: z.number().describe("A minimum amount the text gives").optional(),
     atMost: z.number().describe("A maximum amount the text gives").optional(),
   });

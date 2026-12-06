@@ -80,14 +80,23 @@ describe("applyReportAi: Brutus over the rules", () => {
       { groupBy: "owner", measure: "sum", measureField: "amount", choices: ["grade=GOLD"] },
       null,
     );
-    expect(d).toMatchObject({ source: "deals", groupBy: "owner", measure: { fn: "sum", field: "amount" }, view: "bar" });
+    expect(d).toMatchObject({
+      source: "deals",
+      groupBy: "owner",
+      measure: { fn: "sum", field: "amount" },
+      view: "bar",
+    });
     expect(d.filters).toEqual([{ field: "grade", op: "is", value: "GOLD" }]);
     expect(checkDefinition(d)).toEqual([]);
   });
 
   it("ignores fields and choices that do not belong to the source", () => {
     const rules = reportFromWords("leads", null);
-    const { definition: d } = applyReportAi(rules, { groupBy: "stage", choices: ["grade=GOLD"] }, null);
+    const { definition: d } = applyReportAi(
+      rules,
+      { groupBy: "stage", choices: ["grade=GOLD"] },
+      null,
+    );
     expect(d.groupBy).toBeNull();
     expect(d.filters).toEqual([]);
   });

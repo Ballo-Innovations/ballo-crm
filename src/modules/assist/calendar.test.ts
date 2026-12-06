@@ -88,7 +88,13 @@ describe("accountForEvent and eventValues", () => {
   });
 
   it("finds no account for an internal event", () => {
-    const e = { ...parseIcs(ICS)[0]!, summary: "Team standup", description: "", location: "", emails: ["x@luangwanet.co.zm"] };
+    const e = {
+      ...parseIcs(ICS)[0]!,
+      summary: "Team standup",
+      description: "",
+      location: "",
+      emails: ["x@luangwanet.co.zm"],
+    };
     expect(accountForEvent(e, accounts)).toBeNull();
   });
 });

@@ -19,10 +19,21 @@ import { configFromEnv, getAdapter } from "@/modules/integrations/registry";
 import { checkBalloAdsSettings, joinUrl } from "@/modules/integrations/service";
 import type { HttpClient } from "@/modules/integrations/types";
 
-import { TEMPLATE_APPROVERS, TEMPLATE_FIELDS, TEMPLATE_MANAGERS, type SavedTemplate } from "./queries";
+import {
+  TEMPLATE_APPROVERS,
+  TEMPLATE_FIELDS,
+  TEMPLATE_MANAGERS,
+  type SavedTemplate,
+} from "./queries";
 import { mergeTemplate } from "./service";
 import { templateIdSchema } from "./types";
-import { parseTemplateList, toMetaTemplate, waNameFor, waProblems, WA_TEMPLATE_PATH } from "./whatsapp";
+import {
+  parseTemplateList,
+  toMetaTemplate,
+  waNameFor,
+  waProblems,
+  WA_TEMPLATE_PATH,
+} from "./whatsapp";
 
 async function find(user: SessionUser, rawId: unknown): Promise<SavedTemplate> {
   const id = parseInput(templateIdSchema, rawId);
@@ -129,7 +140,8 @@ export async function submitWhatsAppTemplate(
           "BalloAds does not take WhatsApp template submissions yet. The template is saved here; it can be sent once BalloAds adds this.";
       } else if (res.status >= 300) {
         status = "NOT_SUBMITTED";
-        const err = (res.body as { message?: unknown; error?: { message?: unknown } } | null) ?? null;
+        const err =
+          (res.body as { message?: unknown; error?: { message?: unknown } } | null) ?? null;
         message = `BalloAds refused it: ${String(err?.error?.message ?? err?.message ?? `HTTP ${res.status}`)}`;
       }
     } catch (err) {
@@ -177,7 +189,10 @@ export async function refreshWhatsAppStatuses(
   if (!pending.length) return { updated: 0, message: "Nothing is waiting for Meta." };
   const { mode, config, http } = balloAds(deps);
   if (mode !== "live")
-    return { updated: 0, message: "Test mode: Meta's decisions only come back with the live BalloAds key." };
+    return {
+      updated: 0,
+      message: "Test mode: Meta's decisions only come back with the live BalloAds key.",
+    };
   const { apiUrl, apiKey } = checkBalloAdsSettings(config.balloads);
   const res = await http({
     method: "GET",
@@ -198,14 +213,18 @@ export async function refreshWhatsAppStatuses(
     });
     updated++;
   }
-  return { updated, message: updated ? `${updated} updated from Meta.` : "No decisions from Meta yet." };
+  return {
+    updated,
+    message: updated ? `${updated} updated from Meta.` : "No decisions from Meta yet.",
+  };
 }
 
 /** Sends the email template to the signed-in user, with example values, to see it in a mailbox. */
 export async function sendTestEmail(user: SessionUser, rawId: unknown): Promise<{ to: string }> {
   assertRole(user, TEMPLATE_MANAGERS);
   const t = await find(user, rawId);
-  if (t.channel !== TemplateChannel.EMAIL) throw new AppError("VALIDATION", "Only an email template can be test-sent.");
+  if (t.channel !== TemplateChannel.EMAIL)
+    throw new AppError("VALIDATION", "Only an email template can be test-sent.");
   const ctx = {
     contactFirstName: user.name.split(" ")[0] || "there",
     company: "Your company",
@@ -233,9 +252,15 @@ export async function addCampaignTemplates(user: SessionUser): Promise<number> {
   assertRole(user, TEMPLATE_MANAGERS);
   const db = tenantDb(user.organisationId);
   const have = new Set(
-    (await db.messageTemplate.findMany({ select: { name: true } })).map((t) => t.name.toLowerCase()),
+    (await db.messageTemplate.findMany({ select: { name: true } })).map((t) =>
+      t.name.toLowerCase(),
+    ),
   );
-  const CH = { sms: TemplateChannel.SMS, email: TemplateChannel.EMAIL, whatsapp: TemplateChannel.WHATSAPP } as const;
+  const CH = {
+    sms: TemplateChannel.SMS,
+    email: TemplateChannel.EMAIL,
+    whatsapp: TemplateChannel.WHATSAPP,
+  } as const;
   const LABEL = { sms: "SMS", email: "Email", whatsapp: "WhatsApp" } as const;
   let added = 0;
   for (const play of CAMPAIGN_PLAYS) {
@@ -261,7 +286,10 @@ export async function addCampaignTemplates(user: SessionUser): Promise<number> {
               purpose: play.key,
               createdById: user.id,
               ...(ch === "whatsapp"
-                ? { waName: waNameFor(play.key), waCategory: play.goal === "renew" ? "UTILITY" : "MARKETING" }
+                ? {
+                    waName: waNameFor(play.key),
+                    waCategory: play.goal === "renew" ? "UTILITY" : "MARKETING",
+                  }
                 : {}),
             },
             select: { id: true },

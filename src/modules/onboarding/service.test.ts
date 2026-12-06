@@ -4,7 +4,7 @@ import { DEFAULT_STAGE_CONFIG } from "@/modules/pipeline/service";
 import { DEFAULT_STAGES } from "@/modules/pipeline/types";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 
-import { acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
+import { acceptSetupReply, buildSetupPrompt, templateSetup, withCorrection } from "./service";
 import { businessProfileSchema, setupSchema } from "./types";
 
 // ADR-005 onboarding: a new organisation describes its business; Brutus drafts its pipeline
@@ -411,5 +411,19 @@ describe("Brutus names the end stages (E20-12)", () => {
   });
   it("keeps the standard names when they are missing or break the rules", () => {
     expect(names({ ...base, won: "<b>x</b>" })).toEqual(["Closed won", "Closed lost"]);
+  });
+});
+
+describe("withCorrection (E20-16)", () => {
+  it("adds the admin's note to the description for a re-draft", () => {
+    expect(withCorrection("A youth football club", "We also run a tuck shop")).toBe(
+      "A youth football club\nAlso: We also run a tuck shop",
+    );
+  });
+  it("is the description alone for an empty note", () => {
+    expect(withCorrection("A youth football club", "   ")).toBe("A youth football club");
+  });
+  it("refuses a note that would take it over 600 characters", () => {
+    expect(withCorrection("x".repeat(590), "a longer note here")).toBeNull();
   });
 });

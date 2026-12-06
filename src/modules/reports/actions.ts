@@ -20,7 +20,10 @@ import { runReport } from "./queries";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
-async function run<T>(work: (user: SessionUser) => Promise<T>, revalidate = true): Promise<ActionResult<T>> {
+async function run<T>(
+  work: (user: SessionUser) => Promise<T>,
+  revalidate = true,
+): Promise<ActionResult<T>> {
   try {
     const user = await getSessionUser();
     if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");

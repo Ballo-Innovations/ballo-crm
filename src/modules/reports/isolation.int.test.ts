@@ -22,10 +22,17 @@ beforeAll(async () => {
   b = await createTestOrg(`${TAG}-b`);
   adminA = await a.user("admin", "ADMIN");
   adminB = await b.user("admin", "ADMIN");
-  await a.db.account.create({ data: { name: `${TAG} A account`, sector: "MINING", ownerId: adminA.id } });
+  await a.db.account.create({
+    data: { name: `${TAG} A account`, sector: "MINING", ownerId: adminA.id },
+  });
   reportA = (
     await a.db.savedReport.create({
-      data: { name: "A accounts", ownerId: adminA.id, shared: true, definition: { source: "accounts" } },
+      data: {
+        name: "A accounts",
+        ownerId: adminA.id,
+        shared: true,
+        definition: { source: "accounts" },
+      },
     })
   ).id;
 });
