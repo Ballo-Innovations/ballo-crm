@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import { smsSize } from "@/modules/templates/service";
 
 import {
+  AT_RISK_HEALTH,
+  ownReason,
+  pickOwn,
+  RECENT_REPLY_DAYS,
   acceptDraft,
   bestHour,
   CAMPAIGN_KEYS,
@@ -307,5 +311,67 @@ describe("comms extras", async () => {
     expect(bestChannel(h, { email: true, phone: true })).toBe("whatsapp");
     expect(bestChannel(h, { email: true, phone: false })).toBeNull();
     expect(bestChannel([], { email: true, phone: true })).toBeNull();
+  });
+});
+
+describe("own messages", () => {
+  const calm = {
+    openCases: 0,
+    urgentCases: 0,
+    lifecycle: "ACTIVE",
+    healthScore: 0.9,
+    daysSinceReply: null,
+  };
+
+  it("gives a calm account the shared message", () => {
+    expect(ownReason(calm)).toBeNull();
+  });
+
+  it("writes to an account with an open support case, saying why", () => {
+    const r = ownReason({ ...calm, openCases: 2, urgentCases: 1 });
+    expect(r?.key).toBe("support");
+    expect(r?.reason).toMatch(/2 open support cases, 1 urgent/);
+    expect(r?.facts).toContain("Open support cases: 2");
+  });
+
+  it("treats low health as at risk even when the lifecycle is active", () => {
+    expect(ownReason({ ...calm, healthScore: AT_RISK_HEALTH - 0.01 })?.key).toBe("at_risk");
+    expect(ownReason({ ...calm, lifecycle: "AT_RISK" })?.key).toBe("at_risk");
+  });
+
+  it("follows on when they wrote recently, not when it was long ago", () => {
+    expect(ownReason({ ...calm, daysSinceReply: RECENT_REPLY_DAYS })?.key).toBe("in_conversation");
+    expect(ownReason({ ...calm, daysSinceReply: RECENT_REPLY_DAYS + 1 })).toBeNull();
+  });
+
+  it("puts support before at risk when both apply", () => {
+    expect(ownReason({ ...calm, openCases: 1, lifecycle: "AT_RISK" })?.key).toBe("support");
+  });
+
+  it("picks the most pressing people first and stops at the cap", () => {
+    const people = [
+      { id: "a", signals: { ...calm, daysSinceReply: 1 } },
+      { id: "b", signals: calm },
+      { id: "c", signals: { ...calm, openCases: 1 } },
+      { id: "d", signals: { ...calm, lifecycle: "AT_RISK" } },
+    ];
+    expect(pickOwn(people).map((p) => p.id)).toEqual(["c", "d", "a"]);
+    expect(pickOwn(people, 2).map((p) => p.id)).toEqual(["c", "d"]);
+  });
+});
+
+describe("holdReason with an own message", () => {
+  const f = {
+    lastCampaignAt: null,
+    inSequence: false,
+    openCase: true,
+    needsConsent: false,
+    consent: true,
+  };
+  it("holds an account with an open case from the shared message", () => {
+    expect(holdReason(f, 7, new Date())).toBe("Has an open support case");
+  });
+  it("lets a message written for them through", () => {
+    expect(holdReason({ ...f, ownMessage: true }, 7, new Date())).toBeNull();
   });
 });

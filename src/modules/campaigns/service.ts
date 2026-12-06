@@ -527,6 +527,94 @@ export function acceptDraft(reply: string, f: DraftFacts): Accepted {
   return { ok: true, text: draftToText(draft, f.channel) };
 }
 
+// ---- Own messages: who Brutus writes to one by one ----
+
+/** What the compose step knows about one contact's account when it decides on an own message. */
+export type AccountSignals = {
+  openCases: number;
+  /** Open cases marked high or critical. */
+  urgentCases: number;
+  lifecycle: string;
+  healthScore: number;
+  /** Days since they last wrote to us, or null when they never have. */
+  daysSinceReply: number | null;
+};
+
+export type OwnReason = { key: OwnSignalKey; reason: string; facts: string[] };
+export type OwnSignalKey = "support" | "at_risk" | "in_conversation";
+
+/** Below this health an account counts as at risk even when its lifecycle says otherwise. */
+export const AT_RISK_HEALTH = 0.5;
+/** A reply this recent means they are mid-conversation: a mass message would read oddly. */
+export const RECENT_REPLY_DAYS = 14;
+/** The most people one send writes to one by one (cost and review time). */
+export const OWN_MAX = 10;
+
+/**
+ * The reasons a person should get a message of their own instead of the shared one, in the order
+ * they matter. A table, so a new reason is one row. Each row's facts are what Brutus may use.
+ */
+export const OWN_RULES: readonly {
+  key: OwnSignalKey;
+  test: (s: AccountSignals) => boolean;
+  reason: (s: AccountSignals) => string;
+  facts: (s: AccountSignals) => string[];
+}[] = [
+  {
+    key: "support",
+    test: (s) => s.openCases > 0,
+    reason: (s) =>
+      `${s.openCases} open support ${s.openCases === 1 ? "case" : "cases"}${
+        s.urgentCases ? `, ${s.urgentCases} urgent` : ""
+      }, so it acknowledges the problem first.`,
+    facts: (s) => [
+      `Open support cases: ${s.openCases}`,
+      ...(s.urgentCases ? [`Urgent support cases: ${s.urgentCases}`] : []),
+      "Acknowledge the open support problem before anything else and do not sound like a mass message.",
+    ],
+  },
+  {
+    key: "at_risk",
+    test: (s) => s.lifecycle === "AT_RISK" || s.healthScore < AT_RISK_HEALTH,
+    reason: () => "The account is at risk, so it is more personal and asks what would help.",
+    facts: () => [
+      "Relationship: at risk of leaving",
+      "Be personal and ask what would make the service better for them.",
+    ],
+  },
+  {
+    key: "in_conversation",
+    test: (s) => s.daysSinceReply !== null && s.daysSinceReply <= RECENT_REPLY_DAYS,
+    reason: (s) =>
+      `They wrote to us ${s.daysSinceReply === 0 ? "today" : `${s.daysSinceReply} days ago`}, so it follows on from that.`,
+    facts: () => [
+      "They wrote to us recently: follow on naturally, as part of an ongoing conversation.",
+    ],
+  },
+];
+
+/** The first rule that applies, or null when the shared message suits them. */
+export function ownReason(s: AccountSignals): OwnReason | null {
+  const rule = OWN_RULES.find((r) => r.test(s));
+  return rule ? { key: rule.key, reason: rule.reason(s), facts: rule.facts(s) } : null;
+}
+
+/**
+ * Who gets an own message: those with a reason, most pressing rule first, at most OWN_MAX.
+ * Everyone else gets the shared message.
+ */
+export function pickOwn<T extends { id: string; signals: AccountSignals }>(
+  people: readonly T[],
+  max = OWN_MAX,
+): (T & { own: OwnReason })[] {
+  const order = new Map(OWN_RULES.map((r, i) => [r.key, i]));
+  return people
+    .map((p) => ({ ...p, own: ownReason(p.signals) }))
+    .filter((p): p is T & { own: OwnReason } => p.own !== null)
+    .sort((a, b) => order.get(a.own.key)! - order.get(b.own.key)!)
+    .slice(0, max);
+}
+
 // ---- Guardrails and timing ----
 
 export type CommsSettings = {
@@ -614,6 +702,8 @@ export type HoldFacts = {
   lastCampaignAt: Date | null;
   inSequence: boolean;
   openCase: boolean;
+  /** A message written for them alone, which speaks to the open case, so the case is no hold. */
+  ownMessage?: boolean;
   /** Marketing to a prospect or former customer needs consent; existing customers do not. */
   needsConsent: boolean;
   consent: boolean;
@@ -622,7 +712,7 @@ export type HoldFacts = {
 /** Why a person is held back from a campaign, or null when they can get it. */
 export function holdReason(f: HoldFacts, capDays: number, now: Date): string | null {
   if (f.needsConsent && !f.consent) return "No marketing consent on the account";
-  if (f.openCase) return "Has an open support case";
+  if (f.openCase && !f.ownMessage) return "Has an open support case";
   if (f.inSequence) return "Already in a follow-up sequence";
   if (f.lastCampaignAt && +now - +f.lastCampaignAt < capDays * 86_400_000) {
     const days = Math.max(1, Math.round((+now - +f.lastCampaignAt) / 86_400_000));

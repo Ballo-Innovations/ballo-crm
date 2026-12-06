@@ -2,8 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
+  ChevronDown,
+  Clock,
+  Eye,
   FlaskConical,
   Megaphone,
   Paperclip,
@@ -28,11 +32,10 @@ import {
   campaignAudienceAction,
   campaignSuggestionsAction,
   checkMessageAction,
-  draftMessageAction,
+  draftAudienceAction,
   enrolAction,
   launchCampaignAction,
   listSequencesAction,
-  playMessageAction,
   previewMessageAction,
   followUpTasksAction,
 } from "@/modules/campaigns/actions";
@@ -49,6 +52,7 @@ import {
   TONES,
   type Language,
   type LaunchOutcome,
+  type OwnDraft,
   type Tone,
 } from "@/modules/campaigns/types";
 import { materialOptionsAction } from "@/modules/materials/actions";
@@ -70,6 +74,7 @@ import { listComposerTemplatesAction } from "@/modules/templates/actions";
 import { MERGE_FIELDS } from "@/modules/templates/service";
 import type { TemplateRow } from "@/modules/templates/types";
 
+import { FieldEditor, type FieldEditorHandle } from "./field-editor";
 import { CHANNEL_ICON } from "./thread-view";
 
 const field =
@@ -127,8 +132,11 @@ export function ComposeFlow({
   const [bodyB, setBodyB] = useState("");
   const [tone, setTone] = useState<Tone>("friendly");
   const [language, setLanguage] = useState<Language>("en");
-  const [drafting, setDrafting] = useState(false);
-  const [aiNote, setAiNote] = useState<string | null>(null);
+  /** How the shared message came about: Brutus, the standard one (Brutus down), or typed. */
+  const [draftState, setDraftState] = useState<"idle" | "loading" | "ai" | "standard">("idle");
+  const [draftedFor, setDraftedFor] = useState<string | null>(null);
+  const [own, setOwn] = useState<OwnDraft[]>([]);
+  const [openRow, setOpenRow] = useState<"when" | "attach" | "ab" | "preview" | null>(null);
   const [notes, setNotes] = useState<CheckNote[]>([]);
   const [preview, setPreview] = useState<{ name: string; subject: string; body: string } | null>(
     null,
@@ -147,7 +155,8 @@ export function ComposeFlow({
   const [outcome, setOutcome] = useState<LaunchOutcome | null>(null);
   const [sending, start] = useTransition();
   const seq = useRef(0);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const draftSeq = useRef(0);
+  const bodyRef = useRef<FieldEditorHandle>(null);
 
   // A fresh start each time it opens; the suggestions load straight away.
   useEffect(() => {
@@ -167,7 +176,10 @@ export function ComposeFlow({
     setMaterialId("");
     setMeetingLink("");
     setTemplateId(null);
-    setAiNote(null);
+    setDraftState("idle");
+    setDraftedFor(null);
+    setOwn([]);
+    setOpenRow(null);
     setSuggestions(null);
     campaignSuggestionsAction().then((r) => {
       if (!r.ok) return setSuggestions("error");
@@ -227,19 +239,17 @@ export function ComposeFlow({
     listComposerTemplatesAction({ channel: TEMPLATE_CHANNEL[channel] }).then((r) => {
       if (r.ok) setTemplates(r.data.templates);
     });
-    if (play && !body.trim()) {
-      playMessageAction({ playKey: play.key, channel }).then((r) => {
-        if (r.ok) {
-          setSubject(r.data.subject);
-          setBody(r.data.body);
-        }
-      });
-    }
+    // A campaign is drafted by Brutus as soon as its message step opens, for this channel.
+    if (play && draftedFor !== `${play.key}:${channel}`) void audienceDraft(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, step, channel, play]);
 
   // The checker and the preview follow the text, a moment after typing stops.
-  const firstPicked = useMemo(() => [...picked][0] ?? null, [picked]);
+  // The preview shows someone on the shared message; those with their own see it in their card.
+  const firstPicked = useMemo(() => {
+    const ownIds = new Set(own.map((o) => o.id));
+    return [...picked].find((id) => !ownIds.has(id)) ?? null;
+  }, [picked, own]);
   useEffect(() => {
     if (!open || step !== "message") return;
     const t = setTimeout(async () => {
@@ -266,44 +276,34 @@ export function ComposeFlow({
   const subjectLabel = channel === "email" ? "Subject" : "Title";
   const subjectMax = channel === "email" ? EMAIL_SUBJECT_MAX : WHATSAPP_TITLE_MAX;
 
-  const insertField = (key: string) => {
-    const token = `{{${key}}}`;
-    const el = bodyRef.current;
-    if (!el) return setBody((b) => b + token);
-    const [a, b] = [el.selectionStart ?? body.length, el.selectionEnd ?? body.length];
-    const next = body.slice(0, a) + token + body.slice(b);
-    setBody(next);
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(a + token.length, a + token.length);
-    });
-  };
+  const insertField = (key: string) => bodyRef.current?.insert(key);
 
-  const draft = async (regenerate = false) => {
-    setDrafting(true);
-    setAiNote(null);
-    const r = await draftMessageAction({
+  /** Brutus writes the shared message and, for those who need it, their own. */
+  const audienceDraft = async (regenerate: boolean) => {
+    const n = ++draftSeq.current;
+    setDraftState("loading");
+    const r = await draftAudienceAction({
       playKey: play?.key ?? null,
       channel,
       tone,
       language,
       goal: play ? "" : body.slice(0, 280),
-      contactId: audience === "contacts" && picked.size === 1 ? firstPicked : null,
+      audience,
+      ids: [...picked],
       regenerate,
     });
-    setDrafting(false);
+    if (n !== draftSeq.current) return;
     if (!r.ok) {
+      setDraftState(body.trim() ? "standard" : "idle");
       notify.error(r.error.message);
       return;
     }
-    setSubject(r.data.subject);
-    setBody(r.data.body);
+    setSubject(r.data.shared.subject);
+    setBody(r.data.shared.body);
+    setOwn(r.data.own);
     setTemplateId(null);
-    setAiNote(
-      r.data.ai
-        ? "Drafted by Brutus from this campaign's facts. Read it before sending."
-        : "Brutus is not available, so this is the standard message. Edit it as you like.",
-    );
+    setDraftedFor(`${play?.key ?? "goal"}:${channel}`);
+    setDraftState(r.data.shared.ai ? "ai" : "standard");
   };
 
   const send = () => {
@@ -322,6 +322,7 @@ export function ComposeFlow({
         subject,
         body,
         variantB: abOn ? { subject: subjectB, body: bodyB } : null,
+        own: own.filter((o) => picked.has(o.id) && o.body.trim()),
         sendTime: when,
         scheduledAt: when === "SCHEDULED" ? new Date(scheduledAt).toISOString() : null,
         materialId: materialId || null,
@@ -347,6 +348,8 @@ export function ComposeFlow({
   };
 
   const names = new Map((members ?? []).map((m) => [m.id, m.name]));
+  const ownPicked = own.filter((o) => picked.has(o.id));
+  const sharedCount = Math.max(0, picked.size - ownPicked.length);
   const usableFields = MERGE_FIELDS.filter(
     (f) =>
       !["deal_amount"].includes(f.key) &&
@@ -690,63 +693,18 @@ export function ComposeFlow({
         >
           <ChannelPicker channel={channel} onChange={setChannel} />
 
-          <fieldset className="bg-soft flex flex-col gap-2 rounded-2xl p-3">
-            <legend className="sr-only">Help writing</legend>
-            <div className="flex flex-wrap items-center gap-2">
-              <Sparkles aria-hidden className="size-4" />
-              <span className="text-[13px] font-semibold">Brutus</span>
-              <label className="flex items-center gap-1.5 text-xs">
-                <span className="text-mute">Tone</span>
-                <select
-                  value={tone}
-                  onChange={(e) => setTone(e.target.value as Tone)}
-                  className="bg-card rounded-full px-2 py-1 text-xs"
-                >
-                  {TONES.map((t) => (
-                    <option key={t} value={t}>
-                      {TONE_LABEL[t]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex items-center gap-1.5 text-xs">
-                <span className="text-mute">Language</span>
-                <select
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value as Language)}
-                  className="bg-card rounded-full px-2 py-1 text-xs"
-                >
-                  {LANGUAGES.map((l) => (
-                    <option key={l} value={l}>
-                      {LANGUAGE_LABEL[l]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <AppButton
-                type="button"
-                size="sm"
-                icon={Sparkles}
-                loading={drafting}
-                onClick={() => draft(false)}
-              >
-                Draft with Brutus
-              </AppButton>
-              {aiNote && (
-                <AppButton
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  icon={RefreshCw}
-                  disabled={drafting}
-                  onClick={() => draft(true)}
-                >
-                  Try another
-                </AppButton>
-              )}
-              {templates.length > 0 && (
+          <BrutusBar
+            state={draftState}
+            hasPlay={!!play}
+            people={picked.size}
+            ownCount={ownPicked.length}
+            tone={tone}
+            language={language}
+            onTone={setTone}
+            onLanguage={setLanguage}
+            onDraft={() => audienceDraft(draftState !== "idle")}
+            templates={
+              templates.length > 0 ? (
                 <label className="flex items-center gap-1.5 text-xs">
                   <span className="sr-only">Use a saved template</span>
                   <select
@@ -757,9 +715,10 @@ export function ComposeFlow({
                       setSubject(t.subject ?? "");
                       setBody(t.body);
                       setTemplateId(t.id);
-                      setAiNote(null);
+                      setOwn([]);
+                      setDraftState("idle");
                     }}
-                    className="bg-card h-8 rounded-full px-3 text-xs font-semibold"
+                    className="bg-card h-[30px] rounded-full px-2.5 text-xs font-semibold"
                   >
                     <option value="">Use a saved template…</option>
                     {[...templates]
@@ -778,219 +737,293 @@ export function ComposeFlow({
                       ))}
                   </select>
                 </label>
-              )}
-            </div>
-            {!play && (
-              <p className="text-mute text-xs">
-                Without a campaign, Brutus writes to what you have typed so far as the goal, for
-                example &quot;invite them to our open day&quot;.
-              </p>
-            )}
-            {aiNote && (
-              <p role="status" className="text-mute text-xs">
-                {aiNote}
-              </p>
-            )}
-          </fieldset>
+              ) : null
+            }
+          />
 
-          {needsSubject && (
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-semibold">{subjectLabel}</span>
-              <input
-                value={subject}
-                maxLength={subjectMax}
-                onChange={(e) => setSubject(e.target.value)}
-                className={field}
-              />
-            </label>
-          )}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="compose-body" className="text-[13px] font-semibold">
-              Message
-            </label>
-            <textarea
-              id="compose-body"
-              aria-describedby="compose-count"
-              ref={bodyRef}
-              value={body}
-              rows={channel === "email" ? 9 : 5}
-              onChange={(e) => setBody(e.target.value)}
-              className={cn(field, "resize-y")}
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1" aria-label="Personal fields">
-                {usableFields.map((f) => (
-                  <button
-                    key={f.key}
-                    type="button"
-                    onClick={() => insertField(f.key)}
-                    className="border-line hover:bg-soft h-7 rounded-full border px-2.5 text-xs font-semibold"
-                    title={`Insert ${f.label}, filled in for each person`}
+          {draftState === "loading" ? (
+            <div aria-hidden className="bg-soft flex flex-col gap-2.5 rounded-2xl p-4">
+              {["w-2/5", "w-full", "w-11/12", "w-3/5"].map((w) => (
+                <span key={w} className={cn("bg-line h-3 animate-pulse rounded-md", w)} />
+              ))}
+            </div>
+          ) : (
+            <>
+              {ownPicked.length > 0 && (
+                <h3 className="text-[13px] font-semibold">
+                  Message for {sharedCount} {sharedCount === 1 ? "person" : "people"}
+                </h3>
+              )}
+              {needsSubject && (
+                <div className="flex flex-col gap-1.5">
+                  <span
+                    className={cn("text-[13px] font-semibold", ownPicked.length > 0 && "sr-only")}
                   >
-                    + {f.label}
+                    {subjectLabel}
+                  </span>
+                  <FieldEditor
+                    singleLine
+                    value={subject}
+                    maxLength={subjectMax}
+                    onChange={setSubject}
+                    aria-label={subjectLabel}
+                  />
+                </div>
+              )}
+              <div className="flex flex-col gap-1.5">
+                <span
+                  id="compose-body-label"
+                  className={cn("text-[13px] font-semibold", ownPicked.length > 0 && "sr-only")}
+                >
+                  Message
+                </span>
+                <FieldEditor
+                  ref={bodyRef}
+                  id="compose-body"
+                  aria-labelledby="compose-body-label"
+                  aria-describedby="compose-count"
+                  value={body}
+                  onChange={setBody}
+                  minRows={channel === "email" ? 8 : 4}
+                />
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-mute mr-1 text-xs">Insert</span>
+                  {usableFields.map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => insertField(f.key)}
+                      className="border-line hover:bg-soft h-7 rounded-full border px-2.5 text-xs font-semibold"
+                      title={`Insert ${f.label}, filled in for each person`}
+                    >
+                      + {f.key === "contact_first_name" ? "First name" : f.label}
+                    </button>
+                  ))}
+                  <span
+                    id="compose-count"
+                    className={cn(
+                      "text-mute ml-auto text-xs tabular-nums",
+                      body.length > BODY_MAX[channel] && "text-danger",
+                    )}
+                  >
+                    {body.length.toLocaleString("en-GB")} /{" "}
+                    {BODY_MAX[channel].toLocaleString("en-GB")}
+                  </span>
+                </div>
+              </div>
+
+              {!play && draftState === "idle" && (
+                <p className="text-mute text-xs">
+                  Type what the message is for, for example &quot;invite them to our open day&quot;,
+                  then ask Brutus to write it.
+                </p>
+              )}
+
+              {body.includes("{{meeting_link}}") && (
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-[13px] font-semibold">Meeting link</span>
+                  <input
+                    type="url"
+                    value={meetingLink}
+                    onChange={(e) => setMeetingLink(e.target.value)}
+                    placeholder="https://… your booking page"
+                    className={field}
+                  />
+                </label>
+              )}
+
+              {notes.length > 0 && (
+                <ul aria-label="Message check" className="flex flex-col gap-1">
+                  {notes.map((n) => (
+                    <li
+                      key={n.text}
+                      className={cn(
+                        "rounded-xl px-3 py-1.5 text-xs",
+                        n.level === "warn" ? "bg-soft text-ink" : "text-mute",
+                      )}
+                    >
+                      {n.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {ownPicked.length > 0 && (
+                <section aria-labelledby="own-h" className="flex flex-col gap-2">
+                  <h3 id="own-h" className="mt-1 text-[13px] font-semibold">
+                    Written just for them
+                  </h3>
+                  {ownPicked.map((o) => (
+                    <OwnCard
+                      key={o.id}
+                      draft={o}
+                      needsSubject={needsSubject}
+                      subjectLabel={subjectLabel}
+                      subjectMax={subjectMax}
+                      onChange={(next) =>
+                        setOwn((list) => list.map((x) => (x.id === o.id ? next : x)))
+                      }
+                      onDrop={() => setOwn((list) => list.filter((x) => x.id !== o.id))}
+                    />
+                  ))}
+                </section>
+              )}
+            </>
+          )}
+
+          <div className="border-line flex flex-col rounded-2xl border">
+            <OptionRow
+              icon={Clock}
+              label="When"
+              value={
+                when === "NOW"
+                  ? "Now"
+                  : when === "BEST_TIME"
+                    ? "Best time, next working day"
+                    : scheduledAt
+                      ? new Date(scheduledAt).toLocaleString("en-GB", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })
+                      : "Pick a time"
+              }
+              open={openRow === "when"}
+              onToggle={() => setOpenRow((r) => (r === "when" ? null : "when"))}
+            >
+              <div role="radiogroup" aria-label="When" className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ["NOW", "Now"],
+                    ["BEST_TIME", "Best time"],
+                    ["SCHEDULED", "Pick a time"],
+                  ] as const
+                ).map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={when === v}
+                    onClick={() => setWhen(v)}
+                    className={cn(
+                      "h-8 rounded-full border px-3 text-xs font-semibold transition-colors",
+                      when === v ? "bg-ink text-shell border-ink" : "border-line hover:bg-soft",
+                    )}
+                  >
+                    {label}
                   </button>
                 ))}
               </div>
-              <span
-                id="compose-count"
-                className={cn(
-                  "text-mute text-xs tabular-nums",
-                  body.length > BODY_MAX[channel] && "text-danger",
-                )}
-              >
-                {body.length.toLocaleString("en-GB")} / {BODY_MAX[channel].toLocaleString("en-GB")}
-              </span>
-            </div>
-          </div>
-
-          {body.includes("{{meeting_link}}") && (
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-semibold">Meeting link</span>
-              <input
-                type="url"
-                value={meetingLink}
-                onChange={(e) => setMeetingLink(e.target.value)}
-                placeholder="https://… your booking page"
-                className={field}
-              />
-            </label>
-          )}
-
-          {notes.length > 0 && (
-            <ul aria-label="Message check" className="flex flex-col gap-1">
-              {notes.map((n) => (
-                <li
-                  key={n.text}
-                  className={cn(
-                    "rounded-xl px-3 py-1.5 text-xs",
-                    n.level === "warn" ? "bg-soft text-ink" : "text-mute",
-                  )}
-                >
-                  {n.text}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {preview && (
-            <section aria-labelledby="preview-h" className="border-line rounded-2xl border p-3">
-              <h3 id="preview-h" className="text-mute text-xs font-semibold">
-                Preview for {preview.name || "the first person"}
-              </h3>
-              {preview.subject && channel !== "sms" && (
-                <p className="mt-1 text-sm font-semibold">{preview.subject}</p>
-              )}
-              <p className="mt-1 text-sm whitespace-pre-wrap">{preview.body}</p>
-            </section>
-          )}
-
-          <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => setAbOn((v) => !v)}
-              className="text-mute hover:text-ink inline-flex items-center gap-1.5 self-start text-xs font-semibold"
-              aria-expanded={abOn}
-            >
-              <FlaskConical aria-hidden className="size-3.5" />
-              {abOn ? "Remove version B" : "Test a second version (A/B)"}
-            </button>
-            {abOn && (
-              <div className="flex flex-col gap-2">
-                <p className="text-mute text-xs">
-                  Half the people get version B. The Campaigns tab shows which one got more replies.
-                </p>
-                {needsSubject && (
-                  <input
-                    aria-label={`${subjectLabel} B`}
-                    value={subjectB}
-                    maxLength={subjectMax}
-                    onChange={(e) => setSubjectB(e.target.value)}
-                    placeholder={`${subjectLabel} B (blank uses version A's)`}
-                    className={field}
-                  />
-                )}
-                <textarea
-                  aria-label="Message B"
-                  value={bodyB}
-                  rows={4}
-                  onChange={(e) => setBodyB(e.target.value)}
-                  className={cn(field, "resize-y")}
+              {when === "SCHEDULED" && (
+                <input
+                  type="datetime-local"
+                  aria-label="Send at"
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                  className={field}
                 />
-              </div>
+              )}
+              <span className="text-mute text-xs">
+                {when === "BEST_TIME"
+                  ? "Goes at the hour your customers answer most, on the next working day."
+                  : "Nothing goes out at night or at the weekend: those sends wait for the next working morning."}
+              </span>
+            </OptionRow>
+            {audience === "contacts" && materials.length > 0 && (
+              <OptionRow
+                icon={Paperclip}
+                label="Attachment"
+                value={materials.find((m) => m.id === materialId)?.title ?? "None"}
+                open={openRow === "attach"}
+                onToggle={() => setOpenRow((r) => (r === "attach" ? null : "attach"))}
+              >
+                <select
+                  aria-label="Add a library item"
+                  value={materialId}
+                  onChange={(e) => setMaterialId(e.target.value)}
+                  className={field}
+                >
+                  <option value="">None</option>
+                  {materials.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.title}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-mute text-xs">
+                  Each person gets their own link, so you can see who opened it.
+                </span>
+              </OptionRow>
+            )}
+            <OptionRow
+              icon={FlaskConical}
+              label="A/B test"
+              value={abOn ? "On, half get version B" : "Off"}
+              open={openRow === "ab"}
+              onToggle={() => setOpenRow((r) => (r === "ab" ? null : "ab"))}
+            >
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={abOn}
+                  onChange={(e) => setAbOn(e.target.checked)}
+                  className="accent-ink size-4"
+                />
+                Test a second version of the shared message
+              </label>
+              {abOn && (
+                <>
+                  <p className="text-mute text-xs">
+                    Half the people on the shared message get version B. The Campaigns tab shows
+                    which one got more replies.
+                  </p>
+                  {needsSubject && (
+                    <input
+                      aria-label={`${subjectLabel} B`}
+                      value={subjectB}
+                      maxLength={subjectMax}
+                      onChange={(e) => setSubjectB(e.target.value)}
+                      placeholder={`${subjectLabel} B (blank uses version A's)`}
+                      className={field}
+                    />
+                  )}
+                  <textarea
+                    aria-label="Message B"
+                    value={bodyB}
+                    rows={4}
+                    onChange={(e) => setBodyB(e.target.value)}
+                    className={cn(field, "resize-y")}
+                  />
+                </>
+              )}
+            </OptionRow>
+            {preview && draftState !== "loading" && (
+              <OptionRow
+                icon={Eye}
+                label="Preview"
+                value={preview.name || "The first person"}
+                open={openRow === "preview"}
+                onToggle={() => setOpenRow((r) => (r === "preview" ? null : "preview"))}
+              >
+                {preview.subject && channel !== "sms" && (
+                  <p className="text-sm font-semibold">{preview.subject}</p>
+                )}
+                <p className="text-sm whitespace-pre-wrap">{preview.body}</p>
+              </OptionRow>
             )}
           </div>
-
-          {audience === "contacts" && materials.length > 0 && (
-            <label className="flex flex-col gap-1.5">
-              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
-                <Paperclip aria-hidden className="size-3.5" />
-                Add a library item
-              </span>
-              <select
-                value={materialId}
-                onChange={(e) => setMaterialId(e.target.value)}
-                className={field}
-              >
-                <option value="">None</option>
-                {materials.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.title}
-                  </option>
-                ))}
-              </select>
-              <span className="text-mute text-xs">
-                Each person gets their own link, so you can see who opened it.
-              </span>
-            </label>
-          )}
-
-          <fieldset className="flex flex-col gap-1.5">
-            <legend className="text-[13px] font-semibold">When</legend>
-            <div role="radiogroup" aria-label="When" className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  ["NOW", "Now"],
-                  ["BEST_TIME", "Best time"],
-                  ["SCHEDULED", "Pick a time"],
-                ] as const
-              ).map(([v, label]) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="radio"
-                  aria-checked={when === v}
-                  onClick={() => setWhen(v)}
-                  className={cn(
-                    "h-8 rounded-full border px-3 text-xs font-semibold transition-colors",
-                    when === v ? "bg-ink text-shell border-ink" : "border-line hover:bg-soft",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {when === "SCHEDULED" && (
-              <input
-                type="datetime-local"
-                aria-label="Send at"
-                value={scheduledAt}
-                onChange={(e) => setScheduledAt(e.target.value)}
-                className={field}
-              />
-            )}
-            <span className="text-mute text-xs">
-              {when === "BEST_TIME"
-                ? "Goes at the hour your customers answer most, on the next working day."
-                : "Nothing goes out at night or at the weekend: those sends wait for the next working morning."}
-            </span>
-          </fieldset>
 
           {error && (
             <p role="alert" className="text-danger text-sm">
               {error}
             </p>
           )}
-          <div className="bg-card border-line sticky -bottom-5 z-10 -mx-6 -mb-5 flex justify-between gap-2 border-t px-6 py-4">
+          <div className="bg-card border-line sticky -bottom-5 z-10 -mx-6 -mb-5 flex flex-wrap items-center justify-end gap-2 border-t px-6 py-4">
+            {ownPicked.length > 0 && draftState !== "loading" && (
+              <span className="text-mute mr-auto text-xs">
+                {sharedCount} shared · {ownPicked.length} written for them
+              </span>
+            )}
             <AppButton
               type="button"
               variant="secondary"
@@ -999,7 +1032,12 @@ export function ComposeFlow({
             >
               Back
             </AppButton>
-            <AppButton type="submit" icon={Send} loading={sending}>
+            <AppButton
+              type="submit"
+              icon={Send}
+              loading={sending}
+              disabled={draftState === "loading"}
+            >
               {when === "NOW"
                 ? `Send to ${picked.size} ${picked.size === 1 ? "person" : "people"}`
                 : `Schedule for ${picked.size}`}
@@ -1195,6 +1233,243 @@ function FollowUpOffer({ campaignId }: { campaignId: string }) {
           In {d} days
         </AppButton>
       ))}
+    </div>
+  );
+}
+
+/** Brutus at the top of the message step: what it did, tone and language, and redraft. */
+function BrutusBar({
+  state,
+  hasPlay,
+  people,
+  ownCount,
+  tone,
+  language,
+  onTone,
+  onLanguage,
+  onDraft,
+  templates,
+}: {
+  state: "idle" | "loading" | "ai" | "standard";
+  hasPlay: boolean;
+  people: number;
+  ownCount: number;
+  tone: Tone;
+  language: Language;
+  onTone: (t: Tone) => void;
+  onLanguage: (l: Language) => void;
+  onDraft: () => void;
+  templates: React.ReactNode;
+}) {
+  const many = people === 1 ? "this person" : `your ${people} people`;
+  const text =
+    state === "loading" ? (
+      <>
+        <b>Brutus is writing for {many}…</b> reading their accounts, support cases and replies.
+      </>
+    ) : state === "ai" ? (
+      ownCount > 0 ? (
+        <>
+          <b>Brutus drafted this for {many}.</b> {people - ownCount} get this message, {ownCount}{" "}
+          get their own because of what is happening on their account.
+        </>
+      ) : (
+        <>
+          <b>Brutus drafted this for {many}.</b> Nobody needs a message of their own. Read it before
+          sending.
+        </>
+      )
+    ) : state === "standard" ? (
+      <>
+        <b>Brutus is not available right now.</b> This is the standard message, the same for
+        everyone. Edit it or try again.
+      </>
+    ) : hasPlay ? (
+      <>
+        <b>Brutus</b> writes this campaign for you.
+      </>
+    ) : (
+      <>
+        <b>Brutus</b> writes it from what you type below.
+      </>
+    );
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="bg-soft flex flex-wrap items-center gap-2.5 rounded-[18px] p-2.5 pl-3"
+    >
+      <span
+        aria-hidden
+        className="bg-ink text-signal grid size-[30px] flex-none place-items-center rounded-full"
+      >
+        {state === "standard" ? (
+          <AlertCircle className="size-4" />
+        ) : (
+          <Sparkles className={cn("size-4", state === "loading" && "animate-pulse")} />
+        )}
+      </span>
+      <p className="min-w-[180px] flex-1 text-[13px] leading-snug">{text}</p>
+      {state !== "loading" && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select
+            aria-label="Tone"
+            value={tone}
+            onChange={(e) => onTone(e.target.value as Tone)}
+            className="bg-card h-[30px] rounded-full px-2.5 text-xs font-semibold"
+          >
+            {TONES.map((t) => (
+              <option key={t} value={t}>
+                {TONE_LABEL[t]}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Language"
+            value={language}
+            onChange={(e) => onLanguage(e.target.value as Language)}
+            className="bg-card h-[30px] rounded-full px-2.5 text-xs font-semibold"
+          >
+            {LANGUAGES.map((l) => (
+              <option key={l} value={l}>
+                {LANGUAGE_LABEL[l]}
+              </option>
+            ))}
+          </select>
+          {templates}
+          <AppButton
+            type="button"
+            size="sm"
+            variant={state === "idle" ? "primary" : "secondary"}
+            icon={state === "idle" ? Sparkles : RefreshCw}
+            onClick={onDraft}
+          >
+            {state === "idle"
+              ? "Write with Brutus"
+              : state === "standard"
+                ? "Try again"
+                : "Redraft"}
+          </AppButton>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One person's own message: why, and the text to edit or drop. */
+function OwnCard({
+  draft,
+  needsSubject,
+  subjectLabel,
+  subjectMax,
+  onChange,
+  onDrop,
+}: {
+  draft: OwnDraft;
+  needsSubject: boolean;
+  subjectLabel: string;
+  subjectMax: number;
+  onChange: (d: OwnDraft) => void;
+  onDrop: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const initials = draft.name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  return (
+    <div className="border-line rounded-[20px] border">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center gap-2.5 px-3.5 py-3 text-left"
+      >
+        <span
+          aria-hidden
+          className="bg-soft grid size-[30px] flex-none place-items-center rounded-full text-xs font-bold"
+        >
+          {initials}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold">
+            {draft.name} · {draft.company}
+          </span>
+          <span className="text-mute block text-xs leading-snug">{draft.reason}</span>
+        </span>
+        <span className="bg-signal text-signal-fg hidden flex-none rounded-full px-2 py-0.5 text-xs font-bold sm:inline">
+          Own message
+        </span>
+        <ChevronDown
+          aria-hidden
+          className={cn("size-4 flex-none transition-transform", open && "rotate-180")}
+        />
+      </button>
+      {open && (
+        <div className="border-line flex flex-col gap-2 border-t px-3.5 py-3">
+          {needsSubject && (
+            <FieldEditor
+              singleLine
+              aria-label={`${subjectLabel} for ${draft.name}`}
+              value={draft.subject}
+              maxLength={subjectMax}
+              onChange={(subject) => onChange({ ...draft, subject })}
+            />
+          )}
+          <FieldEditor
+            aria-label={`Message for ${draft.name}`}
+            value={draft.body}
+            onChange={(body) => onChange({ ...draft, body })}
+            minRows={5}
+          />
+          <button
+            type="button"
+            onClick={onDrop}
+            className="bg-soft hover:bg-line self-start rounded-full px-3 py-1.5 text-xs font-semibold"
+          >
+            Send them the shared message instead
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A folded setting: label and current value; opens in place. */
+function OptionRow({
+  icon: Icon,
+  label,
+  value,
+  open,
+  onToggle,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  label: string;
+  value: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="border-line border-b last:border-b-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex w-full items-center gap-2.5 px-3.5 py-3 text-left text-sm"
+      >
+        <Icon aria-hidden className="size-4" />
+        <span className="font-medium">{label}</span>
+        <span className="text-mute ml-auto truncate text-[13px]">{value}</span>
+        <ChevronDown
+          aria-hidden
+          className={cn("text-mute size-4 flex-none transition-transform", open && "rotate-180")}
+        />
+      </button>
+      {open && <div className="flex flex-col gap-2 px-3.5 pb-3.5">{children}</div>}
     </div>
   );
 }
