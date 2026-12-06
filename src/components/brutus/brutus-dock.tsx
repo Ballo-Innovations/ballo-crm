@@ -133,7 +133,7 @@ export function BrutusRecordButton() {
 
 /**
  * Brutus lives in the top bar on every screen, so it never covers a page's rows or controls: an
- * "Ask Brutus ⌘J" pill on a desktop, the avatar alone on a phone.
+ * "Ask Brutus ⌘J" pill on a wide screen, the avatar alone below 1280px and on a phone.
  */
 export function BrutusTopBarButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   const desktop = useDesktop();
@@ -146,18 +146,17 @@ export function BrutusTopBarButton({ open, onOpen }: { open: boolean; onOpen: ()
       aria-expanded={open}
       aria-controls="brutus"
       className={cn(
-        "bg-card ring-signal rounded-full ring-2",
-        desktop
-          ? "hover:bg-soft flex h-11 items-center gap-2 py-1 pr-4 pl-1 text-sm font-semibold"
-          : "grid size-11 place-items-center",
+        "bg-card ring-signal hover:bg-soft flex h-11 shrink-0 items-center justify-center gap-2 rounded-full text-sm font-semibold whitespace-nowrap ring-2",
+        // The label only on wide screens: the top bar has no room for it below xl.
+        desktop ? "w-11 xl:w-auto xl:py-1 xl:pr-4 xl:pl-1" : "w-11",
       )}
     >
-      <BrutusAvatar size={desktop ? 36 : 34} />
+      <BrutusAvatar size={34} />
       {desktop && (
-        <>
+        <span className="hidden items-center gap-2 xl:flex">
           <span>Ask Brutus</span>
           <kbd className="text-mute font-sans text-xs">⌘J</kbd>
-        </>
+        </span>
       )}
     </button>
   );
