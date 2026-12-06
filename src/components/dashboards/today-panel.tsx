@@ -75,7 +75,7 @@ export async function TodayColumns({ user }: { user: SessionUser }) {
   const max = ranked[0]?.count ?? 1;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <section aria-labelledby="today-h" className="bg-card rounded-card flex scroll-mt-4 flex-col gap-1 p-4 md:p-[26px]">
         <h2 id="today-h" className="text-lg font-semibold">
           People to contact today

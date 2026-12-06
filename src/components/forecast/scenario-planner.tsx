@@ -256,7 +256,7 @@ export function ScenarioPlanner({ data, userId }: { data: ScenarioData; userId: 
         )
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <section aria-labelledby="assume-h" className="bg-card rounded-card p-4 md:p-[26px]">
           <div className="flex items-baseline justify-between gap-2">
             <h2 id="assume-h" className="text-lg font-semibold">
