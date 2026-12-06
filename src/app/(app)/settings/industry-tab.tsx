@@ -2,7 +2,8 @@
 
 import { useId, useState, useTransition } from "react";
 
-import { ServesChoice, type ServesValue } from "@/app/onboarding/review-parts";
+import { GoalUnitChoice, ServesChoice, type ServesValue } from "@/app/onboarding/review-parts";
+import type { GoalUnit } from "@/lib/goal-unit";
 import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
@@ -90,6 +91,7 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
   );
   const [disabled, setDisabled] = useState<FeatureKey[]>(settings.disabledFeatures);
   const [serves, setServes] = useState<ServesValue>(settings.serves);
+  const [goalUnit, setGoalUnit] = useState<GoalUnit | null>(settings.goalUnit);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, start] = useTransition();
   const [draft, setDraft] = useState<IndustryDraft | null>(null);
@@ -102,6 +104,7 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
     setWords(resolveVocabulary(d.profile.pack, d.profile.vocabulary));
     setDisabled([...d.profile.disabledFeatures]);
     setServes(d.profile.serves);
+    setGoalUnit(d.profile.goalUnit);
     setErrors({});
   }
 
@@ -134,6 +137,7 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
         vocabulary: overridesFromVocabulary(pack, words),
         disabledFeatures: FEATURE_KEYS.filter((f) => disabled.includes(f)),
         serves,
+        goalUnit,
       });
       if (res.ok) {
         setErrors({});
@@ -179,6 +183,7 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
           ))}
         </select>
         <ServesChoice value={serves} onChange={setServes} />
+        <GoalUnitChoice value={goalUnit} onChange={setGoalUnit} errors={errors} />
         <p className="text-mute text-sm" data-testid="pack-description">
           {chosen.description}
         </p>

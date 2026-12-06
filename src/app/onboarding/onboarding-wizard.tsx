@@ -1,5 +1,6 @@
 "use client";
 
+import type { GoalUnit } from "@/lib/goal-unit";
 import { useState, useTransition } from "react";
 import { ArrowLeft, ArrowRight, Check, Info, Plus, Sparkles, Trash2 } from "lucide-react";
 
@@ -42,6 +43,7 @@ import {
   AppPreview,
   DraftingState,
   FeatureChoices,
+  GoalUnitChoice,
   ServesChoice,
   SummaryCard,
   type ServesValue,
@@ -140,6 +142,7 @@ export function OnboardingWizard({
   const [words, setWords] = useState<Vocabulary>(() => resolveVocabulary("b2b"));
   const [disabled, setDisabled] = useState<FeatureKey[]>([]);
   const [serves, setServes] = useState<ServesValue>("ORGANISATIONS");
+  const [goalUnit, setGoalUnit] = useState<GoalUnit | null>(null);
   // What Brutus suggested switching off, marked on the Review step.
   const [suggestedOff, setSuggestedOff] = useState<FeatureKey[]>([]);
   const [note, setNote] = useState("");
@@ -188,6 +191,7 @@ export function OnboardingWizard({
       setDisabled(off);
       setSuggestedOff(off);
       setServes(drafted_?.serves ?? packFor(base).serves);
+      setGoalUnit(drafted_?.goalUnit ?? null);
       setNote("");
       setWordErrors({});
       setStages(toEditorStages(res.data.setup.stages));
@@ -248,6 +252,7 @@ export function OnboardingWizard({
           vocabulary: overridesFromVocabulary(profilePack, words),
           disabledFeatures: FEATURE_KEYS.filter((f) => disabled.includes(f)),
           serves,
+          goalUnit,
         },
         leadProfile: {
           profile: formToInput(finalProfile),
@@ -508,6 +513,13 @@ export function OnboardingWizard({
           </div>
 
           <ServesChoice value={serves} onChange={setServes} />
+
+          <GoalUnitChoice
+            value={goalUnit}
+            onChange={setGoalUnit}
+            errors={wordErrors}
+            prefix="profile.goalUnit"
+          />
 
           <FeatureChoices
             disabled={disabled}

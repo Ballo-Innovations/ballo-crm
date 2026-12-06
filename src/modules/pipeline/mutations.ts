@@ -10,7 +10,7 @@ import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
-import { toMinorUnits } from "@/lib/money";
+import { valueToStored } from "@/lib/goal-unit";
 import { getOrganisationLocale, organisationIndustryRow } from "@/lib/organisation";
 import { kindForConvert } from "@/modules/accounts/service";
 import { accountReadFilter, assertCan, opportunityReadFilter } from "@/lib/rbac";
@@ -408,8 +408,11 @@ async function inMinorUnits<T extends { amount: number }>(
   organisationId: string,
   data: T,
 ): Promise<T> {
-  const { currency } = await getOrganisationLocale(organisationId);
-  return { ...data, amount: toMinorUnits(data.amount, currency) };
+  // E21-02: a count stays whole; money becomes minor units.
+  return {
+    ...data,
+    amount: valueToStored(data.amount, await getOrganisationLocale(organisationId)),
+  };
 }
 
 export async function createOpportunity(user: SessionUser, raw: unknown) {

@@ -90,7 +90,7 @@ export function ScorePanel({
           )}
         </p>
         <p className="text-[13px] opacity-65">
-          Weighted value {fmt.moneyCompact(score.weightedValue)}
+          Weighted value {fmt.valueCompact(score.weightedValue)}
         </p>
       </section>
 

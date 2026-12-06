@@ -17,8 +17,13 @@ export function OrganisationLocaleProvider({
   locale: OrganisationLocale;
   children: React.ReactNode;
 }) {
-  const { currency, timeZone } = locale;
-  const value = useMemo(() => formatFor({ currency, timeZone }), [currency, timeZone]);
+  const { currency, timeZone, unit } = locale;
+  const one = unit?.one;
+  const many = unit?.many;
+  const value = useMemo(
+    () => formatFor({ currency, timeZone, ...(one && many ? { unit: { one, many } } : {}) }),
+    [currency, timeZone, one, many],
+  );
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
 }
 

@@ -60,6 +60,7 @@ export async function saveIndustrySettings(
   const after: IndustrySettings = {
     pack: input.pack,
     serves: input.serves ?? before.serves,
+    goalUnit: input.goalUnit === undefined ? before.goalUnit : input.goalUnit,
     description: before.description,
     overrides: input.vocabulary,
     disabledFeatures: input.disabledFeatures,
@@ -77,6 +78,7 @@ export async function saveIndustrySettings(
       await storeIndustrySettings(user.organisationId, {
         industryPack: after.pack,
         serves: after.serves,
+        goalUnit: after.goalUnit,
         vocabulary: after.overrides,
         disabledFeatures: after.disabledFeatures,
       });
@@ -175,6 +177,7 @@ export async function draftIndustryProfile(
       ? {
           ...parsed.data.profile,
           serves: parsed.data.profile.serves ?? templateProfile(description).serves,
+          goalUnit: parsed.data.profile.goalUnit ?? null,
         }
       : templateProfile(description),
     stages: parsed.data.stages,

@@ -4,6 +4,7 @@ import "server-only";
 
 import { cache } from "react";
 
+import { goalUnitOf } from "@/lib/goal-unit";
 import { organisationIndustryRow } from "@/lib/organisation";
 
 import { cleanFeatures, parseOverrides, resolveVocabulary } from "./service";
@@ -16,6 +17,7 @@ export const getIndustrySettings = cache(
     return {
       pack: row.industryPack,
       serves: row.serves,
+      goalUnit: goalUnitOf(row) ?? null,
       description: row.industry ?? "",
       overrides: parseOverrides(row.vocabulary),
       disabledFeatures: cleanFeatures(row.disabledFeatures),

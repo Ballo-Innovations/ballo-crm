@@ -415,7 +415,7 @@ export function PipelineBoard({
                           data-testid="column-totals"
                           className="text-mute text-xs tabular-nums"
                         >
-                          {fmt.moneyCompact(col.total)} · w {fmt.moneyCompact(col.weighted)}
+                          {fmt.valueCompact(col.total)} · w {fmt.valueCompact(col.weighted)}
                         </span>
                       </div>
                       <div
@@ -519,7 +519,7 @@ export function PipelineBoard({
           onOpenChange={(o) => !o && setClosing(null)}
           icon={Trophy}
           title={`Mark ${closing.card.name} as won?`}
-          description={`${fmt.moneyCompact(closing.card.amount)} moves from the pipeline to won deals.`}
+          description={`${fmt.valueCompact(closing.card.amount)} moves from the pipeline to won deals.`}
           actionLabel="Mark as won"
           onConfirm={() => {
             const card = closing.card;
@@ -601,7 +601,7 @@ function DealCard({
       tabIndex={0}
       data-deal-id={card.id}
       aria-roledescription="deal"
-      aria-label={`${card.name}, ${card.account}, ${fmt.moneyCompact(card.amount)}`}
+      aria-label={`${card.name}, ${card.account}, ${fmt.valueCompact(card.amount)}`}
       aria-describedby={undefined}
       aria-pressed={selected}
       onClick={onOpen}
@@ -628,7 +628,7 @@ function DealCard({
       {card.account !== card.name && <span className="text-mute text-xs">{card.account}</span>}
       <span className="flex items-center justify-between">
         <GradeBadge grade={card.grade} score={card.score || undefined} />
-        <span className="text-sm font-bold tabular-nums">{fmt.moneyCompact(card.amount)}</span>
+        <span className="text-sm font-bold tabular-nums">{fmt.valueCompact(card.amount)}</span>
       </span>
       <NextStepLine step={card.nextStep} />
     </div>
@@ -748,10 +748,10 @@ function DealList({
               <GradeBadge grade={c.grade} score={c.score || undefined} />
             </span>
             <span className="justify-self-end text-sm font-bold tabular-nums">
-              {fmt.moneyCompact(c.amount)}
+              {fmt.valueCompact(c.amount)}
             </span>
             <span className="text-mute hidden justify-self-end text-sm tabular-nums md:block">
-              <span className="sr-only">Weighted </span>w {fmt.moneyCompact(c.weightedValue)}
+              <span className="sr-only">Weighted </span>w {fmt.valueCompact(c.weightedValue)}
             </span>
             <span className="text-mute hidden truncate text-sm md:block">
               {ownerName.get(c.ownerId) ?? ""}

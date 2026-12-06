@@ -7,6 +7,7 @@ import { useEffect, useId, useState } from "react";
 import { Check, Pencil } from "lucide-react";
 
 import { CompassMark } from "@/components/shared/compass-mark";
+import type { GoalUnit } from "@/lib/goal-unit";
 import { KitCheckbox } from "@/components/shared/kit-checkbox";
 import { primaryNav } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -380,6 +381,75 @@ export function ServesChoice({
           </label>
         ))}
       </div>
+    </fieldset>
+  );
+}
+
+/** What a deal counts (E21-02): money, or a count in the organisation's own word. */
+export function GoalUnitChoice({
+  value,
+  onChange,
+  errors = {},
+  prefix = "goalUnit",
+}: {
+  value: GoalUnit | null;
+  onChange: (v: GoalUnit | null) => void;
+  errors?: Record<string, string>;
+  /** Where refusals for these fields are keyed. */
+  prefix?: string;
+}) {
+  const counts = value !== null;
+  const words = value ?? { one: "", many: "" };
+  return (
+    <fieldset className="flex flex-col gap-2" data-testid="goal-unit">
+      <legend className="mb-1 text-[17px] font-bold">What your goals count</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {[
+          { on: false, label: "Money", hint: "Sales, fees or donations, in your currency" },
+          { on: true, label: "Something else", hint: "Members, enrolments, players, visits" },
+        ].map((o) => (
+          <label
+            key={o.label}
+            className={cn(
+              "flex cursor-pointer flex-col rounded-2xl border-[1.5px] px-3.5 py-3 transition-colors",
+              counts === o.on ? "border-ink bg-main" : "bg-main/50 border-transparent",
+            )}
+          >
+            <span className="flex items-center gap-2 text-sm font-semibold">
+              <input
+                type="radio"
+                name="goal-kind"
+                checked={counts === o.on}
+                onChange={() => onChange(o.on ? { one: "Member", many: "Members" } : null)}
+                className="accent-ink"
+              />
+              {o.label}
+            </span>
+            <span className="text-mute text-xs">{o.hint}</span>
+          </label>
+        ))}
+      </div>
+      {counts && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(["one", "many"] as const).map((form) => {
+            const err = errors[`${prefix}.${form}`];
+            return (
+              <label key={form} className="flex flex-col gap-1 text-xs font-semibold">
+                {form === "one" ? "One (for example Member)" : "Many (for example Members)"}
+                <input
+                  name={`goalUnit.${form}`}
+                  value={words[form]}
+                  maxLength={30}
+                  onChange={(e) => onChange({ ...words, [form]: e.target.value })}
+                  aria-invalid={err ? true : undefined}
+                  className="bg-soft focus:bg-card focus:border-ink aria-invalid:border-danger h-11 rounded-full border-[1.5px] border-transparent px-4 text-[15px] font-normal outline-none"
+                />
+                {err && <span className="text-danger font-normal">{err}</span>}
+              </label>
+            );
+          })}
+        </div>
+      )}
     </fieldset>
   );
 }

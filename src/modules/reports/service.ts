@@ -2,7 +2,20 @@
 // filtering, grouping and measuring rows, paging and CSV. No database here.
 
 import { AppError } from "@/lib/errors";
+import { formatCount, type GoalUnit } from "@/lib/goal-unit";
 import { DEFAULT_CURRENCY, formatMoney, toMinorUnits } from "@/lib/money";
+
+/** The organisation's currency, and its deal unit when deals count something (E21-02). */
+export type ReportMoney = string | { currency: string; unit?: GoalUnit };
+
+function moneyOf(m: ReportMoney): { currency: string; unit?: GoalUnit } {
+  return typeof m === "string" ? { currency: m } : m;
+}
+
+/** The unit a field's numbers count in, when it is a deal value and deals are counts. */
+function countUnit(field: Pick<ReportField, "deal">, m: ReportMoney): GoalUnit | undefined {
+  return field.deal ? moneyOf(m).unit : undefined;
+}
 import { toCsv } from "@/modules/csv/service";
 import { LOST_STAGE, WON_STAGE } from "@/modules/pipeline/types";
 
@@ -99,12 +112,16 @@ function matches(
   field: ReportField,
   op: FilterOp,
   value: string,
-  currency: string,
+  money: ReportMoney,
 ): boolean {
+  const { currency } = moneyOf(money);
   const v = row[field.key];
   if (field.kind === "number" || field.kind === "money") {
     // Money filters are typed in the main unit of the organisation's currency (E12-16).
-    const n = field.kind === "money" ? toMinorUnits(Number(value), currency) : Number(value);
+    const n =
+      field.kind === "money" && !countUnit(field, money)
+        ? toMinorUnits(Number(value), currency)
+        : Number(value);
     if (typeof v !== "number") return op === "not";
     return op === "is" ? v === n : op === "not" ? v !== n : op === "gte" ? v >= n : v <= n;
   }
@@ -122,7 +139,7 @@ function matches(
 export function applyFilters(
   rows: readonly ReportRow[],
   def: ReportDefinition,
-  currency: string = DEFAULT_CURRENCY,
+  currency: ReportMoney = DEFAULT_CURRENCY,
 ): ReportRow[] {
   const checks = def.filters
     .map((f) => ({ ...f, field: fieldOf(def.source, f.field) }))
@@ -174,7 +191,7 @@ export function runOnRows(
   rows: readonly ReportRow[],
   def: ReportDefinition,
   page = 1,
-  opts: { capped?: boolean; currency?: string } = {},
+  opts: { capped?: boolean; currency?: ReportMoney } = {},
 ): ReportResult {
   const kept = applyFilters(rows, def, opts.currency);
   const columns = def.columns
@@ -197,12 +214,15 @@ export function runOnRows(
 
 /** A cell as people read it: money in the organisation's currency (E12-16), the date for dates. */
 export function formatCell(
-  field: Pick<ReportField, "kind">,
+  field: Pick<ReportField, "kind" | "deal">,
   v: ReportRow[string],
-  currency: string = DEFAULT_CURRENCY,
+  money: ReportMoney = DEFAULT_CURRENCY,
 ): string {
   if (v === null || v === undefined || v === "") return "-";
-  if (field.kind === "money" && typeof v === "number") return formatMoney(v, currency);
+  const unit = countUnit(field, money);
+  if (unit && typeof v === "number") return formatCount(v, unit);
+  if (field.kind === "money" && typeof v === "number")
+    return formatMoney(v, moneyOf(money).currency);
   if (field.kind === "date") return String(v).slice(0, 10);
   if (field.kind === "enum")
     return String(v).charAt(0) + String(v).slice(1).toLowerCase().replace(/_/g, " ");
@@ -213,19 +233,19 @@ export function formatCell(
 export function formatMeasure(
   def: ReportDefinition,
   value: number,
-  currency: string = DEFAULT_CURRENCY,
+  money: ReportMoney = DEFAULT_CURRENCY,
 ): string {
   const m = fieldOf(def.source, def.measure.field);
-  return def.measure.fn !== "count" && m?.kind === "money"
-    ? formatMoney(value, currency)
-    : value.toLocaleString("en-GB");
+  if (def.measure.fn === "count" || m?.kind !== "money") return value.toLocaleString("en-GB");
+  const unit = countUnit(m, money);
+  return unit ? formatCount(Math.round(value), unit) : formatMoney(value, moneyOf(money).currency);
 }
 
 /** The report as CSV: its groups when it groups, otherwise every row (not one page). */
 export function reportCsv(
   rows: readonly ReportRow[],
   def: ReportDefinition,
-  currency: string = DEFAULT_CURRENCY,
+  currency: ReportMoney = DEFAULT_CURRENCY,
 ): string {
   const kept = applyFilters(rows, def, currency);
   if (def.groupBy) {

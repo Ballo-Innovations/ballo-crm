@@ -109,18 +109,22 @@ export default async function DashboardPage() {
           <KpiCard
             icon={Banknote}
             highlight
-            value={fmt.moneyCompact(kpis.arr)}
+            value={fmt.valueCompact(kpis.arr)}
             label={
-              <>
-                Total <Term k="arr" />
-              </>
+              fmt.unit ? (
+                `${fmt.unit.many} won`
+              ) : (
+                <>
+                  Total <Term k="arr" />
+                </>
+              )
             }
           />
         </div>
         <div data-testid="kpi-pipeline">
           <KpiCard
             icon={TrendingUp}
-            value={fmt.moneyCompact(kpis.weightedPipeline)}
+            value={fmt.valueCompact(kpis.weightedPipeline)}
             label={`Weighted pipeline, ${kpis.openDeals} open ${kpis.openDeals === 1 ? "deal" : "deals"}`}
             href="/pipeline"
           />
@@ -131,10 +135,10 @@ export default async function DashboardPage() {
               icon={CalendarRange}
               value={
                 <>
-                  {fmt.moneyCompact(kpis.quarter.commit)}
+                  {fmt.valueCompact(kpis.quarter.commit)}
                   <span className="text-mute text-base font-semibold">
                     {" "}
-                    / {fmt.moneyCompact(kpis.quarter.best)}
+                    / {fmt.valueCompact(kpis.quarter.best)}
                   </span>
                 </>
               }
@@ -255,7 +259,7 @@ export default async function DashboardPage() {
                       />
                     )}
                     <span className="w-16 shrink-0 text-right text-sm font-bold tabular-nums">
-                      {fmt.moneyCompact(a.arr)}
+                      {fmt.valueCompact(a.arr)}
                     </span>
                   </Link>
                 </li>

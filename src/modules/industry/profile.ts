@@ -17,6 +17,8 @@ import {
   type FeatureKey,
   type VocabularyOverrides,
 } from "./types";
+import { goalUnitSchema, type GoalUnit } from "@/lib/goal-unit";
+
 import { PACKS } from "./packs";
 import { CommitteeRole, EngagementType, Lifecycle, Tier, type Serves } from "@prisma/client";
 
@@ -24,6 +26,8 @@ import { CommitteeRole, EngagementType, Lifecycle, Tier, type Serves } from "@pr
 export type IndustryProfile = {
   pack: string;
   serves: Serves;
+  /** E21-02: what a deal counts, or null for money. */
+  goalUnit: GoalUnit | null;
   vocabulary: VocabularyOverrides;
   disabledFeatures: FeatureKey[];
 };
@@ -50,6 +54,7 @@ export function templateProfile(description: string): IndustryProfile {
   return {
     pack,
     serves: packFor(pack).serves,
+    goalUnit: null,
     vocabulary: {},
     disabledFeatures: [...packFor(pack).disabledFeatures],
   };
@@ -100,9 +105,11 @@ export function acceptProfile(raw: unknown, description: string): IndustryProfil
   // Belt and braces: what is stored must pass the stored schema.
   const parsed = vocabularyOverridesSchema.safeParse(vocabulary);
   const serves = servesSchema.safeParse(raw.serves);
+  const goalUnit = goalUnitSchema.safeParse(raw.goalUnit);
   return {
     pack: base,
     serves: serves.success ? serves.data : packFor(base).serves,
+    goalUnit: goalUnit.success ? goalUnit.data : null,
     vocabulary: parsed.success ? parsed.data : {},
     disabledFeatures: off,
   };
@@ -116,6 +123,7 @@ export function profilePromptLines(): string[] {
   return [
     "Also propose how the CRM should talk to this organisation, so it reads as if built for it.",
     `"serves": "ORGANISATIONS" when it mainly serves companies or institutions, "PEOPLE" when it serves individuals (members, patients, parents, clients), "BOTH" when it serves both.`,
+    `"goalUnit": null when its goals are money (sales, fees, donations); otherwise what it counts as its result, singular and plural, for example {"one":"Member","many":"Members"} for a church or {"one":"Enrolment","many":"Enrolments"} for a school.`,
     `"kind": what it is in a few words (for example "Football club", "Law firm", "Church").`,
     `"base": the closest starting point, one of ${PACKS.map((p) => p.key).join(", ")} ("custom" when none fits).`,
     `"nouns": the word it uses, singular and plural, for each of: ${NOUN_KEYS.join(", ")}. account is the organisation or household it serves, contact a person there, lead a new enquiry or first contact, deal the thing it is working towards with someone, pipeline the journey those go through, product what it offers, contract a signed agreement, engagement an interaction, sector the groups it divides those it serves into.`,

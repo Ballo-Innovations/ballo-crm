@@ -50,7 +50,7 @@ const thumbAt = (pct: number) => `calc(${pct}% + ${(8 - pct * 0.16).toFixed(1)}p
  */
 export function ScenarioPlanner({ data, userId }: { data: ScenarioData; userId: string }) {
   const fmt = useFormat();
-  const money = fmt.moneyCompact;
+  const money = fmt.valueCompact;
   const history = useMemo(() => {
     const r = {} as Rates;
     for (const g of GRADES) r[g] = data.base[g].rate;

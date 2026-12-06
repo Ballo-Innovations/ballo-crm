@@ -5,6 +5,8 @@
 import { CommitteeRole, EngagementType, Lifecycle, Serves, Tier } from "@prisma/client";
 import { z } from "zod";
 
+import { goalUnitSchema, type GoalUnit } from "@/lib/goal-unit";
+
 import { stageSettingsSchema } from "@/modules/pipeline/types";
 import { proposedSectorsSchema } from "@/modules/sectors/types";
 
@@ -170,6 +172,8 @@ export const servesSchema = z.enum(Serves, { error: "Pick who you mainly serve."
 /** Settings, Industry & wording: what an admin saves. */
 export const industrySettingsSchema = z.object({
   serves: servesSchema.optional(),
+  /** E21-02: what a deal counts; null for money, absent to keep it. */
+  goalUnit: goalUnitSchema.nullable().optional(),
   pack: z.string({ error: "Pick an industry." }).trim().min(1, "Pick an industry."),
   vocabulary: vocabularyOverridesSchema.default({}),
   disabledFeatures: z
@@ -182,6 +186,7 @@ export type IndustrySettingsInput = z.output<typeof industrySettingsSchema>;
 /** An establishment's whole profile: the pack it starts from, its words and switched-off features. */
 export const industryProfileSchema = z.object({
   serves: servesSchema.optional(),
+  goalUnit: goalUnitSchema.nullable().optional(),
   pack: z.string({ error: "Pick an industry." }).trim().min(1, "Pick an industry.").max(40),
   vocabulary: vocabularyOverridesSchema.default({}),
   disabledFeatures: z
@@ -217,6 +222,8 @@ export type IndustrySettings = {
   pack: string;
   /** E21-01: whether it mainly serves organisations, people or both. */
   serves: Serves;
+  /** E21-02: what a deal counts, or null for money. */
+  goalUnit: GoalUnit | null;
   /** What the organisation told us it does (onboarding), for Brutus to start from. */
   description: string;
   overrides: VocabularyOverrides;

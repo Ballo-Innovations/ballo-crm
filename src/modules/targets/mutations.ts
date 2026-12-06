@@ -23,8 +23,8 @@ export async function setTarget(user: SessionUser, raw: unknown): Promise<Saved>
   if (!canSetTargets(user)) {
     throw new AppError("FORBIDDEN", "Only managers and admins set targets.");
   }
-  const { currency } = await getOrganisationLocale(user.organisationId);
-  const input = parseInput(setTargetSchemaFor(currency), raw);
+  const { currency, unit } = await getOrganisationLocale(user.organisationId);
+  const input = parseInput(setTargetSchemaFor(currency, unit !== undefined), raw);
   const period = parsePeriod(input.period)!;
   const db = tenantDb(user.organisationId);
   const member = await db.membership.findFirst({

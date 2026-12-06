@@ -122,3 +122,27 @@ describe("createOpportunity with a stage preset", () => {
     expect((err as AppError).fields?.stage).toBe("Pick an open stage.");
   });
 });
+
+describe("deals that count something other than money (E21-02)", () => {
+  it("stores the typed count as it is, not as minor units", async () => {
+    await org.db.organisation.update({
+      where: { id: org.id },
+      data: { goalUnitOne: "Member", goalUnitMany: "Members" },
+    });
+    try {
+      const o = await createOpportunity(rep, {
+        accountId,
+        name: `${TAG} Members drive`,
+        amount: "40",
+        closeDate: "2027-02-28",
+        stage: "PROPOSE",
+      });
+      expect(o).toMatchObject({ amount: 40, weightedValue: 20 });
+    } finally {
+      await org.db.organisation.update({
+        where: { id: org.id },
+        data: { goalUnitOne: null, goalUnitMany: null },
+      });
+    }
+  });
+});

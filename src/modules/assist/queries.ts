@@ -73,7 +73,7 @@ export async function getDealHints(
     getStageLabels(user),
   ]);
 
-  const { currency } = await getOrganisationLocale(user.organisationId);
+  const { currency, unit } = await getOrganisationLocale(user.organisationId);
   const cycle = typicalCycleDays(won.map((w) => ({ createdAt: w.createdAt, closedAt: w.wonAt! })));
   const close = defaultCloseDate(now, cycle);
   return {
@@ -83,10 +83,12 @@ export async function getDealHints(
       amountRange(
         accountDeals.map((d) => d.amount),
         currency,
+        unit !== undefined,
       ) ??
       amountRange(
         orgDeals.map((d) => d.amount),
         currency,
+        unit !== undefined,
       ),
     products: (recs ?? [])
       .slice(0, MAX_PRODUCTS)

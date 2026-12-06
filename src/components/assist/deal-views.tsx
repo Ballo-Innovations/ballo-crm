@@ -73,11 +73,15 @@ export function DealSentence({
     <div className="flex flex-col gap-3">
       <p className="text-[21px] leading-[1.75] font-medium" data-testid="deal-sentence">
         {slot("accountId", account, "which account?")} wants {slot("name", fields.name, "what?")}{" "}
-        worth about{" "}
+        {fmt.counts ? "for about" : "worth about"}{" "}
         {slot(
           "amount",
-          amount > 0 ? `${fmt.symbol}${amount.toLocaleString("en-ZM")}` : undefined,
-          "how much?",
+          amount > 0
+            ? fmt.counts
+              ? fmt.value(amount)
+              : `${fmt.symbol}${amount.toLocaleString("en-ZM")}`
+            : undefined,
+          fmt.counts ? "how many?" : "how much?",
         )}
         , closing by {slot("closeDate", close, "when?")}
       </p>
@@ -113,6 +117,13 @@ const ORDER: Slot[] = ["accountId", "name", "amount", "closeDate"];
  * Brutus, from his corner, asks for the first thing the deal still lacks and fills it from the
  * answer. Dismissible; it comes back for the next missing field once the first is answered.
  */
+/** The question for a missing slot; a count organisation is asked how many (E21-02). */
+function questionFor(slot: Slot, unit: { many: string } | undefined): string {
+  return slot === "amount" && unit
+    ? `Roughly how many ${unit.many.toLowerCase()}?`
+    : QUESTION[slot];
+}
+
 export function BrutusAsksMissing({
   fields,
   accounts,
@@ -125,6 +136,7 @@ export function BrutusAsksMissing({
   onApply: (values: Record<string, string>, source: "brutus" | "rules") => void;
 }) {
   const [answer, setAnswer] = useState("");
+  const unitWords = useFormat().unit;
   const [dismissed, setDismissed] = useState<Slot[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const missing = ORDER.find((f) => !fields[f]?.trim() && !dismissed.includes(f));
@@ -172,7 +184,7 @@ export function BrutusAsksMissing({
       <BrutusAvatar size={32} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
-          <p className="text-[14px] font-semibold">{QUESTION[missing]}</p>
+          <p className="text-[14px] font-semibold">{questionFor(missing, unitWords)}</p>
           <button
             type="button"
             aria-label="Skip this question"
@@ -198,7 +210,7 @@ export function BrutusAsksMissing({
         )}
         <div className="flex gap-1.5">
           <input
-            aria-label={QUESTION[missing]}
+            aria-label={questionFor(missing, unitWords)}
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
             onKeyDown={(e) => {

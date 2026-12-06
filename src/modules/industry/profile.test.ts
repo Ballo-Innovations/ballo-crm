@@ -119,3 +119,17 @@ describe("who an organisation serves (E21-01)", () => {
     expect(templateProfile("software for banks").serves).toBe("ORGANISATIONS");
   });
 });
+
+describe("what a deal counts (E21-02)", () => {
+  it("keeps Brutus's count unit when the words pass, else money", () => {
+    expect(
+      acceptProfile({ base: "custom", goalUnit: { one: "Member", many: "Members" } }, "a club")
+        .goalUnit,
+    ).toEqual({ one: "Member", many: "Members" });
+    expect(
+      acceptProfile({ base: "custom", goalUnit: { one: "<b>" } }, "a club").goalUnit,
+    ).toBeNull();
+    expect(acceptProfile({ base: "custom", goalUnit: null }, "a club").goalUnit).toBeNull();
+    expect(templateProfile("software for banks").goalUnit).toBeNull();
+  });
+});

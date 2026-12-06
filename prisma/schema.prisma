@@ -259,6 +259,9 @@ model Organisation {
   disabledFeatures       String[]                @default([])
   /// E21-01: whether it mainly serves organisations, people (members, parents, patients) or both.
   serves                 Serves                  @default(ORGANISATIONS)
+  /// E21-02: what a deal counts when it is not money ("Member" / "Members"); null means money.
+  goalUnitOne            String?
+  goalUnitMany           String?
   createdAt              DateTime                @default(now())
   memberships            Membership[]
   invites                Invite[]
