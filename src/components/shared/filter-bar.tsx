@@ -93,7 +93,7 @@ export function FilterBar({
             <ListFilter aria-hidden className="size-4" />
             Filters
             {setCount > 0 && (
-              <span className="bg-shell text-ink rounded-full px-[7px] py-px text-[11px] tabular-nums">
+              <span className="bg-shell text-ink rounded-full px-[7px] py-px text-xs tabular-nums">
                 {setCount}
               </span>
             )}

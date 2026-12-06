@@ -201,7 +201,7 @@ function Bubble({
         {m.subject && <span className="mb-0.5 block font-semibold">{m.subject}</span>}
         {m.body}
       </div>
-      <span className="text-mute flex flex-wrap items-center gap-1.5 text-[11px]">
+      <span className="text-mute flex flex-wrap items-center gap-1.5 text-xs">
         <Icon aria-hidden className="size-3" />
         <span className="sr-only">{CHANNEL_LABEL[m.channel]},</span>
         {fmt.time(m.at)}
@@ -221,7 +221,7 @@ function Bubble({
           </button>
         )}
       </span>
-      {failed && m.error && <span className="text-danger max-w-full text-[11px]">{m.error}</span>}
+      {failed && m.error && <span className="text-danger max-w-full text-xs">{m.error}</span>}
     </div>
   );
 }
@@ -473,8 +473,7 @@ function ReplyHelp({ contactId, onUse }: { contactId: string; onUse: (text: stri
     };
   }, [contactId]);
   if (help === null || help === "error") return null;
-  if (help === "loading")
-    return <p className="text-mute text-xs">Brutus is reading the reply…</p>;
+  if (help === "loading") return <p className="text-mute text-xs">Brutus is reading the reply…</p>;
   return (
     <section aria-label="Reply help" className="bg-soft flex flex-col gap-2 rounded-2xl p-3">
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -489,7 +488,10 @@ function ReplyHelp({ contactId, onUse }: { contactId: string; onUse: (text: stri
               disabled={made.has(s.key)}
               onClick={async () => {
                 const r = await nextStepTaskAction({ contactId, label: help.label, step: s.key });
-                if (!r.ok) { notify.error(r.error.message); return; }
+                if (!r.ok) {
+                  notify.error(r.error.message);
+                  return;
+                }
                 setMade((m) => new Set(m).add(s.key));
                 notify.success("Task added");
               }}

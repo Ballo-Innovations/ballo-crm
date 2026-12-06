@@ -55,6 +55,12 @@ export const launchSchema = z
     templateId: id.nullable().catch(null).default(null),
     /** A library item each contact gets their own tracked link to, added at the end. */
     materialId: id.nullable().catch(null).default(null),
+    /** Messages written for one person each; everyone else gets the shared message. */
+    own: z
+      .array(z.object({ id, subject: text(200), body: z.string().trim().min(1).max(10_000) }))
+      .max(BULK_MAX)
+      .catch([])
+      .default([]),
     /** Fills {{meeting_link}} for everyone in this send. */
     meetingLink: z.string().trim().max(500).catch("").default(""),
   })
@@ -95,6 +101,13 @@ export const draftSchema = z.object({
   regenerate: z.boolean().catch(false).default(false),
 });
 export type DraftInput = z.output<typeof draftSchema>;
+
+/** The compose step's draft: one shared message, and own messages for those who need one. */
+export const audienceDraftSchema = draftSchema.extend({
+  audience: z.enum(CAMPAIGN_AUDIENCES),
+  ids: z.array(id).max(BULK_MAX).catch([]).default([]),
+});
+export type AudienceDraftInput = z.output<typeof audienceDraftSchema>;
 
 export const previewSchema = z.object({
   playKey: z.enum(CAMPAIGN_KEYS).nullable().catch(null).default(null),
@@ -146,3 +159,14 @@ export type CampaignRow = {
 };
 
 export type DraftResult = { subject: string; body: string; ai: boolean; notes: CheckNote[] };
+
+export type OwnDraft = {
+  id: string;
+  name: string;
+  company: string;
+  /** Why they get their own message, in a line. */
+  reason: string;
+  subject: string;
+  body: string;
+};
+export type AudienceDraft = { shared: DraftResult; own: OwnDraft[] };

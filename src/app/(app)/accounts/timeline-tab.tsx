@@ -81,7 +81,7 @@ function Row({ e }: { e: TimelineEvent }) {
           <span
             data-testid="delivery-status"
             className={cn(
-              "rounded-full border px-2 py-px text-[11px] font-semibold",
+              "rounded-full border px-2 py-px text-xs font-semibold",
               e.deliveryStatus === "FAILED"
                 ? "border-danger text-danger"
                 : e.deliveryStatus === "SENT"
@@ -93,7 +93,7 @@ function Row({ e }: { e: TimelineEvent }) {
           </span>
         )}
         {e.points > 0 && (
-          <span className="bg-ink text-shell rounded-full px-2 py-px text-[11px] font-semibold tabular-nums">
+          <span className="bg-ink text-shell rounded-full px-2 py-px text-xs font-semibold tabular-nums">
             +{e.points}
           </span>
         )}

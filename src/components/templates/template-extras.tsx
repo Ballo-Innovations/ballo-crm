@@ -96,25 +96,59 @@ export function EmailDesigner({
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold">{BLOCK_LABEL[b.type]}</span>
               <span className="flex gap-1">
-                <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)} className="text-mute hover:text-ink disabled:opacity-30">
+                <button
+                  type="button"
+                  aria-label="Move up"
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                  className="text-mute hover:text-ink disabled:opacity-30"
+                >
                   <ArrowUp className="size-4" />
                 </button>
-                <button type="button" aria-label="Move down" disabled={i === blocks.length - 1} onClick={() => move(i, 1)} className="text-mute hover:text-ink disabled:opacity-30">
+                <button
+                  type="button"
+                  aria-label="Move down"
+                  disabled={i === blocks.length - 1}
+                  onClick={() => move(i, 1)}
+                  className="text-mute hover:text-ink disabled:opacity-30"
+                >
                   <ArrowDown className="size-4" />
                 </button>
-                <button type="button" aria-label={`Remove ${BLOCK_LABEL[b.type]}`} onClick={() => onChange(blocks.filter((_, j) => j !== i))} className="text-mute hover:text-ink">
+                <button
+                  type="button"
+                  aria-label={`Remove ${BLOCK_LABEL[b.type]}`}
+                  onClick={() => onChange(blocks.filter((_, j) => j !== i))}
+                  className="text-mute hover:text-ink"
+                >
                   <Trash2 className="size-4" />
                 </button>
               </span>
             </div>
             {(b.type === "heading" || b.type === "button") && (
-              <input aria-label={`${BLOCK_LABEL[b.type]} text`} value={b.text ?? ""} onChange={(e) => set(i, { text: e.target.value })} className={FIELD} />
+              <input
+                aria-label={`${BLOCK_LABEL[b.type]} text`}
+                value={b.text ?? ""}
+                onChange={(e) => set(i, { text: e.target.value })}
+                className={FIELD}
+              />
             )}
             {(b.type === "text" || b.type === "signature") && (
-              <textarea aria-label={`${BLOCK_LABEL[b.type]} text`} rows={3} value={b.text ?? ""} onChange={(e) => set(i, { text: e.target.value })} className={cn(FIELD, "resize-y")} />
+              <textarea
+                aria-label={`${BLOCK_LABEL[b.type]} text`}
+                rows={3}
+                value={b.text ?? ""}
+                onChange={(e) => set(i, { text: e.target.value })}
+                className={cn(FIELD, "resize-y")}
+              />
             )}
             {(b.type === "button" || b.type === "image") && (
-              <input aria-label={`${BLOCK_LABEL[b.type]} link`} placeholder="https://… or {{meeting_link}}" value={b.url ?? ""} onChange={(e) => set(i, { url: e.target.value })} className={FIELD} />
+              <input
+                aria-label={`${BLOCK_LABEL[b.type]} link`}
+                placeholder="https://… or {{meeting_link}}"
+                value={b.url ?? ""}
+                onChange={(e) => set(i, { url: e.target.value })}
+                className={FIELD}
+              />
             )}
           </li>
         ))}
@@ -124,7 +158,9 @@ export function EmailDesigner({
           <button
             key={t}
             type="button"
-            onClick={() => onChange([...blocks, { type: t, text: t === "divider" ? undefined : "" }])}
+            onClick={() =>
+              onChange([...blocks, { type: t, text: t === "divider" ? undefined : "" }])
+            }
             className="border-line hover:border-ink bg-card inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold"
           >
             <Plus aria-hidden className="size-3" />
@@ -137,7 +173,15 @@ export function EmailDesigner({
 }
 
 /** How the email looks, on a desktop or a phone, with example values. */
-export function EmailPreview({ subject, blocks, body }: { subject: string; blocks: DesignBlock[] | null; body: string }) {
+export function EmailPreview({
+  subject,
+  blocks,
+  body,
+}: {
+  subject: string;
+  blocks: DesignBlock[] | null;
+  body: string;
+}) {
   const [phone, setPhone] = useState(false);
   return (
     <section aria-label="Email preview" className="flex flex-col gap-2">
@@ -157,7 +201,10 @@ export function EmailPreview({ subject, blocks, body }: { subject: string; block
                 aria-checked={phone === v}
                 aria-label={String(label)}
                 onClick={() => setPhone(v as boolean)}
-                className={cn("rounded-full p-1.5", phone === v ? "bg-ink text-shell" : "text-mute hover:text-ink")}
+                className={cn(
+                  "rounded-full p-1.5",
+                  phone === v ? "bg-ink text-shell" : "text-mute hover:text-ink",
+                )}
               >
                 <I className="size-4" />
               </button>
@@ -165,33 +212,51 @@ export function EmailPreview({ subject, blocks, body }: { subject: string; block
           })}
         </div>
       </div>
-      <div className={cn("border-line mx-auto w-full overflow-hidden rounded-2xl border bg-white text-black", phone ? "max-w-[360px]" : "max-w-full")}>
+      <div
+        className={cn(
+          "border-line mx-auto w-full overflow-hidden rounded-2xl border bg-white text-black",
+          phone ? "max-w-[360px]" : "max-w-full",
+        )}
+      >
         <div className="border-b border-black/10 px-4 py-2 text-xs">
           <span className="text-black/50">Subject: </span>
           <strong>{example(subject) || "(no subject)"}</strong>
         </div>
         <div className="flex flex-col gap-3 px-5 py-4 text-sm leading-relaxed">
-          {blocks && blocks.length
-            ? blocks.map((b, i) =>
-                b.type === "heading" ? (
-                  <h3 key={i} className="text-lg font-bold">{example(b.text ?? "")}</h3>
-                ) : b.type === "button" ? (
-                  <span key={i} className="w-fit rounded-full bg-black px-4 py-2 text-sm font-semibold text-white">
-                    {example(b.text ?? "Open")}
-                  </span>
-                ) : b.type === "image" ? (
-                  <span key={i} className="block rounded-lg bg-black/5 px-3 py-6 text-center text-xs text-black/50">
-                    Image: {b.url || "no link yet"}
-                  </span>
-                ) : b.type === "divider" ? (
-                  <hr key={i} className="border-black/10" />
-                ) : (
-                  <p key={i} className={cn("whitespace-pre-wrap", b.type === "signature" && "text-black/70")}>
-                    {example(b.text ?? "")}
-                  </p>
-                ),
-              )
-            : <p className="whitespace-pre-wrap">{example(body)}</p>}
+          {blocks && blocks.length ? (
+            blocks.map((b, i) =>
+              b.type === "heading" ? (
+                <h3 key={i} className="text-lg font-bold">
+                  {example(b.text ?? "")}
+                </h3>
+              ) : b.type === "button" ? (
+                <span
+                  key={i}
+                  className="w-fit rounded-full bg-black px-4 py-2 text-sm font-semibold text-white"
+                >
+                  {example(b.text ?? "Open")}
+                </span>
+              ) : b.type === "image" ? (
+                <span
+                  key={i}
+                  className="block rounded-lg bg-black/5 px-3 py-6 text-center text-xs text-black/50"
+                >
+                  Image: {b.url || "no link yet"}
+                </span>
+              ) : b.type === "divider" ? (
+                <hr key={i} className="border-black/10" />
+              ) : (
+                <p
+                  key={i}
+                  className={cn("whitespace-pre-wrap", b.type === "signature" && "text-black/70")}
+                >
+                  {example(b.text ?? "")}
+                </p>
+              ),
+            )
+          ) : (
+            <p className="whitespace-pre-wrap">{example(body)}</p>
+          )}
         </div>
       </div>
     </section>
@@ -231,27 +296,62 @@ export function WhatsAppParts({
       </label>
       <label className="flex flex-col gap-1 text-xs font-semibold">
         Header (optional, up to 60 characters)
-        <input value={header} maxLength={60} onChange={(e) => onHeader(e.target.value)} className={FIELD} />
+        <input
+          value={header}
+          maxLength={60}
+          onChange={(e) => onHeader(e.target.value)}
+          className={FIELD}
+        />
       </label>
       <label className="flex flex-col gap-1 text-xs font-semibold">
         Footer (optional, no fields)
-        <input value={footer} maxLength={60} onChange={(e) => onFooter(e.target.value)} placeholder="Reply STOP to opt out" className={FIELD} />
+        <input
+          value={footer}
+          maxLength={60}
+          onChange={(e) => onFooter(e.target.value)}
+          placeholder="Reply STOP to opt out"
+          className={FIELD}
+        />
       </label>
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-semibold">Buttons (up to three)</span>
         {buttons.map((b, i) => {
-          const set = (patch: Partial<WaButton>) => onButtons(buttons.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+          const set = (patch: Partial<WaButton>) =>
+            onButtons(buttons.map((x, j) => (j === i ? { ...x, ...patch } : x)));
           return (
             <div key={i} className="flex flex-wrap items-center gap-1.5">
-              <select aria-label={`Button ${i + 1} kind`} value={b.type} onChange={(e) => set({ type: e.target.value as WaButton["type"] })} className={cn(FIELD, "w-36")}>
+              <select
+                aria-label={`Button ${i + 1} kind`}
+                value={b.type}
+                onChange={(e) => set({ type: e.target.value as WaButton["type"] })}
+                className={cn(FIELD, "w-36")}
+              >
                 <option value="QUICK_REPLY">Quick reply</option>
                 <option value="URL">Link</option>
               </select>
-              <input aria-label={`Button ${i + 1} text`} value={b.text} maxLength={25} onChange={(e) => set({ text: e.target.value })} placeholder="Button text" className={cn(FIELD, "min-w-28 flex-1")} />
+              <input
+                aria-label={`Button ${i + 1} text`}
+                value={b.text}
+                maxLength={25}
+                onChange={(e) => set({ text: e.target.value })}
+                placeholder="Button text"
+                className={cn(FIELD, "min-w-28 flex-1")}
+              />
               {b.type === "URL" && (
-                <input aria-label={`Button ${i + 1} link`} value={b.url ?? ""} onChange={(e) => set({ url: e.target.value })} placeholder="https://…" className={cn(FIELD, "min-w-40 flex-1")} />
+                <input
+                  aria-label={`Button ${i + 1} link`}
+                  value={b.url ?? ""}
+                  onChange={(e) => set({ url: e.target.value })}
+                  placeholder="https://…"
+                  className={cn(FIELD, "min-w-40 flex-1")}
+                />
               )}
-              <button type="button" aria-label={`Remove button ${i + 1}`} onClick={() => onButtons(buttons.filter((_, j) => j !== i))} className="text-mute hover:text-ink">
+              <button
+                type="button"
+                aria-label={`Remove button ${i + 1}`}
+                onClick={() => onButtons(buttons.filter((_, j) => j !== i))}
+                className="text-mute hover:text-ink"
+              >
                 <Trash2 className="size-4" />
               </button>
             </div>
@@ -272,7 +372,17 @@ export function WhatsAppParts({
 }
 
 /** The message as a WhatsApp bubble, with example values. */
-export function WhatsAppPreview({ header, body, footer, buttons }: { header: string; body: string; footer: string; buttons: WaButton[] }) {
+export function WhatsAppPreview({
+  header,
+  body,
+  footer,
+  buttons,
+}: {
+  header: string;
+  body: string;
+  footer: string;
+  buttons: WaButton[];
+}) {
   return (
     <section aria-label="WhatsApp preview" className="flex flex-col gap-2">
       <span className="text-[13px] font-semibold">Preview</span>
@@ -280,10 +390,13 @@ export function WhatsAppPreview({ header, body, footer, buttons }: { header: str
         <div className="max-w-[300px] rounded-xl rounded-tl-none bg-white p-2.5 text-[13px] text-black shadow-sm">
           {header && <p className="mb-1 font-bold">{example(header)}</p>}
           <p className="whitespace-pre-wrap">{example(body) || "Your message"}</p>
-          {footer && <p className="mt-1 text-[11px] text-black/50">{footer}</p>}
+          {footer && <p className="mt-1 text-xs text-black/50">{footer}</p>}
         </div>
         {buttons.map((b, i) => (
-          <div key={i} className="mt-1 max-w-[300px] rounded-xl bg-white py-1.5 text-center text-[13px] font-semibold text-[#027eb5]">
+          <div
+            key={i}
+            className="mt-1 max-w-[300px] rounded-xl bg-white py-1.5 text-center text-[13px] font-semibold text-[#027eb5]"
+          >
             {b.text || "Button"}
           </div>
         ))}
@@ -299,7 +412,12 @@ export function TemplatePreview({ template: t }: { template: TemplateRow }) {
       {t.channel === "EMAIL" ? (
         <EmailPreview subject={t.subject ?? ""} blocks={t.design} body={t.body} />
       ) : t.channel === "WHATSAPP" ? (
-        <WhatsAppPreview header={t.waHeader ?? ""} body={t.body} footer={t.waFooter ?? ""} buttons={t.waButtons ?? []} />
+        <WhatsAppPreview
+          header={t.waHeader ?? ""}
+          body={t.body}
+          footer={t.waFooter ?? ""}
+          buttons={t.waButtons ?? []}
+        />
       ) : (
         <p className="bg-soft rounded-2xl p-3 text-sm whitespace-pre-wrap">{example(t.body)}</p>
       )}

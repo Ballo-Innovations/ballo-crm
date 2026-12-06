@@ -23,6 +23,7 @@ import {
   campaignSuggestions,
   dealComms,
   draftCampaignMessage,
+  draftForAudience,
   listCampaigns,
   previewFor,
   type CampaignMember,
@@ -36,10 +37,12 @@ import {
 } from "./service";
 import { smsSize } from "@/modules/templates/service";
 import {
+  audienceDraftSchema,
   draftSchema,
   previewSchema,
   CAMPAIGN_CHANNELS,
   type CampaignRow,
+  type AudienceDraft,
   type DraftResult,
   type LaunchOutcome,
 } from "./types";
@@ -102,6 +105,15 @@ export async function draftMessageAction(input: unknown): Promise<ActionResult<D
     const user = await sessionUser();
     assertCan(user, "engagement.log");
     return draftCampaignMessage(user, parseInput(draftSchema, input));
+  });
+}
+
+/** The compose step's draft: the shared message and any own messages. */
+export async function draftAudienceAction(input: unknown): Promise<ActionResult<AudienceDraft>> {
+  return run(async () => {
+    const user = await sessionUser();
+    assertCan(user, "engagement.log");
+    return draftForAudience(user, parseInput(audienceDraftSchema, input));
   });
 }
 

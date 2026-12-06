@@ -262,7 +262,7 @@ export function SuggestionChip({
       type="button"
       onClick={onPick}
       aria-label={label}
-      className="bg-soft hover:bg-line focus-visible:ring-ink rounded-full px-3 py-1 text-[12.5px] font-semibold outline-none focus-visible:ring-2"
+      className="bg-soft hover:bg-line focus-visible:ring-ink rounded-full px-3 py-1 text-xs font-semibold outline-none focus-visible:ring-2"
     >
       {children}
     </button>
@@ -288,8 +288,11 @@ export function FormChecks({ checks }: { checks: FormCheck[] }) {
   return (
     <div aria-live="polite" className={cn(checks.length === 0 && "sr-only")}>
       {checks.length > 0 && (
-        <div data-testid="form-checks" className="ring-line mt-3 rounded-2xl px-3.5 py-3 ring-1 ring-inset">
-          <p className="text-mute flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide uppercase">
+        <div
+          data-testid="form-checks"
+          className="ring-line mt-3 rounded-2xl px-3.5 py-3 ring-1 ring-inset"
+        >
+          <p className="text-mute flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase">
             <Lightbulb aria-hidden className="size-3.5" />
             Before you save
           </p>
