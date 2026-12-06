@@ -191,7 +191,7 @@ function CampaignList({ campaigns }: { campaigns: CampaignRow[] }) {
                   ] as const
                 ).map(([label, v]) => (
                   <div key={label} className="bg-soft rounded-2xl px-2 py-2">
-                    <dt className="text-mute text-[11px]">{label}</dt>
+                    <dt className="text-mute text-xs">{label}</dt>
                     <dd className="text-sm font-bold tabular-nums">{v}</dd>
                   </div>
                 ))}

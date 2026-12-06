@@ -80,9 +80,7 @@ export function DuplicatesTab({ view }: { view: DuplicatesView | "error" }) {
 function Side({ r, label }: { r: DupRecord; label: string }) {
   return (
     <div className="bg-card min-w-0 rounded-2xl px-3 py-2">
-      <span className="text-mute block text-[11px] font-semibold tracking-wide uppercase">
-        {label}
-      </span>
+      <span className="text-mute block text-xs font-semibold tracking-wide uppercase">{label}</span>
       <span className="block truncate text-sm font-semibold">{r.title}</span>
       <span className="text-mute block truncate text-xs">{r.subtitle || "No other details"}</span>
     </div>

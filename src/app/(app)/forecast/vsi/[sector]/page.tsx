@@ -156,7 +156,7 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
                     <span className="block text-sm font-bold tabular-nums">
                       {fmt.moneyCompact(a.arr)}
                     </span>
-                    <span className="text-mute block text-[11px]">ARR</span>
+                    <span className="text-mute block text-xs">ARR</span>
                   </span>
                 </Link>
               </li>

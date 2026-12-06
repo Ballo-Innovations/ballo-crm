@@ -79,7 +79,7 @@ export function CustomColumnsPicker({
         <Columns3 aria-hidden className="size-4" />
         Columns
         {set.size > 0 && (
-          <span className="bg-shell text-ink rounded-full px-[7px] py-px text-[11px] tabular-nums">
+          <span className="bg-shell text-ink rounded-full px-[7px] py-px text-xs tabular-nums">
             {set.size}
           </span>
         )}

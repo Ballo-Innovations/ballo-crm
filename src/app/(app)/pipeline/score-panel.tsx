@@ -179,11 +179,11 @@ export function ScorePanel({
             className="bg-ink absolute top-0 h-3 w-0.5 rounded-sm transition-[left] duration-[400ms] motion-reduce:transition-none"
             style={{ left: `${Math.min(99, Math.max(1, score.score))}%` }}
           >
-            <span className="bg-ink text-shell absolute -top-5 left-1/2 -translate-x-1/2 rounded-full px-[7px] py-px text-[11px] font-bold">
+            <span className="bg-ink text-shell absolute -top-5 left-1/2 -translate-x-1/2 rounded-full px-[7px] py-px text-xs font-bold">
               {score.score}
             </span>
           </span>
-          <div className="text-mute mt-1 grid grid-cols-[35fr_20fr_20fr_25fr] gap-[3px] text-[11px]">
+          <div className="text-mute mt-1 grid grid-cols-[35fr_20fr_20fr_25fr] gap-[3px] text-xs">
             {BANDS.map((b) => (
               <span key={b.grade}>{b.label}</span>
             ))}
