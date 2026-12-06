@@ -10,6 +10,9 @@
 
 import "server-only";
 
+import { getIndustryView } from "@/modules/industry/queries";
+import { vocabularyPromptLine } from "@/modules/industry/service";
+
 import { randomUUID } from "node:crypto";
 
 import type { SessionUser } from "@/lib/auth-session";
@@ -173,8 +176,11 @@ export async function runAgentTurn(
   const catalogue = await tenantDb(user.organisationId)
     .product.findMany({ select: { code: true, name: true } })
     .catch(() => []);
+  // E20-09: what kind of organisation this is and what it calls things.
+  const industry = await getIndustryView(user.organisationId);
   const context = {
     user: `${user.name} (${user.role})`,
+    organisation: vocabularyPromptLine(industry.pack, industry.vocabulary),
     page: input.path,
     openRecord: await openRecord(user, ctx),
   };

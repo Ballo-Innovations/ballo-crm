@@ -1,6 +1,9 @@
 // Plain-language definitions of the sales terms the app uses, in one place: the Term tooltip,
 // page copy and Brutus all read from here so the wording is the same everywhere.
 
+import { B2B_NOUNS } from "@/modules/industry/packs";
+import type { NounKey, Vocabulary } from "@/modules/industry/types";
+
 export const GLOSSARY = {
   arr: {
     term: "ARR",
@@ -107,4 +110,30 @@ export function glossaryText(): string {
   return Object.values(GLOSSARY)
     .map((g) => `- ${g.term}${g.name !== g.term ? ` (${g.name})` : ""}: ${g.definition}`)
     .join("\n");
+}
+
+/** The B2B words the definitions above are written in, and the record type each one names. */
+const DEFINITION_WORDS: readonly [RegExp, NounKey, "one" | "many"][] = [
+  [/\baccounts\b/gi, "account", "many"],
+  [/\baccount\b/gi, "account", "one"],
+  [/\bdeals\b/gi, "deal", "many"],
+  [/\bdeal\b/gi, "deal", "one"],
+  [/\bcontracts\b/gi, "contract", "many"],
+  [/\bcontract\b/gi, "contract", "one"],
+];
+
+/**
+ * E20-09: a definition in the organisation's words. Only record types the organisation names
+ * differently from B2B are swapped, so a B2B organisation reads the text unchanged.
+ */
+export function inOrganisationWords(text: string, v: Vocabulary): string {
+  let out = text;
+  for (const [pattern, noun, form] of DEFINITION_WORDS) {
+    const target = v.nouns[noun][form];
+    if (target === B2B_NOUNS[noun][form]) continue;
+    out = out.replace(pattern, (m) =>
+      m[0] === m[0].toUpperCase() ? target : target.charAt(0).toLowerCase() + target.slice(1),
+    );
+  }
+  return out;
 }

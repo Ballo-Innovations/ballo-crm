@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { GLOSSARY, type TermKey } from "@/modules/glossary/terms";
+import { useVocabulary } from "@/components/industry/industry-provider";
+import { GLOSSARY, inOrganisationWords, type TermKey } from "@/modules/glossary/terms";
 
 /**
  * A jargon word with its plain meaning: dotted underline, opens on hover, keyboard focus or tap
@@ -20,6 +21,7 @@ export function Term({
   className?: string;
 }) {
   const g = GLOSSARY[k];
+  const vocabulary = useVocabulary();
   const [open, setOpen] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
   const show = () => {
@@ -58,8 +60,10 @@ export function Term({
         onOpenAutoFocus={(e) => e.preventDefault()}
         className="w-64 text-left text-sm font-normal tracking-normal normal-case"
       >
-        <p className="font-semibold">{g.name}</p>
-        <p className="text-mute mt-1 leading-snug">{g.definition}</p>
+        <p className="font-semibold">{inOrganisationWords(g.name, vocabulary)}</p>
+        <p className="text-mute mt-1 leading-snug">
+          {inOrganisationWords(g.definition, vocabulary)}
+        </p>
       </PopoverContent>
     </Popover>
   );
