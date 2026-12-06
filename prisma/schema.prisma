@@ -251,6 +251,12 @@ model Organisation {
   currency               String                  @default("ZMW")
   /// IANA time zone its dates are shown in and its nightly job keeps to (E12-16).
   timeZone               String                  @default("Africa/Lusaka")
+  /// Its industry pack (E20-02, ADR-007): the words, lists and features it starts from.
+  industryPack           String                  @default("b2b")
+  /// The words it changed from its pack (VocabularyOverrides); null keeps the pack's words.
+  vocabulary             Json?
+  /// Features it switched off (FeatureKey); their data stays.
+  disabledFeatures       String[]                @default([])
   createdAt              DateTime                @default(now())
   memberships            Membership[]
   invites                Invite[]
