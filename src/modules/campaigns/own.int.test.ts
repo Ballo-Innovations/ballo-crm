@@ -6,7 +6,7 @@ import type { HttpClient, HttpRequest } from "@/modules/integrations/types";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { launchCampaign } from "./mutations";
-import { draftForAudience } from "./queries";
+import { draftForAudience, draftOwnMessages } from "./queries";
 
 // Own messages in a campaign, against a real database: the person written to alone gets their
 // own text, everyone else the shared one. The messaging service is faked.
@@ -118,5 +118,32 @@ describe("own messages", () => {
     expect(r.shared.ai).toBe(false);
     expect(r.shared.body).toContain("{{contact_first_name}}");
     expect(r.own).toEqual([]);
+  });
+});
+
+describe("own messages for leads", () => {
+  it("reads leads without failing and offers nothing when Brutus is not available", async () => {
+    const mk = (name: string) =>
+      org.db.lead.create({
+        data: {
+          company: `${TAG} ${name} Co`,
+          contactName: `${name} Lead`,
+          email: `${TAG}-${name}@l.test`,
+          ownerId: rep.id,
+        },
+      });
+    const [a, b] = await Promise.all([mk("Ann"), mk("Ben")]);
+    const own = await draftOwnMessages(rep, {
+      playKey: null,
+      channel: "email",
+      tone: "friendly",
+      language: "en",
+      contactId: null,
+      goal: "",
+      regenerate: false,
+      audience: "leads",
+      ids: [a.id, b.id],
+    });
+    expect(own).toEqual([]);
   });
 });

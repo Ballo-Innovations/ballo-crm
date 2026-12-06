@@ -35,7 +35,8 @@ import {
   campaignAudienceAction,
   campaignSuggestionsAction,
   checkMessageAction,
-  draftAudienceAction,
+  draftMessageAction,
+  draftOwnAction,
   enrolAction,
   launchCampaignAction,
   listSequencesAction,
@@ -140,6 +141,7 @@ export function ComposeFlow({
   const [draftState, setDraftState] = useState<"idle" | "loading" | "ai" | "standard">("idle");
   const [draftedFor, setDraftedFor] = useState<string | null>(null);
   const [own, setOwn] = useState<OwnDraft[]>([]);
+  const [ownLoading, setOwnLoading] = useState(false);
   const [openRow, setOpenRow] = useState<"when" | "attach" | "ab" | "preview" | null>(null);
   const [notes, setNotes] = useState<CheckNote[]>([]);
   const [preview, setPreview] = useState<{ name: string; subject: string; body: string } | null>(
@@ -324,7 +326,7 @@ export function ComposeFlow({
   const audienceDraft = async (regenerate: boolean, goalOverride?: string) => {
     const n = ++draftSeq.current;
     setDraftState("loading");
-    const r = await draftAudienceAction({
+    const req = {
       playKey: play?.key ?? null,
       channel,
       tone,
@@ -333,19 +335,28 @@ export function ComposeFlow({
       audience,
       ids: [...picked],
       regenerate,
-    });
+    };
+    setOwn([]);
+    setOwnLoading(false);
+    const r = await draftMessageAction({ ...req, contactId: null });
     if (n !== draftSeq.current) return;
     if (!r.ok) {
       setDraftState(body.trim() ? "standard" : "idle");
       notify.error(r.error.message);
       return;
     }
-    setSubject(r.data.shared.subject);
-    setBody(r.data.shared.body);
-    setOwn(r.data.own);
+    setSubject(r.data.subject);
+    setBody(r.data.body);
     setTemplateId(null);
     setDraftedFor(`${play?.key ?? "goal"}:${channel}`);
-    setDraftState(r.data.shared.ai ? "ai" : "standard");
+    setDraftState(r.data.ai ? "ai" : "standard");
+    // The shared message is on screen; the own messages follow, so nobody waits for the slowest.
+    if (!r.data.ai || picked.size < 2) return;
+    setOwnLoading(true);
+    const o = await draftOwnAction(req);
+    if (n !== draftSeq.current) return;
+    setOwnLoading(false);
+    if (o.ok) setOwn(o.data);
   };
 
   const send = () => {
@@ -763,6 +774,7 @@ export function ComposeFlow({
             hasPlay={!!play}
             people={picked.size}
             ownCount={ownPicked.length}
+            ownLoading={ownLoading}
             tone={tone}
             language={language}
             onTone={setTone}
@@ -914,6 +926,12 @@ export function ComposeFlow({
                 </ul>
               )}
 
+              {ownLoading && (
+                <p className="text-mute flex items-center gap-2 text-xs">
+                  <Sparkles aria-hidden className="size-3.5 animate-pulse" />
+                  Brutus is checking who needs a message of their own…
+                </p>
+              )}
               {ownPicked.length > 0 && (
                 <section aria-labelledby="own-h" className="flex flex-col gap-2">
                   <h3 id="own-h" className="mt-1 text-[13px] font-semibold">
@@ -1101,7 +1119,7 @@ export function ComposeFlow({
               type="submit"
               icon={Send}
               loading={sending}
-              disabled={draftState === "loading"}
+              disabled={draftState === "loading" || ownLoading}
             >
               {when === "NOW"
                 ? `Send to ${picked.size} ${picked.size === 1 ? "person" : "people"}`
@@ -1308,6 +1326,7 @@ function BrutusBar({
   hasPlay,
   people,
   ownCount,
+  ownLoading,
   tone,
   language,
   onTone,
@@ -1319,6 +1338,7 @@ function BrutusBar({
   hasPlay: boolean;
   people: number;
   ownCount: number;
+  ownLoading: boolean;
   tone: Tone;
   language: Language;
   onTone: (t: Tone) => void;
@@ -1331,6 +1351,10 @@ function BrutusBar({
     state === "loading" ? (
       <>
         <b>Brutus is writing for {many}…</b> reading their accounts, support cases and replies.
+      </>
+    ) : state === "ai" && ownLoading ? (
+      <>
+        <b>Brutus drafted this for {many}.</b> Now checking who needs a message of their own.
       </>
     ) : state === "ai" ? (
       ownCount > 0 ? (
