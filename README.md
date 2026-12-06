@@ -18,7 +18,10 @@ what the product delivers for each organisation.
 [docs/01-product/00-goals-and-success-metrics.md](docs/01-product/00-goals-and-success-metrics.md).
 
 > Status: the hackathon submission (epics E0 to E11) closed on 29 November 2026. The SaaS
-> foundations (epic E12, tickets E12-01 to E12-08) are built; E12-09 onward are open. Tickets:
+> foundations (epic E12) are built except E12-09 (Postgres row-level security). Any industry
+> (epic E20, ADR-007) is built: each organisation works in its own words, set up by Brutus. The
+> lead engine's core (E13-01 to E13-09, E13-45, E13-46) is built; its individual sources are
+> open. Tickets:
 > [docs/04-delivery/03-tickets.csv](docs/04-delivery/03-tickets.csv). History:
 > [CHANGELOG.md](CHANGELOG.md).
 

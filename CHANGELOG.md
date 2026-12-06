@@ -9,6 +9,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- Customer-facing copy names no single customer or industry (E20-10): "DC tour" is now "Site
+  visit" and contracts carry the organisation's own name.
+
 - New message: Brutus writes the message as soon as a campaign's message step opens, and writes
   people whose account needs it (open support case, at risk, wrote to us recently) a message of
   their own, each with the reason. Personal fields show as chips, and When, Attachment, A/B and
@@ -24,6 +27,29 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   Playwright. A change someone can see is tested by walking it as a real user in the browser.
 
 ### Added
+
+- Any industry (E20-01 to E20-16, ADR-007): BalloCRM works for any organisation, not only B2B
+  sales.
+  - **Its own words:** every record type (account, contact, lead, deal, pipeline, product,
+    contract, engagement, sector), its kind ("Football club") and the fixed lists (engagement
+    types, tiers, lifecycle, committee roles) are named per organisation. Menu, headers, lists,
+    forms, empty states, search, the glossary and Brutus all use them; stored values never
+    change.
+  - **Feature switches:** key accounts, buying committee, contracts, quotes, forecast,
+    competitors and recommendations can be switched off; they leave the menu, their pages
+    answer not found and their panels are hidden, and the data stays.
+  - **Industry packs** as starting points: B2B (unchanged), church, school, NGO, clinic, real
+    estate, professional services and a neutral "something else".
+  - **Set up by Brutus:** from the organisation's description Brutus drafts its words, labels,
+    features, stages (with their won and lost names), groups and products. Every word is held to
+    the same rules as an admin's own; with Brutus down the closest pack is used.
+  - **Onboarding redesigned:** Describe, Review (what Brutus understood as sentences with
+    editable word chips, a live preview of the menu and stages, features in plain language, a
+    note to Brutus to redraft) and optional Extras (products, recommendations, who you serve).
+  - **Settings, Industry & wording:** change words and features, apply a pack's stages and
+    sectors, or set up again with Brutus, reviewed before anything changes. Admin only, audited.
+  - Migration `20261206152928_industry_vocabulary` adds `industryPack`, `vocabulary` and
+    `disabledFeatures` to Organisation with defaults, so existing organisations are unchanged.
 
 - Per-organisation currency and time zone (E12-16): an admin picks the organisation's currency (ISO 4217, default Zambian kwacha) and time zone (IANA, default Africa/Lusaka) in onboarding and in Settings, Organisation. Money stays integer minor units and is shown in that currency everywhere, PDFs, CSV exports and Brutus's facts included; amounts are never converted, so a change of currency with money recorded must be confirmed, and one to a currency with other decimals is refused. Dates are shown in the organisation's zone, and the nightly job runs after 02:00 in it. BalloCRM's own plan prices and payments stay in kwacha. One formatter, `formatFor(locale)`, replaces `formatZMW` for organisation data.
 
