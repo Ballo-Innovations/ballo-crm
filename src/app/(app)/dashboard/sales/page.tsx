@@ -9,7 +9,6 @@ import { FunnelSection } from "@/components/funnel/funnel-section";
 import { BriefingCard } from "@/components/dashboards/briefing-card";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { getSessionUser } from "@/lib/auth";
-import type { Formatter } from "@/lib/format";
 import { formatterFor } from "@/lib/organisation";
 import { can } from "@/lib/rbac";
 import { initials } from "@/lib/text";
@@ -17,16 +16,17 @@ import { getSalesDashboard } from "@/modules/dashboards/queries";
 import {
   formatRate,
   leadToWon,
+  quarterLeaderboard,
   quarterTotals,
   salesBriefing,
   STALE_AFTER_DAYS,
 } from "@/modules/dashboards/service";
-import type { QuarterAttainment } from "@/modules/dashboards/types";
 import { getFunnel } from "@/modules/funnel/queries";
 import { formatDays } from "@/modules/funnel/service";
 import { wonToLive } from "@/modules/handover/queries";
 import { getStageLabels } from "@/modules/pipeline/queries";
 import { formatAttainment } from "@/modules/targets/service";
+import { canSetTargets } from "@/modules/targets/queries";
 
 import { DashboardLoadError } from "../dashboard-error";
 
@@ -80,7 +80,8 @@ export default async function SalesDashboardPage({
   }
   const widest = Math.max(1, ...data.funnel.map((f) => f.count));
   const widestStage = Math.max(1, ...data.stages.map((s) => s.total));
-  const topWon = Math.max(1, ...data.leaderboard.map((r) => r.won));
+  const board = quarterLeaderboard(data.leaderboard, data.quarterTargets?.byOwner);
+  const quarterLabel = data.quarterTargets?.label ?? "this quarter";
   const mine = user.role === "REP";
   const qt = quarterTotals(data.quarterTargets?.byOwner);
   const conversion = leadToWon(data.funnel);
@@ -236,17 +237,37 @@ export default async function SalesDashboardPage({
             <CardHead
               id="leaders-h"
               title="Rep leaderboard"
-              aside="value won"
-              hint="By value won, then weighted pipeline."
+              aside={`won ${quarterLabel}`}
+              hint={
+                board.anyTarget
+                  ? `By value won in ${quarterLabel}. The bar is progress to each rep's target.`
+                  : `By value won in ${quarterLabel}, then over all time.`
+              }
             />
-            {data.leaderboard.length ? (
+            {!board.anyTarget && board.leaders.length > 0 && (
+              <p className="bg-soft flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-sm">
+                <span>No rep has a {quarterLabel} target yet.</span>
+                {canSetTargets(user) && (
+                  <Link href="/forecast#targets-h" className="font-semibold underline">
+                    Set targets
+                  </Link>
+                )}
+              </p>
+            )}
+            {board.leaders.length ? (
               <ol aria-label="Rep leaderboard" className="divide-line flex flex-col divide-y">
-                {data.leaderboard.map((r) => (
+                {board.leaders.map((r) => (
                   <li
                     key={r.ownerId}
                     data-testid="leader-row"
                     className="flex items-center gap-3 py-2.5"
                   >
+                    <span
+                      aria-hidden
+                      className="text-mute w-4 shrink-0 text-right text-xs font-semibold tabular-nums"
+                    >
+                      {r.rank}
+                    </span>
                     <span
                       aria-hidden
                       className="bg-soft grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold"
@@ -258,23 +279,23 @@ export default async function SalesDashboardPage({
                         <span className="sr-only">{r.rank}. </span>
                         {r.owner}
                       </span>
-                      <span className="text-mute block truncate text-xs">
-                        {r.wonCount} won · win rate {formatRate(r.winRate)} · {r.openCount} open,{" "}
-                        {fmt.valueCompact(r.weightedPipeline)} weighted
-                      </span>
                       <span className="text-mute block truncate text-xs" data-attainment>
-                        <QuarterTarget
-                          q={data.quarterTargets?.byOwner[r.ownerId]}
-                          label={data.quarterTargets?.label}
-                          fmt={fmt}
-                        />
+                        {r.target !== null
+                          ? `${formatAttainment(r.attainment)} of ${fmt.valueCompact(r.target)} target`
+                          : board.anyTarget
+                            ? "No target set"
+                            : `${fmt.valueCompact(r.won)} won over all time`}
+                        {` · win rate ${formatRate(r.winRate)} · ${r.openCount} open`}
                       </span>
                       <span className="mt-1.5 block">
-                        <Meter value={r.won / topWon} thin />
+                        <Meter value={r.bar} thin />
                       </span>
                     </span>
-                    <b className="w-16 shrink-0 text-right text-sm tabular-nums">
-                      {fmt.valueCompact(r.won)}
+                    <b
+                      className="w-16 shrink-0 text-right text-sm tabular-nums"
+                      title={`Won in ${quarterLabel}`}
+                    >
+                      {fmt.valueCompact(r.quarterWon)}
                     </b>
                   </li>
                 ))}
@@ -402,25 +423,6 @@ function Meter({ value, thin }: { value: number; thin?: boolean }) {
         className="bg-ink block h-full rounded-full"
         style={{ width: `${Math.max(value > 0 ? 3 : 0, Math.round(Math.min(1, value) * 100))}%` }}
       />
-    </span>
-  );
-}
-
-/** "Q4 2026 target: 62% of K1.2M", or "No Q4 2026 target set" (E17-03). */
-function QuarterTarget({
-  q,
-  label,
-  fmt,
-}: {
-  q?: QuarterAttainment;
-  label?: string;
-  fmt: Formatter;
-}) {
-  const name = label ?? "Quarter";
-  if (!q || q.target === null) return <>No {name} target set</>;
-  return (
-    <span title={`${fmt.valueCompact(q.closed)} closed this quarter`}>
-      {name} target: {formatAttainment(q.attainment)} of {fmt.valueCompact(q.target)}
     </span>
   );
 }
