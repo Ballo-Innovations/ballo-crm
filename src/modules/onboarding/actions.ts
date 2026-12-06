@@ -41,7 +41,9 @@ export async function draftSetupAction(input: {
     const setup = await draftSetup(user, input);
     // draftSetup has checked the role and the description.
     const leadProfile = await draftLeadProfileFor(user, input.industry.trim());
-    const pack = input.pack && isPackKey(input.pack) ? input.pack : matchPack(input.industry);
+    const pack =
+      setup.setup.profile?.pack ??
+      (input.pack && isPackKey(input.pack) ? input.pack : matchPack(input.industry));
     return { ...setup, leadProfile, pack };
   });
 }

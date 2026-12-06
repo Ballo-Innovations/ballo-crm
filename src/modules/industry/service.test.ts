@@ -179,7 +179,7 @@ describe("packs (E20-03)", () => {
 
 describe("vocabularyPromptLine (E20-09)", () => {
   it("tells Brutus the organisation's kind and words", () => {
-    const line = vocabularyPromptLine("church", resolveVocabulary("church"));
+    const line = vocabularyPromptLine(resolveVocabulary("church"));
     expect(line).toContain("church or faith community");
     expect(line).toContain('accounts are called "Households"');
     expect(line).not.toContain("—");

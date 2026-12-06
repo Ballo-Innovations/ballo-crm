@@ -114,7 +114,7 @@ export async function draftSetup(
       prompt,
       task: { kind: "draft", instructions: prompt },
       fallback,
-      accept: (reply) => acceptSetupReply(reply, currency),
+      accept: (reply) => acceptSetupReply(reply, currency, industry),
     },
     { timeoutMs: SETUP_TIMEOUT_MS, ...deps },
     { everyPlan: true },
@@ -122,7 +122,12 @@ export async function draftSetup(
   // The cache holds text this module wrote; parse it again all the same, and fall back if not.
   const parsed = setupSchema.safeParse(safeJson(out.text));
   if (out.template || !parsed.success) return { setup: templateSetup(pack), source: "template" };
-  return { setup: parsed.data, source: "ai" };
+  // A pack the admin picked themselves wins over Brutus's base; the words stay Brutus's.
+  const setup = parsed.data;
+  if (input.pack && isPackKey(input.pack) && setup.profile) {
+    setup.profile = { ...setup.profile, pack: input.pack };
+  }
+  return { setup, source: "ai" };
 }
 
 function safeJson(text: string): unknown {
@@ -146,8 +151,10 @@ export async function completeOnboarding(
   now: Date = new Date(),
 ): Promise<Setup> {
   assertCan(user, "admin.manage");
-  const { leadProfile, pack, ...setup } = parseInput(onboardingSchema, raw);
-  if (pack !== undefined && !isPackKey(pack)) {
+  const { leadProfile, pack: pickedPack, profile, ...setup } = parseInput(onboardingSchema, raw);
+  // E20-13: the profile the admin confirmed; else, the pack alone (E20-08) with its own words.
+  const pack = profile?.pack ?? pickedPack;
+  if ([pickedPack, profile?.pack].some((p) => p !== undefined && !isPackKey(p))) {
     throw new AppError("VALIDATION", "Pick an industry from the list.", {
       pack: "Pick an industry from the list.",
     });
@@ -209,7 +216,7 @@ export async function completeOnboarding(
       entityId: org.id,
       action: "UPDATE",
       before: { onboarded: org.onboardedAt !== null },
-      after: { onboarded: true, products: setup.products.map((p) => p.code), pack },
+      after: { onboarded: true, products: setup.products.map((p) => p.code), pack, profile },
     },
     async () => {
       for (const { code, ...product } of setup.products) {
@@ -222,7 +229,13 @@ export async function completeOnboarding(
       // Added once: an organisation that already has rules keeps them (E12-20).
       await addConfirmedRules(user, rules);
       // E20-08: the pack it confirmed, with that pack's words and switched-off features.
-      if (pack) {
+      if (profile) {
+        await storeIndustrySettings(org.id, {
+          industryPack: profile.pack,
+          vocabulary: profile.vocabulary,
+          disabledFeatures: profile.disabledFeatures,
+        });
+      } else if (pack) {
         await storeIndustrySettings(org.id, {
           industryPack: pack,
           vocabulary: {},

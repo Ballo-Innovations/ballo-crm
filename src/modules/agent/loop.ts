@@ -180,7 +180,7 @@ export async function runAgentTurn(
   const industry = await getIndustryView(user.organisationId);
   const context = {
     user: `${user.name} (${user.role})`,
-    organisation: vocabularyPromptLine(industry.pack, industry.vocabulary),
+    organisation: vocabularyPromptLine(industry.vocabulary),
     page: input.path,
     openRecord: await openRecord(user, ctx),
   };

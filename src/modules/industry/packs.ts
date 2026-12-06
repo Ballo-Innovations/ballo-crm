@@ -36,6 +36,7 @@ export const B2B_NOUNS: Record<NounKey, Noun> = {
   product: { one: "Product", many: "Products" },
   contract: { one: "Contract", many: "Contracts" },
   engagement: { one: "Engagement", many: "Engagements" },
+  sector: { one: "Sector", many: "Sectors" },
 };
 
 export const DEFAULT_PACK = "b2b";
@@ -88,6 +89,7 @@ export const PACKS: readonly IndustryPack[] = [
       "christian",
     ],
     nouns: {
+      sector: { one: "Group", many: "Groups" },
       account: { one: "Household", many: "Households" },
       contact: { one: "Member", many: "Members" },
       lead: { one: "Visitor", many: "Visitors" },
@@ -158,6 +160,7 @@ export const PACKS: readonly IndustryPack[] = [
       "nursery",
     ],
     nouns: {
+      sector: { one: "Section", many: "Sections" },
       account: { one: "Family", many: "Families" },
       contact: { one: "Parent", many: "Parents" },
       lead: { one: "Enquiry", many: "Enquiries" },
@@ -216,6 +219,7 @@ export const PACKS: readonly IndustryPack[] = [
       "relief",
     ],
     nouns: {
+      sector: { one: "Funder type", many: "Funder types" },
       account: { one: "Donor", many: "Donors" },
       contact: { one: "Contact", many: "Contacts" },
       lead: { one: "Prospect", many: "Prospects" },
@@ -268,6 +272,7 @@ export const PACKS: readonly IndustryPack[] = [
       "care home",
     ],
     nouns: {
+      sector: { one: "Service", many: "Services" },
       account: { one: "Patient", many: "Patients" },
       contact: { one: "Family contact", many: "Family contacts" },
       lead: { one: "Enquiry", many: "Enquiries" },
@@ -323,6 +328,7 @@ export const PACKS: readonly IndustryPack[] = [
       "rental",
     ],
     nouns: {
+      sector: { one: "Market", many: "Markets" },
       account: { one: "Client", many: "Clients" },
       deal: { one: "Deal", many: "Deals" },
       product: { one: "Property", many: "Properties" },
@@ -375,5 +381,33 @@ export const PACKS: readonly IndustryPack[] = [
     won: "Won",
     lost: "Lost",
     sectors: ["Banking", "Government", "NGO", "Retail", "Mining", "Energy"],
+  },
+  {
+    key: "custom",
+    name: "Something else",
+    description: "Any other establishment: Brutus or you choose its words and features.",
+    keywords: [],
+    nouns: {
+      account: { one: "Organisation", many: "Organisations" },
+      contact: { one: "Person", many: "People" },
+      lead: { one: "Enquiry", many: "Enquiries" },
+      deal: { one: "Opportunity", many: "Opportunities" },
+      pipeline: { one: "Journey", many: "Journeys" },
+      product: { one: "Offering", many: "Offerings" },
+      contract: { one: "Agreement", many: "Agreements" },
+      engagement: { one: "Interaction", many: "Interactions" },
+      sector: { one: "Category", many: "Categories" },
+    },
+    labels: {},
+    disabledFeatures: [],
+    stages: [
+      { name: "New", probability: 0.1 },
+      { name: "In conversation", probability: 0.3 },
+      { name: "Agreed in principle", probability: 0.6 },
+      { name: "Finalising", probability: 0.85 },
+    ],
+    won: "Done",
+    lost: "Did not go ahead",
+    sectors: ["General", "Community", "Business", "Government"],
   },
 ];

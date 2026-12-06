@@ -339,3 +339,77 @@ describe("industry packs in onboarding (E20-08)", () => {
     expect(buildSetupPrompt({ ...profile, pack: "b2b" })).toBe(buildSetupPrompt(profile));
   });
 });
+
+describe("Brutus drafts the establishment's profile (E20-12)", () => {
+  const club = {
+    stages: [
+      { name: "Trial booked", probability: 20 },
+      { name: "Trial done", probability: 50 },
+      { name: "Kit ordered", probability: 80 },
+    ],
+    sectors: ["Under 10s", "Under 14s", "Seniors"],
+    products: [],
+    profile: {
+      base: "custom",
+      kind: "Football club",
+      nouns: {
+        lead: { one: "Trialist", many: "Trialists" },
+        account: { one: "<x>", many: "Families" },
+      },
+      off: ["contracts", "quotes", "warp"],
+    },
+  };
+
+  it("asks any organisation, not only a sales team, for its words and features", () => {
+    const prompt = buildSetupPrompt({ company: "Kabwe Stars", industry: "A youth football club" });
+    expect(prompt).toContain('"nouns"');
+    expect(prompt).toContain('"off"');
+    expect(prompt).toContain("keyAccounts");
+    expect(prompt).not.toContain("B2B sales CRM");
+  });
+
+  it("keeps the profile's good words and drops the bad ones", () => {
+    const out = acceptSetupReply(JSON.stringify(club), "ZMW", "A youth football club");
+    if (!out.ok) throw new Error(out.reason);
+    const setup = setupSchema.parse(JSON.parse(out.text));
+    expect(setup.profile?.pack).toBe("custom");
+    expect(setup.profile?.vocabulary.kind).toBe("Football club");
+    expect(setup.profile?.vocabulary.nouns?.lead?.one).toBe("Trialist");
+    expect(setup.profile?.vocabulary.nouns?.account).toEqual({ many: "Families" });
+    expect(setup.profile?.disabledFeatures).toEqual(["contracts", "quotes"]);
+  });
+
+  it("gives the matched pack's profile when the reply has none", () => {
+    const noProfile = { ...club, profile: undefined };
+    const out = acceptSetupReply(JSON.stringify(noProfile), "ZMW", "Our church welcomes visitors");
+    if (!out.ok) throw new Error(out.reason);
+    expect(setupSchema.parse(JSON.parse(out.text)).profile?.pack).toBe("church");
+  });
+});
+
+describe("Brutus names the end stages (E20-12)", () => {
+  const base = {
+    stages: [
+      { name: "Trial booked", probability: 20 },
+      { name: "Trial done", probability: 50 },
+    ],
+    products: [],
+  };
+  const names = (reply: object) => {
+    const out = acceptSetupReply(JSON.stringify(reply));
+    if (!out.ok) throw new Error(out.reason);
+    return setupSchema
+      .parse(JSON.parse(out.text))
+      .stages.slice(-2)
+      .map((s) => s.name);
+  };
+  it("uses the organisation's names for won and lost", () => {
+    expect(names({ ...base, won: "Registered", lost: "Did not join" })).toEqual([
+      "Registered",
+      "Did not join",
+    ]);
+  });
+  it("keeps the standard names when they are missing or break the rules", () => {
+    expect(names({ ...base, won: "<b>x</b>" })).toEqual(["Closed won", "Closed lost"]);
+  });
+});

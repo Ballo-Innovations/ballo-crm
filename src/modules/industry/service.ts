@@ -81,7 +81,7 @@ export function resolveVocabulary(
   const labels = Object.fromEntries(
     LABEL_GROUPS.map((g) => [g, mergeLabels(g, pack.labels?.[g], overrides.labels?.[g])]),
   ) as unknown as LabelGroups;
-  return { nouns, labels };
+  return { kind: overrides.kind || pack.name, nouns, labels };
 }
 
 /** The B2B vocabulary: for pages outside any organisation and for tests. */
@@ -160,15 +160,51 @@ export function packStages(pack: IndustryPack): StageRow[] {
 }
 
 /** A short line for Brutus: what kind of establishment this is and what it calls things. */
-export function vocabularyPromptLine(packKey: string | null | undefined, v: Vocabulary): string {
-  const pack = packFor(packKey);
+export function vocabularyPromptLine(v: Vocabulary): string {
   const words = NOUN_KEYS.filter((k) => k !== "engagement")
     .map((k) => `${B2B_NOUNS[k].many.toLowerCase()} are called "${v.nouns[k].many}"`)
     .join(", ");
-  return `This organisation is a ${pack.name.toLowerCase()}. In its CRM ${words}. Use its words, not sales jargon it does not use.`;
+  return `This organisation is ${withArticle(v.kind.toLowerCase())}. In its CRM ${words}. Use its words, not sales jargon it does not use.`;
+}
+
+/**
+ * What a lead's organisation field is called: "Company" for B2B (as it always was), else the
+ * organisation's own word for an account ("Household", "Family").
+ */
+export function organisationFieldWord(v: Vocabulary): string {
+  return v.nouns.account.one === "Account" ? "Company" : v.nouns.account.one;
 }
 
 /** "a" or "an" before a word, by its first letter: "an enquiry", "a household". */
 export function withArticle(w: string): string {
   return `${/^[aeiou]/i.test(w) ? "an" : "a"} ${w}`;
+}
+
+/** The words that differ from the pack's: what is stored. */
+export function overridesFromVocabulary(pack: string, v: Vocabulary): VocabularyOverrides {
+  const base = resolveVocabulary(pack);
+  const nouns: NonNullable<VocabularyOverrides["nouns"]> = {};
+  for (const k of NOUN_KEYS) {
+    const one = v.nouns[k].one.trim();
+    const many = v.nouns[k].many.trim();
+    const n: { one?: string; many?: string } = {};
+    if (one && one !== base.nouns[k].one) n.one = one;
+    if (many && many !== base.nouns[k].many) n.many = many;
+    if (n.one || n.many) nouns[k] = n;
+  }
+  const labels: Record<string, Record<string, string>> = {};
+  for (const g of LABEL_GROUPS) {
+    for (const [value, label] of Object.entries(v.labels[g])) {
+      const clean = label.trim();
+      if (clean && clean !== (base.labels[g] as Record<string, string>)[value]) {
+        (labels[g] ??= {})[value] = clean;
+      }
+    }
+  }
+  const kind = v.kind.trim();
+  return {
+    ...(kind && kind !== base.kind ? { kind } : {}),
+    ...(Object.keys(nouns).length ? { nouns } : {}),
+    ...(Object.keys(labels).length ? { labels: labels as VocabularyOverrides["labels"] } : {}),
+  };
 }

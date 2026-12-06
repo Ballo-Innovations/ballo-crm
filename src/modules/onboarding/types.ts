@@ -15,6 +15,7 @@ import { isCurrency } from "@/lib/money";
 import { MAX_DRAFT_RULES, ruleInputSchema } from "@/modules/intelligence/rules/types";
 import { stageSettingsSchema } from "@/modules/pipeline/types";
 import { proposedSectorsSchema } from "@/modules/sectors/types";
+import { industryProfileSchema } from "@/modules/industry/types";
 
 /** Most products the wizard sets up; the rest are added from the catalogue later. */
 export const MAX_SETUP_PRODUCTS = 12;
@@ -83,6 +84,8 @@ export type SetupProduct = z.output<typeof setupProductSchema>;
 export const setupSchema = z.object({
   stages: stageSettingsSchema,
   sectors: proposedSectorsSchema.optional(),
+  /** E20-12: how the app talks to this establishment, as Brutus drafted it or the admin changed it. */
+  profile: industryProfileSchema.optional(),
   rules: z
     .array(ruleInputSchema)
     .max(MAX_DRAFT_RULES, `Keep up to ${MAX_DRAFT_RULES} rules here; add more in Settings.`)

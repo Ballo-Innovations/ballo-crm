@@ -5,6 +5,9 @@
 import { CommitteeRole, EngagementType, Lifecycle, Tier } from "@prisma/client";
 import { z } from "zod";
 
+import { stageSettingsSchema } from "@/modules/pipeline/types";
+import { proposedSectorsSchema } from "@/modules/sectors/types";
+
 /** The record types an organisation may name in its own words. */
 export const NOUN_KEYS = [
   "account",
@@ -15,6 +18,7 @@ export const NOUN_KEYS = [
   "product",
   "contract",
   "engagement",
+  "sector",
 ] as const;
 export type NounKey = (typeof NOUN_KEYS)[number];
 
@@ -33,12 +37,15 @@ export const LABEL_GROUPS = ["engagementType", "tier", "lifecycle", "committeeRo
 
 /** Everything the app needs to speak an organisation's language. */
 export type Vocabulary = {
+  /** What the establishment is, in a few words ("Football club"): the pack's name unless set. */
+  kind: string;
   nouns: Record<NounKey, Noun>;
   labels: LabelGroups;
 };
 
 /** What an organisation stores: only the words it changed from its pack. */
 export type VocabularyOverrides = {
+  kind?: string;
   nouns?: Partial<Record<NounKey, Partial<Noun>>>;
   labels?: { [G in LabelGroup]?: Partial<LabelGroups[G]> };
 };
@@ -106,7 +113,7 @@ export const FEATURES: Record<FeatureKey, FeatureInfo> = {
 
 const MAX_WORD = 40;
 
-const wordSchema = z
+export const wordSchema = z
   .string()
   .trim()
   .min(1, "Enter a word.")
@@ -127,6 +134,7 @@ const labelsSchema = <E extends Record<string, string>>(values: E) =>
 
 export const vocabularyOverridesSchema = z
   .object({
+    kind: wordSchema.optional(),
     nouns: z
       .object(
         Object.fromEntries(NOUN_KEYS.map((k) => [k, nounSchema.optional()])) as Record<
@@ -159,6 +167,16 @@ export const industrySettingsSchema = z.object({
 });
 export type IndustrySettingsInput = z.output<typeof industrySettingsSchema>;
 
+/** An establishment's whole profile: the pack it starts from, its words and switched-off features. */
+export const industryProfileSchema = z.object({
+  pack: z.string({ error: "Pick an industry." }).trim().min(1, "Pick an industry.").max(40),
+  vocabulary: vocabularyOverridesSchema.default({}),
+  disabledFeatures: z
+    .array(z.enum(FEATURE_KEYS, { error: "Pick features from the list." }))
+    .default([])
+    .refine((f) => new Set(f).size === f.length, "Send each feature once."),
+});
+
 /** Settings, Industry & wording: also set the pack's stages and sectors (once, on request). */
 export const applyPackSchema = z.object({
   pack: z.string({ error: "Pick an industry." }).trim().min(1, "Pick an industry."),
@@ -166,9 +184,26 @@ export const applyPackSchema = z.object({
   sectors: z.boolean().default(false),
 });
 
+/** Settings, Set up with Brutus: the organisation in its own words. */
+export const draftProfileSchema = z.object({
+  description: z
+    .string({ error: "Tell Brutus what your organisation does and for whom." })
+    .trim()
+    .min(20, "Add a little more: what you do and for whom.")
+    .max(600, "Keep it under 600 characters."),
+});
+
+/** Settings, Set up with Brutus: the drafted stages and sectors to apply, each only if sent. */
+export const applyDraftSchema = z.object({
+  stages: stageSettingsSchema.optional(),
+  sectors: proposedSectorsSchema.optional(),
+});
+
 /** One organisation's industry settings as stored, resolved for the app. */
 export type IndustrySettings = {
   pack: string;
+  /** What the organisation told us it does (onboarding), for Brutus to start from. */
+  description: string;
   overrides: VocabularyOverrides;
   disabledFeatures: FeatureKey[];
 };
