@@ -160,7 +160,7 @@ export function ScenarioPlanner({ data, userId }: { data: ScenarioData; userId: 
         headline={headline}
         detail={`${r.inQuarter} of ${quarterDeals.length} open deals close in ${data.quarter.label}${
           assumptions.slipWeeks ? ` after a ${weeks(assumptions.slipWeeks)} slip` : ""
-        }. Likely ${money(r.likely)}, possible ${money(r.possible)}.${
+        }. Likely ${money(r.likely)}; ${money(r.possible)} if every deal closes.${
           data.scope === "own" ? " Your own deals and target." : ""
         }`}
         ring={
@@ -372,11 +372,11 @@ export function ScenarioPlanner({ data, userId }: { data: ScenarioData; userId: 
               />
             )}
             <Mini label={<Term k="commit">Likely</Term>} value={money(r.likely)} />
-            <Mini label={<Term k="bestCase">Possible</Term>} value={money(r.possible)} />
+            <Mini label="If all close" value={money(r.possible)} />
           </div>
           <p className="text-mute mt-1 text-xs">
-            Here Likely uses the win rates above, and Possible is the full value of every open deal
-            in the quarter that is not excluded.
+            Likely uses the win rates above. If all close is the full value of every open deal in
+            the quarter that is not excluded.
           </p>
           <h3 className="mt-5 font-semibold">Deals that would close the gap</h3>
           {r.gap === null ? (
