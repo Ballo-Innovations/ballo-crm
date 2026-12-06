@@ -517,6 +517,7 @@ function LeadForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const w = useWord();
   const form = useRef<HTMLFormElement>(null);
   const { options: sectors } = useSectors();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -843,7 +844,7 @@ function LeadForm({
           Cancel
         </AppButton>
         <AppButton type="submit" variant="primary" loading={saving}>
-          {saving ? "Saving…" : "Save lead"}
+          {saving ? "Saving…" : `Save ${w("lead", { lower: true })}`}
         </AppButton>
       </DrawerActions>
     </form>

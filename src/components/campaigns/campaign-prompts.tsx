@@ -58,11 +58,16 @@ export async function TodayList({ user }: { user: SessionUser }) {
   const people = await todayContacts(user).catch(() => null);
   if (!people?.length) return null;
   return (
-    <section aria-labelledby="today-h" className="bg-card rounded-card flex flex-col gap-2 p-4 md:p-[26px]">
+    <section
+      aria-labelledby="today-h"
+      className="bg-card rounded-card flex flex-col gap-2 p-4 md:p-[26px]"
+    >
       <h2 id="today-h" className="text-lg font-semibold">
         People to contact today
       </h2>
-      <p className="text-mute text-sm">Ranked by what is most urgent: renewals, deals closing, customers at risk, new leads.</p>
+      <p className="text-mute text-sm">
+        Ranked by what is most urgent: renewals, deals closing, customers at risk, new leads.
+      </p>
       <ol className="flex flex-col gap-1.5">
         {people.map((p) => (
           <li key={p.id}>

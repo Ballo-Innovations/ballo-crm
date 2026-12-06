@@ -35,7 +35,9 @@ export default async function CampaignsPage() {
         campaigns={campaigns}
         team={team}
         sequences={sequences}
-        templates={templates.filter((t) => t.active).map((t) => ({ id: t.id, name: t.name, channel: t.channel }))}
+        templates={templates
+          .filter((t) => t.active)
+          .map((t) => ({ id: t.id, name: t.name, channel: t.channel }))}
         manager={manager}
       />
     </>

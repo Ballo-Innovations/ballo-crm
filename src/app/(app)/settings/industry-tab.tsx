@@ -203,7 +203,9 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
         <ul className="flex flex-col gap-1">
           {NOUN_KEYS.map((k) => (
             <li key={k} className="grid gap-x-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <p className="text-mute pt-2 text-xs sm:col-span-2">{NOUN_HINT[k]}</p>
+              <p className="text-mute pt-3 pb-1 text-xs font-semibold sm:col-span-2">
+                {NOUN_HINT[k]}
+              </p>
               <PillField
                 label="One"
                 name={`nouns.${k}.one`}

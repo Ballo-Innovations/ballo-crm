@@ -96,7 +96,11 @@ export default async function LeadsPage({
     <>
       <SectionHeader />
       <Suspense fallback={null}>
-        <CampaignPrompts user={user} keys={["new_leads", "lead_follow_up", "lead_close_out"]} title="Lead campaigns" />
+        <CampaignPrompts
+          user={user}
+          keys={["new_leads", "lead_follow_up", "lead_close_out"]}
+          title="Lead campaigns"
+        />
       </Suspense>
       {reviews && <LeadsTabs view="all" suggested={suggestedCount} />}
       <LeadsList

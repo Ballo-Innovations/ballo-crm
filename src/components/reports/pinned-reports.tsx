@@ -22,11 +22,16 @@ export async function PinnedReports({ user }: { user: SessionUser }) {
         </Link>
       </div>
       {pinned === "error" ? (
-        <p className="bg-card rounded-card text-mute p-4 text-sm">Your pinned reports didn&apos;t load. Reload to try again.</p>
+        <p className="bg-card rounded-card text-mute p-4 text-sm">
+          Your pinned reports didn&apos;t load. Reload to try again.
+        </p>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {pinned.map(({ report, result }) => (
-            <article key={report.id} className="bg-card rounded-card flex min-w-0 flex-col gap-3 p-4 md:p-[26px]">
+            <article
+              key={report.id}
+              className="bg-card rounded-card flex min-w-0 flex-col gap-3 p-4 md:p-[26px]"
+            >
               <Link href={`/reports?r=${report.id}`} className="font-semibold hover:underline">
                 {report.name}
               </Link>

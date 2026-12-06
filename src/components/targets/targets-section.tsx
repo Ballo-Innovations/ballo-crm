@@ -130,7 +130,11 @@ function Figures({ f }: { f: TargetFigures }) {
   return (
     <>
       <td className={cell} data-col="target">
-        {f.target === null ? <span className="text-mute">No target set</span> : money(fmt, f.target)}
+        {f.target === null ? (
+          <span className="text-mute">No target set</span>
+        ) : (
+          money(fmt, f.target)
+        )}
       </td>
       <td className={`${cell} font-bold`} data-col="closed">
         {money(fmt, f.closed)}

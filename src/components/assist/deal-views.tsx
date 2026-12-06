@@ -57,7 +57,9 @@ export function DealSentence({
     <button
       type="button"
       onClick={() => onEdit(field)}
-      aria-label={value ? `${ask.replace("?", "")}: ${value}. Change it` : `Fill in ${ask.replace("?", "")}`}
+      aria-label={
+        value ? `${ask.replace("?", "")}: ${value}. Change it` : `Fill in ${ask.replace("?", "")}`
+      }
       className={cn(
         "focus-visible:ring-ink mx-0.5 rounded-sm border-b-2 px-1 outline-none focus-visible:ring-2",
         value ? "border-ink font-bold" : "border-bar2 text-mute font-medium",
@@ -72,7 +74,11 @@ export function DealSentence({
       <p className="text-[21px] leading-[1.75] font-medium" data-testid="deal-sentence">
         {slot("accountId", account, "which account?")} wants {slot("name", fields.name, "what?")}{" "}
         worth about{" "}
-        {slot("amount", amount > 0 ? `${fmt.symbol}${amount.toLocaleString("en-ZM")}` : undefined, "how much?")}
+        {slot(
+          "amount",
+          amount > 0 ? `${fmt.symbol}${amount.toLocaleString("en-ZM")}` : undefined,
+          "how much?",
+        )}
         , closing by {slot("closeDate", close, "when?")}
       </p>
       <input
@@ -161,7 +167,7 @@ export function BrutusAsksMissing({
     <div
       role="dialog"
       aria-label="Brutus asks"
-      className="bg-card ring-line fixed right-4 bottom-24 flex w-[min(320px,calc(100vw-2rem))] gap-2.5 rounded-[22px] p-3.5 shadow-lg ring-1 z-50 md:right-7 md:bottom-24"
+      className="bg-card ring-line fixed right-4 bottom-24 z-50 flex w-[min(320px,calc(100vw-2rem))] gap-2.5 rounded-[22px] p-3.5 shadow-lg ring-1 md:right-7 md:bottom-24"
     >
       <BrutusAvatar size={32} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">

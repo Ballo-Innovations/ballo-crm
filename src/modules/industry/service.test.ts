@@ -17,6 +17,7 @@ import {
   pathEnabled,
   resolveVocabulary,
   vocabularyPromptLine,
+  withArticle,
   word,
 } from "./service";
 import { FEATURE_KEYS, NOUN_KEYS, industrySettingsSchema } from "./types";
@@ -182,5 +183,13 @@ describe("vocabularyPromptLine (E20-09)", () => {
     expect(line).toContain("church or faith community");
     expect(line).toContain('accounts are called "Households"');
     expect(line).not.toContain("—");
+  });
+});
+
+describe("withArticle", () => {
+  it("picks a or an by the first letter", () => {
+    expect(withArticle("enquiry")).toBe("an enquiry");
+    expect(withArticle("admission")).toBe("an admission");
+    expect(withArticle("household")).toBe("a household");
   });
 });

@@ -167,3 +167,8 @@ export function vocabularyPromptLine(packKey: string | null | undefined, v: Voca
     .join(", ");
   return `This organisation is a ${pack.name.toLowerCase()}. In its CRM ${words}. Use its words, not sales jargon it does not use.`;
 }
+
+/** "a" or "an" before a word, by its first letter: "an enquiry", "a household". */
+export function withArticle(w: string): string {
+  return `${/^[aeiou]/i.test(w) ? "an" : "a"} ${w}`;
+}

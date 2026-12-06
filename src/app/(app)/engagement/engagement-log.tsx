@@ -1,7 +1,7 @@
 "use client";
 
+import { useVocabulary, useWord } from "@/components/industry/industry-provider";
 import type { LabelGroups } from "@/modules/industry/types";
-import { useVocabulary } from "@/components/industry/industry-provider";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Mail, MessageSquareText, Mic } from "lucide-react";
 
@@ -98,6 +98,7 @@ export function EngagementLog({
   canLog: boolean;
   accounts: AccountChoice[];
 }) {
+  const w = useWord();
   const ENGAGEMENT_TYPE_LABEL = useVocabulary().labels.engagementType;
   const router = useRouter();
   const pathname = usePathname();
@@ -150,7 +151,7 @@ export function EngagementLog({
       <section className="bg-card rounded-card min-w-0 flex-1 p-4 md:p-[26px]">
         {result.grandTotal === 0 ? (
           <EmptyState
-            title="No engagement logged yet"
+            title={`No ${w("engagement", { plural: true, lower: true })} logged yet`}
             text={`Log a ${ENGAGEMENT_TYPE_LABEL.DC_TOUR.toLowerCase()}, ${ENGAGEMENT_TYPE_LABEL.DEMO.toLowerCase()}, ${ENGAGEMENT_TYPE_LABEL.EVENT.toLowerCase()} or ${ENGAGEMENT_TYPE_LABEL.MEETING.toLowerCase()}. Each one lifts the engagement score.`}
             actions={logButton}
           />
@@ -289,6 +290,7 @@ const SELECT_CLASS =
   "bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none";
 
 function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () => void }) {
+  const w = useWord();
   const ENGAGEMENT_TYPE_LABEL = useVocabulary().labels.engagementType;
   const fmt = useFormat();
   const today = fmt.isoDate(new Date());
@@ -521,7 +523,7 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
             />
             <PillField
               name="productCode"
-              label="Product (optional, for demos)"
+              label={`${w("product")} (optional)`}
               error={errors.productCode}
             />
 
@@ -543,7 +545,7 @@ function LogForm({ accounts, onDone }: { accounts: AccountChoice[]; onDone: () =
           Cancel
         </AppButton>
         <AppButton type="submit" variant="primary" loading={saving}>
-          {saving ? "Saving…" : "Save event"}
+          {saving ? "Saving…" : `Save ${w("engagement", { lower: true })}`}
         </AppButton>
       </DrawerActions>
     </form>

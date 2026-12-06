@@ -271,8 +271,7 @@ function DeliveryLog({ deliveries }: { deliveries: DeliveryRow[] }) {
             <span className="font-semibold">{EVENT_LABEL[d.event] ?? d.event}</span>
             <Pill strong={d.status === "FAILED"}>{STATUS_LABEL[d.status]}</Pill>
             <span className="text-mute">
-              {fmt.relative(d.createdAt)} · {d.attempts}{" "}
-              {d.attempts === 1 ? "attempt" : "attempts"}
+              {fmt.relative(d.createdAt)} · {d.attempts} {d.attempts === 1 ? "attempt" : "attempts"}
               {d.responseCode !== null ? ` · ${d.responseCode}` : ""}
               {d.status === "PENDING" && d.attempts > 0 && d.nextAttemptAt
                 ? ` · next try ${fmt.relative(d.nextAttemptAt)}`

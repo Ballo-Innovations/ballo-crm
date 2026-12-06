@@ -1,6 +1,7 @@
 "use client";
 
 import { useWord } from "@/components/industry/industry-provider";
+import { withArticle } from "@/modules/industry/service";
 import { Term } from "@/components/shared/term";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -331,8 +332,8 @@ export function PipelineBoard({
         {result.grandTotal === 0 ? (
           <div className="bg-card rounded-card p-4 md:p-[26px]">
             <EmptyState
-              title="No deals yet"
-              text="Convert a qualified lead, or add an opportunity from an account, and it lands here."
+              title={`No ${w("deal", { plural: true, lower: true })} yet`}
+              text={`Convert a qualified ${w("lead", { lower: true })}, or add ${withArticle(w("deal", { lower: true }))} from ${withArticle(w("account", { lower: true }))}, and it lands here.`}
               actions={
                 canCreate ? (
                   <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>

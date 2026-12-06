@@ -22,6 +22,7 @@ import { NAV_ICONS } from "@/components/shell/nav-icons";
 import { matchTab } from "@/components/shell/section-tabs";
 import { useIndustry } from "@/components/industry/industry-provider";
 import { localiseNav } from "@/modules/industry/nav";
+import { word } from "@/modules/industry/service";
 import { NotificationBell } from "@/components/shell/notification-bell";
 import { QuickAdd } from "@/components/shell/quick-add";
 import { TasksButton } from "@/components/shell/tasks-button";
@@ -328,7 +329,9 @@ export function AppShell({
                 className="bg-card text-mute order-last flex h-11 w-full items-center gap-2.5 rounded-2xl px-3.5 text-left text-[15px] md:order-none md:max-w-[520px] md:flex-1"
               >
                 <Search className="size-[17px]" />
-                <span className="flex-1 truncate">Search accounts, leads, opportunities…</span>
+                <span className="flex-1 truncate">
+                  {`Search ${word(industry.vocabulary, "account", { plural: true, lower: true })}, ${word(industry.vocabulary, "lead", { plural: true, lower: true })}, ${word(industry.vocabulary, "deal", { plural: true, lower: true })}…`}
+                </span>
                 <kbd className="border-line bg-soft hidden rounded-md border px-1.5 py-0.5 font-sans text-xs md:inline">
                   ⌘K
                 </kbd>

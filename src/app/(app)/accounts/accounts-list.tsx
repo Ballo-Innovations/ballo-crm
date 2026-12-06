@@ -1,8 +1,8 @@
 "use client";
 
 import type { LabelGroups } from "@/modules/industry/types";
-import { useVocabulary } from "@/components/industry/industry-provider";
-import { useWord } from "@/components/industry/industry-provider";
+import { useVocabulary, useWord } from "@/components/industry/industry-provider";
+import { withArticle } from "@/modules/industry/service";
 import type { SeverityCount } from "@/modules/cases/types";
 import { useOptimistic, useTransition, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -284,7 +284,7 @@ export function AccountsList({
                     icon={Plus}
                     onClick={() => router.push("/leads?open=new")}
                   >
-                    {`Add a ${w("lead", { lower: true })}`}
+                    {`Add ${withArticle(w("lead", { lower: true }))}`}
                   </AppButton>
                 </>
               ) : null

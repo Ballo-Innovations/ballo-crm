@@ -38,6 +38,10 @@ export default async function DashboardPage() {
   // E20-10: the visit is named in the organisation's words.
   const visit = (await getIndustryView(user.organisationId)).vocabulary.labels.engagementType
     .DC_TOUR;
+  // E20-06: no forecast panels while the organisation has the forecast switched off.
+  const showForecast = !(await getIndustryView(user.organisationId)).disabledFeatures.includes(
+    "forecast",
+  );
 
   if (!can(user, "dashboards.executive")) {
     return (
@@ -121,26 +125,28 @@ export default async function DashboardPage() {
             href="/pipeline"
           />
         </div>
-        <div data-testid="kpi-forecast">
-          <KpiCard
-            icon={CalendarRange}
-            value={
-              <>
-                {fmt.moneyCompact(kpis.quarter.commit)}
-                <span className="text-mute text-base font-semibold">
-                  {" "}
-                  / {fmt.moneyCompact(kpis.quarter.best)}
-                </span>
-              </>
-            }
-            label={
-              <>
-                Forecast {kpis.quarter.label}: <Term k="commit">likely</Term> /{" "}
-                <Term k="bestCase">possible</Term>
-              </>
-            }
-          />
-        </div>
+        {showForecast && (
+          <div data-testid="kpi-forecast">
+            <KpiCard
+              icon={CalendarRange}
+              value={
+                <>
+                  {fmt.moneyCompact(kpis.quarter.commit)}
+                  <span className="text-mute text-base font-semibold">
+                    {" "}
+                    / {fmt.moneyCompact(kpis.quarter.best)}
+                  </span>
+                </>
+              }
+              label={
+                <>
+                  Forecast {kpis.quarter.label}: <Term k="commit">likely</Term> /{" "}
+                  <Term k="bestCase">possible</Term>
+                </>
+              }
+            />
+          </div>
+        )}
         <div data-testid="kpi-winrate">
           <KpiCard
             icon={Percent}
@@ -166,45 +172,49 @@ export default async function DashboardPage() {
         <TodayColumns user={user} />
       </Suspense>
 
-      <section
-        aria-labelledby="forecast-h"
-        className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
-      >
-        <div>
-          <h2 id="forecast-h" className="text-lg font-semibold">
-            Forecast by month
-          </h2>
-          <p className="text-mute max-w-[70ch] text-sm">
-            A year, by expected close month. Closed is what was won. Likely is the weighted value of
-            open Gold and Platinum deals; possible is the weighted value of every open deal, so
-            likely is always part of it.
-          </p>
-        </div>
-        <ForecastChart months={forecast} />
-      </section>
-
-      <section
-        aria-labelledby="vsi-h"
-        className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
-      >
-        <div className="flex flex-wrap items-end justify-between gap-2">
+      {showForecast && (
+        <section
+          aria-labelledby="forecast-h"
+          className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
+        >
           <div>
-            <h2 id="vsi-h" className="text-lg font-semibold">
-              Vertical Sales Index
+            <h2 id="forecast-h" className="text-lg font-semibold">
+              Forecast by month
             </h2>
-            <p className="text-mute text-sm">
-              Sectors ranked by annual recurring revenue, with the change in rank this quarter.
+            <p className="text-mute max-w-[70ch] text-sm">
+              A year, by expected close month. Closed is what was won. Likely is the weighted value
+              of open Gold and Platinum deals; possible is the weighted value of every open deal, so
+              likely is always part of it.
             </p>
           </div>
-          <Link
-            href="/forecast"
-            className="bg-soft hover:bg-line rounded-full px-3.5 py-2 text-[13px] font-semibold"
-          >
-            Open Forecast
-          </Link>
-        </div>
-        <VsiTable rows={vsi} currency={fmt.currency} linkToSector />
-      </section>
+          <ForecastChart months={forecast} />
+        </section>
+      )}
+
+      {showForecast && (
+        <section
+          aria-labelledby="vsi-h"
+          className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 id="vsi-h" className="text-lg font-semibold">
+                Vertical Sales Index
+              </h2>
+              <p className="text-mute text-sm">
+                Sectors ranked by annual recurring revenue, with the change in rank this quarter.
+              </p>
+            </div>
+            <Link
+              href="/forecast"
+              className="bg-soft hover:bg-line rounded-full px-3.5 py-2 text-[13px] font-semibold"
+            >
+              Open Forecast
+            </Link>
+          </div>
+          <VsiTable rows={vsi} currency={fmt.currency} linkToSector />
+        </section>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
         <section

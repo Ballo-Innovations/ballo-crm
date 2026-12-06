@@ -5,7 +5,15 @@
 // (pencil) is always last. The form stays mounted while hidden, so an AI view fills its fields
 // and the person checks them in the Form view before saving.
 
-import { createContext, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { Mic, PencilLine, Square, type LucideIcon } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
@@ -67,7 +75,11 @@ export function InputViews({
   };
   const current = all.find((v) => v.key === view) ?? all[0];
   const id = useId();
-  const api: ViewsApi = { view: current?.key ?? FORM_VIEW, show: setView, showForm: () => setView(FORM_VIEW) };
+  const api: ViewsApi = {
+    view: current?.key ?? FORM_VIEW,
+    show: setView,
+    showForm: () => setView(FORM_VIEW),
+  };
 
   return (
     <ViewsContext.Provider value={api}>
@@ -259,7 +271,12 @@ type Recognition = {
   interimResults: boolean;
   start: () => void;
   stop: () => void;
-  onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onresult:
+    | ((e: {
+        resultIndex: number;
+        results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>;
+      }) => void)
+    | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
 };
@@ -267,7 +284,10 @@ type RecognitionCtor = new () => Recognition;
 
 function recognitionCtor(): RecognitionCtor | null {
   if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+  const w = window as unknown as {
+    SpeechRecognition?: RecognitionCtor;
+    webkitSpeechRecognition?: RecognitionCtor;
+  };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
@@ -324,7 +344,8 @@ export function TalkView({
       setText(base.current + heard.trim());
     };
     r.onerror = (e) => {
-      if (e.error !== "aborted") notify.error(SPEECH_ERRORS[e.error] ?? "Brutus could not hear that. Try again.");
+      if (e.error !== "aborted")
+        notify.error(SPEECH_ERRORS[e.error] ?? "Brutus could not hear that. Try again.");
     };
     r.onend = () => setListening(false);
     rec.current = r;
@@ -340,11 +361,15 @@ export function TalkView({
         aria-pressed={listening}
         aria-label={listening ? "Stop listening" : "Start talking"}
         className={cn(
-          "bg-ink text-shell focus-visible:ring-ink grid size-[72px] place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-offset-4 transition-shadow",
+          "bg-ink text-shell focus-visible:ring-ink grid size-[72px] place-items-center rounded-full transition-shadow outline-none focus-visible:ring-2 focus-visible:ring-offset-4",
           listening && "shadow-[0_0_0_10px_var(--line),0_0_0_20px_var(--soft)]",
         )}
       >
-        {listening ? <Square aria-hidden className="size-6" /> : <Mic aria-hidden className="size-7" />}
+        {listening ? (
+          <Square aria-hidden className="size-6" />
+        ) : (
+          <Mic aria-hidden className="size-7" />
+        )}
       </button>
       <p className="text-mute text-[13px]" aria-live="polite">
         {listening ? "Listening… tap to stop" : text ? "Check what Brutus heard" : hint}
@@ -424,7 +449,11 @@ export function DropView({
       }
       return;
     }
-    if (file.type.startsWith("text/") || TEXT_FILE.test(file.name) || file.type === "message/rfc822") {
+    if (
+      file.type.startsWith("text/") ||
+      TEXT_FILE.test(file.name) ||
+      file.type === "message/rfc822"
+    ) {
       const body = (await file.text()).slice(0, MAX_TEXT_FILE);
       setText(body);
       onText(body);
@@ -470,7 +499,9 @@ export function DropView({
         )}
       >
         <span className="text-[14px] font-semibold">{pending ? "Brutus is reading…" : hint}</span>
-        <span className="text-mute text-[12px]">Drop it here, or click to pick a file or take a photo</span>
+        <span className="text-mute text-[12px]">
+          Drop it here, or click to pick a file or take a photo
+        </span>
         <input
           ref={input}
           type="file"

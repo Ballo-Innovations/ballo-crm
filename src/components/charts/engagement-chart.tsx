@@ -88,7 +88,7 @@ export function EngagementChart({
         <p className="text-mute py-10 text-center text-sm" data-testid="engagement-chart-empty">
           {filtered
             ? "No events in the last 12 months match these filters."
-            : "No events in the last 12 months yet. Log a tour, demo or meeting to see it here."}
+            : `No events in the last 12 months yet. Log a ${ENGAGEMENT_TYPE_LABEL.DC_TOUR.toLowerCase()}, ${ENGAGEMENT_TYPE_LABEL.DEMO.toLowerCase()} or ${ENGAGEMENT_TYPE_LABEL.MEETING.toLowerCase()} to see it here.`}
         </p>
       ) : (
         <>

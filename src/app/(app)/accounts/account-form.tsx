@@ -1,7 +1,6 @@
 "use client";
 
-import { useVocabulary } from "@/components/industry/industry-provider";
-import { useWord } from "@/components/industry/industry-provider";
+import { useFeature, useVocabulary, useWord } from "@/components/industry/industry-provider";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ClipboardPaste, ExternalLink, Search } from "lucide-react";
@@ -70,6 +69,7 @@ export function AccountForm({
   owners: { id: string; name: string }[];
   onDone: () => void;
 }) {
+  const keyAccounts = useFeature("keyAccounts");
   const LIFECYCLE_LABEL = useVocabulary().labels.lifecycle;
   const TIER_LABEL = useVocabulary().labels.tier;
   const w = useWord();
@@ -291,9 +291,11 @@ export function AccountForm({
                 LIFECYCLES.map((l) => [l, LIFECYCLE_LABEL[l]]),
               )}
             </div>
-            <p className="text-mute pt-1 pl-1 text-xs">
-              Tier 1 and Tier 2 accounts are strategic: they show on the ABM tab.
-            </p>
+            {keyAccounts && (
+              <p className="text-mute pt-1 pl-1 text-xs">
+                {`${TIER_LABEL.TIER1} and ${TIER_LABEL.TIER2} ${w("account", { plural: true, lower: true })} are strategic: they show on the key ${w("account", { plural: true, lower: true })} tab.`}
+              </p>
+            )}
             {owners.length > 0 &&
               select("ownerId", "Owner", account.ownerId, [
                 ...(creating
@@ -340,7 +342,7 @@ export function AccountForm({
           Cancel
         </AppButton>
         <AppButton type="submit" loading={saving}>
-          {creating ? "Create account" : "Save account"}
+          {`${creating ? "Create" : "Save"} ${w("account", { lower: true })}`}
         </AppButton>
       </DrawerActions>
     </form>
@@ -358,6 +360,7 @@ function ResearchView({
   onValues: (values: Record<string, string>, source: "brutus" | "rules") => void;
   onDone: () => void;
 }) {
+  const w = useWord();
   const [name, setName] = useState("");
   const [result, setResult] = useState<ResearchResult | null>(null);
   const [pending, start] = useTransition();
@@ -379,8 +382,8 @@ function ResearchView({
   return (
     <div className="flex flex-col gap-2.5">
       <input
-        aria-label="Company name"
-        placeholder="Company name, for example Kafue Agro"
+        aria-label={`${w("account")} name`}
+        placeholder={`${w("account")} name`}
         value={name}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
