@@ -313,7 +313,7 @@ export function PipelineBoard({
     },
     {
       key: "sector",
-      label: "Sector",
+      label: w("sector"),
       options: sectorFilterOptions(sectors),
     },
   ];

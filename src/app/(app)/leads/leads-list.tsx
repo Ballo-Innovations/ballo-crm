@@ -1,6 +1,6 @@
 "use client";
 
-import { useWord } from "@/components/industry/industry-provider";
+import { useOrganisationFieldWord, useWord } from "@/components/industry/industry-provider";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Inbox, Mic, Plus } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -210,6 +210,7 @@ export function LeadsList({
   fill?: Record<string, string> | null;
 }) {
   const w = useWord();
+  const orgWord = useOrganisationFieldWord();
   const router = useRouter();
   const pathname = usePathname();
   const { options: sectors } = useSectors();
@@ -292,7 +293,12 @@ export function LeadsList({
                   searchPlaceholder="Search company, contact or email"
                   search={view.q}
                   onSearchChange={(q) => go({ q })}
-                  groups={[...groups(sectors), ...customFilterGroups(cfDefs)]}
+                  groups={[
+                    ...groups(sectors).map((g) =>
+                      g.key === "sector" ? { ...g, label: w("sector") } : g,
+                    ),
+                    ...customFilterGroups(cfDefs),
+                  ]}
                   selected={{
                     status: view.status,
                     sector: view.sector,
@@ -368,7 +374,13 @@ export function LeadsList({
                   label="Leads"
                   rows={result.rows}
                   columns={[
-                    ...(nurtureView ? NURTURE_COLUMNS : COLUMNS),
+                    ...(nurtureView ? NURTURE_COLUMNS : COLUMNS).map((c) =>
+                      c.key === "sector"
+                        ? { ...c, header: w("sector") }
+                        : c.key === "company"
+                          ? { ...c, header: orgWord }
+                          : c,
+                    ),
                     ...customColumns<LeadRow>(cfDefs, view.cols),
                   ]}
                   sort={
@@ -449,7 +461,7 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
     ["Contact", lead.contactName],
     ["Email", lead.email],
     ["Phone", lead.phone && formatPhone(lead.phone)],
-    ["Sector", lead.sector && <SectorName sector={lead.sector} />],
+    [w("sector"), lead.sector && <SectorName sector={lead.sector} />],
     ["Came in via", CHANNEL_LABEL[lead.channel]],
     ["Kind", !lead.kind || lead.kind === "NEW_BUSINESS" ? null : LEAD_KIND_LABEL[lead.kind]],
     [w("account"), lead.account?.name ?? null],
@@ -518,6 +530,7 @@ function LeadForm({
   onCancel: () => void;
 }) {
   const w = useWord();
+  const orgWord = useOrganisationFieldWord();
   const form = useRef<HTMLFormElement>(null);
   const { options: sectors } = useSectors();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -683,7 +696,7 @@ function LeadForm({
             )}
             <PillField
               name="company"
-              label="Company"
+              label={orgWord}
               defaultValue={lead?.company}
               error={errors.company}
             />
@@ -716,7 +729,7 @@ function LeadForm({
 
             <label className="flex flex-col gap-1.5 pt-3">
               <span className={cn("text-[13px] font-semibold", errors.sector && "text-danger")}>
-                Sector (optional)
+                {w("sector")} (optional)
               </span>
               <select
                 name="sector"

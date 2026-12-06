@@ -297,7 +297,12 @@ export function AccountsList({
               searchPlaceholder={`Search ${w("account", { plural: true, lower: true })} or ${w("contact", { plural: true, lower: true })}`}
               search={view.q}
               onSearchChange={(q) => go({ q })}
-              groups={[...groups(sectors, vocabulary.labels), ...customFilterGroups(cfDefs)]}
+              groups={[
+                ...groups(sectors, vocabulary.labels).map((g) =>
+                  g.key === "sector" ? { ...g, label: w("sector") } : g,
+                ),
+                ...customFilterGroups(cfDefs),
+              ]}
               selected={{
                 sector: view.sector,
                 tier: view.tier,
@@ -359,7 +364,9 @@ export function AccountsList({
                   rows={result.rows}
                   columns={[
                     { ...COLUMNS(vocabulary.labels)[0], header: w("account") },
-                    ...COLUMNS(vocabulary.labels).slice(1),
+                    ...COLUMNS(vocabulary.labels)
+                      .slice(1)
+                      .map((c) => (c.key === "sector" ? { ...c, header: w("sector") } : c)),
                     ...customColumns<AccountRow>(cfDefs, view.cols),
                   ]}
                   getRowId={(r) => r.id}

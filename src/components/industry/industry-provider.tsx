@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 
-import { DEFAULT_VOCABULARY, word } from "@/modules/industry/service";
+import { DEFAULT_VOCABULARY, word, organisationFieldWord } from "@/modules/industry/service";
 import type { FeatureKey, IndustryView, NounKey, Vocabulary } from "@/modules/industry/types";
 
 const IndustryContext = createContext<IndustryView>({
@@ -38,6 +38,11 @@ export function useVocabulary(): Vocabulary {
 export function useWord(): (noun: NounKey, opts?: { plural?: boolean; lower?: boolean }) => string {
   const v = useVocabulary();
   return (noun, opts) => word(v, noun, opts);
+}
+
+/** The lead form's organisation field label ("Company" for B2B). */
+export function useOrganisationFieldWord(): string {
+  return organisationFieldWord(useVocabulary());
 }
 
 /** False when the organisation switched this feature off. */

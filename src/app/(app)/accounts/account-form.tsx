@@ -1,6 +1,7 @@
 "use client";
 
 import { useFeature, useVocabulary, useWord } from "@/components/industry/industry-provider";
+import { withArticle } from "@/modules/industry/service";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ClipboardPaste, ExternalLink, Search } from "lucide-react";
@@ -272,10 +273,10 @@ export function AccountForm({
             <PillField name="name" label="Name" defaultValue={account.name} error={errors.name} />
             {select(
               "sector",
-              "Sector",
+              w("sector"),
               account.sector,
               offeredSectors(sectors, account.sector).map((s) => [s.key, sectorOptionLabel(s)]),
-              creating ? "Pick a sector" : undefined,
+              creating ? `Pick ${withArticle(w("sector", { lower: true }))}` : undefined,
             )}
             <div className="grid gap-x-3 sm:grid-cols-2">
               {select(
