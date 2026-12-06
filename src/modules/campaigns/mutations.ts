@@ -108,6 +108,7 @@ async function loadPeople(
   input: { audience: string; channel: CampaignChannel; ids: string[]; playKey: CampaignKey | null },
   settings: CommsSettings,
   now: Date,
+  ownIds?: ReadonlySet<string>,
 ): Promise<Person[]> {
   const db = tenantDb(user.organisationId);
   const ids = [...new Set(input.ids)];
@@ -206,6 +207,7 @@ async function loadPeople(
           lastCampaignAt: last.get(c.id) ?? null,
           inSequence: enrolled.has(c.id),
           openCase: c.account._count.supportCases > 0,
+          ownMessage: ownIds?.has(c.id) ?? false,
           needsConsent: needsConsent && notCustomer,
           consent: c.account.consentMarketing,
         },
@@ -239,7 +241,7 @@ export async function launchCampaign(
   const input = parseInput(launchSchema, raw);
   await assertOrganisationWritable(user.organisationId);
   const settings = await commsSettings(user.organisationId);
-  const people = await loadPeople(user, input, settings, now);
+  const people = await loadPeople(user, input, settings, now, new Set(input.own.map((o) => o.id)));
   if (people.length === 0) throw new AppError("NOT_FOUND", "None of those people are available.");
 
   let scheduledAt: Date;
@@ -266,6 +268,9 @@ export async function launchCampaign(
     (input.playKey ? playOf(input.playKey).title : `Message to ${people.length} people`);
 
   const db = tenantDb(user.organisationId);
+  const fillLink = (t: string) =>
+    input.meetingLink ? t.replaceAll("{{meeting_link}}", input.meetingLink) : t;
+  const own = new Map(input.own.map((o) => [o.id, o]));
   const variants = input.variantB
     ? ([
         { key: "A", subject: input.subject, body: input.body },
@@ -309,7 +314,9 @@ export async function launchCampaign(
               return {
                 ...(input.audience === "leads" ? { leadId: p.id } : { contactId: p.id }),
                 address: p.address ?? "",
-                variant: variants ? variantFor(seed, p.id) : null,
+                variant: variants && !own.has(p.id) ? variantFor(seed, p.id) : null,
+                subject: own.has(p.id) ? fillLink(own.get(p.id)!.subject) || null : null,
+                body: own.has(p.id) ? fillLink(own.get(p.id)!.body) : null,
                 status: skip ? CampaignSendStatus.SKIPPED : CampaignSendStatus.QUEUED,
                 reason: skip,
               };
@@ -384,7 +391,14 @@ export async function dispatchCampaign(
       materialId: true,
       sends: {
         where: { status: CampaignSendStatus.QUEUED },
-        select: { id: true, contactId: true, leadId: true, variant: true },
+        select: {
+          id: true,
+          contactId: true,
+          leadId: true,
+          variant: true,
+          subject: true,
+          body: true,
+        },
       },
     },
   });
@@ -422,10 +436,13 @@ export async function dispatchCampaign(
   for (const s of batch) {
     const pid = s.contactId ?? s.leadId ?? "";
     const person = byId.get(pid);
-    const content = variants?.find((v) => v.key === s.variant) ?? {
-      subject: campaign.subject ?? "",
-      body: campaign.body ?? "",
-    };
+    const content = (s.body
+      ? { subject: s.subject ?? campaign.subject ?? "", body: s.body }
+      : null) ??
+      variants?.find((v) => v.key === s.variant) ?? {
+        subject: campaign.subject ?? "",
+        body: campaign.body ?? "",
+      };
     const fields = person?.fields ?? {};
     const subject = personalise(content.subject, fields);
     let body = personalise(content.body, fields);

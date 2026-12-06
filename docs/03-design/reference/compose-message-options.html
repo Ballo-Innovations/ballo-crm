@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Compose modal options</title>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+:root{--shell:#fff;--main:#f5f4f0;--card:#fff;--ink:#141412;--mute:#6f6b62;--soft:#efede6;--line:#e7e4dc;--bar2:#e2ded3;--danger:#dc2626;--signal:#c6f25a;--scrim:rgb(0 0 0/.32)}
+*{box-sizing:border-box;margin:0}
+body{font-family:Urbanist,system-ui,sans-serif;background:var(--main);color:var(--ink);-webkit-font-smoothing:antialiased;font-size:15px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.top{position:sticky;top:0;z-index:20;background:var(--shell);border-bottom:1px solid var(--line);padding:14px 24px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.top h1{font-size:18px;font-weight:700;margin-right:auto}
+.seg{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:999px;flex-wrap:wrap}
+.seg button{height:34px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.intro{max-width:1100px;margin:20px auto 0;padding:0 24px;color:var(--mute);font-size:14px;line-height:1.5}
+.intro b{color:var(--ink)}
+.stage{display:flex;justify-content:center;padding:24px 16px 60px}
+.modal{background:var(--card);border-radius:28px;width:100%;max-width:760px;box-shadow:0 30px 80px rgb(0 0 0/.12);display:flex;flex-direction:column;max-height:none}
+.modal.wide{max-width:1040px}
+.mh{padding:24px 28px 0;display:flex;align-items:flex-start;gap:12px}
+.mh h2{font-size:22px;font-weight:700}
+.mh p{color:var(--mute);font-size:14px;margin-top:2px}
+.x{margin-left:auto;width:40px;height:40px;border-radius:999px;background:var(--soft);display:grid;place-items:center}
+.steps{display:flex;gap:6px;padding:16px 28px 0;flex-wrap:wrap}
+.step{height:32px;padding:0 12px;border-radius:999px;background:var(--soft);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.step.on{background:var(--ink);color:#fff}
+.mb{padding:18px 28px 20px;display:flex;flex-direction:column;gap:14px}
+.mf{border-top:1px solid var(--line);padding:16px 28px;display:flex;align-items:center;gap:10px}
+.mf .sum{color:var(--mute);font-size:13px;margin-right:auto}
+.btn{height:44px;padding:0 18px;border-radius:999px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.btn.p{background:var(--ink);color:#fff}
+.btn.s{border:1.5px solid var(--ink)}
+.btn.sm{height:34px;padding:0 12px;font-size:13px}
+.btn.q{background:var(--soft)}
+.chip{height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--line);font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:6px;background:var(--card)}
+.chip[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.lbl{font-size:13px;font-weight:600}
+.mute{color:var(--mute)}
+.small{font-size:12px}
+.field{background:var(--soft);border-radius:16px;padding:13px 16px;width:100%;border:0;outline:none;line-height:1.55}
+.field:focus{box-shadow:0 0 0 2px var(--ink)}
+textarea.field{resize:vertical;min-height:180px}
+.tok{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:13px;font-weight:600;line-height:22px}
+.editor{background:var(--soft);border-radius:16px;padding:14px 16px;line-height:1.75;min-height:180px;outline:none;white-space:pre-wrap}
+.editor:focus{box-shadow:0 0 0 2px var(--ink)}
+.bru{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:18px;padding:10px 12px;flex-wrap:wrap}
+.bru .ic{width:30px;height:30px;border-radius:999px;background:var(--ink);color:var(--signal);display:grid;place-items:center}
+.bru .t{font-size:13px;line-height:1.4;flex:1;min-width:200px}
+.sel{background:var(--card);border-radius:999px;height:30px;padding:0 10px;font-size:12px;font-weight:600;border:0}
+.pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--soft);white-space:nowrap}
+.pill.sig{background:var(--signal);color:#0d0d0d}
+.pill.ink{background:var(--ink);color:#fff}
+.av{width:30px;height:30px;border-radius:999px;background:var(--bar2);display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
+.card{border:1px solid var(--line);border-radius:20px;padding:14px 16px}
+.why{font-size:12px;color:var(--mute);display:flex;gap:6px;align-items:flex-start;line-height:1.45}
+.why svg{width:13px;height:13px;margin-top:2px}
+.skel{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--soft),var(--line),var(--soft));background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+.opts{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:18px}
+.opts>div{display:flex;align-items:center;gap:10px;padding:12px 14px;font-size:14px}
+.opts>div+div{border-top:1px solid var(--line)}
+.opts .v{margin-left:auto;color:var(--mute);font-size:13px;display:flex;align-items:center;gap:6px}
+/* option B split */
+.split{display:grid;grid-template-columns:290px 1fr;min-height:520px}
+.plist{border-right:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:4px}
+.pr{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:16px;text-align:left;width:100%}
+.pr:hover{background:var(--soft)}
+.pr[aria-current=true]{background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.pr .n{font-size:14px;font-weight:600}
+.pr .c{font-size:12px;color:var(--mute)}
+.pane{padding:18px 22px;display:flex;flex-direction:column;gap:12px}
+/* option C */
+.stack{display:flex;flex-direction:column;gap:10px}
+.rc{border:1px solid var(--line);border-radius:20px}
+.rc summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer}
+.rc summary::-webkit-details-marker{display:none}
+.rc[open] summary{border-bottom:1px solid var(--line)}
+.rc .bd{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.mobile-only{display:none}
+@media (max-width:700px){
+ .stage{padding:0}
+ .modal,.modal.wide{border-radius:24px 24px 0 0;max-width:none;min-height:100vh}
+ .mh,.steps,.mb,.mf{padding-left:18px;padding-right:18px}
+ .split{grid-template-columns:1fr}
+ .plist{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;overflow-x:auto;padding:10px 14px}
+ .plist .pr{min-width:210px;flex:none}
+ .plist .hd{display:none}
+ .pane{padding:16px 18px}
+ .mf{flex-wrap:wrap}
+ .mf .sum{width:100%}
+ .mf .btn.p{flex:1;justify-content:center}
+ .top{padding:12px 16px}
+ .intro{padding:0 16px}
+ .desk-only{display:none}
+ .mobile-only{display:initial}
+}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Compose modal: options</h1>
+  <div class="seg" role="group" aria-label="Option">
+    <button data-o="A" aria-pressed="true">A · Draft + exceptions</button>
+    <button data-o="B" aria-pressed="false">B · Per-person split</button>
+    <button data-o="C" aria-pressed="false">C · Review queue</button>
+  </div>
+  <div class="seg" role="group" aria-label="State">
+    <button data-s="ready" aria-pressed="true">Drafted</button>
+    <button data-s="loading" aria-pressed="false">Drafting</button>
+    <button data-s="down" aria-pressed="false">Brutus down</button>
+  </div>
+</div>
+<p class="intro" id="intro"></p>
+<div class="stage" id="stage"></div>
+
+<template id="A">
+<div class="modal">
+  <div class="mh"><div><h2>Upcoming renewals</h2><p>Renew campaign · Email to 5 people</p></div><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="steps"><span class="step">✓ Audience</span><span class="step">✓ Recipients</span><span class="step on">3 Message</span></div>
+  <div class="mb">
+    <div class="row" role="radiogroup" aria-label="Channel"><button class="chip" aria-pressed="false">SMS</button><button class="chip" aria-pressed="true">Email</button><button class="chip" aria-pressed="false">WhatsApp</button></div>
+    <div data-show="ready" class="bru"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></span><p class="t"><b>Brutus drafted this for your 5 renewals.</b> 3 get this message, 2 get their own because of what is happening on their account.</p><select class="sel" aria-label="Tone"><option>Formal</option><option>Friendly</option></select><select class="sel" aria-label="Language"><option>English</option><option>Bemba</option><option>Nyanja</option></select><button class="btn sm s"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>Redraft</button></div>
+    <div data-show="loading" class="bru"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></span><p class="t"><b>Brutus is reading 5 accounts…</b> contracts, open tickets and recent emails.</p></div>
+    <div data-show="down" class="bru"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg></span><p class="t"><b>Brutus is not available right now.</b> This is the standard renewal message, the same for everyone. Edit it or try again.</p><button class="btn sm s">Try again</button></div>
+
+    <div class="lbl">Message for 3 people</div>
+    <div data-show="loading" style="display:flex;flex-direction:column;gap:10px;background:var(--soft);border-radius:16px;padding:18px"><div class="skel" style="width:40%"></div><div class="skel"></div><div class="skel" style="width:85%"></div><div class="skel" style="width:60%"></div></div>
+    <input data-show="ready down" class="field" aria-label="Subject" value="Your contract renews on 28 Jan 2027" />
+    <div data-show="ready down" class="editor" contenteditable="true" aria-label="Message">Hi <span class="tok">First name</span>,
+
+Your contract with us renews on <span class="tok">Renewal date</span>. Before then I would like to review how the service has worked for <span class="tok">Company</span> and whether anything should change.
+
+Could we find 30 minutes in the next two weeks?
+
+Kind regards,
+<span class="tok">Your name</span></div>
+    <div data-show="ready down" class="row"><span class="small mute">Insert</span><button class="chip">+ First name</button><button class="chip">+ Company</button><button class="chip">+ Renewal date</button><button class="chip">+ Meeting link</button><span class="small mute" style="margin-left:auto">283 characters</span></div>
+
+    <div data-show="ready" class="lbl" style="margin-top:4px">Written just for them</div>
+    <details data-show="ready" class="rc"><summary><span class="av">MS</span><div style="flex:1"><div style="font-weight:600;font-size:14px">Moses Sakala · Chambeshi Credit Union</div><div class="why"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>2 open outage tickets this month, so it opens with an apology and the fix.</div></div><span class="pill sig">Own message</span></summary><div class="bd"><input class="field" value="Before your renewal: fixing last month's outages" /><textarea class="field" style="min-height:140px">Hi Moses,
+
+I know the two outages at Chambeshi this month caused real trouble, and I am sorry. Our engineers replaced the faulty link on 2 Dec and it has been stable since.
+
+Your contract renews on 28 Jan 2027. Could we meet in the next two weeks so I can walk you through what changed?
+
+Kind regards,
+George</textarea><div class="row"><button class="btn sm q">Use the shared message instead</button></div></div></details>
+    <details data-show="ready" class="rc"><summary><span class="av">NB</span><div style="flex:1"><div style="font-weight:600;font-size:14px">Natasha Banda · Kafue Agro</div><div class="why"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>Usage up 40% this year, so it suggests the bigger plan.</div></div><span class="pill sig">Own message</span></summary><div class="bd"><textarea class="field" style="min-height:120px">Hi Natasha, ...</textarea></div></details>
+
+    <div class="opts">
+      <div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>When<span class="v">Best time, next working day <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span></div>
+      <div><svg viewBox="0 0 24 24"><path d="m21 8-9 9-5-5"/></svg>Attachment<span class="v">None <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span></div>
+      <div><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4 20h16L14 9V3"/></svg>A/B test<span class="v">Off <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    </div>
+  </div>
+  <div class="mf"><span class="sum">3 shared · 2 written for them</span><button class="btn s"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back</button><button class="btn p"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>Send to 5 people</button></div>
+</div>
+</template>
+
+<template id="B">
+<div class="modal wide">
+  <div class="mh"><div><h2>Upcoming renewals</h2><p>Renew campaign · Email to 5 people</p></div><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="steps"><span class="step">✓ Audience</span><span class="step">✓ Recipients</span><span class="step on">3 Message</span></div>
+  <div class="split" style="margin-top:14px;border-top:1px solid var(--line)">
+    <div class="plist" id="plist">
+      <div class="hd small mute" style="padding:4px 10px 8px;font-weight:600">5 people</div>
+      <button class="pr" aria-current="true" data-p="all"><span class="av" style="background:var(--ink);color:var(--signal)">✦</span><div><div class="n">Shared message</div><div class="c">3 people</div></div></button>
+      <button class="pr" data-p="ms"><span class="av">MS</span><div style="flex:1"><div class="n">Moses Sakala</div><div class="c">Chambeshi Credit Union</div></div><span class="pill sig">Own</span></button>
+      <button class="pr" data-p="nb"><span class="av">NB</span><div style="flex:1"><div class="n">Natasha Banda</div><div class="c">Kafue Agro</div></div><span class="pill sig">Own</span></button>
+      <button class="pr" data-p="x"><span class="av">CM</span><div style="flex:1"><div class="n">Chanda Mwila</div><div class="c">Lusaka Freight</div></div><span class="pill">Shared</span></button>
+      <button class="pr" data-p="x"><span class="av">JP</span><div style="flex:1"><div class="n">Joseph Phiri</div><div class="c">Copperbelt Mills</div></div><span class="pill">Shared</span></button>
+      <button class="pr" data-p="x"><span class="av">LZ</span><div style="flex:1"><div class="n">Linda Zulu</div><div class="c">Ndola Health</div></div><span class="pill">Shared</span></button>
+    </div>
+    <div class="pane">
+      <div class="row"><button class="chip" aria-pressed="false">SMS</button><button class="chip" aria-pressed="true">Email</button><button class="chip" aria-pressed="false">WhatsApp</button><span style="margin-left:auto" class="row"><select class="sel" style="background:var(--soft)" aria-label="Tone"><option>Formal</option></select><select class="sel" style="background:var(--soft)" aria-label="Language"><option>English</option></select><button class="btn sm s">Redraft</button></span></div>
+      <div data-show="ready" class="why" id="bwhy"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg><span>Brutus wrote one message for the 3 people with nothing unusual on their account. Pick a person to see what they will get.</span></div>
+      <div data-show="down" class="why"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg><span>Brutus is not available, so everyone gets the standard message. <a href="#" style="color:var(--ink);font-weight:600">Try again</a></span></div>
+      <div data-show="loading" style="display:flex;flex-direction:column;gap:10px;background:var(--soft);border-radius:16px;padding:18px"><div class="skel" style="width:40%"></div><div class="skel"></div><div class="skel" style="width:85%"></div></div>
+      <input data-show="ready down" class="field" id="bsub" aria-label="Subject" value="Your contract renews on {{renewal_date}}" />
+      <div data-show="ready down" class="editor" id="bbody" contenteditable="true" aria-label="Message">Hi <span class="tok">First name</span>,
+
+Your contract with us renews on <span class="tok">Renewal date</span>. Before then I would like to review how the service has worked for <span class="tok">Company</span> and whether anything should change.
+
+Could we find 30 minutes in the next two weeks?
+
+Kind regards,
+<span class="tok">Your name</span></div>
+      <div data-show="ready down" class="row small mute">Preview as <select class="sel" style="background:var(--soft)"><option>Chanda Mwila</option></select><span style="margin-left:auto">When: Best time · Attachment: none · A/B: off</span></div>
+    </div>
+  </div>
+  <div class="mf"><span class="sum">2 people have their own message</span><button class="btn s">Back</button><button class="btn p">Send to 5 people</button></div>
+</div>
+</template>
+
+<template id="C">
+<div class="modal">
+  <div class="mh"><div><h2>Upcoming renewals</h2><p>Renew campaign · Email to 5 people</p></div><button class="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="steps"><span class="step">✓ Audience</span><span class="step">✓ Recipients</span><span class="step on">3 Review</span><span class="step">4 Send</span></div>
+  <div class="mb">
+    <div data-show="ready" class="row" style="justify-content:space-between"><div><div style="font-weight:700;font-size:17px">Brutus wrote 5 emails</div><div class="small mute">Check each one. 2 need a look, the rest share one message.</div></div><div class="row"><select class="sel" style="background:var(--soft)" aria-label="Tone"><option>Formal</option></select><select class="sel" style="background:var(--soft)" aria-label="Language"><option>English</option></select></div></div>
+    <div data-show="loading" class="stack">
+      <div class="card" style="display:flex;gap:10px;align-items:center"><span class="av"></span><div style="flex:1;display:flex;flex-direction:column;gap:8px"><div class="skel" style="width:40%"></div><div class="skel" style="width:70%"></div></div></div>
+      <div class="card" style="display:flex;gap:10px;align-items:center"><span class="av"></span><div style="flex:1;display:flex;flex-direction:column;gap:8px"><div class="skel" style="width:30%"></div><div class="skel" style="width:60%"></div></div></div>
+      <p class="small mute">Brutus is reading contracts, tickets and recent emails for 5 accounts…</p>
+    </div>
+    <div data-show="down" class="bru"><span class="ic">!</span><p class="t"><b>Brutus is not available.</b> Everyone gets the standard message below.</p><button class="btn sm s">Try again</button></div>
+    <div data-show="ready" class="stack">
+      <details class="rc" open><summary><span class="av">MS</span><div style="flex:1"><div style="font-weight:600;font-size:14px">Moses Sakala · Chambeshi Credit Union</div><div class="why"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>2 outage tickets this month: opens with an apology.</div></div><span class="pill ink">Needs a look</span></summary><div class="bd"><input class="field" value="Before your renewal: fixing last month's outages"/><textarea class="field" style="min-height:150px">Hi Moses,
+
+I know the two outages at Chambeshi this month caused real trouble, and I am sorry. Our engineers replaced the faulty link on 2 Dec and it has been stable since.
+
+Your contract renews on 28 Jan 2027. Could we meet in the next two weeks?
+
+Kind regards,
+George</textarea><div class="row"><button class="btn sm p">Looks good</button><button class="btn sm q">Redraft this one</button></div></div></details>
+      <details class="rc"><summary><span class="av">NB</span><div style="flex:1"><div style="font-weight:600;font-size:14px">Natasha Banda · Kafue Agro</div><div class="why"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>Usage up 40%: suggests the bigger plan.</div></div><span class="pill ink">Needs a look</span></summary><div class="bd"><textarea class="field">Hi Natasha, ...</textarea></div></details>
+      <details class="rc"><summary><span class="av" style="background:var(--ink);color:var(--signal)">✦</span><div style="flex:1"><div style="font-weight:600;font-size:14px">Shared message · 3 people</div><div class="why">Chanda Mwila, Joseph Phiri, Linda Zulu</div></div><span class="pill">✓ Checked</span></summary><div class="bd"><div class="editor" contenteditable="true">Hi <span class="tok">First name</span>, your contract renews on <span class="tok">Renewal date</span>...</div></div></details>
+    </div>
+    <div data-show="down" class="editor" contenteditable="true">Hi <span class="tok">First name</span>,
+
+Your contract with us renews on <span class="tok">Renewal date</span>...</div>
+  </div>
+  <div class="mf"><span class="sum">1 of 3 checked</span><button class="btn s">Back</button><button class="btn p">Next: when to send</button></div>
+</div>
+</template>
+
+<script>
+const INTRO={
+A:"<b>A · One draft plus exceptions.</b> Brutus drafts as soon as you reach this step (no button). Most people share one message; people with something going on (outage, upsell, overdue invoice) get their own, each with a one-line reason. Fields show as chips, not {{codes}}. When, attachment and A/B fold into three rows at the bottom. Closest to today's modal.",
+B:"<b>B · Per-person split view.</b> A wider modal: the list of recipients on the left, each marked Shared or Own; click anyone to see and edit exactly what they get. Best when you want to check every person; on phone the list becomes a swipeable row.",
+C:"<b>C · Review queue.</b> Brutus writes everything, then you review it like an inbox: the ones that need a look come first and you tick them off. Timing, attachment and A/B move to a final Send step, so this screen is only about the words."};
+let o="A",s="ready";
+function render(){
+  const st=document.getElementById("stage");
+  st.innerHTML="";st.appendChild(document.getElementById(o).content.cloneNode(true));
+  document.getElementById("intro").innerHTML=INTRO[o];
+  st.querySelectorAll("[data-show]").forEach(e=>{e.style.display=e.dataset.show.split(" ").includes(s)?"":"none"});
+  st.querySelectorAll(".row[role=radiogroup] .chip, .pane .row .chip").forEach(c=>c.onclick=()=>{c.parentElement.querySelectorAll(".chip[aria-pressed]").forEach(x=>x.setAttribute("aria-pressed","false"));c.setAttribute("aria-pressed","true")});
+  st.querySelectorAll(".pr").forEach(p=>p.onclick=()=>{
+    st.querySelectorAll(".pr").forEach(x=>x.setAttribute("aria-current","false"));p.setAttribute("aria-current","true");
+    const sub=document.getElementById("bsub"),body=document.getElementById("bbody"),why=document.getElementById("bwhy");
+    if(p.dataset.p==="ms"){sub.value="Before your renewal: fixing last month's outages";body.textContent="Hi Moses,\n\nI know the two outages at Chambeshi this month caused real trouble, and I am sorry. Our engineers replaced the faulty link on 2 Dec and it has been stable since.\n\nYour contract renews on 28 Jan 2027. Could we meet in the next two weeks?\n\nKind regards,\nGeorge";why.lastElementChild.textContent="Own message: 2 outage tickets this month, so it opens with an apology.";}
+    else if(p.dataset.p==="nb"){sub.value="Your renewal, and room to grow";body.textContent="Hi Natasha,\n\nKafue Agro's usage is up 40% this year. With your renewal on 4 Feb, it may be the right time to look at the larger plan.\n\nKind regards,\nGeorge";why.lastElementChild.textContent="Own message: usage up 40% this year, so it suggests the bigger plan.";}
+    else{sub.value="Your contract renews on {{renewal_date}}";body.innerHTML=document.getElementById("B").content.querySelector("#bbody").innerHTML;why.lastElementChild.textContent=p.dataset.p==="all"?"Brutus wrote one message for the 3 people with nothing unusual on their account. Pick a person to see what they will get.":"This person gets the shared message. Edit it here to give them their own.";}
+  });
+}
+document.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{o=b.dataset.o;document.querySelectorAll("[data-o]").forEach(x=>x.setAttribute("aria-pressed",x===b));render()});
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{s=b.dataset.s;document.querySelectorAll("[data-s]").forEach(x=>x.setAttribute("aria-pressed",x===b));render()});
+render();
+</script>
+</body>
+</html>

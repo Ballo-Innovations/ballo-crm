@@ -2344,6 +2344,9 @@ model CampaignSend {
   createdLeadId  String?
   /// The provider's message id, to match delivery receipts.
   messageId      String?
+  /// A message written for this person alone (Brutus, compose step); null sends the shared one.
+  subject        String?
+  body           String?
 
   @@unique([campaignId, contactId])
   @@unique([campaignId, leadId])

@@ -653,6 +653,30 @@ the event log and chart; every message still becomes an EngagementEvent on the a
 - Messages go out through BalloAds (`getAdapter('sms' | 'email' | 'whatsapp')`); delivery
   receipts and replies come back through the BalloAds webhook.
 
+## New message, message step (decided: Brutus drafts, exceptions written for them)
+
+Reference: option A in `docs/03-design/reference/compose-message-options.html`. George chose this
+on 2026-12-06. Brutus always writes the message; the rep reviews it.
+
+- **Brutus drafts on arrival.** A campaign's message step opens with Brutus already writing (no
+  button to find). A bar at the top says what it did, in words: "Brutus drafted this for your 5
+  people. 3 get this message, 2 get their own because of what is happening on their account."
+  Tone, language, a saved template and **Redraft** sit in that bar. Without a campaign the rep
+  types what the message is for and presses "Write with Brutus".
+- **Own messages.** Brutus writes one person a message of their own when their account calls for
+  it (`OWN_RULES`: an open support case, at risk, or they wrote to us in the last 14 days), at
+  most 10 per send. Each shows as a card under "Written just for them": avatar, name and company,
+  the one-line reason, and a lime "Own message" pill; it opens to edit, with "Send them the shared
+  message instead". A message written for someone lifts the open-support-case hold for them.
+- **Personal fields are chips** ("First name", "Renewal date") in the subject and message, never
+  `{{codes}}`; "Insert" chips under the message add one at the cursor.
+- **Settings fold away:** When, Attachment, A/B test and Preview are rows (label, current value,
+  chevron) that open in place. The preview shows someone on the shared message.
+- **Footer:** "3 shared · 2 written for them", Back, and Send (disabled while Brutus writes).
+- **States:** writing (bar says what Brutus is reading, skeleton lines); drafted; Brutus not
+  available (alert icon, "This is the standard message, the same for everyone", Try again, and
+  no own messages, so nobody gets the template twice).
+
 ## Accessibility (rules)
 
 Target: WCAG 2.2 AA on every screen, checked with axe in CI and by hand with a keyboard.
