@@ -155,7 +155,7 @@ export function LeadProfileEditor({
                   />
                   <span
                     id={`lp-${key}-hint`}
-                    className={cn("text-[12px]", error ? "text-danger font-medium" : "text-mute")}
+                    className={cn("text-xs", error ? "text-danger font-medium" : "text-mute")}
                   >
                     {error ?? `One per line. ${meta.hint}`.trim()}
                   </span>
@@ -196,7 +196,7 @@ function Field({
       </span>
       {children}
       {error && (
-        <span data-field-error={name} className="text-danger text-[12px] font-medium">
+        <span data-field-error={name} className="text-danger text-xs font-medium">
           {error}
         </span>
       )}

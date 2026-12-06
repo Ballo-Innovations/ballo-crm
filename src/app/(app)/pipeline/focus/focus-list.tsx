@@ -82,7 +82,7 @@ export function FocusList({ list, showOwner }: { list: FocusListData; showOwner:
                 <span className="block text-base font-bold tabular-nums">
                   {fmt.moneyCompact(item.weightedValue)}
                 </span>
-                <span className="text-mute block text-[11px]">weighted</span>
+                <span className="text-mute block text-xs">weighted</span>
               </span>
               <Link
                 href={`/pipeline?open=${item.id}`}

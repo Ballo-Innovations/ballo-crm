@@ -182,7 +182,6 @@ export function ComposeFlow({
     materialOptionsAction().then((r) => {
       if (r.ok) setMaterials(r.data.map((m) => ({ id: m.id, title: m.title })));
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialPlay]);
 
   const choosePlay = (s: CampaignSuggestion) => {
@@ -446,7 +445,7 @@ export function ComposeFlow({
                         </span>
                         <span className="flex shrink-0 flex-col items-end gap-1">
                           <span className="text-sm font-bold tabular-nums">{s.count}</span>
-                          <span className="text-mute inline-flex items-center gap-1 text-[11px]">
+                          <span className="text-mute inline-flex items-center gap-1 text-xs">
                             <Icon aria-hidden className="size-3" />
                             {CHANNEL_LABEL[s.channel]}
                           </span>
@@ -599,12 +598,14 @@ export function ComposeFlow({
                         <span className="text-mute block truncate text-xs">
                           {m.blocked ? m.blocked : `${m.detail} · ${m.address}`}
                         </span>
-                        {"bestChannel" in m && typeof m.bestChannel === "string" && m.bestChannel !== channel && (
-                          <span data-best-channel className="text-mute block text-xs">
-                            Answers most on{" "}
-                            {CHANNEL_LABEL[m.bestChannel as keyof typeof CHANNEL_LABEL]}
-                          </span>
-                        )}
+                        {"bestChannel" in m &&
+                          typeof m.bestChannel === "string" &&
+                          m.bestChannel !== channel && (
+                            <span data-best-channel className="text-mute block text-xs">
+                              Answers most on{" "}
+                              {CHANNEL_LABEL[m.bestChannel as keyof typeof CHANNEL_LABEL]}
+                            </span>
+                          )}
                       </span>
                     </label>
                   </li>
@@ -823,7 +824,7 @@ export function ComposeFlow({
                     key={f.key}
                     type="button"
                     onClick={() => insertField(f.key)}
-                    className="border-line hover:bg-soft h-7 rounded-full border px-2.5 text-[11px] font-semibold"
+                    className="border-line hover:bg-soft h-7 rounded-full border px-2.5 text-xs font-semibold"
                     title={`Insert ${f.label}, filled in for each person`}
                   >
                     + {f.label}

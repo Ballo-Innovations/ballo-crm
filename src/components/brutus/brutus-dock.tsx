@@ -147,7 +147,7 @@ export function BrutusLauncher({ open, onOpen }: { open: boolean; onOpen: () => 
     >
       <BrutusAvatar size={38} />
       <span>Ask Brutus</span>
-      <kbd className="text-mute font-sans text-[11px]">⌘J</kbd>
+      <kbd className="text-mute font-sans text-xs">⌘J</kbd>
     </button>
   );
 }
@@ -273,7 +273,7 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
     >
       <header className="flex items-center gap-2 py-3 pr-3 pl-5">
         <h2 className="text-base font-bold">Brutus</h2>
-        <span className="bg-signal text-signal-fg rounded-full px-2 py-px text-[11px] font-bold">
+        <span className="bg-signal text-signal-fg rounded-full px-2 py-px text-xs font-bold">
           Beta
         </span>
         <span className="flex-1" />
@@ -327,7 +327,7 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
                       {[...new Set(t.activity)].map((a) => (
                         <li
                           key={a}
-                          className="text-mute ring-line rounded-full px-2 py-0.5 text-[11.5px] ring-1 ring-inset"
+                          className="text-mute ring-line rounded-full px-2 py-0.5 text-xs ring-1 ring-inset"
                         >
                           {a}
                         </li>
@@ -371,7 +371,7 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
                           >
                             <span className="min-w-0 flex-1">
                               <span className="block truncate font-semibold">{l.label}</span>
-                              <span className="text-mute block text-[12.5px] leading-snug">
+                              <span className="text-mute block text-xs leading-snug">
                                 {l.detail}
                               </span>
                             </span>
@@ -401,7 +401,7 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
                 key={p}
                 type="button"
                 onClick={() => void ask(p)}
-                className="bg-shell ring-line hover:bg-signal hover:text-signal-fg rounded-full px-3 py-1.5 text-[12.5px] font-semibold ring-1 transition-colors ring-inset dark:bg-[#1a1a17]"
+                className="bg-shell ring-line hover:bg-signal hover:text-signal-fg rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition-colors ring-inset dark:bg-[#1a1a17]"
               >
                 {p}
               </button>
@@ -445,7 +445,7 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
             <ArrowUp className="size-4" strokeWidth={2.4} />
           </button>
         </form>
-        <p className="text-mute mt-2 text-center text-[11.5px]">
+        <p className="text-mute mt-2 text-center text-xs">
           Answers come from your BalloCRM records. Changes need your OK.
         </p>
       </div>
@@ -472,7 +472,7 @@ function ConfirmCard({
       aria-label="Proposed change"
       className="bg-card ring-line flex flex-col gap-2.5 rounded-2xl px-3.5 py-3 ring-1 ring-inset"
     >
-      <p className="text-mute text-[11.5px] font-semibold tracking-wide uppercase">
+      <p className="text-mute text-xs font-semibold tracking-wide uppercase">
         {state === "done"
           ? "Done"
           : state === "cancelled"

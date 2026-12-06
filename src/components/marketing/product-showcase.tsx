@@ -181,7 +181,7 @@ function DashboardScreen() {
               />
             ))}
           </div>
-          <div className="text-mute mt-2 flex gap-2 text-[11px] font-semibold">
+          <div className="text-mute mt-2 flex gap-2 text-xs font-semibold">
             {FORECAST.map(([m]) => (
               <span key={m} className="flex-1 text-center">
                 {m}

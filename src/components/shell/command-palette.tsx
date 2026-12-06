@@ -218,7 +218,7 @@ export function CommandPalette({
         <button
           type="button"
           onClick={close}
-          className="border-line text-mute rounded-md border px-1.5 py-px text-[11px] font-medium"
+          className="border-line text-mute rounded-md border px-1.5 py-px text-xs font-medium"
         >
           esc
         </button>
@@ -311,7 +311,7 @@ function Group({ heading, children }: { heading: string; children: React.ReactNo
   return (
     <Command.Group
       heading={heading}
-      className="[&_[cmdk-group-heading]]:text-mute [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:tracking-[0.07em] [&_[cmdk-group-heading]]:uppercase"
+      className="[&_[cmdk-group-heading]]:text-mute [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:tracking-[0.07em] [&_[cmdk-group-heading]]:uppercase"
     >
       {children}
     </Command.Group>

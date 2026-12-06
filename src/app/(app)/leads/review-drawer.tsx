@@ -252,7 +252,7 @@ export function ReviewDrawer({
                     <p className="break-words whitespace-pre-line">{m.body}</p>
                     <p
                       className={cn(
-                        "mt-1 text-[11px]",
+                        "mt-1 text-xs",
                         m.direction === "IN" ? "text-mute" : "opacity-70",
                       )}
                     >

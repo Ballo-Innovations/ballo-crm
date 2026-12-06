@@ -241,7 +241,7 @@ export function AppShell({
                     <span
                       aria-label={`${badges[item.href]} unread`}
                       className={cn(
-                        "mr-2 ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+                        "mr-2 ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold tabular-nums",
                         active ? "bg-shell text-ink" : "bg-ink text-shell",
                         collapsed && "md:hidden",
                       )}
