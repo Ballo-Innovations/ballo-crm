@@ -4,7 +4,8 @@
 // sentence with slots, and Brutus asking, from his corner, for what is still missing. Both write
 // into the deal form's own fields, which the person checks before saving.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 import { BrutusAvatar } from "@/components/brutus/brutus-avatar";
@@ -130,7 +131,10 @@ export function BrutusAsksMissing({
     setAnswer("");
     setProblem(null);
   });
-  if (!missing) return null;
+  // Portalled to the page: inside the drawer, its transform would pin "fixed" to the drawer.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!missing || !mounted) return null;
 
   const accountChips = missing === "accountId" ? accounts.slice(0, 4) : [];
 
@@ -153,11 +157,11 @@ export function BrutusAsksMissing({
     }
   }
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-label="Brutus asks"
-      className="bg-card ring-line fixed right-4 bottom-24 z-40 flex w-[min(320px,calc(100vw-2rem))] gap-2.5 rounded-[22px] p-3.5 shadow-lg ring-1 md:right-7 md:bottom-24"
+      className="bg-card ring-line fixed right-4 bottom-24 flex w-[min(320px,calc(100vw-2rem))] gap-2.5 rounded-[22px] p-3.5 shadow-lg ring-1 z-50 md:right-7 md:bottom-24"
     >
       <BrutusAvatar size={32} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -210,6 +214,7 @@ export function BrutusAsksMissing({
         </div>
         {problem && <p className="text-danger text-[12px]">{problem}</p>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

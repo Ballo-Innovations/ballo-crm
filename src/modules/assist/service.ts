@@ -71,6 +71,49 @@ function nextOccurrence(month: number, day: number, now: Date): Date | null {
   return validDate(now.getUTCFullYear() + 1, month, day);
 }
 
+/** "about 2.1m", "worth 850k", "2.1 million": the deal's amount when no currency is written. */
+export function looseAmount(text: string): number | null {
+  const m =
+    /\b(?:about|around|roughly|worth|approx(?:imately)?|~)\s*(\d[\d,]*(?:\.\d+)?)\s*(m|million|k|thousand)?\b/i.exec(text) ??
+    /\b(\d[\d,]*(?:\.\d+)?)\s*(m|million)\b/i.exec(text);
+  if (!m) return null;
+  const n = Number(m[1]!.replace(/,/g, ""));
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const scale = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6 }[(m[2] ?? "").toLowerCase()] ?? 1;
+  return Math.round(n * scale * 100) / 100;
+}
+
+/** "by June", "in March 2027", "before September": the end of that month, the next one to come. */
+export function byMonth(text: string, now: Date): string | null {
+  const m = new RegExp(String.raw`\b(?:by|in|before|until|closing|close)\s+(?:the end of\s+)?${MONTH_RE}(?:\s+(\d{4}))?`).exec(
+    text.toLowerCase(),
+  );
+  if (!m) return null;
+  const month = monthIndex(m[1]!);
+  if (m[2]) return iso(endOfMonth(Number(m[2]), month));
+  const thisYear = endOfMonth(now.getUTCFullYear(), month);
+  return iso(thisYear.getTime() >= utcDay(now) ? thisYear : endOfMonth(now.getUTCFullYear() + 1, month));
+}
+
+/**
+ * What the deal is for, as its name: the first clause, without the account, an amount or a date.
+ * "Kafue Agro: 40 fibre links, about 2.1m, by June" -> "40 fibre links". Not for answers to one
+ * question ("Account: ...", "Expected close: ...").
+ */
+function dealSubject(text: string, ctx: FillContext): string | null {
+  if (/^\s*(account|expected close)\s*:/i.test(text)) return null;
+  const first = text
+    .replace(/^[^:\n]{1,80}:\s*/, "")
+    .split(/[,.;\n]| - /)[0]!
+    .replace(/\b(they want|wants?|needs?|is buying|buying|for)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (first.length < 3 || first.length > 80 || !/[a-z]{3}/i.test(first)) return null;
+  if (looseAmount(first) !== null || parseKwacha(first) !== null || byMonth(first, ctx.now)) return null;
+  if (ctx.accounts.some((a) => a.name.toLowerCase() === first.toLowerCase())) return null;
+  return first.charAt(0).toUpperCase() + first.slice(1);
+}
+
 /** A close date from notes, as YYYY-MM-DD. A month with no year means the next one. */
 export function parseCloseDate(text: string, now: Date): string | null {
   const t = text.toLowerCase();
@@ -248,8 +291,8 @@ export function rulesFill(
   if (form === "deal") {
     const accountId = matchOption(text, ctx.accounts);
     const products = matchProducts(text, ctx.catalogue);
-    const amount = parseKwacha(text);
-    const closeDate = parseCloseDate(text, ctx.now);
+    const amount = parseKwacha(text) ?? looseAmount(text);
+    const closeDate = parseCloseDate(text, ctx.now) ?? byMonth(text, ctx.now);
     if (accountId) out.accountId = accountId;
     if (amount !== null) out.amount = String(amount);
     if (closeDate) out.closeDate = closeDate;
@@ -258,6 +301,10 @@ export function rulesFill(
       const account = ctx.accounts.find((a) => a.id === accountId)!.name;
       const product = ctx.catalogue.find((p) => p.code === products[0])!.name;
       out.name = `${account} - ${product}`.slice(0, 120);
+    } else if (accountId || amount !== null || closeDate) {
+      // Only alongside something else about a deal: "call them back" names no deal.
+      const what = dealSubject(text, ctx);
+      if (what) out.name = what;
     }
     return out;
   }

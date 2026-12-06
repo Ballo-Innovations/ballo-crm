@@ -159,6 +159,14 @@ describe("rulesFill", () => {
   it("leaves out what it cannot find", () => {
     expect(rulesFill("deal", "call them back", ctx)).toEqual({});
   });
+
+  it("reads a deal said loosely: its subject, about an amount, by a month", () => {
+    expect(rulesFill("deal", "40 fibre links, about 2.1m, by June", ctx)).toMatchObject({
+      name: "40 fibre links",
+      amount: "2100000",
+    });
+    expect(rulesFill("deal", "40 fibre links, about 2.1m, by June", ctx).closeDate).toMatch(/-06-30$/);
+  });
   it("fills a lead from a signature block", () => {
     const sig = [
       "Mwila Banda",

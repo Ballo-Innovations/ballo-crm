@@ -61,6 +61,9 @@ function useCalendar() {
 function CalendarConnect({ calendar }: { calendar: ReturnType<typeof useCalendar> }) {
   const [url, setUrl] = useState("");
   const { cal, link, load, forget } = calendar;
+  const connect = () => {
+    if (url.trim()) load({ url: url.trim() }, "link");
+  };
   if (link) {
     return (
       <p className="text-mute flex flex-wrap items-center gap-x-2 text-[12px]">
@@ -81,28 +84,30 @@ function CalendarConnect({ calendar }: { calendar: ReturnType<typeof useCalendar
         Paste its private iCal link (Google: Settings, your calendar, &quot;Secret address in iCal
         format&quot;. Outlook: Publish calendar, ICS). It stays in this browser.
       </p>
-      <form
-        className="flex gap-1.5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (url.trim()) load({ url: url.trim() }, "link");
-        }}
-      >
+      {/* Not a <form>: this view sits inside the Log engagement form, and forms cannot nest. */}
+      <div className="flex gap-1.5">
         <input
           aria-label="Calendar iCal link"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              connect();
+            }
+          }}
           placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           className="bg-card focus:border-ink h-9 min-w-0 flex-1 rounded-full border-[1.5px] border-transparent px-3 text-[13px] outline-none"
         />
         <button
-          type="submit"
+          type="button"
+          onClick={connect}
           disabled={cal.status === "loading"}
           className="bg-ink text-shell h-9 shrink-0 rounded-full px-3 text-[13px] font-semibold disabled:opacity-60"
         >
           {cal.status === "loading" ? "Reading…" : "Connect"}
         </button>
-      </form>
+      </div>
       <label className="text-[12px]">
         <span className="font-semibold underline">Or choose an .ics file</span>
         <input
