@@ -584,7 +584,12 @@ export function salesBriefing(input: SalesBriefingInput): SalesBriefing {
   }
 
   const named = stale.slice(0, 2);
-  const what = named.map((d) => `${possessive(d.account)} ${d.name}`).join(" and ");
+  // A deal named after its account ("Zambezi Pharmacies - COLO") already says whose it is.
+  const dealLabel = (d: { account: string; name: string }) =>
+    d.name.toLowerCase().startsWith(d.account.toLowerCase())
+      ? d.name
+      : `${possessive(d.account)} ${d.name}`;
+  const what = named.map(dealLabel).join(" and ");
   const detail =
     named.length === 1
       ? `${what} is worth ${money(named[0]!.amount)}; nobody has touched it for ${named[0]!.daysQuiet} days.`

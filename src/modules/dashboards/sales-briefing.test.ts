@@ -19,6 +19,17 @@ const stale = (over: Partial<SalesBriefingInput["stale"][number]>) => ({
 });
 
 describe("salesBriefing", () => {
+  it("does not repeat the account when the deal name already starts with it", () => {
+    const b = salesBriefing({
+      stale: [stale({ account: "Zambezi Pharmacies", name: "Zambezi Pharmacies - COLO" })],
+      staleCount: 1,
+      labels,
+      money,
+      quarter: null,
+    });
+    expect(b.detail.startsWith("Zambezi Pharmacies - COLO is worth")).toBe(true);
+  });
+
   it("says nothing is quiet when no open deal is stale", () => {
     const b = salesBriefing({ stale: [], staleCount: 0, labels, money, quarter: null });
     expect(b.headline).toBe("No open deal has gone quiet.");

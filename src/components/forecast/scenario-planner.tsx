@@ -256,7 +256,7 @@ export function ScenarioPlanner({ data, userId }: { data: ScenarioData; userId: 
         )
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <section aria-labelledby="assume-h" className="bg-card rounded-card p-4 md:p-[26px]">
           <div className="flex items-baseline justify-between gap-2">
             <h2 id="assume-h" className="text-lg font-semibold">
@@ -267,7 +267,7 @@ export function ScenarioPlanner({ data, userId }: { data: ScenarioData; userId: 
           <div
             role="group"
             aria-label="Scenario"
-            className="bg-soft mt-3 inline-flex flex-wrap gap-1 rounded-full p-1"
+            className="bg-soft mt-3 grid w-full grid-cols-4 gap-1 rounded-full p-1 sm:inline-grid sm:w-auto"
           >
             {PLANS.map((p) => (
               <button
@@ -275,7 +275,7 @@ export function ScenarioPlanner({ data, userId }: { data: ScenarioData; userId: 
                 type="button"
                 aria-pressed={plan === p}
                 onClick={() => (p === "CUSTOM" ? setPlan("CUSTOM") : applyPreset(p))}
-                className="aria-pressed:bg-ink aria-pressed:text-shell h-9 rounded-full px-3.5 text-sm font-medium"
+                className="aria-pressed:bg-ink aria-pressed:text-shell h-9 rounded-full px-2 text-sm font-medium sm:px-3.5"
               >
                 {PLAN_LABEL[p]}
               </button>
