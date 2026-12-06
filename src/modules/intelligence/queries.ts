@@ -18,6 +18,7 @@ import { getStageConfig } from "@/modules/pipeline/queries";
 import { stageName } from "@/modules/pipeline/service";
 import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 
+import type { BoardAccount } from "./insights/board";
 import { INSIGHT_TYPES, type InsightRow, type InsightType } from "./insights/types";
 import {
   computeRecommendations,
@@ -384,4 +385,68 @@ export async function listInsights(
         a.title.localeCompare(b.title),
     );
   return { items, counts, types: [...new Set(known.map((r) => r.type))] };
+}
+
+export type InsightBoard = {
+  /** The accounts the given insights concern that the user can see, with their open pipeline. */
+  accounts: BoardAccount[];
+  /** Accounts the user can see, for "N of M accounts flagged". */
+  accountsTotal: number;
+  /** Insights the user can see that were dismissed in the last seven days and still are. */
+  dismissedThisWeek: number;
+};
+
+/**
+ * What the Insights tab needs beside the feed: the name, sector and open pipeline of each account
+ * the insights concern, and the insights dismissed this week (from the audit log, as the insight
+ * itself keeps no dismissal date).
+ */
+export async function getInsightBoard(
+  user: RbacUser,
+  accountIds: readonly string[],
+  now: Date = new Date(),
+): Promise<InsightBoard> {
+  const db = tenantDb(user.organisationId);
+  const ids = [...new Set(accountIds)];
+  const since = new Date(now.getTime() - 7 * 86_400_000);
+  const [accounts, deals, accountsTotal, audits] = await Promise.all([
+    db.account.findMany({
+      where: { AND: [accountReadFilter(user), { id: { in: ids } }] },
+      select: { id: true, name: true, sector: true },
+    }),
+    db.opportunity.findMany({
+      where: {
+        AND: [
+          opportunityReadFilter(user),
+          { accountId: { in: ids } },
+          { stage: OPEN_STAGE_FILTER },
+        ],
+      },
+      select: { accountId: true, amount: true },
+    }),
+    db.account.count({ where: accountReadFilter(user) }),
+    db.auditLog.findMany({
+      where: {
+        entity: "Insight",
+        action: "UPDATE",
+        at: { gte: since, lte: now },
+        after: { path: ["dismissed"], equals: true },
+      },
+      select: { entityId: true },
+    }),
+  ]);
+  const atStake = new Map<string, number>();
+  for (const d of deals) atStake.set(d.accountId, (atStake.get(d.accountId) ?? 0) + d.amount);
+  const dismissedThisWeek = await db.insight.count({
+    where: {
+      id: { in: [...new Set(audits.map((a) => a.entityId))] },
+      dismissed: true,
+      OR: [{ accountId: null }, { account: { is: accountReadFilter(user) } }],
+    },
+  });
+  return {
+    accounts: accounts.map((a) => ({ ...a, atStake: atStake.get(a.id) ?? 0 })),
+    accountsTotal,
+    dismissedThisWeek,
+  };
 }

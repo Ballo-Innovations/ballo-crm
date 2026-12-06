@@ -68,3 +68,42 @@ export function winRateRange(
   // `to` is inclusive: deals closing at any time that day count.
   return { from, to: new Date(to.getTime() + DAY - 1), fromIso: iso(from), toIso: iso(to) };
 }
+
+/** A closed deal as the head to head reads it: its account's sector and why it was lost. */
+export type HeadToHeadDeal = ClosedDeal & { sector: string; lostReason: string | null };
+
+export type HeadToHead = {
+  met: WinRate;
+  /** Our win rate against the competitor in each sector it was met in; most deals first. */
+  bySector: (WinRate & { sector: string })[];
+  /** The most common recorded reason for deals lost with it in the running; null if none. */
+  topLossReason: { reason: string; count: number } | null;
+};
+
+/** The competitor named on the most closed deals (ties by id); null when none was named. */
+export function topCompetitorId(deals: readonly ClosedDeal[]): string | null {
+  const met = new Map<string, number>();
+  for (const d of deals) for (const id of d.competitorIds) met.set(id, (met.get(id) ?? 0) + 1);
+  const [top] = [...met.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return top ? top[0] : null;
+}
+
+/** Our record against one competitor: deals met, won, by sector, and the top loss reason. */
+export function headToHead(competitorId: string, deals: readonly HeadToHeadDeal[]): HeadToHead {
+  const mine = deals.filter((d) => d.competitorIds.includes(competitorId));
+  const sectors = [...new Set(mine.map((d) => d.sector))];
+  const bySector = sectors
+    .map((sector) => ({ sector, ...winRate(mine.filter((d) => d.sector === sector)) }))
+    .sort((a, b) => b.closed - a.closed || a.sector.localeCompare(b.sector));
+  const reasons = new Map<string, number>();
+  for (const d of mine) {
+    const r = d.lostReason?.trim();
+    if (!d.won && r) reasons.set(r, (reasons.get(r) ?? 0) + 1);
+  }
+  const [top] = [...reasons.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return {
+    met: winRate(mine),
+    bySector,
+    topLossReason: top ? { reason: top[0], count: top[1] } : null,
+  };
+}
