@@ -47,7 +47,8 @@ describe("prisma migrations", () => {
     // MergeLog, WebhookEndpoint, WebhookDelivery and PushSubscription; 98 with
     // RecommendationRule (E12-20).
     // 100 with events (E21-13): Event and EventAttendance.
-    expect(models).toHaveLength(100);
+    // 101 with Dismissal (E21-05, E21-06).
+    expect(models).toHaveLength(101);
     // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005); 26 with the lead
     // engine's LeadKind, LeadLawfulBasis, LeadTriage, MessageDirection, IdentityKind,
     // LeadSourceRunStatus, ChannelProvider, ConnectionStatus, IntakeLinkKind, DoNotContactKind;

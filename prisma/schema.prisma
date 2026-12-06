@@ -359,6 +359,7 @@ model Organisation {
   supportCases           SupportCase[]
   events                 Event[]
   eventAttendances       EventAttendance[]
+  dismissals             Dismissal[]
   teams                  Team[]
   teamMembers            TeamMember[]
   territories            Territory[]
@@ -2774,4 +2775,22 @@ model EventAttendance {
 
   @@unique([eventId, contactId])
   @@index([organisationId, eventId])
+}
+
+/// E21-05, E21-06: one person put something aside: a briefing item snoozed until a time, or a
+/// next best action dismissed. Each person's own; the item key names the record and the rule.
+model Dismissal {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId         String
+  /// BRIEFING or NEXT_ACTION.
+  kind           String
+  itemKey        String
+  /// Back on the list after this; null means for good.
+  until          DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@unique([organisationId, userId, kind, itemKey])
+  @@index([organisationId, userId, kind])
 }

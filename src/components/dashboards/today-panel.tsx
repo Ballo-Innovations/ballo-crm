@@ -4,22 +4,20 @@ import { cache } from "react";
 import type { SessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
+import { wordedBriefing } from "@/modules/briefing/mutations";
 import { campaignCounts, contactedToday, todayContacts } from "@/modules/campaigns/queries";
-import {
-  CAMPAIGN_KEYS,
-  GOAL_LABEL,
-  initialsOf,
-  TODAY_TAG,
-  todayBriefing,
-} from "@/modules/campaigns/service";
+import { CAMPAIGN_KEYS, GOAL_LABEL, initialsOf } from "@/modules/campaigns/service";
 
 import { BriefingCard } from "./briefing-card";
+import { BriefingRowActions } from "./briefing-row-actions";
 
 // One load per request, shared by the briefing card and the two columns below the KPIs.
+// E21-05: the list is the daily briefing (today's list, regulars who stopped coming, less
+// what was snoozed), worded by Brutus and checked against the facts.
 const loadToday = cache(async (user: SessionUser) => {
-  const people = await todayContacts(user);
+  const [briefing, people] = await Promise.all([wordedBriefing(user), todayContacts(user)]);
   const contacted = await contactedToday(user, people);
-  return { people, contacted };
+  return { briefing, contacted };
 });
 
 function greetingFor(name: string, now = new Date()): string {
@@ -34,23 +32,35 @@ export async function TodayBriefing({ user }: { user: SessionUser }) {
   if (!can(user, "engagement.log")) return null;
   const data = await loadToday(user).catch(() => null);
   if (!data) return null;
-  const b = todayBriefing(data.people, data.contacted);
+  const { items, summary, changes } = data.briefing;
+  const total = items.length;
+  const done = items.filter((i) => data.contacted.has(i.id)).length;
+  const since = changes.length
+    ? `Since yesterday: ${changes.join(", ")}.`
+    : "Nothing new since yesterday.";
+  // The summary names who comes first and, when it can, what changed; the detail adds the rest.
+  const headline = total ? summary : "Nobody needs a call today.";
+  const detail = !total
+    ? since
+    : summary.includes("Since yesterday")
+      ? `${total} on today's list.`
+      : since;
   return (
     <BriefingCard
       greeting={greetingFor(user.name)}
-      headline={b.headline}
-      detail={b.detail}
+      headline={headline}
+      detail={detail}
       ring={
-        b.total
+        total
           ? {
-              value: b.done / b.total,
-              label: `${b.done}/${b.total}`,
+              value: done / total,
+              label: `${done}/${total}`,
               caption: "reached",
-              aria: `${b.done} of ${b.total} people on today's list reached`,
+              aria: `${done} of ${total} people on today's list reached`,
             }
           : undefined
       }
-      next={b.total > b.done ? { label: "Start my list", href: "#today-h" } : undefined}
+      next={total > done ? { label: "Start my list", href: "#today-h" } : undefined}
     />
   );
 }
@@ -69,7 +79,7 @@ export async function TodayColumns({ user }: { user: SessionUser }) {
     loadToday(user).catch(() => null),
     campaignCounts(user, CAMPAIGN_KEYS).catch(() => []),
   ]);
-  const people = today?.people ?? [];
+  const people = today?.briefing.items ?? [];
   if (!people.length && !campaigns.length) return null;
   const ranked = [...campaigns].sort((a, b) => b.count - a.count);
   const max = ranked[0]?.count ?? 1;
@@ -84,22 +94,22 @@ export async function TodayColumns({ user }: { user: SessionUser }) {
           People to contact today
         </h2>
         <p className="text-mute mb-2 text-sm">
-          Ranked by urgency: renewals, deals closing, customers at risk, new leads.
+          Ranked by urgency: renewals, deals closing, customers at risk, new leads, then people who
+          stopped coming.
         </p>
         {people.length ? (
           <ol className="divide-line flex flex-col divide-y">
             {people.map((p) => {
-              const tag = TODAY_TAG[p.playKey];
               const done = today?.contacted.has(p.id);
               return (
-                <li key={p.id}>
+                <li
+                  key={p.key}
+                  data-testid="today-person"
+                  className={cn("flex flex-col gap-2 py-2.5", done && "opacity-50")}
+                >
                   <Link
                     href={p.href}
-                    data-testid="today-person"
-                    className={cn(
-                      "hover:bg-soft -mx-2 flex items-center gap-3 rounded-2xl px-2 py-2.5 transition-colors",
-                      done && "opacity-50",
-                    )}
+                    className="hover:bg-soft -mx-2 flex items-center gap-3 rounded-2xl px-2 py-1 transition-colors"
                   >
                     <span
                       aria-hidden
@@ -117,15 +127,23 @@ export async function TodayColumns({ user }: { user: SessionUser }) {
                     <span
                       className={cn(
                         "shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold",
-                        TONE[tag.tone],
+                        TONE[p.tag.tone],
                       )}
                     >
-                      {tag.label}
+                      {p.tag.label}
                     </span>
                     <span className="text-mute hidden w-48 shrink-0 truncate text-right text-xs sm:block">
                       {p.reason}
                     </span>
                   </Link>
+                  <div className="ps-12">
+                    <BriefingRowActions
+                      itemKey={p.key}
+                      name={p.name}
+                      phone={p.phone}
+                      task={p.taskSubject}
+                    />
+                  </div>
                 </li>
               );
             })}

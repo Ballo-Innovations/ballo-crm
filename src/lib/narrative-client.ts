@@ -9,7 +9,8 @@ export type NarrativeKind =
   | "ONBOARDING_SETUP"
   | "CONTRACT_SUMMARY"
   | "CAMPAIGN_DRAFT"
-  | "AUTOMATION_DRAFT";
+  | "AUTOMATION_DRAFT"
+  | "BRIEFING";
 
 export type ReplyCheck = { ok: true; text: string } | { ok: false; reason: string };
 

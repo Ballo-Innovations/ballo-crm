@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  acceptBriefing,
+  activeItems,
+  briefingFacts,
+  briefingPrompt,
+  sinceYesterday,
+  templateSummary,
+  type BriefingItem,
+} from "./service";
+
+// E21-05: the daily briefing. Built by rules; Brutus only words it, and every word it uses must
+// come from the facts, else the template is shown.
+
+const item = (
+  id: string,
+  name: string,
+  reason: string,
+  kind: "lead" | "contact" = "contact",
+): BriefingItem => ({
+  key: `${kind}:${id}`,
+  id,
+  kind,
+  name,
+  detail: "",
+  reason,
+  tag: { label: "Renewal", tone: "ink" },
+  href: `/x/${id}`,
+  phone: null,
+  taskSubject: { type: "account", id: `a-${id}` },
+});
+
+describe("sinceYesterday", () => {
+  it("says what changed in plain words and leaves out what did not", () => {
+    expect(sinceYesterday({ newLeads: 3, won: 1, checkIns: 0, messagesIn: 2 })).toEqual([
+      "3 new leads",
+      "1 won",
+      "2 messages in",
+    ]);
+    expect(sinceYesterday({ newLeads: 0, won: 0, checkIns: 0, messagesIn: 0 })).toEqual([]);
+  });
+
+  it("uses the organisation's words", () => {
+    expect(
+      sinceYesterday(
+        { newLeads: 1, won: 2, checkIns: 14, messagesIn: 0 },
+        {
+          lead: { one: "Trialist", many: "Trialists" },
+          deal: { one: "Registration", many: "Registrations" },
+        },
+      ),
+    ).toEqual(["1 new trialist", "2 registrations won", "14 check-ins"]);
+  });
+});
+
+describe("activeItems", () => {
+  const now = new Date("2026-12-07T08:00:00Z");
+  const items = [
+    item("1", "Ruth Mwansa", "Renews soon"),
+    item("2", "John Banda", "Stopped coming"),
+  ];
+
+  it("hides what was snoozed until later or dismissed for good, and brings back what woke up", () => {
+    expect(
+      activeItems(
+        items,
+        [{ itemKey: "contact:1", until: new Date("2026-12-08T00:00:00Z") }],
+        now,
+      ).map((i) => i.id),
+    ).toEqual(["2"]);
+    expect(
+      activeItems(items, [{ itemKey: "contact:2", until: null }], now).map((i) => i.id),
+    ).toEqual(["1"]);
+    expect(
+      activeItems(
+        items,
+        [{ itemKey: "contact:1", until: new Date("2026-12-06T00:00:00Z") }],
+        now,
+      ).map((i) => i.id),
+    ).toEqual(["1", "2"]);
+  });
+});
+
+describe("briefing wording", () => {
+  const facts = briefingFacts(
+    [
+      item("1", "Ruth Mwansa", "Contract renews 12 Dec"),
+      item("2", "John Banda", "Stopped coming to services"),
+    ],
+    ["3 new leads"],
+  );
+
+  it("has a template that names the first people and counts the rest", () => {
+    expect(templateSummary(facts)).toBe(
+      "Start with Ruth Mwansa (contract renews 12 Dec) and John Banda (stopped coming to services). Since yesterday: 3 new leads.",
+    );
+    expect(templateSummary(briefingFacts([], []))).toBe("Nothing needs you today.");
+  });
+
+  it("accepts a reply that only uses the facts", () => {
+    expect(
+      acceptBriefing(
+        "Ruth Mwansa renews on 12 Dec, so call her first. John Banda has stopped coming.",
+        facts,
+      ).ok,
+    ).toBe(true);
+  });
+
+  it("refuses a reply with a number the facts do not have", () => {
+    expect(acceptBriefing("You have 7 renewals today. Call Ruth Mwansa first.", facts).ok).toBe(
+      false,
+    );
+  });
+
+  it("asks Brutus to word only these facts", () => {
+    const p = briefingPrompt(facts, "Church");
+    expect(p).toContain("Ruth Mwansa: Contract renews 12 Dec");
+    expect(p).toContain("3 new leads");
+    expect(p).toContain("church");
+  });
+});

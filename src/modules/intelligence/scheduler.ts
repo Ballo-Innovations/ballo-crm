@@ -10,6 +10,7 @@ import { applyRetention } from "@/modules/privacy/mutations";
 import { tenantDb } from "@/lib/tenant-db";
 
 import { runTimedAutomations } from "@/modules/automation/engine";
+import { prepareBriefings } from "@/modules/briefing/mutations";
 import { returnDueNurtureLeads } from "@/modules/pipeline/mutations";
 import { runWeeklySnapshot } from "@/modules/snapshots/mutations";
 import { deliverDueWebhooks } from "@/modules/webhooks/deliver";
@@ -102,6 +103,10 @@ async function tickUnlocked(now: Date): Promise<"ran" | "idle" | "failed"> {
         nightlyDue(now, await lastNightlyRun(db), timeZone) || (await countUnscoredDeals(db)) > 0;
       if (!due) continue;
       await runNightlyJob({ actor: null, organisationId, now });
+      // E21-05: each member's briefing, worded overnight so it is ready in the morning.
+      await prepareBriefings(organisationId, now).catch((err: unknown) => {
+        process.stderr.write(`[jobs] briefings failed for ${organisationId}: ${String(err)}\n`);
+      });
       // E13-46: lead data past its retention period goes with the nightly run.
       await applyRetention(organisationId, now);
       ran = true;
