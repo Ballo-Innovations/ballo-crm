@@ -9,8 +9,8 @@ import type { ForecastMonth } from "@/modules/dashboards/types";
 
 const SERIES = [
   { key: "closed", label: "Closed", fill: "var(--ink)", swatch: "bg-ink" },
-  { key: "commit", label: "Commit", fill: "var(--chart-2)", swatch: "bg-chart-2" },
-  { key: "best", label: "Best case", fill: "url(#forecast-hatch)", swatch: "hatch" },
+  { key: "commit", label: "Likely", fill: "var(--chart-2)", swatch: "bg-chart-2" },
+  { key: "best", label: "Possible", fill: "url(#forecast-hatch)", swatch: "hatch" },
 ] as const;
 
 const HATCH =
@@ -94,7 +94,7 @@ export function ForecastChart({ months }: { months: ForecastMonth[] }) {
             .filter((m) => m.closed || m.best)
             .map(
               (m) =>
-                `${m.label}: closed ${fmt.moneyCompact(m.closed)}, commit ${fmt.moneyCompact(m.commit)}, best case ${fmt.moneyCompact(m.best)}`,
+                `${m.label}: closed ${fmt.moneyCompact(m.closed)}, likely ${fmt.moneyCompact(m.commit)}, possible ${fmt.moneyCompact(m.best)}`,
             )
             .join("; ")}.`}
           data-testid="forecast-chart"

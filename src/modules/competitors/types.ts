@@ -3,7 +3,7 @@
 import type { Role } from "@prisma/client";
 import { z } from "zod";
 
-import type { CompetitorWinRate } from "./service";
+import type { CompetitorWinRate, HeadToHead } from "./service";
 
 /** Who keeps the competitor list and its battlecards; everyone reads them. */
 export const COMPETITOR_EDITORS: readonly Role[] = ["ADMIN", "MANAGER"];
@@ -54,4 +54,12 @@ export type WinRatesView = {
   rows: CompetitorWinRate[];
   /** Closed deals in the range, with or without competitors. */
   closed: number;
+};
+
+/** Head to head on the top competitor (Insights tab). */
+export type HeadToHeadView = HeadToHead & {
+  id: string;
+  name: string;
+  fromIso: string;
+  toIso: string;
 };

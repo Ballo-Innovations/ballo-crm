@@ -48,7 +48,7 @@ export function TargetsSection({
             {solo ? "Your target" : "Targets"}
           </h2>
           <p className="text-mute max-w-[70ch] text-sm">
-            Deals closing in {period.label}. On track means closed plus commit reaches the target;
+            Deals closing in {period.label}. On track means closed plus likely reaches the target;
             at risk means only the whole weighted pipeline would. Coverage is weighted pipeline over
             what is left to close.
           </p>
@@ -93,7 +93,7 @@ export function TargetsSection({
                 <th scope="col" className="px-3 py-1 font-medium">
                   Rep
                 </th>
-                {["Target", "Closed", "Attained", "Commit", "Best case", "Gap", "Coverage"].map(
+                {["Target", "Closed", "Attained", "Likely", "Possible", "Gap", "Coverage"].map(
                   (h) => (
                     <th key={h} scope="col" className="px-3 py-1 text-right font-medium">
                       {h}

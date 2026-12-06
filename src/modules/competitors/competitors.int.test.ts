@@ -11,7 +11,12 @@ import {
   setDealCompetitors,
   updateCompetitor,
 } from "./mutations";
-import { getCompetitorWinRates, getDealCompetitors, listCompetitors } from "./queries";
+import {
+  getCompetitorWinRates,
+  getDealCompetitors,
+  getHeadToHead,
+  listCompetitors,
+} from "./queries";
 
 // E15-07 against a real database: who keeps the list, naming competitors on a deal (and the
 // derived flag), lost-to, win rates matched by a SQL count, and isolation between organisations.
@@ -226,6 +231,28 @@ describe("win rates", () => {
         AND o."closeDate" BETWEEN '2026-02-01' AND '2026-02-28T23:59:59.999Z'`;
     expect(Number(sql!.with_won)).toBe(row.with.won);
     expect(Number(sql!.with_closed)).toBe(row.with.closed);
+  });
+});
+
+describe("head to head", () => {
+  it("is on the competitor met most, with its win rate, sectors and top loss reason", async () => {
+    const z = (await listCompetitors(admin)).find((c) => c.name === "Zambezi Datacom")!;
+    const a = await deal("H2H won", "CLOSED_WON", "2026-03-10");
+    const b = await deal("H2H lost", "CLOSED_LOST", "2026-03-11");
+    const c = await deal("H2H lost 2", "CLOSED_LOST", "2026-03-12");
+    for (const id of [a, b, c]) await setDealCompetitors(admin, id, { competitorIds: [z.id] });
+    await org.db.opportunity.update({ where: { id: b }, data: { lostReason: "Price" } });
+
+    const h = (await getHeadToHead(admin, { from: "2026-03-01", to: "2026-03-31" }))!;
+    expect(h).toMatchObject({ id: z.id, name: "Zambezi Datacom", fromIso: "2026-03-01" });
+    expect(h.met).toEqual({ won: 1, closed: 3, rate: 1 / 3 });
+    expect(h.bySector).toEqual([{ sector: "RETAIL", won: 1, closed: 3, rate: 1 / 3 }]);
+    expect(h.topLossReason).toEqual({ reason: "Price", count: 1 });
+  });
+
+  it("is null when no closed deal in the range named a competitor", async () => {
+    expect(await getHeadToHead(admin, { from: "2020-01-01", to: "2020-01-31" })).toBeNull();
+    expect(await getHeadToHead(outsider, {})).toBeNull();
   });
 });
 

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   competitorPresentFor,
   competitorWinRates,
+  headToHead,
+  topCompetitorId,
   rateLabel,
   winRate,
   winRateRange,
@@ -99,5 +101,44 @@ describe("forms", () => {
     const ids = Array.from({ length: 11 }, (_, i) => `c${i}`);
     expect(dealCompetitorsSchema.safeParse({ competitorIds: ids }).success).toBe(false);
     expect(dealCompetitorsSchema.safeParse({ competitorIds: ids.slice(0, 10) }).success).toBe(true);
+  });
+});
+
+describe("head to head (Insights tab)", () => {
+  const d = (won: boolean, ids: string[], sector: string, lostReason: string | null = null) => ({
+    won,
+    competitorIds: ids,
+    sector,
+    lostReason,
+  });
+  const deals = [
+    d(true, ["x"], "BANKING"),
+    d(true, ["x"], "BANKING"),
+    d(false, ["x"], "BANKING", "Price"),
+    d(false, ["x", "y"], "MINING", "Price"),
+    d(true, ["x"], "MINING"),
+    d(false, ["x"], "MINING", "No budget"),
+    d(false, ["y"], "MINING", "Timing"),
+    d(true, [], "RETAIL"),
+  ];
+
+  it("counts deals met and won against the competitor, by sector, and the top loss reason", () => {
+    const h = headToHead("x", deals);
+    expect(h.met).toEqual({ won: 3, closed: 6, rate: 0.5 });
+    expect(h.bySector).toEqual([
+      { sector: "BANKING", won: 2, closed: 3, rate: 2 / 3 },
+      { sector: "MINING", won: 1, closed: 3, rate: 1 / 3 },
+    ]);
+    expect(h.topLossReason).toEqual({ reason: "Price", count: 2 });
+  });
+
+  it("leaves the loss reason out when none was recorded", () => {
+    const h = headToHead("x", [d(false, ["x"], "MINING"), d(true, ["x"], "MINING")]);
+    expect(h.topLossReason).toBeNull();
+  });
+
+  it("picks the competitor met most often, or none when none was met", () => {
+    expect(topCompetitorId(deals)).toBe("x");
+    expect(topCompetitorId([d(true, [], "RETAIL")])).toBeNull();
   });
 });

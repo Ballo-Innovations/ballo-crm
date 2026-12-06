@@ -1,7 +1,6 @@
 import { SectionHeader } from "@/components/shell/section-header";
 import { Suspense } from "react";
-import { CampaignPrompts, TodayList } from "@/components/campaigns/campaign-prompts";
-import { CAMPAIGN_KEYS } from "@/modules/campaigns/service";
+import { TodayBriefing, TodayColumns } from "@/components/dashboards/today-panel";
 import type { Metadata } from "next";
 import { Term } from "@/components/shared/term";
 import Link from "next/link";
@@ -92,10 +91,7 @@ export default async function DashboardPage() {
         <SectionHeader />
       </div>
       <Suspense fallback={null}>
-        <CampaignPrompts user={user} keys={CAMPAIGN_KEYS} title="Campaigns worth running" />
-      </Suspense>
-      <Suspense fallback={null}>
-        <TodayList user={user} />
+        <TodayBriefing user={user} />
       </Suspense>
       <section
         aria-label="Key figures"
@@ -135,8 +131,8 @@ export default async function DashboardPage() {
             }
             label={
               <>
-                Forecast {kpis.quarter.label}: <Term k="commit">commit</Term> /{" "}
-                <Term k="bestCase">best case</Term>
+                Forecast {kpis.quarter.label}: <Term k="commit">likely</Term> /{" "}
+                <Term k="bestCase">possible</Term>
               </>
             }
           />
@@ -162,6 +158,10 @@ export default async function DashboardPage() {
         </div>
       </section>
 
+      <Suspense fallback={null}>
+        <TodayColumns user={user} />
+      </Suspense>
+
       <section
         aria-labelledby="forecast-h"
         className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
@@ -171,9 +171,9 @@ export default async function DashboardPage() {
             Forecast by month
           </h2>
           <p className="text-mute max-w-[70ch] text-sm">
-            A year, by expected close month. Closed is what was won. Commit is the weighted value of
-            open Gold and Platinum deals; best case is the weighted value of every open deal, so
-            commit is always part of it.
+            A year, by expected close month. Closed is what was won. Likely is the weighted value of
+            open Gold and Platinum deals; possible is the weighted value of every open deal, so
+            likely is always part of it.
           </p>
         </div>
         <ForecastChart months={forecast} />
