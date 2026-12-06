@@ -41,3 +41,17 @@ wrong for non-sales organisations. Accounts are still organisations or household
 and deals still carry an amount (zero is allowed); a person-only customer model and non-money
 goals are follow-ups, not part of this decision. Interface language (translation into other
 languages) is out of scope: packs change words, not the language.
+
+## Addendum (E20-11 to E20-15): any establishment, set up by Brutus
+
+The packs are starting points, not the limit. An organisation no pack fits uses the `custom`
+pack (neutral words) and keeps its own `kind` ("Football club", "Law firm") and words. Brutus
+drafts the whole profile from the organisation's description, at onboarding and again from
+Settings, Industry & wording: its kind, the word for each record type (including `sector`), list
+labels, the features to switch off, its stages with their won and lost names, and its groups.
+
+Brutus only drafts. Every word passes the same rules as an admin's own and is dropped when it
+does not; unknown features and list values are ignored; an unknown base becomes the pack the
+description suggests. The admin reviews every word and switch before anything is saved, and stages
+and groups change only when applied. With Brutus down, the matched pack is the draft, so setup
+never fails. Stored values (enums, stage keys, sector keys) never change.
