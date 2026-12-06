@@ -194,8 +194,10 @@ describe("getInsightBoard (Insights tab)", () => {
     expect((await getInsightBoard(stranger, [accountId], NOW)).accounts).toEqual([]);
 
     const before = board.dismissedThisWeek;
-    const feed = await listInsights(rep, { severity: null }, NOW);
-    const target = feed.items.find((i) => i.accountId === accountId)!;
+    // Its own insight: the tests above refresh and resolve the account's earlier ones.
+    const target = await org.db.insight.create({
+      data: { type: "STALLED_DEAL", severity: "WARNING", title: `${TAG} board`, body: "Quiet.", accountId },
+    });
     await setInsightDismissed(rep, target.id, true);
     const after = await getInsightBoard(rep, [], new Date());
     expect(after.dismissedThisWeek).toBe(before + 1);
