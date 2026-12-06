@@ -146,7 +146,7 @@ export default async function SalesDashboardPage({
         </div>
       </section>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="grid min-w-0 gap-4">
           <section aria-labelledby="stages-h" className={card}>
             <CardHead
