@@ -196,7 +196,13 @@ describe("getInsightBoard (Insights tab)", () => {
     const before = board.dismissedThisWeek;
     // Its own insight: the tests above refresh and resolve the account's earlier ones.
     const target = await org.db.insight.create({
-      data: { type: "STALLED_DEAL", severity: "WARNING", title: `${TAG} board`, body: "Quiet.", accountId },
+      data: {
+        type: "STALLED_DEAL",
+        severity: "WARNING",
+        title: `${TAG} board`,
+        body: "Quiet.",
+        accountId,
+      },
     });
     await setInsightDismissed(rep, target.id, true);
     const after = await getInsightBoard(rep, [], new Date());
