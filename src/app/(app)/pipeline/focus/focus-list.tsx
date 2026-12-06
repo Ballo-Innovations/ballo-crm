@@ -80,7 +80,7 @@ export function FocusList({ list, showOwner }: { list: FocusListData; showOwner:
             <div className="col-span-2 flex items-center justify-between gap-3 md:col-span-1 md:justify-end">
               <span className="text-right">
                 <span className="block text-base font-bold tabular-nums">
-                  {fmt.moneyCompact(item.weightedValue)}
+                  {fmt.valueCompact(item.weightedValue)}
                 </span>
                 <span className="text-mute block text-xs">weighted</span>
               </span>

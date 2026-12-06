@@ -4,6 +4,7 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
+import type { AccountKind } from "@prisma/client";
 import { EngagementType, Lifecycle, Stance, Tier } from "@prisma/client";
 import { z } from "zod";
 
@@ -47,6 +48,8 @@ export type SortDir = "asc" | "desc";
 /** The accounts list's URL state: `?q&sector&tier&lifecycle&sort&page&pageSize`. */
 export type AccountListParams = {
   q: string;
+  /** E21-01: only people or only organisations, `kind=person|organisation`; only set when used. */
+  kind?: AccountKind;
   sector: SectorKey[];
   tier: Tier[];
   lifecycle: Lifecycle[];
@@ -62,6 +65,8 @@ export type AccountListParams = {
 
 /** One row of the accounts list. Money is integer ngwee. */
 export type AccountRow = {
+  /** E21-01: an organisation, or one person served on their own. */
+  kind?: AccountKind;
   /** Custom field values (E18-03), keyed by field key. */
   customFields?: unknown;
   id: string;
@@ -92,6 +97,8 @@ export type AccountListResult = {
 
 /** Account 360 header and Overview tab (E2-02). Money is integer ngwee. */
 export type AccountOverview = {
+  /** E21-01: an organisation, or one person served on their own. */
+  kind?: AccountKind;
   /** Custom field values (E18-03), keyed by field key. */
   customFields?: unknown;
   id: string;
@@ -133,6 +140,23 @@ const required = (message: string) =>
   z.string({ error: message }).trim().min(1, message).max(80, "Keep it under 80 characters.");
 
 /** Add or edit a contact. Phones become E.164; blank optional fields become null. */
+/** E21-01: a person served on their own: their name, how to reach them and their group. */
+export const personInputSchema = z.object({
+  firstName: required("Enter a first name."),
+  lastName: required("Enter a last name."),
+  email: z.preprocess(
+    blankToNull,
+    z.email({ error: "Enter a valid email, like name@example.org." }).nullable().optional(),
+  ),
+  phone: z.preprocess(blankToNull, z.string().max(40).nullable().optional()),
+  sector: sectorKeySchema,
+  lifecycle: z.enum(Lifecycle, { error: "Pick a lifecycle stage." }).optional(),
+  ownerId: z.preprocess(
+    (v) => (v === undefined || v === "" ? undefined : v),
+    z.string().max(40).optional(),
+  ),
+});
+
 export const contactInputSchema = z.object({
   firstName: required("Enter a first name."),
   lastName: required("Enter a last name."),

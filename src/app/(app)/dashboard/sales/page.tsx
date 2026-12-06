@@ -88,7 +88,7 @@ export default async function SalesDashboardPage({
     stale: data.stale,
     staleCount: data.staleCount,
     labels: STAGE_LABEL,
-    money: fmt.moneyCompact,
+    money: fmt.valueCompact,
     quarter: data.quarterTargets ? { label: data.quarterTargets.label, ...qt } : null,
   });
 
@@ -115,7 +115,7 @@ export default async function SalesDashboardPage({
           <KpiCard
             icon={TrendingUp}
             highlight
-            value={fmt.moneyCompact(data.open.total)}
+            value={fmt.valueCompact(data.open.total)}
             label={`Open pipeline, ${data.open.count} open ${data.open.count === 1 ? "deal" : "deals"}`}
             href="/pipeline"
           />
@@ -123,8 +123,8 @@ export default async function SalesDashboardPage({
         <div data-testid="kpi-won-quarter">
           <KpiCard
             icon={Trophy}
-            value={fmt.moneyCompact(qt.closed)}
-            label={`Won ${data.quarterTargets?.label ?? "this quarter"}${qt.target !== null ? `, target ${fmt.moneyCompact(qt.target)}` : ""}`}
+            value={fmt.valueCompact(qt.closed)}
+            label={`Won ${data.quarterTargets?.label ?? "this quarter"}${qt.target !== null ? `, target ${fmt.valueCompact(qt.target)}` : ""}`}
           />
         </div>
         <div data-testid="kpi-conversion">
@@ -166,11 +166,11 @@ export default async function SalesDashboardPage({
                     <Meter value={s.total / widestStage} />
                     <span className="text-right text-sm leading-tight tabular-nums">
                       <b>
-                        <span data-testid="stage-total">{fmt.moneyCompact(s.total)}</span> ·{" "}
+                        <span data-testid="stage-total">{fmt.valueCompact(s.total)}</span> ·{" "}
                         <span data-testid="stage-count">{s.count}</span>
                       </b>
                       <span className="text-mute block text-xs">
-                        w <span data-testid="stage-weighted">{fmt.moneyCompact(s.weighted)}</span>
+                        w <span data-testid="stage-weighted">{fmt.valueCompact(s.weighted)}</span>
                       </span>
                     </span>
                   </Link>
@@ -179,10 +179,10 @@ export default async function SalesDashboardPage({
             </ul>
             <p className="text-mute border-line border-t pt-3 text-xs">
               Open pipeline{" "}
-              <b className="text-ink tabular-nums">{fmt.moneyCompact(data.open.total)}</b> across{" "}
+              <b className="text-ink tabular-nums">{fmt.valueCompact(data.open.total)}</b> across{" "}
               {data.open.count}, weighted{" "}
               <b className="text-ink tabular-nums" data-testid="open-weighted">
-                {fmt.moneyCompact(data.open.weighted)}
+                {fmt.valueCompact(data.open.weighted)}
               </b>{" "}
               deals. Weighted (w) is value x stage probability, lifted or lowered by each
               deal&apos;s score.
@@ -260,7 +260,7 @@ export default async function SalesDashboardPage({
                       </span>
                       <span className="text-mute block truncate text-xs">
                         {r.wonCount} won · win rate {formatRate(r.winRate)} · {r.openCount} open,{" "}
-                        {fmt.moneyCompact(r.weightedPipeline)} weighted
+                        {fmt.valueCompact(r.weightedPipeline)} weighted
                       </span>
                       <span className="text-mute block truncate text-xs" data-attainment>
                         <QuarterTarget
@@ -274,7 +274,7 @@ export default async function SalesDashboardPage({
                       </span>
                     </span>
                     <b className="w-16 shrink-0 text-right text-sm tabular-nums">
-                      {fmt.moneyCompact(r.won)}
+                      {fmt.valueCompact(r.won)}
                     </b>
                   </li>
                 ))}
@@ -308,7 +308,7 @@ export default async function SalesDashboardPage({
                         <span className="block truncate text-sm font-semibold">{d.account}</span>
                         <span className="text-mute block truncate text-xs">
                           {d.name} · {STAGE_LABEL[d.stage]} · {d.owner} ·{" "}
-                          {fmt.moneyCompact(d.amount)}
+                          {fmt.valueCompact(d.amount)}
                         </span>
                       </span>
                       <span className="bg-danger/10 text-danger shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap">
@@ -419,8 +419,8 @@ function QuarterTarget({
   const name = label ?? "Quarter";
   if (!q || q.target === null) return <>No {name} target set</>;
   return (
-    <span title={`${fmt.moneyCompact(q.closed)} closed this quarter`}>
-      {name} target: {formatAttainment(q.attainment)} of {fmt.moneyCompact(q.target)}
+    <span title={`${fmt.valueCompact(q.closed)} closed this quarter`}>
+      {name} target: {formatAttainment(q.attainment)} of {fmt.valueCompact(q.target)}
     </span>
   );
 }

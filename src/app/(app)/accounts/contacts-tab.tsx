@@ -90,7 +90,10 @@ export function ContactsTab({
   canContact = false,
   loading,
   onRetry,
+  single = false,
 }: {
+  /** E21-01: a person's own details: they are the only contact, so there is no Add. */
+  single?: boolean;
   accountId: string;
   contacts: ContactsState;
   canEdit: boolean;
@@ -138,7 +141,7 @@ export function ContactsTab({
 
   return (
     <div className="flex flex-col gap-3">
-      {canEdit && (
+      {canEdit && !(single && contacts.length > 0) && (
         <div className="flex justify-end">
           <AppButton variant="tertiary" size="sm" icon={Plus} onClick={() => setEditing("new")}>
             {`Add ${w("contact", { lower: true })}`}

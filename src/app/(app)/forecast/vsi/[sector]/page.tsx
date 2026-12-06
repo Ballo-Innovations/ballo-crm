@@ -87,10 +87,10 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
         <dl data-testid="sector-summary" className="flex flex-wrap gap-2 text-sm">
           {[
             ["Rank", `${d.vsi.rank} of ${d.ranked}`],
-            ["ARR", fmt.moneyCompact(d.vsi.arr)],
+            ["ARR", fmt.valueCompact(d.vsi.arr)],
             ["QoQ", formatGrowth(d.vsi.growthQoQ)],
             ["YoY", formatGrowth(d.vsi.growthYoY)],
-            ["Weighted pipeline", fmt.moneyCompact(d.vsi.pipeline)],
+            ["Weighted pipeline", fmt.valueCompact(d.vsi.pipeline)],
             ["Penetration", formatRate(d.vsi.penetration)],
           ].map(([k, v]) => (
             <div key={k} className="bg-card flex items-baseline gap-1.5 rounded-full px-3.5 py-1.5">
@@ -154,7 +154,7 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
                   </span>
                   <span className="shrink-0 text-right">
                     <span className="block text-sm font-bold tabular-nums">
-                      {fmt.moneyCompact(a.arr)}
+                      {fmt.valueCompact(a.arr)}
                     </span>
                     <span className="text-mute block text-xs">ARR</span>
                   </span>
@@ -188,7 +188,7 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
                     <Pill>{STAGE_LABEL[o.stage]}</Pill>
                     <GradeBadge grade={o.grade} score={o.score || undefined} />
                     <span className="text-sm font-bold tabular-nums">
-                      w {fmt.moneyCompact(o.weightedValue)}
+                      w {fmt.valueCompact(o.weightedValue)}
                     </span>
                   </span>
                 </Link>

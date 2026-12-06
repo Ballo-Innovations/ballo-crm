@@ -7,6 +7,15 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Added
+
+- People as customers (E21-01): an organisation says whether it serves organisations, people or
+  both. A person is kept on their own, named after themselves, with a New person form, kind tabs
+  on Accounts, and leads that need no organisation name when it serves people.
+- Goals that are not money (E21-02): an organisation can count members, enrolments or players
+  instead of money. Brutus proposes it at setup; deals, pipeline, forecast, dashboards, targets
+  and reports then show the count in the organisation's own word.
+
 ### Changed
 
 - Customer-facing copy names no single customer or industry (E20-10): "DC tour" is now "Site

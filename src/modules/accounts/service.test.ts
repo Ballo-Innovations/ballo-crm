@@ -5,9 +5,11 @@ import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 import {
   DEFAULT_PAGE_SIZE,
   formatHealth,
+  kindForConvert,
   listParamsToQuery,
   paginate,
   parseListParams,
+  personName,
   sortRows,
   toAccountOverview,
   toAccountRow,
@@ -347,5 +349,26 @@ describe("formatHealth", () => {
     [0, "0.0"],
   ])("%s -> %s", (h, out) => {
     expect(formatHealth(h)).toBe(out);
+  });
+});
+
+describe("people as customers (E21-01)", () => {
+  it("reads the kind from the URL", () => {
+    expect(parseListParams({ kind: "person" }).kind).toBe("PERSON");
+    expect(parseListParams({ kind: "organisation" }).kind).toBe("ORGANISATION");
+    expect(parseListParams({ kind: "x" }).kind).toBeUndefined();
+    expect(listParamsToQuery(parseListParams({ kind: "person" })).kind).toBe("person");
+  });
+
+  it("converts into a person when the organisation serves people or the lead has no company", () => {
+    expect(kindForConvert("PEOPLE", "Acme", "Ruth Phiri")).toBe("PERSON");
+    expect(kindForConvert("ORGANISATIONS", "Acme", "Ruth Phiri")).toBe("ORGANISATION");
+    expect(kindForConvert("BOTH", "Ruth Phiri", "Ruth Phiri")).toBe("PERSON");
+    expect(kindForConvert("BOTH", "  ", "Ruth Phiri")).toBe("PERSON");
+    expect(kindForConvert("BOTH", "Acme", "Ruth Phiri")).toBe("ORGANISATION");
+  });
+
+  it("names a person", () => {
+    expect(personName(" Ruth ", "Mwansa ")).toBe("Ruth Mwansa");
   });
 });

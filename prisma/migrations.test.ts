@@ -59,7 +59,8 @@ describe("prisma migrations", () => {
     // CustomFieldEntity, CustomFieldType and WebhookDeliveryStatus; one fewer once Stage became
     // each organisation's own list (E12-17); 57 with communications: TemplateApproval and
     // WhatsAppTemplateStatus.
-    expect(enums).toHaveLength(57);
+    // 59 with people as customers (E21-01): Serves, AccountKind.
+    expect(enums).toHaveLength(59);
   });
 
   it("are locked to PostgreSQL", () => {

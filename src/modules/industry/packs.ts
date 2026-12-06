@@ -2,6 +2,8 @@
 // establishment calls things, what it does not need, and the stages and sectors it starts with.
 // `b2b` is the default and keeps the words the app always had.
 
+import type { Serves } from "@prisma/client";
+
 import type { FeatureKey, Noun, NounKey, VocabularyOverrides } from "./types";
 
 export type PackStage = { name: string; probability: number };
@@ -17,6 +19,8 @@ export type IndustryPack = {
   nouns: Partial<Record<NounKey, Noun>>;
   /** Labels for the fixed lists that differ from B2B. */
   labels: VocabularyOverrides["labels"];
+  /** E21-01: whether it mainly serves organisations, people or both. */
+  serves: Serves;
   /** Features this kind of establishment does not use. */
   disabledFeatures: readonly FeatureKey[];
   /** Open stages in order (2 to 8), probabilities rising, then the won and lost names. */
@@ -49,6 +53,7 @@ export const PACKS: readonly IndustryPack[] = [
     keywords: ["b2b", "enterprise", "software", "telecom", "connectivity", "wholesale", "saas"],
     nouns: {},
     labels: {},
+    serves: "ORGANISATIONS",
     disabledFeatures: [],
     stages: [
       { name: "Qualify", probability: 0.1 },
@@ -123,6 +128,7 @@ export const PACKS: readonly IndustryPack[] = [
         BLOCKER: "Concern",
       },
     },
+    serves: "BOTH",
     disabledFeatures: [
       "keyAccounts",
       "buyingCommittee",
@@ -184,6 +190,7 @@ export const PACKS: readonly IndustryPack[] = [
         CHURNED: "Withdrawn",
       },
     },
+    serves: "BOTH",
     disabledFeatures: [
       "keyAccounts",
       "buyingCommittee",
@@ -244,6 +251,7 @@ export const PACKS: readonly IndustryPack[] = [
         PROCUREMENT: "Grants manager",
       },
     },
+    serves: "ORGANISATIONS",
     disabledFeatures: ["quotes", "competitors", "recommendations"],
     stages: [
       { name: "Identified", probability: 0.1 },
@@ -297,6 +305,7 @@ export const PACKS: readonly IndustryPack[] = [
         CHURNED: "Inactive",
       },
     },
+    serves: "PEOPLE",
     disabledFeatures: [
       "keyAccounts",
       "buyingCommittee",
@@ -337,6 +346,7 @@ export const PACKS: readonly IndustryPack[] = [
     labels: {
       engagementType: { DC_TOUR: "Property viewing", DEMO: "Valuation" },
     },
+    serves: "BOTH",
     disabledFeatures: ["keyAccounts", "buyingCommittee", "competitors"],
     stages: [
       { name: "Enquiry", probability: 0.1 },
@@ -371,6 +381,7 @@ export const PACKS: readonly IndustryPack[] = [
     labels: {
       engagementType: { DC_TOUR: "Office visit", DEMO: "Pitch" },
     },
+    serves: "ORGANISATIONS",
     disabledFeatures: ["competitors"],
     stages: [
       { name: "Enquiry", probability: 0.1 },
@@ -399,6 +410,7 @@ export const PACKS: readonly IndustryPack[] = [
       sector: { one: "Category", many: "Categories" },
     },
     labels: {},
+    serves: "BOTH",
     disabledFeatures: [],
     stages: [
       { name: "New", probability: 0.1 },

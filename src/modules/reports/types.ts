@@ -41,6 +41,8 @@ export type ReportField = {
   kind: FieldKind;
   /** The values an enum field takes, for filters. */
   values?: readonly string[];
+  /** E21-02: a deal's value, a count instead of money when the organisation has a unit. */
+  deal?: true;
 };
 
 const owner: ReportField = { key: "owner", label: "Owner", kind: "text" };
@@ -67,8 +69,8 @@ export const SOURCE_FIELDS: Record<ReportSource, readonly ReportField[]> = {
     { key: "stage", label: "Stage", kind: "text" },
     { key: "grade", label: "Grade", kind: "enum", values: Object.values(Grade) },
     sector,
-    { key: "amount", label: "Amount", kind: "money" },
-    { key: "weightedValue", label: "Weighted value", kind: "money" },
+    { key: "amount", label: "Amount", kind: "money", deal: true },
+    { key: "weightedValue", label: "Weighted value", kind: "money", deal: true },
     { key: "score", label: "Score", kind: "number" },
     owner,
     { key: "closeDate", label: "Close date", kind: "date" },

@@ -10,8 +10,9 @@ import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
-import { toMinorUnits } from "@/lib/money";
-import { getOrganisationLocale } from "@/lib/organisation";
+import { valueToStored } from "@/lib/goal-unit";
+import { getOrganisationLocale, organisationIndustryRow } from "@/lib/organisation";
+import { kindForConvert } from "@/modules/accounts/service";
 import { accountReadFilter, assertCan, opportunityReadFilter } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { fireDealStageChanged, fireLeadEvent } from "@/modules/automation/engine";
@@ -51,6 +52,7 @@ import {
   resolveDealOwner,
   resolveLeadOwner,
   splitContactName,
+  withPersonCompany,
 } from "./service";
 import {
   activityInputSchema,
@@ -105,7 +107,10 @@ async function assertCanOwnLead(db: TenantClient, ownerId: string | null) {
 export async function createLead(user: SessionUser, raw: unknown) {
   const db = tenantDb(user.organisationId);
   assertCan(user, "records.edit");
-  const { ownerId: requested, ...data } = withoutCustom(parseInput(leadInputSchema, raw));
+  const { serves } = await organisationIndustryRow(user.organisationId);
+  const { ownerId: requested, ...data } = withoutCustom(
+    parseInput(leadInputSchema, withPersonCompany(raw, serves)),
+  );
   // A rep's new lead is theirs; a manager's goes to the pool unless they pick an owner.
   const ownerId = resolveLeadOwner(user, undefined, requested);
   await assertCanOwnLead(db, ownerId);
@@ -144,7 +149,10 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
   if (!canEditLead(user, { ownerId: before.ownerId })) {
     throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can change it.");
   }
-  const { ownerId: requested, ...parsed } = withoutCustom(parseInput(leadInputSchema, raw));
+  const { serves } = await organisationIndustryRow(user.organisationId);
+  const { ownerId: requested, ...parsed } = withoutCustom(
+    parseInput(leadInputSchema, withPersonCompany(raw, serves)),
+  );
   // A nurtured lead stays parked while its details are edited; Bring back ends the nurture.
   const data = before.status === "NURTURE" ? { ...parsed, status: before.status } : parsed;
   // Picking up an unassigned lead makes it the rep's; a manager or admin may reassign it.
@@ -400,8 +408,11 @@ async function inMinorUnits<T extends { amount: number }>(
   organisationId: string,
   data: T,
 ): Promise<T> {
-  const { currency } = await getOrganisationLocale(organisationId);
-  return { ...data, amount: toMinorUnits(data.amount, currency) };
+  // E21-02: a count stays whole; money becomes minor units.
+  return {
+    ...data,
+    amount: valueToStored(data.amount, await getOrganisationLocale(organisationId)),
+  };
 }
 
 export async function createOpportunity(user: SessionUser, raw: unknown) {
@@ -714,6 +725,9 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
     await assertSectorOffered(db, data.sector, { current: before.sector });
   }
 
+  // E21-01: an organisation that serves people turns the lead into a person.
+  const { serves } = await organisationIndustryRow(user.organisationId);
+  const newKind = kindForConvert(serves, before.company, before.contactName);
   type Converted = SavedLead & { convertedAccountId: string; convertedOpportunityId: string };
   const stages = await getStageConfig(db);
   const startStage = firstOpenStage(stages);
@@ -733,7 +747,8 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
           (
             await tx.account.create({
               data: {
-                name: before.company,
+                kind: newKind,
+                name: newKind === "PERSON" ? before.contactName.trim() : before.company,
                 sector: data.sector ?? before.sector!,
                 ownerId: user.id,
               },

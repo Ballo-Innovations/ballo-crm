@@ -9,6 +9,7 @@ import {
   toISODate,
   type DateInput,
 } from "./dates";
+import { formatCount, type GoalUnit } from "./goal-unit";
 import { DEFAULT_CURRENCY, currencySymbol, formatMoney, fromMinorUnits } from "./money";
 
 /**
@@ -17,7 +18,12 @@ import { DEFAULT_CURRENCY, currencySymbol, formatMoney, fromMinorUnits } from ".
  * `getOrganisationLocale`; client: `useFormat`) and passed in, never read from a global, so the
  * formatters stay pure.
  */
-export type OrganisationLocale = { currency: string; timeZone: string };
+export type OrganisationLocale = {
+  currency: string;
+  timeZone: string;
+  /** E21-02: what a deal counts when it is not money. */
+  unit?: GoalUnit;
+};
 
 export const DEFAULT_LOCALE: OrganisationLocale = {
   currency: DEFAULT_CURRENCY,
@@ -30,19 +36,33 @@ export const DEFAULT_LOCALE: OrganisationLocale = {
  * "K250,000" for a kwacha organisation and "$250,000" for a dollar one.
  */
 export function formatFor(locale: OrganisationLocale) {
-  const { currency, timeZone } = locale;
+  const { currency, timeZone, unit } = locale;
+  const symbol = currencySymbol(currency);
   const zone = { timeZone, homeZone: timeZone };
   return {
     currency,
     timeZone,
     /** "K", "$", "KSh": for a field label such as "Annual value (K)". */
-    symbol: currencySymbol(currency),
+    symbol,
     /** Exact, whole units: "K6,400,000". */
     money: (minor: number) => formatMoney(minor, currency),
     /** KPIs, cards and charts: "K6.4M". */
     moneyCompact: (minor: number) => formatMoney(minor, currency, { compact: true }),
     /** Minor units as a plain number in the main unit, for a form field: 25000050 -> 250000.5. */
     major: (minor: number) => fromMinorUnits(minor, currency),
+    /** E21-02: the deal unit, when deals count something other than money. */
+    unit,
+    /** True when a deal's value is a count, not money. */
+    counts: unit !== undefined,
+    /** A deal's value (amount, pipeline, ARR, targets): money, or a count in the unit. */
+    value: (v: number) => (unit ? formatCount(v, unit) : formatMoney(v, currency)),
+    /** A deal's value on KPIs, cards and charts. */
+    valueCompact: (v: number) =>
+      unit ? formatCount(v, unit, { compact: true }) : formatMoney(v, currency, { compact: true }),
+    /** A stored deal value as the number a form field shows. */
+    valueMajor: (v: number) => (unit ? v : fromMinorUnits(v, currency)),
+    /** The label of a deal's value field. */
+    valueLabel: unit ? unit.many : `Annual value (${symbol})`,
     /** "23 Nov 2026", or "23 Nov" with `year: false`. */
     date: (at: DateInput, opts: { year?: boolean } = {}) => formatDate(at, { ...opts, ...zone }),
     /**

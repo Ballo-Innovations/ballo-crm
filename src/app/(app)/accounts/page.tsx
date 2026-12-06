@@ -50,7 +50,8 @@ export default async function AccountsPage({
 
   const raw = await searchParams;
   const openParam = typeof raw.open === "string" && raw.open ? raw.open : null;
-  const creating = openParam === "new";
+  // E21-01: `new-person` opens the New person form.
+  const creating = openParam === "new" || openParam === "new-person";
   // The account loads below are for an existing account only.
   const openId = creating ? null : openParam;
   const params = parseListParams(raw, await sectorKeys(user));

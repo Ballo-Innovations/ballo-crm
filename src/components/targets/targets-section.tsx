@@ -18,7 +18,7 @@ import {
 } from "@/modules/targets/types";
 
 /** Compact money in the organisation's currency (E12-16), or "-" when there is none. */
-const money = (fmt: Formatter, n: number | null) => (n === null ? "-" : fmt.moneyCompact(n));
+const money = (fmt: Formatter, n: number | null) => (n === null ? "-" : fmt.valueCompact(n));
 const cell = "px-3 py-2.5 text-right tabular-nums";
 
 /**
@@ -215,12 +215,12 @@ function Row({ row, periodKey, canSet }: { row: TargetRow; periodKey: string; ca
               }}
             >
               <label className="flex flex-col gap-1 text-[13px] font-semibold">
-                Target ({fmt.symbol})
+                {fmt.counts ? `Target (${fmt.unit?.many.toLowerCase()})` : `Target (${fmt.symbol})`}
                 <input
                   name="amount"
                   inputMode="decimal"
                   autoFocus
-                  defaultValue={row.target === null ? "" : String(fmt.major(row.target))}
+                  defaultValue={row.target === null ? "" : String(fmt.valueMajor(row.target))}
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? `t-err-${row.userId}` : undefined}
                   className="bg-card h-10 w-48 rounded-full px-3 text-sm font-normal"

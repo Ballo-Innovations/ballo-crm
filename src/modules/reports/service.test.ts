@@ -225,3 +225,30 @@ describe("display and paging", () => {
     );
   });
 });
+
+describe("deal values that are counts (E21-02)", () => {
+  const unit = { one: "Member", many: "Members" };
+  const money = { currency: "ZMW", unit };
+
+  it("shows a deal amount as a count and leaves other money alone", () => {
+    expect(formatCell({ kind: "money", deal: true }, 12, money)).toBe("12 members");
+    expect(formatCell({ kind: "money" }, 25_000_000, money)).toBe(
+      formatCell({ kind: "money" }, 25_000_000, "ZMW"),
+    );
+  });
+
+  it("filters a count as the number typed, not minor units", () => {
+    const rows = [{ amount: 12 }, { amount: 3 }];
+    const def = {
+      source: "deals" as const,
+      columns: ["amount"],
+      filters: [{ field: "amount", op: "gte" as const, value: "10" }],
+      groupBy: null,
+      measure: { fn: "sum" as const, field: "amount" },
+      view: "table" as const,
+      pinned: false,
+    };
+    expect(applyFilters(rows, def, money)).toEqual([{ amount: 12 }]);
+    expect(formatMeasure(def, 15, money)).toBe("15 members");
+  });
+});

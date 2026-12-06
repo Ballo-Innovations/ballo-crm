@@ -252,7 +252,7 @@ function DealSummary({
   const stageCols = Math.min(stageChoices.length, 4);
   const missing = missingCommitteeRoles(deal.committee);
   const facts: [string, React.ReactNode][] = [
-    ["Weighted", fmt.moneyCompact(deal.weightedValue)],
+    ["Weighted", fmt.valueCompact(deal.weightedValue)],
     [
       "Expected close",
       `${fmt.day(deal.closeDate, { year: true })} · ${open ? closeDateLabel(deal.closeDate, new Date(), fmt.timeZone) : STAGE_LABEL[deal.stage]}`,
@@ -289,7 +289,7 @@ function DealSummary({
             data-testid="deal-amount"
             className="text-[26px] font-bold tracking-tight tabular-nums"
           >
-            {fmt.money(deal.amount)}
+            {fmt.value(deal.amount)}
           </p>
         </div>
         {deal.score > 0 ? (
@@ -576,7 +576,7 @@ const kw = (k: number) => k.toLocaleString("en-US", { maximumFractionDigits: 0 }
 
 /** Stored minor units as the amount a person types, in the organisation's currency: "250,000.5". */
 const amountText = (fmt: Formatter, minor: number) =>
-  fmt.major(minor).toLocaleString("en-US", { maximumFractionDigits: 3 });
+  fmt.valueMajor(minor).toLocaleString("en-US", { maximumFractionDigits: 3 });
 
 const DEAL_LABELS: Record<string, string> = {
   accountId: "Account",
@@ -608,6 +608,8 @@ function DealForm({
   const router = useRouter();
   const STAGE_LABEL = stageLabels(useStageConfig());
   const fmt = useFormat();
+  /** E21-02: no currency sign before a count. */
+  const cur = fmt.counts ? "" : fmt.symbol;
   const form = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
@@ -846,7 +848,7 @@ function DealForm({
             <PillField
               name="amount"
               inputMode="decimal"
-              label={`Annual value (${fmt.symbol})`}
+              label={fmt.valueLabel}
               defaultValue={
                 deal ? amountText(fmt, deal.amount) : prefill ? amountText(fmt, prefill.amount) : ""
               }
@@ -854,13 +856,13 @@ function DealForm({
             />
             {assist && hints?.amount && (
               <Suggestions
-                title={`Similar deals: ${fmt.symbol}${kw(hints.amount.low)} to ${fmt.symbol}${kw(hints.amount.high)}`}
+                title={`Similar deals: ${cur}${kw(hints.amount.low)} to ${cur}${kw(hints.amount.high)}`}
               >
                 <SuggestionChip
                   onPick={() => setField("amount", String(hints.amount!.typical))}
-                  label={`Use the typical value, ${fmt.symbol}${kw(hints.amount.typical)}`}
+                  label={`Use the typical value, ${cur}${kw(hints.amount.typical)}`}
                 >
-                  Use {fmt.symbol}
+                  Use {cur}
                   {kw(hints.amount.typical)}
                 </SuggestionChip>
               </Suggestions>

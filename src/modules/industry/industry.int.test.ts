@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { getOrganisationLocale } from "@/lib/organisation";
 import type { AppError } from "@/lib/errors";
 import { getStageConfig } from "@/modules/pipeline/queries";
 import { listSectorOptions } from "@/modules/sectors/queries";
@@ -62,8 +63,10 @@ describe("industry settings (E20-07)", () => {
       pack: "church",
       vocabulary: { nouns: { lead: { one: "Guest", many: "Guests" } } },
       disabledFeatures: ["contracts", "quotes"],
+      serves: "BOTH",
     });
     const view = await getIndustryView(a.id);
+    expect(view.serves).toBe("BOTH");
     expect(view.pack).toBe("church");
     expect(view.vocabulary.nouns.lead).toEqual({ one: "Guest", many: "Guests" });
     expect(view.vocabulary.nouns.account.one).toBe("Household");
@@ -211,5 +214,34 @@ describe("set up again with Brutus (E20-14)", () => {
       (await caught(draftIndustryProfile(repA, { description: "A law firm serving companies" })))
         .code,
     ).toBe("FORBIDDEN");
+  });
+});
+
+describe("what a deal counts, stored (E21-02)", () => {
+  it("saves a count unit, keeps it when not sent, and clears it back to money", async () => {
+    const c = await createTestOrg(`${TAG}c`);
+    try {
+      const admin = await c.user("admin", "ADMIN");
+      const unit = async () => (await getOrganisationLocale(c.id)).unit;
+      await saveIndustrySettings(admin, {
+        pack: "church",
+        goalUnit: { one: "Member", many: "Members" },
+      });
+      expect(await unit()).toEqual({ one: "Member", many: "Members" });
+      expect((await getIndustrySettings(c.id)).goalUnit).toEqual({
+        one: "Member",
+        many: "Members",
+      });
+      await saveIndustrySettings(admin, { pack: "church" });
+      expect(await unit()).toEqual({ one: "Member", many: "Members" });
+      await saveIndustrySettings(admin, { pack: "church", goalUnit: null });
+      expect(await unit()).toBeUndefined();
+      const err = await caught(
+        saveIndustrySettings(admin, { pack: "church", goalUnit: { one: "<b>", many: "x" } }),
+      );
+      expect(err.code).toBe("VALIDATION");
+    } finally {
+      await c.remove();
+    }
   });
 });

@@ -7,6 +7,7 @@ import { cache } from "react";
 import { isTimeZone } from "./dates";
 import { db } from "./db";
 import { DEFAULT_LOCALE, formatFor, type Formatter, type OrganisationLocale } from "./format";
+import { goalUnitOf, type GoalUnit } from "./goal-unit";
 import { isCurrency } from "./money";
 import { organisationAccess, writeRefusal, type OrganisationAccess } from "./organisation-access";
 
@@ -102,11 +103,12 @@ export const getOrganisationLocale = cache(
   async (organisationId: string): Promise<OrganisationLocale> => {
     const row = await db.organisation.findUnique({
       where: { id: organisationId },
-      select: { currency: true, timeZone: true },
+      select: { currency: true, timeZone: true, goalUnitOne: true, goalUnitMany: true },
     });
     return {
       currency: isCurrency(row?.currency) ? row.currency : DEFAULT_LOCALE.currency,
       timeZone: isTimeZone(row?.timeZone) ? row.timeZone : DEFAULT_LOCALE.timeZone,
+      ...(row && goalUnitOf(row) ? { unit: goalUnitOf(row) } : {}),
     };
   },
 );
@@ -155,6 +157,9 @@ export const organisationIndustryRow = cache(async (organisationId: string) => {
       industryPack: true,
       vocabulary: true,
       disabledFeatures: true,
+      serves: true,
+      goalUnitOne: true,
+      goalUnitMany: true,
     },
   });
   return (
@@ -164,6 +169,9 @@ export const organisationIndustryRow = cache(async (organisationId: string) => {
       industryPack: "b2b",
       vocabulary: null,
       disabledFeatures: [] as string[],
+      serves: "ORGANISATIONS" as const,
+      goalUnitOne: null,
+      goalUnitMany: null,
     }
   );
 });
@@ -174,7 +182,23 @@ export const organisationIndustryRow = cache(async (organisationId: string) => {
  */
 export async function storeIndustrySettings(
   organisationId: string,
-  data: { industryPack: string; vocabulary: object; disabledFeatures: string[] },
+  data: {
+    industryPack: string;
+    vocabulary: object;
+    disabledFeatures: string[];
+    serves?: "ORGANISATIONS" | "PEOPLE" | "BOTH";
+    /** E21-02: null stores money; absent keeps what is there. */
+    goalUnit?: GoalUnit | null;
+  },
 ): Promise<void> {
-  await db.organisation.update({ where: { id: organisationId }, data });
+  const { goalUnit, ...rest } = data;
+  await db.organisation.update({
+    where: { id: organisationId },
+    data: {
+      ...rest,
+      ...(goalUnit !== undefined
+        ? { goalUnitOne: goalUnit?.one ?? null, goalUnitMany: goalUnit?.many ?? null }
+        : {}),
+    },
+  });
 }

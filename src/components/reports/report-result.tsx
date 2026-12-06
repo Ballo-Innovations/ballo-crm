@@ -81,7 +81,8 @@ export function ResultView({
 }
 
 function GroupTable({ def, result }: { def: ReportDefinition; result: ReportResult }) {
-  const { currency } = useFormat();
+  const { currency: code, unit } = useFormat();
+  const currency = { currency: code, unit };
   const g = fieldOf(def.source, def.groupBy)!;
   const measure =
     def.measure.fn === "count"
@@ -126,7 +127,8 @@ function RowTable({
   running?: boolean;
   onPage?: (page: number) => void;
 }) {
-  const { currency } = useFormat();
+  const { currency: code, unit } = useFormat();
+  const currency = { currency: code, unit };
   return (
     <>
       <div className="overflow-x-auto">
@@ -201,7 +203,8 @@ function ReportChart({
   result: ReportResult;
   compact: boolean;
 }) {
-  const { currency } = useFormat();
+  const { currency: code, unit } = useFormat();
+  const currency = { currency: code, unit };
   const g = fieldOf(def.source, def.groupBy)!;
   const data = result.groups!.map((x) => ({
     label: x.key ? formatCell(g, x.key, currency) : "Not set",

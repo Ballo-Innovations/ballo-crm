@@ -201,9 +201,11 @@ export function defaultCloseDate(now: Date, cycleDays: number | null) {
 export function amountRange(
   minor: number[],
   currency: string = DEFAULT_CURRENCY,
+  /** E21-02: the values are counts, already whole. */
+  counts = false,
 ): AmountRange | null {
   if (minor.length < MIN_SAMPLES) return null;
-  const k = minor.map((n) => fromMinorUnits(n, currency)).sort((a, b) => a - b);
+  const k = minor.map((n) => (counts ? n : fromMinorUnits(n, currency))).sort((a, b) => a - b);
   return {
     low: Math.round(quantile(k, 0.25)),
     typical: Math.round(median(k)),

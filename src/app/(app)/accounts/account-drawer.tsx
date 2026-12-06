@@ -165,7 +165,11 @@ export function AccountDrawer({
                     section === t.key ? "bg-ink text-shell" : "bg-soft hover:bg-line",
                   )}
                 >
-                  {t.key === "contacts" ? vocabulary.nouns.contact.many : t.label}
+                  {t.key === "contacts"
+                    ? account?.kind === "PERSON"
+                      ? "Details"
+                      : vocabulary.nouns.contact.many
+                    : t.label}
                 </button>
               ))}
             </div>
@@ -208,6 +212,7 @@ export function AccountDrawer({
             canContact={canContact}
             loading={sectionLoading || contacts === null}
             onRetry={onRetry}
+            single={account.kind === "PERSON"}
           />
         </div>
       ) : editing === account.id && editFields?.id === account.id ? (

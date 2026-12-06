@@ -51,7 +51,11 @@ export type TargetsView = {
   canSet: boolean;
 };
 
-export const setTargetSchemaFor = (currency: string = DEFAULT_CURRENCY) =>
+/** A whole count typed into a target (E21-02), or null when it is not one. */
+const parseCount = (s: string): number | null =>
+  /^\d[\d,]*$/.test(s) ? Number(s.replaceAll(",", "")) : null;
+
+export const setTargetSchemaFor = (currency: string = DEFAULT_CURRENCY, counts = false) =>
   z.object({
     userId: z.string().min(1, "Pick a rep."),
     period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2]|Q[1-4])$/, "Pick a month or a quarter."),
@@ -60,8 +64,11 @@ export const setTargetSchemaFor = (currency: string = DEFAULT_CURRENCY) =>
       .string()
       .trim()
       .max(20, "That amount is too large.")
-      .refine((s) => s === "" || parseMoney(s, currency) !== null, "Enter the target, like 250000.")
-      .transform((s) => (s === "" ? null : parseMoney(s, currency)))
+      .refine(
+        (s) => s === "" || (counts ? parseCount(s) : parseMoney(s, currency)) !== null,
+        counts ? "Enter the target as a whole number, like 40." : "Enter the target, like 250000.",
+      )
+      .transform((s) => (s === "" ? null : counts ? parseCount(s) : parseMoney(s, currency)))
       .refine((n) => n === null || n <= 100_000_000_000, "That amount is too large."),
   });
 

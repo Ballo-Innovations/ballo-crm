@@ -196,7 +196,7 @@ export async function runReport(user: SessionUser, raw: unknown, page = 1): Prom
   const rows = await loadRows(user, def.source);
   return runOnRows(rows.slice(0, ROW_CAP), def, page, {
     capped: rows.length > ROW_CAP,
-    currency: (await getOrganisationLocale(user.organisationId)).currency,
+    currency: await getOrganisationLocale(user.organisationId),
   });
 }
 
@@ -204,11 +204,7 @@ export async function runReport(user: SessionUser, raw: unknown, page = 1): Prom
 export async function reportCsvFor(user: SessionUser, def: ReportDefinition): Promise<string> {
   assertCan(user, "records.view");
   const rows = await loadRows(user, def.source);
-  return reportCsv(
-    rows.slice(0, ROW_CAP),
-    def,
-    (await getOrganisationLocale(user.organisationId)).currency,
-  );
+  return reportCsv(rows.slice(0, ROW_CAP), def, await getOrganisationLocale(user.organisationId));
 }
 
 function toRow(
@@ -286,7 +282,7 @@ export async function pinnedReports(
         report,
         result: runOnRows(rows.slice(0, ROW_CAP), report.definition, 1, {
           capped: rows.length > ROW_CAP,
-          currency: (await getOrganisationLocale(user.organisationId)).currency,
+          currency: await getOrganisationLocale(user.organisationId),
         }),
       };
     }),
