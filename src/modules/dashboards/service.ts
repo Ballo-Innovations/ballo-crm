@@ -22,6 +22,7 @@ import type {
   ForecastDeal,
   ForecastMonth,
   MixSlice,
+  QuarterAttainment,
   Quarter,
   SalesDashboard,
   SalesDeal,
@@ -496,4 +497,121 @@ export function buildSalesDashboard(
       )
       .map((r, i) => ({ rank: i + 1, ...r })),
   };
+}
+
+// ---------- Sales tab briefing (Sales A) ----------
+
+export type SalesBriefingInput = {
+  /** The stale deals the dashboard lists, quietest first. */
+  stale: SalesDashboard["stale"];
+  /** Every stale deal, listed or not. */
+  staleCount: number;
+  /** Stage key to the organisation's name for it. */
+  labels: Record<StageKey, string>;
+  /** The organisation's compact money formatter. */
+  money: (minor: number) => string;
+  /** This quarter's won value against the summed rep targets; null target means none is set. */
+  quarter: { label: string; closed: number; target: number | null } | null;
+};
+
+export type SalesBriefing = {
+  headline: string;
+  detail: string;
+  ring?: { value: number; label: string; caption: string; aria: string };
+};
+
+const COUNT_WORDS = [
+  "Zero",
+  "One",
+  "Two",
+  "Three",
+  "Four",
+  "Five",
+  "Six",
+  "Seven",
+  "Eight",
+  "Nine",
+  "Ten",
+];
+const countWord = (n: number) => COUNT_WORDS[n] ?? String(n);
+const possessive = (name: string) => (name.endsWith("s") ? `${name}'` : `${name}'s`);
+
+/**
+ * The Brutus card on the Sales tab: one template sentence about the deals that have gone quiet,
+ * built only from the dashboard's own figures, so it never states a number or a name that is not
+ * in the data. The ring is this quarter's won value against target, when a target is set.
+ */
+export function salesBriefing(input: SalesBriefingInput): SalesBriefing {
+  const { stale, staleCount, labels, money, quarter } = input;
+  const ring =
+    quarter && quarter.target !== null && quarter.target > 0
+      ? (() => {
+          const value = quarter.closed / quarter.target!;
+          const pct = `${Math.round(value * 100)}%`;
+          return {
+            value,
+            label: pct,
+            caption: "of target",
+            aria: `${money(quarter.closed)} won in ${quarter.label}, ${pct} of the ${money(quarter.target!)} target`,
+          };
+        })()
+      : undefined;
+
+  if (staleCount === 0 || stale.length === 0) {
+    return {
+      headline: "No open deal has gone quiet.",
+      detail: `Every open deal had activity in the last ${STALE_AFTER_DAYS} days.`,
+      ...(ring && { ring }),
+    };
+  }
+
+  let headline: string;
+  if (staleCount === 1) {
+    headline = `One deal has gone quiet, in ${labels[stale[0]!.stage] ?? stale[0]!.stage}.`;
+  } else {
+    headline = `${countWord(staleCount)} deals have gone quiet`;
+    // Only when every stale deal is listed can we say where most of them sit.
+    if (stale.length === staleCount) {
+      const byStage = new Map<StageKey, number>();
+      for (const d of stale) byStage.set(d.stage, (byStage.get(d.stage) ?? 0) + 1);
+      const [stage, n] = [...byStage].sort((a, b) => b[1] - a[1])[0]!;
+      const tie = [...byStage.values()].filter((v) => v === n).length > 1;
+      if (n > 1 && !tie) {
+        headline += ` and ${countWord(n).toLowerCase()} of them are in ${labels[stage] ?? stage}`;
+      }
+    }
+    headline += ".";
+  }
+
+  const named = stale.slice(0, 2);
+  const what = named.map((d) => `${possessive(d.account)} ${d.name}`).join(" and ");
+  const detail =
+    named.length === 1
+      ? `${what} is worth ${money(named[0]!.amount)}; nobody has touched it for ${named[0]!.daysQuiet} days.`
+      : `${what} are worth ${money(sum(named, (d) => d.amount))} together; nobody has touched them for ${Math.min(...named.map((d) => d.daysQuiet))} days or more.`;
+  return { headline, detail, ...(ring && { ring }) };
+}
+
+/** This quarter's won value across reps, and the sum of the targets that are set. */
+export function quarterTotals(
+  byOwner: Record<string, QuarterAttainment> | undefined,
+): { closed: number; target: number | null } {
+  let closed = 0;
+  let target: number | null = null;
+  for (const q of Object.values(byOwner ?? {})) {
+    closed += q.closed;
+    if (q.target !== null) target = (target ?? 0) + q.target;
+  }
+  return { closed, target };
+}
+
+/** The share of deals entering the funnel that were won: its last step over its first. */
+export function leadToWon(funnel: SalesDashboard["funnel"]): {
+  won: number;
+  entered: number;
+  rate: number | null;
+} {
+  const entered = funnel[0]?.count ?? 0;
+  const won = funnel.length ? funnel[funnel.length - 1]!.count : 0;
+  return { won, entered, rate: entered > 0 ? won / entered : null };
 }

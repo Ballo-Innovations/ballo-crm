@@ -103,7 +103,7 @@ test("stage totals equal the kanban column totals, and every section shows", asy
   await page.goto("/dashboard/sales");
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   await expect(page.getByText("Your team's deals.")).toBeVisible();
-  const table = page.getByRole("table", { name: "Pipeline by stage" });
+  const table = page.getByRole("list", { name: "Pipeline by stage" });
   for (const stage of ["Qualify", "Discover", "Propose", "Negotiate"]) {
     const row = table.getByTestId("stage-row").filter({ hasText: stage });
     const total = (await row.getByTestId("stage-total").innerText()).trim();
@@ -130,11 +130,15 @@ test("stage totals equal the kanban column totals, and every section shows", asy
   const grades = page.getByRole("list", { name: "Grade distribution" }).getByTestId("grade-row");
   await expect(grades.filter({ hasText: "Bronze" })).toContainText("2");
   await expect(grades.filter({ hasText: "Gold" })).toContainText("1");
-  const leaders = page.getByRole("table", { name: "Rep leaderboard" }).getByTestId("leader-row");
+  const leaders = page.getByRole("list", { name: "Rep leaderboard" }).getByTestId("leader-row");
   await expect(leaders).toHaveCount(1);
   await expect(leaders).toContainText(`${prefix} Rep`);
   await expect(leaders).toContainText("K100K");
   await expect(leaders).toContainText("50%");
+  // Sales A: the Brutus card names the quiet deal, and the KPI strip counts it.
+  await expect(page.getByTestId("briefing")).toContainText("One deal has gone quiet");
+  await expect(page.getByTestId("briefing")).toContainText(`${prefix} Racks`);
+  await expect(page.getByTestId("kpi-stale")).toContainText("1");
   await expectNoHorizontalScroll(page);
 
   // A rep has no executive tab; a stale deal opens on Pipeline.
@@ -155,7 +159,7 @@ test("a manager sees every team and can switch between the two dashboards", asyn
   await expect(page).toHaveURL(/\/dashboard\/sales$/, { timeout: 15_000 });
   await expect(page.getByText("Every team's deals.")).toBeVisible();
   await expect(
-    page.getByRole("table", { name: "Pipeline by stage" }).getByTestId("stage-row"),
+    page.getByRole("list", { name: "Pipeline by stage" }).getByTestId("stage-row"),
   ).toHaveCount(4);
   await page
     .getByRole("navigation", { name: "Dashboards" })

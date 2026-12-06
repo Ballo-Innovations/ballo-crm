@@ -7,7 +7,7 @@ import { ensureCatalogue } from "@/test/catalogue";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { refreshInsights, setInsightDismissed } from "./mutations";
-import { listInsights, parseInsightFilter } from "./queries";
+import { getInsightBoard, listInsights, parseInsightFilter } from "./queries";
 
 // E5-06: the insights feed is generated from the data, lists what is not dismissed, and a
 // dismissal persists through the next run (TC-44).
@@ -180,5 +180,28 @@ describe("dismiss (TC-44)", () => {
     await org.db.account.update({ where: { id: accountId }, data: { lifecycle: "ACTIVE" } });
     await refreshInsights(org.db, NOW);
     expect(await org.db.insight.count({ where: { accountId, type: "AT_RISK_ACCOUNT" } })).toBe(0);
+  });
+});
+
+describe("getInsightBoard (Insights tab)", () => {
+  it("gives each visible account its open pipeline, and counts this week's dismissals", async () => {
+    const board = await getInsightBoard(rep, [accountId, "nope"], NOW);
+    expect(board.accounts).toEqual([
+      { id: accountId, name: `${TAG} Shaky Co`, sector: "ENERGY", atStake: 100_000_00 },
+    ]);
+    expect(board.accountsTotal).toBeGreaterThanOrEqual(1);
+    // A rep of another team sees neither the account nor its money.
+    expect((await getInsightBoard(stranger, [accountId], NOW)).accounts).toEqual([]);
+
+    const before = board.dismissedThisWeek;
+    // Its own insight: the tests above refresh and resolve the account's earlier ones.
+    const target = await org.db.insight.create({
+      data: { type: "STALLED_DEAL", severity: "WARNING", title: `${TAG} board`, body: "Quiet.", accountId },
+    });
+    await setInsightDismissed(rep, target.id, true);
+    const after = await getInsightBoard(rep, [], new Date());
+    expect(after.dismissedThisWeek).toBe(before + 1);
+    await setInsightDismissed(rep, target.id, false);
+    expect((await getInsightBoard(rep, [], new Date())).dismissedThisWeek).toBe(before);
   });
 });

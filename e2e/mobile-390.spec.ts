@@ -81,10 +81,7 @@ test("the nav collapses behind a menu button on a phone", async ({ page }) => {
 test("wide tables scroll inside their own box, not the page", async ({ page }) => {
   test.skip(!isPhone(page), "the tables fit on desktop");
   await signIn(page);
-  for (const [path, label] of [
-    ["/forecast", "Vertical Sales Index"],
-    ["/dashboard/sales", "Pipeline by stage"],
-  ] as const) {
+  for (const [path, label] of [["/forecast", "Vertical Sales Index"]] as const) {
     await page.goto(path);
     const table = page.getByRole("table", { name: label });
     await expect(table).toBeVisible();
