@@ -207,14 +207,14 @@ function WeekStrip({
           <p
             className={
               i === 0
-                ? "text-[11px] font-semibold tracking-[0.06em] uppercase opacity-70"
-                : "text-mute text-[11px] font-semibold tracking-[0.06em] uppercase"
+                ? "text-xs font-semibold tracking-[0.06em] uppercase opacity-70"
+                : "text-mute text-xs font-semibold tracking-[0.06em] uppercase"
             }
           >
             {t.label}
           </p>
           <p className="mt-1 text-[28px] leading-none font-bold tabular-nums">{t.value}</p>
-          <p className={i === 0 ? "mt-1.5 text-[12px] opacity-70" : "text-mute mt-1.5 text-[12px]"}>
+          <p className={i === 0 ? "mt-1.5 text-xs opacity-70" : "text-mute mt-1.5 text-xs"}>
             {t.caption}
           </p>
         </div>

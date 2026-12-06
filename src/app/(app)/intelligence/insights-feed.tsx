@@ -234,7 +234,7 @@ function InsightItem({
         <Icon aria-hidden className="size-4" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p className="text-mute text-[11px] font-semibold tracking-[0.06em] uppercase">
+        <p className="text-mute text-xs font-semibold tracking-[0.06em] uppercase">
           {SEVERITY[i.severity].label}
         </p>
         <p className="text-[14px] leading-tight font-semibold">{i.title}</p>

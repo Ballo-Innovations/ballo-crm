@@ -42,7 +42,7 @@ export function BriefingCard({
           <div className="grid size-[80px] place-items-center rounded-full bg-[#0d0d0d] text-center leading-tight">
             <span>
               <span className="block text-2xl font-bold tabular-nums">{ring.label}</span>
-              <span className="text-[11px] text-white/60">{ring.caption}</span>
+              <span className="text-xs text-white/60">{ring.caption}</span>
             </span>
           </div>
         </div>

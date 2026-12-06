@@ -319,7 +319,7 @@ export function ScenarioPlanner({ data, userId }: { data: ScenarioData; userId: 
                       style={{ left: thumbAt(base.rate) }}
                     />
                     <span
-                      className="text-mute absolute top-6 -translate-x-1/2 text-[11px] whitespace-nowrap"
+                      className="text-mute absolute top-6 -translate-x-1/2 text-xs whitespace-nowrap"
                       style={{ left: thumbAt(base.rate) }}
                     >
                       {base.fromHistory ? "history" : "usual"} {base.rate}%
@@ -587,7 +587,7 @@ function MonthChart({
       </div>
       <div className="flex gap-2 pr-[92px] md:gap-4">
         {months.map((m) => (
-          <div key={m.start} className="flex-1 pt-2 text-center text-[11px] leading-tight">
+          <div key={m.start} className="flex-1 pt-2 text-center text-xs leading-tight">
             <b className="block tabular-nums">{m.value ? money(m.value) : "-"}</b>
             <span className="text-mute">{m.label}</span>
           </div>
