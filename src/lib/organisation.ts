@@ -149,9 +149,23 @@ export async function organisationPlan(organisationId: string): Promise<Plan | n
 export const organisationIndustryRow = cache(async (organisationId: string) => {
   const row = await db.organisation.findUnique({
     where: { id: organisationId },
-    select: { industryPack: true, vocabulary: true, disabledFeatures: true },
+    select: {
+      name: true,
+      industry: true,
+      industryPack: true,
+      vocabulary: true,
+      disabledFeatures: true,
+    },
   });
-  return row ?? { industryPack: "b2b", vocabulary: null, disabledFeatures: [] as string[] };
+  return (
+    row ?? {
+      name: "",
+      industry: null,
+      industryPack: "b2b",
+      vocabulary: null,
+      disabledFeatures: [] as string[],
+    }
+  );
 });
 
 /**

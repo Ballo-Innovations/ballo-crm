@@ -15,6 +15,7 @@ export const getIndustrySettings = cache(
     const row = await organisationIndustryRow(organisationId);
     return {
       pack: row.industryPack,
+      description: row.industry ?? "",
       overrides: parseOverrides(row.vocabulary),
       disabledFeatures: cleanFeatures(row.disabledFeatures),
     };

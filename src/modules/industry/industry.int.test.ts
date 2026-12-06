@@ -7,7 +7,14 @@ import { getStageConfig } from "@/modules/pipeline/queries";
 import { listSectorOptions } from "@/modules/sectors/queries";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
-import { applyIndustryPack, saveIndustrySettings } from "./mutations";
+import type { Transport } from "@/lib/narrative-client";
+
+import {
+  applyIndustryDraft,
+  applyIndustryPack,
+  draftIndustryProfile,
+  saveIndustrySettings,
+} from "./mutations";
 import { featureEnabled, getIndustrySettings, getIndustryView } from "./queries";
 
 // E20-07: an admin picks an industry pack, changes words and switches features off; the change
@@ -128,5 +135,81 @@ describe("industry settings (E20-07)", () => {
     expect((await caught(applyIndustryPack(adminB, { pack: "nope", stages: true }))).code).toBe(
       "VALIDATION",
     );
+  });
+});
+
+describe("set up again with Brutus (E20-14)", () => {
+  const env = { url: "https://brutus.test", apiKey: "test-key" };
+  const lawFirm = {
+    stages: [
+      { name: "Enquiry", probability: 10 },
+      { name: "Conflict check", probability: 30 },
+      { name: "Engagement letter sent", probability: 70 },
+    ],
+    sectors: ["Corporate", "Family law", "Litigation"],
+    products: [],
+    profile: {
+      base: "services",
+      kind: "Law firm",
+      nouns: {
+        account: { one: "Client", many: "Clients" },
+        deal: { one: "Matter", many: "Matters" },
+      },
+      off: ["competitors", "quotes"],
+    },
+  };
+  const brutus: Transport = async () => ({
+    status: 200,
+    body: { success: true, data: { text: JSON.stringify(lawFirm) }, metadata: { model: "fake" } },
+  });
+  const down: Transport = async () => {
+    throw new Error("down");
+  };
+
+  it("drafts words, features, stages and sectors without changing anything", async () => {
+    const before = await getIndustryView(b.id);
+    const draft = await draftIndustryProfile(
+      adminB,
+      { description: "A law firm in Lusaka serving companies and families" },
+      { env, transport: brutus, warn: () => {} },
+    );
+    expect(draft.source).toBe("ai");
+    expect(draft.profile.pack).toBe("services");
+    expect(draft.profile.vocabulary.kind).toBe("Law firm");
+    expect(draft.profile.vocabulary.nouns?.deal?.one).toBe("Matter");
+    expect(draft.stages.map((s) => s.name)).toContain("Conflict check");
+    expect(draft.sectors).toContain("Family law");
+    expect(await getIndustryView(b.id)).toEqual(before);
+  });
+
+  it("gives the matched pack when Brutus is down, and never throws", async () => {
+    const draft = await draftIndustryProfile(
+      adminB,
+      { description: "A primary school with pupils, parents and admissions" },
+      { env, transport: down, warn: () => {} },
+    );
+    expect(draft.source).toBe("template");
+    expect(draft.profile.pack).toBe("school");
+  });
+
+  it("applies the drafted stages and sectors only when asked, admin only", async () => {
+    expect(
+      (await caught(applyIndustryDraft(repA, { sectors: ["Corporate", "Family law", "Tax"] })))
+        .code,
+    ).toBe("FORBIDDEN");
+    expect((await caught(applyIndustryDraft(adminB, {}))).code).toBe("VALIDATION");
+    await applyIndustryDraft(adminB, { sectors: ["Corporate", "Family law", "Tax"] });
+    expect((await listSectorOptions(b.db)).map((s) => s.name)).toContain("Family law");
+    expect((await listSectorOptions(a.db)).map((s) => s.name)).not.toContain("Family law");
+  });
+
+  it("refuses a description that is too short, and a member who is not an admin", async () => {
+    expect((await caught(draftIndustryProfile(adminB, { description: "law" }))).code).toBe(
+      "VALIDATION",
+    );
+    expect(
+      (await caught(draftIndustryProfile(repA, { description: "A law firm serving companies" })))
+        .code,
+    ).toBe("FORBIDDEN");
   });
 });
