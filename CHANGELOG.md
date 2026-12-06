@@ -24,7 +24,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - New message: Brutus writes the message as soon as a campaign's message step opens, and writes
   people whose account needs it (open support case, at risk, wrote to us recently) a message of
   their own, each with the reason. Personal fields show as chips, and When, Attachment, A/B and
-  Preview fold into rows.
+  Preview fold into rows. The shared message shows first and the own messages follow; leads who
+  wrote back recently get their own too; Brutus has 15 seconds for a draft instead of 5.
 
 - The menu has eight items instead of ten: Forecast and Intelligence (now Insights) are tabs of
   Dashboard. Every page keeps its URL; the command palette still goes straight to each.

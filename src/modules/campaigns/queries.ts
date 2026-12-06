@@ -460,15 +460,19 @@ export async function draftCampaignMessage(
     input.tone,
     input.language,
   ].join(":");
-  const res = await generateNarrativeResult(user.organisationId, {
-    kind: "CAMPAIGN_DRAFT",
-    refId: ref,
-    prompt: buildDraftPrompt(facts),
-    task: draftTask(facts),
-    fallback: draftToText(draftFallback(facts), input.channel),
-    accept: (reply) => acceptDraft(reply, facts),
-    regenerate: input.regenerate,
-  });
+  const res = await generateNarrativeResult(
+    user.organisationId,
+    {
+      kind: "CAMPAIGN_DRAFT",
+      refId: ref,
+      prompt: buildDraftPrompt(facts),
+      task: draftTask(facts),
+      fallback: draftToText(draftFallback(facts), input.channel),
+      accept: (reply) => acceptDraft(reply, facts),
+      regenerate: input.regenerate,
+    },
+    { timeoutMs: DRAFT_TIMEOUT_MS },
+  );
   const draft = parseDraft(res.text, input.channel);
   return {
     ...draft,
@@ -477,11 +481,13 @@ export async function draftCampaignMessage(
   };
 }
 
+/** Brutus gets longer for a draft than for a page narrative: the rep is waiting on purpose. */
+const DRAFT_TIMEOUT_MS = 15_000;
+
 /**
- * The compose step's draft for everyone picked: the shared message (as draftCampaignMessage),
- * and for contacts whose account calls for it (an open support case, at risk, mid-conversation:
- * OWN_RULES) a message Brutus writes for them alone, from their record. Own messages are only
- * offered when Brutus wrote them; a fallback would be the shared message again.
+ * The compose step's draft for everyone picked: the shared message (as draftCampaignMessage)
+ * and the own messages (draftOwnMessages). The screen asks for the two separately, so the shared
+ * message shows while the own ones are written.
  */
 export async function draftForAudience(
   user: RbacUser,
@@ -489,59 +495,111 @@ export async function draftForAudience(
   now: Date = new Date(),
 ): Promise<AudienceDraft> {
   const shared = await draftCampaignMessage(user, { ...input, contactId: null });
-  if (!shared.ai || input.audience !== "contacts" || input.ids.length < 2)
-    return { shared, own: [] };
+  if (!shared.ai) return { shared, own: [] };
+  return { shared, own: await draftOwnMessages(user, input, now) };
+}
 
+type OwnCandidate = {
+  id: string;
+  name: string;
+  company: string;
+  signals: AccountSignals;
+  record: string[];
+};
+
+/**
+ * Messages Brutus writes for one person each, for those whose situation calls for it (OWN_RULES:
+ * an open support case, an account at risk, or they wrote to us lately; for leads, only the
+ * last). Only what Brutus wrote is returned; a fallback would be the shared message again.
+ */
+export async function draftOwnMessages(
+  user: RbacUser,
+  input: AudienceDraftInput,
+  now: Date = new Date(),
+): Promise<OwnDraft[]> {
+  if (input.ids.length < 2) return [];
+  const days = (at: number) => (at ? Math.max(0, Math.floor((+now - at) / DAY)) : null);
   const db = tenantDb(user.organisationId);
-  const contacts = await db.contact.findMany({
-    where: { id: { in: input.ids }, account: accountReadFilter(user) },
-    select: {
-      id: true,
-      firstName: true,
-      lastName: true,
-      account: {
-        select: {
-          name: true,
-          lifecycle: true,
-          healthScore: true,
-          supportCases: {
-            where: { status: { not: "RESOLVED" } },
-            select: { severity: true },
-          },
+  let people: OwnCandidate[];
+  if (input.audience === "leads") {
+    const leads = await db.lead.findMany({
+      where: { AND: [await leadReadFilter(user), { id: { in: input.ids } }] },
+      select: {
+        id: true,
+        contactName: true,
+        company: true,
+        status: true,
+        messages: {
+          where: { direction: MessageDirection.IN },
+          orderBy: { sentAt: "desc" },
+          take: 1,
+          select: { sentAt: true },
         },
       },
-      events: {
-        where: { type: "EMAIL_IN" },
-        orderBy: { occurredAt: "desc" },
-        take: 1,
-        select: { occurredAt: true },
+    });
+    people = leads.map((l) => ({
+      id: l.id,
+      name: l.contactName,
+      company: l.company,
+      signals: {
+        openCases: 0,
+        urgentCases: 0,
+        lifecycle: "LEAD",
+        healthScore: 1,
+        daysSinceReply: days(+(l.messages[0]?.sentAt ?? 0)),
       },
-      campaignSends: {
-        where: { repliedAt: { not: null } },
-        orderBy: { repliedAt: "desc" },
-        take: 1,
-        select: { repliedAt: true },
+      record: [`Company: ${l.company}`, `Lead status: ${l.status.toLowerCase()}`],
+    }));
+  } else {
+    const contacts = await db.contact.findMany({
+      where: { id: { in: input.ids }, account: accountReadFilter(user) },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        account: {
+          select: {
+            name: true,
+            lifecycle: true,
+            healthScore: true,
+            supportCases: {
+              where: { status: { not: "RESOLVED" } },
+              select: { severity: true },
+            },
+          },
+        },
+        events: {
+          where: { type: "EMAIL_IN" },
+          orderBy: { occurredAt: "desc" },
+          take: 1,
+          select: { occurredAt: true },
+        },
+        campaignSends: {
+          where: { repliedAt: { not: null } },
+          orderBy: { repliedAt: "desc" },
+          take: 1,
+          select: { repliedAt: true },
+        },
       },
-    },
-  });
-  const people = contacts.map((c) => {
-    const last = Math.max(+(c.events[0]?.occurredAt ?? 0), +(c.campaignSends[0]?.repliedAt ?? 0));
-    const signals: AccountSignals = {
-      openCases: c.account.supportCases.length,
-      urgentCases: c.account.supportCases.filter(
-        (x) => x.severity === "HIGH" || x.severity === "CRITICAL",
-      ).length,
-      lifecycle: c.account.lifecycle,
-      healthScore: c.account.healthScore,
-      daysSinceReply: last ? Math.max(0, Math.floor((+now - last) / DAY)) : null,
-    };
-    return {
+    });
+    people = contacts.map((c) => ({
       id: c.id,
       name: `${c.firstName} ${c.lastName}`.trim(),
       company: c.account.name,
-      signals,
-    };
-  });
+      signals: {
+        openCases: c.account.supportCases.length,
+        urgentCases: c.account.supportCases.filter(
+          (x) => x.severity === "HIGH" || x.severity === "CRITICAL",
+        ).length,
+        lifecycle: c.account.lifecycle,
+        healthScore: c.account.healthScore,
+        daysSinceReply: days(
+          Math.max(+(c.events[0]?.occurredAt ?? 0), +(c.campaignSends[0]?.repliedAt ?? 0)),
+        ),
+      },
+      record: [],
+    }));
+  }
 
   const org = await db.organisation.findFirst({
     where: { id: user.organisationId },
@@ -550,6 +608,7 @@ export async function draftForAudience(
   const play = input.playKey ? playOf(input.playKey) : null;
   const own = await Promise.all(
     pickOwn(people).map(async (p): Promise<OwnDraft | null> => {
+      const record = input.audience === "leads" ? p.record : await recordLines(user, p.id);
       const facts: DraftFacts = {
         play,
         channel: input.channel,
@@ -557,30 +616,34 @@ export async function draftForAudience(
         goal: input.goal,
         tone: input.tone,
         language: input.language,
-        record: [...(await recordLines(user, p.id)), ...p.own.facts],
+        record: [...record, ...p.own.facts],
       };
-      const res = await generateNarrativeResult(user.organisationId, {
-        kind: "CAMPAIGN_DRAFT",
-        refId: [
-          input.playKey ?? "goal",
-          p.id,
-          p.own.key,
-          input.channel,
-          input.tone,
-          input.language,
-        ].join(":"),
-        prompt: buildDraftPrompt(facts),
-        task: draftTask(facts),
-        fallback: "",
-        accept: (reply) => acceptDraft(reply, facts),
-        regenerate: input.regenerate,
-      });
+      const res = await generateNarrativeResult(
+        user.organisationId,
+        {
+          kind: "CAMPAIGN_DRAFT",
+          refId: [
+            input.playKey ?? "goal",
+            p.id,
+            p.own.key,
+            input.channel,
+            input.tone,
+            input.language,
+          ].join(":"),
+          prompt: buildDraftPrompt(facts),
+          task: draftTask(facts),
+          fallback: "",
+          accept: (reply) => acceptDraft(reply, facts),
+          regenerate: input.regenerate,
+        },
+        { timeoutMs: DRAFT_TIMEOUT_MS },
+      );
       if (res.source === "fallback" || res.template || !res.text.trim()) return null;
       const d = parseDraft(res.text, input.channel);
       return { id: p.id, name: p.name, company: p.company, reason: p.own.reason, ...d };
     }),
   );
-  return { shared, own: own.filter((o): o is OwnDraft => o !== null) };
+  return own.filter((o): o is OwnDraft => o !== null);
 }
 
 /** What one contact's record says, as fact lines a one-to-one draft may use. */

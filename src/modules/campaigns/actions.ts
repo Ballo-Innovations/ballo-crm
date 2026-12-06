@@ -24,6 +24,7 @@ import {
   dealComms,
   draftCampaignMessage,
   draftForAudience,
+  draftOwnMessages,
   listCampaigns,
   previewFor,
   type CampaignMember,
@@ -43,6 +44,7 @@ import {
   CAMPAIGN_CHANNELS,
   type CampaignRow,
   type AudienceDraft,
+  type OwnDraft,
   type DraftResult,
   type LaunchOutcome,
 } from "./types";
@@ -114,6 +116,15 @@ export async function draftAudienceAction(input: unknown): Promise<ActionResult<
     const user = await sessionUser();
     assertCan(user, "engagement.log");
     return draftForAudience(user, parseInput(audienceDraftSchema, input));
+  });
+}
+
+/** The own messages alone, asked for once the shared message is on screen. */
+export async function draftOwnAction(input: unknown): Promise<ActionResult<OwnDraft[]>> {
+  return run(async () => {
+    const user = await sessionUser();
+    assertCan(user, "engagement.log");
+    return draftOwnMessages(user, parseInput(audienceDraftSchema, input));
   });
 }
 

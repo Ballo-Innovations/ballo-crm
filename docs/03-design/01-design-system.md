@@ -664,8 +664,9 @@ on 2026-12-06. Brutus always writes the message; the rep reviews it.
   Tone, language, a saved template and **Redraft** sit in that bar. Without a campaign the rep
   types what the message is for and presses "Write with Brutus".
 - **Own messages.** Brutus writes one person a message of their own when their account calls for
-  it (`OWN_RULES`: an open support case, at risk, or they wrote to us in the last 14 days), at
-  most 10 per send. Each shows as a card under "Written just for them": avatar, name and company,
+  it (`OWN_RULES`: an open support case, at risk, or they wrote to us in the last 14 days; for
+  leads only the last), at most 10 per send. The shared message shows first; the bar then says
+  "Now checking who needs a message of their own" and Send waits until the cards arrive. Each shows as a card under "Written just for them": avatar, name and company,
   the one-line reason, and a lime "Own message" pill; it opens to edit, with "Send them the shared
   message instead". A message written for someone lifts the open-support-case hold for them.
 - **Personal fields are chips** ("First name", "Renewal date") in the subject and message, never
@@ -792,18 +793,18 @@ lucide line icons, each with an aria-label and tooltip. Mock: `reference/ai-form
 Options pages:
 `docs/03-design/reference/ai-forms/`.
 
-| Form | Modes | Notes |
-| --- | --- | --- |
-| New account | Form · Research (type the name) · Paste text | Paste can also add the contact it finds |
-| Add contact | Form · Paste a signature | |
-| New deal | Form · Sentence · Paste notes | Brutus (floating button) asks for what is still missing |
-| New lead | Form · Drop anything (text, card photo) · Talk | Card photos go to Brutus contact extraction |
-| Log engagement | Form · Talk · Drafted from email and calendar | Drafts are confirmed, never logged silently |
-| New quote | Form · Say the quote | |
-| Compose message audience | Form · Start from the goal | |
-| Report builder | Ask in words · Chat and refine | No field form; the chips stay editable |
-| Invite a user | Form · Say it | |
-| Sign up | Form only | |
+| Form                     | Modes                                          | Notes                                                   |
+| ------------------------ | ---------------------------------------------- | ------------------------------------------------------- |
+| New account              | Form · Research (type the name) · Paste text   | Paste can also add the contact it finds                 |
+| Add contact              | Form · Paste a signature                       |                                                         |
+| New deal                 | Form · Sentence · Paste notes                  | Brutus (floating button) asks for what is still missing |
+| New lead                 | Form · Drop anything (text, card photo) · Talk | Card photos go to Brutus contact extraction             |
+| Log engagement           | Form · Talk · Drafted from email and calendar  | Drafts are confirmed, never logged silently             |
+| New quote                | Form · Say the quote                           |                                                         |
+| Compose message audience | Form · Start from the goal                     |                                                         |
+| Report builder           | Ask in words · Chat and refine                 | No field form; the chips stay editable                  |
+| Invite a user            | Form · Say it                                  |                                                         |
+| Sign up                  | Form only                                      |                                                         |
 
 Rules: Talk uses the browser's speech recognition and turns into the same text path as Paste;
 where the browser has none, the Talk pill is hidden. Every value AI set shows the Brutus mark
