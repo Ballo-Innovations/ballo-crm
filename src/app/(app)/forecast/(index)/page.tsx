@@ -6,6 +6,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { ForecastChart } from "@/components/charts/forecast-chart";
+import { ScenarioPlanner } from "@/components/forecast/scenario-planner";
 import { VsiTable } from "@/components/dashboards/vsi-table";
 import { SnapshotsSection } from "@/components/snapshots/snapshots-section";
 import { TargetsSection } from "@/components/targets/targets-section";
@@ -13,6 +14,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getOrganisationLocale } from "@/lib/organisation";
 import { can } from "@/lib/rbac";
 import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
+import { getScenarioData } from "@/modules/forecast-scenarios/queries";
 import { getSnapshots } from "@/modules/snapshots/queries";
 import { getTargets } from "@/modules/targets/queries";
 
@@ -21,9 +23,13 @@ import { DashboardLoadError } from "../../dashboard/dashboard-error";
 export const metadata: Metadata = { title: "Forecast" };
 
 /**
- * Forecast (E6-02): targets and attainment per rep (E17-03), then the Vertical Sales Index, sectors ranked by recurring revenue with growth,
+ * Forecast (E6-02): the scenario planner for this quarter on top (design Forecast C2: presets,
+ * win rates by grade, slip and per-deal choices, live against the target), then targets and
+ * attainment per rep (E17-03), then the Vertical Sales Index, sectors ranked by recurring revenue with growth,
  * weighted pipeline, rank movement against last quarter and penetration, above the monthly
- * forecast. Company-wide figures, so it follows the executive dashboard's permission.
+ * forecast. The planner works for everyone: a manager plans the company, a rep their own deals
+ * against their own target (as Targets does). The sector index and the monthly forecast are
+ * company-wide figures, so they follow the executive dashboard's permission.
  *
  * It sits in the `(index)` route group so its loading.tsx does not cover the sector drilldown:
  * a streamed page cannot change its status, and the drilldown must answer 404 and 403.
@@ -48,11 +54,20 @@ export default async function ForecastPage({
     ) : (
       <TargetsSection view={targets} keep={{ sfrom, sto }} />
     );
+  // Forecast C2: the planner, on the user's own deals unless they see the whole company.
+  const scenario = await getScenarioData(user).catch(() => "error" as const);
+  const planner =
+    scenario === "error" ? (
+      <DashboardLoadError />
+    ) : (
+      <ScenarioPlanner data={scenario} userId={user.id} />
+    );
 
   if (!can(user, "dashboards.executive")) {
     return (
       <>
         <SectionHeader />
+        {planner}
         {targetsSection}
         <section className="bg-card rounded-card flex flex-col items-start gap-3 p-4 md:p-[26px]">
           <h2 className="text-lg font-semibold">The sector index is for managers</h2>
@@ -90,8 +105,13 @@ export default async function ForecastPage({
   return (
     <>
       <SectionHeader />
+      {planner}
       <Suspense fallback={null}>
-        <CampaignPrompts user={user} keys={["closing_deals", "stalled_deals", "at_risk"]} title="Strengthen the forecast" />
+        <CampaignPrompts
+          user={user}
+          keys={["closing_deals", "stalled_deals", "at_risk"]}
+          title="Strengthen the forecast"
+        />
       </Suspense>
       {targetsSection}
       {snapshots === "error" ? (
