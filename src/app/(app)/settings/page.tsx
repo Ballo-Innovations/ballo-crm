@@ -39,6 +39,7 @@ import { listWebhookEndpoints } from "@/modules/webhooks/queries";
 
 import { getEmailTemplates, listTemplateRows } from "@/modules/contracts/queries";
 import { getRuleSettings } from "@/modules/intelligence/rules/queries";
+import { getIndustrySettings } from "@/modules/industry/queries";
 
 import { ApiDocsTab } from "./api-docs-tab";
 import { getCommsRules } from "@/modules/campaigns/settings";
@@ -49,6 +50,7 @@ import { ApiKeysTab } from "./api-keys-tab";
 import { DoNotContactLoading, DoNotContactTab } from "./do-not-contact-tab";
 import { AuditTab } from "./audit-tab";
 import { BillingTab } from "./billing-tab";
+import { IndustryLoading, IndustryTab } from "./industry-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
 import { LeadSourcesLoading, LeadSourcesTab } from "./lead-sources-tab";
@@ -69,6 +71,7 @@ export const metadata: Metadata = { title: "Settings" };
 const TABS = [
   { key: "users", label: "Users & Roles" },
   { key: "organisation", label: "Organisation" },
+  { key: "industry", label: "Industry & wording" },
   { key: "audit", label: "Audit log" },
   { key: "products", label: "Products" },
   { key: "stages", label: "Pipeline stages" },
@@ -137,6 +140,10 @@ export default async function SettingsPage({
               </>
             }
           />
+        ) : tab === "industry" ? (
+          <Suspense fallback={<IndustryLoading />}>
+            <IndustrySection user={user} />
+          </Suspense>
         ) : tab === "organisation" ? (
           <Suspense fallback={<OrganisationLoading />}>
             <OrganisationSection user={user} />
@@ -252,6 +259,15 @@ async function SectorsSection({ user }: { user: SessionUser }) {
 }
 
 /** E12-16: the currency and time zone, read inside their own loading boundary. */
+/** E20-07: the industry pack, words and features, read inside their own loading boundary. */
+async function IndustrySection({ user }: { user: SessionUser }) {
+  return (
+    <IndustryTab
+      settings={await getIndustrySettings(user.organisationId).catch(() => "error" as const)}
+    />
+  );
+}
+
 async function OrganisationSection({ user }: { user: SessionUser }) {
   return (
     <OrganisationTab settings={await getOrganisationSettings(user).catch(() => "error" as const)} />
