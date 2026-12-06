@@ -131,9 +131,13 @@ export function BrutusRecordButton() {
   );
 }
 
-/** The desktop ⌘J launcher and the Brutus island. Rendered by AppShell; `open` is owned there. */
-export function BrutusLauncher({ open, onOpen }: { open: boolean; onOpen: () => void }) {
-  if (useDesktop() !== true) return null;
+/**
+ * Brutus lives in the top bar on every screen, so it never covers a page's rows or controls: an
+ * "Ask Brutus ⌘J" pill on a desktop, the avatar alone on a phone.
+ */
+export function BrutusTopBarButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+  const desktop = useDesktop();
+  if (desktop === null) return null;
   return (
     <button
       type="button"
@@ -142,30 +146,19 @@ export function BrutusLauncher({ open, onOpen }: { open: boolean; onOpen: () => 
       aria-expanded={open}
       aria-controls="brutus"
       className={cn(
-        "bg-shell/80 text-ink ring-signal fixed right-4 bottom-4 z-30 flex items-center gap-2 rounded-full p-1 text-sm font-semibold shadow-lg ring-2 backdrop-blur-lg transition-[opacity,transform] duration-300 md:right-7 md:bottom-7 md:pr-4 xl:z-50",
-        open && "pointer-events-none translate-y-2 opacity-0",
+        "bg-card ring-signal rounded-full ring-2",
+        desktop
+          ? "hover:bg-soft flex h-11 items-center gap-2 py-1 pr-4 pl-1 text-sm font-semibold"
+          : "grid size-11 place-items-center",
       )}
     >
-      <BrutusAvatar size={38} />
-      <span>Ask Brutus</span>
-      <kbd className="text-mute font-sans text-xs">⌘J</kbd>
-    </button>
-  );
-}
-
-/** Phones: Brutus lives in the top bar so it never covers page controls. */
-export function BrutusTopBarButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
-  if (useDesktop() !== false) return null;
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label="Ask Brutus"
-      aria-expanded={open}
-      aria-controls="brutus"
-      className="bg-card ring-signal grid size-11 place-items-center rounded-full ring-2"
-    >
-      <BrutusAvatar size={34} />
+      <BrutusAvatar size={desktop ? 36 : 34} />
+      {desktop && (
+        <>
+          <span>Ask Brutus</span>
+          <kbd className="text-mute font-sans text-xs">⌘J</kbd>
+        </>
+      )}
     </button>
   );
 }

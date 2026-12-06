@@ -621,3 +621,44 @@ export function leadToWon(funnel: SalesDashboard["funnel"]): {
   const won = funnel.length ? funnel[funnel.length - 1]!.count : 0;
   return { won, entered, rate: entered > 0 ? won / entered : null };
 }
+
+export type QuarterLeader = SalesDashboard["leaderboard"][number] & {
+  /** Won this quarter; the leaderboard ranks on it. */
+  quarterWon: number;
+  target: number | null;
+  /** Won this quarter over the target, null without a target. */
+  attainment: number | null;
+  /** 0 to 1 for the row's bar: progress to target, or against the top rep without targets. */
+  bar: number;
+};
+
+/**
+ * The Sales tab's leaderboard: reps ranked by value won this quarter, then by value won over
+ * all time, then by weighted pipeline. Each bar shows progress to the rep's quarter target;
+ * when no rep has a target, bars compare reps with the quarter's top seller instead.
+ */
+export function quarterLeaderboard(
+  rows: SalesDashboard["leaderboard"],
+  byOwner: Record<string, QuarterAttainment> | undefined,
+): { leaders: QuarterLeader[]; anyTarget: boolean } {
+  const anyTarget = Object.values(byOwner ?? {}).some((q) => q.target !== null);
+  const withQuarter = rows.map((r) => {
+    const q = byOwner?.[r.ownerId];
+    return { ...r, quarterWon: q?.closed ?? 0, target: q?.target ?? null, attainment: q?.attainment ?? null };
+  });
+  withQuarter.sort(
+    (a, b) =>
+      b.quarterWon - a.quarterWon || b.won - a.won || b.weightedPipeline - a.weightedPipeline,
+  );
+  const top = Math.max(1, ...withQuarter.map((r) => r.quarterWon));
+  const leaders = withQuarter.map((r, i) => ({
+    ...r,
+    rank: i + 1,
+    bar: anyTarget
+      ? r.target
+        ? Math.min(1, r.quarterWon / r.target)
+        : 0
+      : r.quarterWon / top,
+  }));
+  return { leaders, anyTarget };
+}

@@ -13,7 +13,6 @@ import { CompassMark } from "@/components/shared/compass-mark";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import {
   BrutusIsland,
-  BrutusLauncher,
   BrutusOpener,
   BrutusTopBarButton,
 } from "@/components/brutus/brutus-dock";
@@ -390,7 +389,6 @@ export function AppShell({
             </div>
           </div>
         </div>
-        <BrutusLauncher open={brutusOpen} onOpen={() => setBrutusOpen(true)} />
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} nav={nav} role={user.role} />
       </div>
     </BrutusOpener.Provider>
