@@ -15,6 +15,7 @@ describe("isPublicPath", () => {
     "/api/auth/callback/credentials",
     "/api/v1/health",
     "/sign/abc123",
+    "/checkin/abc123",
     "/quote/abc123",
     "/quote/abc123/pdf",
     "/m/abc123XYZ0",

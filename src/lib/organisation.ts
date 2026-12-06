@@ -202,3 +202,36 @@ export async function storeIndustrySettings(
     },
   });
 }
+
+/**
+ * E21-13: the event a self check-in link names. The token is the secret and unique across the
+ * platform, so it names the organisation; a suspended organisation's links stop working.
+ */
+export async function eventForCheckInToken(token: string): Promise<{
+  id: string;
+  organisationId: string;
+  organisationName: string;
+  title: string;
+  kind: string;
+  startsAt: Date;
+  endsAt: Date | null;
+  place: string | null;
+} | null> {
+  if (!/^[\w-]{20,100}$/.test(token)) return null;
+  const e = await db.event.findUnique({
+    where: { checkInToken: token },
+    select: {
+      id: true,
+      organisationId: true,
+      title: true,
+      kind: true,
+      startsAt: true,
+      endsAt: true,
+      place: true,
+      organisation: { select: { name: true, status: true } },
+    },
+  });
+  if (!e || e.organisation.status === "SUSPENDED") return null;
+  const { organisation, ...rest } = e;
+  return { ...rest, organisationName: organisation.name };
+}

@@ -41,6 +41,8 @@ export const B2B_NOUNS: Record<NounKey, Noun> = {
   contract: { one: "Contract", many: "Contracts" },
   engagement: { one: "Engagement", many: "Engagements" },
   sector: { one: "Sector", many: "Sectors" },
+  /** E21-13: something people come to. */
+  event: { one: "Event", many: "Events" },
 };
 
 export const DEFAULT_PACK = "b2b";
@@ -95,6 +97,7 @@ export const PACKS: readonly IndustryPack[] = [
     ],
     nouns: {
       sector: { one: "Group", many: "Groups" },
+      event: { one: "Gathering", many: "Gatherings" },
       account: { one: "Household", many: "Households" },
       contact: { one: "Member", many: "Members" },
       lead: { one: "Visitor", many: "Visitors" },
@@ -281,6 +284,7 @@ export const PACKS: readonly IndustryPack[] = [
     ],
     nouns: {
       sector: { one: "Service", many: "Services" },
+      event: { one: "Session", many: "Sessions" },
       account: { one: "Patient", many: "Patients" },
       contact: { one: "Family contact", many: "Family contacts" },
       lead: { one: "Enquiry", many: "Enquiries" },

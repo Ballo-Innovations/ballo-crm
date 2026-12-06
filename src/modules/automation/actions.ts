@@ -10,7 +10,14 @@ import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
-import { addStarterRules, createRule, deleteRule, setRuleEnabled, updateRule } from "./mutations";
+import {
+  addStarterRules,
+  createRule,
+  deleteRule,
+  draftRuleFromWords,
+  setRuleEnabled,
+  updateRule,
+} from "./mutations";
 import { listRuleRuns } from "./queries";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
@@ -55,4 +62,9 @@ export async function addStarterRulesAction() {
 
 export async function listRuleRunsAction(id: string) {
   return run((user) => listRuleRuns(user, id), false);
+}
+
+/** E21-07: Brutus drafts a rule from a sentence; nothing is saved. */
+export async function draftRuleAction(input: unknown) {
+  return run((user) => draftRuleFromWords(user, input), false);
 }

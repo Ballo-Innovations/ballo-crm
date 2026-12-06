@@ -15,6 +15,20 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - Goals that are not money (E21-02): an organisation can count members, enrolments or players
   instead of money. Brutus proposes it at setup; deals, pipeline, forecast, dashboards, targets
   and reports then show the count in the organisation's own word.
+- Events and attendance (E21-13): services, trainings, sessions and gatherings, in the
+  organisation's own word, with tap-in check-in, a QR code people scan to check themselves in by
+  phone, walk-ins that can be linked to a person later, and attendance numbers per event.
+- Automations from plain words (E21-07): an admin says what should happen in a sentence and
+  Brutus fills the rule form; anything it cannot do, or that names a stage, sector, owner or
+  template the organisation does not have, is explained instead of saved.
+- Daily briefing (E21-05): the dashboard card is a short summary of who to contact first and
+  what changed since yesterday, worded by Brutus and checked against the facts. Today's list
+  adds regulars who stopped coming to events, and each row can call, text, add a follow-up task
+  or be snoozed for a day or a week. The wording is prepared in the nightly run.
+- Next best action (E21-06): leads, accounts and deals show one suggestion with its reason
+  (renewal due, no reply, visit with no follow-up, deal stuck in its stage, new lead not yet
+  contacted). Messages come drafted in the organisation's words; accepting adds the task or
+  opens the message, and a dismissal is remembered for 30 days.
 
 ### Changed
 

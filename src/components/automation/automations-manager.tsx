@@ -5,7 +5,10 @@ import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+import { AiButton } from "@/components/assist/input-views";
+import { CompassMark } from "@/components/shared/compass-mark";
 import { notify } from "@/components/feedback/notify";
+import type { DraftRule } from "@/modules/automation/draft";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTable, type Column } from "@/components/shared/data-table";
@@ -26,6 +29,7 @@ import {
   addStarterRulesAction,
   createRuleAction,
   deleteRuleAction,
+  draftRuleAction,
   listRuleRunsAction,
   setRuleEnabledAction,
   updateRuleAction,
@@ -139,6 +143,8 @@ export function AutomationsManager({
   const router = useRouter();
   const [openId, setOpenId] = useOpenParam();
   const [adding, startAdding] = useTransition();
+  // E21-07: a rule Brutus drafted from the admin's words, waiting in the form for review.
+  const [draft, setDraft] = useState<{ rule: DraftRule; at: number } | null>(null);
 
   if (rules === "error") {
     return (
@@ -207,16 +213,21 @@ export function AutomationsManager({
       </section>
       <DockedDrawer
         open={!!openId}
-        onClose={() => setOpenId(null)}
+        onClose={() => {
+          setDraft(null);
+          setOpenId(null);
+        }}
         title={openId === "new" ? "New rule" : (current?.name ?? "Rule")}
         subtitle={current ? (current.enabled ? "On" : "Off") : undefined}
       >
         {openId === "new" || current ? (
           <>
             {current && <RuleSwitch key={`${current.id}-${current.enabled}`} rule={current} />}
+            {!current && <DescribeRule onDraft={(rule) => setDraft({ rule, at: Date.now() })} />}
             <RuleForm
-              key={current ? `${current.id}-${current.updatedAt}` : "new"}
+              key={current ? `${current.id}-${current.updatedAt}` : `new-${draft?.at ?? 0}`}
               rule={current}
+              draft={current ? null : (draft?.rule ?? null)}
               options={options}
               onDone={() => setOpenId(null)}
             />
@@ -326,10 +337,13 @@ const SELECT =
 
 function RuleForm({
   rule,
+  draft = null,
   options,
   onDone,
 }: {
   rule: RuleView | null;
+  /** E21-07: Brutus's draft, to start a new rule from. */
+  draft?: DraftRule | null;
   options: RuleOptions;
   onDone: () => void;
 }) {
@@ -338,24 +352,25 @@ function RuleForm({
   // E12-17: the organisation's own stages are what a rule can filter on.
   const stages = useStageConfig();
   const form = useRef<HTMLFormElement>(null);
-  const [name, setName] = useState(rule?.name ?? "");
-  const [trigger, setTrigger] = useState<TriggerKey>(rule?.trigger ?? "LEAD_CREATED");
-  const [days, setDays] = useState(rule?.conditions.days ? String(rule.conditions.days) : "14");
+  const seed = rule ?? draft;
+  const [name, setName] = useState(seed?.name ?? "");
+  const [trigger, setTrigger] = useState<TriggerKey>(seed?.trigger ?? "LEAD_CREATED");
+  const [days, setDays] = useState(seed?.conditions.days ? String(seed.conditions.days) : "14");
   const [picked, setPicked] = useState<Record<string, string[]>>({
-    grades: rule?.conditions.grades ?? [],
-    stages: rule?.conditions.stages ?? [],
-    sectors: rule?.conditions.sectors ?? [],
-    channels: rule?.conditions.channels ?? [],
-    leadStatuses: rule?.conditions.leadStatuses ?? [],
-    ownerIds: rule?.conditions.ownerIds ?? [],
+    grades: seed?.conditions.grades ?? [],
+    stages: seed?.conditions.stages ?? [],
+    sectors: seed?.conditions.sectors ?? [],
+    channels: seed?.conditions.channels ?? [],
+    leadStatuses: seed?.conditions.leadStatuses ?? [],
+    ownerIds: seed?.conditions.ownerIds ?? [],
   });
   const [minAmount, setMinAmount] = useState(
-    typeof rule?.conditions.minAmount === "number"
-      ? String(fmt.major(rule.conditions.minAmount))
+    typeof seed?.conditions.minAmount === "number"
+      ? String(fmt.valueMajor(seed.conditions.minAmount))
       : "",
   );
   const [actions, setActions] = useState<ActionDraft[]>(
-    rule?.actions.length ? rule.actions.map(draftOf) : [blankAction()],
+    seed?.actions.length ? seed.actions.map(draftOf) : [blankAction()],
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState(false);
@@ -517,7 +532,11 @@ function RuleForm({
               key={key}
               name="minAmount"
               data-field="conditions.minAmount"
-              label={`Amount at least (${fmt.symbol})`}
+              label={
+                fmt.counts
+                  ? `${fmt.unit?.many ?? "Count"} at least`
+                  : `Amount at least (${fmt.symbol})`
+              }
               inputMode="decimal"
               value={minAmount}
               onChange={(e) => {
@@ -851,6 +870,96 @@ function RunLog({ ruleId }: { ruleId: string }) {
             </li>
           ))}
         </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * E21-07: say what should happen and Brutus drafts the rule below. The admin reads the steps,
+ * changes anything in the form and saves it; it is added switched off.
+ */
+function DescribeRule({ onDraft }: { onDraft: (rule: DraftRule) => void }) {
+  const [sentence, setSentence] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const [result, setResult] = useState<
+    { steps: string[] } | { cannot: string } | { unavailable: true } | null
+  >(null);
+  const [pending, start] = useTransition();
+
+  function draftIt() {
+    start(async () => {
+      const res = await draftRuleAction({ sentence });
+      if (!res.ok) {
+        setError(res.error.fields?.sentence ?? res.error.message);
+        return;
+      }
+      setError(undefined);
+      const d = res.data;
+      if (d.kind === "rule") {
+        setResult({ steps: d.steps });
+        onDraft(d.rule);
+      } else if (d.kind === "cannot") {
+        setResult({ cannot: d.reason });
+      } else {
+        setResult({ unavailable: true });
+      }
+    });
+  }
+
+  return (
+    <section
+      aria-labelledby="describe-h"
+      className="bg-main mb-4 flex flex-col gap-2 rounded-2xl p-4"
+      data-testid="describe-rule"
+    >
+      <h3 id="describe-h" className="flex items-center gap-1.5 text-[15px] font-bold">
+        <CompassMark className="size-4" /> Describe it to Brutus
+      </h3>
+      <label htmlFor="rule-sentence" className="text-mute text-sm">
+        Say when it should happen and what to do. Brutus fills in the rule below for you to check.
+      </label>
+      <textarea
+        id="rule-sentence"
+        value={sentence}
+        rows={2}
+        maxLength={400}
+        onChange={(e) => setSentence(e.target.value)}
+        placeholder="For example: when someone new enquires, text them the welcome and have their owner call tomorrow"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? "rule-sentence-error" : undefined}
+        className="bg-card focus:border-ink aria-invalid:border-danger rounded-2xl border-[1.5px] border-transparent px-4 py-3 text-[15px] outline-none"
+      />
+      {error && (
+        <p id="rule-sentence-error" className="text-danger text-xs">
+          {error}
+        </p>
+      )}
+      <AiButton pending={pending} onClick={draftIt}>
+        Draft the rule
+      </AiButton>
+      {result && "steps" in result && (
+        <div role="status" className="bg-card rounded-2xl p-3 text-sm">
+          <p className="mb-1 font-semibold">
+            Brutus drafted this rule. Check it below, then add it:
+          </p>
+          <ol className="list-decimal pl-5" data-testid="rule-steps">
+            {result.steps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {result && "cannot" in result && (
+        <p role="status" className="bg-card rounded-2xl p-3 text-sm">
+          {`Brutus can't make that rule: ${result.cannot} You can still build a rule below.`}
+        </p>
+      )}
+      {result && "unavailable" in result && (
+        <p role="status" className="bg-card rounded-2xl p-3 text-sm">
+          Brutus couldn&apos;t draft a rule from that just now. Build it below, or try saying it
+          another way.
+        </p>
       )}
     </section>
   );

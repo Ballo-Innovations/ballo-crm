@@ -12,9 +12,22 @@ import { AppError } from "@/lib/errors";
 import { assertRole } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 
-import { RULE_FIELDS, RULE_MANAGERS, type SavedRule } from "./queries";
+import { formatFor } from "@/lib/format";
+import { generateNarrativeResult } from "@/lib/llm";
+import type { NarrativeDeps } from "@/lib/narrative-client";
+import { getStageConfig } from "@/modules/pipeline/queries";
+import { listSectorOptions } from "@/modules/sectors/queries";
+
+import {
+  buildRulePrompt,
+  describeRule,
+  parseRuleDraft,
+  type DraftContext,
+  type DraftRule,
+} from "./draft";
+import { getRuleOptions, RULE_FIELDS, RULE_MANAGERS, type SavedRule } from "./queries";
 import { STARTER_RULES, type Action, type Conditions } from "./service";
-import { ruleIdSchema, ruleInputSchemaFor } from "./types";
+import { ruleIdSchema, ruleInputSchemaFor, ruleSentenceSchema } from "./types";
 
 const NAME_TAKEN = "Another rule already has this name.";
 
@@ -85,14 +98,15 @@ async function checkReferences(
   }
 }
 
+/** The rule schema for the organisation: its currency, or counts when deals count (E21-02). */
+const ruleSchemaFor = (locale: { currency: string; unit?: unknown }) =>
+  ruleInputSchemaFor(locale.currency, locale.unit !== undefined);
+
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as object;
 
 export async function createRule(user: SessionUser, raw: unknown): Promise<SavedRule> {
   assertRole(user, RULE_MANAGERS);
-  const rule = parseInput(
-    ruleInputSchemaFor((await getOrganisationLocale(user.organisationId)).currency),
-    raw,
-  );
+  const rule = parseInput(ruleSchemaFor(await getOrganisationLocale(user.organisationId)), raw);
   await checkReferences(user, rule);
   return withAudit<SavedRule>(
     {
@@ -124,10 +138,7 @@ export async function updateRule(
   raw: unknown,
 ): Promise<SavedRule> {
   assertRole(user, RULE_MANAGERS);
-  const rule = parseInput(
-    ruleInputSchemaFor((await getOrganisationLocale(user.organisationId)).currency),
-    raw,
-  );
+  const rule = parseInput(ruleSchemaFor(await getOrganisationLocale(user.organisationId)), raw);
   const before = await findRule(user, rawId);
   await checkReferences(user, rule, before.id);
   return withAudit<SavedRule>(
@@ -222,4 +233,66 @@ export async function addStarterRules(user: SessionUser): Promise<number> {
     added += 1;
   }
   return added;
+}
+
+/** Brutus has this long to draft a rule; after that the admin builds it themselves. */
+const RULE_DRAFT_TIMEOUT_MS = 15_000;
+
+export type RuleDraftResult =
+  | { kind: "rule"; rule: DraftRule; steps: string[] }
+  | { kind: "cannot"; reason: string }
+  | { kind: "unavailable" };
+
+/**
+ * E21-07: Automations, Describe it. Brutus drafts a rule from the admin's sentence in the
+ * existing rule schema; nothing is saved here. A reply that names anything the organisation
+ * does not have is refused (`parseRuleDraft`); what rules cannot do is said, never invented.
+ */
+export async function draftRuleFromWords(
+  user: SessionUser,
+  raw: unknown,
+  deps: Partial<NarrativeDeps> = {},
+): Promise<RuleDraftResult> {
+  assertRole(user, RULE_MANAGERS);
+  const { sentence } = parseInput(ruleSentenceSchema, raw);
+  const db = tenantDb(user.organisationId);
+  const [locale, stages, sectors, options] = await Promise.all([
+    getOrganisationLocale(user.organisationId),
+    getStageConfig(db),
+    listSectorOptions(db),
+    getRuleOptions(user),
+  ]);
+  const ctx: DraftContext = {
+    currency: locale.currency,
+    counts: locale.unit !== undefined,
+    stages: stages.map((s) => ({ key: s.stage, name: s.name })),
+    sectors: sectors.filter((s) => !s.archived).map((s) => ({ key: s.key, name: s.name })),
+    owners: options.owners,
+    templates: options.templates,
+  };
+  const prompt = buildRulePrompt(sentence, ctx);
+  const out = await generateNarrativeResult(
+    user.organisationId,
+    {
+      kind: "AUTOMATION_DRAFT",
+      refId: `${user.organisationId}:automation`,
+      prompt,
+      task: { kind: "draft", instructions: prompt },
+      fallback: "",
+      accept: (reply) => {
+        const checked = parseRuleDraft(reply, ctx);
+        return checked.ok ? { ok: true, text: reply } : { ok: false, reason: checked.reason };
+      },
+    },
+    { timeoutMs: RULE_DRAFT_TIMEOUT_MS, ...deps },
+  );
+  if (out.template) return { kind: "unavailable" };
+  const checked = parseRuleDraft(out.text, ctx);
+  if (!checked.ok) return { kind: "unavailable" };
+  if ("cannot" in checked) return { kind: "cannot", reason: checked.cannot };
+  return {
+    kind: "rule",
+    rule: checked.rule,
+    steps: describeRule(checked.rule, ctx, formatFor(locale).value),
+  };
 }

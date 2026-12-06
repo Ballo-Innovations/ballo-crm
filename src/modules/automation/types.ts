@@ -97,7 +97,11 @@ const actionSchema = z.discriminatedUnion(
  * Add or edit a rule. Comes out with amounts in minor units of the organisation's currency
  * (E12-16) and only the conditions that are set.
  */
-export const ruleInputSchemaFor = (currency: string = DEFAULT_CURRENCY) =>
+export const ruleInputSchemaFor = (
+  currency: string = DEFAULT_CURRENCY,
+  /** E21-02: deal values are counts, so the amount is kept as typed. */
+  counts = false,
+) =>
   z
     .object({
       name: z
@@ -154,7 +158,9 @@ export const ruleInputSchemaFor = (currency: string = DEFAULT_CURRENCY) =>
         if (list && list.length) (conditions as Record<string, unknown>)[key] = [...new Set(list)];
       }
       if (typeof c.minAmount === "number")
-        conditions.minAmount = toMinorUnits(c.minAmount, currency);
+        conditions.minAmount = counts
+          ? Math.round(c.minAmount)
+          : toMinorUnits(c.minAmount, currency);
       return { name: r.name, trigger: r.trigger, conditions, actions: r.actions as Action[] };
     });
 
@@ -190,3 +196,12 @@ export type RuleOptions = {
   owners: { id: string; name: string }[];
   templates: { id: string; name: string }[];
 };
+
+/** E21-07: what should happen, in the admin's own words. */
+export const ruleSentenceSchema = z.object({
+  sentence: z
+    .string({ error: "Say what should happen." })
+    .trim()
+    .min(10, "Say a little more: when it happens and what to do.")
+    .max(400, "Keep it under 400 characters."),
+});

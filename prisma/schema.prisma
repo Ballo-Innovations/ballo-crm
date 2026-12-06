@@ -357,6 +357,9 @@ model Organisation {
   handovers              Handover[]
   handoverItems          HandoverItem[]
   supportCases           SupportCase[]
+  events                 Event[]
+  eventAttendances       EventAttendance[]
+  dismissals             Dismissal[]
   teams                  Team[]
   teamMembers            TeamMember[]
   territories            Territory[]
@@ -522,6 +525,7 @@ model Contact {
   segmentMembers       SegmentMember[]
   campaignSends        CampaignSend[]
   supportCases         SupportCase[]
+  eventAttendances     EventAttendance[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields         Json                @default("{}")
 
@@ -2721,4 +2725,72 @@ model Payment {
 
   @@unique([organisationId, invoiceNumber])
   @@index([organisationId, createdAt])
+}
+
+/// E21-13: something people come to (a service, a training, an open day), in the
+/// organisation's own words. Attendance is checked in by staff or by the self check-in link.
+model Event {
+  id             String            @id @default(cuid())
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  title          String
+  /// Free text: "Sunday service", "Training", "Open day".
+  kind           String
+  startsAt       DateTime
+  endsAt         DateTime?
+  place          String?
+  capacity       Int?
+  /// The secret in the self check-in link and its QR code.
+  checkInToken   String            @unique
+  createdById    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  attendances    EventAttendance[]
+
+  @@index([organisationId, startsAt])
+}
+
+enum AttendanceStatus {
+  REGISTERED
+  ATTENDED
+}
+
+/// E21-13: one person at one event, registered and/or checked in. A self check-in that matches
+/// no one is kept by name (a walk-in) until staff link it to a person.
+model EventAttendance {
+  id             String           @id @default(cuid())
+  organisationId String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  eventId        String
+  event          Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?         @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  name           String
+  phone          String?
+  status         AttendanceStatus @default(REGISTERED)
+  /// STAFF (tapped a name), SELF (check-in link) or REGISTER (registered ahead).
+  source         String           @default("STAFF")
+  checkedInAt    DateTime?
+  createdAt      DateTime         @default(now())
+
+  @@unique([eventId, contactId])
+  @@index([organisationId, eventId])
+}
+
+/// E21-05, E21-06: one person put something aside: a briefing item snoozed until a time, or a
+/// next best action dismissed. Each person's own; the item key names the record and the rule.
+model Dismissal {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId         String
+  /// BRIEFING or NEXT_ACTION.
+  kind           String
+  itemKey        String
+  /// Back on the list after this; null means for good.
+  until          DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@unique([organisationId, userId, kind, itemKey])
+  @@index([organisationId, userId, kind])
 }
