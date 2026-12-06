@@ -38,6 +38,7 @@ import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
 import { NextStepLine } from "@/components/tasks/next-step";
 import { FilesPanel } from "@/components/files/files-panel";
+import { NextActionCard } from "@/components/nextaction/next-action-card";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { cn } from "@/lib/utils";
 import { leadHintsAction, readCardAction } from "@/modules/assist/actions";
@@ -448,6 +449,7 @@ export function LeadsList({
           current && (
             <div className="flex flex-col gap-4">
               <LeadDetails lead={current} />
+              <NextActionCard key={`nba-${current.id}`} type="lead" id={current.id} />
               <TasksPanel key={`tasks-${current.id}`} type="lead" id={current.id} />
               <FilesPanel key={`files-${current.id}`} type="lead" id={current.id} />
             </div>
@@ -917,6 +919,7 @@ function LeadEditor({
         </p>
       )}
       <NurtureControls key={`nurture-${lead.id}-${lead.status}`} lead={lead} />
+      <NextActionCard key={`nba-${lead.id}`} type="lead" id={lead.id} />
       <TasksPanel key={`tasks-${lead.id}`} type="lead" id={lead.id} />
       <FilesPanel key={`files-${lead.id}`} type="lead" id={lead.id} />
       <LeadForm lead={lead} owners={owners} onDone={onDone} onCancel={onDone} />

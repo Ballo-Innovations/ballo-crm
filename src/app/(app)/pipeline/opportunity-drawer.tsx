@@ -35,6 +35,7 @@ import { MaterialsPanel } from "@/components/materials/deal-materials";
 import { DiscoveryPanel, ObjectionsPanel } from "@/components/playbook/deal-playbook";
 import { QuotesPanel } from "@/components/quotes/quotes-panel";
 import { FilesPanel } from "@/components/files/files-panel";
+import { NextActionCard } from "@/components/nextaction/next-action-card";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { useFormat } from "@/components/shared/organisation-locale";
 import type { Formatter } from "@/lib/format";
@@ -438,6 +439,8 @@ function DealSummary({
               ))}
             <CustomFieldValues entity="OPPORTUNITY" values={deal.customFields} bare />
           </dl>
+
+          <NextActionCard key={`nba-${deal.id}`} type="opportunity" id={deal.id} />
 
           <TasksPanel key={`tasks-${deal.id}`} type="opportunity" id={deal.id} />
 

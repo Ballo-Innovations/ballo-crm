@@ -6,6 +6,7 @@ import "server-only";
 import { z } from "zod";
 
 import type { SessionUser } from "@/lib/auth";
+import { withAudit } from "@/lib/audit";
 import { formatFor } from "@/lib/format";
 import { generateNarrativeResult } from "@/lib/llm";
 import type { NarrativeDeps } from "@/lib/narrative-client";
@@ -31,10 +32,19 @@ export async function snoozeBriefingItem(user: SessionUser, raw: unknown, now: D
   const input = parseInput(snoozeSchema, raw);
   const until = new Date(now.getTime() + (input.for === "day" ? DAY : 7 * DAY));
   const db = tenantDb(user.organisationId);
-  const key = { userId: user.id, kind: "BRIEFING", itemKey: input.itemKey };
-  const found = await db.dismissal.findFirst({ where: key, select: { id: true } });
-  if (found) await db.dismissal.update({ where: { id: found.id }, data: { until } });
-  else await db.dismissal.create({ data: { ...key, until } });
+  const key = { userId: user.id, kind: "BRIEFING" as const, itemKey: input.itemKey };
+  await withAudit(
+    { actor: user, entity: "Dismissal", entityId: (d) => d.id, action: "UPDATE" },
+    () =>
+      db.dismissal.upsert({
+        where: {
+          organisationId_userId_kind_itemKey: { organisationId: user.organisationId, ...key },
+        },
+        create: { ...key, until },
+        update: { until },
+        select: { id: true },
+      }),
+  );
   return { until };
 }
 
