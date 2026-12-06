@@ -174,7 +174,8 @@ export const prismaWebhookStore = (
         },
         { actor: null, organisationId, now: input.at },
       );
-      if ("leadId" in out && out.leadId) await afterReply(organisationId, { leadId: out.leadId }, input.at);
+      if ("leadId" in out && out.leadId)
+        await afterReply(organisationId, { leadId: out.leadId }, input.at);
       return { outcome: out.kind, ...("leadId" in out ? { leadId: out.leadId } : {}) };
     },
   };

@@ -27,19 +27,48 @@ beforeAll(async () => {
   });
   const contact = (firstName: string) =>
     org.db.contact.create({ data: { accountId: account.id, firstName, lastName: "Banda" } });
-  [reached, notYet, yesterday] = (await Promise.all([contact("Moses"), contact("Ruth"), contact("Mercy")])).map((c) => c.id);
+  [reached, notYet, yesterday] = (
+    await Promise.all([contact("Moses"), contact("Ruth"), contact("Mercy")])
+  ).map((c) => c.id);
   await org.db.engagementEvent.createMany({
     data: [
-      { accountId: account.id, contactId: reached, type: "MEETING", title: "Call", occurredAt: new Date("2026-12-05T22:30:00Z") },
-      { accountId: account.id, contactId: yesterday, type: "MEETING", title: "Call", occurredAt: new Date("2026-12-05T21:30:00Z") },
+      {
+        accountId: account.id,
+        contactId: reached,
+        type: "MEETING",
+        title: "Call",
+        occurredAt: new Date("2026-12-05T22:30:00Z"),
+      },
+      {
+        accountId: account.id,
+        contactId: yesterday,
+        type: "MEETING",
+        title: "Call",
+        occurredAt: new Date("2026-12-05T21:30:00Z"),
+      },
     ],
   });
-  const lead = (company: string) => org.db.lead.create({ data: { company: `${TAG} ${company}`, contactName: "Pat" } });
-  [leadMessaged, leadReplied] = (await Promise.all([lead("Mansa Agro"), lead("Kabwe Health")])).map((l) => l.id);
+  const lead = (company: string) =>
+    org.db.lead.create({ data: { company: `${TAG} ${company}`, contactName: "Pat" } });
+  [leadMessaged, leadReplied] = (await Promise.all([lead("Mansa Agro"), lead("Kabwe Health")])).map(
+    (l) => l.id,
+  );
   await org.db.leadMessage.createMany({
     data: [
-      { leadId: leadMessaged, channel: "MANUAL", direction: "OUT", body: "Hello", sentAt: new Date("2026-12-06T07:00:00Z") },
-      { leadId: leadReplied, channel: "MANUAL", direction: "IN", body: "Hi", sentAt: new Date("2026-12-06T07:00:00Z") },
+      {
+        leadId: leadMessaged,
+        channel: "MANUAL",
+        direction: "OUT",
+        body: "Hello",
+        sentAt: new Date("2026-12-06T07:00:00Z"),
+      },
+      {
+        leadId: leadReplied,
+        channel: "MANUAL",
+        direction: "IN",
+        body: "Hi",
+        sentAt: new Date("2026-12-06T07:00:00Z"),
+      },
     ],
   });
 });

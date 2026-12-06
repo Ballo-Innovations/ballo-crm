@@ -34,7 +34,11 @@ async function ownReport(user: SessionUser, id: string): Promise<Saved> {
     select: { ...SELECT, ownerId: true },
   });
   if (!r) throw new AppError("NOT_FOUND", "That report isn't available.");
-  if (r.ownerId !== user.id) throw new AppError("FORBIDDEN", "Only the person who made a report changes it. Save a copy instead.");
+  if (r.ownerId !== user.id)
+    throw new AppError(
+      "FORBIDDEN",
+      "Only the person who made a report changes it. Save a copy instead.",
+    );
   return r;
 }
 
@@ -42,7 +46,13 @@ export async function createReport(user: SessionUser, raw: unknown): Promise<Sav
   assertCan(user, "records.view");
   const input = checked(raw);
   return withAudit<Saved>(
-    { actor: user, entity: "SavedReport", entityId: (r) => r.id, action: "CREATE", after: (r: Saved) => r },
+    {
+      actor: user,
+      entity: "SavedReport",
+      entityId: (r) => r.id,
+      action: "CREATE",
+      after: (r: Saved) => r,
+    },
     () =>
       tenantDb(user.organisationId).savedReport.create({
         data: { name: input.name, definition: input.definition, ownerId: user.id },
@@ -56,7 +66,14 @@ export async function updateReport(user: SessionUser, id: string, raw: unknown):
   const before = await ownReport(user, id);
   const input = checked(raw);
   return withAudit<Saved>(
-    { actor: user, entity: "SavedReport", entityId: id, action: "UPDATE", before, after: (r: Saved) => r },
+    {
+      actor: user,
+      entity: "SavedReport",
+      entityId: id,
+      action: "UPDATE",
+      before,
+      after: (r: Saved) => r,
+    },
     () =>
       tenantDb(user.organisationId).savedReport.update({
         where: { id },
@@ -71,8 +88,20 @@ export async function shareReport(user: SessionUser, id: string, shared: boolean
   assertRole(user, SHARERS);
   const before = await ownReport(user, id);
   return withAudit<Saved>(
-    { actor: user, entity: "SavedReport", entityId: id, action: "UPDATE", before, after: (r: Saved) => r },
-    () => tenantDb(user.organisationId).savedReport.update({ where: { id }, data: { shared }, select: SELECT }),
+    {
+      actor: user,
+      entity: "SavedReport",
+      entityId: id,
+      action: "UPDATE",
+      before,
+      after: (r: Saved) => r,
+    },
+    () =>
+      tenantDb(user.organisationId).savedReport.update({
+        where: { id },
+        data: { shared },
+        select: SELECT,
+      }),
   );
 }
 
@@ -82,9 +111,20 @@ export async function pinReport(user: SessionUser, id: string, pinned: boolean):
   const before = await ownReport(user, id);
   const definition = { ...parseDefinition(before.definition), pinned };
   return withAudit<Saved>(
-    { actor: user, entity: "SavedReport", entityId: id, action: "UPDATE", before, after: (r: Saved) => r },
+    {
+      actor: user,
+      entity: "SavedReport",
+      entityId: id,
+      action: "UPDATE",
+      before,
+      after: (r: Saved) => r,
+    },
     () =>
-      tenantDb(user.organisationId).savedReport.update({ where: { id }, data: { definition }, select: SELECT }),
+      tenantDb(user.organisationId).savedReport.update({
+        where: { id },
+        data: { definition },
+        select: SELECT,
+      }),
   );
 }
 

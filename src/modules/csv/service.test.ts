@@ -386,7 +386,12 @@ describe("custom field columns", () => {
     active: true,
     ...over,
   });
-  const region = def({ key: "region", label: "Region", type: "SELECT", options: ["Lusaka", "Copperbelt"] });
+  const region = def({
+    key: "region",
+    label: "Region",
+    type: "SELECT",
+    options: ["Lusaka", "Copperbelt"],
+  });
   const partner = def({ key: "partner", label: "Partner", type: "BOOLEAN" });
   const sites = def({ key: "sites", label: "Sites", type: "NUMBER", required: true });
 

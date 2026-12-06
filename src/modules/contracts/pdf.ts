@@ -45,6 +45,8 @@ export async function renderContractPdf(input: {
   title: string;
   text: string;
   reference: string;
+  /** The organisation issuing it, printed at the top (E20-10). */
+  issuer: string;
 }): Promise<Uint8Array> {
   const blocks = markdownBlocks(input.text);
   // createElement rather than JSX keeps this file plain TypeScript for the test runner.
@@ -63,11 +65,11 @@ export async function renderContractPdf(input: {
   );
   const doc = h(
     Document,
-    { title: input.title, author: "Infratel", creator: "BalloCRM" },
+    { title: input.title, author: input.issuer, creator: "BalloCRM" },
     h(
       Page,
       { size: "A4", style: styles.page },
-      h(Text, { style: styles.brand }, "INFRATEL CORPORATION LIMITED"),
+      h(Text, { style: styles.brand }, input.issuer.toUpperCase()),
       ...body,
       h(
         View,

@@ -144,3 +144,37 @@ export async function organisationPlan(organisationId: string): Promise<Plan | n
   });
   return org?.plan ?? null;
 }
+
+/** E20-02: the organisation's industry pack, word changes and switched-off features, raw. */
+export const organisationIndustryRow = cache(async (organisationId: string) => {
+  const row = await db.organisation.findUnique({
+    where: { id: organisationId },
+    select: {
+      name: true,
+      industry: true,
+      industryPack: true,
+      vocabulary: true,
+      disabledFeatures: true,
+    },
+  });
+  return (
+    row ?? {
+      name: "",
+      industry: null,
+      industryPack: "b2b",
+      vocabulary: null,
+      disabledFeatures: [] as string[],
+    }
+  );
+});
+
+/**
+ * E20-07: stores the organisation's industry settings. The industry module's mutation checks the
+ * role, validates the settings and audits the change.
+ */
+export async function storeIndustrySettings(
+  organisationId: string,
+  data: { industryPack: string; vocabulary: object; disabledFeatures: string[] },
+): Promise<void> {
+  await db.organisation.update({ where: { id: organisationId }, data });
+}

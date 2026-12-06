@@ -178,9 +178,9 @@ describe("the default set is the spec's six rules", () => {
   it("gives an organisation with the spec's catalogue all six, numbered 1 to 6", () => {
     const rules = defaultRuleInputs(SPEC_CATALOGUE, SPEC_SECTORS);
     expect(rules.map((r) => r.number)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(
-      rules.map((r) => toEngineRule({ ...r.input, number: r.number })),
-    ).toEqual(RULES.map((r) => ({ ...r })));
+    expect(rules.map((r) => toEngineRule({ ...r.input, number: r.number }))).toEqual(
+      RULES.map((r) => ({ ...r })),
+    );
   });
 
   it("leaves out a rule naming a product the organisation does not have", () => {

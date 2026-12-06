@@ -1,5 +1,6 @@
 "use client";
 
+import { useFeature, useVocabulary } from "@/components/industry/industry-provider";
 import { useStageConfig } from "@/components/pipeline/stage-settings";
 import { isOpenStage, lastOpenStage, openStages, stageLabels } from "@/modules/pipeline/service";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -42,7 +43,6 @@ import { dealHintsAction } from "@/modules/assist/actions";
 import { dealChecks } from "@/modules/assist/service";
 import { DEAL_FIELDS, type DealFields, type DealHints } from "@/modules/assist/types";
 import { groupTimeline } from "@/modules/accounts/service";
-import { EVENT_TYPE_LABEL } from "@/modules/accounts/types";
 import {
   createOpportunityAction,
   logActivityAction,
@@ -53,7 +53,6 @@ import type { ActionTarget, OpportunityPrefill, ScoreView } from "@/modules/inte
 import { closeDateLabel, missingCommitteeRoles } from "@/modules/pipeline/service";
 import {
   ACTIVITY_TYPES,
-  COMMITTEE_ROLE_LABEL,
   LOST_STAGE,
   type StageKey,
   WON_STAGE,
@@ -209,6 +208,9 @@ function DealSummary({
   onMove: (stage: StageKey) => void;
   onCloseDeal: (stage: StageKey) => void;
 }) {
+  const showCommittee = useFeature("buyingCommittee");
+  const EVENT_TYPE_LABEL = useVocabulary().labels.engagementType;
+  const COMMITTEE_ROLE_LABEL = useVocabulary().labels.committeeRole;
   const stageConfig = useStageConfig();
   const STAGE_LABEL = stageLabels(stageConfig);
   const fmt = useFormat();
@@ -460,41 +462,44 @@ function DealSummary({
             dealId={deal.id}
           />
 
-          <section aria-labelledby="committee-h" className="flex flex-col gap-2">
-            <h3 id="committee-h" className="scroll-mt-4 text-[15px] font-semibold">
-              Buying committee
-            </h3>
-            {committee ? (
-              <CommitteeEditor committee={committee} />
-            ) : deal.committee.length ? (
-              <ul className="flex flex-col gap-1">
-                {deal.committee.map((m) => (
-                  <li
-                    key={m.id}
-                    className="bg-soft flex items-center justify-between gap-2 rounded-2xl px-3 py-2"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{m.name}</span>
-                      {m.title && (
-                        <span className="text-mute block truncate text-xs">{m.title}</span>
-                      )}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5">
-                      <Pill>{COMMITTEE_ROLE_LABEL[m.role]}</Pill>
-                      {m.engaged && <Pill strong>Engaged</Pill>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-mute text-sm">No one on the buying committee yet.</p>
-            )}
-            {!committee && missing.length > 0 && (
-              <p className="text-mute text-xs">
-                Missing: {missing.map((r) => COMMITTEE_ROLE_LABEL[r]).join(", ")}
-              </p>
-            )}
-          </section>
+          {/* E20-06: hidden while the organisation has the buying committee switched off. */}
+          {showCommittee && (
+            <section aria-labelledby="committee-h" className="flex flex-col gap-2">
+              <h3 id="committee-h" className="scroll-mt-4 text-[15px] font-semibold">
+                Buying committee
+              </h3>
+              {committee ? (
+                <CommitteeEditor committee={committee} />
+              ) : deal.committee.length ? (
+                <ul className="flex flex-col gap-1">
+                  {deal.committee.map((m) => (
+                    <li
+                      key={m.id}
+                      className="bg-soft flex items-center justify-between gap-2 rounded-2xl px-3 py-2"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{m.name}</span>
+                        {m.title && (
+                          <span className="text-mute block truncate text-xs">{m.title}</span>
+                        )}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        <Pill>{COMMITTEE_ROLE_LABEL[m.role]}</Pill>
+                        {m.engaged && <Pill strong>Engaged</Pill>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-mute text-sm">No one on the buying committee yet.</p>
+              )}
+              {!committee && missing.length > 0 && (
+                <p className="text-mute text-xs">
+                  Missing: {missing.map((r) => COMMITTEE_ROLE_LABEL[r]).join(", ")}
+                </p>
+              )}
+            </section>
+          )}
 
           <DealCommsPanel key={`comms-${deal.id}`} dealId={deal.id} />
 
@@ -791,134 +796,141 @@ function DealForm({
         }
         form={
           <div className="flex flex-col gap-1">
-      {assist && <FilledNote filled={filler.filled} labels={DEAL_LABELS} onUndo={filler.undo} />}
-      {!deal && prefill && (
-        <p data-testid="prefill-note" className="bg-soft rounded-2xl px-3.5 py-2.5 text-[13px]">
-          Started from a recommendation: the product and its list price are filled in. Change
-          anything before you save.
-        </p>
-      )}
-      {!deal && (
-        <p className="text-mute text-sm">
-          Starts in <span className="text-ink font-semibold">{STAGE_LABEL[preset]}</span>.
-        </p>
-      )}
-      <label className="flex flex-col gap-1.5 pt-3">
-        <span className={cn("text-[13px] font-semibold", errors.accountId && "text-danger")}>
-          Account
-        </span>
-        <select
-          name="accountId"
-          defaultValue={deal?.account.id ?? prefill?.accountId ?? ""}
-          className={cn(select, errors.accountId && "border-danger")}
-        >
-          <option value="">Pick the account</option>
-          {deal && !accounts.some((a) => a.id === deal.account.id) && (
-            <option value={deal.account.id}>{deal.account.name}</option>
-          )}
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        {errors.accountId && <span className="text-danger pl-1 text-xs">{errors.accountId}</span>}
-      </label>
-      <PillField
-        name="name"
-        label="Deal name"
-        defaultValue={deal?.name ?? prefill?.name}
-        error={errors.name}
-        autoFocus={false}
-      />
-      <PillField
-        name="amount"
-        inputMode="decimal"
-        label={`Annual value (${fmt.symbol})`}
-        defaultValue={
-          deal ? amountText(fmt, deal.amount) : prefill ? amountText(fmt, prefill.amount) : ""
-        }
-        error={errors.amount}
-      />
-      {assist && hints?.amount && (
-        <Suggestions
-          title={`Similar deals: ${fmt.symbol}${kw(hints.amount.low)} to ${fmt.symbol}${kw(hints.amount.high)}`}
-        >
-          <SuggestionChip
-            onPick={() => setField("amount", String(hints.amount!.typical))}
-            label={`Use the typical value, ${fmt.symbol}${kw(hints.amount.typical)}`}
-          >
-            Use {fmt.symbol}
-            {kw(hints.amount.typical)}
-          </SuggestionChip>
-        </Suggestions>
-      )}
-      <PillField
-        name="closeDate"
-        type="date"
-        label="Expected close"
-        defaultValue={deal ? deal.closeDate.toISOString().slice(0, 10) : ""}
-        error={errors.closeDate}
-        help={assist ? closeHelp : undefined}
-      />
-      <PillField
-        name="productCodes"
-        label="Products (optional, comma separated)"
-        defaultValue={(deal?.productCodes ?? prefill?.productCodes ?? []).join(", ")}
-        error={errors.productCodes}
-      />
-      {assist && productChips.length > 0 && (
-        <Suggestions title="Recommended for this account:">
-          {productChips.map((p) => (
-            <SuggestionChip
-              key={p.code}
-              label={`Add ${p.name}`}
-              onPick={() => setField("productCodes", [...chosen, p.code].join(", "))}
-            >
-              + {p.name}
-            </SuggestionChip>
-          ))}
-        </Suggestions>
-      )}
-      {deal && owners.length > 0 && (
-        <label className="flex flex-col gap-1.5 pt-3">
-          <span className={cn("text-[13px] font-semibold", errors.ownerId && "text-danger")}>
-            Owner
-          </span>
-          <select
-            name="ownerId"
-            defaultValue={deal.ownerId}
-            className={cn(select, errors.ownerId && "border-danger")}
-          >
-            {!owners.some((o) => o.id === deal.ownerId) && (
-              <option value={deal.ownerId}>{deal.owner}</option>
+            {assist && (
+              <FilledNote filled={filler.filled} labels={DEAL_LABELS} onUndo={filler.undo} />
             )}
-            {owners.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-          {errors.ownerId ? (
-            <span className="text-danger pl-1 text-xs">{errors.ownerId}</span>
-          ) : (
-            <span className="text-mute pl-1 text-xs">The new owner is notified.</span>
-          )}
-        </label>
-      )}
-      <div className="flex flex-col gap-2 pt-3 text-sm">
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            name="budgetConfirmed"
-            defaultChecked={deal?.budgetConfirmed}
-            className="accent-ink size-4"
-          />
-          Budget confirmed
-        </label>
-      </div>
-      <CustomFieldInputs entity="OPPORTUNITY" values={deal?.customFields} errors={errors} />
-      {assist && <FormChecks checks={checks} />}
+            {!deal && prefill && (
+              <p
+                data-testid="prefill-note"
+                className="bg-soft rounded-2xl px-3.5 py-2.5 text-[13px]"
+              >
+                Started from a recommendation: the product and its list price are filled in. Change
+                anything before you save.
+              </p>
+            )}
+            {!deal && (
+              <p className="text-mute text-sm">
+                Starts in <span className="text-ink font-semibold">{STAGE_LABEL[preset]}</span>.
+              </p>
+            )}
+            <label className="flex flex-col gap-1.5 pt-3">
+              <span className={cn("text-[13px] font-semibold", errors.accountId && "text-danger")}>
+                Account
+              </span>
+              <select
+                name="accountId"
+                defaultValue={deal?.account.id ?? prefill?.accountId ?? ""}
+                className={cn(select, errors.accountId && "border-danger")}
+              >
+                <option value="">Pick the account</option>
+                {deal && !accounts.some((a) => a.id === deal.account.id) && (
+                  <option value={deal.account.id}>{deal.account.name}</option>
+                )}
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              {errors.accountId && (
+                <span className="text-danger pl-1 text-xs">{errors.accountId}</span>
+              )}
+            </label>
+            <PillField
+              name="name"
+              label="Deal name"
+              defaultValue={deal?.name ?? prefill?.name}
+              error={errors.name}
+              autoFocus={false}
+            />
+            <PillField
+              name="amount"
+              inputMode="decimal"
+              label={`Annual value (${fmt.symbol})`}
+              defaultValue={
+                deal ? amountText(fmt, deal.amount) : prefill ? amountText(fmt, prefill.amount) : ""
+              }
+              error={errors.amount}
+            />
+            {assist && hints?.amount && (
+              <Suggestions
+                title={`Similar deals: ${fmt.symbol}${kw(hints.amount.low)} to ${fmt.symbol}${kw(hints.amount.high)}`}
+              >
+                <SuggestionChip
+                  onPick={() => setField("amount", String(hints.amount!.typical))}
+                  label={`Use the typical value, ${fmt.symbol}${kw(hints.amount.typical)}`}
+                >
+                  Use {fmt.symbol}
+                  {kw(hints.amount.typical)}
+                </SuggestionChip>
+              </Suggestions>
+            )}
+            <PillField
+              name="closeDate"
+              type="date"
+              label="Expected close"
+              defaultValue={deal ? deal.closeDate.toISOString().slice(0, 10) : ""}
+              error={errors.closeDate}
+              help={assist ? closeHelp : undefined}
+            />
+            <PillField
+              name="productCodes"
+              label="Products (optional, comma separated)"
+              defaultValue={(deal?.productCodes ?? prefill?.productCodes ?? []).join(", ")}
+              error={errors.productCodes}
+            />
+            {assist && productChips.length > 0 && (
+              <Suggestions title="Recommended for this account:">
+                {productChips.map((p) => (
+                  <SuggestionChip
+                    key={p.code}
+                    label={`Add ${p.name}`}
+                    onPick={() => setField("productCodes", [...chosen, p.code].join(", "))}
+                  >
+                    + {p.name}
+                  </SuggestionChip>
+                ))}
+              </Suggestions>
+            )}
+            {deal && owners.length > 0 && (
+              <label className="flex flex-col gap-1.5 pt-3">
+                <span className={cn("text-[13px] font-semibold", errors.ownerId && "text-danger")}>
+                  Owner
+                </span>
+                <select
+                  name="ownerId"
+                  defaultValue={deal.ownerId}
+                  className={cn(select, errors.ownerId && "border-danger")}
+                >
+                  {!owners.some((o) => o.id === deal.ownerId) && (
+                    <option value={deal.ownerId}>{deal.owner}</option>
+                  )}
+                  {owners.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+                {errors.ownerId ? (
+                  <span className="text-danger pl-1 text-xs">{errors.ownerId}</span>
+                ) : (
+                  <span className="text-mute pl-1 text-xs">The new owner is notified.</span>
+                )}
+              </label>
+            )}
+            <div className="flex flex-col gap-2 pt-3 text-sm">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  name="budgetConfirmed"
+                  defaultChecked={deal?.budgetConfirmed}
+                  className="accent-ink size-4"
+                />
+                Budget confirmed
+              </label>
+            </div>
+            <CustomFieldInputs entity="OPPORTUNITY" values={deal?.customFields} errors={errors} />
+            {assist && <FormChecks checks={checks} />}
           </div>
         }
       />
@@ -928,7 +940,8 @@ function DealForm({
           accounts={accounts}
           onSet={(field, value) => {
             const el = form.current?.elements.namedItem(field);
-            if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) setFieldValue(el, value);
+            if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement)
+              setFieldValue(el, value);
             track();
           }}
           onApply={(values, source) => {

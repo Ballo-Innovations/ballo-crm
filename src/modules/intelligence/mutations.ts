@@ -4,6 +4,8 @@
 
 import "server-only";
 
+import { getIndustryView } from "@/modules/industry/queries";
+
 import { Prisma, type EngagementType } from "@prisma/client";
 import { z } from "zod";
 
@@ -636,105 +638,106 @@ export async function loadInsightSnapshot(
   db: Client,
   now: Date = new Date(),
 ): Promise<InsightSnapshot> {
-  const [sectors, deals, accounts, catalogue, renewals, lateItems, openCases, rules] = await Promise.all([
-    listSectorOptions(db),
-    db.opportunity.findMany({
-      select: {
-        id: true,
-        stage: true,
-        grade: true,
-        amount: true,
-        weightedValue: true,
-        budgetConfirmed: true,
-        closeDate: true,
-        lastActivityAt: true,
-        accountId: true,
-        account: { select: { sector: true } },
-        committee: { where: { role: "ECONOMIC_BUYER" }, select: { id: true }, take: 1 },
-      },
-    }),
-    db.account.findMany({
-      select: {
-        id: true,
-        name: true,
-        sector: true,
-        sites: true,
-        lifecycle: true,
-        subscriptions: {
-          where: { active: true },
-          select: { productCode: true, annualValue: true },
+  const [sectors, deals, accounts, catalogue, renewals, lateItems, openCases, rules] =
+    await Promise.all([
+      listSectorOptions(db),
+      db.opportunity.findMany({
+        select: {
+          id: true,
+          stage: true,
+          grade: true,
+          amount: true,
+          weightedValue: true,
+          budgetConfirmed: true,
+          closeDate: true,
+          lastActivityAt: true,
+          accountId: true,
+          account: { select: { sector: true } },
+          committee: { where: { role: "ECONOMIC_BUYER" }, select: { id: true }, take: 1 },
         },
-        events: {
-          where: {
-            OR: [
-              { type: "DC_TOUR", occurredAt: { lte: now } },
-              { type: "DEMO", productCode: { not: null }, occurredAt: { lte: now } },
-              OPEN_ESCALATION,
-            ],
+      }),
+      db.account.findMany({
+        select: {
+          id: true,
+          name: true,
+          sector: true,
+          sites: true,
+          lifecycle: true,
+          subscriptions: {
+            where: { active: true },
+            select: { productCode: true, annualValue: true },
           },
-          select: { type: true, productCode: true, occurredAt: true, meta: true },
-        },
-        contracts: {
-          where: {
-            status: { in: ["ACTIVE", "SIGNED"] },
-            endDate: { gte: now, lte: new Date(now.getTime() + 90 * DAY_MS) },
+          events: {
+            where: {
+              OR: [
+                { type: "DC_TOUR", occurredAt: { lte: now } },
+                { type: "DEMO", productCode: { not: null }, occurredAt: { lte: now } },
+                OPEN_ESCALATION,
+              ],
+            },
+            select: { type: true, productCode: true, occurredAt: true, meta: true },
           },
-          orderBy: { endDate: "asc" },
-          select: { endDate: true },
-          take: 1,
-        },
-        opportunities: {
-          where: { stage: OPEN_STAGE_FILTER, committee: { some: { role: "CHAMPION" } } },
-          select: { id: true },
-          take: 1,
-        },
-      },
-    }),
-    db.product.findMany({ select: { code: true, name: true, category: true, listPrice: true } }),
-    db.contract.findMany({
-      where: {
-        status: { in: ["ACTIVE", "SIGNED"] },
-        endDate: { gte: now, lte: new Date(now.getTime() + 90 * DAY_MS) },
-      },
-      orderBy: { endDate: "asc" },
-      select: {
-        id: true,
-        title: true,
-        accountId: true,
-        endDate: true,
-        account: { select: { name: true } },
-      },
-    }),
-    // E19-04: handover steps past their due date.
-    db.handoverItem.findMany({
-      where: { done: false, dueAt: { lt: now } },
-      orderBy: [{ dueAt: "asc" }, { position: "asc" }],
-      select: {
-        label: true,
-        handover: {
-          select: {
-            id: true,
-            accountId: true,
-            account: { select: { name: true } },
-            opportunity: { select: { name: true } },
+          contracts: {
+            where: {
+              status: { in: ["ACTIVE", "SIGNED"] },
+              endDate: { gte: now, lte: new Date(now.getTime() + 90 * DAY_MS) },
+            },
+            orderBy: { endDate: "asc" },
+            select: { endDate: true },
+            take: 1,
+          },
+          opportunities: {
+            where: { stage: OPEN_STAGE_FILTER, committee: { some: { role: "CHAMPION" } } },
+            select: { id: true },
+            take: 1,
           },
         },
-      },
-    }),
-    // E19-05: open High and Critical support cases.
-    db.supportCase.findMany({
-      where: { status: { not: "RESOLVED" }, severity: { in: ["HIGH", "CRITICAL"] } },
-      orderBy: { openedAt: "asc" },
-      select: {
-        id: true,
-        subject: true,
-        severity: true,
-        accountId: true,
-        account: { select: { name: true } },
-      },
-    }),
-    loadRules(db),
-  ]);
+      }),
+      db.product.findMany({ select: { code: true, name: true, category: true, listPrice: true } }),
+      db.contract.findMany({
+        where: {
+          status: { in: ["ACTIVE", "SIGNED"] },
+          endDate: { gte: now, lte: new Date(now.getTime() + 90 * DAY_MS) },
+        },
+        orderBy: { endDate: "asc" },
+        select: {
+          id: true,
+          title: true,
+          accountId: true,
+          endDate: true,
+          account: { select: { name: true } },
+        },
+      }),
+      // E19-04: handover steps past their due date.
+      db.handoverItem.findMany({
+        where: { done: false, dueAt: { lt: now } },
+        orderBy: [{ dueAt: "asc" }, { position: "asc" }],
+        select: {
+          label: true,
+          handover: {
+            select: {
+              id: true,
+              accountId: true,
+              account: { select: { name: true } },
+              opportunity: { select: { name: true } },
+            },
+          },
+        },
+      }),
+      // E19-05: open High and Critical support cases.
+      db.supportCase.findMany({
+        where: { status: { not: "RESOLVED" }, severity: { in: ["HIGH", "CRITICAL"] } },
+        orderBy: { openedAt: "asc" },
+        select: {
+          id: true,
+          subject: true,
+          severity: true,
+          accountId: true,
+          account: { select: { name: true } },
+        },
+      }),
+      loadRules(db),
+    ]);
 
   const tourSince = now.getTime() - 180 * DAY_MS;
   const facts = accounts.map((a) => ({
@@ -802,6 +805,8 @@ export async function loadInsightSnapshot(
       accountName: c.account.name,
     })),
     currency: (await getOrganisationLocale(db.organisationId)).currency,
+    // E20-05: what the organisation calls a visit (the DC_TOUR engagement type).
+    visitLabel: (await getIndustryView(db.organisationId)).vocabulary.labels.engagementType.DC_TOUR,
     finalStage: { key: finalStage.stage, name: finalStage.name },
     renewals: renewals.map((c) => ({
       contractId: c.id,

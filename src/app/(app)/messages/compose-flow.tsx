@@ -1,5 +1,6 @@
 "use client";
 
+import { useVocabulary } from "@/components/industry/industry-provider";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   AlertCircle,
@@ -30,7 +31,6 @@ import { DockedDrawer } from "@/components/shared/docked-drawer";
 import { LoaderPill } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
-import { TIER_LABEL } from "@/modules/accounts/types";
 import {
   campaignAudienceAction,
   campaignSuggestionsAction,
@@ -118,6 +118,7 @@ export function ComposeFlow({
   onOpenConversation: (contactId: string) => void;
   onSent: () => void;
 }) {
+  const TIER_LABEL = useVocabulary().labels.tier;
   const [step, setStep] = useState<Step>("audience");
   const [channel, setChannel] = useState<MessageChannel>("sms");
   const [play, setPlay] = useState<CampaignSuggestion | null>(null);
@@ -168,7 +169,9 @@ export function ComposeFlow({
       if (!r.ok) return void notify.error(r.error.message);
       const plan = r.data;
       goalText.current = goal.trim();
-      const s = Array.isArray(suggestions) ? suggestions.find((x) => x.key === plan.playKey) : undefined;
+      const s = Array.isArray(suggestions)
+        ? suggestions.find((x) => x.key === plan.playKey)
+        : undefined;
       if (s) {
         choosePlay(s);
         if (plan.channel) setChannel(plan.channel);
@@ -461,130 +464,130 @@ export function ComposeFlow({
             },
           ]}
           form={
-        <div className="flex flex-col gap-4">
-          <section aria-labelledby="suggested-h" className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <Sparkles aria-hidden className="size-4" />
-              <h3 id="suggested-h" className="text-sm font-semibold">
-                Suggested campaigns
-              </h3>
-            </div>
-            <p className="text-mute text-xs">
-              Worked out from your pipeline, leads, contracts and accounts right now.
-            </p>
-            {suggestions === null ? (
-              <LoaderPill label="Finding campaigns worth running" />
-            ) : suggestions === "error" ? (
-              <p role="alert" className="text-danger text-sm">
-                Could not load suggestions. Choose your own audience below.
-              </p>
-            ) : suggestions.length === 0 ? (
-              <p className="text-mute bg-soft rounded-2xl p-3.5 text-sm">
-                Nothing needs a campaign right now: no new leads, renewals, stalled deals or quiet
-                key accounts. Choose your own audience below.
-              </p>
-            ) : (
-              <ul aria-label="Suggested campaigns" className="flex flex-col gap-1.5">
-                {suggestions.map((s) => {
-                  const Icon = CHANNEL_ICON[s.channel];
-                  return (
-                    <li key={s.key}>
+            <div className="flex flex-col gap-4">
+              <section aria-labelledby="suggested-h" className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles aria-hidden className="size-4" />
+                  <h3 id="suggested-h" className="text-sm font-semibold">
+                    Suggested campaigns
+                  </h3>
+                </div>
+                <p className="text-mute text-xs">
+                  Worked out from your pipeline, leads, contracts and accounts right now.
+                </p>
+                {suggestions === null ? (
+                  <LoaderPill label="Finding campaigns worth running" />
+                ) : suggestions === "error" ? (
+                  <p role="alert" className="text-danger text-sm">
+                    Could not load suggestions. Choose your own audience below.
+                  </p>
+                ) : suggestions.length === 0 ? (
+                  <p className="text-mute bg-soft rounded-2xl p-3.5 text-sm">
+                    Nothing needs a campaign right now: no new leads, renewals, stalled deals or
+                    quiet key accounts. Choose your own audience below.
+                  </p>
+                ) : (
+                  <ul aria-label="Suggested campaigns" className="flex flex-col gap-1.5">
+                    {suggestions.map((s) => {
+                      const Icon = CHANNEL_ICON[s.channel];
+                      return (
+                        <li key={s.key}>
+                          <button
+                            type="button"
+                            data-testid="campaign-suggestion"
+                            onClick={() => choosePlay(s)}
+                            className="border-line hover:bg-soft flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-colors"
+                          >
+                            <Megaphone aria-hidden className="mt-0.5 size-4 shrink-0" />
+                            <span className="min-w-0 flex-1">
+                              <span className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-sm font-semibold">{s.title}</span>
+                                <Pill>{GOAL_LABEL[s.goal]}</Pill>
+                              </span>
+                              <span className="text-mute mt-0.5 block text-xs">{s.why}</span>
+                              {s.after && (
+                                <span className="text-mute mt-0.5 block text-xs">{s.after}</span>
+                              )}
+                            </span>
+                            <span className="flex shrink-0 flex-col items-end gap-1">
+                              <span className="text-sm font-bold tabular-nums">{s.count}</span>
+                              <span className="text-mute inline-flex items-center gap-1 text-xs">
+                                <Icon aria-hidden className="size-3" />
+                                {CHANNEL_LABEL[s.channel]}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+
+              <section aria-labelledby="own-h" className="flex flex-col gap-3">
+                <h3 id="own-h" className="text-sm font-semibold">
+                  Or choose your own audience
+                </h3>
+                <ChannelPicker channel={channel} onChange={setChannel} />
+                <div role="radiogroup" aria-label="Audience" className="grid grid-cols-2 gap-2">
+                  {AUDIENCES.map((a) => {
+                    const on = a === audience;
+                    return (
                       <button
+                        key={a}
                         type="button"
-                        data-testid="campaign-suggestion"
-                        onClick={() => choosePlay(s)}
-                        className="border-line hover:bg-soft flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-colors"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => {
+                          setAudience(a);
+                          setPicked(new Set());
+                        }}
+                        className={cn(
+                          "flex flex-col items-start gap-1 rounded-2xl border-[1.5px] p-3.5 text-left transition-colors",
+                          on ? "border-ink bg-soft" : "border-line hover:bg-soft",
+                        )}
                       >
-                        <Megaphone aria-hidden className="mt-0.5 size-4 shrink-0" />
-                        <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-sm font-semibold">{s.title}</span>
-                            <Pill>{GOAL_LABEL[s.goal]}</Pill>
-                          </span>
-                          <span className="text-mute mt-0.5 block text-xs">{s.why}</span>
-                          {s.after && (
-                            <span className="text-mute mt-0.5 block text-xs">{s.after}</span>
-                          )}
-                        </span>
-                        <span className="flex shrink-0 flex-col items-end gap-1">
-                          <span className="text-sm font-bold tabular-nums">{s.count}</span>
-                          <span className="text-mute inline-flex items-center gap-1 text-xs">
-                            <Icon aria-hidden className="size-3" />
-                            {CHANNEL_LABEL[s.channel]}
-                          </span>
+                        <span className="text-sm font-semibold">{AUDIENCE_LABEL[a]}</span>
+                        <span className="text-mute text-xs">
+                          {a === "contacts"
+                            ? "People on your accounts. Their messages show here, by conversation."
+                            : "Worked leads not converted yet. A new lead you message moves to Contacted."}
                         </span>
                       </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-
-          <section aria-labelledby="own-h" className="flex flex-col gap-3">
-            <h3 id="own-h" className="text-sm font-semibold">
-              Or choose your own audience
-            </h3>
-            <ChannelPicker channel={channel} onChange={setChannel} />
-            <div role="radiogroup" aria-label="Audience" className="grid grid-cols-2 gap-2">
-              {AUDIENCES.map((a) => {
-                const on = a === audience;
-                return (
-                  <button
-                    key={a}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
+                    );
+                  })}
+                </div>
+                {audience === "contacts" ? (
+                  <FilterChips
+                    label="Account tier"
+                    value={tier}
+                    options={Object.values(Tier).map((t) => ({ value: t, label: TIER_LABEL[t] }))}
+                    onChange={setTier}
+                  />
+                ) : (
+                  <FilterChips
+                    label="Lead status"
+                    value={leadStatus}
+                    options={Object.values(LeadStatus).map((s) => ({
+                      value: s,
+                      label: LEAD_STATUS_LABEL[s],
+                    }))}
+                    onChange={setLeadStatus}
+                  />
+                )}
+                <div className="flex justify-end">
+                  <AppButton
+                    icon={Users}
                     onClick={() => {
-                      setAudience(a);
-                      setPicked(new Set());
+                      setPlay(null);
+                      setStep("recipients");
                     }}
-                    className={cn(
-                      "flex flex-col items-start gap-1 rounded-2xl border-[1.5px] p-3.5 text-left transition-colors",
-                      on ? "border-ink bg-soft" : "border-line hover:bg-soft",
-                    )}
                   >
-                    <span className="text-sm font-semibold">{AUDIENCE_LABEL[a]}</span>
-                    <span className="text-mute text-xs">
-                      {a === "contacts"
-                        ? "People on your accounts. Their messages show here, by conversation."
-                        : "Worked leads not converted yet. A new lead you message moves to Contacted."}
-                    </span>
-                  </button>
-                );
-              })}
+                    Next: recipients
+                  </AppButton>
+                </div>
+              </section>
             </div>
-            {audience === "contacts" ? (
-              <FilterChips
-                label="Account tier"
-                value={tier}
-                options={Object.values(Tier).map((t) => ({ value: t, label: TIER_LABEL[t] }))}
-                onChange={setTier}
-              />
-            ) : (
-              <FilterChips
-                label="Lead status"
-                value={leadStatus}
-                options={Object.values(LeadStatus).map((s) => ({
-                  value: s,
-                  label: LEAD_STATUS_LABEL[s],
-                }))}
-                onChange={setLeadStatus}
-              />
-            )}
-            <div className="flex justify-end">
-              <AppButton
-                icon={Users}
-                onClick={() => {
-                  setPlay(null);
-                  setStep("recipients");
-                }}
-              >
-                Next: recipients
-              </AppButton>
-            </div>
-          </section>
-        </div>
           }
         />
       )}

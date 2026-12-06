@@ -8,7 +8,6 @@ import { AppButton } from "@/components/shared/app-button";
 import { LeadProfileEditor, type ProfileErrors } from "@/components/shared/lead-profile-editor";
 import { LocaleSelect } from "@/components/shared/locale-select";
 import { KitCheckbox } from "@/components/shared/kit-checkbox";
-import { LoaderPill } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
 import {
   type EditorStage,
@@ -37,22 +36,50 @@ import {
   templateLeadProfile,
   type LeadProfileForm,
 } from "@/modules/lead-profile/service";
-import { templateSetup } from "@/modules/onboarding/service";
+import { templateSetup, withCorrection } from "@/modules/onboarding/service";
+
+import { AppPreview, DraftingState, FeatureChoices, SummaryCard } from "./review-parts";
+import { PACKS } from "@/modules/industry/packs";
+import {
+  overridesFromVocabulary,
+  packFor,
+  resolveVocabulary,
+  word,
+} from "@/modules/industry/service";
+import {
+  FEATURE_KEYS,
+  NOUN_KEYS,
+  type FeatureKey,
+  type NounKey,
+  type Vocabulary,
+} from "@/modules/industry/types";
 import type { RuleInput } from "@/modules/intelligence/rules/types";
 import { MAX_SETUP_PRODUCTS, type Setup } from "@/modules/onboarding/types";
 import { stageFieldErrors } from "@/modules/pipeline/service";
 import type { OrganisationSettings } from "@/modules/organisations/types";
-import type { StageField } from "@/modules/pipeline/types";
+import { LOST_STAGE, WON_STAGE, type StageField } from "@/modules/pipeline/types";
 
-type Step = "business" | "pipeline" | "sectors" | "products" | "rules" | "profile";
+type Step = "business" | "review" | "extras";
+
+/** E20-16: describe, review what Brutus understood, then the optional extras. */
 const STEPS: { key: Step; label: string }[] = [
-  { key: "business", label: "Your business" },
-  { key: "pipeline", label: "Pipeline" },
-  { key: "sectors", label: "Sectors" },
-  { key: "products", label: "Products" },
-  { key: "rules", label: "Recommendations" },
-  { key: "profile", label: "Who you sell to" },
+  { key: "business", label: "Describe" },
+  { key: "review", label: "Review" },
+  { key: "extras", label: "Extras (optional)" },
 ];
+
+/** What each record word means, for the How we talk step. */
+const NOUN_MEANING: Record<NounKey, string> = {
+  account: "The organisations or households you work with",
+  contact: "The people at each of them",
+  lead: "Someone new who got in touch",
+  deal: "What you work towards with someone",
+  pipeline: "The journey those go through",
+  product: "What you offer",
+  contract: "Signed agreements",
+  engagement: "Visits, events and meetings you log",
+  sector: "The groups you sort them into",
+};
 
 const PROFILE_PREFIX = "leadProfile.profile.";
 /** The form without its products, to tell whether the admin changed the drafted profile. */
@@ -98,6 +125,18 @@ export function OnboardingWizard({
 }) {
   const [step, setStep] = useState<Step>("business");
   const [industry, setIndustry] = useState("");
+  // E20-08: the kind of organisation, suggested from the description until the admin picks one.
+  // "" lets Brutus pick from the description.
+  const [pack, setPack] = useState("");
+  // E20-13: how the app will talk, as Brutus drafted it; the admin changes it on its own step.
+  const [profilePack, setProfilePack] = useState("b2b");
+  const [words, setWords] = useState<Vocabulary>(() => resolveVocabulary("b2b"));
+  const [disabled, setDisabled] = useState<FeatureKey[]>([]);
+  // What Brutus suggested switching off, marked on the Review step.
+  const [suggestedOff, setSuggestedOff] = useState<FeatureKey[]>([]);
+  const [note, setNote] = useState("");
+  // Which Review parts are open: a refused finish opens the one with the error.
+  const [openPart, setOpenPart] = useState<"stages" | "groups" | "words" | null>(null);
   const [currency, setCurrency] = useState(locale.currency);
   const [timeZone, setTimeZone] = useState(locale.timeZone);
   const [stages, setStages] = useState(() => toEditorStages(templateSetup().stages));
@@ -114,19 +153,34 @@ export function OnboardingWizard({
   const [profileSource, setProfileSource] = useState<"ai" | "template">("template");
   const [productsTouched, setProductsTouched] = useState(false);
   const [profileErrors, setProfileErrors] = useState<ProfileErrors>({});
+  const [wordErrors, setWordErrors] = useState<Record<string, string>>({});
   const [drafting, startDraft] = useTransition();
   const [saving, startSave] = useTransition();
   const busy = drafting || saving;
 
-  const draft = () =>
+  const draft = (correction = "") =>
     startDraft(async () => {
       setError(null);
-      const res = await draftSetupAction({ industry, currency, timeZone });
+      const text = withCorrection(industry, correction);
+      if (text === null) {
+        setError("Your description and note are too long together. Shorten the note.");
+        return;
+      }
+      const res = await draftSetupAction({ industry: text, currency, timeZone, pack });
       if (!res.ok) {
         const f = res.error.fields;
         setError(f?.industry ?? f?.currency ?? f?.timeZone ?? res.error.message);
         return;
       }
+      const drafted_ = res.data.setup.profile;
+      const base = drafted_?.pack ?? res.data.pack;
+      setProfilePack(base);
+      setWords(resolveVocabulary(base, drafted_?.vocabulary));
+      const off = [...(drafted_?.disabledFeatures ?? packFor(base).disabledFeatures)];
+      setDisabled(off);
+      setSuggestedOff(off);
+      setNote("");
+      setWordErrors({});
       setStages(toEditorStages(res.data.setup.stages));
       setStageErrors({});
       setSectors(toSectorRows(res.data.setup.sectors));
@@ -138,7 +192,7 @@ export function OnboardingWizard({
       setDraftedProfile(profileKey(drafted));
       setProfileSource(res.data.leadProfile.source);
       setProductsTouched(false);
-      setStep("pipeline");
+      setStep("review");
     });
 
   /** The products typed on step 3, as the profile can name them. */
@@ -146,19 +200,22 @@ export function OnboardingWizard({
     .filter((p) => p.code.trim())
     .map((p) => ({ code: p.code.trim().toUpperCase(), name: p.name.trim() || p.code }));
 
-  const toProfile = () => {
-    // Sectors renamed or removed on the sectors step can no longer be picked.
+  /** The profile as finishing saves it: sectors still on the list, products picked. */
+  const adjustedProfile = (f: LeadProfileForm): LeadProfileForm => {
+    // Sectors renamed or removed on Review can no longer be picked.
     const names = new Set(sectors.map((row) => row.name.trim()).filter(Boolean));
-    setProfile((f) => ({
+    return {
       ...f,
       sectors: f.sectors.filter((n) => names.has(n)),
       excludedSectors: f.excludedSectors.filter((n) => names.has(n)),
-    }));
-    // Until the admin picks, the profile names every product they set up.
-    if (!productsTouched) {
-      setProfile((f) => ({ ...f, products: productChoices.map((p) => p.code) }));
-    }
-    setStep("profile");
+      // Until the admin picks, the profile names every product they set up.
+      ...(productsTouched ? {} : { products: productChoices.map((p) => p.code) }),
+    };
+  };
+
+  const toExtras = () => {
+    setProfile(adjustedProfile);
+    setStep("extras");
   };
 
   // A rule can only be kept while every product it names is still on the list.
@@ -174,10 +231,16 @@ export function OnboardingWizard({
   const finish = () =>
     startSave(async () => {
       setError(null);
-      const unchanged = profileKey(profile) === draftedProfile;
+      const finalProfile = adjustedProfile(profile);
+      const unchanged = profileKey(finalProfile) === draftedProfile;
       const res = await completeOnboardingAction({
+        profile: {
+          pack: profilePack,
+          vocabulary: overridesFromVocabulary(profilePack, words),
+          disabledFeatures: FEATURE_KEYS.filter((f) => disabled.includes(f)),
+        },
         leadProfile: {
-          profile: formToInput(profile),
+          profile: formToInput(finalProfile),
           origin: !unchanged ? "MANUAL" : profileSource === "ai" ? "BRUTUS" : "TEMPLATE",
         },
         rules: rules.filter((r) => r.keep && usable(r.rule)).map((r) => r.rule),
@@ -204,17 +267,33 @@ export function OnboardingWizard({
       )?.[1];
       const refusedProfile = profileFieldErrors(res.error.fields, PROFILE_PREFIX);
       setProfileErrors(refusedProfile);
-      if (Object.keys(refusedProfile).length) {
-        setStep("profile");
+      const wordError = Object.entries(res.error.fields ?? {}).find(([k]) =>
+        k.startsWith("profile."),
+      );
+      if (wordError) {
+        setWordErrors(
+          Object.fromEntries(
+            Object.entries(res.error.fields ?? {}).filter(([k]) => k.startsWith("profile.")),
+          ),
+        );
+        setStep("review");
+        setOpenPart(
+          Object.keys(res.error.fields ?? {}).some((k) => k.includes(".nouns.")) ? "words" : null,
+        );
+        setError("Fix the highlighted words, then finish again.");
+      } else if (Object.keys(refusedProfile).length) {
+        setStep("extras");
         setError("Fix the highlighted fields, then finish again.");
       } else if (Object.keys(refused).length || listRule) {
-        setStep("pipeline");
+        setStep("review");
+        setOpenPart("stages");
         setError(listRule ?? "Fix the highlighted stages, then finish again.");
       } else if (Object.keys(res.error.fields ?? {}).some((k) => k.startsWith("rules"))) {
-        setStep("rules");
+        setStep("extras");
         setError(res.error.message);
       } else if (sectorError) {
-        setStep("sectors");
+        setStep("review");
+        setOpenPart("groups");
         setError(sectorError);
       } else {
         setError(res.error.message);
@@ -234,7 +313,15 @@ export function OnboardingWizard({
   const setProduct = (index: number, change: Partial<ProductRow>) =>
     setProducts((all) => all.map((p, i) => (i === index ? { ...p, ...change } : p)));
 
+  const b2b = profilePack === "b2b";
+  const openStages = stages.filter((s) => s.stage !== WON_STAGE && s.stage !== LOST_STAGE);
+  const stageNames = openStages.map((s) => s.name.trim()).filter(Boolean);
+  const won = stages.find((s) => s.stage === WON_STAGE)?.name.trim();
+  const lost = stages.find((s) => s.stage === LOST_STAGE)?.name.trim();
+  const groupNames = sectors.map((s) => s.name.trim()).filter(Boolean);
   const current = STEPS.findIndex((s) => s.key === step);
+  const setNoun = (k: NounKey, form: "one" | "many", value: string) =>
+    setWords((w) => ({ ...w, nouns: { ...w.nouns, [k]: { ...w.nouns[k], [form]: value } } }));
 
   return (
     <div className="bg-card rounded-card p-5 md:p-9">
@@ -259,20 +346,26 @@ export function OnboardingWizard({
         </p>
       )}
 
-      {step === "business" && (
+      {step === "business" && drafting && (
+        <section className="mt-6">
+          <DraftingState />
+        </section>
+      )}
+
+      {step === "business" && !drafting && (
         <section className="mt-6 flex flex-col gap-4">
           <div>
             <h1 className="text-[26px] leading-tight font-bold tracking-tight">
               Welcome{firstName ? `, ${firstName}` : ""}. Let&apos;s set up {company}.
             </h1>
             <p className="text-mute mt-2 text-[15px]">
-              Tell us what you sell and who you sell it to. Brutus, our AI assistant, will draft
-              your pipeline stages, the sectors you sell into and a starter product list. You review
-              and change everything before it is saved.
+              Tell us what you do and who you serve. Brutus, our AI assistant, will draft your
+              stages, the groups you work with and what you offer. You review and change everything
+              before it is saved.
             </p>
           </div>
           <label className="flex flex-col gap-2 text-sm font-semibold">
-            What does {company} sell, and to whom?
+            What does {company} do, and who does it serve?
             <textarea
               name="industry"
               rows={4}
@@ -282,6 +375,29 @@ export function OnboardingWizard({
               placeholder="For example: We supply packaged foods to supermarkets and hotels across Zambia, on annual supply contracts."
               className="bg-soft focus:bg-card focus:border-ink placeholder:text-mute min-h-[120px] rounded-[22px] border-[1.5px] border-transparent px-4 py-3 text-[15px] font-normal transition-colors outline-none"
             />
+          </label>
+          <label className="flex flex-col gap-2 text-sm font-semibold">
+            Kind of organisation
+            <select
+              name="pack"
+              value={pack}
+              disabled={busy}
+              onChange={(e) => setPack(e.target.value)}
+              className="bg-soft focus:bg-card focus:border-ink h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] font-normal outline-none"
+            >
+              <option value="">Let Brutus decide from my description</option>
+              {PACKS.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <span className="text-mute text-[13px] font-normal">
+              {pack
+                ? `${packFor(pack).description} Brutus starts from these words.`
+                : "Any organisation works: a business, church, school, club, clinic, charity or anything else."}{" "}
+              You check every word on the next step, and can change them later in Settings.
+            </span>
           </label>
           <div className="grid gap-4 md:grid-cols-2">
             <LocaleSelect
@@ -305,79 +421,197 @@ export function OnboardingWizard({
             Money is shown in this currency and dates in this time zone. You can change them later
             in Settings, Organisation.
           </p>
-          {drafting && <LoaderPill label="Brutus is drafting your setup…" />}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <AppButton variant="ghost" onClick={skip} disabled={busy}>
               Skip for now
             </AppButton>
-            <AppButton variant="hero" icon={Sparkles} onClick={draft} loading={drafting}>
+            <AppButton variant="hero" icon={Sparkles} onClick={() => draft()} loading={drafting}>
               Draft my setup
             </AppButton>
           </div>
         </section>
       )}
 
-      {step === "pipeline" && (
-        <section className="mt-6 flex flex-col gap-4">
+      {step === "review" && (
+        <section className="mt-6 flex flex-col gap-5" data-testid="review-step">
           <div>
             <h1 className="text-[26px] leading-tight font-bold tracking-tight">
-              Your pipeline stages
+              Here&apos;s your workspace
             </h1>
             <p className="text-mute mt-2 text-[15px]">
-              Name each stage the way your team talks, and set how likely a deal in it is to be won.
-              Add the stages your sale needs, remove the ones it does not and put them in order;
-              keep at least two.
+              Tap a highlighted word to change it. Everything here can be changed later in Settings,
+              and stored records never change.
             </p>
-            <SourceNote source={source} />
           </div>
-          <StageEditor stages={stages} errors={stageErrors} onChange={setStage} disabled={saving} />
+          {drafting ? (
+            <DraftingState />
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+              <SummaryCard
+                words={words}
+                onWords={setWords}
+                stages={stageNames}
+                outcomes={won && lost ? [won, lost] : null}
+                groups={groupNames}
+                errors={wordErrors}
+                source={source}
+              />
+              <AppPreview words={words} disabled={disabled} stages={stageNames} />
+            </div>
+          )}
+
+          <div className="bg-main flex flex-col gap-2 rounded-[22px] p-4">
+            <label
+              htmlFor="brutus-note"
+              className="flex items-center gap-1.5 text-sm font-semibold"
+            >
+              <Sparkles aria-hidden className="size-4" /> Not quite right? Tell Brutus
+            </label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                id="brutus-note"
+                name="note"
+                value={note}
+                maxLength={300}
+                onChange={(e) => setNote(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && note.trim()) {
+                    e.preventDefault();
+                    draft(note);
+                  }
+                }}
+                placeholder="For example: we also run a tuck shop, and we call parents guardians"
+                className={cn(fieldClass, "bg-card flex-1")}
+              />
+              <AppButton
+                variant="secondary"
+                disabled={!note.trim() || busy}
+                loading={drafting}
+                onClick={() => draft(note)}
+              >
+                Redraft
+              </AppButton>
+            </div>
+            <p className="text-mute text-xs">
+              Brutus drafts again from your description and this note, replacing the changes above.
+            </p>
+          </div>
+
+          <FeatureChoices
+            disabled={disabled}
+            suggestedOff={suggestedOff}
+            onToggle={(f) =>
+              setDisabled((d) => (d.includes(f) ? d.filter((x) => x !== f) : [...d, f]))
+            }
+          />
+
+          <details
+            className="bg-main rounded-[22px] px-4 py-3"
+            open={openPart === "stages"}
+            onToggle={(e) => e.currentTarget.open && setOpenPart("stages")}
+          >
+            <summary className="cursor-pointer text-[15px] font-semibold">
+              Edit the {word(words, "pipeline", { lower: true })} stages ({stageNames.length})
+            </summary>
+            <p className="text-mute mt-2 mb-3 text-sm">
+              Name each stage the way your people talk and set how likely someone in it is to reach
+              the goal. Keep at least two.
+            </p>
+            <StageEditor
+              stages={stages}
+              errors={stageErrors}
+              onChange={setStage}
+              disabled={saving}
+            />
+          </details>
+
+          <details
+            className="bg-main rounded-[22px] px-4 py-3"
+            open={openPart === "groups"}
+            onToggle={(e) => e.currentTarget.open && setOpenPart("groups")}
+          >
+            <summary className="cursor-pointer text-[15px] font-semibold">
+              Edit the {word(words, "sector", { plural: true, lower: true })} ({groupNames.length})
+            </summary>
+            <div className="mt-3">
+              <SectorEditor
+                rows={sectors}
+                onChange={(rows) => {
+                  setSectors(rows);
+                  setError(null);
+                }}
+                disabled={saving}
+                archivable={false}
+              />
+            </div>
+          </details>
+
+          <details
+            className="bg-main rounded-[22px] px-4 py-3"
+            open={openPart === "words"}
+            onToggle={(e) => e.currentTarget.open && setOpenPart("words")}
+          >
+            <summary className="cursor-pointer text-[15px] font-semibold">Edit all words</summary>
+            <ul className="mt-3 flex flex-col gap-3">
+              {NOUN_KEYS.map((k) => (
+                <li key={k} className="bg-card rounded-2xl p-3">
+                  <p className="text-mute mb-2 text-xs font-semibold">{NOUN_MEANING[k]}</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(["one", "many"] as const).map((form) => {
+                      const err = wordErrors[`profile.vocabulary.nouns.${k}.${form}`];
+                      return (
+                        <label key={form} className="flex flex-col gap-1 text-xs font-semibold">
+                          {form === "one" ? "One" : "Many"}
+                          <input
+                            name={`all.${k}.${form}`}
+                            value={words.nouns[k][form]}
+                            maxLength={40}
+                            onChange={(e) => setNoun(k, form, e.target.value)}
+                            aria-invalid={err ? true : undefined}
+                            className={cn(fieldClass, "font-normal")}
+                          />
+                          {err && <span className="text-danger font-normal">{err}</span>}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </details>
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("business")}>
               Back
             </AppButton>
-            <AppButton icon={ArrowRight} onClick={() => setStep("sectors")}>
-              Next: sectors
-            </AppButton>
+            <div className="flex flex-wrap gap-2">
+              <AppButton variant="secondary" icon={ArrowRight} onClick={toExtras}>
+                Add extras
+              </AppButton>
+              <AppButton variant="hero" icon={Check} onClick={finish} loading={saving}>
+                Finish setup
+              </AppButton>
+            </div>
           </div>
         </section>
       )}
 
-      {step === "sectors" && (
+      {step === "extras" && (
+        <div className="mt-6 flex flex-col gap-2">
+          <h1 className="text-[26px] leading-tight font-bold tracking-tight">Extras</h1>
+          <p className="text-mute text-[15px]">
+            All optional. Brutus drafted these too; check them now or finish and come back from
+            Settings.
+          </p>
+        </div>
+      )}
+
+      {step === "extras" && (
         <section className="mt-6 flex flex-col gap-4">
           <div>
             <h1 className="text-[26px] leading-tight font-bold tracking-tight">
-              The sectors you sell into
+              {b2b ? "What you sell" : "What you offer"}
             </h1>
-            <p className="text-mute mt-2 text-[15px]">
-              Every account and lead gets one, and your sales index ranks them. Rename, reorder, add
-              or remove them; you can change them later in Settings.
-            </p>
-            <SourceNote source={source} />
-          </div>
-          <SectorEditor
-            rows={sectors}
-            onChange={(rows) => {
-              setSectors(rows);
-              setError(null);
-            }}
-            disabled={saving}
-            archivable={false}
-          />
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("pipeline")}>
-              Back
-            </AppButton>
-            <AppButton icon={ArrowRight} onClick={() => setStep("products")}>
-              Next: products
-            </AppButton>
-          </div>
-        </section>
-      )}
-
-      {step === "products" && (
-        <section className="mt-6 flex flex-col gap-4">
-          <div>
-            <h1 className="text-[26px] leading-tight font-bold tracking-tight">What you sell</h1>
             <p className="text-mute mt-2 text-[15px]">
               A starter list of your products or services with a typical annual price in{" "}
               {currencyName(currency)}. Deals and recommendations use it. You can add the rest
@@ -452,18 +686,10 @@ export function OnboardingWizard({
           >
             Add a product
           </AppButton>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("sectors")}>
-              Back
-            </AppButton>
-            <AppButton icon={ArrowRight} onClick={() => setStep("rules")}>
-              Next: recommendations
-            </AppButton>
-          </div>
         </section>
       )}
 
-      {step === "rules" && (
+      {step === "extras" && (
         <section className="mt-6 flex flex-col gap-4">
           <div>
             <h1 className="text-[26px] leading-tight font-bold tracking-tight">
@@ -538,21 +764,15 @@ export function OnboardingWizard({
               })}
             </ul>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("products")}>
-              Back
-            </AppButton>
-            <AppButton icon={ArrowRight} onClick={toProfile}>
-              Next: who you sell to
-            </AppButton>
-          </div>
         </section>
       )}
 
-      {step === "profile" && (
+      {step === "extras" && (
         <section className="mt-6 flex flex-col gap-4">
           <div>
-            <h1 className="text-[26px] leading-tight font-bold tracking-tight">Who you sell to</h1>
+            <h1 className="text-[26px] leading-tight font-bold tracking-tight">
+              {b2b ? "Who you sell to" : "Who you serve"}
+            </h1>
             <p className="text-mute mt-2 text-[15px]">
               Your lead profile: the sectors, places and search phrases the lead engine looks for
               new customers with. Add at least one sector or search phrase so it can start. You can
@@ -593,7 +813,7 @@ export function OnboardingWizard({
             }}
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("rules")}>
+            <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("review")}>
               Back
             </AppButton>
             <AppButton variant="hero" icon={Check} onClick={finish} loading={saving}>

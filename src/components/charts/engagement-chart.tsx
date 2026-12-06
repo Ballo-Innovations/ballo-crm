@@ -1,5 +1,6 @@
 "use client";
 
+import { useVocabulary } from "@/components/industry/industry-provider";
 import { useState } from "react";
 import { Info } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -8,7 +9,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import {
   ENGAGEMENT_CHART_GROUPS,
-  ENGAGEMENT_TYPE_LABEL,
   ENGAGEMENT_TYPES,
   type EngagementChartGroup,
   type EngagementMonth,
@@ -39,6 +39,7 @@ export function EngagementChart({
   months: EngagementMonth[];
   filtered: boolean;
 }) {
+  const ENGAGEMENT_TYPE_LABEL = useVocabulary().labels.engagementType;
   const [asTable, setAsTable] = useState(false);
   const total = months.reduce((n, m) => n + m.total, 0);
   const shownTypes = ENGAGEMENT_TYPES.filter((t) => months.some((m) => m.byType[t] > 0));
@@ -87,7 +88,7 @@ export function EngagementChart({
         <p className="text-mute py-10 text-center text-sm" data-testid="engagement-chart-empty">
           {filtered
             ? "No events in the last 12 months match these filters."
-            : "No events in the last 12 months yet. Log a tour, demo or meeting to see it here."}
+            : `No events in the last 12 months yet. Log a ${ENGAGEMENT_TYPE_LABEL.DC_TOUR.toLowerCase()}, ${ENGAGEMENT_TYPE_LABEL.DEMO.toLowerCase()} or ${ENGAGEMENT_TYPE_LABEL.MEETING.toLowerCase()} to see it here.`}
         </p>
       ) : (
         <>

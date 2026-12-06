@@ -19,11 +19,17 @@ const MAX_EVENTS = 2000;
 
 /** Folded lines joined: a line starting with a space or tab continues the one before. */
 function unfold(ics: string): string[] {
-  return ics.replace(/\r\n/g, "\n").replace(/\n[ \t]/g, "").split("\n");
+  return ics
+    .replace(/\r\n/g, "\n")
+    .replace(/\n[ \t]/g, "")
+    .split("\n");
 }
 
 function unescape(v: string): string {
-  return v.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").trim();
+  return v
+    .replace(/\\n/gi, "\n")
+    .replace(/\\([,;\\])/g, "$1")
+    .trim();
 }
 
 /**
@@ -44,7 +50,7 @@ export function icsDate(value: string, tzid?: string): Date | null {
 
 export function parseIcs(ics: string): CalendarEvent[] {
   const events: CalendarEvent[] = [];
-  let cur: Partial<CalendarEvent> & { emails?: string[] } | null = null;
+  let cur: (Partial<CalendarEvent> & { emails?: string[] }) | null = null;
   for (const line of unfold(ics)) {
     if (line === "BEGIN:VEVENT") {
       cur = { emails: [] };
@@ -132,7 +138,10 @@ const words = (s: string) =>
     .trim();
 
 /** The account an event is with: an attendee who is its contact, its email domain, or its name. */
-export function accountForEvent(e: CalendarEvent, accounts: CalendarAccount[]): {
+export function accountForEvent(
+  e: CalendarEvent,
+  accounts: CalendarAccount[],
+): {
   account: CalendarAccount;
   contactId: string | null;
 } | null {
@@ -142,7 +151,8 @@ export function accountForEvent(e: CalendarEvent, accounts: CalendarAccount[]): 
   }
   for (const a of accounts) {
     const d = domainOf(a.website);
-    if (d && d.includes(".") && e.emails.some((m) => m.endsWith(`@${d}`))) return { account: a, contactId: null };
+    if (d && d.includes(".") && e.emails.some((m) => m.endsWith(`@${d}`)))
+      return { account: a, contactId: null };
   }
   const text = ` ${words(`${e.summary} ${e.location} ${e.description}`)} `;
   const named = accounts
@@ -165,7 +175,9 @@ export function eventValues(
 ): Record<string, string> {
   const text = `${e.summary} ${e.description}`;
   const type = TYPE_WORDS.find(([, re]) => re.test(text))?.[0] ?? "MEETING";
-  const deal = match.account.opportunities.find((o) => o.name.length >= 4 && text.toLowerCase().includes(o.name.toLowerCase()));
+  const deal = match.account.opportunities.find(
+    (o) => o.name.length >= 4 && text.toLowerCase().includes(o.name.toLowerCase()),
+  );
   // The day in Lusaka (UTC+2), which is what the form keeps.
   const day = new Date(e.start.getTime() + 2 * 3_600_000).toISOString().slice(0, 10);
   return {

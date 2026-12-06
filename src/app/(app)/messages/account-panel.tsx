@@ -1,5 +1,6 @@
 "use client";
 
+import { useVocabulary } from "@/components/industry/industry-provider";
 import { ArrowUpRight, X } from "lucide-react";
 import Link from "next/link";
 
@@ -7,9 +8,7 @@ import { useStageConfig } from "@/components/pipeline/stage-settings";
 import { SectorName } from "@/components/sectors/sectors-provider";
 import { GradeBadge } from "@/components/shared/pills";
 import { useFormat } from "@/components/shared/organisation-locale";
-import { TIER_LABEL } from "@/modules/accounts/types";
 import { stageName } from "@/modules/pipeline/service";
-import { ENGAGEMENT_TYPE_LABEL } from "@/modules/engagement/types";
 import type { AccountContext, ThreadContact } from "@/modules/messages/types";
 
 /** The account beside the thread: who the contact is, the open deals and the latest engagement. */
@@ -23,6 +22,8 @@ export function AccountPanel({
   /** Shown as ✕ when the panel is an overlay (below 1280px). */
   onClose?: () => void;
 }) {
+  const ENGAGEMENT_TYPE_LABEL = useVocabulary().labels.engagementType;
+  const TIER_LABEL = useVocabulary().labels.tier;
   const stages = useStageConfig();
   const fmt = useFormat();
   return (

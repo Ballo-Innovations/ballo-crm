@@ -16,7 +16,11 @@ import { fillMore } from "./fill-more";
 import type { FillResult } from "./types";
 
 export const researchInputSchema = z.object({
-  name: z.string().trim().min(2, "Type the company's name.").max(120, "Keep the name under 120 characters."),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Type the company's name.")
+    .max(120, "Keep the name under 120 characters."),
 });
 
 export type ResearchCandidate = { title: string; url: string; snippet: string };
@@ -30,7 +34,8 @@ export type ResearchResult = FillResult & {
 };
 
 /** Directories and social sites: never the company's own site. */
-const NOT_OWN_SITE = /(facebook|linkedin|instagram|twitter|x\.com|youtube|wikipedia|yellowpages|zambiayp|bizzambia|tiktok|glassdoor|indeed|crunchbase|opencorporates)\./i;
+const NOT_OWN_SITE =
+  /(facebook|linkedin|instagram|twitter|x\.com|youtube|wikipedia|yellowpages|zambiayp|bizzambia|tiktok|glassdoor|indeed|crunchbase|opencorporates)\./i;
 
 export async function researchCompany(
   user: RbacUser,
@@ -47,7 +52,11 @@ export async function researchCompany(
     { region: "ZM", limit: 8 },
     { scope: user.organisationId, dailyLimit: Math.max(searches, 20) },
   );
-  const results: ResearchCandidate[] = outcome.results.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet }));
+  const results: ResearchCandidate[] = outcome.results.map((r) => ({
+    title: r.title,
+    url: r.url,
+    snippet: r.snippet,
+  }));
   if (results.length === 0) {
     const values: Record<string, string> = { name };
     return {
@@ -68,7 +77,11 @@ export async function researchCompany(
   const page = await fetchPage(user.organisationId, chosen.url);
   const pageText = page.ok ? page.page.text.slice(0, 8000) : "";
   // The snippets help when the site is thin or refuses robots; the page comes first.
-  const source = [`${chosen.title}\n${chosen.url}\n${chosen.snippet}`, pageText, ...results.slice(0, 4).map((r) => r.snippet)]
+  const source = [
+    `${chosen.title}\n${chosen.url}\n${chosen.snippet}`,
+    pageText,
+    ...results.slice(0, 4).map((r) => r.snippet),
+  ]
     .filter(Boolean)
     .join("\n\n");
 

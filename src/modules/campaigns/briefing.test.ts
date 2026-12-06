@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { companyOf, initialsOf, todayBriefing, type BriefingPerson } from "./service";
 
-const p = (id: string, playKey: BriefingPerson["playKey"], company: string, reason: string): BriefingPerson => ({
+const p = (
+  id: string,
+  playKey: BriefingPerson["playKey"],
+  company: string,
+  reason: string,
+): BriefingPerson => ({
   id,
   playKey,
   detail: `Head of IT · ${company}`,
@@ -34,12 +39,19 @@ describe("todayBriefing", () => {
   });
 
   it("falls back to a count when nothing urgent is left", () => {
-    expect(todayBriefing(list, new Set(["a", "b", "c"])).headline).toBe("1 person is worth a message today.");
+    expect(todayBriefing(list, new Set(["a", "b", "c"])).headline).toBe(
+      "1 person is worth a message today.",
+    );
   });
 
   it("says so when everyone was reached, and when the list is empty", () => {
-    expect(todayBriefing(list, new Set(["a", "b", "c", "d"])).headline).toBe("You have reached everyone on today's list.");
-    expect(todayBriefing([], new Set())).toMatchObject({ headline: "Nobody needs a message today.", total: 0 });
+    expect(todayBriefing(list, new Set(["a", "b", "c", "d"])).headline).toBe(
+      "You have reached everyone on today's list.",
+    );
+    expect(todayBriefing([], new Set())).toMatchObject({
+      headline: "Nobody needs a message today.",
+      total: 0,
+    });
   });
 
   it("never uses an em dash", () => {

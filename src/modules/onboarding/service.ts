@@ -8,10 +8,21 @@ import { isOpenStage } from "@/modules/pipeline/service";
 import {
   DEFAULT_STAGES,
   MAX_OPEN_STAGES,
+  LOST_STAGE,
   MIN_OPEN_STAGES,
+  WON_STAGE,
   type StageRow,
 } from "@/modules/pipeline/types";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
+import { DEFAULT_PACK } from "@/modules/industry/packs";
+import { wordSchema } from "@/modules/industry/types";
+import { acceptProfile, profilePromptLines, templateProfile } from "@/modules/industry/profile";
+import {
+  packFor,
+  packStages,
+  resolveVocabulary,
+  vocabularyPromptLine,
+} from "@/modules/industry/service";
 
 import {
   MAX_SETUP_PRODUCTS,
@@ -21,13 +32,26 @@ import {
   type Setup,
 } from "./types";
 
-/** The setup every organisation starts from, and what is shown when Brutus cannot help. */
-export function templateSetup(): Setup {
+/**
+ * The setup every organisation starts from, and what is shown when Brutus cannot help. For an
+ * industry pack other than B2B (E20-08) it is the pack's stages and sectors.
+ */
+export function templateSetup(pack: string = DEFAULT_PACK): Setup {
+  const profile = {
+    pack: packFor(pack).key,
+    vocabulary: {},
+    disabledFeatures: [...packFor(pack).disabledFeatures],
+  };
+  if (pack !== DEFAULT_PACK && packFor(pack).key === pack) {
+    const p = packFor(pack);
+    return { stages: packStages(p), sectors: [...p.sectors], products: [], rules: [], profile };
+  }
   return {
     stages: DEFAULT_STAGES.map((s) => ({ ...s })),
     sectors: DEFAULT_SECTORS.map((s) => s.name),
     products: [],
     rules: [],
+    profile,
   };
 }
 
@@ -57,24 +81,33 @@ export function stagesFromProposal(
  * and `acceptSetupReply` holds it to that.
  */
 export function buildSetupPrompt(profile: BusinessProfile): string {
+  const pack = profile.pack && profile.pack !== DEFAULT_PACK ? packFor(profile.pack) : null;
   return [
-    "You are setting up a B2B sales CRM for a company.",
-    `Company: ${profile.company}`,
-    `What it sells and to whom: ${profile.industry}`,
+    ...(pack
+      ? [
+          "You are setting up a CRM for an organisation.",
+          vocabularyPromptLine(resolveVocabulary(pack.key)),
+        ]
+      : [
+          "You are setting up a CRM for an organisation. It may sell to other businesses, or it may be a church, school, club, clinic, charity, agency or anything else: fit everything to what it is.",
+        ]),
+    `Organisation: ${profile.company}`,
+    `What it does and for whom: ${profile.industry}`,
     "",
-    "Propose its sales pipeline, the sectors it sells into and a starter product list.",
-    `Propose its open pipeline stages, in the order a deal moves through them: between ${MIN_OPEN_STAGES} and ${MAX_OPEN_STAGES}, usually four to six. Won and lost are added after them; do not list them.`,
-    `Give each stage a short name this company's sales team would use (at most 40 characters, each different) and a win probability in percent (1 to 99) that never goes down from one stage to the next. A common start is ${DEFAULT_STAGES.filter(
+    "Propose the journey the people or organisations it serves go through, the groups they fall into and a starter list of what it offers.",
+    `Propose its open pipeline stages, in the order someone moves through them towards the goal (a sale, a membership, an enrolment, a donation...): between ${MIN_OPEN_STAGES} and ${MAX_OPEN_STAGES}, usually four to six. Won and lost are added after them; do not list them, but name them in "won" (the goal reached, for example "Became a member", "Enrolled", "Closed won") and "lost" (for example "Moved on", "Did not enrol", "Closed lost").`,
+    `Give each stage a short name this organisation's own people would use (at most 40 characters, each different) and a chance of reaching the goal in percent (1 to 99) that never goes down from one stage to the next. A common start is ${DEFAULT_STAGES.filter(
       (s) => isOpenStage(s.stage),
     )
       .map((s) => `${s.name} ${Math.round(s.probability * 100)}`)
       .join(", ")}.`,
-    `Propose between 3 and ${MAX_SETUP_SECTORS} sectors (industries) its customers are in, each a short name of at most 40 characters, most important first. Use the standard ones where they fit: ${DEFAULT_SECTORS.map((s) => s.name).join(", ")}.`,
-    `Propose at most ${MAX_SETUP_PRODUCTS} products or services it sells: a short code (letters and digits, at most 12), a name, a category and a typical annual price in ${currencyName(profile.currency ?? DEFAULT_CURRENCY)} (${profile.currency ?? DEFAULT_CURRENCY}).`,
+    `Propose between 3 and ${MAX_SETUP_SECTORS} groups (sectors) those it serves fall into, each a short name of at most 40 characters, most important first. For a company selling to businesses the standard ones fit: ${DEFAULT_SECTORS.map((s) => s.name).join(", ")}.`,
+    `Propose at most ${MAX_SETUP_PRODUCTS} products, services or programmes it offers (none is fine): a short code (letters and digits, at most 12), a name, a category and a typical annual price (0 when free) in ${currencyName(profile.currency ?? DEFAULT_CURRENCY)} (${profile.currency ?? DEFAULT_CURRENCY}).`,
     ...draftRulesPromptLines(),
+    ...profilePromptLines(),
     "",
     "Reply with JSON only, no other text, in exactly this shape:",
-    '{"stages":[{"name":"...","probability":10}],"sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}],"rules":[{"has":["..."],"recommend":"...","probability":40,"reason":"..."}]}',
+    '{"stages":[{"name":"...","probability":10}],"won":"...","lost":"...","sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}],"rules":[{"has":["..."],"recommend":"...","probability":40,"reason":"..."}],"profile":{"kind":"...","base":"custom","nouns":{"account":{"one":"...","many":"..."}},"labels":{"tier":{"TIER1":"..."}},"off":["..."]}}',
   ].join("\n");
 }
 
@@ -102,7 +135,11 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
  * currency (E12-16). Anything that does not then pass `setupSchema` (the same rules a person's
  * own entries must pass) is rejected, and the caller shows the template instead.
  */
-export function acceptSetupReply(reply: string, currency: string = DEFAULT_CURRENCY): ReplyCheck {
+export function acceptSetupReply(
+  reply: string,
+  currency: string = DEFAULT_CURRENCY,
+  description: string = "",
+): ReplyCheck {
   const json = extractJson(reply);
   if (!isRecord(json)) return { ok: false, reason: "not JSON" };
   if (!Array.isArray(json.stages)) return { ok: false, reason: "no stages" };
@@ -115,7 +152,12 @@ export function acceptSetupReply(reply: string, currency: string = DEFAULT_CURRE
       probability: typeof row.probability === "number" ? row.probability / 100 : Number.NaN,
     });
   }
-  const stages = stagesFromProposal(proposed);
+  const stages = stagesFromProposal(proposed).map((row) => {
+    // E20-12: the organisation's own names for reaching the goal and for not reaching it.
+    const own = row.stage === WON_STAGE ? json.won : row.stage === LOST_STAGE ? json.lost : null;
+    const name = wordSchema.safeParse(own);
+    return name.success ? { ...row, name: name.data } : row;
+  });
 
   const seen = new Set<string>();
   const products: unknown[] = [];
@@ -162,9 +204,35 @@ export function acceptSetupReply(reply: string, currency: string = DEFAULT_CURRE
   );
   if (!drafted.ok) return { ok: false, reason: drafted.reason };
 
-  const parsed = setupSchema.safeParse({ stages, sectors, products, rules: drafted.rules });
+  // E20-12: the profile never sinks the setup; its bad parts are dropped, a missing one is the
+  // matched pack's.
+  const profile =
+    json.profile === undefined
+      ? templateProfile(description)
+      : acceptProfile(json.profile, description);
+  const parsed = setupSchema.safeParse({
+    stages,
+    sectors,
+    products,
+    rules: drafted.rules,
+    profile,
+  });
   if (!parsed.success) {
     return { ok: false, reason: parsed.error.issues[0]?.message ?? "invalid setup" };
   }
   return { ok: true, text: JSON.stringify(parsed.data) };
+}
+
+/** The longest description Brutus is given (the same limit as step 1). */
+export const MAX_DESCRIPTION = 600;
+
+/**
+ * E20-16: the description for a re-draft, with the admin's note to Brutus added ("we also run a
+ * tuck shop"). Null when the two together are longer than a description may be.
+ */
+export function withCorrection(description: string, note: string): string | null {
+  const clean = note.trim();
+  if (!clean) return description;
+  const text = `${description}\nAlso: ${clean}`;
+  return text.length > MAX_DESCRIPTION ? null : text;
 }

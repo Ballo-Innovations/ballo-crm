@@ -42,7 +42,7 @@ function useWords(onBuilt: (d: ReportDefinition) => void) {
         return;
       }
       if (res.data.unchanged) {
-        const msg = "I didn't see anything to change. Try \"only gold ones\" or \"as a line chart\".";
+        const msg = 'I didn\'t see anything to change. Try "only gold ones" or "as a line chart".';
         setProblem(then ? null : msg);
         then?.(msg);
         return;
@@ -101,10 +101,19 @@ function AskView({ onBuilt }: { onBuilt: (d: ReportDefinition) => void }) {
 
 type Line = { who: "you" | "brutus"; text: string };
 
-function ChatView({ def, onBuilt }: { def: ReportDefinition; onBuilt: (d: ReportDefinition) => void }) {
+function ChatView({
+  def,
+  onBuilt,
+}: {
+  def: ReportDefinition;
+  onBuilt: (d: ReportDefinition) => void;
+}) {
   const [text, setText] = useState("");
   const [lines, setLines] = useState<Line[]>([
-    { who: "brutus", text: "Tell me what to change: \"only gold ones\", \"by stage\", \"as a line chart\"." },
+    {
+      who: "brutus",
+      text: 'Tell me what to change: "only gold ones", "by stage", "as a line chart".',
+    },
   ]);
   const { ask, pending } = useWords(onBuilt);
   function send() {
@@ -116,7 +125,11 @@ function ChatView({ def, onBuilt }: { def: ReportDefinition; onBuilt: (d: Report
   }
   return (
     <div className="flex flex-col gap-3">
-      <ol className="flex max-h-56 flex-col gap-2 overflow-y-auto" aria-label="Conversation" aria-live="polite">
+      <ol
+        className="flex max-h-56 flex-col gap-2 overflow-y-auto"
+        aria-label="Conversation"
+        aria-live="polite"
+      >
         {lines.map((l, i) => (
           <li
             key={i}
@@ -129,7 +142,9 @@ function ChatView({ def, onBuilt }: { def: ReportDefinition; onBuilt: (d: Report
             {l.text}
           </li>
         ))}
-        {pending && <li className="bg-soft text-mute self-start rounded-2xl px-3.5 py-2 text-[14px]">…</li>}
+        {pending && (
+          <li className="bg-soft text-mute self-start rounded-2xl px-3.5 py-2 text-[14px]">…</li>
+        )}
       </ol>
       <form
         className="flex gap-2"
@@ -163,7 +178,12 @@ export function ReportWords({
   return (
     <InputViews
       views={[
-        { key: "ask", label: "Ask in words", icon: Sparkles, content: <AskView onBuilt={onBuilt} /> },
+        {
+          key: "ask",
+          label: "Ask in words",
+          icon: Sparkles,
+          content: <AskView onBuilt={onBuilt} />,
+        },
         {
           key: "chat",
           label: "Chat and refine",
@@ -198,8 +218,7 @@ export function ReportSummary({
         {!group && (
           <span className="text-mute">
             {" "}
-            · columns:{" "}
-            {def.columns.map((c) => fieldOf(def.source, c)?.label ?? c).join(", ")}
+            · columns: {def.columns.map((c) => fieldOf(def.source, c)?.label ?? c).join(", ")}
           </span>
         )}
       </p>
@@ -209,7 +228,10 @@ export function ReportSummary({
             const field = fieldOf(def.source, f.field);
             const label = `${field?.label ?? f.field} ${FILTER_OP_LABEL[f.op]} ${f.value.toLowerCase().replace(/_/g, " ")}`;
             return (
-              <li key={i} className="bg-soft flex items-center gap-1 rounded-full py-1 pr-1 pl-3 text-[13px] font-semibold">
+              <li
+                key={i}
+                className="bg-soft flex items-center gap-1 rounded-full py-1 pr-1 pl-3 text-[13px] font-semibold"
+              >
                 {label}
                 <button
                   type="button"

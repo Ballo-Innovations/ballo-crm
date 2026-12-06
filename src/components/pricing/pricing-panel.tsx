@@ -113,7 +113,9 @@ function Pricing({ data, onChanged }: { data: ProductPricing; onChanged: () => v
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <h4 className="text-sm font-semibold">{label}</h4>
-                <p className="text-mute text-xs">{saved ? summary(saved.config, names, fmt) : help}</p>
+                <p className="text-mute text-xs">
+                  {saved ? summary(saved.config, names, fmt) : help}
+                </p>
               </div>
               {editing !== kind && (
                 <AppButton
@@ -338,7 +340,9 @@ function RuleEditor({
               <PillField
                 className="flex-1"
                 label={
-                  kind === "TIER" ? `Unit price, ${fmt.symbol} (tier ${i + 1})` : `% off (step ${i + 1})`
+                  kind === "TIER"
+                    ? `Unit price, ${fmt.symbol} (tier ${i + 1})`
+                    : `% off (step ${i + 1})`
                 }
                 inputMode="decimal"
                 value={row[second] ?? ""}

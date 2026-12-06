@@ -37,7 +37,10 @@ export type EngagementDraft = {
   values: Record<string, string>;
 };
 
-export async function engagementDrafts(user: RbacUser, now: Date = new Date()): Promise<EngagementDraft[]> {
+export async function engagementDrafts(
+  user: RbacUser,
+  now: Date = new Date(),
+): Promise<EngagementDraft[]> {
   assertCan(user, "engagement.log");
   const db = tenantDb(user.organisationId);
   const since = new Date(now.getTime() - WINDOW_DAYS * 86_400_000);
@@ -70,7 +73,14 @@ export async function engagementDrafts(user: RbacUser, now: Date = new Date()): 
   const logged = await db.engagementEvent.findMany({
     where: {
       accountId: { in: [...new Set(messages.map((m) => m.accountId))] },
-      type: { in: [EngagementType.MEETING, EngagementType.DEMO, EngagementType.EVENT, EngagementType.DC_TOUR] },
+      type: {
+        in: [
+          EngagementType.MEETING,
+          EngagementType.DEMO,
+          EngagementType.EVENT,
+          EngagementType.DC_TOUR,
+        ],
+      },
       occurredAt: { gte: since },
     },
     select: { accountId: true, type: true, occurredAt: true },
@@ -82,7 +92,10 @@ export async function engagementDrafts(user: RbacUser, now: Date = new Date()): 
     const account = {
       id: m.account.id,
       name: m.account.name,
-      contacts: m.account.contacts.map((c) => ({ id: c.id, name: `${c.firstName} ${c.lastName}`.trim() })),
+      contacts: m.account.contacts.map((c) => ({
+        id: c.id,
+        name: `${c.firstName} ${c.lastName}`.trim(),
+      })),
       opportunities: m.account.opportunities,
     };
     const v = rulesFillMore("engagement", text, {
@@ -97,7 +110,12 @@ export async function engagementDrafts(user: RbacUser, now: Date = new Date()): 
         l.accountId === m.accountId &&
         l.type === v.type &&
         // Logged on or after the message's day: the form saves a date, not a time.
-        l.occurredAt.getTime() >= Date.UTC(m.occurredAt.getUTCFullYear(), m.occurredAt.getUTCMonth(), m.occurredAt.getUTCDate()),
+        l.occurredAt.getTime() >=
+          Date.UTC(
+            m.occurredAt.getUTCFullYear(),
+            m.occurredAt.getUTCMonth(),
+            m.occurredAt.getUTCDate(),
+          ),
     );
     if (already) continue;
     drafts.push({
@@ -121,7 +139,12 @@ export async function engagementDrafts(user: RbacUser, now: Date = new Date()): 
   return drafts;
 }
 
-const LOGGABLE = [EngagementType.MEETING, EngagementType.DEMO, EngagementType.EVENT, EngagementType.DC_TOUR];
+const LOGGABLE = [
+  EngagementType.MEETING,
+  EngagementType.DEMO,
+  EngagementType.EVENT,
+  EngagementType.DC_TOUR,
+];
 
 export const calendarInputSchema = z
   .object({
@@ -153,10 +176,15 @@ export async function calendarDrafts(
   let text = ics ?? "";
   if (url) {
     const got = await fetcher(user.organisationId, url);
-    if (!got.ok) throw new AppError("VALIDATION", "Couldn't read that calendar link. Check it is the private .ics link.");
+    if (!got.ok)
+      throw new AppError(
+        "VALIDATION",
+        "Couldn't read that calendar link. Check it is the private .ics link.",
+      );
     text = got.page.text;
   }
-  if (!text.includes("BEGIN:VCALENDAR")) throw new AppError("VALIDATION", "That isn't a calendar (.ics) file.");
+  if (!text.includes("BEGIN:VCALENDAR"))
+    throw new AppError("VALIDATION", "That isn't a calendar (.ics) file.");
 
   const since = new Date(now.getTime() - WINDOW_DAYS * 86_400_000);
   const events = parseIcs(text).filter((e) => !e.cancelled && e.start >= since && e.start <= now);
@@ -178,7 +206,11 @@ export async function calendarDrafts(
     id: a.id,
     name: a.name,
     website: a.website,
-    contacts: a.contacts.map((c) => ({ id: c.id, name: `${c.firstName} ${c.lastName}`.trim(), email: c.email })),
+    contacts: a.contacts.map((c) => ({
+      id: c.id,
+      name: `${c.firstName} ${c.lastName}`.trim(),
+      email: c.email,
+    })),
     opportunities: a.opportunities,
   }));
   const logged = await db.engagementEvent.findMany({
@@ -192,10 +224,15 @@ export async function calendarDrafts(
     if (!match) continue;
     const values = eventValues(e, match);
     const already = logged.some(
-      (l) => l.accountId === match.account.id && l.type === values.type && l.occurredAt.toISOString().slice(0, 10) === values.date,
+      (l) =>
+        l.accountId === match.account.id &&
+        l.type === values.type &&
+        l.occurredAt.toISOString().slice(0, 10) === values.date,
     );
     if (already) continue;
-    const contact = match.contactId ? match.account.contacts.find((c) => c.id === match.contactId) : null;
+    const contact = match.contactId
+      ? match.account.contacts.find((c) => c.id === match.contactId)
+      : null;
     drafts.push({
       id: `cal:${e.uid}`,
       accountName: match.account.name,

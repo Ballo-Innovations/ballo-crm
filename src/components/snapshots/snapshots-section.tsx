@@ -4,7 +4,6 @@ import { formatAttainment } from "@/modules/targets/service";
 
 import { TakeSnapshotButton } from "./take-snapshot-button";
 
-
 /**
  * Forecast, What changed (E17-04): pick two snapshots and see how the open pipeline for the
  * quarter moved from one total to the other, bar by bar, with the deals behind each bar; and

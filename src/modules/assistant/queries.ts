@@ -122,7 +122,10 @@ async function contactFor(user: SessionUser, now: Date): Promise<ChatAnswer> {
   const top = campaigns.slice(0, 3);
   const text = [
     people.length
-      ? `Start with ${people.slice(0, 3).map((p) => `${p.name} (${p.reason.toLowerCase()})`).join(", ")}.`
+      ? `Start with ${people
+          .slice(0, 3)
+          .map((p) => `${p.name} (${p.reason.toLowerCase()})`)
+          .join(", ")}.`
       : "",
     top.length
       ? `Campaigns worth running: ${top.map((c) => `${c.title.toLowerCase()} (${c.count})`).join(", ")}. Open one and I will help write it.`

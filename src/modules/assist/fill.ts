@@ -69,7 +69,11 @@ export async function fillForm(
   // The same permission as saving the form it fills.
   assertCan(
     user,
-    input.form === "invite" ? "admin.manage" : input.form === "engagement" ? "engagement.log" : "records.edit",
+    input.form === "invite"
+      ? "admin.manage"
+      : input.form === "engagement"
+        ? "engagement.log"
+        : "records.edit",
   );
   if (input.form !== "deal" && input.form !== "lead") {
     return fillMore(user, input.form, input.text, input.context, deps);

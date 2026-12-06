@@ -34,7 +34,14 @@ function parseJson(v: unknown): unknown {
   }
 }
 
-export const DESIGN_BLOCK_TYPES = ["heading", "text", "button", "image", "divider", "signature"] as const;
+export const DESIGN_BLOCK_TYPES = [
+  "heading",
+  "text",
+  "button",
+  "image",
+  "divider",
+  "signature",
+] as const;
 export type DesignBlockType = (typeof DESIGN_BLOCK_TYPES)[number];
 export const designBlockSchema = z.object({
   type: z.enum(DESIGN_BLOCK_TYPES),
@@ -78,15 +85,42 @@ export const templateInputSchema = z
     purpose: z.preprocess(blankToNull, z.string().max(40).nullable()).optional().default(null),
     language: z.enum(["en", "bem", "nya"]).catch("en").default("en"),
     /** Email designer blocks as JSON text; the body is rendered from them on the client. */
-    design: z.preprocess(parseJson, z.array(designBlockSchema).max(30).nullable()).optional().default(null),
-    waName: z
-      .preprocess(blankToNull, z.string().regex(/^[a-z0-9_]{1,512}$/, "Use lower case letters, numbers and underscores.").nullable())
+    design: z
+      .preprocess(parseJson, z.array(designBlockSchema).max(30).nullable())
       .optional()
       .default(null),
-    waCategory: z.preprocess(blankToNull, z.enum(["UTILITY", "MARKETING"]).nullable()).optional().default(null),
-    waHeader: z.preprocess(blankToNull, z.string().max(60, "Keep the header under 60 characters.").nullable()).optional().default(null),
-    waFooter: z.preprocess(blankToNull, z.string().max(60, "Keep the footer under 60 characters.").nullable()).optional().default(null),
-    waButtons: z.preprocess(parseJson, z.array(waButtonSchema).max(3, "Up to three buttons.").nullable()).optional().default(null),
+    waName: z
+      .preprocess(
+        blankToNull,
+        z
+          .string()
+          .regex(/^[a-z0-9_]{1,512}$/, "Use lower case letters, numbers and underscores.")
+          .nullable(),
+      )
+      .optional()
+      .default(null),
+    waCategory: z
+      .preprocess(blankToNull, z.enum(["UTILITY", "MARKETING"]).nullable())
+      .optional()
+      .default(null),
+    waHeader: z
+      .preprocess(
+        blankToNull,
+        z.string().max(60, "Keep the header under 60 characters.").nullable(),
+      )
+      .optional()
+      .default(null),
+    waFooter: z
+      .preprocess(
+        blankToNull,
+        z.string().max(60, "Keep the footer under 60 characters.").nullable(),
+      )
+      .optional()
+      .default(null),
+    waButtons: z
+      .preprocess(parseJson, z.array(waButtonSchema).max(3, "Up to three buttons.").nullable())
+      .optional()
+      .default(null),
   })
   .superRefine((t, ctx) => {
     if (t.channel === TemplateChannel.EMAIL && !t.subject) {

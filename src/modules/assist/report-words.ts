@@ -77,7 +77,9 @@ function amount(raw: string): number | null {
   const n = Number(m[1]!.replace(/,/g, ""));
   if (!Number.isFinite(n)) return null;
   const u = (m[2] ?? "").toLowerCase();
-  return Math.round(n * (u.startsWith("m") ? 1_000_000 : u === "k" || u === "thousand" ? 1_000 : 1));
+  return Math.round(
+    n * (u.startsWith("m") ? 1_000_000 : u === "k" || u === "thousand" ? 1_000 : 1),
+  );
 }
 
 const label = (v: string) => v.toLowerCase().replace(/_/g, " ");
@@ -93,7 +95,13 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
   const named = SOURCE_WORDS.find(([, re]) => re.test(t))?.[0];
   // "accounts by owner" names deals' account field too; a refinement keeps its source unless the
   // text names a different one at the start.
-  const switching = named && (!base || (named !== base.source && /^\s*(show|now|switch|instead|make it|what about)?\s*\w*\s*(leads?|deals?|accounts?|activit|contracts?|quot|opportunit|customers?|prospects?)/i.test(t)));
+  const switching =
+    named &&
+    (!base ||
+      (named !== base.source &&
+        /^\s*(show|now|switch|instead|make it|what about)?\s*\w*\s*(leads?|deals?|accounts?|activit|contracts?|quot|opportunit|customers?|prospects?)/i.test(
+          t,
+        )));
   const source: ReportSource = switching ? named! : (base?.source ?? named ?? "deals");
   const fields = SOURCE_FIELDS[source];
   const fresh = !base || source !== base.source;
@@ -124,7 +132,9 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
 
   // Group by: "by X" or "per X".
   const groupable = fields.filter((f) => f.kind !== "number" && f.kind !== "money");
-  const byText = /\b(?:by|per|for each|split by|grouped by|broken down by)\s+([a-z' ]{2,40})/i.exec(t)?.[1];
+  const byText = /\b(?:by|per|for each|split by|grouped by|broken down by)\s+([a-z' ]{2,40})/i.exec(
+    t,
+  )?.[1];
   if (byText) {
     const g = groupable.find((f) => fieldMatches(f, ` ${byText} `));
     if (g) {
@@ -141,7 +151,12 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
     understood.push("counting records");
   } else if (fn && measurable.length) {
     const named = measurable.filter((f) => fieldMatches(f, t));
-    const field = named.find((f) => f.key === "weightedValue" && /weighted/i.test(t)) ?? named.find((f) => f.key !== "weightedValue") ?? named[0] ?? measurable.find((f) => f.kind === "money") ?? measurable[0]!;
+    const field =
+      named.find((f) => f.key === "weightedValue" && /weighted/i.test(t)) ??
+      named.find((f) => f.key !== "weightedValue") ??
+      named[0] ??
+      measurable.find((f) => f.kind === "money") ??
+      measurable[0]!;
     def.measure = { fn, field: field.key };
     understood.push(`${fn === "avg" ? "average" : "total"} ${field.label.toLowerCase()}`);
   }
@@ -151,7 +166,8 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
   const forChoices = sourceWord ? t.replace(new RegExp(sourceWord.source, "gi"), " ") : t;
   for (const f of fields) {
     if (f.kind !== "enum" || !f.values) continue;
-    const negate = (v: string) => new RegExp(`\\b(not|except|excluding|without)\\s+${label(v)}\\b`, "i").test(forChoices);
+    const negate = (v: string) =>
+      new RegExp(`\\b(not|except|excluding|without)\\s+${label(v)}\\b`, "i").test(forChoices);
     const hit = f.values.find((v) => new RegExp(`\\b${label(v)}\\b`, "i").test(forChoices));
     if (!hit) continue;
     const op = negate(hit) ? "not" : "is";
@@ -161,20 +177,30 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
   }
 
   // Filters on money or numbers: "over 1m", "under 500k", "at least 50".
-  const cmp = /\b(over|above|more than|at least|bigger than|greater than|under|below|less than|at most|smaller than)\s+(?:k\s*|zmw\s*)?(\d[\d,.]*\s*(?:k|m|million|thousand)?)/i.exec(t);
+  const cmp =
+    /\b(over|above|more than|at least|bigger than|greater than|under|below|less than|at most|smaller than)\s+(?:k\s*|zmw\s*)?(\d[\d,.]*\s*(?:k|m|million|thousand)?)/i.exec(
+      t,
+    );
   if (cmp && measurable.length) {
     const n = amount(cmp[2]!);
-    const field = measurable.find((f) => fieldMatches(f, t) && f.key !== "weightedValue") ?? measurable.find((f) => f.kind === "money") ?? measurable[0]!;
+    const field =
+      measurable.find((f) => fieldMatches(f, t) && f.key !== "weightedValue") ??
+      measurable.find((f) => f.kind === "money") ??
+      measurable[0]!;
     if (n !== null) {
       const op = /over|above|more|least|bigger|greater/i.test(cmp[1]!) ? "gte" : "lte";
       def.filters = def.filters.filter((x) => !(x.field === field.key && x.op === op));
       def.filters.push({ field: field.key, op, value: String(n) });
-      understood.push(`${field.label.toLowerCase()} ${op === "gte" ? "at least" : "at most"} ${n.toLocaleString("en-ZM")}`);
+      understood.push(
+        `${field.label.toLowerCase()} ${op === "gte" ? "at least" : "at most"} ${n.toLocaleString("en-ZM")}`,
+      );
     }
   }
 
   // Text filters: "owned by Natasha", "in Kitwe", "in the mining sector".
-  const owner = /\b(?:owned by|belonging to|for rep|of rep)\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)/.exec(t)?.[1];
+  const owner = /\b(?:owned by|belonging to|for rep|of rep)\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)/.exec(
+    t,
+  )?.[1];
   if (owner && fields.some((f) => f.key === "owner")) {
     def.filters = def.filters.filter((x) => x.field !== "owner");
     def.filters.push({ field: "owner", op: "contains", value: owner });
@@ -196,11 +222,26 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
   // Columns: "show/add/with X", "remove/hide X" (table without a group).
   for (const f of fields) {
     const name = `(?:${f.label.toLowerCase()}|${FIELD_ALIASES[f.key]?.source ?? f.key})`;
-    if (new RegExp(`\\b(remove|hide|drop|without)\\b[^.]*?${name}`, "i").test(t) && def.columns.includes(f.key) && def.columns.length > 1) {
+    if (
+      new RegExp(`\\b(remove|hide|drop|without)\\b[^.]*?${name}`, "i").test(t) &&
+      def.columns.includes(f.key) &&
+      def.columns.length > 1
+    ) {
       def.columns = def.columns.filter((c) => c !== f.key);
       understood.push(`without the ${f.label.toLowerCase()} column`);
-    } else if (new RegExp(`\\b(add|include|with|show)\\b[^.]*?\\b${f.label.toLowerCase()}\\b\\s*(column)?`, "i").test(t) && !def.columns.includes(f.key) && !def.groupBy && /\b(add|include|column)\b/i.test(t)) {
-      def.columns = fields.map((x) => x.key).filter((k) => k === f.key || def.columns.includes(k)).slice(0, 12);
+    } else if (
+      new RegExp(
+        `\\b(add|include|with|show)\\b[^.]*?\\b${f.label.toLowerCase()}\\b\\s*(column)?`,
+        "i",
+      ).test(t) &&
+      !def.columns.includes(f.key) &&
+      !def.groupBy &&
+      /\b(add|include|column)\b/i.test(t)
+    ) {
+      def.columns = fields
+        .map((x) => x.key)
+        .filter((k) => k === f.key || def.columns.includes(k))
+        .slice(0, 12);
       understood.push(`with the ${f.label.toLowerCase()} column`);
     }
   }
@@ -237,10 +278,18 @@ export type ReportAi = {
  * Brutus's reading laid over the rules' result: what Brutus read wins where it fits the source,
  * the rest stays as the rules (or the report on screen) had it. Pure; the caller checks the result.
  */
-export function applyReportAi(rules: WordsResult, ai: ReportAi, base: ReportDefinition | null): WordsResult {
+export function applyReportAi(
+  rules: WordsResult,
+  ai: ReportAi,
+  base: ReportDefinition | null,
+): WordsResult {
   const understood = [...rules.understood];
   let def: ReportDefinition = { ...rules.definition, filters: [...rules.definition.filters] };
-  if (ai.source && ai.source !== def.source && (!base || ai.source !== base.source || !rules.understood.length)) {
+  if (
+    ai.source &&
+    ai.source !== def.source &&
+    (!base || ai.source !== base.source || !rules.understood.length)
+  ) {
     const fresh = reportFromWords(SOURCE_LABEL[ai.source], null).definition;
     def = { ...fresh, pinned: def.pinned };
     understood.unshift(`about ${SOURCE_LABEL[ai.source].toLowerCase()}`);
@@ -255,19 +304,30 @@ export function applyReportAi(rules: WordsResult, ai: ReportAi, base: ReportDefi
   }
   if (ai.measure === "count") def.measure = { fn: "count", field: null };
   else if (ai.measure) {
-    const m = field(ai.measureField) ?? field(def.measure.field ?? undefined) ?? fields.find((f) => f.kind === "money");
-    if (m && (m.kind === "money" || m.kind === "number")) def.measure = { fn: ai.measure, field: m.key };
+    const m =
+      field(ai.measureField) ??
+      field(def.measure.field ?? undefined) ??
+      fields.find((f) => f.kind === "money");
+    if (m && (m.kind === "money" || m.kind === "number"))
+      def.measure = { fn: ai.measure, field: m.key };
   }
   for (const c of ai.choices ?? []) {
     const [k, v] = c.split("=");
     const f = field(k);
     if (!f || f.kind !== "enum" || !v || !f.values?.includes(v)) continue;
     if (def.filters.some((x) => x.field === f.key && x.value === v)) continue;
-    def.filters = [...def.filters.filter((x) => x.field !== f.key), { field: f.key, op: "is", value: v }];
+    def.filters = [
+      ...def.filters.filter((x) => x.field !== f.key),
+      { field: f.key, op: "is", value: v },
+    ];
     understood.push(`${f.label.toLowerCase()} is ${v.toLowerCase().replace(/_/g, " ")}`);
   }
-  const money = fields.find((f) => f.key === def.measure.field) ?? fields.find((f) => f.kind === "money");
-  for (const [n, op] of [[ai.atLeast, "gte"], [ai.atMost, "lte"]] as const) {
+  const money =
+    fields.find((f) => f.key === def.measure.field) ?? fields.find((f) => f.kind === "money");
+  for (const [n, op] of [
+    [ai.atLeast, "gte"],
+    [ai.atMost, "lte"],
+  ] as const) {
     if (n === undefined || !money || def.filters.some((x) => x.op === op)) continue;
     def.filters.push({ field: money.key, op, value: String(n) });
   }
@@ -283,7 +343,11 @@ export function reportVocabulary() {
   const uniq = (xs: string[]) => [...new Set(xs)];
   return {
     groupBy: uniq(all.filter((f) => f.kind !== "number" && f.kind !== "money").map((f) => f.key)),
-    measureField: uniq(all.filter((f) => f.kind === "number" || f.kind === "money").map((f) => f.key)),
-    choices: uniq(all.flatMap((f) => (f.kind === "enum" ? (f.values ?? []).map((v) => `${f.key}=${v}`) : []))),
+    measureField: uniq(
+      all.filter((f) => f.kind === "number" || f.kind === "money").map((f) => f.key),
+    ),
+    choices: uniq(
+      all.flatMap((f) => (f.kind === "enum" ? (f.values ?? []).map((v) => `${f.key}=${v}`) : [])),
+    ),
   };
 }

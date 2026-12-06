@@ -47,9 +47,30 @@ beforeAll(async () => {
   const close = new Date("2031-03-01T00:00:00Z");
   await org.db.opportunity.createMany({
     data: [
-      { accountId: mine.id, name: "Fibre", amount: 100_000, stage: "QUALIFY", closeDate: close, ownerId: rep.id },
-      { accountId: mine.id, name: "Tower", amount: 300_000, stage: "CLOSED_WON", closeDate: close, ownerId: rep.id },
-      { accountId: theirs.id, name: "Link", amount: 900_000, stage: "QUALIFY", closeDate: close, ownerId: other.id },
+      {
+        accountId: mine.id,
+        name: "Fibre",
+        amount: 100_000,
+        stage: "QUALIFY",
+        closeDate: close,
+        ownerId: rep.id,
+      },
+      {
+        accountId: mine.id,
+        name: "Tower",
+        amount: 300_000,
+        stage: "CLOSED_WON",
+        closeDate: close,
+        ownerId: rep.id,
+      },
+      {
+        accountId: theirs.id,
+        name: "Link",
+        amount: 900_000,
+        stage: "QUALIFY",
+        closeDate: close,
+        ownerId: other.id,
+      },
     ],
   });
 });
@@ -82,7 +103,9 @@ describe("running a report", () => {
       rep,
       parseDefinition({ source: "deals", columns: ["name", "amount"], filters: byStage.filters }),
     );
-    expect(csv.split("\r\n").filter(Boolean).sort()).toEqual(["Deal,Amount", "Fibre,100000", "Tower,300000"].sort());
+    expect(csv.split("\r\n").filter(Boolean).sort()).toEqual(
+      ["Deal,Amount", "Fibre,100000", "Tower,300000"].sort(),
+    );
   });
 });
 
@@ -91,13 +114,19 @@ describe("saved reports", () => {
 
   it("anyone who sees records saves their own; audited", async () => {
     id = (await createReport(rep, { name: "My stages", definition: byStage })).id;
-    expect(await platformDb.auditLog.count({ where: { organisationId: org.id, entity: "SavedReport", entityId: id, action: "CREATE" } })).toBe(1);
+    expect(
+      await platformDb.auditLog.count({
+        where: { organisationId: org.id, entity: "SavedReport", entityId: id, action: "CREATE" },
+      }),
+    ).toBe(1);
     expect((await listReports(rep)).map((r) => r.name)).toContain("My stages");
     expect((await listReports(other)).map((r) => r.id)).not.toContain(id);
   });
 
   it("only the owner changes it; a rep may not share", async () => {
-    expect((await caught(updateReport(other, id, { name: "x", definition: byStage }))).code).toBe("NOT_FOUND");
+    expect((await caught(updateReport(other, id, { name: "x", definition: byStage }))).code).toBe(
+      "NOT_FOUND",
+    );
     expect((await caught(shareReport(rep, id, true))).code).toBe("FORBIDDEN");
     await updateReport(rep, id, { name: "Renamed", definition: byStage });
     expect((await getReport(rep, id)).name).toBe("Renamed");
@@ -110,7 +139,9 @@ describe("saved reports", () => {
     expect(seen).toMatchObject({ mine: false, shared: true });
     expect((await caught(deleteReport(rep, shared))).code).toBe("FORBIDDEN");
     // Run by the rep, a shared report still shows only the rep's records.
-    expect((await runReport(rep, seen.definition)).groups?.map((g) => g.value)).toEqual([300_000, 100_000]);
+    expect((await runReport(rep, seen.definition)).groups?.map((g) => g.value)).toEqual([
+      300_000, 100_000,
+    ]);
   });
 
   it("pins to the owner's dashboard, run fresh", async () => {
@@ -124,7 +155,11 @@ describe("saved reports", () => {
   it("deletes; audited", async () => {
     await deleteReport(rep, id);
     expect((await caught(getReport(rep, id))).code).toBe("NOT_FOUND");
-    expect(await platformDb.auditLog.count({ where: { organisationId: org.id, entity: "SavedReport", entityId: id, action: "DELETE" } })).toBe(1);
+    expect(
+      await platformDb.auditLog.count({
+        where: { organisationId: org.id, entity: "SavedReport", entityId: id, action: "DELETE" },
+      }),
+    ).toBe(1);
   });
 
   it("starter reports are added once, and all run", async () => {

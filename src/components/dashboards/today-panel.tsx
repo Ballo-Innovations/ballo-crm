@@ -76,7 +76,10 @@ export async function TodayColumns({ user }: { user: SessionUser }) {
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <section aria-labelledby="today-h" className="bg-card rounded-card flex scroll-mt-4 flex-col gap-1 p-4 md:p-[26px]">
+      <section
+        aria-labelledby="today-h"
+        className="bg-card rounded-card flex scroll-mt-4 flex-col gap-1 p-4 md:p-[26px]"
+      >
         <h2 id="today-h" className="text-lg font-semibold">
           People to contact today
         </h2>
@@ -160,7 +163,10 @@ export async function TodayColumns({ user }: { user: SessionUser }) {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{c.title}</span>
                     <span className="text-mute block truncate text-xs">{GOAL_LABEL[c.goal]}</span>
-                    <span aria-hidden className="bg-soft mt-1.5 block h-1.5 overflow-hidden rounded-full">
+                    <span
+                      aria-hidden
+                      className="bg-soft mt-1.5 block h-1.5 overflow-hidden rounded-full"
+                    >
                       <span
                         className="bg-ink block h-full rounded-full"
                         style={{ width: `${Math.max(4, (c.count / max) * 100)}%` }}

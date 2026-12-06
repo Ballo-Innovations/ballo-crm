@@ -27,7 +27,6 @@ import {
   type SavedReportRow,
 } from "@/modules/reports/types";
 
-
 const INPUT =
   "bg-soft focus:border-ink focus:bg-card h-10 min-w-0 rounded-full border-[1.5px] border-transparent px-3.5 text-sm outline-none";
 

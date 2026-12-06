@@ -1,3 +1,4 @@
+import { db } from "@/lib/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
@@ -244,6 +245,23 @@ describe("reads", () => {
     const hidden = fakeBrutus([{ type: "reply", reply: "Hello.", suggestions: [] }]);
     await ask(rep, "hi", deps(hidden.transport), "/pipeline", rivalDealId);
     expect(hidden.sent[0]!.payload.context.openRecord).toBeNull();
+  });
+
+  it("tell Brutus what kind of organisation it is and what it calls things (E20-09)", async () => {
+    const b2b = fakeBrutus([{ type: "reply", reply: "Hello.", suggestions: [] }]);
+    await ask(rep, "hi", deps(b2b.transport));
+    expect(b2b.sent[0]!.payload.context.organisation).toContain('accounts are called "Accounts"');
+
+    await db.organisation.update({ where: { id: org.id }, data: { industryPack: "church" } });
+    try {
+      const church = fakeBrutus([{ type: "reply", reply: "Hello.", suggestions: [] }]);
+      await ask(rep, "hi", deps(church.transport));
+      const line = String(church.sent[0]!.payload.context.organisation);
+      expect(line).toContain("church or faith community");
+      expect(line).toContain('leads are called "Visitors"');
+    } finally {
+      await db.organisation.update({ where: { id: org.id }, data: { industryPack: "b2b" } });
+    }
   });
 });
 

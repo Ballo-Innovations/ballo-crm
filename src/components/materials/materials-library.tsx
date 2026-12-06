@@ -56,7 +56,9 @@ const COLUMNS: Column<MaterialRow>[] = [
         <span data-material={m.title} className="block truncate">
           {m.title}
         </span>
-        <span className="text-mute block truncate text-xs font-normal"><ForLabel m={m} /></span>
+        <span className="text-mute block truncate text-xs font-normal">
+          <ForLabel m={m} />
+        </span>
       </span>
     ),
   },
@@ -210,7 +212,9 @@ export function MaterialsLibrary({ view }: { view: MaterialsView | "error" }) {
                 onDone={setOpenId}
               />
             ) : (
-              <p className="text-sm">For: <ForLabel m={current} /></p>
+              <p className="text-sm">
+                For: <ForLabel m={current} />
+              </p>
             )}
           </div>
         ) : (

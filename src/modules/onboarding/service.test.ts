@@ -4,7 +4,7 @@ import { DEFAULT_STAGE_CONFIG } from "@/modules/pipeline/service";
 import { DEFAULT_STAGES } from "@/modules/pipeline/types";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 
-import { acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
+import { acceptSetupReply, buildSetupPrompt, templateSetup, withCorrection } from "./service";
 import { businessProfileSchema, setupSchema } from "./types";
 
 // ADR-005 onboarding: a new organisation describes its business; Brutus drafts its pipeline
@@ -308,5 +308,122 @@ describe("setupSchema", () => {
     const setup = templateSetup();
     const product = { code: "A", name: "A", category: "C", listPrice: 100 };
     expect(setupSchema.safeParse({ ...setup, products: [product, product] }).success).toBe(false);
+  });
+});
+
+describe("industry packs in onboarding (E20-08)", () => {
+  it("keeps the B2B template exactly as it was", () => {
+    expect(templateSetup("b2b")).toEqual(templateSetup());
+    expect(templateSetup("not-a-pack")).toEqual(templateSetup());
+  });
+
+  it("gives a church its own stages and sectors when Brutus cannot help", () => {
+    const setup = templateSetup("church");
+    expect(setupSchema.safeParse(setup).success).toBe(true);
+    expect(setup.stages.map((s) => s.name)).toEqual([
+      "First visit",
+      "Welcome call",
+      "Small group",
+      "Membership class",
+      "Became a member",
+      "Moved on",
+    ]);
+    expect(setup.sectors).toContain("Youth");
+  });
+
+  it("tells Brutus what kind of organisation it is instead of assuming a sales team", () => {
+    const church = buildSetupPrompt({ ...profile, pack: "church" });
+    expect(church).not.toContain("B2B sales CRM");
+    expect(church).toContain("church or faith community");
+    expect(church).toContain('"Visitors"');
+    expect(buildSetupPrompt({ ...profile, pack: "b2b" })).toBe(buildSetupPrompt(profile));
+  });
+});
+
+describe("Brutus drafts the establishment's profile (E20-12)", () => {
+  const club = {
+    stages: [
+      { name: "Trial booked", probability: 20 },
+      { name: "Trial done", probability: 50 },
+      { name: "Kit ordered", probability: 80 },
+    ],
+    sectors: ["Under 10s", "Under 14s", "Seniors"],
+    products: [],
+    profile: {
+      base: "custom",
+      kind: "Football club",
+      nouns: {
+        lead: { one: "Trialist", many: "Trialists" },
+        account: { one: "<x>", many: "Families" },
+      },
+      off: ["contracts", "quotes", "warp"],
+    },
+  };
+
+  it("asks any organisation, not only a sales team, for its words and features", () => {
+    const prompt = buildSetupPrompt({ company: "Kabwe Stars", industry: "A youth football club" });
+    expect(prompt).toContain('"nouns"');
+    expect(prompt).toContain('"off"');
+    expect(prompt).toContain("keyAccounts");
+    expect(prompt).not.toContain("B2B sales CRM");
+  });
+
+  it("keeps the profile's good words and drops the bad ones", () => {
+    const out = acceptSetupReply(JSON.stringify(club), "ZMW", "A youth football club");
+    if (!out.ok) throw new Error(out.reason);
+    const setup = setupSchema.parse(JSON.parse(out.text));
+    expect(setup.profile?.pack).toBe("custom");
+    expect(setup.profile?.vocabulary.kind).toBe("Football club");
+    expect(setup.profile?.vocabulary.nouns?.lead?.one).toBe("Trialist");
+    expect(setup.profile?.vocabulary.nouns?.account).toEqual({ many: "Families" });
+    expect(setup.profile?.disabledFeatures).toEqual(["contracts", "quotes"]);
+  });
+
+  it("gives the matched pack's profile when the reply has none", () => {
+    const noProfile = { ...club, profile: undefined };
+    const out = acceptSetupReply(JSON.stringify(noProfile), "ZMW", "Our church welcomes visitors");
+    if (!out.ok) throw new Error(out.reason);
+    expect(setupSchema.parse(JSON.parse(out.text)).profile?.pack).toBe("church");
+  });
+});
+
+describe("Brutus names the end stages (E20-12)", () => {
+  const base = {
+    stages: [
+      { name: "Trial booked", probability: 20 },
+      { name: "Trial done", probability: 50 },
+    ],
+    products: [],
+  };
+  const names = (reply: object) => {
+    const out = acceptSetupReply(JSON.stringify(reply));
+    if (!out.ok) throw new Error(out.reason);
+    return setupSchema
+      .parse(JSON.parse(out.text))
+      .stages.slice(-2)
+      .map((s) => s.name);
+  };
+  it("uses the organisation's names for won and lost", () => {
+    expect(names({ ...base, won: "Registered", lost: "Did not join" })).toEqual([
+      "Registered",
+      "Did not join",
+    ]);
+  });
+  it("keeps the standard names when they are missing or break the rules", () => {
+    expect(names({ ...base, won: "<b>x</b>" })).toEqual(["Closed won", "Closed lost"]);
+  });
+});
+
+describe("withCorrection (E20-16)", () => {
+  it("adds the admin's note to the description for a re-draft", () => {
+    expect(withCorrection("A youth football club", "We also run a tuck shop")).toBe(
+      "A youth football club\nAlso: We also run a tuck shop",
+    );
+  });
+  it("is the description alone for an empty note", () => {
+    expect(withCorrection("A youth football club", "   ")).toBe("A youth football club");
+  });
+  it("refuses a note that would take it over 600 characters", () => {
+    expect(withCorrection("x".repeat(590), "a longer note here")).toBeNull();
   });
 });

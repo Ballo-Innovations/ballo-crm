@@ -1,5 +1,6 @@
 "use client";
 
+import { useVocabulary } from "@/components/industry/industry-provider";
 import { useTransition } from "react";
 import {
   Building2,
@@ -20,7 +21,6 @@ import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { groupTimeline } from "@/modules/accounts/service";
 import {
-  EVENT_TYPE_LABEL,
   EVENT_TYPES,
   TIMELINE_PAGE,
   type TimelineEvent,
@@ -50,6 +50,7 @@ const DELIVERY_LABEL: Record<string, string> = {
 };
 
 function Row({ e }: { e: TimelineEvent }) {
+  const EVENT_TYPE_LABEL = useVocabulary().labels.engagementType;
   const fmt = useFormat();
   const Icon = ICON[e.type];
   const summary = [EVENT_TYPE_LABEL[e.type], e.contact, e.createdBy && `by ${e.createdBy}`, e.body]
@@ -116,6 +117,7 @@ export function TimelineTab({
   loading: boolean;
   onRetry: () => void;
 }) {
+  const EVENT_TYPE_LABEL = useVocabulary().labels.engagementType;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();

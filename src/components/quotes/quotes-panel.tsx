@@ -266,8 +266,8 @@ function QuoteRow({
           {q.status === "ACCEPTED" && (
             <p className="text-sm">
               <span className="font-semibold">Accepted by {q.decidedByName}</span>
-              {q.decidedAt && ` on ${fmt.date(q.decidedAt)}`}. The deal now carries the
-              quote&apos;s value and products.
+              {q.decidedAt && ` on ${fmt.date(q.decidedAt)}`}. The deal now carries the quote&apos;s
+              value and products.
             </p>
           )}
           {q.viewedAt && q.status !== "ACCEPTED" && q.status !== "DECLINED" && (
@@ -622,20 +622,36 @@ function QuoteBuilder({
           if (pct > 0) {
             try {
               const priced = priceQuote(products, [
-                { productCode: l.productCode, quantity: Number(l.quantity), termMonths: Number(l.termMonths), manualDiscount: 0 },
+                {
+                  productCode: l.productCode,
+                  quantity: Number(l.quantity),
+                  termMonths: Number(l.termMonths),
+                  manualDiscount: 0,
+                },
               ]).lines[0]!;
-              discount = quoteDiscountAmount(priced.listTotal - priced.ruleDiscount, pct, fmt.currency);
+              discount = quoteDiscountAmount(
+                priced.listTotal - priced.ruleDiscount,
+                pct,
+                fmt.currency,
+              );
             } catch {
               discount = "";
             }
           }
-          return { productCode: l.productCode, quantity: l.quantity, termMonths: l.termMonths, discount };
+          return {
+            productCode: l.productCode,
+            quantity: l.quantity,
+            termMonths: l.termMonths,
+            discount,
+          };
         }),
       );
     }
     if (values.validUntil) setValidUntil(values.validUntil);
     if (!known.length && !values.validUntil) {
-      notify.info("Brutus found no products from the catalogue in that. Name a product, or use the form.");
+      notify.info(
+        "Brutus found no products from the catalogue in that. Name a product, or use the form.",
+      );
       return;
     }
     notify.success("Quote built from what you said. Check the lines before you save.");
@@ -745,129 +761,133 @@ function QuoteBuilder({
         }
         form={
           <div className="flex flex-col gap-1">
-      {lines.map((l, i) => {
-        const priced = preview?.lines.find(
-          (p, k) => p.productCode === l.productCode && k === previewIndex(lines, i),
-        );
-        return (
-          <fieldset
-            key={i}
-            className="bg-card flex flex-col gap-1 rounded-xl p-2.5"
-            data-quote-line={i}
-          >
-            <legend className="sr-only">Line {i + 1}</legend>
-            <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
-              <span className={cn("pl-2", errors[`lines.${i}.productCode`] && "text-danger")}>
-                Product (line {i + 1})
+            {lines.map((l, i) => {
+              const priced = preview?.lines.find(
+                (p, k) => p.productCode === l.productCode && k === previewIndex(lines, i),
+              );
+              return (
+                <fieldset
+                  key={i}
+                  className="bg-card flex flex-col gap-1 rounded-xl p-2.5"
+                  data-quote-line={i}
+                >
+                  <legend className="sr-only">Line {i + 1}</legend>
+                  <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
+                    <span className={cn("pl-2", errors[`lines.${i}.productCode`] && "text-danger")}>
+                      Product (line {i + 1})
+                    </span>
+                    <select
+                      value={l.productCode}
+                      onChange={(e) => set(i, { productCode: e.target.value })}
+                      aria-invalid={errors[`lines.${i}.productCode`] ? true : undefined}
+                      className={cn(
+                        FIELD,
+                        "h-[50px] rounded-full",
+                        errors[`lines.${i}.productCode`] && "border-danger",
+                      )}
+                    >
+                      <option value="">Pick a product</option>
+                      {products.map((p) => (
+                        <option key={p.code} value={p.code}>
+                          {p.name} · {fmt.money(p.listPrice)} a year
+                        </option>
+                      ))}
+                    </select>
+                    {errors[`lines.${i}.productCode`] && (
+                      <span className="text-danger pl-2 text-xs font-normal">
+                        {errors[`lines.${i}.productCode`]}
+                      </span>
+                    )}
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <PillField
+                      label="Quantity"
+                      inputMode="numeric"
+                      value={l.quantity}
+                      error={errors[`lines.${i}.quantity`]}
+                      onChange={(e) => set(i, { quantity: e.target.value })}
+                    />
+                    <PillField
+                      label="Months"
+                      inputMode="numeric"
+                      value={l.termMonths}
+                      error={errors[`lines.${i}.termMonths`]}
+                      onChange={(e) => set(i, { termMonths: e.target.value })}
+                    />
+                    <PillField
+                      label={`Off, ${fmt.symbol}`}
+                      inputMode="decimal"
+                      value={l.discount}
+                      error={errors[`lines.${i}.manualDiscount`]}
+                      onChange={(e) => set(i, { discount: e.target.value })}
+                    />
+                  </div>
+                  {priced && (
+                    <div className="text-mute flex flex-wrap items-center justify-between gap-x-3 px-2 text-xs">
+                      <span>
+                        List {fmt.money(priced.listTotal)}
+                        {priced.applied
+                          .map((r) => ` · ${r.label} -${fmt.money(r.amount)}`)
+                          .join("")}
+                        {priced.manualDiscount
+                          ? ` · by hand -${fmt.money(priced.manualDiscount)}`
+                          : ""}
+                        {priced.setupFee ? ` · setup ${fmt.money(priced.setupFee)}` : ""}
+                      </span>
+                      <span className="text-ink font-semibold tabular-nums" data-line-total>
+                        {fmt.money(priced.total)}
+                      </span>
+                    </div>
+                  )}
+                  {lines.length > 1 && (
+                    <AppButton
+                      size="sm"
+                      variant="ghost"
+                      icon={Trash2}
+                      className="self-end"
+                      onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+                    >
+                      Remove line
+                    </AppButton>
+                  )}
+                </fieldset>
+              );
+            })}
+            {errors.lines && <p className="text-danger pl-2 text-xs">{errors.lines}</p>}
+            <AppButton
+              size="sm"
+              variant="tertiary"
+              icon={Plus}
+              className="self-start"
+              disabled={lines.length >= 30}
+              onClick={() => setLines((ls) => [...ls, blankLine()])}
+            >
+              Add line
+            </AppButton>
+            <PillField
+              label="Valid until"
+              type="date"
+              value={validUntil}
+              error={errors.validUntil}
+              onChange={(e) => {
+                setValidUntil(e.target.value);
+                setErrors((er) =>
+                  Object.fromEntries(Object.entries(er).filter(([k]) => k !== "validUntil")),
+                );
+              }}
+            />
+            <label className="flex flex-col gap-1.5 pt-3 text-[13px] font-semibold">
+              <span className={cn("pl-2", errors.notes && "text-danger")}>
+                Notes for the buyer (optional)
               </span>
-              <select
-                value={l.productCode}
-                onChange={(e) => set(i, { productCode: e.target.value })}
-                aria-invalid={errors[`lines.${i}.productCode`] ? true : undefined}
-                className={cn(
-                  FIELD,
-                  "h-[50px] rounded-full",
-                  errors[`lines.${i}.productCode`] && "border-danger",
-                )}
-              >
-                <option value="">Pick a product</option>
-                {products.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {p.name} · {fmt.money(p.listPrice)} a year
-                  </option>
-                ))}
-              </select>
-              {errors[`lines.${i}.productCode`] && (
-                <span className="text-danger pl-2 text-xs font-normal">
-                  {errors[`lines.${i}.productCode`]}
-                </span>
-              )}
+              <textarea
+                rows={3}
+                maxLength={2000}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className={cn(FIELD, "resize-y py-3 leading-relaxed")}
+              />
             </label>
-            <div className="grid grid-cols-3 gap-2">
-              <PillField
-                label="Quantity"
-                inputMode="numeric"
-                value={l.quantity}
-                error={errors[`lines.${i}.quantity`]}
-                onChange={(e) => set(i, { quantity: e.target.value })}
-              />
-              <PillField
-                label="Months"
-                inputMode="numeric"
-                value={l.termMonths}
-                error={errors[`lines.${i}.termMonths`]}
-                onChange={(e) => set(i, { termMonths: e.target.value })}
-              />
-              <PillField
-                label={`Off, ${fmt.symbol}`}
-                inputMode="decimal"
-                value={l.discount}
-                error={errors[`lines.${i}.manualDiscount`]}
-                onChange={(e) => set(i, { discount: e.target.value })}
-              />
-            </div>
-            {priced && (
-              <div className="text-mute flex flex-wrap items-center justify-between gap-x-3 px-2 text-xs">
-                <span>
-                  List {fmt.money(priced.listTotal)}
-                  {priced.applied.map((r) => ` · ${r.label} -${fmt.money(r.amount)}`).join("")}
-                  {priced.manualDiscount ? ` · by hand -${fmt.money(priced.manualDiscount)}` : ""}
-                  {priced.setupFee ? ` · setup ${fmt.money(priced.setupFee)}` : ""}
-                </span>
-                <span className="text-ink font-semibold tabular-nums" data-line-total>
-                  {fmt.money(priced.total)}
-                </span>
-              </div>
-            )}
-            {lines.length > 1 && (
-              <AppButton
-                size="sm"
-                variant="ghost"
-                icon={Trash2}
-                className="self-end"
-                onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
-              >
-                Remove line
-              </AppButton>
-            )}
-          </fieldset>
-        );
-      })}
-      {errors.lines && <p className="text-danger pl-2 text-xs">{errors.lines}</p>}
-      <AppButton
-        size="sm"
-        variant="tertiary"
-        icon={Plus}
-        className="self-start"
-        disabled={lines.length >= 30}
-        onClick={() => setLines((ls) => [...ls, blankLine()])}
-      >
-        Add line
-      </AppButton>
-      <PillField
-        label="Valid until"
-        type="date"
-        value={validUntil}
-        error={errors.validUntil}
-        onChange={(e) => {
-          setValidUntil(e.target.value);
-          setErrors((er) =>
-            Object.fromEntries(Object.entries(er).filter(([k]) => k !== "validUntil")),
-          );
-        }}
-      />
-      <label className="flex flex-col gap-1.5 pt-3 text-[13px] font-semibold">
-        <span className={cn("pl-2", errors.notes && "text-danger")}>
-          Notes for the buyer (optional)
-        </span>
-        <textarea
-          rows={3}
-          maxLength={2000}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          className={cn(FIELD, "resize-y py-3 leading-relaxed")}
-        />
-      </label>
           </div>
         }
       />

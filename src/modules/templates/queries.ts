@@ -7,13 +7,7 @@ import { Role, type Prisma } from "@prisma/client";
 import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
-import {
-  accountReadFilter,
-  assertCan,
-
-  opportunityReadFilter,
-  type RbacUser,
-} from "@/lib/rbac";
+import { accountReadFilter, assertCan, opportunityReadFilter, type RbacUser } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { leadReadFilter } from "@/modules/pipeline/queries";
 import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
@@ -92,7 +86,10 @@ export async function listTemplates(user: RbacUser): Promise<TemplateRow[]> {
     s.replied += c.sends.filter((x) => x.repliedAt).length;
     stats.set(c.templateId, s);
   }
-  return rows.map((r) => ({ ...toTemplateRow(r), stats: stats.get(r.id) ?? { sent: 0, replied: 0 } }));
+  return rows.map((r) => ({
+    ...toTemplateRow(r),
+    stats: stats.get(r.id) ?? { sent: 0, replied: 0 },
+  }));
 }
 
 /** The templates a composer offers for a channel and, when the record has one, its stage. */

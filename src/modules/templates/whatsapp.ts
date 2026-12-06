@@ -21,7 +21,9 @@ export type MetaTemplate = {
     | { type: "FOOTER"; text: string }
     | {
         type: "BUTTONS";
-        buttons: ({ type: "QUICK_REPLY"; text: string } | { type: "URL"; text: string; url: string })[];
+        buttons: (
+          { type: "QUICK_REPLY"; text: string } | { type: "URL"; text: string; url: string }
+        )[];
       }
   )[];
   /** The CRM field behind each {{n}}, in order: {{1}} is variables[0]. */
@@ -43,7 +45,10 @@ export function waNameFor(name: string): string {
 const FIELD = /\{\{\s*([a-z_]+)\s*\}\}/g;
 
 /** Our {{field}} placeholders as Meta's numbered {{1}}, {{2}}, with the field behind each. */
-export function numberVariables(text: string, known: string[] = []): { text: string; variables: string[] } {
+export function numberVariables(
+  text: string,
+  known: string[] = [],
+): { text: string; variables: string[] } {
   const variables = [...known];
   const out = text.replace(FIELD, (_, key: string) => {
     let i = variables.indexOf(key);
@@ -84,13 +89,15 @@ export function waProblems(t: WaTemplateInput): string[] {
   if (body.length > WA_LIMITS.body) p.push(`Keep the message under ${WA_LIMITS.body} characters.`);
   if (/^\{\{/.test(body) || /\}\}[.!?]?$/.test(body))
     p.push("Meta refuses a message that starts or ends with a field: add words around it.");
-  if (/\{\{[^}]*\}\}\s*\{\{/.test(body)) p.push("Put words between two fields that sit side by side.");
+  if (/\{\{[^}]*\}\}\s*\{\{/.test(body))
+    p.push("Put words between two fields that sit side by side.");
   if ((t.waHeader ?? "").length > WA_LIMITS.header) p.push("Keep the header under 60 characters.");
   if ((t.waFooter ?? "").length > WA_LIMITS.footer) p.push("Keep the footer under 60 characters.");
   if (/\{\{/.test(t.waFooter ?? "")) p.push("The footer cannot have a field.");
   if ((t.waButtons ?? []).length > WA_LIMITS.buttons) p.push("Up to three buttons.");
   for (const b of t.waButtons ?? [])
-    if (b.type === "URL" && !/^https:\/\//.test(b.url ?? "")) p.push(`Give "${b.text}" a link starting https://.`);
+    if (b.type === "URL" && !/^https:\/\//.test(b.url ?? ""))
+      p.push(`Give "${b.text}" a link starting https://.`);
   if (!t.waCategory) p.push("Pick a category: Utility (about an existing service) or Marketing.");
   return p;
 }
@@ -112,7 +119,9 @@ export function toMetaTemplate(t: WaTemplateInput): MetaTemplate {
     components.push({
       type: "BUTTONS",
       buttons: t.waButtons.map((b) =>
-        b.type === "URL" ? { type: "URL", text: b.text, url: b.url ?? "" } : { type: "QUICK_REPLY", text: b.text },
+        b.type === "URL"
+          ? { type: "URL", text: b.text, url: b.url ?? "" }
+          : { type: "QUICK_REPLY", text: b.text },
       ),
     });
   return {
@@ -125,24 +134,28 @@ export function toMetaTemplate(t: WaTemplateInput): MetaTemplate {
   };
 }
 
-export type MetaStatus = { name: string; status: "PENDING" | "APPROVED" | "REJECTED"; reason: string | null };
+export type MetaStatus = {
+  name: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  reason: string | null;
+};
 
 /** Reads BalloAds' list of templates, in whichever of the usual shapes it answers. */
 export function parseTemplateList(body: unknown): MetaStatus[] {
-  const list =
-    Array.isArray(body)
-      ? body
-      : body && typeof body === "object"
-        ? ((body as { data?: unknown; templates?: unknown }).data ??
-          (body as { templates?: unknown }).templates)
-        : null;
+  const list = Array.isArray(body)
+    ? body
+    : body && typeof body === "object"
+      ? ((body as { data?: unknown; templates?: unknown }).data ??
+        (body as { templates?: unknown }).templates)
+      : null;
   if (!Array.isArray(list)) return [];
   return list.flatMap((x) => {
     if (!x || typeof x !== "object") return [];
     const o = x as Record<string, unknown>;
     const name = typeof o.name === "string" ? o.name : null;
     const raw = String(o.status ?? "").toUpperCase();
-    const status = raw === "APPROVED" ? "APPROVED" : raw === "REJECTED" ? "REJECTED" : raw ? "PENDING" : null;
+    const status =
+      raw === "APPROVED" ? "APPROVED" : raw === "REJECTED" ? "REJECTED" : raw ? "PENDING" : null;
     if (!name || !status) return [];
     const reason =
       typeof o.rejected_reason === "string"

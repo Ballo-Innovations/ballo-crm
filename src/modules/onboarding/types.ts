@@ -15,6 +15,7 @@ import { isCurrency } from "@/lib/money";
 import { MAX_DRAFT_RULES, ruleInputSchema } from "@/modules/intelligence/rules/types";
 import { stageSettingsSchema } from "@/modules/pipeline/types";
 import { proposedSectorsSchema } from "@/modules/sectors/types";
+import { industryProfileSchema } from "@/modules/industry/types";
 
 /** Most products the wizard sets up; the rest are added from the catalogue later. */
 export const MAX_SETUP_PRODUCTS = 12;
@@ -36,6 +37,8 @@ export const businessProfileSchema = z.object({
     .refine(isCurrency, "Pick a currency from the list.")
     .optional(),
   timeZone: z.string().trim().refine(isTimeZone, "Pick a time zone from the list.").optional(),
+  /** E20-08: the industry pack the admin confirmed; left out, it is suggested from `industry`. */
+  pack: z.string().trim().max(40).optional(),
 });
 
 export type BusinessProfile = {
@@ -43,6 +46,8 @@ export type BusinessProfile = {
   industry: string;
   /** The currency product prices are proposed in (E12-16); kwacha when left out. */
   currency?: string;
+  /** E20-08: the industry pack; B2B when left out. */
+  pack?: string;
 };
 
 export const setupProductSchema = z.object({
@@ -79,6 +84,8 @@ export type SetupProduct = z.output<typeof setupProductSchema>;
 export const setupSchema = z.object({
   stages: stageSettingsSchema,
   sectors: proposedSectorsSchema.optional(),
+  /** E20-12: how the app talks to this establishment, as Brutus drafted it or the admin changed it. */
+  profile: industryProfileSchema.optional(),
   rules: z
     .array(ruleInputSchema)
     .max(MAX_DRAFT_RULES, `Keep up to ${MAX_DRAFT_RULES} rules here; add more in Settings.`)
@@ -103,6 +110,8 @@ export type SetupDraft = { setup: Setup; source: "ai" | "template" };
  * admin kept Brutus's draft as it was (BRUTUS), the template (TEMPLATE) or changed it (MANUAL).
  */
 export const onboardingSchema = setupSchema.extend({
+  /** E20-08: the industry pack to keep, with its words and switched-off features. */
+  pack: z.string().trim().max(40).optional(),
   leadProfile: z
     .object({
       profile: leadProfileSchema,
@@ -114,4 +123,8 @@ export const onboardingSchema = setupSchema.extend({
 export type OnboardingInput = z.output<typeof onboardingSchema>;
 
 /** Step 1's result: the drafted setup and the drafted lead profile. */
-export type OnboardingDraft = SetupDraft & { leadProfile: LeadProfileDraft };
+export type OnboardingDraft = SetupDraft & {
+  leadProfile: LeadProfileDraft;
+  /** E20-08: the pack the setup was drafted for. */
+  pack: string;
+};

@@ -1,15 +1,11 @@
 "use client";
 
+import { useOrganisationFieldWord, useWord } from "@/components/industry/industry-provider";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Inbox, Mic, Plus } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
-import {
-  FilledNote,
-  FormChecks,
-  readFields,
-  useFill,
-} from "@/components/assist/form-assist";
+import { FilledNote, FormChecks, readFields, useFill } from "@/components/assist/form-assist";
 import {
   DropView,
   FORM_VIEW,
@@ -213,6 +209,8 @@ export function LeadsList({
   /** Values from Brutus's confirm card for the new-lead form (E5-13). */
   fill?: Record<string, string> | null;
 }) {
+  const w = useWord();
+  const orgWord = useOrganisationFieldWord();
   const router = useRouter();
   const pathname = usePathname();
   const { options: sectors } = useSectors();
@@ -272,13 +270,13 @@ export function LeadsList({
       <section className="bg-card rounded-card min-w-0 flex-1 p-4 md:p-[26px]">
         {result.grandTotal === 0 ? (
           <EmptyState
-            title="No leads yet"
+            title={`No ${w("lead", { plural: true, lower: true })} yet`}
             text="Add the first one: a company, a contact and where they came from."
             actions={
               canCreate && (
                 <>
                   <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
-                    Add lead
+                    {`Add ${w("lead", { lower: true })}`}
                   </AppButton>
                   <ImportLeadsDialog />
                 </>
@@ -291,11 +289,16 @@ export function LeadsList({
               {/* basis 320px: on a phone the filters take the row and the button wraps below */}
               <div className="min-w-0 flex-[1_1_320px]">
                 <FilterBar
-                  searchLabel="Search leads"
+                  searchLabel={`Search ${w("lead", { plural: true, lower: true })}`}
                   searchPlaceholder="Search company, contact or email"
                   search={view.q}
                   onSearchChange={(q) => go({ q })}
-                  groups={[...groups(sectors), ...customFilterGroups(cfDefs)]}
+                  groups={[
+                    ...groups(sectors).map((g) =>
+                      g.key === "sector" ? { ...g, label: w("sector") } : g,
+                    ),
+                    ...customFilterGroups(cfDefs),
+                  ]}
                   selected={{
                     status: view.status,
                     sector: view.sector,
@@ -322,7 +325,7 @@ export function LeadsList({
                 {canCreate && <ImportLeadsDialog />}
                 {canCreate && (
                   <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
-                    Add lead
+                    {`Add ${w("lead", { lower: true })}`}
                   </AppButton>
                 )}
               </div>
@@ -358,7 +361,7 @@ export function LeadsList({
             <LoadingVeil loading={pending} label="Loading leads">
               {result.total === 0 ? (
                 <NoResults
-                  title="No leads match"
+                  title={`No ${w("lead", { plural: true, lower: true })} match`}
                   text={
                     params.q
                       ? `Nothing matches "${params.q}" with these filters. Try a company, contact or email.`
@@ -371,7 +374,13 @@ export function LeadsList({
                   label="Leads"
                   rows={result.rows}
                   columns={[
-                    ...(nurtureView ? NURTURE_COLUMNS : COLUMNS),
+                    ...(nurtureView ? NURTURE_COLUMNS : COLUMNS).map((c) =>
+                      c.key === "sector"
+                        ? { ...c, header: w("sector") }
+                        : c.key === "company"
+                          ? { ...c, header: orgWord }
+                          : c,
+                    ),
                     ...customColumns<LeadRow>(cfDefs, view.cols),
                   ]}
                   sort={
@@ -402,7 +411,7 @@ export function LeadsList({
       <DockedDrawer
         open={!!openView}
         onClose={() => setOpen(null)}
-        title={isNew ? "New lead" : (current?.company ?? "Lead")}
+        title={isNew ? `New ${w("lead", { lower: true })}` : (current?.company ?? w("lead"))}
         subtitle={
           current ? `${current.contactName} · ${LEAD_STATUS_LABEL[current.status]}` : undefined
         }
@@ -446,15 +455,16 @@ export function LeadsList({
 }
 
 function LeadDetails({ lead }: { lead: LeadRow }) {
+  const w = useWord();
   const fmt = useFormat();
   const rows: [string, React.ReactNode][] = [
     ["Contact", lead.contactName],
     ["Email", lead.email],
     ["Phone", lead.phone && formatPhone(lead.phone)],
-    ["Sector", lead.sector && <SectorName sector={lead.sector} />],
+    [w("sector"), lead.sector && <SectorName sector={lead.sector} />],
     ["Came in via", CHANNEL_LABEL[lead.channel]],
     ["Kind", !lead.kind || lead.kind === "NEW_BUSINESS" ? null : LEAD_KIND_LABEL[lead.kind]],
-    ["Account", lead.account?.name ?? null],
+    [w("account"), lead.account?.name ?? null],
     ["Contract", lead.contract?.title ?? null],
     ["Source", lead.source],
     ["Owner", lead.owner ?? "Unassigned"],
@@ -519,6 +529,8 @@ function LeadForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const w = useWord();
+  const orgWord = useOrganisationFieldWord();
   const form = useRef<HTMLFormElement>(null);
   const { options: sectors } = useSectors();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -679,160 +691,164 @@ function LeadForm({
         }
         form={
           <div className="flex flex-col gap-1">
-      {assist && <FilledNote filled={filler.filled} labels={LEAD_LABELS} onUndo={filler.undo} />}
-      <PillField
-        name="company"
-        label="Company"
-        defaultValue={lead?.company}
-        error={errors.company}
-      />
-      <PillField
-        name="contactName"
-        label="Contact name"
-        defaultValue={lead?.contactName}
-        error={errors.contactName}
-      />
-      <PillField
-        name="email"
-        type="email"
-        label="Email (optional)"
-        defaultValue={lead?.email ?? ""}
-        error={errors.email}
-      />
-      <PillField
-        name="phone"
-        type="tel"
-        label="Phone (optional)"
-        defaultValue={lead?.phone ? formatPhone(lead.phone) : ""}
-        error={errors.phone}
-      />
-      <PillField
-        name="source"
-        label="Source (optional)"
-        defaultValue={lead?.source ?? ""}
-        error={errors.source}
-      />
-
-      <label className="flex flex-col gap-1.5 pt-3">
-        <span className={cn("text-[13px] font-semibold", errors.sector && "text-danger")}>
-          Sector (optional)
-        </span>
-        <select
-          name="sector"
-          defaultValue={lead?.sector ?? ""}
-          className={cn(
-            "bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none",
-            errors.sector && "border-danger",
-          )}
-        >
-          <option value="">Not set</option>
-          {offeredSectors(sectors, lead?.sector).map((s) => (
-            <option key={s.key} value={s.key}>
-              {sectorOptionLabel(s)}
-            </option>
-          ))}
-        </select>
-        {errors.sector && <span className="text-danger pl-1 text-xs">{errors.sector}</span>}
-      </label>
-
-      {owners.length > 0 && (
-        <label className="flex flex-col gap-1.5 pt-3">
-          <span className={cn("text-[13px] font-semibold", errors.ownerId && "text-danger")}>
-            Owner
-          </span>
-          <select
-            name="ownerId"
-            defaultValue={lead?.ownerId ?? ""}
-            onChange={() => fixing("ownerId")}
-            className={cn(
-              "bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none",
-              errors.ownerId && "border-danger",
+            {assist && (
+              <FilledNote filled={filler.filled} labels={LEAD_LABELS} onUndo={filler.undo} />
             )}
-          >
-            <option value="">Unassigned (in the pool)</option>
-            {owners.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-          {errors.ownerId && <span className="text-danger pl-1 text-xs">{errors.ownerId}</span>}
-        </label>
-      )}
+            <PillField
+              name="company"
+              label={orgWord}
+              defaultValue={lead?.company}
+              error={errors.company}
+            />
+            <PillField
+              name="contactName"
+              label="Contact name"
+              defaultValue={lead?.contactName}
+              error={errors.contactName}
+            />
+            <PillField
+              name="email"
+              type="email"
+              label="Email (optional)"
+              defaultValue={lead?.email ?? ""}
+              error={errors.email}
+            />
+            <PillField
+              name="phone"
+              type="tel"
+              label="Phone (optional)"
+              defaultValue={lead?.phone ? formatPhone(lead.phone) : ""}
+              error={errors.phone}
+            />
+            <PillField
+              name="source"
+              label="Source (optional)"
+              defaultValue={lead?.source ?? ""}
+              error={errors.source}
+            />
 
-      <CustomFieldInputs entity="LEAD" values={lead?.customFields} errors={errors} />
+            <label className="flex flex-col gap-1.5 pt-3">
+              <span className={cn("text-[13px] font-semibold", errors.sector && "text-danger")}>
+                {w("sector")} (optional)
+              </span>
+              <select
+                name="sector"
+                defaultValue={lead?.sector ?? ""}
+                className={cn(
+                  "bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none",
+                  errors.sector && "border-danger",
+                )}
+              >
+                <option value="">Not set</option>
+                {offeredSectors(sectors, lead?.sector).map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {sectorOptionLabel(s)}
+                  </option>
+                ))}
+              </select>
+              {errors.sector && <span className="text-danger pl-1 text-xs">{errors.sector}</span>}
+            </label>
 
-      <div
-        role="radiogroup"
-        aria-label="Status"
-        hidden={nurtured}
-        className={cn("flex-col gap-1.5 pt-3", nurtured ? "hidden" : "flex")}
-      >
-        <span className={cn("text-[13px] font-semibold", errors.status && "text-danger")}>
-          Status
-        </span>
-        <div className="flex flex-wrap gap-1.5">
-          {EDITABLE_LEAD_STATUSES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="radio"
-              aria-checked={status === s}
-              onClick={() => {
-                setStatus(s);
-                fixing("status");
-              }}
-              className={cn(
-                "h-9 rounded-full px-3.5 text-sm font-semibold transition-colors",
-                status === s ? "bg-ink text-shell" : "bg-soft hover:bg-line",
-              )}
+            {owners.length > 0 && (
+              <label className="flex flex-col gap-1.5 pt-3">
+                <span className={cn("text-[13px] font-semibold", errors.ownerId && "text-danger")}>
+                  Owner
+                </span>
+                <select
+                  name="ownerId"
+                  defaultValue={lead?.ownerId ?? ""}
+                  onChange={() => fixing("ownerId")}
+                  className={cn(
+                    "bg-soft focus:border-ink focus:bg-card h-[50px] rounded-full border-[1.5px] border-transparent px-[18px] text-[15px] outline-none",
+                    errors.ownerId && "border-danger",
+                  )}
+                >
+                  <option value="">Unassigned (in the pool)</option>
+                  {owners.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+                {errors.ownerId && (
+                  <span className="text-danger pl-1 text-xs">{errors.ownerId}</span>
+                )}
+              </label>
+            )}
+
+            <CustomFieldInputs entity="LEAD" values={lead?.customFields} errors={errors} />
+
+            <div
+              role="radiogroup"
+              aria-label="Status"
+              hidden={nurtured}
+              className={cn("flex-col gap-1.5 pt-3", nurtured ? "hidden" : "flex")}
             >
-              {LEAD_STATUS_LABEL[s]}
-            </button>
-          ))}
-        </div>
-        {errors.status && <span className="text-danger pl-1 text-xs">{errors.status}</span>}
-      </div>
+              <span className={cn("text-[13px] font-semibold", errors.status && "text-danger")}>
+                Status
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {EDITABLE_LEAD_STATUSES.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    role="radio"
+                    aria-checked={status === s}
+                    onClick={() => {
+                      setStatus(s);
+                      fixing("status");
+                    }}
+                    className={cn(
+                      "h-9 rounded-full px-3.5 text-sm font-semibold transition-colors",
+                      status === s ? "bg-ink text-shell" : "bg-soft hover:bg-line",
+                    )}
+                  >
+                    {LEAD_STATUS_LABEL[s]}
+                  </button>
+                ))}
+              </div>
+              {errors.status && <span className="text-danger pl-1 text-xs">{errors.status}</span>}
+            </div>
 
-      <label className="flex flex-col gap-1.5 pt-3">
-        <span className="text-[13px] font-semibold">Notes (optional)</span>
-        <textarea
-          name="notes"
-          rows={3}
-          defaultValue={lead?.notes ?? ""}
-          className="bg-soft focus:border-ink focus:bg-card rounded-[22px] border-[1.5px] border-transparent px-[18px] py-3 text-[15px] outline-none"
-        />
-      </label>
+            <label className="flex flex-col gap-1.5 pt-3">
+              <span className="text-[13px] font-semibold">Notes (optional)</span>
+              <textarea
+                name="notes"
+                rows={3}
+                defaultValue={lead?.notes ?? ""}
+                className="bg-soft focus:border-ink focus:bg-card rounded-[22px] border-[1.5px] border-transparent px-[18px] py-3 text-[15px] outline-none"
+              />
+            </label>
 
-      {dupes && (
-        <DuplicateWarning
-          kind="lead"
-          matches={dupes.matches}
-          busy={saving}
-          onFill={(id) =>
-            startSaving(async () => {
-              const res = await fillBlanksAction("LEAD", id, dupes.input).catch(() => null);
-              if (!res?.ok) {
-                notify.error(res?.error.message ?? "The details weren't added. Try again.");
-                return;
-              }
-              notify.success(
-                res.data.filled.length
-                  ? "Details added to the existing lead"
-                  : "The existing lead already has those details",
-              );
-              setDupes(null);
-              onDone();
-            })
-          }
-          onCreateAnyway={() => {
-            createAnyway.current = true;
-            form.current?.requestSubmit();
-          }}
-        />
-      )}
+            {dupes && (
+              <DuplicateWarning
+                kind="lead"
+                matches={dupes.matches}
+                busy={saving}
+                onFill={(id) =>
+                  startSaving(async () => {
+                    const res = await fillBlanksAction("LEAD", id, dupes.input).catch(() => null);
+                    if (!res?.ok) {
+                      notify.error(res?.error.message ?? "The details weren't added. Try again.");
+                      return;
+                    }
+                    notify.success(
+                      res.data.filled.length
+                        ? "Details added to the existing lead"
+                        : "The existing lead already has those details",
+                    );
+                    setDupes(null);
+                    onDone();
+                  })
+                }
+                onCreateAnyway={() => {
+                  createAnyway.current = true;
+                  form.current?.requestSubmit();
+                }}
+              />
+            )}
 
-      {assist && <FormChecks checks={checks} />}
+            {assist && <FormChecks checks={checks} />}
           </div>
         }
       />
@@ -841,7 +857,7 @@ function LeadForm({
           Cancel
         </AppButton>
         <AppButton type="submit" variant="primary" loading={saving}>
-          {saving ? "Saving…" : "Save lead"}
+          {saving ? "Saving…" : `Save ${w("lead", { lower: true })}`}
         </AppButton>
       </DrawerActions>
     </form>
@@ -1028,6 +1044,7 @@ function ConvertForm({
   onConverted: (opportunityId: string) => void;
   onCancel: () => void;
 }) {
+  const w = useWord();
   const { options: sectors } = useSectors();
   const fmt = useFormat();
   const match = accounts.find((a) => a.name.toLowerCase() === lead.company.toLowerCase());
@@ -1082,7 +1099,7 @@ function ConvertForm({
       </p>
       {fixedAccount ? (
         <div className="flex flex-col gap-1.5 pt-3">
-          <span className="text-[13px] font-semibold">Account</span>
+          <span className="text-[13px] font-semibold">{w("account")}</span>
           <p className="border-ink bg-soft rounded-2xl border px-4 py-3 text-sm font-semibold">
             {LEAD_KIND_LABEL[kind]} on {lead.account?.name ?? lead.company}
             {lead.contract && (
@@ -1094,11 +1111,11 @@ function ConvertForm({
         </div>
       ) : (
         <>
-          <div role="radiogroup" aria-label="Account" className="flex flex-col gap-1.5 pt-3">
-            <span className="text-[13px] font-semibold">Account</span>
+          <div role="radiogroup" aria-label={w("account")} className="flex flex-col gap-1.5 pt-3">
+            <span className="text-[13px] font-semibold">{w("account")}</span>
             {(
               [
-                ["new", `New account: ${lead.company}`],
+                ["new", `New ${w("account", { lower: true })}: ${lead.company}`],
                 ["existing", "An existing account"],
               ] as const
             ).map(([v, label]) => (

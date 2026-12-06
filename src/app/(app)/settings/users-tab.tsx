@@ -209,66 +209,70 @@ function NewUserForm({ onDone, teams }: { onDone: () => void; teams: string[] })
       onViewChange={sayIt.setView}
       views={[sayIt.say("For example: add Peter Zulu, peter@luangwanet.co.zm, as a sales manager")]}
       form={
-    <form
-      ref={sayIt.formRef}
-      aria-label="New user"
-      noValidate
-      className="flex flex-col gap-1"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const fd = new FormData(e.currentTarget);
-        const input = {
-          name: String(fd.get("name") ?? ""),
-          email: String(fd.get("email") ?? ""),
-          teamId: String(fd.get("teamId") ?? ""),
-          password: String(fd.get("password") ?? ""),
-          role,
-        };
-        start(async () => {
-          const res = await createUserAction(input);
-          if (res.ok) {
-            notify.dismiss(FIX_TOAST);
-            notify.success("User added");
-            onDone();
-            return;
-          }
-          setErrors(res.error.fields ?? {});
-          if (res.error.fields) {
-            sayIt.setView(FORM_VIEW);
-            notify.error("Fix the highlighted fields", { id: FIX_TOAST });
-          } else notify.error(res.error.message);
-        });
-      }}
-    >
-      <FilledNote filled={sayIt.filler.filled} labels={FILL_LABELS} onUndo={sayIt.filler.undo} />
-      <PillField name="name" label="Name" error={errors.name} />
-      <PillField name="email" type="email" label="Work email" error={errors.email} />
-      <PillField
-        name="teamId"
-        label="Team (optional)"
-        list="user-team-keys"
-        autoComplete="off"
-        error={errors.teamId}
-      />
-      <TeamKeys teams={teams} />
-      <PillField
-        name="password"
-        type="password"
-        label="First password"
-        autoComplete="new-password"
-        help="At least 10 characters. Pass it on privately."
-        error={errors.password}
-      />
-      <RolePicker value={role} onChange={setRole} error={errors.role} />
-      <DrawerActions>
-        <AppButton type="button" variant="secondary" onClick={onDone} disabled={saving}>
-          Cancel
-        </AppButton>
-        <AppButton type="submit" loading={saving}>
-          Add user
-        </AppButton>
-      </DrawerActions>
-    </form>
+        <form
+          ref={sayIt.formRef}
+          aria-label="New user"
+          noValidate
+          className="flex flex-col gap-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            const input = {
+              name: String(fd.get("name") ?? ""),
+              email: String(fd.get("email") ?? ""),
+              teamId: String(fd.get("teamId") ?? ""),
+              password: String(fd.get("password") ?? ""),
+              role,
+            };
+            start(async () => {
+              const res = await createUserAction(input);
+              if (res.ok) {
+                notify.dismiss(FIX_TOAST);
+                notify.success("User added");
+                onDone();
+                return;
+              }
+              setErrors(res.error.fields ?? {});
+              if (res.error.fields) {
+                sayIt.setView(FORM_VIEW);
+                notify.error("Fix the highlighted fields", { id: FIX_TOAST });
+              } else notify.error(res.error.message);
+            });
+          }}
+        >
+          <FilledNote
+            filled={sayIt.filler.filled}
+            labels={FILL_LABELS}
+            onUndo={sayIt.filler.undo}
+          />
+          <PillField name="name" label="Name" error={errors.name} />
+          <PillField name="email" type="email" label="Work email" error={errors.email} />
+          <PillField
+            name="teamId"
+            label="Team (optional)"
+            list="user-team-keys"
+            autoComplete="off"
+            error={errors.teamId}
+          />
+          <TeamKeys teams={teams} />
+          <PillField
+            name="password"
+            type="password"
+            label="First password"
+            autoComplete="new-password"
+            help="At least 10 characters. Pass it on privately."
+            error={errors.password}
+          />
+          <RolePicker value={role} onChange={setRole} error={errors.role} />
+          <DrawerActions>
+            <AppButton type="button" variant="secondary" onClick={onDone} disabled={saving}>
+              Cancel
+            </AppButton>
+            <AppButton type="submit" loading={saving}>
+              Add user
+            </AppButton>
+          </DrawerActions>
+        </form>
       }
     />
   );
@@ -286,61 +290,65 @@ function InviteForm({ onDone, teams }: { onDone: () => void; teams: string[] }) 
       onViewChange={sayIt.setView}
       views={[sayIt.say("For example: invite joseph@luangwanet.co.zm as read only, finance")]}
       form={
-    <form
-      ref={sayIt.formRef}
-      aria-label="Invite by email"
-      noValidate
-      className="flex flex-col gap-1"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const fd = new FormData(e.currentTarget);
-        const input = {
-          email: String(fd.get("email") ?? ""),
-          teamId: String(fd.get("teamId") ?? ""),
-          role,
-        };
-        start(async () => {
-          const res = await inviteMemberAction(input);
-          if (res.ok) {
-            notify.dismiss(FIX_TOAST);
-            notify.success(`Invitation sent to ${res.data}`);
-            onDone();
-            return;
-          }
-          setErrors(res.error.fields ?? {});
-          if (res.error.fields) {
-            sayIt.setView(FORM_VIEW);
-            notify.error("Fix the highlighted fields", { id: FIX_TOAST });
-          } else notify.error(res.error.message);
-        });
-      }}
-    >
-      <FilledNote filled={sayIt.filler.filled} labels={FILL_LABELS} onUndo={sayIt.filler.undo} />
-      <PillField
-        name="email"
-        type="email"
-        label="Work email"
-        help="We email a link that works once, for 7 days."
-        error={errors.email}
-      />
-      <PillField
-        name="teamId"
-        label="Team (optional)"
-        list="user-team-keys"
-        autoComplete="off"
-        error={errors.teamId}
-      />
-      <TeamKeys teams={teams} />
-      <RolePicker value={role} onChange={setRole} error={errors.role} />
-      <DrawerActions>
-        <AppButton type="button" variant="secondary" onClick={onDone} disabled={sending}>
-          Cancel
-        </AppButton>
-        <AppButton type="submit" icon={Send} loading={sending}>
-          Send invitation
-        </AppButton>
-      </DrawerActions>
-    </form>
+        <form
+          ref={sayIt.formRef}
+          aria-label="Invite by email"
+          noValidate
+          className="flex flex-col gap-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            const input = {
+              email: String(fd.get("email") ?? ""),
+              teamId: String(fd.get("teamId") ?? ""),
+              role,
+            };
+            start(async () => {
+              const res = await inviteMemberAction(input);
+              if (res.ok) {
+                notify.dismiss(FIX_TOAST);
+                notify.success(`Invitation sent to ${res.data}`);
+                onDone();
+                return;
+              }
+              setErrors(res.error.fields ?? {});
+              if (res.error.fields) {
+                sayIt.setView(FORM_VIEW);
+                notify.error("Fix the highlighted fields", { id: FIX_TOAST });
+              } else notify.error(res.error.message);
+            });
+          }}
+        >
+          <FilledNote
+            filled={sayIt.filler.filled}
+            labels={FILL_LABELS}
+            onUndo={sayIt.filler.undo}
+          />
+          <PillField
+            name="email"
+            type="email"
+            label="Work email"
+            help="We email a link that works once, for 7 days."
+            error={errors.email}
+          />
+          <PillField
+            name="teamId"
+            label="Team (optional)"
+            list="user-team-keys"
+            autoComplete="off"
+            error={errors.teamId}
+          />
+          <TeamKeys teams={teams} />
+          <RolePicker value={role} onChange={setRole} error={errors.role} />
+          <DrawerActions>
+            <AppButton type="button" variant="secondary" onClick={onDone} disabled={sending}>
+              Cancel
+            </AppButton>
+            <AppButton type="submit" icon={Send} loading={sending}>
+              Send invitation
+            </AppButton>
+          </DrawerActions>
+        </form>
       }
     />
   );

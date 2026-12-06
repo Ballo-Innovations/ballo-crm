@@ -39,6 +39,8 @@ export type InsightSnapshot = {
   sectorNames?: ReadonlyMap<SectorKey, string>;
   /** The organisation's currency (E12-16); kwacha when left out. Amounts are minor units of it. */
   currency?: string;
+  /** E20-05: the organisation's word for a visit (DC_TOUR); "Data-centre tour" when left out. */
+  visitLabel?: string;
   /** The organisation's last open stage (E12-17); Negotiate, the standard one, when left out. */
   finalStage?: { key: StageKey; name: string };
   deals: {

@@ -537,3 +537,27 @@ describe("overdue handovers (E19-04)", () => {
     ]);
   });
 });
+
+describe("TOUR_CONVERSION in the organisation's words (E20-05)", () => {
+  const toured = account({ id: "t", toured: true });
+  const plain = account({ id: "p", toured: false });
+  const closed = (accountId: string, won: boolean) =>
+    deal({ accountId, stage: won ? "CLOSED_WON" : "CLOSED_LOST" });
+  const snap = {
+    accounts: [toured, plain],
+    deals: [
+      closed("t", true),
+      closed("t", false),
+      closed("p", false),
+      closed("p", false),
+      closed("p", true),
+    ],
+  };
+
+  it("names the visit with the organisation's label", () => {
+    expect(ofType(snap, "TOUR_CONVERSION")[0]?.title).toMatch(/^Data-centre tour attendees/);
+    expect(ofType({ ...snap, visitLabel: "Church visit" }, "TOUR_CONVERSION")[0]?.title).toMatch(
+      /^Church visit attendees convert/,
+    );
+  });
+});

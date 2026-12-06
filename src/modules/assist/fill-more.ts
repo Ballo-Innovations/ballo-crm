@@ -15,7 +15,14 @@ import type { RbacUser } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter } from "@/lib/rbac";
 
-import { matchOption, mergeFill, parseCloseDate, rulesFillMore, TOWNS, type FillMoreContext } from "./service";
+import {
+  matchOption,
+  mergeFill,
+  parseCloseDate,
+  rulesFillMore,
+  TOWNS,
+  type FillMoreContext,
+} from "./service";
 import type { FillResult } from "./types";
 
 type MoreForm = "account" | "contact" | "engagement" | "quote" | "invite";
@@ -146,10 +153,20 @@ const ROLE: Record<string, string> = {
   legal: "LEGAL",
   "read only": "READONLY",
 };
-const WHAT: Record<string, string> = { meeting: "MEETING", demo: "DEMO", event: "EVENT", tour: "DC_TOUR" };
+const WHAT: Record<string, string> = {
+  meeting: "MEETING",
+  demo: "DEMO",
+  event: "EVENT",
+  tour: "DC_TOUR",
+};
 
 /** Brutus's values as the form's fields. Only values that match the form's options are kept. */
-function aiFields(form: MoreForm, v: Record<string, unknown>, ctx: FillMoreContext, rules: Record<string, string>): Record<string, string> {
+function aiFields(
+  form: MoreForm,
+  v: Record<string, unknown>,
+  ctx: FillMoreContext,
+  rules: Record<string, string>,
+): Record<string, string> {
   const ai: Record<string, string> = {};
   const set = (k: string, value: unknown, max = 200) => {
     const s = typeof value === "number" ? String(value) : str(value);
@@ -157,10 +174,16 @@ function aiFields(form: MoreForm, v: Record<string, unknown>, ctx: FillMoreConte
   };
   if (form === "account") {
     set("name", v.name);
-    set("website", str(v.website).replace(/^https?:\/\//, "").replace(/\/$/, ""));
+    set(
+      "website",
+      str(v.website)
+        .replace(/^https?:\/\//, "")
+        .replace(/\/$/, ""),
+    );
     const town = TOWNS.find((t) => t.toLowerCase() === str(v.city).toLowerCase());
     set("city", town ?? v.city, 80);
-    if (typeof v.employees === "number" && v.employees > 0) set("employees", Math.round(v.employees));
+    if (typeof v.employees === "number" && v.employees > 0)
+      set("employees", Math.round(v.employees));
     if (typeof v.sites === "number" && v.sites > 0) set("sites", Math.round(v.sites));
   } else if (form === "contact") {
     const [first, ...rest] = str(v.fullName).split(/\s+/);
@@ -174,13 +197,19 @@ function aiFields(form: MoreForm, v: Record<string, unknown>, ctx: FillMoreConte
     if (fromTitle) ai.influence = fromTitle;
   } else if (form === "engagement") {
     if (v.what) ai.type = WHAT[str(v.what)] ?? "";
-    const accountId = str(v.accountName) ? matchOption(str(v.accountName), ctx.accounts) : rules.accountId;
+    const accountId = str(v.accountName)
+      ? matchOption(str(v.accountName), ctx.accounts)
+      : rules.accountId;
     const account = ctx.accounts.find((a) => a.id === accountId);
     if (account) {
       ai.accountId = account.id;
       const person = str(v.person);
       const contact = person
-        ? account.contacts.find((c) => c.name.toLowerCase().includes(person.toLowerCase()) || person.toLowerCase().includes(c.name.split(" ")[0]!.toLowerCase()))
+        ? account.contacts.find(
+            (c) =>
+              c.name.toLowerCase().includes(person.toLowerCase()) ||
+              person.toLowerCase().includes(c.name.split(" ")[0]!.toLowerCase()),
+          )
         : null;
       if (contact) ai.contactId = contact.id;
       const deal = str(v.deal) ? matchOption(str(v.deal), account.opportunities) : null;
@@ -188,15 +217,27 @@ function aiFields(form: MoreForm, v: Record<string, unknown>, ctx: FillMoreConte
     }
     set("title", v.title, 120);
   } else if (form === "quote") {
-    const codes = Array.isArray(v.products) ? (v.products as string[]).filter((c) => ctx.catalogue.some((p) => p.code === c)) : [];
+    const codes = Array.isArray(v.products)
+      ? (v.products as string[]).filter((c) => ctx.catalogue.some((p) => p.code === c))
+      : [];
     if (codes.length) {
-      const prior = rules.lines ? (JSON.parse(rules.lines) as { productCode: string; quantity: string }[]) : [];
+      const prior = rules.lines
+        ? (JSON.parse(rules.lines) as { productCode: string; quantity: string }[])
+        : [];
       ai.lines = JSON.stringify(
         codes.map((code) => ({
           productCode: code,
-          quantity: String(typeof v.quantity === "number" ? Math.max(1, Math.round(v.quantity)) : (prior.find((p) => p.productCode === code)?.quantity ?? "1")),
-          termMonths: String(typeof v.termMonths === "number" ? Math.max(1, Math.round(v.termMonths)) : 12),
-          ...(typeof v.discountPercent === "number" && v.discountPercent > 0 ? { discountPct: String(v.discountPercent) } : {}),
+          quantity: String(
+            typeof v.quantity === "number"
+              ? Math.max(1, Math.round(v.quantity))
+              : (prior.find((p) => p.productCode === code)?.quantity ?? "1"),
+          ),
+          termMonths: String(
+            typeof v.termMonths === "number" ? Math.max(1, Math.round(v.termMonths)) : 12,
+          ),
+          ...(typeof v.discountPercent === "number" && v.discountPercent > 0
+            ? { discountPct: String(v.discountPercent) }
+            : {}),
         })),
       );
     }

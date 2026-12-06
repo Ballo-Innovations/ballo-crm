@@ -116,7 +116,11 @@ export default async function AccountsPage({
     <>
       <SectionHeader />
       <Suspense fallback={null}>
-        <CampaignPrompts user={user} keys={["upsell", "at_risk", "quiet_key_accounts", "win_back"]} title="Account campaigns" />
+        <CampaignPrompts
+          user={user}
+          keys={["upsell", "at_risk", "quiet_key_accounts", "win_back"]}
+          title="Account campaigns"
+        />
       </Suspense>
       <AccountsList
         params={params}

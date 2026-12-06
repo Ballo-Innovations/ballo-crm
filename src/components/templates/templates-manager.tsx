@@ -142,9 +142,14 @@ export function TemplatesManager({
   function addCampaign() {
     startAdding(async () => {
       const res = await addCampaignTemplatesAction();
-      if (!res.ok) { notify.error(res.error.message); return; }
+      if (!res.ok) {
+        notify.error(res.error.message);
+        return;
+      }
       notify.success(
-        res.data === 0 ? "The campaign templates are already here" : `${res.data} campaign templates added`,
+        res.data === 0
+          ? "The campaign templates are already here"
+          : `${res.data} campaign templates added`,
       );
       router.refresh();
     });
@@ -153,7 +158,10 @@ export function TemplatesManager({
   function refreshMeta() {
     startAdding(async () => {
       const res = await refreshWhatsAppStatusesAction();
-      if (!res.ok) { notify.error(res.error.message); return; }
+      if (!res.ok) {
+        notify.error(res.error.message);
+        return;
+      }
       notify.success(res.data.message);
       router.refresh();
     });
@@ -316,11 +324,18 @@ function TemplateForm({
       goal: form.current?.querySelector<HTMLInputElement>('[name="name"]')?.value ?? "",
     });
     setDrafting(false);
-    if (!r.ok) { notify.error(r.error.message); return; }
+    if (!r.ok) {
+      notify.error(r.error.message);
+      return;
+    }
     if (r.data.subject) setSubject(r.data.subject);
     setDesign(null);
     setBody(r.data.body);
-    notify.success(r.data.ai ? "Brutus wrote a draft: read it before saving" : "Brutus is not available: here is the standard message");
+    notify.success(
+      r.data.ai
+        ? "Brutus wrote a draft: read it before saving"
+        : "Brutus is not available: here is the standard message",
+    );
   }
 
   function metaAction(kind: "submit" | "test" | "approve" | "reject") {
@@ -328,16 +343,25 @@ function TemplateForm({
     startWork(async () => {
       if (kind === "submit") {
         const r = await submitWhatsAppTemplateAction(template.id);
-        if (!r.ok) { notify.error(r.error.message); return; }
+        if (!r.ok) {
+          notify.error(r.error.message);
+          return;
+        }
         if (r.data.status === "PENDING") notify.success(r.data.message);
         else notify.error(r.data.message);
       } else if (kind === "test") {
         const r = await sendTestEmailAction(template.id);
-        if (!r.ok) { notify.error(r.error.message); return; }
+        if (!r.ok) {
+          notify.error(r.error.message);
+          return;
+        }
         notify.success(`Test sent to ${r.data.to}`);
       } else {
         const r = await decideTemplateAction(template.id, kind === "approve");
-        if (!r.ok) { notify.error(r.error.message); return; }
+        if (!r.ok) {
+          notify.error(r.error.message);
+          return;
+        }
         notify.success(kind === "approve" ? "Template approved" : "Template sent back");
       }
       router.refresh();
@@ -498,7 +522,13 @@ function TemplateForm({
             <option value="nya">Nyanja</option>
           </select>
         </label>
-        <AppButton type="button" variant="secondary" icon={Sparkles} loading={drafting} onClick={writeWithBrutus}>
+        <AppButton
+          type="button"
+          variant="secondary"
+          icon={Sparkles}
+          loading={drafting}
+          onClick={writeWithBrutus}
+        >
           Write with Brutus
         </AppButton>
       </div>
@@ -531,7 +561,12 @@ function TemplateForm({
         value={channel === "WHATSAPP" && waButtons.length ? JSON.stringify(waButtons) : ""}
       />
       {designing && <input type="hidden" name="body" value={shownBody} />}
-      <label className={cn("flex flex-col gap-1.5 pt-3 text-[13px] font-semibold", designing && "hidden")}>
+      <label
+        className={cn(
+          "flex flex-col gap-1.5 pt-3 text-[13px] font-semibold",
+          designing && "hidden",
+        )}
+      >
         <span className={cn("pl-2", errors.body && "text-danger")}>Message</span>
         <textarea
           ref={bodyRef}
@@ -617,13 +652,26 @@ function TemplateForm({
 
       {template && template.approval === "PENDING" && (
         <div className="bg-soft mt-3 flex flex-wrap items-center gap-2 rounded-2xl p-3 text-sm">
-          <span className="flex-1">Waiting for a manager&apos;s approval. Reps do not see it yet.</span>
+          <span className="flex-1">
+            Waiting for a manager&apos;s approval. Reps do not see it yet.
+          </span>
           {canApprove && (
             <>
-              <AppButton type="button" size="sm" variant="secondary" loading={working} onClick={() => metaAction("reject")}>
+              <AppButton
+                type="button"
+                size="sm"
+                variant="secondary"
+                loading={working}
+                onClick={() => metaAction("reject")}
+              >
                 Send back
               </AppButton>
-              <AppButton type="button" size="sm" loading={working} onClick={() => metaAction("approve")}>
+              <AppButton
+                type="button"
+                size="sm"
+                loading={working}
+                onClick={() => metaAction("approve")}
+              >
                 Approve
               </AppButton>
             </>
@@ -638,7 +686,12 @@ function TemplateForm({
               {template.waName ? <span className="text-mute"> · {template.waName}</span> : null}
             </span>
             {template.waStatus !== "PENDING" && template.waStatus !== "APPROVED" && (
-              <AppButton type="button" size="sm" loading={working} onClick={() => metaAction("submit")}>
+              <AppButton
+                type="button"
+                size="sm"
+                loading={working}
+                onClick={() => metaAction("submit")}
+              >
                 {template.waStatus === "REJECTED" ? "Resubmit to Meta" : "Submit to Meta"}
               </AppButton>
             )}
@@ -653,7 +706,13 @@ function TemplateForm({
       )}
       {template && channel === "EMAIL" && (
         <div className="mt-3 flex justify-end">
-          <AppButton type="button" size="sm" variant="secondary" loading={working} onClick={() => metaAction("test")}>
+          <AppButton
+            type="button"
+            size="sm"
+            variant="secondary"
+            loading={working}
+            onClick={() => metaAction("test")}
+          >
             Send me a test
           </AppButton>
         </div>

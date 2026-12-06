@@ -173,7 +173,7 @@ const RULES: readonly Rule[] = [
       }));
   },
   // "DC tour attendees convert 2.1x more often this quarter."
-  function tourConversion({ deals, accounts }) {
+  function tourConversion({ deals, accounts, visitLabel }) {
     const toured = new Set(accounts.filter((a) => a.toured).map((a) => a.id));
     const closed = deals.filter((d) => d.stage === WON_STAGE || d.stage === LOST_STAGE);
     const rate = (xs: Deal[]) =>
@@ -186,7 +186,7 @@ const RULES: readonly Rule[] = [
       {
         type: "TOUR_CONVERSION",
         severity: "INFO",
-        title: `Data-centre tour attendees convert ${times}more often`,
+        title: `${visitLabel ?? "Data-centre tour"} attendees convert ${times}more often`,
         body: `${pct(withTour)} of closed deals on accounts that toured were won, against ${pct(without)} on those that did not.`,
         linkHref: "/engagement",
         accountId: null,

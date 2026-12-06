@@ -133,7 +133,8 @@ export function PrivacyTab({ accounts }: { accounts: PrivacyAccount[] }) {
         </h2>
         <p>
           BalloCRM is aligned with the Zambia Data Protection Act 2021. It holds the business
-          contact details Infratel needs to serve its customers, and nothing more.
+          contact details your organisation needs to serve the people it works with, and nothing
+          more.
         </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>Marketing email and SMS go only to accounts with marketing consent switched on.</li>

@@ -43,17 +43,13 @@ export function HeadToHeadCard({ view }: { view: HeadToHeadView | null | "error"
         <>
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-soft rounded-[18px] p-4">
-              <p className="text-mute text-xs font-semibold tracking-[0.06em] uppercase">
-                Met in
-              </p>
+              <p className="text-mute text-xs font-semibold tracking-[0.06em] uppercase">Met in</p>
               <p className="mt-1 text-2xl font-bold tabular-nums">
                 {view.met.closed} {view.met.closed === 1 ? "deal" : "deals"}
               </p>
             </div>
             <div className="bg-signal text-signal-fg rounded-[18px] p-4">
-              <p className="text-xs font-semibold tracking-[0.06em] uppercase opacity-70">
-                We won
-              </p>
+              <p className="text-xs font-semibold tracking-[0.06em] uppercase opacity-70">We won</p>
               <p className="mt-1 text-2xl font-bold tabular-nums">{rateLabel(view.met)}</p>
               <p className="text-xs opacity-70">
                 {view.met.won} of {view.met.closed}

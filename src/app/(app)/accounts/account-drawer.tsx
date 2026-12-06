@@ -1,5 +1,7 @@
 "use client";
 
+import { useFeature, useVocabulary } from "@/components/industry/industry-provider";
+import { word } from "@/modules/industry/service";
 import { CustomFieldValues } from "@/components/customfields/custom-field-values";
 import { Term } from "@/components/shared/term";
 import { useState } from "react";
@@ -23,12 +25,7 @@ import { formatHealth } from "@/modules/accounts/service";
 import type { AccountDeal, RecommendationCard } from "@/modules/intelligence/types";
 import { useStageConfig } from "@/components/pipeline/stage-settings";
 import { stageLabels } from "@/modules/pipeline/service";
-import {
-  LIFECYCLE_LABEL,
-  TIER_LABEL,
-  type AccountEditFields,
-  type AccountOverview,
-} from "@/modules/accounts/types";
+import { type AccountEditFields, type AccountOverview } from "@/modules/accounts/types";
 
 import { AccountForm } from "./account-form";
 
@@ -116,6 +113,10 @@ export function AccountDrawer({
   /** Open support cases by severity, shown above the tabs (E19-05). */
   openCases?: SeverityCount[];
 }) {
+  const vocabulary = useVocabulary();
+  const showRecommendations = useFeature("recommendations");
+  const LIFECYCLE_LABEL = useVocabulary().labels.lifecycle;
+  const TIER_LABEL = useVocabulary().labels.tier;
   const STAGE_LABEL = stageLabels(useStageConfig());
   const fmt = useFormat();
   const account = overview && overview !== "error" && !loading ? overview : null;
@@ -126,7 +127,7 @@ export function AccountDrawer({
     <DockedDrawer
       open={open}
       onClose={onClose}
-      title={account?.name ?? "Account"}
+      title={account?.name ?? vocabulary.nouns.account.one}
       subtitle={account ? `${account.sectorName} · ${TIER_LABEL[account.tier]}` : undefined}
       avatar={account && <EntityAvatar name={account.name} />}
       tabs={
@@ -164,7 +165,7 @@ export function AccountDrawer({
                     section === t.key ? "bg-ink text-shell" : "bg-soft hover:bg-line",
                   )}
                 >
-                  {t.label}
+                  {t.key === "contacts" ? vocabulary.nouns.contact.many : t.label}
                 </button>
               ))}
             </div>
@@ -199,7 +200,7 @@ export function AccountDrawer({
           <ServicesTab services={services} loading={sectionLoading} onRetry={onRetry} />
         </div>
       ) : section === "contacts" ? (
-        <div role="tabpanel" aria-label="Contacts">
+        <div role="tabpanel" aria-label={vocabulary.nouns.contact.many}>
           <ContactsTab
             accountId={account.id}
             contacts={contacts ?? []}
@@ -237,7 +238,7 @@ export function AccountDrawer({
                   icon={Pencil}
                   onClick={() => setEditing(account.id)}
                 >
-                  Edit account
+                  {`Edit ${word(vocabulary, "account", { lower: true })}`}
                 </AppButton>
               </span>
             )}
@@ -309,7 +310,8 @@ export function AccountDrawer({
               </ul>
             </section>
           )}
-          {recommendations && (
+          {/* E20-06: left out while cross-sell recommendations are switched off. */}
+          {showRecommendations && recommendations && (
             <RecommendationCards
               accountId={account.id}
               cards={recommendations}
