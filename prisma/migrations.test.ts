@@ -46,7 +46,8 @@ describe("prisma migrations", () => {
     // SupportCase; 94 with platform scale (E18-01): Team, TeamMember, Territory, CustomFieldDef,
     // MergeLog, WebhookEndpoint, WebhookDelivery and PushSubscription; 98 with
     // RecommendationRule (E12-20).
-    expect(models).toHaveLength(98);
+    // 100 with events (E21-13): Event and EventAttendance.
+    expect(models).toHaveLength(100);
     // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005); 26 with the lead
     // engine's LeadKind, LeadLawfulBasis, LeadTriage, MessageDirection, IdentityKind,
     // LeadSourceRunStatus, ChannelProvider, ConnectionStatus, IntakeLinkKind, DoNotContactKind;
@@ -60,7 +61,8 @@ describe("prisma migrations", () => {
     // each organisation's own list (E12-17); 57 with communications: TemplateApproval and
     // WhatsAppTemplateStatus.
     // 59 with people as customers (E21-01): Serves, AccountKind.
-    expect(enums).toHaveLength(59);
+    // 60 with events (E21-13): AttendanceStatus.
+    expect(enums).toHaveLength(60);
   });
 
   it("are locked to PostgreSQL", () => {

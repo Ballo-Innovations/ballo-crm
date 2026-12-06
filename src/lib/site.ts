@@ -92,6 +92,7 @@ export const primaryNav: NavItem[] = [
       { title: "Messages", href: "/messages" },
       { title: "Templates", href: "/templates" },
       { title: "Campaigns", href: "/campaigns" },
+      { title: "Events", href: "/events" },
     ],
   },
   {

@@ -21,6 +21,7 @@ export const NOUN_KEYS = [
   "contract",
   "engagement",
   "sector",
+  "event",
 ] as const;
 export type NounKey = (typeof NOUN_KEYS)[number];
 

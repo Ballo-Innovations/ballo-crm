@@ -23,6 +23,7 @@ function tabTitle(tab: NavTab, v: Vocabulary): string {
     const n = v.nouns.engagement;
     return n.one === "Engagement" ? "Engagement" : n.many;
   }
+  if (tab.href === "/events") return v.nouns.event.many;
   return tab.title;
 }
 

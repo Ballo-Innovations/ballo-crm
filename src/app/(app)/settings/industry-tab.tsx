@@ -52,6 +52,7 @@ const NOUN_HINT: Record<NounKey, string> = {
   contract: "Signed agreements",
   engagement: "Visits, events and meetings you log",
   sector: "The groups you sort them into",
+  event: "Something people come to, with a check-in",
 };
 
 const GROUP_NAME: Record<LabelGroup, string> = {
