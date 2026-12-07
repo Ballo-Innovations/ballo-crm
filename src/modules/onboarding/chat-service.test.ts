@@ -112,6 +112,11 @@ describe("changing the kind", () => {
     expect(turn(switched, "Use the new suggestions").groups).toEqual(["Banking", "Mining"]);
   });
 
+  it("does not call the groups and the offer by the same word", () => {
+    const p = previewOf(turn(turn(talk("We're a clinic"), "Dental"), "no website"));
+    expect(p.sectorMany).not.toBe(p.productMany);
+  });
+
   it("hides features the kind does not use and renames the menu", () => {
     const p = previewOf(talk("We're a church"));
     expect(p.nav.find((n) => n.href === "/contracts")!.now).toBeNull();

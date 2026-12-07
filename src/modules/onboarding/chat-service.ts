@@ -351,7 +351,9 @@ export function previewOf(s: ChatCore): Preview {
     dealMany: v.nouns.deal.many,
     dealOne: v.nouns.deal.one,
     leadMany: v.nouns.lead.many,
-    sectorMany: v.nouns.sector.many,
+    // A kind that calls both its groups and its offer the same word (a clinic's "Services")
+    // would read twice in one line; the groups are then just "Groups".
+    sectorMany: same(v.nouns.sector.many, v.nouns.product.many) ? "Groups" : v.nouns.sector.many,
     productMany: v.nouns.product.many,
     kpis: [
       `New ${v.nouns.lead.many.toLowerCase()}`,
