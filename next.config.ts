@@ -3,6 +3,11 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Self-contained server bundle for the Docker image (see Dockerfile, `runner` target).
   output: "standalone",
+  // The Docker image build (Dockerfile sets SKIP_BUILD_CHECKS=1) skips the type-check and lint
+  // that pnpm verify already ran on the commit: they are most of next build's memory, and the
+  // host ran out of it. Local and verify builds still check.
+  typescript: { ignoreBuildErrors: process.env.SKIP_BUILD_CHECKS === "1" },
+  eslint: { ignoreDuringBuilds: process.env.SKIP_BUILD_CHECKS === "1" },
   // Contract PDFs (E7-03): @react-pdf/renderer breaks when bundled into the server build, so
   // Node loads it from node_modules instead. pdfjs-dist (lead engine PDF text, E13-07) loads its
   // worker module at run time, which bundling breaks too.
