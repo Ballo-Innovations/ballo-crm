@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Login island options · BalloCRM</title>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--ink:#0d0d0d;--mute:#6b6b6b;--soft:#f3f3f3;--line:#e4e4e4;--shell:#fff;--danger:#dc2626;--ease:cubic-bezier(.2,.8,.2,1)}
+body{font-family:Urbanist,system-ui,sans-serif;background:#ececec;color:var(--ink)}
+.bar{position:sticky;top:0;z-index:9;display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 14px;background:#fff;border-bottom:1px solid var(--line)}
+.bar b{margin-right:8px;font-size:14px}
+.bar button{height:34px;padding:0 14px;border-radius:999px;border:0;background:var(--soft);font:600 13px Urbanist;cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--ink);color:#fff}
+.bar .sp{flex:1}
+.note{padding:10px 16px;font-size:14px;color:var(--mute);max-width:900px}
+/* page */
+main{display:grid;grid-template-columns:1.15fr 1fr;min-height:calc(100dvh - 100px);background:#fff}
+.left{position:relative;overflow:hidden;padding:32px 24px 32px 40px;display:flex;flex-direction:column;justify-content:space-between;
+ background:radial-gradient(600px 400px at 30% 40%,#eef2e8,transparent 70%),radial-gradient(500px 300px at 80% 80%,#f1f1ee,transparent 70%),#fafaf8}
+.brand{display:flex;gap:10px;align-items:center;font-weight:700;font-size:24px}
+.mark{width:30px;height:30px;border-radius:50%;border:2.5px solid var(--ink);display:grid;place-items:center}
+.mark i{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:12px solid var(--ink)}
+.hello{font-size:clamp(56px,6.4vw,104px);line-height:.92;font-weight:700;letter-spacing:-.045em}
+.hello span{display:block}.hello .m{color:rgb(107 107 107/.6)}
+.sub{color:var(--mute);margin-top:24px;font-size:18px;max-width:420px}
+.copy{color:var(--mute);font-size:14px}
+/* island */
+.island{--ink:#fff;--mute:#c4c4c4;--soft:#222;--line:#3a3a3a;--card:#1a1a1a;--danger:#fca5a5;
+ position:relative;margin:14px;border-radius:28px;background:#0d0d0d;color:var(--ink);padding:32px 40px;display:flex;flex-direction:column;gap:24px;overflow:hidden}
+.island:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(520px 360px at 90% 0%,rgb(255 255 255/.08),transparent 60%),radial-gradient(420px 320px at 0% 100%,rgb(255 255 255/.05),transparent 60%)}
+.island>*{position:relative}
+.form{width:100%;max-width:380px;margin:0 auto}
+.eyebrow{font-size:13px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:34px;font-weight:700;letter-spacing:-.03em;line-height:1.05}
+.lede{color:var(--mute);font-size:15px;margin-top:8px}
+label.l{display:block;font-size:13px;font-weight:600;margin:0 0 7px}
+.f{margin-top:18px}
+.row{display:flex;justify-content:space-between;align-items:center}
+.inp{position:relative}
+input.t{width:100%;height:50px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;font:500 15px Urbanist;outline:0;transition:border-color .15s,box-shadow .15s}
+input.t::placeholder{color:#8a8a8a}
+input.t:focus{border-color:#fff;box-shadow:0 0 0 3px rgb(255 255 255/.14)}
+input.t:-webkit-autofill,input.t:-webkit-autofill:focus{-webkit-text-fill-color:#fff;caret-color:#fff;-webkit-box-shadow:0 0 0 100px #1a1a1a inset;transition:background-color 9999s}
+input.t.pw{padding-right:50px}
+.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:12px;border:0;background:transparent;color:var(--mute);display:grid;place-items:center;cursor:pointer}
+.eye:hover{background:var(--soft);color:#fff}
+.eye:focus-visible,.btn:focus-visible,a:focus-visible,.chk:focus-within{outline:2px solid #fff;outline-offset:2px}
+/* underline variant */
+.ul input.t{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:0 2px;height:48px}
+.ul input.t:focus{box-shadow:none;border-bottom-color:#fff}
+.ul input.t:-webkit-autofill{-webkit-box-shadow:0 0 0 100px #0d0d0d inset}
+.ul input.t.pw{padding-right:44px}.ul .eye{right:0}
+a.lk{color:var(--ink);font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+a.lk.m{color:var(--mute)}
+.btn{width:100%;height:52px;border-radius:999px;border:0;background:#fff;color:#0d0d0d;font:700 15px Urbanist;display:flex;gap:8px;align-items:center;justify-content:center;cursor:pointer;margin-top:24px;transition:transform .15s var(--ease),opacity .15s}
+.btn:hover{transform:translateY(-1px)}.btn:active{transform:none}
+.btn.o{background:transparent;color:#fff;border:1px solid var(--line);margin-top:10px}
+.btn[disabled]{opacity:.6;cursor:progress}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid #0d0d0d33;border-top-color:#0d0d0d;animation:s .7s linear infinite}@keyframes s{to{transform:rotate(1turn)}}
+.chk{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--mute);cursor:pointer;border-radius:8px}
+.chk input{appearance:none;width:20px;height:20px;border-radius:6px;border:1.5px solid #6a6a6a;display:grid;place-items:center;margin:0}
+.chk input:checked{background:#fff;border-color:#fff}
+.chk input:checked:after{content:"";width:9px;height:5px;border:2px solid #0d0d0d;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.err{display:none;margin-top:14px;padding:12px 14px;border-radius:16px;background:rgb(252 165 165/.1);border:1px solid rgb(252 165 165/.35);color:var(--danger);font-size:14px}
+.err.on{display:block}
+.div{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin:22px 0 4px}
+.div:before,.div:after{content:"";flex:1;height:1px;background:var(--line)}
+.foot{color:var(--mute);font-size:13px;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+.foot a{color:#fff;font-weight:600}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mute)}
+.pill{display:inline-flex;gap:6px;align-items:center;height:30px;padding:0 12px;border-radius:999px;background:var(--soft);font-size:12px;font-weight:600;color:var(--mute)}
+.dot{width:7px;height:7px;border-radius:50%;background:#7bd88f}
+.grow{flex:1;display:flex;flex-direction:column;justify-content:center}
+.quote{border-top:1px solid var(--line);padding-top:20px;margin-top:8px}
+.quote p{font-size:17px;line-height:1.4;font-weight:500}
+.quote small{display:block;color:var(--mute);margin-top:10px;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:var(--soft);border-radius:18px;padding:14px}
+.stat b{display:block;font-size:22px;letter-spacing:-.02em}.stat span{font-size:12px;color:var(--mute)}
+.steps{display:flex;gap:6px;margin-bottom:22px}.steps i{height:4px;flex:1;border-radius:4px;background:var(--line)}.steps i.on{background:#fff}
+.who{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;background:var(--soft);font-size:14px}
+.av{width:34px;height:34px;border-radius:50%;background:#fff;color:#0d0d0d;display:grid;place-items:center;font-weight:800}
+.orgs{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+.org{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:transparent;color:#fff;font:600 15px Urbanist;cursor:pointer;text-align:left}
+.org:hover{border-color:#fff}.org small{display:block;color:var(--mute);font-weight:500;font-size:12px}
+.sq{width:36px;height:36px;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-weight:800}
+.hide{display:none!important}
+@media (max-width:900px){main{grid-template-columns:1fr}.left{padding:22px 20px 8px;gap:20px}.hello{font-size:46px}.sub{font-size:15px;margin-top:12px}.copy{display:none}
+.island{margin:10px;border-radius:24px;padding:28px 22px}.stats{grid-template-columns:repeat(3,1fr)}h1{font-size:28px}}
+</style></head><body>
+<div class="bar"><b>Sign-in card</b>
+<button data-v="A" aria-pressed="true">A · Fixed fields</button>
+<button data-v="B">B · Headline + trust</button>
+<button data-v="C">C · Email first, then workspace</button>
+<button data-v="D">D · Underline, editorial</button>
+<span class="sp"></span>
+<button id="fill">Simulate autofill</button><button id="bad">Show error</button>
+</div>
+<p class="note" id="note"></p>
+<main>
+ <section class="left"><div class="brand"><span class="mark"><i></i></span>BalloCRM</div>
+  <div><p class="hello"><span>Good evening.</span><span class="m">Let's close something.</span></p>
+  <p class="sub">Your pipeline, scores and next best actions are waiting where you left them.</p></div>
+  <p class="copy">© 2026 BalloCRM</p></section>
+ <section class="island" id="island"></section>
+</main>
+<template id="fields">
+ <div class="err" role="alert">That email and password don't match. Check them and try again.</div>
+ <div class="f"><label class="l" for="em">Work email</label><div class="inp"><input class="t" id="em" type="email" autocomplete="username" placeholder="you@company.com"></div></div>
+ <div class="f"><div class="row"><label class="l" for="pw">Password</label><a class="lk m" href="#">Forgot password?</a></div>
+  <div class="inp"><input class="t pw" id="pw" type="password" autocomplete="current-password" placeholder="Your password">
+  <button type="button" class="eye" aria-label="Show password"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+</template>
+<script>
+const notes={
+A:"Smallest change. Fields get a real dark surface, padding and a border; autofill is repainted dark; the eye sits inside the password box; a 'Keep me signed in' box and a proper title fill the form. The empty top is used for a small 'Back to site' link and a status pill.",
+B:"A as base, plus a headline ('Welcome back') and a trust block at the bottom of the card: three live-looking stats and a short line, so the card reads as finished top to bottom instead of a floating form.",
+C:"Fits the multi-tenant model: step 1 asks only for the email, step 2 asks for the password and, if the email belongs to several organisations, lets the user pick one. Short form, so the card feels deliberate, with progress bars at the top.",
+D:"Editorial: large title, underline fields (no boxes, so autofill can't paint a block), a tight footer. Quietest option, closest to the left side's big type."};
+const SVG='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+const FOOT='<p class="foot"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>New to BalloCRM? <a href="#">Start a free trial</a></p>';
+const TOP='<div class="top"><a class="lk m" href="#">← Back to site</a><span class="pill"><span class="dot"></span>All systems normal</span></div>';
+const fields=()=>document.getElementById('fields').innerHTML;
+const keep='<div class="row" style="margin-top:16px"><label class="chk"><input type="checkbox" checked> Keep me signed in</label></div>';
+const V={
+A:()=>`${TOP}<div class="grow"><form class="form"><p class="eyebrow">Sign in</p><h1 style="margin-top:6px">To your workspace</h1>${fields()}${keep}<button class="btn" type="submit">${SVG} Sign in</button></form></div>${FOOT}`,
+B:()=>`${TOP}<div class="grow"><form class="form"><h1>Welcome back.</h1><p class="lede">Sign in with your work email.</p>${fields()}${keep}<button class="btn" type="submit">${SVG} Sign in</button></form></div>
+ <div class="form" style="margin-bottom:22px"><div class="stats"><div class="stat"><b>58</b><span>avg deal score</span></div><div class="stat"><b>K4.2M</b><span>open pipeline</span></div><div class="stat"><b>12</b><span>actions today</span></div></div>
+ <div class="quote"><p>Every deal scored, every next step suggested.</p><small>Data stays in your organisation's workspace.</small></div></div>${FOOT}`,
+C:()=>`${TOP}<div class="grow"><form class="form" id="cf"><div class="steps"><i class="on"></i><i></i></div>
+ <div id="s1"><h1>Sign in</h1><p class="lede">Enter your work email. We'll find your workspace.</p>
+ <div class="f"><label class="l" for="em">Work email</label><input class="t" id="em" type="email" autocomplete="username" placeholder="you@company.com"></div>
+ <div class="err" role="alert">Enter a valid work email.</div>
+ <button class="btn" type="button" id="next">Continue ${SVG}</button></div>
+ <div id="s2" class="hide"><div class="who"><span class="av">G</span><span id="whoem" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis"></span><a class="lk m" href="#" id="chg">Change</a></div>
+ <p class="l" style="margin:18px 0 0">Choose a workspace</p>
+ <div class="orgs"><button type="button" class="org" aria-pressed="true"><span class="sq">L</span><span>Luangwa Networks<small>Admin</small></span></button><button type="button" class="org"><span class="sq">I</span><span>Infratel<small>Sales rep</small></span></button></div>
+ <div class="f"><div class="row"><label class="l" for="pw">Password</label><a class="lk m" href="#">Forgot?</a></div><div class="inp"><input class="t pw" id="pw" type="password" autocomplete="current-password" placeholder="Your password"><button type="button" class="eye" aria-label="Show password"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+ <button class="btn" type="submit">${SVG} Sign in</button></div></form></div>${FOOT}`,
+D:()=>`<div class="top"><span class="eyebrow">BalloCRM</span><a class="lk m" href="#">Help</a></div><div class="grow"><form class="form ul"><h1 style="font-size:44px">Sign in.</h1><p class="lede">Pick up where you left off.</p>${fields()}${keep}<button class="btn" type="submit">${SVG} Sign in</button></form></div>${FOOT}`};
+let cur='A';
+function render(){const i=document.getElementById('island');i.innerHTML=V[cur]();document.getElementById('note').textContent=cur+': '+notes[cur];wire(i)}
+function wire(i){
+ i.querySelectorAll('.eye').forEach(b=>b.onclick=()=>{const p=b.previousElementSibling;const s=p.type==='password';p.type=s?'text':'password';b.setAttribute('aria-label',s?'Hide password':'Show password');b.style.color=s?'#fff':''});
+ const f=i.querySelector('form');f.onsubmit=e=>{e.preventDefault();const em=i.querySelector('#em'),pw=i.querySelector('#pw'),er=i.querySelector('#s2 .err')||i.querySelector('.err');
+  if(!pw.value||(em&&!/@/.test(em.value))){er&&er.classList.add('on');return}
+  const b=f.querySelector('.btn[type=submit]');b.disabled=true;b.innerHTML='<span class="spin"></span> Signing in';setTimeout(()=>{b.disabled=false;b.innerHTML=SVG+' Signed in ✓'},1100)};
+ const n=i.querySelector('#next');if(n){n.onclick=()=>{const em=i.querySelector('#em');if(!/^\S+@\S+\.\S+$/.test(em.value)){i.querySelector('#s1 .err').classList.add('on');em.focus();return}
+  i.querySelector('#whoem').textContent=em.value;i.querySelector('#s1').classList.add('hide');i.querySelector('#s2').classList.remove('hide');i.querySelectorAll('.steps i')[1].classList.add('on');i.querySelector('#pw').focus()};
+  i.querySelector('#chg').onclick=e=>{e.preventDefault();i.querySelector('#s2').classList.add('hide');i.querySelector('#s1').classList.remove('hide');i.querySelectorAll('.steps i')[1].classList.remove('on')};
+  i.querySelectorAll('.org').forEach(o=>o.onclick=()=>{i.querySelectorAll('.org').forEach(x=>{x.setAttribute('aria-pressed','false');x.style.borderColor=''});o.setAttribute('aria-pressed','true');o.style.borderColor='#fff'});i.querySelector('.org').style.borderColor='#fff'}
+}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-v]').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');cur=b.dataset.v;render()});
+document.getElementById('fill').onclick=()=>{const i=document.getElementById('island');const em=i.querySelector('#em'),pw=i.querySelector('#pw');if(em)em.value='george@balloinnovations.com';if(pw)pw.value='hunter22'};
+document.getElementById('bad').onclick=()=>{const e=[...document.querySelectorAll('#island .err')].find(x=>x.offsetParent!==null||!x.closest('.hide'));e&&e.classList.toggle('on')};
+render();
+</script></body></html>
