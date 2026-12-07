@@ -64,6 +64,7 @@ import {
 } from "@/modules/industry/types";
 import type { RuleInput } from "@/modules/intelligence/rules/types";
 import { MAX_SETUP_PRODUCTS, type Setup } from "@/modules/onboarding/types";
+import { CF_TYPE_LABEL, type DefInput } from "@/modules/customfields/types";
 import { stageFieldErrors } from "@/modules/pipeline/service";
 import type { OrganisationSettings } from "@/modules/organisations/types";
 import { LOST_STAGE, WON_STAGE, type StageField } from "@/modules/pipeline/types";
@@ -97,6 +98,14 @@ const profileKey = (f: LeadProfileForm) => JSON.stringify({ ...f, products: [] }
 
 /** A drafted recommendation rule (E12-20) and whether the admin keeps it. */
 type RuleDraft = { rule: RuleInput; keep: boolean };
+const FIELD_NOUN = {
+  ACCOUNT: "account",
+  CONTACT: "contact",
+  LEAD: "lead",
+  OPPORTUNITY: "deal",
+} as const;
+/** E21-04: a custom field Brutus drafted, kept or dropped on Review. */
+type FieldDraft = { field: DefInput; keep: boolean };
 
 /** A product row as typed: the price is text in the main unit until it is saved as minor units. */
 type ProductRow = { code: string; name: string; category: string; price: string };
@@ -155,6 +164,7 @@ export function OnboardingWizard({
   const [sectors, setSectors] = useState(() => toSectorRows(templateSetup().sectors));
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [rules, setRules] = useState<RuleDraft[]>([]);
+  const [fields, setFields] = useState<FieldDraft[]>([]);
   const [source, setSource] = useState<"ai" | "template" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stageErrors, setStageErrors] = useState<StageErrors>({});
@@ -200,6 +210,7 @@ export function OnboardingWizard({
       setSectors(toSectorRows(res.data.setup.sectors));
       setProducts(toRows(res.data.setup, currency));
       setRules((res.data.setup.rules ?? []).map((rule) => ({ rule, keep: true })));
+      setFields((res.data.setup.customFields ?? []).map((field) => ({ field, keep: true })));
       setSource(res.data.source);
       const drafted = profileToForm(res.data.leadProfile.profile);
       setProfile(drafted);
@@ -239,6 +250,9 @@ export function OnboardingWizard({
     codes.has(rule.recommend) &&
     rule.has.every((c) => codes.has(c)) &&
     (!rule.hasCategory || categories.has(rule.hasCategory));
+  /** A custom field's record type in this organisation's own words, plural and lower case. */
+  const fieldEntityWord = (entity: DefInput["entity"]) =>
+    word(words, FIELD_NOUN[entity], { plural: true, lower: true });
   const productName = (code: string) =>
     products.find((p) => p.code.trim().toUpperCase() === code)?.name.trim() || code;
 
@@ -260,6 +274,7 @@ export function OnboardingWizard({
           origin: !unchanged ? "MANUAL" : profileSource === "ai" ? "BRUTUS" : "TEMPLATE",
         },
         rules: rules.filter((r) => r.keep && usable(r.rule)).map((r) => r.rule),
+        customFields: fields.filter((f) => f.keep).map((f) => f.field),
         stages: stages.map(({ stage, name, probability }) => ({ stage, name, probability })),
         sectors: sectors.map((s) => s.name.trim()).filter(Boolean),
         products: products
@@ -604,6 +619,49 @@ export function OnboardingWizard({
               ))}
             </ul>
           </details>
+
+          {fields.length > 0 && (
+            <section
+              aria-labelledby="draft-fields-h"
+              data-testid="draft-fields"
+              className="bg-main rounded-[22px] px-4 py-3"
+            >
+              <h2 id="draft-fields-h" className="text-[15px] font-semibold">
+                Fields to keep ({fields.filter((f) => f.keep).length} of {fields.length})
+              </h2>
+              <p className="text-mute mt-1 mb-2 text-sm">
+                Extra details Brutus thinks you will want on your records. Untick any you do not
+                need; you can add or change fields later in Settings.
+              </p>
+              <ul className="flex flex-col gap-1.5">
+                {fields.map((f, i) => {
+                  const id = `draft-field-${i}`;
+                  return (
+                    <li key={id} data-testid="draft-field" className="flex items-start gap-3">
+                      <span className="pt-0.5">
+                        <KitCheckbox
+                          id={id}
+                          checked={f.keep}
+                          onChange={() =>
+                            setFields((all) =>
+                              all.map((x, j) => (j === i ? { ...x, keep: !x.keep } : x)),
+                            )
+                          }
+                        />
+                      </span>
+                      <label htmlFor={id} className="min-w-0 flex-1 text-sm">
+                        <span className="block font-semibold">{f.field.label}</span>
+                        <span className="text-mute block">
+                          {CF_TYPE_LABEL[f.field.type]} on {fieldEntityWord(f.field.entity)}
+                          {f.field.type === "SELECT" && `: ${f.field.options.join(", ")}`}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <AppButton variant="ghost" icon={ArrowLeft} onClick={() => setStep("business")}>

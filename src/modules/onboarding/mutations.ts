@@ -27,7 +27,9 @@ import { getStageConfig } from "@/modules/pipeline/queries";
 import { keepStageKeysByName } from "@/modules/pipeline/service";
 import { applyProposedSectors } from "@/modules/sectors/mutations";
 import { listSectorOptions } from "@/modules/sectors/queries";
-import { storeIndustrySettings } from "@/lib/organisation";
+import { organisationPlan, storeIndustrySettings } from "@/lib/organisation";
+import { customFieldLimit } from "@/lib/plans";
+import { createCustomField } from "@/modules/customfields/mutations";
 import { isPackKey, matchPack, packFor } from "@/modules/industry/service";
 
 import { acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
@@ -204,6 +206,23 @@ export async function completeOnboarding(
     });
   }
 
+  // E21-04: the custom fields it kept, less any it already has (finishing twice adds none),
+  // within the plan's limit: checked before anything is written.
+  const existingFields = await db.customFieldDef.findMany({
+    select: { entity: true, label: true },
+  });
+  const newFields = (setup.customFields ?? []).filter(
+    (f) =>
+      !existingFields.some(
+        (e) => e.entity === f.entity && e.label.toLowerCase() === f.label.toLowerCase(),
+      ),
+  );
+  const fieldLimit = customFieldLimit((await organisationPlan(org.id)) ?? "STARTER");
+  if (fieldLimit !== null && existingFields.length + newFields.length > fieldLimit) {
+    const message = `Your plan allows ${fieldLimit} custom fields. Keep fewer, or add them later in Settings.`;
+    throw new AppError("VALIDATION", message, { customFields: message });
+  }
+
   // A drafted stage named like one the organisation already has keeps that stage (E12-17), so
   // confirming again changes nothing and deals stay where they are.
   await saveStageSettings(user, keepStageKeysByName(await getStageConfig(db), setup.stages));
@@ -252,6 +271,7 @@ export async function completeOnboarding(
     },
   );
   if (leadProfile) await saveLeadProfile(user, leadProfile.profile, leadProfile.origin);
+  for (const field of newFields) await createCustomField(user, field);
   return saved;
 }
 

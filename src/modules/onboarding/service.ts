@@ -14,6 +14,7 @@ import {
   type StageRow,
 } from "@/modules/pipeline/types";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
+import { defInputSchema, type DefInput } from "@/modules/customfields/types";
 import { DEFAULT_PACK } from "@/modules/industry/packs";
 import { wordSchema } from "@/modules/industry/types";
 import { acceptProfile, profilePromptLines, templateProfile } from "@/modules/industry/profile";
@@ -26,6 +27,7 @@ import {
 
 import {
   MAX_SETUP_PRODUCTS,
+  MAX_SETUP_FIELDS,
   MAX_SETUP_SECTORS,
   setupSchema,
   type BusinessProfile,
@@ -105,11 +107,12 @@ export function buildSetupPrompt(profile: BusinessProfile): string {
       .join(", ")}.`,
     `Propose between 3 and ${MAX_SETUP_SECTORS} groups (sectors) those it serves fall into, each a short name of at most 40 characters, most important first. For a company selling to businesses the standard ones fit: ${DEFAULT_SECTORS.map((s) => s.name).join(", ")}.`,
     `Propose at most ${MAX_SETUP_PRODUCTS} products, services or programmes it offers (none is fine): a short code (letters and digits, at most 12), a name, a category and a typical annual price (0 when free) in ${currencyName(profile.currency ?? DEFAULT_CURRENCY)} (${profile.currency ?? DEFAULT_CURRENCY}).`,
+    `Propose at most ${MAX_SETUP_FIELDS} custom fields this organisation would want to keep that a CRM does not have already (none is fine), each on ACCOUNT, CONTACT, LEAD or OPPORTUNITY, with a label of at most 60 characters and a type of TEXT, NUMBER, DATE, BOOLEAN (yes or no) or SELECT (SELECT lists its choices, two or more). A football club might keep a player's date of birth and age group; a church a member's baptism date.`,
     ...draftRulesPromptLines(),
     ...profilePromptLines(),
     "",
     "Reply with JSON only, no other text, in exactly this shape:",
-    '{"stages":[{"name":"...","probability":10}],"won":"...","lost":"...","sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}],"rules":[{"has":["..."],"recommend":"...","probability":40,"reason":"..."}],"profile":{"serves":"BOTH","goalUnit":null,"kind":"...","base":"custom","nouns":{"account":{"one":"...","many":"..."}},"labels":{"tier":{"TIER1":"..."}},"off":["..."]}}',
+    '{"stages":[{"name":"...","probability":10}],"won":"...","lost":"...","sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}],"customFields":[{"entity":"CONTACT","label":"...","type":"SELECT","options":["...","..."]}],"rules":[{"has":["..."],"recommend":"...","probability":40,"reason":"..."}],"profile":{"serves":"BOTH","goalUnit":null,"kind":"...","base":"custom","nouns":{"account":{"one":"...","many":"..."}},"labels":{"tier":{"TIER1":"..."}},"off":["..."]}}',
   ].join("\n");
 }
 
@@ -215,6 +218,7 @@ export function acceptSetupReply(
   const parsed = setupSchema.safeParse({
     stages,
     sectors,
+    customFields: acceptDraftFields(json.customFields),
     products,
     rules: drafted.rules,
     profile,
@@ -223,6 +227,26 @@ export function acceptSetupReply(
     return { ok: false, reason: parsed.error.issues[0]?.message ?? "invalid setup" };
   }
   return { ok: true, text: JSON.stringify(parsed.data) };
+}
+
+/**
+ * E21-04: the custom fields in a setup reply. Each must pass the custom field schema; a bad one
+ * or a repeat (same record type and name) is dropped, never the whole setup. At most 8.
+ */
+export function acceptDraftFields(raw: unknown): DefInput[] {
+  if (!Array.isArray(raw)) return [];
+  const kept: DefInput[] = [];
+  for (const row of raw) {
+    const field = defInputSchema.safeParse(row);
+    if (!field.success) continue;
+    const f = field.data;
+    const same = (k: DefInput) =>
+      k.entity === f.entity && k.label.toLowerCase() === f.label.toLowerCase();
+    if (kept.some(same)) continue;
+    kept.push({ ...f, options: f.type === "SELECT" ? f.options : [] });
+    if (kept.length === MAX_SETUP_FIELDS) break;
+  }
+  return kept;
 }
 
 /** The longest description Brutus is given (the same limit as step 1). */
