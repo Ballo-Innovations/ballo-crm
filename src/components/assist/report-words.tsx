@@ -41,6 +41,11 @@ function useWords(onBuilt: (d: ReportDefinition) => void) {
         then?.(msg);
         return;
       }
+      if (res.data.cannot) {
+        setProblem(then ? null : res.data.cannot);
+        then?.(res.data.cannot);
+        return;
+      }
       if (res.data.unchanged) {
         const msg = 'I didn\'t see anything to change. Try "only gold ones" or "as a line chart".';
         setProblem(then ? null : msg);

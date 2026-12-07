@@ -113,3 +113,26 @@ describe("applyReportAi: Brutus over the rules", () => {
     expect(v.choices).toContain("grade=GOLD");
   });
 });
+
+// E21-08: a question the reports cannot answer gets a clear reply, not a guessed report.
+describe("questions a report cannot answer (E21-08)", () => {
+  it("says so when nothing in the question is in the records", () => {
+    const r = reportFromWords("what's the weather like tomorrow", null);
+    expect(r.cannot).toMatch(/^I can't answer that from your records/);
+  });
+
+  it("points a question about the future at the forecast", () => {
+    const r = reportFromWords("how many deals will we win next year", null);
+    expect(r.cannot).toMatch(/Forecast/);
+  });
+
+  it("answers a question it can read", () => {
+    expect(reportFromWords("how many leads per month", null).cannot).toBeUndefined();
+    expect(reportFromWords("total deal value by owner", null).cannot).toBeUndefined();
+  });
+
+  it("never refuses a refinement of a report on screen", () => {
+    const base = reportFromWords("deals by owner", null).definition;
+    expect(reportFromWords("as a line chart", base).cannot).toBeUndefined();
+  });
+});
