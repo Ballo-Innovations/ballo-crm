@@ -71,38 +71,75 @@ import { DiscountLimits } from "@/components/quotes/discount-limits";
 import { getDiscountLimits } from "@/modules/quotes/queries";
 import { StagesLoading, StagesTab } from "./stages-tab";
 import { UsersTab } from "./users-tab";
+import { SettingsPagePicker } from "./settings-page-picker";
 import { WebhookSecretsLoading, WebhookSecretsSection } from "./webhook-secrets-section";
 
 export const metadata: Metadata = { title: "Settings" };
 
-const TABS = [
-  { key: "users", label: "Users & Roles" },
-  { key: "organisation", label: "Organisation" },
-  { key: "industry", label: "Industry & wording" },
-  { key: "dashboard", label: "Dashboard" },
-  { key: "audit", label: "Audit log" },
-  { key: "products", label: "Products" },
-  { key: "stages", label: "Pipeline stages" },
-  { key: "sectors", label: "Sectors" },
-  { key: "fields", label: "Custom fields" },
-  { key: "templates", label: "Templates" },
-  { key: "forms", label: "Forms & booking" },
-  { key: "automations", label: "Automations" },
-  { key: "handover", label: "Handover" },
-  { key: "duplicates", label: "Duplicates" },
-  { key: "contracts", label: "Contracts" },
-  { key: "lead-profile", label: "Lead profile" },
-  { key: "lead-sources", label: "Lead sources" },
-  { key: "rules", label: "Recommendations" },
-  { key: "keys", label: "API keys" },
-  { key: "webhooks", label: "Webhooks" },
-  { key: "api", label: "API docs" },
-  { key: "privacy", label: "Data protection" },
-  { key: "dnc", label: "Do not contact" },
-  { key: "comms", label: "Messaging rules" },
-  { key: "integrations", label: "Integrations" },
-  { key: "billing", label: "Billing" },
-] as const;
+/** Settings pages in five groups (decided 2026-12-07, option B in settings-nav-options.html). */
+type SettingsGroup = { key: string; label: string; tabs: { key: string; label: string }[] };
+
+const GROUPS: SettingsGroup[] = [
+  {
+    key: "workspace",
+    label: "Workspace",
+    tabs: [
+      { key: "users", label: "Users & Roles" },
+      { key: "organisation", label: "Organisation" },
+      { key: "industry", label: "Industry & wording" },
+      { key: "dashboard", label: "Dashboard" },
+      { key: "billing", label: "Billing" },
+      { key: "audit", label: "Audit log" },
+      { key: "privacy", label: "Data protection" },
+    ],
+  },
+  {
+    key: "selling",
+    label: "Selling",
+    tabs: [
+      { key: "stages", label: "Pipeline stages" },
+      { key: "products", label: "Products" },
+      { key: "sectors", label: "Sectors" },
+      { key: "fields", label: "Custom fields" },
+      { key: "rules", label: "Recommendations" },
+      { key: "contracts", label: "Contracts" },
+    ],
+  },
+  {
+    key: "leads",
+    label: "Leads",
+    tabs: [
+      { key: "lead-profile", label: "Lead profile" },
+      { key: "lead-sources", label: "Lead sources" },
+      { key: "forms", label: "Forms & booking" },
+      { key: "duplicates", label: "Duplicates" },
+      { key: "handover", label: "Handover" },
+    ],
+  },
+  {
+    key: "messaging",
+    label: "Messaging",
+    tabs: [
+      { key: "comms", label: "Messaging rules" },
+      { key: "templates", label: "Templates" },
+      { key: "automations", label: "Automations" },
+      { key: "dnc", label: "Do not contact" },
+    ],
+  },
+  {
+    key: "connections",
+    label: "Connections",
+    tabs: [
+      { key: "integrations", label: "Integrations" },
+      { key: "webhooks", label: "Webhooks" },
+      { key: "keys", label: "API keys" },
+      { key: "api", label: "API docs" },
+    ],
+  },
+];
+
+const TABS = GROUPS.flatMap((g) => g.tabs);
+const tabHref = (key: string) => (key === "users" ? "/settings" : `/settings?tab=${key}`);
 
 /** Settings holds users, the audit log and API keys: admins only (security doc, TC-02). */
 export default async function SettingsPage({
@@ -114,25 +151,59 @@ export default async function SettingsPage({
   if (!user || !can(user, "admin.manage")) forbidden();
   const raw = await searchParams;
   const tab = TABS.find((t) => t.key === raw.tab)?.key ?? "users";
+  const group = GROUPS.find((g) => g.tabs.some((t) => t.key === tab)) ?? GROUPS[0];
 
   return (
     <>
       <h1 className="text-[26px] font-bold tracking-tight">Settings</h1>
-      <nav aria-label="Settings sections" className="flex shrink-0 gap-1.5 overflow-x-auto">
-        {TABS.map((t) => (
+      <nav aria-label="Settings groups" className="flex shrink-0 gap-1.5 overflow-x-auto">
+        {GROUPS.map((g) => (
           <Link
-            key={t.key}
-            href={t.key === "users" ? "/settings" : `/settings?tab=${t.key}`}
-            aria-current={tab === t.key ? "page" : undefined}
+            key={g.key}
+            href={tabHref(g.tabs[0].key)}
+            aria-current={g.key === group.key ? "true" : undefined}
             className={cn(
               "rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors",
-              tab === t.key ? "bg-ink text-shell" : "bg-card hover:bg-soft",
+              g.key === group.key ? "bg-ink text-shell" : "bg-card hover:bg-soft",
             )}
           >
-            {t.label}
+            {g.label}
           </Link>
         ))}
       </nav>
+      <div className="sm:bg-card sm:rounded-card shrink-0 overflow-hidden">
+        <nav
+          aria-label={`${group.label} pages`}
+          className="hidden gap-6 overflow-x-auto px-6 sm:flex"
+        >
+          {group.tabs.map((t) => (
+            <Link
+              key={t.key}
+              href={tabHref(t.key)}
+              aria-current={tab === t.key ? "page" : undefined}
+              className={cn(
+                "border-b-2 pt-4 pb-3.5 text-[15px] whitespace-nowrap transition-colors",
+                tab === t.key
+                  ? "border-ink text-ink font-semibold"
+                  : "text-mute hover:text-ink border-transparent",
+              )}
+            >
+              {t.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="sm:hidden">
+          <SettingsPagePicker
+            label={`${group.label} pages`}
+            value={tab}
+            options={group.tabs.map((t) => ({
+              value: t.key,
+              label: t.label,
+              href: tabHref(t.key),
+            }))}
+          />
+        </div>
+      </div>
       <Suspense>
         {tab === "billing" ? (
           <BillingTab view={await getBilling(user).catch(() => "error" as const)} />

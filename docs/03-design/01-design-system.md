@@ -330,6 +330,24 @@ Reference: option B in `docs/03-design/reference/tabs-options.html` (click the t
   `role="tab"` with `aria-selected` and roving tabindex. On phones a row scrolls sideways
   rather than wrapping. Never more than 6 options in a row; content swaps with a short fade.
 
+## Settings navigation (decided 2026-12-08: group tabs, then page tabs)
+
+Reference: option B in `docs/03-design/reference/settings-nav-options.html`.
+
+- Settings pages sit in five groups: **Workspace** (Users & Roles, Organisation, Industry &
+  wording, Dashboard, Billing, Audit log, Data protection), **Selling** (Pipeline stages,
+  Products, Sectors, Custom fields, Recommendations, Contracts), **Leads** (Lead profile, Lead
+  sources, Forms & booking, Duplicates, Handover), **Messaging** (Messaging rules, Templates, Automations, Do not
+  contact) and **Connections** (Integrations, Webhooks, API keys, API docs).
+- The groups are pill tabs under the page title. A group pill opens its first page.
+- The group's pages are underline tabs in a card under the pills: `--mute` text, the selected
+  page `--ink`, 600, with a 2px `--ink` underline. This is the one place two rows of tabs are
+  allowed; the second row uses underlines so the two levels read differently.
+- On phones the page tabs become one full-width pill select; the group pills scroll sideways.
+- URLs stay `?tab=<page>`; the group is worked out from the page, so old links keep working.
+- A new settings page joins one of the five groups. Do not add a sixth group without a design
+  decision.
+
 ## Pipeline board (decided: compact cards)
 
 Reference: option A in `docs/03-design/reference/kanban-options.html` (drag the cards). Styles

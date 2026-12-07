@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Settings Navigation Options</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="kit/tokens.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        font-family: var(--font);
+        background: var(--shell);
+        color: var(--ink);
+        padding: 40px 32px 80px;
+        font-size: var(--fs-body);
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      .wrap {
+        max-width: 1300px;
+        margin: auto;
+      }
+      .page-hd h1 {
+        font-size: 30px;
+        font-weight: 700;
+      }
+      .page-hd p {
+        color: var(--mute);
+        margin-top: 6px;
+        max-width: 820px;
+        line-height: 1.5;
+      }
+      .groups-key {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 18px 0 36px;
+      }
+      .groups-key span {
+        background: var(--soft);
+        border-radius: var(--r-pill);
+        padding: 6px 14px;
+        font-size: 14px;
+      }
+      .groups-key b {
+        font-weight: 600;
+      }
+      .opt {
+        margin-bottom: 56px;
+      }
+      .opt-hd {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 6px;
+        flex-wrap: wrap;
+      }
+      .badge {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: var(--ink);
+        color: var(--shell);
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        flex: none;
+      }
+      .opt-hd h2 {
+        font-size: 22px;
+        font-weight: 600;
+      }
+      .opt-hd .sp {
+        flex: 1;
+      }
+      .opt-desc {
+        color: var(--mute);
+        margin: 0 0 14px 48px;
+        line-height: 1.5;
+        max-width: 900px;
+      }
+      .seg {
+        display: inline-flex;
+        background: var(--soft);
+        border-radius: var(--r-pill);
+        padding: 3px;
+      }
+      .seg button {
+        border: 0;
+        background: none;
+        border-radius: var(--r-pill);
+        padding: 6px 14px;
+        font-size: 14px;
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--ink);
+        color: var(--shell);
+      }
+      .frame {
+        background: var(--main);
+        border-radius: var(--r-panel);
+        padding: 18px;
+        margin: 0 auto;
+        transition: max-width var(--t-base) var(--ease);
+        max-width: 1300px;
+        container-type: inline-size;
+      }
+      .frame.phone {
+        max-width: 390px;
+        padding: 12px;
+        border-radius: 26px;
+      }
+      .app-title {
+        font-size: var(--fs-page-title);
+        font-weight: 700;
+        padding: 4px 6px 14px;
+      }
+
+      /* shared setting page */
+      .content {
+        background: var(--card);
+        border-radius: var(--r-card);
+        padding: var(--pad-card);
+        min-height: 460px;
+        min-width: 0;
+        flex: 1;
+      }
+      .crumb {
+        font-size: 13px;
+        color: var(--mute);
+        margin-bottom: 6px;
+      }
+      .content h3 {
+        font-size: var(--fs-card-title);
+        font-weight: 600;
+      }
+      .content .lede {
+        color: var(--mute);
+        margin: 6px 0 20px;
+        line-height: 1.5;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: var(--soft);
+        border-radius: var(--r-row);
+        padding: 14px 16px;
+        margin-bottom: 8px;
+      }
+      .row .dot {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: var(--card);
+        flex: none;
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .row .t {
+        flex: 1;
+        min-width: 0;
+      }
+      .row .t b {
+        display: block;
+        font-weight: 600;
+      }
+      .row .t small {
+        color: var(--mute);
+        font-size: 14px;
+      }
+      .pill {
+        font-size: 13px;
+        border-radius: var(--r-pill);
+        padding: 4px 10px;
+        background: var(--card);
+        white-space: nowrap;
+      }
+      .back {
+        display: none;
+        border: 0;
+        background: var(--soft);
+        border-radius: var(--r-pill);
+        padding: 8px 14px;
+        font-size: 14px;
+        margin-bottom: 14px;
+      }
+
+      /* ---------- A: grouped side menu ---------- */
+      .a-layout {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+      }
+      .a-nav {
+        width: 240px;
+        flex: none;
+        background: var(--card);
+        border-radius: var(--r-card);
+        padding: 14px 10px;
+        max-height: 640px;
+        overflow: auto;
+      }
+      .a-search {
+        color: var(--mute);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--soft);
+        border-radius: var(--r-pill);
+        height: 40px;
+        padding: 0 14px;
+        margin: 0 4px 10px;
+      }
+      .a-search input {
+        border: 0;
+        background: none;
+        outline: none;
+        flex: 1;
+        min-width: 0;
+        font: inherit;
+        font-size: 14px;
+      }
+      .a-group {
+        font-size: var(--fs-label);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mute);
+        font-weight: 600;
+        padding: 14px 12px 6px;
+      }
+      .a-item {
+        display: block;
+        width: 100%;
+        text-align: left;
+        border: 0;
+        background: none;
+        border-radius: 12px;
+        padding: 8px 12px;
+        font-size: 15px;
+      }
+      .a-item:hover {
+        background: var(--soft);
+      }
+      .a-item[aria-current="page"] {
+        background: var(--ink);
+        color: var(--shell);
+      }
+      .a-empty {
+        color: var(--mute);
+        font-size: 14px;
+        padding: 10px 12px;
+      }
+      .a-picker {
+        display: none;
+      }
+      @container (max-width: 640px) {
+        .a-layout {
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .a-nav {
+          display: none;
+        }
+        .a-picker {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          width: 100%;
+          border: 0;
+          background: var(--card);
+          border-radius: var(--r-pill);
+          height: var(--h-field);
+          padding: 0 18px;
+          text-align: left;
+        }
+        .a-picker span {
+          flex: 1;
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .a-picker small {
+          color: var(--mute);
+        }
+        .a-layout.sheet-open .a-nav {
+          display: block;
+          width: 100%;
+          max-height: 420px;
+          overflow: auto;
+        }
+        .content {
+          padding: var(--pad-card-phone);
+        }
+      }
+
+      /* ---------- B: group tabs + section tabs ---------- */
+      .b-groups {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        scrollbar-width: none;
+      }
+      .b-groups button {
+        border: 0;
+        background: var(--card);
+        border-radius: var(--r-pill);
+        padding: 10px 18px;
+        white-space: nowrap;
+        font-size: 15px;
+      }
+      .b-groups button[aria-current="true"] {
+        background: var(--ink);
+        color: var(--shell);
+      }
+      .b-card {
+        background: var(--card);
+        border-radius: var(--r-card);
+        margin-top: 12px;
+        overflow: hidden;
+      }
+      .b-subs {
+        display: flex;
+        gap: 22px;
+        padding: 0 var(--pad-card);
+        border-bottom: 1px solid var(--line);
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .b-subs button {
+        border: 0;
+        background: none;
+        padding: 16px 0 14px;
+        white-space: nowrap;
+        color: var(--mute);
+        border-bottom: 2px solid transparent;
+        font-size: 15px;
+      }
+      .b-subs button[aria-current="page"] {
+        color: var(--ink);
+        border-color: var(--ink);
+        font-weight: 600;
+      }
+      .b-card .content {
+        border-radius: 0;
+      }
+      .b-select {
+        display: none;
+      }
+      @container (max-width: 640px) {
+        .b-subs {
+          display: none;
+        }
+        .b-select {
+          display: block;
+          padding: 14px var(--pad-card-phone) 0;
+        }
+        .b-select select {
+          width: 100%;
+          height: var(--h-field);
+          border: 0;
+          background: var(--soft);
+          border-radius: var(--r-pill);
+          padding: 0 16px;
+          font: inherit;
+        }
+        .b-card .content {
+          padding: var(--pad-card-phone);
+        }
+      }
+
+      /* ---------- C: overview hub ---------- */
+      .c-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        gap: 14px;
+      }
+      .c-card {
+        background: var(--card);
+        border-radius: var(--r-card);
+        padding: 22px;
+      }
+      .c-card h3 {
+        font-size: 19px;
+        font-weight: 600;
+      }
+      .c-card p {
+        color: var(--mute);
+        font-size: 14px;
+        margin: 4px 0 12px;
+        line-height: 1.45;
+      }
+      .c-card .status {
+        display: inline-block;
+        font-size: 13px;
+        background: var(--signal);
+        color: var(--signal-fg);
+        border-radius: var(--r-pill);
+        padding: 3px 10px;
+        margin-bottom: 10px;
+      }
+      .c-link {
+        display: flex;
+        justify-content: space-between;
+        width: 100%;
+        border: 0;
+        background: none;
+        text-align: left;
+        padding: 9px 0;
+        border-top: 1px solid var(--line);
+        font-size: 15px;
+      }
+      .c-link:hover {
+        text-decoration: underline;
+      }
+      .c-link span:last-child {
+        color: var(--mute);
+      }
+      .c-detail {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+      }
+      .c-side {
+        width: 220px;
+        flex: none;
+        background: var(--card);
+        border-radius: var(--r-card);
+        padding: 14px 10px;
+      }
+      .c-side .back {
+        display: inline-block;
+        margin: 0 4px 10px;
+      }
+      @container (max-width: 640px) {
+        .c-side {
+          display: none;
+        }
+        .c-detail {
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .content .back {
+          display: inline-block;
+        }
+        .content {
+          padding: var(--pad-card-phone);
+        }
+      }
+      @media (max-width: 600px) {
+        body {
+          padding: 24px 12px 60px;
+        }
+        .opt-desc {
+          margin-left: 0;
+        }
+        .frame {
+          padding: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="page-hd">
+        <h1>Settings navigation</h1>
+        <p>
+          Settings has 25 tabs in one row. All three options sort them into the same five groups.
+          They differ only in how you move between groups and pages. Click around each one, and
+          use "Phone" to see it at 390px.
+        </p>
+      </div>
+      <div class="groups-key" id="key"></div>
+
+      <section class="opt" data-opt="a">
+        <div class="opt-hd">
+          <div class="badge">A</div>
+          <h2>Grouped side menu</h2>
+          <div class="sp"></div>
+          <div class="seg"><button aria-pressed="true" data-w="desk">Desktop</button><button aria-pressed="false" data-w="phone">Phone</button></div>
+        </div>
+        <p class="opt-desc">
+          A left menu shows every page under its group heading, with a search box on top. Nothing
+          is hidden, so one click reaches any page. On a phone the menu folds into a button that
+          shows where you are and opens the full list.
+        </p>
+        <div class="frame" id="a"></div>
+      </section>
+
+      <section class="opt" data-opt="b">
+        <div class="opt-hd">
+          <div class="badge">B</div>
+          <h2>Group tabs, then page tabs</h2>
+          <div class="sp"></div>
+          <div class="seg"><button aria-pressed="true" data-w="desk">Desktop</button><button aria-pressed="false" data-w="phone">Phone</button></div>
+        </div>
+        <p class="opt-desc">
+          Five group pills on top and the group's pages as tabs in the card. It's closest to
+          today's design and gives the content the full width. Reaching a page in another group
+          takes two clicks. On a phone the page tabs become a dropdown.
+        </p>
+        <div class="frame" id="b"></div>
+      </section>
+
+      <section class="opt" data-opt="c">
+        <div class="opt-hd">
+          <div class="badge">C</div>
+          <h2>Overview first</h2>
+          <div class="sp"></div>
+          <div class="seg"><button aria-pressed="true" data-w="desk">Desktop</button><button aria-pressed="false" data-w="phone">Phone</button></div>
+        </div>
+        <p class="opt-desc">
+          Settings opens on five cards, one per group, each with a one-line status and links to
+          its pages. Opening a page shows only that group's pages beside it, with a way back to
+          the overview. It's the friendliest for new admins, and it takes one extra step for
+          people who already know where they're going.
+        </p>
+        <div class="frame" id="c"></div>
+      </section>
+    </div>
+
+    <script>
+      const GROUPS = [
+        {
+          key: "workspace",
+          name: "Workspace",
+          desc: "Your company, your people, billing and compliance.",
+          status: "4 users · trial, 9 days left",
+          items: [
+            ["Organisation", "Company name, logo, currency and time zone."],
+            ["Users & Roles", "Who can sign in and what each role can do."],
+            ["Industry & wording", "The words the app uses for your kind of business."],
+            ["Dashboard", "Which cards the dashboard shows."],
+            ["Billing", "Plan, payment method and invoices."],
+            ["Audit log", "Every change made in the workspace, by whom and when."],
+            ["Data protection", "Export or delete a person's data on request."],
+          ],
+        },
+        {
+          key: "selling",
+          name: "Selling",
+          desc: "How deals move from first call to signed contract.",
+          status: "7 stages · 24 products",
+          items: [
+            ["Pipeline stages", "The stages a deal moves through, and their order."],
+            ["Products", "What you sell, with prices in ngwee and kwacha."],
+            ["Sectors", "Industries you sell into, used for grading."],
+            ["Custom fields", "Extra fields on accounts and deals."],
+            ["Recommendations", "Rules behind the next best action on each deal."],
+            ["Contracts", "Contract templates, terms and renewal reminders."],
+          ],
+        },
+        {
+          key: "leads",
+          name: "Leads",
+          desc: "Where leads come from and what happens to them.",
+          status: "3 sources active",
+          items: [
+            ["Lead profile", "The kind of company you want to find."],
+            ["Lead sources", "Forms, webhooks and searches that bring leads in."],
+            ["Duplicates", "How duplicate leads and accounts are matched and merged."],
+            ["Handover", "When a lead becomes an account, and who gets it."],
+          ],
+        },
+        {
+          key: "messaging",
+          name: "Messaging",
+          desc: "How you talk to customers, and who you must not contact.",
+          status: "12 templates · 2 automations",
+          items: [
+            ["Messaging rules", "Quiet hours, sending limits and sender names."],
+            ["Templates", "Saved email and SMS messages."],
+            ["Automations", "Messages that send themselves when something happens."],
+            ["Do not contact", "People and numbers that must never be messaged."],
+          ],
+        },
+        {
+          key: "connections",
+          name: "Connections",
+          desc: "Other systems that send data to the CRM or receive it.",
+          status: "BalloAds connected · last call 2h ago",
+          items: [
+            ["Integrations", "BalloAds, ERP, eSPF and email, with their call log."],
+            ["Webhooks", "Secrets and endpoints for incoming webhooks."],
+            ["API keys", "Keys for systems that call the CRM API."],
+            ["API docs", "Reference for every /api/v1 route."],
+          ],
+        },
+      ];
+      const ALL = GROUPS.flatMap((g) => g.items.map(([name, desc]) => ({ g, name, desc })));
+      const SAMPLE = {
+        "Pipeline stages": [["Prospect", "10%"], ["Qualify", "25%"], ["Propose", "50%"], ["Negotiate", "75%"], ["Won", "100%"]],
+        Integrations: [["BalloAds", "Connected"], ["ERP", "Push on won"], ["eSPF", "Syncing"], ["Email inbound", "Connected"]],
+        "Users & Roles": [["Mwila Banda", "Admin"], ["Chanda Phiri", "Sales manager"], ["Natasha Zulu", "Sales rep"], ["Kondwani Tembo", "Sales rep"]],
+      };
+      const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      function page(it, back) {
+        const rows = (SAMPLE[it.name] || [["First item", "Active"], ["Second item", "Active"], ["Third item", "Off"]])
+          .map(([t, p]) => `<div class="row"><div class="dot">${esc(t[0])}</div><div class="t"><b>${esc(t)}</b><small>Last changed 3 days ago</small></div><span class="pill">${esc(p)}</span></div>`)
+          .join("");
+        return `<div class="content">${back ? `<button class="back" data-back>← All settings</button>` : ""}<div class="crumb">Settings / ${esc(it.g.name)}</div><h3>${esc(it.name)}</h3><p class="lede">${esc(it.desc)}</p>${rows}</div>`;
+      }
+
+      document.getElementById("key").innerHTML = GROUPS.map(
+        (g) => `<span><b>${g.name}</b> · ${g.items.length}</span>`,
+      ).join("");
+
+      /* A */
+      const A = { cur: ALL[0], q: "", sheet: false };
+      function renderA() {
+        const el = document.getElementById("a");
+        const q = A.q.trim().toLowerCase();
+        const nav = GROUPS.map((g) => {
+          const items = g.items.filter(([n, d]) => !q || (n + " " + d).toLowerCase().includes(q));
+          if (!items.length) return "";
+          return `<div class="a-group">${g.name}</div>` + items.map(([n]) => `<button class="a-item" data-go="${esc(n)}" ${A.cur.name === n ? 'aria-current="page"' : ""}>${esc(n)}</button>`).join("");
+        }).join("");
+        el.innerHTML = `<div class="app-title">Settings</div><div class="a-layout ${A.sheet ? "sheet-open" : ""}">
+          <button class="a-picker" data-sheet aria-expanded="${A.sheet}"><span><small>${esc(A.cur.g.name)} /</small> ${esc(A.cur.name)}</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="transform:rotate(${A.sheet ? 180 : 0}deg)"><path d="m6 9 6 6 6-6"/></svg></button>
+          <nav class="a-nav" aria-label="Settings sections"><label class="a-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input placeholder="Search settings" value="${esc(A.q)}" aria-label="Search settings" /></label>${nav || '<div class="a-empty">No settings match.</div>'}</nav>
+          ${page(A.cur)}</div>`;
+        const inp = el.querySelector("input");
+        inp.oninput = (e) => { A.q = e.target.value; renderA(); const i = el.querySelector("input"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
+        el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { A.cur = ALL.find((x) => x.name === b.dataset.go); A.sheet = false; renderA(); }));
+        el.querySelector("[data-sheet]").onclick = () => { A.sheet = !A.sheet; renderA(); };
+      }
+
+      /* B */
+      const B = { g: GROUPS[0], cur: ALL[0] };
+      function renderB() {
+        const el = document.getElementById("b");
+        const items = ALL.filter((x) => x.g === B.g);
+        el.innerHTML = `<div class="app-title">Settings</div>
+          <div class="b-groups" role="tablist">${GROUPS.map((g) => `<button data-g="${g.key}" aria-current="${g === B.g}">${g.name}</button>`).join("")}</div>
+          <div class="b-card"><div class="b-subs">${items.map((x) => `<button data-go="${esc(x.name)}" ${x === B.cur ? 'aria-current="page"' : ""}>${esc(x.name)}</button>`).join("")}</div>
+          <div class="b-select"><select aria-label="${B.g.name} pages">${items.map((x) => `<option ${x === B.cur ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
+          ${page(B.cur)}</div>`;
+        el.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { B.g = GROUPS.find((g) => g.key === b.dataset.g); B.cur = ALL.find((x) => x.g === B.g); renderB(); }));
+        el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { B.cur = ALL.find((x) => x.name === b.dataset.go); renderB(); }));
+        el.querySelector("select").onchange = (e) => { B.cur = ALL.find((x) => x.name === e.target.value); renderB(); };
+      }
+
+      /* C */
+      const C = { cur: null };
+      function renderC() {
+        const el = document.getElementById("c");
+        if (!C.cur) {
+          el.innerHTML = `<div class="app-title">Settings</div><div class="c-grid">${GROUPS.map((g) => `<div class="c-card"><h3>${g.name}</h3><p>${g.desc}</p><span class="status">${g.status}</span>${g.items.map(([n]) => `<button class="c-link" data-go="${esc(n)}"><span>${esc(n)}</span><span>›</span></button>`).join("")}</div>`).join("")}</div>`;
+        } else {
+          const sib = ALL.filter((x) => x.g === C.cur.g);
+          el.innerHTML = `<div class="app-title">Settings</div><div class="c-detail"><nav class="c-side" aria-label="${C.cur.g.name}"><button class="back" data-back>← All settings</button><div class="a-group">${C.cur.g.name}</div>${sib.map((x) => `<button class="a-item" data-go="${esc(x.name)}" ${x === C.cur ? 'aria-current="page"' : ""}>${esc(x.name)}</button>`).join("")}</nav>${page(C.cur, true)}</div>`;
+        }
+        el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { C.cur = ALL.find((x) => x.name === b.dataset.go); renderC(); }));
+        el.querySelectorAll("[data-back]").forEach((b) => (b.onclick = () => { C.cur = null; renderC(); }));
+      }
+
+      renderA(); renderB(); renderC();
+      document.querySelectorAll(".opt").forEach((sec) => {
+        const frame = sec.querySelector(".frame");
+        sec.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => {
+          sec.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+          frame.classList.toggle("phone", b.dataset.w === "phone");
+        }));
+      });
+    </script>
+  </body>
+</html>
