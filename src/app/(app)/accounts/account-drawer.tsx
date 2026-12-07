@@ -19,6 +19,7 @@ import { FilesPanel } from "@/components/files/files-panel";
 import { HandoverPanel } from "@/components/handover/handover-panel";
 import { openCasesLabel } from "@/modules/cases/service";
 import { SEVERITY_LABEL, type SeverityCount } from "@/modules/cases/types";
+import { CapturePanel } from "@/components/capture/capture-panel";
 import { NextActionCard } from "@/components/nextaction/next-action-card";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { useFormat } from "@/components/shared/organisation-locale";
@@ -289,6 +290,7 @@ export function AccountDrawer({
             className="grid grid-cols-2 gap-2.5 text-sm"
           />
           <HandoverPanel key={`handover-${account.id}`} accountId={account.id} />
+          <CapturePanel key={`capture-${account.id}`} type="account" id={account.id} />
           <NextActionCard key={`nba-${account.id}`} type="account" id={account.id} />
           <TasksPanel key={`tasks-${account.id}`} type="account" id={account.id} />
           <FilesPanel key={`files-${account.id}`} type="account" id={account.id} />

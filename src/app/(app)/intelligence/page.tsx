@@ -20,6 +20,10 @@ import {
 } from "@/modules/intelligence/insights/board";
 import { getInsightBoard, listInsights, parseInsightFilter } from "@/modules/intelligence/queries";
 
+import { WinLossCard } from "@/components/winloss/win-loss-card";
+import { getIndustryView } from "@/modules/industry/queries";
+import { getWinLoss } from "@/modules/winloss/queries";
+
 import { InsightsFeed, InsightsLoadError } from "./insights-feed";
 
 export const metadata: Metadata = { title: "Intelligence" };
@@ -45,7 +49,7 @@ export default async function IntelligencePage({
   const range = { from: one(params.cfrom), to: one(params.cto) };
   const calibrates = CALIBRATION_ROLES.includes(user.role);
   const now = new Date();
-  const [fmt, feed, winRates, h2h, calibration] = await Promise.all([
+  const [fmt, feed, winRates, h2h, calibration, winLoss, industry] = await Promise.all([
     formatterFor(user.organisationId),
     // Every open insight: the briefing and the week count them all; the board filters.
     listInsights(user, { severity: null }, now)
@@ -66,7 +70,14 @@ export default async function IntelligencePage({
           () => "error" as const,
         )
       : null,
+    // E21-10: why deals are won and lost.
+    getWinLoss(user, now).catch(() => "error" as const),
+    getIndustryView(user.organisationId),
   ]);
+  const winLossWords = {
+    deals: industry.vocabulary.nouns.deal.many.toLowerCase(),
+    groups: industry.vocabulary.nouns.sector.many.toLowerCase(),
+  };
 
   let top: React.ReactNode;
   if (feed === "error") {
@@ -146,6 +157,7 @@ export default async function IntelligencePage({
           <CompetitorWinRates view={winRates} />
         </>
       )}
+      <WinLossCard view={winLoss} words={winLossWords} />
       {calibration && <CalibrationReport view={calibration} />}
     </>
   );

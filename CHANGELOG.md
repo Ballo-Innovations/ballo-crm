@@ -9,6 +9,16 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Capture from a voice note or transcript (E21-09): in an account or deal, paste notes, record or
+  upload a voice note (up to 8 MB, transcribed by Brutus), and get a draft of what to record: the
+  kind (call, meeting, demo, note), a summary, a follow-up task and a stage change. Everything is
+  editable before saving; saving logs the engagement with the transcript kept, rescoring the
+  account, adds the task and moves the stage. Without Brutus the draft is built by rules.
+- Win and loss insights (E21-10): the Insights tab says why the organisation wins and loses, from
+  at least 10 of its own closed deals: rate by group and by source, engaged against quiet deals,
+  days to close, the stage where lost deals stall and the common loss reasons. Brutus words a
+  short summary that may only use those findings.
+
 - Promo codes and a simpler sign-up: the Company field is now an optional Workspace (company,
   institution, etc.), named after the person when left blank; Email instead of Work email; a
   Confirm password field; name and email, then the two passwords, side by side. "Have a promo
