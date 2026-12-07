@@ -15,6 +15,9 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS build
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+# next build type-checks the whole app in one process; past ~2 GB (Node's default heap) it
+# aborts with "JavaScript heap out of memory". 3 GB matches the verify gate's typecheck limit.
+ENV NODE_OPTIONS=--max-old-space-size=3072
 RUN pnpm build
 
 FROM deps AS migrate
