@@ -86,3 +86,39 @@ describe("win and loss insights (E21-10)", () => {
     expect(winLossPrompt(w.findings, "Church")).toContain("- You won 6 of 12 closed deals (50%).");
   });
 });
+
+describe("win and loss insights, the quieter cases (E21-10)", () => {
+  it("says only the overall rate when every deal was won in one group from one source", () => {
+    const all = Array.from({ length: 10 }, () => deal({ won: true, engagements: 5 }));
+    const w = winLoss(all, words);
+    if (!w.enough) throw new Error("expected enough");
+    expect(w.engagement).toBeNull();
+    expect(w.days).toEqual({ won: 30, lost: null });
+    expect(w.stall).toBeNull();
+    expect(w.lossReasons).toEqual([]);
+    expect(w.findings).toEqual(["You won 10 of 10 closed deals (100%)."]);
+  });
+
+  it("leaves out comparisons that show no difference, and a stall with no won deal to compare", () => {
+    // Two groups and two sources at the same rate, engaged and quiet at the same rate.
+    const even: ClosedDeal[] = [
+      ...[0, 1, 2, 3].map((i) =>
+        deal({ won: i < 2, group: "A", source: "X", engagements: i % 2 ? 3 : 0 }),
+      ),
+      ...[0, 1, 2, 3].map((i) =>
+        deal({ won: i < 2, group: "B", source: "Y", engagements: i % 2 ? 0 : 3 }),
+      ),
+      deal({ group: "C", source: "Z", stageDays: { Qualify: 7, Draft: 7 } }),
+      deal({ won: true, group: "C", source: "Z" }),
+    ];
+    const w = winLoss(even, words);
+    if (!w.enough) throw new Error("expected enough");
+    expect(w.groups.map((g) => g.name)).toEqual(["A", "B"]);
+    expect(w.engagement).not.toBeNull();
+    expect(w.stall).toEqual({ stage: "Draft", lostDays: 1, wonDays: null });
+    expect(w.findings.some((f) => f.includes("wins most often"))).toBe(false);
+    expect(w.findings.some((f) => f.includes("from X") || f.includes("from Y"))).toBe(false);
+    expect(w.findings.some((f) => f.includes("calls, visits or messages"))).toBe(false);
+    expect(w.findings).toContain("Lost deals sat longest in Draft, 1 days on average.");
+  });
+});
