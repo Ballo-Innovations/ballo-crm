@@ -224,6 +224,7 @@ enum OrganisationStatus {
 
 /// A customer company (tenant). Every business record belongs to exactly one (ADR-005).
 model Organisation {
+  publicPages            PublicPage[]
   id                     String                  @id @default(cuid())
   name                   String
   /// Short name for links that have no signed-in user: the enquiry form, webhooks.
@@ -2823,4 +2824,41 @@ model Dismissal {
 
   @@unique([organisationId, userId, kind, itemKey])
   @@index([organisationId, userId, kind])
+}
+
+enum PublicPageKind {
+  FORM
+  BOOKING
+}
+
+/// A public form or booking page at /f/<organisation>/<slug> (E21-12). A form's submissions
+/// become leads; a booking page's become a lead, a Booking, and a task for the host.
+model PublicPage {
+  id             String         @id @default(cuid())
+  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  slug           String
+  kind           PublicPageKind
+  title          String
+  intro          String?
+  /// The questions, in order: [{ key, label, type, required }] (types.ts, pageFieldSchema).
+  fields         Json           @default("[]")
+  /// The marketing consent question; null asks none.
+  consentText    String?
+  thankYou       String
+  active         Boolean        @default(true)
+  /// Booking pages only: meeting length, who can be booked, on which weekdays (0 Sunday) and
+  /// between which minutes of the day in the organisation's time zone.
+  minutes        Int?
+  ownerIds       String[]
+  weekdays       Int[]
+  startMinute    Int?
+  endMinute      Int?
+  /// The meeting type its bookings are made under.
+  meetingTypeId  String?
+  submissions    Int            @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([organisationId, slug])
 }

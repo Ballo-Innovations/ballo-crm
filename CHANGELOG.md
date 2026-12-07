@@ -9,6 +9,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Public forms and booking pages (E21-12): admins build them in Settings, Forms & booking, each
+  at /f/<organisation>/<address>, with its own questions (short or long answer, email, phone,
+  tick box), introduction, consent question and thank-you text. Answers become leads (or are
+  logged on an existing contact) with consent recorded; people on the do-not-contact list get
+  no lead, no recorded consent and no email. Booking pages offer the open times of the chosen
+  people for the next two weeks on the chosen days and hours, shared out evenly; a booking
+  makes a Booking, a meeting task for the host and an emailed confirmation. Sends are rate
+  limited per visitor, and a hidden field catches bots.
 - Capture from a voice note or transcript (E21-09): in an account or deal, paste notes, record or
   upload a voice note (up to 8 MB, transcribed by Brutus), and get a draft of what to record: the
   kind (call, meeting, demo, note), a summary, a follow-up task and a stage change. Everything is
@@ -18,7 +26,6 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   at least 10 of its own closed deals: rate by group and by source, engaged against quiet deals,
   days to close, the stage where lost deals stall and the common loss reasons. Brutus words a
   short summary that may only use those findings.
-
 - Promo codes and a simpler sign-up: the Company field is now an optional Workspace (company,
   institution, etc.), named after the person when left blank; Email instead of Work email; a
   Confirm password field; name and email, then the two passwords, side by side. "Have a promo

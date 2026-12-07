@@ -23,10 +23,12 @@ const PUBLIC_EXACT = new Set([
 // "/quote/<token>" is a quote's buyer page (E15-04): the token is the secret, as for signing.
 // "/m/<code>" is a proof item a rep sent (E15-09): case studies and datasheets made to share.
 // "/checkin/<token>" is an event's self check-in link and QR code (E21-13): the token is the secret.
+// "/f/<org>/<slug>" is a public form or booking page (E21-12): the address names the organisation.
 const PUBLIC_PREFIXES = [
   "/api/auth/",
   "/sign/",
   "/checkin/",
+  "/f/",
   "/quote/",
   "/m/",
   "/reset-password/",
