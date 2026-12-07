@@ -202,6 +202,14 @@ case "$action" in
     trap 'rm -rf "$tmp"' EXIT
     tar -x --no-same-owner --no-same-permissions -C "$tmp" -f -
     [ -f "$tmp/Dockerfile" ] || die "build: no Dockerfile in the upload"
+    # One heavy job at a time: two image builds, or a build next to a verify run, do not fit in
+    # the host's memory together. Shares verify's lock; the source is read first so a waiting
+    # build does not hold the SSH upload open.
+    exec 9>/var/lib/ballocrm/verify.lock
+    if ! flock -n 9; then
+      echo "build: waiting for another build or verify run to finish"
+      flock -w 3600 9 || die "build: another build or verify run is still going after 1 hour"
+    fi
     for target in runner migrate; do
       image="ballo-crm"
       [ "$target" = "migrate" ] && image="ballo-crm-migrate"
