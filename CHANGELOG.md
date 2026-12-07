@@ -9,6 +9,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Brutus floats in the bottom-right corner again as the avatar alone; on hover or keyboard focus
+  it grows into the "Ask Brutus ⌘J" pill. It leaves the top bar, and pages keep room at the
+  bottom so it never covers the last row.
 - Public forms and booking pages (E21-12): admins build them in Settings, Forms & booking, each
   at /f/<organisation>/<address>, with its own questions (short or long answer, email, phone,
   tick box), introduction, consent question and thank-you text. Answers become leads (or are

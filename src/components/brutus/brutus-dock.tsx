@@ -132,12 +132,14 @@ export function BrutusRecordButton() {
 }
 
 /**
- * Brutus lives in the top bar on every screen, so it never covers a page's rows or controls: an
- * "Ask Brutus ⌘J" pill on a wide screen, the avatar alone below 1280px and on a phone.
+ * Brutus floats in the bottom-right corner of every screen as the avatar alone, so it covers as
+ * little as possible. On hover or keyboard focus it grows to the left into the "Ask Brutus ⌘J"
+ * pill. Hidden while Brutus is open. Pages leave room at the bottom (AppShell's main) so a list
+ * can scroll clear of it.
  */
-export function BrutusTopBarButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+export function BrutusFloatingButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   const desktop = useDesktop();
-  if (desktop === null) return null;
+  if (desktop === null || open) return null;
   return (
     <button
       type="button"
@@ -145,15 +147,11 @@ export function BrutusTopBarButton({ open, onOpen }: { open: boolean; onOpen: ()
       aria-label="Ask Brutus"
       aria-expanded={open}
       aria-controls="brutus"
-      className={cn(
-        "bg-card ring-signal hover:bg-soft flex h-11 shrink-0 items-center justify-center gap-2 rounded-full text-sm font-semibold whitespace-nowrap ring-2",
-        // The label only on wide screens: the top bar has no room for it below xl.
-        desktop ? "w-11 xl:w-auto xl:py-1 xl:pr-4 xl:pl-1" : "w-11",
-      )}
+      className="group bg-card ring-signal hover:bg-soft focus-visible:bg-soft fixed right-4 bottom-4 z-40 flex h-11 items-center rounded-full px-[5px] text-sm font-semibold whitespace-nowrap shadow-lg ring-2 md:right-6 md:bottom-6"
     >
       <BrutusAvatar size={34} />
       {desktop && (
-        <span className="hidden items-center gap-2 xl:flex">
+        <span className="flex max-w-0 items-center gap-2 overflow-hidden opacity-0 transition-[max-width,opacity,padding] duration-200 group-hover:max-w-48 group-hover:pr-3 group-hover:pl-2 group-hover:opacity-100 group-focus-visible:max-w-48 group-focus-visible:pr-3 group-focus-visible:pl-2 group-focus-visible:opacity-100 motion-reduce:transition-none">
           <span>Ask Brutus</span>
           <kbd className="text-mute font-sans text-xs">⌘J</kbd>
         </span>

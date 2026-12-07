@@ -11,11 +11,7 @@ import { OrganisationSwitcher } from "@/components/shell/organisation-switcher";
 import { ReadOnlyBanner } from "@/components/shell/read-only-banner";
 import { CompassMark } from "@/components/shared/compass-mark";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
-import {
-  BrutusIsland,
-  BrutusOpener,
-  BrutusTopBarButton,
-} from "@/components/brutus/brutus-dock";
+import { BrutusIsland, BrutusOpener, BrutusFloatingButton } from "@/components/brutus/brutus-dock";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
 import { matchTab } from "@/components/shell/section-tabs";
@@ -337,7 +333,6 @@ export function AppShell({
               </button>
 
               <div className="ml-auto flex items-center gap-2">
-                <BrutusTopBarButton open={brutusOpen} onOpen={() => setBrutusOpen(true)} />
                 <QuickAdd role={user.role} />
                 {can(user, "records.view") && <TasksButton />}
                 <NotificationBell
@@ -358,7 +353,7 @@ export function AppShell({
             <main
               id="main"
               tabIndex={-1}
-              className="flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-3 pt-4 pb-5 outline-none md:px-7 md:pt-[22px] md:pb-7"
+              className="flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-3 pt-4 pb-20 outline-none md:px-7 md:pt-[22px] md:pb-24"
             >
               {children}
             </main>
@@ -389,6 +384,7 @@ export function AppShell({
             </div>
           </div>
         </div>
+        <BrutusFloatingButton open={brutusOpen} onOpen={() => setBrutusOpen(true)} />
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} nav={nav} role={user.role} />
       </div>
     </BrutusOpener.Provider>
