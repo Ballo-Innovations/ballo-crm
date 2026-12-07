@@ -260,7 +260,8 @@ export function readCardReply(body: unknown): CardContact | null {
   if (success !== true || !data || !Array.isArray(data.contacts)) return null;
   const c = data.contacts[0] as Record<string, unknown> | undefined;
   if (!c) return null;
-  const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : undefined);
+  const s = (v: unknown) =>
+    typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : undefined;
   const custom = (c.customFields ?? {}) as Record<string, unknown>;
   const out: CardContact = {
     firstName: s(c.firstName),
@@ -293,7 +294,11 @@ export async function readBusinessCard(
       url: `${url.replace(/\/+$/, "")}/brutus/v1/tasks`,
       apiKey,
       timeoutMs: CARD_TIMEOUT_MS,
-      body: { productId: BRUTUS_PRODUCT_ID, taskType: "contact-extract", payload: { images: [image] } },
+      body: {
+        productId: BRUTUS_PRODUCT_ID,
+        taskType: "contact-extract",
+        payload: { images: [image] },
+      },
     });
     if (res.status < 200 || res.status >= 300) {
       ready.warn(`[llm] card: Brutus answered ${res.status}`);
@@ -302,6 +307,53 @@ export async function readBusinessCard(
     return readCardReply(res.body);
   } catch (err) {
     process.stderr.write(`[llm] card: ${String(err)}\n`);
+    return null;
+  }
+}
+
+/** Transcribing a voice note runs a speech model: give it longer than text work. */
+export const TRANSCRIBE_TIMEOUT_MS = 60_000;
+/** A voice note of a few minutes; larger files are refused before any call. */
+export const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+
+/** The text in a `transcribe` reply, or null. Pure; exported for tests. */
+export function readTranscriptReply(body: unknown): string | null {
+  if (!body || typeof body !== "object") return null;
+  const { success, data } = body as { success?: unknown; data?: { text?: unknown } | null };
+  if (success !== true || !data || typeof data.text !== "string") return null;
+  const text = data.text.trim();
+  return text ? text : null;
+}
+
+/**
+ * E21-09: the words in a voice note (a `data:audio/...` URL), transcribed by Brutus. Null, never
+ * a throw, when the plan has no AI, the allowance is used up, the key is unset, or Brutus fails:
+ * the person then types or pastes what was said. Not cached: recordings differ.
+ */
+export async function transcribeAudio(
+  organisationId: string,
+  audio: string,
+  deps: Partial<ExtractionDeps> = {},
+): Promise<string | null> {
+  try {
+    const ready = await aiDeps(organisationId, deps, {});
+    if (!ready) return null;
+    const { url, apiKey } = ready.env;
+    if (!url || !apiKey) return null;
+    if (!(await ready.budget.take("transcribe"))) return null;
+    const res = await ready.transport({
+      url: `${url.replace(/\/+$/, "")}/brutus/v1/tasks`,
+      apiKey,
+      timeoutMs: TRANSCRIBE_TIMEOUT_MS,
+      body: { productId: BRUTUS_PRODUCT_ID, taskType: "transcribe", payload: { audio } },
+    });
+    if (res.status < 200 || res.status >= 300) {
+      ready.warn(`[llm] transcribe: Brutus answered ${res.status}`);
+      return null;
+    }
+    return readTranscriptReply(res.body);
+  } catch (err) {
+    process.stderr.write(`[llm] transcribe: ${String(err)}\n`);
     return null;
   }
 }
