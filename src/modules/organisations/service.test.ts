@@ -90,8 +90,24 @@ describe("signupSchema", () => {
     name: "Natasha Mwanza",
     email: " Natasha@Kafue.co.zm ",
     password: "long-enough-1",
+    confirmPassword: "long-enough-1",
     company: "Kafue Valley Foods",
   };
+
+  it("leaves the workspace and promo code empty when they are not given", () => {
+    const out = signupSchema.parse({ ...valid, company: " " });
+    expect(out.company).toBeNull();
+    expect(out.promoCode).toBeNull();
+  });
+
+  it("refuses passwords that don't match, under Confirm password", () => {
+    const res = signupSchema.safeParse({ ...valid, confirmPassword: "other-password" });
+    expect(res.success).toBe(false);
+    expect(res.error?.issues[0]).toMatchObject({
+      path: ["confirmPassword"],
+      message: "The passwords don't match.",
+    });
+  });
 
   it("accepts a person, their company and a password, and tidies the email", () => {
     const out = signupSchema.parse(valid);
@@ -111,7 +127,7 @@ describe("signupSchema", () => {
     ["name", ""],
     ["email", "not-an-email"],
     ["password", "short"],
-    ["company", " "],
+    ["company", "x".repeat(81)],
   ])("refuses a bad %s", (field, value) => {
     expect(signupSchema.safeParse({ ...valid, [field]: value }).success).toBe(false);
   });
