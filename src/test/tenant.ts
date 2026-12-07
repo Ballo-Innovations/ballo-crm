@@ -57,6 +57,7 @@ const TENANT_TABLES = [
   "dealRoomView",
   "dealRoomStep",
   "dealRoom",
+  "publicPage",
   "booking",
   "meetingType",
   "availability",
