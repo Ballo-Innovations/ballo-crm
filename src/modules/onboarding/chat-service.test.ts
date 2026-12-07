@@ -85,6 +85,20 @@ describe("changing the kind", () => {
     expect(s.pack).toBe("church");
   });
 
+  it("does not read a kind out of a stage change before the kind is known", () => {
+    const s = talk("hello", "rename Consultation booked to First appointment");
+    expect(s.pack).toBeNull();
+    expect(s.pending).toBe("kind");
+    expect(kindFrom("we help mothers with maternity care")).toBe("clinic");
+  });
+
+  it("takes an address typed while asking who you serve as the website", () => {
+    const s = turn(talk("We're a clinic"), "https://mansaclinic.co.zm", ["Antenatal care"]);
+    expect(s.site).toBe("https://mansaclinic.co.zm");
+    expect(s.groups).toEqual([]);
+    expect(s.products).toEqual(["Antenatal care"]);
+  });
+
   it("asks to keep or replace the old groups, and does either", () => {
     const s = talk("We're a church in Ndola", "Youth, Choir");
     const switched = turn(s, "actually we're a business");

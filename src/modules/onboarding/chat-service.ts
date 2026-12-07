@@ -125,7 +125,10 @@ export const TEMPLATE_PRODUCTS: Record<string, readonly string[]> = {
 const KIND_RULES: readonly [string, RegExp][] = [
   ["church", /church|ministr|faith|worship|congregation|parish|mosque|fellowship|diocese/i],
   ["school", /school|college|universit|student|academ|pupil|nursery|kindergarten|tuition/i],
-  ["clinic", /clinic|health|hospital|patient|dental|medical|pharmac|doctor|surgery/i],
+  [
+    "clinic",
+    /clinic|health|hospital|patient|dental|medical|pharmac|doctor|surgery|maternity|midwi|nurs(e|ing)|physio/i,
+  ],
   ["ngo", /\bngo\b|charit|non-?profit|foundation|donor|\bgrants?\b|humanitarian/i],
   ["real-estate", /real estate|propert(y|ies)|realtor|letting|estate agen|landlord|rental/i],
   ["services", /consult|law firm|lawyer|legal|accountan|auditor|agency|advis(or|ory)/i],
@@ -492,6 +495,15 @@ export function parseIntent(raw: string, s: ChatState): Intent {
     return { type: "undo" };
   if (/\b(start (over|again)|from scratch|reset everything)\b/.test(lc))
     return { type: "startOver" };
+
+  // Before the kind is known, a change to stages cannot apply: ask for the kind again rather
+  // than read a kind out of the stage names ("Consultation" is not a consultancy).
+  if (s.step === 0 && (RENAME.test(t) || ADD_STAGE.test(t) || REMOVE.test(t)))
+    return { type: "unknownKind" };
+  // An address while it asks who you serve is the website, not a group.
+  if (s.step === 1 && !s.pending && websiteFrom(t) && !/,/.test(t)) {
+    return { type: "setWebsite", url: websiteFrom(t)! };
+  }
 
   // Clear commands first, so a pending question never traps the conversation.
   // The "Or change:" pills.
