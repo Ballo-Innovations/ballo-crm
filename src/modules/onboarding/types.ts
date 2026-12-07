@@ -4,6 +4,9 @@
 
 import { z } from "zod";
 
+import { defInputSchema } from "@/modules/customfields/types";
+import { KPI_KEYS, MAX_KPIS } from "@/modules/dashboards/kpis";
+
 import {
   LEAD_PROFILE_ORIGINS,
   leadProfileSchema,
@@ -21,6 +24,8 @@ import { industryProfileSchema } from "@/modules/industry/types";
 export const MAX_SETUP_PRODUCTS = 12;
 /** Most sectors Brutus proposes; an admin can add more in Settings. */
 export const MAX_SETUP_SECTORS = 12;
+/** E21-04: custom fields Brutus may propose at setup. */
+export const MAX_SETUP_FIELDS = 8;
 
 /** Step 1: what the company sells and to whom, in its own words. Brutus works from this. */
 export const businessProfileSchema = z.object({
@@ -89,6 +94,13 @@ export const setupSchema = z.object({
   rules: z
     .array(ruleInputSchema)
     .max(MAX_DRAFT_RULES, `Keep up to ${MAX_DRAFT_RULES} rules here; add more in Settings.`)
+    .optional(),
+  /** E21-03: the dashboard's figures, as Brutus proposed them; left out, the pack's default. */
+  kpis: z.array(z.enum(KPI_KEYS)).max(MAX_KPIS).optional(),
+  /** E21-04: custom fields to create, as Brutus drafted them and the admin kept them. */
+  customFields: z
+    .array(defInputSchema)
+    .max(MAX_SETUP_FIELDS, `Keep up to ${MAX_SETUP_FIELDS} fields here; add more in Settings.`)
     .optional(),
   products: z
     .array(setupProductSchema)

@@ -9,6 +9,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Dashboard figures per organisation (E21-03): the executive dashboard shows up to six figures
+  from a catalogue (new leads, conversion, won this month, open pipeline, engagement this week,
+  attendance, overdue follow-ups, revenue, and the five it always had), picked and ordered in
+  Settings, Dashboard. Brutus proposes a set at setup; businesses keep today's strip by default.
+- Custom fields drafted at setup (E21-04): Brutus may propose up to eight custom fields from the
+  description; Review shows them with keep or drop, and finishing creates the kept ones.
+- Reports in words (E21-08): a question the records cannot answer now gets a clear reply, and a
+  question about the future points to the Forecast, instead of a guessed report.
 - People as customers (E21-01): an organisation says whether it serves organisations, people or
   both. A person is kept on their own, named after themselves, with a New person form, kind tabs
   on Accounts, and leads that need no organisation name when it serves people.

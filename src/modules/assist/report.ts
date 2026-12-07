@@ -18,6 +18,7 @@ import {
   applyReportAi,
   reportFromWords,
   reportVocabulary,
+  FUTURE_ANSWER,
   type ReportAi,
   type WordsResult,
 } from "./report-words";
@@ -66,9 +67,13 @@ export async function reportFromWordsWithBrutus(
     { kind: "assist-report", schema: reportSchema(), source: text, refId },
     deps,
   );
+  // E21-08: the future is never a report, whatever Brutus reads into it.
+  if (rules.cannot === FUTURE_ANSWER) return { ...rules, source: "rules" };
   if (out && Object.keys(out.values).length > 0) {
     const merged = applyReportAi(rules, out.values as ReportAi, base);
-    if (checkDefinition(merged.definition).length === 0) return { ...merged, source: "brutus" };
+    if (checkDefinition(merged.definition).length === 0) {
+      return { ...merged, cannot: undefined, source: "brutus" };
+    }
   }
   return { ...rules, source: "rules" };
 }

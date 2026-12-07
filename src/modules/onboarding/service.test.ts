@@ -427,3 +427,82 @@ describe("withCorrection (E20-16)", () => {
     expect(withCorrection("x".repeat(590), "a longer note here")).toBeNull();
   });
 });
+
+// E21-04: the setup draft may carry up to 8 custom fields, each checked by the custom field
+// schema. A bad one is dropped, never the whole setup; the template proposes none.
+describe("drafted custom fields (E21-04)", () => {
+  const withFields = (customFields: unknown) =>
+    acceptSetupReply(JSON.stringify({ ...JSON.parse(goodReply), customFields }));
+  const fieldsOf = (r: ReturnType<typeof acceptSetupReply>) =>
+    r.ok ? (JSON.parse(r.text) as { customFields?: unknown[] }).customFields : undefined;
+
+  it("keeps fields that pass the custom field schema", () => {
+    const out = withFields([
+      { entity: "ACCOUNT", label: "Date of birth", type: "DATE" },
+      { entity: "CONTACT", label: "Age group", type: "SELECT", options: ["Under 10", "Under 14"] },
+    ]);
+    expect(fieldsOf(out)).toEqual([
+      { entity: "ACCOUNT", label: "Date of birth", type: "DATE", required: false, options: [] },
+      {
+        entity: "CONTACT",
+        label: "Age group",
+        type: "SELECT",
+        required: false,
+        options: ["Under 10", "Under 14"],
+      },
+    ]);
+  });
+
+  it("drops bad fields and repeats but keeps the rest of the setup", () => {
+    const out = withFields([
+      { entity: "INVOICE", label: "Bad entity", type: "TEXT" },
+      { entity: "ACCOUNT", label: "Choice of one", type: "SELECT", options: ["Only"] },
+      { entity: "ACCOUNT", label: "", type: "TEXT" },
+      { entity: "ACCOUNT", label: "Parish", type: "TEXT" },
+      { entity: "ACCOUNT", label: "parish", type: "TEXT" },
+    ]);
+    expect(out.ok).toBe(true);
+    expect(fieldsOf(out)).toEqual([
+      { entity: "ACCOUNT", label: "Parish", type: "TEXT", required: false, options: [] },
+    ]);
+  });
+
+  it("keeps at most 8, and none when the reply sends something that is not a list", () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      entity: "ACCOUNT",
+      label: `Field ${i + 1}`,
+      type: "TEXT",
+    }));
+    expect(fieldsOf(withFields(many))).toHaveLength(8);
+    expect(fieldsOf(withFields("lots"))).toEqual([]);
+  });
+
+  it("the template and the prompt", () => {
+    expect(templateSetup().customFields ?? []).toEqual([]);
+    expect(buildSetupPrompt(profile)).toMatch(/custom fields/i);
+  });
+});
+
+// E21-03: Brutus proposes the dashboard's figures; only catalogue ones are kept.
+describe("drafted dashboard figures (E21-03)", () => {
+  const kpisOf = (kpis: unknown) => {
+    const r = acceptSetupReply(JSON.stringify({ ...JSON.parse(goodReply), kpis }));
+    return r.ok ? (JSON.parse(r.text) as { kpis?: string[] }).kpis : "refused";
+  };
+
+  it("keeps catalogue figures in Brutus's order, once, up to six", () => {
+    expect(kpisOf(["attendance", "newLeads", "made-up", "attendance"])).toEqual([
+      "attendance",
+      "newLeads",
+    ]);
+    expect(
+      kpisOf(["arr", "pipeline", "forecast", "winRate", "cycle", "newLeads", "revenue"]),
+    ).toHaveLength(6);
+  });
+
+  it("leaves the pack's default when none is usable", () => {
+    expect(kpisOf(["nonsense"])).toBeUndefined();
+    expect(kpisOf(undefined)).toBeUndefined();
+    expect(buildSetupPrompt(profile)).toMatch(/figures for its dashboard/);
+  });
+});

@@ -1,7 +1,27 @@
-// dashboards module - VSI, forecast, charts.
-// Owner: Dev B | Epic: E6 (docs/04-delivery/03-tickets.csv)
-//
-// Server actions. Add `"use server"` at the top with the first action.
-// Every mutating action: requireRole([...]) -> zod parse -> withAudit(...).
+"use server";
 
-export {};
+// dashboards module - server actions. Every mutating action: role check, zod parse, withAudit.
+
+import { revalidatePath } from "next/cache";
+
+import { getSessionUser } from "@/lib/auth";
+import { AppError } from "@/lib/errors";
+import { errorResponse, type ErrorBody } from "@/lib/validation";
+
+import type { KpiKey } from "./kpis";
+import { saveDashboardKpis } from "./kpi-settings";
+
+export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
+
+/** E21-03: saves the executive dashboard's figures, in order. ADMIN. */
+export async function saveDashboardKpisAction(raw: unknown): Promise<ActionResult<KpiKey[]>> {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+    const data = await saveDashboardKpis(user, raw);
+    revalidatePath("/dashboard");
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}

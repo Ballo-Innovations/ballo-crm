@@ -160,6 +160,7 @@ export const organisationIndustryRow = cache(async (organisationId: string) => {
       serves: true,
       goalUnitOne: true,
       goalUnitMany: true,
+      dashboardKpis: true,
     },
   });
   return (
@@ -172,6 +173,7 @@ export const organisationIndustryRow = cache(async (organisationId: string) => {
       serves: "ORGANISATIONS" as const,
       goalUnitOne: null,
       goalUnitMany: null,
+      dashboardKpis: [] as string[],
     }
   );
 });
@@ -201,6 +203,14 @@ export async function storeIndustrySettings(
         : {}),
     },
   });
+}
+
+/**
+ * E21-03: stores the executive dashboard's figures, in order. The dashboards module checks the
+ * role, cleans the list and audits the change.
+ */
+export async function storeDashboardKpis(organisationId: string, keys: string[]): Promise<void> {
+  await db.organisation.update({ where: { id: organisationId }, data: { dashboardKpis: keys } });
 }
 
 /**

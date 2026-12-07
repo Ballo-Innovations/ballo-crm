@@ -62,7 +62,15 @@ export type WordsResult = {
   understood: string[];
   /** True when nothing in the text changed the definition. */
   unchanged: boolean;
+  /** E21-08: set when the question is not one a report can answer; the reply to show. */
+  cannot?: string;
 };
+
+const FUTURE = /\b(will|going to|predict|forecast|next (year|month|quarter|week)|expect)\b/i;
+export const CANNOT_ANSWER =
+  'I can\'t answer that from your records. Ask about leads, deals, accounts, activities, contracts or quotes, like "won deals by owner".';
+export const FUTURE_ANSWER =
+  "Reports show what is already in your records. For what is likely to happen, see the Forecast tab.";
 
 function fieldMatches(f: ReportField, text: string): boolean {
   const alias = FIELD_ALIASES[f.key];
@@ -258,6 +266,13 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
   if (!def.groupBy) def.view = "table";
 
   const unchanged = !!base && JSON.stringify(def) === JSON.stringify(base);
+  if (!base) {
+    if (FUTURE.test(t)) return { definition: def, understood, unchanged, cannot: FUTURE_ANSWER };
+    // Only the default "about deals" was read: nothing in the question is in the records.
+    if (!named && understood.length <= 1) {
+      return { definition: def, understood, unchanged, cannot: CANNOT_ANSWER };
+    }
+  }
   return { definition: def, understood, unchanged };
 }
 
