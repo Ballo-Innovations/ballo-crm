@@ -1,3 +1,5 @@
+import { dashboardKpisFor } from "@/modules/dashboards/kpi-settings";
+import { DashboardTab } from "./dashboard-tab";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -72,6 +74,7 @@ const TABS = [
   { key: "users", label: "Users & Roles" },
   { key: "organisation", label: "Organisation" },
   { key: "industry", label: "Industry & wording" },
+  { key: "dashboard", label: "Dashboard" },
   { key: "audit", label: "Audit log" },
   { key: "products", label: "Products" },
   { key: "stages", label: "Pipeline stages" },
@@ -139,6 +142,10 @@ export default async function SettingsPage({
                 </Suspense>
               </>
             }
+          />
+        ) : tab === "dashboard" ? (
+          <DashboardTab
+            kpis={await dashboardKpisFor(user.organisationId).catch(() => "error" as const)}
           />
         ) : tab === "industry" ? (
           <Suspense fallback={<IndustryLoading />}>

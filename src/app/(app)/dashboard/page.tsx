@@ -5,7 +5,19 @@ import type { Metadata } from "next";
 import { Term } from "@/components/shared/term";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Banknote, CalendarRange, Crosshair, Percent, Timer, TrendingUp } from "lucide-react";
+import {
+  Activity,
+  AlarmClock,
+  Banknote,
+  CalendarRange,
+  Crosshair,
+  Percent,
+  Timer,
+  TrendingUp,
+  Trophy,
+  UserPlus,
+  Users,
+} from "lucide-react";
 
 import { ForecastChart } from "@/components/charts/forecast-chart";
 import { VsiTable } from "@/components/dashboards/vsi-table";
@@ -21,7 +33,41 @@ import { can } from "@/lib/rbac";
 import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
 import { formatCycle, formatRate } from "@/modules/dashboards/service";
 
+import { cn } from "@/lib/utils";
+import type { KpiKey } from "@/modules/dashboards/kpis";
+import {
+  dashboardKpisFor,
+  getKpiFigures,
+  type KpiFigures,
+} from "@/modules/dashboards/kpi-settings";
+
 import { DashboardLoadError } from "./dashboard-error";
+
+// Columns at full width, so a short list still fills the row.
+const KPI_GRID: Record<number, string> = {
+  1: "xl:grid-cols-1",
+  2: "xl:grid-cols-2",
+  3: "xl:grid-cols-3",
+  4: "xl:grid-cols-4",
+  5: "xl:grid-cols-5",
+  6: "xl:grid-cols-6",
+};
+// The test ids the strip always had, kept for the B2B five.
+const KPI_TESTID: Record<KpiKey, string> = {
+  arr: "kpi-arr",
+  pipeline: "kpi-pipeline",
+  forecast: "kpi-forecast",
+  winRate: "kpi-winrate",
+  cycle: "kpi-cycle",
+  newLeads: "kpi-new-leads",
+  conversion: "kpi-conversion",
+  wonThisMonth: "kpi-won-month",
+  openPipeline: "kpi-open-pipeline",
+  engagementWeek: "kpi-engagement-week",
+  attendance: "kpi-attendance",
+  overdueFollowUps: "kpi-overdue",
+  revenue: "kpi-revenue",
+};
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -93,6 +139,141 @@ export default async function DashboardPage() {
   }
   const { kpis, forecast, vsi, topAccounts, tour } = data;
 
+  // E21-03: the organisation's own figures, in its order; the B2B default is the strip as it was.
+  const kpiKeys = await dashboardKpisFor(user.organisationId);
+  const figures = await getKpiFigures(user, kpiKeys).catch(() => ({}) as KpiFigures);
+  const nouns = (await getIndustryView(user.organisationId)).vocabulary.nouns;
+  const many = (n: { many: string }) => n.many.toLowerCase();
+  const cards: Record<KpiKey, () => React.ReactNode> = {
+    arr: () => (
+      <KpiCard
+        icon={Banknote}
+        highlight
+        value={fmt.valueCompact(kpis.arr)}
+        label={
+          fmt.unit ? (
+            `${fmt.unit.many} won`
+          ) : (
+            <>
+              Total <Term k="arr" />
+            </>
+          )
+        }
+      />
+    ),
+    pipeline: () => (
+      <KpiCard
+        icon={TrendingUp}
+        value={fmt.valueCompact(kpis.weightedPipeline)}
+        label={`Weighted pipeline, ${kpis.openDeals} open ${kpis.openDeals === 1 ? "deal" : "deals"}`}
+        href="/pipeline"
+      />
+    ),
+    forecast: () => (
+      <KpiCard
+        icon={CalendarRange}
+        value={
+          <>
+            {fmt.valueCompact(kpis.quarter.commit)}
+            <span className="text-mute text-base font-semibold">
+              {" "}
+              / {fmt.valueCompact(kpis.quarter.best)}
+            </span>
+          </>
+        }
+        label={
+          <>
+            Forecast {kpis.quarter.label}: <Term k="commit">likely</Term> /{" "}
+            <Term k="bestCase">possible</Term>
+          </>
+        }
+      />
+    ),
+    winRate: () => (
+      <KpiCard
+        icon={Percent}
+        value={formatRate(kpis.winRate)}
+        label={
+          <>
+            <Term k="winRate" />
+            {`, ${kpis.closedLast12Months.won} won of ${kpis.closedLast12Months.won + kpis.closedLast12Months.lost} closed in 12 months`}
+          </>
+        }
+      />
+    ),
+    cycle: () => (
+      <KpiCard
+        icon={Timer}
+        value={formatCycle(kpis.avgCycleDays)}
+        label="Average deal cycle, created to won"
+      />
+    ),
+    newLeads: () => (
+      <KpiCard
+        icon={UserPlus}
+        value={figures.newLeads ?? "-"}
+        label={`New ${many(nouns.lead)}, last 30 days`}
+        href="/leads"
+      />
+    ),
+    conversion: () => (
+      <KpiCard
+        icon={Percent}
+        value={formatRate(figures.conversion ?? null)}
+        label={`Conversion, ${many(nouns.lead)} from the last 90 days`}
+      />
+    ),
+    wonThisMonth: () => (
+      <KpiCard
+        icon={Trophy}
+        value={fmt.valueCompact(figures.wonThisMonth?.value ?? 0)}
+        label={`${figures.wonThisMonth?.count ?? 0} ${many(nouns.deal)} won this month`}
+      />
+    ),
+    openPipeline: () => (
+      <KpiCard
+        icon={TrendingUp}
+        value={fmt.valueCompact(figures.openPipeline?.value ?? 0)}
+        label={`Open pipeline, ${figures.openPipeline?.count ?? 0} open ${many(nouns.deal)}`}
+        href="/pipeline"
+      />
+    ),
+    engagementWeek: () => (
+      <KpiCard
+        icon={Activity}
+        value={figures.engagementWeek ?? "-"}
+        label="Calls, visits and messages logged this week"
+      />
+    ),
+    attendance: () => (
+      <KpiCard
+        icon={Users}
+        value={figures.attendance?.checkIns ?? "-"}
+        label={
+          figures.attendance?.events
+            ? `Check-ins at ${figures.attendance.events} ${many(nouns.event)} in 30 days, ${figures.attendance.perEvent} each`
+            : `Check-ins, no ${many(nouns.event)} in the last 30 days`
+        }
+        href="/events"
+      />
+    ),
+    overdueFollowUps: () => (
+      <KpiCard
+        icon={AlarmClock}
+        value={figures.overdueFollowUps ?? "-"}
+        label="Follow-ups overdue"
+        href="/tasks"
+      />
+    ),
+    revenue: () => (
+      <KpiCard
+        icon={Banknote}
+        value={fmt.valueCompact(figures.revenue ?? 0)}
+        label="Won in the last 12 months"
+      />
+    ),
+  };
+
   return (
     <>
       <div className="flex flex-col gap-3">
@@ -103,73 +284,19 @@ export default async function DashboardPage() {
       </Suspense>
       <section
         aria-label="Key figures"
-        className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"
+        className={cn("grid grid-cols-2 gap-3 md:grid-cols-3", KPI_GRID[kpiKeys.length])}
       >
-        <div data-testid="kpi-arr">
-          <KpiCard
-            icon={Banknote}
-            highlight
-            value={fmt.valueCompact(kpis.arr)}
-            label={
-              fmt.unit ? (
-                `${fmt.unit.many} won`
-              ) : (
-                <>
-                  Total <Term k="arr" />
-                </>
-              )
-            }
-          />
-        </div>
-        <div data-testid="kpi-pipeline">
-          <KpiCard
-            icon={TrendingUp}
-            value={fmt.valueCompact(kpis.weightedPipeline)}
-            label={`Weighted pipeline, ${kpis.openDeals} open ${kpis.openDeals === 1 ? "deal" : "deals"}`}
-            href="/pipeline"
-          />
-        </div>
-        {showForecast && (
-          <div data-testid="kpi-forecast">
-            <KpiCard
-              icon={CalendarRange}
-              value={
-                <>
-                  {fmt.valueCompact(kpis.quarter.commit)}
-                  <span className="text-mute text-base font-semibold">
-                    {" "}
-                    / {fmt.valueCompact(kpis.quarter.best)}
-                  </span>
-                </>
-              }
-              label={
-                <>
-                  Forecast {kpis.quarter.label}: <Term k="commit">likely</Term> /{" "}
-                  <Term k="bestCase">possible</Term>
-                </>
-              }
-            />
+        {kpiKeys.map((key, i) => (
+          <div
+            key={key}
+            data-testid={KPI_TESTID[key]}
+            className={cn(
+              i === kpiKeys.length - 1 && kpiKeys.length % 2 === 1 && "col-span-2 md:col-span-1",
+            )}
+          >
+            {cards[key]()}
           </div>
-        )}
-        <div data-testid="kpi-winrate">
-          <KpiCard
-            icon={Percent}
-            value={formatRate(kpis.winRate)}
-            label={
-              <>
-                <Term k="winRate" />
-                {`, ${kpis.closedLast12Months.won} won of ${kpis.closedLast12Months.won + kpis.closedLast12Months.lost} closed in 12 months`}
-              </>
-            }
-          />
-        </div>
-        <div data-testid="kpi-cycle" className="col-span-2 md:col-span-1">
-          <KpiCard
-            icon={Timer}
-            value={formatCycle(kpis.avgCycleDays)}
-            label="Average deal cycle, created to won"
-          />
-        </div>
+        ))}
       </section>
 
       <Suspense fallback={null}>

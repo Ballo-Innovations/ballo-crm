@@ -644,7 +644,12 @@ export function quarterLeaderboard(
   const anyTarget = Object.values(byOwner ?? {}).some((q) => q.target !== null);
   const withQuarter = rows.map((r) => {
     const q = byOwner?.[r.ownerId];
-    return { ...r, quarterWon: q?.closed ?? 0, target: q?.target ?? null, attainment: q?.attainment ?? null };
+    return {
+      ...r,
+      quarterWon: q?.closed ?? 0,
+      target: q?.target ?? null,
+      attainment: q?.attainment ?? null,
+    };
   });
   withQuarter.sort(
     (a, b) =>
@@ -654,11 +659,7 @@ export function quarterLeaderboard(
   const leaders = withQuarter.map((r, i) => ({
     ...r,
     rank: i + 1,
-    bar: anyTarget
-      ? r.target
-        ? Math.min(1, r.quarterWon / r.target)
-        : 0
-      : r.quarterWon / top,
+    bar: anyTarget ? (r.target ? Math.min(1, r.quarterWon / r.target) : 0) : r.quarterWon / top,
   }));
   return { leaders, anyTarget };
 }

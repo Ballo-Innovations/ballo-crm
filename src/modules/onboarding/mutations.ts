@@ -27,7 +27,7 @@ import { getStageConfig } from "@/modules/pipeline/queries";
 import { keepStageKeysByName } from "@/modules/pipeline/service";
 import { applyProposedSectors } from "@/modules/sectors/mutations";
 import { listSectorOptions } from "@/modules/sectors/queries";
-import { organisationPlan, storeIndustrySettings } from "@/lib/organisation";
+import { organisationPlan, storeDashboardKpis, storeIndustrySettings } from "@/lib/organisation";
 import { customFieldLimit } from "@/lib/plans";
 import { createCustomField } from "@/modules/customfields/mutations";
 import { isPackKey, matchPack, packFor } from "@/modules/industry/service";
@@ -235,7 +235,13 @@ export async function completeOnboarding(
       entityId: org.id,
       action: "UPDATE",
       before: { onboarded: org.onboardedAt !== null },
-      after: { onboarded: true, products: setup.products.map((p) => p.code), pack, profile },
+      after: {
+        onboarded: true,
+        products: setup.products.map((p) => p.code),
+        pack,
+        profile,
+        kpis: setup.kpis,
+      },
     },
     async () => {
       for (const { code, ...product } of setup.products) {
@@ -263,6 +269,8 @@ export async function completeOnboarding(
           disabledFeatures: [...packFor(pack).disabledFeatures],
         });
       }
+      // E21-03: the dashboard figures it kept; left out, the pack's default stands.
+      if (setup.kpis?.length) await storeDashboardKpis(org.id, setup.kpis);
       await platformDb.organisation.update({
         where: { id: org.id },
         data: { onboardedAt: org.onboardedAt ?? now },

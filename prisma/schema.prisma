@@ -257,6 +257,8 @@ model Organisation {
   vocabulary             Json?
   /// Features it switched off (FeatureKey); their data stays.
   disabledFeatures       String[]                @default([])
+  /// E21-03: the executive dashboard's figures, in order (KPI_KEYS); empty means the pack's default.
+  dashboardKpis          String[]                @default([])
   /// E21-01: whether it mainly serves organisations, people (members, parents, patients) or both.
   serves                 Serves                  @default(ORGANISATIONS)
   /// E21-02: what a deal counts when it is not money ("Member" / "Members"); null means money.

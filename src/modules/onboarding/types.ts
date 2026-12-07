@@ -5,6 +5,7 @@
 import { z } from "zod";
 
 import { defInputSchema } from "@/modules/customfields/types";
+import { KPI_KEYS, MAX_KPIS } from "@/modules/dashboards/kpis";
 
 import {
   LEAD_PROFILE_ORIGINS,
@@ -94,6 +95,8 @@ export const setupSchema = z.object({
     .array(ruleInputSchema)
     .max(MAX_DRAFT_RULES, `Keep up to ${MAX_DRAFT_RULES} rules here; add more in Settings.`)
     .optional(),
+  /** E21-03: the dashboard's figures, as Brutus proposed them; left out, the pack's default. */
+  kpis: z.array(z.enum(KPI_KEYS)).max(MAX_KPIS).optional(),
   /** E21-04: custom fields to create, as Brutus drafted them and the admin kept them. */
   customFields: z
     .array(defInputSchema)

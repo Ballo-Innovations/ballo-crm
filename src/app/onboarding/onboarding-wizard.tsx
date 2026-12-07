@@ -2,7 +2,7 @@
 
 import type { GoalUnit } from "@/lib/goal-unit";
 import { useState, useTransition } from "react";
-import { ArrowLeft, ArrowRight, Check, Info, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Info, Plus, Sparkles, Trash2, X } from "lucide-react";
 
 import { newRowId, SectorEditor, type SectorDraft } from "@/components/sectors/sector-editor";
 import { AppButton } from "@/components/shared/app-button";
@@ -65,6 +65,7 @@ import {
 import type { RuleInput } from "@/modules/intelligence/rules/types";
 import { MAX_SETUP_PRODUCTS, type Setup } from "@/modules/onboarding/types";
 import { CF_TYPE_LABEL, type DefInput } from "@/modules/customfields/types";
+import { KPI_CATALOGUE, type KpiKey } from "@/modules/dashboards/kpis";
 import { stageFieldErrors } from "@/modules/pipeline/service";
 import type { OrganisationSettings } from "@/modules/organisations/types";
 import { LOST_STAGE, WON_STAGE, type StageField } from "@/modules/pipeline/types";
@@ -165,6 +166,7 @@ export function OnboardingWizard({
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [rules, setRules] = useState<RuleDraft[]>([]);
   const [fields, setFields] = useState<FieldDraft[]>([]);
+  const [kpis, setKpis] = useState<KpiKey[]>([]);
   const [source, setSource] = useState<"ai" | "template" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stageErrors, setStageErrors] = useState<StageErrors>({});
@@ -211,6 +213,7 @@ export function OnboardingWizard({
       setProducts(toRows(res.data.setup, currency));
       setRules((res.data.setup.rules ?? []).map((rule) => ({ rule, keep: true })));
       setFields((res.data.setup.customFields ?? []).map((field) => ({ field, keep: true })));
+      setKpis(res.data.setup.kpis ?? []);
       setSource(res.data.source);
       const drafted = profileToForm(res.data.leadProfile.profile);
       setProfile(drafted);
@@ -275,6 +278,7 @@ export function OnboardingWizard({
         },
         rules: rules.filter((r) => r.keep && usable(r.rule)).map((r) => r.rule),
         customFields: fields.filter((f) => f.keep).map((f) => f.field),
+        ...(kpis.length ? { kpis } : {}),
         stages: stages.map(({ stage, name, probability }) => ({ stage, name, probability })),
         sectors: sectors.map((s) => s.name.trim()).filter(Boolean),
         products: products
@@ -619,6 +623,41 @@ export function OnboardingWizard({
               ))}
             </ul>
           </details>
+
+          {kpis.length > 0 && (
+            <section
+              aria-labelledby="draft-kpis-h"
+              data-testid="draft-kpis"
+              className="bg-main rounded-[22px] px-4 py-3"
+            >
+              <h2 id="draft-kpis-h" className="text-[15px] font-semibold">
+                Dashboard figures
+              </h2>
+              <p className="text-mute mt-1 mb-2 text-sm">
+                What your dashboard shows first, in this order. Remove any you do not want; you can
+                add and reorder them later in Settings, Dashboard.
+              </p>
+              <ul className="flex flex-wrap gap-2">
+                {kpis.map((k) => (
+                  <li
+                    key={k}
+                    className="bg-card inline-flex h-9 items-center gap-1 rounded-full ps-3.5 pe-1 text-sm font-semibold"
+                  >
+                    {KPI_CATALOGUE[k].title}
+                    <button
+                      type="button"
+                      disabled={kpis.length === 1}
+                      onClick={() => setKpis((all) => all.filter((x) => x !== k))}
+                      aria-label={`Remove ${KPI_CATALOGUE[k].title}`}
+                      className="hover:bg-soft grid size-7 place-items-center rounded-full disabled:opacity-30"
+                    >
+                      <X aria-hidden className="size-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {fields.length > 0 && (
             <section

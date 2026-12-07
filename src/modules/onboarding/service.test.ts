@@ -482,3 +482,27 @@ describe("drafted custom fields (E21-04)", () => {
     expect(buildSetupPrompt(profile)).toMatch(/custom fields/i);
   });
 });
+
+// E21-03: Brutus proposes the dashboard's figures; only catalogue ones are kept.
+describe("drafted dashboard figures (E21-03)", () => {
+  const kpisOf = (kpis: unknown) => {
+    const r = acceptSetupReply(JSON.stringify({ ...JSON.parse(goodReply), kpis }));
+    return r.ok ? (JSON.parse(r.text) as { kpis?: string[] }).kpis : "refused";
+  };
+
+  it("keeps catalogue figures in Brutus's order, once, up to six", () => {
+    expect(kpisOf(["attendance", "newLeads", "made-up", "attendance"])).toEqual([
+      "attendance",
+      "newLeads",
+    ]);
+    expect(
+      kpisOf(["arr", "pipeline", "forecast", "winRate", "cycle", "newLeads", "revenue"]),
+    ).toHaveLength(6);
+  });
+
+  it("leaves the pack's default when none is usable", () => {
+    expect(kpisOf(["nonsense"])).toBeUndefined();
+    expect(kpisOf(undefined)).toBeUndefined();
+    expect(buildSetupPrompt(profile)).toMatch(/figures for its dashboard/);
+  });
+});
