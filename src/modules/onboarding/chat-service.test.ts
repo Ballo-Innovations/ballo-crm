@@ -1,0 +1,260 @@
+import { describe, expect, it } from "vitest";
+
+import { LOST_STAGE, WON_STAGE, stageSettingsSchema } from "@/modules/pipeline/types";
+
+import {
+  applyIntent,
+  CHAT_MAX_STAGES,
+  initialChat,
+  kindFrom,
+  parseIntent,
+  previewOf,
+  productCodes,
+  readChat,
+  spacedProbabilities,
+  summaryLine,
+  toOnboardingInput,
+  websiteFrom,
+  withUserMessage,
+  type ChatState,
+} from "./chat-service";
+import { onboardingSchema } from "./types";
+
+const ctx = { company: "Kafue Valley College", firstName: "Mutale" };
+
+/** One turn as the action runs it: the message, the rules' reading, the reply. */
+function turn(s: ChatState, text: string, siteProducts?: string[] | null): ChatState {
+  return applyIntent(withUserMessage(s, text), parseIntent(text, s), { ...ctx, siteProducts });
+}
+function talk(...lines: string[]): ChatState {
+  return lines.reduce<ChatState>((s, l) => turn(s, l), initialChat(ctx));
+}
+const lastB = (s: ChatState) => [...s.messages].reverse().find((m) => m.who === "b")!;
+
+describe("kindFrom", () => {
+  it("names the kind a description gives, and nothing when it gives none", () => {
+    expect(kindFrom("We're a university offering degrees")).toBe("school");
+    expect(kindFrom("a church in Kitwe")).toBe("church");
+    expect(kindFrom("We sell IT services to mines")).toBe("b2b");
+    expect(kindFrom("dental clinic")).toBe("clinic");
+    expect(kindFrom("a charity for orphans")).toBe("ngo");
+    expect(kindFrom("hello there")).toBeNull();
+    expect(kindFrom("Something else")).toBe("custom");
+  });
+});
+
+describe("websiteFrom", () => {
+  it("reads an address and refuses words without one", () => {
+    expect(websiteFrom("kafuevalley.ac.zm")).toBe("https://kafuevalley.ac.zm");
+    expect(websiteFrom("it's https://www.example.org/about.")).toBe(
+      "https://www.example.org/about",
+    );
+    expect(websiteFrom("yes we have one")).toBeNull();
+    expect(websiteFrom("mail us at hello@example.org")).toBeNull();
+  });
+});
+
+describe("the school path with pills only", () => {
+  it("asks three things, then has everything to save", () => {
+    let s = talk("We're a school or college");
+    expect(s.pack).toBe("school");
+    expect(s.step).toBe(1);
+    expect(s.stages).toEqual(["Enquiry", "Campus tour", "Application", "Assessment", "Offer made"]);
+    expect(lastB(s)).toMatchObject({ text: "Got it: **a school or college**." });
+    expect(s.suggestions.some((x) => x.kind === "answer")).toBe(true);
+    s = turn(s, s.suggestions.find((x) => x.kind === "answer")!.say);
+    expect(s.step).toBe(2);
+    expect(s.groups).toHaveLength(1);
+    s = turn(s, "We don't have one");
+    expect(s.step).toBe(3);
+    expect(s.products.length).toBeGreaterThan(0);
+    expect(summaryLine(s)).toMatch(/^Menu in your words, 6 stages, 1 \w+, 3 \w+\.$/);
+    const input = toOnboardingInput(s)!;
+    expect(onboardingSchema.safeParse(input).success).toBe(true);
+  });
+});
+
+describe("changing the kind", () => {
+  it("asks for the kind when the first answer is unclear, then again", () => {
+    let s = talk("hello");
+    expect(s.pending).toBe("kind");
+    expect(s.step).toBe(0);
+    s = turn(s, "not sure");
+    expect(lastB(s).text).toMatch(/still can't tell/);
+    s = turn(s, "a church");
+    expect(s.pack).toBe("church");
+  });
+
+  it("asks to keep or replace the old groups, and does either", () => {
+    const s = talk("We're a church in Ndola", "Youth, Choir");
+    const switched = turn(s, "actually we're a business");
+    expect(switched.pack).toBe("b2b");
+    expect(switched.pending).toBe("group");
+    expect(switched.suggestions.map((x) => x.say)).toEqual([
+      "Keep them",
+      "Use the new suggestions",
+    ]);
+    expect(turn(switched, "Keep them").groups).toEqual(["Youth", "Choir"]);
+    expect(turn(switched, "Use the new suggestions").groups).toEqual(["Banking", "Mining"]);
+  });
+
+  it("hides features the kind does not use and renames the menu", () => {
+    const p = previewOf(talk("We're a church"));
+    expect(p.nav.find((n) => n.href === "/contracts")!.now).toBeNull();
+    expect(p.dealMany).not.toBe("Opportunities");
+  });
+});
+
+describe("stages", () => {
+  const school = () => talk("We're a school");
+
+  it("renames a stage, the won stage and a menu word in one line each", () => {
+    let s = turn(school(), "rename Campus tour to Open day");
+    expect(s.stages[1]).toBe("Open day");
+    expect(lastB(s).text).toBe("Renamed Campus tour to **Open day**.");
+    s = turn(s, "rename Enrolled to Joined");
+    expect(s.won).toBe("Joined");
+    const menu = previewOf(s).nav.find((n) => n.href === "/leads")!.now!;
+    s = turn(s, `rename ${menu} to Prospects`);
+    expect(previewOf(s).nav.find((n) => n.href === "/leads")!.now).toBe("Prospects");
+  });
+
+  it("renames what the offer and the groups are called", () => {
+    const s = turn(
+      turn(talk("We sell software"), "rename Products to Solutions"),
+      "rename Sectors to Industries",
+    );
+    expect(previewOf(s).productMany).toBe("Solutions");
+    expect(previewOf(s).sectorMany).toBe("Industries");
+    expect(
+      toOnboardingInput(turn(turn(s, "Mining"), "no website"))!.profile!.vocabulary.nouns!.product,
+    ).toEqual({ one: "Solution", many: "Solutions" });
+  });
+
+  it("asks which stage when a name does not exist", () => {
+    const s = turn(school(), "rename Interview to Chat");
+    expect(s.pending).toBe("rename");
+    expect(lastB(s).text).toMatch(/couldn't find "Interview"/);
+    expect(turn(s, "Assessment to Chat").stages).toContain("Chat");
+  });
+
+  it("a waiting question does not trap a new command", () => {
+    const waiting = turn(school(), "rename Interview to Chat");
+    expect(waiting.pending).toBe("rename");
+    const s = turn(waiting, "add a stage called Demo");
+    expect(s.stages).toContain("Demo");
+    expect(s.pending).toBeNull();
+  });
+
+  it("refuses a name already used", () => {
+    const s = turn(school(), "rename Enquiry to Application");
+    expect(s.stages[0]).toBe("Enquiry");
+    expect(lastB(s).text).toMatch(/already have a stage/);
+  });
+
+  it("adds after or before a stage, up to 8", () => {
+    let s = turn(school(), "add a stage called Interview after Application");
+    expect(s.stages.indexOf("Interview")).toBe(s.stages.indexOf("Application") + 1);
+    s = turn(s, "add stage Visit before Enquiry");
+    expect(s.stages[0]).toBe("Visit");
+    s = turn(s, "add a stage called Eight");
+    expect(s.stages).toHaveLength(CHAT_MAX_STAGES);
+    const full = turn(s, "add a stage called Nine");
+    expect(full.stages).toHaveLength(CHAT_MAX_STAGES);
+    expect(lastB(full).text).toMatch(/most a board can hold/);
+  });
+
+  it("asks where when the place does not exist", () => {
+    const s = turn(school(), "add a stage called Interview after Nowhere");
+    expect(s.pending).toBe("add");
+    expect(s.stages).not.toContain("Interview");
+  });
+
+  it("removes down to 2 and no further", () => {
+    let s = talk("We're a church");
+    s = turn(s, "remove First visit");
+    s = turn(s, "remove Welcome call");
+    expect(s.stages).toHaveLength(2);
+    s = turn(s, "remove Small group");
+    expect(s.stages).toHaveLength(2);
+    expect(lastB(s).text).toMatch(/at least 2/);
+  });
+
+  it("asks which one when the name to remove does not exist", () => {
+    const s = turn(school(), "remove Nothing");
+    expect(s.pending).toBe("remove");
+    expect(turn(s, "Assessment").stages).not.toContain("Assessment");
+  });
+
+  it("saves stages the stage settings accept", () => {
+    const s = turn(turn(school(), "add a stage called Interview"), "No website");
+    const input = toOnboardingInput(s)!;
+    expect(stageSettingsSchema.safeParse(input.stages).success).toBe(true);
+    expect(input.stages.at(-2)).toMatchObject({ stage: WON_STAGE, probability: 1 });
+    expect(input.stages.at(-1)).toMatchObject({ stage: LOST_STAGE, probability: 0 });
+  });
+});
+
+describe("website", () => {
+  const atSite = () => talk("We're a school", "Primary, Secondary");
+
+  it("asks again for something that is not an address", () => {
+    const s = turn(atSite(), "yes we do");
+    expect(s.step).toBe(2);
+    expect(lastB(s).text).toMatch(/Is that your website/);
+  });
+
+  it("uses what the site offered, or typical ones when it could not be read", () => {
+    const read = turn(atSite(), "kafuevalley.ac.zm", ["BSc Nursing", "Diploma in Education"]);
+    expect(read.products).toEqual(["BSc Nursing", "Diploma in Education"]);
+    expect(lastB(read).text).toMatch(/^I read kafuevalley\.ac\.zm/);
+    const unread = turn(atSite(), "kafuevalley.ac.zm", null);
+    expect(unread.products.length).toBeGreaterThan(0);
+    expect(lastB(unread).text).toMatch(/couldn't find your/);
+  });
+});
+
+describe("undo and start over", () => {
+  it("undoes step by step, then has nothing left", () => {
+    let s = talk("We're a school", "rename Enquiry to Hello", "remove Assessment");
+    s = turn(s, "undo");
+    expect(s.stages).toContain("Assessment");
+    s = turn(s, "undo");
+    expect(s.stages[0]).toBe("Enquiry");
+    s = turn(s, "undo");
+    expect(lastB(s).text).toMatch(/nothing to undo/);
+  });
+
+  it("starts over", () => {
+    const s = turn(talk("We're a school", "Primary"), "start over");
+    expect(s.pack).toBeNull();
+    expect(s.step).toBe(0);
+    expect(s.history).toEqual([]);
+  });
+});
+
+describe("saving and reading back", () => {
+  it("reads back a saved conversation and refuses junk", () => {
+    const s = talk("We're a clinic", "Dental");
+    expect(readChat(JSON.parse(JSON.stringify(s)))).toEqual(s);
+    expect(readChat({ v: 99 })).toBeNull();
+    expect(readChat(null)).toBeNull();
+  });
+
+  it("keeps very long input short and markup out of names", () => {
+    const s = turn(talk("We're a school"), `rename Enquiry to **${"x".repeat(300)}**`);
+    expect(s.stages[0]!.length).toBeLessThanOrEqual(40);
+    expect(s.stages[0]).not.toContain("*");
+  });
+});
+
+describe("helpers", () => {
+  it("spaces probabilities strictly between 0 and 1, rising", () => {
+    expect(spacedProbabilities(3)).toEqual([0.25, 0.5, 0.75]);
+  });
+  it("gives each product a different short code", () => {
+    const codes = productCodes(["Short courses", "Short cycles", "Diplomas"]);
+    expect(new Set(codes).size).toBe(3);
+    codes.forEach((c) => expect(c).toMatch(/^[A-Z0-9]{1,12}$/));
+  });
+});
