@@ -65,7 +65,8 @@ describe("prisma migrations", () => {
     // WhatsAppTemplateStatus.
     // 59 with people as customers (E21-01): Serves, AccountKind.
     // 60 with events (E21-13): AttendanceStatus.
-    expect(enums).toHaveLength(60);
+    // 61 with public pages (E21-12): PublicPageKind.
+    expect(enums).toHaveLength(61);
   });
 
   it("are locked to PostgreSQL", () => {
