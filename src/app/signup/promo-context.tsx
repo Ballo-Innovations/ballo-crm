@@ -34,8 +34,8 @@ export function SignupLede({ trialDays, planName }: { trialDays: number; planNam
   const { code } = usePromo();
   return code ? (
     <>
-      Your code gives you full access to every feature, with no trial and nothing to pay. Your data
-      is kept separate from every other workspace.
+      Your code unlocks full access to every feature. No card needed. Your data is kept
+      separate from every other workspace.
     </>
   ) : (
     <>

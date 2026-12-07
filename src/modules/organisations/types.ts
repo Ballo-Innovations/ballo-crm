@@ -22,38 +22,38 @@ const companySchema = text("Enter your company's name.", 80);
  * school, church... left blank it is named after them) and, optionally, a promo code that gives
  * the workspace full access with no trial.
  */
-export const signupSchema = z
-  .object({
-    name: text("Enter your name.", 120),
-    email: z
-      .string({ error: "Enter a valid email, like name@example.com." })
-      .trim()
-      .toLowerCase()
-      .pipe(z.email({ error: "Enter a valid email, like name@example.com." })),
-    password: z
-      .string({ error: "Use at least 10 characters." })
-      .min(10, "Use at least 10 characters.")
-      .max(200, "Keep it under 200 characters."),
-    confirmPassword: z.string({ error: "Type your password again." }),
-    company: z
-      .string()
-      .trim()
-      .max(80, "Keep it under 80 characters.")
-      .optional()
-      .transform((v) => v || null),
-    promoCode: z
-      .string()
-      .trim()
-      .max(60)
-      .optional()
-      .transform((v) => v || null),
-    // Enterprise is arranged with sales (or a promo code), never picked on the form.
-    plan: z.enum([Plan.STARTER, Plan.GROWTH]).default(Plan.STARTER),
-  })
-  .refine((v) => v.password === v.confirmPassword, {
-    path: ["confirmPassword"],
-    message: "The passwords don't match.",
-  });
+const signupFields = z.object({
+  name: text("Enter your name.", 120),
+  email: z
+    .string({ error: "Enter a valid email, like name@example.com." })
+    .trim()
+    .toLowerCase()
+    .pipe(z.email({ error: "Enter a valid email, like name@example.com." })),
+  password: z
+    .string({ error: "Use at least 10 characters." })
+    .min(10, "Use at least 10 characters.")
+    .max(200, "Keep it under 200 characters."),
+  confirmPassword: z.string({ error: "Type your password again." }),
+  company: z
+    .string()
+    .trim()
+    .max(80, "Keep it under 80 characters.")
+    .optional()
+    .transform((v) => v || null),
+  promoCode: z
+    .string()
+    .trim()
+    .max(60)
+    .optional()
+    .transform((v) => v || null),
+  // Enterprise is arranged with sales (or a promo code), never picked on the form.
+  plan: z.enum([Plan.STARTER, Plan.GROWTH]).default(Plan.STARTER),
+});
+
+export const signupSchema = signupFields.refine((v) => v.password === v.confirmPassword, {
+  path: ["confirmPassword"],
+  message: "The passwords don't match.",
+});
 
 export type SignupInput = z.output<typeof signupSchema>;
 
@@ -104,7 +104,7 @@ export const inviteSchema = z.object({
 });
 
 /** What a new person sets when they accept: a name and a password. The email is the invite's. */
-export const acceptInviteSchema = signupSchema.pick({ name: true, password: true });
+export const acceptInviteSchema = signupFields.pick({ name: true, password: true });
 
 /** A pending invitation as the Users tab lists it. The token is never read back. */
 export type InviteRow = {
