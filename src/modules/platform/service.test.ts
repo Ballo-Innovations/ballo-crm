@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   applyCommand,
   availableActions,
+  defaultWorkspaceName,
   extendedTrialEnd,
+  normalisePromoCode,
+  PROMO_CODE_PATTERN,
+  promoCodeUsable,
   summarise,
   type OrganisationState,
 } from "./service";
-import { consoleCommandSchema } from "./types";
+import { consoleCommandSchema, promoCodeSchema } from "./types";
 
 // E12-14: what each console command does to an organisation, and when it is refused.
 
@@ -215,5 +219,48 @@ describe("consoleCommandSchema", () => {
     [null],
   ])("refuses %j", (input) => {
     expect(consoleCommandSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe("promo codes", () => {
+  const NOW = new Date("2026-12-07T10:00:00Z");
+  const usable = { active: true, expiresAt: null, maxRedemptions: null, redemptions: 0 };
+
+  it("normalises what people type: no spaces, upper case", () => {
+    expect(normalisePromoCode(" ballo-full ")).toBe("BALLO-FULL");
+    expect(normalisePromoCode("ballo full")).toBe("BALLOFULL");
+    expect(PROMO_CODE_PATTERN.test("BALLO-FULL")).toBe(true);
+    expect(PROMO_CODE_PATTERN.test("AB")).toBe(false);
+    expect(PROMO_CODE_PATTERN.test("BALLO_FULL!")).toBe(false);
+  });
+
+  it("is usable only when it exists, is on, has not expired and has uses left", () => {
+    expect(promoCodeUsable(usable, NOW)).toBe(true);
+    expect(promoCodeUsable(null, NOW)).toBe(false);
+    expect(promoCodeUsable({ ...usable, active: false }, NOW)).toBe(false);
+    expect(promoCodeUsable({ ...usable, expiresAt: NOW }, NOW)).toBe(false);
+    expect(promoCodeUsable({ ...usable, expiresAt: new Date(NOW.getTime() + 1) }, NOW)).toBe(true);
+    expect(promoCodeUsable({ ...usable, maxRedemptions: 2, redemptions: 1 }, NOW)).toBe(true);
+    expect(promoCodeUsable({ ...usable, maxRedemptions: 2, redemptions: 2 }, NOW)).toBe(false);
+  });
+
+  it("names a workspace left blank after the person", () => {
+    expect(defaultWorkspaceName("Natasha Mwanza")).toBe("Natasha's workspace");
+    expect(defaultWorkspaceName("  Mapalo ")).toBe("Mapalo's workspace");
+    expect(defaultWorkspaceName("")).toBe("My workspace");
+  });
+
+  it("reads the console form: empty limits mean none, a date ends that day in Lusaka", () => {
+    const parsed = promoCodeSchema.parse({ code: "launch-1", maxRedemptions: "", expiresAt: "" });
+    expect(parsed).toMatchObject({ code: "LAUNCH-1", plan: "ENTERPRISE", maxRedemptions: null });
+    expect(parsed.expiresAt).toBeNull();
+    const dated = promoCodeSchema.parse({
+      code: "X-1-2",
+      maxRedemptions: "5",
+      expiresAt: "2027-01-31",
+    });
+    expect(dated.maxRedemptions).toBe(5);
+    expect(dated.expiresAt?.toISOString()).toBe("2027-01-31T21:59:59.999Z");
+    expect(promoCodeSchema.safeParse({ code: "X-1-2", maxRedemptions: "0" }).success).toBe(false);
   });
 });

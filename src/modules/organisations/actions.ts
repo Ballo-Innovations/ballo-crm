@@ -25,13 +25,16 @@ import {
   signUp,
   updateOrganisationLocale,
 } from "./mutations";
+import { checkPromoCode } from "@/modules/platform/queries";
+import { PROMO_EMPTY_MESSAGE, PROMO_INVALID_MESSAGE } from "@/modules/platform/service";
+
 import { listMyOrganisations } from "./queries";
 import type { AcceptedInvite } from "./types";
 
 export type SignUpState = {
   error?: string;
   fieldErrors?: Record<string, string>;
-  values?: { name: string; email: string; company: string };
+  values?: { name: string; email: string; company: string; promoCode: string };
 };
 
 /**
@@ -45,14 +48,20 @@ const ONBOARDING_PATH = "/onboarding";
 /** Creates the person and their organisation, signs them in and sends them to onboarding. */
 export async function signUpAction(_prev: SignUpState, form: FormData): Promise<SignUpState> {
   const field = (name: string) => String(form.get(name) ?? "");
-  const values = { name: field("name"), email: field("email"), company: field("company") };
+  const values = {
+    name: field("name"),
+    email: field("email"),
+    company: field("company"),
+    promoCode: field("promoCode"),
+  };
   const password = field("password");
+  const confirmPassword = field("confirmPassword");
 
   if (!signupLimiter.hit(clientKey(await headers())).ok) {
     return { values, error: "Too many sign-ups from here. Try again in a little while." };
   }
   try {
-    await signUp({ ...values, password, plan: field("plan") || undefined });
+    await signUp({ ...values, password, confirmPassword, plan: field("plan") || undefined });
   } catch (err) {
     const { body } = errorResponse(err);
     return { values, error: body.error.message, fieldErrors: body.error.fields };
@@ -72,6 +81,26 @@ export async function signUpAction(_prev: SignUpState, form: FormData): Promise<
     }
     throw error;
   }
+}
+
+export type PromoCheck = { ok: true; code: string } | { ok: false; error: string };
+
+/** 30 code checks an hour per caller, so the Apply button cannot be used to guess codes. */
+const promoLimiter = createRateLimiter({ limit: 30, windowMs: 60 * 60_000 });
+
+/**
+ * The sign-up form's Apply button: is this promo code usable right now? Public and rate-limited;
+ * it answers yes with the code as stored, or one message for every no. Nothing is redeemed here:
+ * signing up checks again and redeems in the same transaction.
+ */
+export async function checkPromoCodeAction(raw: string): Promise<PromoCheck> {
+  const typed = String(raw ?? "").trim();
+  if (!typed) return { ok: false, error: PROMO_EMPTY_MESSAGE };
+  if (!promoLimiter.hit(clientKey(await headers())).ok) {
+    return { ok: false, error: "Too many tries from here. Try again in a little while." };
+  }
+  const result = await checkPromoCode(typed);
+  return result.ok ? result : { ok: false, error: PROMO_INVALID_MESSAGE };
 }
 
 /**

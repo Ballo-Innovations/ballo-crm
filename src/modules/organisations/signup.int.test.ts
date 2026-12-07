@@ -23,6 +23,7 @@ const form = (suffix: string, company = `${TAG} Foods ${suffix}`) => ({
   name: "Natasha Mwanza",
   email: `${TAG}-${suffix}@test.local`,
   password: "long-enough-1",
+  confirmPassword: "long-enough-1",
   company,
 });
 
@@ -35,6 +36,20 @@ afterAll(async () => {
 });
 
 describe("signUp", () => {
+  it("names a workspace left blank after the person, and still makes its own link", async () => {
+    const { organisation } = await signUp({ ...form("blank"), company: "" }, NOW);
+    made.push(organisation.id);
+    expect(organisation.name).toBe("Natasha's workspace");
+    expect(organisation.slug).toMatch(/^natasha-s-workspace/);
+  });
+
+  it("refuses passwords that don't match, under Confirm password, and creates nothing", async () => {
+    const err = await caught(signUp({ ...form("mismatch"), confirmPassword: "different-1" }, NOW));
+    expect(err.code).toBe("VALIDATION");
+    expect(err.fields?.confirmPassword).toBe("The passwords don't match.");
+    expect(await db.user.findUnique({ where: { email: form("mismatch").email } })).toBeNull();
+  });
+
   it("creates the person, their organisation on a 14-day trial and an admin membership", async () => {
     const { userId, organisation } = await signUp(form("a"), NOW);
     made.push(organisation.id);

@@ -15,8 +15,13 @@ import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { organisationAccess } from "@/lib/organisation-access";
 
-import { availableActions } from "./service";
-import type { PlatformOrganisation } from "./types";
+import {
+  availableActions,
+  normalisePromoCode,
+  PROMO_CODE_PATTERN,
+  promoCodeUsable,
+} from "./service";
+import type { PlatformOrganisation, PromoCodeRow } from "./types";
 
 /** Who is asking: only the id is trusted, the flag is always read from the database. */
 export type PlatformActor = { id: string } | null | undefined;
@@ -77,4 +82,49 @@ export async function listOrganisations(
       now,
     ),
   }));
+}
+
+// ---------- Promo codes ----------
+
+const PROMO_FIELDS = {
+  id: true,
+  code: true,
+  note: true,
+  plan: true,
+  maxRedemptions: true,
+  redemptions: true,
+  expiresAt: true,
+  active: true,
+  createdAt: true,
+} as const;
+
+/** Every promo code, newest first, for the console. Platform admins only. */
+export async function listPromoCodes(
+  actor: PlatformActor,
+  now: Date = new Date(),
+): Promise<PromoCodeRow[]> {
+  await assertPlatformAdmin(actor);
+  const rows = await db.promoCode.findMany({
+    select: PROMO_FIELDS,
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+  });
+  return rows.map((row) => ({ ...row, usable: promoCodeUsable(row, now) }));
+}
+
+/**
+ * Whether a sign-up could redeem this code now (the Apply button). Public, so it answers only
+ * yes with the normalised code, or no: never why, and nothing else about the code. Signing up
+ * checks again and redeems atomically (`redeemPromoCode`).
+ */
+export async function checkPromoCode(
+  raw: string,
+  now: Date = new Date(),
+): Promise<{ ok: true; code: string } | { ok: false }> {
+  const code = normalisePromoCode(raw);
+  if (!PROMO_CODE_PATTERN.test(code)) return { ok: false };
+  const row = await db.promoCode.findUnique({
+    where: { code },
+    select: { active: true, expiresAt: true, maxRedemptions: true, redemptions: true },
+  });
+  return promoCodeUsable(row, now) ? { ok: true, code } : { ok: false };
 }

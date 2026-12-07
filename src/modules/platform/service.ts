@@ -158,3 +158,40 @@ export function summarise(rows: readonly { status: OrganisationStatus; readOnly:
     readOnly: rows.filter((r) => r.readOnly).length,
   };
 }
+
+// ---------- Promo codes (sign-up with full access) ----------
+
+/** Shown when the code field is empty. */
+export const PROMO_EMPTY_MESSAGE = "Enter a code first.";
+/** One message for every refusal, so the form does not tell a guesser which codes exist. */
+export const PROMO_INVALID_MESSAGE = "That code isn't valid or has expired.";
+
+/** Letters, digits and dashes, 3 to 40 of them, once spaces are gone and it is upper case. */
+export const PROMO_CODE_PATTERN = /^[A-Z0-9-]{3,40}$/;
+
+/** What people typed, as it is stored: no spaces, upper case. */
+export function normalisePromoCode(raw: string): string {
+  return raw.replace(/\s+/g, "").toUpperCase();
+}
+
+/** What decides whether a code can still be redeemed. */
+export type PromoCodeState = {
+  active: boolean;
+  expiresAt: Date | null;
+  maxRedemptions: number | null;
+  redemptions: number;
+};
+
+/** True when the code exists, is switched on, has not expired and has uses left. */
+export function promoCodeUsable(code: PromoCodeState | null, now: Date): boolean {
+  if (!code || !code.active) return false;
+  if (code.expiresAt && now.getTime() >= code.expiresAt.getTime()) return false;
+  if (code.maxRedemptions !== null && code.redemptions >= code.maxRedemptions) return false;
+  return true;
+}
+
+/** "Natasha Mwanza" -> "Natasha's workspace": the name of a workspace left unnamed at sign-up. */
+export function defaultWorkspaceName(personName: string): string {
+  const first = personName.trim().split(/\s+/)[0] ?? "";
+  return first ? `${first}'s workspace` : "My workspace";
+}
