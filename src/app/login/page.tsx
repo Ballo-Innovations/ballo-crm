@@ -14,7 +14,7 @@ export default async function LoginPage({
 }) {
   const { callbackUrl, reset } = await searchParams;
   return (
-    <AuthScreen heading="Sign in">
+    <AuthScreen heading="Sign in" title="To your workspace">
       <LoginForm callbackUrl={safeCallbackUrl(callbackUrl)} passwordChanged={reset === "done"} />
     </AuthScreen>
   );

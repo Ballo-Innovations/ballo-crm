@@ -65,11 +65,19 @@ export function LoginForm({
         onKeyUp={trackCapsLock}
         onBlur={() => setCapsLock(false)}
         required
+        labelAside={
+          <Link
+            href="/forgot-password"
+            className="text-mute hover:text-ink text-[13px] font-semibold underline underline-offset-4 transition-colors"
+          >
+            Forgot password?
+          </Link>
+        }
         trailing={
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
-            className="text-mute hover:text-ink hover:bg-soft -mr-2 grid size-9 place-items-center rounded-full transition-colors"
+            className="text-mute hover:text-ink hover:bg-soft grid size-9 place-items-center rounded-full transition-colors"
           >
             {showPassword ? (
               <EyeOff className="size-[18px]" aria-hidden />
@@ -91,13 +99,6 @@ export function LoginForm({
         )}
       </p>
 
-      <Link
-        href="/forgot-password"
-        className="border-line hover:border-ink -mt-1 self-end border-b-[1.5px] text-sm font-semibold transition-colors"
-      >
-        Forgot password?
-      </Link>
-
       <AppButton
         type="submit"
         size="lg"
@@ -112,34 +113,45 @@ export function LoginForm({
 }
 
 /**
- * Login-only field: label above, underlined input. The rest of the app uses PillField; the login
- * island is the one exception (docs/03-design/01-design-system.md "Login page").
+ * Field for the sign-in island: label above, a rounded dark box with a border. Autofill is
+ * repainted to the island's colours so Chrome's pale fill never shows
+ * (docs/03-design/01-design-system.md "Login page").
  */
 export function LineField({
   label,
+  labelAside,
   error,
   trailing,
   className,
   ...input
-}: React.ComponentProps<"input"> & { label: string; error?: string; trailing?: React.ReactNode }) {
+}: React.ComponentProps<"input"> & {
+  label: string;
+  /** Shown at the right end of the label row, e.g. "Forgot password?". */
+  labelAside?: React.ReactNode;
+  error?: string;
+  trailing?: React.ReactNode;
+}) {
   const id = useId();
   const noteId = `${id}-note`;
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
-      <label htmlFor={id} className="text-ink/90 text-sm font-bold tracking-[0.02em]">
-        {label}
-      </label>
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={id} className="text-ink/90 text-sm font-bold tracking-[0.02em]">
+          {label}
+        </label>
+        {labelAside}
+      </div>
       <div
         className={cn(
-          "border-line focus-within:border-ink flex h-[52px] items-center gap-2 border-b-[1.5px] transition-colors duration-150",
-          error && "border-danger focus-within:border-danger",
+          "border-line bg-card focus-within:border-ink focus-within:ring-ink/15 flex h-[52px] items-center gap-2 rounded-2xl border pr-2 pl-4 transition-[border-color,box-shadow] duration-150 focus-within:ring-[3px]",
+          error && "border-danger focus-within:border-danger focus-within:ring-danger/20",
         )}
       >
         <input
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? noteId : undefined}
-          className="text-ink placeholder:text-mute/80 h-full min-w-0 flex-1 bg-transparent text-base outline-none"
+          className="text-ink placeholder:text-mute/80 h-full min-w-0 flex-1 bg-transparent text-base outline-none [&:-webkit-autofill]:shadow-[inset_0_0_0_100px_var(--card)] [&:-webkit-autofill]:[-webkit-text-fill-color:var(--ink)] [&:-webkit-autofill]:[caret-color:var(--ink)] [&:-webkit-autofill]:[transition:background-color_9999s]"
           {...input}
         />
         {trailing}

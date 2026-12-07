@@ -114,6 +114,8 @@ KPI numbers 24px/700, body 15px, secondary 13px, labels 12px. Money right-aligne
 
 Reference: option F in `docs/03-design/reference/login-options.html`.
 
+- **One background for the whole page:** the nebula backdrop spans the full width and the
+  island sits on top of it (decided 2026-12-07, option A in `reference/login-island-options.html`).
 - **Two columns on desktop** (1.15fr / 1fr) on `--shell`. Left: logo and wordmark at the top; a
   large greeting set in Urbanist 700 with tight tracking ("Good afternoon." in `--ink`, then
   "Let's close something." in `--mute` at 60%), by the clock in Africa/Lusaka; a one-line intro
@@ -124,10 +126,11 @@ Reference: option F in `docs/03-design/reference/login-options.html`.
   mode). It re-points the tokens inside it (`--ink` white, `--mute` `#C4C4C4`, `--line`
   `#5A5A5A`, `--danger` `#FCA5A5`) so text stays clearly readable. A faint radial glow is the one
   allowed gradient in the app.
-- **Form inside the island:** "SIGN IN" as a small uppercase heading; labels above, underlined
-  fields (52px, 1.5px `--line` underline, `--ink` on focus, `--danger` on error). This is the only
-  place that does not use pill fields. Password has a show/hide button and a Caps Lock warning.
-  "Forgot password?" opens `/forgot-password` (same layout, "RESET PASSWORD"), which emails a
+- **Form inside the island:** "SIGN IN" as a small uppercase label over a large title ("To your
+  workspace"); labels above, boxed fields (52px, 16px radius, 1px `--line` border on `--card`,
+  `--ink` border and a soft ring on focus, `--danger` on error). Autofill is repainted to the
+  island colours. Password has the show/hide button inside the field, a Caps Lock warning, and
+  "Forgot password?" at the right of its label. "Forgot password?" opens `/forgot-password` (same layout, "RESET PASSWORD"), which emails a
   single-use reset link; `/reset-password/<token>` sets the new password. An admin can still set
   a password for a user. White pill submit
   button ("Sign in", busy label "Signing in…"). A shield line at the bottom: invite-only access.

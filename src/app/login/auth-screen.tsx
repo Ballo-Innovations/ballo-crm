@@ -28,18 +28,22 @@ const ISLAND_TOKENS = {
  */
 export function AuthScreen({
   heading,
+  title,
   children,
   footer,
 }: {
   heading: string;
+  /** Optional large line under the small uppercase heading, e.g. "To your workspace". */
+  title?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
 }) {
   const now = new Date();
   return (
-    <main className="bg-shell text-ink grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
-      <section className="relative isolate flex min-w-0 flex-col justify-between gap-8 overflow-hidden px-5 pt-6 pb-2 lg:py-8 lg:pr-6 lg:pl-10">
-        <NebulaBackdrop fade={false} seed={3} intensity={0.4} />
+    <main className="bg-shell text-ink relative isolate grid min-h-dvh overflow-hidden lg:grid-cols-[1.15fr_1fr]">
+      {/* One backdrop behind the whole page: the island sits on top of it, not beside it. */}
+      <NebulaBackdrop fade={false} seed={3} intensity={0.4} />
+      <section className="relative flex min-w-0 flex-col justify-between gap-8 px-5 pt-6 pb-2 lg:py-8 lg:pr-6 lg:pl-10">
         <Link
           href="/"
           aria-label={`${siteConfig.name} home`}
@@ -75,7 +79,18 @@ export function AuthScreen({
         />
         <div className="hidden lg:block" />
         <div className="relative mx-auto w-full max-w-[380px]">
-          <h1 className="mb-7 text-[15px] font-extrabold tracking-[0.1em] uppercase">{heading}</h1>
+          {title ? (
+            <div className="mb-7">
+              <p className="text-mute text-[13px] font-extrabold tracking-[0.1em] uppercase">
+                {heading}
+              </p>
+              <h1 className="mt-1.5 text-[30px] leading-[1.05] font-bold tracking-[-0.03em] lg:text-[34px]">
+                {title}
+              </h1>
+            </div>
+          ) : (
+            <h1 className="mb-7 text-[15px] font-extrabold tracking-[0.1em] uppercase">{heading}</h1>
+          )}
           {children}
         </div>
         <p className="text-mute relative flex items-center justify-center gap-2 text-[13px]">
