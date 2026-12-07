@@ -61,8 +61,8 @@ describe("the school path with pills only", () => {
     expect(s.step).toBe(1);
     expect(s.stages).toEqual(["Enquiry", "Campus tour", "Application", "Assessment", "Offer made"]);
     expect(lastB(s)).toMatchObject({ text: "Got it: **a school or college**." });
-    expect(s.suggestions.some((x) => x.kind === "answer")).toBe(true);
-    s = turn(s, s.suggestions.find((x) => x.kind === "answer")!.say);
+    expect(s.suggestions.some((x) => x.kind === "pick")).toBe(true);
+    s = turn(s, s.suggestions.find((x) => x.kind === "pick")!.say);
     expect(s.step).toBe(2);
     expect(s.groups).toHaveLength(1);
     s = turn(s, "We don't have one");
@@ -256,5 +256,18 @@ describe("helpers", () => {
     const codes = productCodes(["Short courses", "Short cycles", "Diplomas"]);
     expect(new Set(codes).size).toBe(3);
     codes.forEach((c) => expect(c).toMatch(/^[A-Z0-9]{1,12}$/));
+  });
+});
+
+describe("choosing several groups at once", () => {
+  it("offers the groups as pills to pick together, and keeps every one picked", () => {
+    let s = talk("We're a church");
+    expect(s.step).toBe(1);
+    const picks = s.suggestions.filter((x) => x.kind === "pick").map((x) => x.say);
+    expect(picks).toEqual(expect.arrayContaining(["Families", "Youth"]));
+    // What the chat sends when two pills are picked.
+    s = turn(s, "Families, Youth");
+    expect(s.groups).toEqual(["Families", "Youth"]);
+    expect(s.step).toBe(2);
   });
 });
