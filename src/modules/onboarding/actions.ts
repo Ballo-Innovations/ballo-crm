@@ -15,6 +15,8 @@ import { errorResponse, type ErrorBody } from "@/lib/validation";
 
 import { draftLeadProfileFor } from "@/modules/lead-profile/mutations";
 
+import { chatTurn, finishChat } from "./chat-mutations";
+import type { ChatState } from "./chat-service";
 import { completeOnboarding, draftSetup, skipOnboarding } from "./mutations";
 import type { OnboardingDraft } from "./types";
 
@@ -62,6 +64,22 @@ export async function completeOnboardingAction(setup: unknown) {
 export async function skipOnboardingAction() {
   const result = await run(async (user) => {
     await skipOnboarding(user);
+    return null;
+  });
+  if (!result.ok) return result;
+  revalidatePath("/", "layout");
+  redirect(HOME_PATH);
+}
+
+/** The setup chat: one message from the admin, Brutus's reply and the new state. */
+export async function chatTurnAction(input: { text: string }) {
+  return run<ChatState>((user) => chatTurn(user, input));
+}
+
+/** The setup chat's "Enter": saves everything, then the browser goes to the app. */
+export async function finishChatAction() {
+  const result = await run(async (user) => {
+    await finishChat(user);
     return null;
   });
   if (!result.ok) return result;
