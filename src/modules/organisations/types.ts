@@ -15,27 +15,53 @@ import type { InviteState } from "./service";
 const text = (min: string, max: number) =>
   z.string({ error: min }).trim().min(1, min).max(max, `Keep it under ${max} characters.`);
 
-/** Self-service sign-up: a person and the company they are setting BalloCRM up for. */
-export const signupSchema = z.object({
+const companySchema = text("Enter your company's name.", 80);
+
+/**
+ * Self-service sign-up: a person, the workspace they are setting BalloCRM up for (a company,
+ * school, church... left blank it is named after them) and, optionally, a promo code that gives
+ * the workspace full access with no trial.
+ */
+const signupFields = z.object({
   name: text("Enter your name.", 120),
   email: z
-    .string({ error: "Enter a valid email, like name@company.zm." })
+    .string({ error: "Enter a valid email, like name@example.com." })
     .trim()
     .toLowerCase()
-    .pipe(z.email({ error: "Enter a valid email, like name@company.zm." })),
+    .pipe(z.email({ error: "Enter a valid email, like name@example.com." })),
   password: z
     .string({ error: "Use at least 10 characters." })
     .min(10, "Use at least 10 characters.")
     .max(200, "Keep it under 200 characters."),
-  company: text("Enter your company's name.", 80),
-  // Enterprise is arranged with sales, never picked on the form.
+  confirmPassword: z.string({ error: "Type your password again." }),
+  company: z
+    .string()
+    .trim()
+    .max(80, "Keep it under 80 characters.")
+    .optional()
+    .transform((v) => v || null),
+  promoCode: z
+    .string()
+    .trim()
+    .max(60)
+    .optional()
+    .transform((v) => v || null),
+  // Enterprise is arranged with sales (or a promo code), never picked on the form.
   plan: z.enum([Plan.STARTER, Plan.GROWTH]).default(Plan.STARTER),
+});
+
+export const signupSchema = signupFields.refine((v) => v.password === v.confirmPassword, {
+  path: ["confirmPassword"],
+  message: "The passwords don't match.",
 });
 
 export type SignupInput = z.output<typeof signupSchema>;
 
 /** A signed-in person adding another organisation of their own. */
-export const newOrganisationSchema = signupSchema.pick({ company: true, plan: true });
+export const newOrganisationSchema = z.object({
+  company: companySchema,
+  plan: z.enum([Plan.STARTER, Plan.GROWTH]).default(Plan.STARTER),
+});
 
 /** One organisation the signed-in person can open, for the switcher. */
 export type OrganisationOption = {
@@ -78,7 +104,7 @@ export const inviteSchema = z.object({
 });
 
 /** What a new person sets when they accept: a name and a password. The email is the invite's. */
-export const acceptInviteSchema = signupSchema.pick({ name: true, password: true });
+export const acceptInviteSchema = signupFields.pick({ name: true, password: true });
 
 /** A pending invitation as the Users tab lists it. The token is never read back. */
 export type InviteRow = {

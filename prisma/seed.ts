@@ -111,6 +111,15 @@ async function main() {
     });
   }
 
+  // A promo code to try sign-up with full access, everywhere but prod.
+  if (process.env.APP_ENV !== "prod") {
+    await platform.promoCode.upsert({
+      where: { code: "BALLO-FULL" },
+      update: {},
+      create: { code: "BALLO-FULL", note: "Demo code from the seed", plan: "ENTERPRISE" },
+    });
+  }
+
   // Every organisation's lead sources (E13-04): the missing rows only, so settings stay.
   for (const { id } of await platform.organisation.findMany({ select: { id: true } })) {
     await platform.leadSource.createMany({

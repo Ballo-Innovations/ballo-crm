@@ -242,6 +242,13 @@ model Organisation {
   industry               String?
   /// Set when the onboarding wizard is finished or skipped; null sends an admin back to it.
   onboardedAt            DateTime?
+  /// The setup step an admin reached and the draft so far, so leaving halfway resumes there
+  /// (onboarding/types.ts OnboardingProgress). Cleared when setup is finished.
+  onboardingStep         String?
+  onboardingDraft        Json?
+  /// The promo code it signed up with; such an organisation has full access with no trial.
+  promoCodeId            String?
+  promoCode              PromoCode?              @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
   /// Its own retention periods for lead data, days per kind (E13-46); null uses the defaults.
   leadRetention          Json?
   /// BalloAds email template ids for contract emails, by kind (see contracts/emails.ts).
@@ -373,6 +380,27 @@ model Organisation {
   messageEvents          MessageEvent[]
   learningProgress       LearningProgress[]
   recommendationRules    RecommendationRule[]
+}
+
+/// A code typed at sign-up that gives the new organisation a plan with full access and no trial
+/// (promo-codes). Managed by platform admins in the platform console; not tenant data.
+model PromoCode {
+  id             String         @id @default(cuid())
+  /// Upper case, letters, digits and dashes; what people type (case does not matter).
+  code           String         @unique
+  /// What it is for, for the console ("Hackathon judges").
+  note           String?
+  /// The plan an organisation that redeems it gets, ACTIVE and never ending.
+  plan           Plan           @default(ENTERPRISE)
+  /// Most sign-ups that may use it; null means no limit.
+  maxRedemptions Int?
+  redemptions    Int            @default(0)
+  /// After this moment it is refused; null means it does not expire.
+  expiresAt      DateTime?
+  active         Boolean        @default(true)
+  createdById    String?
+  createdAt      DateTime       @default(now())
+  organisations  Organisation[]
 }
 
 /// A user's place in one organisation. One person (email) may belong to several.

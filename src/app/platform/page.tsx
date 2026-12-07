@@ -11,10 +11,11 @@ import { getSessionIdentity } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { PLANS } from "@/lib/plans";
 import { siteConfig } from "@/lib/site";
-import { isPlatformAdmin, listOrganisations } from "@/modules/platform/queries";
+import { isPlatformAdmin, listOrganisations, listPromoCodes } from "@/modules/platform/queries";
 import { summarise } from "@/modules/platform/service";
 
 import { OrganisationsTable, type ConsoleRow } from "./organisations-table";
+import { PromoCodes, type PromoRow } from "./promo-codes";
 
 export const metadata: Metadata = { title: "Platform console" };
 export const dynamic = "force-dynamic";
@@ -54,6 +55,23 @@ export default async function PlatformPage() {
     }));
   } catch {
     rows = "error";
+  }
+
+  let promoRows: PromoRow[] | "error";
+  try {
+    promoRows = (await listPromoCodes(me)).map((c) => ({
+      id: c.id,
+      code: c.code,
+      note: c.note,
+      planName: PLANS[c.plan].name,
+      uses:
+        c.maxRedemptions === null ? `${c.redemptions}` : `${c.redemptions} of ${c.maxRedemptions}`,
+      expires: c.expiresAt ? formatDate(c.expiresAt, { year: true }) : null,
+      active: c.active,
+      usable: c.usable,
+    }));
+  } catch {
+    promoRows = "error";
   }
 
   return (
@@ -111,6 +129,7 @@ export default async function PlatformPage() {
           >
             <OrganisationsTable rows={rows} />
           </Suspense>
+          <PromoCodes rows={promoRows} />
         </main>
       </div>
     </div>

@@ -8,6 +8,8 @@
 
 import "server-only";
 
+import type { Plan, Prisma } from "@prisma/client";
+
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -16,8 +18,14 @@ import { parseInput } from "@/lib/validation";
 import { releaseOrganisationChannels } from "@/modules/leadgen/channels/store";
 
 import { assertPlatformAdmin, CONSOLE_FIELDS, platformOrganisationSlug } from "./queries";
-import { applyCommand } from "./service";
-import { consoleCommandSchema, organisationIdSchema } from "./types";
+import { applyCommand, normalisePromoCode, PROMO_CODE_PATTERN, promoCodeUsable } from "./service";
+import {
+  consoleCommandSchema,
+  organisationIdSchema,
+  promoCodeIdSchema,
+  promoCodeSchema,
+  type PromoCodeRow,
+} from "./types";
 
 export type ConsoleResult = {
   id: string;
@@ -98,4 +106,112 @@ export async function runConsoleCommand(
   }
   const { id, name, plan, status, trialEndsAt } = saved;
   return { id, name, plan, status, trialEndsAt };
+}
+
+// ---------- Promo codes ----------
+
+type PromoRecord = Omit<PromoCodeRow, "usable">;
+
+const PROMO_FIELDS = {
+  id: true,
+  code: true,
+  note: true,
+  plan: true,
+  maxRedemptions: true,
+  redemptions: true,
+  expiresAt: true,
+  active: true,
+  createdAt: true,
+} as const;
+
+/** The admin's own organisation, where console changes to promo codes are audited. */
+function auditOrganisation(actor: SessionUser | null): string {
+  if (!actor?.organisationId) throw new AppError("NOT_FOUND", "Not found.");
+  return actor.organisationId;
+}
+
+/** A platform admin creates a promo code. A code that already exists is refused. */
+export async function createPromoCode(
+  actor: SessionUser | null,
+  raw: unknown,
+  now: Date = new Date(),
+): Promise<PromoCodeRow> {
+  await assertPlatformAdmin(actor);
+  const input = parseInput(promoCodeSchema, raw);
+  const taken = await db.promoCode.findUnique({
+    where: { code: input.code },
+    select: { id: true },
+  });
+  if (taken) {
+    throw new AppError("VALIDATION", "That code already exists.", {
+      code: "That code already exists.",
+    });
+  }
+  const created = await withAudit<PromoRecord>(
+    {
+      actor,
+      organisationId: auditOrganisation(actor),
+      asPlatform: true,
+      entity: "PromoCode",
+      entityId: (c) => c.id,
+      action: "CREATE",
+      after: (c: PromoRecord) => c,
+    },
+    () =>
+      db.promoCode.create({
+        data: { ...input, createdById: actor?.id ?? null },
+        select: PROMO_FIELDS,
+      }),
+  );
+  return { ...created, usable: promoCodeUsable(created, now) };
+}
+
+/** A platform admin switches a promo code off (or back on). Workspaces that used it keep their plan. */
+export async function setPromoCodeActive(
+  actor: SessionUser | null,
+  rawId: unknown,
+  active: boolean,
+  now: Date = new Date(),
+): Promise<PromoCodeRow> {
+  await assertPlatformAdmin(actor);
+  const id = parseInput(promoCodeIdSchema, rawId);
+  const before = await db.promoCode.findUnique({ where: { id }, select: PROMO_FIELDS });
+  if (!before) throw new AppError("NOT_FOUND", "That code isn't available.");
+  const saved = await withAudit<PromoRecord>(
+    {
+      actor,
+      organisationId: auditOrganisation(actor),
+      asPlatform: true,
+      entity: "PromoCode",
+      entityId: id,
+      action: "UPDATE",
+      before,
+      after: (c: PromoRecord) => c,
+    },
+    () => db.promoCode.update({ where: { id }, data: { active }, select: PROMO_FIELDS }),
+  );
+  return { ...saved, usable: promoCodeUsable(saved, now) };
+}
+
+/**
+ * Uses one redemption of a code inside the sign-up's transaction, or returns null when it cannot
+ * be used. One conditional UPDATE does the check and the count together, so two sign-ups racing
+ * for the last use cannot both get it.
+ */
+export async function redeemPromoCode(
+  tx: Prisma.TransactionClient,
+  raw: string,
+  now: Date,
+): Promise<{ id: string; plan: Plan } | null> {
+  const code = normalisePromoCode(raw);
+  if (!PROMO_CODE_PATTERN.test(code)) return null;
+  const rows = await tx.$queryRaw<{ id: string; plan: Plan }[]>`
+    UPDATE "PromoCode"
+    SET "redemptions" = "redemptions" + 1
+    WHERE "code" = ${code}
+      AND "active" = true
+      AND ("expiresAt" IS NULL OR "expiresAt" > ${now})
+      AND ("maxRedemptions" IS NULL OR "redemptions" < "maxRedemptions")
+    RETURNING "id", "plan"::text AS "plan"`;
+  return rows[0] ?? null;
 }

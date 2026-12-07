@@ -125,7 +125,7 @@ export function LineField({
   className,
   ...input
 }: React.ComponentProps<"input"> & {
-  label: string;
+  label: React.ReactNode;
   /** Shown at the right end of the label row, e.g. "Forgot password?". */
   labelAside?: React.ReactNode;
   error?: string;
@@ -151,7 +151,7 @@ export function LineField({
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? noteId : undefined}
-          className="text-ink placeholder:text-mute/80 h-full min-w-0 flex-1 bg-transparent text-base outline-none [&:-webkit-autofill]:shadow-[inset_0_0_0_100px_var(--card)] [&:-webkit-autofill]:[-webkit-text-fill-color:var(--ink)] [&:-webkit-autofill]:[caret-color:var(--ink)] [&:-webkit-autofill]:[transition:background-color_9999s]"
+          className="text-ink placeholder:text-mute/80 h-full min-w-0 flex-1 bg-transparent text-base outline-none [&:-webkit-autofill]:[caret-color:var(--ink)] [&:-webkit-autofill]:shadow-[inset_0_0_0_100px_var(--card)] [&:-webkit-autofill]:[-webkit-text-fill-color:var(--ink)] [&:-webkit-autofill]:[transition:background-color_9999s]"
           {...input}
         />
         {trailing}

@@ -22,6 +22,8 @@ import { appUrl } from "@/modules/contracts/links";
 import { getAdapter } from "@/modules/integrations/registry";
 import type { SafeAdapter } from "@/modules/integrations/types";
 import { sourceTemplates } from "@/modules/leadgen/service";
+import { redeemPromoCode } from "@/modules/platform/mutations";
+import { defaultWorkspaceName, PROMO_INVALID_MESSAGE } from "@/modules/platform/service";
 import type { OrganisationLocale } from "@/lib/format";
 
 import { hasMoneyRecorded, INVITE_FIELDS, toInviteRow } from "./queries";
@@ -61,8 +63,11 @@ async function freeSlug(company: string): Promise<string> {
 }
 
 /**
- * Self-service sign-up: a new person, their company as a new organisation on a 14-day trial, and
- * that person as its first ADMIN. An email that already has an account is refused: that person
+ * Self-service sign-up: a new person, their workspace as a new organisation and that person as
+ * its first ADMIN. Without a promo code it starts a 14-day trial; with a usable one it gets the
+ * code's plan, ACTIVE, with no trial and nothing to pay. The code is redeemed in the same
+ * transaction that creates the organisation, so a refused code creates nothing and a code's last
+ * use cannot go to two people. An email that already has an account is refused: that person
  * signs in and adds the organisation from there (`createOrganisation`), so nobody can attach an
  * organisation to someone else's account. Audited inside the new organisation.
  */
@@ -80,8 +85,9 @@ export async function signUp(
       email: "This email already has an account. Sign in instead.",
     });
   }
+  const name = input.company ?? defaultWorkspaceName(input.name);
   const password = await hashPassword(input.password);
-  const slug = await freeSlug(input.company);
+  const slug = await freeSlug(name);
   let userId = "";
   const organisation = await withAudit<NewOrganisation>(
     {
@@ -93,21 +99,29 @@ export async function signUp(
       after: (o: NewOrganisation) => o,
     },
     async () => {
-      const { memberships, ...created } = await db.organisation.create({
-        data: {
-          name: input.company,
-          slug,
-          plan: input.plan,
-          status: "TRIALING",
-          trialEndsAt: trialEndsAt(now),
-          memberships: {
-            create: {
-              role: "ADMIN",
-              user: { create: { name: input.name, email: input.email, password } },
+      const { memberships, ...created } = await db.$transaction(async (tx) => {
+        const promo = input.promoCode ? await redeemPromoCode(tx, input.promoCode, now) : null;
+        if (input.promoCode && !promo) {
+          throw new AppError("VALIDATION", PROMO_INVALID_MESSAGE, {
+            promoCode: PROMO_INVALID_MESSAGE,
+          });
+        }
+        return tx.organisation.create({
+          data: {
+            name,
+            slug,
+            ...(promo
+              ? { plan: promo.plan, status: "ACTIVE", trialEndsAt: null, promoCodeId: promo.id }
+              : { plan: input.plan, status: "TRIALING", trialEndsAt: trialEndsAt(now) }),
+            memberships: {
+              create: {
+                role: "ADMIN",
+                user: { create: { name: input.name, email: input.email, password } },
+              },
             },
           },
-        },
-        select: { ...ORG_FIELDS, memberships: { select: { userId: true } } },
+          select: { ...ORG_FIELDS, memberships: { select: { userId: true } } },
+        });
       });
       userId = memberships[0]!.userId;
       await db.user.update({ where: { id: userId }, data: { lastOrganisationId: created.id } });

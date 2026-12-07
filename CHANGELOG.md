@@ -9,6 +9,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Promo codes and a simpler sign-up: the Company field is now an optional Workspace (company,
+  institution, etc.), named after the person when left blank; Email instead of Work email; a
+  Confirm password field; name and email, then the two passwords, side by side. "Have a promo
+  code?" checks a code and, on sign-up, redeems it atomically: the workspace gets the code's plan
+  (Enterprise by default), ACTIVE, with no trial and nothing to pay. Platform admins create, list
+  and switch off codes in the platform console. The seed adds BALLO-FULL outside prod.
 - Dashboard figures per organisation (E21-03): the executive dashboard shows up to six figures
   from a catalogue (new leads, conversion, won this month, open pipeline, engagement this week,
   attendance, overdue follow-ups, revenue, and the five it always had), picked and ordered in
