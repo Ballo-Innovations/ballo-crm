@@ -257,6 +257,8 @@ describe("the platform client", () => {
     "modules/leadgen/webhooks/handler.ts",
     // E15-09: a public material link (/m/<code>) names its organisation by its code.
     "modules/materials/queries.ts",
+    // The setup chat keeps its conversation on the organisation (onboardingDraft).
+    "modules/onboarding/chat-mutations.ts",
     "modules/onboarding/mutations.ts",
     "modules/organisations/mutations.ts",
     "modules/organisations/queries.ts",
