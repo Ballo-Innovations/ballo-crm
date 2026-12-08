@@ -18,7 +18,6 @@ import { Columns3, List as ListIcon, Plus, Trophy, XCircle } from "lucide-react"
 
 import { notify } from "@/components/feedback/notify";
 import { competitorOptionsAction } from "@/modules/competitors/actions";
-import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
@@ -578,7 +577,7 @@ function EmptyBoard({
       data-testid="empty-board"
       className={cn(
         "-mx-4 grid snap-x snap-mandatory scroll-px-4 auto-cols-[82%] grid-flow-col gap-3 overflow-x-auto px-4 pb-1",
-        "md:mx-0 md:snap-none md:scroll-px-0 md:grid-flow-row md:grid-cols-[repeat(var(--stage-columns),minmax(200px,1fr))] md:px-0",
+        "md:mx-0 md:snap-none md:scroll-px-0 md:grid-flow-row md:grid-cols-[repeat(var(--stage-columns),minmax(112px,1fr))] md:px-0",
         "md:min-h-0 md:flex-1 md:grid-rows-1",
       )}
       style={{ "--stage-columns": columns.length } as React.CSSProperties}
