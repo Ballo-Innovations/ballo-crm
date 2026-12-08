@@ -277,7 +277,7 @@ describe("booking a time (E21-12)", () => {
 
   it("lists pages and bookings only for the admin's own organisation", async () => {
     const mine = await listPublicPages(admin, NOW);
-    expect(mine.pages.map((p) => p.slug)).toEqual(["trial-day", "book-a-session"]);
+    expect(mine.pages.map((p) => p.slug)).toEqual(["trial-day", "call-me", "book-a-session"]);
     expect(mine.bookings.length).toBe(3);
     const theirs = await listPublicPages(otherAdmin, NOW);
     expect(theirs).toMatchObject({ pages: [], bookings: [] });
