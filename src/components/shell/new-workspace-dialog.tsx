@@ -152,7 +152,7 @@ export function NewWorkspaceDialog({
               </DialogDescription>
               <ol aria-label="Setup steps" className="hidden items-center gap-1.5 md:flex">
                 {STEPS.map((label, i) => {
-                  const at = step.done ? STEPS.length : step.at + 1;
+                  const at = step.done ? STEPS.length - 1 : step.at + 1;
                   const state = i < at ? "ok" : i === at ? "on" : "todo";
                   return (
                     <li
