@@ -124,7 +124,11 @@ export async function runQualifyBot(
         }),
       },
       () =>
-        getConversationAdapter(organisationId, opts.deps).sendReply({
+        // The run's own clock, so the reply sorts after the message it answers.
+        getConversationAdapter(organisationId, {
+          ...opts.deps,
+          now: opts.deps?.now ?? (() => now),
+        }).sendReply({
           leadId: lead.id,
           channel,
           to,

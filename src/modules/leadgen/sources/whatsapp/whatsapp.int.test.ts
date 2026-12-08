@@ -134,10 +134,17 @@ describe("WhatsApp messages through the webhook route", () => {
   it("a retry of either delivery adds nothing", async () => {
     const before = await leads();
     const notes = before[0]!.notes;
-    for (const payload of [text, media]) {
+    // Nothing is created. The text's retry is a duplicate of the lead's own message; in the media
+    // retry the photo is a duplicate of the message on Mwila's lead, and Chanda's two items match
+    // their existing engagement events (EXISTING_CONTACT, counted as merged), adding no event:
+    // the counts below prove nothing was added.
+    for (const [payload, merged] of [
+      [text, 0],
+      [media, 2],
+    ] as const) {
       const res = await deliver(payload);
       expect(res.status).toBe(200);
-      expect(res.body.data).toMatchObject({ created: 0, merged: 0 });
+      expect(res.body.data).toMatchObject({ created: 0, merged });
     }
     const after = await leads();
     expect(after).toHaveLength(1);

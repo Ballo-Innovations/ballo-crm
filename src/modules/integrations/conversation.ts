@@ -67,7 +67,11 @@ export type ConversationDeps = {
   mode?: "mock" | "live";
   integrationsUrl?: string;
   graphUrl?: string;
-  /** The clock for WhatsApp's 24 hour window (tests pass their own). */
+  /**
+   * The clock for WhatsApp's 24 hour window and for the sent time of the stored message. A caller
+   * answering an inbound message (the qualify bot, E13-16) passes the time it runs at, so its
+   * reply sorts after the message it answers even when that carried the provider's timestamp.
+   */
   now?: () => Date;
 };
 
@@ -290,6 +294,7 @@ export function getConversationAdapter(
             };
           }
         }
+        const at = deps.now ? { sentAt: deps.now() } : {};
         let sent: Sent;
         try {
           sent = await send(channel, { ...input, to, body });
@@ -303,6 +308,7 @@ export function getConversationAdapter(
               body,
               status: "FAILED",
               sentById: input.sentById ?? null,
+              ...at,
             },
             select: { id: true },
           });
@@ -318,6 +324,7 @@ export function getConversationAdapter(
             body,
             status: sent.status,
             sentById: input.sentById ?? null,
+            ...at,
           },
           select: { id: true },
         });

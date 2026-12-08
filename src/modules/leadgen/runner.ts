@@ -210,7 +210,9 @@ async function work(
   if (!loaded?.run) throw new Error("This source has nothing to run.");
 
   const allowance = leadAllowance(plan);
-  const search = deps.search(organisationId);
+  // Made on the first search only: a source that never searches (renewals, X) must not need the
+  // search providers' settings to run.
+  let search: WebSearch | null = null;
   const ctx: SourceContext = {
     organisationId,
     db: run.db,
@@ -222,6 +224,7 @@ async function work(
     allowance,
     usage,
     async search(query, opts = {}) {
+      search ??= deps.search(organisationId);
       const out = await search(query, opts, {
         scope: organisationId,
         dailyLimit: allowance.searches,
