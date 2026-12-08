@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
 
 /** Brutus's face states, in the order a reply moves through them. */
@@ -41,6 +41,7 @@ export function BrutusAvatar({
 }) {
   const box = useRef<HTMLSpanElement>(null);
   const handle = useRef<Handle | null>(null);
+  const [ready, setReady] = useState(false);
   const { resolvedTheme } = useTheme();
   const theme = resolvedTheme === "dark" ? INK : LIME;
 
@@ -60,12 +61,14 @@ export function BrutusAvatar({
         floorShadow: shadow,
         label: "Brutus",
       }) as Handle;
+      setReady(true);
     });
     return () => {
       cancelled = true;
       handle.current?.destroy?.();
       handle.current = null;
       host.replaceChildren();
+      setReady(false);
     };
     // The state changes through update() below; a new theme or size rebuilds the avatar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -75,12 +78,29 @@ export function BrutusAvatar({
     handle.current?.update({ state });
   }, [state]);
 
+  // Until the WebGL avatar has loaded, a flat face in the same colours holds its place, so the
+  // button never shows as an empty circle.
   return (
     <span
-      ref={box}
       aria-hidden
-      className="inline-grid shrink-0 place-items-center"
+      className="relative inline-grid shrink-0 place-items-center"
       style={{ width: size, height: size }}
-    />
+    >
+      {!ready && (
+        <span
+          className="grid place-items-center rounded-full"
+          style={{ width: size * 0.82, height: size * 0.82, background: theme.color }}
+        >
+          <span
+            className="flex items-center justify-center gap-[18%] rounded-[30%]"
+            style={{ width: size * 0.5, height: size * 0.34, background: theme.screenColor }}
+          >
+            <span className="h-[40%] w-[12%] rounded-full" style={{ background: theme.color }} />
+            <span className="h-[40%] w-[12%] rounded-full" style={{ background: theme.color }} />
+          </span>
+        </span>
+      )}
+      <span ref={box} className="absolute inset-0 grid place-items-center" />
+    </span>
   );
 }

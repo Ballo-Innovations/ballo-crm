@@ -64,8 +64,8 @@ test("admin tests each adapter and the log refreshes on its own", async ({ page 
   await signIn(page);
   await page.goto("/settings");
   await page
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("link", { name: "Integrations" })
+    .getByRole("navigation", { name: "Settings groups" })
+    .getByRole("link", { name: "Connections" })
     .click();
   await expect(page.getByRole("heading", { name: "Integration log" })).toBeVisible();
 

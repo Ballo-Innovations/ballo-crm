@@ -307,7 +307,7 @@ export function AppShell({
 
         <div className="flex min-w-0 flex-1 p-2 md:py-4 md:pr-4 md:pl-0">
           <div className="bg-main md:rounded-panel flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl">
-            <header className="flex flex-wrap items-center gap-3 px-3 pt-3 pb-1 md:flex-nowrap md:px-7 md:pt-5">
+            <header className="flex flex-wrap items-center gap-2 px-3 pt-3 pb-1 md:flex-nowrap md:gap-3 md:px-7 md:pt-5">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
@@ -332,7 +332,7 @@ export function AppShell({
                 </kbd>
               </button>
 
-              <div className="ml-auto flex items-center gap-2">
+              <div className="ml-auto flex items-center gap-1.5 md:gap-2">
                 <QuickAdd role={user.role} />
                 {can(user, "records.view") && <TasksButton />}
                 <NotificationBell
