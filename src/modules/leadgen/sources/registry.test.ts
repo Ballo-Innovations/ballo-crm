@@ -44,10 +44,13 @@ const SPEC = specRows();
 const DIR = join(process.cwd(), "src/modules/leadgen/sources");
 /** Sources past E9-09 whose ticket has shipped them; each ticket adds its own key here. */
 const BUILT_SOURCES: readonly string[] = [
+  "facebook-messenger",
+  "instagram-dm",
   "meta-lead-ads",
   "prospecting",
   "renewals",
   "telephony",
+  "whatsapp",
   "x",
 ];
 

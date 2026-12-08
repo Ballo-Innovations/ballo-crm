@@ -47,6 +47,8 @@ const TAG = `lgi${Date.now().toString(36)}${Math.random().toString(36).slice(2, 
 const AT = new Date("2026-12-03T08:00:00.000Z");
 const PSID = `${TAG}-psid`;
 const SITE = `${TAG}-foods.zm`;
+/** One WhatsApp number both organisations have an open lead for (E13-10). */
+const WA = `+26097${String(Date.now() % 10_000_000).padStart(7, "0")}`;
 
 type World = {
   org: TestOrg;
@@ -54,6 +56,7 @@ type World = {
   accountId: string;
   suggestedId: string;
   identityId: string;
+  whatsappLeadId: string;
 };
 let a: World;
 let b: World;
@@ -85,12 +88,22 @@ async function world(suffix: string): Promise<World> {
   const identity = await org.db.leadIdentity.create({
     data: { kind: "MESSENGER", value: PSID, leadId: lead.id },
   });
+  const whatsapp = await org.db.lead.create({
+    data: {
+      company: `${TAG} WhatsApp Person`,
+      contactName: "Mutinta",
+      status: "NEW",
+      channel: "WHATSAPP",
+      identities: { create: { kind: "WHATSAPP", value: WA } },
+    },
+  });
   return {
     org,
     admin,
     accountId: account.id,
     suggestedId: idOf(suggested),
     identityId: identity.id,
+    whatsappLeadId: whatsapp.id,
   };
 }
 
@@ -354,13 +367,119 @@ describe("lead webhooks and connected channels stay inside the organisation (E13
     const res = await post("meta", null, body, {
       "x-hub-signature-256": hmac(`${TAG}-meta`, body),
     });
-    expect(res.status).toBe(202);
+    // Messenger is built (E13-11): the empty event is read and gives no item.
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ data: { fetched: 0, created: 0 } });
     expect(await a.org.db.integrationLog.count({ where: { adapter: "LEAD_WEBHOOK" } })).toBe(1);
     // B's one row is its own events call above; the page's call wrote nothing in B.
     expect(await b.org.db.integrationLog.count({ where: { adapter: "LEAD_WEBHOOK" } })).toBe(1);
     expect(await code(disconnectChannel(b.admin, { id: page.id }))).toBe("NOT_FOUND");
     expect(await b.org.db.channelConnection.count({ where: { id: page.id } })).toBe(0);
     expect(await a.org.db.channelConnection.count({ where: { id: page.id } })).toBe(1);
+  });
+
+  it("a Messenger message to A's Page joins only A's lead for that sender (E13-11)", async () => {
+    const body = JSON.stringify({
+      object: "page",
+      entry: [
+        {
+          id: `${TAG}-page-a`,
+          messaging: [
+            {
+              sender: { id: PSID },
+              recipient: { id: `${TAG}-page-a` },
+              timestamp: 1796288400000,
+              message: { mid: `${TAG}-mid-1`, text: "Still interested in the fibre quote" },
+            },
+          ],
+        },
+      ],
+    });
+    const res = await post("meta", null, body, {
+      "x-hub-signature-256": hmac(`${TAG}-meta`, body),
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ data: { fetched: 1 } });
+    expect(await a.org.db.leadMessage.count({ where: { externalId: `${TAG}-mid-1` } })).toBe(1);
+    // B holds the same sender id on its own lead: nothing reached it, and B cannot read A's.
+    expect(await b.org.db.leadMessage.count({ where: { externalId: `${TAG}-mid-1` } })).toBe(0);
+  });
+});
+
+describe("WhatsApp messages stay inside the organisation (E13-10)", () => {
+  const config = {
+    key: undefined,
+    metaAppSecret: `${TAG}-meta`,
+    metaVerifyToken: undefined,
+    tiktokAppSecret: undefined,
+  };
+  const deliver = (accountId: string, messageId: string) => {
+    const body = JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          id: accountId,
+          changes: [
+            {
+              field: "messages",
+              value: {
+                contacts: [{ profile: { name: "Mutinta" }, wa_id: WA.slice(1) }],
+                messages: [
+                  {
+                    from: WA.slice(1),
+                    id: messageId,
+                    timestamp: "1796288400",
+                    type: "text",
+                    text: { body: "Is fibre available in Chipata?" },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    return handleLeadWebhook(
+      {
+        method: "POST",
+        source: "whatsapp",
+        query: new URLSearchParams(),
+        headers: {
+          get: (n: string) =>
+            n.toLowerCase() === "x-hub-signature-256"
+              ? `sha256=${createHmac("sha256", `${TAG}-meta`).update(body, "utf8").digest("hex")}`
+              : null,
+        },
+        rawBody: body,
+      },
+      { config: () => config, now: () => AT },
+    );
+  };
+
+  it("a message to A's number joins only A's lead for that number, never B's", async () => {
+    await a.org.db.channelConnection.create({
+      data: { provider: "WHATSAPP", externalAccountId: `${TAG}-waba-a` },
+    });
+    const res = await deliver(`${TAG}-waba-a`, `wamid.${TAG}.1`);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ data: { merged: 1, created: 0 } });
+    const own = await a.org.db.leadMessage.findMany({ where: { leadId: a.whatsappLeadId } });
+    expect(own.map((m) => m.externalId)).toEqual([`wamid.${TAG}.1`]);
+    // B cannot read A's conversation, even by the lead id or the message id.
+    expect(await b.org.db.leadMessage.count({ where: { leadId: a.whatsappLeadId } })).toBe(0);
+    expect(await b.org.db.leadMessage.count({ where: { externalId: `wamid.${TAG}.1` } })).toBe(0);
+    expect(await b.org.db.leadMessage.count({ where: { leadId: b.whatsappLeadId } })).toBe(0);
+  });
+
+  it("B cannot change A's WhatsApp lead, and an account only A connected never reaches B", async () => {
+    const changed = await b.org.db.lead.updateMany({
+      where: { id: a.whatsappLeadId },
+      data: { notes: "taken over" },
+    });
+    expect(changed.count).toBe(0);
+    // B has no WhatsApp account connected: a call for an account nobody connected writes nothing.
+    const res = await deliver(`${TAG}-waba-b`, `wamid.${TAG}.2`);
+    expect(res.status).toBe(401);
   });
 });
 

@@ -1,0 +1,32 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "102290129340398",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "260211000100",
+              "phone_number_id": "106540352242922"
+            },
+            "contacts": [{ "profile": { "name": "Mwila Banda" }, "wa_id": "260971234567" }],
+            "messages": [
+              {
+                "from": "260971234567",
+                "id": "wamid.HBgMMjYwOTcxMjM0NTY3FQIAEhgUM0VCMDRGQjI1MDhBQjNFNzY0MjMA",
+                "timestamp": "1796288400",
+                "type": "text",
+                "text": {
+                  "body": "Hello, we need fibre for our office in Kitwe. What is the price? You can email me on Mwila@kitwe-mills.co.zm"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

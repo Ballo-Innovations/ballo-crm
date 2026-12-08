@@ -1,0 +1,20 @@
+{
+  "object": "page",
+  "entry": [
+    {
+      "id": "108765432109876",
+      "time": 1796289000500,
+      "messaging": [
+        {
+          "sender": { "id": "6512398745632101" },
+          "recipient": { "id": "108765432109876" },
+          "timestamp": 1796289000000,
+          "message": {
+            "mid": "m_CdE3fGh4IjK5lMn6OpQ7rSt8UvW9xYz0AbC1dEf2GhI3jKl4MnO5pQr6StU7vWx8YzA9bC",
+            "text": "My email is Bupe.Lungu@zambezi-lodge.co.zm or call 0977 456 789"
+          }
+        }
+      ]
+    }
+  ]
+}

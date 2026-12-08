@@ -42,6 +42,17 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   lead with the company, name, email, phone, message and the ad and form names as campaign;
   answers that fill no field are kept on the notes. A fetch that fails is logged and tried again
   every 15 minutes, and a retried callback never makes a second lead.
+- Facebook Messenger and Instagram messages become leads (E13-11): a first message with no
+  email or phone waits in Suggested, reachable by the sender's id; later messages from the same
+  person join that lead, and an email or phone they write is picked up. Story replies and
+  message requests count; echoes of our own replies and delivery or read receipts add nothing.
+  The sender's name comes from their profile when they share it, else stays Unknown.
+- WhatsApp Business messages become leads (E13-10): a message from a new number creates a
+  WhatsApp lead with the sender's name and number, a known contact's message is logged on their
+  account, later messages join the open lead, and photos, documents and voice notes are noted by
+  type. Status callbacks and provider retries add nothing. Replies keep to WhatsApp's 24 hour
+  window and are refused, and logged, outside it. Setup steps are on the source's entry in
+  Settings, Lead sources.
 - The setup chat is drafted by Brutus on every plan, the free trial included: describe the
   organisation in your own words and Brutus names the menu, stages, groups, offerings and custom
   fields from what you said (a university gets students and applicants, not the school

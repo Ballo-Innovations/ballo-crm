@@ -1,6 +1,141 @@
 {
   "source": "facebook-messenger",
   "fixtures": {
-    "items": []
+    "contact-details": {
+      "object": "page",
+      "entry": [
+        {
+          "id": "108765432109876",
+          "time": 1796289000500,
+          "messaging": [
+            {
+              "sender": {
+                "id": "6512398745632101"
+              },
+              "recipient": {
+                "id": "108765432109876"
+              },
+              "timestamp": 1796289000000,
+              "message": {
+                "mid": "m_CdE3fGh4IjK5lMn6OpQ7rSt8UvW9xYz0AbC1dEf2GhI3jKl4MnO5pQr6StU7vWx8YzA9bC",
+                "text": "My email is Bupe.Lungu@zambezi-lodge.co.zm or call 0977 456 789"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "echo-receipts": {
+      "object": "page",
+      "entry": [
+        {
+          "id": "108765432109876",
+          "time": 1796288500500,
+          "messaging": [
+            {
+              "sender": {
+                "id": "108765432109876"
+              },
+              "recipient": {
+                "id": "6512398745632101"
+              },
+              "timestamp": 1796288500000,
+              "message": {
+                "is_echo": true,
+                "app_id": 1517776481860111,
+                "mid": "m_EcHo1dEf2GhI3jKl4MnO5pQr6StU7vWx8YzA9bCd0EfG1hIj2KlM3nOp4QrS5tUv6WxY7",
+                "text": "Yes we do. Which area of Livingstone?"
+              }
+            },
+            {
+              "sender": {
+                "id": "6512398745632101"
+              },
+              "recipient": {
+                "id": "108765432109876"
+              },
+              "timestamp": 1796288510000,
+              "delivery": {
+                "mids": [
+                  "m_EcHo1dEf2GhI3jKl4MnO5pQr6StU7vWx8YzA9bCd0EfG1hIj2KlM3nOp4QrS5tUv6WxY7"
+                ],
+                "watermark": 1796288500000
+              }
+            },
+            {
+              "sender": {
+                "id": "6512398745632101"
+              },
+              "recipient": {
+                "id": "108765432109876"
+              },
+              "timestamp": 1796288520000,
+              "read": {
+                "watermark": 1796288500000
+              }
+            },
+            {
+              "sender": {
+                "id": "6512398745632101"
+              },
+              "recipient": {
+                "id": "108765432109876"
+              },
+              "timestamp": 1796288530000,
+              "reaction": {
+                "mid": "m_EcHo1dEf2GhI3jKl4MnO5pQr6StU7vWx8YzA9bCd0EfG1hIj2KlM3nOp4QrS5tUv6WxY7",
+                "action": "react",
+                "reaction": "like"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "items": [],
+    "message": {
+      "object": "page",
+      "entry": [
+        {
+          "id": "108765432109876",
+          "time": 1796288400500,
+          "messaging": [
+            {
+              "sender": {
+                "id": "6512398745632101"
+              },
+              "recipient": {
+                "id": "108765432109876"
+              },
+              "timestamp": 1796288400000,
+              "message": {
+                "mid": "m_AbC1dEf2GhI3jKl4MnO5pQr6StU7vWx8YzA9bCd0EfG1hIj2KlM3nOp4QrS5tUv6WxY7zA",
+                "text": "Muli bwanji, do you install internet for lodges in Livingstone?"
+              }
+            },
+            {
+              "sender": {
+                "id": "6512398745632101"
+              },
+              "recipient": {
+                "id": "108765432109876"
+              },
+              "timestamp": 1796288460000,
+              "message": {
+                "mid": "m_BcD2eFg3HiJ4kLm5NoP6qRs7TuV8wXy9ZaB0cDe1FgH2iJk3LmN4oPq5RsT6uVw7XyZ8aB",
+                "attachments": [
+                  {
+                    "type": "image",
+                    "payload": {
+                      "url": "https://scontent.example/lodge.jpg"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
   }
 }

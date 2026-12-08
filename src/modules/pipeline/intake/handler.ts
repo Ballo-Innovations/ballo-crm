@@ -336,6 +336,30 @@ async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<Int
       select: { id: true },
     });
     if (seen) return { kind: "DUPLICATE", leadId: seen.id };
+    // A retry of a message that joined an open lead (E13-10) or was logged on a known contact's
+    // account adds nothing either: the first copy is already stored.
+    const joined = await db.leadMessage.findFirst({
+      where: { channel: item.channel, externalId: channelRef, direction: "IN" },
+      select: { leadId: true },
+    });
+    if (joined) return { kind: "DUPLICATE", leadId: joined.leadId };
+    const logged = await db.engagementEvent.findFirst({
+      where: {
+        AND: [
+          { meta: { path: ["channel"], equals: item.channel } },
+          { meta: { path: ["channelRef"], equals: channelRef } },
+        ],
+      },
+      select: { id: true, accountId: true, contactId: true },
+    });
+    if (logged?.contactId) {
+      return {
+        kind: "EXISTING_CONTACT",
+        accountId: logged.accountId,
+        contactId: logged.contactId,
+        eventId: logged.id,
+      };
+    }
   }
 
   const sameAs = samePerson(draft.email, draft.phone);
