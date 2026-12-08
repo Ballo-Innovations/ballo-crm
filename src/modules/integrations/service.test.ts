@@ -136,10 +136,11 @@ describe("wire format shared by the mock and BalloAds", () => {
       subject: "S",
       htmlBody: "<p/>",
     });
-    expect(buildEmailRequest({ ...base, text: "plain" })).toEqual({
+    const plain = buildEmailRequest({ ...base, text: "plain" });
+    expect(plain).toEqual({
       recipients: ["a@b.zm"],
       subject: "S",
-      message: "plain",
+      htmlBody: expect.stringContaining("plain"),
     });
     expect(() => buildEmailRequest(base)).toThrow(
       expect.objectContaining({ code: "INVALID_REQUEST" }),

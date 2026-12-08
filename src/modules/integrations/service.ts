@@ -23,6 +23,8 @@ import type {
   SmsStatus,
 } from "./types";
 
+import { brandedEmailHtml } from "./email-layout";
+
 /** Thrown inside adapters; the registry turns it into a typed `AdapterFailure`. */
 export class IntegrationError extends Error {
   constructor(
@@ -164,7 +166,7 @@ export function buildEmailRequest(msg: {
       ? { ...base, htmlBody: msg.html, saveAsTemplate: true, templateName: save }
       : { ...base, htmlBody: msg.html };
   }
-  if (msg.text) return { ...base, message: msg.text };
+  if (msg.text) return { ...base, htmlBody: brandedEmailHtml(msg.subject, msg.text) };
   throw new IntegrationError("INVALID_REQUEST", "Email needs a templateId, html or text body.");
 }
 

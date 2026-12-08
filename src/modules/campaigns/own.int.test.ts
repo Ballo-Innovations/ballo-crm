@@ -112,6 +112,7 @@ describe("own messages", () => {
       contactId: null,
       goal: "",
       regenerate: false,
+      fields: null,
       audience: "contacts",
       ids: [calmId, troubledId],
     });
@@ -141,6 +142,7 @@ describe("own messages for leads", () => {
       contactId: null,
       goal: "",
       regenerate: false,
+      fields: null,
       audience: "leads",
       ids: [a.id, b.id],
     });
