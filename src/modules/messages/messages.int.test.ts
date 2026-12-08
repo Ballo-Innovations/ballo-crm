@@ -143,7 +143,7 @@ describe("E9-10 sending", () => {
     expect(calls[0]?.body).toEqual({
       message: "Shall we book the survey?",
       subject: "Fibre upgrade",
-      recipients: [PHONE],
+      recipients: [PHONE.slice(1)],
     });
     const ev = await org.db.engagementEvent.findUniqueOrThrow({ where: { id: r.eventId } });
     expect(ev).toMatchObject({

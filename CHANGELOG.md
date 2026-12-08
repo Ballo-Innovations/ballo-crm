@@ -7,6 +7,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Fixed
+
+- SMS and WhatsApp go to numbers in international form (260...). A number typed the local way,
+  like 0974549983, was accepted by BalloAds but never delivered.
+
 ### Added
 
 - Forms: the SMS (and email) someone gets after submitting a form, for example after scanning its

@@ -133,11 +133,21 @@ export type EmailRequestBody = {
   templateName?: string;
 };
 
+/**
+ * A recipient the SMS network can route: local Zambian forms ("0974 549 983") become
+ * 260974549983. BalloAds' direct send passes numbers on as given, and the network drops a
+ * number without its country code even though BalloAds reports it accepted.
+ */
+export function smsRecipient(to: string): string {
+  const e164 = normalizePhone(to);
+  return e164 ? e164.slice(1) : to.trim();
+}
+
 export function buildSmsRequest(to: string, body: string): SmsRequestBody {
   if (to.trim() === "")
     throw new IntegrationError("INVALID_REQUEST", "At least one recipient is required.");
   if (body.trim() === "") throw new IntegrationError("INVALID_REQUEST", "Message is required.");
-  const request: SmsRequestBody = { message: body, recipients: [to.trim()] };
+  const request: SmsRequestBody = { message: body, recipients: [smsRecipient(to)] };
   return /https?:\/\//i.test(body) ? { ...request, shortenLinks: true } : request;
 }
 
@@ -183,7 +193,7 @@ export function buildWhatsAppRequest(msg: {
   }
   if (msg.title.trim() === "") throw new IntegrationError("INVALID_REQUEST", "Title is required.");
   if (msg.body.trim() === "") throw new IntegrationError("INVALID_REQUEST", "Message is required.");
-  return { message: msg.body, subject: msg.title.trim(), recipients: [msg.to.trim()] };
+  return { message: msg.body, subject: msg.title.trim(), recipients: [smsRecipient(msg.to)] };
 }
 
 /**

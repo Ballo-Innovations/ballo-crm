@@ -61,7 +61,7 @@ describe("BalloAdsSmsAdapter", () => {
     expect(s.calls[0]?.init.headers).toMatchObject({ "x-api-key": TEST_KEY });
     expect(bodyOf(s.calls[0])).toEqual({
       message: "Your quote is ready",
-      recipients: ["0971234567"],
+      recipients: ["260971234567"],
     });
     expect(s.logs[0]).toMatchObject({
       adapter: "SMS",
