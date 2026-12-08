@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ArrowDown, ArrowUp, ExternalLink, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, Plus, QrCode, X } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { cn } from "@/lib/utils";
+
+import { FormPanel } from "./form-panel";
 import { savePublicPageAction } from "@/modules/publicpages/actions";
 import { clock, minuteOf } from "@/modules/publicpages/service";
 import {
@@ -18,7 +20,7 @@ import {
   type PageField,
 } from "@/modules/publicpages/types";
 
-export type FormsTabPage = {
+export type CapturePage = {
   id: string;
   kind: "FORM" | "BOOKING";
   slug: string;
@@ -34,9 +36,11 @@ export type FormsTabPage = {
   startMinute: number | null;
   endMinute: number | null;
   submissions: number;
+  /** The page's QR code as an SVG string, drawn on the server. */
+  qrSvg: string;
 };
-export type FormsTabView = {
-  pages: FormsTabPage[];
+export type FormsView = {
+  pages: CapturePage[];
   owners: { id: string; name: string }[];
   bookings: { id: string; when: string; name: string; email: string | null; host: string }[];
   base: string;
@@ -47,12 +51,13 @@ const input =
   "bg-soft focus:border-ink focus:bg-card w-full rounded-full border-[1.5px] border-transparent px-4 py-2.5 text-sm outline-none";
 
 /**
- * E21-12: Settings, Forms and booking. Build public forms and booking pages: the questions, the
- * wording, the thank-you text and, for booking pages, the length, the days, the hours and who
- * can be booked. Each lives at /f/<organisation>/<address>.
+ * Lead capture, Forms and QR codes (moved from Settings, E21-12): public forms and booking pages,
+ * each at /f/<organisation>/<address> with its own QR code and poster. Answers become leads, with
+ * their consent recorded; a form's new leads can be followed up with a campaign Brutus drafts.
  */
-export function FormsTab({ view }: { view: FormsTabView | "error" }) {
-  const [editing, setEditing] = useState<FormsTabPage | null>(null);
+export function FormsSection({ view }: { view: FormsView | "error" }) {
+  const [editing, setEditing] = useState<CapturePage | null>(null);
+  const [shown, setShown] = useState<string | null>(null);
   if (view === "error") {
     return (
       <ErrorState
@@ -62,7 +67,7 @@ export function FormsTab({ view }: { view: FormsTabView | "error" }) {
       />
     );
   }
-  const blank = (kind: "FORM" | "BOOKING"): FormsTabPage => ({
+  const blank = (kind: "FORM" | "BOOKING"): CapturePage => ({
     id: "",
     kind,
     slug: "",
@@ -81,6 +86,7 @@ export function FormsTab({ view }: { view: FormsTabView | "error" }) {
     startMinute: kind === "BOOKING" ? 9 * 60 : null,
     endMinute: kind === "BOOKING" ? 17 * 60 : null,
     submissions: 0,
+    qrSvg: "",
   });
 
   return (
@@ -88,11 +94,10 @@ export function FormsTab({ view }: { view: FormsTabView | "error" }) {
       <section className="bg-card rounded-card flex flex-col gap-4 p-4 md:p-[26px]">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold">Forms and booking pages</h2>
+            <h2 className="text-lg font-semibold">Forms and QR codes</h2>
             <p className="text-mute mt-1 max-w-[70ch] text-sm">
-              Public pages anyone can open without signing in. Answers become leads, with their
-              consent recorded; bookings also add a meeting task for the person booked and email a
-              confirmation. People on your do-not-contact list are never emailed.
+              Share a form by its link or QR code. Every answer becomes a lead with their consent
+              recorded, and Brutus can draft a follow-up for the people each form brings in.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -106,21 +111,36 @@ export function FormsTab({ view }: { view: FormsTabView | "error" }) {
         </div>
         {view.pages.length === 0 ? (
           <EmptyState
-            title="No public pages yet"
-            text="Make a form for sign-ups or enquiries, or a booking page for meetings and sessions."
+            title="No forms yet"
+            text="Make a form for an event stand, your website or a mailing, and share it by link or QR code."
             actions={null}
           />
         ) : (
           <ul className="divide-line flex flex-col divide-y" data-testid="public-pages">
             {view.pages.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
+                <button
+                  type="button"
+                  onClick={() => setShown(p.id)}
+                  className="bg-soft grid size-10 shrink-0 place-items-center rounded-full"
+                  aria-label={`QR code for ${p.title}`}
+                >
+                  <QrCode className="size-4" />
+                </button>
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">
-                    {p.title}{" "}
-                    <span className="bg-soft ml-1 rounded-full px-2 py-0.5 text-xs font-semibold">
-                      {p.kind === "FORM" ? "Form" : "Booking"}
-                    </span>
-                    {!p.active && <span className="text-mute ml-2 text-xs">Switched off</span>}
+                    <button
+                      type="button"
+                      onClick={() => setShown(p.id)}
+                      className="text-left hover:underline"
+                    >
+                      {p.title}
+                    </button>{" "}
+                    {p.kind === "BOOKING" && (
+                      <span className="bg-soft ml-1 rounded-full px-2 py-0.5 text-xs font-semibold">
+                        Booking
+                      </span>
+                    )}
                   </p>
                   <a
                     href={`${view.base}/${p.slug}`}
@@ -131,7 +151,25 @@ export function FormsTab({ view }: { view: FormsTabView | "error" }) {
                     {view.base}/{p.slug} <ExternalLink className="size-3" />
                   </a>
                 </div>
-                <span className="text-mute text-xs tabular-nums">{p.submissions} sent</span>
+                <span className="text-mute text-xs tabular-nums">
+                  {p.submissions} {p.submissions === 1 ? "answer" : "answers"}
+                </span>
+                <span
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                    p.active ? "bg-signal text-signal-fg" : "bg-soft text-mute",
+                  )}
+                >
+                  {p.active ? "Live" : "Paused"}
+                </span>
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  icon={QrCode}
+                  onClick={() => setShown(p.id)}
+                >
+                  QR code
+                </AppButton>
                 <AppButton variant="secondary" size="sm" onClick={() => setEditing(p)}>
                   Edit
                 </AppButton>
@@ -140,6 +178,19 @@ export function FormsTab({ view }: { view: FormsTabView | "error" }) {
           </ul>
         )}
       </section>
+      {view.pages.map((p) => (
+        <FormPanel
+          key={p.id}
+          page={p}
+          url={`${view.base}/${p.slug}`}
+          open={shown === p.id}
+          onClose={() => setShown(null)}
+          onEdit={() => {
+            setShown(null);
+            setEditing(p);
+          }}
+        />
+      ))}
       {editing && (
         <Editor
           key={editing.id || editing.kind}
@@ -181,7 +232,7 @@ function Editor({
   base,
   onClose,
 }: {
-  page: FormsTabPage;
+  page: CapturePage;
   owners: { id: string; name: string }[];
   base: string;
   onClose: () => void;
@@ -198,7 +249,7 @@ function Editor({
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, startSave] = useTransition();
   const booking = p.kind === "BOOKING";
-  const set = (patch: Partial<FormsTabPage>) => setP((x) => ({ ...x, ...patch }));
+  const set = (patch: Partial<CapturePage>) => setP((x) => ({ ...x, ...patch }));
   const setField = (i: number, patch: Partial<PageField>) =>
     set({ fields: p.fields.map((f, j) => (j === i ? { ...f, ...patch } : f)) });
   const move = (i: number, by: number) => {

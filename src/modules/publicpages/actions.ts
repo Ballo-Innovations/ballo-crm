@@ -11,6 +11,7 @@ import { errorResponse, type ErrorBody } from "@/lib/validation";
 import { clientKey } from "@/modules/integrations/email-inbound/service";
 
 import { savePublicPage, submitPublicPage } from "./mutations";
+import { formFollowUp, type FormFollowUp } from "./queries";
 import type { PublicResult } from "./types";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
@@ -21,7 +22,7 @@ export async function savePublicPageAction(raw: unknown): Promise<ActionResult<{
     const user = await getSessionUser();
     if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
     const page = await savePublicPage(user, raw);
-    revalidatePath("/settings");
+    revalidatePath("/leads");
     return { ok: true, data: { id: page.id } };
   } catch (err) {
     return { ok: false, ...errorResponse(err).body };
@@ -45,5 +46,19 @@ export async function submitPublicPageAction(
     });
   } catch {
     return { ok: false, code: "INTERNAL", message: "That didn't go through. Try again shortly." };
+  }
+}
+
+/** Lead capture: a form's leads still to follow up, and its last follow-up. ADMIN. */
+export async function formFollowUpAction(pageId: unknown): Promise<ActionResult<FormFollowUp>> {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+    if (typeof pageId !== "string" || !pageId) throw new AppError("VALIDATION", "Pick a form.");
+    const data = await formFollowUp(user, pageId);
+    if (!data) throw new AppError("NOT_FOUND", "That form isn't available.");
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
   }
 }

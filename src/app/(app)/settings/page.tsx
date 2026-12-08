@@ -1,14 +1,9 @@
 import { dashboardKpisFor } from "@/modules/dashboards/kpi-settings";
 import { DashboardTab } from "./dashboard-tab";
-import { FormsTab, type FormsTabView } from "./forms-tab";
-import { listPublicPages } from "@/modules/publicpages/queries";
-import { getCurrentOrganisation } from "@/modules/organisations/queries";
-import { appUrl } from "@/modules/contracts/links";
-import { formatterFor } from "@/lib/organisation";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { forbidden } from "next/navigation";
+import { forbidden, redirect } from "next/navigation";
 
 import { AutomationsManager } from "@/components/automation/automations-manager";
 import { CustomFieldsTab } from "@/components/customfields/custom-fields-tab";
@@ -111,7 +106,6 @@ const GROUPS: SettingsGroup[] = [
     tabs: [
       { key: "lead-profile", label: "Lead profile" },
       { key: "lead-sources", label: "Lead sources" },
-      { key: "forms", label: "Forms & booking" },
       { key: "duplicates", label: "Duplicates" },
       { key: "handover", label: "Handover" },
     ],
@@ -150,6 +144,8 @@ export default async function SettingsPage({
   const user = await getSessionUser();
   if (!user || !can(user, "admin.manage")) forbidden();
   const raw = await searchParams;
+  // Forms moved to Leads, Lead capture: old links land there.
+  if (raw.tab === "forms") redirect("/leads?view=capture&section=forms");
   const tab = TABS.find((t) => t.key === raw.tab)?.key ?? "users";
   const group = GROUPS.find((g) => g.tabs.some((t) => t.key === tab)) ?? GROUPS[0];
 
@@ -220,8 +216,6 @@ export default async function SettingsPage({
               </>
             }
           />
-        ) : tab === "forms" ? (
-          <FormsTab view={await formsView(user).catch(() => "error" as const)} />
         ) : tab === "dashboard" ? (
           <DashboardTab
             kpis={await dashboardKpisFor(user.organisationId).catch(() => "error" as const)}
@@ -391,41 +385,4 @@ async function DoNotContactSection({ user }: { user: SessionUser }) {
 /** Read inside its own boundary, so the tab shows its loading state while the profile loads. */
 async function LeadProfileSection({ user }: { user: SessionUser }) {
   return <LeadProfileTab view={await getLeadProfileView(user).catch(() => "error" as const)} />;
-}
-
-/** E21-12: the Forms and booking tab's data, with times in the organisation's zone. */
-async function formsView(user: SessionUser): Promise<FormsTabView> {
-  const [list, org, fmt] = await Promise.all([
-    listPublicPages(user),
-    getCurrentOrganisation(user),
-    formatterFor(user.organisationId),
-  ]);
-  return {
-    pages: list.pages.map((p) => ({
-      id: p.id,
-      kind: p.kind,
-      slug: p.slug,
-      title: p.title,
-      intro: p.intro,
-      fields: p.fields,
-      consentText: p.consentText,
-      thankYou: p.thankYou,
-      active: p.active,
-      minutes: p.minutes,
-      ownerIds: p.ownerIds,
-      weekdays: p.weekdays,
-      startMinute: p.startMinute,
-      endMinute: p.endMinute,
-      submissions: p.submissions,
-    })),
-    owners: list.owners,
-    bookings: list.bookings.map((b) => ({
-      id: b.id,
-      when: fmt.dateTime(b.startsAt),
-      name: b.name,
-      email: b.email,
-      host: b.host,
-    })),
-    base: `${appUrl()}/f/${org?.slug ?? ""}`,
-  };
 }

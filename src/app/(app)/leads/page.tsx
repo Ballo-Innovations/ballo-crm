@@ -26,6 +26,9 @@ import { sectorKeys } from "@/modules/sectors/queries";
 import { LeadsList } from "./leads-list";
 import { LeadsTabs } from "./leads-tabs";
 import { ReviewQueue } from "./review-queue";
+import { CaptureView, captureSections, type CaptureSection } from "./capture/capture-view";
+import { ImportsSection } from "./capture/imports-section";
+import { ProspectorSection } from "./capture/prospector-section";
 
 export const metadata: Metadata = { title: "Leads" };
 
@@ -48,6 +51,24 @@ export default async function LeadsPage({
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
   const reviews = can(user, "records.edit");
   const suggestedCount = reviews ? await countSuggested(user).catch(() => null) : null;
+
+  // Lead capture: forms and QR codes, imports, the AI prospector.
+  if (reviews && raw.view === "capture") {
+    const sections = captureSections(user);
+    const section = sections.find((s) => s === raw.section) ?? (sections[0] as CaptureSection);
+    return (
+      <>
+        <SectionHeader />
+        <LeadsTabs view="capture" suggested={suggestedCount} />
+        <CaptureView
+          user={user}
+          section={section}
+          imports={<ImportsSection user={user} />}
+          prospector={<ProspectorSection user={user} />}
+        />
+      </>
+    );
+  }
 
   // The review queue (E13-08): suggested and rejected leads, only here.
   if (reviews && (raw.view === "suggested" || raw.view === "rejected")) {
