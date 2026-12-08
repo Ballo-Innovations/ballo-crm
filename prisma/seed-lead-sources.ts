@@ -20,7 +20,7 @@ export const LEAD_SOURCE_SEED: readonly { key: string; enabled: boolean }[] = [
   { key: "whatsapp", enabled: false },
   { key: "facebook-messenger", enabled: false },
   { key: "instagram-dm", enabled: false },
-  { key: "meta-lead-ads", enabled: false },
+  { key: "meta-lead-ads", enabled: true },
   { key: "meta-comments", enabled: false },
   { key: "linkedin-lead-forms", enabled: false },
   { key: "linkedin-companies", enabled: false },

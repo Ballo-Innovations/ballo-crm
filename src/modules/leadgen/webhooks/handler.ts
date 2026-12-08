@@ -51,6 +51,8 @@ export type LeadWebhookConfig = {
   metaAppSecret: string | undefined;
   metaVerifyToken: string | undefined;
   tiktokAppSecret: string | undefined;
+  /** INTEGRATION_MODE, for a source that fetches what a call names; left out means "mock". */
+  mode?: "mock" | "live";
 };
 
 /** From the environment; when the lead webhook variables are invalid, nothing verifies. */
@@ -62,6 +64,7 @@ export function leadWebhookConfig(): LeadWebhookConfig {
       metaAppSecret: env.META_APP_SECRET,
       metaVerifyToken: env.META_VERIFY_TOKEN,
       tiktokAppSecret: env.TIKTOK_APP_SECRET,
+      mode: env.INTEGRATION_MODE,
     };
   } catch {
     return {
@@ -163,7 +166,11 @@ export async function handleLeadWebhook(
     const def = deps.definition(address.key);
     if (!def) return notFound();
     const payload = parseBody(call.rawBody);
-    const out = await deliver(organisationId, def, payload, { now, steps: deps.steps });
+    const out = await deliver(organisationId, def, payload, {
+      now,
+      steps: deps.steps,
+      mode: config.mode ?? "mock",
+    });
     return answer([out]);
   }
 
@@ -200,7 +207,13 @@ export async function handleLeadWebhook(
     for (const d of deliveries) {
       const def = deps.definition(d.source);
       if (!def) continue;
-      outcomes.push(await deliver(organisationId, def, d.payload, { now, steps: deps.steps }));
+      outcomes.push(
+        await deliver(organisationId, def, d.payload, {
+          now,
+          steps: deps.steps,
+          mode: config.mode ?? "mock",
+        }),
+      );
     }
   }
   if (!outcomes.length) return refused ?? unauthenticated();
@@ -303,7 +316,7 @@ async function deliver(
   organisationId: string,
   def: AnySourceDefinition,
   payload: unknown,
-  opts: { now: Date; steps?: Steps },
+  opts: { now: Date; steps?: Steps; mode: "mock" | "live" },
 ): Promise<Delivered> {
   const tdb = tenantDb(organisationId);
   const log = (status: LeadWebhookLogStatus, extra: Record<string, unknown>) =>
@@ -335,7 +348,14 @@ async function deliver(
   let items: readonly IntakeItem[];
   try {
     const config = def.configSchema.parse(row.config ?? {});
-    items = loaded.parse(payload, { organisationId, config, now: opts.now });
+    items = await loaded.parse(payload, {
+      organisationId,
+      config,
+      now: opts.now,
+      db: tdb,
+      mode: opts.mode,
+      fixtures: def.fixtures,
+    });
   } catch (err) {
     const reason = `The payload could not be read: ${runError(err)}`;
     await log("REJECTED", { reason });

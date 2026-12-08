@@ -43,7 +43,13 @@ function specRows(): SpecRow[] {
 const SPEC = specRows();
 const DIR = join(process.cwd(), "src/modules/leadgen/sources");
 /** Sources past E9-09 whose ticket has shipped them; each ticket adds its own key here. */
-const BUILT_SOURCES: readonly string[] = ["prospecting", "renewals", "telephony", "x"];
+const BUILT_SOURCES: readonly string[] = [
+  "meta-lead-ads",
+  "prospecting",
+  "renewals",
+  "telephony",
+  "x",
+];
 
 describe("source registry", () => {
   it("lists every source of the spec, in the spec's order, once", () => {

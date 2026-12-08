@@ -45,11 +45,15 @@ export type SourceContext<C = unknown> = {
 /** A poll or internal source's work: the items found this run. ingestLead decides the rest. */
 export type SourceRunner<C = unknown> = (ctx: SourceContext<C>) => Promise<readonly IntakeItem[]>;
 
-/** A webhook source's work: one delivery's payload to intake items (E13-05 calls it). */
+/**
+ * A webhook source's work: one delivery's payload to intake items (E13-05 calls it). Most read
+ * the payload alone; one whose callback only names the item (Meta lead ads send a leadgen id)
+ * fetches it, so it may be async and gets the organisation's tenant client, mode and fixtures.
+ */
 export type SourceParser<C = unknown> = (
   payload: unknown,
-  ctx: Pick<SourceContext<C>, "organisationId" | "config" | "now">,
-) => readonly IntakeItem[];
+  ctx: Pick<SourceContext<C>, "organisationId" | "config" | "now" | "db" | "mode" | "fixtures">,
+) => readonly IntakeItem[] | Promise<readonly IntakeItem[]>;
 
 /**
  * How a webhook source's calls are proved genuine (E13-05). The receiver checks the raw body
@@ -97,6 +101,11 @@ export type LeadSourceDefinition<C = unknown> = {
   plan: LeadSourcePlan;
   /** Minutes between scheduled runs of a poll or internal source; null for a webhook source. */
   defaultIntervalMinutes: number | null;
+  /**
+   * A webhook source with work left over from its calls (a fetch to retry): its `run` is
+   * scheduled this often to finish it. Left out for the rest, which have nothing to run.
+   */
+  followUpMinutes?: number;
   /** False until its ticket ships: it never runs and the admin page shows "not built". */
   built: boolean;
   /** Checks the organisation's settings for the source (LeadSource.config). */
