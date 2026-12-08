@@ -1,6 +1,241 @@
 {
   "source": "prospecting",
   "fixtures": {
-    "items": []
+    "items": [
+      {
+        "company": "Kalulu Private Hospital",
+        "happening": "Kalulu Private Hospital is opening a 60-bed wing in Ibex Hill and has asked for bids for structured cabling and standby power.",
+        "whyItFits": "A new wing needs site links, a backup line and network cabling before it opens in March.",
+        "town": "Lusaka",
+        "sectorKey": "EDUCATION_HEALTH",
+        "url": "https://tenders.example.com/notices/kalulu-hospital-ibex-hill-wing",
+        "title": "Supply and installation of structured cabling and standby power, Ibex Hill wing",
+        "quote": "Kalulu Private Hospital invites bids for the supply and installation of structured cabling and standby power for its new 60-bed wing in Ibex Hill.",
+        "daysAgo": 6,
+        "people": [
+          {
+            "name": "Mwaka Banda",
+            "role": "Medical Director",
+            "email": "mbanda@kaluluhospital.example.com",
+            "phone": null
+          },
+          {
+            "name": "Joseph Tembo",
+            "role": "Head of IT",
+            "email": null,
+            "phone": "+260 97 412 3301"
+          }
+        ]
+      },
+      {
+        "company": "Copperhill Logistics",
+        "happening": "Copperhill Logistics is hiring a network administrator to support its Kitwe and Ndola depots and a new depot in Chingola.",
+        "whyItFits": "Three depots that must share one network: a site-to-site link and managed connectivity.",
+        "town": "Kitwe",
+        "sectorKey": "RETAIL",
+        "url": "https://jobs.example.com/copperhill-logistics/network-administrator",
+        "title": "Network Administrator, Copperhill Logistics",
+        "quote": "We are looking for a Network Administrator to support our Kitwe, Ndola and new Chingola depots.",
+        "daysAgo": 4,
+        "people": [
+          {
+            "name": "Natasha Phiri",
+            "role": "Operations Manager",
+            "email": "careers@copperhill.example.com",
+            "phone": null
+          }
+        ]
+      },
+      {
+        "company": "Mosi Agro Exporters",
+        "happening": "Mosi Agro Exporters has opened two packhouses in Kazungula and registered a new subsidiary for its cold chain.",
+        "whyItFits": "New packhouses far from town need reliable links for cold-chain monitoring and export paperwork.",
+        "town": "Livingstone",
+        "sectorKey": null,
+        "url": "https://news.example.com/business/mosi-agro-kazungula-packhouses",
+        "title": "Mosi Agro opens Kazungula packhouses",
+        "quote": "Our two new packhouses in Kazungula open this season, with a cold store linked to our Livingstone office.",
+        "daysAgo": 12,
+        "people": [
+          {
+            "name": "Brian Sakala",
+            "role": "Managing Director",
+            "email": null,
+            "phone": "+260 96 220 1784"
+          }
+        ]
+      },
+      {
+        "company": "Chambeshi Basin Mining",
+        "happening": "Chambeshi Basin Mining is moving its head office to Kitwe and expanding its pit operations near Chambishi.",
+        "whyItFits": "A head-office move and remote pits need fibre to the office and radio or satellite links to site.",
+        "town": "Kitwe",
+        "sectorKey": "MINING",
+        "url": "https://news.example.com/mining/chambeshi-basin-head-office-kitwe",
+        "title": "Chambeshi Basin Mining to open Kitwe head office",
+        "quote": "The company will relocate its head office to Kitwe in the first quarter and expand pit operations near Chambishi.",
+        "daysAgo": 9,
+        "people": [
+          {
+            "name": "Grace Mulenga",
+            "role": "Chief Information Officer",
+            "email": "it@chambeshibasin.example.com",
+            "phone": null
+          }
+        ]
+      },
+      {
+        "company": "Lukanga Savings Bank",
+        "happening": "Lukanga Savings Bank plans eight new branches in Central and Copperbelt provinces this year.",
+        "whyItFits": "Every new branch needs a secure link to the core banking system and a backup line.",
+        "town": "Kabwe",
+        "sectorKey": "BANKING",
+        "url": "https://news.example.com/finance/lukanga-savings-bank-eight-branches",
+        "title": "Lukanga Savings Bank to open eight branches",
+        "quote": "Lukanga Savings Bank will open eight new branches across Central and Copperbelt provinces this year.",
+        "daysAgo": 15,
+        "people": [
+          {
+            "name": "Peter Mwansa",
+            "role": "Head of Technology",
+            "email": "technology@lukangabank.example.com",
+            "phone": null
+          }
+        ]
+      },
+      {
+        "company": "Nchanga Valley Supermarkets",
+        "happening": "Nchanga Valley Supermarkets is opening three new stores in Chingola and Solwezi and moving to card payments at every till.",
+        "whyItFits": "New stores and card payments at every till need always-on links with a backup.",
+        "town": "Chingola",
+        "sectorKey": "RETAIL",
+        "url": "https://news.example.com/retail/nchanga-valley-new-stores",
+        "title": "Nchanga Valley Supermarkets opens three stores",
+        "quote": "Nchanga Valley Supermarkets will open three new stores in Chingola and Solwezi, each with card payments at every till.",
+        "daysAgo": 7,
+        "people": [
+          {
+            "name": "Ruth Chanda",
+            "role": "Operations Director",
+            "email": "ops@nchangavalley.example.com",
+            "phone": null
+          }
+        ]
+      },
+      {
+        "company": "Kafue Gorge Millers",
+        "happening": "Kafue Gorge Millers is building a second maize mill in Mazabuka with a new warehouse and weighbridge.",
+        "whyItFits": "A new mill, warehouse and weighbridge need links back to the Kafue office for stock and sales.",
+        "town": "Mazabuka",
+        "sectorKey": null,
+        "url": "https://news.example.com/agriculture/kafue-gorge-millers-mazabuka-mill",
+        "title": "Kafue Gorge Millers starts work on Mazabuka mill",
+        "quote": "Construction of the second mill in Mazabuka, with a warehouse and weighbridge, starts this month.",
+        "daysAgo": 10,
+        "people": [
+          {
+            "name": "Daniel Phiri",
+            "role": "General Manager",
+            "email": null,
+            "phone": "+260 95 118 4402"
+          }
+        ]
+      },
+      {
+        "company": "Mpika Solar Partners",
+        "happening": "Mpika Solar Partners has reached financial close on a 30 MW solar farm near Mpika with a control room on site.",
+        "whyItFits": "A remote solar farm needs a link from its control room for monitoring and the grid operator.",
+        "town": "Mpika",
+        "sectorKey": "ENERGY",
+        "url": "https://news.example.com/energy/mpika-solar-financial-close",
+        "title": "Mpika solar farm reaches financial close",
+        "quote": "The 30 MW plant near Mpika will be monitored from an on-site control room linked to Lusaka.",
+        "daysAgo": 20,
+        "people": [
+          {
+            "name": "Esther Mumba",
+            "role": "Project Director",
+            "email": "info@mpikasolar.example.com",
+            "phone": null
+          }
+        ]
+      },
+      {
+        "company": "Twaambo Schools Trust",
+        "happening": "Twaambo Schools Trust is putting computer labs into twelve of its schools in Southern Province.",
+        "whyItFits": "Twelve new computer labs need internet to each school and a central filter.",
+        "town": "Choma",
+        "sectorKey": "EDUCATION_HEALTH",
+        "url": "https://news.example.com/education/twaambo-schools-computer-labs",
+        "title": "Twaambo Schools Trust to fit twelve computer labs",
+        "quote": "Twelve schools across Southern Province will each receive a computer lab connected to the internet this year.",
+        "daysAgo": 18,
+        "people": [
+          {
+            "name": "Mapalo Zulu",
+            "role": "Programme Manager",
+            "email": "programmes@twaambo.example.com",
+            "phone": null
+          }
+        ]
+      },
+      {
+        "company": "Luapula Water Utility",
+        "happening": "Luapula Water Utility will connect six new pumping stations to a central control room in Mansa.",
+        "whyItFits": "Pumping stations spread across a province need site links and remote monitoring.",
+        "town": "Mansa",
+        "sectorKey": "GOVERNMENT",
+        "url": "https://news.example.com/utilities/luapula-water-pumping-stations",
+        "title": "Six pumping stations to link to Mansa control room",
+        "quote": "Six new pumping stations will be connected to a central control room in Mansa.",
+        "daysAgo": 3,
+        "people": [
+          {
+            "name": "Chilufya Kapasa",
+            "role": "Head of Engineering",
+            "email": "engineering@luapulawater.example.com",
+            "phone": null
+          }
+        ]
+      },
+      {
+        "company": "Lusaka East Medical Centre",
+        "happening": "Lusaka East Medical Centre is moving patient records to a cloud system and opening a second clinic in Chelstone.",
+        "whyItFits": "Cloud records and a second clinic need a fast, reliable line and a link between the two sites.",
+        "town": "Lusaka",
+        "sectorKey": "EDUCATION_HEALTH",
+        "url": "https://news.example.com/health/lusaka-east-medical-centre-chelstone",
+        "title": "Lusaka East Medical Centre opens Chelstone clinic",
+        "quote": "Our second clinic in Chelstone opens next month and all patient records are moving to a cloud system.",
+        "daysAgo": 5,
+        "people": [
+          {
+            "name": "Linda Sichone",
+            "role": "Practice Manager",
+            "email": "admin@lusakaeast.example.com",
+            "phone": "+260 97 300 4471"
+          }
+        ]
+      },
+      {
+        "company": "Kasama Relief Network",
+        "happening": "Kasama Relief Network is opening three field offices in Northern Province for a new health programme.",
+        "whyItFits": "Field offices in rural areas need dependable internet for reporting to donors.",
+        "town": "Kasama",
+        "sectorKey": "NGO",
+        "url": "https://news.example.com/ngo/kasama-relief-field-offices",
+        "title": "Kasama Relief Network opens field offices",
+        "quote": "Three field offices will open across Northern Province to support the new health programme.",
+        "daysAgo": 14,
+        "people": [
+          {
+            "name": "Joseph Bwalya",
+            "role": "Country Director",
+            "email": "director@kasamarelief.example.com",
+            "phone": null
+          }
+        ]
+      }
+    ]
   }
 }
