@@ -142,7 +142,7 @@ describe("getMemberBrief", () => {
     expect(b.focus).toMatch(/Return on the spend/);
     expect(b.points[0]).toMatch(/^Ruth is sceptical/);
     expect(b.points).toContain(`Tie it to what ${TAG} Kafue Foods is buying: Colocation.`);
-    expect(b.nextStep).toMatch(/^First, get a meeting with Ruth/);
+    expect(b.nextStep).toMatch(/^Ruth is not engaged yet, so start with a first conversation/);
   });
 
   it("suggests material written for the role first, and none written for another role", async () => {
@@ -154,7 +154,7 @@ describe("getMemberBrief", () => {
   it("asks the champion to introduce the key roles still missing, in the org's words", async () => {
     const b = await getMemberBrief(owner, peterMember);
     expect(b.nextStep).toMatch(/^An introduction to the people still missing: /);
-    expect(b.nextStep).not.toMatch(/First, get a meeting/);
+    expect(b.nextStep).not.toMatch(/not engaged yet/);
   });
 
   it("is hidden from people who cannot see the deal, and from other organisations", async () => {
