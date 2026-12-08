@@ -3,7 +3,7 @@
 
 import "server-only";
 
-import { PublicPageKind, type PublicPage } from "@prisma/client";
+import { LeadChannel, PublicPageKind, type PublicPage } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth";
 import {
@@ -16,6 +16,7 @@ import { assertCan } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 
 import { BOOKING_DAYS, pageFieldSchema, type PageField } from "./types";
+import { followUpName } from "./follow-up";
 import { openSlots, type Slot } from "./service";
 
 export type PageRow = Omit<PublicPage, "fields"> & { fields: PageField[] };
@@ -127,4 +128,87 @@ export async function slotsFor(db: TenantClient, page: PublicPage, now: Date, ti
     now,
     timeZone,
   });
+}
+
+export type FollowUpLead = {
+  id: string;
+  name: string;
+  company: string;
+  email: string | null;
+  phone: string | null;
+};
+export type FormFollowUp = {
+  pageId: string;
+  title: string;
+  intro: string | null;
+  /** This form's leads not yet in one of its follow-up campaigns, newest first. */
+  leads: FollowUpLead[];
+  /** The last follow-up sent for this form, if any. */
+  last: { name: string; when: Date; people: number } | null;
+};
+
+/**
+ * Lead capture: the people a form brought in who have not been followed up yet, and the last
+ * follow-up campaign. ADMIN, like the forms themselves. Null when the page is not this
+ * organisation's.
+ */
+export async function formFollowUp(
+  user: SessionUser,
+  pageId: string,
+): Promise<FormFollowUp | null> {
+  assertCan(user, "admin.manage");
+  const db = tenantDb(user.organisationId);
+  const page = await db.publicPage.findFirst({
+    where: { id: pageId },
+    select: { id: true, slug: true, title: true, intro: true },
+  });
+  if (!page) return null;
+  const name = followUpName(page.title);
+  const [leads, last] = await Promise.all([
+    db.lead.findMany({
+      where: {
+        channel: LeadChannel.WEB_FORM,
+        intake: { path: ["page"], equals: page.slug },
+        campaignSends: { none: { campaign: { name } } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+      select: { id: true, contactName: true, company: true, email: true, phone: true },
+    }),
+    db.campaign.findFirst({
+      where: { name },
+      orderBy: { createdAt: "desc" },
+      select: { name: true, createdAt: true, _count: { select: { sends: true } } },
+    }),
+  ]);
+  return {
+    pageId: page.id,
+    title: page.title,
+    intro: page.intro,
+    leads: leads.map((l) => ({
+      id: l.id,
+      name: l.contactName,
+      company: l.company,
+      email: l.email,
+      phone: l.phone,
+    })),
+    last: last ? { name: last.name, when: last.createdAt, people: last._count.sends } : null,
+  };
+}
+
+/** A form's poster or QR code: the page and where it lives. ADMIN. Null when not this organisation's. */
+export async function pageForPoster(user: SessionUser, pageId: string) {
+  assertCan(user, "admin.manage");
+  const db = tenantDb(user.organisationId);
+  const [page, org] = await Promise.all([
+    db.publicPage.findFirst({
+      where: { id: pageId },
+      select: { slug: true, title: true, intro: true },
+    }),
+    db.organisation.findFirst({
+      where: { id: user.organisationId },
+      select: { name: true, slug: true },
+    }),
+  ]);
+  return page && org ? { ...page, organisation: org.name, orgSlug: org.slug } : null;
 }

@@ -24,6 +24,8 @@ function tabTitle(tab: NavTab, v: Vocabulary): string {
     return n.one === "Engagement" ? "Engagement" : n.many;
   }
   if (tab.href === "/events") return v.nouns.event.many;
+  if (tab.href === "/contracts") return `All ${word(v, "contract", { plural: true, lower: true })}`;
+  if (tab.href === "/products") return v.nouns.product.many;
   return tab.title;
 }
 

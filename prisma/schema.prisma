@@ -381,6 +381,7 @@ model Organisation {
   messageEvents          MessageEvent[]
   learningProgress       LearningProgress[]
   recommendationRules    RecommendationRule[]
+  leadImports            LeadImport[]
 }
 
 /// A code typed at sign-up that gives the new organisation a plan with full access and no trial
@@ -2861,4 +2862,28 @@ model PublicPage {
   updatedAt      DateTime       @updatedAt
 
   @@unique([organisationId, slug])
+}
+
+/// A file a person dropped on Lead capture, Imports (CSV, PDF or a photo): what was read from it,
+/// kept until they send the people they picked to Suggested, then the counts of what happened.
+model LeadImport {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  fileName       String
+  /// CSV, PDF or IMAGE.
+  kind           String
+  /// The people read from the file ({ key, name, role, company, email, phone }[]).
+  people         Json
+  createdById    String
+  createdAt      DateTime     @default(now())
+  /// Set when the picked people were sent to Suggested; null while the file is only read.
+  sentAt         DateTime?
+  suggested      Int          @default(0)
+  merged         Int          @default(0)
+  duplicate      Int          @default(0)
+  existing       Int          @default(0)
+  skipped        Int          @default(0)
+
+  @@index([organisationId, createdAt])
 }

@@ -23,9 +23,16 @@ import {
 import { parseReviewParams } from "@/modules/leadgen/service";
 import { sectorKeys } from "@/modules/sectors/queries";
 
+import { DuplicatesTab } from "@/components/duplicates/duplicates-tab";
+import { listDuplicates } from "@/modules/duplicates/queries";
+
 import { LeadsList } from "./leads-list";
 import { LeadsTabs } from "./leads-tabs";
 import { ReviewQueue } from "./review-queue";
+import { CaptureView, captureSections, type CaptureSection } from "./capture/capture-view";
+import { ImportsSection } from "./capture/imports-section";
+import { ProspectorSection } from "./capture/prospector-section";
+import { ProspectorStrip } from "./capture/prospector-strip";
 
 export const metadata: Metadata = { title: "Leads" };
 
@@ -49,6 +56,36 @@ export default async function LeadsPage({
   const reviews = can(user, "records.edit");
   const suggestedCount = reviews ? await countSuggested(user).catch(() => null) : null;
 
+  // Lead capture: forms and QR codes, imports, the AI prospector.
+  if (reviews && raw.view === "capture") {
+    const sections = captureSections(user);
+    const section = sections.find((s) => s === raw.section) ?? (sections[0] as CaptureSection);
+    return (
+      <>
+        <SectionHeader />
+        <LeadsTabs view="capture" suggested={suggestedCount} />
+        <CaptureView
+          user={user}
+          section={section}
+          imports={<ImportsSection user={user} />}
+          prospector={<ProspectorSection user={user} />}
+        />
+      </>
+    );
+  }
+
+  // Duplicates (moved from Settings): likely pairs of leads, contacts or accounts. Admins only.
+  if (can(user, "admin.manage") && raw.view === "duplicates") {
+    const entity = raw.dt === "contacts" ? "CONTACT" : raw.dt === "accounts" ? "ACCOUNT" : "LEAD";
+    return (
+      <>
+        <SectionHeader />
+        <LeadsTabs view="duplicates" suggested={suggestedCount} />
+        <DuplicatesTab view={await listDuplicates(user, entity).catch(() => "error" as const)} />
+      </>
+    );
+  }
+
   // The review queue (E13-08): suggested and rejected leads, only here.
   if (reviews && (raw.view === "suggested" || raw.view === "rejected")) {
     const params = parseReviewParams(raw);
@@ -61,6 +98,11 @@ export default async function LeadsPage({
       <>
         <SectionHeader />
         <LeadsTabs view={params.view} suggested={suggestedCount} />
+        {params.view === "suggested" && (
+          <Suspense fallback={null}>
+            <ProspectorStrip user={user} />
+          </Suspense>
+        )}
         <ReviewQueue
           key={params.view}
           params={params}

@@ -10,26 +10,38 @@ import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
+import { useWord } from "@/components/industry/industry-provider";
 import { cn } from "@/lib/utils";
 import { mergeRecordsAction } from "@/modules/duplicates/actions";
 import { RULE_LABEL } from "@/modules/duplicates/service";
 import {
   DUPLICATE_ENTITIES,
-  ENTITY_LABEL,
   type DupRecord,
+  type DuplicateEntity,
   type DuplicatePair,
   type DuplicatesView,
 } from "@/modules/duplicates/types";
 
 const SLUG = { LEAD: "leads", CONTACT: "contacts", ACCOUNT: "accounts" } as const;
+const NOUN = { LEAD: "lead", CONTACT: "contact", ACCOUNT: "account" } as const;
+
+/** Each record type in the organisation's words (E20-04): "Members", "member". */
+function useEntityLabel() {
+  const w = useWord();
+  return (e: DuplicateEntity) => ({
+    one: w(NOUN[e], { lower: true }),
+    many: w(NOUN[e], { plural: true }),
+  });
+}
 
 /**
- * Settings, Duplicates (E18-04): likely duplicate leads, contacts or accounts with the rule that
+ * Leads, Duplicates (E18-04, moved from Settings): likely duplicate leads, contacts or accounts with the rule that
  * matched and a score; review a pair, pick which record to keep and which value to keep per
  * field, and merge.
  */
 export function DuplicatesTab({ view }: { view: DuplicatesView | "error" }) {
   const router = useRouter();
+  const entityLabel = useEntityLabel();
   if (view === "error") {
     return (
       <section className="bg-card rounded-card p-4 md:p-[26px]">
@@ -48,21 +60,21 @@ export function DuplicatesTab({ view }: { view: DuplicatesView | "error" }) {
           {DUPLICATE_ENTITIES.map((e) => (
             <Link
               key={e}
-              href={`/settings?tab=duplicates&dt=${SLUG[e]}`}
+              href={`/leads?view=duplicates&dt=${SLUG[e]}`}
               aria-current={view.entity === e ? "page" : undefined}
               className={cn(
                 "rounded-full px-3.5 py-1.5 text-sm font-semibold",
                 view.entity === e ? "bg-ink text-shell" : "bg-soft hover:bg-line",
               )}
             >
-              {ENTITY_LABEL[e].many}
+              {entityLabel(e).many}
             </Link>
           ))}
         </nav>
       </div>
       {view.pairs.length === 0 ? (
         <EmptyState
-          title={`No likely duplicate ${ENTITY_LABEL[view.entity].many.toLowerCase()}`}
+          title={`No likely duplicate ${entityLabel(view.entity).many.toLowerCase()}`}
           text="Nothing shares an email, a phone, a company name or a website right now."
           actions={null}
         />
@@ -137,7 +149,7 @@ function MergePanel({
   const [take, setTake] = useState<Record<string, "keep" | "merge">>({});
   const [confirming, setConfirming] = useState(false);
   const [busy, start] = useTransition();
-  const one = ENTITY_LABEL[view.entity].one;
+  const one = useEntityLabel()(view.entity).one;
 
   return (
     <form

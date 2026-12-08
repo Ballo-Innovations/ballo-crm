@@ -2,7 +2,6 @@ import { SectionHeader } from "@/components/shell/section-header";
 import { Suspense } from "react";
 import { CampaignPrompts } from "@/components/campaigns/campaign-prompts";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
@@ -58,16 +57,7 @@ export default async function ContractsPage({
 
   return (
     <>
-      <SectionHeader
-        actions={
-          <Link
-            href="/contracts/renewals"
-            className="bg-soft hover:bg-line ml-auto rounded-full px-4 py-2 text-sm font-semibold"
-          >
-            Renewals
-          </Link>
-        }
-      />
+      <SectionHeader />
       <Suspense fallback={null}>
         <CampaignPrompts user={user} keys={["renewals"]} title="Renewal campaign" />
       </Suspense>

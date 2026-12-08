@@ -25,7 +25,8 @@ describe("localiseNav (E20-04, E20-06)", () => {
       "Communications",
       "Settings",
     ]);
-    expect(tabs(nav, "/accounts")).toEqual(["All households", "Key households"]);
+    expect(tabs(nav, "/accounts")).toEqual(["All households", "Key households", "Ministries"]);
+    expect(tabs(nav, "/contracts")).toEqual(["All agreements", "Renewals", "Templates"]);
     expect(tabs(nav, "/engagement")?.[0]).toBe("Touchpoints");
   });
 
@@ -37,6 +38,6 @@ describe("localiseNav (E20-04, E20-06)", () => {
     ]);
     expect(titles(nav)).not.toContain("Contracts");
     expect(tabs(nav, "/dashboard")).toEqual(["Executive", "Sales", "Insights"]);
-    expect(tabs(nav, "/accounts")).toEqual(["All accounts"]);
+    expect(tabs(nav, "/accounts")).toEqual(["All accounts", "Products"]);
   });
 });

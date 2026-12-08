@@ -337,7 +337,7 @@ Reference: option B in `docs/03-design/reference/settings-nav-options.html`.
 - Settings pages sit in five groups: **Workspace** (Users & Roles, Organisation, Industry &
   wording, Dashboard, Billing, Audit log, Data protection), **Selling** (Pipeline stages,
   Products, Sectors, Custom fields, Recommendations, Contracts), **Leads** (Lead profile, Lead
-  sources, Forms & booking, Duplicates, Handover), **Messaging** (Messaging rules, Templates, Automations, Do not
+  sources, Duplicates, Handover; forms live in Leads, Lead capture), **Messaging** (Messaging rules, Templates, Automations, Do not
   contact) and **Connections** (Integrations, Webhooks, API keys, API docs).
 - The groups are pill tabs under the page title. A group pill opens its first page.
 - The group's pages are underline tabs in a card under the pills: `--mute` text, the selected

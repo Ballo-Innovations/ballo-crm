@@ -11,7 +11,7 @@ import { setDiscountLimitsAction } from "@/modules/quotes/actions";
 import type { DiscountLimitRow } from "@/modules/quotes/types";
 
 /**
- * Settings > Products (E15-05): the largest discount each role may give on a quote without a
+ * Products, Catalogue (E15-05): the largest discount each role may give on a quote without a
  * manager's approval, as a percentage of the priced total.
  */
 export function DiscountLimits({ limits }: { limits: DiscountLimitRow[] | "error" }) {

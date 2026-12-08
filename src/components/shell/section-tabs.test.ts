@@ -20,13 +20,15 @@ describe("matchTab", () => {
     expect(at("/leads?open=new")).toBe("Leads/-");
     expect(at("/accounts")).toBe("Accounts/All accounts");
     expect(at("/accounts?tab=abm&q=x")).toBe("Accounts/Key accounts");
-    expect(at("/contracts")).toBe("Contracts/-");
+    expect(at("/contracts")).toBe("Contracts/All contracts");
+    expect(at("/contracts/templates")).toBe("Contracts/Templates");
+    expect(at("/products")).toBe("Accounts/Products");
   });
 
   it("keeps a deeper page on its tab", () => {
     expect(at("/forecast/vsi/mining")).toBe("Dashboard/Forecast");
     expect(at("/pipeline/focus")).toBe("Pipeline/-");
-    expect(at("/contracts/renewals")).toBe("Contracts/-");
+    expect(at("/contracts/renewals")).toBe("Contracts/Renewals");
   });
 
   it("matches items without tabs, and nothing else", () => {
@@ -64,7 +66,20 @@ describe("tabsFor", () => {
       "Forecast",
       "Insights",
     ]);
-    expect(tabsFor(accounts, "REP").map((t) => t.title)).toEqual(["All accounts"]);
+    expect(tabsFor(accounts, "REP").map((t) => t.title)).toEqual(["All accounts", "Products"]);
+  });
+
+  it("shows contract templates to admins only", () => {
+    const contracts = primaryNav.find((i) => i.href === "/contracts")!;
+    expect(tabsFor(contracts, "MANAGER").map((t) => t.title)).toEqual([
+      "All contracts",
+      "Renewals",
+    ]);
+    expect(tabsFor(contracts, "ADMIN").map((t) => t.title)).toEqual([
+      "All contracts",
+      "Renewals",
+      "Templates",
+    ]);
   });
 
   it("shows managers every tab", () => {
@@ -77,6 +92,7 @@ describe("tabsFor", () => {
     expect(tabsFor(accounts, "MANAGER").map((t) => t.title)).toEqual([
       "All accounts",
       "Key accounts",
+      "Products",
     ]);
   });
 });

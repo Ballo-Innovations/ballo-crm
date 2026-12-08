@@ -81,8 +81,15 @@ describe("source registry", () => {
     }
   });
 
+  it("registers the AI prospector (E13-33) as a built poll source that loads its runner", () => {
+    const def = sourceDefinition("prospecting")!;
+    expect(def.built).toBe(true);
+    expect(def.mode).toBe("poll");
+    expect(typeof def.load).toBe("function");
+  });
+
   it("marks every other source not built, with nothing to load yet", () => {
-    for (const def of SOURCES.filter((s) => s.ticket !== "E9-09")) {
+    for (const def of SOURCES.filter((s) => s.ticket !== "E9-09" && s.key !== "prospecting")) {
       expect(def.built, def.key).toBe(false);
       expect(def.load, def.key).toBeUndefined();
     }
