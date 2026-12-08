@@ -49,7 +49,7 @@ export const PLANS: Record<Plan, PlanDef> = {
       "Contracts and engagement log",
       "Dashboards",
     ],
-    cta: "Start free trial",
+    cta: "Get started",
     href: "/signup?plan=starter",
   },
   GROWTH: {
@@ -66,7 +66,7 @@ export const PLANS: Record<Plan, PlanDef> = {
       "Scores and recommendations explained by Brutus AI",
       "API keys and webhooks",
     ],
-    cta: "Start free trial",
+    cta: "Get started",
     href: "/signup?plan=growth",
   },
   ENTERPRISE: {

@@ -100,7 +100,7 @@ export function SiteHeader() {
             Sign in
           </Link>
           <HeroLink href="/signup" className="hidden sm:inline-flex">
-            Start free trial
+            Get started
           </HeroLink>
           <button
             type="button"
@@ -131,7 +131,7 @@ export function SiteHeader() {
           ))}
           <div className="mt-2 flex flex-col gap-2 sm:hidden">
             <HeroLink href="/signup" className="justify-center">
-              Start free trial
+              Get started
             </HeroLink>
             <Link
               href="/login"

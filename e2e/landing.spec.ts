@@ -81,7 +81,7 @@ test("the main buttons start a free trial: header, hero and closing panel", asyn
     page.locator("section:has(h1)"),
     page.locator("#sign-in"),
   ]) {
-    await expect(area.getByRole("link", { name: "Start free trial" }).first()).toHaveAttribute(
+    await expect(area.getByRole("link", { name: "Get started" }).first()).toHaveAttribute(
       "href",
       "/signup",
     );
@@ -161,7 +161,7 @@ test("lime is the one signal colour: the New tag and the highlighted figure", as
   );
   // the main buttons, the active preview tab and the highlighted bar are lime too
   await expect(
-    page.locator("section:has(h1)").getByRole("link", { name: "Start free trial" }),
+    page.locator("section:has(h1)").getByRole("link", { name: "Get started" }),
   ).toHaveCSS("background-color", lime);
   await expect(page.getByRole("tab", { name: "Dashboard" })).toHaveCSS("background-color", lime);
   await expect(preview.locator("[data-bar-highlight]")).toHaveCSS("background-color", lime);
@@ -175,7 +175,7 @@ test("in dark mode the hero's main button turns lime", async ({ page }) => {
     document.documentElement.classList.remove("light");
     document.documentElement.classList.add("dark");
   });
-  const cta = page.locator("section:has(h1)").getByRole("link", { name: "Start free trial" });
+  const cta = page.locator("section:has(h1)").getByRole("link", { name: "Get started" });
   await expect(cta).toHaveCSS("background-color", "rgb(198, 242, 90)");
   await expect(cta).toHaveCSS("color", "rgb(13, 13, 13)");
 });
