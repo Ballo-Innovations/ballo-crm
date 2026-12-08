@@ -331,7 +331,7 @@ export function PipelineBoard({
         </p>
         {result.grandTotal === 0 ? (
           <EmptyBoard
-            columns={columns}
+            columns={columns.map((c) => ({ stage: c.stage, label: STAGE_LABEL[c.stage] }))}
             deal={w("deal", { lower: true })}
             lead={w("lead", { lower: true })}
             leads={w("lead", { plural: true, lower: true })}
@@ -550,7 +550,7 @@ function EmptyBoard({
   canCreate,
   onAdd,
 }: {
-  columns: { stage: StageKey }[];
+  columns: { stage: StageKey; label: string }[];
   deal: string;
   lead: string;
   leads: string;
@@ -570,11 +570,11 @@ function EmptyBoard({
       {columns.map((col, i) => (
         <section
           key={col.stage}
-          aria-label={STAGE_LABEL[col.stage]}
+          aria-label={col.label}
           className="flex min-h-[360px] snap-start flex-col gap-2 rounded-[22px] bg-[color-mix(in_srgb,var(--card)_35%,transparent)] p-2.5"
         >
           <h2 className="px-1.5 pt-1 text-[15px] font-semibold">
-            {STAGE_LABEL[col.stage]}
+            {col.label}
             <span
               data-testid="column-count"
               className="bg-card ml-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
