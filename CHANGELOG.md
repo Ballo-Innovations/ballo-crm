@@ -9,6 +9,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Leads: every Add lead button and the New lead shortcut now open Lead capture, which has an
+  Add one lead button for typing, pasting or photographing a single lead.
+- Forms: the thank-you text now goes to the person as soon as they submit, by email and by
+  SMS, to whichever they gave. Nobody on the do-not-contact list is messaged.
 - Lead capture: a new tab under Leads. Forms and QR codes moved here from Settings: each form
   has a QR code, a printable A4 poster (PDF) and a PNG, a copyable link and a Live or Paused
   switch. Brutus suggests a follow-up for the people a form brought in (email or SMS, whichever

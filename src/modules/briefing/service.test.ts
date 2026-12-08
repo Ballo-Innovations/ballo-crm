@@ -120,3 +120,42 @@ describe("briefing wording", () => {
     expect(p).toContain("church");
   });
 });
+
+describe("pronouns in the briefing (George, 2026-12-08)", () => {
+  const people = (name: string) =>
+    briefingFacts(
+      [
+        {
+          key: "contact:1",
+          id: "1",
+          kind: "contact",
+          name,
+          detail: "",
+          reason: "Renewal next month",
+          tag: { label: "Renewal", tone: "ink" },
+          href: "/",
+          phone: null,
+          taskSubject: { type: "account", id: "a" },
+        },
+      ],
+      [],
+    );
+  it("tells Brutus the pronoun, or to use the name", () => {
+    expect(briefingPrompt(people("Moses Sakala"), "Business")).toContain(
+      "Moses Sakala: Renewal next month (refer to him as he/his)",
+    );
+    expect(briefingPrompt(people("Bwalya Phiri"), "Business")).toContain("no gendered pronoun");
+  });
+  it("falls back when Brutus uses a pronoun the name does not support", () => {
+    expect(
+      acceptBriefing("Call Moses Sakala, his renewal is next month.", people("Moses Sakala")).ok,
+    ).toBe(true);
+    expect(
+      acceptBriefing("Call Moses Sakala, her renewal is next month.", people("Moses Sakala")),
+    ).toEqual({ ok: false, reason: "pronoun not inferred" });
+    expect(
+      acceptBriefing("Call Bwalya Phiri, his renewal is next month.", people("Bwalya Phiri")).ok,
+    ).toBe(false);
+    expect(templateSummary(people("Moses Sakala"))).not.toMatch(/\b(his|her|he|she)\b/);
+  });
+});

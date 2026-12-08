@@ -23,7 +23,7 @@ describe("createActionsFor", () => {
 
   it("opens each real form through ?open=new", () => {
     expect(createActionsFor("ADMIN").map((a) => a.href)).toEqual([
-      "/leads?open=new",
+      "/leads?view=capture",
       "/accounts?open=new",
       "/pipeline?open=new",
       "/engagement?open=new",

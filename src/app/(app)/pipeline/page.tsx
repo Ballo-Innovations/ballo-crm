@@ -24,6 +24,9 @@ import {
   parseBoardParams,
 } from "@/modules/pipeline/service";
 import { STAGE_KEY_PATTERN } from "@/modules/pipeline/types";
+import { getUnfinishedDraft } from "@/modules/onboarding/chat-mutations";
+import { draftStageConfig } from "@/modules/onboarding/chat-service";
+import { isStandardStageList } from "@/modules/pipeline/service";
 import { sectorKeys } from "@/modules/sectors/queries";
 
 import { PipelineBoard } from "./pipeline-board";
@@ -55,6 +58,11 @@ export default async function PipelinePage({
       ? asked
       : firstOpenStage(stages);
   const canCreate = can(user, "records.edit");
+  // An organisation still being set up, whose real stages are not created yet: its empty board
+  // shows the stages drafted in the setup chat. Read only; Enter creates the real ones.
+  const draftStages = isStandardStageList(stages)
+    ? draftStageConfig(await getUnfinishedDraft(user).catch(() => null))
+    : null;
   // E4-03: the Score tab. Loaded first because a deal that has never been scored is scored
   // here, and the board and drawer below must show that same score. On failure the tab says
   // there is no score rather than breaking the page.
@@ -116,6 +124,7 @@ export default async function PipelinePage({
         fill={fill}
         dealTab={raw.tab === "score" ? "score" : "overview"}
         layout={raw.view === "list" ? "list" : "board"}
+        draftStages={draftStages}
       />
     </>
   );

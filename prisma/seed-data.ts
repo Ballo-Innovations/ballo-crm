@@ -31,8 +31,8 @@ export function seedUsers(): SeedUser[] {
   return [
     { email: "admin@compass.zm", name: "Natasha Mwanza", role: "ADMIN", teamId: null },
     { email: "chanda@compass.zm", name: "Chanda Mwila", role: "MANAGER", teamId: null },
-    { email: "mutale@compass.zm", name: "Mutale Banda", role: "REP", teamId: "lusaka" },
-    { email: "bwalya@compass.zm", name: "Bwalya Phiri", role: "REP", teamId: "lusaka" },
+    { email: "mutale@compass.zm", name: "Mutale Banda", role: "REP", teamId: "Lusaka" },
+    { email: "bwalya@compass.zm", name: "Bwalya Phiri", role: "REP", teamId: "Lusaka" },
     { email: "nkandu@compass.zm", name: "Nkandu Tembo", role: "REP", teamId: "copperbelt" },
     { email: "lombe@compass.zm", name: "Lombe Zulu", role: "REP", teamId: "copperbelt" },
     { email: "thandiwe@compass.zm", name: "Thandiwe Sakala", role: "MARKETING", teamId: null },

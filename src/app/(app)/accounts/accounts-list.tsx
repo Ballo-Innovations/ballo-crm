@@ -303,7 +303,7 @@ export function AccountsList({
                   <AppButton
                     variant="secondary"
                     icon={Plus}
-                    onClick={() => router.push("/leads?open=new")}
+                    onClick={() => router.push("/leads?view=capture")}
                   >
                     {`Add ${withArticle(w("lead", { lower: true }))}`}
                   </AppButton>

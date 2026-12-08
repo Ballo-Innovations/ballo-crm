@@ -18,7 +18,6 @@ import { Columns3, List as ListIcon, Plus, Trophy, XCircle } from "lucide-react"
 
 import { notify } from "@/components/feedback/notify";
 import { competitorOptionsAction } from "@/modules/competitors/actions";
-import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
@@ -36,8 +35,10 @@ import {
   buildBoard,
   firstOpenStage,
   moveOnBoard,
+  openStages,
   stageLabels,
   stageStep,
+  isScored,
 } from "@/modules/pipeline/service";
 import { useStageConfig } from "@/components/pipeline/stage-settings";
 import { useSectors } from "@/components/sectors/sectors-provider";
@@ -49,6 +50,7 @@ import {
   type BoardResult,
   type LostReason,
   LOST_STAGE,
+  type StageConfig,
   type StageKey,
   WON_STAGE,
   type OpportunityDetail,
@@ -86,6 +88,7 @@ export function PipelineBoard({
   layout = "board",
   prefill = null,
   fill = null,
+  draftStages = null,
 }: {
   params: BoardParams;
   result: BoardResult | "error";
@@ -111,6 +114,8 @@ export function PipelineBoard({
   prefill?: OpportunityPrefill | null;
   /** Values from Brutus's confirm card for the new-deal form (E5-13). */
   fill?: Record<string, string> | null;
+  /** An unfinished setup's stages from the chat, for the empty board only (read only). */
+  draftStages?: StageConfig | null;
 }) {
   const w = useWord();
   const stageConfig = useStageConfig();
@@ -331,7 +336,7 @@ export function PipelineBoard({
         </p>
         {result.grandTotal === 0 ? (
           <EmptyBoard
-            columns={columns.map((c) => ({ stage: c.stage, label: STAGE_LABEL[c.stage] }))}
+            columns={emptyColumns(draftStages ?? stageConfig)}
             deal={w("deal", { lower: true })}
             lead={w("lead", { lower: true })}
             leads={w("lead", { plural: true, lower: true })}
@@ -538,6 +543,17 @@ export function PipelineBoard({
   );
 }
 
+/** The empty board's columns: every open stage, then the won stage, tinted, last. */
+function emptyColumns(config: StageConfig): EmptyColumn[] {
+  const won = config.find((c) => c.stage === WON);
+  return [
+    ...openStages(config).map((c) => ({ stage: c.stage, label: c.name, won: false })),
+    ...(won ? [{ stage: won.stage, label: won.name, won: true }] : []),
+  ];
+}
+
+type EmptyColumn = { stage: StageKey; label: string; won: boolean };
+
 /**
  * P1: a pipeline with nothing in it yet. Every stage from setup is a column with a count of 0,
  * and the first holds one dashed card that starts the first record.
@@ -550,7 +566,7 @@ function EmptyBoard({
   canCreate,
   onAdd,
 }: {
-  columns: { stage: StageKey; label: string }[];
+  columns: EmptyColumn[];
   deal: string;
   lead: string;
   leads: string;
@@ -562,7 +578,7 @@ function EmptyBoard({
       data-testid="empty-board"
       className={cn(
         "-mx-4 grid snap-x snap-mandatory scroll-px-4 auto-cols-[82%] grid-flow-col gap-3 overflow-x-auto px-4 pb-1",
-        "md:mx-0 md:snap-none md:scroll-px-0 md:grid-flow-row md:grid-cols-[repeat(var(--stage-columns),minmax(200px,1fr))] md:px-0",
+        "md:mx-0 md:snap-none md:scroll-px-0 md:grid-flow-row md:grid-cols-[repeat(var(--stage-columns),minmax(112px,1fr))] md:px-0",
         "md:min-h-0 md:flex-1 md:grid-rows-1",
       )}
       style={{ "--stage-columns": columns.length } as React.CSSProperties}
@@ -571,7 +587,13 @@ function EmptyBoard({
         <section
           key={col.stage}
           aria-label={col.label}
-          className="flex min-h-[360px] snap-start flex-col gap-2 rounded-[22px] bg-[color-mix(in_srgb,var(--card)_35%,transparent)] p-2.5"
+          data-won={col.won || undefined}
+          className={cn(
+            "flex min-h-[360px] snap-start flex-col gap-2 rounded-[22px] p-2.5",
+            col.won
+              ? "bg-[color-mix(in_srgb,var(--signal)_12%,var(--card))]"
+              : "bg-[color-mix(in_srgb,var(--card)_35%,transparent)]",
+          )}
         >
           <h2 className="px-1.5 pt-1 text-[15px] font-semibold">
             {col.label}
@@ -590,7 +612,7 @@ function EmptyBoard({
                   <span>
                     Add one by hand, or{" "}
                     <Link
-                      href="/leads"
+                      href="/leads?import=1"
                       className="text-ink font-semibold underline underline-offset-2"
                     >
                       import a spreadsheet
@@ -600,10 +622,11 @@ function EmptyBoard({
                   <button
                     type="button"
                     onClick={onAdd}
-                    className="bg-ink text-main focus-visible:ring-signal mt-0.5 inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[13px] font-semibold outline-none focus-visible:ring-2"
+                    className="bg-ink text-main focus-visible:ring-signal mt-0.5 inline-flex max-w-full items-center gap-1 rounded-full px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap outline-none focus-visible:ring-2"
+                    aria-label={`Add ${deal}`}
                   >
                     <Plus aria-hidden className="size-3.5" strokeWidth={2.6} />
-                    {`Add ${deal}`}
+                    <span className="truncate">{`Add ${deal}`}</span>
                   </button>
                 </>
               ) : (
@@ -697,7 +720,11 @@ function DealCard({
       {/* a deal named after its company would say the same thing twice */}
       {card.account !== card.name && <span className="text-mute text-xs">{card.account}</span>}
       <span className="flex items-center justify-between">
-        <GradeBadge grade={card.grade} score={card.score || undefined} />
+        {isScored(card.score) ? (
+          <GradeBadge grade={card.grade} score={card.score} />
+        ) : (
+          <Pill>Not scored</Pill>
+        )}
         <span className="text-sm font-bold tabular-nums">{fmt.valueCompact(card.amount)}</span>
       </span>
       <NextStepLine step={card.nextStep} />
@@ -815,7 +842,11 @@ function DealList({
               <Pill>{STAGE_LABEL[c.stage]}</Pill>
             </span>
             <span>
-              <GradeBadge grade={c.grade} score={c.score || undefined} />
+              {isScored(c.score) ? (
+                <GradeBadge grade={c.grade} score={c.score} />
+              ) : (
+                <Pill>Not scored</Pill>
+              )}
             </span>
             <span className="justify-self-end text-sm font-bold tabular-nums">
               {fmt.valueCompact(c.amount)}

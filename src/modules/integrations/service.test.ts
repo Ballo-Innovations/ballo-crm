@@ -108,6 +108,11 @@ describe("wire format shared by the mock and BalloAds", () => {
       message: "Hi",
       recipients: ["0971234567"],
     });
+    expect(buildSmsRequest("0971234567", "Book https://example.com/x")).toEqual({
+      message: "Book https://example.com/x",
+      recipients: ["0971234567"],
+      shortenLinks: true,
+    });
     expect(() => buildSmsRequest("", "Hi")).toThrow(
       expect.objectContaining({ code: "INVALID_REQUEST" }),
     );

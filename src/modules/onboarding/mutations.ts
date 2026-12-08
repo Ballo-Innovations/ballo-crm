@@ -8,8 +8,8 @@ import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { generateNarrativeResult } from "@/lib/llm";
-import type { NarrativeDeps } from "@/lib/narrative-client";
+import { fetchTransport, generateNarrativeResult } from "@/lib/llm";
+import type { NarrativeDeps, Transport } from "@/lib/narrative-client";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
@@ -117,7 +117,7 @@ export async function draftSetup(
       kind: SETUP_KIND,
       refId: org.id,
       prompt,
-      task: { kind: "draft", instructions: prompt },
+      task: { kind: "structured", name: "workspace-setup", instructions: prompt },
       fallback,
       accept: (reply) => acceptSetupReply(reply, currency, industry),
     },
@@ -134,6 +134,20 @@ export async function draftSetup(
   }
   return { setup, source: "ai" };
 }
+
+/**
+ * The real transport, saying why when Brutus refuses a setup call: its own error text and how
+ * long the prompt was. The client's log only gives the status, which is not enough to fix one.
+ */
+const explainingTransport: Transport = async (call) => {
+  const res = await fetchTransport(call);
+  if (res.status < 200 || res.status >= 300) {
+    process.stderr.write(
+      `[llm] ${SETUP_KIND}: Brutus answered ${res.status} to a prompt of ${JSON.stringify(call.body).length} characters: ${JSON.stringify(res.body ?? null).slice(0, 400)}\n`,
+    );
+  }
+  return res;
+};
 
 /**
  * The setup chat's call to Brutus: one prompt (a first draft, or the setup so far with a change
@@ -153,11 +167,11 @@ export async function brutusSetup(
       kind: SETUP_KIND,
       refId: org.id,
       prompt,
-      task: { kind: "draft", instructions: prompt },
+      task: { kind: "structured", name: "workspace-setup", instructions: prompt },
       fallback: "",
       accept: (reply) => acceptChatReply(reply, org.currency, description),
     },
-    { timeoutMs: CHAT_TIMEOUT_MS, ...deps },
+    { timeoutMs: CHAT_TIMEOUT_MS, transport: explainingTransport, ...deps },
     { everyPlan: true },
   );
   if (out.template) return null;

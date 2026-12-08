@@ -20,7 +20,7 @@ export const CREATE_ACTIONS: CreateAction[] = [
   {
     id: "new-lead",
     title: "New lead",
-    href: "/leads?open=new",
+    href: "/leads?view=capture",
     capability: "records.edit",
     keywords: ["add", "create", "prospect", "enquiry"],
   },

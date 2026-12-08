@@ -364,6 +364,11 @@ export function ComposeFlow({
     if (!body.trim()) return setError("Write a message first.");
     if (abOn && !bodyB.trim()) return setError("Write version B, or remove it.");
     if (when === "SCHEDULED" && !scheduledAt) return setError("Pick when to send.");
+    if (
+      [subject, body, abOn ? bodyB : ""].some((t) => t.includes("{{meeting_link}}")) &&
+      !/^https?:\/\/\S+$/i.test(meetingLink.trim())
+    )
+      return setError("Add the link for the call to action, starting with https://.");
     setError(null);
     const ids = [...picked];
     start(async () => {
@@ -899,12 +904,12 @@ export function ComposeFlow({
 
               {body.includes("{{meeting_link}}") && (
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-[13px] font-semibold">Meeting link</span>
+                  <span className="text-[13px] font-semibold">Link</span>
                   <input
                     type="url"
                     value={meetingLink}
                     onChange={(e) => setMeetingLink(e.target.value)}
-                    placeholder="https://… your booking page"
+                    placeholder="https://… booking page, form or offer"
                     className={field}
                   />
                 </label>
