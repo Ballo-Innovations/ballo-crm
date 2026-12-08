@@ -2,7 +2,13 @@
 
 import { useFeature, useVocabulary } from "@/components/industry/industry-provider";
 import { useStageConfig } from "@/components/pipeline/stage-settings";
-import { isOpenStage, lastOpenStage, openStages, stageLabels } from "@/modules/pipeline/service";
+import {
+  isOpenStage,
+  isScored,
+  lastOpenStage,
+  openStages,
+  stageLabels,
+} from "@/modules/pipeline/service";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ClipboardPaste, FileSignature, Plus, Sparkles, Trophy, XCircle } from "lucide-react";
@@ -294,7 +300,7 @@ function DealSummary({
             {fmt.value(deal.amount)}
           </p>
         </div>
-        {deal.score > 0 ? (
+        {isScored(deal.score) ? (
           <GradeBadge grade={deal.grade} score={deal.score} />
         ) : (
           <Pill>Not scored yet</Pill>

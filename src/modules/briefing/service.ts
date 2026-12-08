@@ -2,6 +2,7 @@
 // a person put aside, and the facts Brutus words. Every number and name in the briefing comes
 // from these rules; Brutus only words them, and a reply that adds anything falls back.
 
+import { pronounHint, pronounsAllowed } from "@/modules/assistant/pronouns";
 import { checkFacts, type Accepted } from "@/modules/intelligence/narrative/service";
 
 export type BriefingTone = "ink" | "signal" | "danger" | "soft";
@@ -83,6 +84,10 @@ const LIMITS = { maxChars: 320, maxSentences: 3 } as const;
 
 /** Brutus's wording, if it uses only the facts: names, reasons and counts it was given. */
 export function acceptBriefing(reply: string, f: BriefingFacts): Accepted {
+  const named = f.people.slice(0, 6).map((p) => p.name);
+  if (reply.trim() && !pronounsAllowed(reply, named)) {
+    return { ok: false, reason: "pronoun not inferred" };
+  }
   return checkFacts(reply, {
     texts: [...f.people.flatMap((p) => [p.name, p.reason]), ...f.changes],
     numbers: [f.people.length],
@@ -97,8 +102,9 @@ export function briefingPrompt(f: BriefingFacts, kind: string): string {
     `Write a short morning briefing for someone who works at a ${kind.toLowerCase()}.`,
     "Two or three sentences: who to contact first and why, then what changed since yesterday.",
     "Use only these facts. Do not add numbers, names or reasons that are not here.",
+    "For each person, follow the pronoun note in brackets at the end of the line; when it says no gendered pronoun, use their name or their.",
     "People to contact today, most urgent first:",
-    ...f.people.slice(0, 6).map((p) => `- ${p.name}: ${p.reason}`),
+    ...f.people.slice(0, 6).map((p) => `- ${p.name}: ${p.reason} (${pronounHint(p.name)})`),
     f.changes.length
       ? `Since yesterday: ${f.changes.join(", ")}.`
       : "Nothing changed since yesterday.",
