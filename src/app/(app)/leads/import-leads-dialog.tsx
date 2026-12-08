@@ -6,6 +6,7 @@ import { Download, FileUp, Upload, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
+import { useWord } from "@/components/industry/industry-provider";
 import { AppButton } from "@/components/shared/app-button";
 import { cn } from "@/lib/utils";
 import { importLeadsAction, previewLeadImportAction } from "@/modules/csv/actions";
@@ -31,6 +32,11 @@ export const IMPORT_PARAM = "import";
  */
 export function ImportLeadsDialog() {
   const router = useRouter();
+  const w = useWord();
+  // The organisation's word for a lead ("enquiry" for a school), in the dialog's copy.
+  const one = w("lead", { lower: true });
+  const many = w("lead", { plural: true, lower: true });
+  const count = (n: number) => `${n} ${n === 1 ? one : many}`;
   const params = useSearchParams();
   const pathname = usePathname();
   const linked = params.get(IMPORT_PARAM) === "1";
@@ -80,7 +86,7 @@ export function ImportLeadsDialog() {
         setStep({ ...step, error: res.error.message });
         return;
       }
-      notify.success(`${plural(res.data.imported, "lead")} imported`);
+      notify.success(`${count(res.data.imported)} imported`);
       setStep({ kind: "done", result: res.data });
       router.refresh();
     });
@@ -107,7 +113,7 @@ export function ImportLeadsDialog() {
           >
             <X aria-hidden className="size-4" />
           </Dialog.Close>
-          <Dialog.Title className="pr-10 text-xl font-semibold">Import leads</Dialog.Title>
+          <Dialog.Title className="pr-10 text-xl font-semibold">{`Import ${many}`}</Dialog.Title>
           <Dialog.Description className="text-mute mt-1.5 pr-10 text-sm">
             {step.kind === "done"
               ? "The import is finished."
@@ -163,8 +169,8 @@ export function ImportLeadsDialog() {
                 .
                 {(step.preview.duplicates ?? 0) > 0 &&
                   (step.preview.duplicates === 1
-                    ? " 1 row looks like a lead you already have; check it below."
-                    : ` ${step.preview.duplicates} rows look like leads you already have; check them below.`)}
+                    ? ` 1 row looks like ${/^[aeiou]/.test(one) ? "an" : "a"} ${one} you already have; check it below.`
+                    : ` ${step.preview.duplicates} rows look like ${many} you already have; check them below.`)}
               </p>
               <div className="border-line mt-3 min-h-0 flex-1 overflow-auto rounded-[16px] border">
                 <table className="w-full text-left text-sm">
@@ -229,7 +235,7 @@ export function ImportLeadsDialog() {
                 <AppButton loading={busy} disabled={step.preview.valid === 0} onClick={confirm}>
                   {step.preview.valid === 0
                     ? "Nothing to import"
-                    : `Import ${plural(step.preview.valid, "lead")}`}
+                    : `Import ${count(step.preview.valid)}`}
                 </AppButton>
               </div>
             </>
@@ -238,7 +244,7 @@ export function ImportLeadsDialog() {
           {step.kind === "done" && (
             <>
               <p className="mt-5 text-sm" aria-live="polite">
-                Imported {plural(step.result.imported, "lead")}.
+                Imported {count(step.result.imported)}.
                 {step.result.skipped.length > 0 &&
                   ` Skipped ${plural(step.result.skipped.length, "row")}:`}
               </p>
