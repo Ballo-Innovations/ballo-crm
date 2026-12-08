@@ -9,6 +9,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Lead imports, the backend for Lead capture, Imports: drop a CSV, a PDF or a photo of business
+  cards or a sign-in sheet (up to 10 MB). Brutus reads photos; CSV columns and a PDF's text are
+  read by rules. Each person shows whether they are already on an account, an open lead, new or
+  unclear; the ones picked go to Suggested with the file as evidence, and recent imports list
+  what happened to each file.
+
 - Brutus floats in the bottom-right corner again as the avatar alone; on hover or keyboard focus
   it grows into the "Ask Brutus ⌘J" pill. It leaves the top bar, and pages keep room at the
   bottom so it never covers the last row.
