@@ -145,12 +145,15 @@ export function ReviewQueue({
   openId,
   lead,
   review,
+  canRestore = false,
 }: {
   params: ReviewListParams;
   result: ReviewListResult | "error";
   openId: string | null;
   lead: ReviewDetail | null | "error";
   review: LeadReview | null;
+  /** Managers and admins may bring a rejected lead back (E13-28). */
+  canRestore?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -363,6 +366,7 @@ export function ReviewQueue({
             key={current.id}
             lead={current}
             review={review}
+            canRestore={canRestore}
             onDone={() => {
               setSelected((s) => {
                 const next = new Set(s);

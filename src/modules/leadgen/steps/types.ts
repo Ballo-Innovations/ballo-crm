@@ -58,6 +58,10 @@ export type TriagePatch = {
   triage?: LeadTriage | null;
   status?: Extract<LeadStatus, "REJECTED">;
   rejectedReason?: string | null;
+  /** The label and its words, and what a sales enquiry names (town, service), with quotes. */
+  enrichment?: Enrichment;
+  /** The company a sales enquiry names; taken only while the lead has none of its own. */
+  company?: string;
 };
 
 /** Enrich (E13-29, E13-32, E13-39): values with provenance; fills only empty fields. */

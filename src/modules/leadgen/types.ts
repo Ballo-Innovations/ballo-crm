@@ -10,8 +10,10 @@ import {
   type LeadKind,
   type LeadSourceRunStatus,
   type LeadStatus,
+  type LeadTriage,
   type MessageDirection,
   type Plan,
+  type Role,
 } from "@prisma/client";
 import { z } from "zod";
 
@@ -96,6 +98,21 @@ export type Enrichment = Record<string, EnrichedValue>;
 
 /** The enrichment key that holds look-alike leads (a merge is only ever suggested). */
 export const MERGE_SUGGESTIONS_KEY = "mergeSuggestions";
+
+/** The enrichment key that holds the triage label and the words that decided it (E13-28). */
+export const TRIAGE_KEY = "triage";
+
+/** Who may bring a rejected lead back: managers and admins (E13-28). */
+export const RESTORE_ROLES = ["ADMIN", "MANAGER"] as const satisfies readonly Role[];
+
+/** What each triage label is called on screen, and the reason a non-sales lead is rejected with. */
+export const TRIAGE_LABEL: Record<LeadTriage, string> = {
+  SALES: "Sales enquiry",
+  SUPPORT: "Support request",
+  SUPPLIER: "Supplier offer",
+  JOB_SEEKER: "Job seeker",
+  SPAM: "Spam",
+};
 
 /** The `{key}` of /admin/lead-sources/{key}/... (E13-04). */
 export const sourceKeySchema = z.object({
@@ -193,6 +210,8 @@ export type ReviewDetail = ReviewRow & {
   notes: string | null;
   campaign: string | null;
   status: LeadStatus;
+  /** How triage labelled the message and the words that decided it (E13-28); null if never. */
+  triage: { label: LeadTriage; quote: string | null } | null;
 };
 
 /** An open lead a suggestion can be merged into. */

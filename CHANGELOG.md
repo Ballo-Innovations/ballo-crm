@@ -45,7 +45,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - The team on a user or an invitation is now a real team: typing a new name creates it. Existing
   team names were turned into teams by the migration. The demo seed adds Mwaba Lungu, manager of
   Copperbelt, inside a Sales Zambia team.
-
+- Leads: triage (E13-28). Every message that comes in by email, SMS, WhatsApp, Messenger,
+  Instagram, X, chat or phone is labelled sales enquiry, support, supplier offer, job seeker or
+  spam, by Brutus or, without it, by a rules table in English, Bemba and Nyanja. Only sales
+  enquiries carry on, with the company, town and service their message names; the rest are kept
+  under Rejected with the label as the reason, and support from a known account is also logged
+  on it. The lead drawer shows the label and the words that decided it, and managers can
+  restore a rejected lead. Forms, imports and found signals are not triaged.
 - Leads: every Add lead button and the New lead shortcut now open Lead capture, which has an
   Add one lead button for typing, pasting or photographing a single lead.
 - Forms: the thank-you text now goes to the person as soon as they submit, by email and by

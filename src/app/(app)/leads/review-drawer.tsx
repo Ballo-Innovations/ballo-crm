@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import type { IdentityKind } from "@prisma/client";
-import { Check, ExternalLink, GitMerge, Link2, Unlink, X } from "lucide-react";
+import { Check, ExternalLink, GitMerge, Link2, RotateCcw, Unlink, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
@@ -17,6 +17,7 @@ import {
   linkLeadIdentityAction,
   mergeSuggestedLeadAction,
   rejectSuggestedLeadAction,
+  restoreRejectedLeadAction,
   searchMergeTargetsAction,
   unlinkLeadIdentityAction,
 } from "@/modules/leadgen/actions";
@@ -26,6 +27,7 @@ import { CHANNEL_LABEL } from "@/modules/pipeline/intake/types";
 import { LEAD_KIND_LABEL, LEAD_STATUS_LABEL } from "@/modules/pipeline/types";
 
 import { RejectReasonPicker, useRejectReason } from "./reject-reason";
+import { TriageFact } from "./triage-fact";
 
 const IDENTITY_LABEL: Record<IdentityKind, string> = {
   EMAIL: "Email",
@@ -97,10 +99,13 @@ function Section({
 export function ReviewDrawer({
   lead,
   review,
+  canRestore = false,
   onDone,
 }: {
   lead: ReviewDetail;
   review: LeadReview | null;
+  /** Managers and admins may bring a rejected lead back (E13-28). */
+  canRestore?: boolean;
   onDone: () => void;
 }) {
   const router = useRouter();
@@ -136,6 +141,7 @@ export function ReviewDrawer({
     ["Phone", lead.phone && formatPhone(lead.phone)],
     ["Source", lead.sourceLabel],
     ["Came in via", CHANNEL_LABEL[lead.channel]],
+    ["Triage", lead.triage && <TriageFact triage={lead.triage} />],
     ["Kind", LEAD_KIND_LABEL[lead.kind]],
     ["Confidence", lead.confidence === null ? null : `${lead.confidence} of 100`],
     ["Fit", lead.grade && <GradeBadge grade={lead.grade} score={lead.fitScore ?? undefined} />],
@@ -184,6 +190,24 @@ export function ReviewDrawer({
       )}
 
       {waiting && merging && <MergePicker leadId={lead.id} onPick={setMergeInto} />}
+
+      {lead.status === "REJECTED" && canRestore && (
+        <div className="flex flex-col gap-2">
+          <AppButton
+            variant="secondary"
+            icon={RotateCcw}
+            loading={busy}
+            className="self-start"
+            onClick={() => act(() => restoreRejectedLeadAction(lead.id), "Lead restored")}
+          >
+            Restore
+          </AppButton>
+          <p className="text-mute text-xs">
+            Restore makes it a new lead again{lead.owner ? ` for ${lead.owner}` : ""}, back in the
+            lists and counts.
+          </p>
+        </div>
+      )}
 
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         {facts
