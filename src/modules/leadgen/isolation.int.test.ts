@@ -30,7 +30,10 @@ import {
   listSourceRuns,
   searchMergeTargets,
 } from "./queries";
+import { ensureLeadSources, runSource } from "./runner";
 import { parseReviewParams } from "./service";
+import { source as metaLeadAds } from "./sources/meta-lead-ads/index";
+import { pendingOf } from "./sources/meta-lead-ads/mapping";
 import { handleLeadWebhook } from "./webhooks/handler";
 import { generateLeadSourceSecret } from "./webhooks/mutations";
 import { leadSecretContext } from "./webhooks/service";
@@ -362,5 +365,107 @@ describe("lead webhooks and connected channels stay inside the organisation (E13
 describe("after all of that", () => {
   it("the other organisation's rows are unchanged", async () => {
     expect(await snapshot(b.org.id)).toEqual(before);
+  });
+});
+
+// After the snapshot check on purpose: here B gets Meta lead ads of its own.
+describe("Meta lead ads stay inside the organisation (E13-12)", () => {
+  const secret = `${TAG}-meta-lead-ads`;
+  const config = {
+    key: undefined,
+    metaAppSecret: secret,
+    metaVerifyToken: undefined,
+    tiktokAppSecret: undefined,
+    mode: "mock" as const,
+  };
+  const pageA = `${TAG}-lads-a`;
+  const pageB = `${TAG}-lads-b`;
+  const call = (pageId: string, leadgenId: string) => {
+    const rawBody = JSON.stringify({
+      object: "page",
+      entry: [
+        {
+          id: pageId,
+          changes: [{ field: "leadgen", value: { leadgen_id: leadgenId, page_id: pageId } }],
+        },
+      ],
+    });
+    const signature = `sha256=${createHmac("sha256", secret).update(rawBody, "utf8").digest("hex")}`;
+    return handleLeadWebhook(
+      {
+        method: "POST",
+        source: "meta",
+        query: new URLSearchParams(),
+        headers: {
+          get: (n: string) => (n.toLowerCase() === "x-hub-signature-256" ? signature : null),
+        },
+        rawBody,
+      },
+      { config: () => config, now: () => AT },
+    );
+  };
+  const adsLeads = (w: World) =>
+    w.org.db.lead.findMany({ where: { sourceKey: "meta-lead-ads" }, select: { channelRef: true } });
+  const pendingIds = async (w: World) =>
+    pendingOf(
+      (await w.org.db.leadSource.findFirstOrThrow({ where: { key: "meta-lead-ads" } })).config,
+    ).map((p) => p.leadgenId);
+
+  beforeAll(async () => {
+    for (const [w, page] of [
+      [a, pageA],
+      [b, pageB],
+    ] as const) {
+      await ensureLeadSources(w.org.db);
+      await w.org.db.leadSource.updateMany({
+        where: { key: "meta-lead-ads" },
+        data: { enabled: true },
+      });
+      await w.org.db.channelConnection.create({
+        data: { provider: "FACEBOOK", externalAccountId: page },
+      });
+    }
+  });
+
+  it("A's form lands only in A, and its failed fetch is pending only in A", async () => {
+    expect((await call(pageA, "990000000000001")).status).toBe(200);
+    expect((await call(pageA, "990000000000009")).status).toBe(200);
+    expect(await adsLeads(a)).toEqual([{ channelRef: "990000000000001" }]);
+    expect(await pendingIds(a)).toEqual(["990000000000009"]);
+    expect(await adsLeads(b)).toEqual([]);
+    expect(await pendingIds(b)).toEqual([]);
+    expect(await b.org.db.integrationLog.count({ where: { adapter: "META_LEAD_ADS" } })).toBe(0);
+  });
+
+  it("the same leadgen id in B is B's own lead, not matched against A's", async () => {
+    const res = await call(pageB, "990000000000001");
+    expect(res.body).toMatchObject({ data: { created: 1, duplicate: 0 } });
+    expect(await adsLeads(b)).toEqual([{ channelRef: "990000000000001" }]);
+    expect(await adsLeads(a)).toHaveLength(1);
+  });
+
+  it("B's scheduled run cannot retry, take or clear A's pending ids", async () => {
+    const back = {
+      ...metaLeadAds,
+      fixtures: {
+        ...metaLeadAds.fixtures,
+        leads: {
+          "990000000000009": {
+            id: "990000000000009",
+            field_data: [
+              { name: "full_name", values: ["Natasha Zulu"] },
+              { name: "email", values: ["natasha@ndola-cold-chain.example.zm"] },
+            ],
+          },
+        },
+      },
+    };
+    const run = await runSource(b.org.id, "meta-lead-ads", {
+      now: AT,
+      deps: { definition: () => back, mode: () => "mock" },
+    });
+    expect(run).toMatchObject({ status: "OK", fetched: 0 });
+    expect(await adsLeads(b)).toEqual([{ channelRef: "990000000000001" }]);
+    expect(await pendingIds(a)).toEqual(["990000000000009"]);
   });
 });

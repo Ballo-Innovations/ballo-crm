@@ -399,7 +399,8 @@ export type SourceRowState = {
 /**
  * Null when the source can run now for this organisation, else why not, in this order: a key
  * the engine does not know, a source not built yet, one the plan does not include, one the
- * organisation has not switched on, and a webhook source (its items arrive on their own).
+ * organisation has not switched on, and a webhook source (its items arrive on their own),
+ * unless it has follow-up work to run (`followUpMinutes`).
  */
 export function sourceSkipReason(
   def: AnySourceDefinition | undefined,
@@ -410,7 +411,7 @@ export function sourceSkipReason(
   if (!def.built) return "NOT_BUILT";
   if (!planIncludesLeadSource(plan, def.plan)) return "NEEDS_UPGRADE";
   if (!row?.enabled) return "DISABLED";
-  if (def.mode === "webhook") return "WEBHOOK";
+  if (def.mode === "webhook" && !def.followUpMinutes) return "WEBHOOK";
   return null;
 }
 
@@ -430,9 +431,12 @@ export function skipMessage(reason: SourceSkipReason, def?: AnySourceDefinition)
   }
 }
 
-/** Minutes between runs: the organisation's own setting, else the source's default. */
+/**
+ * Minutes between runs: the organisation's own setting, else the source's default. A webhook
+ * source runs only for its follow-up work, on its own fixed interval.
+ */
 export function sourceInterval(def: AnySourceDefinition, row: SourceRowState): number | null {
-  if (def.mode === "webhook") return null;
+  if (def.mode === "webhook") return def.followUpMinutes ?? null;
   const own = row.intervalMinutes;
   return own && own > 0 ? own : def.defaultIntervalMinutes;
 }

@@ -98,6 +98,19 @@ describe("sourceDue", () => {
     expect(sourceInterval(poll({ mode: "webhook" }), row())).toBeNull();
     expect(sourceDue(poll({ mode: "webhook" }), row(), AT)).toBe(false);
   });
+
+  it("runs a webhook source's follow-up work on its own interval (E13-12 pending fetches)", () => {
+    const hook = poll({ mode: "webhook", defaultIntervalMinutes: null, followUpMinutes: 15 });
+    expect(sourceSkipReason(hook, row(), "GROWTH")).toBeNull();
+    // The organisation's poll interval does not apply to it.
+    expect(sourceInterval(hook, row({ intervalMinutes: 600 }))).toBe(15);
+    expect(sourceDue(hook, row({ lastRunAt: new Date(AT.getTime() - 14 * 60_000) }), AT)).toBe(
+      false,
+    );
+    expect(sourceDue(hook, row({ lastRunAt: new Date(AT.getTime() - 15 * 60_000) }), AT)).toBe(
+      true,
+    );
+  });
 });
 
 describe("sourcesToRun", () => {

@@ -42,6 +42,8 @@ function specRows(): SpecRow[] {
 
 const SPEC = specRows();
 const DIR = join(process.cwd(), "src/modules/leadgen/sources");
+/** Lead engine sources whose ticket has shipped. */
+const BUILT_SOURCES: readonly string[] = ["meta-lead-ads"];
 
 describe("source registry", () => {
   it("lists every source of the spec, in the spec's order, once", () => {
@@ -82,7 +84,9 @@ describe("source registry", () => {
   });
 
   it("marks every other source not built, with nothing to load yet", () => {
-    for (const def of SOURCES.filter((s) => s.ticket !== "E9-09")) {
+    for (const def of SOURCES.filter(
+      (s) => s.ticket !== "E9-09" && !BUILT_SOURCES.includes(s.key),
+    )) {
       expect(def.built, def.key).toBe(false);
       expect(def.load, def.key).toBeUndefined();
     }

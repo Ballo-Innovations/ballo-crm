@@ -1,0 +1,44 @@
+{
+  "990000000000001": {
+    "id": "990000000000001",
+    "created_time": "2026-12-03T08:00:00+0000",
+    "ad_id": "238500000000001",
+    "ad_name": "Business fibre Copperbelt",
+    "adset_name": "Kitwe SMEs",
+    "campaign_name": "Fibre Q4",
+    "form_id": "811000000000001",
+    "form_name": "Fibre quote request",
+    "platform": "fb",
+    "is_organic": false,
+    "field_data": [
+      { "name": "full_name", "values": ["Mwila Banda"] },
+      { "name": "email", "values": ["mwila.banda@kitwe-copper-haulage.example.zm"] },
+      { "name": "phone_number", "values": ["+260 97 1234567"] },
+      { "name": "company_name", "values": ["Kitwe Copper Haulage Ltd"] },
+      { "name": "job_title", "values": ["Operations manager"] },
+      { "name": "what_do_you_need?", "values": ["Fibre for our depot and two branch offices"] },
+      { "name": "how_many_sites?", "values": ["3"] }
+    ]
+  },
+  "990000000000002": {
+    "id": "990000000000002",
+    "created_time": "2026-12-03T09:30:00+0000",
+    "ad_id": "238500000000003",
+    "ad_name": "Cloud backup Lusaka",
+    "campaign_name": "Backup Q4",
+    "form_id": "811000000000002",
+    "form_name": "Backup call back",
+    "platform": "ig",
+    "field_data": [
+      { "name": "first_name", "values": ["Chanda"] },
+      { "name": "last_name", "values": ["Phiri"] },
+      { "name": "work_email", "values": ["chanda@lusaka-grain-traders.example.zm"] },
+      { "name": "work_phone_number", "values": ["0966 555 123"] },
+      { "name": "company", "values": ["Lusaka Grain Traders"] },
+      { "name": "message", "values": ["Please call me about backup for 40 laptops"] }
+    ]
+  },
+  "990000000000009": {
+    "error": { "message": "Service temporarily unavailable", "type": "OAuthException", "code": 2 }
+  }
+}

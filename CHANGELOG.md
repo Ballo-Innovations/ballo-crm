@@ -9,6 +9,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Meta lead ads (Facebook and Instagram instant forms) become leads (E13-12): each form sent to
+  a connected Page is fetched by its leadgen id through the Graph API and becomes an ad form
+  lead with the company, name, email, phone, message and the ad and form names as campaign;
+  answers that fill no field are kept on the notes. A fetch that fails is logged and tried again
+  every 15 minutes, and a retried callback never makes a second lead.
 - The setup chat is drafted by Brutus on every plan, the free trial included: describe the
   organisation in your own words and Brutus names the menu, stages, groups, offerings and custom
   fields from what you said (a university gets students and applicants, not the school

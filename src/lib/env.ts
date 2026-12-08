@@ -57,6 +57,10 @@ const envSchema = z.object({
   META_VERIFY_TOKEN: z.preprocess(blankToUndefined, z.string().optional()),
   // Graph API base with its version. Blank = https://graph.facebook.com/v21.0.
   META_GRAPH_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
+  // Meta lead ads (E13-12): a Graph token that may read the connected Pages' leads (a system user
+  // token of the Meta app). Blank = the source uses its fixture mock, so a leadgen id it cannot
+  // find stays pending and the source shows as not set up for live leads.
+  META_LEAD_ADS_TOKEN: z.preprocess(blankToUndefined, z.string().optional()),
   LINKEDIN_CLIENT_ID: z.preprocess(blankToUndefined, z.string().optional()),
   LINKEDIN_CLIENT_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
   TIKTOK_APP_ID: z.preprocess(blankToUndefined, z.string().optional()),
