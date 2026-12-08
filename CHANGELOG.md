@@ -9,6 +9,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- WhatsApp Business (Settings > Messaging > WhatsApp): an admin connects the organisation's own
+  WhatsApp number through Meta's Embedded Signup, as in BalloAds. From then on WhatsApp
+  messages, sequences and replies go from that number, and customers' replies and read receipts
+  come back to Messages. More than 24 hours after a customer last wrote, WhatsApp allows only
+  approved templates, so those messages still go from Ballo's shared number. The tab shows the
+  number, warns before Meta's access expires, and can disconnect it. New variable:
+  `META_WHATSAPP_CONFIG_ID`.
+
 - Leads: every Add lead button and the New lead shortcut now open Lead capture, which has an
   Add one lead button for typing, pasting or photographing a single lead.
 - Forms: the thank-you text now goes to the person as soon as they submit, by email and by

@@ -1248,21 +1248,28 @@ model LeadSourceRun {
 
 /// A channel account an organisation connected (WhatsApp number, Facebook Page, LinkedIn page).
 model ChannelConnection {
-  id                String           @id @default(cuid())
-  organisationId    String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation      Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  provider          ChannelProvider
+  id                 String           @id @default(cuid())
+  organisationId     String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation       Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  provider           ChannelProvider
   /// The provider's id for the account. Unique across the platform, so a callback for it maps
   /// to exactly one organisation.
-  externalAccountId String
-  label             String?
+  externalAccountId  String
+  label              String?
   /// Encrypted with LEADGEN_ENCRYPTION_KEY.
-  token             String?
-  tokenExpiresAt    DateTime?
-  status            ConnectionStatus @default(CONNECTED)
-  connectedById     String?
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  token              String?
+  tokenExpiresAt     DateTime?
+  status             ConnectionStatus @default(CONNECTED)
+  /// WhatsApp only: the number messages go out from, set by Embedded Signup. Null for a
+  /// business account connected for lead capture only (it cannot send).
+  phoneNumberId      String?
+  /// The number as WhatsApp shows it, e.g. "+260 97 1234567".
+  displayPhoneNumber String?
+  /// The business name Meta verified for the number.
+  verifiedName       String?
+  connectedById      String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
   @@unique([provider, externalAccountId])
   @@index([organisationId])

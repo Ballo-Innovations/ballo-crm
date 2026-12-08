@@ -8,6 +8,7 @@ import {
   verifyWebhookSignature,
   type BalloAdsDelivery,
   type BalloAdsReply,
+  type BalloAdsWebhookEvent,
   type MessageChannel,
 } from "./service";
 import { webhookRefusal, type OrganisationAccess } from "@/lib/organisation-access";
@@ -278,5 +279,42 @@ export async function handleBalloAdsWebhook(
       status: 500,
       body: { error: { code: "INTERNAL", message: "Could not process the webhook." } },
     };
+  }
+}
+
+/**
+ * One reply or delivery receipt that did not come through the BalloAds webhook: WhatsApp on the
+ * organisation's own number (Meta Cloud API). Handled exactly like a BalloAds one: a reply lands
+ * in the inbox (or makes a lead), a receipt updates the message's status. Logged; never throws.
+ */
+export async function handleMessagingEvent(
+  event: BalloAdsWebhookEvent,
+  deps: { store: WebhookStore; log: IntegrationLogWriter; now?: () => Date; source: string },
+): Promise<Record<string, unknown>> {
+  const now = deps.now?.() ?? new Date();
+  const adapter = channelAdapter(event.channel);
+  const writeLog = (ok: boolean, payload: Record<string, unknown>) =>
+    deps
+      .log({
+        adapter,
+        direction: LOG_DIRECTION.in,
+        status: ok ? LOG_STATUS.ok : LOG_STATUS.failed,
+        payload: { source: deps.source, ...payload },
+      })
+      .catch(() => undefined);
+  try {
+    const outcome =
+      event.type === "delivery"
+        ? await handleDelivery(event, deps.store, now)
+        : await handleReply(event, deps.store, now);
+    await writeLog(!(event.type === "delivery" && outcome.status === "FAILED"), {
+      event,
+      outcome,
+    });
+    return outcome;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await writeLog(false, { event, error: message });
+    return { type: event.type, error: message };
   }
 }
