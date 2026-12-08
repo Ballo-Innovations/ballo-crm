@@ -53,6 +53,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   type. Status callbacks and provider retries add nothing. Replies keep to WhatsApp's 24 hour
   window and are refused, and logged, outside it. Setup steps are on the source's entry in
   Settings, Lead sources.
+- Lead routing and a first-response timer (E13-18): a new lead goes to the first match in a
+  rules table (the account's owner, the sending rep, the organisation's territories by region
+  and sector, then round robin when switched on), only ever to an active member of the
+  organisation, and stays unassigned as before when nothing matches. Each new lead gets a
+  first-response deadline in business hours of the organisation's time zone; a lead past it shows
+  "Overdue" on /leads and raises one insight for the manager, and is never reassigned on its own.
 - The setup chat is drafted by Brutus on every plan, the free trial included: describe the
   organisation in your own words and Brutus names the menu, stages, groups, offerings and custom
   fields from what you said (a university gets students and applicants, not the school

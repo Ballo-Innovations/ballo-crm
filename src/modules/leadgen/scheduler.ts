@@ -10,6 +10,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { jobsEnabled } from "@/modules/intelligence/service";
 
 import { checkChannelTokens } from "./channels/store";
+import { raiseOverdueInsights } from "./routing-store";
 import { ensureLeadSources, runSource, type RunnerDeps, type SourceRunResult } from "./runner";
 import { runCapped, sourcesToRun } from "./service";
 import { sourceDefinition } from "./sources/registry";
@@ -89,6 +90,8 @@ async function tickUnlocked(
       const plan = await organisationPlan(organisationId);
       if (!plan) continue;
       await ensureLeadSources(tdb);
+      // New leads past their first-response time: one insight each for the manager (E13-18).
+      await raiseOverdueInsights(organisationId, tdb, now);
       const rows = await tdb.leadSource.findMany({
         select: {
           key: true,

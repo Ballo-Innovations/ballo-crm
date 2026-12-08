@@ -160,6 +160,9 @@ export type LeadRow = {
   /** Set while the lead is parked as NURTURE (E14-08). */
   revisitAt?: Date | null;
   nurtureReason?: string | null;
+  /** When the first response is due, and when it happened (E13-18). */
+  slaDueAt?: Date | null;
+  firstTouchAt?: Date | null;
 };
 
 /** Sorts the leads list offers beyond newest first (E14-08). */

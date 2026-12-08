@@ -55,6 +55,7 @@ import {
 import { canNurture, defaultRevisitDate } from "@/modules/pipeline/nurture";
 import { accountForConvert, leadAge, leadListToQuery } from "@/modules/pipeline/service";
 import { CHANNEL_LABEL } from "@/modules/pipeline/intake/types";
+import { isFirstResponseOverdue } from "@/modules/leadgen/routing";
 import { offeredSectors, sectorFilterOptions, sectorOptionLabel } from "@/modules/sectors/service";
 import type { SectorOption } from "@/modules/sectors/types";
 import {
@@ -126,7 +127,12 @@ const COLUMNS: Column<LeadRow>[] = [
   {
     key: "status",
     header: "Status",
-    cell: (r) => <Pill strong={r.status === "QUALIFIED"}>{LEAD_STATUS_LABEL[r.status]}</Pill>,
+    cell: (r) => (
+      <span className="inline-flex flex-wrap items-center gap-1">
+        <Pill strong={r.status === "QUALIFIED"}>{LEAD_STATUS_LABEL[r.status]}</Pill>
+        <OverdueChip lead={r} />
+      </span>
+    ),
   },
   { key: "sector", header: "Sector", cell: (r) => <SectorName sector={r.sector} /> },
   {
@@ -156,6 +162,19 @@ const COLUMNS: Column<LeadRow>[] = [
     cell: (r) => <Age createdAt={r.createdAt} />,
   },
 ];
+
+/** A new lead nobody has contacted by its first-response time (E13-18); never reassigned. */
+function OverdueChip({ lead }: { lead: LeadRow }) {
+  const fmt = useFormat();
+  // Read once per render of the row; the list refreshes on navigation.
+  const [now] = useState(() => new Date());
+  if (!lead.slaDueAt || !isFirstResponseOverdue(lead, now)) return null;
+  return (
+    <span data-sla-overdue title={`First response was due ${fmt.dateTime(lead.slaDueAt)}`}>
+      <Pill strong>Overdue</Pill>
+    </span>
+  );
+}
 
 /** How old a lead is, with when it came in (in the organisation's time zone) in a tooltip. */
 function Age({ createdAt }: { createdAt: Date | string }) {

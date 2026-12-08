@@ -53,12 +53,18 @@ const db = {} as TenantClient;
 const base = { organisationId: "org_test", db, now: NOW, actorId: null };
 const ctx: StepContext = { ...base, signal: new AbortController().signal };
 
+// The shipped steps with assign as the pass-through it was before E13-18, for the tests below
+// that pin the other steps and the runner without a database.
+const NO_DB_STEPS: Steps = {
+  ...DEFAULT_STEPS,
+  assign: { name: "assign", timeoutMs: 1000, run: async () => ({}) },
+};
+
 describe("the shipped steps are pass-throughs", () => {
   it.each([
     ["triage", triageStep],
     ["enrich", enrichStep],
     ["score", scoreStep],
-    ["assign", assignStep],
   ] as const)("%s returns no change and leaves the lead as it was", async (name, step) => {
     const input = lead();
     const frozen = structuredClone(input);
@@ -68,11 +74,18 @@ describe("the shipped steps are pass-throughs", () => {
     expect(input).toEqual(frozen);
   });
 
+  // E13-18 replaced the assign step's body: it reads the organisation's members, so its
+  // behaviour is proved in routing.test.ts and assign.int.test.ts; here only its contract.
+  it("assign keeps the step contract", () => {
+    expect(assignStep.name).toBe("assign");
+    expect(assignStep.timeoutMs).toBeGreaterThan(0);
+  });
+
   it("runs triage, enrich, score and assign, in that order", async () => {
     expect(STEP_ORDER).toEqual(["triage", "enrich", "score", "assign"]);
     expect(Object.keys(DEFAULT_STEPS).sort()).toEqual([...STEP_ORDER].sort());
     const input = lead();
-    expect(await runSteps(input, base)).toEqual({ lead: input, failures: [] });
+    expect(await runSteps(input, base, NO_DB_STEPS)).toEqual({ lead: input, failures: [] });
   });
 });
 
@@ -272,7 +285,7 @@ describe("enrichers", () => {
 
   it("logs a failed enricher through the runner without failing the step", async () => {
     const steps: Steps = {
-      ...DEFAULT_STEPS,
+      ...NO_DB_STEPS,
       enrich: {
         name: "enrich",
         timeoutMs: 1000,
