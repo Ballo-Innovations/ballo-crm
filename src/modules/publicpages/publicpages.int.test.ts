@@ -291,7 +291,10 @@ describe("drafting a form with Brutus", () => {
   const env = { url: "https://brutus.test", apiKey: "test-key" };
   const brutus =
     (text: string): Transport =>
-    async () => ({ status: 200, body: { success: true, data: { text }, metadata: { model: "fake" } } });
+    async () => ({
+      status: 200,
+      body: { success: true, data: { text }, metadata: { model: "fake" } },
+    });
   const reply = JSON.stringify({
     title: "Expo stand",
     intro: "Leave your details.",
@@ -354,8 +357,6 @@ describe("drafting a form with Brutus", () => {
     expect((await caught(draftPublicPage(rep, { purpose: "Stand at the expo" }, quiet))).code).toBe(
       "FORBIDDEN",
     );
-    expect((await caught(draftPublicPage(admin, { purpose: "x" }, quiet))).code).toBe(
-      "VALIDATION",
-    );
+    expect((await caught(draftPublicPage(admin, { purpose: "x" }, quiet))).code).toBe("VALIDATION");
   });
 });

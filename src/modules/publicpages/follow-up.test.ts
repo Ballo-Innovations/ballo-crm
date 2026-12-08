@@ -68,7 +68,9 @@ describe("followUpFields", () => {
   const lead = (name: string, company: string) => ({ name, company });
   it("allows the company only when everyone being followed up gave one", () => {
     expect(followUpFields([lead("Ada Banda", "Kalulu"), lead("Bo", "Mosi")])).toContain("company");
-    expect(followUpFields([lead("Ada Banda", "Kalulu"), lead("Bo", "  ")])).not.toContain("company");
+    expect(followUpFields([lead("Ada Banda", "Kalulu"), lead("Bo", "  ")])).not.toContain(
+      "company",
+    );
     expect(followUpFields([])).not.toContain("company");
   });
   it("always allows the first name, the sender and the meeting link", () => {

@@ -10,6 +10,7 @@ import { AppError } from "@/lib/errors";
 import { assertCan } from "@/lib/rbac";
 import { errorResponse, parseInput, type ErrorBody } from "@/lib/validation";
 
+import { draftLeadMessage, leadThread, type LeadThread } from "./lead-reach";
 import {
   addMessageContact,
   markConversationRead,
@@ -138,6 +139,45 @@ export async function sendBulkAction(input: unknown): Promise<ActionResult<BulkO
     revalidateMessages();
     revalidatePath("/leads");
     return { ok: true, data: outcome };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+const leadIdOf = (v: unknown) => {
+  if (typeof v !== "string" || !v || v.length > 64)
+    throw new AppError("VALIDATION", "Pick a lead.");
+  return v;
+};
+const channelOf = (v: unknown) => {
+  if (v !== "sms" && v !== "email" && v !== "whatsapp")
+    throw new AppError("VALIDATION", "Pick SMS, email or WhatsApp.");
+  return v;
+};
+
+/** Leads drawer, Reach out: the lead's channels and its messages. */
+export async function leadThreadAction(leadId: unknown): Promise<ActionResult<LeadThread>> {
+  try {
+    return { ok: true, data: await leadThread(await sessionUser(), leadIdOf(leadId)) };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+/** Leads drawer, Reach out: a message drafted for the lead, ready to send as it is. */
+export async function draftLeadMessageAction(input: {
+  leadId?: unknown;
+  channel?: unknown;
+  regenerate?: unknown;
+}): Promise<ActionResult<{ subject: string; body: string; ai: boolean }>> {
+  try {
+    const data = await draftLeadMessage(
+      await sessionUser(),
+      leadIdOf(input.leadId),
+      channelOf(input.channel),
+      input.regenerate === true,
+    );
+    return { ok: true, data };
   } catch (err) {
     return { ok: false, ...errorResponse(err).body };
   }

@@ -10,6 +10,7 @@ import {
   defaultChannel,
   directionOf,
   filterConversations,
+  leadDraftGoal,
   isUnread,
   markedRead,
   outboundTitle,
@@ -370,5 +371,21 @@ describe("addMessageContactSchema", () => {
     expect(addMessageContactSchema.safeParse({ ...base, lastName: "", phone: "1" }).success).toBe(
       false,
     );
+  });
+});
+
+describe("leadDraftGoal (Leads drawer, Reach out)", () => {
+  it("says hello to a new lead and names the company and where they came from", () => {
+    const g = leadDraftGoal({ status: "NEW", company: "Kalulu Freight", source: "Website form" });
+    expect(g).toMatch(/new enquiry at Kalulu Freight/);
+    expect(g).toContain("Website form");
+  });
+  it("follows up a contacted lead and checks in with a nurtured one", () => {
+    expect(leadDraftGoal({ status: "CONTACTED", company: "", source: null })).toMatch(/follow-up/);
+    expect(leadDraftGoal({ status: "NURTURE", company: "", source: null })).toMatch(/check-in/);
+  });
+  it("stays within the draft's 300 characters", () => {
+    const g = leadDraftGoal({ status: "NEW", company: "x".repeat(500), source: "y".repeat(500) });
+    expect(g.length).toBeLessThanOrEqual(300);
   });
 });
