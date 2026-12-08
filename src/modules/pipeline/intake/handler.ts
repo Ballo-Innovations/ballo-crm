@@ -40,6 +40,9 @@ import {
 } from "@/modules/leadgen/service";
 import { runSteps } from "@/modules/leadgen/steps";
 import type { Steps } from "@/modules/leadgen/steps/types";
+import { runQualifyBot } from "@/modules/leadgen/qualify/runner";
+import { isBotChannel } from "@/modules/leadgen/qualify/service";
+import type { ConversationDeps } from "@/modules/integrations/conversation";
 import {
   findByIdentities,
   JOINABLE_STATUSES,
@@ -82,6 +85,8 @@ type IntakeContext = {
   steps?: Steps;
   /** Tests fake the adapters that send an opt-out confirmation; nothing else should. */
   sendDeps?: Partial<RegistryDeps>;
+  /** Tests fake the ConversationAdapter the qualify bot replies through (E13-16). */
+  botDeps?: ConversationDeps;
 };
 
 /** The raw item kept on the lead is capped, so a large email cannot bloat the table. */
@@ -271,6 +276,17 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
       kind: "lead",
       id: outcome.leadId,
     });
+  }
+  // The automatic first reply and the qualify questions on message channels (E13-16). After the
+  // lead is saved; a failure is logged by the bot and never stops the lead.
+  if (
+    organisationId &&
+    (outcome.kind === "CREATED" || outcome.kind === "MERGED") &&
+    isBotChannel(item.channel)
+  ) {
+    await runQualifyBot(organisationId, outcome.leadId, { deps: ctx.botDeps, now: ctx.now }).catch(
+      () => undefined,
+    );
   }
   return outcome;
 }

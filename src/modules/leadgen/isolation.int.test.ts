@@ -14,6 +14,7 @@ import { createTestOrg, type TestOrg } from "@/test/tenant";
 import { disconnectChannel } from "./channels/store";
 import { retryLeadMessage, replyToLead } from "./conversations/mutations";
 import { getLeadConversation, listAccountConversationLeads } from "./conversations/queries";
+import { runQualifyBot } from "./qualify/runner";
 import {
   acceptSuggestedLead,
   linkLeadIdentity,
@@ -405,6 +406,46 @@ describe("lead conversations stay inside the organisation (E13-47)", () => {
     expect(ids).not.toContain(b.messageId);
     const ownIds = (await a.org.db.leadMessage.findMany({ select: { id: true } })).map((m) => m.id);
     expect(ids.every((id) => ownIds.includes(id))).toBe(true);
+  });
+});
+
+describe("the qualify bot stays inside the organisation (E13-16)", () => {
+  const failing: ConversationDeps = {
+    mode: "mock",
+    integrationsUrl: "http://mock.invalid",
+    http: async () => ({ status: 500, body: {} }),
+  };
+
+  it("cannot run on another organisation's lead, and sends or writes nothing there", async () => {
+    const out = await runQualifyBot(a.org.id, b.leadId, { deps: failing });
+    expect(out).toMatchObject({ kind: "none" });
+    expect(out.sent).toBeUndefined();
+  });
+
+  it("reads A's own switch and writes its reply to A only, never to B's lead on the same id", async () => {
+    // Only A turns the bot on; B gets nothing (the snapshot below shows B unchanged).
+    await a.org.db.leadSource.create({
+      data: { key: "facebook-messenger", config: { qualifyBot: { enabled: true } } },
+    });
+    const lead = await a.org.db.lead.create({
+      data: {
+        company: `${TAG} Bot Person`,
+        contactName: "Mutale",
+        channel: "FACEBOOK",
+        sourceKey: "facebook-messenger",
+        identities: { create: { kind: "MESSENGER", value: `${PSID}-bot` } },
+        messages: { create: { channel: "FACEBOOK", direction: "IN", body: "Hello" } },
+      },
+    });
+    const out = await runQualifyBot(a.org.id, lead.id, {
+      deps: {
+        mode: "mock",
+        integrationsUrl: "http://mock.invalid",
+        http: async () => ({ status: 200, body: { message_id: `${TAG}-bot-1` } }),
+      },
+    });
+    expect(out).toMatchObject({ kind: "first", sent: true });
+    expect(await b.org.db.leadMessage.count({ where: { externalId: `${TAG}-bot-1` } })).toBe(0);
   });
 });
 
