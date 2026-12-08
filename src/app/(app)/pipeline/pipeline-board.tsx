@@ -36,6 +36,7 @@ import {
   buildBoard,
   firstOpenStage,
   moveOnBoard,
+  openStages,
   stageLabels,
   stageStep,
 } from "@/modules/pipeline/service";
@@ -49,6 +50,7 @@ import {
   type BoardResult,
   type LostReason,
   LOST_STAGE,
+  type StageConfig,
   type StageKey,
   WON_STAGE,
   type OpportunityDetail,
@@ -86,6 +88,7 @@ export function PipelineBoard({
   layout = "board",
   prefill = null,
   fill = null,
+  draftStages = null,
 }: {
   params: BoardParams;
   result: BoardResult | "error";
@@ -111,6 +114,8 @@ export function PipelineBoard({
   prefill?: OpportunityPrefill | null;
   /** Values from Brutus's confirm card for the new-deal form (E5-13). */
   fill?: Record<string, string> | null;
+  /** An unfinished setup's stages from the chat, for the empty board only (read only). */
+  draftStages?: StageConfig | null;
 }) {
   const w = useWord();
   const stageConfig = useStageConfig();
@@ -331,7 +336,7 @@ export function PipelineBoard({
         </p>
         {result.grandTotal === 0 ? (
           <EmptyBoard
-            columns={columns.map((c) => ({ stage: c.stage, label: STAGE_LABEL[c.stage] }))}
+            columns={emptyColumns(draftStages ?? stageConfig)}
             deal={w("deal", { lower: true })}
             lead={w("lead", { lower: true })}
             leads={w("lead", { plural: true, lower: true })}
@@ -538,6 +543,17 @@ export function PipelineBoard({
   );
 }
 
+/** The empty board's columns: every open stage, then the won stage, tinted, last. */
+function emptyColumns(config: StageConfig): EmptyColumn[] {
+  const won = config.find((c) => c.stage === WON);
+  return [
+    ...openStages(config).map((c) => ({ stage: c.stage, label: c.name, won: false })),
+    ...(won ? [{ stage: won.stage, label: won.name, won: true }] : []),
+  ];
+}
+
+type EmptyColumn = { stage: StageKey; label: string; won: boolean };
+
 /**
  * P1: a pipeline with nothing in it yet. Every stage from setup is a column with a count of 0,
  * and the first holds one dashed card that starts the first record.
@@ -550,7 +566,7 @@ function EmptyBoard({
   canCreate,
   onAdd,
 }: {
-  columns: { stage: StageKey; label: string }[];
+  columns: EmptyColumn[];
   deal: string;
   lead: string;
   leads: string;
@@ -571,7 +587,13 @@ function EmptyBoard({
         <section
           key={col.stage}
           aria-label={col.label}
-          className="flex min-h-[360px] snap-start flex-col gap-2 rounded-[22px] bg-[color-mix(in_srgb,var(--card)_35%,transparent)] p-2.5"
+          data-won={col.won || undefined}
+          className={cn(
+            "flex min-h-[360px] snap-start flex-col gap-2 rounded-[22px] p-2.5",
+            col.won
+              ? "bg-[color-mix(in_srgb,var(--signal)_12%,var(--card))]"
+              : "bg-[color-mix(in_srgb,var(--card)_35%,transparent)]",
+          )}
         >
           <h2 className="px-1.5 pt-1 text-[15px] font-semibold">
             {col.label}
@@ -590,7 +612,7 @@ function EmptyBoard({
                   <span>
                     Add one by hand, or{" "}
                     <Link
-                      href="/leads"
+                      href="/leads?import=1"
                       className="text-ink font-semibold underline underline-offset-2"
                     >
                       import a spreadsheet

@@ -119,6 +119,17 @@ export async function getSetupChecklist(user: SessionUser): Promise<SetupCheckli
 }
 
 /**
+ * The saved conversation of an organisation that is not set up yet, for any of its members: the
+ * app uses its words and stages until Enter saves the real ones. Null once it is set up or
+ * before anything was said. Read only.
+ */
+export async function getUnfinishedDraft(user: SessionUser): Promise<unknown> {
+  const org = await orgOf(user);
+  if (org.onboardedAt) return null;
+  return org.onboardingDraft ?? null;
+}
+
+/**
  * The readable text of the organisation's site: its home page, and up to two more of its own
  * pages that a search of the site says are about what it offers. Null when the home page cannot
  * be read. Never throws.
