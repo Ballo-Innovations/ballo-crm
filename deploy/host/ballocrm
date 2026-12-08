@@ -205,11 +205,19 @@ case "$action" in
     # One heavy job at a time: two image builds, or a build next to a verify run, do not fit in
     # the host's memory together. Shares verify's lock; the source is read first so a waiting
     # build does not hold the SSH upload open.
+    # A waiting build says so with a marker file, and queued full verify runs let it go first
+    # (see verify below): a deploy is a few minutes, a full verify run is twenty or more, and on
+    # 2026-12-08 deploys sat for over an hour behind a line of them.
+    mkdir -p /var/lib/ballocrm/build-waiting
+    waiting="/var/lib/ballocrm/build-waiting/$$"
+    : >"$waiting"
+    trap 'rm -rf "$tmp" "$waiting"' EXIT
     exec 9>/var/lib/ballocrm/verify.lock
     if ! flock -n 9; then
       echo "build: waiting for another build or verify run to finish"
       flock -w 3600 9 || die "build: another build or verify run is still going after 1 hour"
     fi
+    rm -f "$waiting"
     for target in runner migrate; do
       image="ballo-crm"
       [ "$target" = "migrate" ] && image="ballo-crm-migrate"
@@ -252,6 +260,25 @@ case "$action" in
     if ! flock -n 9; then
       echo "==> queued behind another ${mode/full/verify} run in the same lane"
       flock -w 10800 9 || die "verify: another run is still going after 3 hours"
+    fi
+    # Builds go first in the lane they share with full runs: while a build is waiting (its
+    # marker names a live process), give the lock back and queue again. A marker whose process
+    # has gone is removed, so a killed build never holds runs back.
+    if [ "$mode" != fast ]; then
+      yielded=0
+      while :; do
+        ahead=0
+        for marker in /var/lib/ballocrm/build-waiting/*; do
+          [ -e "$marker" ] || continue
+          if kill -0 "${marker##*/}" 2>/dev/null; then ahead=1; else rm -f "$marker"; fi
+        done
+        [ "$ahead" = 1 ] || break
+        [ "$yielded" = 1 ] || echo "==> letting a waiting deploy build go first"
+        yielded=1
+        flock -u 9
+        sleep 5
+        flock -w 10800 9 || die "verify: another run is still going after 3 hours"
+      done
     fi
     run="ballocrm-verify-${arg:0:12}-$$"
     tmp="$(mktemp -d)"
