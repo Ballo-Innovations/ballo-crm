@@ -7,12 +7,14 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 
+import { z } from "zod";
+
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { organisationPlan } from "@/lib/organisation";
 import { planIncludesLeadSource } from "@/lib/plans";
-import { assertCan } from "@/lib/rbac";
+import { assertCan, assertRole } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 import { createNotification } from "@/modules/notifications/mutations";
@@ -24,6 +26,7 @@ import { appendNote } from "@/modules/pipeline/intake/service";
 import { configErrors, configFields, configFromForm } from "./config-form";
 import { ensureLeadSources, runSource, type RunnerDeps, type SourceRunResult } from "./runner";
 import { normaliseIdentity, skipMessage, withoutMergeSuggestions } from "./service";
+import { PROSPECTING_KEY } from "./sources/prospecting/config";
 import { sourceDefinition } from "./sources/registry";
 import { JOINABLE_STATUSES, saveEvidence } from "./store";
 import {
@@ -423,4 +426,71 @@ export async function updateLeadSource(user: SessionUser, rawKey: unknown, raw: 
     threshold: saved.threshold,
     config: saved.config,
   };
+}
+
+// ---------- The AI prospector's "Search now" (E13-33) ----------
+
+/** What "Search now" did: the leads it suggested, what it passed over, and the run. */
+export type ProspectorRun = {
+  /** New Suggested leads from this run. */
+  found: number;
+  /** Companies it found again (already suggested) or added to a lead it already had. */
+  skipped: number;
+  runId: string | null;
+  status: SourceRunResult["status"];
+  /** Why the run ended early, in words; null when it ran. */
+  error: string | null;
+};
+
+const PROSPECTOR_ROLES = ["ADMIN", "MANAGER"] as const;
+const runProspectorSchema = z.object({}).strict();
+
+/**
+ * Runs the AI prospector now for the user's organisation. ADMIN or MANAGER. Searching by hand
+ * switches the source on, so it also runs on its schedule; a plan without the source is refused
+ * with the plan it needs. The run itself never throws: a failure comes back as its status and
+ * error. Audited as an UPDATE of the source, with the run's result.
+ */
+export async function runProspectorNow(
+  user: SessionUser,
+  raw: unknown = {},
+  opts: { now?: Date; deps?: Partial<RunnerDeps> } = {},
+): Promise<ProspectorRun> {
+  assertRole(user, PROSPECTOR_ROLES);
+  parseInput(runProspectorSchema, raw ?? {});
+  const def = (opts.deps?.definition ?? sourceDefinition)(PROSPECTING_KEY);
+  if (!def) throw new AppError("NOT_FOUND", "The AI prospector is not available.");
+  const plan = await organisationPlan(user.organisationId);
+  if (!plan || !planIncludesLeadSource(plan, def.plan)) {
+    throw new AppError("FORBIDDEN", skipMessage("NEEDS_UPGRADE", def));
+  }
+  const db = tenantDb(user.organisationId);
+  return withAudit<ProspectorRun>(
+    {
+      actor: user,
+      entity: "LeadSource",
+      entityId: PROSPECTING_KEY,
+      action: "UPDATE",
+      after: (r: ProspectorRun) => r,
+    },
+    async () => {
+      await ensureLeadSources(db);
+      await db.leadSource.updateMany({
+        where: { key: PROSPECTING_KEY, enabled: false },
+        data: { enabled: true },
+      });
+      const r = await runSource(user.organisationId, PROSPECTING_KEY, {
+        actor: user,
+        now: opts.now,
+        deps: opts.deps,
+      });
+      return {
+        found: r.suggested + r.created,
+        skipped: r.duplicate + r.merged,
+        runId: r.runId,
+        status: r.status,
+        error: r.error,
+      };
+    },
+  );
 }

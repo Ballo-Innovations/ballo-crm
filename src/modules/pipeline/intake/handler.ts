@@ -467,7 +467,7 @@ async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<Int
       fitScore: null,
       grade: null,
       fitFactors: null,
-      enrichment: {},
+      enrichment: item.enrichment ? { ...item.enrichment } : {},
       slaDueAt: null,
       evidence: evidenceToAdd([], item.evidence, now),
       messages: messagesToStore(item, now),
