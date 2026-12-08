@@ -116,7 +116,8 @@ export function assertOk(res: { status: number; body: unknown }): void {
 // send and read exactly the same shapes (spec, "Mock parity").
 // ---------------------------------------------------------------------------------------------
 
-export type SmsRequestBody = { message: string; recipients: string[] };
+/** `shortenLinks` asks BalloAds to swap each link for a tracked short link (BalloAds ADR-0132). */
+export type SmsRequestBody = { message: string; recipients: string[]; shortenLinks?: true };
 
 export type EmailRequestBody = {
   recipients: string[];
@@ -134,7 +135,8 @@ export function buildSmsRequest(to: string, body: string): SmsRequestBody {
   if (to.trim() === "")
     throw new IntegrationError("INVALID_REQUEST", "At least one recipient is required.");
   if (body.trim() === "") throw new IntegrationError("INVALID_REQUEST", "Message is required.");
-  return { message: body, recipients: [to.trim()] };
+  const request: SmsRequestBody = { message: body, recipients: [to.trim()] };
+  return /https?:\/\//i.test(body) ? { ...request, shortenLinks: true } : request;
 }
 
 /** BalloAds takes exactly one of `templateId`, `htmlBody` or `message`; template wins, then HTML. */

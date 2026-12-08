@@ -457,7 +457,7 @@ export function buildDraftPrompt(f: DraftFacts): string {
     "Write a sales message for a connectivity and data-centre provider in Zambia, sent to many people at once and personalised for each.",
     shape,
     `Use these placeholders, in double braces exactly as written, where they fit: ${fields}. Use no other placeholder.`,
-    `${TONE_HINT[f.tone ?? "friendly"]} One clear question or call to action. Do not invent any number, price, date, discount or product name. Do not use quotation marks or long dashes.`,
+    `${TONE_HINT[f.tone ?? "friendly"]} One clear question or call to action. When {{meeting_link}} is allowed and the call to action is to book, register or find out more, put {{meeting_link}} straight after it. Do not invent any number, price, date, discount or product name. Do not use quotation marks or long dashes.`,
     LANGUAGE_HINT[f.language ?? "en"],
     ...(f.record?.length
       ? ["It goes to one person: use what their record says where it helps."]
