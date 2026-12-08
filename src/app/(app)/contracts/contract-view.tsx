@@ -190,6 +190,17 @@ export function ContractView({
             Generate PDF
           </AppButton>
         )}
+        {c.hasPdf &&
+          (c.status === "DRAFT" || c.status === "SENT" || c.status === "PARTIALLY_SIGNED") && (
+            <a
+              href={`/contracts/${c.id}/pdf`}
+              target="_blank"
+              rel="noreferrer"
+              className="border-shell/40 hover:bg-shell/10 inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-semibold"
+            >
+              <Download className="size-4" aria-hidden /> Download PDF
+            </a>
+          )}
         {can("send") && c.hasPdf && !sending && (
           <AppButton variant="hero" icon={Send} onClick={() => setSending(true)}>
             Send for signature
@@ -360,16 +371,19 @@ export function ContractView({
         </section>
       )}
 
-      {c.hasPdf && (
-        <a
-          href={`/contracts/${c.id}/pdf`}
-          target="_blank"
-          rel="noreferrer"
-          className="bg-soft hover:bg-line inline-flex h-[34px] items-center gap-1.5 self-start rounded-full px-3.5 text-[13px] font-semibold"
-        >
-          <Download className="size-3.5" aria-hidden /> Download PDF
-        </a>
-      )}
+      {c.hasPdf &&
+        c.status !== "DRAFT" &&
+        c.status !== "SENT" &&
+        c.status !== "PARTIALLY_SIGNED" && (
+          <a
+            href={`/contracts/${c.id}/pdf`}
+            target="_blank"
+            rel="noreferrer"
+            className="bg-soft hover:bg-line inline-flex h-[34px] items-center gap-1.5 self-start rounded-full px-3.5 text-[13px] font-semibold"
+          >
+            <Download className="size-3.5" aria-hidden /> Download PDF
+          </a>
+        )}
 
       <details>
         <summary className="cursor-pointer text-sm font-semibold">Contract text</summary>
