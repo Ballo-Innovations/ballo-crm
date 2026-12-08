@@ -9,6 +9,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Lead capture: a new tab under Leads. Forms and QR codes moved here from Settings: each form
+  has a QR code, a printable A4 poster (PDF) and a PNG, a copyable link and a Live or Paused
+  switch. Brutus suggests a follow-up for the people a form brought in (email or SMS, whichever
+  reaches more of them), drafted for what the form was for, and sends it as a campaign. Imports
+  of files and photos and the AI prospector live beside it; what they find waits in Suggested.
 - Brutus floats in the bottom-right corner again as the avatar alone; on hover or keyboard focus
   it grows into the "Ask Brutus ⌘J" pill. It leaves the top bar, and pages keep room at the
   bottom so it never covers the last row.

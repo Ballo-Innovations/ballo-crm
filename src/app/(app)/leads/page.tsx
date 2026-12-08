@@ -29,6 +29,7 @@ import { ReviewQueue } from "./review-queue";
 import { CaptureView, captureSections, type CaptureSection } from "./capture/capture-view";
 import { ImportsSection } from "./capture/imports-section";
 import { ProspectorSection } from "./capture/prospector-section";
+import { ProspectorStrip } from "./capture/prospector-strip";
 
 export const metadata: Metadata = { title: "Leads" };
 
@@ -82,6 +83,11 @@ export default async function LeadsPage({
       <>
         <SectionHeader />
         <LeadsTabs view={params.view} suggested={suggestedCount} />
+        {params.view === "suggested" && (
+          <Suspense fallback={null}>
+            <ProspectorStrip user={user} />
+          </Suspense>
+        )}
         <ReviewQueue
           key={params.view}
           params={params}
