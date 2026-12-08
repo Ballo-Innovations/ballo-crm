@@ -29,10 +29,11 @@ import { applyProposedSectors } from "@/modules/sectors/mutations";
 import { listSectorOptions } from "@/modules/sectors/queries";
 import { organisationPlan, storeDashboardKpis, storeIndustrySettings } from "@/lib/organisation";
 import { customFieldLimit } from "@/lib/plans";
+import { cleanDashboardKeys, isKpiKey } from "@/modules/dashboards/kpis";
 import { createCustomField } from "@/modules/customfields/mutations";
 import { isPackKey, matchPack, packFor } from "@/modules/industry/service";
 
-import { acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
+import { acceptChatReply, acceptSetupReply, buildSetupPrompt, templateSetup } from "./service";
 import {
   businessProfileSchema,
   onboardingSchema,
@@ -44,6 +45,8 @@ import {
 export const SETUP_KIND = "ONBOARDING_SETUP";
 /** A whole setup takes Brutus longer than a sentence does; after this the template is shown. */
 const SETUP_TIMEOUT_MS = 20_000;
+/** A turn of the setup chat waits a little longer: it may carry a website's text. */
+const CHAT_TIMEOUT_MS = 30_000;
 
 async function organisationOf(user: SessionUser) {
   const org = await platformDb.organisation.findUnique({
@@ -130,6 +133,75 @@ export async function draftSetup(
     setup.profile = { ...setup.profile, pack: input.pack };
   }
   return { setup, source: "ai" };
+}
+
+/**
+ * The setup chat's call to Brutus: one prompt (a first draft, or the setup so far with a change
+ * to make), one whole setup back. Every plan gets it, like the wizard's draft before it.
+ * Null, never a throw, when Brutus is not there, is slow, or sends something `acceptChatReply`
+ * refuses: the chat then falls back to its rules.
+ */
+export async function brutusSetup(
+  org: { id: string; currency: string },
+  prompt: string,
+  description: string,
+  deps: Partial<NarrativeDeps> = {},
+): Promise<{ setup: Setup; say?: string } | null> {
+  const out = await generateNarrativeResult(
+    org.id,
+    {
+      kind: SETUP_KIND,
+      refId: org.id,
+      prompt,
+      task: { kind: "draft", instructions: prompt },
+      fallback: "",
+      accept: (reply) => acceptChatReply(reply, org.currency, description),
+    },
+    { timeoutMs: CHAT_TIMEOUT_MS, ...deps },
+    { everyPlan: true },
+  );
+  if (out.template) return null;
+  const json = safeJson(out.text);
+  if (typeof json !== "object" || json === null) return null;
+  const { setup, say } = json as { setup?: unknown; say?: unknown };
+  const parsed = setupSchema.safeParse(setup);
+  if (!parsed.success) return null;
+  return { setup: parsed.data, ...(typeof say === "string" ? { say } : {}) };
+}
+
+/**
+ * The dashboard figures a setup named by name (E21-03), as the keys the dashboard stores, now
+ * that its stages and groups are saved and have keys. One whose stage, group or product is not
+ * there is dropped.
+ */
+async function storedFigures(db: ReturnType<typeof tenantDb>, figures: readonly string[]) {
+  const [stages, sectors, products] = await Promise.all([
+    getStageConfig(db),
+    listSectorOptions(db),
+    catalogueOf(db),
+  ]);
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const keys: string[] = [];
+  for (const figure of figures) {
+    const at = figure.indexOf(":");
+    if (at < 0) {
+      if (isKpiKey(figure)) keys.push(figure);
+      continue;
+    }
+    const type = figure.slice(0, at);
+    const ref = figure.slice(at + 1);
+    if (type === "stage") {
+      const hit = stages.find((s) => same(s.name, ref));
+      if (hit) keys.push(`stage:${hit.stage}`);
+    } else if (type === "group") {
+      const hit = sectors.find((s) => same(s.name, ref));
+      if (hit) keys.push(`sector:${hit.key}`);
+    } else if (type === "offer") {
+      const hit = products.find((p) => same(p.code, ref));
+      if (hit) keys.push(`product:${hit.code}`);
+    }
+  }
+  return cleanDashboardKeys(keys);
 }
 
 function safeJson(text: string): unknown {
@@ -270,7 +342,9 @@ export async function completeOnboarding(
         });
       }
       // E21-03: the dashboard figures it kept; left out, the pack's default stands.
-      if (setup.kpis?.length) await storeDashboardKpis(org.id, setup.kpis);
+      const figures = setup.figures?.length ? await storedFigures(db, setup.figures) : [];
+      if (figures.length) await storeDashboardKpis(org.id, figures);
+      else if (setup.kpis?.length) await storeDashboardKpis(org.id, setup.kpis);
       await platformDb.organisation.update({
         where: { id: org.id },
         data: { onboardedAt: org.onboardedAt ?? now },

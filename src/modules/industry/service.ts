@@ -175,9 +175,16 @@ export function organisationFieldWord(v: Vocabulary): string {
   return v.nouns.account.one === "Account" ? "Company" : v.nouns.account.one;
 }
 
-/** "a" or "an" before a word, by its first letter: "an enquiry", "a household". */
+/**
+ * "a" or "an" before a word, by how it starts when said aloud: "an enquiry", "a household",
+ * "a university", "an NGO".
+ */
 export function withArticle(w: string): string {
-  return `${/^[aeiou]/i.test(w) ? "an" : "a"} ${w}`;
+  const spelled = /^[A-Z]{2,}\b/.test(w);
+  const vowel = spelled
+    ? /^[AEFHILMNORSX]/.test(w)
+    : /^[aeiou]/i.test(w) && !/^(uni|use|usu|uti|eu|one\b|once)/i.test(w);
+  return `${vowel ? "an" : "a"} ${w}`;
 }
 
 /** The words that differ from the pack's: what is stored. */

@@ -243,6 +243,8 @@ export function SetupChat({
   const [text, setText] = useState("");
   // Pills picked together before sending (kind "pick"); cleared on every send.
   const [picked, setPicked] = useState<string[]>([]);
+  // What Brutus is doing while a turn runs: it can take a while when it drafts or reads a site.
+  const [working, setWorking] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, startTurn] = useTransition();
   const [entering, startEnter] = useTransition();
@@ -273,6 +275,13 @@ export function SetupChat({
     setError(null);
     setText("");
     setPicked([]);
+    setWorking(
+      state.step === 0
+        ? "Reading what you told me and drafting your workspace"
+        : /\.[a-z]{2,}(\/|$|\s)/i.test(said) && !/\s/.test(said.trim())
+          ? "Reading your website"
+          : "Working on that",
+    );
     // Shown at once; the reply replaces it.
     setState((st) => ({ ...st, messages: [...st.messages, { who: "u", text: said }] }));
     startTurn(async () => {
@@ -319,8 +328,8 @@ export function SetupChat({
         : [
             "Tell Brutus what you do...",
             "Type who you work with...",
-            "Paste your website, or say you don't have one...",
-            "Ask for a change, e.g. rename a stage",
+            state.ai ? "Your website, or a change..." : "Your website address...",
+            state.ai ? "Tell Brutus what to change..." : "Ask for a change, e.g. rename a stage",
           ][state.step];
 
   return (
@@ -381,8 +390,11 @@ export function SetupChat({
               ),
             )}
             {busy ? (
-              <p className={s.dots} aria-label="Brutus is working">
-                ···
+              <p className={s.working}>
+                <span>{working || "Working on that"}</span>
+                <span className={s.dots} aria-hidden>
+                  ···
+                </span>
               </p>
             ) : (
               <>

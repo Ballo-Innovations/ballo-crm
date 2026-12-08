@@ -15,7 +15,8 @@ const TAG = `nw${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6
 const made: string[] = [];
 const caught = async (p: Promise<unknown>) => (await p.catch((e: unknown) => e)) as AppError;
 const noBrutus: Partial<ChatDeps> = {
-  extract: async () => null,
+  draft: async () => null,
+  search: async () => [],
   fetch: async () => ({ ok: false, reason: "unreachable" }) as never,
 };
 

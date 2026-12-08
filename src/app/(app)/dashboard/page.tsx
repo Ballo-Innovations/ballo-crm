@@ -11,6 +11,8 @@ import {
   Banknote,
   CalendarRange,
   Crosshair,
+  Layers,
+  Package,
   Percent,
   Timer,
   TrendingUp,
@@ -34,10 +36,11 @@ import { getExecutiveDashboard, getVsi } from "@/modules/dashboards/queries";
 import { formatCycle, formatRate } from "@/modules/dashboards/service";
 
 import { cn } from "@/lib/utils";
-import type { KpiKey } from "@/modules/dashboards/kpis";
+import { isKpiKey, type KpiKey } from "@/modules/dashboards/kpis";
 import {
   dashboardKpisFor,
   getKpiFigures,
+  getOwnFigures,
   type KpiFigures,
 } from "@/modules/dashboards/kpi-settings";
 
@@ -140,8 +143,15 @@ export default async function DashboardPage() {
   const { kpis, forecast, vsi, topAccounts, tour } = data;
 
   // E21-03: the organisation's own figures, in its order; the B2B default is the strip as it was.
-  const kpiKeys = await dashboardKpisFor(user.organisationId);
-  const figures = await getKpiFigures(user, kpiKeys).catch(() => ({}) as KpiFigures);
+  const storedKeys = await dashboardKpisFor(user.organisationId);
+  const figures = await getKpiFigures(user, storedKeys).catch(() => ({}) as KpiFigures);
+  // Figures built from its own stages, groups and offerings; one about something since
+  // removed is left out.
+  const ownCards = new Map(
+    (await getOwnFigures(user, storedKeys).catch(() => [])).map((c) => [c.key, c]),
+  );
+  const kpiKeys = storedKeys.filter((k) => isKpiKey(k) || ownCards.has(k));
+  const ownIcon = { stage: Layers, sector: Users, product: Package } as const;
   const nouns = (await getIndustryView(user.organisationId)).vocabulary.nouns;
   const many = (n: { many: string }) => n.many.toLowerCase();
   const cards: Record<KpiKey, () => React.ReactNode> = {
@@ -289,12 +299,21 @@ export default async function DashboardPage() {
         {kpiKeys.map((key, i) => (
           <div
             key={key}
-            data-testid={KPI_TESTID[key]}
+            data-testid={isKpiKey(key) ? KPI_TESTID[key] : "kpi-own"}
             className={cn(
               i === kpiKeys.length - 1 && kpiKeys.length % 2 === 1 && "col-span-2 md:col-span-1",
             )}
           >
-            {cards[key]()}
+            {isKpiKey(key)
+              ? cards[key]()
+              : ownCards.has(key) && (
+                  <KpiCard
+                    icon={ownIcon[ownCards.get(key)!.type]}
+                    value={ownCards.get(key)!.value}
+                    label={ownCards.get(key)!.label}
+                    href={ownCards.get(key)!.href}
+                  />
+                )}
           </div>
         ))}
       </section>

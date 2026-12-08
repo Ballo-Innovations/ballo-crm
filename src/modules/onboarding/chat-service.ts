@@ -6,13 +6,20 @@
 import { z } from "zod";
 
 import { primaryNav } from "@/lib/site";
+import { isKpiKey, KPI_CATALOGUE, ownFigureLabel } from "@/modules/dashboards/kpis";
 import { localiseNav } from "@/modules/industry/nav";
 import { PACKS } from "@/modules/industry/packs";
-import { isPackKey, packFor, resolveVocabulary } from "@/modules/industry/service";
-import type { VocabularyOverrides } from "@/modules/industry/types";
+import { isPackKey, packFor, resolveVocabulary, withArticle } from "@/modules/industry/service";
+import type { Vocabulary, VocabularyOverrides } from "@/modules/industry/types";
 import { LOST_STAGE, MAX_STAGE_NAME, WON_STAGE } from "@/modules/pipeline/types";
 
-import { MAX_SETUP_PRODUCTS, type OnboardingInput } from "./types";
+import {
+  MAX_SETUP_PRODUCTS,
+  onboardingSchema,
+  setupSchema,
+  type OnboardingInput,
+  type Setup,
+} from "./types";
 
 export const CHAT_VERSION = 1;
 /** A board in the chat holds 2 to 8 open stages. */
@@ -52,6 +59,12 @@ export type ChatCore = {
   products: string[];
   productsShown: boolean;
   site: string;
+  /**
+   * The setup as Brutus drafted it, when it did: the words, the features, the dashboard
+   * figures, the custom fields and each stage's and product's detail. The lists above stay the
+   * truth for names and order; this adds what they cannot say. Null on the rules-only path.
+   */
+  ai: Setup | null;
 };
 
 /** One line from Brutus: what it did, a short summary, and the next question. `**x**` is bold. */
@@ -95,6 +108,10 @@ export type Intent =
   | { type: "undo" }
   | { type: "startOver" }
   | { type: "ask"; topic: Pending }
+  /** Brutus drafted the whole workspace from the description. */
+  | { type: "draft"; setup: Setup }
+  /** Brutus changed the setup: what the admin asked for, or what their website says. */
+  | { type: "revise"; setup: Setup; say?: string; site?: string }
   | { type: "unclear"; question?: string };
 
 /** What the action found on the website: product names, or null when it could not read it. */
@@ -222,6 +239,7 @@ function emptyCore(): ChatCore {
     products: [],
     productsShown: false,
     site: "",
+    ai: null,
   };
 }
 
@@ -261,6 +279,7 @@ const coreSchema = z.object({
   products: z.array(z.string()),
   productsShown: z.boolean(),
   site: z.string(),
+  ai: setupSchema.nullable().default(null),
 });
 const chatStateSchema = coreSchema.extend({
   v: z.literal(CHAT_VERSION),
@@ -309,6 +328,7 @@ function coreOf(s: ChatState): ChatCore {
     products: [...s.products],
     productsShown: s.productsShown,
     site: s.site,
+    ai: s.ai,
   };
 }
 
@@ -335,8 +355,10 @@ export type Preview = {
   products: string[] | null;
 };
 
-export function vocabularyOf(s: Pick<ChatCore, "pack" | "menu">): VocabularyOverrides {
-  const nouns: NonNullable<VocabularyOverrides["nouns"]> = {};
+/** Brutus's words, with the menu words the admin renamed since laid over them. */
+export function vocabularyOf(s: Pick<ChatCore, "pack" | "menu" | "ai">): VocabularyOverrides {
+  const base = (s.ai?.profile?.vocabulary ?? {}) as VocabularyOverrides;
+  const nouns: NonNullable<VocabularyOverrides["nouns"]> = { ...(base.nouns ?? {}) };
   for (const [key, value] of Object.entries(s.menu) as [MenuNoun, string][]) {
     if (!value) continue;
     nouns[key] =
@@ -344,13 +366,59 @@ export function vocabularyOf(s: Pick<ChatCore, "pack" | "menu">): VocabularyOver
         ? { one: value, many: `${value}s` }
         : { one: singular(value), many: value };
   }
-  return Object.keys(nouns).length ? { nouns } : {};
+  return { ...base, ...(Object.keys(nouns).length ? { nouns } : {}) };
+}
+
+const refOf = (figure: string) => figure.slice(figure.indexOf(":") + 1);
+
+/**
+ * The dashboard figures this conversation would save, in order: the ones Brutus picked that
+ * still name a stage, group or offering the setup has. Without Brutus, an organisation that is
+ * not a sales team gets figures from its own journey instead of the generic strip.
+ */
+export function figuresOf(s: ChatCore): string[] {
+  const has = (list: readonly string[], x: string) => list.some((y) => same(y, x));
+  const picked = (s.ai?.figures ?? s.ai?.kpis ?? []).filter((f) => {
+    if (isKpiKey(f)) return true;
+    if (f.startsWith("stage:")) return has(s.stages, refOf(f));
+    if (f.startsWith("group:")) return has(s.groups, refOf(f));
+    if (f.startsWith("offer:")) {
+      const product = s.ai?.products.find((p) => p.code === refOf(f));
+      return !!product && has(s.products, product.name);
+    }
+    return false;
+  });
+  if (picked.length || s.ai || !s.pack || s.pack === "b2b" || !s.stages.length) return picked;
+  const mid = s.stages[Math.floor(s.stages.length / 2)]!;
+  return [
+    ...new Set([
+      "newLeads",
+      `stage:${s.stages[0]}`,
+      `stage:${mid}`,
+      "wonThisMonth",
+      "overdueFollowUps",
+    ]),
+  ];
+}
+
+/** A figure's title in the organisation's words, as the dashboard will show it. */
+function figureTitle(figure: string, s: ChatCore, v: Vocabulary): string {
+  const words = { dealMany: v.nouns.deal.many, accountMany: v.nouns.account.many };
+  if (figure === "newLeads") return `New ${v.nouns.lead.many.toLowerCase()}`;
+  if (figure === "wonThisMonth") return `${s.won || "Won"} this month`;
+  if (isKpiKey(figure)) return KPI_CATALOGUE[figure].title;
+  if (figure.startsWith("stage:")) return ownFigureLabel("stage", refOf(figure), words);
+  if (figure.startsWith("group:")) return ownFigureLabel("sector", refOf(figure), words);
+  const product = s.ai?.products.find((p) => p.code === refOf(figure));
+  return ownFigureLabel("product", product?.name ?? refOf(figure), words);
 }
 
 export function previewOf(s: ChatCore): Preview {
   const pack = packFor(s.pack ?? "b2b");
   const v = resolveVocabulary(pack.key, vocabularyOf(s));
-  const now = s.pack ? localiseNav(primaryNav, v, pack.disabledFeatures) : primaryNav;
+  const off = s.ai?.profile?.disabledFeatures ?? pack.disabledFeatures;
+  const now = s.pack ? localiseNav(primaryNav, v, off) : primaryNav;
+  const figures = figuresOf(s).map((f) => figureTitle(f, s, v));
   const nav = primaryNav.map((item) => ({
     href: item.href,
     base: item.title,
@@ -367,11 +435,13 @@ export function previewOf(s: ChatCore): Preview {
     // would read twice in one line; the groups are then just "Groups".
     sectorMany: same(v.nouns.sector.many, v.nouns.product.many) ? "Groups" : v.nouns.sector.many,
     productMany: v.nouns.product.many,
-    kpis: [
-      `New ${v.nouns.lead.many.toLowerCase()}`,
-      `Open ${v.nouns.deal.many.toLowerCase()}`,
-      s.won,
-    ],
+    kpis: figures.length
+      ? figures
+      : [
+          `New ${v.nouns.lead.many.toLowerCase()}`,
+          `Open ${v.nouns.deal.many.toLowerCase()}`,
+          s.won,
+        ],
     stages: s.stages,
     won: s.won,
     groups: s.groupsShown ? s.groups : null,
@@ -420,7 +490,9 @@ function nextQuestion(s: ChatState): { ask: string; suggestions: Suggestion[] } 
   }
   if (s.step === 2) {
     return {
-      ask: `Last one: do you have a website? I'll read it to add your ${p.productMany.toLowerCase()}.`,
+      ask: s.ai
+        ? "Tell me anything that's off and I'll change it. Do you have a website? I'll read it and sharpen all of this."
+        : `Last one: do you have a website? I'll read it to add your ${p.productMany.toLowerCase()}.`,
       suggestions: [
         answer("We don't have one"),
         adjust("Add another", "Add another group"),
@@ -430,7 +502,9 @@ function nextQuestion(s: ChatState): { ask: string; suggestions: Suggestion[] } 
     };
   }
   return {
-    ask: "That's everything. Want to change anything, or shall we go in?",
+    ask: s.ai
+      ? "That's everything. Tell me anything you'd change, in your own words, or shall we go in?"
+      : "That's everything. Want to change anything, or shall we go in?",
     suggestions: [
       adjust("Rename stage", "Rename a stage"),
       adjust("Add stage", "Add a stage"),
@@ -656,6 +730,8 @@ function setKind(s: ChatState, pack: string): ChatState {
     won: p.won,
     lost: p.lost,
     menu: {},
+    // The rules' own switch of kind starts from the pack: Brutus's words were for the old one.
+    ai: null,
     step: first ? 1 : next.step,
     groups: first ? [] : next.groups,
     products:
@@ -694,12 +770,16 @@ function rename(s: ChatState, fromRaw: string, toRaw: string): ChatState {
     const old = s.stages[i]!;
     const next = snap(s);
     next.stages = next.stages.map((x, j) => (j === i ? to : x));
+    next.ai = aiRenamed(next.ai, "stage", old, to);
     return say({ ...next, pending: null }, `Renamed ${old} to **${to}**.`);
   }
   if (same(s.won, from)) {
     if (stageTaken(s, to))
       return say({ ...s, pending: null }, `You already have a stage called **${to}**.`);
-    return say({ ...snap(s), won: to, pending: null }, `Renamed ${s.won} to **${to}**.`);
+    return say(
+      { ...snap(s), won: to, ai: aiRenamed(s.ai, "stage", s.won, to), pending: null },
+      `Renamed ${s.won} to **${to}**.`,
+    );
   }
   const p = previewOf(s);
   const navHit = p.nav.find(
@@ -739,6 +819,7 @@ function rename(s: ChatState, fromRaw: string, toRaw: string): ChatState {
     const next = snap(s);
     const old = s.groups[gi]!;
     next.groups = next.groups.map((g, j) => (j === gi ? to : g));
+    next.ai = aiRenamed(next.ai, "group", old, to);
     return say({ ...next, pending: null }, `Renamed ${old} to **${to}**.`);
   }
   const pi = s.products.findIndex((g) => same(g, from));
@@ -746,6 +827,7 @@ function rename(s: ChatState, fromRaw: string, toRaw: string): ChatState {
     const next = snap(s);
     const old = s.products[pi]!;
     next.products = next.products.map((g, j) => (j === pi ? to : g));
+    next.ai = aiRenamed(next.ai, "product", old, to);
     return say({ ...next, pending: null }, `Renamed ${old} to **${to}**.`);
   }
   return askFor(
@@ -754,6 +836,31 @@ function rename(s: ChatState, fromRaw: string, toRaw: string): ChatState {
     `I couldn't find "${from}". Your stages are ${bold(s.stages)}. Which one did you mean?`,
     s.stages.map((x) => answer(`${x} to ${to}`)),
   );
+}
+
+/** Brutus's draft with one stage, group or product renamed, so its detail follows the name. */
+function aiRenamed(
+  ai: Setup | null,
+  type: "stage" | "group" | "product",
+  from: string,
+  to: string,
+): Setup | null {
+  if (!ai) return null;
+  return {
+    ...ai,
+    stages:
+      type === "stage"
+        ? ai.stages.map((r) => (same(r.name, from) ? { ...r, name: to } : r))
+        : ai.stages,
+    sectors: type === "group" ? ai.sectors?.map((x) => (same(x, from) ? to : x)) : ai.sectors,
+    products:
+      type === "product"
+        ? ai.products.map((x) => (same(x.name, from) ? { ...x, name: to } : x))
+        : ai.products,
+    figures: ai.figures?.map((f) =>
+      type !== "product" && same(f, `${type}:${from}`) ? `${type}:${to}` : f,
+    ),
+  };
 }
 
 function hrefNoun(href: string): MenuNoun | null {
@@ -881,10 +988,161 @@ function siteDone(s: ChatState, site: string, products: string[], fromSite: bool
   const host = site.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const text = fromSite
     ? `I read ${host} and added your ${word}.`
-    : site
-      ? `I couldn't find your ${word} on ${host}, so I added typical ones. You can change them.`
-      : `No problem, I added typical ${word}.`;
+    : s.ai
+      ? site
+        ? `I couldn't read ${host}, so I kept what you told me. You can still tell me what to change.`
+        : "No problem. Everything is set from what you told me."
+      : site
+        ? `I couldn't find your ${word} on ${host}, so I added typical ones. You can change them.`
+        : `No problem, I added typical ${word}.`;
   return say({ ...next, pending: null }, text, { sum: true });
+}
+
+/** What it offers when there is no website: Brutus's own list if it drafted one, else typical. */
+function typicalProducts(s: ChatState): string[] {
+  return s.ai && s.products.length
+    ? [...s.products]
+    : [...(TEMPLATE_PRODUCTS[s.pack ?? "custom"] ?? [])];
+}
+
+// ---------------------------------------------------------------- Brutus's drafts
+
+/** The lists the conversation works on, read off a setup Brutus sent. */
+function fromSetup(setup: Setup): Partial<ChatCore> {
+  const named = (key: string) => setup.stages.find((r) => r.stage === key)?.name;
+  const pack = setup.profile?.pack;
+  return {
+    pack: pack && isPackKey(pack) ? pack : "custom",
+    stages: setup.stages
+      .filter((r) => r.stage !== WON_STAGE && r.stage !== LOST_STAGE)
+      .map((r) => r.name)
+      .slice(0, CHAT_MAX_STAGES),
+    won: named(WON_STAGE) ?? "Won",
+    lost: named(LOST_STAGE) ?? "Lost",
+    menu: {},
+    groups: (setup.sectors ?? []).slice(0, MAX_GROUPS),
+    groupsShown: true,
+    products: setup.products.map((x) => x.name),
+    productsShown: true,
+    ai: setup,
+  };
+}
+
+/** "a university", "an NGO": the kind as Brutus named it, in a sentence. */
+function kindPhrase(s: ChatCore): string {
+  const kind = s.ai?.profile?.vocabulary.kind;
+  if (!kind) return kindWord(s.pack);
+  const eased = /^[A-Z][a-z]/.test(kind) ? kind.charAt(0).toLowerCase() + kind.slice(1) : kind;
+  return withArticle(eased);
+}
+
+/** The first draft: everything at once, from the description. Next it asks for the website. */
+function applyDraft(s: ChatState, setup: Setup): ChatState {
+  const first = s.step === 0;
+  const base = first ? s : snap(s);
+  const next: ChatState = {
+    ...base,
+    ...fromSetup(setup),
+    step: first ? 2 : base.step,
+    pending: null,
+  };
+  const words = previewOf(next)
+    .nav.filter((n) => n.now && n.now !== n.base)
+    .map((n) => n.now!);
+  return say(
+    next,
+    `${first ? "Got it" : "Switched"}: **${kindPhrase(next)}**.${
+      words.length ? ` I named things your way: ${bold(words.slice(0, 5))}.` : ""
+    }`,
+    { sum: true },
+  );
+}
+
+const added = (a: readonly string[], b: readonly string[]) =>
+  b.filter((x) => !a.some((y) => same(x, y)));
+
+/**
+ * What differs between two states, as short sentences. Worked out here, not taken from Brutus,
+ * so the chat never claims a change that was not made.
+ */
+export function describeChange(a: ChatCore, b: ChatCore): string[] {
+  const out: string[] = [];
+  const pa = previewOf(a);
+  const pb = previewOf(b);
+  const words = pb.nav
+    .filter((n, i) => n.now && pa.nav[i]?.now && n.now !== pa.nav[i]!.now)
+    .map((n, _i, all) => {
+      const was = pa.nav[pb.nav.indexOf(n)]!.now!;
+      return all.length > 3 ? `**${n.now}**` : `${was} is now **${n.now}**`;
+    });
+  if (words.length) out.push(`In the menu, ${listWords(words)}.`);
+  if (!same(pa.productMany, pb.productMany)) out.push(`You offer **${pb.productMany}** now.`);
+  if (!same(pa.sectorMany, pb.sectorMany)) out.push(`Your groups are **${pb.sectorMany}** now.`);
+
+  const stagesIn = added(a.stages, b.stages);
+  const stagesOut = added(b.stages, a.stages);
+  if (stagesIn.length && stagesOut.length && stagesIn.length === stagesOut.length) {
+    out.push(
+      stagesIn.length === 1
+        ? `Stage ${stagesOut[0]} is now **${stagesIn[0]}**.`
+        : `Stages changed to ${bold(b.stages)}.`,
+    );
+  } else {
+    if (stagesIn.length)
+      out.push(`Added ${stagesIn.length > 1 ? "stages" : "stage"} ${bold(stagesIn)}.`);
+    if (stagesOut.length)
+      out.push(`Removed ${stagesOut.length > 1 ? "stages" : "stage"} ${bold(stagesOut)}.`);
+    if (!stagesIn.length && !stagesOut.length && a.stages.join("|") !== b.stages.join("|"))
+      out.push(`Stages are now in this order: ${bold(b.stages)}.`);
+  }
+  if (!same(a.won, b.won)) out.push(`The final stage is **${b.won}**.`);
+
+  const groupWord = pb.sectorMany.toLowerCase();
+  const groupsIn = added(a.groups, b.groups);
+  const groupsOut = added(b.groups, a.groups);
+  if (groupsIn.length) out.push(`Added ${bold(groupsIn)} to your ${groupWord}.`);
+  if (groupsOut.length) out.push(`Removed ${bold(groupsOut)} from your ${groupWord}.`);
+
+  const offerWord = pb.productMany.toLowerCase();
+  const offersIn = added(a.products, b.products);
+  const offersOut = added(b.products, a.products);
+  if (offersIn.length) out.push(`Added ${bold(offersIn.slice(0, 6))} to your ${offerWord}.`);
+  if (offersOut.length) out.push(`Removed ${bold(offersOut.slice(0, 6))} from your ${offerWord}.`);
+
+  // Which figures, not what they are called: a renamed menu word alone is not a new dashboard.
+  const shown = (s: ChatCore, titles: readonly string[]) => {
+    const figures = figuresOf(s);
+    return (figures.length ? figures : titles).join("|");
+  };
+  if (shown(a, pa.kpis) !== shown(b, pb.kpis) && pb.kpis.length)
+    out.push(`Your dashboard will show ${listWords(pb.kpis.slice(0, 6))}.`);
+  return out;
+}
+
+/** A change Brutus made: applied with an undo point, and described from the difference. */
+function applyRevise(s: ChatState, intent: Extract<Intent, { type: "revise" }>): ChatState {
+  const fromSite = intent.site !== undefined;
+  const host = (intent.site ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  const next: ChatState = { ...snap(s), ...fromSetup(intent.setup), pending: null };
+  if (fromSite) {
+    next.site = intent.site!;
+    next.step = 3;
+  } else if (next.step < 2) next.step = 2;
+  const changes = describeChange(coreOf(s), coreOf(next));
+  if (!changes.length && !fromSite) {
+    // Nothing changed: no undo point, and Brutus's own sentence if it had one to say.
+    return say(
+      { ...s, pending: null },
+      intent.say ??
+        "I kept everything as it is. Tell me what you'd like different, in your own words.",
+    );
+  }
+  const text = fromSite
+    ? changes.length
+      ? `I read ${host}. ${changes.join(" ")}`
+      : `I read ${host}. It matches what we have, so I kept everything.`
+    : changes.join(" ");
+  return say(next, text, { sum: true });
 }
 
 /**
@@ -983,17 +1241,16 @@ export function applyIntent(state: ChatState, intent: Intent, ctx: TurnContext):
     }
     case "noWebsite":
       if (s.step === 0) return askTopic(s, "kind", ctx);
-      return siteDone(s, "", [...(TEMPLATE_PRODUCTS[s.pack ?? "custom"] ?? [])], false);
+      return siteDone(s, "", typicalProducts(s), false);
     case "setWebsite": {
       if (s.step === 0) return askTopic(s, "kind", ctx);
       const found = ctx.siteProducts?.length ? ctx.siteProducts : null;
-      return siteDone(
-        s,
-        intent.url,
-        found ?? [...(TEMPLATE_PRODUCTS[s.pack ?? "custom"] ?? [])],
-        !!found,
-      );
+      return siteDone(s, intent.url, found ?? typicalProducts(s), !!found);
     }
+    case "draft":
+      return applyDraft(s, intent.setup);
+    case "revise":
+      return applyRevise(s, intent);
     case "unclear":
       return unclear(s, intent.question, ctx);
   }
@@ -1001,7 +1258,14 @@ export function applyIntent(state: ChatState, intent: Intent, ctx: TurnContext):
 
 function askTopic(s: ChatState, topic: Pending, ctx: TurnContext): ChatState {
   if (topic === "kind" || s.step === 0)
-    return askFor(s, "kind", `What kind of organisation is ${ctx.company}?`, KIND_CHIPS);
+    return askFor(
+      s,
+      "kind",
+      s.step === 0
+        ? `Tell me in a sentence or two what ${ctx.company} does and who it serves, in your own words.`
+        : `What kind of organisation is ${ctx.company}?`,
+      s.step === 0 ? [] : KIND_CHIPS,
+    );
   const p = previewOf(s);
   switch (topic) {
     case "rename":
@@ -1125,15 +1389,15 @@ export function productCodes(names: readonly string[]): string[] {
   });
 }
 
-/** What `completeOnboarding` saves for this conversation. Null until it has a kind. */
-export function toOnboardingInput(s: ChatState): OnboardingInput | null {
-  if (!s.pack) return null;
+/** What the rules alone would save: the pack's words and features, evenly spaced stages. */
+function plainInput(s: ChatState): OnboardingInput {
   const pack = packFor(s.pack);
   const probs = spacedProbabilities(s.stages.length);
-  const vocabulary = vocabularyOf(s);
+  const vocabulary = vocabularyOf({ ...s, ai: null });
   const productWord = resolveVocabulary(pack.key, vocabulary).nouns.product.one;
   const codes = productCodes(s.products);
   const groups = [...new Set(s.groups.map((g) => g.trim()).filter(Boolean))];
+  const figures = figuresOf({ ...s, ai: null });
   return {
     pack: pack.key,
     stages: [
@@ -1142,6 +1406,7 @@ export function toOnboardingInput(s: ChatState): OnboardingInput | null {
       { stage: LOST_STAGE, name: s.lost, probability: 0 },
     ],
     ...(groups.length ? { sectors: groups } : {}),
+    ...(figures.length ? { figures } : {}),
     profile: {
       pack: pack.key,
       serves: pack.serves,
@@ -1156,6 +1421,81 @@ export function toOnboardingInput(s: ChatState): OnboardingInput | null {
       listPrice: 0,
     })),
   } as OnboardingInput;
+}
+
+/**
+ * The same, with everything Brutus drafted that still fits the lists as they stand now: its
+ * words and features, each stage's chance and each product's detail by name, the dashboard
+ * figures, the custom fields, and the rules while the products are the ones it wrote them for.
+ */
+function richInput(s: ChatState, plain: OnboardingInput): unknown {
+  const ai = s.ai!;
+  const pack = packFor(s.pack);
+  const drafted = new Map(ai.stages.map((r) => [r.name.toLowerCase(), r.probability]));
+  const chances = s.stages.map((name) => drafted.get(name.toLowerCase()));
+  const rising = chances.every(
+    (c, i) => c !== undefined && c > 0 && c < 1 && (i === 0 || c >= chances[i - 1]!),
+  );
+  const probs = rising ? (chances as number[]) : spacedProbabilities(s.stages.length);
+
+  const names = s.products.slice(0, MAX_SETUP_PRODUCTS);
+  const kept = names.map((name) => ai.products.find((x) => same(x.name, name)));
+  const used = new Set(kept.flatMap((x) => (x ? [x.code] : [])));
+  const category = resolveVocabulary(pack.key, vocabularyOf(s)).nouns.product.one;
+  const products = names.map((name, i) => {
+    if (kept[i]) return kept[i]!;
+    const base = productCodes([name])[0]!;
+    let code = base;
+    for (let n = 2; used.has(code); n++) code = `${base.slice(0, 10)}${n}`;
+    used.add(code);
+    return { code, name, category, listPrice: 0 };
+  });
+  const sameProducts =
+    ai.products.length === products.length && ai.products.every((x) => used.has(x.code));
+  const figures = figuresOf(s);
+  return {
+    ...plain,
+    stages: [
+      ...s.stages.map((name, i) => ({ stage: null, name, probability: probs[i]! })),
+      { stage: WON_STAGE, name: s.won, probability: 1 },
+      { stage: LOST_STAGE, name: s.lost, probability: 0 },
+    ],
+    products,
+    profile: {
+      pack: pack.key,
+      serves: ai.profile?.serves ?? pack.serves,
+      goalUnit: ai.profile?.goalUnit ?? null,
+      vocabulary: vocabularyOf(s),
+      disabledFeatures: ai.profile?.disabledFeatures ?? [...pack.disabledFeatures],
+    },
+    figures: figures.length ? figures : undefined,
+    kpis: ai.kpis,
+    customFields: ai.customFields,
+    rules: sameProducts ? ai.rules : [],
+  };
+}
+
+/**
+ * What `completeOnboarding` saves for this conversation. Null until it has a kind. Brutus's
+ * draft is used when it passes the same schema as an admin's own entries; if anything in it
+ * does not, the rules' plain setup is saved instead, so finishing never fails on a draft.
+ */
+export function toOnboardingInput(s: ChatState): OnboardingInput | null {
+  if (!s.pack) return null;
+  const plain = plainInput(s);
+  if (!s.ai) return plain;
+  const rich = onboardingSchema.safeParse(richInput(s, plain));
+  return rich.success ? rich.data : plain;
+}
+
+/** The setup as it stands, for handing back to Brutus with a change to make. */
+export function setupOf(s: ChatState): Setup | null {
+  const input = toOnboardingInput(s);
+  if (!input) return null;
+  const setup: Record<string, unknown> = { ...input };
+  delete setup.pack;
+  delete setup.leadProfile;
+  return setupSchema.parse(setup);
 }
 
 /** The step name saved in Organisation.onboardingStep. */

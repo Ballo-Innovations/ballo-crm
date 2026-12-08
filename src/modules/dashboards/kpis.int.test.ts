@@ -4,7 +4,13 @@ import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
-import { dashboardKpisFor, getKpiFigures, saveDashboardKpis } from "./kpi-settings";
+import {
+  dashboardKpisFor,
+  getKpiFigures,
+  getOwnFigures,
+  ownFigureOptions,
+  saveDashboardKpis,
+} from "./kpi-settings";
 
 // E21-03: each organisation's own dashboard figures: saved by admins, audited, read for that
 // organisation only, and computed from its own rows.
@@ -121,5 +127,53 @@ describe("dashboard figures per organisation (E21-03)", () => {
     await expect(saveDashboardKpis(manager, { kpis: ["arr"] })).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
+  });
+});
+
+describe("figures from the organisation's own setup", () => {
+  it("counts what is at its stage, in its group and open for its offering, in its words", async () => {
+    await firm.db.product.create({
+      data: { code: `${TAG}F`, name: "Fibre link", category: "Connectivity", listPrice: 100_00 },
+    });
+    const account = await firm.db.account.create({
+      data: { name: "Acme", sector: "RETAIL", ownerId: firmAdmin.id },
+    });
+    const deal = (name: string, stage: string, productCodes: string[]) => ({
+      name,
+      stage,
+      productCodes,
+      accountId: account.id,
+      ownerId: firmAdmin.id,
+      amount: 1000,
+      weightedValue: 500,
+      closeDate: new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000),
+    });
+    await firm.db.opportunity.createMany({
+      data: [
+        deal("One", "PROPOSE", [`${TAG}F`]),
+        deal("Two", "PROPOSE", []),
+        deal("Three", "CLOSED_WON", [`${TAG}F`]),
+      ],
+    });
+    const keys = ["stage:PROPOSE", "sector:RETAIL", `product:${TAG}F`, "stage:GONE", "arr"];
+    const cards = await getOwnFigures(firmAdmin, keys);
+    expect(cards.map((c) => [c.key, c.value])).toEqual([
+      ["stage:PROPOSE", 2],
+      ["sector:RETAIL", 1],
+      [`product:${TAG}F`, 1],
+    ]);
+    expect(cards[2]!.label).toBe("Open opportunities for Fibre link");
+    // Another organisation's rows never count.
+    expect((await getOwnFigures(admin, ["stage:PROPOSE"]))[0]?.value ?? 0).toBe(0);
+  });
+
+  it("is offered in Settings, and saved beside the catalogue figures", async () => {
+    const options = await ownFigureOptions(firm.id);
+    expect(options.map((o) => o.key)).toEqual(
+      expect.arrayContaining(["stage:PROPOSE", "sector:RETAIL", `product:${TAG}F`]),
+    );
+    expect(options.some((o) => o.key === "stage:CLOSED_WON")).toBe(false);
+    await saveDashboardKpis(firmAdmin, { kpis: ["stage:PROPOSE", "arr"] });
+    expect(await dashboardKpisFor(firm.id)).toEqual(["stage:PROPOSE", "arr"]);
   });
 });
