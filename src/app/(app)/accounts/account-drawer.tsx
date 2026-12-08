@@ -33,6 +33,8 @@ import { AccountForm } from "./account-form";
 
 import { ContactsTab, type ContactsState } from "./contacts-tab";
 import { ServicesTab, type ServicesState } from "./services-tab";
+import { AccountConversations } from "@/components/conversations/conversation-panel";
+
 import { TimelineTab, type TimelineState } from "./timeline-tab";
 
 /** What the page loaded for `?open=`: the account, null (missing or not visible), or an error. */
@@ -200,6 +202,7 @@ export function AccountDrawer({
       ) : section === "timeline" ? (
         <div role="tabpanel" aria-label="Timeline">
           <TimelineTab timeline={timeline} loading={sectionLoading} onRetry={onRetry} />
+          <AccountConversations key={`conv-${account.id}`} accountId={account.id} />
         </div>
       ) : section === "services" ? (
         <div role="tabpanel" aria-label="Services">

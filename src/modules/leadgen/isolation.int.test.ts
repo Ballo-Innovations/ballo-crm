@@ -7,10 +7,13 @@ import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
 import type { IntakeItem, IntakeOutcome } from "@/modules/pipeline/intake/types";
+import type { ConversationDeps } from "@/modules/integrations/conversation";
 import { sealValue } from "@/modules/integrations/webhook-secrets/service";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { disconnectChannel } from "./channels/store";
+import { retryLeadMessage, replyToLead } from "./conversations/mutations";
+import { getLeadConversation, listAccountConversationLeads } from "./conversations/queries";
 import {
   acceptSuggestedLead,
   linkLeadIdentity,
@@ -49,6 +52,8 @@ type World = {
   accountId: string;
   suggestedId: string;
   identityId: string;
+  leadId: string;
+  messageId: string;
 };
 let a: World;
 let b: World;
@@ -80,12 +85,25 @@ async function world(suffix: string): Promise<World> {
   const identity = await org.db.leadIdentity.create({
     data: { kind: "MESSENGER", value: PSID, leadId: lead.id },
   });
+  // E13-47: a failed reply on the thread, the same in both organisations.
+  const message = await org.db.leadMessage.create({
+    data: {
+      leadId: lead.id,
+      channel: "FACEBOOK",
+      direction: "OUT",
+      body: "Thanks for writing",
+      status: "FAILED",
+      sentById: admin.id,
+    },
+  });
   return {
     org,
     admin,
     accountId: account.id,
     suggestedId: idOf(suggested),
     identityId: identity.id,
+    leadId: lead.id,
+    messageId: message.id,
   };
 }
 
@@ -356,6 +374,37 @@ describe("lead webhooks and connected channels stay inside the organisation (E13
     expect(await code(disconnectChannel(b.admin, { id: page.id }))).toBe("NOT_FOUND");
     expect(await b.org.db.channelConnection.count({ where: { id: page.id } })).toBe(0);
     expect(await a.org.db.channelConnection.count({ where: { id: page.id } })).toBe(1);
+  });
+});
+
+describe("lead conversations stay inside the organisation (E13-47)", () => {
+  const noNetwork: ConversationDeps = {
+    mode: "mock",
+    integrationsUrl: "http://mock.invalid",
+    http: async () => ({ status: 200, body: { message_id: `${TAG}-x` } }),
+  };
+
+  it("does not show another organisation's thread", async () => {
+    expect(await getLeadConversation(a.admin, b.leadId)).toBeNull();
+    expect(await listAccountConversationLeads(a.admin, b.accountId)).toEqual([]);
+  });
+
+  it("cannot reply to another organisation's lead or retry its message", async () => {
+    expect(await code(replyToLead(a.admin, { leadId: b.leadId, body: "Hello" }, noNetwork))).toBe(
+      "NOT_FOUND",
+    );
+    expect(await code(retryLeadMessage(a.admin, { messageId: b.messageId }, noNetwork))).toBe(
+      "NOT_FOUND",
+    );
+  });
+
+  it("A's own thread shows only A's messages, never B's on the same channel id", async () => {
+    const view = await getLeadConversation(a.admin, a.leadId);
+    const ids = view?.messages.map((m) => m.id) ?? [];
+    expect(ids).toContain(a.messageId);
+    expect(ids).not.toContain(b.messageId);
+    const ownIds = (await a.org.db.leadMessage.findMany({ select: { id: true } })).map((m) => m.id);
+    expect(ids.every((id) => ownIds.includes(id))).toBe(true);
   });
 });
 

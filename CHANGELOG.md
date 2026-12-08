@@ -9,6 +9,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Conversation panel (E13-47): the lead drawer, and the account timeline once a lead is
+  converted, show the whole thread from WhatsApp, Messenger, Instagram, SMS and email in time
+  order; the owner, a manager or an admin replies in the channel the person last used, sees
+  Sending, Sent or Failed with Retry, is told why outside a channel's reply window and offered
+  the approved WhatsApp template, cannot message a do-not-contact person, and new messages
+  appear without a reload. Every send is audited.
 - The setup chat is drafted by Brutus on every plan, the free trial included: describe the
   organisation in your own words and Brutus names the menu, stages, groups, offerings and custom
   fields from what you said (a university gets students and applicants, not the school
