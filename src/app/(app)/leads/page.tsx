@@ -21,6 +21,7 @@ import {
   listReviewLeads,
 } from "@/modules/leadgen/queries";
 import { parseReviewParams } from "@/modules/leadgen/service";
+import { listPartnerNames } from "@/modules/leadgen/links/queries";
 import { sectorKeys } from "@/modules/sectors/queries";
 
 import { LeadsList } from "./leads-list";
@@ -74,9 +75,10 @@ export default async function LeadsPage({
   }
 
   const params = parseLeadListParams(raw, await sectorKeys(user));
-  const [result, lead] = await Promise.all([
+  const [result, lead, partners] = await Promise.all([
     listLeads(user, params),
     openId && openId !== "new" ? getLead(user, openId).catch(() => "error" as const) : null,
+    listPartnerNames(user).catch(() => []),
   ]);
   const canCreate = can(user, "records.edit");
   const canEdit =
@@ -113,6 +115,7 @@ export default async function LeadsPage({
         accounts={accounts}
         owners={owners}
         fill={fill}
+        partners={partners}
       />
     </>
   );

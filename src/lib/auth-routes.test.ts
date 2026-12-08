@@ -16,6 +16,7 @@ describe("isPublicPath", () => {
     "/api/v1/health",
     "/sign/abc123",
     "/checkin/abc123",
+    "/link/bl_abc123",
     "/f/kabwe-stars/trial-day",
     "/quote/abc123",
     "/quote/abc123/pdf",

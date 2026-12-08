@@ -201,6 +201,7 @@ export function LeadsList({
   accounts,
   owners,
   fill = null,
+  partners = [],
 }: {
   params: LeadListParams;
   result: LeadListResult;
@@ -213,6 +214,8 @@ export function LeadsList({
   owners: { id: string; name: string }[];
   /** Values from Brutus's confirm card for the new-lead form (E5-13). */
   fill?: Record<string, string> | null;
+  /** Referral partners to filter by (E13-19); none hides the filter. */
+  partners?: string[];
 }) {
   const w = useWord();
   const orgWord = useOrganisationFieldWord();
@@ -261,7 +264,15 @@ export function LeadsList({
     });
   }
   const clearAll = () =>
-    go({ q: "", status: [], sector: [], channel: [], sort: undefined, cf: undefined });
+    go({
+      q: "",
+      status: [],
+      sector: [],
+      channel: [],
+      partner: [],
+      sort: undefined,
+      cf: undefined,
+    });
   // E18-03: the organisation's custom fields as filters and optional columns.
   const cfDefs = useCustomFields("LEAD");
   const nurtureView = view.status.length === 1 && view.status[0] === "NURTURE";
@@ -303,11 +314,21 @@ export function LeadsList({
                       g.key === "sector" ? { ...g, label: w("sector") } : g,
                     ),
                     ...customFilterGroups(cfDefs),
+                    ...(partners.length
+                      ? [
+                          {
+                            key: "partner",
+                            label: "Partner",
+                            options: partners.map((p) => ({ value: p, label: p })),
+                          },
+                        ]
+                      : []),
                   ]}
                   selected={{
                     status: view.status,
                     sector: view.sector,
                     channel: view.channel ?? [],
+                    partner: view.partner ?? [],
                     ...customSelected(view.cf),
                   }}
                   onSelectedChange={(key, values) => {

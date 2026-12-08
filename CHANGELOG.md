@@ -9,6 +9,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Partner referral links (E13-19): a manager creates a link per partner in Settings > Leads >
+  Partners (name, owner, optional expiry), copies it once and can turn it off; the partner's
+  public page sends a Referral lead with the partner as its campaign, and /leads filters by partner.
 - The setup chat is drafted by Brutus on every plan, the free trial included: describe the
   organisation in your own words and Brutus names the menu, stages, groups, offerings and custom
   fields from what you said (a university gets students and applicants, not the school

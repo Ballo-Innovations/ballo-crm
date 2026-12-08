@@ -1,7 +1,8 @@
 /**
  * The LeadSource rows every organisation starts with (E13-04). The seed runs in the migrate
  * image, which has no src/, so this mirrors the source registry
- * (src/modules/leadgen/sources/registry.ts): the built E9-09 webhook channels on, every other
+ * (src/modules/leadgen/sources/registry.ts): the built E9-09 webhook channels and referral links
+ * (E13-19) on, every other
  * source off. src/modules/leadgen/sources/registry.test.ts fails when the two differ.
  */
 export const LEAD_SOURCE_SEED: readonly { key: string; enabled: boolean }[] = [
@@ -13,7 +14,7 @@ export const LEAD_SOURCE_SEED: readonly { key: string; enabled: boolean }[] = [
   { key: "expansion", enabled: false },
   { key: "winback", enabled: false },
   { key: "engagement", enabled: false },
-  { key: "referral", enabled: false },
+  { key: "referral", enabled: true },
   { key: "events", enabled: false },
   { key: "csv-import", enabled: false },
   { key: "chat-widget", enabled: false },

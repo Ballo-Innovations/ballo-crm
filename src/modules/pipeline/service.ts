@@ -59,6 +59,7 @@ export function parseLeadListParams(
     status: list(raw.status, WORKED_LEAD_STATUSES),
     sector: list(raw.sector, sectorKeys),
     ...channelParam(list(raw.channel, LEAD_CHANNELS)),
+    ...partnerParam(raw.partner),
     ...sortParam(first(raw.sort)),
     ...customParams(raw),
     page: int(first(raw.page), 1),
@@ -69,6 +70,16 @@ export function parseLeadListParams(
 /** The channel filter is left out of the params when empty, so old links stay the same. */
 function channelParam(channel: LeadChannel[]): Pick<LeadListParams, "channel"> {
   return channel.length ? { channel } : {};
+}
+
+/** Partner names (E13-19), left out when empty; a name holds no comma, so the list splits. */
+function partnerParam(v: string | string[] | undefined): Pick<LeadListParams, "partner"> {
+  const names = (Array.isArray(v) ? v : [v ?? ""])
+    .flatMap((s) => s.split(","))
+    .map((s) => s.trim().slice(0, 120))
+    .filter(Boolean);
+  const partner = [...new Set(names)].slice(0, 20);
+  return partner.length ? { partner } : {};
 }
 
 /** The sort is left out of the params unless it is one we know, as the channel filter is. */
@@ -83,6 +94,7 @@ export function leadListToQuery(p: LeadListParams): Record<string, string> {
   if (p.status.length) out.status = p.status.join(",");
   if (p.sector.length) out.sector = p.sector.join(",");
   if (p.channel?.length) out.channel = p.channel.join(",");
+  if (p.partner?.length) out.partner = p.partner.join(",");
   if (p.sort) out.sort = p.sort;
   Object.assign(out, customParamsToQuery(p));
   if (p.page !== 1) out.page = String(p.page);

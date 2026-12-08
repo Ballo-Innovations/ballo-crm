@@ -245,3 +245,40 @@ export async function eventForCheckInToken(token: string): Promise<{
   const { organisation, ...rest } = e;
   return { ...rest, organisationName: organisation.name };
 }
+
+/**
+ * E13-19, E13-20: the public intake link (referral, event or webinar) a token's hash names. The
+ * hash is unique across the platform, so it names exactly one organisation; a suspended
+ * organisation's links stop working. The caller hashes the token and checks the link's state.
+ */
+export async function intakeLinkForTokenHash(tokenHash: string): Promise<{
+  id: string;
+  organisationId: string;
+  organisationName: string;
+  access: OrganisationAccess;
+  kind: "PARTNER" | "EVENT" | "WEBINAR";
+  label: string;
+  active: boolean;
+  expiresAt: Date | null;
+} | null> {
+  if (!/^[0-9a-f]{64}$/.test(tokenHash)) return null;
+  const link = await db.intakeLink.findUnique({
+    where: { tokenHash },
+    select: {
+      id: true,
+      organisationId: true,
+      kind: true,
+      label: true,
+      active: true,
+      expiresAt: true,
+      organisation: {
+        select: { name: true, status: true, plan: true, trialEndsAt: true, paidUntil: true },
+      },
+    },
+  });
+  if (!link) return null;
+  const access = organisationAccess(link.organisation, new Date());
+  if (access === "SUSPENDED") return null;
+  const { organisation, ...rest } = link;
+  return { ...rest, organisationName: organisation.name, access };
+}

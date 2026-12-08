@@ -30,6 +30,8 @@ import {
 import { parseAuditParams } from "@/modules/cims/service";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { getLeadSourcesView, listSourceRuns } from "@/modules/leadgen/queries";
+import { listIntakeLinks } from "@/modules/leadgen/links/queries";
+import { listLeadOwnerOptions } from "@/modules/pipeline/queries";
 import { listLeadWebhooks } from "@/modules/leadgen/webhooks/queries";
 import { getOrganisationSettings, listInvites } from "@/modules/organisations/queries";
 import { getRuleOptions, listRules } from "@/modules/automation/queries";
@@ -63,6 +65,7 @@ import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
 import { LeadSourcesLoading, LeadSourcesTab } from "./lead-sources-tab";
 import { LeadWebhooksLoading, LeadWebhooksSection } from "./lead-webhooks-section";
 import { OrganisationLoading, OrganisationTab } from "./organisation-tab";
+import { PartnersLoading, PartnersTab } from "./partners-tab";
 import { PrivacyTab } from "./privacy-tab";
 import { ProductsTab } from "./products-tab";
 import { RulesLoading, RulesTab } from "./rules-tab";
@@ -112,6 +115,7 @@ const GROUPS: SettingsGroup[] = [
       { key: "lead-profile", label: "Lead profile" },
       { key: "lead-sources", label: "Lead sources" },
       { key: "forms", label: "Forms & booking" },
+      { key: "partners", label: "Partners" },
       { key: "duplicates", label: "Duplicates" },
       { key: "handover", label: "Handover" },
     ],
@@ -241,6 +245,10 @@ export default async function SettingsPage({
               user={user}
               open={typeof raw.open === "string" && raw.open ? raw.open : null}
             />
+          </Suspense>
+        ) : tab === "partners" ? (
+          <Suspense fallback={<PartnersLoading />}>
+            <PartnersSection user={user} />
           </Suspense>
         ) : tab === "stages" ? (
           <Suspense fallback={<StagesLoading />}>
@@ -378,6 +386,15 @@ async function LeadSourcesSection({ user, open }: { user: SessionUser; open: str
     open ? listSourceRuns(user, open).catch(() => "error" as const) : null,
   ]);
   return <LeadSourcesTab view={view} runs={runs} />;
+}
+
+/** E13-19: the partners' referral links and what each brought in, in their own boundary. */
+async function PartnersSection({ user }: { user: SessionUser }) {
+  const [rows, owners] = await Promise.all([
+    listIntakeLinks(user, ["PARTNER"]).catch(() => "error" as const),
+    listLeadOwnerOptions(user).catch(() => []),
+  ]);
+  return <PartnersTab rows={rows} owners={owners} base={appUrl()} />;
 }
 
 /** E13-46: the list and the retention periods, read inside their own loading boundary. */

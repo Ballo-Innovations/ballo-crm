@@ -150,6 +150,7 @@ export async function listLeads(user: RbacUser, p: LeadListParams): Promise<Lead
       ...(p.status.length ? [] : [REVIEWED_ONLY]),
       ...(p.sector.length ? [{ sector: { in: p.sector } }] : []),
       ...(p.channel?.length ? [{ channel: { in: p.channel } }] : []),
+      ...(p.partner?.length ? [{ channel: "REFERRAL" as const, campaign: { in: p.partner } }] : []),
       ...searchFilter(p.q, textIds),
     ],
   };
