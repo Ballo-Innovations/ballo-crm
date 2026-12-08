@@ -9,6 +9,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Facebook Messenger and Instagram messages become leads (E13-11): a first message with no
+  email or phone waits in Suggested, reachable by the sender's id; later messages from the same
+  person join that lead, and an email or phone they write is picked up. Story replies and
+  message requests count; echoes of our own replies and delivery or read receipts add nothing.
+  The sender's name comes from their profile when they share it, else stays Unknown.
 - WhatsApp Business messages become leads (E13-10): a message from a new number creates a
   WhatsApp lead with the sender's name and number, a known contact's message is logged on their
   account, later messages join the open lead, and photos, documents and voice notes are noted by

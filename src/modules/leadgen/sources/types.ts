@@ -78,8 +78,38 @@ export type WebhookTenancy =
 /** A webhook source's receiver settings: GET/POST /api/v1/webhooks/leads/<key>. */
 export type WebhookSpec = { verifier: WebhookVerifier; tenancy: WebhookTenancy };
 
+/** What a webhook source's `resolve` may use: the organisation's connected accounts, read only. */
+export type ResolveContext<C = unknown> = Pick<
+  SourceContext<C>,
+  "organisationId" | "config" | "now" | "mode"
+> & {
+  /**
+   * A GET on the provider's API (the Meta Graph API) with the organisation's connected account
+   * token for `provider`. Null when it has none, in mock mode, or when the call is refused or
+   * fails (a profile the person does not share). Never throws.
+   */
+  graph(
+    provider: ChannelProvider,
+    path: string,
+    query?: Record<string, string>,
+  ): Promise<Record<string, unknown> | null>;
+};
+
+/**
+ * A webhook source's lookups after its parse and before intake, for what the payload does not
+ * carry (a Messenger sender's name). The receiver keeps the parsed items if it throws.
+ */
+export type SourceResolver<C = unknown> = (
+  items: readonly IntakeItem[],
+  ctx: ResolveContext<C>,
+) => Promise<readonly IntakeItem[]>;
+
 /** What a built source's `load` resolves to (usually `import("./source")`). */
-export type SourceModule<C = unknown> = { run?: SourceRunner<C>; parse?: SourceParser<C> };
+export type SourceModule<C = unknown> = {
+  run?: SourceRunner<C>;
+  parse?: SourceParser<C>;
+  resolve?: SourceResolver<C>;
+};
 
 export type LeadSourceDefinition<C = unknown> = {
   /** The folder name and LeadSource.key. */

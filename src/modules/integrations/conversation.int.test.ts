@@ -187,6 +187,39 @@ describe("sendReply", () => {
     ).toMatchObject({ ok: false, code: "NOT_FOUND" });
   });
 
+  it("Messenger and Instagram (E13-11): a refused send is logged and answered, never thrown", async () => {
+    const lead = await a.db.lead.create({
+      data: {
+        company: `${TAG} Solwezi Lodge`,
+        contactName: "Unknown contact",
+        channel: "INSTAGRAM",
+        identities: { create: { kind: "INSTAGRAM", value: `${TAG}-igsid-2` } },
+      },
+    });
+    const refused = async (): Promise<HttpResponse> => ({
+      status: 400,
+      body: { error: { message: "Outside of allowed window", code: 10 } },
+    });
+    for (const channel of ["FACEBOOK", "INSTAGRAM"] as const) {
+      const out = await getConversationAdapter(a.id, { ...deps, http: refused }).sendReply({
+        leadId: lead.id,
+        channel,
+        to: `${TAG}-igsid-2`,
+        body: "Thanks for your message",
+      });
+      expect(out, channel).toMatchObject({ ok: false, code: "FAILED" });
+    }
+    const failed = await a.db.integrationLog.findMany({
+      where: { adapter: { in: ["MESSENGER", "INSTAGRAM"] }, status: "FAILED" },
+    });
+    expect(failed.map((l) => l.adapter).sort()).toEqual(["INSTAGRAM", "MESSENGER"]);
+    const rows = await a.db.leadMessage.findMany({ where: { leadId: lead.id } });
+    expect(rows.map((r) => [r.direction, r.status])).toEqual([
+      ["OUT", "FAILED"],
+      ["OUT", "FAILED"],
+    ]);
+  });
+
   it("a provider failure is recorded as a FAILED outbound message", async () => {
     const lead = await a.db.lead.create({
       data: {

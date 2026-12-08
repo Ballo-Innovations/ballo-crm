@@ -10,7 +10,7 @@
 import "server-only";
 
 import { db } from "@/lib/db";
-import { getLeadWebhookEnv } from "@/lib/env";
+import { getEnv, getLeadWebhookEnv } from "@/lib/env";
 import { organisationAccessFor, organisationIdForSlug, organisationPlan } from "@/lib/organisation";
 import { webhookRefusal } from "@/lib/organisation-access";
 import { planIncludesLeadSource } from "@/lib/plans";
@@ -35,6 +35,7 @@ import {
   verifyCall,
   webhookSpecFor,
 } from "./service";
+import { graphReader, type GraphReader } from "./graph";
 import {
   LEAD_WEBHOOK_LOG_ADAPTER,
   META_HUB,
@@ -79,12 +80,23 @@ export type LeadWebhookDeps = {
   config: () => LeadWebhookConfig;
   now: () => Date;
   steps?: Steps;
+  /** The Graph reader a source's `resolve` gets (E13-11); tests pass a fake. */
+  graph: (organisationId: string) => GraphReader;
 };
+
+function integrationMode(): "mock" | "live" {
+  try {
+    return getEnv().INTEGRATION_MODE;
+  } catch {
+    return "mock";
+  }
+}
 
 const DEFAULT_DEPS: LeadWebhookDeps = {
   definition: sourceDefinition,
   config: leadWebhookConfig,
   now: () => new Date(),
+  graph: (organisationId) => graphReader(organisationId, { mode: integrationMode() }),
 };
 
 export type LeadWebhookCall = {
@@ -163,7 +175,11 @@ export async function handleLeadWebhook(
     const def = deps.definition(address.key);
     if (!def) return notFound();
     const payload = parseBody(call.rawBody);
-    const out = await deliver(organisationId, def, payload, { now, steps: deps.steps });
+    const out = await deliver(organisationId, def, payload, {
+      now,
+      steps: deps.steps,
+      graph: deps.graph(organisationId),
+    });
     return answer([out]);
   }
 
@@ -200,7 +216,13 @@ export async function handleLeadWebhook(
     for (const d of deliveries) {
       const def = deps.definition(d.source);
       if (!def) continue;
-      outcomes.push(await deliver(organisationId, def, d.payload, { now, steps: deps.steps }));
+      outcomes.push(
+        await deliver(organisationId, def, d.payload, {
+          now,
+          steps: deps.steps,
+          graph: deps.graph(organisationId),
+        }),
+      );
     }
   }
   if (!outcomes.length) return refused ?? unauthenticated();
@@ -303,7 +325,7 @@ async function deliver(
   organisationId: string,
   def: AnySourceDefinition,
   payload: unknown,
-  opts: { now: Date; steps?: Steps },
+  opts: { now: Date; steps?: Steps; graph: GraphReader },
 ): Promise<Delivered> {
   const tdb = tenantDb(organisationId);
   const log = (status: LeadWebhookLogStatus, extra: Record<string, unknown>) =>
@@ -333,13 +355,29 @@ async function deliver(
   if (!row.enabled) return skip("DISABLED");
 
   let items: readonly IntakeItem[];
+  let config: unknown;
   try {
-    const config = def.configSchema.parse(row.config ?? {});
+    config = def.configSchema.parse(row.config ?? {});
     items = loaded.parse(payload, { organisationId, config, now: opts.now });
   } catch (err) {
     const reason = `The payload could not be read: ${runError(err)}`;
     await log("REJECTED", { reason });
     return { status: "REJECTED", counts: { ...ZERO_COUNTS }, reason };
+  }
+  // What the payload does not carry (a sender's profile name, E13-11); a failed lookup keeps
+  // the parsed items, so it never stops a lead from being saved.
+  if (loaded.resolve && items.length) {
+    try {
+      items = await loaded.resolve(items, {
+        organisationId,
+        config,
+        now: opts.now,
+        mode: integrationMode(),
+        graph: opts.graph,
+      });
+    } catch {
+      // keep the parsed items
+    }
   }
 
   const run = await tdb.leadSourceRun.create({

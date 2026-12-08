@@ -362,13 +362,42 @@ describe("lead webhooks and connected channels stay inside the organisation (E13
     const res = await post("meta", null, body, {
       "x-hub-signature-256": hmac(`${TAG}-meta`, body),
     });
-    expect(res.status).toBe(202);
+    // Messenger is built (E13-11): the empty event is read and gives no item.
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ data: { fetched: 0, created: 0 } });
     expect(await a.org.db.integrationLog.count({ where: { adapter: "LEAD_WEBHOOK" } })).toBe(1);
     // B's one row is its own events call above; the page's call wrote nothing in B.
     expect(await b.org.db.integrationLog.count({ where: { adapter: "LEAD_WEBHOOK" } })).toBe(1);
     expect(await code(disconnectChannel(b.admin, { id: page.id }))).toBe("NOT_FOUND");
     expect(await b.org.db.channelConnection.count({ where: { id: page.id } })).toBe(0);
     expect(await a.org.db.channelConnection.count({ where: { id: page.id } })).toBe(1);
+  });
+
+  it("a Messenger message to A's Page joins only A's lead for that sender (E13-11)", async () => {
+    const body = JSON.stringify({
+      object: "page",
+      entry: [
+        {
+          id: `${TAG}-page-a`,
+          messaging: [
+            {
+              sender: { id: PSID },
+              recipient: { id: `${TAG}-page-a` },
+              timestamp: 1796288400000,
+              message: { mid: `${TAG}-mid-1`, text: "Still interested in the fibre quote" },
+            },
+          ],
+        },
+      ],
+    });
+    const res = await post("meta", null, body, {
+      "x-hub-signature-256": hmac(`${TAG}-meta`, body),
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ data: { fetched: 1 } });
+    expect(await a.org.db.leadMessage.count({ where: { externalId: `${TAG}-mid-1` } })).toBe(1);
+    // B holds the same sender id on its own lead: nothing reached it, and B cannot read A's.
+    expect(await b.org.db.leadMessage.count({ where: { externalId: `${TAG}-mid-1` } })).toBe(0);
   });
 });
 
