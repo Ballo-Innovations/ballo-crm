@@ -30,6 +30,7 @@ import {
   listSourceRuns,
   searchMergeTargets,
 } from "./queries";
+import { ensureLeadSources, runSource } from "./runner";
 import { parseReviewParams } from "./service";
 import { handleLeadWebhook } from "./webhooks/handler";
 import { generateLeadSourceSecret } from "./webhooks/mutations";
@@ -458,6 +459,48 @@ describe("phone call leads stay inside the organisation (E13-23)", () => {
     expect((await callTo(d, cSecret, { id: `${TAG}-d1`, from: "0977800333" })).status).toBe(401);
     expect(await d.db.lead.count({ where: { phone: "+260977800333" } })).toBe(0);
     expect(await c.db.lead.count({ where: { id: dLeadId } })).toBe(0);
+  });
+});
+
+describe("X leads and cursors stay inside the organisation (E13-25)", () => {
+  let c: TestOrg;
+  let d: TestOrg;
+  const xLeads = (org: TestOrg) =>
+    org.db.lead.findMany({ where: { sourceKey: "x" }, select: { id: true, channelRef: true } });
+  const xConfig = async (org: TestOrg) =>
+    (await org.db.leadSource.findFirstOrThrow({ where: { key: "x" } })).config;
+
+  beforeAll(async () => {
+    c = await createTestOrg(`${TAG}xc`);
+    d = await createTestOrg(`${TAG}xd`);
+    for (const org of [c, d]) {
+      await ensureLeadSources(org.db);
+      await org.db.leadSource.updateMany({
+        where: { key: "x" },
+        data: { enabled: true, config: { keywords: ["internet provider"], cursor: {} } },
+      });
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await c?.remove();
+    await d?.remove();
+  });
+
+  it("each organisation reads from its own last seen ids and makes its own leads", async () => {
+    const dConfig = await xConfig(d);
+    expect((await runSource(c.id, "x", { now: AT, deps: { mode: () => "mock" } })).fetched).toBe(3);
+    // C's run moved only C's cursor.
+    expect(await xConfig(d)).toEqual(dConfig);
+    expect(await xLeads(d)).toHaveLength(0);
+    // D still reads everything, and the same handles are not matched against C's leads.
+    const out = await runSource(d.id, "x", { now: AT, deps: { mode: () => "mock" } });
+    expect(out).toMatchObject({ fetched: 3, suggested: 3, merged: 0 });
+    const cIds = (await xLeads(c)).map((l) => l.id);
+    const dIds = (await xLeads(d)).map((l) => l.id);
+    expect(dIds).toHaveLength(3);
+    expect(dIds.filter((id) => cIds.includes(id))).toEqual([]);
+    expect(await c.db.lead.count({ where: { id: { in: dIds } } })).toBe(0);
   });
 });
 

@@ -43,7 +43,7 @@ function specRows(): SpecRow[] {
 const SPEC = specRows();
 const DIR = join(process.cwd(), "src/modules/leadgen/sources");
 /** Sources past E9-09 whose ticket has shipped them; each ticket adds its own key here. */
-const BUILT_SOURCES: readonly string[] = ["telephony"];
+const BUILT_SOURCES: readonly string[] = ["telephony", "x"];
 
 describe("source registry", () => {
   it("lists every source of the spec, in the spec's order, once", () => {

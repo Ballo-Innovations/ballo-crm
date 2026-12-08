@@ -9,6 +9,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- X mentions, messages and keyword posts (E13-25): the x source reads the connected company
+  account's direct messages and mentions, and recent posts matching the keywords in its
+  settings, through the official X API (mock fixtures in mock mode). Each becomes a suggested X
+  lead; mentions and posts carry the post link and text as evidence, and only the public handle
+  and display name are kept. A rate limit ends the run cleanly and the next run carries on from
+  the last seen post; with no X account connected the source is not set up.
 - Phone calls become leads (E13-23): the telephony source takes call events at
   `/api/v1/webhooks/leads/telephony?org=<slug>`. An inbound or missed call from an unknown
   number is a Phone call lead with the number, the time and whether it was answered, owned by
