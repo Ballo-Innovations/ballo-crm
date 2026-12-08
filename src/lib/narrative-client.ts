@@ -37,13 +37,20 @@ export type NarrativeTask = {
  */
 export type DraftTask = { kind: "draft"; instructions: string };
 
+/**
+ * A structured draft through Brutus's `crm-draft` task: one JSON object written to the brief,
+ * such as a workspace setup. `content-generation` is the marketing copywriter and answers only
+ * in its headline and body shape, so it cannot carry one. `name` says what is being drafted.
+ */
+export type StructuredTask = { kind: "structured"; name: string; instructions: string };
+
 export type NarrativeRequest = {
   kind: NarrativeKind;
   /** What the text is about, for example `<accountId>:<productCode>`. */
   refId: string;
   prompt: string;
   /** What Brutus is sent. `prompt` is the same facts as text: the cache key, kept in `AiArtifact`. */
-  task: NarrativeTask | DraftTask;
+  task: NarrativeTask | DraftTask | StructuredTask;
   /** Deterministic text used when no API key is set, the call fails or the reply is rejected. */
   fallback: string;
   /** Checks the reply against the facts and returns the tidied text (`acceptNarrative`). */
@@ -119,6 +126,8 @@ export const BRUTUS_PRODUCT_ID = "ballocrm";
 export const BRUTUS_TASK = "crm-narrative";
 /** The general task (ADR-002), used for a free-form draft. */
 export const BRUTUS_DRAFT_TASK = "content-generation";
+/** The task for a JSON object in a shape the brief gives (the setup chat). */
+export const BRUTUS_STRUCTURED_TASK = "crm-draft";
 
 /** The text in a Brutus reply: `data.text` or `data.narrative`, else the first copy variation. */
 function replyText(body: unknown): { text: string; model: string } | null {
@@ -233,17 +242,23 @@ export async function narrate(
         apiKey,
         timeoutMs,
         body:
-          request.task.kind === "draft"
+          request.task.kind === "structured"
             ? {
                 productId: BRUTUS_PRODUCT_ID,
-                taskType: BRUTUS_DRAFT_TASK,
-                payload: {
-                  intent: request.task.instructions,
-                  customPrompt: request.task.instructions,
-                  variationCount: 1,
-                },
+                taskType: BRUTUS_STRUCTURED_TASK,
+                payload: { kind: request.task.name, instructions: request.task.instructions },
               }
-            : { productId: BRUTUS_PRODUCT_ID, taskType: BRUTUS_TASK, payload: request.task },
+            : request.task.kind === "draft"
+              ? {
+                  productId: BRUTUS_PRODUCT_ID,
+                  taskType: BRUTUS_DRAFT_TASK,
+                  payload: {
+                    intent: request.task.instructions,
+                    customPrompt: request.task.instructions,
+                    variationCount: 1,
+                  },
+                }
+              : { productId: BRUTUS_PRODUCT_ID, taskType: BRUTUS_TASK, payload: request.task },
       }),
       timeoutMs,
     );
