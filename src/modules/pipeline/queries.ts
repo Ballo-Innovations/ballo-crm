@@ -14,6 +14,7 @@ import {
   scopeFor,
   type RbacUser,
   opportunityReadFilter,
+  reportingLine,
 } from "@/lib/rbac";
 
 import { eventPoints } from "@/modules/accounts/service";
@@ -44,7 +45,11 @@ import {
 export async function leadReadFilter(user: RbacUser): Promise<Prisma.LeadWhereInput> {
   const db = tenantDb(user.organisationId);
   const scope = scopeFor(user.role, "records.view");
-  if (scope === "all") return {};
+  if (scope === "all") {
+    // A manager bounded by their reporting line (E18-02) still sees the unassigned pool.
+    const line = reportingLine(user);
+    return line ? { OR: [{ ownerId: { in: [...line] } }, { ownerId: null }] } : {};
+  }
   if (scope === "none") return { id: { in: [] } };
   const members =
     scope === "team" && user.teamId

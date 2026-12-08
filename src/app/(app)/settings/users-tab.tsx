@@ -48,7 +48,7 @@ const COLUMNS: Column<UserRow>[] = [
     header: "Role",
     cell: (u) => <Pill strong={u.role === "ADMIN"}>{ROLE_LABEL[u.role]}</Pill>,
   },
-  { key: "team", header: "Team", lowPriority: true, cell: (u) => u.teamId ?? "-" },
+  { key: "team", header: "Team", lowPriority: true, cell: (u) => u.team ?? "-" },
   {
     key: "status",
     header: "Status",
@@ -64,10 +64,13 @@ export function UsersTab({
   users,
   invites,
   meId,
+  teamNames = [],
 }: {
   users: UserRow[] | "error";
   invites: InviteRow[] | "error";
   meId: string;
+  /** Every team in the organisation (Settings, Teams), offered in the Team field. */
+  teamNames?: string[];
 }) {
   const router = useRouter();
   const [openId, setOpenId] = useOpenParam();
@@ -132,9 +135,9 @@ export function UsersTab({
         }
       >
         {openId === "new" ? (
-          <NewUserForm onDone={() => setOpenId(null)} teams={teamsOf(users)} />
+          <NewUserForm onDone={() => setOpenId(null)} teams={teamsOf(users, teamNames)} />
         ) : openId === "invite" ? (
-          <InviteForm onDone={() => setOpenId(null)} teams={teamsOf(users)} />
+          <InviteForm onDone={() => setOpenId(null)} teams={teamsOf(users, teamNames)} />
         ) : current ? (
           <UserEditor key={current.id} user={current} isMe={current.id === meId} />
         ) : (
@@ -153,9 +156,10 @@ export function UsersTab({
 
 const FIX_TOAST = "user-form-errors";
 
-/** The teams people are already in, for the Team field's suggestions and for Say it. */
-function teamsOf(users: UserRow[]): string[] {
-  return [...new Set(users.map((u) => u.teamId).filter((t): t is string => !!t))].sort();
+/** The organisation's teams by name, for the Team field's suggestions and for Say it. */
+function teamsOf(users: UserRow[], teamNames: string[]): string[] {
+  const inUse = users.map((u) => u.team).filter((t): t is string => !!t);
+  return [...new Set([...teamNames, ...inUse])].sort();
 }
 
 function TeamKeys({ teams }: { teams: string[] }) {
@@ -424,7 +428,7 @@ function PendingInvites({
                   {invite.expired
                     ? `Expired ${fmt.date(invite.expiresAt)}: send it again to renew the link`
                     : `Link works until ${fmt.date(invite.expiresAt)}`}
-                  {invite.teamId ? ` · Team ${invite.teamId}` : ""}
+                  {invite.team ? ` · Team ${invite.team}` : ""}
                 </span>
               </span>
               <Pill strong={invite.role === "ADMIN"}>{ROLE_LABEL[invite.role]}</Pill>
@@ -525,7 +529,7 @@ function UserEditor({ user, isMe }: { user: UserRow; isMe: boolean }) {
       <dl className="grid grid-cols-2 gap-3 text-sm">
         <div>
           <dt className="text-mute text-xs">Team</dt>
-          <dd>{user.teamId ?? "None"}</dd>
+          <dd>{user.team ?? "None"}</dd>
         </div>
         <div>
           <dt className="text-mute text-xs">Status</dt>

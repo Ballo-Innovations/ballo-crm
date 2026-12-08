@@ -31,6 +31,7 @@ import {
 export const MEMBER_FIELDS = {
   role: true,
   teamId: true,
+  team: { select: { name: true } },
   active: true,
   createdAt: true,
   user: { select: { id: true, name: true, email: true } },
@@ -39,13 +40,14 @@ export const MEMBER_FIELDS = {
 type MemberRecord = {
   role: UserRow["role"];
   teamId: string | null;
+  team: { name: string } | null;
   active: boolean;
   createdAt: Date;
   user: { id: string; name: string; email: string };
 };
 
-export function toUserRow({ user, ...membership }: MemberRecord): UserRow {
-  return { ...user, ...membership };
+export function toUserRow({ user, team, ...membership }: MemberRecord): UserRow {
+  return { ...user, ...membership, team: team?.name ?? null };
 }
 
 /** Everyone in the admin's organisation, active first, then by name. ADMIN only (TC-02). */

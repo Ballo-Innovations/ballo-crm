@@ -39,7 +39,8 @@ export const newUserSchema = z.object({
     .toLowerCase()
     .pipe(z.email({ error: "Enter a valid email, like name@company.zm." })),
   role,
-  teamId: z.preprocess(blankToNull, z.string().max(40, "Keep the team short.").nullable()),
+  // A team id, or a team name that is created when new (E18-02).
+  teamId: z.preprocess(blankToNull, z.string().max(64, "Keep the team short.").nullable()),
   password: z
     .string({ error: "Use at least 10 characters." })
     .min(10, "Use at least 10 characters.")
@@ -65,7 +66,9 @@ export type UserRow = {
   name: string;
   email: string;
   role: Role;
+  /** The team's id (E18-02) and its name, for showing. */
   teamId: string | null;
+  team: string | null;
   active: boolean;
   createdAt: Date;
 };

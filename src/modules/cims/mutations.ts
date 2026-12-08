@@ -9,6 +9,7 @@ import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
+import { resolveTeam } from "@/modules/teams/mutations";
 import { AppError } from "@/lib/errors";
 import { toMinorUnits } from "@/lib/money";
 import { getOrganisationLocale } from "@/lib/organisation";
@@ -58,6 +59,7 @@ export async function createUser(actor: SessionUser, raw: unknown): Promise<User
   }
   await assertSeatFree(organisationId);
   const hash = existing ? null : await hashPassword(password);
+  const team = await resolveTeam(tenantDb(organisationId), teamId);
   return withAudit<UserRow>(
     { actor, entity: "User", entityId: (u) => u.id, action: "CREATE", after: (u: UserRow) => u },
     async () => {
@@ -65,13 +67,18 @@ export async function createUser(actor: SessionUser, raw: unknown): Promise<User
         data: {
           organisation: { connect: { id: organisationId } },
           role,
-          teamId,
+          ...(team ? { team: { connect: { id: team } } } : {}),
           user: existing
             ? { connect: { id: existing.id } }
             : { create: { name, email, password: hash!, lastOrganisationId: organisationId } },
         },
         select: MEMBER_FIELDS,
       });
+      if (team) {
+        await tenantDb(organisationId).teamMember.create({
+          data: { userId: membership.user.id, teamId: team },
+        });
+      }
       return toUserRow(membership);
     },
   );

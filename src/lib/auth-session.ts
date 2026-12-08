@@ -22,6 +22,8 @@ export type SessionUser = {
   organisationId: string;
   role: Role;
   teamId: string | null;
+  /** A manager's reporting line (E18-02), filled per request; see `RbacUser` in rbac.ts. */
+  reportIds?: readonly string[] | null;
 };
 
 /** A user's place in one organisation, as sign-in and switching need it. */

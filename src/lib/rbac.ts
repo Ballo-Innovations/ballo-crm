@@ -52,7 +52,23 @@ export function can(user: { role: Role }, capability: Capability): boolean {
   return scopeFor(user.role, capability) !== "none";
 }
 
-export type RbacUser = { id: string; organisationId: string; role: Role; teamId: string | null };
+export type RbacUser = {
+  id: string;
+  organisationId: string;
+  role: Role;
+  teamId: string | null;
+  /**
+   * Reporting line (E18-02): for a MANAGER who manages one or more teams, the people whose
+   * records they may see and edit (themselves, their teams' members and the members of every
+   * team nested below). Null or absent = not bounded. Worked out per request in `getSessionUser`.
+   */
+  reportIds?: readonly string[] | null;
+};
+
+/** The reporting line that bounds this user's "all" scope, or null when unbounded. */
+export function reportingLine(user: RbacUser): readonly string[] | null {
+  return user.role === "MANAGER" && user.reportIds ? user.reportIds : null;
+}
 
 /**
  * Where-clause for reading accounts (and, through `account`, their opportunities).
@@ -62,7 +78,10 @@ export type RbacUser = { id: string; organisationId: string; role: Role; teamId:
  */
 export function accountReadFilter(user: RbacUser): Prisma.AccountWhereInput {
   const scope = scopeFor(user.role, "records.view");
-  if (scope === "all") return {};
+  if (scope === "all") {
+    const line = reportingLine(user);
+    return line ? { ownerId: { in: [...line] } } : {};
+  }
   if (scope === "team" && user.teamId) {
     // Teams belong to a membership, so the owner's team is the one they have in this organisation.
     return {
@@ -82,7 +101,12 @@ export function accountReadFilter(user: RbacUser): Prisma.AccountWhereInput {
  */
 export function opportunityReadFilter(user: RbacUser): Prisma.OpportunityWhereInput {
   const scope = scopeFor(user.role, "records.view");
-  if (scope === "all") return {};
+  if (scope === "all") {
+    const line = reportingLine(user);
+    return line
+      ? { OR: [{ account: accountReadFilter(user) }, { ownerId: { in: [...line] } }] }
+      : {};
+  }
   if (scope === "none") return { id: { in: [] } };
   const assigned: Prisma.OpportunityWhereInput =
     scope === "team" && user.teamId
@@ -98,7 +122,10 @@ export function opportunityReadFilter(user: RbacUser): Prisma.OpportunityWhereIn
 /** Whether the user may edit an account or opportunity with this owner. */
 export function canEditRecord(user: RbacUser, record: { ownerId: string }): boolean {
   const scope = scopeFor(user.role, "records.edit");
-  if (scope === "all") return true;
+  if (scope === "all") {
+    const line = reportingLine(user);
+    return !line || line.includes(record.ownerId);
+  }
   return scope === "own" && record.ownerId === user.id;
 }
 
