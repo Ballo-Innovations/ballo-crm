@@ -8,7 +8,7 @@ import "server-only";
 import type { Plan, Prisma } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth";
-import { getEnv } from "@/lib/env";
+import { getLeadWebhookEnv } from "@/lib/env";
 import { organisationPlan } from "@/lib/organisation";
 import { leadAllowance } from "@/lib/plans";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
@@ -58,7 +58,8 @@ const DEFAULT_DEPS: RunnerDeps = {
   definition: sourceDefinition,
   search: webSearch,
   fetch: fetchPage,
-  mode: () => getEnv().INTEGRATION_MODE,
+  // Only the mode: a run must not fail on an unrelated variable (storage, OAuth).
+  mode: () => getLeadWebhookEnv().INTEGRATION_MODE,
 };
 
 /**

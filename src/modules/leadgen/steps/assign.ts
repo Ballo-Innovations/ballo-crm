@@ -29,10 +29,14 @@ export const assignStep: LeadStep<"assign"> = {
       accountOwnerOf(ctx.db, lead.accountId),
       sendingRep(ctx.db, ctx.actorId),
     ]);
-    const { ownerId } = assignOwner(
+    const { ownerId: ruled } = assignOwner(
       { accountOwnerId, senderId, sector: lead.sector, region: leadRegion(lead) },
       routing,
     );
+    // No rule matched: keep the owner intake already gave the lead (the rep who took the call,
+    // E13-23) when they are an active member, rather than clearing it.
+    const kept = lead.ownerId && routing.activeMemberIds.has(lead.ownerId) ? lead.ownerId : null;
+    const ownerId = ruled ?? kept;
     // Only a lead waiting for its first response gets the clock (not Suggested or Rejected).
     if (lead.status !== "NEW") return { ownerId, slaDueAt: null };
     const { timeZone } = await getOrganisationLocale(ctx.organisationId);

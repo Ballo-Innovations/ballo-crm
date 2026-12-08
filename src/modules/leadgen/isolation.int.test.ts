@@ -671,7 +671,12 @@ describe("the renewals source stays inside the organisation (E13-17)", () => {
     };
     const aContract = await contractIn(a);
     const bContract = await contractIn(b);
-    await a.org.db.leadSource.create({ data: { key: "renewals", enabled: true } });
+    // Earlier blocks may already have made A's rows (a run fills them in), so upsert.
+    await a.org.db.leadSource.upsert({
+      where: { organisationId_key: { organisationId: a.org.id, key: "renewals" } },
+      create: { key: "renewals", enabled: true },
+      update: { enabled: true },
+    });
 
     const out = await runSource(a.org.id, "renewals", { now: AT });
     expect(out.created).toBe(1);
@@ -784,8 +789,11 @@ describe("the qualify bot stays inside the organisation (E13-16)", () => {
 
   it("reads A's own switch and writes its reply to A only, never to B's lead on the same id", async () => {
     // Only A turns the bot on; B gets nothing (the snapshot below shows B unchanged).
-    await a.org.db.leadSource.create({
-      data: { key: "facebook-messenger", config: { qualifyBot: { enabled: true } } },
+    // Earlier blocks may already have made A's rows (a webhook delivery fills them in), so upsert.
+    await a.org.db.leadSource.upsert({
+      where: { organisationId_key: { organisationId: a.org.id, key: "facebook-messenger" } },
+      create: { key: "facebook-messenger", config: { qualifyBot: { enabled: true } } },
+      update: { config: { qualifyBot: { enabled: true } } },
     });
     const lead = await a.org.db.lead.create({
       data: {
@@ -846,6 +854,9 @@ describe("referral links stay inside the organisation (E13-19)", () => {
     await expect(
       b.org.db.intakeLink.update({ where: { id: link.id }, data: { active: false } }),
     ).rejects.toThrow();
+
+    // B's own lead was only this block's fixture: remove it so the snapshot of B below holds.
+    await b.org.db.lead.delete({ where: { id: inB.id } });
   });
 });
 

@@ -56,6 +56,7 @@ async function sendAudited(
         to,
         body,
         sentById: user.id,
+        template: extra.template === true,
       });
       if (!out.ok && !out.messageId) {
         throw new AppError(out.code === "DO_NOT_CONTACT" ? "FORBIDDEN" : "CONFLICT", out.message);
@@ -170,7 +171,11 @@ export async function retryLeadMessage(
   if (!window.open && window.template !== failed.body) {
     throw new AppError("CONFLICT", window.reason);
   }
-  const out = await sendAudited(user, lead, channel, failed.body, deps, { retryOf: failed.id });
+  const asTemplate = !window.open && window.template === failed.body;
+  const out = await sendAudited(user, lead, channel, failed.body, deps, {
+    retryOf: failed.id,
+    ...(asTemplate ? { template: true } : {}),
+  });
   await withAudit(
     {
       actor: user,

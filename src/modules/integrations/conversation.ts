@@ -35,6 +35,11 @@ export type SendReplyInput = {
   /** Email subject, or the WhatsApp template title. */
   subject?: string | null;
   sentById?: string | null;
+  /**
+   * The channel's approved template (E13-47): WhatsApp lets it go outside the 24-hour window,
+   * where a free-form reply is refused.
+   */
+  template?: boolean;
 };
 
 export type SendReplyFailure =
@@ -252,8 +257,9 @@ export function getConversationAdapter(
           };
         }
         // WhatsApp's window (E13-10): a free-form reply only within 24 hours of their last
-        // message. Outside it the refusal is logged and nothing is sent or stored.
-        if (channel === "WHATSAPP") {
+        // message. Outside it the refusal is logged and nothing is sent or stored. The approved
+        // template (E13-47) is the one message WhatsApp allows outside it.
+        if (channel === "WHATSAPP" && !input.template) {
           const last = await db.leadMessage.findFirst({
             where: { leadId: lead.id, channel: "WHATSAPP", direction: "IN" },
             orderBy: { sentAt: "desc" },

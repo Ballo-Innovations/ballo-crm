@@ -65,7 +65,8 @@ describe("the list", () => {
     expect(view.sources.map((s) => s.key)).toEqual(SOURCES.map((s) => s.key));
     const by = new Map(view.sources.map((s) => [s.key, s]));
     expect(by.get("web-form")?.status).toBe("ON");
-    expect(by.get("whatsapp")?.status).toBe("NOT_BUILT");
+    // A source whose ticket has not shipped yet (WhatsApp was the example until E13-10 built it).
+    expect(by.get("meta-comments")?.status).toBe("NOT_BUILT");
     expect(by.get("api")?.status).toBe("FAILING");
     expect(by.get("whatsapp")?.provider).toBe("WHATSAPP");
   });
@@ -137,7 +138,9 @@ describe("changes", () => {
   });
 
   it("cannot turn on a source that is not built, or one the plan does not include", async () => {
-    expect(await code(updateLeadSource(admin, "whatsapp", { enabled: true }))).toBe("CONFLICT");
+    expect(await code(updateLeadSource(admin, "meta-comments", { enabled: true }))).toBe(
+      "CONFLICT",
+    );
     await db.organisation.update({ where: { id: org.id }, data: { plan: "STARTER" } });
     try {
       expect(await code(updateLeadSource(admin, "api", { enabled: true }))).toBe("FORBIDDEN");

@@ -16,7 +16,7 @@ import type { ChannelProvider, Prisma } from "@prisma/client";
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getEnv } from "@/lib/env";
+import { getEnv, getLeadWebhookEnv } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
@@ -585,7 +585,8 @@ export async function connectionToken(
   organisationId: string,
   provider: ChannelProvider,
   externalAccountId?: string | null,
-  key: string | undefined = channelConfig().key,
+  // Only the key: a source reading its token must not fail on an unrelated variable (OAuth).
+  key: string | undefined = getLeadWebhookEnv().LEADGEN_ENCRYPTION_KEY,
 ): Promise<{ id: string; externalAccountId: string; token: TokenSet } | null> {
   const where: Prisma.ChannelConnectionWhereInput = {
     provider,

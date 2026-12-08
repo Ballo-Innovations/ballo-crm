@@ -15,6 +15,7 @@ import { createTestOrg, type TestOrg } from "@/test/tenant";
 import { runLeadSourceNow } from "./mutations";
 import { ensureLeadSources, runSource, type RunnerDeps } from "./runner";
 import { leadSourceTick } from "./scheduler";
+import { sourceTemplates } from "./service";
 import { defineSource } from "./sources/define";
 import { SOURCE_KEYS, sourceDefinition } from "./sources/registry";
 import type { AnySourceDefinition, SourceContext } from "./sources/types";
@@ -134,7 +135,13 @@ describe("LeadSource rows", () => {
     });
     expect(rows.map((r) => r.key)).toEqual([...SOURCE_KEYS].sort());
     const on = rows.filter((r) => r.enabled).map((r) => r.key);
-    expect(on.sort()).toEqual(["api", "email", "sms", "web-form"]);
+    // The template's rule (built webhook sources on, the rest off), which grows as each source
+    // ticket ships; the E9-09 channels are always among them.
+    const templateOn = sourceTemplates()
+      .filter((t) => t.enabled)
+      .map((t) => t.key);
+    expect(on.sort()).toEqual(templateOn.sort());
+    expect(on).toEqual(expect.arrayContaining(["api", "email", "sms", "web-form"]));
   });
 
   it("filling missing rows leaves existing settings alone", async () => {
@@ -256,7 +263,11 @@ describe("leadSourceTick", () => {
       [broken.key, "broken"],
       [strict.key, "strict"],
     ]);
-    const ran = out.runs.map((r) => `${name.get(r.key) ?? r.key}:${r.status}`);
+    // Only this test's own sources: a built source that is on by default (meta-lead-ads retries
+    // its pending ids on a schedule, E13-12) runs as well and is tested in its own folder.
+    const ran = out.runs
+      .filter((r) => name.has(r.key))
+      .map((r) => `${name.get(r.key)}:${r.status}`);
     // Organisation a and b each: good OK, broken FAILED, strict FAILED. Nothing in suspended.
     expect(ran.sort()).toEqual(
       [
@@ -276,7 +287,8 @@ describe("leadSourceTick", () => {
   it("does not run a source again before its interval has passed", async () => {
     const out = await leadSourceTick(later(230), only());
     if (out === "locked") throw new Error("lock held");
-    expect(out.runs).toEqual([]);
+    const mine = new Set([good.key, broken.key, strict.key]);
+    expect(out.runs.filter((r) => mine.has(r.key))).toEqual([]);
   });
 
   it("marks switched-on sources the plan does not include as needing an upgrade", async () => {
