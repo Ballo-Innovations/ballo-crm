@@ -86,7 +86,8 @@ describe("the x source", () => {
     }
     // Only the public handle and display name: no X user id, bio or location anywhere.
     const stored = JSON.stringify(leads);
-    expect(stored).not.toContain("9001");
+    // The user id as a value of its own (string or number), not as letters inside a random row id.
+    expect(stored).not.toMatch(/(^|[^0-9a-z])9001([^0-9a-z]|$)/i);
     expect(stored).not.toContain("Not stored");
     expect(await cursor()).toEqual({
       dms: "1866000000000000101",
