@@ -24,7 +24,7 @@ export type NavItem = {
 export type NavTab = {
   title: string;
   href: string;
-  capability?: "dashboards.executive" | "abm.manage";
+  capability?: "dashboards.executive" | "abm.manage" | "contracts.send" | "admin.manage";
 };
 
 /**
@@ -71,6 +71,7 @@ export const primaryNav: NavItem[] = [
     tabs: [
       { title: "All accounts", href: "/accounts" },
       { title: "Key accounts", href: "/accounts?tab=abm", capability: "abm.manage" },
+      { title: "Products", href: "/products" },
     ],
   },
   {
@@ -79,6 +80,11 @@ export const primaryNav: NavItem[] = [
     epic: "E7",
     spec: "docs/03-design/02-wireframes.md",
     summary: "Templates, PDF generation, e-signature and renewals.",
+    tabs: [
+      { title: "All contracts", href: "/contracts" },
+      { title: "Renewals", href: "/contracts/renewals" },
+      { title: "Templates", href: "/contracts/templates", capability: "admin.manage" },
+    ],
   },
   {
     title: "Communications",

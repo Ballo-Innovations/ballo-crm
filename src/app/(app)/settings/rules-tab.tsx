@@ -134,7 +134,7 @@ export function RulesTab({ view }: { view: RuleSettingsView | "error" }) {
             text="A rule recommends one of your products to accounts that have others. Add what you sell, then come back to add rules."
             actions={
               <Link
-                href="/settings?tab=products"
+                href="/products?view=catalogue"
                 className="bg-ink text-shell rounded-full px-4 py-2 text-sm font-semibold"
               >
                 Go to products

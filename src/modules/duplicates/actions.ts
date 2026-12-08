@@ -30,7 +30,7 @@ async function run<T>(
 }
 
 export async function mergeRecordsAction(input: unknown): Promise<ActionResult<MergeResult>> {
-  return run((u) => mergeRecords(u, input), ["/settings", "/leads", "/accounts", "/pipeline"]);
+  return run((u) => mergeRecords(u, input), ["/leads", "/accounts", "/pipeline"]);
 }
 
 /** Before a lead or contact is saved: the records it may duplicate. Reads only. */

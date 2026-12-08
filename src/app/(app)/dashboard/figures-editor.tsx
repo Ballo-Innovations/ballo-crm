@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
@@ -25,7 +27,7 @@ const OWN_ABOUT: Record<string, string> = {
 };
 
 /**
- * E21-03: Settings, Dashboard. The figures on the executive dashboard, in order: add from the
+ * E21-03: Dashboard, Edit (moved from Settings). The figures on the executive dashboard, in order: add from the
  * catalogue or from your own stages, groups and offerings, move up or down, remove. Up to six.
  */
 export function DashboardTab({
@@ -48,6 +50,7 @@ export function DashboardTab({
 }
 
 function Picker({ initial, own }: { initial: DashboardKey[]; own: OwnOption[] }) {
+  const router = useRouter();
   const [list, setList] = useState<DashboardKey[]>(initial);
   const ownByKey = new Map(own.map((o) => [o.key, o]));
   const titleOf = (k: DashboardKey) =>
@@ -78,6 +81,8 @@ function Picker({ initial, own }: { initial: DashboardKey[]; own: OwnOption[] })
       const res = await saveDashboardKpisAction({ kpis: list });
       if (!res.ok) return void setProblem(res.error.message);
       notify.success("Dashboard saved");
+      router.replace("/dashboard");
+      router.refresh();
     });
 
   const iconBtn =
@@ -189,6 +194,12 @@ function Picker({ initial, own }: { initial: DashboardKey[]; own: OwnOption[] })
             Undo changes
           </AppButton>
         )}
+        <Link
+          href="/dashboard"
+          className="hover:bg-soft inline-flex h-11 items-center rounded-full px-5 text-sm font-semibold"
+        >
+          Close
+        </Link>
       </div>
     </section>
   );

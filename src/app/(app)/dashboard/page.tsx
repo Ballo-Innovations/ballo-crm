@@ -13,6 +13,7 @@ import {
   Crosshair,
   Layers,
   Package,
+  Pencil,
   Percent,
   Timer,
   TrendingUp,
@@ -41,8 +42,11 @@ import {
   dashboardKpisFor,
   getKpiFigures,
   getOwnFigures,
+  ownFigureOptions,
   type KpiFigures,
 } from "@/modules/dashboards/kpi-settings";
+
+import { DashboardTab } from "./figures-editor";
 
 import { DashboardLoadError } from "./dashboard-error";
 
@@ -80,7 +84,11 @@ export const metadata: Metadata = { title: "Dashboard" };
  * case. Roles without "Dashboards: executive" (sales reps, legal) get the way into their own
  * work instead.
  */
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const user = await getSessionUser();
   if (!user) redirect("/login?callbackUrl=%2Fdashboard");
   const fmt = await formatterFor(user.organisationId);
@@ -284,11 +292,33 @@ export default async function DashboardPage() {
     ),
   };
 
+  // The figures are chosen here, on the dashboard itself (moved from Settings). Admins only.
+  const admin = can(user, "admin.manage");
+  const editing = admin && (await searchParams).edit === "figures";
+
   return (
     <>
       <div className="flex flex-col gap-3">
-        <SectionHeader />
+        <SectionHeader
+          actions={
+            admin && !editing ? (
+              <Link
+                href="/dashboard?edit=figures"
+                className="bg-card hover:bg-soft ml-auto inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold"
+              >
+                <Pencil aria-hidden className="size-4" />
+                Edit figures
+              </Link>
+            ) : undefined
+          }
+        />
       </div>
+      {editing && (
+        <DashboardTab
+          kpis={await dashboardKpisFor(user.organisationId).catch(() => "error" as const)}
+          own={await ownFigureOptions(user.organisationId).catch(() => [])}
+        />
+      )}
       <Suspense fallback={null}>
         <TodayBriefing user={user} />
       </Suspense>

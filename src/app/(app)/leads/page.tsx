@@ -23,6 +23,9 @@ import {
 import { parseReviewParams } from "@/modules/leadgen/service";
 import { sectorKeys } from "@/modules/sectors/queries";
 
+import { DuplicatesTab } from "@/components/duplicates/duplicates-tab";
+import { listDuplicates } from "@/modules/duplicates/queries";
+
 import { LeadsList } from "./leads-list";
 import { LeadsTabs } from "./leads-tabs";
 import { ReviewQueue } from "./review-queue";
@@ -67,6 +70,18 @@ export default async function LeadsPage({
           imports={<ImportsSection user={user} />}
           prospector={<ProspectorSection user={user} />}
         />
+      </>
+    );
+  }
+
+  // Duplicates (moved from Settings): likely pairs of leads, contacts or accounts. Admins only.
+  if (can(user, "admin.manage") && raw.view === "duplicates") {
+    const entity = raw.dt === "contacts" ? "CONTACT" : raw.dt === "accounts" ? "ACCOUNT" : "LEAD";
+    return (
+      <>
+        <SectionHeader />
+        <LeadsTabs view="duplicates" suggested={suggestedCount} />
+        <DuplicatesTab view={await listDuplicates(user, entity).catch(() => "error" as const)} />
       </>
     );
   }

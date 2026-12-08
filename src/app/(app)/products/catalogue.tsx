@@ -1,5 +1,7 @@
 "use client";
 
+import { useWord } from "@/components/industry/industry-provider";
+
 import Link from "next/link";
 
 import { useRef, useState, useTransition } from "react";
@@ -51,17 +53,20 @@ const COLUMNS: Column<ProductRow>[] = [
 ];
 
 /**
- * Settings, Products (first-run audit): the catalogue that services, recommendations, deals and
+ * Products, Catalogue (first-run audit): the catalogue that services, recommendations, deals and
  * demos use. It came only from the seed before, so a fresh workspace had none. ADMIN only.
  */
 export function ProductsTab({ products }: { products: ProductRow[] | "error" }) {
   const router = useRouter();
+  const w = useWord();
+  const one = w("product", { lower: true });
+  const many = w("product", { plural: true, lower: true });
   const [openId, setOpenId] = useOpenParam();
 
   if (products === "error") {
     return (
       <section className="bg-card rounded-card p-4 md:p-[26px]">
-        <ErrorState title="Couldn't load the products" onRetry={() => router.refresh()} />
+        <ErrorState title={`Couldn't load the ${many}`} onRetry={() => router.refresh()} />
       </section>
     );
   }
@@ -73,21 +78,21 @@ export function ProductsTab({ products }: { products: ProductRow[] | "error" }) 
       <section className="bg-card rounded-card min-w-0 flex-1 p-4 md:p-[26px]">
         <div className="mb-4 flex items-center justify-between gap-3">
           <p className="text-mute text-sm">
-            {products.length} {products.length === 1 ? "product" : "products"}
+            {products.length} {products.length === 1 ? one : many}
           </p>
           <AppButton variant="hero" icon={Plus} onClick={() => setOpenId("new")}>
-            Add product
+            Add {one}
           </AppButton>
         </div>
         {products.length === 0 ? (
           <EmptyState
-            title="No products yet"
-            text="Add what you sell, with its list price. Deals, services and recommendations use it."
+            title={`No ${many} yet`}
+            text={`Add what you offer, with its list price. ${w("deal", { plural: true })} and recommendations use it.`}
             actions={null}
           />
         ) : (
           <DataTable
-            label="Products"
+            label={w("product", { plural: true })}
             rows={products}
             columns={COLUMNS}
             getRowId={(p) => p.code}
@@ -100,7 +105,7 @@ export function ProductsTab({ products }: { products: ProductRow[] | "error" }) 
       <DockedDrawer
         open={!!openId}
         onClose={() => setOpenId(null)}
-        title={openId === "new" ? "New product" : (current?.name ?? "Product")}
+        title={openId === "new" ? `New ${one}` : (current?.name ?? w("product"))}
         subtitle={current ? `${current.code} · ${current.category}` : undefined}
       >
         {openId === "new" || current ? (
@@ -125,7 +130,7 @@ export function ProductsTab({ products }: { products: ProductRow[] | "error" }) 
         ) : (
           openId && (
             <EmptyState
-              title="Product not available"
+              title={`${w("product")} not available`}
               text="It may have been removed."
               actions={null}
             />
@@ -149,6 +154,7 @@ function ProductForm({
 }) {
   const router = useRouter();
   const fmt = useFormat();
+  const w = useWord();
   const form = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, start] = useTransition();
@@ -162,7 +168,7 @@ function ProductForm({
         : await createProductAction(input);
       if (res.ok) {
         notify.dismiss(FIX_TOAST);
-        notify.success(product ? "Product saved" : "Product added");
+        notify.success(`${w("product")} ${product ? "saved" : "added"}`);
         router.refresh();
         onDone();
         return;

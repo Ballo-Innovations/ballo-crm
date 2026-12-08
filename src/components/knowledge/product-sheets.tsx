@@ -103,7 +103,7 @@ export function ProductSheets({ view }: { view: SheetsView | "error" }) {
             actions={
               view.canEdit ? (
                 <Link
-                  href="/settings?tab=products"
+                  href="/products?view=catalogue"
                   className="bg-ink text-shell inline-flex h-11 items-center rounded-full px-5 text-sm font-semibold"
                 >
                   Go to the catalogue

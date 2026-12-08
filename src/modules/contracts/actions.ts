@@ -132,19 +132,19 @@ export async function saveTemplateAction(id: string | null, input: { name: strin
   return run(
     async (user) =>
       (id ? await updateTemplate(user, id, input) : await createTemplate(user, input)).id,
-    ["/settings", "/contracts"],
+    ["/contracts", "/contracts/templates"],
   );
 }
 
 export async function archiveTemplateAction(id: string, archived: boolean) {
   return run(
     async (user) => (await setTemplateArchived(user, String(id), !!archived)).id,
-    ["/settings", "/contracts"],
+    ["/contracts", "/contracts/templates"],
   );
 }
 
 export async function saveEmailTemplatesAction(input: Record<string, string>) {
-  return run(async (user) => (await saveEmailTemplates(user, input)).id, ["/settings"]);
+  return run(async (user) => (await saveEmailTemplates(user, input)).id, ["/contracts/templates"]);
 }
 
 /** The Brutus summary, loaded after the drawer opens so the page never waits on it. */

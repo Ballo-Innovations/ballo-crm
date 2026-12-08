@@ -32,7 +32,9 @@ import {
   type TemplateRow,
 } from "@/modules/contracts/types";
 
-import { ContractText } from "../contracts/contract-parts";
+import { useWord } from "@/components/industry/industry-provider";
+
+import { ContractText } from "../contract-parts";
 
 /** Sample values for the template preview. */
 const SAMPLE: Record<string, string> = {
@@ -63,7 +65,7 @@ const SAMPLE_EMAIL: Record<string, string> = {
   reason: "Terms changed after the call",
 };
 
-/** Settings, Contracts (ADMIN): the contract templates and the BalloAds emails. */
+/** Contracts, Templates (ADMIN): the contract templates and the BalloAds emails. */
 export function ContractsTab({
   templates,
   emails,
@@ -76,7 +78,7 @@ export function ContractsTab({
     return (
       <section className="bg-card rounded-card p-4 md:p-[26px]">
         <ErrorState
-          title="Couldn't load the contract settings"
+          title="Couldn't load the templates"
           text="The server didn't respond. Nothing was changed: try again in a moment."
           onRetry={() => router.refresh()}
         />
@@ -95,6 +97,9 @@ export function ContractsTab({
 
 function Templates({ templates }: { templates: TemplateRow[] }) {
   const router = useRouter();
+  const w = useWord();
+  const one = w("contract", { lower: true });
+  const many = w("contract", { plural: true, lower: true });
   const fmt = useFormat();
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [busy, start] = useTransition();
@@ -117,11 +122,11 @@ function Templates({ templates }: { templates: TemplateRow[] }) {
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <h2 id="contract-templates" className="text-lg font-semibold">
-            Contract templates
+            {w("contract")} templates
           </h2>
           <p className="text-mute text-[13px]">
-            New contracts start from these. Editing one makes a new version; contracts already made
-            keep the text they were made with.
+            New {many} start from these. Editing one makes a new version; {many} already made keep
+            the text they were made with.
           </p>
         </div>
         {editing === null && (
@@ -144,7 +149,7 @@ function Templates({ templates }: { templates: TemplateRow[] }) {
       ) : templates.length === 0 ? (
         <EmptyState
           title="No templates yet"
-          text="Add the first one: write the text and drop in the fields each contract fills."
+          text={`Add the first one: write the text and drop in the fields each ${one} fills.`}
           actions={null}
         />
       ) : (
@@ -162,7 +167,7 @@ function Templates({ templates }: { templates: TemplateRow[] }) {
                 <span className="block font-semibold">{t.name}</span>
                 <span className="text-mute block text-xs">
                   Version {t.version} · {t.fields.length} fields · used by {t.contracts}{" "}
-                  {t.contracts === 1 ? "contract" : "contracts"} · changed {fmt.date(t.updatedAt)}
+                  {t.contracts === 1 ? one : many} · changed {fmt.date(t.updatedAt)}
                 </span>
               </span>
               {t.archived && <Pill>Archived</Pill>}
@@ -336,6 +341,7 @@ function TemplateEditor({
 
 function EmailTemplates({ saved }: { saved: ContractEmailTemplates }) {
   const router = useRouter();
+  const w = useWord();
   const [ids, setIds] = useState<Record<string, string>>(() =>
     Object.fromEntries(CONTRACT_EMAIL_KINDS.map((k) => [k, saved[k] ?? ""])),
   );
@@ -368,7 +374,7 @@ function EmailTemplates({ saved }: { saved: ContractEmailTemplates }) {
     >
       <div>
         <h2 id="contract-emails" className="text-lg font-semibold">
-          Contract emails
+          {w("contract")} emails
         </h2>
         <p className="text-mute text-[13px]">
           Sent through BalloAds with our design. The first send saves each design in BalloAds as an
