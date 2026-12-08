@@ -33,7 +33,8 @@ export type RejectReason =
   | "too many sentences"
   | "unfinished"
   | "number not in the facts"
-  | "product not in the facts";
+  | "product not in the facts"
+  | "pronoun not inferred";
 
 /** A narrative is one or two sentences; three is the most the checker lets through. */
 export const NARRATIVE_LIMITS = { maxChars: 300, maxSentences: 3 } as const;

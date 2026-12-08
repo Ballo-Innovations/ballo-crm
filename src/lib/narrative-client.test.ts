@@ -479,3 +479,24 @@ describe("narrate: a free-form draft", () => {
     });
   });
 });
+
+// The setup chat's draft is a JSON object in the CRM's own shape. `content-generation` is the
+// marketing copywriter and answers only as headline and body, so it goes to `crm-draft`.
+describe("narrate: a structured draft", () => {
+  it("POSTs the brief through the crm-draft task, and reads the object back as text", async () => {
+    const h = harness();
+    await narrate(
+      {
+        ...request,
+        kind: "ONBOARDING_SETUP",
+        task: { kind: "structured", name: "workspace-setup", instructions: "Draft a setup." },
+      },
+      h.deps,
+    );
+    expect(h.calls[0]!.body).toEqual({
+      productId: "ballocrm",
+      taskType: "crm-draft",
+      payload: { kind: "workspace-setup", instructions: "Draft a setup." },
+    });
+  });
+});

@@ -535,3 +535,11 @@ export function withPersonCompany(
   const company = typeof r.company === "string" ? r.company.trim() : "";
   return company ? raw : { ...r, company: r.contactName };
 }
+
+/**
+ * Whether a deal has a score to show. The column defaults to 0 (and the grade to BRONZE) until
+ * the scorer runs, so 0 or null means "not scored yet": card, list and drawer all use this rule.
+ */
+export function isScored(score: number | null | undefined): score is number {
+  return typeof score === "number" && score > 0;
+}

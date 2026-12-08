@@ -127,7 +127,8 @@ export function FormsSection({ view }: { view: FormsView | "error" }) {
                 >
                   <QrCode className="size-4" />
                 </button>
-                <div className="min-w-0 flex-1">
+                {/* On a phone the name and link take the whole first line; the rest wraps below. */}
+                <div className="min-w-0 flex-1 basis-[calc(100%-3.25rem)] sm:basis-0">
                   <p className="font-semibold">
                     <button
                       type="button"
@@ -146,9 +147,12 @@ export function FormsSection({ view }: { view: FormsView | "error" }) {
                     href={`${view.base}/${p.slug}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-mute inline-flex items-center gap-1 text-xs break-all underline"
+                    className="text-mute flex max-w-full items-center gap-1 text-xs underline"
                   >
-                    {view.base}/{p.slug} <ExternalLink className="size-3" />
+                    <span className="truncate">
+                      {view.base}/{p.slug}
+                    </span>
+                    <ExternalLink className="size-3 shrink-0" />
                   </a>
                 </div>
                 <span className="text-mute text-xs tabular-nums">

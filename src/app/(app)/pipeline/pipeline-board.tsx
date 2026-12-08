@@ -38,6 +38,7 @@ import {
   openStages,
   stageLabels,
   stageStep,
+  isScored,
 } from "@/modules/pipeline/service";
 import { useStageConfig } from "@/components/pipeline/stage-settings";
 import { useSectors } from "@/components/sectors/sectors-provider";
@@ -621,10 +622,11 @@ function EmptyBoard({
                   <button
                     type="button"
                     onClick={onAdd}
-                    className="bg-ink text-main focus-visible:ring-signal mt-0.5 inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[13px] font-semibold outline-none focus-visible:ring-2"
+                    className="bg-ink text-main focus-visible:ring-signal mt-0.5 inline-flex max-w-full items-center gap-1 rounded-full px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap outline-none focus-visible:ring-2"
+                    aria-label={`Add ${deal}`}
                   >
                     <Plus aria-hidden className="size-3.5" strokeWidth={2.6} />
-                    {`Add ${deal}`}
+                    <span className="truncate">{`Add ${deal}`}</span>
                   </button>
                 </>
               ) : (
@@ -718,7 +720,11 @@ function DealCard({
       {/* a deal named after its company would say the same thing twice */}
       {card.account !== card.name && <span className="text-mute text-xs">{card.account}</span>}
       <span className="flex items-center justify-between">
-        <GradeBadge grade={card.grade} score={card.score || undefined} />
+        {isScored(card.score) ? (
+          <GradeBadge grade={card.grade} score={card.score} />
+        ) : (
+          <Pill>Not scored</Pill>
+        )}
         <span className="text-sm font-bold tabular-nums">{fmt.valueCompact(card.amount)}</span>
       </span>
       <NextStepLine step={card.nextStep} />
@@ -836,7 +842,11 @@ function DealList({
               <Pill>{STAGE_LABEL[c.stage]}</Pill>
             </span>
             <span>
-              <GradeBadge grade={c.grade} score={c.score || undefined} />
+              {isScored(c.score) ? (
+                <GradeBadge grade={c.grade} score={c.score} />
+              ) : (
+                <Pill>Not scored</Pill>
+              )}
             </span>
             <span className="justify-self-end text-sm font-bold tabular-nums">
               {fmt.valueCompact(c.amount)}
