@@ -526,9 +526,19 @@
 :global(.dark) .tag {
   background: transparent;
 }
-.tag:hover {
+.tag:hover,
+.tag[aria-pressed="true"] {
   background: var(--ink);
   color: var(--shell);
+}
+.tagSend {
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  background: var(--signal);
+  color: var(--ink);
+  cursor: pointer;
 }
 .adjrow {
   display: flex;

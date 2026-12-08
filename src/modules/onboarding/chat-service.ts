@@ -59,7 +59,15 @@ export type ChatMessage =
   { who: "u"; text: string } | { who: "b"; text: string; sum?: string; ask?: string };
 
 /** A pill: an answer to the question, a change ("Or change:"), or a start for the input. */
-export type Suggestion = { label: string; say: string; kind: "answer" | "adjust" | "fill" };
+/**
+ * answer: sends at once. pick: one of several to choose together (the chat sends them as one
+ * comma list). adjust: a change to the draft. fill: puts text in the box to finish.
+ */
+export type Suggestion = {
+  label: string;
+  say: string;
+  kind: "answer" | "pick" | "adjust" | "fill";
+};
 
 export type ChatState = ChatCore & {
   v: number;
@@ -270,7 +278,11 @@ const chatStateSchema = coreSchema.extend({
     ]),
   ),
   suggestions: z.array(
-    z.object({ label: z.string(), say: z.string(), kind: z.enum(["answer", "adjust", "fill"]) }),
+    z.object({
+      label: z.string(),
+      say: z.string(),
+      kind: z.enum(["answer", "pick", "adjust", "fill"]),
+    }),
   ),
   history: z.array(coreSchema),
 });
@@ -387,6 +399,7 @@ export function summaryLine(s: ChatCore): string {
 
 const adjust = (label: string, say: string): Suggestion => ({ label, say, kind: "adjust" });
 const answer = (x: string): Suggestion => ({ label: x, say: x, kind: "answer" });
+const pick = (x: string): Suggestion => ({ label: x, say: x, kind: "pick" });
 
 function nextQuestion(s: ChatState): { ask: string; suggestions: Suggestion[] } {
   const p = previewOf(s);
@@ -397,7 +410,7 @@ function nextQuestion(s: ChatState): { ask: string; suggestions: Suggestion[] } 
         ...packFor(s.pack)
           .sectors.filter((x) => !s.groups.includes(x))
           .slice(0, 6)
-          .map(answer),
+          .map(pick),
         adjust("Rename stage", "Rename a stage"),
         adjust("Add stage", "Add a stage"),
         adjust("Remove stage", "Remove a stage"),

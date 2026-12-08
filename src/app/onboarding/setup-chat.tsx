@@ -241,6 +241,8 @@ export function SetupChat({
   const [prev, setPrev] = useState<Preview | null>(null);
   const [flash, setFlash] = useState<Flash>(null);
   const [text, setText] = useState("");
+  // Pills picked together before sending (kind "pick"); cleared on every send.
+  const [picked, setPicked] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, startTurn] = useTransition();
   const [entering, startEnter] = useTransition();
@@ -270,6 +272,7 @@ export function SetupChat({
     if (!said || busy || entering) return;
     setError(null);
     setText("");
+    setPicked([]);
     // Shown at once; the reply replaces it.
     setState((st) => ({ ...st, messages: [...st.messages, { who: "u", text: said }] }));
     startTurn(async () => {
@@ -390,8 +393,13 @@ export function SetupChat({
                         key={x.label}
                         type="button"
                         className={s.tag}
+                        aria-pressed={x.kind === "pick" ? picked.includes(x.say) : undefined}
                         onClick={() => {
-                          if (x.kind === "fill") {
+                          if (x.kind === "pick") {
+                            setPicked((p) =>
+                              p.includes(x.say) ? p.filter((y) => y !== x.say) : [...p, x.say],
+                            );
+                          } else if (x.kind === "fill") {
                             setText(x.say);
                             box.current?.focus();
                           } else send(x.say);
@@ -400,6 +408,15 @@ export function SetupChat({
                         {x.label}
                       </button>
                     ))}
+                    {picked.length ? (
+                      <button
+                        type="button"
+                        className={s.tagSend}
+                        onClick={() => send(picked.join(", "))}
+                      >
+                        Add {picked.length === 1 ? "this" : `these ${picked.length}`} →
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
                 {adjusts.length ? (
