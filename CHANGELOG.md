@@ -9,6 +9,17 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- WhatsApp Business (Settings > Messaging > WhatsApp): an admin connects the organisation's own
+  WhatsApp number through Meta's Embedded Signup, as in BalloAds. From then on WhatsApp
+  messages, sequences and replies go from that number, and customers' replies and read receipts
+  come back to Messages. More than 24 hours after a customer last wrote, WhatsApp allows only
+  approved templates, so those messages still go from Ballo's shared number. The tab shows the
+  number, warns before Meta's access expires, and can disconnect it. New variable:
+  `META_WHATSAPP_CONFIG_ID`.
+- WhatsApp auto-reply bot (same tab): a welcome once a day, keyword replies, an away message
+  outside office hours, a fallback, and a talk-to-a-person word that leaves the chat to the team
+  for 24 hours. It answers on the organisation's own number, its replies show in Messages, and
+  a Try it box previews answers before saving.
 - Teams and reporting lines (E18-02). Settings, Teams: create teams with a manager, nest them,
   put people in them (one team each) and define territories by region and sector. A manager of
   a team now sees and edits only the records of their team and the teams below it; a manager of

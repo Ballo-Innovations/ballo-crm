@@ -31,6 +31,8 @@ import { getIndustrySettings } from "@/modules/industry/queries";
 
 import { ApiDocsTab } from "./api-docs-tab";
 import { getCommsRules } from "@/modules/campaigns/settings";
+import { getBotSettings } from "@/modules/whatsapp/bot-store";
+import { getWhatsAppView } from "@/modules/whatsapp/store";
 
 import { CommsTab } from "./comms-tab";
 import { ApiKeysTab } from "./api-keys-tab";
@@ -49,6 +51,8 @@ import { SectorsLoading, SectorsTab } from "./sectors-tab";
 import { StagesLoading, StagesTab } from "./stages-tab";
 import { TeamsLoading, TeamsTab } from "./teams-tab";
 import { UsersTab } from "./users-tab";
+import { WhatsAppBotSection } from "./whatsapp-bot-section";
+import { WhatsAppLoading, WhatsAppTab } from "./whatsapp-tab";
 import { SettingsPagePicker } from "./settings-page-picker";
 import { WebhookSecretsLoading, WebhookSecretsSection } from "./webhook-secrets-section";
 
@@ -94,6 +98,7 @@ const GROUPS: SettingsGroup[] = [
     key: "messaging",
     label: "Messaging",
     tabs: [
+      { key: "whatsapp", label: "WhatsApp" },
       { key: "comms", label: "Messaging rules" },
       { key: "dnc", label: "Do not contact" },
     ],
@@ -256,6 +261,10 @@ export default async function SettingsPage({
           <Suspense fallback={<DoNotContactLoading />}>
             <DoNotContactSection user={user} />
           </Suspense>
+        ) : tab === "whatsapp" ? (
+          <Suspense fallback={<WhatsAppLoading />}>
+            <WhatsAppSection user={user} />
+          </Suspense>
         ) : tab === "comms" ? (
           <CommsTab rules={await getCommsRules(user).catch(() => "error" as const)} />
         ) : tab === "webhooks" ? (
@@ -357,4 +366,18 @@ async function DoNotContactSection({ user }: { user: SessionUser }) {
 /** Read inside its own boundary, so the tab shows its loading state while the profile loads. */
 async function LeadProfileSection({ user }: { user: SessionUser }) {
   return <LeadProfileTab view={await getLeadProfileView(user).catch(() => "error" as const)} />;
+}
+
+/** Read inside its own boundary, so the tab shows its loading state while the number loads. */
+async function WhatsAppSection({ user }: { user: SessionUser }) {
+  const [view, bot] = await Promise.all([
+    getWhatsAppView(user).catch(() => "error" as const),
+    getBotSettings(user).catch(() => null),
+  ]);
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <WhatsAppTab view={view} />
+      {bot && <WhatsAppBotSection view={bot} />}
+    </div>
+  );
 }

@@ -15,7 +15,11 @@ import { organisationAccessFor, organisationIdForSlug, organisationPlan } from "
 import { webhookRefusal } from "@/lib/organisation-access";
 import { planIncludesLeadSource } from "@/lib/plans";
 import { tenantDb } from "@/lib/tenant-db";
-import { toJson } from "@/modules/integrations/log";
+import { prismaLogWriter, toJson } from "@/modules/integrations/log";
+import { handleMessagingEvent } from "@/modules/integrations/webhook";
+import { prismaWebhookStore } from "@/modules/integrations/webhook-store";
+import { runWhatsAppBot } from "@/modules/whatsapp/bot-store";
+import { cloudWebhookEvents } from "@/modules/whatsapp/service";
 import { openValue } from "@/modules/integrations/webhook-secrets/service";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
 import type { IntakeItem, IntakeOutcome } from "@/modules/pipeline/intake/types";
@@ -198,6 +202,12 @@ export async function handleLeadWebhook(
       continue;
     }
     for (const d of deliveries) {
+      // WhatsApp on the organisation's own sending number: replies go to the inbox (unknown
+      // senders still become leads there) and receipts update the sent message.
+      if (d.provider === "WHATSAPP" && (await toOwnNumberInbox(organisationId, d.payload, now))) {
+        outcomes.push({ status: "OK", counts: { ...ZERO_COUNTS }, reason: null });
+        continue;
+      }
       const def = deps.definition(d.source);
       if (!def) continue;
       outcomes.push(await deliver(organisationId, def, d.payload, { now, steps: deps.steps }));
@@ -205,6 +215,49 @@ export async function handleLeadWebhook(
   }
   if (!outcomes.length) return refused ?? unauthenticated();
   return answer(outcomes);
+}
+
+/**
+ * Hands a WhatsApp webhook for the organisation's own sending number to the inbox. False when
+ * none of its numbers is the organisation's sending number (a business account connected for
+ * lead capture only): the lead source reads it then.
+ */
+async function toOwnNumberInbox(
+  organisationId: string,
+  payload: unknown,
+  now: Date,
+): Promise<boolean> {
+  const groups = cloudWebhookEvents(payload);
+  if (!groups.length) return false;
+  const senders = new Set(
+    (
+      await tenantDb(organisationId).channelConnection.findMany({
+        where: { provider: "WHATSAPP", phoneNumberId: { not: null } },
+        select: { phoneNumberId: true },
+      })
+    ).map((r) => r.phoneNumberId),
+  );
+  const mine = groups.filter((g) => senders.has(g.phoneNumberId));
+  if (!mine.length) return false;
+  const store = prismaWebhookStore(organisationId);
+  const log = prismaLogWriter(organisationId);
+  for (const g of mine)
+    for (const event of g.events) {
+      const out = await handleMessagingEvent(event, {
+        store,
+        log,
+        now: () => now,
+        source: "meta-whatsapp",
+      });
+      // The auto-reply bot answers a new message (not a provider retry).
+      if (event.type === "reply" && out.duplicate !== true)
+        await runWhatsAppBot(organisationId, {
+          from: event.from,
+          body: event.body,
+          at: event.at ? new Date(event.at) : now,
+        });
+    }
+  return true;
 }
 
 function challenge(query: URLSearchParams, tokens: string[]): LeadWebhookResponse {

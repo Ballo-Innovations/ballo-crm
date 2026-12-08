@@ -57,6 +57,9 @@ const envSchema = z.object({
   META_VERIFY_TOKEN: z.preprocess(blankToUndefined, z.string().optional()),
   // Graph API base with its version. Blank = https://graph.facebook.com/v21.0.
   META_GRAPH_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
+  // WhatsApp Business Embedded Signup: the Facebook Login for Business configuration id of the
+  // Meta app above. Blank = organisations send from Ballo's shared WhatsApp number only.
+  META_WHATSAPP_CONFIG_ID: z.preprocess(blankToUndefined, z.string().optional()),
   LINKEDIN_CLIENT_ID: z.preprocess(blankToUndefined, z.string().optional()),
   LINKEDIN_CLIENT_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
   TIKTOK_APP_ID: z.preprocess(blankToUndefined, z.string().optional()),

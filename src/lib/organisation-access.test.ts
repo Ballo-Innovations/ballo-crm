@@ -270,6 +270,9 @@ describe("the platform client", () => {
     "modules/platform/queries.ts",
     // E15-04: a public quote link (/quote/<token>) names its organisation by its token.
     "modules/quotes/mutations.ts",
+    // WhatsApp Embedded Signup: a business account belongs to one organisation only, so who
+    // owns it is a platform lookup; the organisation's name labels a mock-mode number.
+    "modules/whatsapp/store.ts",
   ];
 
   function files(dir: string): string[] {
