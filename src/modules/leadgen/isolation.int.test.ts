@@ -11,6 +11,7 @@ import { sealValue } from "@/modules/integrations/webhook-secrets/service";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { disconnectChannel } from "./channels/store";
+import { raiseOverdueInsights } from "./routing-store";
 import {
   acceptSuggestedLead,
   linkLeadIdentity,
@@ -356,6 +357,42 @@ describe("lead webhooks and connected channels stay inside the organisation (E13
     expect(await code(disconnectChannel(b.admin, { id: page.id }))).toBe("NOT_FOUND");
     expect(await b.org.db.channelConnection.count({ where: { id: page.id } })).toBe(0);
     expect(await a.org.db.channelConnection.count({ where: { id: page.id } })).toBe(1);
+  });
+});
+
+// E13-18: routing reads only the organisation's own members, territories and leads.
+describe("lead routing and the first-response timer", () => {
+  it("never gives A's lead to B's member, and B's overdue check cannot see A's lead", async () => {
+    // B has a rep working every RETAIL lead through a territory; A has no rule at all.
+    const bRep = await b.org.user("route-rep", "REP");
+    const team = await b.org.db.team.create({ data: { name: `${TAG} B team` } });
+    await b.org.db.teamMember.create({ data: { teamId: team.id, userId: bRep.id } });
+    await b.org.db.territory.create({
+      data: { name: `${TAG} B retail`, sectors: ["RETAIL"], regions: [], teamId: team.id },
+    });
+    const out = await ingestLead(
+      {
+        channel: "WEB_FORM",
+        company: `${TAG} Routed Shop`,
+        email: `x@${TAG}-routed.zm`,
+        sector: "RETAIL",
+      },
+      { actor: null, organisationId: a.org.id, now: AT },
+    );
+    const lead = await a.org.db.lead.findUniqueOrThrow({ where: { id: idOf(out) } });
+    expect(lead.ownerId).not.toBe(bRep.id);
+    expect(lead.slaDueAt).not.toBeNull();
+    // B cannot read A's lead or its deadline.
+    expect(await b.org.db.lead.count({ where: { id: lead.id } })).toBe(0);
+    // B's overdue check, long after A's deadline, raises nothing about A's lead.
+    const later = new Date(AT.getTime() + 30 * 86_400_000);
+    await raiseOverdueInsights(b.org.id, b.org.db, later);
+    expect(await b.org.db.insight.count({ where: { linkHref: `/leads?open=${lead.id}` } })).toBe(0);
+    expect(await raiseOverdueInsights(a.org.id, a.org.db, later)).toBeGreaterThan(0);
+    expect(await a.org.db.insight.count({ where: { linkHref: `/leads?open=${lead.id}` } })).toBe(1);
+    await b.org.db.territory.deleteMany({ where: { teamId: team.id } });
+    await b.org.db.teamMember.deleteMany({ where: { teamId: team.id } });
+    await b.org.db.team.delete({ where: { id: team.id } });
   });
 });
 

@@ -79,6 +79,8 @@ const LEAD_FIELDS = {
   contract: { select: { title: true, annualValue: true } },
   revisitAt: true,
   nurtureReason: true,
+  slaDueAt: true,
+  firstTouchAt: true,
   customFields: true,
   tasks: NEXT_STEP_SELECT,
 } as const;
