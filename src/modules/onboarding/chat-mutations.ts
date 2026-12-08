@@ -1,6 +1,11 @@
 // onboarding module - the "Just talk" setup chat's reads and writes. Each turn: role check ->
-// zod parse -> read (rules, then Brutus when the rules cannot tell) -> withAudit save to
-// Organisation.onboardingStep / onboardingDraft, so a reload resumes where it was.
+// zod parse -> read -> withAudit save to Organisation.onboardingStep / onboardingDraft, so a
+// reload resumes where it was.
+//
+// Brutus does the thinking, on every plan: it drafts the whole workspace from the first
+// description, makes any change the admin asks for in their own words, and re-reads the setup
+// against their website. The rules in chat-service.ts only take the commands that need no
+// thinking (undo, "rename X to Y", the pills) and stand in when Brutus is not there.
 
 import "server-only";
 
@@ -11,12 +16,11 @@ import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { extractStructured } from "@/lib/llm";
-import { assertCan } from "@/lib/rbac";
+import { assertCan, can } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
-import { PACKS } from "@/modules/industry/packs";
 import { fetchPage } from "@/modules/integrations/web/fetch-page";
-import type { FetchResult } from "@/modules/integrations/web/types";
+import { webSearch } from "@/modules/integrations/web/search";
+import type { FetchResult, SearchResult } from "@/modules/integrations/web/types";
 
 import {
   applyIntent,
@@ -24,17 +28,19 @@ import {
   MAX_TURN_TEXT,
   parseIntent,
   readChat,
+  setupChecklist,
+  setupOf,
   stepName,
   toOnboardingInput,
   withUserMessage,
   type ChatState,
+  type SetupChecklist,
   type Intent,
   type TurnContext,
 } from "./chat-service";
-import { completeOnboarding } from "./mutations";
-
-export const CHAT_INTENT_KIND = "ONBOARDING_CHAT_INTENT";
-export const CHAT_PRODUCTS_KIND = "ONBOARDING_SITE_PRODUCTS";
+import { brutusSetup, completeOnboarding } from "./mutations";
+import { buildRevisePrompt, buildSetupPrompt, MAX_SITE_TEXT } from "./service";
+import type { Setup } from "./types";
 
 const turnSchema = z.object({
   text: z
@@ -44,48 +50,35 @@ const turnSchema = z.object({
     .transform((t) => t.slice(0, MAX_TURN_TEXT)),
 });
 
-const ACTIONS = [
-  "setKind",
-  "rename",
-  "addStage",
-  "remove",
-  "setGroups",
-  "setWebsite",
-  "noWebsite",
-  "undo",
-  "unclear",
-] as const;
-
-/** What Brutus reads out of a message the rules could not place. Flat, as extraction needs. */
-const aiIntentSchema = z.object({
-  action: z.enum(ACTIONS).describe("What the person wants to do with their workspace setup."),
-  kind: z
-    .enum(PACKS.map((p) => p.key) as [string, ...string[]])
-    .optional()
-    .describe("For setKind: the kind of organisation."),
-  name: z.string().optional().describe("The stage, group or product they name."),
-  newName: z.string().optional().describe("For rename: the new name."),
-  after: z.string().optional().describe("For addStage: the stage it goes after."),
-  before: z.string().optional().describe("For addStage: the stage it goes before."),
-  groups: z
-    .array(z.string())
-    .optional()
-    .describe("For setGroups: the groups of people they serve."),
-  website: z.string().optional().describe("For setWebsite: the web address."),
-});
-
-const siteProductsSchema = z.object({
-  products: z
-    .array(z.string())
-    .optional()
-    .describe("Names of the programmes, services or products this organisation offers, at most 8."),
-});
+/** Searches of the organisation's own site while it is being set up, whatever its plan. */
+const SETUP_SEARCHES_PER_DAY = 6;
+/** Pages read beside the home page. */
+const SITE_EXTRA_PAGES = 2;
 
 export type ChatDeps = {
   fetch: (organisationId: string, url: string) => Promise<FetchResult>;
-  extract: typeof extractStructured;
+  /** Pages of one site that say what the organisation offers; empty when search is not there. */
+  search: (organisationId: string, host: string) => Promise<SearchResult[]>;
+  /** Brutus: a prompt in, a whole setup out; null when it cannot help. */
+  draft: (
+    org: { id: string; currency: string },
+    prompt: string,
+    description: string,
+  ) => Promise<{ setup: Setup; say?: string } | null>;
 };
-const defaultDeps: ChatDeps = { fetch: fetchPage, extract: extractStructured };
+
+const defaultDeps: ChatDeps = {
+  fetch: fetchPage,
+  search: async (organisationId, host) => {
+    const found = await webSearch(organisationId)(
+      `site:${host} programmes OR courses OR services OR products OR about`,
+      { limit: 6 },
+      { scope: `setup:${organisationId}`, dailyLimit: SETUP_SEARCHES_PER_DAY },
+    );
+    return found.results;
+  },
+  draft: (org, prompt, description) => brutusSetup(org, prompt, description),
+};
 
 async function orgOf(user: SessionUser) {
   const org = await platformDb.organisation.findUnique({
@@ -94,6 +87,7 @@ async function orgOf(user: SessionUser) {
       id: true,
       name: true,
       onboardedAt: true,
+      currency: true,
       onboardingStep: true,
       onboardingDraft: true,
     },
@@ -113,63 +107,66 @@ export async function getChat(user: SessionUser): Promise<ChatState> {
   return readChat(org.onboardingDraft) ?? initialChat(contextOf(user, org.name));
 }
 
-/** Brutus's reading of a message the rules could not place; null when Brutus is not there. */
-async function aiIntent(orgId: string, text: string, deps: ChatDeps): Promise<Intent | null> {
-  const got = await deps.extract(orgId, {
-    kind: CHAT_INTENT_KIND,
-    schema: aiIntentSchema,
-    source: text,
-    refId: orgId,
-  });
-  const v = got?.values;
-  if (!v?.action) return null;
-  switch (v.action) {
-    case "setKind":
-      return v.kind ? { type: "setKind", pack: v.kind } : null;
-    case "rename":
-      return v.name && v.newName ? { type: "rename", from: v.name, to: v.newName } : null;
-    case "addStage":
-      return v.name
-        ? {
-            type: "addStage",
-            name: v.name,
-            ...(v.after ? { after: v.after } : {}),
-            ...(v.before ? { before: v.before } : {}),
-          }
-        : null;
-    case "remove":
-      return v.name ? { type: "remove", name: v.name } : null;
-    case "setGroups":
-      return v.groups?.length ? { type: "setGroups", groups: v.groups } : null;
-    case "setWebsite":
-      return v.website ? { type: "setWebsite", url: v.website } : null;
-    case "noWebsite":
-      return { type: "noWebsite" };
-    case "undo":
-      return { type: "undo" };
-    default:
-      return null;
-  }
+/**
+ * The dock's "almost set up" checklist (D2), from the saved conversation. Null for anyone but an
+ * admin, and once the organisation is set up: then there is nothing to finish.
+ */
+export async function getSetupChecklist(user: SessionUser): Promise<SetupChecklist | null> {
+  if (!can(user, "admin.manage")) return null;
+  const org = await orgOf(user);
+  if (org.onboardedAt) return null;
+  return setupChecklist(org.onboardingDraft);
 }
 
-/** Product names read off the website, or null when it could not be read. Never throws. */
-async function siteProducts(orgId: string, url: string, deps: ChatDeps): Promise<string[] | null> {
+/**
+ * The readable text of the organisation's site: its home page, and up to two more of its own
+ * pages that a search of the site says are about what it offers. Null when the home page cannot
+ * be read. Never throws.
+ */
+async function readSite(
+  orgId: string,
+  url: string,
+  deps: ChatDeps,
+): Promise<{ host: string; text: string } | null> {
   try {
-    const page = await deps.fetch(orgId, url.startsWith("http") ? url : `https://${url}`);
-    if (!page.ok) return null;
-    const got = await deps.extract(orgId, {
-      kind: CHAT_PRODUCTS_KIND,
-      schema: siteProductsSchema,
-      source: page.page.text.slice(0, 20_000),
-      refId: page.page.contentHash,
-    });
-    const names = (got?.values.products ?? [])
-      .map((p) => p.trim())
-      .filter((p) => p && p.length <= 40);
-    return names.length ? [...new Set(names)].slice(0, 8) : null;
+    const home = await deps.fetch(orgId, url.startsWith("http") ? url : `https://${url}`);
+    if (!home.ok || !home.page.text.trim()) return null;
+    const host = new URL(home.page.finalUrl || url).host.replace(/^www\./, "");
+    const parts = [home.page.text.trim()];
+    const seen = new Set([home.page.finalUrl, home.page.url, url].map(bare));
+    const more = (await deps.search(orgId, host).catch(() => []))
+      .map((r) => r.url)
+      .filter((u) => hostOf(u) === host && !seen.has(bare(u)))
+      .slice(0, SITE_EXTRA_PAGES);
+    const pages = await Promise.all(more.map((u) => deps.fetch(orgId, u).catch(() => null)));
+    for (const page of pages)
+      if (page?.ok && page.page.text.trim()) parts.push(page.page.text.trim());
+    const each = Math.floor(MAX_SITE_TEXT / parts.length);
+    return { host, text: parts.map((t) => t.slice(0, each)).join("\n\n") };
   } catch {
     return null;
   }
+}
+
+const bare = (u: string) => u.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "");
+function hostOf(u: string): string | null {
+  try {
+    return new URL(u).host.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True when what the admin said is for Brutus to work out: anything the rules could not place,
+ * a change of kind, and (once Brutus has drafted the setup) a loose "add ..." that could mean
+ * a group, an offering or a stage.
+ */
+function forBrutus(intent: Intent, s: ChatState): boolean {
+  if (s.step === 0) return false;
+  if (intent.type === "unclear" || intent.type === "unknownKind") return true;
+  if (intent.type === "setKind") return true;
+  return intent.type === "setGroups" && s.ai !== null && s.pending !== "group";
 }
 
 /** One message from the admin: read it, apply it, save the conversation. ADMIN only. */
@@ -185,17 +182,51 @@ export async function chatTurn(
   if (org.onboardedAt) throw new AppError("CONFLICT", "This workspace is already set up.");
   const ctx = contextOf(user, org.name);
   const before = readChat(org.onboardingDraft) ?? initialChat(ctx);
+  const profile = (industry: string) => ({ company: org.name, industry, currency: org.currency });
 
   let intent = parseIntent(text, before);
-  if (intent.type === "unclear" || intent.type === "unknownKind") {
-    intent = (await aiIntent(org.id, text, d)) ?? intent;
+  let industry: string | undefined;
+  if (before.step === 0 && /^(something else|other|none of (these|those|them))$/i.test(text)) {
+    // Not a description yet: ask for one in their own words.
+    intent = { type: "ask", topic: "kind" };
+  } else if (before.step === 0 && (intent.type === "setKind" || intent.type === "unknownKind")) {
+    // The description: Brutus drafts the whole workspace from it.
+    const drafted = await d.draft(org, buildSetupPrompt(profile(text)), text);
+    if (drafted) {
+      intent = { type: "draft", setup: drafted.setup };
+      industry = text;
+    }
+  } else if (intent.type === "setWebsite" && before.step > 0) {
+    // The website: Brutus re-reads the setup against what the site says.
+    const site = await readSite(org.id, intent.url, d);
+    const current = setupOf(before);
+    const revised =
+      site && current
+        ? await d.draft(
+            org,
+            buildRevisePrompt({ profile: profile(before.desc), setup: current, site }),
+            before.desc,
+          )
+        : null;
+    if (revised) intent = { type: "revise", setup: revised.setup, site: intent.url };
+  } else if (forBrutus(intent, before)) {
+    const current = setupOf(before);
+    const revised = current
+      ? await d.draft(
+          org,
+          buildRevisePrompt({ profile: profile(before.desc), setup: current, ask: text }),
+          before.desc,
+        )
+      : null;
+    if (revised) {
+      intent = {
+        type: "revise",
+        setup: revised.setup,
+        ...(revised.say ? { say: revised.say } : {}),
+      };
+    }
   }
-  const products =
-    intent.type === "setWebsite" ? await siteProducts(org.id, intent.url, d) : undefined;
-  const after = applyIntent(withUserMessage(before, text), intent, {
-    ...ctx,
-    siteProducts: products,
-  });
+  const after = applyIntent(withUserMessage(before, text), intent, ctx);
 
   await withAudit(
     {
@@ -212,6 +243,8 @@ export async function chatTurn(
         data: {
           onboardingStep: stepName(after),
           onboardingDraft: JSON.parse(JSON.stringify(after)),
+          // What it said it does, kept for Settings' "Set up with Brutus" and the lead engine.
+          ...(industry ? { industry: industry.slice(0, 600) } : {}),
         },
       }),
   );

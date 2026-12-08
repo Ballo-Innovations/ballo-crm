@@ -97,6 +97,12 @@ export const setupSchema = z.object({
     .optional(),
   /** E21-03: the dashboard's figures, as Brutus proposed them; left out, the pack's default. */
   kpis: z.array(z.enum(KPI_KEYS)).max(MAX_KPIS).optional(),
+  /**
+   * The dashboard's figures in order, where some are built from this setup's own parts, named
+   * by name: "stage:<stage name>", "group:<group name>", "offer:<product code>", or a
+   * catalogue key. Wins over `kpis`; resolved to stored keys when the setup is saved.
+   */
+  figures: z.array(z.string().trim().min(1).max(100)).max(MAX_KPIS).optional(),
   /** E21-04: custom fields to create, as Brutus drafted them and the admin kept them. */
   customFields: z
     .array(defInputSchema)

@@ -62,6 +62,61 @@ export function defaultKpis(pack: string): readonly KpiKey[] {
 export const isKpiKey = (k: unknown): k is KpiKey =>
   typeof k === "string" && (KPI_KEYS as readonly string[]).includes(k);
 
+// ---- Figures built from the organisation's own setup ----
+//
+// Beside the catalogue, a dashboard may show figures made from what the organisation set up:
+// how many are at one of its stages, in one of its groups, or open for one of its offerings.
+// Stored in the same list as `stage:<stage key>`, `sector:<sector key>`, `product:<code>`.
+
+export const OWN_FIGURE_TYPES = ["stage", "sector", "product"] as const;
+export type OwnFigureType = (typeof OWN_FIGURE_TYPES)[number];
+export type OwnFigure = { type: OwnFigureType; ref: string };
+/** A catalogue key or an own figure, as stored. */
+export type DashboardKey = string;
+
+const OWN_FIGURE = /^(stage|sector|product):([^\s:][^:]{0,79})$/;
+
+export function parseOwnFigure(key: unknown): OwnFigure | null {
+  if (typeof key !== "string") return null;
+  const m = key.match(OWN_FIGURE);
+  return m ? { type: m[1] as OwnFigureType, ref: m[2]! } : null;
+}
+
+export const ownFigureKey = (f: OwnFigure): DashboardKey => `${f.type}:${f.ref}`;
+
+export const isDashboardKey = (k: unknown): k is DashboardKey =>
+  isKpiKey(k) || parseOwnFigure(k) !== null;
+
+/** Catalogue keys and own figures, each once, at most six, in the order given. */
+export function cleanDashboardKeys(raw: unknown): DashboardKey[] {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.filter(isDashboardKey))].slice(0, MAX_KPIS);
+}
+
+/**
+ * The figures the dashboard shows, own figures included: the organisation's list, else its
+ * pack's default. The forecast goes when the organisation has it switched off (E20-06).
+ */
+export function resolveDashboardKeys(
+  stored: readonly string[],
+  pack: string,
+  disabledFeatures: readonly string[] = [],
+): DashboardKey[] {
+  const own = cleanDashboardKeys(stored);
+  const list = own.length ? own : [...defaultKpis(pack)];
+  return disabledFeatures.includes("forecast") ? list.filter((k) => k !== "forecast") : list;
+}
+
+/** The words an own figure is labelled with. */
+export type OwnFigureWords = { dealMany: string; accountMany: string };
+
+/** "Admissions at Campus tour", "Families in Primary", "Open admissions for Grade 8". */
+export function ownFigureLabel(type: OwnFigureType, name: string, w: OwnFigureWords): string {
+  if (type === "stage") return `${w.dealMany} at ${name}`;
+  if (type === "sector") return `${w.accountMany} in ${name}`;
+  return `Open ${w.dealMany.toLowerCase()} for ${name}`;
+}
+
 /** Known keys, each once, at most six, in the order given. */
 export function cleanKpis(raw: unknown): KpiKey[] {
   if (!Array.isArray(raw)) return [];

@@ -117,7 +117,6 @@ export async function switchOrganisationAction(organisationId: string): Promise<
     throw new AppError("NOT_FOUND", "That organisation isn't available.");
   }
   await updateSession({ organisationId } as Parameters<typeof updateSession>[0]);
-  redirect(HOME_PATH);
 }
 
 export type NewOrganisationState = { error?: string; fieldErrors?: Record<string, string> };

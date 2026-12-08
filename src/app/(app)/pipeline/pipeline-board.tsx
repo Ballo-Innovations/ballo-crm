@@ -1,9 +1,9 @@
 "use client";
 
 import { useWord } from "@/components/industry/industry-provider";
-import { withArticle } from "@/modules/industry/service";
 import { Term } from "@/components/shared/term";
 import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   DndContext,
@@ -23,7 +23,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
-import { EmptyState, ErrorState, GhostRows, NoResults } from "@/components/shared/page-states";
+import { ErrorState, GhostRows, NoResults } from "@/components/shared/page-states";
 import { GradeBadge, Pill } from "@/components/shared/pills";
 import { NextStepLine } from "@/components/tasks/next-step";
 import { useFormat } from "@/components/shared/organisation-locale";
@@ -330,23 +330,14 @@ export function PipelineBoard({
           {announce}
         </p>
         {result.grandTotal === 0 ? (
-          <div className="bg-card rounded-card p-4 md:p-[26px]">
-            <EmptyState
-              title={`No ${w("deal", { plural: true, lower: true })} yet`}
-              text={`Convert a qualified ${w("lead", { lower: true })}, or add ${withArticle(w("deal", { lower: true }))} from ${withArticle(w("account", { lower: true }))}, and it lands here.`}
-              actions={
-                canCreate ? (
-                  <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
-                    {`Add ${w("deal", { lower: true })}`}
-                  </AppButton>
-                ) : (
-                  <AppButton variant="secondary" onClick={() => router.push("/leads")}>
-                    Go to leads
-                  </AppButton>
-                )
-              }
-            />
-          </div>
+          <EmptyBoard
+            columns={columns.map((c) => ({ stage: c.stage, label: STAGE_LABEL[c.stage] }))}
+            deal={w("deal", { lower: true })}
+            lead={w("lead", { lower: true })}
+            leads={w("lead", { plural: true, lower: true })}
+            canCreate={canCreate}
+            onAdd={() => setOpen("new")}
+          />
         ) : (
           <>
             <FilterBar
@@ -544,6 +535,85 @@ export function PipelineBoard({
         />
       )}
     </DockedSplit>
+  );
+}
+
+/**
+ * P1: a pipeline with nothing in it yet. Every stage from setup is a column with a count of 0,
+ * and the first holds one dashed card that starts the first record.
+ */
+function EmptyBoard({
+  columns,
+  deal,
+  lead,
+  leads,
+  canCreate,
+  onAdd,
+}: {
+  columns: { stage: StageKey; label: string }[];
+  deal: string;
+  lead: string;
+  leads: string;
+  canCreate: boolean;
+  onAdd: () => void;
+}) {
+  return (
+    <div
+      data-testid="empty-board"
+      className={cn(
+        "-mx-4 grid snap-x snap-mandatory scroll-px-4 auto-cols-[82%] grid-flow-col gap-3 overflow-x-auto px-4 pb-1",
+        "md:mx-0 md:snap-none md:scroll-px-0 md:grid-flow-row md:grid-cols-[repeat(var(--stage-columns),minmax(200px,1fr))] md:px-0",
+        "md:min-h-0 md:flex-1 md:grid-rows-1",
+      )}
+      style={{ "--stage-columns": columns.length } as React.CSSProperties}
+    >
+      {columns.map((col, i) => (
+        <section
+          key={col.stage}
+          aria-label={col.label}
+          className="flex min-h-[360px] snap-start flex-col gap-2 rounded-[22px] bg-[color-mix(in_srgb,var(--card)_35%,transparent)] p-2.5"
+        >
+          <h2 className="px-1.5 pt-1 text-[15px] font-semibold">
+            {col.label}
+            <span
+              data-testid="column-count"
+              className="bg-card ml-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
+            >
+              0
+            </span>
+          </h2>
+          {i === 0 && (
+            <div className="border-bar2 text-mute flex flex-col items-start gap-2 rounded-[16px] border-[1.5px] border-dashed p-3.5 text-[13px] leading-snug">
+              <b className="text-ink text-sm">{`Your first ${deal} starts here`}</b>
+              {canCreate ? (
+                <>
+                  <span>
+                    Add one by hand, or{" "}
+                    <Link
+                      href="/leads"
+                      className="text-ink font-semibold underline underline-offset-2"
+                    >
+                      import a spreadsheet
+                    </Link>{" "}
+                    {`of ${leads}.`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onAdd}
+                    className="bg-ink text-main focus-visible:ring-signal mt-0.5 inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[13px] font-semibold outline-none focus-visible:ring-2"
+                  >
+                    <Plus aria-hidden className="size-3.5" strokeWidth={2.6} />
+                    {`Add ${deal}`}
+                  </button>
+                </>
+              ) : (
+                <span>{`Convert a qualified ${lead} and it lands here.`}</span>
+              )}
+            </div>
+          )}
+        </section>
+      ))}
+    </div>
   );
 }
 

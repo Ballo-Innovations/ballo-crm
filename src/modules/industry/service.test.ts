@@ -191,5 +191,8 @@ describe("withArticle", () => {
     expect(withArticle("enquiry")).toBe("an enquiry");
     expect(withArticle("admission")).toBe("an admission");
     expect(withArticle("household")).toBe("a household");
+    expect(withArticle("university")).toBe("a university");
+    expect(withArticle("NGO")).toBe("an NGO");
+    expect(withArticle("umbrella body")).toBe("an umbrella body");
   });
 });

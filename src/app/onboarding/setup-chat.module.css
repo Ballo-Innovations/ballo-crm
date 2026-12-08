@@ -224,7 +224,7 @@
 }
 .kpis {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .kpi,
@@ -495,6 +495,14 @@
   font-size: 14px;
   color: var(--mute);
   overflow-wrap: anywhere;
+}
+.working {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mute);
 }
 .dots {
   font-size: 24px;

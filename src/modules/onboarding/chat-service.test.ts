@@ -5,12 +5,14 @@ import { LOST_STAGE, WON_STAGE, stageSettingsSchema } from "@/modules/pipeline/t
 import {
   applyIntent,
   CHAT_MAX_STAGES,
+  describeChange,
   initialChat,
   kindFrom,
   parseIntent,
   previewOf,
   productCodes,
   readChat,
+  setupChecklist,
   spacedProbabilities,
   summaryLine,
   toOnboardingInput,
@@ -18,7 +20,8 @@ import {
   withUserMessage,
   type ChatState,
 } from "./chat-service";
-import { onboardingSchema } from "./types";
+import { acceptSetupReply } from "./service";
+import { onboardingSchema, type Setup } from "./types";
 
 const ctx = { company: "Kafue Valley College", firstName: "Mutale" };
 
@@ -288,5 +291,282 @@ describe("choosing several groups at once", () => {
     s = turn(s, "Families, Youth");
     expect(s.groups).toEqual(["Families", "Youth"]);
     expect(s.step).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------- Brutus's drafts
+
+/** A setup as Brutus sends it, through the same check its real reply goes through. */
+function drafted(change: Record<string, unknown> = {}): Setup {
+  const checked = acceptSetupReply(
+    JSON.stringify({
+      stages: [
+        { name: "Application", probability: 20 },
+        { name: "Interview", probability: 50 },
+        { name: "Offer", probability: 80 },
+      ],
+      won: "Registered",
+      lost: "Withdrew",
+      sectors: ["Undergraduate", "Postgraduate"],
+      products: [
+        { code: "BSCN", name: "BSc Nursing", category: "Degree", pricePerYear: 30000 },
+        { code: "DIPA", name: "Diploma in Agriculture", category: "Diploma", pricePerYear: 18000 },
+      ],
+      kpis: ["stage:Interview", "newLeads", "group:Postgraduate", "offer:BSCN"],
+      customFields: [{ entity: "CONTACT", label: "Student number", type: "TEXT" }],
+      profile: {
+        serves: "PEOPLE",
+        goalUnit: { one: "Enrolment", many: "Enrolments" },
+        kind: "University",
+        base: "school",
+        nouns: {
+          account: { one: "Student", many: "Students" },
+          lead: { one: "Applicant", many: "Applicants" },
+        },
+        off: ["quotes"],
+      },
+      ...change,
+    }),
+    "ZMW",
+    "a university",
+  );
+  if (!checked.ok) throw new Error(checked.reason);
+  return JSON.parse(checked.text) as Setup;
+}
+const apply = (s: ChatState, text: string, intent: Parameters<typeof applyIntent>[1]) =>
+  applyIntent(withUserMessage(s, text), intent, ctx);
+const draftedChat = () =>
+  apply(initialChat(ctx), "We are a university", { type: "draft", setup: drafted() });
+
+describe("a workspace Brutus drafted", () => {
+  it("takes its words, stages, groups and offerings, and asks for the website next", () => {
+    const s = draftedChat();
+    expect(s.step).toBe(2);
+    expect(s.pack).toBe("school");
+    expect(s.stages).toEqual(["Application", "Interview", "Offer"]);
+    expect(s.won).toBe("Registered");
+    expect(s.groups).toEqual(["Undergraduate", "Postgraduate"]);
+    expect(s.products).toEqual(["BSc Nursing", "Diploma in Agriculture"]);
+    const p = previewOf(s);
+    // The school template says Families and Enquiries; this university does not.
+    expect(p.nav.map((n) => n.now)).toEqual(expect.arrayContaining(["Students", "Applicants"]));
+    expect(p.nav.map((n) => n.now)).not.toContain("Families");
+    expect(lastB(s).text).toContain("**a university**");
+    expect(lastB(s).text).toContain("**Students**");
+    expect(lastB(s)).toMatchObject({ ask: expect.stringContaining("website") });
+  });
+
+  it("previews the dashboard figures built from its own stage, group and offering", () => {
+    expect(previewOf(draftedChat()).kpis).toEqual([
+      "Admissions at Interview",
+      "New applicants",
+      "Students in Postgraduate",
+      "Open admissions for BSc Nursing",
+    ]);
+  });
+
+  it("saves the draft's detail by name: chances, prices, features, fields and figures", () => {
+    const input = toOnboardingInput(draftedChat())!;
+    expect(onboardingSchema.safeParse(input).success).toBe(true);
+    expect(input.stages.map((r) => r.probability)).toEqual([0.2, 0.5, 0.8, 1, 0]);
+    expect(input.products[0]).toMatchObject({
+      code: "BSCN",
+      category: "Degree",
+      listPrice: 3000000,
+    });
+    expect(input.profile).toMatchObject({ serves: "PEOPLE", disabledFeatures: ["quotes"] });
+    expect(input.profile?.goalUnit).toEqual({ one: "Enrolment", many: "Enrolments" });
+    expect(input.customFields?.[0]).toMatchObject({ label: "Student number" });
+    expect(input.figures).toEqual([
+      "stage:Interview",
+      "newLeads",
+      "group:Postgraduate",
+      "offer:BSCN",
+    ]);
+  });
+
+  it("keeps a figure pointing at a stage the admin renames, and drops one whose stage goes", () => {
+    let s = turn(draftedChat(), "rename Interview to Selection day");
+    expect(toOnboardingInput(s)!.figures).toContain("stage:Selection day");
+    expect(toOnboardingInput(s)!.stages[1]).toMatchObject({
+      name: "Selection day",
+      probability: 0.5,
+    });
+    s = turn(s, "remove Selection day");
+    expect(toOnboardingInput(s)!.figures).toEqual(["newLeads", "group:Postgraduate", "offer:BSCN"]);
+  });
+
+  it("gives a stage the admin adds a chance of its own, without failing the setup", () => {
+    const s = turn(draftedChat(), "add a stage called Open day after Application");
+    const input = toOnboardingInput(s)!;
+    expect(onboardingSchema.safeParse(input).success).toBe(true);
+    expect(input.stages.map((r) => r.name).slice(0, 4)).toEqual([
+      "Application",
+      "Open day",
+      "Interview",
+      "Offer",
+    ]);
+  });
+
+  it("applies a change Brutus made, says exactly what changed, and can undo it", () => {
+    const before = draftedChat();
+    const revised = drafted({
+      sectors: ["Undergraduate", "Postgraduate", "Evening students"],
+      profile: {
+        serves: "PEOPLE",
+        kind: "University",
+        base: "school",
+        nouns: {
+          account: { one: "Learner", many: "Learners" },
+          lead: { one: "Applicant", many: "Applicants" },
+        },
+        off: ["quotes"],
+      },
+    });
+    const s = apply(before, "call students learners, and we also teach evening students", {
+      type: "revise",
+      setup: revised,
+      say: "Brutus's own words are not used when something changed.",
+    });
+    expect(s.groups).toContain("Evening students");
+    expect(lastB(s).text).toContain("Students is now **Learners**");
+    expect(lastB(s).text).toContain("Added **Evening students**");
+    expect(lastB(s).text).not.toContain("own words");
+    // The same figures under a new word are not announced as a new dashboard.
+    expect(lastB(s).text).not.toContain("Your dashboard will show");
+    expect(s.step).toBe(2);
+    const undone = turn(s, "undo");
+    expect(undone.groups).toEqual(before.groups);
+    expect(previewOf(undone).nav.map((n) => n.now)).toContain("Students");
+  });
+
+  it("says Brutus's sentence, and makes no undo point, when nothing changed", () => {
+    const before = draftedChat();
+    const s = apply(before, "what is a stage?", {
+      type: "revise",
+      setup: drafted(),
+      say: "A stage is one step people move through on the way to enrolling.",
+    });
+    expect(lastB(s).text).toBe("A stage is one step people move through on the way to enrolling.");
+    expect(s.history).toHaveLength(before.history.length);
+  });
+
+  it("finishes the questions when the website has been read", () => {
+    const s = apply(draftedChat(), "kabweuni.example", {
+      type: "revise",
+      site: "https://kabweuni.example",
+      setup: drafted({
+        products: [
+          { code: "BSCN", name: "BSc Nursing", category: "Degree", pricePerYear: 30000 },
+          { code: "BEDP", name: "BEd Primary", category: "Degree", pricePerYear: 28000 },
+        ],
+      }),
+    });
+    expect(s.step).toBe(3);
+    expect(s.site).toBe("https://kabweuni.example");
+    expect(lastB(s).text).toMatch(/^I read kabweuni\.example\. /);
+    expect(lastB(s).text).toContain("Added **BEd Primary**");
+    expect(lastB(s).text).toContain("Removed **Diploma in Agriculture**");
+  });
+
+  it("keeps what it drafted when there is no website", () => {
+    const s = turn(draftedChat(), "We don't have one");
+    expect(s.step).toBe(3);
+    expect(s.products).toEqual(["BSc Nursing", "Diploma in Agriculture"]);
+    expect(lastB(s).text).toBe("No problem. Everything is set from what you told me.");
+  });
+
+  it("survives a reload: the saved conversation reads back with the draft", () => {
+    const s = draftedChat();
+    const back = readChat(JSON.parse(JSON.stringify(s)));
+    expect(back?.ai?.profile?.vocabulary.kind).toBe("University");
+    expect(previewOf(back!).kpis).toEqual(previewOf(s).kpis);
+  });
+
+  it("reads a conversation saved before drafts existed", () => {
+    const old: Record<string, unknown> = { ...talk("We're a church") };
+    delete old.ai;
+    expect(readChat(JSON.parse(JSON.stringify(old)))?.ai).toBeNull();
+  });
+});
+
+describe("describeChange", () => {
+  it("finds nothing between a state and itself", () => {
+    const s = draftedChat();
+    expect(describeChange(s, s)).toEqual([]);
+  });
+
+  it("names a renamed stage, a removed group and a new dashboard", () => {
+    const a = draftedChat();
+    const b = apply(a, "x", {
+      type: "revise",
+      setup: drafted({
+        stages: [
+          { name: "Application", probability: 20 },
+          { name: "Assessment", probability: 50 },
+          { name: "Offer", probability: 80 },
+        ],
+        sectors: ["Undergraduate"],
+        kpis: ["stage:Assessment", "newLeads"],
+      }),
+    });
+    const text = describeChange(a, b).join(" ");
+    expect(text).toContain("Stage Interview is now **Assessment**");
+    expect(text).toContain("Removed **Postgraduate**");
+    expect(text).toContain("Your dashboard will show Admissions at Assessment and New applicants");
+  });
+});
+
+describe("figures without Brutus", () => {
+  it("come from the organisation's own journey when it is not a sales team", () => {
+    const s = talk("We're a church", "Families", "We don't have one");
+    const figures = toOnboardingInput(s)!.figures!;
+    expect(figures[0]).toBe("newLeads");
+    expect(figures.filter((f) => f.startsWith("stage:"))).toHaveLength(2);
+    expect(figures.every((f) => !f.startsWith("stage:") || s.stages.includes(f.slice(6)))).toBe(
+      true,
+    );
+  });
+
+  it("leave a business on the sales strip", () => {
+    const s = talk("We're a business", "Mining", "We don't have one");
+    expect(toOnboardingInput(s)!.figures).toBeUndefined();
+  });
+});
+
+describe("setupChecklist (the dock's checklist, D2)", () => {
+  const state = (s: ChatState) => setupChecklist(JSON.parse(JSON.stringify(s)));
+
+  it("is a setup not started when there is no saved draft", () => {
+    const c = setupChecklist(null);
+    expect(c).toMatchObject({ done: 0, total: 3 });
+    expect(c.steps.map((x) => x.label)).toEqual(["About you", "Who you serve", "What you offer"]);
+    expect(c.steps.map((x) => x.current)).toEqual([true, false, false]);
+    expect(c.steps.every((x) => !x.done && x.detail === null)).toBe(true);
+  });
+
+  it("treats an unreadable draft as not started", () => {
+    expect(setupChecklist({ v: 99, junk: true })).toMatchObject({ done: 0 });
+  });
+
+  it("ticks each step as the saved chat answers it, and says what was chosen", () => {
+    let s = talk("We're a school or college");
+    let c = state(s);
+    expect(c.done).toBe(1);
+    expect(c.steps[0]).toMatchObject({ done: true, current: false });
+    expect(c.steps[0]!.detail).toBe("school or college, 6 stages");
+    expect(c.steps[1]).toMatchObject({ done: false, current: true, detail: null });
+
+    s = turn(s, "Skip");
+    c = state(s);
+    expect(c.done).toBe(2);
+    expect(c.steps[1]!.detail).toBe("No sections");
+    expect(c.steps[2]!.current).toBe(true);
+
+    s = turn(s, "We don't have one");
+    c = state(s);
+    expect(c.done).toBe(3);
+    expect(c.steps.some((x) => x.current)).toBe(false);
+    expect(c.steps[2]!.detail).toMatch(/^3 /);
   });
 });

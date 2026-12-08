@@ -7,13 +7,34 @@ import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ErrorState } from "@/components/shared/page-states";
 import { saveDashboardKpisAction } from "@/modules/dashboards/actions";
-import { KPI_CATALOGUE, KPI_KEYS, MAX_KPIS, type KpiKey } from "@/modules/dashboards/kpis";
+import {
+  isKpiKey,
+  KPI_CATALOGUE,
+  KPI_KEYS,
+  MAX_KPIS,
+  type DashboardKey,
+} from "@/modules/dashboards/kpis";
+
+/** A figure built from the organisation's own stages, groups or offerings. */
+export type OwnOption = { key: DashboardKey; type: string; name: string; label: string };
+
+const OWN_ABOUT: Record<string, string> = {
+  stage: "How many are at this stage now",
+  sector: "How many you serve in this group",
+  product: "How many are open for this offering",
+};
 
 /**
  * E21-03: Settings, Dashboard. The figures on the executive dashboard, in order: add from the
- * catalogue, move up or down, remove. Up to six.
+ * catalogue or from your own stages, groups and offerings, move up or down, remove. Up to six.
  */
-export function DashboardTab({ kpis }: { kpis: KpiKey[] | "error" }) {
+export function DashboardTab({
+  kpis,
+  own = [],
+}: {
+  kpis: DashboardKey[] | "error";
+  own?: OwnOption[];
+}) {
   if (kpis === "error") {
     return (
       <ErrorState
@@ -23,15 +44,25 @@ export function DashboardTab({ kpis }: { kpis: KpiKey[] | "error" }) {
       />
     );
   }
-  return <Picker initial={kpis} />;
+  return <Picker initial={kpis} own={own} />;
 }
 
-function Picker({ initial }: { initial: KpiKey[] }) {
-  const [list, setList] = useState<KpiKey[]>(initial);
+function Picker({ initial, own }: { initial: DashboardKey[]; own: OwnOption[] }) {
+  const [list, setList] = useState<DashboardKey[]>(initial);
+  const ownByKey = new Map(own.map((o) => [o.key, o]));
+  const titleOf = (k: DashboardKey) =>
+    isKpiKey(k) ? KPI_CATALOGUE[k].title : (ownByKey.get(k)?.label ?? "A figure no longer set up");
+  const aboutOf = (k: DashboardKey) =>
+    isKpiKey(k)
+      ? KPI_CATALOGUE[k].about
+      : ownByKey.has(k)
+        ? OWN_ABOUT[ownByKey.get(k)!.type]
+        : "Its stage, group or offering was removed. It is not shown.";
+  const ownRest = own.filter((o) => !list.includes(o.key));
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, start] = useTransition();
   const changed = list.join() !== initial.join();
-  const rest = KPI_KEYS.filter((k) => !list.includes(k));
+  const rest = KPI_KEYS.filter((k) => !list.includes(k as DashboardKey));
   const full = list.length >= MAX_KPIS;
 
   const move = (i: number, by: number) =>
@@ -66,15 +97,15 @@ function Picker({ initial }: { initial: KpiKey[] }) {
           <li key={k} className="bg-main flex items-center gap-2 rounded-2xl py-2 ps-4 pe-2">
             <span className="text-mute w-5 shrink-0 text-sm tabular-nums">{i + 1}</span>
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold">{KPI_CATALOGUE[k].title}</span>
-              <span className="text-mute block text-xs">{KPI_CATALOGUE[k].about}</span>
+              <span className="block text-sm font-semibold">{titleOf(k)}</span>
+              <span className="text-mute block text-xs">{aboutOf(k)}</span>
             </span>
             <button
               type="button"
               className={iconBtn}
               disabled={i === 0}
               onClick={() => move(i, -1)}
-              aria-label={`Move ${KPI_CATALOGUE[k].title} up`}
+              aria-label={`Move ${titleOf(k)} up`}
             >
               <ArrowUp aria-hidden className="size-4" />
             </button>
@@ -83,7 +114,7 @@ function Picker({ initial }: { initial: KpiKey[] }) {
               className={iconBtn}
               disabled={i === list.length - 1}
               onClick={() => move(i, 1)}
-              aria-label={`Move ${KPI_CATALOGUE[k].title} down`}
+              aria-label={`Move ${titleOf(k)} down`}
             >
               <ArrowDown aria-hidden className="size-4" />
             </button>
@@ -92,7 +123,7 @@ function Picker({ initial }: { initial: KpiKey[] }) {
               className={iconBtn}
               disabled={list.length === 1}
               onClick={() => setList((l) => l.filter((x) => x !== k))}
-              aria-label={`Remove ${KPI_CATALOGUE[k].title}`}
+              aria-label={`Remove ${titleOf(k)}`}
             >
               <X aria-hidden className="size-4" />
             </button>
@@ -121,6 +152,27 @@ function Picker({ initial }: { initial: KpiKey[] }) {
             </li>
           ))}
         </ul>
+        {ownRest.length > 0 && (
+          <>
+            <h4 className="text-mute mt-4 text-sm font-semibold">From your own setup</h4>
+            <ul className="mt-2 flex flex-wrap gap-2" data-testid="kpis-own-available">
+              {ownRest.map((o) => (
+                <li key={o.key}>
+                  <button
+                    type="button"
+                    disabled={full}
+                    title={OWN_ABOUT[o.type]}
+                    onClick={() => setList((l) => [...l, o.key])}
+                    className="border-line hover:bg-soft inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold disabled:opacity-40"
+                  >
+                    <Plus aria-hidden className="size-3.5" />
+                    {o.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
 
       {problem && (

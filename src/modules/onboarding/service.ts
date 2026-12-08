@@ -2,7 +2,7 @@
 //
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file.
 
-import { currencyName, DEFAULT_CURRENCY, toMinorUnits } from "@/lib/money";
+import { currencyName, DEFAULT_CURRENCY, fromMinorUnits, toMinorUnits } from "@/lib/money";
 import { acceptDraftRules, draftRulesPromptLines } from "@/modules/intelligence/rules/service";
 import { isOpenStage } from "@/modules/pipeline/service";
 import {
@@ -15,7 +15,7 @@ import {
 } from "@/modules/pipeline/types";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 import { defInputSchema, type DefInput } from "@/modules/customfields/types";
-import { cleanKpis, KPI_CATALOGUE, KPI_KEYS, MAX_KPIS } from "@/modules/dashboards/kpis";
+import { cleanKpis, isKpiKey, KPI_CATALOGUE, KPI_KEYS, MAX_KPIS } from "@/modules/dashboards/kpis";
 import { DEFAULT_PACK } from "@/modules/industry/packs";
 import { wordSchema } from "@/modules/industry/types";
 import { acceptProfile, profilePromptLines, templateProfile } from "@/modules/industry/profile";
@@ -100,6 +100,7 @@ export function buildSetupPrompt(profile: BusinessProfile): string {
     `What it does and for whom: ${profile.industry}`,
     "",
     "Propose the journey the people or organisations it serves go through, the groups they fall into and a starter list of what it offers.",
+    "Take every word from what this organisation says about itself, not from a typical one of its kind. A university or college serves students and applicants, not families; a primary school may serve families and parents; a clinic patients; a club members or players. When unsure, use the plainest word that is certainly true of it.",
     `Propose its open pipeline stages, in the order someone moves through them towards the goal (a sale, a membership, an enrolment, a donation...): between ${MIN_OPEN_STAGES} and ${MAX_OPEN_STAGES}, usually four to six. Won and lost are added after them; do not list them, but name them in "won" (the goal reached, for example "Became a member", "Enrolled", "Closed won") and "lost" (for example "Moved on", "Did not enrol", "Closed lost").`,
     `Give each stage a short name this organisation's own people would use (at most 40 characters, each different) and a chance of reaching the goal in percent (1 to 99) that never goes down from one stage to the next. A common start is ${DEFAULT_STAGES.filter(
       (s) => isOpenStage(s.stage),
@@ -109,12 +110,12 @@ export function buildSetupPrompt(profile: BusinessProfile): string {
     `Propose between 3 and ${MAX_SETUP_SECTORS} groups (sectors) those it serves fall into, each a short name of at most 40 characters, most important first. For a company selling to businesses the standard ones fit: ${DEFAULT_SECTORS.map((s) => s.name).join(", ")}.`,
     `Propose at most ${MAX_SETUP_PRODUCTS} products, services or programmes it offers (none is fine): a short code (letters and digits, at most 12), a name, a category and a typical annual price (0 when free) in ${currencyName(profile.currency ?? DEFAULT_CURRENCY)} (${profile.currency ?? DEFAULT_CURRENCY}).`,
     `Propose at most ${MAX_SETUP_FIELDS} custom fields this organisation would want to keep that a CRM does not have already (none is fine), each on ACCOUNT, CONTACT, LEAD or OPPORTUNITY, with a label of at most 60 characters and a type of TEXT, NUMBER, DATE, BOOLEAN (yes or no) or SELECT (SELECT lists its choices, two or more). A football club might keep a player's date of birth and age group; a church a member's baptism date.`,
-    `Pick between 3 and ${MAX_KPIS} figures for its dashboard, most important first, from: ${KPI_KEYS.map((k) => `${k} (${KPI_CATALOGUE[k].about.toLowerCase()})`).join("; ")}.`,
+    `Pick between 3 and ${MAX_KPIS} figures for its dashboard, most important first, as "kpis". Prefer figures built from the setup you are proposing, because they show this organisation its own work: "stage:<one of your stage names>" (how many are at that stage now), "group:<one of your group names>" (how many it serves in that group) or "offer:<one of your product codes>" (how many are open for that offering). You may mix in general figures from: ${KPI_KEYS.map((k) => `${k} (${KPI_CATALOGUE[k].about.toLowerCase()})`).join("; ")}.`,
     ...draftRulesPromptLines(),
     ...profilePromptLines(),
     "",
     "Reply with JSON only, no other text, in exactly this shape:",
-    '{"stages":[{"name":"...","probability":10}],"won":"...","lost":"...","sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}],"kpis":["newLeads","..."],"customFields":[{"entity":"CONTACT","label":"...","type":"SELECT","options":["...","..."]}],"rules":[{"has":["..."],"recommend":"...","probability":40,"reason":"..."}],"profile":{"serves":"BOTH","goalUnit":null,"kind":"...","base":"custom","nouns":{"account":{"one":"...","many":"..."}},"labels":{"tier":{"TIER1":"..."}},"off":["..."]}}',
+    '{"stages":[{"name":"...","probability":10}],"won":"...","lost":"...","sectors":["..."],"products":[{"code":"...","name":"...","category":"...","pricePerYear":0}],"kpis":["stage:...","newLeads","group:..."],"customFields":[{"entity":"CONTACT","label":"...","type":"SELECT","options":["...","..."]}],"rules":[{"has":["..."],"recommend":"...","probability":40,"reason":"..."}],"profile":{"serves":"BOTH","goalUnit":null,"kind":"...","base":"custom","nouns":{"account":{"one":"...","many":"..."}},"labels":{"tier":{"TIER1":"..."}},"off":["..."]}}',
   ].join("\n");
 }
 
@@ -217,12 +218,23 @@ export function acceptSetupReply(
     json.profile === undefined
       ? templateProfile(description)
       : acceptProfile(json.profile, description);
+  const figures = acceptFigures(json.kpis, {
+    stages: proposed.map((p) => p.name),
+    groups: Array.isArray(sectors) ? (sectors as string[]) : [],
+    products: products.flatMap((p) =>
+      isRecord(p) && typeof p.code === "string" && typeof p.name === "string"
+        ? [{ code: p.code, name: p.name }]
+        : [],
+    ),
+  });
   const parsed = setupSchema.safeParse({
     stages,
     sectors,
     customFields: acceptDraftFields(json.customFields),
-    // E21-03: figures from the catalogue only; none left means the pack's default.
+    // E21-03: figures from the catalogue; none left means the pack's default.
     ...(cleanKpis(json.kpis).length ? { kpis: cleanKpis(json.kpis) } : {}),
+    // And the ones built from this setup's own stages, groups and offerings.
+    ...(figures.some((f) => !isKpiKey(f)) ? { figures } : {}),
     products,
     rules: drafted.rules,
     profile,
@@ -251,6 +263,160 @@ export function acceptDraftFields(raw: unknown): DefInput[] {
     if (kept.length === MAX_SETUP_FIELDS) break;
   }
   return kept;
+}
+
+/** What a figure built from the setup may name. */
+export type FigureNames = {
+  stages: readonly string[];
+  groups: readonly string[];
+  products: readonly { code: string; name: string }[];
+};
+
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * The dashboard figures in a setup reply, in order: catalogue keys, and figures built from the
+ * setup that name one of its own open stages, groups or products. One that names anything else
+ * is dropped (Brutus cannot invent a figure about something that is not set up). At most six.
+ */
+export function acceptFigures(raw: unknown, names: FigureNames): string[] {
+  if (!Array.isArray(raw)) return [];
+  const kept: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    let figure: string | null = null;
+    const m = item.trim().match(/^(stage|group|sector|offer|product):\s*(.+)$/i);
+    if (isKpiKey(item.trim())) figure = item.trim();
+    else if (m) {
+      const type = m[1]!.toLowerCase();
+      const ref = m[2]!.trim();
+      if (type === "stage") {
+        const hit = names.stages.find((x) => sameText(x, ref));
+        if (hit) figure = `stage:${hit}`;
+      } else if (type === "group" || type === "sector") {
+        const hit = names.groups.find((x) => sameText(x, ref));
+        if (hit) figure = `group:${hit}`;
+      } else {
+        const hit = names.products.find((p) => sameText(p.code, ref) || sameText(p.name, ref));
+        if (hit) figure = `offer:${hit.code}`;
+      }
+    }
+    if (figure && !kept.includes(figure)) kept.push(figure);
+    if (kept.length === MAX_KPIS) break;
+  }
+  return kept;
+}
+
+/**
+ * A setup in the shape Brutus replies in, so it can be handed back for a change. Rules are left
+ * out: they are proposed afresh, since they name products that may change.
+ */
+export function setupAsReply(setup: Setup, currency: string = DEFAULT_CURRENCY): unknown {
+  const open = setup.stages.filter((s) => s.stage !== WON_STAGE && s.stage !== LOST_STAGE);
+  const named = (key: string) => setup.stages.find((s) => s.stage === key)?.name;
+  const v = setup.profile?.vocabulary ?? {};
+  return {
+    stages: open.map((s) => ({ name: s.name, probability: Math.round(s.probability * 100) })),
+    won: named(WON_STAGE),
+    lost: named(LOST_STAGE),
+    sectors: setup.sectors ?? [],
+    products: setup.products.map((p) => ({
+      code: p.code,
+      name: p.name,
+      category: p.category,
+      pricePerYear: fromMinorUnits(p.listPrice, currency),
+    })),
+    kpis: setup.figures ?? setup.kpis ?? [],
+    customFields: setup.customFields ?? [],
+    ...(setup.profile
+      ? {
+          profile: {
+            serves: setup.profile.serves,
+            goalUnit: setup.profile.goalUnit ?? null,
+            kind: v.kind,
+            base: setup.profile.pack,
+            nouns: v.nouns ?? {},
+            labels: v.labels ?? {},
+            off: setup.profile.disabledFeatures,
+          },
+        }
+      : {}),
+  };
+}
+
+/** The most website text Brutus is given. */
+export const MAX_SITE_TEXT = 9000;
+
+/**
+ * What Brutus is asked when the admin wants a change, or when their website has been read: the
+ * setup so far, what they said and the site's text. It sends the whole setup back, changed.
+ */
+export function buildRevisePrompt(input: {
+  profile: BusinessProfile;
+  setup: Setup;
+  ask?: string;
+  site?: { host: string; text: string };
+}): string {
+  const base = buildSetupPrompt(input.profile).split("\n");
+  const shape = base.slice(-2);
+  return [
+    ...base.slice(0, -3),
+    "",
+    "This is the setup so far, in the reply shape:",
+    JSON.stringify(setupAsReply(input.setup, input.profile.currency ?? DEFAULT_CURRENCY)),
+    ...(input.site
+      ? [
+          "",
+          `This is text from its website (${input.site.host}). Use it to correct the setup: its real programmes, services or products, the groups it serves and the words it uses. Use only what the text says.`,
+          '"""',
+          input.site.text.slice(0, MAX_SITE_TEXT),
+          '"""',
+        ]
+      : []),
+    ...(input.ask
+      ? [
+          "",
+          "The organisation's admin now says:",
+          `"${input.ask.replace(/"/g, "'")}"`,
+          "Do what they ask. A word they give for something replaces yours everywhere it appears (menu nouns included). Keep everything they did not mention exactly as it is.",
+        ]
+      : []),
+    "",
+    'Send back the whole setup, changed, and add "say": one short plain sentence to the admin (no numbers) answering them if they asked a question, else an empty string.',
+    ...shape,
+  ].join("\n");
+}
+
+/** One short plain sentence from Brutus, or none: no markup, links, amounts or percentages. */
+export function cleanSay(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const text = raw
+    .replace(/[*_`<>{}[\]|\\]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text || text.length > 240) return undefined;
+  if (/https?:|www\.|%|\d{3,}/i.test(text)) return undefined;
+  if ((text.match(/[.!?](\s|$)/g) ?? []).length > 3) return undefined;
+  return text;
+}
+
+/**
+ * `acceptSetupReply` for the setup chat: the setup, plus Brutus's sentence when it passes
+ * `cleanSay`. The text is JSON `{ setup, say? }`.
+ */
+export function acceptChatReply(
+  reply: string,
+  currency: string = DEFAULT_CURRENCY,
+  description: string = "",
+): ReplyCheck {
+  const checked = acceptSetupReply(reply, currency, description);
+  if (!checked.ok) return checked;
+  const json = extractJson(reply);
+  const say = isRecord(json) ? cleanSay(json.say) : undefined;
+  return {
+    ok: true,
+    text: JSON.stringify({ setup: JSON.parse(checked.text), ...(say ? { say } : {}) }),
+  };
 }
 
 /** The longest description Brutus is given (the same limit as step 1). */

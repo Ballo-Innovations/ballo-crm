@@ -4,7 +4,18 @@ import { DEFAULT_STAGE_CONFIG } from "@/modules/pipeline/service";
 import { DEFAULT_STAGES } from "@/modules/pipeline/types";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 
-import { acceptSetupReply, buildSetupPrompt, templateSetup, withCorrection } from "./service";
+import {
+  acceptChatReply,
+  acceptFigures,
+  acceptSetupReply,
+  buildRevisePrompt,
+  buildSetupPrompt,
+  cleanSay,
+  MAX_SITE_TEXT,
+  setupAsReply,
+  templateSetup,
+  withCorrection,
+} from "./service";
 import { businessProfileSchema, setupSchema } from "./types";
 
 // ADR-005 onboarding: a new organisation describes its business; Brutus drafts its pipeline
@@ -504,5 +515,110 @@ describe("drafted dashboard figures (E21-03)", () => {
     expect(kpisOf(["nonsense"])).toBeUndefined();
     expect(kpisOf(undefined)).toBeUndefined();
     expect(buildSetupPrompt(profile)).toMatch(/figures for its dashboard/);
+  });
+});
+
+// ---------------------------------------------------------------- the setup chat's replies
+
+describe("acceptFigures", () => {
+  const names = {
+    stages: ["Application", "Interview"],
+    groups: ["Postgraduate"],
+    products: [{ code: "BSCN", name: "BSc Nursing" }],
+  };
+
+  it("keeps catalogue figures and figures naming the setup's own stage, group or offering", () => {
+    expect(
+      acceptFigures(
+        ["stage: interview", "newLeads", "sector:Postgraduate", "product:BSc Nursing"],
+        names,
+      ),
+    ).toEqual(["stage:Interview", "newLeads", "group:Postgraduate", "offer:BSCN"]);
+  });
+
+  it("drops a figure about something that is not set up, repeats and anything past six", () => {
+    expect(
+      acceptFigures(["stage:Graduation", "group:Alumni", "offer:MBA", 7, "made up"], names),
+    ).toEqual([]);
+    expect(
+      acceptFigures(["newLeads", "newLeads", "stage:Interview", "STAGE:interview"], names),
+    ).toEqual(["newLeads", "stage:Interview"]);
+    expect(
+      acceptFigures(
+        ["newLeads", "arr", "pipeline", "winRate", "cycle", "forecast", "stage:Interview"],
+        names,
+      ),
+    ).toHaveLength(6);
+    expect(acceptFigures("newLeads", names)).toEqual([]);
+  });
+});
+
+describe("cleanSay", () => {
+  it("keeps one short plain sentence, without markup", () => {
+    expect(cleanSay("  A **stage** is one step on the way to enrolling.  ")).toBe(
+      "A stage is one step on the way to enrolling.",
+    );
+  });
+
+  it("drops anything with a link, a figure, a percentage, or that runs on", () => {
+    expect(cleanSay("See https://example.com for more.")).toBeUndefined();
+    expect(cleanSay("You will win 40% more.")).toBeUndefined();
+    expect(cleanSay("That costs 1500 a year.")).toBeUndefined();
+    expect(cleanSay("One. Two. Three. Four.")).toBeUndefined();
+    expect(cleanSay("x".repeat(241))).toBeUndefined();
+    expect(cleanSay("")).toBeUndefined();
+    expect(cleanSay(12)).toBeUndefined();
+  });
+});
+
+describe("the setup chat's reply", () => {
+  const setup = () => {
+    const checked = acceptSetupReply(goodReply, "ZMW", profile.industry);
+    if (!checked.ok) throw new Error(checked.reason);
+    return setupSchema.parse(JSON.parse(checked.text));
+  };
+
+  it("hands Brutus the setup so far in the shape it replies in, so its own reply reads back", () => {
+    const again = acceptSetupReply(
+      JSON.stringify(setupAsReply(setup(), "ZMW")),
+      "ZMW",
+      profile.industry,
+    );
+    expect(again.ok).toBe(true);
+    if (!again.ok) return;
+    const back = setupSchema.parse(JSON.parse(again.text));
+    expect(back.stages).toEqual(setup().stages);
+    expect(back.products).toEqual(setup().products);
+  });
+
+  it("asks for a change with the setup so far and the admin's own words", () => {
+    const prompt = buildRevisePrompt({ profile, setup: setup(), ask: 'call them "outlets"' });
+    expect(prompt).toContain("This is the setup so far");
+    expect(prompt).toContain("Sampling");
+    expect(prompt).toContain("\"call them 'outlets'\"");
+    expect(prompt).toContain('"say"');
+    expect(prompt).not.toContain("website");
+  });
+
+  it("gives Brutus the website's text, capped, and tells it to use only that", () => {
+    const prompt = buildRevisePrompt({
+      profile,
+      setup: setup(),
+      site: { host: "kafuevalley.example", text: "Maize meal. ".repeat(2000) },
+    });
+    expect(prompt).toContain("kafuevalley.example");
+    expect(prompt).toContain("Use only what the text says");
+    expect(prompt.split("Maize meal.").length - 1).toBe(MAX_SITE_TEXT / 12);
+  });
+
+  it("returns the checked setup with Brutus's sentence, and without one that fails the check", () => {
+    const withSay = (say: string) =>
+      acceptChatReply(JSON.stringify({ ...JSON.parse(goodReply), say }), "ZMW", profile.industry);
+    const good = withSay("Done, I kept the rest as it was.");
+    expect(good.ok && JSON.parse(good.text).say).toBe("Done, I kept the rest as it was.");
+    const bad = withSay("Visit www.example.com now");
+    expect(bad.ok && "say" in JSON.parse(bad.text)).toBe(false);
+    expect(bad.ok && JSON.parse(bad.text).setup.stages.length).toBeGreaterThan(2);
+    expect(acceptChatReply("not json").ok).toBe(false);
   });
 });

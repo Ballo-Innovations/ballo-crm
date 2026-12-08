@@ -146,7 +146,7 @@ test("a new company signs up, sets up its pipeline and products, and lands in it
   await expect(page.getByTestId("organisation")).toContainText("Trial: 14 days left");
 
   await page.goto("/pipeline");
-  await expect(page.getByText("No deals yet")).toBeVisible();
+  await expect(page.getByText("Your first deal starts here")).toBeVisible();
   await page.goto("/accounts");
   await expect(page.getByText("Zambezi Commercial Bank")).toHaveCount(0);
 });

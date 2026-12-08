@@ -1,4 +1,4 @@
-import { dashboardKpisFor } from "@/modules/dashboards/kpi-settings";
+import { dashboardKpisFor, ownFigureOptions } from "@/modules/dashboards/kpi-settings";
 import { DashboardTab } from "./dashboard-tab";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -219,6 +219,7 @@ export default async function SettingsPage({
         ) : tab === "dashboard" ? (
           <DashboardTab
             kpis={await dashboardKpisFor(user.organisationId).catch(() => "error" as const)}
+            own={await ownFigureOptions(user.organisationId).catch(() => [])}
           />
         ) : tab === "industry" ? (
           <Suspense fallback={<IndustryLoading />}>
