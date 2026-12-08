@@ -448,6 +448,24 @@ describe("CONTRACT_RENEWAL: a contract at its 90, 60 or 30 day mark (E7-06, TC-6
     expect(ofType({ renewals: [renewal(91), renewal(-1)] }, "CONTRACT_RENEWAL")).toEqual([]);
   });
 
+  it("names the open renewal lead (E13-17) and stays the same insight, not a second one", () => {
+    const before = ofType({ renewals: [renewal(45)] }, "CONTRACT_RENEWAL");
+    const withLead = ofType(
+      { renewals: [{ ...renewal(45), leadId: "lead1" }] },
+      "CONTRACT_RENEWAL",
+    );
+    expect(withLead).toHaveLength(1);
+    expect(withLead[0]!.body).toContain("renewal lead is open");
+    expect(before[0]!.body).not.toContain("renewal lead");
+    const sync = planInsightSync(
+      withLead,
+      before.map((d, i) => ({ ...d, id: `s${i}` })),
+    );
+    expect(sync.create).toEqual([]);
+    expect(sync.remove).toEqual([]);
+    expect(sync.update).toHaveLength(1);
+  });
+
   it("is not duplicated on a re-run, and the next mark replaces the old insight", () => {
     const stored = ofType({ renewals: [renewal(62)] }, "CONTRACT_RENEWAL").map((d, i) => ({
       ...d,

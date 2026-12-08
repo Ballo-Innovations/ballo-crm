@@ -460,7 +460,17 @@ export async function listRenewals(user: SessionUser, now = new Date()): Promise
         },
       ],
     },
-    select: { ...ROW, renewal: { select: { id: true, status: true } } },
+    select: {
+      ...ROW,
+      renewal: { select: { id: true, status: true } },
+      // E13-17: the renewal lead the renewals source made for it.
+      leads: {
+        where: { kind: "RENEWAL" },
+        select: { id: true, status: true },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+      },
+    },
   });
   const due = renewalsDue(rows, now);
   const cases = await openCasesByAccount(db, [...new Set(due.map((r) => r.accountId))]);
@@ -470,6 +480,7 @@ export async function listRenewals(user: SessionUser, now = new Date()): Promise
     mark: r.mark,
     openCases: cases.get(r.accountId) ?? [],
     renewal: r.renewal,
+    renewalLead: r.leads[0] ?? null,
   }));
 }
 

@@ -1,11 +1,13 @@
-// leadgen source `renewals` (E13-17, lead engine spec section 3). Not built yet: E13-17 replaces
-// this stub with the source (keep `key`, add `load: () => import("./source")`, set `built: true`)
-// and puts its sample payloads in fixtures/. Nothing outside this folder changes.
+// leadgen source `renewals` (E13-17, lead engine spec section 3): an internal source. Contracts
+// ending within their renewal notice period (90 days by default) become one RENEWAL lead each, on
+// the account and contract, owned by the account owner. The rules are in service.ts, the reads in
+// source.ts. The lead's evidence links to the contract's 90/60/30 renewal insight (E7-06), and the
+// insight names the lead once it exists, so a contract never shows two separate reminders.
 
-import { notBuilt } from "../define";
+import { defineSource, emptyConfigSchema } from "../define";
 import items from "./fixtures/items.json";
 
-export const source = notBuilt({
+export const source = defineSource({
   key: "renewals",
   label: "Renewals",
   channel: null,
@@ -14,5 +16,9 @@ export const source = notBuilt({
   reviewFirst: false,
   plan: "ALL",
   defaultIntervalMinutes: 1440,
+  built: true,
+  configSchema: emptyConfigSchema,
+  defaultConfig: {},
   fixtures: { items },
+  load: () => import("./source"),
 });

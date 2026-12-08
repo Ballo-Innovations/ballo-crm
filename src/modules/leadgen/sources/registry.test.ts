@@ -43,7 +43,7 @@ function specRows(): SpecRow[] {
 const SPEC = specRows();
 const DIR = join(process.cwd(), "src/modules/leadgen/sources");
 /** Sources past E9-09 whose ticket has shipped them; each ticket adds its own key here. */
-const BUILT_SOURCES: readonly string[] = ["prospecting", "telephony", "x"];
+const BUILT_SOURCES: readonly string[] = ["prospecting", "renewals", "telephony", "x"];
 
 describe("source registry", () => {
   it("lists every source of the spec, in the spec's order, once", () => {
@@ -105,6 +105,13 @@ describe("source registry", () => {
       expect(def.built, def.key).toBe(false);
       expect(def.load, def.key).toBeUndefined();
     }
+  });
+
+  it("builds the renewals source (E13-17) as an internal source with code to run", () => {
+    const def = sourceDefinition("renewals")!;
+    expect(def.built).toBe(true);
+    expect(def.mode).toBe("internal");
+    expect(def.load).toBeTypeOf("function");
   });
 
   it("gives poll and internal sources a default interval and webhook sources none", () => {

@@ -95,6 +95,8 @@ export type InsightSnapshot = {
     accountId: string;
     accountName: string;
     endDate: Date;
+    /** Its open renewal lead (E13-17): the insight names it instead of being a second reminder. */
+    leadId?: string | null;
   }[];
 };
 

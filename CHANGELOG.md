@@ -31,6 +31,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   number is a Phone call lead with the number, the time and whether it was answered, owned by
   the rep who took it; a known contact's call is logged as a call on their account; repeat calls
   join the open lead; withheld numbers make nothing.
+- Renewal leads from contracts nearing their end (E13-17): the `renewals` lead source turns each
+  signed or active contract inside its renewal notice period (90 days by default) into one NEW
+  renewal lead on the account and contract, owned by the account owner, with the contract, annual
+  value and end date as evidence. Renewed, terminated and already-followed contracts are left
+  alone, and a re-run adds nothing. The renewals page links each contract to its lead, and the
+  90/60/30 renewal insight names the open lead, so a contract has one reminder, not two.
 - The setup chat is drafted by Brutus on every plan, the free trial included: describe the
   organisation in your own words and Brutus names the menu, stages, groups, offerings and custom
   fields from what you said (a university gets students and applicants, not the school

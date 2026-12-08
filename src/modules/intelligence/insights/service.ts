@@ -256,7 +256,9 @@ const RULES: readonly Rule[] = [
           type: "CONTRACT_RENEWAL" as const,
           severity: mark === 30 ? ("WARNING" as const) : ("INFO" as const),
           title: `${c.accountName}: contract ends in ${count(days, "day", "days")}`,
-          body: `"${c.title}" has reached its ${mark}-day renewal mark. Start the renewal conversation.`,
+          body: c.leadId
+            ? `"${c.title}" has reached its ${mark}-day renewal mark. Its renewal lead is open: work the renewal from the lead.`
+            : `"${c.title}" has reached its ${mark}-day renewal mark. Start the renewal conversation.`,
           linkHref: `/contracts/renewals?open=${c.contractId}&mark=${mark}`,
           accountId: c.accountId,
         },
