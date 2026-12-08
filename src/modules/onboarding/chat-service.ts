@@ -1162,3 +1162,44 @@ export function toOnboardingInput(s: ChatState): OnboardingInput | null {
 export function stepName(s: ChatCore): string {
   return ["kind", "groups", "website", "done"][s.step]!;
 }
+
+// ---------------------------------------------------------------- the checklist in the dock
+
+/** One line of the "almost set up" checklist in the Brutus dock (D2). */
+export type ChecklistStep = {
+  label: string;
+  detail: string | null;
+  done: boolean;
+  current: boolean;
+};
+export type SetupChecklist = { steps: ChecklistStep[]; done: number; total: number };
+
+/**
+ * What the Brutus dock shows an admin whose setup is unfinished: the chat's three questions,
+ * ticked as the saved conversation answered them. Read from the saved draft, so it is never
+ * ahead of or behind the chat; no draft at all is a setup not started.
+ */
+export function setupChecklist(raw: unknown): SetupChecklist {
+  const s = readChat(raw);
+  const step = s?.step ?? 0;
+  const p = s ? previewOf(s) : null;
+  const kind = s?.pack ? kindWord(s.pack).replace(/^(a|an) /, "") : null;
+  const details: (string | null)[] = [
+    s && kind ? `${kind}, ${s.stages.length + 1} stages` : null,
+    s && p ? (s.groups.length ? listWords(s.groups) : `No ${p.sectorMany.toLowerCase()}`) : null,
+    s && p
+      ? s.products.length
+        ? count(s.products.length, p.productMany)
+        : `No ${p.productMany.toLowerCase()} yet`
+      : null,
+  ];
+  const labels = ["About you", "Who you serve", "What you offer"];
+  const steps = labels.map((label, i) => ({
+    label,
+    detail: step > i ? details[i]! : null,
+    done: step > i,
+    current: step === i,
+  }));
+  const done = steps.filter((x) => x.done).length;
+  return { steps, done, total: steps.length };
+}

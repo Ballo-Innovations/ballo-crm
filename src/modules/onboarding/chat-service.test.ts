@@ -11,6 +11,7 @@ import {
   previewOf,
   productCodes,
   readChat,
+  setupChecklist,
   spacedProbabilities,
   summaryLine,
   toOnboardingInput,
@@ -288,5 +289,42 @@ describe("choosing several groups at once", () => {
     s = turn(s, "Families, Youth");
     expect(s.groups).toEqual(["Families", "Youth"]);
     expect(s.step).toBe(2);
+  });
+});
+
+describe("setupChecklist (the dock's checklist, D2)", () => {
+  const state = (s: ChatState) => setupChecklist(JSON.parse(JSON.stringify(s)));
+
+  it("is a setup not started when there is no saved draft", () => {
+    const c = setupChecklist(null);
+    expect(c).toMatchObject({ done: 0, total: 3 });
+    expect(c.steps.map((x) => x.label)).toEqual(["About you", "Who you serve", "What you offer"]);
+    expect(c.steps.map((x) => x.current)).toEqual([true, false, false]);
+    expect(c.steps.every((x) => !x.done && x.detail === null)).toBe(true);
+  });
+
+  it("treats an unreadable draft as not started", () => {
+    expect(setupChecklist({ v: 99, junk: true })).toMatchObject({ done: 0 });
+  });
+
+  it("ticks each step as the saved chat answers it, and says what was chosen", () => {
+    let s = talk("We're a school or college");
+    let c = state(s);
+    expect(c.done).toBe(1);
+    expect(c.steps[0]).toMatchObject({ done: true, current: false });
+    expect(c.steps[0]!.detail).toBe("school or college, 6 stages");
+    expect(c.steps[1]).toMatchObject({ done: false, current: true, detail: null });
+
+    s = turn(s, "Skip");
+    c = state(s);
+    expect(c.done).toBe(2);
+    expect(c.steps[1]!.detail).toBe("No sections");
+    expect(c.steps[2]!.current).toBe(true);
+
+    s = turn(s, "We don't have one");
+    c = state(s);
+    expect(c.done).toBe(3);
+    expect(c.steps.some((x) => x.current)).toBe(false);
+    expect(c.steps[2]!.detail).toMatch(/^3 /);
   });
 });

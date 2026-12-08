@@ -5,11 +5,12 @@
 // time; every turn is saved, so a reload resumes.
 
 import { ArrowUp } from "lucide-react";
+import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 
-import { signOutAction } from "@/app/login/actions";
 import { BrutusAvatar } from "@/components/brutus/brutus-avatar";
 import { notify } from "@/components/feedback/notify";
+import { HOME_PATH } from "@/lib/auth-routes";
 import { cn } from "@/lib/utils";
 import { chatTurnAction, finishChatAction } from "@/modules/onboarding/actions";
 import {
@@ -346,15 +347,13 @@ export function SetupChat({
               Finish later
             </button>
           ) : (
-            <form action={signOutAction} className="ml-auto">
-              <button
-                type="submit"
-                className={s.later}
-                title="Your answers are saved. Sign in again to carry on."
-              >
-                Finish later
-              </button>
-            </form>
+            <Link
+              href={HOME_PATH}
+              className={cn(s.later, "ml-auto")}
+              title="Your answers are saved. Carry on from Brutus in the app."
+            >
+              Finish later
+            </Link>
           )}
         </header>
         <div className={s.body}>
