@@ -66,6 +66,16 @@ export const TENDER_DOCUMENT_FIELDS = [
 /** E13-28: what an inbound message is. */
 export const TRIAGE_LABELS: readonly LeadTriage[] = Object.values(LeadTriage);
 
+export const ENQUIRY_KIND = "enquiry";
+
+/** E13-28: what a sales enquiry names, each value only as written in the message. */
+export const enquirySchema = z.object({
+  company: text("The name of the sender's company or organisation"),
+  town: text("The town or city the service is wanted in"),
+  service: text("The product or service asked for, in the message's own words"),
+});
+export type Enquiry = z.infer<typeof enquirySchema>;
+
 export const PROSPECT_KIND = "prospect";
 
 /** E13-33: one company a public page says is changing in a way that may need what we sell. */

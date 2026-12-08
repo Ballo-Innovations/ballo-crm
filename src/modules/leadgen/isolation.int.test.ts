@@ -16,6 +16,7 @@ import {
   linkLeadIdentity,
   mergeSuggestedLead,
   rejectSuggestedLead,
+  restoreRejectedLead,
   reviewSuggestedLeads,
   runLeadSourceNow,
   unlinkLeadIdentity,
@@ -356,6 +357,56 @@ describe("lead webhooks and connected channels stay inside the organisation (E13
     expect(await code(disconnectChannel(b.admin, { id: page.id }))).toBe("NOT_FOUND");
     expect(await b.org.db.channelConnection.count({ where: { id: page.id } })).toBe(0);
     expect(await a.org.db.channelConnection.count({ where: { id: page.id } })).toBe(1);
+  });
+});
+
+describe("triage stays inside the organisation (E13-28)", () => {
+  let supportId = "";
+
+  it("logs a support request only on the caller's organisation's account", async () => {
+    const before = await b.org.db.engagementEvent.count({ where: { accountId: b.accountId } });
+    const ownBefore = await a.org.db.engagementEvent.count({ where: { accountId: a.accountId } });
+    const out = await ingestA({
+      channel: "EMAIL",
+      channelRef: `${TAG}-support`,
+      email: `ict@${SITE}`,
+      message: "Our link is down since morning, please assist.",
+    });
+    supportId = idOf(out);
+    expect(await a.org.db.lead.findUniqueOrThrow({ where: { id: supportId } })).toMatchObject({
+      triage: "SUPPORT",
+      status: "REJECTED",
+      accountId: a.accountId,
+    });
+    expect(await a.org.db.engagementEvent.count({ where: { accountId: a.accountId } })).toBe(
+      ownBefore + 1,
+    );
+    expect(await b.org.db.engagementEvent.count({ where: { accountId: b.accountId } })).toBe(
+      before,
+    );
+  });
+
+  it("reads the service asked for only from the caller's organisation's products", async () => {
+    await b.org.db.product.create({
+      data: { code: `${TAG}X`, name: `${TAG} Satellite`, category: "Connectivity", listPrice: 1 },
+    });
+    const out = await ingestA({
+      channel: "SMS",
+      channelRef: `${TAG}-sat`,
+      phone: "+260971110001",
+      message: `How much is ${TAG} Satellite for our farm?`,
+    });
+    const lead = await a.org.db.lead.findUniqueOrThrow({ where: { id: idOf(out) } });
+    expect((lead.enrichment as Record<string, unknown>).service).toBeUndefined();
+    await b.org.db.product.deleteMany({ where: { code: `${TAG}X` } });
+  });
+
+  it("another organisation can neither see nor restore a triaged lead", async () => {
+    expect(await getReviewLead(b.admin, supportId)).toBeNull();
+    expect(await code(restoreRejectedLead(b.admin, supportId))).toBe("NOT_FOUND");
+    expect((await a.org.db.lead.findUniqueOrThrow({ where: { id: supportId } })).status).toBe(
+      "REJECTED",
+    );
   });
 });
 

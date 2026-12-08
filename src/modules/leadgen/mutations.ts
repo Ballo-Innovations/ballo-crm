@@ -34,6 +34,7 @@ import {
   identitySchema,
   mergeLeadSchema,
   rejectLeadSchema,
+  RESTORE_ROLES,
   sourceKeySchema,
   updateLeadSourceSchema,
   type BulkReviewResult,
@@ -141,6 +142,38 @@ export async function rejectSuggestedLead(user: SessionUser, leadId: string, raw
       select: REVIEW_FIELDS,
     }),
   );
+  return { id: saved.id, status: saved.status };
+}
+
+/**
+ * A rejected lead (by triage or by a person) is brought back as a new lead (E13-28). Its triage
+ * label stays for the record; the rejection reason is cleared. Managers and admins only.
+ */
+export async function restoreRejectedLead(user: SessionUser, leadId: string) {
+  assertRole(user, RESTORE_ROLES);
+  const db = tenantDb(user.organisationId);
+  const before = await editableLead(db, user, leadId);
+  if (before.status !== "REJECTED") {
+    throw new AppError("CONFLICT", "Only a rejected lead can be restored.");
+  }
+  const now = new Date();
+  const saved = await withAudit(auditUpdate(user, before), () =>
+    db.lead.update({
+      where: { id: leadId },
+      data: { status: "NEW", rejectedReason: null, reviewedById: user.id, reviewedAt: now },
+      select: REVIEW_FIELDS,
+    }),
+  );
+  if (before.ownerId && before.ownerId !== user.id) {
+    await createNotification(
+      user.organisationId,
+      leadAssigned(
+        { id: leadId, company: before.company, ownerId: before.ownerId },
+        before.channel,
+      ),
+      user.id,
+    );
+  }
   return { id: saved.id, status: saved.status };
 }
 

@@ -23,6 +23,7 @@ import {
   listReviewLeads,
 } from "@/modules/leadgen/queries";
 import { parseReviewParams } from "@/modules/leadgen/service";
+import { RESTORE_ROLES } from "@/modules/leadgen/types";
 import { sectorKeys } from "@/modules/sectors/queries";
 
 import { DuplicatesTab } from "@/components/duplicates/duplicates-tab";
@@ -112,6 +113,7 @@ export default async function LeadsPage({
           openId={openId}
           lead={detail}
           review={review}
+          canRestore={(RESTORE_ROLES as readonly string[]).includes(user.role)}
         />
       </>
     );

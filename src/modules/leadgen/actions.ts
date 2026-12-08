@@ -14,6 +14,7 @@ import {
   linkLeadIdentity,
   mergeSuggestedLead,
   rejectSuggestedLead,
+  restoreRejectedLead,
   reviewSuggestedLeads,
   runLeadSourceNow,
   runProspectorNow,
@@ -43,6 +44,10 @@ export async function acceptSuggestedLeadAction(leadId: string) {
 
 export async function rejectSuggestedLeadAction(leadId: string, input: { reason: string }) {
   return run((user) => rejectSuggestedLead(user, leadId, input));
+}
+
+export async function restoreRejectedLeadAction(leadId: string) {
+  return run((user) => restoreRejectedLead(user, leadId));
 }
 
 export async function mergeSuggestedLeadAction(leadId: string, input: { intoLeadId: string }) {

@@ -85,6 +85,7 @@ import type { DuplicateMatch } from "@/modules/duplicates/queries";
 
 import { LeadReach } from "./lead-reach";
 import { ImportLeadsDialog } from "./import-leads-dialog";
+import { TriageFact } from "./triage-fact";
 
 /** The filters; the sector list is the organisation's own (E12-15). */
 const groups = (sectors: readonly SectorOption[]): FilterGroup[] => [
@@ -516,6 +517,7 @@ function LeadDetails({ lead }: { lead: LeadRow }) {
     ["Phone", lead.phone && formatPhone(lead.phone)],
     [w("sector"), lead.sector && <SectorName sector={lead.sector} />],
     ["Came in via", CHANNEL_LABEL[lead.channel]],
+    ["Triage", lead.triage && <TriageFact triage={lead.triage} />],
     ["Kind", !lead.kind || lead.kind === "NEW_BUSINESS" ? null : LEAD_KIND_LABEL[lead.kind]],
     [w("account"), lead.account?.name ?? null],
     ["Contract", lead.contract?.title ?? null],
@@ -964,6 +966,12 @@ function LeadEditor({
           <ChannelPill lead={lead} />
           <span>Their message is in the notes.</span>
         </p>
+      )}
+      {lead.triage && (
+        <div className="text-sm">
+          <p className="text-mute text-xs">Triage</p>
+          <TriageFact triage={lead.triage} />
+        </div>
       )}
       <NurtureControls key={`nurture-${lead.id}-${lead.status}`} lead={lead} />
       <LeadReach key={`reach-${lead.id}`} leadId={lead.id} />

@@ -108,10 +108,14 @@ export const TRIAGE_WORDS: Record<LeadTriage, readonly string[]> = {
     "tailebomba", // Bemba: it is not working
     "tayalebomba",
     "ubwafya", // Bemba: a problem
+    "ubwafwilisho", // Bemba: help
+    "twafweni", // Bemba: help us
     "sikugwira", // Nyanja: not working
     "sizikugwira",
     "yaonongeka", // Nyanja: it is broken
     "vuto", // Nyanja: a problem
+    "tithandizeni", // Nyanja: help us
+    "sizikugwira ntchito", // Nyanja: they are not working
   ],
   SALES: [
     "quote",
