@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CommitteeRole, type Stance } from "@prisma/client";
 
+import { MemberBrief } from "@/components/abm/member-brief";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { cn } from "@/lib/utils";
@@ -27,7 +28,15 @@ const STANCE_STYLE: Record<Stance, string> = {
 
 const ROLES = Object.values(CommitteeRole);
 
-function MemberChip({ m, onEdit }: { m: CommitteeMemberView; onEdit?: () => void }) {
+function MemberChip({
+  m,
+  onEdit,
+  onBrief,
+}: {
+  m: CommitteeMemberView;
+  onEdit?: () => void;
+  onBrief?: () => void;
+}) {
   return (
     <li
       data-testid="committee-chip"
@@ -44,16 +53,28 @@ function MemberChip({ m, onEdit }: { m: CommitteeMemberView; onEdit?: () => void
             .join(" - ")}
         </span>
       </span>
-      {onEdit && (
-        <button
-          type="button"
-          onClick={onEdit}
-          aria-label={`Edit ${m.name}`}
-          className="shrink-0 text-xs font-semibold underline underline-offset-2"
-        >
-          Edit
-        </button>
-      )}
+      <span className="flex shrink-0 flex-col items-end gap-1">
+        {onBrief && (
+          <button
+            type="button"
+            onClick={onBrief}
+            aria-label={`Brief for ${m.name}`}
+            className="text-xs font-semibold underline underline-offset-2"
+          >
+            Brief
+          </button>
+        )}
+        {onEdit && (
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label={`Edit ${m.name}`}
+            className="text-xs font-semibold underline underline-offset-2"
+          >
+            Edit
+          </button>
+        )}
+      </span>
     </li>
   );
 }
@@ -65,11 +86,14 @@ function MemberChip({ m, onEdit }: { m: CommitteeMemberView; onEdit?: () => void
 export function CommitteeMap({
   committee,
   onEdit,
+  onBrief,
   children,
 }: {
   committee: Pick<CommitteeView, "members">;
   /** When set, each chip offers Edit. */
   onEdit?: (m: CommitteeMemberView) => void;
+  /** When set, each chip offers its role brief. */
+  onBrief?: (m: CommitteeMemberView) => void;
   /** Extra controls under the map (add / edit forms). */
   children?: React.ReactNode;
 }) {
@@ -94,7 +118,12 @@ export function CommitteeMap({
             {g.members.length ? (
               <ul className="flex flex-col gap-1.5">
                 {g.members.map((m) => (
-                  <MemberChip key={m.id} m={m} onEdit={onEdit && (() => onEdit(m))} />
+                  <MemberChip
+                    key={m.id}
+                    m={m}
+                    onEdit={onEdit && (() => onEdit(m))}
+                    onBrief={onBrief && (() => onBrief(m))}
+                  />
                 ))}
               </ul>
             ) : (
@@ -136,7 +165,9 @@ function RoleSelect({ defaultValue, error }: { defaultValue?: CommitteeRole; err
 export function CommitteeEditor({ committee }: { committee: CommitteeView }) {
   const COMMITTEE_ROLE_LABEL = useVocabulary().labels.committeeRole;
   const router = useRouter();
-  const [mode, setMode] = useState<{ kind: "add" } | { kind: "edit"; id: string } | null>(null);
+  const [mode, setMode] = useState<
+    { kind: "add" } | { kind: "edit"; id: string } | { kind: "brief"; id: string } | null
+  >(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
   const missing = missingCommitteeRoles(committee.members);
@@ -196,6 +227,7 @@ export function CommitteeEditor({ committee }: { committee: CommitteeView }) {
     <CommitteeMap
       committee={committee}
       onEdit={committee.canEdit ? (m) => setMode({ kind: "edit", id: m.id }) : undefined}
+      onBrief={(m) => setMode({ kind: "brief", id: m.id })}
     >
       <p className="text-mute text-xs" data-testid="committee-coverage">
         Coverage {Math.round(committee.coverage * 100)}%
@@ -212,6 +244,10 @@ export function CommitteeEditor({ committee }: { committee: CommitteeView }) {
             Add committee member
           </AppButton>
         </div>
+      )}
+
+      {mode?.kind === "brief" && committee.members.some((m) => m.id === mode.id) && (
+        <MemberBrief key={mode.id} memberId={mode.id} onClose={close} />
       )}
 
       {mode?.kind === "add" && (

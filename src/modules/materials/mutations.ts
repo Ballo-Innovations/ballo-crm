@@ -36,6 +36,7 @@ const FIELDS = {
   kind: true,
   sector: true,
   productCodes: true,
+  roles: true,
   size: true,
   mime: true,
 } as const;
@@ -82,6 +83,7 @@ export async function uploadMaterial(
             kind: meta.kind,
             sector: meta.sector ?? null,
             productCodes: meta.productCodes,
+            roles: meta.roles,
             storageKey: key,
             size: file.bytes.byteLength,
             mime: check.mime,
@@ -130,6 +132,7 @@ export async function updateMaterial(user: SessionUser, id: string, rawMeta: unk
           kind: meta.kind,
           sector: meta.sector ?? null,
           productCodes: meta.productCodes,
+          roles: meta.roles,
         },
         select: FIELDS,
       }),

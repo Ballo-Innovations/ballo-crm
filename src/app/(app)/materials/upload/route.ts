@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * POST /materials/upload: adds proof material (E15-09). A multipart form with title, kind,
- * sector, productCodes (comma-separated) and file. ADMIN, MANAGER and MARKETING.
+ * sector, productCodes and roles (comma-separated) and file. ADMIN, MANAGER and MARKETING.
  */
 export async function POST(req: Request) {
   try {
@@ -38,6 +38,10 @@ export async function POST(req: Request) {
         productCodes: text("productCodes")
           .split(",")
           .map((c) => c.trim())
+          .filter(Boolean),
+        roles: text("roles")
+          .split(",")
+          .map((r) => r.trim())
           .filter(Boolean),
       },
       { name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) },

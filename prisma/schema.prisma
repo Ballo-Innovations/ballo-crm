@@ -1756,6 +1756,9 @@ model SalesAsset {
   kind           SalesAssetKind
   sector         String?
   productCodes   String[]       @default([])
+  /// Committee roles this material is written for (empty: anyone). Offered first to members
+  /// of a buying committee with one of these roles.
+  roles          CommitteeRole[] @default([])
   storageKey     String
   size           Int
   mime           String
