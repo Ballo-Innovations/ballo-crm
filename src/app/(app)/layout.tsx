@@ -16,7 +16,8 @@ import { readOnlyReason } from "@/lib/organisation-access";
 import { can } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { loadDefs } from "@/modules/customfields/queries";
-import { getSetupChecklist } from "@/modules/onboarding/chat-mutations";
+import { getSetupChecklist, getUnfinishedDraft } from "@/modules/onboarding/chat-mutations";
+import { draftIndustryView } from "@/modules/onboarding/chat-service";
 import { getIndustryView } from "@/modules/industry/queries";
 import { countUnreadConversations } from "@/modules/messages/queries";
 import { getStageConfig } from "@/modules/pipeline/queries";
@@ -67,11 +68,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   // D2: an admin who has not finished setting up lands in the app; the Brutus dock offers the
   // rest of the setup as a checklist.
-  const setup = organisation.onboarded ? null : await getSetupChecklist(user);
+  const [setup, draft] = organisation.onboarded
+    ? [null, null]
+    : await Promise.all([getSetupChecklist(user), getUnfinishedDraft(user)]);
+  // Not set up yet: once a kind is chosen in the setup chat, the app already uses its words.
+  const words = organisation.onboarded ? industry : draftIndustryView(draft, industry);
   return (
     // The shell is inside too: the notification bell shows times.
     <OrganisationLocaleProvider locale={locale}>
-      <IndustryProvider view={industry}>
+      <IndustryProvider view={words}>
         <AppShell
           user={{ name: user.name, role: user.role, platformAdmin }}
           organisation={{

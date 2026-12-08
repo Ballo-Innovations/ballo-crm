@@ -10,8 +10,15 @@ import { isKpiKey, KPI_CATALOGUE, ownFigureLabel } from "@/modules/dashboards/kp
 import { localiseNav } from "@/modules/industry/nav";
 import { PACKS } from "@/modules/industry/packs";
 import { isPackKey, packFor, resolveVocabulary, withArticle } from "@/modules/industry/service";
-import type { Vocabulary, VocabularyOverrides } from "@/modules/industry/types";
-import { LOST_STAGE, MAX_STAGE_NAME, WON_STAGE } from "@/modules/pipeline/types";
+import type { IndustryView, Vocabulary, VocabularyOverrides } from "@/modules/industry/types";
+import { stageKeyFromName } from "@/modules/pipeline/service";
+import {
+  LOST_STAGE,
+  MAX_STAGE_NAME,
+  WON_STAGE,
+  type StageConfig,
+  type StageKey,
+} from "@/modules/pipeline/types";
 
 import {
   MAX_SETUP_PRODUCTS,
@@ -451,6 +458,7 @@ export function previewOf(s: ChatCore): Preview {
 
 /** "1 section", "3 sections". */
 function count(n: number, many: string): string {
+  // Callers leave out a zero count; this only words what there is.
   return `${n} ${(n === 1 ? singular(many) : many).toLowerCase()}`;
 }
 
@@ -460,8 +468,9 @@ export function summaryLine(s: ChatCore): string {
   const renamed = p.nav.some((n) => n.now !== null && n.now !== n.base);
   const parts = [`${s.stages.length + 1} stages`];
   if (renamed) parts.unshift("Menu in your words");
-  if (s.groupsShown) parts.push(count(s.groups.length, p.sectorMany));
-  if (s.productsShown) parts.push(count(s.products.length, p.productMany));
+  // Never "0 sections": a list with nothing in it is left out of the line.
+  if (s.groupsShown && s.groups.length) parts.push(count(s.groups.length, p.sectorMany));
+  if (s.productsShown && s.products.length) parts.push(count(s.products.length, p.productMany));
   return `${parts.join(", ")}.`;
 }
 
@@ -721,7 +730,8 @@ function stageTaken(s: ChatCore, name: string, except = -1): boolean {
 function setKind(s: ChatState, pack: string): ChatState {
   const first = s.step === 0;
   const p = packFor(pack);
-  let next: ChatState = first ? s : snap(s);
+  // The opening question is an undo point too, so the kind itself can be undone.
+  let next: ChatState = snap(s);
   const oldGroups = next.groups;
   next = {
     ...next,
@@ -1039,7 +1049,8 @@ function kindPhrase(s: ChatCore): string {
 /** The first draft: everything at once, from the description. Next it asks for the website. */
 function applyDraft(s: ChatState, setup: Setup): ChatState {
   const first = s.step === 0;
-  const base = first ? s : snap(s);
+  // The opening question is an undo point too, so the first draft can be undone.
+  const base = snap(s);
   const next: ChatState = {
     ...base,
     ...fromSetup(setup),
@@ -1369,21 +1380,33 @@ export function spacedProbabilities(n: number): number[] {
   return Array.from({ length: n }, (_, i) => Math.round(((i + 1) / (n + 1)) * 100) / 100);
 }
 
-/** Short unique codes for the products: letters of the name, then a number if taken. */
+/** Small words left out of a product's initials. */
+const CODE_SKIP = new Set(["A", "AN", "AND", "OF", "THE", "FOR", "TO", "IN", "ON", "WITH"]);
+/** The longest code made from a name, before any number added to tell it apart. */
+const CODE_MAX = 6;
+
+/**
+ * Short, readable, unique codes for the products: the initials of a name of several words
+ * ("Short courses" is SC), or the first word of up to six letters ("Consulting" is CONSUL),
+ * uppercase, then 2, 3 ... when that code is already taken.
+ */
 export function productCodes(names: readonly string[]): string[] {
   const used = new Set<string>();
   return names.map((name) => {
-    const words = name
+    const all = name
       .toUpperCase()
-      .replace(/[^A-Z0-9 ]/g, "")
+      .replace(/[^A-Z0-9 ]/g, " ")
       .split(/\s+/)
       .filter(Boolean);
-    let base =
-      (words.length > 1 ? words.map((w) => w[0]).join("") : (words[0] ?? "ITEM")).slice(0, 8) ||
-      "ITEM";
-    if (base.length < 2) base = (words.join("") || "ITEM").slice(0, 8);
+    const words = all.filter((w) => !CODE_SKIP.has(w));
+    const kept = words.length ? words : all;
+    const initials = kept.map((w) => w[0]).join("");
+    const base =
+      (kept.length > 1 && initials.length >= 2
+        ? initials.slice(0, CODE_MAX)
+        : (kept[0] ?? "").slice(0, CODE_MAX)) || "ITEM";
     let code = base;
-    for (let n = 2; used.has(code); n++) code = `${base.slice(0, 8)}${n}`;
+    for (let n = 2; used.has(code); n++) code = `${base}${n}`;
     used.add(code);
     return code;
   });
@@ -1542,4 +1565,44 @@ export function setupChecklist(raw: unknown): SetupChecklist {
   }));
   const done = steps.filter((x) => x.done).length;
   return { steps, done, total: steps.length };
+}
+
+// ---------------------------------------------------------------- an unfinished workspace
+
+/**
+ * The organisation's words while its setup is unfinished: once the admin has picked a kind in
+ * the chat, the menu and the empty board use that kind's words (and any Brutus drafted or the
+ * admin renamed) before Enter saves them. Without a kind, the saved words stand.
+ */
+export function draftIndustryView(raw: unknown, current: IndustryView): IndustryView {
+  const s = readChat(raw);
+  if (!s?.pack) return current;
+  const pack = packFor(s.pack);
+  return {
+    ...current,
+    pack: pack.key,
+    serves: s.ai?.profile?.serves ?? pack.serves,
+    vocabulary: resolveVocabulary(pack.key, vocabularyOf(s)),
+  };
+}
+
+/**
+ * The stages the chat has drafted, as the board would show them, then its won and lost: read
+ * only, for an empty board before Enter creates the real stages. Null without a kind.
+ */
+export function draftStageConfig(raw: unknown): StageConfig | null {
+  const s = readChat(raw);
+  if (!s?.pack || s.stages.length === 0) return null;
+  const taken = new Set<StageKey>([WON_STAGE, LOST_STAGE]);
+  const probs = spacedProbabilities(s.stages.length);
+  const open = s.stages.map((name, i) => {
+    const stage = stageKeyFromName(name, taken);
+    taken.add(stage);
+    return { stage, name, probability: probs[i]! };
+  });
+  return [
+    ...open,
+    { stage: WON_STAGE, name: s.won || "Won", probability: 1 },
+    { stage: LOST_STAGE, name: s.lost || "Lost", probability: 0 },
+  ];
 }

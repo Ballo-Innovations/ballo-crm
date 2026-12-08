@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Serves } from "@prisma/client";
 
 import { LOST_STAGE, WON_STAGE, stageSettingsSchema } from "@/modules/pipeline/types";
 
@@ -6,6 +7,8 @@ import {
   applyIntent,
   CHAT_MAX_STAGES,
   describeChange,
+  draftIndustryView,
+  draftStageConfig,
   initialChat,
   kindFrom,
   parseIntent,
@@ -20,6 +23,9 @@ import {
   withUserMessage,
   type ChatState,
 } from "./chat-service";
+import { resolveVocabulary } from "@/modules/industry/service";
+import type { IndustryView } from "@/modules/industry/types";
+
 import { acceptSetupReply } from "./service";
 import { onboardingSchema, type Setup } from "./types";
 
@@ -243,8 +249,26 @@ describe("undo and start over", () => {
     expect(s.stages).toContain("Assessment");
     s = turn(s, "undo");
     expect(s.stages[0]).toBe("Enquiry");
+    // Back to the opening question: the kind is undone too.
+    s = turn(s, "undo");
+    expect(s.pack).toBeNull();
+    expect(s.step).toBe(0);
+    expect(lastB(s).text).toBe(`Undone. What does ${ctx.company} do, and who does it serve?`);
     s = turn(s, "undo");
     expect(lastB(s).text).toMatch(/nothing to undo/);
+  });
+
+  it("undoes the very first answer, back to the opening question", () => {
+    let s = talk("We're a church");
+    expect(s.pack).toBe("church");
+    s = turn(s, "undo");
+    expect(s.pack).toBeNull();
+    expect(s.step).toBe(0);
+    expect(s.stages).toEqual([]);
+    expect(s.suggestions).toEqual(initialChat(ctx).suggestions);
+    // And the kind can be chosen again.
+    s = turn(s, "We're a school");
+    expect(s.pack).toBe("school");
   });
 
   it("starts over", () => {
@@ -270,6 +294,15 @@ describe("saving and reading back", () => {
   });
 });
 
+describe("the summary line", () => {
+  it("never words a zero count", () => {
+    let s = talk("We're a school");
+    s = { ...s, groupsShown: true, groups: [], productsShown: true, products: [] };
+    expect(summaryLine(s)).not.toMatch(/\b0 /);
+    expect(summaryLine(s)).toMatch(/^(Menu in your words, )?6 stages\.$/);
+  });
+});
+
 describe("helpers", () => {
   it("spaces probabilities strictly between 0 and 1, rising", () => {
     expect(spacedProbabilities(3)).toEqual([0.25, 0.5, 0.75]);
@@ -278,6 +311,22 @@ describe("helpers", () => {
     const codes = productCodes(["Short courses", "Short cycles", "Diplomas"]);
     expect(new Set(codes).size).toBe(3);
     codes.forEach((c) => expect(c).toMatch(/^[A-Z0-9]{1,12}$/));
+  });
+  it("makes readable codes: initials of several words, else the first word up to six letters", () => {
+    expect(productCodes(["Consulting"])).toEqual(["CONSUL"]);
+    expect(productCodes(["Short courses"])).toEqual(["SC"]);
+    expect(productCodes(["Bachelor of Business Administration"])).toEqual(["BBA"]);
+    expect(productCodes(["IT"])).toEqual(["IT"]);
+    expect(productCodes(["Grade 12 tuition"])).toEqual(["G1T"]);
+    expect(productCodes(["!!!"])).toEqual(["ITEM"]);
+  });
+  it("tells taken codes apart with a number", () => {
+    expect(productCodes(["Short courses", "Short cycles", "Consulting", "Consultancy"])).toEqual([
+      "SC",
+      "SC2",
+      "CONSUL",
+      "CONSUL2",
+    ]);
   });
 });
 
@@ -568,5 +617,32 @@ describe("setupChecklist (the dock's checklist, D2)", () => {
     expect(c.done).toBe(3);
     expect(c.steps.some((x) => x.current)).toBe(false);
     expect(c.steps[2]!.detail).toMatch(/^3 /);
+  });
+});
+
+describe("an unfinished workspace", () => {
+  const b2b: IndustryView = {
+    pack: "b2b",
+    serves: Serves.ORGANISATIONS,
+    vocabulary: resolveVocabulary("b2b"),
+    disabledFeatures: [],
+  };
+
+  it("keeps the saved words until a kind is chosen", () => {
+    expect(draftIndustryView(initialChat(ctx), b2b)).toBe(b2b);
+    expect(draftIndustryView(null, b2b)).toBe(b2b);
+    expect(draftStageConfig(initialChat(ctx))).toBeNull();
+  });
+
+  it("uses the chosen kind's words and stages, won and lost last", () => {
+    const s = talk("We're a school");
+    const view = draftIndustryView(s, b2b);
+    expect(view.pack).toBe("school");
+    expect(view.disabledFeatures).toEqual([]);
+    const stages = draftStageConfig(s)!;
+    expect(stages.map((x) => x.name)).toEqual([...s.stages, s.won, s.lost]);
+    expect(stages.at(-2)!.stage).toBe(WON_STAGE);
+    expect(stages.at(-1)!.stage).toBe(LOST_STAGE);
+    expect(new Set(stages.map((x) => x.stage)).size).toBe(stages.length);
   });
 });

@@ -31,11 +31,11 @@ export function SetupChecklistView({
         </h3>
         <div
           role="progressbar"
-          aria-label="Setup"
+          aria-label={`${setup.done} of ${setup.total} steps done`}
           aria-valuemin={0}
           aria-valuemax={setup.total}
           aria-valuenow={setup.done}
-          aria-valuetext={`${setup.done} of ${setup.total} done`}
+          aria-valuetext={`${setup.done} of ${setup.total} steps done`}
           className="flex gap-1.5"
         >
           {setup.steps.map((s) => (

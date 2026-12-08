@@ -1,7 +1,7 @@
 "use client";
 
 import { BRUTUS_ASK } from "@/components/brutus/ask-event";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeft, LayoutDashboard, LogOut, Menu, Search, ShieldCheck, X } from "lucide-react";
@@ -123,6 +123,10 @@ export function AppShell({
       setBrutusOpen(true);
     }
   }, [unfinished, closedKey]);
+  const brutusOpenRef = useRef(brutusOpen);
+  useEffect(() => {
+    brutusOpenRef.current = brutusOpen;
+  }, [brutusOpen]);
   const closeBrutus = useCallback(() => {
     setBrutusOpen(false);
     if (!unfinished) return;
@@ -148,7 +152,9 @@ export function AppShell({
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
         e.preventDefault();
-        setBrutusOpen((o) => !o);
+        // Closing with the shortcut is remembered like the X and Escape.
+        if (brutusOpenRef.current) closeBrutus();
+        else setBrutusOpen(true);
       }
       // Escape closes an open record first; Brutus closes on the next one.
       if (e.key === "Escape" && !openModal()) closeBrutus();

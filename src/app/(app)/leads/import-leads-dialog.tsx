@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { Dialog } from "radix-ui";
 import { Download, FileUp, Upload, X } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
@@ -22,21 +22,36 @@ type Step =
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+/** `?import=1` on /leads opens the dialog, so other pages can link straight to it. */
+export const IMPORT_PARAM = "import";
+
 /**
  * Import leads from a CSV: pick a file, check every row against the lead form's rules, then
  * import the valid rows. Rows with errors are listed with their line and skipped.
  */
 export function ImportLeadsDialog() {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const linked = params.get(IMPORT_PARAM) === "1";
+  const [opened, setOpened] = useState(false);
+  const open = opened || linked;
   const [step, setStep] = useState<Step>({ kind: "pick" });
   const [busy, startBusy] = useTransition();
   const input = useRef<HTMLInputElement>(null);
 
   function change(next: boolean) {
     if (busy) return;
-    setOpen(next);
-    if (!next) setStep({ kind: "pick" });
+    setOpened(next);
+    if (next) return;
+    setStep({ kind: "pick" });
+    if (linked) {
+      // Closed: drop the link's parameter, so a reload or Back does not open it again.
+      const rest = new URLSearchParams(params);
+      rest.delete(IMPORT_PARAM);
+      const qs = rest.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
   }
 
   function choose(file: File | undefined) {
