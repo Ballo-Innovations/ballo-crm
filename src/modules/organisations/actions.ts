@@ -28,7 +28,9 @@ import {
 import { checkPromoCode } from "@/modules/platform/queries";
 import { PROMO_EMPTY_MESSAGE, PROMO_INVALID_MESSAGE } from "@/modules/platform/service";
 
-import { listMyOrganisations } from "./queries";
+import { listMyOrganisations, memberIn } from "./queries";
+import { chatTurn, finishChat, getChat } from "@/modules/onboarding/chat-mutations";
+import type { ChatState } from "@/modules/onboarding/chat-service";
 import type { AcceptedInvite } from "./types";
 
 export type SignUpState = {
@@ -239,4 +241,54 @@ export async function acceptInviteAction(
     }
     throw error;
   }
+}
+
+// ---------- New workspace from the sidebar (the dialog that grows into the setup chat) ----------
+
+export type WorkspaceResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
+
+async function signedIn<T>(work: (user: SessionUser) => Promise<T>): Promise<WorkspaceResult<T>> {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+    return { ok: true, data: await work(user) };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+/**
+ * Creates the workspace and returns its setup chat. The session stays where it is, so the app
+ * behind the dialog does not move until setup is finished.
+ */
+export async function createWorkspaceAction(input: {
+  company: string;
+}): Promise<WorkspaceResult<{ id: string; name: string; chat: ChatState }>> {
+  return signedIn(async (user) => {
+    const created = await createOrganisation(user, { company: input.company });
+    const chat = await getChat(await memberIn(user, created.id));
+    return { id: created.id, name: created.name, chat };
+  });
+}
+
+/** One turn of the new workspace's setup chat, in that workspace. */
+export async function workspaceChatTurnAction(
+  organisationId: string,
+  input: { text: string },
+): Promise<WorkspaceResult<ChatState>> {
+  return signedIn(async (user) => chatTurn(await memberIn(user, organisationId), input));
+}
+
+/** Saves the new workspace's setup, then moves the session into it and opens its dashboard. */
+export async function finishWorkspaceAction(
+  organisationId: string,
+): Promise<WorkspaceResult<null> | undefined> {
+  const result = await signedIn(async (user) => {
+    await finishChat(await memberIn(user, organisationId));
+    return null;
+  });
+  if (!result.ok) return result;
+  await updateSession({ organisationId } as Parameters<typeof updateSession>[0]);
+  revalidatePath("/", "layout");
+  redirect(HOME_PATH);
 }

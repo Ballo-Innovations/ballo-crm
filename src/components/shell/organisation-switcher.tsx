@@ -1,22 +1,26 @@
 "use client";
 
-import { useTransition } from "react";
-import { Building2, Check, ChevronsUpDown } from "lucide-react";
+import { useState, useTransition } from "react";
+import { Building2, Check, ChevronsUpDown, Plus } from "lucide-react";
 
 import type { ShellOrganisation } from "@/components/shell/app-shell";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { notify } from "@/components/feedback/notify";
 import { cn } from "@/lib/utils";
 import { switchOrganisationAction } from "@/modules/organisations/actions";
 
+import { NewWorkspaceDialog } from "./new-workspace-dialog";
+
 /**
- * Which organisation the session is in (ADR-005), in the sidebar above the user. For someone in
- * one organisation it is a label; for someone in several it opens the list to switch. A trial
+ * Which organisation the session is in (ADR-005), in the sidebar above the user. It opens the
+ * list of the person's workspaces, to switch, and "New workspace" to set up another. A trial
  * shows its days left underneath.
  */
 export function OrganisationSwitcher({
@@ -27,6 +31,7 @@ export function OrganisationSwitcher({
   collapsed: boolean;
 }) {
   const [pending, start] = useTransition();
+  const [creating, setCreating] = useState(false);
   const trial =
     organisation.readOnly?.reason === "PAYMENT_OVERDUE"
       ? "Payment overdue"
@@ -52,14 +57,6 @@ export function OrganisationSwitcher({
     collapsed && "md:justify-center",
   );
 
-  if (!organisation.others.length) {
-    return (
-      <div className={row} title={organisation.name} data-testid="organisation">
-        {label}
-      </div>
-    );
-  }
-
   const switchTo = (id: string) =>
     start(async () => {
       try {
@@ -70,9 +67,10 @@ export function OrganisationSwitcher({
     });
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`Organisation: ${organisation.name}. Switch organisation`}
+        aria-label={`Workspace: ${organisation.name}. Switch or add a workspace`}
         title={organisation.name}
         disabled={pending}
         data-testid="organisation"
@@ -89,6 +87,9 @@ export function OrganisationSwitcher({
         side="top"
         className="bg-card text-ink w-64 rounded-[18px] border-0 p-2 shadow-[0_18px_48px_rgb(0_0_0/0.16)]"
       >
+        <DropdownMenuLabel className="text-mute px-3 pt-2 pb-1 text-xs font-medium">
+          Workspaces
+        </DropdownMenuLabel>
         <DropdownMenuItem
           disabled
           className="rounded-2xl px-3 py-2.5 text-sm font-semibold opacity-100"
@@ -105,7 +106,19 @@ export function OrganisationSwitcher({
             <span className="min-w-0 flex-1 truncate">{other.name}</span>
           </DropdownMenuItem>
         ))}
+        <DropdownMenuSeparator className="bg-line mx-1 my-1.5" />
+        <DropdownMenuItem
+          onSelect={() => setCreating(true)}
+          className="focus:bg-soft rounded-2xl px-3 py-2.5 text-sm font-medium"
+        >
+          <span aria-hidden className="bg-soft grid size-6 place-items-center rounded-full">
+            <Plus className="size-3.5" />
+          </span>
+          New workspace
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <NewWorkspaceDialog open={creating} onOpenChange={setCreating} current={organisation.name} />
+    </>
   );
 }
