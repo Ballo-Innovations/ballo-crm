@@ -34,7 +34,7 @@ let dealLsk: string;
 
 async function deal(owner: SessionUser, name: string) {
   const account = await org.db.account.create({
-    data: { name: `${TAG} ${name} account`, ownerId: owner.id },
+    data: { name: `${TAG} ${name} account`, sector: "RETAIL", ownerId: owner.id },
   });
   const opp = await org.db.opportunity.create({
     data: {

@@ -106,7 +106,7 @@ export async function getTargets(
   const byOwner = new Map<string, TargetDeal[]>();
   for (const d of deals) byOwner.set(d.ownerId, [...(byOwner.get(d.ownerId) ?? []), d]);
   // Sellers are reps and managers, plus anyone else who owns deals or has a target.
-  const people = members.filter(
+  const sellers = members.filter(
     (m) =>
       m.role === Role.REP ||
       m.role === Role.MANAGER ||
@@ -114,7 +114,7 @@ export async function getTargets(
       targets.has(m.userId) ||
       m.userId === user.id,
   );
-  const rows = people
+  const rows = sellers
     .map((m) => ({
       userId: m.userId,
       name: m.user.name,
