@@ -266,6 +266,20 @@ export async function submitPublicPage(
       });
     }
   }
+  // A form's thank-you text also goes to the person, by email and by SMS where given.
+  if (page.kind === PublicPageKind.FORM && !suppressed && page.thankYou.trim()) {
+    const email = text(EMAIL_KEY);
+    const phone = text(PHONE_KEY);
+    const deps = { organisationId, ...opts.sendDeps };
+    // Each send is best-effort and independent: the answer is already saved.
+    await Promise.allSettled([
+      email
+        ? (async () =>
+            getAdapter("email", deps).send({ to: email, subject: page.title, text: page.thankYou }))()
+        : null,
+      phone ? (async () => getAdapter("sms", deps).send(phone, page.thankYou))() : null,
+    ]);
+  }
   await db.publicPage.update({ where: { id: page.id }, data: { submissions: { increment: 1 } } });
   return { ok: true, message, ...(slot ? { startsAt: slot.startsAt.toISOString() } : {}) };
 }

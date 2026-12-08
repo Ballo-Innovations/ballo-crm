@@ -5,6 +5,7 @@ import type { SessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
+import { AddOneLead } from "./add-one";
 import { FormsSection } from "./forms-section";
 import { formsView } from "./load";
 
@@ -40,27 +41,30 @@ export async function CaptureView({
   const sections = captureSections(user);
   return (
     <div className="flex flex-col gap-4">
-      <nav
-        aria-label="Lead capture"
-        className="bg-soft flex max-w-full gap-1 self-start overflow-x-auto rounded-full p-1"
-      >
-        {sections.map((s) => {
-          const [label, Icon] = LABEL[s];
-          return (
-            <Link
-              key={s}
-              href={`/leads?view=capture&section=${s}`}
-              aria-current={section === s ? "page" : undefined}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap",
-                section === s ? "bg-card shadow-sm" : "hover:bg-card/60",
-              )}
-            >
-              <Icon className="size-4" /> {label}
-            </Link>
-          );
-        })}
-      </nav>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <nav
+          aria-label="Lead capture"
+          className="bg-soft flex max-w-full gap-1 self-start overflow-x-auto rounded-full p-1"
+        >
+          {sections.map((s) => {
+            const [label, Icon] = LABEL[s];
+            return (
+              <Link
+                key={s}
+                href={`/leads?view=capture&section=${s}`}
+                aria-current={section === s ? "page" : undefined}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap",
+                  section === s ? "bg-card shadow-sm" : "hover:bg-card/60",
+                )}
+              >
+                <Icon className="size-4" /> {label}
+              </Link>
+            );
+          })}
+        </nav>
+        {can(user, "records.edit") && <AddOneLead />}
+      </div>
       {section === "forms" ? (
         <FormsSection view={await formsView(user).catch(() => "error" as const)} />
       ) : section === "imports" ? (

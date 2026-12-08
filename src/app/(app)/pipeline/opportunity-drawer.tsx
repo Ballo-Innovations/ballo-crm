@@ -745,7 +745,7 @@ function DealForm({
           <AppButton variant="secondary" onClick={onCancel}>
             Cancel
           </AppButton>
-          <AppButton icon={Plus} onClick={() => router.push("/leads?open=new")}>
+          <AppButton icon={Plus} onClick={() => router.push("/leads?view=capture")}>
             Add a lead
           </AppButton>
         </div>
