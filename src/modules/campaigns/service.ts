@@ -935,6 +935,9 @@ export const TODAY_TAG: Record<
   lead_close_out: { label: "Close out", tone: "soft" },
   upsell: { label: "Upsell", tone: "soft" },
   quiet_key_accounts: { label: "Key account", tone: "soft" },
+  abm_economic_buyers: { label: "Economic buyer", tone: "soft" },
+  abm_technical_buyers: { label: "Technical buyer", tone: "soft" },
+  abm_champions: { label: "Champion", tone: "soft" },
   win_back: { label: "Win back", tone: "soft" },
 };
 
