@@ -104,7 +104,7 @@ describe("mock adapters through the registry", () => {
     expect(h.requests[0]).toMatchObject({
       method: "POST",
       url: `${MOCK_URL}/sms`,
-      body: { message: "Hello", recipients: ["+260971234567"] },
+      body: { message: "Hello", recipients: ["260971234567"] },
     });
     expect(h.logs).toEqual([
       {
