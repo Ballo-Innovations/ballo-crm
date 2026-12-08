@@ -227,6 +227,23 @@ async function suggestLookAlikes(
   }
 }
 
+/** An active member of this organisation with that sign-in email (any case), else null. */
+async function memberByEmail(
+  db: TenantClient,
+  email: string | null | undefined,
+): Promise<string | null> {
+  const address = email?.trim();
+  if (!address) return null;
+  const user = await db.user.findFirst({
+    where: {
+      email: { equals: address, mode: "insensitive" },
+      memberships: { some: { organisationId: db.organisationId, active: true } },
+    },
+    select: { id: true },
+  });
+  return user?.id ?? null;
+}
+
 /** Steps that failed are logged on the organisation's integration log; the lead is kept. */
 async function logStepFailures(
   db: TenantClient,
@@ -346,7 +363,8 @@ async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<Int
             data: {
               accountId: contact.accountId,
               contactId: contact.id,
-              type: "NOTE",
+              // A contact's phone call is logged as a call on their account (E13-23).
+              type: item.channel === "PHONE" ? "CALL" : "NOTE",
               title: `${CHANNEL_LABEL[item.channel]} enquiry`,
               body: item.message?.trim().slice(0, 5000) || null,
               occurredAt: now,
@@ -460,8 +478,12 @@ async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<Int
       confidence,
       accountId: account?.id ?? null,
       contractId: await matchContract(db, item.contractId, account?.id ?? null),
-      // The account's owner (E13-18 rules: account owner, then the sending rep), else the pool.
-      ownerId: account?.ownerId ?? (ctx.actor?.role === "REP" ? ctx.actor.id : null),
+      // The account's owner (E13-18 rules: account owner, then the sending rep), then the rep
+      // who took the call (E13-23), else the pool.
+      ownerId:
+        account?.ownerId ??
+        (ctx.actor?.role === "REP" ? ctx.actor.id : null) ??
+        (await memberByEmail(db, item.takenByEmail)),
       triage: null,
       rejectedReason: null,
       fitScore: null,

@@ -42,6 +42,8 @@ function specRows(): SpecRow[] {
 
 const SPEC = specRows();
 const DIR = join(process.cwd(), "src/modules/leadgen/sources");
+/** Sources past E9-09 whose ticket has shipped them; each ticket adds its own key here. */
+const BUILT_SOURCES: readonly string[] = ["prospecting", "telephony", "x"];
 
 describe("source registry", () => {
   it("lists every source of the spec, in the spec's order, once", () => {
@@ -88,8 +90,18 @@ describe("source registry", () => {
     expect(typeof def.load).toBe("function");
   });
 
+  it("loads the server code of each source its ticket has built", () => {
+    for (const key of BUILT_SOURCES) {
+      const def = sourceDefinition(key)!;
+      expect(def.built, key).toBe(true);
+      expect(def.load, key).toBeTypeOf("function");
+    }
+  });
+
   it("marks every other source not built, with nothing to load yet", () => {
-    for (const def of SOURCES.filter((s) => s.ticket !== "E9-09" && s.key !== "prospecting")) {
+    for (const def of SOURCES.filter(
+      (s) => s.ticket !== "E9-09" && !BUILT_SOURCES.includes(s.key),
+    )) {
       expect(def.built, def.key).toBe(false);
       expect(def.load, def.key).toBeUndefined();
     }

@@ -1,1 +1,47 @@
-[]
+[
+  {
+    "id": "call-0001",
+    "direction": "inbound",
+    "from": "+260 977 410 201",
+    "to": "+260211250000",
+    "startedAt": "2026-12-08T07:42:10Z",
+    "answered": false,
+    "durationSeconds": 0
+  },
+  {
+    "id": "call-0002",
+    "direction": "inbound",
+    "from": "0966 512 330",
+    "to": "+260211250000",
+    "startedAt": "2026-12-08T08:15:00Z",
+    "answered": true,
+    "durationSeconds": 184,
+    "agentEmail": "mutale.rep@kafue-telecom.example.zm"
+  },
+  {
+    "id": "call-0003",
+    "direction": "inbound",
+    "from": "+260977410201",
+    "to": "+260211250000",
+    "startedAt": "2026-12-08T09:03:45Z",
+    "answered": true,
+    "durationSeconds": 95
+  },
+  {
+    "id": "call-0004",
+    "direction": "inbound",
+    "from": "anonymous",
+    "to": "+260211250000",
+    "startedAt": "2026-12-08T09:30:00Z",
+    "answered": false
+  },
+  {
+    "id": "call-0005",
+    "direction": "outbound",
+    "from": "+260211250000",
+    "to": "+260955000111",
+    "startedAt": "2026-12-08T10:00:00Z",
+    "answered": true,
+    "durationSeconds": 60
+  }
+]

@@ -55,6 +55,9 @@ export type IntakeItem = {
   /** What the source already found about the company, each value with its page and quote
    * (E13-33). The enrichers only fill what it leaves empty. */
   enrichment?: Enrichment | null;
+  /** The rep who took it (an answered call, E13-23), by sign-in email. They own the new lead
+   * when no account owner does, and only if they are an active member of the organisation. */
+  takenByEmail?: string | null;
 };
 
 /** The lead fields the rules produce from an item. */
