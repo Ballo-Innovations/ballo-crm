@@ -358,6 +358,9 @@ export function SetupChat({
           ) : (
             <Link
               href={HOME_PATH}
+              // Not prefetched: a copy fetched before the latest answer would show the dock's
+              // checklist one step behind.
+              prefetch={false}
               className={cn(s.later, "ml-auto")}
               title="Your answers are saved. Carry on from Brutus in the app."
             >
