@@ -93,9 +93,11 @@ let rep: SessionUser;
 let bAdmin: SessionUser;
 
 async function healthProfile(org: TestOrg) {
-  await org.db.sectorOption.create({
-    data: { key: "EDUCATION_HEALTH", name: "Education & health", order: 1 },
-  });
+  // The test organisation may already have the standard sectors.
+  if (!(await org.db.sectorOption.findFirst({ where: { key: "EDUCATION_HEALTH" } })))
+    await org.db.sectorOption.create({
+      data: { key: "EDUCATION_HEALTH", name: "Education & health", order: 1 },
+    });
   await org.db.leadProfile.create({
     data: {
       products: [],
