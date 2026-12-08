@@ -9,6 +9,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Forms: the SMS (and email) someone gets after submitting a form, for example after scanning its
+  QR code, is now personal: it greets them by first name, and the thank-you text can use
+  {first_name}, {name}, {company}, {form} and {business}. A form without thank-you text still
+  sends a short personal message.
 - Content studio (Communications, `/studio`), front end only for now, kept in the browser: an
   email designer with blocks, styles, undo, versions, desktop and phone preview, HTML and JSON;
   SMS and WhatsApp templates with merge tags, an SMS part counter and a phone preview; WhatsApp

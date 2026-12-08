@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { answersNote, answersSchema, clock, minuteOf, openSlots } from "./service";
+import {
+  answersNote,
+  answersSchema,
+  clock,
+  minuteOf,
+  openSlots,
+  personalThankYou,
+} from "./service";
 import { DEFAULT_FIELDS, savePageSchema } from "./types";
 
 // E21-12: public forms and booking pages.
@@ -136,5 +143,33 @@ describe("open slots (E21-12)", () => {
     expect(minuteOf("9:30")).toBe(570);
     expect(minuteOf("25:00")).toBeNull();
     expect(minuteOf("noon")).toBeNull();
+  });
+});
+
+describe("personalThankYou", () => {
+  const p = {
+    name: "Mutale  Phiri",
+    company: "Kafue Foods",
+    form: "Expo sign-up",
+    business: "Luangwa Networks",
+  };
+  it("greets by first name when the text has no placeholder", () => {
+    expect(personalThankYou("Thanks, we'll call you.", p)).toBe(
+      "Hi Mutale, Thanks, we'll call you.",
+    );
+  });
+  it("fills placeholders and does not greet twice", () => {
+    expect(personalThankYou("Hello {first_name} from {company}! ({form}, {business})", p)).toBe(
+      "Hello Mutale from Kafue Foods! (Expo sign-up, Luangwa Networks)",
+    );
+  });
+  it("writes a personal message when the form has none", () => {
+    expect(personalThankYou("  ", p)).toBe(
+      'Hi Mutale, Thank you for filling in "Expo sign-up". The Luangwa Networks team has your details and will be in touch soon.',
+    );
+  });
+  it("copes without a name", () => {
+    expect(personalThankYou("Hi {first_name}!", { ...p, name: null })).toBe("Hi there!");
+    expect(personalThankYou("Thanks.", { ...p, name: "" })).toBe("Thanks.");
   });
 });

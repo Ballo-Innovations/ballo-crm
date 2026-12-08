@@ -33,7 +33,7 @@ import { hashToken } from "@/modules/quotes/token";
 
 import { acceptFormDraftReply, buildFormDraftPrompt, templateFormDraft } from "./draft";
 import { fieldsOf, slotsFor } from "./queries";
-import { answersNote, answersSchema } from "./service";
+import { answersNote, answersSchema, personalThankYou } from "./service";
 import {
   COMPANY_KEY,
   draftFormSchema,
@@ -272,22 +272,29 @@ export async function submitPublicPage(
       });
     }
   }
-  // A form's thank-you text also goes to the person, by email and by SMS where given.
-  if (page.kind === PublicPageKind.FORM && !suppressed && page.thankYou.trim()) {
+  // A form's thank-you goes to the person at once, personal (their name, the form, the business):
+  // by SMS and by email, to whichever they gave. Sent even when the form has no thank-you text.
+  if (page.kind === PublicPageKind.FORM && !suppressed) {
     const email = text(EMAIL_KEY);
     const phone = text(PHONE_KEY);
     const deps = { organisationId, ...opts.sendDeps };
+    const org = await db.organisation.findFirst({
+      where: { id: organisationId },
+      select: { name: true },
+    });
+    const personal = personalThankYou(page.thankYou, {
+      name: text(NAME_KEY),
+      company: text(COMPANY_KEY),
+      form: page.title,
+      business: org?.name ?? "",
+    });
     // Each send is best-effort and independent: the answer is already saved.
     await Promise.allSettled([
       email
         ? (async () =>
-            getAdapter("email", deps).send({
-              to: email,
-              subject: page.title,
-              text: page.thankYou,
-            }))()
+            getAdapter("email", deps).send({ to: email, subject: page.title, text: personal }))()
         : null,
-      phone ? (async () => getAdapter("sms", deps).send(phone, page.thankYou))() : null,
+      phone ? (async () => getAdapter("sms", deps).send(phone, personal))() : null,
     ]);
   }
   await db.publicPage.update({ where: { id: page.id }, data: { submissions: { increment: 1 } } });
