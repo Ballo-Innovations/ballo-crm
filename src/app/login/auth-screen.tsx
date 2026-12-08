@@ -99,7 +99,7 @@ export function AuthScreen({
             <span>
               New to {siteConfig.name}?{" "}
               <Link href="/signup" className="text-ink font-semibold underline underline-offset-4">
-                Start a free trial
+                Sign up
               </Link>
             </span>
           )}

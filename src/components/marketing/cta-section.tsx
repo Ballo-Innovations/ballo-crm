@@ -38,7 +38,7 @@ export function CtaSection() {
           </p>
           <div className="mt-2 flex flex-col items-center gap-3 sm:flex-row">
             <HeroLink href="/signup" className="h-[52px] text-[15px]">
-              Start free trial
+              Get started
             </HeroLink>
             <Link
               href="/login"

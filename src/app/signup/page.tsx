@@ -45,9 +45,10 @@ export default async function SignupPage({
 
   return (
     <PromoProvider initial={null}>
-      <main className="bg-shell text-ink grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
-        <section className="relative isolate flex min-w-0 flex-col justify-between gap-8 overflow-hidden px-5 pt-6 pb-2 lg:py-8 lg:pr-6 lg:pl-10">
-          <NebulaBackdrop fade={false} seed={5} intensity={0.4} />
+      <main className="bg-shell text-ink relative isolate grid min-h-dvh overflow-hidden lg:grid-cols-[1.15fr_1fr]">
+        {/* One backdrop behind the whole page, as on sign-in: the island sits on top of it. */}
+        <NebulaBackdrop fade={false} seed={5} intensity={0.4} />
+        <section className="relative flex min-w-0 flex-col justify-between gap-8 px-5 pt-6 pb-2 lg:py-8 lg:pr-6 lg:pl-10">
           <Link
             href="/"
             data-logo-hover=""
