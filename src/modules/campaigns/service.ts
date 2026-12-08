@@ -409,7 +409,17 @@ export type DraftFacts = {
   language?: "en" | "bem" | "nya";
   /** One person's record, for a one-to-one draft: "Label: value" lines only. */
   record?: readonly string[];
+  /**
+   * The only placeholders the message may use, when the caller knows some would be blank for
+   * the people it goes to (a form's follow-up). Unset: the play's fields.
+   */
+  fields?: readonly MergeField[] | null;
 };
+
+/** The placeholders a draft may use: the caller's own list, else the play's. */
+export function draftFields(f: Pick<DraftFacts, "play" | "fields">): readonly MergeField[] {
+  return f.fields?.length ? f.fields : fieldsOf(f.play);
+}
 
 const TONE_HINT = {
   friendly: "Warm and friendly.",
@@ -444,7 +454,7 @@ export function draftFactLines(f: DraftFacts): string[] {
 }
 
 export function buildDraftPrompt(f: DraftFacts): string {
-  const fields = fieldsOf(f.play)
+  const fields = draftFields(f)
     .map((k) => `{{${k}}} (${fieldLabel(k)})`)
     .join(", ");
   const shape =
@@ -472,12 +482,21 @@ export function draftTask(f: DraftFacts): DraftTask {
 }
 
 /** The play's own message, as the fallback when Brutus can't be used. */
-export function draftFallback(f: Pick<DraftFacts, "play" | "channel">): CampaignMessage {
-  if (f.play) return f.play.messages[f.channel];
+export function draftFallback(
+  f: Pick<DraftFacts, "play" | "channel" | "fields">,
+): CampaignMessage {
+  if (f.play && !f.fields?.length) return f.play.messages[f.channel];
+  const allowed = new Set<string>(draftFields(f));
+  const hi = allowed.has("contact_first_name") ? "Hi {{contact_first_name}}" : "Hi there";
+  const at = allowed.has("company");
   const body =
     f.channel === "email"
-      ? "Hi {{contact_first_name}},\n\nI wanted to check in and see how things are going at {{company}}. Is there anything we can help with?\n\nKind regards,\n{{sender_name}}"
-      : "Hi {{contact_first_name}}, {{sender_name}} here. Checking in: is there anything we can help {{company}} with?";
+      ? at
+        ? `${hi},\n\nI wanted to check in and see how things are going at {{company}}. Is there anything we can help with?\n\nKind regards,\n{{sender_name}}`
+        : `${hi},\n\nI wanted to check in and see how things are going. Is there anything we can help with?\n\nKind regards,\n{{sender_name}}`
+      : at
+        ? `${hi}, {{sender_name}} here. Checking in: is there anything we can help {{company}} with?`
+        : `${hi}, {{sender_name}} here. Checking in: is there anything we can help you with?`;
   return { subject: f.channel === "sms" ? "" : "Checking in", body };
 }
 
@@ -506,7 +525,7 @@ export function acceptDraft(reply: string, f: DraftFacts): Accepted {
     f.channel,
   );
   if (f.channel !== "sms" && !draft.subject) return { ok: false, reason: "no subject" };
-  const allowed = new Set<string>(fieldsOf(f.play));
+  const allowed = new Set<string>(draftFields(f));
   const used = placeholdersIn(`${draft.subject} ${draft.body}`);
   if (used.some((p) => !allowed.has(p))) return { ok: false, reason: "unknown placeholder" };
   if (draft.body.length > DRAFT_LIMITS[f.channel].maxChars)

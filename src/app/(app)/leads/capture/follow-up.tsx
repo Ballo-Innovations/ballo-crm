@@ -39,7 +39,9 @@ export function FollowUp({ pageId, open }: { pageId: string; open: boolean }) {
     setDrafting(true);
     const res = await draftMessageAction({
       channel: ch,
-      goal: followUpGoal(f.title, f.intro),
+      goal: followUpGoal(f.title, f.intro, f.fields),
+      // Only placeholders every one of these people can fill: no gap like "help  with?".
+      fields: f.fields,
       tone: "friendly",
       language: "en",
       regenerate,

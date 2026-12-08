@@ -8,7 +8,9 @@ import type { HttpClient, HttpRequest } from "@/modules/integrations/types";
 import { createRateLimiter } from "@/modules/pipeline/intake/service";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
-import { savePublicPage, submitPublicPage } from "./mutations";
+import type { Transport } from "@/lib/narrative-client";
+
+import { draftPublicPage, savePublicPage, submitPublicPage } from "./mutations";
 import { getPublicPage, listPublicPages } from "./queries";
 import { DEFAULT_FIELDS } from "./types";
 
@@ -281,5 +283,79 @@ describe("booking a time (E21-12)", () => {
     expect(mine.bookings.length).toBe(3);
     const theirs = await listPublicPages(otherAdmin, NOW);
     expect(theirs).toMatchObject({ pages: [], bookings: [] });
+  });
+});
+
+// Draft a form with Brutus: saves nothing, falls back to the template, admins only.
+describe("drafting a form with Brutus", () => {
+  const env = { url: "https://brutus.test", apiKey: "test-key" };
+  const brutus =
+    (text: string): Transport =>
+    async () => ({ status: 200, body: { success: true, data: { text }, metadata: { model: "fake" } } });
+  const reply = JSON.stringify({
+    title: "Expo stand",
+    intro: "Leave your details.",
+    fields: [
+      { key: "name", label: "Your name", type: "TEXT", required: true },
+      { key: "email", label: "Work email", type: "EMAIL", required: true },
+      { key: "racks", label: "Racks needed", type: "TEXT", required: false },
+    ],
+    consentText: null,
+    thankYou: "Thanks!",
+  });
+  const quiet = { env, warn: () => {} };
+
+  it("returns Brutus's draft and saves no page", async () => {
+    const pages = await org.db.publicPage.count();
+    const r = await draftPublicPage(
+      admin,
+      { purpose: `Stand at the expo ${TAG}` },
+      { ...quiet, transport: brutus(reply) },
+    );
+    expect(r.source).toBe("ai");
+    expect(r.draft.title).toBe("Expo stand");
+    expect(r.draft.fields.map((f) => f.key)).toEqual(["name", "email", "racks"]);
+    expect(await org.db.publicPage.count()).toBe(pages);
+  });
+
+  it("uses the template when Brutus sends something that is not a form", async () => {
+    const r = await draftPublicPage(
+      admin,
+      { purpose: `Newsletter sign-up ${TAG}` },
+      { ...quiet, transport: brutus("Sorry, I can't do that.") },
+    );
+    expect(r.source).toBe("template");
+    expect(r.draft.fields.map((f) => f.key)).toEqual(["name", "email"]);
+  });
+
+  it("uses the template on a plan without Brutus, without calling it", async () => {
+    await db.organisation.update({ where: { id: org.id }, data: { plan: "STARTER" } });
+    let called = false;
+    try {
+      const r = await draftPublicPage(
+        admin,
+        { purpose: `Book a demo ${TAG}` },
+        {
+          ...quiet,
+          transport: async () => {
+            called = true;
+            return { status: 200, body: { success: true, data: { text: reply } } };
+          },
+        },
+      );
+      expect(r.source).toBe("template");
+      expect(called).toBe(false);
+    } finally {
+      await db.organisation.update({ where: { id: org.id }, data: { plan: "ENTERPRISE" } });
+    }
+  });
+
+  it("refuses a rep and a purpose that says nothing", async () => {
+    expect((await caught(draftPublicPage(rep, { purpose: "Stand at the expo" }, quiet))).code).toBe(
+      "FORBIDDEN",
+    );
+    expect((await caught(draftPublicPage(admin, { purpose: "x" }, quiet))).code).toBe(
+      "VALIDATION",
+    );
   });
 });

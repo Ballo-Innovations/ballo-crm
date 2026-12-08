@@ -8,6 +8,7 @@ import {
   pickOwn,
   RECENT_REPLY_DAYS,
   acceptDraft,
+  buildDraftPrompt,
   bestHour,
   CAMPAIGN_KEYS,
   CAMPAIGN_PLAYS,
@@ -101,6 +102,42 @@ describe("parseDraft", () => {
   });
   it("keeps an SMS whole", () => {
     expect(parseDraft("Subject: x\n\nHi", "sms").body).toBe("Subject: x\n\nHi");
+  });
+});
+
+describe("a draft limited to the placeholders its people can fill (form follow-up)", () => {
+  const facts: DraftFacts = {
+    play: null,
+    channel: "sms",
+    organisation: "Luangwa Networks",
+    goal: "Thank the people who filled in our form",
+    fields: ["contact_first_name", "sender_name", "meeting_link"],
+  };
+
+  it("refuses a Brutus draft that uses a placeholder outside the list", () => {
+    const r = acceptDraft("Hi {{contact_first_name}}, can we help {{company}}?", facts);
+    expect(r).toEqual({ ok: false, reason: "unknown placeholder" });
+  });
+
+  it("falls back to a message with no company when the company is not allowed", () => {
+    for (const channel of ["sms", "email"] as const) {
+      const m = draftFallback({ ...facts, channel });
+      expect(`${m.subject} ${m.body}`).not.toContain("{{company}}");
+      expect(m.body).toContain("{{contact_first_name}}");
+    }
+  });
+
+  it("keeps the company when everyone has one, and greets without a name when not", () => {
+    expect(draftFallback({ ...facts, fields: ["contact_first_name", "company", "sender_name"] }).body).toContain(
+      "{{company}}",
+    );
+    expect(draftFallback({ ...facts, fields: ["sender_name"] }).body).toMatch(/^Hi there,/);
+  });
+
+  it("lists only the allowed placeholders in the prompt", () => {
+    const p = buildDraftPrompt(facts);
+    expect(p).toContain("{{meeting_link}}");
+    expect(p).not.toContain("{{company}} (");
   });
 });
 
