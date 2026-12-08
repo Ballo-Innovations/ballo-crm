@@ -47,6 +47,9 @@ export type IntakeItem = {
   messages?: readonly MessageInput[] | null;
   /** The person's ids on other channels (WhatsApp number, Messenger id, X handle). */
   identities?: readonly IdentityInput[] | null;
+  /** The rep who took it (an answered call, E13-23), by sign-in email. They own the new lead
+   * when no account owner does, and only if they are an active member of the organisation. */
+  takenByEmail?: string | null;
 };
 
 /** The lead fields the rules produce from an item. */

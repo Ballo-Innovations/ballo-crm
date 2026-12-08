@@ -359,6 +359,108 @@ describe("lead webhooks and connected channels stay inside the organisation (E13
   });
 });
 
+describe("phone call leads stay inside the organisation (E13-23)", () => {
+  // Two organisations of their own, so the snapshot of B above is not touched.
+  const KEY = `${TAG}-leadgen-encryption-key-at-least-32-chars`;
+  const config = {
+    key: KEY,
+    metaAppSecret: undefined,
+    metaVerifyToken: undefined,
+    tiktokAppSecret: undefined,
+  };
+  const CONTACT_PHONE = "+260955800111";
+  const LEAD_PHONE = "+260955800222";
+  let c: TestOrg;
+  let d: TestOrg;
+  let cSecret: string;
+  let dRep: SessionUser;
+  let dLeadId: string;
+  let saved: string | undefined;
+
+  const callTo = (org: TestOrg, secret: string, event: Record<string, unknown>) => {
+    const body = JSON.stringify({
+      direction: "inbound",
+      startedAt: "2026-12-08T09:00:00Z",
+      answered: false,
+      ...event,
+    });
+    const sig = `sha256=${createHmac("sha256", secret).update(body, "utf8").digest("hex")}`;
+    return handleLeadWebhook(
+      {
+        method: "POST",
+        source: "telephony",
+        query: new URLSearchParams({ org: org.slug }),
+        headers: { get: (n: string) => (n.toLowerCase() === "x-signature" ? sig : null) },
+        rawBody: body,
+      },
+      { config: () => config, now: () => AT },
+    );
+  };
+
+  beforeAll(async () => {
+    saved = process.env.LEADGEN_ENCRYPTION_KEY;
+    process.env.LEADGEN_ENCRYPTION_KEY = KEY;
+    c = await createTestOrg(`${TAG}tc`);
+    d = await createTestOrg(`${TAG}td`);
+    const cAdmin = await c.user("admin", "ADMIN");
+    const dAdmin = await d.user("admin", "ADMIN");
+    dRep = await d.user("rep", "REP");
+    ({ secret: cSecret } = await generateLeadSourceSecret(cAdmin, { key: "telephony" }));
+    await generateLeadSourceSecret(dAdmin, { key: "telephony" });
+    const account = await d.db.account.create({
+      data: { name: `${TAG} D Haulage`, sector: "RETAIL", ownerId: dAdmin.id },
+    });
+    await d.db.contact.create({
+      data: { accountId: account.id, firstName: "Mapalo", lastName: "Zulu", phone: CONTACT_PHONE },
+    });
+    const lead = await d.db.lead.create({
+      data: { company: `${TAG} D Caller`, contactName: "Caller", phone: LEAD_PHONE, status: "NEW" },
+    });
+    dLeadId = lead.id;
+  }, 120_000);
+
+  afterAll(async () => {
+    if (saved === undefined) delete process.env.LEADGEN_ENCRYPTION_KEY;
+    else process.env.LEADGEN_ENCRYPTION_KEY = saved;
+    await c?.remove();
+    await d?.remove();
+  });
+
+  it("is not matched against another organisation's contact, lead or rep", async () => {
+    const dBefore = await snapshot(d.id);
+    const dEvents = await d.db.engagementEvent.count();
+    expect((await callTo(c, cSecret, { id: `${TAG}-c1`, from: CONTACT_PHONE })).status).toBe(200);
+    expect(
+      (
+        await callTo(c, cSecret, {
+          id: `${TAG}-c2`,
+          from: LEAD_PHONE,
+          answered: true,
+          agentEmail: dRep.email,
+        })
+      ).status,
+    ).toBe(200);
+    // Both calls are new leads in C: D's contact got no event, D's lead was not joined, and
+    // D's rep does not own C's lead.
+    const cLeads = await c.db.lead.findMany({
+      where: { sourceKey: "telephony" },
+      select: { id: true, phone: true, ownerId: true },
+      orderBy: { phone: "asc" },
+    });
+    expect(cLeads.map((l) => l.phone)).toEqual([CONTACT_PHONE, LEAD_PHONE]);
+    expect(cLeads.every((l) => l.ownerId === null)).toBe(true);
+    expect(cLeads.map((l) => l.id)).not.toContain(dLeadId);
+    expect(await d.db.engagementEvent.count()).toBe(dEvents);
+    expect(await snapshot(d.id)).toEqual(dBefore);
+  });
+
+  it("C cannot see D's call leads, and C's secret does not deliver a call to D", async () => {
+    expect((await callTo(d, cSecret, { id: `${TAG}-d1`, from: "0977800333" })).status).toBe(401);
+    expect(await d.db.lead.count({ where: { phone: "+260977800333" } })).toBe(0);
+    expect(await c.db.lead.count({ where: { id: dLeadId } })).toBe(0);
+  });
+});
+
 describe("after all of that", () => {
   it("the other organisation's rows are unchanged", async () => {
     expect(await snapshot(b.org.id)).toEqual(before);

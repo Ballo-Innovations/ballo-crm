@@ -9,6 +9,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Phone calls become leads (E13-23): the telephony source takes call events at
+  `/api/v1/webhooks/leads/telephony?org=<slug>`. An inbound or missed call from an unknown
+  number is a Phone call lead with the number, the time and whether it was answered, owned by
+  the rep who took it; a known contact's call is logged as a call on their account; repeat calls
+  join the open lead; withheld numbers make nothing.
 - The setup chat is drafted by Brutus on every plan, the free trial included: describe the
   organisation in your own words and Brutus names the menu, stages, groups, offerings and custom
   fields from what you said (a university gets students and applicants, not the school
