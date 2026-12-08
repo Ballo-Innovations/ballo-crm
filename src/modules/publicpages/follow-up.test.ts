@@ -42,6 +42,12 @@ describe("followUpGoal", () => {
     expect(goal).toContain("Tell us what you need for your sites.");
     expect(goal.length).toBeLessThanOrEqual(300);
   });
+  it("asks for only the fields a form's people have", () => {
+    const goal = followUpGoal("Website enquiry", null);
+    expect(goal).toContain("{{contact_first_name}}");
+    expect(goal).toContain("no other fields");
+    expect(followUpGoal("x".repeat(120), "y".repeat(600))).toContain("no other fields");
+  });
   it("works without an introduction and never runs past 300 characters", () => {
     expect(followUpGoal("Website enquiry", null)).toContain("Website enquiry");
     expect(followUpGoal("x".repeat(120), "y".repeat(600)).length).toBeLessThanOrEqual(300);
