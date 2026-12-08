@@ -121,3 +121,32 @@ export function answersNote(
     });
   return [`Sent through "${title}".`, ...lines].join("\n");
 }
+
+/**
+ * The thank-you a form sends the person by SMS and email, made personal: `{first_name}`, `{name}`,
+ * `{company}`, `{form}` and `{business}` are filled in, and a text without a placeholder is
+ * opened with "Hi <first name>,". With no thank-you text a short personal one is used.
+ */
+export function personalThankYou(
+  template: string,
+  p: { name: string | null; company: string | null; form: string; business: string },
+): string {
+  const full = (p.name ?? "").trim().replace(/\s+/g, " ");
+  const first = full.split(" ")[0] ?? "";
+  const base =
+    template.trim() ||
+    `Thank you for filling in "{form}". The {business} team has your details and will be in touch soon.`;
+  const vars: Record<string, string> = {
+    first_name: first || "there",
+    name: full || "there",
+    company: (p.company ?? "").trim() || "your business",
+    form: p.form.trim(),
+    business: p.business.trim(),
+  };
+  const hadPlaceholder = /\{(first_name|name)\}/i.test(base);
+  const filled = base.replace(
+    /\{(first_name|name|company|form|business)\}/gi,
+    (_, k: string) => vars[k.toLowerCase()]!,
+  );
+  return hadPlaceholder || !first ? filled : `Hi ${first}, ${filled}`;
+}
