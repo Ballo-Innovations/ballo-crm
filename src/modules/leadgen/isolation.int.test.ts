@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { listRenewals } from "@/modules/contracts/queries";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
 import type { IntakeItem, IntakeOutcome } from "@/modules/pipeline/intake/types";
 import { sealValue } from "@/modules/integrations/webhook-secrets/service";
@@ -33,6 +34,7 @@ import {
 import { parseReviewParams } from "./service";
 import { handleLeadWebhook } from "./webhooks/handler";
 import { generateLeadSourceSecret } from "./webhooks/mutations";
+import { runSource } from "./runner";
 import { leadSecretContext } from "./webhooks/service";
 
 // ADR-005 for the lead engine intake (E13-03): account matching, merging and dedupe happen only
@@ -356,6 +358,58 @@ describe("lead webhooks and connected channels stay inside the organisation (E13
     expect(await code(disconnectChannel(b.admin, { id: page.id }))).toBe("NOT_FOUND");
     expect(await b.org.db.channelConnection.count({ where: { id: page.id } })).toBe(0);
     expect(await a.org.db.channelConnection.count({ where: { id: page.id } })).toBe(1);
+  });
+});
+
+describe("the renewals source stays inside the organisation (E13-17)", () => {
+  it("reads only A's contracts, and cannot link A's lead to B's account or contract", async () => {
+    const contractIn = async (w: World) => {
+      const template = await w.org.db.contractTemplate.create({
+        data: { name: `${TAG} MSA`, body: "# MSA" },
+      });
+      return w.org.db.contract.create({
+        data: {
+          accountId: w.accountId,
+          templateId: template.id,
+          title: `${TAG} Kafue Foods MSA`,
+          status: "ACTIVE",
+          annualValue: 10_000_000,
+          startDate: new Date(AT.getTime() - 300 * 86_400_000),
+          endDate: new Date(AT.getTime() + 20 * 86_400_000),
+          mergeData: {},
+        },
+      });
+    };
+    const aContract = await contractIn(a);
+    const bContract = await contractIn(b);
+    await a.org.db.leadSource.create({ data: { key: "renewals", enabled: true } });
+
+    const out = await runSource(a.org.id, "renewals", { now: AT });
+    expect(out.created).toBe(1);
+    const aLeads = await a.org.db.lead.findMany({ where: { sourceKey: "renewals" } });
+    expect(aLeads.map((l) => [l.contractId, l.accountId])).toEqual([[aContract.id, a.accountId]]);
+    expect(await b.org.db.lead.count({ where: { sourceKey: "renewals" } })).toBe(0);
+    expect(await b.org.db.lead.count({ where: { contractId: bContract.id } })).toBe(0);
+
+    // A renewal item naming B's account and contract is never matched against them.
+    const named = await ingestA({
+      channel: "SIGNAL",
+      sourceKey: "renewals",
+      kind: "RENEWAL",
+      channelRef: `renewals:${bContract.id}:x`,
+      company: `${TAG} Other Renewal Co`,
+      accountId: b.accountId,
+      contractId: bContract.id,
+      evidence: [{ snippet: "Ends soon", kind: "CONTRACT" }],
+    });
+    const lead = await a.org.db.lead.findUniqueOrThrow({ where: { id: idOf(named) } });
+    expect(lead.accountId).not.toBe(b.accountId);
+    expect(lead.contractId).toBeNull();
+
+    // B's renewals page shows no lead from A, and A cannot see B's contract as a renewal.
+    const bRows = await listRenewals(b.admin, AT);
+    expect(bRows.find((r) => r.id === bContract.id)?.renewalLead ?? null).toBeNull();
+    expect((await listRenewals(a.admin, AT)).map((r) => r.id)).not.toContain(bContract.id);
   });
 });
 

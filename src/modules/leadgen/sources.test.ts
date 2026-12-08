@@ -131,9 +131,10 @@ describe("sourcesToRun", () => {
     });
   });
 
-  it("uses the registry by default: nothing runs while every source is a stub", () => {
+  it("uses the registry by default: a stub and a webhook never run, a built source does", () => {
     const keys = ["tenders", "renewals", "web-form"].map((key) => ({ ...row(), key }));
-    expect(sourcesToRun(keys, "ENTERPRISE", AT)).toEqual({ run: [], needsUpgrade: [] });
+    // renewals is built (E13-17); tenders is still a stub; web-form is a webhook.
+    expect(sourcesToRun(keys, "ENTERPRISE", AT)).toEqual({ run: ["renewals"], needsUpgrade: [] });
   });
 });
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
 import { DataTable, type Column } from "@/components/shared/data-table";
@@ -9,6 +10,7 @@ import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-stat
 import { Pill } from "@/components/shared/pills";
 import { SEVERITY_LABEL } from "@/modules/cases/types";
 import { CONTRACT_STATUS_LABEL, type RenewalRow } from "@/modules/contracts/types";
+import { LEAD_STATUS_LABEL } from "@/modules/pipeline/types";
 
 import { ContractView } from "../contract-view";
 import { CompactMoney, Day, type ContractState } from "../contracts-list";
@@ -66,6 +68,24 @@ const COLUMNS: Column<RenewalRow>[] = [
         <Pill strong={r.renewal.status !== "DRAFT"}>{CONTRACT_STATUS_LABEL[r.renewal.status]}</Pill>
       ) : (
         <span className="text-mute text-xs font-normal">Not started</span>
+      ),
+  },
+  {
+    key: "lead",
+    header: "Renewal lead",
+    lowPriority: true,
+    cell: (r) =>
+      r.renewalLead ? (
+        <Link
+          href={`/leads?open=${r.renewalLead.id}`}
+          onClick={(e) => e.stopPropagation()}
+          data-renewal-lead={r.renewalLead.id}
+          className="underline-offset-2 hover:underline"
+        >
+          <Pill>{LEAD_STATUS_LABEL[r.renewalLead.status]}</Pill>
+        </Link>
+      ) : (
+        <span className="text-mute text-xs font-normal">None yet</span>
       ),
   },
   {

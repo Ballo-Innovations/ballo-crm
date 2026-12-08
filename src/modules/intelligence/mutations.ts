@@ -58,6 +58,7 @@ import type { RecommendationResult } from "./recommender/types";
 import { loadRules } from "./rules/queries";
 import type { FocusItem, FocusList, RecommendationCard, ScoreExplanation } from "./types";
 import { runContractJobs } from "@/modules/contracts/mutations";
+import { JOINABLE_STATUSES } from "@/modules/leadgen/store";
 
 /** The tenant client or a transaction on it; every function here runs for one organisation. */
 type Client = TenantClient;
@@ -706,6 +707,13 @@ export async function loadInsightSnapshot(
           accountId: true,
           endDate: true,
           account: { select: { name: true } },
+          // E13-17: the open renewal lead, so the insight and the lead are one reminder.
+          leads: {
+            where: { kind: "RENEWAL", status: { in: [...JOINABLE_STATUSES] } },
+            select: { id: true },
+            orderBy: { createdAt: "asc" },
+            take: 1,
+          },
         },
       }),
       // E19-04: handover steps past their due date.
@@ -814,6 +822,7 @@ export async function loadInsightSnapshot(
       accountId: c.accountId,
       accountName: c.account.name,
       endDate: c.endDate,
+      leadId: c.leads[0]?.id ?? null,
     })),
     deals: deals.map(({ account, committee, ...d }) => ({
       ...d,

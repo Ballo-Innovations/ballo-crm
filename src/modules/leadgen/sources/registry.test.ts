@@ -81,11 +81,19 @@ describe("source registry", () => {
     }
   });
 
-  it("marks every other source not built, with nothing to load yet", () => {
+  it("marks every other source either not built with nothing to load, or built with its code", () => {
+    // Each source ticket flips its own stub to built (sources/<key>/index.ts header).
     for (const def of SOURCES.filter((s) => s.ticket !== "E9-09")) {
-      expect(def.built, def.key).toBe(false);
-      expect(def.load, def.key).toBeUndefined();
+      if (def.built) expect(def.load, def.key).toBeTypeOf("function");
+      else expect(def.load, def.key).toBeUndefined();
     }
+  });
+
+  it("builds the renewals source (E13-17) as an internal source with code to run", () => {
+    const def = sourceDefinition("renewals")!;
+    expect(def.built).toBe(true);
+    expect(def.mode).toBe("internal");
+    expect(def.load).toBeTypeOf("function");
   });
 
   it("gives poll and internal sources a default interval and webhook sources none", () => {
