@@ -16,7 +16,7 @@ import { assertCan } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 
 import { BOOKING_DAYS, pageFieldSchema, type PageField } from "./types";
-import { followUpName } from "./follow-up";
+import { followUpFields, followUpName, type FollowUpField } from "./follow-up";
 import { openSlots, type Slot } from "./service";
 
 export type PageRow = Omit<PublicPage, "fields"> & { fields: PageField[] };
@@ -145,6 +145,8 @@ export type FormFollowUp = {
   leads: FollowUpLead[];
   /** The last follow-up sent for this form, if any. */
   last: { name: string; when: Date; people: number } | null;
+  /** The placeholders every one of these leads can fill (`followUpFields`). */
+  fields: FollowUpField[];
 };
 
 /**
@@ -193,6 +195,7 @@ export async function formFollowUp(
       phone: l.phone,
     })),
     last: last ? { name: last.name, when: last.createdAt, people: last._count.sends } : null,
+    fields: followUpFields(leads.map((l) => ({ name: l.contactName, company: l.company }))),
   };
 }
 

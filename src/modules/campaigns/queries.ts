@@ -15,7 +15,7 @@ import { BULK_MAX, CHANNEL_LABEL, type AudienceMember } from "@/modules/messages
 import { leadReadFilter, REVIEWED_ONLY } from "@/modules/pipeline/queries";
 import { LOST_STAGE, OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 import { blockedBy, dncKeysFor } from "@/modules/privacy/service";
-import { smsSize } from "@/modules/templates/service";
+import { isMergeField, smsSize } from "@/modules/templates/service";
 
 import type {
   AudienceDraft,
@@ -452,6 +452,7 @@ export async function draftCampaignMessage(
     tone: input.tone,
     language: input.language,
     record,
+    fields: input.fields?.filter(isMergeField) ?? null,
   };
   const ref = [
     input.playKey ?? `goal:${input.goal.slice(0, 60)}`,
@@ -459,6 +460,7 @@ export async function draftCampaignMessage(
     input.channel,
     input.tone,
     input.language,
+    ...(input.fields?.length ? [input.fields.join(",")] : []),
   ].join(":");
   const res = await generateNarrativeResult(
     user.organisationId,

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { followUpChannel, followUpGoal, followUpName, reachableIds } from "./follow-up";
+import {
+  followUpChannel,
+  followUpFields,
+  followUpGoal,
+  followUpName,
+  reachableIds,
+} from "./follow-up";
 
 const people = [
   { id: "a", email: "a@kalulu.zm", phone: null },
@@ -45,12 +51,35 @@ describe("followUpGoal", () => {
   it("asks for only the fields a form's people have", () => {
     const goal = followUpGoal("Website enquiry", null);
     expect(goal).toContain("{{contact_first_name}}");
+    expect(goal).not.toContain("{{company}}");
     expect(goal).toContain("no other fields");
     expect(followUpGoal("x".repeat(120), "y".repeat(600))).toContain("no other fields");
+    expect(
+      followUpGoal("Website enquiry", null, ["contact_first_name", "company", "sender_name"]),
+    ).toContain("{{company}}");
   });
   it("works without an introduction and never runs past 300 characters", () => {
     expect(followUpGoal("Website enquiry", null)).toContain("Website enquiry");
     expect(followUpGoal("x".repeat(120), "y".repeat(600)).length).toBeLessThanOrEqual(300);
+  });
+});
+
+describe("followUpFields", () => {
+  const lead = (name: string, company: string) => ({ name, company });
+  it("allows the company only when everyone being followed up gave one", () => {
+    expect(followUpFields([lead("Ada Banda", "Kalulu"), lead("Bo", "Mosi")])).toContain("company");
+    expect(followUpFields([lead("Ada Banda", "Kalulu"), lead("Bo", "  ")])).not.toContain("company");
+    expect(followUpFields([])).not.toContain("company");
+  });
+  it("always allows the first name, the sender and the meeting link", () => {
+    expect(followUpFields([lead("Ada", "")])).toEqual([
+      "contact_first_name",
+      "sender_name",
+      "meeting_link",
+    ]);
+  });
+  it("leaves the first name out when someone has none", () => {
+    expect(followUpFields([lead("", "Kalulu")])).not.toContain("contact_first_name");
   });
 });
 
