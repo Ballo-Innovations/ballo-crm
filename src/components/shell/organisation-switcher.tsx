@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Building2, Check, ChevronsUpDown, Plus } from "lucide-react";
+import { Building2, Check, ChevronsUpDown, Loader2, Plus } from "lucide-react";
 
 import type { ShellOrganisation } from "@/components/shell/app-shell";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { notify } from "@/components/feedback/notify";
 import { cn } from "@/lib/utils";
+import { HOME_PATH } from "@/lib/auth-routes";
 import { switchOrganisationAction } from "@/modules/organisations/actions";
 
 import { NewWorkspaceDialog } from "./new-workspace-dialog";
@@ -32,6 +33,8 @@ export function OrganisationSwitcher({
 }) {
   const [pending, start] = useTransition();
   const [creating, setCreating] = useState(false);
+  // The workspace being switched to; it stays set while the new workspace's page loads.
+  const [switching, setSwitching] = useState<string | null>(null);
   const trial =
     organisation.readOnly?.reason === "PAYMENT_OVERDUE"
       ? "Payment overdue"
@@ -44,11 +47,17 @@ export function OrganisationSwitcher({
   const label = (
     <>
       <span aria-hidden className="bg-soft grid size-9 shrink-0 place-items-center rounded-full">
-        <Building2 className="size-4" />
+        {switching ? <Loader2 className="size-4 animate-spin" /> : <Building2 className="size-4" />}
       </span>
       <span className={cn("min-w-0 flex-1 text-left leading-tight", collapsed && "md:hidden")}>
-        <span className="block truncate text-sm font-semibold">{organisation.name}</span>
-        {trial && <span className="text-mute block truncate text-xs">{trial}</span>}
+        <span className="block truncate text-sm font-semibold">
+          {switching ? `Switching to ${switching}` : organisation.name}
+        </span>
+        {switching ? (
+          <span className="text-mute block truncate text-xs">One moment...</span>
+        ) : (
+          trial && <span className="text-mute block truncate text-xs">{trial}</span>
+        )}
       </span>
     </>
   );
@@ -57,68 +66,75 @@ export function OrganisationSwitcher({
     collapsed && "md:justify-center",
   );
 
-  const switchTo = (id: string) =>
+  const switchTo = (id: string, name: string) => {
+    setSwitching(name);
     start(async () => {
       try {
         await switchOrganisationAction(id);
       } catch {
-        notify.error("Could not switch organisation. Try again.");
+        setSwitching(null);
+        notify.error("Could not switch workspace. Try again.");
+        return;
       }
+      // A full load, so every part of the page reads the new workspace.
+      window.location.assign(HOME_PATH);
     });
+  };
 
   return (
     <>
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`Workspace: ${organisation.name}. Switch or add a workspace`}
-        title={organisation.name}
-        disabled={pending}
-        data-testid="organisation"
-        className={cn(row, "hover:bg-soft transition-colors disabled:opacity-60")}
-      >
-        {label}
-        <ChevronsUpDown
-          aria-hidden
-          className={cn("text-mute mr-1.5 size-4 shrink-0", collapsed && "md:hidden")}
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        side="top"
-        className="bg-card text-ink w-64 rounded-[18px] border-0 p-2 shadow-[0_18px_48px_rgb(0_0_0/0.16)]"
-      >
-        <DropdownMenuLabel className="text-mute px-3 pt-2 pb-1 text-xs font-medium">
-          Workspaces
-        </DropdownMenuLabel>
-        <DropdownMenuItem
-          disabled
-          className="rounded-2xl px-3 py-2.5 text-sm font-semibold opacity-100"
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={`Workspace: ${organisation.name}. Switch or add a workspace`}
+          title={organisation.name}
+          disabled={pending || switching !== null}
+          aria-busy={switching !== null}
+          data-testid="organisation"
+          className={cn(row, "hover:bg-soft transition-colors disabled:opacity-60")}
         >
-          <span className="min-w-0 flex-1 truncate">{organisation.name}</span>
-          <Check aria-hidden className="size-4" />
-        </DropdownMenuItem>
-        {organisation.others.map((other) => (
+          {label}
+          <ChevronsUpDown
+            aria-hidden
+            className={cn("text-mute mr-1.5 size-4 shrink-0", collapsed && "md:hidden")}
+          />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          side="top"
+          className="bg-card text-ink w-64 rounded-[18px] border-0 p-2 shadow-[0_18px_48px_rgb(0_0_0/0.16)]"
+        >
+          <DropdownMenuLabel className="text-mute px-3 pt-2 pb-1 text-xs font-medium">
+            Workspaces
+          </DropdownMenuLabel>
           <DropdownMenuItem
-            key={other.id}
-            onSelect={() => switchTo(other.id)}
+            disabled
+            className="rounded-2xl px-3 py-2.5 text-sm font-semibold opacity-100"
+          >
+            <span className="min-w-0 flex-1 truncate">{organisation.name}</span>
+            <Check aria-hidden className="size-4" />
+          </DropdownMenuItem>
+          {organisation.others.map((other) => (
+            <DropdownMenuItem
+              key={other.id}
+              onSelect={() => switchTo(other.id, other.name)}
+              className="focus:bg-soft rounded-2xl px-3 py-2.5 text-sm font-medium"
+            >
+              <span className="min-w-0 flex-1 truncate">{other.name}</span>
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator className="bg-line mx-1 my-1.5" />
+          <DropdownMenuItem
+            onSelect={() => setCreating(true)}
             className="focus:bg-soft rounded-2xl px-3 py-2.5 text-sm font-medium"
           >
-            <span className="min-w-0 flex-1 truncate">{other.name}</span>
+            <span aria-hidden className="bg-soft grid size-6 place-items-center rounded-full">
+              <Plus className="size-3.5" />
+            </span>
+            New workspace
           </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator className="bg-line mx-1 my-1.5" />
-        <DropdownMenuItem
-          onSelect={() => setCreating(true)}
-          className="focus:bg-soft rounded-2xl px-3 py-2.5 text-sm font-medium"
-        >
-          <span aria-hidden className="bg-soft grid size-6 place-items-center rounded-full">
-            <Plus className="size-3.5" />
-          </span>
-          New workspace
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-    <NewWorkspaceDialog open={creating} onOpenChange={setCreating} current={organisation.name} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <NewWorkspaceDialog open={creating} onOpenChange={setCreating} current={organisation.name} />
     </>
   );
 }
