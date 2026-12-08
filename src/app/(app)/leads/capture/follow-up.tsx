@@ -153,7 +153,8 @@ export function FollowUp({ pageId, open }: { pageId: string; open: boolean }) {
       aria-pressed={channel === ch}
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold disabled:opacity-40",
-        channel === ch ? "bg-ink text-shell" : "bg-card",
+        // The panel is dark: the picked channel is light, the other a faint chip, both readable.
+        channel === ch ? "bg-shell text-ink" : "text-shell bg-white/10 hover:bg-white/20",
       )}
     >
       <Icon className="size-4" /> {label} ({n})
