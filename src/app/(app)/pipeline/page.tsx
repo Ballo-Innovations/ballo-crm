@@ -1,4 +1,6 @@
 import { SectionHeader } from "@/components/shell/section-header";
+import { TeamPicker } from "@/components/teams/team-picker";
+import { scopeToTeam } from "@/modules/teams/queries";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
@@ -49,6 +51,8 @@ export default async function PipelinePage({
 
   const raw = await searchParams;
   const params = parseBoardParams(raw, await sectorKeys(user));
+  // E18-02: the board for one team, from ?team=; reps have only their own team anyway.
+  const team = await scopeToTeam(user, raw.team);
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
   // The column a new deal was added from: one of the organisation's open stages, else its first.
   const stages = await getStageConfig(tenantDb(user.organisationId));
@@ -69,7 +73,7 @@ export default async function PipelinePage({
   const score =
     openId && openId !== "new" ? await getScoreView(user, openId).catch(() => null) : null;
   const [result, deal, accounts, committee] = await Promise.all([
-    listBoard(user, params).catch(() => "error" as const),
+    listBoard(team.user, params).catch(() => "error" as const),
     openId && openId !== "new" ? getOpportunity(user, openId).catch(() => "error" as const) : null,
     openId && canCreate ? listAccountOptions(user) : [],
     // E3-02: the committee map and its editor; on failure the drawer keeps its read-only list.
@@ -96,13 +100,16 @@ export default async function PipelinePage({
     <>
       <SectionHeader
         actions={
-          <Link
-            href="/pipeline/focus"
-            className="bg-card hover:bg-line inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors"
-          >
-            <Crosshair aria-hidden className="size-4" />
-            Focus List
-          </Link>
+          <>
+            <TeamPicker teams={user.role === "REP" ? [] : team.teams} value={team.teamId} />
+            <Link
+              href="/pipeline/focus"
+              className="bg-card hover:bg-line inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors"
+            >
+              <Crosshair aria-hidden className="size-4" />
+              Focus List
+            </Link>
+          </>
         }
       />
       <PipelineBoard

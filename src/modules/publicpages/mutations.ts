@@ -23,20 +23,26 @@ import {
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { generateNarrativeResult } from "@/lib/llm";
+import type { NarrativeDeps } from "@/lib/narrative-client";
 import { getAdapter } from "@/modules/integrations/registry";
 import type { RegistryDeps } from "@/modules/integrations/registry";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
 import { createRateLimiter, type RateLimiter } from "@/modules/pipeline/intake/service";
 import { hashToken } from "@/modules/quotes/token";
 
+import { acceptFormDraftReply, buildFormDraftPrompt, templateFormDraft } from "./draft";
 import { fieldsOf, slotsFor } from "./queries";
-import { answersNote, answersSchema } from "./service";
+import { answersNote, answersSchema, personalThankYou } from "./service";
 import {
   COMPANY_KEY,
+  draftFormSchema,
   EMAIL_KEY,
+  formDraftSchema,
   NAME_KEY,
   PHONE_KEY,
   savePageSchema,
+  type FormDraft,
   type PublicResult,
 } from "./types";
 
@@ -266,18 +272,29 @@ export async function submitPublicPage(
       });
     }
   }
-  // A form's thank-you text also goes to the person, by email and by SMS where given.
-  if (page.kind === PublicPageKind.FORM && !suppressed && page.thankYou.trim()) {
+  // A form's thank-you goes to the person at once, personal (their name, the form, the business):
+  // by SMS and by email, to whichever they gave. Sent even when the form has no thank-you text.
+  if (page.kind === PublicPageKind.FORM && !suppressed) {
     const email = text(EMAIL_KEY);
     const phone = text(PHONE_KEY);
     const deps = { organisationId, ...opts.sendDeps };
+    const org = await db.organisation.findFirst({
+      where: { id: organisationId },
+      select: { name: true },
+    });
+    const personal = personalThankYou(page.thankYou, {
+      name: text(NAME_KEY),
+      company: text(COMPANY_KEY),
+      form: page.title,
+      business: org?.name ?? "",
+    });
     // Each send is best-effort and independent: the answer is already saved.
     await Promise.allSettled([
       email
         ? (async () =>
-            getAdapter("email", deps).send({ to: email, subject: page.title, text: page.thankYou }))()
+            getAdapter("email", deps).send({ to: email, subject: page.title, text: personal }))()
         : null,
-      phone ? (async () => getAdapter("sms", deps).send(phone, page.thankYou))() : null,
+      phone ? (async () => getAdapter("sms", deps).send(phone, personal))() : null,
     ]);
   }
   await db.publicPage.update({ where: { id: page.id }, data: { submissions: { increment: 1 } } });
@@ -349,4 +366,47 @@ async function bookSlot(
         return true;
       }),
   );
+}
+
+/** Brutus answers a form draft within this, or the template is used. */
+export const FORM_DRAFT_TIMEOUT_MS = 20_000;
+
+/**
+ * Drafts a form from what the admin says it is for. ADMIN. Saves nothing: the draft fills the
+ * editor and the admin saves it with the normal Save (role -> zod -> withAudit). Brutus on the
+ * Growth plan and up; otherwise, or when Brutus is off, slow or sends something
+ * `acceptFormDraftReply` refuses, the template for the purpose. Never throws for Brutus.
+ */
+export async function draftPublicPage(
+  user: SessionUser,
+  raw: unknown,
+  deps: Partial<NarrativeDeps> = {},
+): Promise<{ draft: FormDraft; source: "ai" | "template" }> {
+  assertCan(user, "admin.manage");
+  const { purpose } = parseInput(draftFormSchema, raw);
+  const org = await organisationIndustryRow(user.organisationId);
+  const prompt = buildFormDraftPrompt({ purpose, organisation: org?.name ?? "the organisation" });
+  const fallback = templateFormDraft(purpose);
+  const out = await generateNarrativeResult(
+    user.organisationId,
+    {
+      kind: "FORM_DRAFT",
+      refId: `form:${purpose.slice(0, 60)}`,
+      prompt,
+      task: { kind: "structured", name: "lead-form", instructions: prompt },
+      fallback: JSON.stringify(fallback),
+      accept: acceptFormDraftReply,
+    },
+    { timeoutMs: FORM_DRAFT_TIMEOUT_MS, ...deps },
+  );
+  // The cache holds text this module wrote; check it again all the same.
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(out.text);
+  } catch {
+    parsed = null;
+  }
+  const draft = formDraftSchema.safeParse(parsed);
+  if (out.template || !draft.success) return { draft: fallback, source: "template" };
+  return { draft: draft.data, source: "ai" };
 }

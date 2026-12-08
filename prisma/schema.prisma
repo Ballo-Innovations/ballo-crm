@@ -263,6 +263,8 @@ model Organisation {
   industryPack           String                  @default("b2b")
   /// The words it changed from its pack (VocabularyOverrides); null keeps the pack's words.
   vocabulary             Json?
+  /// The WhatsApp auto-reply bot on the organisation's own number (WhatsAppBotConfig); null = off.
+  whatsappBot            Json?
   /// Features it switched off (FeatureKey); their data stays.
   disabledFeatures       String[]                @default([])
   /// E21-03: the executive dashboard's figures, in order (KPI_KEYS); empty means the pack's default.
@@ -417,7 +419,9 @@ model Membership {
   organisationId   String
   organisation     Organisation       @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   role             Role               @default(REP)
+  /// The one team this person is in here (E18-02). Moving them never changes who owns their records.
   teamId           String?
+  team             Team?              @relation(fields: [teamId], references: [id], onDelete: SetNull)
   active           Boolean            @default(true) // a deactivated member cannot open this organisation
   createdAt        DateTime           @default(now())
   /// Notification kinds this member has switched off in this organisation (E14-03).
@@ -425,6 +429,7 @@ model Membership {
 
   @@unique([userId, organisationId])
   @@index([organisationId])
+  @@index([teamId])
 }
 
 /// An emailed invitation to join an organisation; accepted through its token.
@@ -435,6 +440,7 @@ model Invite {
   email          String
   role           Role         @default(REP)
   teamId         String?
+  team           Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
   token          String       @unique
   invitedById    String?
   expiresAt      DateTime
@@ -1253,21 +1259,28 @@ model LeadSourceRun {
 
 /// A channel account an organisation connected (WhatsApp number, Facebook Page, LinkedIn page).
 model ChannelConnection {
-  id                String           @id @default(cuid())
-  organisationId    String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation      Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  provider          ChannelProvider
+  id                 String           @id @default(cuid())
+  organisationId     String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation       Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  provider           ChannelProvider
   /// The provider's id for the account. Unique across the platform, so a callback for it maps
   /// to exactly one organisation.
-  externalAccountId String
-  label             String?
+  externalAccountId  String
+  label              String?
   /// Encrypted with LEADGEN_ENCRYPTION_KEY.
-  token             String?
-  tokenExpiresAt    DateTime?
-  status            ConnectionStatus @default(CONNECTED)
-  connectedById     String?
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  token              String?
+  tokenExpiresAt     DateTime?
+  status             ConnectionStatus @default(CONNECTED)
+  /// WhatsApp only: the number messages go out from, set by Embedded Signup. Null for a
+  /// business account connected for lead capture only (it cannot send).
+  phoneNumberId      String?
+  /// The number as WhatsApp shows it, e.g. "+260 97 1234567".
+  displayPhoneNumber String?
+  /// The business name Meta verified for the number.
+  verifiedName       String?
+  connectedById      String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
   @@unique([provider, externalAccountId])
   @@index([organisationId])
@@ -1748,6 +1761,9 @@ model SalesAsset {
   kind           SalesAssetKind
   sector         String?
   productCodes   String[]       @default([])
+  /// Committee roles this material is written for (empty: anyone). Offered first to members
+  /// of a buying committee with one of these roles.
+  roles          CommitteeRole[] @default([])
   storageKey     String
   size           Int
   mime           String
@@ -2569,9 +2585,12 @@ model Team {
   children       Team[]       @relation("TeamTree")
   members        TeamMember[]
   territories    Territory[]
+  memberships    Membership[]
+  invites        Invite[]
   createdAt      DateTime     @default(now())
 
   @@unique([organisationId, name])
+  @@index([organisationId, managerId])
 }
 
 /// A person in a team. Moving someone between teams does not change who owns their records.

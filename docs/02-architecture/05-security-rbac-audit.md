@@ -93,14 +93,22 @@ and Rep in another. Everything in the table is inside the user's current organis
 
 | Capability                 | ADMIN | MANAGER | REP       | MARKETING | LEGAL | READONLY |
 | -------------------------- | ----- | ------- | --------- | --------- | ----- | -------- |
-| View all accounts/opps     | ✓     | ✓       | team only | ✓         | ✓     | ✓        |
-| Edit accounts/opps         | ✓     | ✓       | own       | –         | –     | –        |
+| View all accounts/opps     | ✓     | ✓ ¹     | team only | ✓         | ✓     | ✓        |
+| Edit accounts/opps         | ✓     | ✓ ¹     | own       | –         | –     | –        |
 | Log engagement             | ✓     | ✓       | ✓         | ✓         | –     | –        |
 | ABM plans/playbooks        | ✓     | ✓       | –         | ✓         | –     | –        |
 | Contracts create/send      | ✓     | ✓       | –         | –         | ✓     | –        |
 | Dashboards: executive      | ✓     | ✓       | –         | ✓         | –     | ✓        |
 | Audit log, users, API keys | ✓     | –       | –         | –         | –     | –        |
 | Data export/erase          | ✓     | –       | –         | –         | –     | –        |
+
+¹ Reporting lines (E18-02). A MANAGER who manages one or more teams (Settings, Teams) sees and
+edits only records owned by themselves and by the members of those teams and of every team
+nested below them; leads with no owner stay visible so they can be picked up. A MANAGER who
+manages no team, and every organisation with no teams, keeps the full ✓. The set of people is
+worked out on every request from the team tree (`reportIds` on the session user), so moving a
+person between teams applies at once and never changes who owns their records. A REP's "team
+only" is the one team they are a member of; a rep does not see teams nested below it.
 
 Enforced server-side in `requireRole()` and row filters in `queries.ts`. UI hides what the role can't do, but never relies on hiding.
 

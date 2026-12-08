@@ -17,19 +17,45 @@ export function reachableIds(people: readonly FollowUpPerson[], channel: FollowU
   return people.filter((p) => (channel === "email" ? p.email : p.phone)).map((p) => p.id);
 }
 
-/**
- * What Brutus is asked to write: a thank-you and the next step, for this form's purpose. A form's
- * people often have no owner or company yet, so only their first name, the sender's name and
- * the link the sender adds before sending may be filled in; anything else would reach them as a gap.
- */
-export const FOLLOW_UP_FIELDS_RULE =
-  ". Use only {{contact_first_name}}, {{sender_name}} and {{meeting_link}} (straight after the call to action), no other fields.";
+/** A placeholder a follow-up message may use (a subset of the campaign merge fields). */
+export type FollowUpField = "contact_first_name" | "company" | "sender_name" | "meeting_link";
 
-export function followUpGoal(title: string, intro: string | null): string {
+/**
+ * The placeholders every person being followed up can fill. A form's people often have no owner,
+ * and a company only when they typed one, so a placeholder is allowed only when everyone has a
+ * value for it; anything else would reach someone as a gap. The sender's name is always known,
+ * and the meeting link is added by the sender before sending.
+ */
+export function followUpFields(
+  leads: readonly { name: string; company: string }[],
+): FollowUpField[] {
+  const everyone = (pick: (l: { name: string; company: string }) => string) =>
+    leads.length > 0 && leads.every((l) => pick(l).trim() !== "");
+  return [
+    ...(everyone((l) => l.name) || leads.length === 0 ? (["contact_first_name"] as const) : []),
+    ...(everyone((l) => l.company) ? (["company"] as const) : []),
+    "sender_name",
+    "meeting_link",
+  ];
+}
+
+const DEFAULT_FOLLOW_UP_FIELDS: FollowUpField[] = [
+  "contact_first_name",
+  "sender_name",
+  "meeting_link",
+];
+
+/** What Brutus is asked to write: a thank-you and the next step, for this form's purpose. */
+export function followUpGoal(
+  title: string,
+  intro: string | null,
+  fields: readonly FollowUpField[] = DEFAULT_FOLLOW_UP_FIELDS,
+): string {
+  const rule = `. Use only ${fields.map((f) => `{{${f}}}`).join(", ")}, no other fields.`;
   const base = `Thank the people who filled in our "${title.slice(0, 80)}" form and offer them the next step`;
   const about = intro?.trim() ? `. The form said: ${intro.trim()}` : "";
-  const room = 299 - FOLLOW_UP_FIELDS_RULE.length;
-  return (base + about).slice(0, room).replace(/[.!?\s]+$/, "") + FOLLOW_UP_FIELDS_RULE;
+  const room = 299 - rule.length;
+  return (base + about).slice(0, room).replace(/[.!?\s]+$/, "") + rule;
 }
 
 /** The campaign's name, so a form's follow-ups are easy to find. */

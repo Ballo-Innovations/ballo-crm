@@ -1,4 +1,6 @@
 import { SectionHeader } from "@/components/shell/section-header";
+import { TeamPicker } from "@/components/teams/team-picker";
+import { scopeToTeam } from "@/modules/teams/queries";
 import { Suspense } from "react";
 import { CampaignPrompts } from "@/components/campaigns/campaign-prompts";
 import { Role } from "@prisma/client";
@@ -55,6 +57,8 @@ export default async function AccountsPage({
   // The account loads below are for an existing account only.
   const openId = creating ? null : openParam;
   const params = parseListParams(raw, await sectorKeys(user));
+  // E18-02: the list for one team, from ?team=.
+  const team = await scopeToTeam(user, raw.team);
   const section: AccountSection =
     (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
   const eventLimit = Math.min(Math.max(Number(raw.events) || TIMELINE_PAGE, TIMELINE_PAGE), 500);
@@ -70,7 +74,7 @@ export default async function AccountsPage({
     recommendations,
     rulesOn,
   ] = await Promise.all([
-    listAccounts(user, params),
+    listAccounts(team.user, params),
     // A failed drawer load shows its own error; it must not take the list down with it.
     openId ? getAccountOverview(user, openId).catch(() => "error" as const) : null,
     openId && section === "contacts"
@@ -115,7 +119,9 @@ export default async function AccountsPage({
 
   return (
     <>
-      <SectionHeader />
+      <SectionHeader
+        actions={<TeamPicker teams={user.role === "REP" ? [] : team.teams} value={team.teamId} />}
+      />
       <Suspense fallback={null}>
         <CampaignPrompts
           user={user}

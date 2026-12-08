@@ -232,3 +232,26 @@ export function resendContent(row: MessageEventRow): {
   if (!message || message.direction !== "out") return null;
   return { channel: message.channel, subject: message.subject, body: message.body };
 }
+
+/**
+ * What a one-to-one message to a lead should do, from where the lead is (Leads drawer, Reach
+ * out). Goes to the campaign draft as its goal, so Brutus writes to it and the check holds it to
+ * the facts. At most 300 characters.
+ */
+export function leadDraftGoal(lead: {
+  status: string;
+  company: string;
+  source: string | null;
+}): string {
+  const who = lead.company.trim() ? ` at ${lead.company.trim().slice(0, 80)}` : "";
+  const via = lead.source?.trim()
+    ? ` They came to us through ${lead.source.trim().slice(0, 60)}.`
+    : "";
+  const goal =
+    lead.status === "NEW"
+      ? `A first, friendly hello to a new enquiry${who}: thank them for getting in touch and ask one question about what they need.${via}`
+      : lead.status === "NURTURE"
+        ? `A light check-in with someone${who} we spoke to a while ago: ask whether now is a better time to talk.${via}`
+        : `A short follow-up to someone${who} we have already contacted: ask whether they had a chance to think about it and offer a quick call.${via}`;
+  return goal.slice(0, 300);
+}

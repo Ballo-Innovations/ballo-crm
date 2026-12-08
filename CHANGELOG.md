@@ -7,8 +7,56 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Fixed
+
+- SMS and WhatsApp go to numbers in international form (260...). A number typed the local way,
+  like 0974549983, was accepted by BalloAds but never delivered.
+
 ### Added
 
+- Forms: the SMS (and email) someone gets after submitting a form, for example after scanning its
+  QR code, is now personal: it greets them by first name, and the thank-you text can use
+  {first_name}, {name}, {company}, {form} and {business}. A form without thank-you text still
+  sends a short personal message.
+- Content studio (Communications, `/studio`), front end only for now, kept in the browser: an
+  email designer with blocks, styles, undo, versions, desktop and phone preview, HTML and JSON;
+  SMS and WhatsApp templates with merge tags, an SMS part counter and a phone preview; WhatsApp
+  templates sent for a simulated Meta review; a content plan; and the brand kit.
+- WhatsApp Business (Settings > Messaging > WhatsApp): an admin connects the organisation's own
+  WhatsApp number through Meta's Embedded Signup, as in BalloAds. From then on WhatsApp
+  messages, sequences and replies go from that number, and customers' replies and read receipts
+  come back to Messages. More than 24 hours after a customer last wrote, WhatsApp allows only
+  approved templates, so those messages still go from Ballo's shared number. The tab shows the
+  number, warns before Meta's access expires, and can disconnect it. New variable:
+  `META_WHATSAPP_CONFIG_ID`.
+- WhatsApp auto-reply bot (same tab): a welcome once a day, keyword replies, an away message
+  outside office hours, a fallback, and a talk-to-a-person word that leaves the chat to the team
+  for 24 hours. It answers on the organisation's own number, its replies show in Messages, and
+  a Try it box previews answers before saving.
+- Teams and reporting lines (E18-02). Settings, Teams: create teams with a manager, nest them,
+  put people in them (one team each) and define territories by region and sector. A manager of
+  a team now sees and edits only the records of their team and the teams below it; a manager of
+  no team, and every organisation without teams, works as before. Moving someone never changes
+  who owns their records. Every change is in the audit log.
+- Team filter on Pipeline, Accounts, Leads, the Sales dashboard and the Forecast (`?team=`).
+- Team targets on the Forecast, beside each rep's, with attainment per team.
+- Dashboard, Team: per-team and per-person scorecards for a month or quarter (won against
+  target, win rate, average deal, days to win, open and stale pipeline, activity in the last 30
+  days, overdue tasks).
+- A new lead nobody owns goes to the least-loaded rep of the team working its territory.
+
+### Changed
+
+- The team on a user or an invitation is now a real team: typing a new name creates it. Existing
+  team names were turned into teams by the migration. The demo seed adds Mwaba Lungu, manager of
+  Copperbelt, inside a Sales Zambia team.
+- Leads: triage (E13-28). Every message that comes in by email, SMS, WhatsApp, Messenger,
+  Instagram, X, chat or phone is labelled sales enquiry, support, supplier offer, job seeker or
+  spam, by Brutus or, without it, by a rules table in English, Bemba and Nyanja. Only sales
+  enquiries carry on, with the company, town and service their message names; the rest are kept
+  under Rejected with the label as the reason, and support from a known account is also logged
+  on it. The lead drawer shows the label and the words that decided it, and managers can
+  restore a rejected lead. Forms, imports and found signals are not triaged.
 - Leads: every Add lead button and the New lead shortcut now open Lead capture, which has an
   Add one lead button for typing, pasting or photographing a single lead.
 - Forms: the thank-you text now goes to the person as soon as they submit, by email and by

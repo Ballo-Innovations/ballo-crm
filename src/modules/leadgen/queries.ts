@@ -26,6 +26,7 @@ import {
   enrichedFields,
   nextRunAt,
   readMergeSuggestions,
+  readTriage,
   reviewScope,
   sourceInterval,
   sourceLabel,
@@ -257,10 +258,12 @@ export async function getReviewLead(user: RbacUser, id: string): Promise<ReviewD
       notes: true,
       campaign: true,
       status: true,
+      enrichment: true,
     },
   });
   if (!lead) return null;
-  return (await toRows(db, [lead]))[0]!;
+  const { enrichment, ...row } = lead;
+  return { ...(await toRows(db, [row]))[0]!, triage: readTriage(enrichment) };
 }
 
 /**

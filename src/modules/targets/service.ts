@@ -141,3 +141,34 @@ export function formatAttainment(a: number | null): string {
 export function formatCoverage(c: number | null): string {
   return c === null ? "-" : `${c.toFixed(1)}x`;
 }
+
+/**
+ * Team rows for the Forecast's targets (E18-02): each team's figures are the sum of its people's
+ * rows, counting the teams nested below it, against the team's own target for the period.
+ */
+export function teamTargetRows(
+  teams: readonly { id: string; name: string; depth: number; parentTeamId: string | null }[],
+  peopleOf: ReadonlyMap<string, readonly string[]>,
+  rows: readonly { userId: string; closed: number; commit: number; best: number }[],
+  teamTargets: ReadonlyMap<string, number>,
+): (TargetFigures & { teamId: string; name: string; depth: number; people: number })[] {
+  const byUser = new Map(rows.map((r) => [r.userId, r]));
+  return teams.map((t) => {
+    const people = [...new Set(peopleOf.get(t.id) ?? [])];
+    const f: RepFigures = { closed: 0, commit: 0, best: 0 };
+    for (const id of people) {
+      const r = byUser.get(id);
+      if (!r) continue;
+      f.closed += r.closed;
+      f.commit += r.commit;
+      f.best += r.best;
+    }
+    return {
+      teamId: t.id,
+      name: t.name,
+      depth: t.depth,
+      people: people.length,
+      ...withTarget(f, teamTargets.get(t.id) ?? null),
+    };
+  });
+}

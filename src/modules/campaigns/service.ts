@@ -3,6 +3,8 @@
 // one person, the Brutus prompt for a draft and the check on its reply. The queries find the
 // people; nothing here touches the database.
 
+import type { CommitteeRole } from "@prisma/client";
+
 import type { DraftTask } from "@/lib/narrative-client";
 import { fieldLabel, isMergeField, type MergeFieldKey } from "@/modules/templates/service";
 import {
@@ -49,6 +51,9 @@ export const CAMPAIGN_KEYS = [
   "upsell",
   "at_risk",
   "quiet_key_accounts",
+  "abm_economic_buyers",
+  "abm_technical_buyers",
+  "abm_champions",
   "win_back",
 ] as const;
 export type CampaignKey = (typeof CAMPAIGN_KEYS)[number];
@@ -85,6 +90,11 @@ export type CampaignPlay = {
   /** The fields this campaign's people have, beyond name, company and sender. */
   fields: readonly MergeField[];
   channel: CampaignChannel;
+  /**
+   * Account-based plays: the people holding this role on the buying committee of an open deal
+   * at a Tier 1 or Tier 2 account, each with the message written for that role.
+   */
+  committeeRole?: CommitteeRole;
   /** What happens after a send, said on the card. */
   after?: string;
   messages: Record<CampaignChannel, CampaignMessage>;
@@ -304,6 +314,78 @@ export const CAMPAIGN_PLAYS: readonly CampaignPlay[] = [
     },
   },
   {
+    key: "abm_economic_buyers",
+    goal: "win",
+    title: "Make the business case to economic buyers",
+    why: "Economic buyers on open deals at Tier 1 and Tier 2 accounts. They sign off on value and risk, not features.",
+    audience: "contacts",
+    fields: ["deal_name"],
+    channel: "email",
+    committeeRole: "ECONOMIC_BUYER",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. Could we take 20 minutes to agree the business case for {{deal_name}} and when you plan to decide?",
+      },
+      email: {
+        subject: "The business case for {{deal_name}}",
+        body: "Hi {{contact_first_name}},\n\nI want to make sure the case for {{deal_name}} is clear for {{company}}: what it is worth to the business, what it costs over the contract, and what waiting would cost.\n\nCould we take 20 minutes to go through it and agree how the decision gets signed off?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "The business case for {{deal_name}}",
+        body: "Hi {{contact_first_name}}, could we take 20 minutes to agree the business case for {{deal_name}} and how it gets signed off?",
+      },
+    },
+  },
+  {
+    key: "abm_technical_buyers",
+    goal: "win",
+    title: "Answer the technical questions",
+    why: "Technical buyers on open deals at Tier 1 and Tier 2 accounts. They need to know it works with what they run.",
+    audience: "contacts",
+    fields: ["deal_name"],
+    channel: "email",
+    committeeRole: "TECHNICAL_BUYER",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. Would a technical session on {{deal_name}} with your team help? Happy to bring the specs.",
+      },
+      email: {
+        subject: "A technical session on {{deal_name}}",
+        body: "Hi {{contact_first_name}},\n\nBefore {{company}} decides on {{deal_name}}, I want your team to be confident it fits your setup: capacity, uptime, support and what changes during the switch.\n\nWould a technical session with your team, or a visit to a site where it runs, be useful?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "A technical session",
+        body: "Hi {{contact_first_name}}, would a technical session on {{deal_name}} with your team help? Happy to bring the specs.",
+      },
+    },
+  },
+  {
+    key: "abm_champions",
+    goal: "win",
+    title: "Equip your champions",
+    why: "Champions on open deals at Tier 1 and Tier 2 accounts. Give them what they need to sell it inside.",
+    audience: "contacts",
+    fields: ["deal_name"],
+    channel: "email",
+    committeeRole: "CHAMPION",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. Can I send you a one-page summary of {{deal_name}} to share with your colleagues?",
+      },
+      email: {
+        subject: "Helping you make the case for {{deal_name}}",
+        body: "Hi {{contact_first_name}},\n\nThank you for backing {{deal_name}} at {{company}}. I would like to make it easy for you to bring your colleagues along.\n\nCan I send you a one-page summary to share, and could you introduce me to the people who will sign it off?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "Making the case",
+        body: "Hi {{contact_first_name}}, can I send you a one-page summary of {{deal_name}} to share with your colleagues?",
+      },
+    },
+  },
+  {
     key: "win_back",
     goal: "win_back",
     title: "Win back lost customers",
@@ -409,7 +491,17 @@ export type DraftFacts = {
   language?: "en" | "bem" | "nya";
   /** One person's record, for a one-to-one draft: "Label: value" lines only. */
   record?: readonly string[];
+  /**
+   * The only placeholders the message may use, when the caller knows some would be blank for
+   * the people it goes to (a form's follow-up). Unset: the play's fields.
+   */
+  fields?: readonly MergeField[] | null;
 };
+
+/** The placeholders a draft may use: the caller's own list, else the play's. */
+export function draftFields(f: Pick<DraftFacts, "play" | "fields">): readonly MergeField[] {
+  return f.fields?.length ? f.fields : fieldsOf(f.play);
+}
 
 const TONE_HINT = {
   friendly: "Warm and friendly.",
@@ -444,7 +536,7 @@ export function draftFactLines(f: DraftFacts): string[] {
 }
 
 export function buildDraftPrompt(f: DraftFacts): string {
-  const fields = fieldsOf(f.play)
+  const fields = draftFields(f)
     .map((k) => `{{${k}}} (${fieldLabel(k)})`)
     .join(", ");
   const shape =
@@ -472,12 +564,19 @@ export function draftTask(f: DraftFacts): DraftTask {
 }
 
 /** The play's own message, as the fallback when Brutus can't be used. */
-export function draftFallback(f: Pick<DraftFacts, "play" | "channel">): CampaignMessage {
-  if (f.play) return f.play.messages[f.channel];
+export function draftFallback(f: Pick<DraftFacts, "play" | "channel" | "fields">): CampaignMessage {
+  if (f.play && !f.fields?.length) return f.play.messages[f.channel];
+  const allowed = new Set<string>(draftFields(f));
+  const hi = allowed.has("contact_first_name") ? "Hi {{contact_first_name}}" : "Hi there";
+  const at = allowed.has("company");
   const body =
     f.channel === "email"
-      ? "Hi {{contact_first_name}},\n\nI wanted to check in and see how things are going at {{company}}. Is there anything we can help with?\n\nKind regards,\n{{sender_name}}"
-      : "Hi {{contact_first_name}}, {{sender_name}} here. Checking in: is there anything we can help {{company}} with?";
+      ? at
+        ? `${hi},\n\nI wanted to check in and see how things are going at {{company}}. Is there anything we can help with?\n\nKind regards,\n{{sender_name}}`
+        : `${hi},\n\nI wanted to check in and see how things are going. Is there anything we can help with?\n\nKind regards,\n{{sender_name}}`
+      : at
+        ? `${hi}, {{sender_name}} here. Checking in: is there anything we can help {{company}} with?`
+        : `${hi}, {{sender_name}} here. Checking in: is there anything we can help you with?`;
   return { subject: f.channel === "sms" ? "" : "Checking in", body };
 }
 
@@ -506,7 +605,7 @@ export function acceptDraft(reply: string, f: DraftFacts): Accepted {
     f.channel,
   );
   if (f.channel !== "sms" && !draft.subject) return { ok: false, reason: "no subject" };
-  const allowed = new Set<string>(fieldsOf(f.play));
+  const allowed = new Set<string>(draftFields(f));
   const used = placeholdersIn(`${draft.subject} ${draft.body}`);
   if (used.some((p) => !allowed.has(p))) return { ok: false, reason: "unknown placeholder" };
   if (draft.body.length > DRAFT_LIMITS[f.channel].maxChars)
@@ -836,6 +935,9 @@ export const TODAY_TAG: Record<
   lead_close_out: { label: "Close out", tone: "soft" },
   upsell: { label: "Upsell", tone: "soft" },
   quiet_key_accounts: { label: "Key account", tone: "soft" },
+  abm_economic_buyers: { label: "Economic buyer", tone: "soft" },
+  abm_technical_buyers: { label: "Technical buyer", tone: "soft" },
+  abm_champions: { label: "Champion", tone: "soft" },
   win_back: { label: "Win back", tone: "soft" },
 };
 

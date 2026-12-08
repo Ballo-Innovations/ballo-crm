@@ -89,7 +89,10 @@ describe("inviteMember", () => {
       { email: ` ${email.toUpperCase()} `, role: "MANAGER", teamId: "north" },
       { email: box.email, now: NOW },
     );
-    expect(row).toMatchObject({ email, role: "MANAGER", teamId: "north", expired: false });
+    // A typed team name becomes a team of the organisation (E18-02).
+    expect(row).toMatchObject({ email, role: "MANAGER", team: "north", expired: false });
+    const north = await org.db.team.findFirstOrThrow({ where: { name: "north" } });
+    expect(row.teamId).toBe(north.id);
     expect(row.expiresAt.getTime()).toBe(NOW.getTime() + INVITE_DAYS * DAY);
     expect(row).not.toHaveProperty("token");
 
@@ -103,7 +106,7 @@ describe("inviteMember", () => {
       organisationId: org.id,
       email,
       role: "MANAGER",
-      teamId: "north",
+      teamId: north.id,
       invitedById: admin.id,
       acceptedAt: null,
     });
@@ -242,7 +245,7 @@ describe("acceptInvite", () => {
     expect(user.memberships[0]).toMatchObject({
       organisationId: org.id,
       role: "MARKETING",
-      teamId: "south",
+      teamId: (await org.db.team.findFirstOrThrow({ where: { name: "south" } })).id,
       active: true,
     });
     const saved = await db.invite.findUniqueOrThrow({ where: { id: row.id } });

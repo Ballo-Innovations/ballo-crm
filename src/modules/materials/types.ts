@@ -1,6 +1,6 @@
 // materials module - forms and views (E15-09).
 
-import { SalesAssetKind, type Role } from "@prisma/client";
+import { CommitteeRole, SalesAssetKind, type Role } from "@prisma/client";
 import { z } from "zod";
 import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
 
@@ -23,6 +23,12 @@ export const materialMetaSchema = z.object({
     .optional()
     .default([])
     .transform((codes) => [...new Set(codes)]),
+  /** Who on a buying committee it is written for; none means anyone. */
+  roles: z
+    .array(z.enum(CommitteeRole, { error: "Pick roles from the list." }))
+    .optional()
+    .default([])
+    .transform((roles) => [...new Set(roles)]),
 });
 export type MaterialMeta = z.input<typeof materialMetaSchema>;
 
@@ -62,6 +68,8 @@ export type MaterialRow = {
   sector: SectorKey | null;
   productCodes: string[];
   productNames: string[];
+  /** Committee roles it is written for; empty means anyone. */
+  roles: CommitteeRole[];
   /** The file's type, as a label: PDF, PowerPoint. */
   fileType: string;
   size: number;

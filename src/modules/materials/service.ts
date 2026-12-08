@@ -1,7 +1,7 @@
 // materials module - proof material (E15-09): case studies, datasheets and presentations a rep
 // sends to a buyer. Pure rules: which items fit a deal, in what order, and the default message.
 
-import type { SalesAssetKind } from "@prisma/client";
+import type { CommitteeRole, SalesAssetKind } from "@prisma/client";
 
 import { FILE_TYPES } from "@/modules/files/service";
 import { type SectorKey } from "@/modules/sectors/types";
@@ -48,6 +48,29 @@ export function materialsForDeal<T extends MaterialCore>(items: readonly T[], de
   return items
     .filter((m) => materialFits(m, deal))
     .sort((a, b) => fitScore(b, deal) - fitScore(a, deal) || a.title.localeCompare(b.title));
+}
+
+/**
+ * The items to offer one committee member (role briefs): those that fit the deal and are written
+ * for their role or for anyone. Items written for the role come first, then the kinds of proof
+ * the role trusts (in that order), then deal fit, then title.
+ */
+export function materialsForRole<
+  T extends MaterialCore & { roles: readonly CommitteeRole[]; kind: SalesAssetKind },
+>(items: readonly T[], deal: DealFit, role: CommitteeRole, proof: readonly SalesAssetKind[]): T[] {
+  const kindRank = (k: SalesAssetKind) => {
+    const i = proof.indexOf(k);
+    return i === -1 ? proof.length : i;
+  };
+  return items
+    .filter((m) => materialFits(m, deal) && (m.roles.length === 0 || m.roles.includes(role)))
+    .sort(
+      (a, b) =>
+        Number(b.roles.includes(role)) - Number(a.roles.includes(role)) ||
+        kindRank(a.kind) - kindRank(b.kind) ||
+        fitScore(b, deal) - fitScore(a, deal) ||
+        a.title.localeCompare(b.title),
+    );
 }
 
 /** Items for a product (a recommendation card's link): retired ones are not offered. */

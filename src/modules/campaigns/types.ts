@@ -4,6 +4,7 @@ import { SendTimeMode, type CampaignStatus } from "@prisma/client";
 import { z } from "zod";
 
 import { BULK_MAX } from "@/modules/messages/types";
+import { isMergeField } from "@/modules/templates/service";
 
 import { CAMPAIGN_KEYS, type CampaignChannel, type CheckNote } from "./service";
 
@@ -99,6 +100,8 @@ export const draftSchema = z.object({
   contactId: id.nullable().catch(null).default(null),
   goal: text(300),
   regenerate: z.boolean().catch(false).default(false),
+  /** The only placeholders allowed, when some would be blank for the people it goes to. */
+  fields: z.array(z.string().refine(isMergeField)).max(12).nullable().catch(null).default(null),
 });
 export type DraftInput = z.output<typeof draftSchema>;
 

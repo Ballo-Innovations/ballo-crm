@@ -10,6 +10,7 @@ import {
   type LeadLawfulBasis,
   type LeadSourceRunStatus,
   type LeadStatus,
+  type LeadTriage,
   type Plan,
   type Prisma,
   type Role,
@@ -20,6 +21,7 @@ import { scopeFor } from "@/lib/rbac";
 import { normalizePhone } from "@/modules/accounts/phone";
 import type { IntakeOutcome } from "@/modules/pipeline/intake/types";
 
+import { ZAMBIAN_TOWNS } from "./ai/service";
 import { SOURCES, sourceDefinition } from "./sources/registry";
 import type { AnySourceDefinition } from "./sources/types";
 
@@ -34,6 +36,8 @@ import {
   EVIDENCE_MAX,
   MERGE_SUGGESTIONS_KEY,
   MESSAGE_BODY_MAX,
+  TRIAGE_KEY,
+  TRIAGE_LABEL,
   SIGNAL_MERGE_DAYS,
   SNIPPET_MAX,
   type EnrichedValue,
@@ -677,7 +681,7 @@ export function reviewScope(user: { id: string; role: Role }): Prisma.LeadWhereI
 /** The lead's enriched fields with where each came from; the merge suggestions are not one. */
 export function enrichedFields(enrichment: unknown): EnrichedField[] {
   return Object.entries(asEnrichment(enrichment))
-    .filter(([field]) => field !== MERGE_SUGGESTIONS_KEY)
+    .filter(([field]) => field !== MERGE_SUGGESTIONS_KEY && field !== TRIAGE_KEY)
     .flatMap(([field, v]) => {
       if (!v || typeof v !== "object") return [];
       const value = displayValue((v as EnrichedValue).value);
@@ -819,4 +823,141 @@ export function usageWindows(now: Date): { day: Date; month: Date } {
     day: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())),
     month: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)),
   };
+}
+
+// ---------- Triage (E13-28, spec section 1 step 5) ----------
+
+export { TRIAGE_KEY, TRIAGE_LABEL };
+
+/**
+ * Channels whose items are messages a person wrote to us, so they are triaged. Forms (website,
+ * ad, LinkedIn and TikTok lead forms, events, referrals), imports, hand-entered leads, the API and
+ * every poll or internal source skip triage: their items are submissions or signals, not messages.
+ */
+export const TRIAGED_CHANNELS: ReadonlySet<LeadChannel> = new Set<LeadChannel>([
+  LeadChannel.EMAIL,
+  LeadChannel.SMS,
+  LeadChannel.WHATSAPP,
+  LeadChannel.FACEBOOK,
+  LeadChannel.INSTAGRAM,
+  LeadChannel.X,
+  LeadChannel.CHAT,
+  LeadChannel.PHONE,
+]);
+
+/**
+ * What each label does: a sales enquiry carries on; everything else is kept as Rejected with its
+ * label as the reason, so nothing is lost and a manager can restore it. Support from a known
+ * account is also logged on that account as an engagement event.
+ */
+export const TRIAGE_OUTCOME: Record<
+  LeadTriage,
+  { carryOn: boolean; logOnAccount: boolean; reasonOnAccount?: string }
+> = {
+  SALES: { carryOn: true, logOnAccount: false },
+  SUPPORT: {
+    carryOn: false,
+    logOnAccount: true,
+    reasonOnAccount: "Support request, logged on the account",
+  },
+  SUPPLIER: { carryOn: false, logOnAccount: false },
+  JOB_SEEKER: { carryOn: false, logOnAccount: false },
+  SPAM: { carryOn: false, logOnAccount: false },
+};
+
+export type TriageOutcome = {
+  /** The reason to reject the lead with; null when it carries on. */
+  reject: string | null;
+  /** Whether to log the message on the lead's account as an engagement event. */
+  logOnAccount: boolean;
+};
+
+/** The outcome-table row for a label, for a lead linked (or not) to an account. */
+export function triageOutcome(
+  label: LeadTriage,
+  lead: { accountId: string | null },
+): TriageOutcome {
+  const row = TRIAGE_OUTCOME[label];
+  if (row.carryOn) return { reject: null, logOnAccount: false };
+  const onAccount = row.logOnAccount && !!lead.accountId;
+  return {
+    reject: onAccount && row.reasonOnAccount ? row.reasonOnAccount : TRIAGE_LABEL[label],
+    logOnAccount: onAccount,
+  };
+}
+
+/**
+ * The words to triage: every inbound message of a new-business lead on a message channel, in
+ * order. Null when the lead skips triage (a form, an import, a found signal, an internal lead)
+ * or has nothing inbound to read.
+ */
+export function triageText(lead: {
+  channel: LeadChannel;
+  kind: LeadKind;
+  messages: readonly { direction: "IN" | "OUT"; body: string }[];
+}): string | null {
+  if (lead.kind !== LeadKind.NEW_BUSINESS || !TRIAGED_CHANNELS.has(lead.channel)) return null;
+  const text = lead.messages
+    .filter((m) => m.direction === "IN")
+    .map((m) => m.body.trim())
+    .filter(Boolean)
+    .join("\n");
+  return text || null;
+}
+
+const TRIAGE_VALUES = new Set<string>(Object.keys(TRIAGE_LABEL));
+
+/** The label a lead was triaged with and the words that decided it; null when never triaged. */
+export function readTriage(
+  enrichment: unknown,
+): { label: LeadTriage; quote: string | null } | null {
+  const v = asEnrichment(enrichment)[TRIAGE_KEY];
+  if (!v || typeof v.value !== "string" || !TRIAGE_VALUES.has(v.value)) return null;
+  const quote = typeof v.quote === "string" && v.quote.trim() ? v.quote : null;
+  return { label: v.value as LeadTriage, quote };
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The first of `phrases` in the text as a whole word, as written there, with its phrase. */
+function firstPhrase<T>(
+  text: string,
+  phrases: readonly { phrase: string; item: T }[],
+): { item: T; quote: string } | null {
+  let best: { at: number; item: T; quote: string } | null = null;
+  for (const { phrase, item } of phrases) {
+    const p = phrase.trim();
+    if (!p) continue;
+    const m = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(p)}(?![\\p{L}\\p{N}])`, "iu").exec(text);
+    if (m && (!best || m.index < best.at)) best = { at: m.index, item, quote: m[0] };
+  }
+  return best && { item: best.item, quote: best.quote };
+}
+
+/** The town a message names: a Zambian town or one of the organisation's own, as written. */
+export function townByRules(
+  text: string,
+  ownTowns: readonly string[],
+): { value: string; quote: string } | null {
+  const towns = [...new Set([...ownTowns, ...ZAMBIAN_TOWNS])];
+  const hit = firstPhrase(
+    text,
+    towns.map((t) => ({ phrase: t, item: t })),
+  );
+  return hit && { value: hit.item, quote: hit.quote };
+}
+
+/** The service a message asks for: one of the organisation's products, by name or code. */
+export function serviceByRules(
+  text: string,
+  products: readonly { code: string; name: string }[],
+): { value: string; quote: string } | null {
+  const hit = firstPhrase(
+    text,
+    products.flatMap((p) => [
+      { phrase: p.name, item: p.name },
+      { phrase: p.code, item: p.name },
+    ]),
+  );
+  return hit && { value: hit.item, quote: hit.quote };
 }

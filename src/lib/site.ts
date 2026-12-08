@@ -43,6 +43,7 @@ export const primaryNav: NavItem[] = [
     tabs: [
       { title: "Executive", href: "/dashboard", capability: "dashboards.executive" },
       { title: "Sales", href: "/dashboard/sales" },
+      { title: "Team", href: "/dashboard/team", capability: "dashboards.executive" },
       { title: "Forecast", href: "/forecast" },
       { title: "Insights", href: "/intelligence" },
     ],
@@ -92,11 +93,12 @@ export const primaryNav: NavItem[] = [
     epic: "E3, E9, E14, E19",
     spec: "docs/03-design/02-wireframes.md",
     summary:
-      "Engagement (tours, demos, events), messages by SMS, email and WhatsApp, the template library and campaigns.",
+      "Engagement (tours, demos, events), messages by SMS, email and WhatsApp, the template library, Content studio and campaigns.",
     tabs: [
       { title: "Engagement", href: "/engagement" },
       { title: "Messages", href: "/messages" },
       { title: "Templates", href: "/templates" },
+      { title: "Content studio", href: "/studio" },
       { title: "Campaigns", href: "/campaigns" },
       { title: "Events", href: "/events" },
     ],

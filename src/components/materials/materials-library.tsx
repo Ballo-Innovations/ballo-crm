@@ -4,7 +4,10 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Download, Plus, Search } from "lucide-react";
 
+import { CommitteeRole } from "@prisma/client";
+
 import { notify } from "@/components/feedback/notify";
+import { useVocabulary } from "@/components/industry/industry-provider";
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import {
@@ -36,15 +39,18 @@ const FIELD =
   "bg-soft focus:bg-card focus:border-ink rounded-[18px] border-[1.5px] border-transparent px-4 text-[15px] font-normal outline-none";
 
 function forLabel(
-  m: Pick<MaterialRow, "sector" | "productNames">,
+  m: Pick<MaterialRow, "sector" | "productNames" | "roles">,
   names: ReadonlyMap<SectorKey, string> = new Map(),
+  roleLabels: Readonly<Record<CommitteeRole, string>> | null = null,
 ): string {
   const parts = [...m.productNames, m.sector ? sectorName(names, m.sector) : null].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "Any deal";
+  const deal = parts.length ? parts.join(" · ") : "Any deal";
+  const roles = roleLabels && m.roles.length ? m.roles.map((r) => roleLabels[r]).join(", ") : null;
+  return roles ? `${deal} · for ${roles}` : deal;
 }
 
-function ForLabel({ m }: { m: Pick<MaterialRow, "sector" | "productNames"> }) {
-  return <>{forLabel(m, useSectors().names)}</>;
+function ForLabel({ m }: { m: Pick<MaterialRow, "sector" | "productNames" | "roles"> }) {
+  return <>{forLabel(m, useSectors().names, useVocabulary().labels.committeeRole)}</>;
 }
 
 const COLUMNS: Column<MaterialRow>[] = [
@@ -245,6 +251,8 @@ function MaterialForm({
   const [kind, setKind] = useState<string>(item?.kind ?? "CASE_STUDY");
   const [sector, setSector] = useState<string>(item?.sector ?? "");
   const [products, setProducts] = useState<string[]>(item?.productCodes ?? []);
+  const [roles, setRoles] = useState<CommitteeRole[]>(item?.roles ?? []);
+  const roleLabels = useVocabulary().labels.committeeRole;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, start] = useTransition();
   const [uploading, setUploading] = useState(false);
@@ -267,6 +275,7 @@ function MaterialForm({
     body.set("kind", kind);
     body.set("sector", sector);
     body.set("productCodes", products.join(","));
+    body.set("roles", roles.join(","));
     body.set("file", file);
     const res = await fetch("/materials/upload", { method: "POST", body }).catch(() => null);
     setUploading(false);
@@ -293,6 +302,7 @@ function MaterialForm({
         kind: kind as MaterialRow["kind"],
         sector,
         productCodes: products,
+        roles,
       });
       if (!res.ok) {
         setErrors(res.error.fields ?? {});
@@ -398,6 +408,39 @@ function MaterialForm({
         {errors.productCodes && (
           <span className="text-danger pl-2 text-xs">{errors.productCodes}</span>
         )}
+      </fieldset>
+      <fieldset className="flex flex-col gap-1.5 pt-3">
+        <legend
+          className={cn("pb-1.5 pl-2 text-[13px] font-semibold", errors.roles && "text-danger")}
+        >
+          Written for (optional)
+        </legend>
+        <div className="flex flex-wrap gap-1.5">
+          {Object.values(CommitteeRole).map((r) => {
+            const on = roles.includes(r);
+            return (
+              <label
+                key={r}
+                className={cn(
+                  "cursor-pointer rounded-full border-[1.5px] px-3 py-1.5 text-[13px]",
+                  on ? "bg-ink text-shell border-ink" : "border-line hover:border-ink",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={on}
+                  onChange={() => setRoles((rs) => (on ? rs.filter((x) => x !== r) : [...rs, r]))}
+                />
+                {roleLabels[r]}
+              </label>
+            );
+          })}
+        </div>
+        <span className="text-mute pl-2 text-xs">
+          Suggested first to these people on a buying committee. Leave empty for anyone.
+        </span>
+        {errors.roles && <span className="text-danger pl-2 text-xs">{errors.roles}</span>}
       </fieldset>
       {!item && (
         <label className={label}>

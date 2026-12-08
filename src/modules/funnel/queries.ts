@@ -2,8 +2,8 @@ import "server-only";
 
 import { LeadChannel, type Prisma } from "@prisma/client";
 
-import { assertCan, type RbacUser } from "@/lib/rbac";
-import { tenantDb, type TenantClient } from "@/lib/tenant-db";
+import { assertCan, reportingLine, type RbacUser } from "@/lib/rbac";
+import { tenantDb } from "@/lib/tenant-db";
 import { winRateRange } from "@/modules/competitors/service";
 import { getStageConfig } from "@/modules/pipeline/queries";
 import { openStages as openStagesOf, stageLabels } from "@/modules/pipeline/service";
@@ -13,22 +13,24 @@ import type { FunnelDeal, FunnelFilter, FunnelLead, FunnelView } from "./types";
 import { DEFAULT_SECTOR_KEYS } from "@/modules/sectors/types";
 
 /**
- * Whose records the funnel counts (E17-02): a rep their own, a manager with a team the team's,
- * anyone else everyone's. `ownerIds` null means no limit.
+ * Whose records the funnel counts (E17-02): a rep their own, a manager who manages teams their
+ * reporting line (E18-02), anyone else everyone's. `ownerIds` null means no limit.
  */
-async function funnelScope(
-  db: TenantClient,
-  user: RbacUser,
-): Promise<{ scope: FunnelView["scope"]; ownerIds: string[] | null }> {
-  if (user.role === "REP") return { scope: "own", ownerIds: [user.id] };
-  if (user.role === "MANAGER" && user.teamId) {
-    const team = await db.membership.findMany({
-      where: { teamId: user.teamId, active: true },
-      select: { userId: true },
-    });
-    return { scope: "team", ownerIds: [...new Set([user.id, ...team.map((m) => m.userId)])] };
-  }
-  return { scope: "all", ownerIds: null };
+function funnelScope(user: RbacUser): { scope: FunnelView["scope"]; ownerIds: string[] | null } {
+  const base = ((): { scope: FunnelView["scope"]; ownerIds: string[] | null } => {
+    if (user.role === "REP") return { scope: "own", ownerIds: [user.id] };
+    // A manager who manages teams counts their reporting line (E18-02).
+    const line = reportingLine(user);
+    if (line) return { scope: "team", ownerIds: [...line] };
+    return { scope: "all", ownerIds: null };
+  })();
+  // A team filter on the page narrows it further (E18-02).
+  const team = user.teamFilter;
+  if (!team) return base;
+  return {
+    scope: base.scope === "own" ? "own" : "team",
+    ownerIds: base.ownerIds ? base.ownerIds.filter((id) => team.includes(id)) : [...team],
+  };
 }
 
 const pick = <T extends string>(values: readonly T[], raw: string | undefined): T | null =>
@@ -47,7 +49,7 @@ export async function getFunnel(
   assertCan(user, "records.view");
   const db = tenantDb(user.organisationId);
   const range = winRateRange({ from: filter.from, to: filter.to }, now);
-  const { scope, ownerIds } = await funnelScope(db, user);
+  const { scope, ownerIds } = funnelScope(user);
 
   const owners =
     scope === "own"

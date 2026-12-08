@@ -1,4 +1,6 @@
 import { SectionHeader } from "@/components/shell/section-header";
+import { TeamPicker } from "@/components/teams/team-picker";
+import { scopeToTeam } from "@/modules/teams/queries";
 import { Suspense } from "react";
 import { CampaignPrompts } from "@/components/campaigns/campaign-prompts";
 import type { Metadata } from "next";
@@ -21,6 +23,7 @@ import {
   listReviewLeads,
 } from "@/modules/leadgen/queries";
 import { parseReviewParams } from "@/modules/leadgen/service";
+import { RESTORE_ROLES } from "@/modules/leadgen/types";
 import { sectorKeys } from "@/modules/sectors/queries";
 
 import { DuplicatesTab } from "@/components/duplicates/duplicates-tab";
@@ -110,14 +113,17 @@ export default async function LeadsPage({
           openId={openId}
           lead={detail}
           review={review}
+          canRestore={(RESTORE_ROLES as readonly string[]).includes(user.role)}
         />
       </>
     );
   }
 
   const params = parseLeadListParams(raw, await sectorKeys(user));
+  // E18-02: the list for one team, from ?team=.
+  const team = await scopeToTeam(user, raw.team);
   const [result, lead] = await Promise.all([
-    listLeads(user, params),
+    listLeads(team.user, params),
     openId && openId !== "new" ? getLead(user, openId).catch(() => "error" as const) : null,
   ]);
   const canCreate = can(user, "records.edit");
@@ -136,7 +142,9 @@ export default async function LeadsPage({
 
   return (
     <>
-      <SectionHeader />
+      <SectionHeader
+        actions={<TeamPicker teams={user.role === "REP" ? [] : team.teams} value={team.teamId} />}
+      />
       <Suspense fallback={null}>
         <CampaignPrompts
           user={user}

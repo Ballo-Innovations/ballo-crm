@@ -4,6 +4,7 @@ import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { AppError } from "@/lib/errors";
 import { verifyPassword } from "@/lib/password";
+import { tenantDb } from "@/lib/tenant-db";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { changeUser, createUser } from "./mutations";
@@ -36,7 +37,12 @@ describe("createUser", () => {
       teamId: "lusaka",
       password: "long-enough-1",
     });
-    expect(u).toMatchObject({ role: "REP", active: true, teamId: "lusaka" });
+    // A typed team name becomes a team of the organisation (E18-02), and the person is in it.
+    expect(u).toMatchObject({ role: "REP", active: true, team: "lusaka" });
+    const team = await tenantDb(admin.organisationId).team.findFirstOrThrow({
+      where: { name: "lusaka" },
+    });
+    expect(u.teamId).toBe(team.id);
     const saved = await db.user.findUniqueOrThrow({ where: { id: u.id } });
     expect(saved.password).not.toBe("long-enough-1");
     expect(await verifyPassword("long-enough-1", saved.password)).toBe(true);

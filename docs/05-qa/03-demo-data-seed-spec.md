@@ -26,7 +26,11 @@ BalloCRM is multi-tenant (ADR-005), so the seed builds organisations first.
 
 ## Users (8)
 
-admin@compass.zm (ADMIN) · chanda@ (MANAGER) · mutale@, bwalya@, nkandu@, lombe@ (REP) · thandiwe@ (MARKETING) · legal@ (LEGAL). Password `Compass!2026` for all (demo only).
+admin@compass.zm (ADMIN) · chanda@, mwaba@ (MANAGER) · mutale@, bwalya@, nkandu@, lombe@ (REP) · thandiwe@ (MARKETING) · legal@ (LEGAL). Password `Compass!2026` for all (demo only).
+
+Teams (E18-02): Sales Zambia, with Lusaka (mutale, bwalya) and Copperbelt (nkandu, lombe) nested
+below it. Sales Zambia and Lusaka have no manager, so chanda@ sees everything; mwaba@ manages
+Copperbelt and sees only its reps' records and their own.
 
 A user is a person; the role and team above are on their membership of Luangwa Networks.
 admin@compass.zm also has an ADMIN membership of Ballo, and is a platform admin (E12-14: the

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
-import { ArrowDown, ArrowUp, ExternalLink, Plus, QrCode, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { ArrowDown, ArrowUp, ExternalLink, Plus, QrCode, Sparkles, X } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
@@ -9,7 +9,8 @@ import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { cn } from "@/lib/utils";
 
 import { FormPanel } from "./form-panel";
-import { savePublicPageAction } from "@/modules/publicpages/actions";
+import { draftPublicPageAction, savePublicPageAction } from "@/modules/publicpages/actions";
+import { slugFromTitle } from "@/modules/publicpages/draft";
 import { clock, minuteOf } from "@/modules/publicpages/service";
 import {
   DEFAULT_FIELDS,
@@ -17,6 +18,7 @@ import {
   FIELD_TYPES,
   MAX_FIELDS,
   type FieldType,
+  type FormDraft,
   type PageField,
 } from "@/modules/publicpages/types";
 
@@ -308,6 +310,21 @@ function Editor({
           <X className="size-4" />
         </button>
       </div>
+      {!booking && (
+        <BrutusDraft
+          onDraft={(d) =>
+            set({
+              title: d.title,
+              intro: d.intro,
+              fields: d.fields,
+              consentText: d.consentText,
+              thankYou: d.thankYou,
+              // A saved page keeps its address: its link and QR code may already be printed.
+              slug: p.id ? p.slug : p.slug || slugFromTitle(d.title),
+            })
+          }
+        />
+      )}
       <div className="grid gap-3 md:grid-cols-2">
         <label className="flex flex-col gap-1 text-[13px] font-semibold">
           Title
@@ -569,5 +586,70 @@ function Editor({
         </AppButton>
       </div>
     </section>
+  );
+}
+
+/**
+ * The admin says what the form is for and Brutus drafts the title, questions and texts into the
+ * editor. Nothing is saved until Save; on a plan without Brutus, or when it is unavailable, the
+ * closest template fills the editor instead.
+ */
+function BrutusDraft({ onDraft }: { onDraft: (draft: FormDraft) => void }) {
+  const id = useId();
+  const [purpose, setPurpose] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const [busy, start] = useTransition();
+
+  const ask = () =>
+    start(async () => {
+      const res = await draftPublicPageAction({ purpose });
+      if (!res.ok) return void setError(res.error.fields?.purpose ?? res.error.message);
+      setError(undefined);
+      onDraft(res.data.draft);
+      if (res.data.source === "ai") notify.success("Brutus drafted your form. Check it, then save.");
+      else notify.info("Brutus isn't available, so we started from the closest template.");
+    });
+
+  return (
+    <div className="bg-soft/60 flex flex-col gap-2 rounded-[22px] p-4">
+      <label htmlFor={id} className="flex items-center gap-1.5 text-[13px] font-semibold">
+        <Sparkles className="size-4" aria-hidden />
+        Draft with Brutus (optional)
+      </label>
+      <p className="text-mute text-xs">
+        Say what the form is for. Brutus fills in the title, questions and thank-you text below,
+        and you check them before saving.
+      </p>
+      <textarea
+        id={id}
+        rows={2}
+        maxLength={600}
+        value={purpose}
+        onChange={(e) => setPurpose(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !busy) ask();
+        }}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-err` : undefined}
+        placeholder="For example: Our stand at the Mining Indaba. Capture visitors who want colocation pricing and how many racks they need."
+        className={cn(input, "bg-card aria-invalid:border-danger rounded-[22px]")}
+      />
+      {error && (
+        <p id={`${id}-err`} className="text-danger text-xs">
+          {error}
+        </p>
+      )}
+      <AppButton
+        type="button"
+        size="sm"
+        variant="secondary"
+        className="self-start"
+        loading={busy}
+        disabled={busy}
+        onClick={ask}
+      >
+        {busy ? "Brutus is drafting" : "Draft the form"}
+      </AppButton>
+    </div>
   );
 }

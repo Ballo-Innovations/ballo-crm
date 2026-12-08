@@ -2,6 +2,8 @@
 // 1). A step that throws or runs out of time is recorded as a failure and skipped; the lead is
 // still saved with what the other steps did.
 
+import { UNKNOWN_COMPANY } from "@/modules/pipeline/intake/service";
+
 import { fillEnrichment } from "../service";
 import { assignStep } from "./assign";
 import { enrichStep } from "./enrich";
@@ -57,6 +59,8 @@ export function applyPatch<N extends StepName>(
       return {
         ...lead,
         ...(p.triage !== undefined && { triage: p.triage }),
+        ...(p.enrichment && { enrichment: fillEnrichment(lead.enrichment, p.enrichment) }),
+        ...(p.company?.trim() && lead.company === UNKNOWN_COMPANY && { company: p.company.trim() }),
         ...(p.status === "REJECTED" && {
           status: "REJECTED",
           rejectedReason: p.rejectedReason?.trim() || "Turned down by triage",

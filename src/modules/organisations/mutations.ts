@@ -16,6 +16,7 @@ import { hashPassword } from "@/lib/password";
 import { PLANS, seatLimit } from "@/lib/plans";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
+import { resolveTeam } from "@/modules/teams/mutations";
 import { parseInput } from "@/lib/validation";
 import { ROLE_LABEL } from "@/modules/cims/types";
 import { appUrl } from "@/modules/contracts/links";
@@ -329,6 +330,7 @@ export async function inviteMember(
         await tenant.invite.create({
           data: {
             ...input,
+            teamId: await resolveTeam(tenant, input.teamId),
             organisationId,
             token: hashInviteToken(token),
             invitedById: actor.id,
@@ -489,7 +491,7 @@ export async function acceptInvite(
         data: {
           organisation: { connect: { id: organisationId } },
           role: invite.role,
-          teamId: invite.teamId,
+          ...(invite.teamId ? { team: { connect: { id: invite.teamId } } } : {}),
           user: existing
             ? { connect: { id: existing.id } }
             : {
@@ -503,6 +505,11 @@ export async function acceptInvite(
         },
         select: { userId: true },
       });
+      if (invite.teamId) {
+        await tx.teamMember.create({
+          data: { organisationId, userId: membership.userId, teamId: invite.teamId },
+        });
+      }
       return membership.userId;
     },
     { maxWait: 15_000, timeout: 30_000 },

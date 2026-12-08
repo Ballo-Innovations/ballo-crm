@@ -5,7 +5,7 @@
 // (`service.test.ts`).
 
 import { CommitteeRole } from "@prisma/client";
-import type { Stance, Tier } from "@prisma/client";
+import type { SalesAssetKind, Stance, Tier } from "@prisma/client";
 
 import { CLOSED_STAGES, type StageKey } from "@/modules/pipeline/types";
 
@@ -277,3 +277,262 @@ export function planText(stored: string): string {
   const t = stored.trim();
   return t === "" || t === LEGACY_PLACEHOLDER ? "" : stored;
 }
+
+// ---------- Role briefs: what to say to each member of the buying committee ----------
+
+/** How to sell to one committee role: a table, not scattered ifs. */
+export type RoleMessaging = {
+  /** What this person is measured on, in one line. */
+  focus: string;
+  /** The three messages that land with this role. */
+  messages: readonly [string, string, string];
+  /** The kinds of proof material that convince this role, best first. */
+  proof: readonly SalesAssetKind[];
+  /** Questions to ask them. */
+  questions: readonly [string, string];
+  /** What they usually push back with, and how to answer. */
+  objection: { says: string; answer: string };
+  /** The next step to ask this role for. */
+  ask: string;
+};
+
+export const ROLE_MESSAGING: Readonly<Record<CommitteeRole, RoleMessaging>> = {
+  ECONOMIC_BUYER: {
+    focus: "Return on the spend, risk to the business and how the cost compares over the contract.",
+    messages: [
+      "Lead with the business outcome and what it is worth, not with features.",
+      "Show the total cost over the contract against what downtime or the current setup costs.",
+      "Name the risk of waiting: what it costs each month the decision slips.",
+    ],
+    proof: ["CASE_STUDY", "PRESENTATION"],
+    questions: [
+      "What would make this a clear success for you in twelve months?",
+      "How does a decision of this size get signed off, and by when?",
+    ],
+    objection: {
+      says: "It costs more than we budgeted.",
+      answer:
+        "Compare it with the cost of an outage or of staying as you are, and offer to phase it.",
+    },
+    ask: "A short meeting to agree the business case and the sign-off date.",
+  },
+  CHAMPION: {
+    focus: "Looking good inside the company and getting the project through.",
+    messages: [
+      "Give them the material they need to sell this internally.",
+      "Agree the story together: the problem, the fix and the result.",
+      "Make them the hero: credit for the outcome goes to them.",
+    ],
+    proof: ["PRESENTATION", "CASE_STUDY"],
+    questions: [
+      "Who else needs to agree, and what does each of them care about?",
+      "What could stop this inside the company?",
+    ],
+    objection: {
+      says: "I like it, but I can't push it through alone.",
+      answer: "Offer to meet the people who decide with them, and give them a one-page summary.",
+    },
+    ask: "An introduction to the economic buyer or the technical lead.",
+  },
+  TECHNICAL_BUYER: {
+    focus: "Whether it works, fits what they run today and is supported when it fails.",
+    messages: [
+      "Be specific: capacity, uptime commitments and how support is reached.",
+      "Show how it fits their current network and what changes during the switch.",
+      "Offer to let their team test it or visit a site where it runs.",
+    ],
+    proof: ["DATASHEET", "CASE_STUDY"],
+    questions: [
+      "What does your setup look like today, and where does it fall short?",
+      "What must be true technically before you can say yes?",
+    ],
+    objection: {
+      says: "We are not sure it will work with what we run.",
+      answer: "Offer a technical session or a site visit, and share the datasheet ahead of it.",
+    },
+    ask: "A technical session with their team.",
+  },
+  PROCUREMENT: {
+    focus: "Fair terms, compliance and a clean comparison with other offers.",
+    messages: [
+      "Make the pricing and terms easy to compare line by line.",
+      "Have the compliance papers and references ready before they ask.",
+      "Be clear about what is fixed and where there is room.",
+    ],
+    proof: ["DATASHEET", "OTHER"],
+    questions: [
+      "What does your process need from us, and in what order?",
+      "Which other offers are we compared with, and on what?",
+    ],
+    objection: {
+      says: "Another supplier is cheaper.",
+      answer: "Compare like for like: service levels, support and the cost over the full contract.",
+    },
+    ask: "The list of documents and the timeline for their process.",
+  },
+  USER: {
+    focus: "Whether their daily work gets easier and nothing breaks during the change.",
+    messages: [
+      "Talk about their day: what gets faster or stops failing.",
+      "Explain how the switch happens and how little it disrupts them.",
+      "Tell them who to call when something goes wrong.",
+    ],
+    proof: ["CASE_STUDY", "DATASHEET"],
+    questions: ["What slows you down today?", "What would worry you about changing?"],
+    objection: {
+      says: "The change will disrupt our work.",
+      answer:
+        "Walk them through the switch plan and when it happens, and offer support on the day.",
+    },
+    ask: "Their input on what the switch must not break.",
+  },
+  INFLUENCER: {
+    focus: "Being heard and backing the right choice for the company.",
+    messages: [
+      "Ask for their view before presenting yours.",
+      "Share proof from companies like theirs.",
+      "Keep them updated so they are never surprised.",
+    ],
+    proof: ["CASE_STUDY", "PRESENTATION"],
+    questions: [
+      "How do you see the options in front of the company?",
+      "Who listens to you on decisions like this?",
+    ],
+    objection: {
+      says: "We have always worked with someone else.",
+      answer: "Respect that, and ask what would have to be true for them to look at a change.",
+    },
+    ask: "Their support when the decision is discussed.",
+  },
+  BLOCKER: {
+    focus: "Protecting something they own: a budget, a supplier, a way of working.",
+    messages: [
+      "Find out what they stand to lose before arguing your case.",
+      "Answer their concern directly, with evidence, not pressure.",
+      "Look for a part of the outcome they can own.",
+    ],
+    proof: ["CASE_STUDY", "DATASHEET"],
+    questions: [
+      "What concerns you about this change?",
+      "What would you need to see to be comfortable with it?",
+    ],
+    objection: {
+      says: "This is not the right time.",
+      answer: "Ask what would make it the right time, and agree a small first step.",
+    },
+    ask: "A conversation about their concern, one to one.",
+  },
+};
+
+export type BriefInput = {
+  role: CommitteeRole;
+  stance: Stance;
+  engaged: boolean;
+  firstName: string;
+  accountName: string;
+  dealName: string;
+  /** The deal's products, by name. */
+  productNames: readonly string[];
+  /** Key roles still missing from the committee, as labels (for a champion's ask). */
+  missingRoles: readonly string[];
+};
+
+export type MemberBrief = {
+  focus: string;
+  /** What to say, adjusted for the person's stance and how engaged they are. */
+  points: string[];
+  questions: string[];
+  objection: { says: string; answer: string };
+  nextStep: string;
+  proof: SalesAssetKind[];
+};
+
+/**
+ * The brief for one committee member: the role's messages, adjusted by rules for their stance,
+ * whether they are engaged and what the committee still lacks. Pure; Brutus only rewords it.
+ */
+export function memberBrief(i: BriefInput): MemberBrief {
+  const r = ROLE_MESSAGING[i.role];
+  const points: string[] = [];
+  if (i.stance === "SKEPTIC") {
+    points.push(`${i.firstName} is sceptical: ask what worries them before making your case.`);
+  }
+  points.push(...r.messages);
+  if (i.productNames.length) {
+    points.push(`Tie it to what ${i.accountName} is buying: ${i.productNames.join(", ")}.`);
+  }
+  let nextStep = r.ask;
+  if (i.role === "CHAMPION" && i.missingRoles.length) {
+    nextStep = `An introduction to the people still missing: ${i.missingRoles.join(", ")}.`;
+  }
+  if (!i.engaged) {
+    nextStep = `${i.firstName} is not engaged yet, so start with a first conversation. Then aim for: ${lower(nextStep)}`;
+  }
+  return {
+    focus: r.focus,
+    points,
+    questions: [...r.questions],
+    objection: { ...r.objection },
+    nextStep,
+    proof: [...r.proof],
+  };
+}
+
+function lower(s: string): string {
+  return s ? s[0]!.toLowerCase() + s.slice(1) : s;
+}
+
+/** The brief as facts for Brutus: every line it may use, and nothing else. */
+export function briefFacts(i: BriefInput, b: MemberBrief, materialTitle: string | null): string[] {
+  return [
+    `Recipient: ${i.firstName}, at ${i.accountName}`,
+    `Deal: ${i.dealName}`,
+    ...(i.productNames.length ? [`Products: ${i.productNames.join(", ")}`] : []),
+    `What they care about: ${b.focus}`,
+    ...b.points.map((p) => `Message: ${p}`),
+    `Next step to ask for: ${b.nextStep}`,
+    ...(materialTitle ? [`Attached material: ${materialTitle}`] : []),
+  ];
+}
+
+/** The instructions Brutus gets to word a short message from the brief. */
+export function briefPrompt(facts: readonly string[], sender: string): string {
+  return [
+    "Write a short email body (three to five sentences, no subject line, no sign-off) from a salesperson to one person on a customer's buying committee.",
+    "Speak to what this person cares about and end by asking for the next step.",
+    "Use only these facts. Do not add numbers, prices, product names or claims that are not here.",
+    ...facts.map((f) => `- ${f}`),
+    sender ? `The sender is ${sender}.` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** The message used when Brutus can't be: the role's first message and the ask, in plain words. */
+export function briefFallbackMessage(
+  i: BriefInput,
+  materialTitle: string | null,
+  sender = "",
+): string {
+  const product = i.productNames.length ? ` for ${i.productNames.join(", ")}` : "";
+  const lines = [
+    `Hello ${i.firstName},`,
+    "",
+    `${i.engaged ? "Thank you for your time on" : "I am getting in touch about"} ${i.dealName}${product}. ${ROLE_OPENER[i.role]}`,
+    materialTitle ? `I have included "${materialTitle}", which I think you will find useful.` : "",
+    `Would you be open to this as a next step: ${lower(ROLE_MESSAGING[i.role].ask).replace(/\.$/, "")}?`,
+    "",
+    sender ? `Kind regards,\n${sender}` : "Kind regards",
+  ];
+  return lines.filter((l, n) => l !== "" || n === 1 || n === 5).join("\n");
+}
+
+const ROLE_OPENER: Readonly<Record<CommitteeRole, string>> = {
+  ECONOMIC_BUYER: "I want to make sure the business case is clear and worth it for you.",
+  CHAMPION: "I would like to help you make the case to your colleagues.",
+  TECHNICAL_BUYER: "I want to make sure it fits your setup and that your team is confident in it.",
+  PROCUREMENT: "I want to make our terms easy for you to compare and approve.",
+  USER: "I want the change to make your day easier, without disruption.",
+  INFLUENCER: "I would value your view on how this fits your company.",
+  BLOCKER: "I would like to understand any concerns you have before we go further.",
+};

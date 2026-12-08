@@ -106,11 +106,13 @@ describe("wire format shared by the mock and BalloAds", () => {
   it("builds the SMS request", () => {
     expect(buildSmsRequest(" 0971234567 ", "Hi")).toEqual({
       message: "Hi",
-      recipients: ["0971234567"],
+      recipients: ["260971234567"],
     });
+    expect(buildSmsRequest("+260 97 123 4567", "Hi").recipients).toEqual(["260971234567"]);
+    expect(buildSmsRequest("974549983", "Hi").recipients).toEqual(["260974549983"]);
     expect(buildSmsRequest("0971234567", "Book https://example.com/x")).toEqual({
       message: "Book https://example.com/x",
-      recipients: ["0971234567"],
+      recipients: ["260971234567"],
       shortenLinks: true,
     });
     expect(() => buildSmsRequest("", "Hi")).toThrow(
@@ -136,10 +138,11 @@ describe("wire format shared by the mock and BalloAds", () => {
       subject: "S",
       htmlBody: "<p/>",
     });
-    expect(buildEmailRequest({ ...base, text: "plain" })).toEqual({
+    const plain = buildEmailRequest({ ...base, text: "plain" });
+    expect(plain).toEqual({
       recipients: ["a@b.zm"],
       subject: "S",
-      message: "plain",
+      htmlBody: expect.stringContaining("plain"),
     });
     expect(() => buildEmailRequest(base)).toThrow(
       expect.objectContaining({ code: "INVALID_REQUEST" }),

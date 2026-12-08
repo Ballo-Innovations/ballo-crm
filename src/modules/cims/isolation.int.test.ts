@@ -235,7 +235,7 @@ describe("one person in two organisations", () => {
       password: "a-brand-new-password-1",
     });
 
-    expect(row).toMatchObject({ id: shared.id, role: "MANAGER", teamId: "south", active: true });
+    expect(row).toMatchObject({ id: shared.id, role: "MANAGER", team: "south", active: true });
     const person = await db.user.findUniqueOrThrow({ where: { id: shared.id } });
     expect(person.password).toBe(hashBefore);
     expect(await verifyPassword("a-brand-new-password-1", person.password).catch(() => false)).toBe(
@@ -245,7 +245,10 @@ describe("one person in two organisations", () => {
     expect(await db.user.count({ where: { email: shared.email } })).toBe(usersBefore);
     expect(await db.membership.count({ where: { userId: shared.id } })).toBe(2);
     // The membership in A is as it was.
-    expect(await memberOf(shared.id, orgA.id)).toMatchObject({ role: "REP", teamId: "north" });
+    expect(await memberOf(shared.id, orgA.id)).toMatchObject({
+      role: "REP",
+      teamId: shared.teamId,
+    });
     // Adding the same person to B a second time is refused.
     const again = await caught(
       createUser(adminB, {
@@ -261,8 +264,8 @@ describe("one person in two organisations", () => {
   it("has an independent role and active flag in each organisation", async () => {
     const inA = () => listUsers(adminA).then((rows) => rows.find((u) => u.id === shared.id));
     const inB = () => listUsers(adminB).then((rows) => rows.find((u) => u.id === shared.id));
-    expect(await inA()).toMatchObject({ role: "REP", teamId: "north", active: true });
-    expect(await inB()).toMatchObject({ role: "MANAGER", teamId: "south", active: true });
+    expect(await inA()).toMatchObject({ role: "REP", team: "north", active: true });
+    expect(await inB()).toMatchObject({ role: "MANAGER", team: "south", active: true });
 
     await changeUser(adminB, shared.id, { role: "READONLY" });
     expect(await inA()).toMatchObject({ role: "REP", active: true });
@@ -282,13 +285,13 @@ describe("one person in two organisations", () => {
       id: shared.id,
       organisationId: orgA.id,
       role: "REP",
-      teamId: "north",
+      teamId: shared.teamId,
     });
     expect(await userFromApiKey(b.key)).toMatchObject({
       id: shared.id,
       organisationId: orgB.id,
       role: "READONLY",
-      teamId: "south",
+      teamId: (await orgB.db.team.findFirstOrThrow({ where: { name: "south" } })).id,
     });
 
     // Deactivated in B only: B's key stops, the same person's key in A keeps working.

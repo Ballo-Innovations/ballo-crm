@@ -10,6 +10,7 @@ import {
   Grade,
   LeadChannel,
   type LeadKind,
+  type LeadTriage,
   LeadStatus,
 } from "@prisma/client";
 import { z } from "zod";
@@ -160,6 +161,8 @@ export type LeadRow = {
   /** Set while the lead is parked as NURTURE (E14-08). */
   revisitAt?: Date | null;
   nurtureReason?: string | null;
+  /** How triage labelled the lead's message and the words that decided it (E13-28). */
+  triage?: { label: LeadTriage; quote: string | null } | null;
 };
 
 /** Sorts the leads list offers beyond newest first (E14-08). */

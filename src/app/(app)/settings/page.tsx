@@ -23,6 +23,7 @@ import { getLeadProfileView } from "@/modules/lead-profile/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
 import { getSectorSettings } from "@/modules/sectors/queries";
+import { getTeamsSettings, listTeamOptions } from "@/modules/teams/queries";
 import { listWebhookEndpoints } from "@/modules/webhooks/queries";
 
 import { getRuleSettings } from "@/modules/intelligence/rules/queries";
@@ -30,6 +31,8 @@ import { getIndustrySettings } from "@/modules/industry/queries";
 
 import { ApiDocsTab } from "./api-docs-tab";
 import { getCommsRules } from "@/modules/campaigns/settings";
+import { getBotSettings } from "@/modules/whatsapp/bot-store";
+import { getWhatsAppView } from "@/modules/whatsapp/store";
 
 import { CommsTab } from "./comms-tab";
 import { ApiKeysTab } from "./api-keys-tab";
@@ -46,7 +49,10 @@ import { PrivacyTab } from "./privacy-tab";
 import { RulesLoading, RulesTab } from "./rules-tab";
 import { SectorsLoading, SectorsTab } from "./sectors-tab";
 import { StagesLoading, StagesTab } from "./stages-tab";
+import { TeamsLoading, TeamsTab } from "./teams-tab";
 import { UsersTab } from "./users-tab";
+import { WhatsAppBotSection } from "./whatsapp-bot-section";
+import { WhatsAppLoading, WhatsAppTab } from "./whatsapp-tab";
 import { SettingsPagePicker } from "./settings-page-picker";
 import { WebhookSecretsLoading, WebhookSecretsSection } from "./webhook-secrets-section";
 
@@ -61,6 +67,7 @@ const GROUPS: SettingsGroup[] = [
     label: "Workspace",
     tabs: [
       { key: "users", label: "Users & Roles" },
+      { key: "teams", label: "Teams" },
       { key: "organisation", label: "Organisation" },
       { key: "industry", label: "Industry & wording" },
       { key: "billing", label: "Billing" },
@@ -91,6 +98,7 @@ const GROUPS: SettingsGroup[] = [
     key: "messaging",
     label: "Messaging",
     tabs: [
+      { key: "whatsapp", label: "WhatsApp" },
       { key: "comms", label: "Messaging rules" },
       { key: "dnc", label: "Do not contact" },
     ],
@@ -222,6 +230,10 @@ export default async function SettingsPage({
           <Suspense fallback={<StagesLoading />}>
             <StagesSection user={user} />
           </Suspense>
+        ) : tab === "teams" ? (
+          <Suspense fallback={<TeamsLoading />}>
+            <TeamsSection user={user} />
+          </Suspense>
         ) : tab === "sectors" ? (
           <Suspense fallback={<SectorsLoading />}>
             <SectorsSection user={user} />
@@ -249,6 +261,10 @@ export default async function SettingsPage({
           <Suspense fallback={<DoNotContactLoading />}>
             <DoNotContactSection user={user} />
           </Suspense>
+        ) : tab === "whatsapp" ? (
+          <Suspense fallback={<WhatsAppLoading />}>
+            <WhatsAppSection user={user} />
+          </Suspense>
         ) : tab === "comms" ? (
           <CommsTab rules={await getCommsRules(user).catch(() => "error" as const)} />
         ) : tab === "webhooks" ? (
@@ -273,6 +289,7 @@ export default async function SettingsPage({
             users={await listUsers(user).catch(() => "error" as const)}
             invites={await listInvites(user).catch(() => "error" as const)}
             meId={user.id}
+            teamNames={(await listTeamOptions(user).catch(() => [])).map((t) => t.name)}
           />
         )}
       </Suspense>
@@ -290,6 +307,11 @@ async function WebhookSecretsServer({ user }: { user: SessionUser }) {
   return (
     <WebhookSecretsSection data={await listWebhookSecrets(user).catch(() => "error" as const)} />
   );
+}
+
+/** E18-02: teams and territories, read inside their own loading boundary. */
+async function TeamsSection({ user }: { user: SessionUser }) {
+  return <TeamsTab view={await getTeamsSettings(user).catch(() => "error" as const)} />;
 }
 
 /** Read inside its own boundary, so the tab shows its loading state while the sectors load. */
@@ -344,4 +366,18 @@ async function DoNotContactSection({ user }: { user: SessionUser }) {
 /** Read inside its own boundary, so the tab shows its loading state while the profile loads. */
 async function LeadProfileSection({ user }: { user: SessionUser }) {
   return <LeadProfileTab view={await getLeadProfileView(user).catch(() => "error" as const)} />;
+}
+
+/** Read inside its own boundary, so the tab shows its loading state while the number loads. */
+async function WhatsAppSection({ user }: { user: SessionUser }) {
+  const [view, bot] = await Promise.all([
+    getWhatsAppView(user).catch(() => "error" as const),
+    getBotSettings(user).catch(() => null),
+  ]);
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <WhatsAppTab view={view} />
+      {bot && <WhatsAppBotSection view={bot} />}
+    </div>
+  );
 }
