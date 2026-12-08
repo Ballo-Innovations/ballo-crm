@@ -1,4 +1,6 @@
 import { SectionHeader } from "@/components/shell/section-header";
+import { TeamPicker } from "@/components/teams/team-picker";
+import { scopeToTeam } from "@/modules/teams/queries";
 import { Suspense } from "react";
 import { CampaignPrompts } from "@/components/campaigns/campaign-prompts";
 import type { Metadata } from "next";
@@ -46,13 +48,16 @@ export default async function ForecastPage({
   const tp = param("tp");
   const sfrom = param("sfrom");
   const sto = param("sto");
-  // E17-03: targets for the chosen period; a rep sees their own.
-  const targets = await getTargets(user, tp).catch(() => "error" as const);
+  // E17-03: targets for the chosen period; a rep sees their own. E18-02: for one team (?team=).
+  const team = await scopeToTeam(user, raw.team);
+  const teamPicker =
+    user.role === "REP" ? null : <TeamPicker teams={team.teams} value={team.teamId} />;
+  const targets = await getTargets(team.user, tp).catch(() => "error" as const);
   const targetsSection =
     targets === "error" ? (
       <DashboardLoadError />
     ) : (
-      <TargetsSection view={targets} keep={{ sfrom, sto }} />
+      <TargetsSection view={targets} keep={{ sfrom, sto, team: team.teamId }} />
     );
   // Forecast C2: the planner, on the user's own deals unless they see the whole company.
   const scenario = await getScenarioData(user).catch(() => "error" as const);
@@ -66,7 +71,7 @@ export default async function ForecastPage({
   if (!can(user, "dashboards.executive")) {
     return (
       <>
-        <SectionHeader />
+        <SectionHeader actions={teamPicker} />
         {planner}
         {targetsSection}
         <section className="bg-card rounded-card flex flex-col items-start gap-3 p-4 md:p-[26px]">
@@ -95,7 +100,7 @@ export default async function ForecastPage({
   if (data === "error") {
     return (
       <>
-        <SectionHeader />
+        <SectionHeader actions={teamPicker} />
         <DashboardLoadError />
       </>
     );
@@ -104,7 +109,7 @@ export default async function ForecastPage({
 
   return (
     <>
-      <SectionHeader />
+      <SectionHeader actions={teamPicker} />
       {planner}
       <Suspense fallback={null}>
         <CampaignPrompts

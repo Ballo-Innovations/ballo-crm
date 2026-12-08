@@ -10,12 +10,7 @@ import { useFormat } from "@/components/shared/organisation-locale";
 import type { Formatter } from "@/lib/format";
 import { setTargetAction } from "@/modules/targets/actions";
 import { formatAttainment, formatCoverage } from "@/modules/targets/service";
-import {
-  TARGET_STATUS_LABEL,
-  type TargetFigures,
-  type TargetRow,
-  type TargetsView,
-} from "@/modules/targets/types";
+import { TARGET_STATUS_LABEL, type TargetFigures, type TargetsView } from "@/modules/targets/types";
 
 /** Compact money in the organisation's currency (E12-16), or "-" when there is none. */
 const money = (fmt: Formatter, n: number | null) => (n === null ? "-" : fmt.valueCompact(n));
@@ -107,7 +102,15 @@ export function TargetsSection({
             </thead>
             <tbody>
               {rows.map((r) => (
-                <Row key={r.userId} row={r} periodKey={period.key} canSet={canSet} />
+                <Row
+                  key={r.userId}
+                  id={r.userId}
+                  who={{ userId: r.userId }}
+                  name={r.name}
+                  row={r}
+                  periodKey={period.key}
+                  canSet={canSet}
+                />
               ))}
               {rows.length > 1 && (
                 <tr className="font-semibold" data-target-total>
@@ -119,6 +122,51 @@ export function TargetsSection({
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {view.teams.length > 0 && (
+        <div className="overflow-x-auto" data-team-targets>
+          <table
+            aria-label={`Team targets for ${period.label}`}
+            className="w-full min-w-[760px] border-separate border-spacing-y-1.5 text-sm"
+          >
+            <thead>
+              <tr className="text-mute text-left text-xs">
+                <th scope="col" className="px-3 py-1 font-medium">
+                  Team
+                </th>
+                {["Target", "Closed", "Attained", "Likely", "Possible", "Gap", "Coverage"].map(
+                  (h) => (
+                    <th key={h} scope="col" className="px-3 py-1 text-right font-medium">
+                      {h}
+                    </th>
+                  ),
+                )}
+                <th scope="col" className="px-3 py-1 font-medium">
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {view.teams.map((t) => (
+                <Row
+                  key={t.teamId}
+                  id={t.teamId}
+                  who={{ teamId: t.teamId }}
+                  name={t.name}
+                  indent={t.depth}
+                  note={`${t.people} ${t.people === 1 ? "person" : "people"}`}
+                  row={t}
+                  periodKey={period.key}
+                  canSet={canSet}
+                />
+              ))}
+            </tbody>
+          </table>
+          <p className="text-mute px-3 text-xs">
+            A team counts its own people and those of the teams inside it.
+          </p>
         </div>
       )}
     </section>
@@ -163,23 +211,47 @@ function Figures({ f }: { f: TargetFigures }) {
   );
 }
 
-function Row({ row, periodKey, canSet }: { row: TargetRow; periodKey: string; canSet: boolean }) {
+function Row({
+  id,
+  who,
+  name,
+  indent = 0,
+  note,
+  row,
+  periodKey,
+  canSet,
+}: {
+  id: string;
+  /** What the target is for: a rep or (E18-02) a team. */
+  who: { userId: string } | { teamId: string };
+  name: string;
+  indent?: number;
+  note?: string;
+  row: TargetFigures;
+  periodKey: string;
+  canSet: boolean;
+}) {
   const fmt = useFormat();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, start] = useTransition();
   return (
     <>
-      <tr className="bg-soft" data-target-row={row.name} data-target-status={row.status}>
-        <th scope="row" className="rounded-l-2xl px-3 py-2.5 text-left font-semibold">
+      <tr className="bg-soft" data-target-row={name} data-target-status={row.status}>
+        <th
+          scope="row"
+          className="rounded-l-2xl px-3 py-2.5 text-left font-semibold"
+          style={indent ? { paddingLeft: 12 + indent * 20 } : undefined}
+        >
           <span className="flex items-center gap-2">
-            {row.name}
+            {name}
+            {note && <span className="text-mute text-xs font-normal">{note}</span>}
             {canSet && !editing && (
               <button
                 type="button"
                 className="text-mute text-xs font-normal underline"
                 onClick={() => setEditing(true)}
-                aria-label={`Set target for ${row.name}`}
+                aria-label={`Set target for ${name}`}
               >
                 {row.target === null ? "Set" : "Change"}
               </button>
@@ -192,14 +264,14 @@ function Row({ row, periodKey, canSet }: { row: TargetRow; periodKey: string; ca
         <tr>
           <td colSpan={9} className="px-1 pb-2">
             <form
-              aria-label={`Target for ${row.name}`}
+              aria-label={`Target for ${name}`}
               className="bg-soft flex flex-wrap items-end gap-2 rounded-2xl p-3"
               onSubmit={(e) => {
                 e.preventDefault();
                 const amount = String(new FormData(e.currentTarget).get("amount") ?? "");
                 start(async () => {
                   const res = await setTargetAction({
-                    userId: row.userId,
+                    ...who,
                     period: periodKey,
                     amount,
                   }).catch(() => null);
@@ -222,7 +294,7 @@ function Row({ row, periodKey, canSet }: { row: TargetRow; periodKey: string; ca
                   autoFocus
                   defaultValue={row.target === null ? "" : String(fmt.valueMajor(row.target))}
                   aria-invalid={Boolean(error)}
-                  aria-describedby={error ? `t-err-${row.userId}` : undefined}
+                  aria-describedby={error ? `t-err-${id}` : undefined}
                   className="bg-card h-10 w-48 rounded-full px-3 text-sm font-normal"
                 />
               </label>
@@ -245,11 +317,7 @@ function Row({ row, periodKey, canSet }: { row: TargetRow; periodKey: string; ca
                 Leave it blank to clear the target.
               </span>
               {error && (
-                <span
-                  id={`t-err-${row.userId}`}
-                  role="alert"
-                  className="text-danger basis-full text-xs"
-                >
+                <span id={`t-err-${id}`} role="alert" className="text-danger basis-full text-xs">
                   {error}
                 </span>
               )}

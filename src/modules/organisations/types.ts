@@ -100,7 +100,8 @@ const blankToNull = (v: unknown) =>
 export const inviteSchema = z.object({
   email: signupSchema.shape.email,
   role: z.enum(Role, { error: "Pick a role." }),
-  teamId: z.preprocess(blankToNull, z.string().max(40, "Keep the team short.").nullable()),
+  // A team id, or a team name that is created when new (E18-02).
+  teamId: z.preprocess(blankToNull, z.string().max(64, "Keep the team short.").nullable()),
 });
 
 /** What a new person sets when they accept: a name and a password. The email is the invite's. */
@@ -112,6 +113,8 @@ export type InviteRow = {
   email: string;
   role: Role;
   teamId: string | null;
+  /** The team's name, for showing (E18-02). */
+  team: string | null;
   expiresAt: Date;
   createdAt: Date;
   /** Past its expiry: the link no longer works until it is sent again. */

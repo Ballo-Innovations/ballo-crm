@@ -43,6 +43,7 @@ export const primaryNav: NavItem[] = [
     tabs: [
       { title: "Executive", href: "/dashboard", capability: "dashboards.executive" },
       { title: "Sales", href: "/dashboard/sales" },
+      { title: "Team", href: "/dashboard/team", capability: "dashboards.executive" },
       { title: "Forecast", href: "/forecast" },
       { title: "Insights", href: "/intelligence" },
     ],

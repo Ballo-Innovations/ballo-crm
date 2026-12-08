@@ -11,6 +11,7 @@ import {
   periodOptions,
   pickPeriod,
   targetStatus,
+  teamTargetRows,
   totalOf,
   withTarget,
   type TargetDeal,
@@ -161,5 +162,37 @@ describe("totalOf", () => {
       gap: null,
       status: "NO_TARGET",
     });
+  });
+});
+
+describe("teamTargetRows (E18-02)", () => {
+  const teams = [
+    { id: "top", name: "Sales", depth: 0, parentTeamId: null },
+    { id: "lsk", name: "Lusaka", depth: 1, parentTeamId: "top" },
+  ];
+  const rows = [
+    { userId: "a", closed: 100, commit: 10, best: 50 },
+    { userId: "b", closed: 300, commit: 0, best: 0 },
+  ];
+
+  it("adds up the people of the team and the teams below it", () => {
+    const out = teamTargetRows(
+      teams,
+      new Map([
+        ["top", ["a", "b"]],
+        ["lsk", ["a"]],
+      ]),
+      rows,
+      new Map([["top", 800]]),
+    );
+    expect(out[0]).toMatchObject({ teamId: "top", people: 2, closed: 400, target: 800 });
+    expect(out[0]!.attainment).toBeCloseTo(0.5);
+    expect(out[1]).toMatchObject({ teamId: "lsk", people: 1, closed: 100, target: null });
+    expect(out[1]!.status).toBe("NO_TARGET");
+  });
+
+  it("counts someone once even if listed twice", () => {
+    const out = teamTargetRows(teams.slice(0, 1), new Map([["top", ["a", "a"]]]), rows, new Map());
+    expect(out[0]).toMatchObject({ people: 1, closed: 100 });
   });
 });

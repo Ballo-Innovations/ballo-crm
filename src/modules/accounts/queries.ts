@@ -9,7 +9,14 @@ import type { EngagementType, Prisma } from "@prisma/client";
 
 import { tenantDb } from "@/lib/tenant-db";
 import { customFilterIds, customTextIds, loadDefs } from "@/modules/customfields/queries";
-import { accountReadFilter, can, canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
+import {
+  accountReadFilter,
+  can,
+  canEditRecord,
+  reportingLine,
+  scopeFor,
+  type RbacUser,
+} from "@/lib/rbac";
 
 import {
   eventPoints,
@@ -308,8 +315,11 @@ export async function listAccountOwnerOptions(
 ): Promise<{ id: string; name: string }[]> {
   const db = tenantDb(user.organisationId);
   if (scopeFor(user.role, "records.edit") !== "all") return [];
+  // A manager bounded by their reporting line hands records only to people in it (E18-02).
+  const line = reportingLine(user);
   return db.user.findMany({
     where: {
+      ...(line ? { id: { in: [...line] } } : {}),
       memberships: {
         some: {
           organisationId: user.organisationId,

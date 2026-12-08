@@ -33,6 +33,7 @@ import {
   seedRecommendationRules,
   seedsDemoPlatformAdmin,
   seedSheets,
+  seedTeams,
   seedUsers,
 } from "./seed-data";
 import { LEAD_SOURCE_SEED } from "./seed-lead-sources";
@@ -128,9 +129,21 @@ async function main() {
     });
   }
 
+  // Teams first (E18-02), so memberships can point at them; managers are set once users exist.
+  const teams = new Map<string, string>();
+  for (const team of seedTeams()) {
+    const saved = await db.team.upsert({
+      where: { organisationId_name: { ...ORG, name: team.name } },
+      update: {},
+      create: { name: team.name },
+      select: { id: true },
+    });
+    teams.set(team.name, saved.id);
+  }
+
   const password = await bcrypt.hash(DEMO_PASSWORD, BCRYPT_COST);
   const users = new Map<string, string>();
-  for (const { role, teamId, ...user } of seedUsers()) {
+  for (const { role, teamId: teamName, ...user } of seedUsers()) {
     // The demo admin runs the platform too, except on prod (E12-14).
     const platformAdmin =
       user.email === DEMO_PLATFORM_ADMIN && seedsDemoPlatformAdmin(process.env.APP_ENV);
@@ -143,12 +156,30 @@ async function main() {
     // Role and team belong to the membership, not the person.
     const memberOf = [DEMO_ORG.id, ...(role === "ADMIN" ? [PLATFORM_ORG.id] : [])];
     for (const organisationId of memberOf) {
+      // Teams are the demo organisation's only.
+      const teamId = organisationId === DEMO_ORG.id && teamName ? teams.get(teamName)! : null;
       await platform.membership.upsert({
         where: { userId_organisationId: { userId: saved.id, organisationId } },
         update: { role, teamId, active: true },
         create: { userId: saved.id, organisationId, role, teamId },
       });
+      if (teamId) {
+        await db.teamMember.upsert({
+          where: { teamId_userId: { teamId, userId: saved.id } },
+          update: {},
+          create: { teamId, userId: saved.id },
+        });
+      }
     }
+  }
+  for (const team of seedTeams()) {
+    await db.team.update({
+      where: { id: teams.get(team.name)! },
+      data: {
+        parentTeamId: team.parent ? teams.get(team.parent)! : null,
+        managerId: team.managerEmail ? (users.get(team.managerEmail) ?? null) : null,
+      },
+    });
   }
 
   const products = seedProducts();

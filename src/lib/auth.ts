@@ -9,6 +9,7 @@ import { auth } from "@/auth";
 import { sessionUserFromToken, type SessionUser } from "./auth-session";
 import { organisationAccessFor } from "./organisation";
 import { assertCan, assertRole, type Capability } from "./rbac";
+import { withReportingLine } from "./reporting-line";
 
 export type { SessionUser };
 
@@ -39,7 +40,9 @@ const canBeOpened = cache(
 export async function getSessionUser(): Promise<SessionUser | null> {
   const user = await getSessionIdentity();
   if (!user) return null;
-  return (await canBeOpened(user.organisationId)) ? user : null;
+  if (!(await canBeOpened(user.organisationId))) return null;
+  // Team and reporting line as they are now, not as they were at sign-in (E18-02).
+  return withReportingLine(user);
 }
 
 /**

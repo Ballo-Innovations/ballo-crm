@@ -20,6 +20,7 @@ import {
   seedSuggestedLeads,
   seedProducts,
   seedRecommendationRules,
+  seedTeams,
   seedUsers,
 } from "./seed-data";
 import { defaultRuleInputs } from "../src/modules/intelligence/rules/service";
@@ -66,11 +67,11 @@ describe("platform admin", () => {
 describe("seed users", () => {
   const users = seedUsers();
 
-  it("are the 8 demo users from the seed spec", () => {
-    expect(users).toHaveLength(8);
+  it("are the 9 demo users from the seed spec", () => {
+    expect(users).toHaveLength(9);
     const byRole = (role: Role) => users.filter((user) => user.role === role).length;
     expect(byRole("ADMIN")).toBe(1);
-    expect(byRole("MANAGER")).toBe(1);
+    expect(byRole("MANAGER")).toBe(2);
     expect(byRole("REP")).toBe(4);
     expect(byRole("MARKETING")).toBe(1);
     expect(byRole("LEGAL")).toBe(1);
@@ -106,6 +107,21 @@ describe("seed teams (rep row filter, E0-05)", () => {
       }
     }
     expect([...teams.values()]).toEqual([2, 2]);
+  });
+
+  it("name teams from the team tree, nested under one top team (E18-02)", () => {
+    const tree = seedTeams();
+    const names = new Set(tree.map((t) => t.name));
+    for (const user of seedUsers()) if (user.teamId) expect(names.has(user.teamId)).toBe(true);
+    expect(tree.filter((t) => !t.parent).map((t) => t.name)).toEqual(["Sales Zambia"]);
+    for (const t of tree) if (t.parent) expect(names.has(t.parent)).toBe(true);
+  });
+
+  it("give one team a manager, a MANAGER, and leave Chanda unbounded", () => {
+    const managers = seedTeams().flatMap((t) => (t.managerEmail ? [t.managerEmail] : []));
+    expect(managers).toEqual(["mwaba@compass.zm"]);
+    const role = seedUsers().find((u) => u.email === "mwaba@compass.zm")?.role;
+    expect(role).toBe("MANAGER");
   });
 });
 

@@ -295,13 +295,25 @@ async function runAction(
   }
 }
 
-/** The managers of the owner's team, or the admins when the team has none. */
+/**
+ * Who an escalation goes to: the manager of the owner's team, or of the nearest team above it
+ * that has one (E18-02); else the MANAGERs in the owner's team; else the admins.
+ */
 async function managersOf(db: TenantClient, ownerId: string | null): Promise<string[]> {
   const team = ownerId
     ? (await db.membership.findFirst({ where: { userId: ownerId }, select: { teamId: true } }))
         ?.teamId
     : null;
   if (team) {
+    const teams = await db.team.findMany({
+      select: { id: true, parentTeamId: true, managerId: true },
+    });
+    const byId = new Map(teams.map((t) => [t.id, t]));
+    const seen = new Set<string>();
+    for (let t = byId.get(team); t && !seen.has(t.id); t = byId.get(t.parentTeamId ?? "")) {
+      seen.add(t.id);
+      if (t.managerId && t.managerId !== ownerId) return [t.managerId];
+    }
     const managers = await db.membership.findMany({
       where: { teamId: team, role: Role.MANAGER, active: true },
       select: { userId: true },
