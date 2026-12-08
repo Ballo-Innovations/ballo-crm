@@ -13,7 +13,9 @@ import { BOT_LOG_ADAPTER } from "./runner";
 // mocks, on a real database. The HTTP client is a fake: no network. `fail` makes sends fail.
 
 const TAG = `qb${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-const PHONE = `+26097${String(Date.now()).slice(-7)}`;
+// Ends in 0: the other people in this file use the same number ending in 1 to 4, which must never
+// be this one (a time-based last digit made them collide one run in ten).
+const PHONE = `+26097${String(Date.now()).slice(-7, -1)}0`;
 
 let org: TestOrg;
 let fail = false;
