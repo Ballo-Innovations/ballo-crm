@@ -288,3 +288,24 @@ describe("reporting lines: a manager who manages teams", () => {
     expect(canEditRecord({ ...admin, reportIds: ["a"] }, { ownerId: "x" })).toBe(true);
   });
 });
+
+// E18-02: dashboards, forecast, leaderboard and lists can be scoped to a team. The team's people
+// narrow whatever the user may already see; they never widen it.
+describe("team filter narrows the row filters", () => {
+  const team = ["usr_a", "usr_b"];
+
+  it("adds the team's owners on top of a full view", () => {
+    expect(accountReadFilter({ ...manager, teamFilter: team })).toEqual({
+      AND: [{}, { ownerId: { in: team } }],
+    });
+    expect(opportunityReadFilter({ ...manager, teamFilter: team })).toEqual({
+      AND: [{}, { ownerId: { in: team } }],
+    });
+  });
+
+  it("keeps the rep's own limit and adds the team on top", () => {
+    expect(accountReadFilter({ ...loneRep, teamFilter: team })).toEqual({
+      AND: [{ ownerId: "usr_solo" }, { ownerId: { in: team } }],
+    });
+  });
+});

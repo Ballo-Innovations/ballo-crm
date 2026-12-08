@@ -39,9 +39,9 @@ beforeAll(async () => {
   managerB = await orgB.user("mgr", "MANAGER");
   inA = await orgA.user("shared", "REP", "north");
   await db.membership.create({
-    data: { userId: inA.id, organisationId: orgB.id, role: "MANAGER", teamId: "south" },
+    data: { userId: inA.id, organisationId: orgB.id, role: "MANAGER" },
   });
-  inB = { ...inA, organisationId: orgB.id, role: "MANAGER", teamId: "south" };
+  inB = { ...inA, organisationId: orgB.id, role: "MANAGER", teamId: null };
 
   expect(await createNotification(orgA.id, draft(`${TAG} from A`), managerA.id)).toBe(1);
   expect(await createNotification(orgB.id, draft(`${TAG} from B`), managerB.id)).toBe(1);

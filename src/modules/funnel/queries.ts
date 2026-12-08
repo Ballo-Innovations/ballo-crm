@@ -17,11 +17,20 @@ import { DEFAULT_SECTOR_KEYS } from "@/modules/sectors/types";
  * reporting line (E18-02), anyone else everyone's. `ownerIds` null means no limit.
  */
 function funnelScope(user: RbacUser): { scope: FunnelView["scope"]; ownerIds: string[] | null } {
-  if (user.role === "REP") return { scope: "own", ownerIds: [user.id] };
-  // A manager who manages teams counts their reporting line (E18-02).
-  const line = reportingLine(user);
-  if (line) return { scope: "team", ownerIds: [...line] };
-  return { scope: "all", ownerIds: null };
+  const base = ((): { scope: FunnelView["scope"]; ownerIds: string[] | null } => {
+    if (user.role === "REP") return { scope: "own", ownerIds: [user.id] };
+    // A manager who manages teams counts their reporting line (E18-02).
+    const line = reportingLine(user);
+    if (line) return { scope: "team", ownerIds: [...line] };
+    return { scope: "all", ownerIds: null };
+  })();
+  // A team filter on the page narrows it further (E18-02).
+  const team = user.teamFilter;
+  if (!team) return base;
+  return {
+    scope: base.scope === "own" ? "own" : "team",
+    ownerIds: base.ownerIds ? base.ownerIds.filter((id) => team.includes(id)) : [...team],
+  };
 }
 
 const pick = <T extends string>(values: readonly T[], raw: string | undefined): T | null =>

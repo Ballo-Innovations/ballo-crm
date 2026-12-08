@@ -18,7 +18,10 @@ export type TestOrg = {
   id: string;
   slug: string;
   db: TenantDb;
-  /** A member with this role (and team); the returned value is what a session would carry. */
+  /**
+   * A member with this role and, optionally, a team named `teamName` (made on first use); the
+   * returned value is what a session would carry, its `teamId` the team's real id.
+   */
   user(suffix: string, role: SessionUser["role"], teamId?: string | null): Promise<SessionUser>;
   /** Deletes the organisation, everything in it, and the users this helper made for it. */
   remove(): Promise<void>;
@@ -126,7 +129,18 @@ export async function createTestOrg(tag: string, name = `${tag} Org`): Promise<T
     id: org.id,
     slug,
     db: tenantDb(org.id),
-    async user(suffix, role, teamId = null) {
+    async user(suffix, role, teamName = null) {
+      // A team is named in tests ("lusaka"); since E18-02 it is a Team row, made on first use.
+      const teamId = teamName
+        ? (
+            await db.team.upsert({
+              where: { organisationId_name: { organisationId: org.id, name: teamName } },
+              update: {},
+              create: { organisationId: org.id, name: teamName },
+              select: { id: true },
+            })
+          ).id
+        : null;
       const user = await db.user.create({
         data: {
           email: `${tag}-${suffix}@test.local`,
@@ -136,6 +150,9 @@ export async function createTestOrg(tag: string, name = `${tag} Org`): Promise<T
           memberships: { create: { organisationId: org.id, role, teamId } },
         },
       });
+      if (teamId) {
+        await db.teamMember.create({ data: { organisationId: org.id, teamId, userId: user.id } });
+      }
       userIds.push(user.id);
       return {
         id: user.id,

@@ -101,3 +101,18 @@ export async function ownersInTeam(
 ): Promise<string[]> {
   return (await teamPeople(tenantDb(user.organisationId), teamId)) ?? [];
 }
+
+/**
+ * A page's `?team=` filter (E18-02): the user narrowed to that team's people, and the team id
+ * when it is one of this organisation's. An unknown or blank team is ignored, not an error.
+ */
+export async function scopeToTeam<U extends RbacUser>(
+  user: U,
+  teamParam: string | string[] | undefined | null,
+): Promise<{ user: U; teamId: string | null; teams: TeamOption[] }> {
+  const teams = await listTeamOptions(user);
+  const wanted = typeof teamParam === "string" ? teamParam : null;
+  if (!wanted || !teams.some((t) => t.id === wanted)) return { user, teamId: null, teams };
+  const people = (await teamPeople(tenantDb(user.organisationId), wanted)) ?? [];
+  return { user: { ...user, teamFilter: people }, teamId: wanted, teams };
+}

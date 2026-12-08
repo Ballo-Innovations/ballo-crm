@@ -77,3 +77,49 @@ export function planTeamTree<T extends TeamNode>(teams: readonly T[]): (T & { de
   walk(null, 0);
   return out;
 }
+
+export type TerritoryRule = {
+  id: string;
+  name: string;
+  regions: string[];
+  sectors: string[];
+  teamId: string | null;
+};
+
+const norm = (s: string) => s.trim().toLowerCase();
+
+/**
+ * The territory a new lead falls in (E18-02 assignment rule): one worked by a team whose every
+ * named criterion fits the lead (its regions include the lead's region, its sectors the lead's
+ * sector), the one fitting on the most criteria first, then by name. Null when none fits.
+ */
+export function matchTerritory<T extends TerritoryRule>(
+  territories: readonly T[],
+  lead: { region: string | null; sector: string | null },
+): T | null {
+  const region = lead.region ? norm(lead.region) : null;
+  const scored = territories
+    .filter((t) => t.teamId)
+    .map((t) => {
+      const regionOk =
+        !t.regions.length || (region !== null && t.regions.some((r) => norm(r) === region));
+      const sectorOk =
+        !t.sectors.length || (lead.sector !== null && t.sectors.includes(lead.sector));
+      const hits = (t.regions.length ? 1 : 0) + (t.sectors.length ? 1 : 0);
+      return { t, ok: regionOk && sectorOk && hits > 0, hits };
+    })
+    .filter((x) => x.ok)
+    .sort((a, b) => b.hits - a.hits || a.t.name.localeCompare(b.t.name));
+  return scored[0]?.t ?? null;
+}
+
+/** Round robin by load: the candidate with the fewest open leads, ties by id so it is stable. */
+export function pickLeastLoaded(
+  candidates: readonly string[],
+  openLeads: ReadonlyMap<string, number>,
+): string | null {
+  const sorted = [...candidates].sort(
+    (a, b) => (openLeads.get(a) ?? 0) - (openLeads.get(b) ?? 0) || a.localeCompare(b),
+  );
+  return sorted[0] ?? null;
+}

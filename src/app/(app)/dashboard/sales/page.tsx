@@ -1,4 +1,6 @@
 import { SectionHeader } from "@/components/shell/section-header";
+import { TeamPicker } from "@/components/teams/team-picker";
+import { scopeToTeam } from "@/modules/teams/queries";
 import type { Grade } from "@prisma/client";
 import { Hourglass, Percent, TrendingUp, Trophy } from "lucide-react";
 import type { Metadata } from "next";
@@ -52,10 +54,12 @@ export default async function SalesDashboardPage({
 
   const sp = await searchParams;
   const one = (k: string) => (typeof sp[k] === "string" ? sp[k] : undefined);
+  // E18-02: the dashboard, funnel and leaderboard for one team, from ?team=.
+  const team = await scopeToTeam(user, sp.team);
   const [data, live, funnel] = await Promise.all([
-    getSalesDashboard(user).catch(() => "error" as const),
-    wonToLive(user).catch(() => null),
-    getFunnel(user, {
+    getSalesDashboard(team.user).catch(() => "error" as const),
+    wonToLive(team.user).catch(() => null),
+    getFunnel(team.user, {
       from: one("ffrom"),
       to: one("fto"),
       ownerId: one("fowner"),
@@ -67,7 +71,9 @@ export default async function SalesDashboardPage({
   const STAGE_LABEL = await getStageLabels(user);
   const heading = (
     <div className="flex flex-col gap-3">
-      <SectionHeader />
+      <SectionHeader
+        actions={<TeamPicker teams={user.role === "REP" ? [] : team.teams} value={team.teamId} />}
+      />
     </div>
   );
   if (data === "error") {
@@ -108,7 +114,14 @@ export default async function SalesDashboardPage({
         }
       />
       <p className="text-mute -mb-1 text-sm">
-        {mine ? "Your team's deals." : "Every team's deals."} Values are a year.
+        {mine
+          ? "Your team's deals."
+          : team.teamId
+            ? `${team.teams.find((t) => t.id === team.teamId)?.name ?? "This team"}'s deals, teams inside it included.`
+            : user.reportIds
+              ? "Your teams' deals."
+              : "Every team's deals."}{" "}
+        Values are a year.
       </p>
 
       <section aria-label="Key figures" className="grid grid-cols-2 gap-3 xl:grid-cols-4">

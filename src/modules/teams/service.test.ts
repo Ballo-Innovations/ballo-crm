@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { planTeamTree, reportIdsFor, teamSubtree, wouldCreateCycle } from "./service";
+import {
+  matchTerritory,
+  pickLeastLoaded,
+  planTeamTree,
+  reportIdsFor,
+  teamSubtree,
+  wouldCreateCycle,
+} from "./service";
 
 // Sales (mgr m1) > Lusaka (mgr m2) > Lusaka East (mgr m3); Copperbelt (mgr m4) is a sibling tree.
 const teams = [
@@ -76,5 +83,49 @@ describe("planTeamTree (Settings order)", () => {
       ["lsk", 1],
       ["lske", 2],
     ]);
+  });
+});
+
+describe("matchTerritory (assignment by territory)", () => {
+  const territories = [
+    { id: "t1", name: "Lusaka all", regions: ["Lusaka"], sectors: [], teamId: "lsk" },
+    { id: "t2", name: "Lusaka banks", regions: ["Lusaka"], sectors: ["banking"], teamId: "lskb" },
+    { id: "t3", name: "Mining", regions: [], sectors: ["mining"], teamId: "cb" },
+    { id: "t4", name: "No team", regions: ["Ndola"], sectors: [], teamId: null },
+  ];
+
+  it("prefers the territory that matches both region and sector", () => {
+    expect(matchTerritory(territories, { region: "lusaka", sector: "banking" })?.id).toBe("t2");
+  });
+
+  it("matches on region alone or sector alone, case and spaces ignored", () => {
+    expect(matchTerritory(territories, { region: " Lusaka ", sector: "retail" })?.id).toBe("t1");
+    expect(matchTerritory(territories, { region: null, sector: "mining" })?.id).toBe("t3");
+  });
+
+  it("never matches a territory that names a sector the lead is not in", () => {
+    expect(matchTerritory(territories, { region: null, sector: "banking" })).toBeNull();
+  });
+
+  it("skips territories no team works, and gives nothing without region or sector", () => {
+    expect(matchTerritory(territories, { region: "Ndola", sector: null })).toBeNull();
+    expect(matchTerritory(territories, { region: null, sector: null })).toBeNull();
+  });
+});
+
+describe("pickLeastLoaded (round robin by open load)", () => {
+  it("picks the person with the fewest open leads, then by id for a stable tie", () => {
+    expect(
+      pickLeastLoaded(
+        ["b", "a", "c"],
+        new Map([
+          ["a", 3],
+          ["b", 1],
+          ["c", 1],
+        ]),
+      ),
+    ).toBe("b");
+    expect(pickLeastLoaded(["c", "b"], new Map())).toBe("b");
+    expect(pickLeastLoaded([], new Map())).toBeNull();
   });
 });
