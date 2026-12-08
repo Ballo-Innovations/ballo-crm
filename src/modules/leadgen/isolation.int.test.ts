@@ -8,10 +8,14 @@ import { AppError } from "@/lib/errors";
 import { listRenewals } from "@/modules/contracts/queries";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
 import type { IntakeItem, IntakeOutcome } from "@/modules/pipeline/intake/types";
+import type { ConversationDeps } from "@/modules/integrations/conversation";
 import { sealValue } from "@/modules/integrations/webhook-secrets/service";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { disconnectChannel } from "./channels/store";
+import { retryLeadMessage, replyToLead } from "./conversations/mutations";
+import { getLeadConversation, listAccountConversationLeads } from "./conversations/queries";
+import { runQualifyBot } from "./qualify/runner";
 import { raiseOverdueInsights } from "./routing-store";
 import {
   acceptSuggestedLead,
@@ -38,7 +42,6 @@ import { source as metaLeadAds } from "./sources/meta-lead-ads/index";
 import { pendingOf } from "./sources/meta-lead-ads/mapping";
 import { handleLeadWebhook } from "./webhooks/handler";
 import { generateLeadSourceSecret } from "./webhooks/mutations";
-import { runSource } from "./runner";
 import { leadSecretContext } from "./webhooks/service";
 
 // ADR-005 for the lead engine intake (E13-03): account matching, merging and dedupe happen only
@@ -58,6 +61,8 @@ type World = {
   suggestedId: string;
   identityId: string;
   whatsappLeadId: string;
+  leadId: string;
+  messageId: string;
 };
 let a: World;
 let b: World;
@@ -98,6 +103,17 @@ async function world(suffix: string): Promise<World> {
       identities: { create: { kind: "WHATSAPP", value: WA } },
     },
   });
+  // E13-47: a failed reply on the thread, the same in both organisations.
+  const message = await org.db.leadMessage.create({
+    data: {
+      leadId: lead.id,
+      channel: "FACEBOOK",
+      direction: "OUT",
+      body: "Thanks for writing",
+      status: "FAILED",
+      sentById: admin.id,
+    },
+  });
   return {
     org,
     admin,
@@ -105,6 +121,8 @@ async function world(suffix: string): Promise<World> {
     suggestedId: idOf(suggested),
     identityId: identity.id,
     whatsappLeadId: whatsapp.id,
+    leadId: lead.id,
+    messageId: message.id,
   };
 }
 
@@ -713,6 +731,77 @@ describe("lead routing and the first-response timer", () => {
     await b.org.db.territory.deleteMany({ where: { teamId: team.id } });
     await b.org.db.teamMember.deleteMany({ where: { teamId: team.id } });
     await b.org.db.team.delete({ where: { id: team.id } });
+  });
+});
+
+describe("lead conversations stay inside the organisation (E13-47)", () => {
+  const noNetwork: ConversationDeps = {
+    mode: "mock",
+    integrationsUrl: "http://mock.invalid",
+    http: async () => ({ status: 200, body: { message_id: `${TAG}-x` } }),
+  };
+
+  it("does not show another organisation's thread", async () => {
+    expect(await getLeadConversation(a.admin, b.leadId)).toBeNull();
+    expect(await listAccountConversationLeads(a.admin, b.accountId)).toEqual([]);
+  });
+
+  it("cannot reply to another organisation's lead or retry its message", async () => {
+    expect(await code(replyToLead(a.admin, { leadId: b.leadId, body: "Hello" }, noNetwork))).toBe(
+      "NOT_FOUND",
+    );
+    expect(await code(retryLeadMessage(a.admin, { messageId: b.messageId }, noNetwork))).toBe(
+      "NOT_FOUND",
+    );
+  });
+
+  it("A's own thread shows only A's messages, never B's on the same channel id", async () => {
+    const view = await getLeadConversation(a.admin, a.leadId);
+    const ids = view?.messages.map((m) => m.id) ?? [];
+    expect(ids).toContain(a.messageId);
+    expect(ids).not.toContain(b.messageId);
+    const ownIds = (await a.org.db.leadMessage.findMany({ select: { id: true } })).map((m) => m.id);
+    expect(ids.every((id) => ownIds.includes(id))).toBe(true);
+  });
+});
+
+describe("the qualify bot stays inside the organisation (E13-16)", () => {
+  const failing: ConversationDeps = {
+    mode: "mock",
+    integrationsUrl: "http://mock.invalid",
+    http: async () => ({ status: 500, body: {} }),
+  };
+
+  it("cannot run on another organisation's lead, and sends or writes nothing there", async () => {
+    const out = await runQualifyBot(a.org.id, b.leadId, { deps: failing });
+    expect(out).toMatchObject({ kind: "none" });
+    expect(out.sent).toBeUndefined();
+  });
+
+  it("reads A's own switch and writes its reply to A only, never to B's lead on the same id", async () => {
+    // Only A turns the bot on; B gets nothing (the snapshot below shows B unchanged).
+    await a.org.db.leadSource.create({
+      data: { key: "facebook-messenger", config: { qualifyBot: { enabled: true } } },
+    });
+    const lead = await a.org.db.lead.create({
+      data: {
+        company: `${TAG} Bot Person`,
+        contactName: "Mutale",
+        channel: "FACEBOOK",
+        sourceKey: "facebook-messenger",
+        identities: { create: { kind: "MESSENGER", value: `${PSID}-bot` } },
+        messages: { create: { channel: "FACEBOOK", direction: "IN", body: "Hello" } },
+      },
+    });
+    const out = await runQualifyBot(a.org.id, lead.id, {
+      deps: {
+        mode: "mock",
+        integrationsUrl: "http://mock.invalid",
+        http: async () => ({ status: 200, body: { message_id: `${TAG}-bot-1` } }),
+      },
+    });
+    expect(out).toMatchObject({ kind: "first", sent: true });
+    expect(await b.org.db.leadMessage.count({ where: { externalId: `${TAG}-bot-1` } })).toBe(0);
   });
 });
 

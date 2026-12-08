@@ -59,6 +59,20 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   organisation, and stays unassigned as before when nothing matches. Each new lead gets a
   first-response deadline in business hours of the organisation's time zone; a lead past it shows
   "Overdue" on /leads and raises one insight for the manager, and is never reassigned on its own.
+- Qualify bot (E13-16): a lead that comes in on WhatsApp, Messenger, Instagram, SMS or email
+  gets an automatic first reply in the organisation's name through the ConversationAdapter, and
+  first touch is stamped; on chat channels it then asks for company, town and service one at a
+  time and fills the lead. It stops when a rep replies, the person asks for a human, says STOP
+  (English, Bemba or Nyanja) or leaves two questions unanswered; it never messages a
+  do-not-contact person, an existing contact, the same person twice in 24 hours or outside the
+  reply window. Off per source until `qualifyBot.enabled` is set in the source's config, with
+  the wording overridable there; a failed send is logged and the lead is still saved.
+- Conversation panel (E13-47): the lead drawer, and the account timeline once a lead is
+  converted, show the whole thread from WhatsApp, Messenger, Instagram, SMS and email in time
+  order; the owner, a manager or an admin replies in the channel the person last used, sees
+  Sending, Sent or Failed with Retry, is told why outside a channel's reply window and offered
+  the approved WhatsApp template, cannot message a do-not-contact person, and new messages
+  appear without a reload. Every send is audited.
 - The setup chat is drafted by Brutus on every plan, the free trial included: describe the
   organisation in your own words and Brutus names the menu, stages, groups, offerings and custom
   fields from what you said (a university gets students and applicants, not the school
