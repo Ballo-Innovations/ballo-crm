@@ -54,7 +54,7 @@ const cardsBrutus = () =>
 beforeAll(async () => {
   org = await createTestOrg(TAG);
   rep = await org.user("rep", "REP");
-  viewer = await org.user("viewer", "VIEWER");
+  viewer = await org.user("viewer", "READONLY");
   const account = await org.db.account.create({
     data: { name: `${TAG} Zambezi Pharmacies`, sector: "RETAIL", ownerId: rep.id },
   });
