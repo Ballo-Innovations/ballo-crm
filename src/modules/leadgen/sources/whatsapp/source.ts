@@ -8,7 +8,7 @@
 import type { IntakeItem } from "@/modules/pipeline/intake/types";
 
 import { asList, asRecord, asText, emailInText, metaEntries, metaTime } from "../meta-payload";
-import type { SourceParser } from "../types";
+import type { SyncSourceParser } from "../types";
 
 const KEY = "whatsapp";
 
@@ -67,7 +67,7 @@ function messageItem(m: Record<string, unknown>, names: Map<string, string>): In
   };
 }
 
-export const parse: SourceParser = (payload) => {
+export const parse: SyncSourceParser = (payload) => {
   const items: IntakeItem[] = [];
   for (const entry of metaEntries(payload, ["whatsapp_business_account"])) {
     for (const c of asList(entry.changes)) {

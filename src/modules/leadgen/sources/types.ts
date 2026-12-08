@@ -56,6 +56,15 @@ export type SourceParser<C = unknown> = (
 ) => readonly IntakeItem[] | Promise<readonly IntakeItem[]>;
 
 /**
+ * A parse that reads the payload alone and returns at once (the message channels, E13-10 and
+ * E13-11). It is a `SourceParser`, and its callers and tests need not build the full context.
+ */
+export type SyncSourceParser<C = unknown> = (
+  payload: unknown,
+  ctx?: Partial<Pick<SourceContext<C>, "organisationId" | "config" | "now">>,
+) => readonly IntakeItem[];
+
+/**
  * How a webhook source's calls are proved genuine (E13-05). The receiver checks the raw body
  * before anything is read or written:
  * - `hmac-sha256`: `<prefix><HMAC-SHA256 of the raw body>` in `header` (hex unless base64);

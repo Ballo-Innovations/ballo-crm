@@ -41,7 +41,7 @@ async function sendAudited(
       entity: "LeadMessage",
       entityId: (r) => r.messageId,
       action: "CREATE",
-      after: (r) => ({
+      after: (r: SendReplyResult & { messageId: string }) => ({
         leadId: lead.id,
         channel,
         direction: "OUT",

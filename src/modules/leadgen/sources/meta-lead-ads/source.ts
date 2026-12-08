@@ -103,7 +103,7 @@ async function savePending(
   });
 }
 
-const leadAds: Required<SourceModule> = {
+const leadAds: Required<Pick<SourceModule, "parse" | "run">> = {
   /**
    * One callback: fetch every leadgen id it names, and the pending ids with them (each call
    * moves the source's last run, so with steady traffic this is where they get their retry).

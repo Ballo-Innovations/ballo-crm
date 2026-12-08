@@ -5,7 +5,7 @@
 
 import { INSTAGRAM_PROFILE, withProfileNames } from "../meta-profile";
 import { parseMessaging, type MessagingSource } from "../meta-messaging";
-import type { SourceParser, SourceResolver } from "../types";
+import type { SourceResolver, SyncSourceParser } from "../types";
 
 const SOURCE: MessagingSource = {
   key: "instagram-dm",
@@ -14,7 +14,7 @@ const SOURCE: MessagingSource = {
   object: "instagram",
 };
 
-export const parse: SourceParser = (payload) => parseMessaging(payload, SOURCE);
+export const parse: SyncSourceParser = (payload) => parseMessaging(payload, SOURCE);
 
 export const resolve: SourceResolver = (items, ctx) =>
   withProfileNames(items, ctx, INSTAGRAM_PROFILE);
