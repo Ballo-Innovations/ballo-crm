@@ -39,7 +39,12 @@ export function EngagementConversionCard({ data }: { data: EngagementConversion 
     { key: "none", label: "None of these", rate: data.noExperience, base: true },
   ]
     .filter((r) => r.rate.won + r.rate.lost > 0)
-    .sort((a, b) => Number(a.base) - Number(b.base) || (b.rate.rate ?? 0) - (a.rate.rate ?? 0));
+    .sort(
+      (a, b) =>
+        Number(a.base) - Number(b.base) ||
+        Number(thinRate(a.rate)) - Number(thinRate(b.rate)) ||
+        (b.rate.rate ?? 0) - (a.rate.rate ?? 0),
+    );
   const peak = Math.max(...data.byTouches.map((b) => b.rate.rate ?? 0), 0.01);
   const takeaway = meaning(data, labels);
 
@@ -129,6 +134,8 @@ export function EngagementConversionCard({ data }: { data: EngagementConversion 
     </section>
   );
 }
+
+const thinRate = (r: ConversionRate) => r.won + r.lost < CONVERSION_MIN_DEALS;
 
 function RateBar({ label, rate, base }: { label: string; rate: ConversionRate; base: boolean }) {
   const closed = rate.won + rate.lost;
