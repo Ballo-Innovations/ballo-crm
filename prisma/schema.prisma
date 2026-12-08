@@ -263,6 +263,8 @@ model Organisation {
   industryPack           String                  @default("b2b")
   /// The words it changed from its pack (VocabularyOverrides); null keeps the pack's words.
   vocabulary             Json?
+  /// The WhatsApp auto-reply bot on the organisation's own number (WhatsAppBotConfig); null = off.
+  whatsappBot            Json?
   /// Features it switched off (FeatureKey); their data stays.
   disabledFeatures       String[]                @default([])
   /// E21-03: the executive dashboard's figures, in order (KPI_KEYS); empty means the pack's default.

@@ -18,6 +18,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { prismaLogWriter, toJson } from "@/modules/integrations/log";
 import { handleMessagingEvent } from "@/modules/integrations/webhook";
 import { prismaWebhookStore } from "@/modules/integrations/webhook-store";
+import { runWhatsAppBot } from "@/modules/whatsapp/bot-store";
 import { cloudWebhookEvents } from "@/modules/whatsapp/service";
 import { openValue } from "@/modules/integrations/webhook-secrets/service";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
@@ -241,8 +242,21 @@ async function toOwnNumberInbox(
   const store = prismaWebhookStore(organisationId);
   const log = prismaLogWriter(organisationId);
   for (const g of mine)
-    for (const event of g.events)
-      await handleMessagingEvent(event, { store, log, now: () => now, source: "meta-whatsapp" });
+    for (const event of g.events) {
+      const out = await handleMessagingEvent(event, {
+        store,
+        log,
+        now: () => now,
+        source: "meta-whatsapp",
+      });
+      // The auto-reply bot answers a new message (not a provider retry).
+      if (event.type === "reply" && out.duplicate !== true)
+        await runWhatsAppBot(organisationId, {
+          from: event.from,
+          body: event.body,
+          at: event.at ? new Date(event.at) : now,
+        });
+    }
   return true;
 }
 

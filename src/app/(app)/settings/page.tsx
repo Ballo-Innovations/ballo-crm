@@ -30,6 +30,7 @@ import { getIndustrySettings } from "@/modules/industry/queries";
 
 import { ApiDocsTab } from "./api-docs-tab";
 import { getCommsRules } from "@/modules/campaigns/settings";
+import { getBotSettings } from "@/modules/whatsapp/bot-store";
 import { getWhatsAppView } from "@/modules/whatsapp/store";
 
 import { CommsTab } from "./comms-tab";
@@ -48,6 +49,7 @@ import { RulesLoading, RulesTab } from "./rules-tab";
 import { SectorsLoading, SectorsTab } from "./sectors-tab";
 import { StagesLoading, StagesTab } from "./stages-tab";
 import { UsersTab } from "./users-tab";
+import { WhatsAppBotSection } from "./whatsapp-bot-section";
 import { WhatsAppLoading, WhatsAppTab } from "./whatsapp-tab";
 import { SettingsPagePicker } from "./settings-page-picker";
 import { WebhookSecretsLoading, WebhookSecretsSection } from "./webhook-secrets-section";
@@ -355,5 +357,14 @@ async function LeadProfileSection({ user }: { user: SessionUser }) {
 
 /** Read inside its own boundary, so the tab shows its loading state while the number loads. */
 async function WhatsAppSection({ user }: { user: SessionUser }) {
-  return <WhatsAppTab view={await getWhatsAppView(user).catch(() => "error" as const)} />;
+  const [view, bot] = await Promise.all([
+    getWhatsAppView(user).catch(() => "error" as const),
+    getBotSettings(user).catch(() => null),
+  ]);
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <WhatsAppTab view={view} />
+      {bot && <WhatsAppBotSection view={bot} />}
+    </div>
+  );
 }

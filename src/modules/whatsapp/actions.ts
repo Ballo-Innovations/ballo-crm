@@ -8,6 +8,7 @@ import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
+import { saveBotSettings } from "./bot-store";
 import { completeWhatsAppSignup, disconnectWhatsAppNumber, getWhatsAppView } from "./store";
 
 type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
@@ -35,6 +36,12 @@ export async function completeWhatsAppSignupAction(input: unknown) {
 
 export async function disconnectWhatsAppAction() {
   const res = await run((user) => disconnectWhatsAppNumber(user));
+  if (res.ok) revalidatePath("/settings");
+  return res;
+}
+
+export async function saveWhatsAppBotAction(input: unknown) {
+  const res = await run((user) => saveBotSettings(user, input));
   if (res.ok) revalidatePath("/settings");
   return res;
 }

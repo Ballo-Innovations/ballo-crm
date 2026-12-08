@@ -16,6 +16,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   approved templates, so those messages still go from Ballo's shared number. The tab shows the
   number, warns before Meta's access expires, and can disconnect it. New variable:
   `META_WHATSAPP_CONFIG_ID`.
+- WhatsApp auto-reply bot (same tab): a welcome once a day, keyword replies, an away message
+  outside office hours, a fallback, and a talk-to-a-person word that leaves the chat to the team
+  for 24 hours. It answers on the organisation's own number, its replies show in Messages, and
+  a Try it box previews answers before saving.
 
 - Leads: every Add lead button and the New lead shortcut now open Lead capture, which has an
   Add one lead button for typing, pasting or photographing a single lead.
