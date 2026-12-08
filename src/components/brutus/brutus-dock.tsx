@@ -14,10 +14,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowUp, Check, ChevronRight, Plus, X } from "lucide-react";
 
 import { BrutusAvatar, type BrutusState } from "@/components/brutus/brutus-avatar";
+import { SetupChecklistView } from "@/components/brutus/setup-checklist";
 import { cn } from "@/lib/utils";
 import { askAgentAction, confirmAgentWriteAction } from "@/modules/agent/actions";
 import type { Proposal } from "@/modules/agent/types";
 import type { AnswerLink } from "@/modules/assistant/types";
+import type { SetupChecklist } from "@/modules/onboarding/chat-service";
 
 /** The starter questions, fitted to what is open: a deal, an account, or neither. */
 function startersFor(path: string, openId: string | null): string[] {
@@ -137,19 +139,34 @@ export function BrutusRecordButton() {
  * pill. Hidden while Brutus is open. Pages leave room at the bottom (AppShell's main) so a list
  * can scroll clear of it.
  */
-export function BrutusFloatingButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+export function BrutusFloatingButton({
+  open,
+  onOpen,
+  setupUnfinished = false,
+}: {
+  open: boolean;
+  onOpen: () => void;
+  /** D2: an orange dot while the admin's workspace setup is unfinished. */
+  setupUnfinished?: boolean;
+}) {
   const desktop = useDesktop();
   if (desktop === null || open) return null;
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label="Ask Brutus"
+      aria-label={setupUnfinished ? "Ask Brutus (setup not finished)" : "Ask Brutus"}
       aria-expanded={open}
       aria-controls="brutus"
       className="group bg-card ring-signal hover:bg-soft focus-visible:bg-soft fixed right-4 bottom-4 z-40 flex h-11 items-center rounded-full px-[5px] text-sm font-semibold whitespace-nowrap shadow-lg ring-2 md:right-6 md:bottom-6"
     >
       <BrutusAvatar size={34} />
+      {setupUnfinished && (
+        <span
+          aria-hidden
+          className="ring-main absolute -top-0.5 -right-0.5 size-3 rounded-full bg-[#ff7a45] ring-[3px]"
+        />
+      )}
       {desktop && (
         <span className="flex max-w-0 items-center gap-2 overflow-hidden opacity-0 transition-[max-width,opacity,padding] duration-200 group-hover:max-w-48 group-hover:pr-3 group-hover:pl-2 group-hover:opacity-100 group-focus-visible:max-w-48 group-focus-visible:pr-3 group-focus-visible:pl-2 group-focus-visible:opacity-100 motion-reduce:transition-none">
           <span>Ask Brutus</span>
@@ -160,8 +177,24 @@ export function BrutusFloatingButton({ open, onOpen }: { open: boolean; onOpen: 
   );
 }
 
-export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function BrutusIsland({
+  open,
+  onClose,
+  setup = null,
+  company = "",
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** D2: the admin's unfinished setup; shown first each time Brutus opens. */
+  setup?: SetupChecklist | null;
+  company?: string;
+}) {
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [showSetup, setShowSetup] = useState(setup !== null);
+  const hasSetup = setup !== null;
+  useEffect(() => {
+    if (open) setShowSetup(hasSetup);
+  }, [open, hasSetup]);
   const [draft, setDraft] = useState("");
   const [step, setStep] = useState<number | null>(null);
   const idRef = useRef(0);
@@ -194,6 +227,7 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
   async function ask(question: string) {
     const q = question.trim();
     if (!q || step !== null) return;
+    setShowSetup(false);
     setDraft("");
     const history = historyOf(turns);
     setTurns((t) => [...t, { id: ++idRef.current, from: "you", text: q }]);
@@ -252,6 +286,7 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
   }
 
   const working = step !== null;
+  const checklist = showSetup && setup !== null;
   const empty = turns.length === 0;
   const last = turns.at(-1);
   const chips = empty
@@ -275,7 +310,7 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
       <header className="flex items-center gap-2 py-3 pr-3 pl-5">
         <h2 className="text-base font-bold">Brutus</h2>
         <span className="bg-signal text-signal-fg rounded-full px-2 py-px text-xs font-bold">
-          Beta
+          {checklist ? "Setup" : "Beta"}
         </span>
         <span className="flex-1" />
         <button
@@ -283,6 +318,7 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
           aria-label="New chat"
           onClick={() => setTurns([])}
           disabled={working}
+          hidden={checklist}
           className="text-mute hover:text-ink hover:bg-soft grid size-9 place-items-center rounded-full transition-colors disabled:opacity-40"
         >
           <Plus className="size-[17px]" />
@@ -302,7 +338,9 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
         aria-live="polite"
         className="flex min-h-0 flex-1 [scrollbar-width:none] flex-col overflow-y-auto px-5 pt-1 pb-3"
       >
-        {empty ? (
+        {checklist ? (
+          <SetupChecklistView company={company} setup={setup} onChat={() => setShowSetup(false)} />
+        ) : empty ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-1 pb-6 text-center">
             {open && <BrutusAvatar size={112} shadow />}
             <h3 className="mt-4 text-[17px] font-bold">Ask Brutus</h3>
@@ -389,7 +427,7 @@ export function BrutusIsland({ open, onClose }: { open: boolean; onClose: () => 
         )}
       </div>
 
-      <div className="px-3.5 pb-3.5">
+      <div className="px-3.5 pb-3.5" hidden={checklist}>
         {!working && chips.length > 0 && (
           <div
             className={cn(

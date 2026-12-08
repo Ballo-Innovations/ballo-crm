@@ -16,6 +16,7 @@ import { readOnlyReason } from "@/lib/organisation-access";
 import { can } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { loadDefs } from "@/modules/customfields/queries";
+import { getSetupChecklist } from "@/modules/onboarding/chat-mutations";
 import { getIndustryView } from "@/modules/industry/queries";
 import { countUnreadConversations } from "@/modules/messages/queries";
 import { getStageConfig } from "@/modules/pipeline/queries";
@@ -29,8 +30,8 @@ import { listSectorOptions } from "@/modules/sectors/queries";
  * The middleware already redirects; this check keeps the pages safe if it is ever bypassed.
  * The session names one organisation (ADR-005): a session whose organisation is gone or
  * suspended gets a plain notice with a way out (no redirect: the login page would send a
- * signed-in person straight back here), and an admin who has not finished setting theirs up is
- * sent to onboarding.
+ * signed-in person straight back here). An admin who has not finished setting theirs up gets the
+ * rest of the setup in the Brutus dock.
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // The identity, not `getSessionUser`: that one is null for a suspended organisation, and its
@@ -64,7 +65,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!organisation || organisation.status === "SUSPENDED") {
     return <OrganisationUnavailable name={organisation?.name ?? null} />;
   }
-  if (!organisation.onboarded && can(user, "admin.manage")) redirect("/onboarding");
+  // D2: an admin who has not finished setting up lands in the app; the Brutus dock offers the
+  // rest of the setup as a checklist.
+  const setup = organisation.onboarded ? null : await getSetupChecklist(user);
   return (
     // The shell is inside too: the notification bell shows times.
     <OrganisationLocaleProvider locale={locale}>
@@ -84,6 +87,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             others: mine.filter((o) => !o.current).map(({ id, name }) => ({ id, name })),
           }}
           badges={{ "/engagement": unreadMessages }}
+          setup={setup}
         >
           <RoleProvider role={user.role}>
             <StageSettingsProvider config={stageConfig}>
