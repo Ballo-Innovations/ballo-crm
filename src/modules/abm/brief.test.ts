@@ -60,7 +60,9 @@ describe("memberBrief", () => {
 
   it("asks for a first meeting before anything else when they are not engaged", () => {
     const b = memberBrief({ ...base, engaged: false });
-    expect(b.nextStep).toMatch(/^First, get a meeting with Ruth\. Then: a short meeting/);
+    expect(b.nextStep).toBe(
+      "Ruth is not engaged yet, so start with a first conversation. Then aim for: a short meeting to agree the business case and the sign-off date.",
+    );
   });
 
   it("asks a champion to introduce the key roles still missing", () => {
@@ -82,7 +84,11 @@ describe("memberBrief", () => {
 
 describe("the message", () => {
   it("falls back to a plain message in the role's terms, with the material named", () => {
-    const text = briefFallbackMessage(base, "Lusaka bank case study");
+    const text = briefFallbackMessage(base, "Lusaka bank case study", "Mwila Banda");
+    expect(text).toMatch(/sign-off date\?\n\nKind regards,\nMwila Banda$/);
+    expect(briefFallbackMessage({ ...base, engaged: false }, null)).toMatch(
+      /I am getting in touch about Kafue Foods racks/,
+    );
     expect(text).toMatch(
       /^Hello Ruth,\n\nThank you for your time on Kafue Foods racks for Colocation\./,
     );

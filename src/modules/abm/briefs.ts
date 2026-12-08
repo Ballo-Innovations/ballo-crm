@@ -31,6 +31,9 @@ import { briefDraftSchema, type BriefDraft, type MemberBriefView } from "./types
 /** How many pieces of material a brief suggests. */
 const BRIEF_MATERIALS = 3;
 
+/** A person clicks and waits for this draft, so it may take longer than a page's narrative. */
+const DRAFT_TIMEOUT_MS = 20_000;
+
 async function loadBrief(user: SessionUser, memberId: string) {
   assertCan(user, "records.view");
   const db = tenantDb(user.organisationId);
@@ -164,7 +167,7 @@ function draftRequest(
     refId: `${memberId}:${material ?? "none"}`,
     prompt,
     task: { kind: "draft" as const, instructions: prompt },
-    fallback: briefFallbackMessage(input, material),
+    fallback: briefFallbackMessage(input, material, user.name ?? ""),
     accept: (reply: string) => acceptBriefMessage(reply, facts),
     regenerate,
   };
@@ -189,7 +192,7 @@ export async function draftBriefMessage(
   const out = await generateNarrativeResult(
     user.organisationId,
     draftRequest(user, member.id, input, brief, material, parsed.data.regenerate),
-    deps,
+    { timeoutMs: DRAFT_TIMEOUT_MS, ...deps },
   );
   return { text: out.text, source: out.template ? "template" : "ai" };
 }

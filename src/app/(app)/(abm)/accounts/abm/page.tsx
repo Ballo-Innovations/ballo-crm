@@ -1,5 +1,8 @@
 import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
+import { Suspense } from "react";
+
+import { CampaignPrompts } from "@/components/campaigns/campaign-prompts";
 import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
@@ -38,6 +41,13 @@ export default async function AbmPage({
   return (
     <>
       <SectionHeader />
+      <Suspense fallback={null}>
+        <CampaignPrompts
+          user={user}
+          keys={["abm_economic_buyers", "abm_technical_buyers", "abm_champions"]}
+          title="Buying committee campaigns"
+        />
+      </Suspense>
       <AbmView params={params} result={result} openId={openId} detail={detail} />
     </>
   );

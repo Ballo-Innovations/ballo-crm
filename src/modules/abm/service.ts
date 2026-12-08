@@ -465,7 +465,9 @@ export function memberBrief(i: BriefInput): MemberBrief {
   if (i.role === "CHAMPION" && i.missingRoles.length) {
     nextStep = `An introduction to the people still missing: ${i.missingRoles.join(", ")}.`;
   }
-  if (!i.engaged) nextStep = `First, get a meeting with ${i.firstName}. Then: ${lower(nextStep)}`;
+  if (!i.engaged) {
+    nextStep = `${i.firstName} is not engaged yet, so start with a first conversation. Then aim for: ${lower(nextStep)}`;
+  }
   return {
     focus: r.focus,
     points,
@@ -507,16 +509,22 @@ export function briefPrompt(facts: readonly string[], sender: string): string {
 }
 
 /** The message used when Brutus can't be: the role's first message and the ask, in plain words. */
-export function briefFallbackMessage(i: BriefInput, materialTitle: string | null): string {
+export function briefFallbackMessage(
+  i: BriefInput,
+  materialTitle: string | null,
+  sender = "",
+): string {
   const product = i.productNames.length ? ` for ${i.productNames.join(", ")}` : "";
   const lines = [
     `Hello ${i.firstName},`,
     "",
-    `Thank you for your time on ${i.dealName}${product}. ${ROLE_OPENER[i.role]}`,
+    `${i.engaged ? "Thank you for your time on" : "I am getting in touch about"} ${i.dealName}${product}. ${ROLE_OPENER[i.role]}`,
     materialTitle ? `I have included "${materialTitle}", which I think you will find useful.` : "",
-    `Would you be open to this as a next step: ${lower(ROLE_MESSAGING[i.role].ask)}`,
+    `Would you be open to this as a next step: ${lower(ROLE_MESSAGING[i.role].ask).replace(/\.$/, "")}?`,
+    "",
+    sender ? `Kind regards,\n${sender}` : "Kind regards",
   ];
-  return lines.filter((l, n) => l !== "" || n === 1).join("\n");
+  return lines.filter((l, n) => l !== "" || n === 1 || n === 5).join("\n");
 }
 
 const ROLE_OPENER: Readonly<Record<CommitteeRole, string>> = {

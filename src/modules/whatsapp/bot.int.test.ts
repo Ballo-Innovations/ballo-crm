@@ -71,7 +71,7 @@ describe("WhatsApp bot", () => {
     expect((await getBotSettings(admin)).config).toEqual(BOT);
     const audit = await org.db.auditLog.findFirst({
       where: { entity: "Organisation", entityId: org.id, actorId: admin.id },
-      orderBy: { createdAt: "desc" },
+      orderBy: { at: "desc" },
     });
     expect(JSON.stringify(audit?.after)).toContain("Here are our prices.");
   });
