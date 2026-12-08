@@ -253,13 +253,10 @@ export type CardContact = {
 /** Reading an image goes through a vision model first: it gets longer than text extraction. */
 export const CARD_TIMEOUT_MS = 25_000;
 
-/** The first contact in a `contact-extract` reply, or null. Pure; exported for tests. */
-export function readCardReply(body: unknown): CardContact | null {
-  if (!body || typeof body !== "object") return null;
-  const { success, data } = body as { success?: unknown; data?: { contacts?: unknown } | null };
-  if (success !== true || !data || !Array.isArray(data.contacts)) return null;
-  const c = data.contacts[0] as Record<string, unknown> | undefined;
-  if (!c) return null;
+/** One contact of a `contact-extract` reply, or null when it has no name, email or phone. */
+function cardOf(raw: unknown): CardContact | null {
+  if (!raw || typeof raw !== "object") return null;
+  const c = raw as Record<string, unknown>;
   const s = (v: unknown) =>
     typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : undefined;
   const custom = (c.customFields ?? {}) as Record<string, unknown>;
@@ -272,6 +269,25 @@ export function readCardReply(body: unknown): CardContact | null {
     jobTitle: s(custom.jobTitle),
   };
   return out.email || out.phone || out.firstName ? out : null;
+}
+
+/** Every contact in a `contact-extract` reply (several cards, a sign-in sheet). Pure. */
+export function readCardsReply(body: unknown): CardContact[] {
+  if (!body || typeof body !== "object") return [];
+  const { success, data } = body as { success?: unknown; data?: { contacts?: unknown } | null };
+  if (success !== true || !data || !Array.isArray(data.contacts)) return [];
+  return data.contacts.flatMap((c) => {
+    const card = cardOf(c);
+    return card ? [card] : [];
+  });
+}
+
+/** The first contact in a `contact-extract` reply, or null. Pure; exported for tests. */
+export function readCardReply(body: unknown): CardContact | null {
+  if (!body || typeof body !== "object") return null;
+  const { success, data } = body as { success?: unknown; data?: { contacts?: unknown } | null };
+  if (success !== true || !data || !Array.isArray(data.contacts)) return null;
+  return cardOf(data.contacts[0]);
 }
 
 /**
@@ -307,6 +323,42 @@ export async function readBusinessCard(
     return readCardReply(res.body);
   } catch (err) {
     process.stderr.write(`[llm] card: ${String(err)}\n`);
+    return null;
+  }
+}
+
+/**
+ * Everyone on a photo (several business cards, a sign-in sheet), read by Brutus. Null, never a
+ * throw, when Brutus cannot be asked or fails; an empty list when it found nobody.
+ */
+export async function readBusinessCards(
+  organisationId: string,
+  image: string,
+  deps: Partial<ExtractionDeps> = {},
+): Promise<CardContact[] | null> {
+  try {
+    const ready = await aiDeps(organisationId, deps, {});
+    if (!ready) return null;
+    const { url, apiKey } = ready.env;
+    if (!url || !apiKey) return null;
+    if (!(await ready.budget.take("cards"))) return null;
+    const res = await ready.transport({
+      url: `${url.replace(/\/+$/, "")}/brutus/v1/tasks`,
+      apiKey,
+      timeoutMs: CARD_TIMEOUT_MS,
+      body: {
+        productId: BRUTUS_PRODUCT_ID,
+        taskType: "contact-extract",
+        payload: { images: [image] },
+      },
+    });
+    if (res.status < 200 || res.status >= 300) {
+      ready.warn(`[llm] cards: Brutus answered ${res.status}`);
+      return null;
+    }
+    return readCardsReply(res.body);
+  } catch (err) {
+    process.stderr.write(`[llm] cards: ${String(err)}\n`);
     return null;
   }
 }
