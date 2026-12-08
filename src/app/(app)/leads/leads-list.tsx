@@ -280,7 +280,7 @@ export function LeadsList({
             actions={
               canCreate && (
                 <>
-                  <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
+                  <AppButton variant="hero" icon={Plus} onClick={() => router.push("/leads?view=capture")}>
                     {`Add ${w("lead", { lower: true })}`}
                   </AppButton>
                   <ImportLeadsDialog />
@@ -329,7 +329,7 @@ export function LeadsList({
                 <ExportCsvButton entity="leads" query={leadListToQuery(view)} />
                 {canCreate && <ImportLeadsDialog />}
                 {canCreate && (
-                  <AppButton variant="hero" icon={Plus} onClick={() => setOpen("new")}>
+                  <AppButton variant="hero" icon={Plus} onClick={() => router.push("/leads?view=capture")}>
                     {`Add ${w("lead", { lower: true })}`}
                   </AppButton>
                 )}

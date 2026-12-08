@@ -147,6 +147,39 @@ describe("sending a form (E21-12)", () => {
     expect(await org.db.lead.count({ where: { email: `stop@${TAG}.zm` } })).toBe(0);
   });
 
+  it("sends the thank-you text by email and by SMS, to whatever was given", async () => {
+    await submitPublicPage(
+      org.slug,
+      "trial-day",
+      { answers: { name: "Tia", email: `tia@${TAG}.zm`, age: "U9" } },
+      opts(),
+    );
+    const mail = sent.find((r) => JSON.stringify(r.body).includes(`tia@${TAG}.zm`));
+    expect(JSON.stringify(mail?.body)).toContain("Thanks, we'll be in touch.");
+
+    await savePublicPage(admin, {
+      ...form,
+      slug: "call-me",
+      consentText: "",
+      fields: [
+        { key: "name", label: "Your name", type: "TEXT", required: true },
+        { key: "phone", label: "Phone", type: "PHONE", required: true },
+      ],
+    });
+    await submitPublicPage(
+      org.slug,
+      "call-me",
+      { answers: { name: "Sam", phone: "+260971234567" } },
+      opts(),
+    );
+    const sms = sent.find((r) => JSON.stringify(r.body).includes("971234567"));
+    expect(JSON.stringify(sms?.body)).toContain("Thanks, we'll be in touch.");
+  });
+
+  it("sends nothing to someone on the do-not-contact list", async () => {
+    expect(sent.some((r) => JSON.stringify(r.body).includes(`stop@${TAG}.zm`))).toBe(false);
+  });
+
   it("rate limits a caller, ignores a filled honeypot, and hides another organisation's page", async () => {
     const limiter = createRateLimiter({ limit: 1, windowMs: 60_000 });
     const body = { answers: { name: "Bot" }, website: "spam" };
