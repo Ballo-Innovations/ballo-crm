@@ -64,7 +64,7 @@ export function EngagementConversionCard({ data }: { data: EngagementConversion 
           </p>
         </div>
         {data.best?.multiple && data.best.multiple > 1 ? (
-          <div className="text-right">
+          <div className="md:text-right">
             <div className="text-[34px] leading-none font-bold tabular-nums">
               {data.best.multiple}×
             </div>
@@ -73,7 +73,7 @@ export function EngagementConversionCard({ data }: { data: EngagementConversion 
             </div>
           </div>
         ) : (
-          <div className="text-right">
+          <div className="md:text-right">
             <div className="text-[34px] leading-none font-bold tabular-nums">{data.closed}</div>
             <div className="text-mute mt-1 text-xs">closed deals</div>
           </div>
