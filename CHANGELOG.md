@@ -9,6 +9,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Content studio (Communications, `/studio`), front end only for now, kept in the browser: an
+  email designer with blocks, styles, undo, versions, desktop and phone preview, HTML and JSON;
+  SMS and WhatsApp templates with merge tags, an SMS part counter and a phone preview; WhatsApp
+  templates sent for a simulated Meta review; a content plan; and the brand kit.
 - WhatsApp Business (Settings > Messaging > WhatsApp): an admin connects the organisation's own
   WhatsApp number through Meta's Embedded Signup, as in BalloAds. From then on WhatsApp
   messages, sequences and replies go from that number, and customers' replies and read receipts

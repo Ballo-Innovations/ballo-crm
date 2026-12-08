@@ -10,6 +10,7 @@ import {
   FileText,
   ListChecks,
   MessageSquareQuote,
+  Palette,
   Moon,
   Search,
   Sun,
@@ -182,6 +183,12 @@ export function CommandPalette({
             title: "Message templates",
             icon: FileText,
             keywords: ["templates", "sms", "email"],
+          },
+          {
+            href: "/studio",
+            title: "Content studio",
+            icon: Palette,
+            keywords: ["studio", "email designer", "whatsapp", "content plan", "brand"],
           },
         ]
       : []),
