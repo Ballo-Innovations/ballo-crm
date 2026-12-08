@@ -14,6 +14,8 @@ import {
   scopeFor,
   type RbacUser,
   opportunityReadFilter,
+  narrowed,
+  reportingLine,
 } from "@/lib/rbac";
 
 import { eventPoints } from "@/modules/accounts/service";
@@ -42,9 +44,18 @@ import {
  * unassigned pool so new leads can be picked up.
  */
 export async function leadReadFilter(user: RbacUser): Promise<Prisma.LeadWhereInput> {
+  // A team filter (E18-02) narrows to the team's leads; the unassigned pool drops out of it.
+  return narrowed(user, await leadScope(user));
+}
+
+async function leadScope(user: RbacUser): Promise<Prisma.LeadWhereInput> {
   const db = tenantDb(user.organisationId);
   const scope = scopeFor(user.role, "records.view");
-  if (scope === "all") return {};
+  if (scope === "all") {
+    // A manager bounded by their reporting line (E18-02) still sees the unassigned pool.
+    const line = reportingLine(user);
+    return line ? { OR: [{ ownerId: { in: [...line] } }, { ownerId: null }] } : {};
+  }
   if (scope === "none") return { id: { in: [] } };
   const members =
     scope === "team" && user.teamId
@@ -358,8 +369,11 @@ export async function listLeadOwnerOptions(
 ): Promise<{ id: string; name: string }[]> {
   const db = tenantDb(user.organisationId);
   if (scopeFor(user.role, "records.edit") !== "all") return [];
+  // A manager bounded by their reporting line hands records only to people in it (E18-02).
+  const line = reportingLine(user);
   return db.user.findMany({
     where: {
+      ...(line ? { id: { in: [...line] } } : {}),
       memberships: {
         some: {
           organisationId: user.organisationId,

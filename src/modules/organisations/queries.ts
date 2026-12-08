@@ -139,12 +139,19 @@ export const INVITE_FIELDS = {
   email: true,
   role: true,
   teamId: true,
+  team: { select: { name: true } },
   expiresAt: true,
   createdAt: true,
 } as const;
 
-export function toInviteRow(invite: Omit<InviteRow, "expired">, now: Date): InviteRow {
-  return { ...invite, expired: inviteState({ ...invite, acceptedAt: null }, now) === "expired" };
+type InviteRecord = Omit<InviteRow, "expired" | "team"> & { team: { name: string } | null };
+
+export function toInviteRow({ team, ...invite }: InviteRecord, now: Date): InviteRow {
+  return {
+    ...invite,
+    team: team?.name ?? null,
+    expired: inviteState({ ...invite, acceptedAt: null }, now) === "expired",
+  };
 }
 
 /** The admin's organisation's invitations nobody has accepted yet, newest first. ADMIN only. */

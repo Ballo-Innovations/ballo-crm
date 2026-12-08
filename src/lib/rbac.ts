@@ -52,7 +52,50 @@ export function can(user: { role: Role }, capability: Capability): boolean {
   return scopeFor(user.role, capability) !== "none";
 }
 
-export type RbacUser = { id: string; organisationId: string; role: Role; teamId: string | null };
+export type RbacUser = {
+  id: string;
+  organisationId: string;
+  role: Role;
+  teamId: string | null;
+  /**
+   * Reporting line (E18-02): for a MANAGER who manages one or more teams, the people whose
+   * records they may see and edit (themselves, their teams' members and the members of every
+   * team nested below). Null or absent = not bounded. Worked out per request in `getSessionUser`.
+   */
+  reportIds?: readonly string[] | null;
+  /**
+   * A team filter the user chose on a list, dashboard or the forecast (E18-02): the people of
+   * that team and the teams below it. It narrows what the row filters return, never widens it.
+   */
+  teamFilter?: readonly string[] | null;
+};
+
+/** `where` AND the chosen team's owners, when a team filter is on. */
+export function narrowed<W extends object>(user: RbacUser, where: W): W | { AND: [W, W] } {
+  if (!user.teamFilter) return where;
+  return { AND: [where, { ownerId: { in: [...user.teamFilter] } } as unknown as W] };
+}
+
+/** The reporting line that bounds this user's "all" scope, or null when unbounded. */
+export function reportingLine(
+  user: Pick<RbacUser, "role" | "reportIds">,
+): readonly string[] | null {
+  return user.role === "MANAGER" && user.reportIds ? user.reportIds : null;
+}
+
+/**
+ * Whether the user may give a record to `ownerId`: anyone with edit scope "all", except that a
+ * manager bounded by their reporting line hands records only to people in it (E18-02).
+ * `null` (the lead pool) is always allowed to those who may assign.
+ */
+export function mayAssignTo(
+  user: Pick<RbacUser, "role" | "reportIds">,
+  ownerId: string | null,
+): boolean {
+  if (scopeFor(user.role, "records.edit") !== "all") return false;
+  const line = reportingLine(user);
+  return !line || ownerId === null || line.includes(ownerId);
+}
 
 /**
  * Where-clause for reading accounts (and, through `account`, their opportunities).
@@ -61,8 +104,15 @@ export type RbacUser = { id: string; organisationId: string; role: Role; teamId:
  * enforced by `tenantDb` (src/lib/tenant-db.ts), which every query goes through.
  */
 export function accountReadFilter(user: RbacUser): Prisma.AccountWhereInput {
+  return narrowed(user, accountScope(user));
+}
+
+function accountScope(user: RbacUser): Prisma.AccountWhereInput {
   const scope = scopeFor(user.role, "records.view");
-  if (scope === "all") return {};
+  if (scope === "all") {
+    const line = reportingLine(user);
+    return line ? { ownerId: { in: [...line] } } : {};
+  }
   if (scope === "team" && user.teamId) {
     // Teams belong to a membership, so the owner's team is the one they have in this organisation.
     return {
@@ -81,8 +131,15 @@ export function accountReadFilter(user: RbacUser): Prisma.AccountWhereInput {
  * still shows on their board and opens from their notification.
  */
 export function opportunityReadFilter(user: RbacUser): Prisma.OpportunityWhereInput {
+  return narrowed(user, opportunityScope(user));
+}
+
+function opportunityScope(user: RbacUser): Prisma.OpportunityWhereInput {
   const scope = scopeFor(user.role, "records.view");
-  if (scope === "all") return {};
+  if (scope === "all") {
+    const line = reportingLine(user);
+    return line ? { OR: [{ account: accountScope(user) }, { ownerId: { in: [...line] } }] } : {};
+  }
   if (scope === "none") return { id: { in: [] } };
   const assigned: Prisma.OpportunityWhereInput =
     scope === "team" && user.teamId
@@ -92,13 +149,16 @@ export function opportunityReadFilter(user: RbacUser): Prisma.OpportunityWhereIn
           },
         }
       : { ownerId: user.id };
-  return { OR: [{ account: accountReadFilter(user) }, assigned] };
+  return { OR: [{ account: accountScope(user) }, assigned] };
 }
 
 /** Whether the user may edit an account or opportunity with this owner. */
 export function canEditRecord(user: RbacUser, record: { ownerId: string }): boolean {
   const scope = scopeFor(user.role, "records.edit");
-  if (scope === "all") return true;
+  if (scope === "all") {
+    const line = reportingLine(user);
+    return !line || line.includes(record.ownerId);
+  }
   return scope === "own" && record.ownerId === user.id;
 }
 

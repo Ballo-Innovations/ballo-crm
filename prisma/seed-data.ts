@@ -31,12 +31,28 @@ export function seedUsers(): SeedUser[] {
   return [
     { email: "admin@compass.zm", name: "Natasha Mwanza", role: "ADMIN", teamId: null },
     { email: "chanda@compass.zm", name: "Chanda Mwila", role: "MANAGER", teamId: null },
+    { email: "mwaba@compass.zm", name: "Mwaba Lungu", role: "MANAGER", teamId: null },
     { email: "mutale@compass.zm", name: "Mutale Banda", role: "REP", teamId: "Lusaka" },
     { email: "bwalya@compass.zm", name: "Bwalya Phiri", role: "REP", teamId: "Lusaka" },
-    { email: "nkandu@compass.zm", name: "Nkandu Tembo", role: "REP", teamId: "copperbelt" },
-    { email: "lombe@compass.zm", name: "Lombe Zulu", role: "REP", teamId: "copperbelt" },
+    { email: "nkandu@compass.zm", name: "Nkandu Tembo", role: "REP", teamId: "Copperbelt" },
+    { email: "lombe@compass.zm", name: "Lombe Zulu", role: "REP", teamId: "Copperbelt" },
     { email: "thandiwe@compass.zm", name: "Thandiwe Sakala", role: "MARKETING", teamId: null },
     { email: "legal@compass.zm", name: "Grace Chileshe", role: "LEGAL", teamId: null },
+  ];
+}
+
+/**
+ * The demo team tree (E18-02): Lusaka and Copperbelt sit under Sales Zambia, which has no
+ * manager, so Chanda keeps the whole view. Mwaba manages Copperbelt, so signing in as Mwaba shows
+ * a manager bounded by their reporting line. Users' `teamId` above names these teams.
+ */
+export type SeedTeam = { name: string; parent: string | null; managerEmail: string | null };
+
+export function seedTeams(): SeedTeam[] {
+  return [
+    { name: "Sales Zambia", parent: null, managerEmail: null },
+    { name: "Lusaka", parent: "Sales Zambia", managerEmail: null },
+    { name: "Copperbelt", parent: "Sales Zambia", managerEmail: "mwaba@compass.zm" },
   ];
 }
 

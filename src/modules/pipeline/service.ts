@@ -8,7 +8,7 @@ import type { CommitteeRole, LeadChannel, LeadKind, Role } from "@prisma/client"
 import { DEFAULT_TIME_ZONE, toISODate } from "@/lib/dates";
 import { customParams, customParamsToQuery } from "@/modules/customfields/service";
 
-import { canEditRecord, scopeFor, type RbacUser } from "@/lib/rbac";
+import { canEditRecord, mayAssignTo, scopeFor, type RbacUser } from "@/lib/rbac";
 import { DEFAULT_SECTOR_KEYS, type SectorKey } from "@/modules/sectors/types";
 
 import {
@@ -108,12 +108,11 @@ export function leadAge(createdAt: Date, now: Date = new Date()): string {
  * an existing one keeps its owner. `current` is undefined for a new lead.
  */
 export function resolveLeadOwner(
-  user: { id: string; role: Role },
+  user: { id: string; role: Role; reportIds?: readonly string[] | null },
   current: string | null | undefined,
   requested: string | null | undefined,
 ): string | null {
-  const canAssign = scopeFor(user.role, "records.edit") === "all";
-  if (canAssign && requested !== undefined) return requested;
+  if (requested !== undefined && mayAssignTo(user, requested)) return requested;
   if (current === undefined) return user.role === "REP" ? user.id : null;
   return current ?? (user.role === "REP" ? user.id : null);
 }
@@ -123,21 +122,22 @@ export function resolveLeadOwner(
  * else; anyone else's request, or no request, keeps the current owner. A deal always has one.
  */
 export function resolveDealOwner(
-  user: { id: string; role: Role },
+  user: { id: string; role: Role; reportIds?: readonly string[] | null },
   current: string,
   requested: string | null | undefined,
 ): string {
   if (!requested) return current;
-  return scopeFor(user.role, "records.edit") === "all" ? requested : current;
+  return mayAssignTo(user, requested) ? requested : current;
 }
 
 export function canEditLead(
-  user: { id: string; role: Role },
+  user: { id: string; role: Role; reportIds?: readonly string[] | null },
   lead: { ownerId: string | null; status?: string },
 ): boolean {
   if (lead.status === "CONVERTED") return false;
   const scope = scopeFor(user.role, "records.edit");
-  if (scope === "all") return true;
+  // A bounded manager edits the pool and their reporting line's leads (E18-02).
+  if (scope === "all") return mayAssignTo(user, lead.ownerId);
   return scope === "own" && (lead.ownerId === null || lead.ownerId === user.id);
 }
 

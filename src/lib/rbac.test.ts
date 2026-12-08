@@ -251,3 +251,61 @@ describe("navigation by role (TC-01)", () => {
     for (const role of ROLES) expect(titles(role)).toContain("Accounts");
   });
 });
+
+// E18-02: a manager who manages teams is bounded by their reporting line (`reportIds`, worked
+// out per request from the team tree: their teams, every team nested below, and themselves).
+describe("reporting lines: a manager who manages teams", () => {
+  const lead = { ...manager, reportIds: ["usr_mgr", "usr_a", "usr_b"] };
+
+  it("sees only accounts owned by people in their reporting line", () => {
+    expect(accountReadFilter(lead)).toEqual({ ownerId: { in: ["usr_mgr", "usr_a", "usr_b"] } });
+  });
+
+  it("sees deals on those accounts and deals assigned to those people", () => {
+    expect(opportunityReadFilter(lead)).toEqual({
+      OR: [
+        { account: { ownerId: { in: ["usr_mgr", "usr_a", "usr_b"] } } },
+        { ownerId: { in: ["usr_mgr", "usr_a", "usr_b"] } },
+      ],
+    });
+  });
+
+  it("edits records owned inside the reporting line, not another team's", () => {
+    expect(canEditRecord(lead, { ownerId: "usr_b" })).toBe(true);
+    expect(canEditRecord(lead, { ownerId: "usr_other_team" })).toBe(false);
+  });
+
+  it("keeps the full view when they manage no team (reportIds null), as before teams", () => {
+    const free = { ...manager, reportIds: null };
+    expect(accountReadFilter(free)).toEqual({});
+    expect(opportunityReadFilter(free)).toEqual({});
+    expect(canEditRecord(free, { ownerId: "anyone" })).toBe(true);
+  });
+
+  it("never bounds an admin, even if a list is passed", () => {
+    const admin = { id: "a", organisationId: "org_a", role: "ADMIN" as const, teamId: null };
+    expect(accountReadFilter({ ...admin, reportIds: ["a"] })).toEqual({});
+    expect(canEditRecord({ ...admin, reportIds: ["a"] }, { ownerId: "x" })).toBe(true);
+  });
+});
+
+// E18-02: dashboards, forecast, leaderboard and lists can be scoped to a team. The team's people
+// narrow whatever the user may already see; they never widen it.
+describe("team filter narrows the row filters", () => {
+  const team = ["usr_a", "usr_b"];
+
+  it("adds the team's owners on top of a full view", () => {
+    expect(accountReadFilter({ ...manager, teamFilter: team })).toEqual({
+      AND: [{}, { ownerId: { in: team } }],
+    });
+    expect(opportunityReadFilter({ ...manager, teamFilter: team })).toEqual({
+      AND: [{}, { ownerId: { in: team } }],
+    });
+  });
+
+  it("keeps the rep's own limit and adds the team on top", () => {
+    expect(accountReadFilter({ ...loneRep, teamFilter: team })).toEqual({
+      AND: [{ ownerId: "usr_solo" }, { ownerId: { in: team } }],
+    });
+  });
+});

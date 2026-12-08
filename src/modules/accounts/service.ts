@@ -9,7 +9,7 @@ import { customParams, customParamsToQuery } from "@/modules/customfields/servic
 import { CLOSED_STAGES, type StageKey } from "@/modules/pipeline/types";
 
 import { DEFAULT_TIME_ZONE, toISODate } from "@/lib/dates";
-import { scopeFor } from "@/lib/rbac";
+import { mayAssignTo } from "@/lib/rbac";
 import { DEFAULT_SECTOR_KEYS, type SectorKey } from "@/modules/sectors/types";
 
 import {
@@ -218,13 +218,11 @@ export function formatHealth(h: number): string {
  * someone else; anyone else's request is ignored and the owner stays.
  */
 export function resolveAccountOwner(
-  user: { id: string; role: Role },
+  user: { id: string; role: Role; reportIds?: readonly string[] | null },
   current: string,
   requested: string | undefined,
 ): string {
-  return requested !== undefined && scopeFor(user.role, "records.edit") === "all"
-    ? requested
-    : current;
+  return requested !== undefined && mayAssignTo(user, requested) ? requested : current;
 }
 
 export { formatPhone, normalizePhone } from "./phone";

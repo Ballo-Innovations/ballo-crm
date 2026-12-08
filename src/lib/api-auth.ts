@@ -5,6 +5,7 @@ import { bearerToken, hashApiKey } from "./api-key";
 import { db } from "./db";
 import { AppError } from "./errors";
 import { planAllows } from "./plans";
+import { withReportingLine } from "./reporting-line";
 
 /**
  * The owner of an API key in the key's organisation, with their role and team there, or null
@@ -36,14 +37,15 @@ export async function userFromApiKey(key: string): Promise<SessionUser | null> {
   if (!membership?.active) return null;
   await db.apiKey.update({ where: { id: found.id }, data: { lastUsed: new Date() } });
   const { id, email, name } = found.user;
-  return {
+  // A key acts with its owner's reporting line, like their session would (E18-02).
+  return withReportingLine({
     id,
     email,
     name,
     organisationId: found.organisationId,
     role: membership.role,
     teamId: membership.teamId,
-  };
+  });
 }
 
 /**

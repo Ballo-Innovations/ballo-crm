@@ -23,6 +23,7 @@ import { getLeadProfileView } from "@/modules/lead-profile/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
 import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
 import { getSectorSettings } from "@/modules/sectors/queries";
+import { getTeamsSettings, listTeamOptions } from "@/modules/teams/queries";
 import { listWebhookEndpoints } from "@/modules/webhooks/queries";
 
 import { getRuleSettings } from "@/modules/intelligence/rules/queries";
@@ -48,6 +49,7 @@ import { PrivacyTab } from "./privacy-tab";
 import { RulesLoading, RulesTab } from "./rules-tab";
 import { SectorsLoading, SectorsTab } from "./sectors-tab";
 import { StagesLoading, StagesTab } from "./stages-tab";
+import { TeamsLoading, TeamsTab } from "./teams-tab";
 import { UsersTab } from "./users-tab";
 import { WhatsAppBotSection } from "./whatsapp-bot-section";
 import { WhatsAppLoading, WhatsAppTab } from "./whatsapp-tab";
@@ -65,6 +67,7 @@ const GROUPS: SettingsGroup[] = [
     label: "Workspace",
     tabs: [
       { key: "users", label: "Users & Roles" },
+      { key: "teams", label: "Teams" },
       { key: "organisation", label: "Organisation" },
       { key: "industry", label: "Industry & wording" },
       { key: "billing", label: "Billing" },
@@ -227,6 +230,10 @@ export default async function SettingsPage({
           <Suspense fallback={<StagesLoading />}>
             <StagesSection user={user} />
           </Suspense>
+        ) : tab === "teams" ? (
+          <Suspense fallback={<TeamsLoading />}>
+            <TeamsSection user={user} />
+          </Suspense>
         ) : tab === "sectors" ? (
           <Suspense fallback={<SectorsLoading />}>
             <SectorsSection user={user} />
@@ -282,6 +289,7 @@ export default async function SettingsPage({
             users={await listUsers(user).catch(() => "error" as const)}
             invites={await listInvites(user).catch(() => "error" as const)}
             meId={user.id}
+            teamNames={(await listTeamOptions(user).catch(() => [])).map((t) => t.name)}
           />
         )}
       </Suspense>
@@ -299,6 +307,11 @@ async function WebhookSecretsServer({ user }: { user: SessionUser }) {
   return (
     <WebhookSecretsSection data={await listWebhookSecrets(user).catch(() => "error" as const)} />
   );
+}
+
+/** E18-02: teams and territories, read inside their own loading boundary. */
+async function TeamsSection({ user }: { user: SessionUser }) {
+  return <TeamsTab view={await getTeamsSettings(user).catch(() => "error" as const)} />;
 }
 
 /** Read inside its own boundary, so the tab shows its loading state while the sectors load. */
