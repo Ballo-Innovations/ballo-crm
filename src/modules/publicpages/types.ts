@@ -106,3 +106,25 @@ export const DEFAULT_FIELDS: PageField[] = [
   { key: PHONE_KEY, label: "Phone", type: "PHONE", required: false },
   { key: "message", label: "Anything we should know?", type: "LONG_TEXT", required: false },
 ];
+
+/**
+ * A form drafted by Brutus (or the template), for the editor to show before anything is saved.
+ * The same field rules as a saved page, so a draft never leaves the editor in a state it can't save.
+ */
+export const formDraftSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  intro: z.string().trim().max(600).nullable(),
+  fields: z.array(pageFieldSchema).min(1).max(MAX_FIELDS),
+  consentText: z.string().trim().max(300).nullable(),
+  thankYou: z.string().trim().min(1).max(600),
+});
+export type FormDraft = z.output<typeof formDraftSchema>;
+
+/** What the admin types: what the form is for. */
+export const draftFormSchema = z.object({
+  purpose: z
+    .string()
+    .trim()
+    .min(8, "Say in a few words what the form is for.")
+    .max(600, "Keep it to 600 characters."),
+});

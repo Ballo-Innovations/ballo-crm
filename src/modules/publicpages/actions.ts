@@ -10,9 +10,9 @@ import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 import { clientKey } from "@/modules/integrations/email-inbound/service";
 
-import { savePublicPage, submitPublicPage } from "./mutations";
+import { draftPublicPage, savePublicPage, submitPublicPage } from "./mutations";
 import { formFollowUp, type FormFollowUp } from "./queries";
-import type { PublicResult } from "./types";
+import type { FormDraft, PublicResult } from "./types";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -24,6 +24,19 @@ export async function savePublicPageAction(raw: unknown): Promise<ActionResult<{
     const page = await savePublicPage(user, raw);
     revalidatePath("/leads");
     return { ok: true, data: { id: page.id } };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+/** Drafts a form with Brutus from what it is for. ADMIN. Saves nothing. */
+export async function draftPublicPageAction(
+  raw: unknown,
+): Promise<ActionResult<{ draft: FormDraft; source: "ai" | "template" }>> {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+    return { ok: true, data: await draftPublicPage(user, raw) };
   } catch (err) {
     return { ok: false, ...errorResponse(err).body };
   }

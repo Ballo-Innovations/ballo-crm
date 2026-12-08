@@ -9,6 +9,7 @@ export type NarrativeKind =
   | "ONBOARDING_SETUP"
   | "CONTRACT_SUMMARY"
   | "CAMPAIGN_DRAFT"
+  | "FORM_DRAFT"
   | "AUTOMATION_DRAFT"
   | "BRIEFING"
   | "CAPTURE"
