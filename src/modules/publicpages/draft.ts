@@ -78,9 +78,9 @@ function withRequiredQuestions(fields: PageField[]): PageField[] {
   }
   // Too many: drop from the end, never the name or the contact question.
   while (out.length > MAX_FIELDS) {
-    const last = out.map((f) => f.key).findLastIndex(
-      (k) => k !== NAME_KEY && k !== EMAIL_KEY && k !== PHONE_KEY,
-    );
+    const last = out
+      .map((f) => f.key)
+      .findLastIndex((k) => k !== NAME_KEY && k !== EMAIL_KEY && k !== PHONE_KEY);
     out.splice(last, 1);
   }
   return out;
@@ -163,7 +163,12 @@ export function templateFormDraft(purpose: string): FormDraft {
         EMAIL_FIELD,
         phone,
         company,
-        { key: "interest", label: "What would you like to hear more about?", type: "LONG_TEXT", required: false },
+        {
+          key: "interest",
+          label: "What would you like to hear more about?",
+          type: "LONG_TEXT",
+          required: false,
+        },
       ],
       consentText: "Yes, keep me posted about news and offers",
       thankYou: "Thanks for visiting us. We'll be in touch after the event.",
@@ -179,7 +184,12 @@ export function templateFormDraft(purpose: string): FormDraft {
         { ...phone, required: true },
         company,
         { key: "preferred_time", label: "When suits you?", type: "TEXT", required: false },
-        { key: "message", label: "Anything we should prepare?", type: "LONG_TEXT", required: false },
+        {
+          key: "message",
+          label: "Anything we should prepare?",
+          type: "LONG_TEXT",
+          required: false,
+        },
       ],
       consentText: null,
       thankYou: "Thanks, we'll confirm a time with you shortly.",

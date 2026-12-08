@@ -5,8 +5,8 @@ import {
   useOrganisationFieldWord,
   useWord,
 } from "@/components/industry/industry-provider";
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { Inbox, Mic, Plus } from "lucide-react";
+import { useEffect, useOptimistic, useRef, useState, useTransition, type MouseEvent } from "react";
+import { Inbox, MessageSquare, Mic, Phone, Plus } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { FilledNote, FormChecks, readFields, useFill } from "@/components/assist/form-assist";
@@ -83,6 +83,7 @@ import { DuplicateWarning } from "@/components/duplicates/duplicate-warning";
 import { checkDuplicatesAction, fillBlanksAction } from "@/modules/duplicates/actions";
 import type { DuplicateMatch } from "@/modules/duplicates/queries";
 
+import { LeadReach } from "./lead-reach";
 import { ImportLeadsDialog } from "./import-leads-dialog";
 
 /** The filters; the sector list is the organisation's own (E12-15). */
@@ -148,6 +149,12 @@ const COLUMNS: Column<LeadRow>[] = [
     cell: (r) => <ChannelPill lead={r} />,
   },
   { key: "source", header: "Source", lowPriority: true, cell: (r) => r.source ?? "-" },
+  {
+    key: "reach",
+    header: "Reach",
+    lowPriority: true,
+    cell: (r) => <QuickReach lead={r} />,
+  },
   { key: "owner", header: "Owner", lowPriority: true, cell: (r) => r.owner ?? "Unassigned" },
   {
     key: "age",
@@ -156,6 +163,37 @@ const COLUMNS: Column<LeadRow>[] = [
     cell: (r) => <Age createdAt={r.createdAt} />,
   },
 ];
+
+/**
+ * Call or text a lead straight from its row, on the rep's own phone (like the dashboard's
+ * contact list). Messages sent from the platform are in the lead's drawer, under Reach out.
+ */
+function QuickReach({ lead }: { lead: Pick<LeadRow, "phone" | "contactName"> }) {
+  if (!lead.phone) return <span className="text-mute">-</span>;
+  const tel = lead.phone.replace(/\s+/g, "");
+  const stop = (e: MouseEvent) => e.stopPropagation();
+  const chip = "bg-soft hover:bg-ink hover:text-shell grid size-8 place-items-center rounded-full";
+  return (
+    <span className="flex gap-1.5">
+      <a
+        href={`tel:${tel}`}
+        onClick={stop}
+        aria-label={`Call ${lead.contactName}`}
+        className={chip}
+      >
+        <Phone className="size-4" aria-hidden />
+      </a>
+      <a
+        href={`sms:${tel}`}
+        onClick={stop}
+        aria-label={`Text ${lead.contactName}`}
+        className={chip}
+      >
+        <MessageSquare className="size-4" aria-hidden />
+      </a>
+    </span>
+  );
+}
 
 /** How old a lead is, with when it came in (in the organisation's time zone) in a tooltip. */
 function Age({ createdAt }: { createdAt: Date | string }) {
@@ -280,7 +318,11 @@ export function LeadsList({
             actions={
               canCreate && (
                 <>
-                  <AppButton variant="hero" icon={Plus} onClick={() => router.push("/leads?view=capture")}>
+                  <AppButton
+                    variant="hero"
+                    icon={Plus}
+                    onClick={() => router.push("/leads?view=capture")}
+                  >
                     {`Add ${w("lead", { lower: true })}`}
                   </AppButton>
                   <ImportLeadsDialog />
@@ -329,7 +371,11 @@ export function LeadsList({
                 <ExportCsvButton entity="leads" query={leadListToQuery(view)} />
                 {canCreate && <ImportLeadsDialog />}
                 {canCreate && (
-                  <AppButton variant="hero" icon={Plus} onClick={() => router.push("/leads?view=capture")}>
+                  <AppButton
+                    variant="hero"
+                    icon={Plus}
+                    onClick={() => router.push("/leads?view=capture")}
+                  >
                     {`Add ${w("lead", { lower: true })}`}
                   </AppButton>
                 )}
@@ -449,6 +495,7 @@ export function LeadsList({
           current && (
             <div className="flex flex-col gap-4">
               <LeadDetails lead={current} />
+              <LeadReach key={`reach-${current.id}`} leadId={current.id} />
               <NextActionCard key={`nba-${current.id}`} type="lead" id={current.id} />
               <TasksPanel key={`tasks-${current.id}`} type="lead" id={current.id} />
               <FilesPanel key={`files-${current.id}`} type="lead" id={current.id} />
@@ -919,6 +966,7 @@ function LeadEditor({
         </p>
       )}
       <NurtureControls key={`nurture-${lead.id}-${lead.status}`} lead={lead} />
+      <LeadReach key={`reach-${lead.id}`} leadId={lead.id} />
       <NextActionCard key={`nba-${lead.id}`} type="lead" id={lead.id} />
       <TasksPanel key={`tasks-${lead.id}`} type="lead" id={lead.id} />
       <FilesPanel key={`files-${lead.id}`} type="lead" id={lead.id} />

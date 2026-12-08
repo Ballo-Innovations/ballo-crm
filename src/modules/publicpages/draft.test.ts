@@ -148,7 +148,10 @@ describe("templateFormDraft (when Brutus is off, slow or on a plan without it)",
 
 describe("buildFormDraftPrompt", () => {
   it("names the organisation, the purpose, the rules and the reply shape", () => {
-    const p = buildFormDraftPrompt({ purpose: "Stand at the expo", organisation: "Luangwa Networks" });
+    const p = buildFormDraftPrompt({
+      purpose: "Stand at the expo",
+      organisation: "Luangwa Networks",
+    });
     expect(p).toContain("Luangwa Networks");
     expect(p).toContain("Stand at the expo");
     expect(p).toContain(`at most ${MAX_FIELDS}`);

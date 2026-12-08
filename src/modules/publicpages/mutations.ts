@@ -281,7 +281,11 @@ export async function submitPublicPage(
     await Promise.allSettled([
       email
         ? (async () =>
-            getAdapter("email", deps).send({ to: email, subject: page.title, text: page.thankYou }))()
+            getAdapter("email", deps).send({
+              to: email,
+              subject: page.title,
+              text: page.thankYou,
+            }))()
         : null,
       phone ? (async () => getAdapter("sms", deps).send(phone, page.thankYou))() : null,
     ]);

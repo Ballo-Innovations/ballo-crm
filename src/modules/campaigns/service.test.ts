@@ -128,9 +128,9 @@ describe("a draft limited to the placeholders its people can fill (form follow-u
   });
 
   it("keeps the company when everyone has one, and greets without a name when not", () => {
-    expect(draftFallback({ ...facts, fields: ["contact_first_name", "company", "sender_name"] }).body).toContain(
-      "{{company}}",
-    );
+    expect(
+      draftFallback({ ...facts, fields: ["contact_first_name", "company", "sender_name"] }).body,
+    ).toContain("{{company}}");
     expect(draftFallback({ ...facts, fields: ["sender_name"] }).body).toMatch(/^Hi there,/);
   });
 

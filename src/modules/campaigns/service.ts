@@ -482,9 +482,7 @@ export function draftTask(f: DraftFacts): DraftTask {
 }
 
 /** The play's own message, as the fallback when Brutus can't be used. */
-export function draftFallback(
-  f: Pick<DraftFacts, "play" | "channel" | "fields">,
-): CampaignMessage {
+export function draftFallback(f: Pick<DraftFacts, "play" | "channel" | "fields">): CampaignMessage {
   if (f.play && !f.fields?.length) return f.play.messages[f.channel];
   const allowed = new Set<string>(draftFields(f));
   const hi = allowed.has("contact_first_name") ? "Hi {{contact_first_name}}" : "Hi there";
