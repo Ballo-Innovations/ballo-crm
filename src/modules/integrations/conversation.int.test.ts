@@ -52,6 +52,10 @@ beforeAll(async () => {
       phone: "+260971000001",
       channel: "FACEBOOK",
       identities: { create: { kind: "MESSENGER", value: `${TAG}-psid` } },
+      // They wrote on WhatsApp just now, so a WhatsApp reply is inside the 24 hour window.
+      messages: {
+        create: { channel: "WHATSAPP", direction: "IN", body: "Hello", externalId: `${TAG}-wa1` },
+      },
     },
   });
   leadId = lead.id;
@@ -82,7 +86,7 @@ describe("sendReply", () => {
       });
       expect(out, c.channel).toMatchObject({ ok: true });
     }
-    const rows = await a.db.leadMessage.findMany({ where: { leadId } });
+    const rows = await a.db.leadMessage.findMany({ where: { leadId, direction: "OUT" } });
     expect(rows.map((r) => `${r.channel}:${r.direction}:${r.sentById}`).sort()).toEqual(
       cases.map((c) => `${c.channel}:OUT:${rep.id}`).sort(),
     );
@@ -133,6 +137,54 @@ describe("sendReply", () => {
       code: "FAILED",
     });
     expect(await b.db.leadMessage.count()).toBe(0);
+  });
+
+  it("WhatsApp (E13-10): replies inside the 24 hour window, logs a refusal outside it", async () => {
+    const lead = await a.db.lead.create({
+      data: {
+        company: `${TAG} Kabwe Grain`,
+        contactName: "Mutale",
+        phone: "+260971000077",
+        channel: "WHATSAPP",
+        messages: {
+          create: {
+            channel: "WHATSAPP",
+            direction: "IN",
+            body: "Price please",
+            externalId: `${TAG}-wa2`,
+            sentAt: new Date("2026-12-03T09:00:00Z"),
+          },
+        },
+      },
+    });
+    const at = (iso: string) => getConversationAdapter(a.id, { ...deps, now: () => new Date(iso) });
+    const input = {
+      leadId: lead.id,
+      channel: "WHATSAPP",
+      to: "+260971000077",
+      body: "Hi",
+    } as const;
+    sent.length = 0;
+
+    expect(await at("2026-12-04T08:59:00Z").sendReply(input)).toMatchObject({ ok: true });
+    expect(sent.map((r) => new URL(r.url).pathname)).toEqual(["/whatsapp/send"]);
+
+    const late = await at("2026-12-04T09:01:00Z").sendReply(input);
+    expect(late).toMatchObject({ ok: false, code: "OUTSIDE_WINDOW" });
+    expect(sent).toHaveLength(1);
+    const out = await a.db.leadMessage.findMany({ where: { leadId: lead.id, direction: "OUT" } });
+    expect(out).toHaveLength(1);
+    const refusal = await a.db.integrationLog.findFirst({
+      where: { adapter: "WHATSAPP", status: "REFUSED" },
+    });
+    expect(refusal?.payload).toMatchObject({ reason: "OUTSIDE_WINDOW", leadId: lead.id });
+    // The other organisation's adapter cannot reply on this lead at all.
+    expect(
+      await getConversationAdapter(b.id, {
+        ...deps,
+        now: () => new Date("2026-12-03T10:00:00Z"),
+      }).sendReply(input),
+    ).toMatchObject({ ok: false, code: "NOT_FOUND" });
   });
 
   it("a provider failure is recorded as a FAILED outbound message", async () => {

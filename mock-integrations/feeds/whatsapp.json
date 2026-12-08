@@ -1,6 +1,171 @@
 {
   "source": "whatsapp",
   "fixtures": {
-    "items": []
+    "items": [],
+    "message-media": {
+      "object": "whatsapp_business_account",
+      "entry": [
+        {
+          "id": "102290129340398",
+          "changes": [
+            {
+              "field": "messages",
+              "value": {
+                "messaging_product": "whatsapp",
+                "metadata": {
+                  "display_phone_number": "260211000100",
+                  "phone_number_id": "106540352242922"
+                },
+                "contacts": [
+                  {
+                    "profile": {
+                      "name": "Mwila Banda"
+                    },
+                    "wa_id": "260971234567"
+                  },
+                  {
+                    "profile": {
+                      "name": "Chanda Phiri"
+                    },
+                    "wa_id": "260966000111"
+                  }
+                ],
+                "messages": [
+                  {
+                    "from": "260971234567",
+                    "id": "wamid.HBgMMjYwOTcxMjM0NTY3FQIAEhgUM0VCMDRGQjI1MDhBQjNFNzY0MjQA",
+                    "timestamp": "1796288700",
+                    "type": "image",
+                    "image": {
+                      "caption": "This is the building, three floors",
+                      "mime_type": "image/jpeg",
+                      "sha256": "c3bdc7b0b8f0f1d1c4c0d5d2d53bd0e1f0f8c1e2d7c1f6b0a8f2e9c1d1e0f9a1",
+                      "id": "1203984765012345"
+                    }
+                  },
+                  {
+                    "from": "260966000111",
+                    "id": "wamid.HBgMMjYwOTY2MDAwMTExFQIAEhgUM0VCMEE3QjJDMDFERjQ1QzlFMTIA",
+                    "timestamp": "1796288760",
+                    "type": "document",
+                    "document": {
+                      "filename": "site-survey-request.pdf",
+                      "mime_type": "application/pdf",
+                      "sha256": "9f2c1d0e8b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d",
+                      "id": "3409823409812345"
+                    }
+                  },
+                  {
+                    "from": "260966000111",
+                    "id": "wamid.HBgMMjYwOTY2MDAwMTExFQIAEhgUM0VCMEE3QjJDMDFERjQ1QzlFMTMA",
+                    "timestamp": "1796288770",
+                    "type": "audio",
+                    "audio": {
+                      "mime_type": "audio/ogg; codecs=opus",
+                      "voice": true,
+                      "id": "88812345"
+                    }
+                  },
+                  {
+                    "from": "260966000111",
+                    "id": "wamid.HBgMMjYwOTY2MDAwMTExFQIAEhgUM0VCMEE3QjJDMDFERjQ1QzlFMTQA",
+                    "timestamp": "1796288780",
+                    "type": "reaction",
+                    "reaction": {
+                      "message_id": "wamid.HBgMMjYwOTY2MDAwMTExFQIAEhgUM0VCMEE3QjJDMDFERjQ1QzlFMTMA",
+                      "emoji": "+1"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "message-text": {
+      "object": "whatsapp_business_account",
+      "entry": [
+        {
+          "id": "102290129340398",
+          "changes": [
+            {
+              "field": "messages",
+              "value": {
+                "messaging_product": "whatsapp",
+                "metadata": {
+                  "display_phone_number": "260211000100",
+                  "phone_number_id": "106540352242922"
+                },
+                "contacts": [
+                  {
+                    "profile": {
+                      "name": "Mwila Banda"
+                    },
+                    "wa_id": "260971234567"
+                  }
+                ],
+                "messages": [
+                  {
+                    "from": "260971234567",
+                    "id": "wamid.HBgMMjYwOTcxMjM0NTY3FQIAEhgUM0VCMDRGQjI1MDhBQjNFNzY0MjMA",
+                    "timestamp": "1796288400",
+                    "type": "text",
+                    "text": {
+                      "body": "Hello, we need fibre for our office in Kitwe. What is the price? You can email me on Mwila@kitwe-mills.co.zm"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "status": {
+      "object": "whatsapp_business_account",
+      "entry": [
+        {
+          "id": "102290129340398",
+          "changes": [
+            {
+              "field": "messages",
+              "value": {
+                "messaging_product": "whatsapp",
+                "metadata": {
+                  "display_phone_number": "260211000100",
+                  "phone_number_id": "106540352242922"
+                },
+                "statuses": [
+                  {
+                    "id": "wamid.HBgMMjYwOTcxMjM0NTY3FQIAERgSQjM0NEY5RTBCQTk4QUE0OTlFAA",
+                    "status": "delivered",
+                    "timestamp": "1796288820",
+                    "recipient_id": "260971234567",
+                    "conversation": {
+                      "id": "f9b1c3d5e7a9b1c3d5e7a9b1c3d5e7a9",
+                      "origin": {
+                        "type": "service"
+                      }
+                    },
+                    "pricing": {
+                      "billable": true,
+                      "pricing_model": "CBP",
+                      "category": "service"
+                    }
+                  },
+                  {
+                    "id": "wamid.HBgMMjYwOTcxMjM0NTY3FQIAERgSQjM0NEY5RTBCQTk4QUE0OTlFAA",
+                    "status": "read",
+                    "timestamp": "1796288880",
+                    "recipient_id": "260971234567"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
   }
 }

@@ -81,10 +81,10 @@ describe("source registry", () => {
     }
   });
 
-  it("marks every other source not built, with nothing to load yet", () => {
+  it("gives every other source a load once it is built, and nothing to load until then", () => {
     for (const def of SOURCES.filter((s) => s.ticket !== "E9-09")) {
-      expect(def.built, def.key).toBe(false);
-      expect(def.load, def.key).toBeUndefined();
+      if (def.built) expect(def.load, def.key).toBeTypeOf("function");
+      else expect(def.load, def.key).toBeUndefined();
     }
   });
 

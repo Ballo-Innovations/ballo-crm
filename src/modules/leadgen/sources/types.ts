@@ -110,6 +110,11 @@ export type LeadSourceDefinition<C = unknown> = {
    * `x-signature` (`sha256=<hex>`) with the organisation's own secret, named by `?org=<slug>`.
    */
   webhook?: WebhookSpec;
+  /**
+   * How an admin sets up a webhook source, shown on its Lead sources entry beside the callback
+   * address. Left out: the general steps (connect the account, give the provider the address).
+   */
+  setupSteps?: readonly string[];
   /** Loads the source's server code; absent while it is not built or for a built-in channel. */
   load?: () => Promise<SourceModule<C>>;
 };

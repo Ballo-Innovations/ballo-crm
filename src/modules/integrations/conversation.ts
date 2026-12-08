@@ -13,6 +13,7 @@ import type { IdentityKind, LeadChannel } from "@prisma/client";
 import { getEnv } from "@/lib/env";
 import { tenantDb } from "@/lib/tenant-db";
 import { connectionToken, markConnectionNeedsAttention } from "@/modules/leadgen/channels/store";
+import { insideReplyWindow } from "@/modules/leadgen/sources/whatsapp/window";
 import { findSuppression } from "@/modules/privacy/store";
 
 import { createFetchHttpClient } from "./http";
@@ -37,7 +38,13 @@ export type SendReplyInput = {
 };
 
 export type SendReplyFailure =
-  "DO_NOT_CONTACT" | "UNSUPPORTED_CHANNEL" | "NOT_FOUND" | "NOT_CONNECTED" | "FAILED";
+  | "DO_NOT_CONTACT"
+  | "UNSUPPORTED_CHANNEL"
+  | "NOT_FOUND"
+  | "NOT_CONNECTED"
+  | "FAILED"
+  /** WhatsApp only (E13-10): the person last wrote more than 24 hours ago, or never. */
+  | "OUTSIDE_WINDOW";
 
 export type SendReplyResult =
   | { ok: true; messageId: string; externalId: string | null; status: string }
@@ -55,6 +62,8 @@ export type ConversationDeps = {
   mode?: "mock" | "live";
   integrationsUrl?: string;
   graphUrl?: string;
+  /** The clock for WhatsApp's 24 hour window (tests pass their own). */
+  now?: () => Date;
 };
 
 const DEFAULT_GRAPH_URL = "https://graph.facebook.com/v21.0";
@@ -241,6 +250,39 @@ export function getConversationAdapter(
             code: "DO_NOT_CONTACT",
             message: "This person asked not to be contacted.",
           };
+        }
+        // WhatsApp's window (E13-10): a free-form reply only within 24 hours of their last
+        // message. Outside it the refusal is logged and nothing is sent or stored.
+        if (channel === "WHATSAPP") {
+          const last = await db.leadMessage.findFirst({
+            where: { leadId: lead.id, channel: "WHATSAPP", direction: "IN" },
+            orderBy: { sentAt: "desc" },
+            select: { sentAt: true },
+          });
+          const lastInboundAt = last?.sentAt ?? null;
+          if (!insideReplyWindow(lastInboundAt, (deps.now ?? (() => new Date()))())) {
+            await db.integrationLog
+              .create({
+                data: {
+                  adapter: "WHATSAPP",
+                  direction: "OUT",
+                  status: "REFUSED",
+                  payload: toJson({
+                    op: "sendReply",
+                    reason: "OUTSIDE_WINDOW",
+                    leadId: lead.id,
+                    lastInboundAt: lastInboundAt?.toISOString() ?? null,
+                  }),
+                },
+              })
+              .catch(() => undefined);
+            return {
+              ok: false,
+              code: "OUTSIDE_WINDOW",
+              message:
+                "WhatsApp allows a reply only within 24 hours of the person's last message. Send an approved template instead.",
+            };
+          }
         }
         let sent: Sent;
         try {

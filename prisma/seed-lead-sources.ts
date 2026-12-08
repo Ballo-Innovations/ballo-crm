@@ -17,7 +17,7 @@ export const LEAD_SOURCE_SEED: readonly { key: string; enabled: boolean }[] = [
   { key: "events", enabled: false },
   { key: "csv-import", enabled: false },
   { key: "chat-widget", enabled: false },
-  { key: "whatsapp", enabled: false },
+  { key: "whatsapp", enabled: true },
   { key: "facebook-messenger", enabled: false },
   { key: "instagram-dm", enabled: false },
   { key: "meta-lead-ads", enabled: false },

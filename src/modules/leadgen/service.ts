@@ -767,7 +767,10 @@ export function nextRunAt(
   return next < now ? now : next;
 }
 
-/** The setup steps of the webhook sources, a table in code. Others get the general steps. */
+/**
+ * The setup steps of the E9-09 webhook channels, a table in code. A built source writes its own
+ * (`setupSteps` on its definition); the rest get the general steps.
+ */
 const SETUP_STEPS: Readonly<Record<string, readonly string[]>> = {
   "web-form": [
     "Link your website's contact page to your public enquiry form, or post your own form's answers to the address below with an API key.",
@@ -810,7 +813,7 @@ export function sourceSetup(
           : def.key === "sms"
             ? urls.smsWebhook
             : `${base}/api/v1/webhooks/leads/${def.key}?org=${urls.slug}`;
-  return { callbackUrl, steps: [...(SETUP_STEPS[def.key] ?? GENERAL_STEPS)] };
+  return { callbackUrl, steps: [...(def.setupSteps ?? SETUP_STEPS[def.key] ?? GENERAL_STEPS)] };
 }
 
 /** The first moment of the UTC day and month `now` is in (allowances are per UTC day). */

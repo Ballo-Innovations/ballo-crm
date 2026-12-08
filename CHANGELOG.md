@@ -9,6 +9,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- WhatsApp Business messages become leads (E13-10): a message from a new number creates a
+  WhatsApp lead with the sender's name and number, a known contact's message is logged on their
+  account, later messages join the open lead, and photos, documents and voice notes are noted by
+  type. Status callbacks and provider retries add nothing. Replies keep to WhatsApp's 24 hour
+  window and are refused, and logged, outside it. Setup steps are on the source's entry in
+  Settings, Lead sources.
 - The setup chat is drafted by Brutus on every plan, the free trial included: describe the
   organisation in your own words and Brutus names the menu, stages, groups, offerings and custom
   fields from what you said (a university gets students and applicants, not the school
