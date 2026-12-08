@@ -1,4 +1,4 @@
-import { dashboardKpisFor } from "@/modules/dashboards/kpi-settings";
+import { dashboardKpisFor, ownFigureOptions } from "@/modules/dashboards/kpi-settings";
 import { DashboardTab } from "./dashboard-tab";
 import { FormsTab, type FormsTabView } from "./forms-tab";
 import { listPublicPages } from "@/modules/publicpages/queries";
@@ -225,6 +225,7 @@ export default async function SettingsPage({
         ) : tab === "dashboard" ? (
           <DashboardTab
             kpis={await dashboardKpisFor(user.organisationId).catch(() => "error" as const)}
+            own={await ownFigureOptions(user.organisationId).catch(() => [])}
           />
         ) : tab === "industry" ? (
           <Suspense fallback={<IndustryLoading />}>

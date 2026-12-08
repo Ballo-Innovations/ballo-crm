@@ -9,6 +9,18 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- The setup chat is drafted by Brutus on every plan, the free trial included: describe the
+  organisation in your own words and Brutus names the menu, stages, groups, offerings and custom
+  fields from what you said (a university gets students and applicants, not the school
+  template's families). Anything typed afterwards that is not a plain command goes to Brutus as
+  a change to the whole setup, and the chat states exactly what changed, with undo. A website is
+  read for real: the home page plus up to two of its own pages found by search, and Brutus
+  corrects the setup from that text. Every reply is checked before it is used; when Brutus is
+  away the chat falls back to its rules.
+- Dashboard figures from the organisation's own setup: how many are at one of its stages, in one
+  of its groups, or open for one of its offerings, labelled in its words. Brutus proposes them
+  in the setup chat, organisations that are not sales teams get two from their own journey even
+  without Brutus, and admins add, order and remove them in Settings, Dashboard.
 - Brutus floats in the bottom-right corner again as the avatar alone; on hover or keyboard focus
   it grows into the "Ask Brutus ⌘J" pill. It leaves the top bar, and pages keep room at the
   bottom so it never covers the last row.

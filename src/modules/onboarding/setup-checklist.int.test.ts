@@ -9,7 +9,8 @@ import { chatTurn, finishChat, getSetupChecklist, type ChatDeps } from "./chat-m
 // D2: the "almost set up" checklist in the Brutus dock, read from the saved setup chat.
 const TAG = `osc${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const noBrutus: Partial<ChatDeps> = {
-  extract: async () => null,
+  draft: async () => null,
+  search: async () => [],
   fetch: async () => ({ ok: false, reason: "unreachable" }) as never,
 };
 

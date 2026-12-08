@@ -4,6 +4,7 @@ import { LOST_STAGE, WON_STAGE } from "@/modules/pipeline/types";
 import {
   attendance,
   B2B_KPIS,
+  cleanDashboardKeys,
   cleanKpis,
   conversionRate,
   defaultKpis,
@@ -11,7 +12,10 @@ import {
   newLeadsCount,
   openPipeline,
   overdueFollowUps,
+  ownFigureLabel,
+  parseOwnFigure,
   PEOPLE_KPIS,
+  resolveDashboardKeys,
   resolveKpis,
   revenue12Months,
   wonThisMonth,
@@ -137,5 +141,39 @@ describe("the figures (E21-03)", () => {
         NOW,
       ),
     ).toBe(150);
+  });
+});
+
+describe("figures from the organisation's own setup", () => {
+  it("reads a stored own figure, and nothing else", () => {
+    expect(parseOwnFigure("stage:campus_tour")).toEqual({ type: "stage", ref: "campus_tour" });
+    expect(parseOwnFigure("product:BSCN")).toEqual({ type: "product", ref: "BSCN" });
+    expect(parseOwnFigure("sector:")).toBeNull();
+    expect(parseOwnFigure("team:north")).toBeNull();
+    expect(parseOwnFigure("stage:a:b")).toBeNull();
+    expect(parseOwnFigure(4)).toBeNull();
+  });
+
+  it("keeps catalogue keys and own figures together, each once, at most six", () => {
+    expect(
+      cleanDashboardKeys(["stage:tour", "newLeads", "stage:tour", "nonsense", "sector:primary"]),
+    ).toEqual(["stage:tour", "newLeads", "sector:primary"]);
+    expect(
+      cleanDashboardKeys(["a", "b", "c", "d", "e", "f", "g"].map((x) => `stage:${x}`)),
+    ).toHaveLength(6);
+  });
+
+  it("shows the organisation's list, else its pack's default, without a switched-off forecast", () => {
+    expect(resolveDashboardKeys(["stage:tour", "forecast"], "school", ["forecast"])).toEqual([
+      "stage:tour",
+    ]);
+    expect(resolveDashboardKeys([], "church")).toEqual([...PEOPLE_KPIS]);
+  });
+
+  it("labels each in the organisation's own words", () => {
+    const w = { dealMany: "Admissions", accountMany: "Students" };
+    expect(ownFigureLabel("stage", "Campus tour", w)).toBe("Admissions at Campus tour");
+    expect(ownFigureLabel("sector", "Postgraduate", w)).toBe("Students in Postgraduate");
+    expect(ownFigureLabel("product", "BSc Nursing", w)).toBe("Open admissions for BSc Nursing");
   });
 });

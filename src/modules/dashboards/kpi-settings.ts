@@ -15,39 +15,47 @@ import {
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { getIndustryView } from "@/modules/industry/queries";
+import { getStageConfig } from "@/modules/pipeline/queries";
+import { isOpenStage } from "@/modules/pipeline/service";
 import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
+import { listSectorOptions } from "@/modules/sectors/queries";
 
 import {
   attendance,
   conversionRate,
   engagementThisWeek,
-  KPI_KEYS,
+  isDashboardKey,
   MAX_KPIS,
   newLeadsCount,
   openPipeline,
   overdueFollowUps,
-  resolveKpis,
+  ownFigureLabel,
+  parseOwnFigure,
+  resolveDashboardKeys,
   revenue12Months,
   wonThisMonth,
+  type DashboardKey,
   type KpiKey,
+  type OwnFigureType,
 } from "./kpis";
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** The figures this organisation's dashboard shows, in order. */
-export async function dashboardKpisFor(organisationId: string): Promise<KpiKey[]> {
+/** The figures this organisation's dashboard shows, in order: catalogue keys and its own. */
+export async function dashboardKpisFor(organisationId: string): Promise<DashboardKey[]> {
   const row = await organisationIndustryRow(organisationId);
-  return resolveKpis(row.dashboardKpis, row.industryPack, row.disabledFeatures);
+  return resolveDashboardKeys(row.dashboardKpis, row.industryPack, row.disabledFeatures);
 }
 
 export const kpiListSchema = z
-  .array(z.enum(KPI_KEYS, { error: "Pick figures from the list." }))
+  .array(z.string().refine(isDashboardKey, "Pick figures from the list."))
   .min(1, "Keep at least one figure.")
   .max(MAX_KPIS, `Pick up to ${MAX_KPIS} figures.`)
   .refine((keys) => new Set(keys).size === keys.length, "Pick each figure once.");
 
 /** Saves the dashboard's figures, in order. ADMIN. Audited. */
-export async function saveDashboardKpis(user: SessionUser, raw: unknown): Promise<KpiKey[]> {
+export async function saveDashboardKpis(user: SessionUser, raw: unknown): Promise<DashboardKey[]> {
   assertCan(user, "admin.manage");
   const keys = parseInput(z.object({ kpis: kpiListSchema }), raw).kpis;
   const before = (await organisationIndustryRow(user.organisationId)).dashboardKpis;
@@ -63,6 +71,79 @@ export async function saveDashboardKpis(user: SessionUser, raw: unknown): Promis
     () => storeDashboardKpis(user.organisationId, keys),
   );
   return keys;
+}
+
+/** A figure built from the organisation's own setup, ready to show. */
+export type OwnFigureCard = {
+  key: DashboardKey;
+  type: OwnFigureType;
+  /** The stage, group or offering it counts. */
+  name: string;
+  label: string;
+  value: number;
+  href: string;
+};
+
+/**
+ * Every figure this organisation could show from its own setup: one per open stage, group and
+ * offering, labelled in its words. No counts: this is the list Settings picks from.
+ */
+export async function ownFigureOptions(
+  organisationId: string,
+): Promise<{ key: DashboardKey; type: OwnFigureType; name: string; label: string }[]> {
+  const db = tenantDb(organisationId);
+  const [stages, sectors, products, view] = await Promise.all([
+    getStageConfig(db),
+    listSectorOptions(db),
+    db.product.findMany({ select: { code: true, name: true }, orderBy: { name: "asc" }, take: 50 }),
+    getIndustryView(organisationId),
+  ]);
+  const words = {
+    dealMany: view.vocabulary.nouns.deal.many,
+    accountMany: view.vocabulary.nouns.account.many,
+  };
+  const option = (type: OwnFigureType, ref: string, name: string) => ({
+    key: `${type}:${ref}`,
+    type,
+    name,
+    label: ownFigureLabel(type, name, words),
+  });
+  return [
+    ...stages.filter((s) => isOpenStage(s.stage)).map((s) => option("stage", s.stage, s.name)),
+    ...sectors.map((s) => option("sector", s.key, s.name)),
+    ...products.map((p) => option("product", p.code, p.name)),
+  ];
+}
+
+/**
+ * The own figures among `keys`, counted now. One whose stage, group or offering no longer
+ * exists is left out, so the dashboard never shows a figure about nothing.
+ */
+export async function getOwnFigures(
+  user: SessionUser,
+  keys: readonly DashboardKey[],
+): Promise<OwnFigureCard[]> {
+  assertCan(user, "dashboards.executive");
+  const wanted = keys.filter((k) => parseOwnFigure(k) !== null);
+  if (!wanted.length) return [];
+  const db = tenantDb(user.organisationId);
+  const options = new Map((await ownFigureOptions(user.organisationId)).map((o) => [o.key, o]));
+  const cards: OwnFigureCard[] = [];
+  for (const key of wanted) {
+    const option = options.get(key);
+    const figure = parseOwnFigure(key);
+    if (!option || !figure) continue;
+    const value =
+      figure.type === "stage"
+        ? await db.opportunity.count({ where: { stage: figure.ref } })
+        : figure.type === "sector"
+          ? await db.account.count({ where: { sector: figure.ref } })
+          : await db.opportunity.count({
+              where: { stage: OPEN_STAGE_FILTER, productCodes: { has: figure.ref } },
+            });
+    cards.push({ ...option, value, href: figure.type === "sector" ? "/accounts" : "/pipeline" });
+  }
+  return cards;
 }
 
 export type KpiFigures = {
@@ -82,12 +163,12 @@ export type KpiFigures = {
  */
 export async function getKpiFigures(
   user: SessionUser,
-  keys: readonly KpiKey[],
+  keys: readonly DashboardKey[],
   now: Date = new Date(),
 ): Promise<KpiFigures> {
   assertCan(user, "dashboards.executive");
   const db = tenantDb(user.organisationId);
-  const want = new Set(keys);
+  const want = new Set(keys as readonly string[]) as Set<KpiKey>;
   const year = new Date(now.getTime() - 366 * DAY);
   const out: KpiFigures = {};
   const leadsNeeded = want.has("newLeads") || want.has("conversion");
