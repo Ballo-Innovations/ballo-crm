@@ -5,7 +5,12 @@ import { LeadChannel, type LeadKind, type LeadStatus } from "@prisma/client";
 import { z } from "zod";
 
 import { normalizePhone } from "@/modules/accounts/phone";
-import type { EvidenceInput, IdentityInput, MessageInput } from "@/modules/leadgen/types";
+import type {
+  Enrichment,
+  EvidenceInput,
+  IdentityInput,
+  MessageInput,
+} from "@/modules/leadgen/types";
 import { sectorKeySchema, type SectorKey } from "@/modules/sectors/types";
 
 /** What a channel received, before any rule runs. Every field but `channel` is optional. */
@@ -47,6 +52,9 @@ export type IntakeItem = {
   messages?: readonly MessageInput[] | null;
   /** The person's ids on other channels (WhatsApp number, Messenger id, X handle). */
   identities?: readonly IdentityInput[] | null;
+  /** What the source already found about the company, each value with its page and quote
+   * (E13-33). The enrichers only fill what it leaves empty. */
+  enrichment?: Enrichment | null;
 };
 
 /** The lead fields the rules produce from an item. */

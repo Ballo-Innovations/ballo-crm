@@ -65,3 +65,19 @@ export const TENDER_DOCUMENT_FIELDS = [
 
 /** E13-28: what an inbound message is. */
 export const TRIAGE_LABELS: readonly LeadTriage[] = Object.values(LeadTriage);
+
+export const PROSPECT_KIND = "prospect";
+
+/** E13-33: one company a public page says is changing in a way that may need what we sell. */
+export const prospectSchema = z.object({
+  companyName: text("The name of the company the page is about, as written"),
+  happening: text("What the company is doing: opening, building, moving, hiring or buying"),
+  town: text("The Zambian town or city where it is happening"),
+  sector: z.enum(SECTOR_KEYS).describe("The sector the company works in").optional(),
+  publishedDate: text("The date the page was published, as written"),
+  contactName: text("A named person at the company the page gives as a contact or leader"),
+  contactRole: text("That person's job title, as written"),
+  contactEmail: text("That person's or the company's public email address, as printed"),
+  contactPhone: text("That person's or the company's public phone number, as printed"),
+});
+export type ProspectExtraction = z.infer<typeof prospectSchema>;

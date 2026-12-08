@@ -6,6 +6,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth";
+import { organisationPlan } from "@/lib/organisation";
 import { PLANS, leadAllowance, leadSourcePlanNeeded } from "@/lib/plans";
 import { assertCan, type RbacUser } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
@@ -13,7 +14,10 @@ import {
   listWebhookSecrets,
   webhookSecretConfig,
 } from "@/modules/integrations/webhook-secrets/queries";
+import { getLeadProfile } from "@/modules/lead-profile/queries";
+import { profileReady } from "@/modules/lead-profile/service";
 import { leadReadFilter } from "@/modules/pipeline/queries";
+import { listSectorOptions } from "@/modules/sectors/queries";
 
 import { configFields } from "./config-form";
 import {
@@ -23,13 +27,17 @@ import {
   nextRunAt,
   readMergeSuggestions,
   reviewScope,
+  sourceInterval,
   sourceLabel,
   sourceSetup,
+  sourceSkipReason,
   sourceStatus,
   sourceTemplate,
   usageWindows,
+  type SourceSkipReason,
 } from "./service";
-import { SOURCES } from "./sources/registry";
+import { PROSPECTING_KEY, scheduleLabel } from "./sources/prospecting/service";
+import { SOURCES, sourceDefinition } from "./sources/registry";
 import { JOINABLE_STATUSES } from "./store";
 import {
   DEFAULT_THRESHOLD,
@@ -517,4 +525,78 @@ export async function listSourceRuns(user: SessionUser, key: string): Promise<So
     select: RUN_FIELDS,
   });
   return runRows(db, runs);
+}
+
+// ---------- The AI prospector on the Suggested tab (E13-33) ----------
+
+/** What the Suggested tab's Brutus strip shows about the AI prospector. */
+export type ProspectorStatus = {
+  /** The source is built (always, once E13-33 ships). */
+  built: boolean;
+  /** Switched on for this organisation: it then also runs on its own on the schedule. */
+  enabled: boolean;
+  /** Why "Search now" cannot run, if it cannot (the plan, or a missing source). Null when it
+   * can. Being switched off is not a reason: searching by hand switches it on. */
+  blocked: Exclude<SourceSkipReason, "DISABLED"> | null;
+  /** The schedule in words: "Every week". */
+  schedule: string;
+  lastRunAt: Date | null;
+  /** Leads the last finished run suggested; null before the first run. */
+  lastFound: number | null;
+  /** Whether the lead profile has sectors or phrases to search with. */
+  profileReady: boolean;
+  /** The lead profile in words, for "What Brutus looks for". */
+  profileSummary: {
+    sectors: string[];
+    places: string[];
+    sizes: string[];
+    buyerRoles: string[];
+    signals: string[];
+    searchPhrases: string[];
+  };
+};
+
+/** The AI prospector's state for the user's organisation. Any signed-in user may read it. */
+export async function getProspectorStatus(user: SessionUser): Promise<ProspectorStatus> {
+  const db = tenantDb(user.organisationId);
+  const def = sourceDefinition(PROSPECTING_KEY);
+  const [row, plan, profile, options, lastRun] = await Promise.all([
+    db.leadSource.findFirst({
+      where: { key: PROSPECTING_KEY },
+      select: { key: true, enabled: true, intervalMinutes: true, lastRunAt: true },
+    }),
+    organisationPlan(user.organisationId),
+    getLeadProfile(user.organisationId),
+    listSectorOptions(db),
+    db.leadSourceRun.findFirst({
+      where: { sourceKey: PROSPECTING_KEY, status: { in: ["OK", "FAILED"] } },
+      orderBy: { startedAt: "desc" },
+      select: { startedAt: true, suggested: true, created: true },
+    }),
+  ]);
+  const state = row ?? {
+    key: PROSPECTING_KEY,
+    enabled: false,
+    intervalMinutes: null,
+    lastRunAt: null,
+  };
+  const reason = plan ? sourceSkipReason(def, { enabled: true }, plan) : "UNKNOWN";
+  const nameOf = new Map(options.map((o) => [o.key, o.name]));
+  return {
+    built: def?.built === true,
+    enabled: state.enabled,
+    blocked: reason === "DISABLED" ? null : reason,
+    schedule: scheduleLabel(def ? sourceInterval(def, state) : null),
+    lastRunAt: lastRun?.startedAt ?? state.lastRunAt,
+    lastFound: lastRun ? lastRun.suggested + lastRun.created : null,
+    profileReady: profileReady(profile),
+    profileSummary: {
+      sectors: profile.sectors.map((k) => nameOf.get(k) ?? k),
+      places: [...profile.towns, ...profile.regions],
+      sizes: [...profile.sizeBands],
+      buyerRoles: [...profile.buyerRoles],
+      signals: [...profile.signals],
+      searchPhrases: [...profile.searchPhrases],
+    },
+  };
 }

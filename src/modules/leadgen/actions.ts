@@ -5,7 +5,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { getSessionUser, type SessionUser } from "@/lib/auth";
+import { getSessionUser, requireRole, type SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
@@ -16,9 +16,11 @@ import {
   rejectSuggestedLead,
   reviewSuggestedLeads,
   runLeadSourceNow,
+  runProspectorNow,
   unlinkLeadIdentity,
   updateLeadSource,
 } from "./mutations";
+import type { ProspectorRun } from "./mutations";
 import { searchMergeTargets } from "./queries";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
@@ -106,4 +108,18 @@ export async function updateLeadSourceAction(
 
 export async function runLeadSourceNowAction(key: string) {
   return runSettings((user) => runLeadSourceNow(user, { key }));
+}
+
+// ---------- The AI prospector (E13-33) ----------
+
+/** "Search now" on the Suggested tab: runs the AI prospector for the user's organisation. */
+export async function runProspectorNowAction(): Promise<ActionResult<ProspectorRun>> {
+  try {
+    const user = await requireRole(["ADMIN", "MANAGER"]);
+    const data = await runProspectorNow(user, {});
+    revalidatePath("/leads");
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
 }
