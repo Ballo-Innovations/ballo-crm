@@ -680,7 +680,11 @@ describe("the renewals source stays inside the organisation (E13-17)", () => {
 
     const out = await runSource(a.org.id, "renewals", { now: AT });
     expect(out.created).toBe(1);
-    const aLeads = await a.org.db.lead.findMany({ where: { sourceKey: "renewals" } });
+    // The leads this run made (reference renewals:<contract>:<end>); an earlier block of this file
+    // ingests its own RENEWAL item with sourceKey "renewals" and no reference.
+    const aLeads = await a.org.db.lead.findMany({
+      where: { sourceKey: "renewals", channelRef: { startsWith: "renewals:" } },
+    });
     expect(aLeads.map((l) => [l.contractId, l.accountId])).toEqual([[aContract.id, a.accountId]]);
     expect(await b.org.db.lead.count({ where: { sourceKey: "renewals" } })).toBe(0);
     expect(await b.org.db.lead.count({ where: { contractId: bContract.id } })).toBe(0);
