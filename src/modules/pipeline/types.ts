@@ -175,6 +175,8 @@ export type LeadListParams = {
   sector: SectorKey[];
   /** Only set when filtering by how leads came in (E9-09). */
   channel?: LeadChannel[];
+  /** Referral partners (the lead's campaign), `partner=a,b`; only set when used (E13-19). */
+  partner?: string[];
   /** Only set when sorting by revisit date (E14-08); otherwise newest first. */
   sort?: LeadSort;
   /** Custom field filters, `cf.<key>=a,b` in the URL (E18-03); only set when used. */

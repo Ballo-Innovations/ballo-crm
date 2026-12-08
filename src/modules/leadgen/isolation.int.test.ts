@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { listRenewals } from "@/modules/contracts/queries";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
+import { createRateLimiter } from "@/modules/pipeline/intake/service";
 import type { IntakeItem, IntakeOutcome } from "@/modules/pipeline/intake/types";
 import type { ConversationDeps } from "@/modules/integrations/conversation";
 import { sealValue } from "@/modules/integrations/webhook-secrets/service";
@@ -41,6 +42,9 @@ import { parseReviewParams } from "./service";
 import { source as metaLeadAds } from "./sources/meta-lead-ads/index";
 import { pendingOf } from "./sources/meta-lead-ads/mapping";
 import { handleLeadWebhook } from "./webhooks/handler";
+import { submitReferral } from "./links/handler";
+import { createIntakeLink, setIntakeLinkActive } from "./links/mutations";
+import { listIntakeLinks, listPartnerNames } from "./links/queries";
 import { generateLeadSourceSecret } from "./webhooks/mutations";
 import { leadSecretContext } from "./webhooks/service";
 
@@ -802,6 +806,46 @@ describe("the qualify bot stays inside the organisation (E13-16)", () => {
     });
     expect(out).toMatchObject({ kind: "first", sent: true });
     expect(await b.org.db.leadMessage.count({ where: { externalId: `${TAG}-bot-1` } })).toBe(0);
+  });
+});
+
+describe("referral links stay inside the organisation (E13-19)", () => {
+  it("A's link lands only in A, is not matched against B's lead, and B cannot see or change it", async () => {
+    const email = `${TAG}-referred@example.zm`;
+    const inB = await b.org.db.lead.create({
+      data: { company: `${TAG} Referred Co`, contactName: "Ref", email, status: "NEW" },
+    });
+    const link = await createIntakeLink(a.admin, { kind: "PARTNER", label: `${TAG} A Partner` });
+    const res = await submitReferral(
+      { company: `${TAG} Referred Co`, contactName: "Ref", email },
+      {
+        token: link.token,
+        clientKey: "iso",
+        now: AT,
+        limiter: createRateLimiter({ limit: 9, windowMs: 1 }),
+      },
+    );
+    expect(res).toEqual({ ok: true });
+    const inA = await a.org.db.lead.findFirstOrThrow({ where: { email } });
+    expect(inA).toMatchObject({ channel: "REFERRAL", campaign: `${TAG} A Partner` });
+    expect(inA.id).not.toBe(inB.id);
+    expect(await b.org.db.lead.count({ where: { email } })).toBe(1);
+    expect(await b.org.db.lead.findUniqueOrThrow({ where: { id: inB.id } })).toMatchObject({
+      channel: "MANUAL",
+      campaign: null,
+    });
+
+    expect((await listIntakeLinks(b.admin, ["PARTNER"])).map((l) => l.id)).not.toContain(link.id);
+    expect(await listPartnerNames(b.admin)).not.toContain(`${TAG} A Partner`);
+    await expect(
+      setIntakeLinkActive(b.admin, { id: link.id, active: false }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await a.org.db.intakeLink.findUniqueOrThrow({ where: { id: link.id } })).toMatchObject({
+      active: true,
+    });
+    await expect(
+      b.org.db.intakeLink.update({ where: { id: link.id }, data: { active: false } }),
+    ).rejects.toThrow();
   });
 });
 

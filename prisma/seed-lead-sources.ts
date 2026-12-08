@@ -13,7 +13,7 @@ export const LEAD_SOURCE_SEED: readonly { key: string; enabled: boolean }[] = [
   { key: "expansion", enabled: false },
   { key: "winback", enabled: false },
   { key: "engagement", enabled: false },
-  { key: "referral", enabled: false },
+  { key: "referral", enabled: true },
   { key: "events", enabled: false },
   { key: "csv-import", enabled: false },
   { key: "chat-widget", enabled: false },

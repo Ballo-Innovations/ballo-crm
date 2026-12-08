@@ -24,10 +24,13 @@ const PUBLIC_EXACT = new Set([
 // "/m/<code>" is a proof item a rep sent (E15-09): case studies and datasheets made to share.
 // "/checkin/<token>" is an event's self check-in link and QR code (E21-13): the token is the secret.
 // "/f/<org>/<slug>" is a public form or booking page (E21-12): the address names the organisation.
+// "/link/<token>" is a referral, event or webinar intake link (E13-19, E13-20): the token is the
+// secret and names the organisation; its form rate-limits and checks a honeypot itself.
 const PUBLIC_PREFIXES = [
   "/api/auth/",
   "/sign/",
   "/checkin/",
+  "/link/",
   "/f/",
   "/quote/",
   "/m/",

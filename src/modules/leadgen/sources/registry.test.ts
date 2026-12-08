@@ -11,6 +11,9 @@ import { SOURCE_KEYS, SOURCES, sourceDefinition } from "./registry";
 // and is the single source of truth for channel, mode, plan and review-first. Rows are read from
 // the spec itself, so the registry and the spec cannot drift apart.
 
+/** Built sources whose public page calls ingestLead itself: E13-19 referral links. */
+const PAGE_SOURCES = ["referral"];
+
 type SpecRow = {
   key: string;
   channel: string | null;
@@ -107,9 +110,19 @@ describe("source registry", () => {
     }
   });
 
+  it("registers the sources fed by their own public page as built with nothing to run", () => {
+    for (const key of PAGE_SOURCES) {
+      const def = sourceDefinition(key)!;
+      expect(def.built, key).toBe(true);
+      expect(def.mode, key).toBe("webhook");
+      expect(def.load, key).toBeUndefined();
+    }
+  });
+
   it("marks every other source not built, with nothing to load yet", () => {
     for (const def of SOURCES.filter(
-      (s) => s.ticket !== "E9-09" && !BUILT_SOURCES.includes(s.key),
+      (s) =>
+        s.ticket !== "E9-09" && !BUILT_SOURCES.includes(s.key) && !PAGE_SOURCES.includes(s.key),
     )) {
       expect(def.built, def.key).toBe(false);
       expect(def.load, def.key).toBeUndefined();

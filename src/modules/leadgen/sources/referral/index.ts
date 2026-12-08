@@ -1,13 +1,14 @@
-// leadgen source `referral` (E13-19, lead engine spec section 3). Not built yet: E13-19 replaces
-// this stub with the source (keep `key`, add `load: () => import("./source")`, set `built: true`)
-// and puts its sample payloads in fixtures/. Nothing outside this folder changes.
+// leadgen source `referral` (E13-19, lead engine spec section 3). Built: a partner's referral link
+// (IntakeLink kind PARTNER, Settings > Leads > Partners) opens the public form at /link/<token>,
+// which hands each referral to ingestLead itself (src/modules/leadgen/links). Like the E9-09
+// channels it has nothing to run or parse here.
 
 import { LeadChannel } from "@prisma/client";
 
-import { notBuilt } from "../define";
+import { defineSource, emptyConfigSchema } from "../define";
 import items from "./fixtures/items.json";
 
-export const source = notBuilt({
+export const source = defineSource({
   key: "referral",
   label: "Referrals",
   channel: LeadChannel.REFERRAL,
@@ -16,5 +17,8 @@ export const source = notBuilt({
   reviewFirst: false,
   plan: "ALL",
   defaultIntervalMinutes: null,
+  built: true,
+  configSchema: emptyConfigSchema,
+  defaultConfig: {},
   fixtures: { items },
 });
