@@ -21,6 +21,7 @@ import {
   stageLabels,
   stageName,
   stageProbability,
+  isScored,
 } from "./service";
 import {
   DEFAULT_STAGES,
@@ -412,5 +413,15 @@ describe("stageFieldErrors", () => {
 
   it("is empty when there is nothing to show", () => {
     expect(stageFieldErrors(undefined)).toEqual({ fields: {}, form: null });
+  });
+});
+
+describe("isScored (card, list and drawer agree)", () => {
+  it("treats a null or zero score as not scored", () => {
+    expect(isScored(null)).toBe(false);
+    expect(isScored(undefined)).toBe(false);
+    expect(isScored(0)).toBe(false);
+    expect(isScored(1)).toBe(true);
+    expect(isScored(58)).toBe(true);
   });
 });
