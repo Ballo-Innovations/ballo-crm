@@ -235,8 +235,6 @@ export function monthlyEngagement(
 
 // ---------- Engagement and won deals (PRD "Experiential engagement analytics") ----------
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 function conversionRate(outcomes: readonly boolean[]): ConversionRate {
   const won = outcomes.filter(Boolean).length;
   const lost = outcomes.length - won;
