@@ -19,6 +19,8 @@ import {
   updateCommitteeMember,
   type SavedPlan,
 } from "./mutations";
+import { draftBriefMessage, getMemberBrief } from "./briefs";
+import type { BriefDraft, MemberBriefView } from "./types";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -71,4 +73,31 @@ export async function setPlaybookTaskDoneAction(
   input: unknown,
 ): Promise<ActionResult<SavedPlan>> {
   return run((user) => setPlaybookTaskDone(user, accountId, input));
+}
+
+/** One committee member's role brief (what to say, questions, proof material). A read. */
+export async function getMemberBriefAction(
+  memberId: string,
+): Promise<ActionResult<MemberBriefView>> {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+    return { ok: true, data: await getMemberBrief(user, memberId) };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
+}
+
+/** A short message to a committee member, written to their role (Brutus, or the template). */
+export async function draftBriefMessageAction(
+  memberId: string,
+  input: unknown,
+): Promise<ActionResult<BriefDraft>> {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+    return { ok: true, data: await draftBriefMessage(user, memberId, input) };
+  } catch (err) {
+    return { ok: false, ...errorResponse(err).body };
+  }
 }

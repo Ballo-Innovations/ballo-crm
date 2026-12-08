@@ -4,7 +4,14 @@
 
 import "server-only";
 
-import { LeadStatus, Lifecycle, MessageDirection, Tier, type Prisma } from "@prisma/client";
+import {
+  LeadStatus,
+  Lifecycle,
+  MessageDirection,
+  Tier,
+  type CommitteeRole,
+  type Prisma,
+} from "@prisma/client";
 
 import { formatDate } from "@/lib/dates";
 import { generateNarrativeResult } from "@/lib/llm";
@@ -329,8 +336,61 @@ async function contactPeople(c: Ctx, key: CampaignKey, take: number): Promise<Pe
   );
 }
 
+/**
+ * An account-based play's people: whoever holds the role on the buying committee of an open deal
+ * at a strategic (Tier 1 or Tier 2) account the user can see, each once, with the deal's name.
+ */
+async function committeePeople(c: Ctx, role: CommitteeRole, take: number): Promise<Person[]> {
+  const rows = await tenantDb(c.user.organisationId).committeeMember.findMany({
+    where: {
+      role,
+      contact: { OR: [{ phone: { not: null } }, { email: { not: null } }] },
+      opportunity: {
+        AND: [
+          opportunityReadFilter(c.user),
+          { stage: OPEN_STAGE_FILTER, account: { tier: { in: [Tier.TIER1, Tier.TIER2] } } },
+        ],
+      },
+    },
+    orderBy: [{ opportunity: { amount: "desc" } }, { contact: { firstName: "asc" } }],
+    take: take * 2,
+    select: {
+      contact: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          title: true,
+          phone: true,
+          email: true,
+        },
+      },
+      opportunity: { select: { name: true, account: { select: { name: true } } } },
+    },
+  });
+  const seen = new Set<string>();
+  const out: Person[] = [];
+  for (const r of rows) {
+    if (seen.has(r.contact.id) || out.length >= take) continue;
+    seen.add(r.contact.id);
+    const p = r.contact;
+    const company = r.opportunity.account.name;
+    out.push({
+      id: p.id,
+      name: `${p.firstName} ${p.lastName}`.trim(),
+      detail: p.title ? `${p.title} · ${company}` : company,
+      phone: p.phone,
+      email: p.email,
+      fields: { company, deal_name: r.opportunity.name },
+    });
+  }
+  return out;
+}
+
 async function peopleOf(c: Ctx, key: CampaignKey, take = BULK_MAX): Promise<Person[]> {
-  return playOf(key).audience === "leads" ? leadPeople(c, key, take) : contactPeople(c, key, take);
+  const play = playOf(key);
+  if (play.committeeRole) return committeePeople(c, play.committeeRole, take);
+  return play.audience === "leads" ? leadPeople(c, key, take) : contactPeople(c, key, take);
 }
 
 async function ctxFor(user: RbacUser, now: Date): Promise<Ctx> {
@@ -922,6 +982,9 @@ const URGENCY: Record<CampaignKey, number> = {
   stalled_deals: 60,
   lead_follow_up: 50,
   quiet_key_accounts: 40,
+  abm_economic_buyers: 35,
+  abm_technical_buyers: 34,
+  abm_champions: 33,
   upsell: 30,
   lead_close_out: 20,
   win_back: 10,

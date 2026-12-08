@@ -13,7 +13,8 @@ export type NarrativeKind =
   | "AUTOMATION_DRAFT"
   | "BRIEFING"
   | "CAPTURE"
-  | "WIN_LOSS";
+  | "WIN_LOSS"
+  | "ROLE_BRIEF";
 
 export type ReplyCheck = { ok: true; text: string } | { ok: false; reason: string };
 

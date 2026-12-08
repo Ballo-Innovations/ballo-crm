@@ -9,6 +9,7 @@ import {
   materialMessage,
   materialsForDeal,
   materialsForProduct,
+  materialsForRole,
   withLink,
   type MaterialCore,
 } from "./service";
@@ -109,5 +110,73 @@ describe("the item form and file names", () => {
     expect(fileTypeOf("application/zip")).toEqual({ label: "File", ext: "bin" });
     expect(downloadName('Bank: "case" study', "application/pdf")).toBe("Bank case study.pdf");
     expect(downloadName("///", "image/png")).toBe("material.png");
+  });
+});
+
+describe("material for a committee role (role briefs)", () => {
+  const item = (
+    title: string,
+    kind: "CASE_STUDY" | "DATASHEET" | "PRESENTATION" | "OTHER",
+    roles: ("ECONOMIC_BUYER" | "TECHNICAL_BUYER")[] = [],
+    extra: Partial<{ sector: "RETAIL" | null; productCodes: string[]; retired: boolean }> = {},
+  ) => ({
+    id: title,
+    title,
+    kind,
+    roles,
+    sector: null,
+    productCodes: [] as string[],
+    retired: false,
+    ...extra,
+  });
+  const deal = { sector: "RETAIL" as const, productCodes: ["COLO"] };
+
+  it("offers items for the role or for anyone, never items for another role", () => {
+    const out = materialsForRole(
+      [
+        item("Specs", "DATASHEET", ["TECHNICAL_BUYER"]),
+        item("Any", "OTHER"),
+        item("ROI", "CASE_STUDY", ["ECONOMIC_BUYER"]),
+      ],
+      deal,
+      "ECONOMIC_BUYER",
+      ["CASE_STUDY", "PRESENTATION"],
+    );
+    expect(out.map((m) => m.title)).toEqual(["ROI", "Any"]);
+  });
+
+  it("puts items written for the role first, then the kinds the role trusts, then deal fit", () => {
+    const out = materialsForRole(
+      [
+        item("B deck", "PRESENTATION"),
+        item("A sheet", "DATASHEET"),
+        item("C study", "CASE_STUDY", [], { sector: "RETAIL" }),
+        item("D study", "CASE_STUDY"),
+        item("Z tagged", "OTHER", ["ECONOMIC_BUYER"]),
+      ],
+      deal,
+      "ECONOMIC_BUYER",
+      ["CASE_STUDY", "PRESENTATION"],
+    );
+    expect(out.map((m) => m.title)).toEqual([
+      "Z tagged",
+      "C study",
+      "D study",
+      "B deck",
+      "A sheet",
+    ]);
+  });
+
+  it("still drops retired items and items for other sectors or products", () => {
+    const out = materialsForRole(
+      [
+        item("Old", "CASE_STUDY", [], { retired: true }),
+        item("Bank", "CASE_STUDY", [], { productCodes: ["FIBRE"] }),
+      ],
+      deal,
+      "ECONOMIC_BUYER",
+      ["CASE_STUDY"],
+    );
+    expect(out).toEqual([]);
   });
 });

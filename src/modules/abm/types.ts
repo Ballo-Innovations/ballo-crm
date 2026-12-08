@@ -5,7 +5,7 @@
 // a stage, grade or role.
 
 import { CommitteeRole, Tier } from "@prisma/client";
-import type { Stance } from "@prisma/client";
+import type { SalesAssetKind, Stance } from "@prisma/client";
 
 import type { StageKey } from "@/modules/pipeline/types";
 import { z } from "zod";
@@ -174,3 +174,36 @@ export type AbmAccountDetail = {
   plan: AccountPlanView | null;
   deals: { id: string; name: string; stage: StageKey; amount: number; committee: CommitteeView }[];
 };
+
+// ---------- Role briefs ----------
+
+/** One committee member's brief, as the drawer shows it. */
+export type MemberBriefView = {
+  memberId: string;
+  opportunityId: string;
+  contactId: string;
+  name: string;
+  firstName: string;
+  dealName: string;
+  role: CommitteeRole;
+  stance: Stance;
+  engaged: boolean;
+  email: string | null;
+  phone: string | null;
+  focus: string;
+  points: string[];
+  questions: string[];
+  objection: { says: string; answer: string };
+  nextStep: string;
+  /** Proof material for this role, best first (at most three). */
+  materials: { id: string; title: string; kind: SalesAssetKind; forRole: boolean }[];
+  /** Whether this user may send from the deal (its owner or a manager). */
+  canSend: boolean;
+};
+
+export type BriefDraft = { text: string; source: "ai" | "template" };
+
+export const briefDraftSchema = z.object({
+  materialId: z.string().trim().max(40).nullable().optional().default(null),
+  regenerate: z.boolean().optional().default(false),
+});

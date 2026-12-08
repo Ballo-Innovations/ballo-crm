@@ -3,6 +3,8 @@
 // one person, the Brutus prompt for a draft and the check on its reply. The queries find the
 // people; nothing here touches the database.
 
+import type { CommitteeRole } from "@prisma/client";
+
 import type { DraftTask } from "@/lib/narrative-client";
 import { fieldLabel, isMergeField, type MergeFieldKey } from "@/modules/templates/service";
 import {
@@ -49,6 +51,9 @@ export const CAMPAIGN_KEYS = [
   "upsell",
   "at_risk",
   "quiet_key_accounts",
+  "abm_economic_buyers",
+  "abm_technical_buyers",
+  "abm_champions",
   "win_back",
 ] as const;
 export type CampaignKey = (typeof CAMPAIGN_KEYS)[number];
@@ -85,6 +90,11 @@ export type CampaignPlay = {
   /** The fields this campaign's people have, beyond name, company and sender. */
   fields: readonly MergeField[];
   channel: CampaignChannel;
+  /**
+   * Account-based plays: the people holding this role on the buying committee of an open deal
+   * at a Tier 1 or Tier 2 account, each with the message written for that role.
+   */
+  committeeRole?: CommitteeRole;
   /** What happens after a send, said on the card. */
   after?: string;
   messages: Record<CampaignChannel, CampaignMessage>;
@@ -300,6 +310,78 @@ export const CAMPAIGN_PLAYS: readonly CampaignPlay[] = [
       whatsapp: {
         subject: "Checking in",
         body: "Hi {{contact_first_name}}, just checking in. Is there anything coming up at {{company}} we can help plan for?",
+      },
+    },
+  },
+  {
+    key: "abm_economic_buyers",
+    goal: "win",
+    title: "Make the business case to economic buyers",
+    why: "Economic buyers on open deals at Tier 1 and Tier 2 accounts. They sign off on value and risk, not features.",
+    audience: "contacts",
+    fields: ["deal_name"],
+    channel: "email",
+    committeeRole: "ECONOMIC_BUYER",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. Could we take 20 minutes to agree the business case for {{deal_name}} and when you plan to decide?",
+      },
+      email: {
+        subject: "The business case for {{deal_name}}",
+        body: "Hi {{contact_first_name}},\n\nI want to make sure the case for {{deal_name}} is clear for {{company}}: what it is worth to the business, what it costs over the contract, and what waiting would cost.\n\nCould we take 20 minutes to go through it and agree how the decision gets signed off?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "The business case for {{deal_name}}",
+        body: "Hi {{contact_first_name}}, could we take 20 minutes to agree the business case for {{deal_name}} and how it gets signed off?",
+      },
+    },
+  },
+  {
+    key: "abm_technical_buyers",
+    goal: "win",
+    title: "Answer the technical questions",
+    why: "Technical buyers on open deals at Tier 1 and Tier 2 accounts. They need to know it works with what they run.",
+    audience: "contacts",
+    fields: ["deal_name"],
+    channel: "email",
+    committeeRole: "TECHNICAL_BUYER",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. Would a technical session on {{deal_name}} with your team help? Happy to bring the specs.",
+      },
+      email: {
+        subject: "A technical session on {{deal_name}}",
+        body: "Hi {{contact_first_name}},\n\nBefore {{company}} decides on {{deal_name}}, I want your team to be confident it fits your setup: capacity, uptime, support and what changes during the switch.\n\nWould a technical session with your team, or a visit to a site where it runs, be useful?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "A technical session",
+        body: "Hi {{contact_first_name}}, would a technical session on {{deal_name}} with your team help? Happy to bring the specs.",
+      },
+    },
+  },
+  {
+    key: "abm_champions",
+    goal: "win",
+    title: "Equip your champions",
+    why: "Champions on open deals at Tier 1 and Tier 2 accounts. Give them what they need to sell it inside.",
+    audience: "contacts",
+    fields: ["deal_name"],
+    channel: "email",
+    committeeRole: "CHAMPION",
+    messages: {
+      sms: {
+        subject: "",
+        body: "Hi {{contact_first_name}}, {{sender_name}} here. Can I send you a one-page summary of {{deal_name}} to share with your colleagues?",
+      },
+      email: {
+        subject: "Helping you make the case for {{deal_name}}",
+        body: "Hi {{contact_first_name}},\n\nThank you for backing {{deal_name}} at {{company}}. I would like to make it easy for you to bring your colleagues along.\n\nCan I send you a one-page summary to share, and could you introduce me to the people who will sign it off?\n\nKind regards,\n{{sender_name}}",
+      },
+      whatsapp: {
+        subject: "Making the case",
+        body: "Hi {{contact_first_name}}, can I send you a one-page summary of {{deal_name}} to share with your colleagues?",
       },
     },
   },
