@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import {
   archiveTemplateAction,
   saveEmailTemplatesAction,
+  setApprovalRuleAction,
   saveTemplateAction,
 } from "@/modules/contracts/actions";
 import {
@@ -69,12 +70,14 @@ const SAMPLE_EMAIL: Record<string, string> = {
 export function ContractsTab({
   templates,
   emails,
+  approvalOver,
 }: {
   templates: TemplateRow[] | "error";
   emails: ContractEmailTemplates | "error";
+  approvalOver: number | null | "error";
 }) {
   const router = useRouter();
-  if (templates === "error" || emails === "error") {
+  if (templates === "error" || emails === "error" || approvalOver === "error") {
     return (
       <section className="bg-card rounded-card p-4 md:p-[26px]">
         <ErrorState
@@ -88,6 +91,7 @@ export function ContractsTab({
   return (
     <div className="flex flex-col gap-4">
       <Templates templates={templates} />
+      <ApprovalRule saved={approvalOver} />
       <EmailTemplates saved={emails} />
     </div>
   );
@@ -338,6 +342,108 @@ function TemplateEditor({
 }
 
 // ---------- BalloAds emails ----------
+
+// ---------- Approval before sending ----------
+
+function ApprovalRule({ saved }: { saved: number | null }) {
+  const router = useRouter();
+  const fmt = useFormat();
+  const savedMajor = saved === null ? "" : String(fmt.major(saved));
+  const [mode, setMode] = useState<"off" | "all" | "over">(
+    saved === null ? "off" : saved === 0 ? "all" : "over",
+  );
+  const [amount, setAmount] = useState(saved && saved > 0 ? savedMajor : "");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    let over: number | null = null;
+    if (mode === "all") over = 0;
+    if (mode === "over") {
+      const n = Number(amount.replace(/[,\s]/g, ""));
+      if (!amount.trim() || !Number.isFinite(n) || n <= 0) {
+        return setError("Enter an annual value above 0.");
+      }
+      over = n;
+    }
+    setError(null);
+    start(async () => {
+      const res = await setApprovalRuleAction({ over });
+      if (!res.ok) return void notify.error(res.error.message);
+      notify.success("Approval rule saved");
+      router.refresh();
+    });
+  }
+
+  const options = [
+    { v: "off", label: "No approval", help: "Anyone who can send contracts sends them." },
+    { v: "all", label: "Every contract", help: "A manager or admin approves each one first." },
+    { v: "over", label: "From an annual value", help: "Only contracts at or above it." },
+  ] as const;
+
+  return (
+    <section
+      aria-labelledby="contract-approval"
+      className="bg-card rounded-card flex flex-col gap-4 p-4 md:p-[26px]"
+    >
+      <div>
+        <h2 id="contract-approval" className="text-lg font-semibold">
+          Approval before sending
+        </h2>
+        <p className="text-mute text-[13px]">
+          A draft that needs approval can only be sent once another manager or admin approves it.
+          Changing the draft afterwards needs a new approval.
+        </p>
+      </div>
+      <form onSubmit={save} noValidate className="flex flex-col gap-2">
+        <div
+          role="radiogroup"
+          aria-label="When contracts need approval"
+          className="grid gap-2 sm:grid-cols-3"
+        >
+          {options.map((o) => (
+            <label
+              key={o.v}
+              className={cn(
+                "flex cursor-pointer flex-col gap-0.5 rounded-[18px] border-[1.5px] px-4 py-3",
+                mode === o.v ? "border-ink" : "border-line",
+              )}
+            >
+              <span className="flex items-center gap-2 font-semibold">
+                <input
+                  type="radio"
+                  name="approval-mode"
+                  value={o.v}
+                  checked={mode === o.v}
+                  onChange={() => setMode(o.v)}
+                  className="accent-ink"
+                />
+                {o.label}
+              </span>
+              <span className="text-mute text-xs">{o.help}</span>
+            </label>
+          ))}
+        </div>
+        {mode === "over" && (
+          <PillField
+            className="w-full sm:w-[260px]"
+            label={`Annual value from (${fmt.currency})`}
+            inputMode="decimal"
+            value={amount}
+            error={error ?? undefined}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+        )}
+        <div className="flex justify-end">
+          <AppButton type="submit" size="sm" loading={busy}>
+            Save
+          </AppButton>
+        </div>
+      </form>
+    </section>
+  );
+}
 
 function EmailTemplates({ saved }: { saved: ContractEmailTemplates }) {
   const router = useRouter();

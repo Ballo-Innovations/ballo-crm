@@ -15,6 +15,9 @@ import { errorResponse, type ErrorBody } from "@/lib/validation";
 import {
   createContract,
   createTemplate,
+  decideContractApproval,
+  requestContractApproval,
+  setContractApprovalRule,
   deleteDraft,
   duplicateContract,
   generateContractPdf,
@@ -93,6 +96,21 @@ export async function updateDraftAction(
   input: { title?: string; values: MergeValues },
 ) {
   return run(async (user) => (await updateDraft(user, String(id), input)).id);
+}
+
+export async function requestApprovalAction(id: string, input: { note?: string }) {
+  return run(async (user) => (await requestContractApproval(user, String(id), input)).contractId);
+}
+
+export async function decideApprovalAction(
+  id: string,
+  input: { decision: "APPROVE" | "REJECT"; comment?: string },
+) {
+  return run(async (user) => (await decideContractApproval(user, String(id), input)).status);
+}
+
+export async function setApprovalRuleAction(input: { over: number | null }) {
+  return run(async (user) => (await setContractApprovalRule(user, input)).over, ["/settings"]);
 }
 
 export async function deleteDraftAction(id: string) {

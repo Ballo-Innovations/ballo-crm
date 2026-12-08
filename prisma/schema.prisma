@@ -319,6 +319,9 @@ model Organisation {
   commsCapDays           Int                     @default(3)
   /// Templates need a manager's approval before reps can use them.
   templateApproval       Boolean                 @default(false)
+  /// Contracts at or over this annual value (minor units) need a manager's approval before they
+  /// are sent; 0 means every contract, null means no approval.
+  contractApprovalOver   Int?
   tasks                  Task[]
   messageTemplates       MessageTemplate[]
   sequences              Sequence[]
@@ -340,6 +343,7 @@ model Organisation {
   quotes                 Quote[]
   quoteLines             QuoteLine[]
   quoteApprovals         QuoteApproval[]
+  contractApprovals      ContractApproval[]
   discountLimits         DiscountLimit[]
   bookingPages           BookingPage[]
   meetingTypes           MeetingType[]
@@ -936,21 +940,21 @@ model ContractTemplate {
 }
 
 model Contract {
-  id                  String           @id @default(cuid())
-  organisationId      String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation        Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id                  String             @id @default(cuid())
+  organisationId      String             @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation        Organisation       @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   accountId           String
-  account             Account          @relation(fields: [accountId], references: [id])
+  account             Account            @relation(fields: [accountId], references: [id])
   opportunityId       String?
-  opportunity         Opportunity?     @relation(fields: [opportunityId], references: [id])
+  opportunity         Opportunity?       @relation(fields: [opportunityId], references: [id])
   templateId          String
-  template            ContractTemplate @relation(fields: [templateId], references: [id])
+  template            ContractTemplate   @relation(fields: [templateId], references: [id])
   title               String
-  status              ContractStatus   @default(DRAFT)
+  status              ContractStatus     @default(DRAFT)
   annualValue         Int
   startDate           DateTime
   endDate             DateTime
-  renewalNoticeDays   Int              @default(90)
+  renewalNoticeDays   Int                @default(90)
   pdfKey              String? // MinIO object key
   signedPdfKey        String?
   mergeData           Json
@@ -964,15 +968,16 @@ model Contract {
   /// The last 90/60/30 renewal mark the account owner was emailed about.
   renewalNotifiedMark Int?
   /// The contract this one renews; one renewal per contract.
-  renewedFromId       String?          @unique
-  renewedFrom         Contract?        @relation("ContractRenewal", fields: [renewedFromId], references: [id], onDelete: SetNull)
-  renewal             Contract?        @relation("ContractRenewal")
+  renewedFromId       String?            @unique
+  renewedFrom         Contract?          @relation("ContractRenewal", fields: [renewedFromId], references: [id], onDelete: SetNull)
+  renewal             Contract?          @relation("ContractRenewal")
   signers             Signer[]
+  approvals           ContractApproval[]
   /// Who sent it for signature; told when it is signed.
   sentById            String?
-  sentBy              User?            @relation("ContractSentBy", fields: [sentById], references: [id], onDelete: SetNull)
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  sentBy              User?              @relation("ContractSentBy", fields: [sentById], references: [id], onDelete: SetNull)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
   leads               Lead[]
 
   @@index([endDate])
@@ -1895,6 +1900,25 @@ model QuoteApproval {
   decidedAt      DateTime?
 
   @@index([quoteId])
+  @@index([organisationId])
+}
+
+/// A request for a manager to approve a draft contract before it is sent.
+model ContractApproval {
+  id             String         @id @default(cuid())
+  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  contractId     String
+  contract       Contract       @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  requestedById  String
+  note           String?
+  status         ApprovalStatus @default(PENDING)
+  decidedById    String?
+  comment        String?
+  createdAt      DateTime       @default(now())
+  decidedAt      DateTime?
+
+  @@index([contractId])
   @@index([organisationId])
 }
 

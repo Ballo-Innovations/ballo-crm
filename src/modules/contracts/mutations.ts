@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 
-import type { Prisma } from "@prisma/client";
+import { Role, type Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
@@ -17,11 +17,12 @@ import { fireContractSigned } from "@/modules/automation/engine";
 import { emitWebhookEvent } from "@/modules/webhooks/deliver";
 import { createNotifications } from "@/modules/notifications/mutations";
 import { contractSigned } from "@/modules/notifications/service";
+import type { NotificationDraft } from "@/modules/notifications/types";
 import { WON_STAGE } from "@/modules/pipeline/types";
 import { annualValueOf } from "@/modules/quotes/service";
 
 import { formatDate } from "@/lib/dates";
-import { formatMoney, fromMinorUnits } from "@/lib/money";
+import { formatMoney, fromMinorUnits, toMinorUnits } from "@/lib/money";
 import { assertCan, assertRole, can } from "@/lib/rbac";
 import { createOpportunity } from "@/modules/pipeline/mutations";
 
@@ -29,7 +30,9 @@ import { buildContractEmail, parseEmailTemplates, type ContractEmailKind } from 
 import { appUrl } from "./links";
 import { renderContractPdf, stampSignature } from "./pdf";
 import {
+  approvalState,
   canDo,
+  canSendAfterApproval,
   daysUntil,
   decodeSignaturePng,
   extractMergeFields,
@@ -51,7 +54,11 @@ import {
 } from "./service";
 import { objectStore, type ObjectStore } from "./storage";
 import {
+  CONTRACT_APPROVER_ROLES,
   CONTRACT_ROLES,
+  approvalRuleSchema,
+  decideApprovalSchema,
+  requestApprovalSchema,
   REQUIRED_TEMPLATE_FIELDS,
   createContractSchema,
   emailTemplatesSchema,
@@ -271,17 +278,28 @@ export async function updateDraft(user: SessionUser, id: string, input: unknown)
       after: { title: data.title || c.title, values: checked.values, pdfKey: null },
     },
     () =>
-      db.contract.update({
-        where: { id: c.id },
-        data: {
-          title: data.title || c.title,
-          annualValue: checked.annualValue,
-          startDate: checked.startDate,
-          endDate: checked.endDate,
-          mergeData: checked.values,
-          pdfKey: null,
-        },
-        select: SAVED,
+      db.$transaction(async (tx) => {
+        // A changed draft needs approval again: an open or given approval no longer counts.
+        await tx.contractApproval.updateMany({
+          where: { contractId: c.id, status: { in: ["PENDING", "APPROVED"] } },
+          data: {
+            status: "REJECTED",
+            comment: "Withdrawn: the draft was changed.",
+            decidedAt: new Date(),
+          },
+        });
+        return tx.contract.update({
+          where: { id: c.id },
+          data: {
+            title: data.title || c.title,
+            annualValue: checked.annualValue,
+            startDate: checked.startDate,
+            endDate: checked.endDate,
+            mergeData: checked.values,
+            pdfKey: null,
+          },
+          select: SAVED,
+        });
       }),
   );
 }
@@ -475,6 +493,15 @@ export async function sendContract(user: SessionUser, id: string, input: unknown
   });
   if (!contract) throw notFound();
   assertAction(contract.status, "send");
+  const approval = await approvalOf(db, user.organisationId, contract);
+  if (!canSendAfterApproval(approval)) {
+    throw new AppError(
+      "CONFLICT",
+      approval === "PENDING"
+        ? "This contract is waiting for a manager's approval."
+        : "This contract needs a manager's approval before it is sent.",
+    );
+  }
   if (!contract.pdfKey) {
     throw new AppError("CONFLICT", "Generate the PDF before sending it for signature.");
   }
@@ -1067,4 +1094,164 @@ export async function saveEmailTemplates(user: SessionUser, input: unknown) {
         select: { id: true },
       }),
   );
+}
+
+// ---------- Approval before sending ----------
+
+type Tenant = ReturnType<typeof tenantDb>;
+
+async function approvalRule(organisationId: string): Promise<number | null> {
+  const org = await platformDb.organisation.findUnique({
+    where: { id: organisationId },
+    select: { contractApprovalOver: true },
+  });
+  return org?.contractApprovalOver ?? null;
+}
+
+async function approvalOf(
+  db: Tenant,
+  organisationId: string,
+  c: { id: string; annualValue: number },
+) {
+  const latest = await db.contractApproval.findFirst({
+    where: { contractId: c.id },
+    orderBy: { createdAt: "desc" },
+    select: { status: true },
+  });
+  return approvalState(c, await approvalRule(organisationId), latest);
+}
+
+/** Ask a manager to approve a draft before it is sent. Every other manager and admin is told. */
+export async function requestContractApproval(user: SessionUser, id: string, input: unknown) {
+  const db = tenantDb(user.organisationId);
+  assertRole(user, CONTRACT_ROLES);
+  const { note } = parseInput(requestApprovalSchema, input);
+  const c = await db.contract.findUnique({
+    where: { id: String(id) },
+    include: { account: { select: { name: true } } },
+  });
+  if (!c) throw notFound();
+  if (c.status !== "DRAFT")
+    throw new AppError("CONFLICT", "Only a draft can be sent for approval.");
+  const state = await approvalOf(db, user.organisationId, c);
+  if (state === "PENDING")
+    throw new AppError("CONFLICT", "This contract is already waiting for approval.");
+  if (state === "APPROVED")
+    throw new AppError("CONFLICT", "This contract is already approved: send it.");
+  const approval = await withAudit(
+    {
+      actor: user,
+      entity: "ContractApproval",
+      entityId: (a: { id: string }) => a.id,
+      action: "CREATE",
+      after: (a: Record<string, unknown>) => a,
+    },
+    () =>
+      db.contractApproval.create({
+        data: { contractId: c.id, requestedById: user.id, note: note || null },
+        select: { id: true, contractId: true, note: true, status: true },
+      }),
+  );
+  const approvers = await db.membership.findMany({
+    where: { role: { in: [...CONTRACT_APPROVER_ROLES] }, active: true, userId: { not: user.id } },
+    select: { userId: true },
+  });
+  const drafts: NotificationDraft[] = approvers.map((m) => ({
+    userId: m.userId,
+    kind: "APPROVAL_REQUESTED",
+    title: `Approve contract "${c.title}"?`,
+    body: `${user.name ?? "A colleague"} asks you to approve the ${c.account.name} contract before it is sent${note ? `: ${note}` : "."}`,
+    href: `/contracts?open=${c.id}`,
+  }));
+  await createNotifications(user.organisationId, drafts, user.id);
+  return { id: approval.id, contractId: c.id };
+}
+
+/** A manager or admin approves or rejects someone else's request. The requester is told. */
+export async function decideContractApproval(user: SessionUser, id: string, input: unknown) {
+  const db = tenantDb(user.organisationId);
+  assertRole(user, CONTRACT_APPROVER_ROLES);
+  const { decision, comment } = parseInput(decideApprovalSchema, input);
+  const c = await db.contract.findUnique({
+    where: { id: String(id) },
+    select: { id: true, title: true, status: true },
+  });
+  if (!c) throw notFound();
+  const pending = await db.contractApproval.findFirst({
+    where: { contractId: c.id, status: "PENDING" },
+    orderBy: { createdAt: "desc" },
+  });
+  if (c.status !== "DRAFT" || !pending) {
+    throw new AppError("CONFLICT", "This contract is not waiting for approval.");
+  }
+  if (pending.requestedById === user.id) {
+    throw new AppError("FORBIDDEN", "You can't approve your own request. Ask another manager.");
+  }
+  const approve = decision === "APPROVE";
+  await withAudit(
+    {
+      actor: user,
+      entity: "ContractApproval",
+      entityId: pending.id,
+      action: "UPDATE",
+      before: { status: "PENDING" },
+      after: { status: approve ? "APPROVED" : "REJECTED", comment: comment || null },
+    },
+    async () => {
+      // A guarded update, so two managers deciding at once cannot both win.
+      const claimed = await db.contractApproval.updateMany({
+        where: { id: pending.id, status: "PENDING" },
+        data: {
+          status: approve ? "APPROVED" : "REJECTED",
+          decidedById: user.id,
+          comment: comment || null,
+          decidedAt: new Date(),
+        },
+      });
+      if (claimed.count !== 1) throw new AppError("CONFLICT", "Someone else has just decided.");
+      return claimed;
+    },
+  );
+  await createNotifications(
+    user.organisationId,
+    [
+      {
+        userId: pending.requestedById,
+        kind: "INSIGHT",
+        title: approve ? `Contract "${c.title}" approved` : `Contract "${c.title}" rejected`,
+        body: approve
+          ? `${user.name ?? "A manager"} approved it${comment ? `: ${comment}` : ""}. You can send it for signature now.`
+          : `${user.name ?? "A manager"} rejected it: ${comment}`,
+        href: `/contracts?open=${c.id}`,
+      },
+    ],
+    user.id,
+  );
+  return { id: c.id, status: approve ? ("APPROVED" as const) : ("REJECTED" as const) };
+}
+
+/** Settings: the annual value (major units) from which contracts need approval; null is off. */
+export async function setContractApprovalRule(user: SessionUser, input: unknown) {
+  assertRole(user, [Role.ADMIN]);
+  const { over } = parseInput(approvalRuleSchema, input);
+  const { currency } = await getOrganisationLocale(user.organisationId);
+  const minor = over === null ? null : toMinorUnits(over, currency);
+  const before = await approvalRule(user.organisationId);
+  await withAudit(
+    {
+      actor: user,
+      entity: "Organisation",
+      entityId: user.organisationId,
+      action: "UPDATE",
+      before: { contractApprovalOver: before },
+      after: { contractApprovalOver: minor },
+    },
+    () =>
+      tenantDb(user.organisationId).organisation.update({
+        where: { id: user.organisationId },
+        data: { contractApprovalOver: minor },
+        select: { id: true },
+      }),
+  );
+  return { over: minor };
 }

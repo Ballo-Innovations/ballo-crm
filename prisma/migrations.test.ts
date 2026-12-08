@@ -50,7 +50,8 @@ describe("prisma migrations", () => {
     // 101 with Dismissal (E21-05, E21-06).
     // 102 with PromoCode (sign-up with full access).
     // 103 with PublicPage (E21-12), 104 with LeadImport (Lead capture, Imports).
-    expect(models).toHaveLength(104);
+    // 105 with ContractApproval.
+    expect(models).toHaveLength(105);
     // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005); 26 with the lead
     // engine's LeadKind, LeadLawfulBasis, LeadTriage, MessageDirection, IdentityKind,
     // LeadSourceRunStatus, ChannelProvider, ConnectionStatus, IntakeLinkKind, DoNotContactKind;

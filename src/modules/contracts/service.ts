@@ -549,3 +549,32 @@ export function contractRisks(
     return text ? [{ key: r.key, level: r.level, text }] : [];
   });
 }
+
+// ---------- Approval before sending ----------
+
+export type ApprovalState = "NOT_NEEDED" | "NEEDED" | "PENDING" | "APPROVED" | "REJECTED";
+
+/** Whether the organisation's rule asks for approval: null means off, 0 means every contract. */
+export function approvalRequired(annualValue: number, over: number | null): boolean {
+  return over !== null && annualValue >= over;
+}
+
+/**
+ * Where a draft stands on approval, from the organisation's rule and its latest request. A
+ * request decided before the draft was last changed no longer counts.
+ */
+export function approvalState(
+  c: { annualValue: number },
+  over: number | null,
+  latest: { status: "PENDING" | "APPROVED" | "REJECTED" } | null,
+): ApprovalState {
+  if (latest?.status === "PENDING") return "PENDING";
+  if (!approvalRequired(c.annualValue, over)) return "NOT_NEEDED";
+  if (!latest) return "NEEDED";
+  return latest.status;
+}
+
+/** Only these states let a draft be sent. */
+export function canSendAfterApproval(state: ApprovalState): boolean {
+  return state === "NOT_NEEDED" || state === "APPROVED";
+}

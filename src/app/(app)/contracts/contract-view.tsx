@@ -39,8 +39,10 @@ import {
   sendContractAction,
   terminateContractAction,
   voidContractAction,
+  decideApprovalAction,
+  requestApprovalAction,
 } from "@/modules/contracts/actions";
-import { canDo } from "@/modules/contracts/service";
+import { canDo, canSendAfterApproval } from "@/modules/contracts/service";
 import {
   CONTRACT_STATUS_LABEL,
   type ContractDetail,
@@ -129,6 +131,7 @@ export function ContractView({
   const waiting = c.signers.filter((s) => !s.signedAt).length;
   const card = statusCard(c, waiting, fmt);
   const can = (a: Parameters<typeof canDo>[1]) => canSend && canDo(c.status, a);
+  const approved = !c.approval || canSendAfterApproval(c.approval.state);
 
   function act<T>(
     work: () => Promise<{ ok: true; data: T } | { ok: false; error: { message: string } }>,
@@ -190,7 +193,7 @@ export function ContractView({
             Generate PDF
           </AppButton>
         )}
-        {can("send") && c.hasPdf && !sending && (
+        {can("send") && approved && c.hasPdf && !sending && (
           <AppButton variant="hero" icon={Send} onClick={() => setSending(true)}>
             Send for signature
           </AppButton>
@@ -250,6 +253,8 @@ export function ContractView({
           {storageError} The contract is still a draft.
         </p>
       )}
+
+      {c.approval && <ApprovalCard contractId={c.id} approval={c.approval} canRequest={canSend} />}
 
       {sending && (
         <SendForm
@@ -749,5 +754,135 @@ function SendForm({
         </div>
       </div>
     </form>
+  );
+}
+
+const APPROVAL_TITLE: Record<NonNullable<ContractDetail["approval"]>["state"], string> = {
+  NOT_NEEDED: "No approval needed",
+  NEEDED: "Needs a manager's approval",
+  PENDING: "Waiting for approval",
+  APPROVED: "Approved",
+  REJECTED: "Approval rejected",
+};
+
+function ApprovalCard({
+  contractId,
+  approval: a,
+  canRequest,
+}: {
+  contractId: string;
+  approval: NonNullable<ContractDetail["approval"]>;
+  canRequest: boolean;
+}) {
+  const router = useRouter();
+  const [busy, startBusy] = useTransition();
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const asking = canRequest && (a.state === "NEEDED" || a.state === "REJECTED");
+
+  function run(
+    work: () => Promise<
+      { ok: true } | { ok: false; error: { message: string; fields?: Record<string, string> } }
+    >,
+    done: string,
+  ) {
+    setError(null);
+    startBusy(async () => {
+      const res = await work();
+      if (!res.ok) {
+        setError(res.error.fields?.comment ?? res.error.message);
+        return void notify.error(res.error.message);
+      }
+      setText("");
+      notify.success(done);
+      router.refresh();
+    });
+  }
+
+  let detail: string | null = null;
+  if (a.state === "NEEDED")
+    detail = "Contracts of this value need a manager to approve them before they are sent.";
+  if (a.state === "PENDING")
+    detail = `${a.requestedBy ?? "Someone"} asked for approval${a.note ? `: ${a.note}` : "."}`;
+  if (a.state === "APPROVED")
+    detail = `${a.decidedBy ?? "A manager"} approved it${a.comment ? `: ${a.comment}` : ""}. Generate the PDF and send it.`;
+  if (a.state === "REJECTED")
+    detail = a.decidedBy
+      ? `${a.decidedBy} rejected it: ${a.comment ?? ""}`
+      : (a.comment ?? "The request was withdrawn.");
+
+  return (
+    <section
+      aria-label="Approval"
+      className="border-line flex flex-col gap-2 rounded-[22px] border-[1.5px] p-4"
+    >
+      <div className="flex items-center gap-2">
+        <h3 className="flex-1 text-sm font-semibold">{APPROVAL_TITLE[a.state]}</h3>
+        <Pill>Approval</Pill>
+      </div>
+      {detail && <p className="text-mute text-[13px]">{detail}</p>}
+
+      {(asking || a.canDecide) && (
+        <label className="flex flex-col gap-1 text-xs font-semibold">
+          {a.canDecide ? "Comment (needed to reject)" : "Note for the approver (optional)"}
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={2}
+            maxLength={500}
+            aria-invalid={!!error}
+            className="border-line bg-shell rounded-[14px] border-[1.5px] px-3 py-2 text-sm font-normal"
+          />
+        </label>
+      )}
+      {error && (
+        <p role="alert" className="text-danger text-xs">
+          {error}
+        </p>
+      )}
+
+      {asking && (
+        <div className="flex justify-end">
+          <AppButton
+            size="sm"
+            loading={busy}
+            onClick={() =>
+              run(() => requestApprovalAction(contractId, { note: text }), "Approval requested")
+            }
+          >
+            {a.state === "REJECTED" ? "Ask again" : "Ask for approval"}
+          </AppButton>
+        </div>
+      )}
+      {a.canDecide && (
+        <div className="flex justify-end gap-2">
+          <AppButton
+            variant="secondary"
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              run(
+                () => decideApprovalAction(contractId, { decision: "REJECT", comment: text }),
+                "Rejected",
+              )
+            }
+          >
+            Reject
+          </AppButton>
+          <AppButton
+            size="sm"
+            loading={busy}
+            onClick={() =>
+              run(
+                () => decideApprovalAction(contractId, { decision: "APPROVE", comment: text }),
+                "Approved",
+              )
+            }
+          >
+            Approve
+          </AppButton>
+        </div>
+      )}
+    </section>
   );
 }

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  approvalRequired,
+  approvalState,
+  canSendAfterApproval,
   daysUntil,
   decodeSignaturePng,
   displayValues,
@@ -239,5 +242,30 @@ describe("renewals (E7-06)", () => {
   });
   it("isoDate prints the UTC day", () => {
     expect(isoDate(new Date("2027-03-04T23:00:00Z"))).toBe("2027-03-04");
+  });
+});
+
+describe("approval before sending", () => {
+  it("is off when the organisation has no rule", () => {
+    expect(approvalRequired(5_000_00, null)).toBe(false);
+    expect(approvalState({ annualValue: 5_000_00 }, null, null)).toBe("NOT_NEEDED");
+  });
+
+  it("applies to every contract at 0, and from the value otherwise", () => {
+    expect(approvalRequired(0, 0)).toBe(true);
+    expect(approvalRequired(99_99, 100_00)).toBe(false);
+    expect(approvalRequired(100_00, 100_00)).toBe(true);
+  });
+
+  it("follows the latest request, and only approved or not-needed drafts can be sent", () => {
+    expect(approvalState({ annualValue: 1 }, 0, null)).toBe("NEEDED");
+    expect(approvalState({ annualValue: 1 }, 0, { status: "PENDING" })).toBe("PENDING");
+    expect(approvalState({ annualValue: 1 }, 0, { status: "REJECTED" })).toBe("REJECTED");
+    expect(approvalState({ annualValue: 1 }, 0, { status: "APPROVED" })).toBe("APPROVED");
+    expect(canSendAfterApproval("APPROVED")).toBe(true);
+    expect(canSendAfterApproval("NOT_NEEDED")).toBe(true);
+    expect(canSendAfterApproval("NEEDED")).toBe(false);
+    expect(canSendAfterApproval("PENDING")).toBe(false);
+    expect(canSendAfterApproval("REJECTED")).toBe(false);
   });
 });

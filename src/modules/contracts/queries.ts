@@ -20,7 +20,9 @@ import { generateNarrativeResult } from "@/lib/llm";
 import { appUrl } from "./links";
 import { acceptSummary, buildSummaryPrompt, summaryFallback, summaryTask } from "./summary";
 import { parseEmailTemplates, type ContractEmailTemplates } from "./emails";
+import { CONTRACT_APPROVER_ROLES } from "./types";
 import {
+  approvalState,
   CONTRACT_FILTERS,
   contractRisks,
   contractTotals,
@@ -228,9 +230,11 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
       renewal: { select: { id: true, title: true, status: true } },
       template: { select: { name: true, body: true } },
       signers: { orderBy: { order: "asc" } },
+      approvals: { orderBy: { createdAt: "desc" }, take: 1 },
     },
   });
   if (!c) return null;
+  const approval = c.status === "DRAFT" ? await approvalView(db, user, c) : null;
   const sender = can(user, "contracts.send");
   const now = new Date();
   const body = c.body ?? c.template.body;
@@ -261,6 +265,7 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
     renewal: c.renewal,
     risks: c.status === "DRAFT" ? contractRisks(values, c) : [],
     events: eventsOf(c, audit),
+    approval,
     signers: c.signers.map((s) => {
       const state = signingState(s, c.status, c.signers, now);
       return {
@@ -277,6 +282,48 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
         link: sender && state === "ready" ? `${appUrl()}/sign/${s.token}` : null,
       };
     }),
+  };
+}
+
+async function approvalView(
+  db: ReturnType<typeof tenantDb>,
+  user: SessionUser,
+  c: {
+    annualValue: number;
+    approvals: {
+      status: "PENDING" | "APPROVED" | "REJECTED";
+      requestedById: string;
+      decidedById: string | null;
+      note: string | null;
+      comment: string | null;
+    }[];
+  },
+): Promise<ContractDetail["approval"]> {
+  const org = await db.organisation.findFirst({ select: { contractApprovalOver: true } });
+  const latest = c.approvals[0] ?? null;
+  const state = approvalState(c, org?.contractApprovalOver ?? null, latest);
+  if (state === "NOT_NEEDED" && !latest) return null;
+  const ids = [latest?.requestedById, latest?.decidedById].filter((x): x is string => !!x);
+  const people = ids.length
+    ? await db.membership.findMany({
+        where: { userId: { in: ids } },
+        select: { userId: true, user: { select: { name: true, email: true } } },
+      })
+    : [];
+  const nameOf = (id: string | null | undefined) => {
+    const m = people.find((p) => p.userId === id);
+    return m ? (m.user.name ?? m.user.email) : null;
+  };
+  return {
+    state,
+    requestedBy: nameOf(latest?.requestedById),
+    note: latest?.note ?? null,
+    decidedBy: nameOf(latest?.decidedById),
+    comment: latest?.comment ?? null,
+    canDecide:
+      state === "PENDING" &&
+      CONTRACT_APPROVER_ROLES.includes(user.role) &&
+      latest?.requestedById !== user.id,
   };
 }
 
@@ -563,4 +610,12 @@ export async function contractSummary(
     regenerate: opts.regenerate,
   });
   return { text: res.text, ai: res.source !== "fallback" && !res.template };
+}
+
+/** The annual value (minor units) from which contracts need approval; null when off. */
+export async function getApprovalRule(user: SessionUser): Promise<number | null> {
+  const org = await tenantDb(user.organisationId).organisation.findFirst({
+    select: { contractApprovalOver: true },
+  });
+  return org?.contractApprovalOver ?? null;
 }

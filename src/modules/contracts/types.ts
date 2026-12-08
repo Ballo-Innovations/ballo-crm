@@ -94,6 +94,28 @@ export const reasonSchema = z.object({
     .max(500, "Keep it under 500 characters."),
 });
 
+export const requestApprovalSchema = z.object({
+  note: z.string().trim().max(500, "Keep it under 500 characters.").optional().default(""),
+});
+
+export const decideApprovalSchema = z
+  .object({
+    decision: z.enum(["APPROVE", "REJECT"]),
+    comment: z.string().trim().max(500, "Keep it under 500 characters.").optional().default(""),
+  })
+  .refine((v) => v.decision === "APPROVE" || v.comment.length >= 3, {
+    message: "Say why it is rejected, in a few words.",
+    path: ["comment"],
+  });
+
+/** Settings: null turns approval off; 0 means every contract. Value in major units (ZMW). */
+export const approvalRuleSchema = z.object({
+  over: z.union([z.null(), z.coerce.number().min(0, "0 or more").max(1_000_000_000)]),
+});
+
+/** Who may approve a contract before it is sent. */
+export const CONTRACT_APPROVER_ROLES: readonly Role[] = [Role.MANAGER, Role.ADMIN];
+
 export const renewSchema = z.object({ createDeal: z.boolean().optional().default(false) });
 
 const templateBody = z
@@ -175,6 +197,15 @@ export type ContractDetail = ContractRow & {
   renewal: { id: string; title: string; status: ContractStatus } | null;
   risks: { key: string; level: "high" | "medium"; text: string }[];
   events: ContractEvent[];
+  approval: {
+    state: "NOT_NEEDED" | "NEEDED" | "PENDING" | "APPROVED" | "REJECTED";
+    requestedBy: string | null;
+    note: string | null;
+    decidedBy: string | null;
+    comment: string | null;
+    /** The viewer may approve or reject the open request. */
+    canDecide: boolean;
+  } | null;
 };
 
 export type TemplateOption = { id: string; name: string; body: string; fields: string[] };
