@@ -9,6 +9,24 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Teams and reporting lines (E18-02). Settings, Teams: create teams with a manager, nest them,
+  put people in them (one team each) and define territories by region and sector. A manager of
+  a team now sees and edits only the records of their team and the teams below it; a manager of
+  no team, and every organisation without teams, works as before. Moving someone never changes
+  who owns their records. Every change is in the audit log.
+- Team filter on Pipeline, Accounts, Leads, the Sales dashboard and the Forecast (`?team=`).
+- Team targets on the Forecast, beside each rep's, with attainment per team.
+- Dashboard, Team: per-team and per-person scorecards for a month or quarter (won against
+  target, win rate, average deal, days to win, open and stale pipeline, activity in the last 30
+  days, overdue tasks).
+- A new lead nobody owns goes to the least-loaded rep of the team working its territory.
+
+### Changed
+
+- The team on a user or an invitation is now a real team: typing a new name creates it. Existing
+  team names were turned into teams by the migration. The demo seed adds Mwaba Lungu, manager of
+  Copperbelt, inside a Sales Zambia team.
+
 - Leads: every Add lead button and the New lead shortcut now open Lead capture, which has an
   Add one lead button for typing, pasting or photographing a single lead.
 - Forms: the thank-you text now goes to the person as soon as they submit, by email and by
