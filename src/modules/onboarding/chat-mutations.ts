@@ -16,7 +16,7 @@ import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { db as platformDb } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { assertCan } from "@/lib/rbac";
+import { assertCan, can } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { fetchPage } from "@/modules/integrations/web/fetch-page";
 import { webSearch } from "@/modules/integrations/web/search";
@@ -28,11 +28,13 @@ import {
   MAX_TURN_TEXT,
   parseIntent,
   readChat,
+  setupChecklist,
   setupOf,
   stepName,
   toOnboardingInput,
   withUserMessage,
   type ChatState,
+  type SetupChecklist,
   type Intent,
   type TurnContext,
 } from "./chat-service";
@@ -103,6 +105,17 @@ export async function getChat(user: SessionUser): Promise<ChatState> {
   assertCan(user, "admin.manage");
   const org = await orgOf(user);
   return readChat(org.onboardingDraft) ?? initialChat(contextOf(user, org.name));
+}
+
+/**
+ * The dock's "almost set up" checklist (D2), from the saved conversation. Null for anyone but an
+ * admin, and once the organisation is set up: then there is nothing to finish.
+ */
+export async function getSetupChecklist(user: SessionUser): Promise<SetupChecklist | null> {
+  if (!can(user, "admin.manage")) return null;
+  const org = await orgOf(user);
+  if (org.onboardedAt) return null;
+  return setupChecklist(org.onboardingDraft);
 }
 
 /**

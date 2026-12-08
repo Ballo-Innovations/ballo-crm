@@ -26,8 +26,11 @@ import { can, navFor } from "@/lib/rbac";
 import { siteConfig } from "@/lib/site";
 import { initials } from "@/lib/text";
 import { cn } from "@/lib/utils";
+import type { SetupChecklist } from "@/modules/onboarding/chat-service";
 
 const COLLAPSE_KEY = "ballo:sidebar-collapsed";
+/** D2: set once the admin closes the setup checklist, so it does not open by itself again. */
+const SETUP_CLOSED_KEY = "ballo:setup-dock-closed";
 
 const ROLE_LABEL: Record<Role, string> = {
   ADMIN: "Admin",
@@ -76,12 +79,15 @@ export function AppShell({
   user,
   organisation,
   badges = {},
+  setup = null,
   children,
 }: {
   user: ShellUser;
   organisation: ShellOrganisation;
   /** Counts shown beside nav items, by href (Messages: conversations with an unread reply). */
   badges?: Partial<Record<string, number>>;
+  /** D2: an admin's unfinished workspace setup, read from the saved setup chat; else null. */
+  setup?: SetupChecklist | null;
   children: React.ReactNode;
 }) {
   // E20-04, E20-06: the menu in the organisation's words, without its switched-off features.
@@ -106,6 +112,27 @@ export function AppShell({
 
   useEffect(() => setMobileOpen(false), [pathname]);
 
+  // D2: the checklist opens by itself until the admin closes it once.
+  const unfinished = setup !== null;
+  const closedKey = `${SETUP_CLOSED_KEY}:${organisation.name}`;
+  useEffect(() => {
+    if (!unfinished) return;
+    try {
+      if (localStorage.getItem(closedKey) !== "1") setBrutusOpen(true);
+    } catch {
+      setBrutusOpen(true);
+    }
+  }, [unfinished, closedKey]);
+  const closeBrutus = useCallback(() => {
+    setBrutusOpen(false);
+    if (!unfinished) return;
+    try {
+      localStorage.setItem(closedKey, "1");
+    } catch {
+      /* storage unavailable: it opens again next visit */
+    }
+  }, [unfinished, closedKey]);
+
   useEffect(() => {
     if (!mobileOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMobileOpen(false);
@@ -124,7 +151,7 @@ export function AppShell({
         setBrutusOpen((o) => !o);
       }
       // Escape closes an open record first; Brutus closes on the next one.
-      if (e.key === "Escape" && !openModal()) setBrutusOpen(false);
+      if (e.key === "Escape" && !openModal()) closeBrutus();
     };
     window.addEventListener("keydown", onKey);
     const onAsk = () => setBrutusOpen(true);
@@ -133,7 +160,7 @@ export function AppShell({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener(BRUTUS_ASK, onAsk);
     };
-  }, []);
+  }, [closeBrutus]);
 
   function toggleCollapsed() {
     setCollapsed((c) => {
@@ -361,7 +388,7 @@ export function AppShell({
           {/* scrim behind the Brutus sheet (phone only) */}
           <div
             aria-hidden
-            onClick={() => setBrutusOpen(false)}
+            onClick={closeBrutus}
             className={cn(
               // Above an open record (z-40), so Brutus can open over it.
               "fixed inset-0 z-[45] bg-black/30 transition-opacity duration-300 md:hidden",
@@ -380,11 +407,20 @@ export function AppShell({
             )}
           >
             <div className="h-full md:w-[400px] md:translate-x-[14px]">
-              <BrutusIsland open={brutusOpen} onClose={() => setBrutusOpen(false)} />
+              <BrutusIsland
+                open={brutusOpen}
+                onClose={closeBrutus}
+                setup={setup}
+                company={organisation.name}
+              />
             </div>
           </div>
         </div>
-        <BrutusFloatingButton open={brutusOpen} onOpen={() => setBrutusOpen(true)} />
+        <BrutusFloatingButton
+          open={brutusOpen}
+          onOpen={() => setBrutusOpen(true)}
+          setupUnfinished={unfinished}
+        />
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} nav={nav} role={user.role} />
       </div>
     </BrutusOpener.Provider>
