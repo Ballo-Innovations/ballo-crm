@@ -142,3 +142,37 @@ export type EngagementMonth = {
   byType: Record<EngagementType, number>;
   byGroup: Record<EngagementChartGroup, number>;
 };
+
+// ---------- Engagement and won deals (PRD "Experiential engagement analytics") ----------
+
+/** How far before a deal's close date its account's engagement counts towards that deal. */
+export const CONVERSION_LOOKBACK_DAYS = 180;
+/** Closed deals from this many days back are in the analysis. */
+export const CONVERSION_WINDOW_DAYS = 365;
+/** Fewer closed deals than this in a group and the takeaway does not lean on it. */
+export const CONVERSION_MIN_DEALS = 3;
+
+/** Touches in the lookback window, bucketed. Every engagement type counts as a touch. */
+export const TOUCH_BUCKETS = [
+  { key: "none", label: "No touches", min: 0, max: 0 },
+  { key: "few", label: "1 to 2", min: 1, max: 2 },
+  { key: "some", label: "3 to 5", min: 3, max: 5 },
+  { key: "many", label: "6 or more", min: 6, max: Number.POSITIVE_INFINITY },
+] as const;
+export type TouchBucket = (typeof TOUCH_BUCKETS)[number]["key"];
+
+/** Won, lost and won share of closed deals; `rate` is null when none closed. */
+export type ConversionRate = { won: number; lost: number; rate: number | null };
+
+export type EngagementConversion = {
+  /** Closed deals analysed. */
+  closed: number;
+  /** Win rate of closed deals whose account had that kind of experience before close. */
+  byType: { type: LoggableType; rate: ConversionRate }[];
+  /** Closed deals whose account had none of the experiences (tour, demo, event, meeting). */
+  noExperience: ConversionRate;
+  /** Win rate by the number of touches of any kind before close. */
+  byTouches: { bucket: TouchBucket; label: string; rate: ConversionRate }[];
+  /** The experience with the highest win rate on enough deals, and how it compares. */
+  best: { type: LoggableType; rate: number; multiple: number | null } | null;
+};

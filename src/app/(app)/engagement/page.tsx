@@ -4,8 +4,10 @@ import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
+import { EngagementConversionCard } from "@/components/charts/engagement-conversion";
 import {
   engagementByMonth,
+  engagementConversionFor,
   listAccountChoices,
   listEngagementEvents,
 } from "@/modules/engagement/queries";
@@ -34,17 +36,20 @@ export default async function EngagementPage({
   const params = parseEngagementListParams(raw);
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
   const canLog = can(user, "engagement.log");
-  const [result, months, accounts] = await Promise.all([
+  const [result, months, accounts, conversion] = await Promise.all([
     listEngagementEvents(user, params),
     // E3-06: a chart that fails to load must not take the event log down with it.
     engagementByMonth(user, params).catch(() => "error" as const),
     canLog && openId === "new" ? listAccountChoices(user) : [],
+    // Engagement and won deals: like the chart, a failure here leaves the log working.
+    engagementConversionFor(user).catch(() => "error" as const),
   ]);
 
   return (
     <>
       <SectionHeader />
       <EngagementChartCard months={months} filtered={!!params.q || params.types.length > 0} />
+      <EngagementConversionCard data={conversion} />
       <EngagementLog
         params={params}
         result={result}

@@ -7,19 +7,28 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 
-import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
+import { LOST_STAGE, OPEN_STAGE_FILTER, WON_STAGE } from "@/modules/pipeline/types";
 
 import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
-import { accountReadFilter, type RbacUser } from "@/lib/rbac";
+import { accountReadFilter, opportunityReadFilter, type RbacUser } from "@/lib/rbac";
 
-import { chartWindowStart, engagementWeight, monthlyEngagement, pageCount } from "./service";
+import {
+  chartWindowStart,
+  engagementConversion,
+  engagementWeight,
+  monthlyEngagement,
+  pageCount,
+} from "./service";
 import {
   ENGAGEMENT_PAGE_SIZE,
   type AccountChoice,
   type EngagementListParams,
   type EngagementListResult,
   type EngagementMonth,
+  CONVERSION_LOOKBACK_DAYS,
+  CONVERSION_WINDOW_DAYS,
+  type EngagementConversion,
 } from "./types";
 
 /** Every word must appear in the title, the account name or the contact's name. */
@@ -168,4 +177,44 @@ export async function listAccountChoices(user: RbacUser): Promise<AccountChoice[
     contacts: a.contacts.map((c) => ({ id: c.id, name: `${c.firstName} ${c.lastName}` })),
     opportunities: a.opportunities,
   }));
+}
+
+/**
+ * Engagement and won deals: deals the user may see that closed (won or lost) in the last
+ * `CONVERSION_WINDOW_DAYS`, against the engagement on their accounts in the lookback before
+ * each close. The arithmetic is `engagementConversion`.
+ */
+export async function engagementConversionFor(
+  user: RbacUser,
+  now: Date = new Date(),
+): Promise<EngagementConversion> {
+  const db = tenantDb(user.organisationId);
+  const day = 24 * 60 * 60 * 1000;
+  const from = new Date(now.getTime() - CONVERSION_WINDOW_DAYS * day);
+  const deals = await db.opportunity.findMany({
+    where: {
+      AND: [
+        opportunityReadFilter(user),
+        { stage: { in: [WON_STAGE, LOST_STAGE] }, closeDate: { gte: from, lte: now } },
+      ],
+    },
+    select: { accountId: true, stage: true, closeDate: true },
+  });
+  if (!deals.length) return engagementConversion([], []);
+  const accountIds = [...new Set(deals.map((d) => d.accountId))];
+  const events = await db.engagementEvent.findMany({
+    where: {
+      accountId: { in: accountIds },
+      occurredAt: { gte: new Date(from.getTime() - CONVERSION_LOOKBACK_DAYS * day), lte: now },
+    },
+    select: { accountId: true, type: true, occurredAt: true },
+  });
+  return engagementConversion(
+    deals.map((d) => ({
+      accountId: d.accountId,
+      won: d.stage === WON_STAGE,
+      closeDate: d.closeDate,
+    })),
+    events,
+  );
 }

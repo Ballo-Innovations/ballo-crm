@@ -17,6 +17,12 @@ import {
   type EngagementListParams,
   type EngagementMonth,
   type LoggableType,
+  CONVERSION_LOOKBACK_DAYS,
+  CONVERSION_MIN_DEALS,
+  TOUCH_BUCKETS,
+  type ConversionRate,
+  type EngagementConversion,
+  type TouchBucket,
 } from "./types";
 
 // ---------- Engagement score (scoring spec, "Engagement score e") ----------
@@ -225,4 +231,84 @@ export function monthlyEngagement(
     if (group) row.byGroup[group.key] += 1;
   }
   return [...rows.values()];
+}
+
+// ---------- Engagement and won deals (PRD "Experiential engagement analytics") ----------
+
+function conversionRate(outcomes: readonly boolean[]): ConversionRate {
+  const won = outcomes.filter(Boolean).length;
+  const lost = outcomes.length - won;
+  return { won, lost, rate: outcomes.length ? won / outcomes.length : null };
+}
+
+/**
+ * How engagement goes with winning. Takes deals closed in the last `CONVERSION_WINDOW_DAYS`
+ * (won or lost) and the engagement on their accounts; an event counts for a deal when it
+ * happened in the `CONVERSION_LOOKBACK_DAYS` up to and including the close date, so nothing
+ * logged after the decision is credited with it. Pure.
+ */
+export function engagementConversion(
+  deals: readonly { accountId: string; won: boolean; closeDate: Date }[],
+  events: readonly { accountId: string; type: EngagementType; occurredAt: Date }[],
+): EngagementConversion {
+  const byAccount = new Map<string, { type: EngagementType; at: number }[]>();
+  for (const e of events) {
+    const list = byAccount.get(e.accountId) ?? [];
+    list.push({ type: e.type, at: e.occurredAt.getTime() });
+    byAccount.set(e.accountId, list);
+  }
+
+  const typeOutcomes = new Map<LoggableType, boolean[]>(LOGGABLE_TYPES.map((t) => [t, []]));
+  const none: boolean[] = [];
+  const touchOutcomes = new Map<TouchBucket, boolean[]>(TOUCH_BUCKETS.map((b) => [b.key, []]));
+
+  for (const d of deals) {
+    const end = d.closeDate.getTime();
+    const start = end - CONVERSION_LOOKBACK_DAYS * DAY_MS;
+    const before = (byAccount.get(d.accountId) ?? []).filter((e) => e.at >= start && e.at <= end);
+    const kinds = new Set(before.map((e) => e.type));
+    let experienced = false;
+    for (const t of LOGGABLE_TYPES) {
+      if (kinds.has(t)) {
+        typeOutcomes.get(t)!.push(d.won);
+        experienced = true;
+      }
+    }
+    if (!experienced) none.push(d.won);
+    const bucket = TOUCH_BUCKETS.find((b) => before.length >= b.min && before.length <= b.max)!;
+    touchOutcomes.get(bucket.key)!.push(d.won);
+  }
+
+  const byType = LOGGABLE_TYPES.map((type) => ({
+    type,
+    rate: conversionRate(typeOutcomes.get(type)!),
+  }));
+  const noExperience = conversionRate(none);
+
+  const eligible = byType
+    .filter((r) => r.rate.won + r.rate.lost >= CONVERSION_MIN_DEALS && r.rate.rate !== null)
+    .sort((a, b) => b.rate.rate! - a.rate.rate!);
+  const top = eligible[0];
+  const best = top
+    ? {
+        type: top.type,
+        rate: top.rate.rate!,
+        multiple:
+          noExperience.rate && noExperience.won + noExperience.lost >= CONVERSION_MIN_DEALS
+            ? Math.round((top.rate.rate! / noExperience.rate) * 10) / 10
+            : null,
+      }
+    : null;
+
+  return {
+    closed: deals.length,
+    byType,
+    noExperience,
+    byTouches: TOUCH_BUCKETS.map((b) => ({
+      bucket: b.key,
+      label: b.label,
+      rate: conversionRate(touchOutcomes.get(b.key)!),
+    })),
+    best,
+  };
 }
