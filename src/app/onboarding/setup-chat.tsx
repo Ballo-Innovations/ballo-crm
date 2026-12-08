@@ -212,7 +212,31 @@ function PreviewApp({
   );
 }
 
-export function SetupChat({ initial, company }: { initial: ChatState; company: string }) {
+type TurnResult = { ok: true; data: ChatState } | { ok: false; error: { message: string } };
+type FinishResult = { ok: true } | { ok: false; error: { message: string } } | null | undefined;
+
+/**
+ * In the sign-up flow it is the whole page and works on the session's organisation. The sidebar's
+ * "New workspace" dialog embeds it instead (`embedded`), with its own turn and finish (for the
+ * new organisation, not the session's), its own "Finish later" and the step for its step bar.
+ */
+export function SetupChat({
+  initial,
+  company,
+  embedded = false,
+  turn = (input) => chatTurnAction(input),
+  finish = () => finishChatAction(),
+  onLater,
+  onStep,
+}: {
+  initial: ChatState;
+  company: string;
+  embedded?: boolean;
+  turn?: (input: { text: string }) => Promise<TurnResult>;
+  finish?: () => Promise<FinishResult>;
+  onLater?: () => void;
+  onStep?: (step: number, done: boolean) => void;
+}) {
   const [state, setState] = useState(initial);
   const [prev, setPrev] = useState<Preview | null>(null);
   const [flash, setFlash] = useState<Flash>(null);
@@ -249,7 +273,7 @@ export function SetupChat({ initial, company }: { initial: ChatState; company: s
     // Shown at once; the reply replaces it.
     setState((st) => ({ ...st, messages: [...st.messages, { who: "u", text: said }] }));
     startTurn(async () => {
-      const res = await chatTurnAction({ text: said });
+      const res = await turn({ text: said });
       if (!res.ok) {
         setState((st) => ({ ...st, messages: st.messages.slice(0, -1) }));
         setText(said);
@@ -266,7 +290,7 @@ export function SetupChat({ initial, company }: { initial: ChatState; company: s
   function enter() {
     setError(null);
     startEnter(async () => {
-      const res = await finishChatAction();
+      const res = await finish();
       if (res && !res.ok) {
         setError(res.error.message);
         notify.error(res.error.message);
@@ -281,6 +305,9 @@ export function SetupChat({ initial, company }: { initial: ChatState; company: s
   const answers = state.suggestions.filter((x) => x.kind !== "adjust");
   const adjusts = state.suggestions.filter((x) => x.kind === "adjust");
   const done = state.step === 3 && !state.pending;
+  useEffect(() => {
+    onStep?.(state.step, done);
+  }, [onStep, state.step, done]);
   const placeholder =
     state.pending === "rename"
       ? `e.g. ${state.stages[1] ?? state.stages[0] ?? "Stage"} to Open day`
@@ -294,7 +321,7 @@ export function SetupChat({ initial, company }: { initial: ChatState; company: s
           ][state.step];
 
   return (
-    <div className={s.page}>
+    <div className={cn(s.page, embedded && s.embedded)}>
       <section className={s.stage} aria-label="Your workspace, being built" aria-hidden>
         <div className={cn(s.tilt, done && !busy && s.flat)}>
           <PreviewApp p={preview} prev={prev} flash={flash} company={company} />
@@ -306,15 +333,26 @@ export function SetupChat({ initial, company }: { initial: ChatState; company: s
           <BrutusAvatar size={34} state={busy ? "thinking" : entering ? "typing" : "idle"} />
           <h1>Brutus</h1>
           <span className={s.badge}>Setup</span>
-          <form action={signOutAction} className="ml-auto">
+          {onLater ? (
             <button
-              type="submit"
-              className={s.later}
-              title="Your answers are saved. Sign in again to carry on."
+              type="button"
+              onClick={onLater}
+              className={cn(s.later, "ml-auto")}
+              title="Your answers are saved. Open this workspace from the sidebar to carry on."
             >
               Finish later
             </button>
-          </form>
+          ) : (
+            <form action={signOutAction} className="ml-auto">
+              <button
+                type="submit"
+                className={s.later}
+                title="Your answers are saved. Sign in again to carry on."
+              >
+                Finish later
+              </button>
+            </form>
+          )}
         </header>
         <div className={s.body}>
           <div className={s.log} ref={log} aria-live="polite" aria-busy={busy}>

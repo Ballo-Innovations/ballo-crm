@@ -7,6 +7,7 @@ import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { AppError } from "@/lib/errors";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { organisationAccess } from "@/lib/organisation-access";
@@ -42,6 +43,22 @@ export async function listMyOrganisations(user: SessionUser): Promise<Organisati
 }
 
 /** The organisation the session is in, or null when it no longer exists. */
+/**
+ * The session user as they are in another organisation they belong to, without moving the
+ * session: the "New workspace" dialog sets up a new organisation while the app stays open on
+ * the current one. Refused (NOT_FOUND) when they are not an active member or it is suspended.
+ */
+export async function memberIn(user: SessionUser, organisationId: string): Promise<SessionUser> {
+  const m = await db.membership.findFirst({
+    where: { userId: user.id, organisationId, active: true },
+    select: { role: true, teamId: true, organisation: { select: { status: true } } },
+  });
+  if (!m || m.organisation.status === "SUSPENDED") {
+    throw new AppError("NOT_FOUND", "That workspace isn't available.");
+  }
+  return { ...user, organisationId, role: m.role, teamId: m.teamId };
+}
+
 export async function getCurrentOrganisation(
   user: SessionUser,
   now: Date = new Date(),

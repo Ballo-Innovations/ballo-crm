@@ -629,6 +629,13 @@
   outline-offset: 2px;
 }
 
+/* Inside the "New workspace" dialog: fills the dialog instead of the screen. */
+.page.embedded {
+  height: 100%;
+  min-height: 0;
+  border-radius: 0 0 28px 28px;
+}
+
 @media (max-width: 1000px) {
   .page {
     grid-template-columns: 1fr 380px;
@@ -646,6 +653,9 @@
   .island {
     height: 100dvh;
     border-radius: 0;
+  }
+  .page.embedded .island {
+    height: 100%;
   }
   .b {
     font-size: 21px;
