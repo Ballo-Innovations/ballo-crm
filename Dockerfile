@@ -24,6 +24,8 @@ RUN pnpm build
 
 FROM deps AS migrate
 COPY tsconfig.json ./
+# The seed imports a few app modules (starter templates, sector types).
+COPY src ./src
 CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
 
 FROM base AS runner
