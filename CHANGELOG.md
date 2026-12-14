@@ -16,6 +16,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Calling from the app (Call on a contact or a lead): the call is logged when it ends with its
+  start time, length and outcome (Answered, No answer, Busy, Voicemail), nothing to type. The
+  rep is then asked for a note and a next task. A call list (Leads, and Tasks) goes through the
+  leads of the current filter or the rep's call tasks that are due, one after another. A saved
+  voicemail message can be left with one click where the phone provider supports it. Someone
+  on the do-not-contact list cannot be called. Calls go to the test phone service until a
+  provider's address and key are set.
 - Export for QuickBooks and Sage (Invoices and Payments, Export): beside the spreadsheet CSV,
   the lists now export as a file laid out for QuickBooks or for Sage. Invoices go line by line
   with their tax; payments go with the invoice they paid. Drafts, void invoices and payments

@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { CallListButton } from "@/components/calls/call-dialog";
 import { notify } from "@/components/feedback/notify";
 import { EmptyState } from "@/components/shared/page-states";
 import { TaskRow } from "@/components/tasks/task-row";
@@ -50,6 +51,7 @@ export function TasksBoard({ tasks }: { tasks: MyTasks }) {
             ? "Nothing open."
             : `${open} open${tasks.buckets.overdue.length ? `, ${tasks.buckets.overdue.length} overdue` : ""}.`}
         </p>
+        <CallListButton source="tasks" label="Call through my call tasks" />
         {tasks.canSeeTeam && (
           <div
             role="tablist"

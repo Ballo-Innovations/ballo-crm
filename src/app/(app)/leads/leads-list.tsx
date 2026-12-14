@@ -18,6 +18,7 @@ import {
   useAssistFill,
   useSpeechSupported,
 } from "@/components/assist/input-views";
+import { CallListButton } from "@/components/calls/call-dialog";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
@@ -371,6 +372,7 @@ export function LeadsList({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <ExportCsvButton entity="leads" query={leadListToQuery(view)} />
+                <CallListButton source="leads" params={{ q: view.q, status: view.status }} />
                 {canCreate && <ImportLeadsDialog />}
                 {canCreate && (
                   <AppButton

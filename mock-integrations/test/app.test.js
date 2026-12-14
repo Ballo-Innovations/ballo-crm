@@ -201,6 +201,33 @@ describe("POST /telephony/call", () => {
   });
 });
 
+describe("telephony outcomes (E14-11)", () => {
+  test("an ordinary number is answered; 01, 02 and 03 are not answered, busy and voicemail", async () => {
+    const { url } = await startMock();
+    const outcomeOf = async (to, extra = {}) =>
+      (await post(`${url}/telephony/call`, { to, from: "0211234567", ...extra })).json();
+    assert.equal((await outcomeOf("+260971234567")).outcome, "ANSWERED");
+    const missed = await outcomeOf("+260971234501");
+    assert.deepEqual(
+      [missed.outcome, missed.durationSeconds, missed.voicemailLeft],
+      ["NO_ANSWER", 0, false],
+    );
+    assert.equal((await outcomeOf("+260971234502")).outcome, "BUSY");
+    const voicemail = await outcomeOf("+260971234503", { voicemail: "Please call me back." });
+    assert.deepEqual([voicemail.outcome, voicemail.voicemailLeft], ["VOICEMAIL", true]);
+  });
+
+  test("a call can be read back by its id; an unknown id is 404", async () => {
+    const { url } = await startMock();
+    const placed = await (
+      await post(`${url}/telephony/call`, { to: "+260971234567", from: "0211234567" })
+    ).json();
+    const read = await (await fetch(`${url}/telephony/calls/${placed.callId}`)).json();
+    assert.deepEqual(read, placed);
+    assert.equal((await fetch(`${url}/telephony/calls/nope`)).status, 404);
+  });
+});
+
 describe("POST /erp/orders", () => {
   const order = {
     externalRef: "deal_123",

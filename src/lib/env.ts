@@ -41,6 +41,13 @@ const envSchema = z.object({
   LIPILA_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
   LIPILA_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   LIPILA_WEBHOOK_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  // Live calling (E14-11): used only when INTEGRATION_MODE=live; without them calls use the mock.
+  TELEPHONY_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
+  TELEPHONY_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
+  /** The line calls go out from, in international form. */
+  TELEPHONY_FROM_NUMBER: z.preprocess(blankToUndefined, z.string().optional()),
+  /** "true" where the provider can leave a saved voicemail message. */
+  TELEPHONY_VOICEMAIL: z.preprocess(blankToUndefined, z.enum(["true", "false"]).optional()),
   // Lead engine web search (E13-07), live mode only: Brave first, Google Programmable Search as
   // the fallback. Blank keys = the fixture mock.
   BRAVE_SEARCH_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),

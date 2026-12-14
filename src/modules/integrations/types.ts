@@ -19,9 +19,30 @@ export interface SmsAdapter {
   send(to: string, body: string): Promise<{ id: string; status: SmsStatus }>;
 }
 
+/** How a call ended (E14-11). */
+export const CALL_OUTCOMES = ["ANSWERED", "NO_ANSWER", "BUSY", "VOICEMAIL"] as const;
+export type CallOutcome = (typeof CALL_OUTCOMES)[number];
+
+/** `voicemail`: the saved message to leave if nobody picks up, where the provider can. */
+export type CallOptions = { voicemail?: string };
+
+/**
+ * What the provider says about one call. A call that is still ringing or in progress has
+ * `ended: false`; `status(callId)` is asked again until it has ended. The mock answers with a
+ * call that has already ended (E9-06).
+ */
+export type CallState = {
+  callId: string;
+  durationSeconds?: number;
+  outcome?: CallOutcome;
+  ended?: boolean;
+  startedAt?: string;
+  voicemailLeft?: boolean;
+};
+
 export interface TelephonyAdapter {
-  /** `durationSeconds`: the mock returns a completed call with its length (E9-06). */
-  call(to: string, from: string): Promise<{ callId: string; durationSeconds?: number }>;
+  call(to: string, from: string, opts?: CallOptions): Promise<CallState>;
+  status(callId: string): Promise<CallState>;
 }
 
 export interface ErpAdapter {
@@ -237,7 +258,7 @@ export const ADAPTER_NAMES = [
 ] as const satisfies readonly AdapterName[];
 
 /** Which backend served a call: the mock-integrations service, BalloAds or Lipila (live). */
-export type AdapterProvider = "mock" | "balloads" | "lipila" | "webhook";
+export type AdapterProvider = "mock" | "balloads" | "lipila" | "webhook" | "telephony";
 
 export type IntegrationMode = "mock" | "live";
 

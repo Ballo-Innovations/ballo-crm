@@ -460,6 +460,8 @@ model Membership {
   leadAlertEmail   Boolean            @default(true)
   /// E13-48: the 08:00 digest of leads waiting, for managers and admins.
   leadDigest       Boolean            @default(true)
+  /// E14-11: the message this person leaves when a call goes to voicemail.
+  voicemailMessage String?
 
   @@unique([userId, organisationId])
   @@index([organisationId])

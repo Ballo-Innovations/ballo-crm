@@ -7,6 +7,7 @@ import {
   mapEspfStatus,
   parseEmailResponse,
   parseSmsResponse,
+  parseCallState,
   parseWhatsAppResponse,
   pickString,
   requireString,
@@ -15,6 +16,8 @@ import type {
   AccountingAdapter,
   AccountingCustomer,
   AccountingInvoiceDraft,
+  CallOptions,
+  CallState,
   ChatAdapter,
   ChatMessage,
   EmailAdapter,
@@ -72,13 +75,59 @@ export class MockSmsAdapter extends MockBase implements SmsAdapter {
 }
 
 export class MockTelephonyAdapter extends MockBase implements TelephonyAdapter {
-  async call(to: string, from: string): Promise<{ callId: string; durationSeconds?: number }> {
-    const body = await this.post("/telephony/call", { to, from });
-    const callId = requireString(body, ["callId", "id"], "call id");
-    const seconds = Number(pickString(body, ["durationSeconds"]));
-    return Number.isFinite(seconds) && seconds >= 0
-      ? { callId, durationSeconds: seconds }
-      : { callId };
+  async call(to: string, from: string, opts: CallOptions = {}): Promise<CallState> {
+    const body = await this.post(
+      "/telephony/call",
+      opts.voicemail ? { to, from, voicemail: opts.voicemail } : { to, from },
+    );
+    return parseCallState(body);
+  }
+
+  async status(callId: string): Promise<CallState> {
+    return parseCallState(await this.get(`/telephony/calls/${encodeURIComponent(callId)}`), callId);
+  }
+}
+
+export type HttpTelephonyOptions = {
+  apiUrl: string;
+  apiKey?: string;
+  http: HttpClient;
+  timeoutMs?: number;
+};
+
+/**
+ * Live calling (E14-11): a small HTTP contract a telephony provider, or a bridge to one, serves:
+ * `POST {apiUrl}/calls { to, from, voicemail? }` places a call and answers with its id and
+ * state; `GET {apiUrl}/calls/{id}` answers with its state. `Authorization: Bearer {apiKey}`.
+ */
+export class HttpTelephonyAdapter implements TelephonyAdapter {
+  constructor(private readonly opts: HttpTelephonyOptions) {}
+
+  private headers(): Record<string, string> | undefined {
+    return this.opts.apiKey ? { authorization: `Bearer ${this.opts.apiKey}` } : undefined;
+  }
+
+  async call(to: string, from: string, opts: CallOptions = {}): Promise<CallState> {
+    const res = await this.opts.http({
+      method: "POST",
+      url: joinUrl(this.opts.apiUrl, "/calls"),
+      headers: this.headers(),
+      body: opts.voicemail ? { to, from, voicemail: opts.voicemail } : { to, from },
+      timeoutMs: this.opts.timeoutMs,
+    });
+    assertOk(res);
+    return parseCallState(res.body);
+  }
+
+  async status(callId: string): Promise<CallState> {
+    const res = await this.opts.http({
+      method: "GET",
+      url: joinUrl(this.opts.apiUrl, `/calls/${encodeURIComponent(callId)}`),
+      headers: this.headers(),
+      timeoutMs: this.opts.timeoutMs,
+    });
+    assertOk(res);
+    return parseCallState(res.body, callId);
   }
 }
 

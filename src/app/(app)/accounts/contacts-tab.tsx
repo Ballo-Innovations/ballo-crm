@@ -1,5 +1,6 @@
 "use client";
 
+import { CallDialog } from "@/components/calls/call-dialog";
 import { useWord } from "@/components/industry/industry-provider";
 import { useRef, useState, useTransition } from "react";
 import {
@@ -38,7 +39,7 @@ import { formatPhone } from "@/modules/accounts/service";
 import { CONTACT_FIELDS } from "@/modules/assist/types";
 import { checkDuplicatesAction, fillBlanksAction } from "@/modules/duplicates/actions";
 import type { DuplicateMatch } from "@/modules/duplicates/queries";
-import { callContactAction, smsContactAction } from "@/modules/integrations/actions";
+import { smsContactAction } from "@/modules/integrations/actions";
 import { SMS_MAX } from "@/modules/integrations/types";
 import { smsSizeLabel, unfilledFieldsError } from "@/modules/templates/service";
 import { STANCE_LABEL, STANCES, type ContactRow } from "@/modules/accounts/types";
@@ -248,26 +249,11 @@ function ContactComms({ contact }: { contact: ContactRow }) {
   const [composing, setComposing] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [calling, startCall] = useTransition();
+  const [calling, setCalling] = useState(false);
   const [sending, startSend] = useTransition();
   const name = fullName(contact);
   const noPhone = !contact.phone;
   const why = noPhone ? "Add a phone number to call or text" : undefined;
-
-  function call() {
-    startCall(async () => {
-      const res = await callContactAction(contact.id);
-      if (!res.ok) {
-        notify.error(res.error.message);
-        return;
-      }
-      const { duration } = res.data;
-      notify.success(
-        duration ? `Call with ${name} logged · ${duration}` : `Call with ${name} logged`,
-      );
-      router.refresh();
-    });
-  }
 
   function send(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -299,13 +285,12 @@ function ContactComms({ contact }: { contact: ContactRow }) {
           variant="tertiary"
           size="sm"
           icon={PhoneCall}
-          disabled={noPhone || calling}
-          loading={calling}
-          onClick={call}
+          disabled={noPhone}
+          onClick={() => setCalling(true)}
           title={why}
           aria-label={`Call ${name}`}
         >
-          {calling ? "Calling…" : "Call"}
+          Call
         </AppButton>
         <AppButton
           variant="tertiary"
@@ -321,6 +306,18 @@ function ContactComms({ contact }: { contact: ContactRow }) {
         </AppButton>
         {noPhone && <span className="text-mute self-center text-xs">No phone number</span>}
       </div>
+      {contact.phone && (
+        <CallDialog
+          open={calling}
+          onOpenChange={setCalling}
+          person={{
+            target: { type: "contact", id: contact.id },
+            name,
+            about: null,
+            phone: contact.phone,
+          }}
+        />
+      )}
       {composing && (
         <form onSubmit={send} className="flex flex-col gap-1.5" noValidate>
           <div className="flex flex-wrap items-end justify-between gap-2">
