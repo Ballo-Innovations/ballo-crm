@@ -26,6 +26,7 @@ import {
 } from "@/components/customfields/custom-list";
 import { Pagination } from "@/components/shared/pagination";
 import { useSectors } from "@/components/sectors/sectors-provider";
+import { Pill } from "@/components/shared/pills";
 import { useFormat } from "@/components/shared/organisation-locale";
 import { listParamsToQuery, toggleSort } from "@/modules/accounts/service";
 import { sectorFilterOptions } from "@/modules/sectors/service";
@@ -45,7 +46,6 @@ import {
 
 import { AccountCards } from "./account-cards";
 import { BulkBar } from "./bulk-bar";
-import { LifecycleStatus } from "./lifecycle-status";
 
 import { AccountDrawer, type OverviewState } from "./account-drawer";
 import { AccountForm } from "./account-form";
@@ -130,9 +130,7 @@ const COLUMNS = ({
     key: "lifecycle",
     header: "Lifecycle",
     sortKey: "lifecycle",
-    cell: (r) => (
-      <LifecycleStatus lifecycle={r.lifecycle} label={LIFECYCLE_LABEL[r.lifecycle]} />
-    ),
+    cell: (r) => <Pill strong={r.lifecycle === "AT_RISK"}>{LIFECYCLE_LABEL[r.lifecycle]}</Pill>,
   },
   { key: "owner", header: "Owner", sortKey: "owner", lowPriority: true, cell: (r) => r.owner },
   {
