@@ -23,10 +23,14 @@ import {
   WORKED_LEAD_STATUSES,
   type LeadListParams,
   CLOSED_STAGES,
+  DEFAULT_PIPELINES,
   DEFAULT_STAGES,
   DefaultStage,
   LOST_STAGE,
+  MAIN_PIPELINE,
   MAX_STAGE_NAME,
+  type PipelineDef,
+  STAGE_KEY_PATTERN,
   type StageConfig,
   type StageKey,
   type StageRow,
@@ -165,23 +169,80 @@ function keyWords(key: StageKey): string {
 }
 
 /**
- * An organisation's stage rows as one list in pipeline order: its open stages by position, then
- * won (always 100%), then lost (always 0%). A won or lost row that is missing (the app never
- * deletes them) gets its standard name.
+ * An organisation's stage rows as one list in pipeline order: its open stages by position (the
+ * main pipeline's first, then each other pipeline's in turn), then won (always 100%), then lost
+ * (always 0%). A won or lost row that is missing (the app never deletes them) gets its standard
+ * name. An open stage outside the main pipeline carries its pipeline's key.
  */
 export function buildStageConfig(
-  rows: readonly { key: StageKey; name: string; probability: number; order: number }[],
+  rows: readonly {
+    key: StageKey;
+    name: string;
+    probability: number;
+    order: number;
+    pipelineKey?: string;
+  }[],
+  pipelines: readonly Pick<PipelineDef, "key" | "order">[] = DEFAULT_PIPELINES,
 ): StageConfig {
+  const place = new Map(pipelines.map((p) => [p.key, p.order]));
+  const at = (r: { pipelineKey?: string }) =>
+    place.get(r.pipelineKey ?? MAIN_PIPELINE) ?? Number.MAX_SAFE_INTEGER;
   const open = rows
     .filter((r) => isOpenStage(r.key))
-    .sort((a, b) => a.order - b.order || a.key.localeCompare(b.key))
-    .map((r) => ({ stage: r.key, name: r.name, probability: r.probability }));
+    .sort((a, b) => at(a) - at(b) || a.order - b.order || a.key.localeCompare(b.key))
+    .map((r) => ({
+      stage: r.key,
+      name: r.name,
+      probability: r.probability,
+      ...(r.pipelineKey && r.pipelineKey !== MAIN_PIPELINE ? { pipeline: r.pipelineKey } : {}),
+    }));
   const closed = (key: StageKey, probability: number): StageSetting => {
     const row = rows.find((r) => r.key === key);
     const standard = DEFAULT_STAGES.find((s) => s.stage === key)!;
     return { stage: key, name: row?.name ?? standard.name, probability };
   };
   return [...open, closed(WON_STAGE, 1), closed(LOST_STAGE, 0)];
+}
+
+// ---------- Pipelines (ADR-009, E22-05) ----------
+
+/** The pipeline an open stage belongs to; null for won, lost and a key the list does not have. */
+export function pipelineOfStage(config: StageConfig, key: StageKey): string | null {
+  if (!isOpenStage(key)) return null;
+  const found = config.find((s) => s.stage === key);
+  return found ? (found.pipeline ?? MAIN_PIPELINE) : null;
+}
+
+/**
+ * One pipeline's stages out of the organisation's whole list: its open stages in order, then
+ * won and lost under the names this pipeline gives them. Same shape as the whole list, so the
+ * board, the drawer and the stage editor work on one pipeline exactly as they did on the only one.
+ */
+export function stagesOfPipeline(
+  config: StageConfig,
+  pipelineKey: string,
+  names: Pick<PipelineDef, "wonName" | "lostName"> | null = null,
+): StageConfig {
+  return config.flatMap((s) => {
+    if (s.stage === WON_STAGE) return [{ ...s, name: names?.wonName ?? s.name }];
+    if (s.stage === LOST_STAGE) return [{ ...s, name: names?.lostName ?? s.name }];
+    return (s.pipeline ?? MAIN_PIPELINE) === pipelineKey ? [s] : [];
+  });
+}
+
+/** The pipeline a URL or a save names, if the organisation has it; otherwise its main one. */
+export function pickPipeline<P extends Pick<PipelineDef, "key">>(
+  pipelines: readonly P[],
+  key: string | null | undefined,
+): P {
+  const main = pipelines.find((p) => p.key === MAIN_PIPELINE) ?? pipelines[0];
+  if (!main) throw new Error("An organisation always has its main pipeline.");
+  return pipelines.find((p) => p.key === key) ?? main;
+}
+
+/** A key for a new pipeline, from its name: "Renewals" -> "RENEWALS"; never one in use. */
+export function pipelineKeyFromName(name: string, taken: ReadonlySet<string>): string {
+  return stageKeyFromName(name, new Set([...taken, MAIN_PIPELINE]));
 }
 
 /** The open stages, in order: the board's columns. */
@@ -306,6 +367,11 @@ export function planStageSave(
   current: StageConfig,
   held: Readonly<Record<StageKey, number>>,
   rows: readonly StageRow[],
+  /**
+   * E22-05: every stage key the organisation has, when `current` is one pipeline of several, so
+   * a new stage never takes the key of a stage in another pipeline.
+   */
+  allKeys: Iterable<StageKey> = [],
 ): StageSaveCheck {
   const known = new Set(current.map((s) => s.stage));
   const fields: Record<string, string> = {};
@@ -326,7 +392,7 @@ export function planStageSave(
     return { ok: false, message, fields: { _form: message } };
   }
 
-  const taken = new Set(current.map((s) => s.stage));
+  const taken = new Set([...current.map((s) => s.stage), ...allKeys]);
   const open = rows.filter((r) => !CLOSED_STAGES.includes(r.stage ?? ""));
   const closed = CLOSED_STAGES.map((key) => rows.find((r) => r.stage === key)!);
   const keep = [...open, ...closed].map((row, i) => {
@@ -412,7 +478,15 @@ export function parseBoardParams(
     owner: ids(raw.owner),
     grade: list(raw.grade, GRADES),
     sector: list(raw.sector, sectorKeys),
+    ...pipelineParam(first(raw.pipeline)),
   };
+}
+
+/** `?pipeline=RENEWALS`: kept only when it could be a key and is not the main pipeline's. */
+function pipelineParam(value: string | undefined): { pipeline?: string } {
+  return value && value !== MAIN_PIPELINE && STAGE_KEY_PATTERN.test(value)
+    ? { pipeline: value }
+    : {};
 }
 
 export function boardToQuery(p: BoardParams): Record<string, string> {
@@ -421,6 +495,7 @@ export function boardToQuery(p: BoardParams): Record<string, string> {
   if (p.owner.length) out.owner = p.owner.join(",");
   if (p.grade.length) out.grade = p.grade.join(",");
   if (p.sector.length) out.sector = p.sector.join(",");
+  if (p.pipeline && p.pipeline !== MAIN_PIPELINE) out.pipeline = p.pipeline;
   return out;
 }
 

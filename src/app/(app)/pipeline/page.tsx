@@ -14,6 +14,7 @@ import { getOpportunityPrefill, getScoreView } from "@/modules/intelligence/quer
 import { tenantDb } from "@/lib/tenant-db";
 import {
   getOpportunity,
+  getPipelines,
   getStageConfig,
   listAccountOptions,
   listBoard,
@@ -24,8 +25,11 @@ import {
   firstOpenStage,
   isOpenStage,
   parseBoardParams,
+  pickPipeline,
+  stagesOfPipeline,
 } from "@/modules/pipeline/service";
-import { STAGE_KEY_PATTERN } from "@/modules/pipeline/types";
+import { MAIN_PIPELINE, STAGE_KEY_PATTERN } from "@/modules/pipeline/types";
+import { StageSettingsProvider } from "@/components/pipeline/stage-settings";
 import { getUnfinishedDraft } from "@/modules/onboarding/chat-mutations";
 import { draftStageConfig } from "@/modules/onboarding/chat-service";
 import { isStandardStageList } from "@/modules/pipeline/service";
@@ -55,7 +59,12 @@ export default async function PipelinePage({
   const team = await scopeToTeam(user, raw.team);
   const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
   // The column a new deal was added from: one of the organisation's open stages, else its first.
-  const stages = await getStageConfig(tenantDb(user.organisationId));
+  // E22-05: the board shows one pipeline (`?pipeline=`, the main one by default); its stages
+  // are what the board, the new-deal form and the deal's own modal work with.
+  const db = tenantDb(user.organisationId);
+  const [allStages, pipelines] = await Promise.all([getStageConfig(db), getPipelines(db)]);
+  const pipeline = pickPipeline(pipelines, params.pipeline);
+  const stages = stagesOfPipeline(allStages, pipeline.key, pipeline);
   const asked = String(raw.stage ?? "");
   const preset =
     STAGE_KEY_PATTERN.test(asked) && isOpenStage(asked) && stages.some((s) => s.stage === asked)
@@ -64,9 +73,10 @@ export default async function PipelinePage({
   const canCreate = can(user, "records.edit");
   // An organisation still being set up, whose real stages are not created yet: its empty board
   // shows the stages drafted in the setup chat. Read only; Enter creates the real ones.
-  const draftStages = isStandardStageList(stages)
-    ? draftStageConfig(await getUnfinishedDraft(user).catch(() => null))
-    : null;
+  const draftStages =
+    pipeline.key === MAIN_PIPELINE && isStandardStageList(stages)
+      ? draftStageConfig(await getUnfinishedDraft(user).catch(() => null))
+      : null;
   // E4-03: the Score tab. Loaded first because a deal that has never been scored is scored
   // here, and the board and drawer below must show that same score. On failure the tab says
   // there is no score rather than breaking the page.
@@ -79,6 +89,18 @@ export default async function PipelinePage({
     // E3-02: the committee map and its editor; on failure the drawer keeps its read-only list.
     openId && openId !== "new" ? getCommitteeView(user, openId).catch(() => null) : null,
   ]);
+  // A deal opened by its link (a notification, an account's page) shows on its own pipeline's
+  // board, so the board behind it and its stage choices are that pipeline's.
+  if (deal && deal !== "error" && (deal.pipelineKey ?? MAIN_PIPELINE) !== pipeline.key) {
+    const query = new URLSearchParams();
+    for (const [k, v] of Object.entries(raw)) {
+      if (typeof v === "string" && k !== "pipeline") query.set(k, v);
+    }
+    if (deal.pipelineKey && deal.pipelineKey !== MAIN_PIPELINE) {
+      query.set("pipeline", deal.pipelineKey);
+    }
+    redirect(`/pipeline?${query}`);
+  }
   // E5-03: "Create opportunity" on a recommendation opens the new-deal form prefilled (TC-42).
   const prefill =
     openId === "new" &&
@@ -112,27 +134,54 @@ export default async function PipelinePage({
           </>
         }
       />
-      <PipelineBoard
-        params={params}
-        result={result}
-        userId={user.id}
-        editScope={scopeFor(user.role, "records.edit")}
-        openId={openId}
-        deal={deal}
-        preset={preset}
-        accounts={accounts}
-        owners={owners}
-        canCreate={canCreate}
-        canContract={can(user, "contracts.send")}
-        canEditDeal={canEditDeal}
-        committee={committee}
-        score={score}
-        prefill={prefill}
-        fill={fill}
-        dealTab={raw.tab === "score" ? "score" : "overview"}
-        layout={raw.view === "list" ? "list" : "board"}
-        draftStages={draftStages}
-      />
+      {pipelines.length > 1 && (
+        <nav aria-label="Pipelines" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          {pipelines.map((p) => {
+            const current = p.key === pipeline.key;
+            const query = new URLSearchParams();
+            if (p.key !== MAIN_PIPELINE) query.set("pipeline", p.key);
+            if (raw.view === "list") query.set("view", "list");
+            const qs = query.toString();
+            return (
+              <Link
+                key={p.key}
+                href={qs ? `/pipeline?${qs}` : "/pipeline"}
+                aria-current={current ? "page" : undefined}
+                className={
+                  current
+                    ? "bg-ink text-shell inline-flex h-9 shrink-0 items-center rounded-full px-4 text-sm font-semibold"
+                    : "bg-card hover:bg-line inline-flex h-9 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors"
+                }
+              >
+                {p.name}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
+      <StageSettingsProvider config={stages}>
+        <PipelineBoard
+          params={params}
+          result={result}
+          userId={user.id}
+          editScope={scopeFor(user.role, "records.edit")}
+          openId={openId}
+          deal={deal}
+          preset={preset}
+          accounts={accounts}
+          owners={owners}
+          canCreate={canCreate}
+          canContract={can(user, "contracts.send")}
+          canEditDeal={canEditDeal}
+          committee={committee}
+          score={score}
+          prefill={prefill}
+          fill={fill}
+          dealTab={raw.tab === "score" ? "score" : "overview"}
+          layout={raw.view === "list" ? "list" : "board"}
+          draftStages={draftStages}
+        />
+      </StageSettingsProvider>
     </>
   );
 }

@@ -243,7 +243,49 @@ export const MAX_STAGE_NAME = 40;
  * One stage as an organisation sets it: its key, name and win probability (0-1). Won is always
  * 1 and lost always 0.
  */
-export type StageSetting = { stage: StageKey; name: string; probability: number };
+export type StageSetting = {
+  stage: StageKey;
+  name: string;
+  probability: number;
+  /** E22-05: the key of the pipeline an open stage belongs to; absent means the main one. */
+  pipeline?: string;
+};
+
+// ---------- Pipelines (ADR-009, E22-05) ----------
+
+/** The pipeline every organisation has; its key never changes and it is never deleted. */
+export const MAIN_PIPELINE = "MAIN";
+export const MAX_PIPELINE_NAME = 40;
+
+/** One of an organisation's pipelines. */
+export type PipelineDef = {
+  key: string;
+  name: string;
+  order: number;
+  /** What won and lost are called here; null uses the main pipeline's names. */
+  wonName: string | null;
+  lostName: string | null;
+};
+
+/** What every organisation has before it adds a pipeline of its own. */
+export const DEFAULT_PIPELINES: readonly PipelineDef[] = [
+  { key: MAIN_PIPELINE, name: "Main", order: 0, wonName: null, lostName: null },
+];
+
+export const pipelineInputSchema = z.object({
+  name: z
+    .string({ error: "Give the pipeline a name." })
+    .trim()
+    .min(1, "Give the pipeline a name.")
+    .max(MAX_PIPELINE_NAME, `Keep the name under ${MAX_PIPELINE_NAME} characters.`),
+});
+
+/** The stages a new pipeline starts with, until its admin sets its own. */
+export const STARTER_STAGES: readonly { name: string; probability: number }[] = [
+  { name: "New", probability: 0.1 },
+  { name: "In progress", probability: 0.4 },
+  { name: "Agreed", probability: 0.75 },
+];
 
 /**
  * An organisation's whole pipeline, in order: its open stages by position, then won, then lost
@@ -263,7 +305,11 @@ export const DEFAULT_STAGES: StageConfig = [
 
 /** Settings, Pipeline stages (E12-17, E12-18): the list and what holds each stage. */
 export type StageSettingsView = {
-  /** Every stage, in pipeline order (open stages, won, lost). */
+  /** E22-05: the organisation's pipelines, the one shown, and the plan's limit (null = none). */
+  pipelines: (PipelineDef & { deals: number })[];
+  pipeline: string;
+  pipelineLimit: number | null;
+  /** Every stage of the pipeline shown, in order (open stages, won, lost). */
   stages: StageSetting[];
   /** False while the organisation still has the standard stages it started with. */
   customised: boolean;
@@ -456,7 +502,14 @@ export type StageChange = z.output<typeof stageChangeSchema>;
 
 export const GRADES = Object.values(Grade);
 
-export type BoardParams = { q: string; owner: string[]; grade: Grade[]; sector: SectorKey[] };
+export type BoardParams = {
+  q: string;
+  owner: string[];
+  grade: Grade[];
+  sector: SectorKey[];
+  /** E22-05: the pipeline the board shows; absent is the main one. */
+  pipeline?: string;
+};
 
 export type BoardCard = {
   id: string;
@@ -531,6 +584,8 @@ export type OpportunityDetail = {
   ownerId: string;
   owner: string;
   stage: StageKey;
+  /** E22-05: the pipeline the deal runs in; absent means the main one. */
+  pipelineKey?: string;
   amount: number;
   weightedValue: number;
   closeDate: Date;

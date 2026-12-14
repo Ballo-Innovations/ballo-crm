@@ -14,6 +14,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Several pipelines (Settings > Selling > Pipeline stages): an admin adds a second way of
+  selling, such as renewals or tenders, with its own stages and its own names for won and lost.
+  The Pipeline page shows a tab per pipeline, and each deal stays on the board of the pipeline
+  it was added to. Plans include 2, 10 or unlimited pipelines.
 - Record types (Settings > Selling > Record types): an admin defines the organisation's own kinds
   of record, such as policies, properties, plots or shipments, each with its own fields and the
   records it can be linked to. Every type gets a page in the menu with search, filters and a

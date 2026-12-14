@@ -231,7 +231,7 @@ export default async function SettingsPage({
           </Suspense>
         ) : tab === "stages" ? (
           <Suspense fallback={<StagesLoading />}>
-            <StagesSection user={user} />
+            <StagesSection user={user} pipeline={typeof raw.pl === "string" ? raw.pl : undefined} />
           </Suspense>
         ) : tab === "teams" ? (
           <Suspense fallback={<TeamsLoading />}>
@@ -353,8 +353,8 @@ async function RulesSection({ user }: { user: SessionUser }) {
 }
 
 /** Read inside its own boundary, so the tab shows its loading state while the stages load. */
-async function StagesSection({ user }: { user: SessionUser }) {
-  return <StagesTab view={await getStageSettings(user).catch(() => "error" as const)} />;
+async function StagesSection({ user, pipeline }: { user: SessionUser; pipeline?: string }) {
+  return <StagesTab view={await getStageSettings(user, pipeline).catch(() => "error" as const)} />;
 }
 
 /** E13-09: the sources, and the open one's run history, inside their own loading boundary. */

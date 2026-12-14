@@ -16,8 +16,11 @@ import {
   convertLead,
   createLead,
   createOpportunity,
+  createPipeline,
+  deletePipeline,
   logActivity,
   nurtureLead,
+  renamePipeline,
   resumeLead,
   saveStageSettings,
   updateLead,
@@ -83,8 +86,29 @@ export async function logActivityAction(opportunityId: string, input: Record<str
  * Settings, Pipeline stages (E12-17, E12-18): saves through the same checked, audited write as
  * onboarding. Stage names and scores show on every screen, so everything is read again.
  */
-export async function saveStageSettingsAction(input: unknown) {
-  const result = await run(async (user) => [...(await saveStageSettings(user, input))]);
+export async function saveStageSettingsAction(input: unknown, pipelineKey?: string) {
+  const result = await run(async (user) => [
+    ...(await saveStageSettings(user, input, pipelineKey || undefined)),
+  ]);
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+/** E22-05: pipelines. Their stages are part of every screen's stage list, so all is read again. */
+export async function createPipelineAction(input: unknown) {
+  const result = await run(async (user) => (await createPipeline(user, input)).key);
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+export async function renamePipelineAction(key: string, input: unknown) {
+  const result = await run(async (user) => (await renamePipeline(user, key, input)).key);
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+export async function deletePipelineAction(key: string) {
+  const result = await run((user) => deletePipeline(user, key));
   if (result.ok) revalidatePath("/", "layout");
   return result;
 }

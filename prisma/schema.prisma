@@ -297,6 +297,7 @@ model Organisation {
   integrationLogs        IntegrationLog[]
   aiArtifacts            AiArtifact[]
   pipelineStages         PipelineStage[]
+  pipelines              Pipeline[]
   sectorOptions          SectorOption[]
   notifications          Notification[]
   leadEvidence           LeadEvidence[]
@@ -665,6 +666,10 @@ model Opportunity {
   /// always sets it; the default only serves rows written by hand.
   stage              String                  @default("QUALIFY")
   pipelineStage      PipelineStage           @relation(fields: [organisationId, stage], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
+  /// E22-05 (ADR-009): the key of the pipeline the deal runs in. An open deal's stage belongs to
+  /// it; a closed deal keeps the pipeline it was won or lost in.
+  pipelineKey        String                  @default("MAIN")
+  pipeline           Pipeline                @relation(fields: [organisationId, pipelineKey], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
   closeDate          DateTime
   ownerId            String
   owner              User                    @relation("oppOwner", fields: [ownerId], references: [id])
@@ -703,6 +708,7 @@ model Opportunity {
 
   @@index([accountId])
   @@index([organisationId, stage])
+  @@index([organisationId, pipelineKey])
   @@index([ownerId])
   @@index([organisationId])
 }
@@ -723,6 +729,33 @@ model PipelineStage {
   probability    Float
   /// Position in the pipeline, 1 = first. Won and lost sort after every open stage.
   order          Int
+  /// E22-05: the pipeline this stage belongs to. Won and lost sit on the main pipeline's rows
+  /// and close a deal in any pipeline.
+  pipelineKey    String        @default("MAIN")
+  pipeline       Pipeline      @relation(fields: [organisationId, pipelineKey], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
+  opportunities  Opportunity[]
+
+  @@unique([organisationId, key])
+  @@index([organisationId, order])
+}
+
+/// E22-05 (ADR-009): one of an organisation's pipelines: Sales and Renewals, Admissions and
+/// Fundraising. Every organisation has the main one (key MAIN), written with its first stages by
+/// the trigger on Organisation; it is never deleted. Stage keys stay unique across the
+/// organisation's pipelines, so a stage names its pipeline and scores read as before.
+model Pipeline {
+  id             String          @id @default(cuid())
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// Upper-case letters, digits and underscores: MAIN, RENEWALS. Never changes.
+  key            String
+  name           String
+  order          Int             @default(0)
+  /// What won and lost are called in this pipeline; null uses the main pipeline's names.
+  wonName        String?
+  lostName       String?
+  createdAt      DateTime        @default(now())
+  stages         PipelineStage[]
   opportunities  Opportunity[]
 
   @@unique([organisationId, key])

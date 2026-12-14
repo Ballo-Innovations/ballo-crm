@@ -106,6 +106,7 @@ const TENANT_TABLES = [
   "opportunity",
   // After the deals that name them (E12-17).
   "pipelineStage",
+  "pipeline",
   "lead",
   "contact",
   "account",

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Info, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { Info, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
@@ -15,9 +16,24 @@ import {
   type StageErrors,
   toEditorStages,
 } from "@/components/shared/stage-editor";
-import { saveStageSettingsAction } from "@/modules/pipeline/actions";
+import { PillField } from "@/components/shared/pill-field";
+import {
+  createPipelineAction,
+  deletePipelineAction,
+  renamePipelineAction,
+  saveStageSettingsAction,
+} from "@/modules/pipeline/actions";
 import { stageFieldErrors } from "@/modules/pipeline/service";
-import type { StageField, StageSettingsView } from "@/modules/pipeline/types";
+import {
+  MAIN_PIPELINE,
+  MAX_PIPELINE_NAME,
+  type StageField,
+  type StageSettingsView,
+} from "@/modules/pipeline/types";
+
+/** Settings, Pipeline stages, on one pipeline (the main one has no parameter). */
+const pipelineHref = (key: string) =>
+  key === MAIN_PIPELINE ? "/settings?tab=stages" : `/settings?tab=stages&pl=${key}`;
 
 const FIX_TOAST = "stage-settings-errors";
 
@@ -47,7 +63,189 @@ export function StagesTab({ view }: { view: StageSettingsView | "error" }) {
       </section>
     );
   }
-  return <StagesForm view={view} />;
+  // Keyed by pipeline: switching pipelines starts the editor again on that pipeline's stages.
+  return (
+    <div className="flex flex-col gap-4">
+      <PipelinesCard view={view} />
+      <StagesForm key={view.pipeline} view={view} />
+    </div>
+  );
+}
+
+/**
+ * E22-05: the organisation's pipelines. One sales process is one pipeline; a second one (say
+ * renewals, or tenders) has its own stages and its own board. The main pipeline always stays.
+ */
+function PipelinesCard({ view }: { view: StageSettingsView }) {
+  const router = useRouter();
+  const current = view.pipelines.find((p) => p.key === view.pipeline) ?? view.pipelines[0];
+  const [mode, setMode] = useState<"idle" | "add" | "rename">("idle");
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [busy, start] = useTransition();
+  const atLimit = view.pipelineLimit !== null && view.pipelines.length >= view.pipelineLimit;
+  const isMain = current?.key === MAIN_PIPELINE;
+
+  const open = (next: "add" | "rename") => {
+    setMode(next);
+    setName(next === "rename" ? (current?.name ?? "") : "");
+    setError(null);
+  };
+  const close = () => {
+    setMode("idle");
+    setError(null);
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    start(async () => {
+      const res =
+        mode === "add"
+          ? await createPipelineAction({ name })
+          : await renamePipelineAction(view.pipeline, { name });
+      if (!res.ok) {
+        setError(res.error.fields?.name ?? res.error.message);
+        return;
+      }
+      notify.success(mode === "add" ? `${name.trim()} pipeline added` : "Pipeline renamed");
+      close();
+      if (mode === "add") router.push(pipelineHref(res.data), { scroll: false });
+      else router.refresh();
+    });
+  };
+
+  const remove = () =>
+    start(async () => {
+      const res = await deletePipelineAction(view.pipeline);
+      setDeleting(false);
+      if (!res.ok) {
+        notify.error(res.error.message);
+        return;
+      }
+      notify.success(`${current?.name ?? "Pipeline"} pipeline deleted`);
+      router.push(pipelineHref(MAIN_PIPELINE), { scroll: false });
+    });
+
+  return (
+    <section
+      aria-labelledby="pipelines-heading"
+      className="bg-card rounded-card flex flex-col gap-4 p-4 md:p-[26px]"
+    >
+      <div>
+        <h2 id="pipelines-heading" className="text-lg font-semibold">
+          Pipelines
+        </h2>
+        <p className="text-mute mt-1 max-w-[720px] text-sm leading-normal">
+          A pipeline is one way of selling, with its own stages and its own board. Most teams need
+          one. Add another when a different kind of deal moves through different steps, for example
+          renewals or tenders.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <nav aria-label="Pipelines" className="flex flex-wrap gap-1.5">
+          {view.pipelines.map((p) => {
+            const active = p.key === view.pipeline;
+            return (
+              <Link
+                key={p.key}
+                href={pipelineHref(p.key)}
+                scroll={false}
+                aria-current={active ? "page" : undefined}
+                className={
+                  active
+                    ? "bg-ink text-shell inline-flex h-9 items-center gap-2 rounded-full px-4 text-sm font-semibold"
+                    : "bg-main hover:bg-line inline-flex h-9 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors"
+                }
+              >
+                {p.name}
+                <span className={active ? "text-shell/70 text-xs" : "text-mute text-xs"}>
+                  {p.deals} {p.deals === 1 ? "deal" : "deals"}
+                </span>
+              </Link>
+            );
+          })}
+        </nav>
+        {mode === "idle" && (
+          <AppButton
+            variant="secondary"
+            size="sm"
+            icon={Plus}
+            onClick={() => open("add")}
+            disabled={atLimit}
+          >
+            Add a pipeline
+          </AppButton>
+        )}
+      </div>
+      {atLimit && mode === "idle" && (
+        <p className="text-mute text-sm">
+          Your plan includes {view.pipelineLimit}{" "}
+          {view.pipelineLimit === 1 ? "pipeline" : "pipelines"}. Upgrade the plan to add more.
+        </p>
+      )}
+      {mode !== "idle" && (
+        <form onSubmit={submit} className="flex flex-wrap items-end gap-2.5" noValidate>
+          <PillField
+            label={mode === "add" ? "Name of the new pipeline" : "Pipeline name"}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setError(null);
+            }}
+            error={error ?? undefined}
+            maxLength={MAX_PIPELINE_NAME}
+            autoFocus
+            className="w-full sm:w-[320px]"
+          />
+          <div className="flex gap-2.5 pb-px">
+            <AppButton type="submit" loading={busy}>
+              {mode === "add" ? "Add pipeline" : "Save name"}
+            </AppButton>
+            <AppButton type="button" variant="secondary" onClick={close} disabled={busy}>
+              Cancel
+            </AppButton>
+          </div>
+        </form>
+      )}
+      {mode === "idle" && current && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <AppButton variant="secondary" size="sm" icon={Pencil} onClick={() => open("rename")}>
+            Rename {current.name}
+          </AppButton>
+          {!isMain && (
+            <AppButton
+              variant="secondary"
+              size="sm"
+              icon={Trash2}
+              onClick={() => setDeleting(true)}
+              disabled={current.deals > 0}
+            >
+              Delete {current.name}
+            </AppButton>
+          )}
+          {!isMain && current.deals > 0 && (
+            <p className="text-mute text-sm">
+              It holds {current.deals} {current.deals === 1 ? "deal" : "deals"}, so it cannot be
+              deleted.
+            </p>
+          )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        icon={Trash2}
+        destructive
+        title={`Delete the ${current?.name ?? ""} pipeline?`}
+        description="Its stages and its board go with it. It holds no deals, so no deal is lost."
+        actionLabel="Delete pipeline"
+        busyLabel="Deleting"
+        busy={busy}
+        onConfirm={remove}
+      />
+    </section>
+  );
 }
 
 function StagesForm({ view }: { view: StageSettingsView }) {
@@ -79,7 +277,7 @@ function StagesForm({ view }: { view: StageSettingsView }) {
 
   const save = () =>
     start(async () => {
-      const res = await saveStageSettingsAction(toRows(stages));
+      const res = await saveStageSettingsAction(toRows(stages), view.pipeline);
       setConfirming(false);
       if (res.ok) {
         const fresh = toEditorStages(res.data);
