@@ -248,7 +248,7 @@ export async function digestFacts(db: TenantClient, now: Date): Promise<DigestFa
       where: { status: "NEW", firstTouchAt: null, createdAt: { lte: cutoff } },
       orderBy: { createdAt: "asc" },
       take: 50,
-      select: { company: true, createdAt: true, owner: { select: { name: true } } },
+      select: { company: true, createdAt: true, ownerId: true },
     }),
     db.leadSource.findMany({
       where: { enabled: true, lastStatus: "FAILED" },
@@ -256,11 +256,19 @@ export async function digestFacts(db: TenantClient, now: Date): Promise<DigestFa
       select: { key: true },
     }),
   ]);
+  const ownerIds = [...new Set(overdue.flatMap((l) => (l.ownerId ? [l.ownerId] : [])))];
+  const owners = ownerIds.length
+    ? await db.membership.findMany({
+        where: { userId: { in: ownerIds } },
+        select: { userId: true, user: { select: { name: true } } },
+      })
+    : [];
+  const nameOf = new Map(owners.map((m) => [m.userId, m.user.name]));
   return {
     suggested,
     overdue: overdue.map((l) => ({
       company: l.company,
-      ownerName: l.owner?.name ?? null,
+      ownerName: (l.ownerId && nameOf.get(l.ownerId)) || null,
       hours: Math.floor((now.getTime() - l.createdAt.getTime()) / 3_600_000),
     })),
     failedSources: failed.map((s) => s.key),
