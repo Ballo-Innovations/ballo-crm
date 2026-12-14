@@ -2,8 +2,10 @@
 // docs/01-product/05-lead-engine-spec.md section 9). Types, tables and zod schemas. Enums come
 // from Prisma.
 
-import { DoNotContactKind } from "@prisma/client";
+import { DataRequestKind, DoNotContactKind, type DataRequestStatus } from "@prisma/client";
 import { z } from "zod";
+
+import { OUTCOME_MAX, SUBJECT_MAX, type RequestState } from "./requests";
 
 /** Where a do-not-contact entry came from (DoNotContact.origin). */
 export const DNC_ORIGIN = { manual: "MANUAL", stopReply: "STOP_REPLY", import: "IMPORT" } as const;
@@ -177,3 +179,62 @@ export const retentionSchema = z.object({
 });
 
 export type RetentionSetting = { kind: RetentionKind; days: number } & RetentionRule;
+
+// ---------- Data protection requests (E21-22) ----------
+
+export const dataRequestSchema = z.object({
+  kind: z.enum(DataRequestKind, { error: "Pick what was asked for." }),
+  accountId: z
+    .string()
+    .max(60)
+    .nullable()
+    .optional()
+    .transform((v) => v?.trim() || null),
+  subject: z
+    .string({ error: "Say who asked." })
+    .trim()
+    .min(1, "Say who asked.")
+    .max(SUBJECT_MAX, `Keep it under ${SUBJECT_MAX} characters.`),
+  receivedOn: z
+    .string({ error: "Pick the day the request arrived." })
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the day the request arrived.")
+    .transform((v) => new Date(`${v}T00:00:00.000Z`))
+    .refine((d) => !Number.isNaN(d.getTime()), "Pick the day the request arrived."),
+});
+
+const outcome = z
+  .string()
+  .trim()
+  .max(OUTCOME_MAX, `Keep it under ${OUTCOME_MAX} characters.`)
+  .nullable()
+  .optional()
+  .transform((v) => v || null);
+
+export const completeRequestSchema = z.object({
+  id: z.string().trim().min(1).max(40),
+  outcome,
+});
+
+export const refuseRequestSchema = z.object({
+  id: z.string().trim().min(1).max(40),
+  outcome: z
+    .string({ error: "Say why it is refused." })
+    .trim()
+    .min(1, "Say why it is refused.")
+    .max(OUTCOME_MAX, `Keep it under ${OUTCOME_MAX} characters.`),
+});
+
+export type DataRequestRow = {
+  id: string;
+  kind: DataRequestKind;
+  status: DataRequestStatus;
+  state: RequestState;
+  subject: string;
+  account: { id: string; name: string } | null;
+  receivedAt: Date;
+  dueAt: Date;
+  /** "Due in 12 days", "3 days overdue"; empty once closed. */
+  due: string;
+  completedAt: Date | null;
+  outcome: string | null;
+};

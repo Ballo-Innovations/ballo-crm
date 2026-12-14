@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Download, Eraser } from "lucide-react";
+import { Download, Eraser, FileDown } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
@@ -14,8 +14,11 @@ import {
   exportPersonAction,
 } from "@/modules/cims/actions";
 import { RETENTION_DAYS } from "@/modules/cims/types";
+import type { DataRequestRow } from "@/modules/privacy/types";
 
 import { ConsentToggle } from "../accounts/consent-toggle";
+
+import { DataRequestsCard } from "./data-requests-card";
 
 type PrivacyAccount = {
   id: string;
@@ -28,7 +31,14 @@ type PrivacyAccount = {
  * Settings, Data protection (E8-05): per account, marketing consent, a JSON export (TC-71) and
  * erase (TC-72); then the policy. Aligned with the Zambia Data Protection Act 2021.
  */
-export function PrivacyTab({ accounts }: { accounts: PrivacyAccount[] }) {
+export function PrivacyTab({
+  accounts,
+  requests,
+}: {
+  accounts: PrivacyAccount[];
+  /** E21-22: the log of requests people have made. */
+  requests: DataRequestRow[] | "error";
+}) {
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
   const [erasing, setErasing] = useState(false);
   const [typed, setTyped] = useState("");
@@ -55,6 +65,7 @@ export function PrivacyTab({ accounts }: { accounts: PrivacyAccount[] }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <DataRequestsCard requests={requests} accounts={accounts} />
       <section
         aria-labelledby="dp-account"
         className="bg-card rounded-card flex flex-col gap-4 p-4 md:p-[26px]"
@@ -105,16 +116,26 @@ export function PrivacyTab({ accounts }: { accounts: PrivacyAccount[] }) {
                   >
                     Export as JSON
                   </AppButton>
+                  <a
+                    href={`/settings/data-export/${account.id}/pdf`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="border-ink hover:bg-soft inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] px-5 text-sm font-semibold"
+                  >
+                    <FileDown aria-hidden className="size-4" />
+                    Export as PDF
+                  </a>
                   <AppButton variant="destructive" icon={Eraser} onClick={() => setErasing(true)}>
                     Erase personal data
                   </AppButton>
                 </div>
                 <p className="text-mute text-xs">
                   Export holds the account with its {account._count.contacts}{" "}
-                  {account._count.contacts === 1 ? "contact" : "contacts"}, deals and contracts.
-                  Erase replaces each contact&apos;s name with &quot;Erased&quot; and removes email,
-                  phone and title, and deletes the files on the account and its deals; deals,
-                  contracts and the signed record stay.
+                  {account._count.contacts === 1 ? "contact" : "contacts"}, deals, contracts,
+                  invoices and payments. Erase replaces each contact&apos;s name with
+                  &quot;Erased&quot; and removes email, phone and title, and deletes the files on
+                  the account and its deals and its mobile money numbers; deals, contracts,
+                  invoices, payments and the signed record stay.
                 </p>
               </>
             )}

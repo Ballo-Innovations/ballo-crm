@@ -203,6 +203,9 @@ export async function exportAccount(actor: SessionUser, accountId: string): Prom
         contracts: b.contracts.length,
         leads: b.leads.length,
         files: b.files.length,
+        pledges: b.pledges.length,
+        payments: b.payments.length,
+        invoices: b.invoices.length,
       }),
     },
     async () => {
@@ -227,6 +230,16 @@ export async function exportAccount(actor: SessionUser, accountId: string): Prom
       );
       // E15-06: the files on the account and its deals are listed (names and sizes, not bytes).
       const files = await accountFiles(db, accountId);
+      // E21-15, E21-16: pledges, payments and invoices are the account's own data too.
+      const [pledges, payments, invoices] = await Promise.all([
+        db.pledge.findMany({ where: { accountId }, orderBy: { createdAt: "asc" } }),
+        db.customerPayment.findMany({ where: { accountId }, orderBy: { createdAt: "asc" } }),
+        db.invoice.findMany({
+          where: { accountId },
+          include: { lines: true },
+          orderBy: { createdAt: "asc" },
+        }),
+      ]);
       return {
         exportedAt: new Date().toISOString(),
         account,
@@ -235,6 +248,9 @@ export async function exportAccount(actor: SessionUser, accountId: string): Prom
         contracts,
         leads,
         files,
+        pledges,
+        payments,
+        invoices,
       };
     },
   );
@@ -282,6 +298,12 @@ export async function eraseAccount(
       const { count } = await db.contact.updateMany({
         where: { accountId },
         data: { firstName: ERASED_NAME, lastName: "", email: null, phone: null, title: null },
+      });
+      // E21-15: the mobile money numbers go; the payments stay as the financial record, and
+      // they hold only a masked number.
+      await db.pledge.updateMany({
+        where: { accountId, phone: { not: null } },
+        data: { phone: null },
       });
       // E15-06: files may hold personal data, so they go too, from the store and the list.
       const filesDeleted = await eraseAccountFiles(db, accountId, deps.store);

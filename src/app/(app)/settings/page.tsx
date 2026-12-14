@@ -23,7 +23,7 @@ import { CF_ENTITIES, CF_ENTITY_PARAM } from "@/modules/customfields/types";
 import { listHandoverTemplates } from "@/modules/handover/queries";
 import { getLeadProfileView } from "@/modules/lead-profile/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
-import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
+import { getRetention, listDataRequests, listDoNotContact } from "@/modules/privacy/queries";
 import { getSectorSettings } from "@/modules/sectors/queries";
 import { getTeamsSettings, listTeamOptions } from "@/modules/teams/queries";
 import { listWebhookEndpoints } from "@/modules/webhooks/queries";
@@ -279,7 +279,10 @@ export default async function SettingsPage({
         ) : tab === "api" ? (
           <ApiDocsTab />
         ) : tab === "privacy" ? (
-          <PrivacyTab accounts={await listAccountsForPrivacy(user)} />
+          <PrivacyTab
+            accounts={await listAccountsForPrivacy(user)}
+            requests={await listDataRequests(user).catch(() => "error" as const)}
+          />
         ) : tab === "keys" ? (
           <ApiKeysTab
             keys={await listApiKeys(user).catch(() => "error" as const)}

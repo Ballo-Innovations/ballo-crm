@@ -153,6 +153,10 @@ export type AccountExport = {
   leads: Record<string, unknown>[];
   /** E15-06: the files on the account and its deals, listed (names and sizes, not contents). */
   files: Record<string, unknown>[];
+  /** E21-15, E21-16: what the account agreed to pay, what it paid and what it was billed. */
+  pledges: Record<string, unknown>[];
+  payments: Record<string, unknown>[];
+  invoices: Record<string, unknown>[];
 };
 
 /** The text erased contacts keep in place of their name (security doc, "Data protection"). */

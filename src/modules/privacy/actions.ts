@@ -8,7 +8,17 @@ import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
-import { addDoNotContact, importDoNotContact, removeDoNotContact, setRetention } from "./mutations";
+import { eraseAccount } from "@/modules/cims/mutations";
+
+import {
+  addDoNotContact,
+  completeDataRequest,
+  importDoNotContact,
+  logDataRequest,
+  refuseDataRequest,
+  removeDoNotContact,
+  setRetention,
+} from "./mutations";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -38,4 +48,20 @@ export async function removeDoNotContactAction(id: string) {
 
 export async function setRetentionAction(input: Record<string, string>) {
   return run((user) => setRetention(user, input));
+}
+
+export async function logDataRequestAction(input: Record<string, string>) {
+  return run(async (user) => (await logDataRequest(user, input)).id);
+}
+
+/** Done: an erase request about an account erases it here. */
+export async function completeDataRequestAction(id: string, outcome?: string) {
+  return run(
+    async (user) =>
+      (await completeDataRequest(user, { id, outcome }, { erase: eraseAccount })).status,
+  );
+}
+
+export async function refuseDataRequestAction(id: string, outcome: string) {
+  return run(async (user) => (await refuseDataRequest(user, { id, outcome })).status);
 }

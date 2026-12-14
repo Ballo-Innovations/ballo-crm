@@ -380,6 +380,7 @@ model Organisation {
   recordTypes            RecordType[]
   customRecords          CustomRecord[]
   pledges                Pledge[]
+  dataRequests           DataRequest[]
   customerPayments       CustomerPayment[]
   invoices               Invoice[]
   invoiceLines           InvoiceLine[]
@@ -540,6 +541,7 @@ model Account {
   handovers        Handover[]
   customRecords    CustomRecord[]
   pledges          Pledge[]
+  dataRequests     DataRequest[]
   customerPayments CustomerPayment[]
   invoices         Invoice[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
@@ -3172,4 +3174,44 @@ model InvoiceLine {
   amount         Int
 
   @@index([invoiceId])
+}
+
+// ---------------------------------------------------------------------------------------------
+// E21-22: data protection requests. A person asks for their data or to be erased; the request is
+// logged with the date it must be answered by.
+
+enum DataRequestKind {
+  EXPORT
+  ERASE
+}
+
+enum DataRequestStatus {
+  OPEN
+  DONE
+  REFUSED
+}
+
+model DataRequest {
+  id             String            @id @default(cuid())
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  kind           DataRequestKind
+  status         DataRequestStatus @default(OPEN)
+  /// The account the request is about; kept as a link only while the account exists.
+  accountId      String?
+  account        Account?          @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  /// Who asked, as the admin typed it. Replaced by "Erased person" once an erase is done.
+  subject        String
+  receivedAt     DateTime
+  /// The day it must be answered by: 30 days after it was received.
+  dueAt          DateTime
+  completedAt    DateTime?
+  /// What was done, or why it was refused. No personal data.
+  outcome        String?
+  createdById    String?
+  handledById    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([organisationId, status, dueAt])
 }

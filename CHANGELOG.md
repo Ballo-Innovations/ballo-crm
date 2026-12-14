@@ -22,6 +22,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   with tax and a due date, download it as a PDF, and take payments against it until it is paid.
   Overdue invoices are listed, and the account's owner is reminded once a week.
 - A "Collected this month" figure for the dashboard.
+- Data protection requests (Settings > Data protection): log a person's request for a copy of
+  their data or to be erased, see the day it must be answered by (30 days), and close it as
+  done or refused. Closing an erase request about a record erases it and the log no longer
+  says who asked. An account's data can also be exported as a PDF a person can read, and the
+  export now includes pledges, payments and invoices.
 - Scores fit the kind of organisation: a church, school, clinic or shop is no longer marked down
   for having no buying committee, competitor or confirmed budget. Each industry counts only the
   factors that apply to it, and Settings > Industry & wording says which. The B2B score is

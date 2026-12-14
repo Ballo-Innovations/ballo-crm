@@ -52,8 +52,8 @@ describe("prisma migrations", () => {
     // 103 with PublicPage (E21-12), 104 with LeadImport (Lead capture, Imports).
     // 107 with the organisation's own record types and pipelines (E22): RecordType, CustomRecord
     // and Pipeline; 111 with payments and invoices (E21-15, E21-16): Pledge, CustomerPayment,
-    // Invoice and InvoiceLine.
-    expect(models).toHaveLength(111);
+    // Invoice and InvoiceLine; 112 with DataRequest (E21-22).
+    expect(models).toHaveLength(112);
     // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005); 26 with the lead
     // engine's LeadKind, LeadLawfulBasis, LeadTriage, MessageDirection, IdentityKind,
     // LeadSourceRunStatus, ChannelProvider, ConnectionStatus, IntakeLinkKind, DoNotContactKind;
@@ -70,8 +70,8 @@ describe("prisma migrations", () => {
     // 60 with events (E21-13): AttendanceStatus.
     // 61 with public pages (E21-12): PublicPageKind.
     // 64 with payments and invoices (E21-15, E21-16): PledgeFrequency, PledgeStatus and
-    // InvoiceStatus.
-    expect(enums).toHaveLength(64);
+    // InvoiceStatus; 66 with DataRequestKind and DataRequestStatus (E21-22).
+    expect(enums).toHaveLength(66);
   });
 
   it("are locked to PostgreSQL", () => {
