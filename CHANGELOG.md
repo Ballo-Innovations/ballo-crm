@@ -16,6 +16,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Interface languages (E21-20): each person picks the language they read BalloCRM in, from the
+  sidebar beside Sign out: English (the default), Bemba, Nyanja or Tonga. The menu, the shell,
+  common buttons and the shared empty, no-results and error states come from a message catalogue
+  (`src/modules/language/catalogues/`); a message with no translation stays in English, and a
+  word the organisation renamed is kept as written. The three translations are first drafts
+  (`reviewed: false`): they are labelled as drafts on dev and stage and are not offered in
+  production until a fluent speaker has reviewed them and the flag is set.
+
 - Calling from the app (Call on a contact or a lead): the call is logged when it ends with its
   start time, length and outcome (Answered, No answer, Busy, Voicemail), nothing to type. The
   rep is then asked for a note and a next task. A call list (Leads, and Tasks) goes through the

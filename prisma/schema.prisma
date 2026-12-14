@@ -462,6 +462,8 @@ model Membership {
   leadDigest       Boolean            @default(true)
   /// E14-11: the message this person leaves when a call goes to voicemail.
   voicemailMessage String?
+  /// E21-20: the language this person reads the interface in here (en, bem, nya, toi).
+  language         String             @default("en")
 
   @@unique([userId, organisationId])
   @@index([organisationId])

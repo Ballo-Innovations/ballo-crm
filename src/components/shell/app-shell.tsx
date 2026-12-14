@@ -16,8 +16,11 @@ import { CommandPalette } from "@/components/shell/command-palette";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
 import { matchTab } from "@/components/shell/section-tabs";
 import { useIndustry } from "@/components/industry/industry-provider";
+import { useLanguage, useT, useTranslatedWord } from "@/components/language/language-provider";
+import { LanguagePicker } from "@/components/shell/language-picker";
 import { localiseNav } from "@/modules/industry/nav";
-import { word } from "@/modules/industry/service";
+import { DEFAULT_VOCABULARY } from "@/modules/industry/service";
+import { translateNav } from "@/modules/language/service";
 import { NotificationBell } from "@/components/shell/notification-bell";
 import { QuickAdd } from "@/components/shell/quick-add";
 import { TasksButton } from "@/components/shell/tasks-button";
@@ -92,11 +95,15 @@ export function AppShell({
 }) {
   // E20-04, E20-06: the menu in the organisation's words, without its switched-off features.
   const industry = useIndustry();
-  const nav = localiseNav(
-    navFor(user.role),
-    industry.vocabulary,
-    industry.disabledFeatures,
-    industry.recordTypes,
+  // E21-20: then in the person's language, the organisation's own words kept as written.
+  const { messages } = useLanguage();
+  const t = useT();
+  const tw = useTranslatedWord();
+  const roleNav = navFor(user.role);
+  const nav = translateNav(
+    localiseNav(roleNav, industry.vocabulary, industry.disabledFeatures, industry.recordTypes),
+    localiseNav(roleNav, DEFAULT_VOCABULARY, industry.disabledFeatures, industry.recordTypes),
+    messages,
   );
   const pathname = usePathname();
   const activeItem = matchTab(pathname, new URLSearchParams(), nav)?.item;
@@ -194,7 +201,7 @@ export function AppShell({
           href="#main"
           className="bg-ink text-shell sr-only z-50 rounded-full px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
         >
-          Skip to content
+          {t("Skip to content")}
         </a>
 
         {/* scrim (phone only) */}
@@ -208,7 +215,7 @@ export function AppShell({
         />
 
         <aside
-          aria-label="Main navigation"
+          aria-label={t("Main navigation")}
           className={cn(
             "bg-shell ease-ballo z-40 flex shrink-0 flex-col gap-1 overflow-hidden px-[18px] py-6 transition-[width,transform] duration-300",
             "fixed inset-y-0 left-0 w-[280px] md:static md:translate-x-0",
@@ -234,7 +241,7 @@ export function AppShell({
             <button
               type="button"
               onClick={toggleCollapsed}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
               className={cn(
                 "bg-soft hover:bg-line hidden size-8 shrink-0 place-items-center rounded-full transition-colors md:grid",
               )}
@@ -249,7 +256,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              aria-label="Close menu"
+              aria-label={t("Close menu")}
               className="bg-soft grid size-9 place-items-center rounded-full md:hidden"
             >
               <X className="size-4" />
@@ -283,7 +290,7 @@ export function AppShell({
                   <span className={cn(collapsed && "md:hidden")}>{item.title}</span>
                   {badges[item.href] ? (
                     <span
-                      aria-label={`${badges[item.href]} unread`}
+                      aria-label={t("{count} unread", { count: badges[item.href] ?? 0 })}
                       className={cn(
                         "mr-2 ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold tabular-nums",
                         active ? "bg-shell text-ink" : "bg-ink text-shell",
@@ -301,14 +308,14 @@ export function AppShell({
           {user.platformAdmin && (
             <Link
               href="/platform"
-              title={collapsed ? "Platform console" : undefined}
+              title={collapsed ? t("Platform console") : undefined}
               data-testid="platform-link"
               className="hover:bg-soft mt-3 flex items-center gap-3.5 rounded-full p-1.5 text-[15px] font-medium whitespace-nowrap transition-colors duration-150"
             >
               <span className="bg-soft grid size-9 shrink-0 place-items-center rounded-full">
                 <ShieldCheck className="size-[17px]" strokeWidth={2} />
               </span>
-              <span className={cn(collapsed && "md:hidden")}>Platform console</span>
+              <span className={cn(collapsed && "md:hidden")}>{t("Platform console")}</span>
             </Link>
           )}
 
@@ -328,13 +335,14 @@ export function AppShell({
             </span>
             <span className={cn("min-w-0 flex-1 leading-tight", collapsed && "md:hidden")}>
               <span className="block truncate text-sm font-semibold">{user.name}</span>
-              <span className="text-mute block truncate text-xs">{ROLE_LABEL[user.role]}</span>
+              <span className="text-mute block truncate text-xs">{t(ROLE_LABEL[user.role])}</span>
             </span>
+            <LanguagePicker />
             <form action={signOutAction}>
               <button
                 type="submit"
-                aria-label="Sign out"
-                title="Sign out"
+                aria-label={t("Sign out")}
+                title={t("Sign out")}
                 className="hover:bg-soft grid size-9 shrink-0 place-items-center rounded-full transition-colors"
               >
                 <LogOut className="size-4" />
@@ -349,7 +357,7 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                aria-label="Open menu"
+                aria-label={t("Open menu")}
                 className="bg-card grid size-11 place-items-center rounded-full md:hidden"
               >
                 <Menu className="size-[18px]" />
@@ -363,7 +371,11 @@ export function AppShell({
               >
                 <Search className="size-[17px]" />
                 <span className="flex-1 truncate">
-                  {`Search ${word(industry.vocabulary, "account", { plural: true, lower: true })}, ${word(industry.vocabulary, "lead", { plural: true, lower: true })}, ${word(industry.vocabulary, "deal", { plural: true, lower: true })}…`}
+                  {t("Search {a}, {b}, {c}…", {
+                    a: tw("account", { plural: true, lower: true }),
+                    b: tw("lead", { plural: true, lower: true }),
+                    c: tw("deal", { plural: true, lower: true }),
+                  })}
                 </span>
                 <kbd className="border-line bg-soft hidden rounded-md border px-1.5 py-0.5 font-sans text-xs md:inline">
                   ⌘K

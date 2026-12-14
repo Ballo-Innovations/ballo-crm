@@ -5,6 +5,7 @@ import { Info, Search } from "lucide-react";
 
 import { AppButton } from "@/components/shared/app-button";
 import { CompassMark } from "@/components/shared/compass-mark";
+import { useT } from "@/components/language/language-provider";
 import { cn } from "@/lib/utils";
 
 /**
@@ -14,12 +15,13 @@ import { cn } from "@/lib/utils";
 
 /** Black loader pill: white circle with the compass "finding north" and a short message. */
 export function LoaderPill({ label }: { label: string }) {
+  const t = useT();
   return (
     <span className="bg-ink text-shell flex items-center gap-2.5 rounded-full py-1.5 pr-4 pl-1.5 text-sm font-medium shadow-[0_10px_30px_rgb(0_0_0/0.18)]">
       <span className="bg-shell text-ink grid size-[30px] place-items-center rounded-full">
         <CompassMark className="size-[18px]" motion="spin" />
       </span>
-      {label}
+      {t(label)}
     </span>
   );
 }
@@ -101,6 +103,7 @@ export function EmptyState({
   text: string;
   actions: React.ReactNode;
 }) {
+  const t = useT();
   return (
     <div className="relative min-h-[300px]">
       <div className="pointer-events-none [mask-image:linear-gradient(#000_30%,transparent)] opacity-55 blur-[5px] grayscale">
@@ -108,8 +111,8 @@ export function EmptyState({
       </div>
       <div className="absolute inset-0 flex items-center justify-center p-5 text-center">
         <div className="bg-card flex flex-col items-center rounded-[28px] px-6 py-3.5 shadow-[0_0_44px_36px_var(--card)]">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <p className="text-mute mt-1 mb-4 max-w-[360px] text-sm leading-normal">{text}</p>
+          <h2 className="text-lg font-semibold">{t(title)}</h2>
+          <p className="text-mute mt-1 mb-4 max-w-[360px] text-sm leading-normal">{t(text)}</p>
           <div className="flex flex-wrap justify-center gap-2.5">{actions}</div>
         </div>
       </div>
@@ -147,11 +150,12 @@ export function NoResults({
   text?: string;
   onClear: () => void;
 }) {
+  const t = useT();
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-[30px] text-center">
       <Illustration />
-      <h2 className="mb-1.5 text-lg font-semibold">{title}</h2>
-      <p className="text-mute mb-4 max-w-[360px] text-sm leading-normal">{text}</p>
+      <h2 className="mb-1.5 text-lg font-semibold">{t(title)}</h2>
+      <p className="text-mute mb-4 max-w-[360px] text-sm leading-normal">{t(text)}</p>
       <AppButton variant="secondary" onClick={onClear}>
         Clear search
       </AppButton>
@@ -162,7 +166,7 @@ export function NoResults({
 /** Couldn't load: reassuring copy, Retry, and a way to get help. */
 export function ErrorState({
   title,
-  text = "The server didn’t respond. Your data is safe — try again in a moment.",
+  text = "The server didn't respond. Your data is safe: try again in a moment.",
   onRetry,
   onSupport,
 }: {
@@ -171,14 +175,15 @@ export function ErrorState({
   onRetry: () => void;
   onSupport?: () => void;
 }) {
+  const t = useT();
   return (
     <div
       role="alert"
       className="flex flex-1 flex-col items-center justify-center px-4 py-[30px] text-center"
     >
       <Illustration error />
-      <h2 className="mb-1.5 text-lg font-semibold">{title}</h2>
-      <p className="text-mute mb-4 max-w-[360px] text-sm leading-normal">{text}</p>
+      <h2 className="mb-1.5 text-lg font-semibold">{t(title)}</h2>
+      <p className="text-mute mb-4 max-w-[360px] text-sm leading-normal">{t(text)}</p>
       <div className="flex flex-wrap justify-center gap-2.5">
         <AppButton onClick={onRetry}>Retry</AppButton>
         {onSupport && (
