@@ -483,6 +483,43 @@ Newest first; full date on hover; stage and score changes are logged automatical
 in; loads 20 at a time as you scroll. Empty: "No activity yet. Log the first call or meeting."
 with the log box focused.
 
+## Contract pages (decided: C7 banner + document, N8 pick then the document, T1 template studio)
+
+Reference: options C7, N8 and T1 in `docs/03-design/reference/contract-page-options.html` (it
+needs the UI kit's `kit/` folder beside it). A contract is a page, not a drawer or a pop-up.
+Code: `src/app/(app)/contracts/[id]`, `/new`, `/templates/[id]` and the shared sheet in
+`contract-sheet.tsx`.
+
+1. **Contract page, `/contracts/[id]` (C7).** A dark banner (`--ink`, 30px radius): status dot
+   and label, the title (32px/700; an input while it is a draft), account and deal, the annual
+   value on the right (46px/700, "a year"), the four-step progress bar in `--signal`, one line
+   of status context and the next action (Send for signature, Renew, Signed PDF). Below it two
+   columns: the contract as a sheet of paper (white, 6px radius, soft shadow, max 820px) with
+   the signature blocks at its foot, and a 340px sticky side panel of cards: the send form
+   (when sending), "Before you send" (drafts), Signers with an n/total ring, Term with its
+   bar, Activity (latest three) and the small actions (Duplicate, Cancel, Terminate, Delete).
+   Once the banner scrolls away a slim bar appears with back, title, status, value, PDF and
+   the primary action. On a phone the side panel comes before the sheet.
+2. **Editing in place.** While a draft, every merge value on the sheet is a blank: soft
+   background and an ink underline, `--signal` while focused, `--danger` with its label as the
+   placeholder while empty. Changes save by themselves once the contract is complete and
+   valid ("Saved just now"). "Edit wording" (Legal and admins) turns the clauses into editable
+   blocks with the values as locked tokens; saving it marks the contract as edited away from
+   its template. A sent contract is locked.
+3. **New contract, `/contracts/new` (N8).** Step 1 "Who is it for, and which contract?":
+   the account select first, then the contract types as cards (the selected one has an ink
+   border and a `--signal` ring). Step 2 is only the sheet with its blanks, under a sticky bar:
+   back, "Template for Account · Change", "n of m filled" with a meter, "Next blank", Cancel
+   and Save draft (off until nothing is empty). No side form: nothing is asked twice.
+4. **Template studio, `/contracts/templates` and `/contracts/templates/[id]` (T1).** Templates
+   are cards with a page thumbnail, version, field count and use count. A template opens as
+   the same sheet, typed on directly: fields are solid pills, Enter starts a paragraph, each
+   part has a remove button on hover, "Add clause" at the foot. Its name is the page title.
+   Beside it: Fields (chips with use counts, "Required" on value and dates, click in the text
+   then pick to insert; a strip above the sheet on small screens) and Versions (your changes,
+   current, older ones to view or load back). Edit and Preview toggle; "Save as version N" is
+   the one hero.
+
 ## Contract progress and signature (decided: progress bar + status card)
 
 Reference: option C in `docs/03-design/reference/contract-options.html` (step through it and sign).

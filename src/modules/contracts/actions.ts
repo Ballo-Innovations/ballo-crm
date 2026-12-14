@@ -90,7 +90,7 @@ export async function sendContractAction(
 
 export async function updateDraftAction(
   id: string,
-  input: { title?: string; values: MergeValues },
+  input: { title?: string; values: MergeValues; body?: string },
 ) {
   return run(async (user) => (await updateDraft(user, String(id), input)).id);
 }

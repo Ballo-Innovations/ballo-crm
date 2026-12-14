@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
-import { Archive, ArchiveRestore, Eye, FileText, Mail, Pencil, Plus } from "lucide-react";
+import { useState, useTransition } from "react";
+import { Archive, ArchiveRestore, Eye, Mail, Pencil, Plus } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
@@ -9,13 +10,8 @@ import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
-import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
-import {
-  archiveTemplateAction,
-  saveEmailTemplatesAction,
-  saveTemplateAction,
-} from "@/modules/contracts/actions";
+import { archiveTemplateAction, saveEmailTemplatesAction } from "@/modules/contracts/actions";
 import {
   CONTRACT_EMAIL_INFO,
   CONTRACT_EMAIL_KINDS,
@@ -25,33 +21,9 @@ import {
   type ContractEmailKind,
   type ContractEmailTemplates,
 } from "@/modules/contracts/emails";
-import { extractMergeFields, fieldDef, renderContract } from "@/modules/contracts/service";
-import {
-  MERGE_FIELD_DEFS,
-  REQUIRED_TEMPLATE_FIELDS,
-  type TemplateRow,
-} from "@/modules/contracts/types";
+import type { TemplateRow } from "@/modules/contracts/types";
 
 import { useWord } from "@/components/industry/industry-provider";
-
-import { ContractText } from "../contract-parts";
-
-/** Sample values for the template preview. */
-const SAMPLE: Record<string, string> = {
-  accountName: "Kafue Logistics",
-  accountCity: "Lusaka",
-  sector: "Logistics",
-  services: "Dedicated Internet, Colocation",
-  annualValue: "480000",
-  startDate: "2027-01-01",
-  endDate: "2027-12-31",
-  termMonths: "12",
-  paymentTerms: "30 days from invoice",
-  uptime: "99.9%",
-  responseHours: "4",
-  customerSignatory: "Mutale Banda",
-  customerTitle: "Chief Operating Officer",
-};
 
 const SAMPLE_EMAIL: Record<string, string> = {
   recipientName: "Mutale Banda",
@@ -95,15 +67,16 @@ export function ContractsTab({
 
 // ---------- Templates ----------
 
+const NEW_LINK =
+  "bg-signal text-signal-fg group inline-flex h-11 shrink-0 items-center gap-2 rounded-full pr-5 pl-1.5 text-sm font-semibold whitespace-nowrap hover:opacity-90";
+
+/** The template gallery (design T1): each template as a card showing its page. */
 function Templates({ templates }: { templates: TemplateRow[] }) {
   const router = useRouter();
   const w = useWord();
   const one = w("contract", { lower: true });
   const many = w("contract", { plural: true, lower: true });
-  const fmt = useFormat();
-  const [editing, setEditing] = useState<string | "new" | null>(null);
   const [busy, start] = useTransition();
-  const current = templates.find((t) => t.id === editing);
 
   function archive(t: TemplateRow) {
     start(async () => {
@@ -115,12 +88,9 @@ function Templates({ templates }: { templates: TemplateRow[] }) {
   }
 
   return (
-    <section
-      aria-labelledby="contract-templates"
-      className="bg-card rounded-card flex flex-col gap-4 p-4 md:p-[26px]"
-    >
+    <section aria-labelledby="contract-templates" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[260px]">
           <h2 id="contract-templates" className="text-lg font-semibold">
             {w("contract")} templates
           </h2>
@@ -129,211 +99,87 @@ function Templates({ templates }: { templates: TemplateRow[] }) {
             the text they were made with.
           </p>
         </div>
-        {editing === null && (
-          <AppButton variant="hero" icon={Plus} onClick={() => setEditing("new")}>
-            New template
-          </AppButton>
-        )}
+        <Link href="/contracts/templates/new" className={NEW_LINK}>
+          <span className="bg-signal-fg text-signal grid size-[34px] place-items-center rounded-full transition-transform duration-200 group-hover:rotate-[-8deg]">
+            <Plus className="size-4" aria-hidden />
+          </span>
+          New template
+        </Link>
       </div>
 
-      {editing !== null ? (
-        <TemplateEditor
-          key={editing}
-          template={current ?? null}
-          onDone={() => {
-            setEditing(null);
-            router.refresh();
-          }}
-          onCancel={() => setEditing(null)}
-        />
-      ) : templates.length === 0 ? (
-        <EmptyState
-          title="No templates yet"
-          text={`Add the first one: write the text and drop in the fields each ${one} fills.`}
-          actions={null}
-        />
+      {templates.length === 0 ? (
+        <div className="bg-card rounded-card p-4 md:p-[26px]">
+          <EmptyState
+            title="No templates yet"
+            text={`Add the first one: write the text and drop in the fields each ${one} fills.`}
+            actions={null}
+          />
+        </div>
       ) : (
-        <ul className="flex flex-col gap-2" aria-label="Templates">
+        <ul
+          className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-[18px]"
+          aria-label="Templates"
+        >
           {templates.map((t) => (
             <li
               key={t.id}
+              data-template={t.name}
               className={cn(
-                "bg-soft flex flex-wrap items-center gap-3 rounded-[18px] px-4 py-3",
-                t.archived && "opacity-70",
+                "bg-card flex flex-col gap-3 rounded-[24px] p-3.5",
+                t.archived && "opacity-60",
               )}
             >
-              <FileText className="text-mute size-5 shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold">{t.name}</span>
-                <span className="text-mute block text-xs">
-                  Version {t.version} · {t.fields.length} fields · used by {t.contracts}{" "}
-                  {t.contracts === 1 ? one : many} · changed {fmt.date(t.updatedAt)}
+              <Link
+                href={`/contracts/templates/${t.id}`}
+                aria-label={`Edit ${t.name}`}
+                className="bg-soft group block h-[150px] overflow-hidden rounded-[18px] px-[22px] pt-[18px]"
+              >
+                <span
+                  aria-hidden
+                  className="bg-card flex h-full flex-col gap-[7px] rounded-t-md px-4 pt-[18px] shadow-[0_8px_24px_rgb(20_20_18/0.1)] transition-transform duration-200 group-hover:-translate-y-1"
+                >
+                  <i className="bg-ink block h-[5px] w-[46%] rounded-full" />
+                  {[100, 92, 100, 64, 100, 88, 100].map((width, i) => (
+                    <i
+                      key={i}
+                      className="bg-line block h-[3px] rounded-full"
+                      style={{ width: `${width}%` }}
+                    />
+                  ))}
                 </span>
-              </span>
-              {t.archived && <Pill>Archived</Pill>}
-              <AppButton
-                variant="tertiary"
-                size="sm"
-                icon={Pencil}
-                onClick={() => setEditing(t.id)}
-              >
-                Edit
-              </AppButton>
-              <AppButton
-                variant="ghost"
-                size="sm"
-                icon={t.archived ? ArchiveRestore : Archive}
-                disabled={busy}
-                onClick={() => archive(t)}
-              >
-                {t.archived ? "Restore" : "Archive"}
-              </AppButton>
+              </Link>
+              <div className="px-1.5">
+                <b className="flex items-center gap-2 text-[15px] font-semibold">
+                  <span className="min-w-0 truncate">{t.name}</span>
+                  {t.archived && <Pill>Archived</Pill>}
+                </b>
+                <small className="text-mute text-xs">
+                  Version {t.version} · {t.fields.length} fields · used by {t.contracts}{" "}
+                  {t.contracts === 1 ? one : many}
+                </small>
+              </div>
+              <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
+                <Link
+                  href={`/contracts/templates/${t.id}`}
+                  className="bg-soft hover:bg-line inline-flex h-[34px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold"
+                >
+                  <Pencil className="size-4" aria-hidden /> Edit
+                </Link>
+                <AppButton
+                  variant="ghost"
+                  size="sm"
+                  icon={t.archived ? ArchiveRestore : Archive}
+                  disabled={busy}
+                  onClick={() => archive(t)}
+                >
+                  {t.archived ? "Restore" : "Archive"}
+                </AppButton>
+              </div>
             </li>
           ))}
         </ul>
       )}
     </section>
-  );
-}
-
-const FIELD_NAMES = Object.keys(MERGE_FIELD_DEFS);
-
-function TemplateEditor({
-  template,
-  onDone,
-  onCancel,
-}: {
-  template: TemplateRow | null;
-  onDone: () => void;
-  onCancel: () => void;
-}) {
-  const [name, setName] = useState(template?.name ?? "");
-  const [body, setBody] = useState(
-    template?.body ??
-      "# Service Agreement\n\nBetween {{accountName}} and us, for {{services}}.\n\n## Term\n\nFrom {{startDate}} to {{endDate}}.\n\n## Fees\n\n{{annualValue}} a year, payable {{paymentTerms}}.\n",
-  );
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [preview, setPreview] = useState(false);
-  const [busy, start] = useTransition();
-  const area = useRef<HTMLTextAreaElement>(null);
-  const fields = useMemo(() => extractMergeFields(body), [body]);
-  const missing = REQUIRED_TEMPLATE_FIELDS.filter((f) => !fields.includes(f));
-  const rendered = useMemo(() => renderContract(body, SAMPLE).text, [body]);
-
-  function insert(field: string) {
-    const el = area.current;
-    const token = `{{${field}}}`;
-    if (!el) return setBody((b) => b + token);
-    const { selectionStart: a, selectionEnd: b } = el;
-    const next = body.slice(0, a) + token + body.slice(b);
-    setBody(next);
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(a + token.length, a + token.length);
-    });
-  }
-
-  function save(e: React.FormEvent) {
-    e.preventDefault();
-    start(async () => {
-      const res = await saveTemplateAction(template?.id ?? null, { name, body });
-      if (res.ok) {
-        notify.success(template ? "Template saved" : "Template added");
-        onDone();
-        return;
-      }
-      setErrors(res.error.fields ?? {});
-      notify.error(res.error.message);
-    });
-  }
-
-  return (
-    <form onSubmit={save} noValidate className="flex flex-col gap-3" aria-label="Template">
-      <PillField
-        label="Template name"
-        value={name}
-        maxLength={80}
-        error={errors.name}
-        onChange={(e) => setName(e.target.value)}
-      />
-      <div className="flex flex-wrap items-center gap-1.5" aria-label="Insert a field">
-        <span className="text-mute mr-1 text-xs font-semibold">Insert a field:</span>
-        {FIELD_NAMES.map((f) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => insert(f)}
-            className={cn(
-              "h-7 rounded-full px-2.5 text-xs font-semibold transition-colors",
-              fields.includes(f) ? "bg-ink text-shell" : "bg-soft hover:bg-line",
-            )}
-          >
-            {fieldDef(f).label}
-          </button>
-        ))}
-      </div>
-      <div className="flex gap-1.5" role="tablist" aria-label="View">
-        {[
-          { v: false, label: "Write", icon: Pencil },
-          { v: true, label: "Preview", icon: Eye },
-        ].map((t) => (
-          <button
-            key={t.label}
-            type="button"
-            role="tab"
-            aria-selected={preview === t.v}
-            onClick={() => setPreview(t.v)}
-            className={cn(
-              "flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold",
-              preview === t.v ? "bg-ink text-shell" : "bg-soft hover:bg-line",
-            )}
-          >
-            <t.icon className="size-3.5" aria-hidden /> {t.label}
-          </button>
-        ))}
-      </div>
-      {preview ? (
-        <div
-          className="bg-soft max-h-[55dvh] overflow-y-auto rounded-[20px] p-5"
-          aria-label="Preview with sample values"
-        >
-          <ContractText text={rendered} />
-        </div>
-      ) : (
-        <label className="flex flex-col gap-1.5">
-          <span className="sr-only">Template text</span>
-          <textarea
-            ref={area}
-            value={body}
-            onChange={(e) => {
-              setBody(e.target.value);
-              if (errors.body) setErrors((cur) => ({ ...cur, body: "" }));
-            }}
-            rows={16}
-            spellCheck
-            aria-invalid={!!errors.body}
-            className={cn(
-              "bg-soft focus:border-ink focus:bg-card min-h-[300px] w-full rounded-[20px] border-[1.5px] border-transparent p-4 font-mono text-[13px] leading-relaxed outline-none",
-              errors.body && "border-danger",
-            )}
-          />
-        </label>
-      )}
-      <p className={cn("text-xs", missing.length || errors.body ? "text-danger" : "text-mute")}>
-        {errors.body ??
-          (missing.length
-            ? `Add ${missing.map((f) => fieldDef(f).label.toLowerCase()).join(", ")}: they set each contract's value and dates.`
-            : "Markdown: # and ## for headings, - for bullets, --- for a rule. Fields are filled from the account when a contract is made.")}
-      </p>
-      <div className="flex flex-wrap justify-between gap-2">
-        <AppButton type="button" variant="secondary" size="sm" onClick={onCancel} disabled={busy}>
-          Cancel
-        </AppButton>
-        <AppButton type="submit" size="sm" loading={busy} disabled={missing.length > 0}>
-          {busy ? "Saving…" : template ? "Save as new version" : "Add template"}
-        </AppButton>
-      </div>
-    </form>
   );
 }
 

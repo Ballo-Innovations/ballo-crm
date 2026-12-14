@@ -25,7 +25,7 @@ import {
   updateTemplate,
   voidContract,
 } from "./mutations";
-import { getContract, getSigningView, listContracts, listTemplates } from "./queries";
+import { getContract, getSigningView, getTemplate, listContracts, listTemplates } from "./queries";
 import type { ObjectStore } from "./storage";
 
 // Contract lifecycle against a real database: draft edits, cancel, resend, terminate, dates,
@@ -152,6 +152,53 @@ describe("drafts", () => {
     const e = await err(updateDraft(legal, id, { values: values({ endDate: "2026-01-01" }) }));
     expect(e?.code).toBe("VALIDATION");
     expect(e?.fields?.endDate).toBeTruthy();
+  });
+
+  it("Legal can reword a draft on the contract: saved on its own copy, flagged and audited", async () => {
+    const id = await draft();
+    await generateContractPdf(legal, id, deps);
+    expect((await getContract(legal, id))!.wordingChanged).toBe(false);
+    const body =
+      "# SLA\n\n{{accountName}} pays {{annualValue}} from {{startDate}} to {{endDate}}, uptime {{uptime}}.\n\n## Extra clause\n\nSupport is reached through {{supportDesk}}.";
+    // A field the new wording adds needs its value like any other.
+    const missing = await err(updateDraft(legal, id, { values: values(), body }));
+    expect(missing?.code).toBe("VALIDATION");
+    expect(missing?.fields?.supportDesk).toBeTruthy();
+    await updateDraft(legal, id, { values: values({ supportDesk: "the service desk" }), body });
+    const row = await org.db.contract.findUniqueOrThrow({ where: { id } });
+    expect(row.body).toBe(body);
+    expect(row.pdfKey).toBeNull();
+    const c = (await getContract(legal, id))!;
+    expect(c.text).toContain("Support is reached through the service desk.");
+    expect(c.wordingChanged).toBe(true);
+    expect(c.risks.map((r) => r.key)).toContain("wording");
+    expect(c.events.map((e) => e.text)).toContain("Wording edited");
+    // The template itself is untouched.
+    const t = await org.db.contractTemplate.findUniqueOrThrow({ where: { id: templateId } });
+    expect(t.body).not.toContain("Extra clause");
+    expect(t.version).toBe(1);
+  });
+
+  it("a reworded draft must keep the value and dates, and only Legal and admins reword", async () => {
+    const id = await draft();
+    const noDates = await err(
+      updateDraft(legal, id, {
+        values: values(),
+        body: "# SLA\n\n{{accountName}} pays {{annualValue}} for a while.",
+      }),
+    );
+    expect(noDates?.code).toBe("VALIDATION");
+    const body =
+      "# SLA\n\n{{accountName}} owes {{annualValue}} from {{startDate}} to {{endDate}}, uptime {{uptime}}.";
+    expect((await err(updateDraft(manager, id, { values: values(), body })))?.code).toBe(
+      "FORBIDDEN",
+    );
+    // A manager still fills the blanks, and sending the unchanged wording back is not a reword.
+    const same = (await getContract(manager, id))!.body;
+    await updateDraft(manager, id, { values: values({ uptime: "99.5%" }), body: same });
+    expect((await getContract(manager, id))!.wordingChanged).toBe(false);
+    await updateDraft(admin, id, { values: values(), body });
+    expect((await getContract(admin, id))!.text).toContain("owes");
   });
 
   it("only a draft can be edited or deleted; a rep can do neither", async () => {
@@ -357,6 +404,22 @@ describe("templates", () => {
     expect((await getContract(legal, id))!.text).toBe(before);
     const fresh = await draft();
     expect((await getContract(legal, fresh))!.text).toContain("New words");
+  });
+
+  it("keeps each replaced text as a version an admin can read back", async () => {
+    const t = (await getTemplate(admin, templateId))!;
+    expect(t.versions.map((v) => [v.version, v.current])).toEqual([
+      [2, true],
+      [1, false],
+    ]);
+    expect(t.versions[0]!.body).toContain("New words");
+    expect(t.versions[1]!.body).toContain("# SLA\n\n{{accountName}}: {{annualValue}}");
+    expect(t.versions[0]!.by).toBe(admin.name);
+    // Renaming alone is not a new version.
+    const renamed = await updateTemplate(admin, templateId, { name: `${TAG} SLA`, body: t.body });
+    expect(renamed.version).toBe(2);
+    expect((await getTemplate(admin, templateId))!.versions).toHaveLength(2);
+    expect(await getTemplate(legal, templateId)).toBeNull();
   });
 
   it("a template must carry the value and dates; only admins manage templates", async () => {
