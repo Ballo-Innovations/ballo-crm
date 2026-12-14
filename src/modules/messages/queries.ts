@@ -178,6 +178,13 @@ export async function getThread(user: RbacUser, contactId: string): Promise<Thre
 
   const messages = events.flatMap((e) => toThreadMessage(e) ?? []).reverse();
   const channels = channelsFor(contact);
+  const keys = dncKeysFor({ email: contact.email, phone: contact.phone });
+  const listed = keys.length
+    ? await db.doNotContact.findMany({
+        where: { OR: keys.map((k) => ({ kind: k.kind, value: k.value })) },
+        select: { kind: true, value: true },
+      })
+    : [];
   const last = messages.findLast((m) => m.direction === "out") ?? messages.at(-1) ?? null;
   return {
     contact: {
@@ -201,6 +208,7 @@ export async function getThread(user: RbacUser, contactId: string): Promise<Thre
       recent: recent.map((e) => ({ id: e.id, type: e.type, title: e.title, at: e.occurredAt })),
     },
     defaultChannel: defaultChannel(channels, last?.channel ?? null),
+    canDraft: blockedBy(listed, { email: contact.email, phone: contact.phone }) === null,
   };
 }
 

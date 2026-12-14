@@ -175,6 +175,8 @@ export async function sendMessage(
     ...(input.channel === "whatsapp" ? { title: input.title } : {}),
     ...withDelivery(null, sent),
     integrationLogId: sent.logId,
+    // E16-03: the rep checked and sent a text Brutus drafted; the sources stay with it.
+    ...(input.brutusDraft ? { brutusDraft: true, sources: input.sources } : {}),
   };
 
   const now = new Date();

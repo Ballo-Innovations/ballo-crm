@@ -119,6 +119,34 @@ describe("toThreadMessage", () => {
     });
   });
 
+  it("marks a sent message that started as a Brutus draft, with its sources (E16-03)", () => {
+    const m = toThreadMessage(
+      row({
+        meta: {
+          direction: "OUT",
+          brutusDraft: true,
+          sources: [
+            { label: "Fibre: Price", detail: "Price list", href: "/products?open=FIB" },
+            { label: "Off-site", detail: "x", href: "https://example.com" },
+            "junk",
+          ],
+        },
+      }),
+    );
+    expect(m).toMatchObject({
+      brutusDraft: true,
+      sources: [{ label: "Fibre: Price", detail: "Price list", href: "/products?open=FIB" }],
+    });
+    expect(toThreadMessage(row({ meta: { direction: "OUT" } }))).toMatchObject({
+      brutusDraft: false,
+      sources: [],
+    });
+    // What a customer sent is never a draft of ours.
+    expect(
+      toThreadMessage(row({ meta: { direction: "IN", brutusDraft: true } }))?.brutusDraft,
+    ).toBe(false);
+  });
+
   it("is null for an event that is not a message", () => {
     expect(toThreadMessage(row({ type: EngagementType.MEETING }))).toBeNull();
   });
