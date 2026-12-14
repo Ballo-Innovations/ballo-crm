@@ -6,11 +6,12 @@ import { CampaignPrompts } from "@/components/campaigns/campaign-prompts";
 import { Role } from "@prisma/client";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
+import { cookies } from "next/headers";
 
 import { getSessionUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant-db";
 import { openCaseCounts } from "@/modules/cases/queries";
-import { can } from "@/lib/rbac";
+import { can, mayAssignTo } from "@/lib/rbac";
 import {
   canEditAccount,
   getAccountEditFields,
@@ -23,7 +24,12 @@ import {
 } from "@/modules/accounts/queries";
 import { parseEventTypes, parseListParams } from "@/modules/accounts/service";
 
-import { ACCOUNT_SECTIONS, TIMELINE_PAGE, type AccountSection } from "@/modules/accounts/types";
+import {
+  ACCOUNT_SECTIONS,
+  ACCOUNTS_VIEW_COOKIE,
+  TIMELINE_PAGE,
+  type AccountSection,
+} from "@/modules/accounts/types";
 
 import { listAccountDeals, listRecommendations } from "@/modules/intelligence/queries";
 import { countEnabledRules } from "@/modules/intelligence/rules/queries";
@@ -56,7 +62,14 @@ export default async function AccountsPage({
   const creating = openParam === "new" || openParam === "new-person";
   // The account loads below are for an existing account only.
   const openId = creating ? null : openParam;
-  const params = parseListParams(raw, await sectorKeys(user));
+  const parsed = parseListParams(raw, await sectorKeys(user));
+  // List or cards: the URL wins, else the user's last choice. The cards load next steps.
+  const remembered = (await cookies()).get(ACCOUNTS_VIEW_COOKIE)?.value;
+  const params =
+    !parsed.view && raw.view === undefined && remembered === "cards"
+      ? { ...parsed, view: "cards" as const }
+      : parsed;
+  const canAssign = can(user, "records.edit") && mayAssignTo(user, null);
   // E18-02: the list for one team, from ?team=.
   const team = await scopeToTeam(user, raw.team);
   const section: AccountSection =
@@ -73,6 +86,7 @@ export default async function AccountsPage({
     deals,
     recommendations,
     rulesOn,
+    assignOwners,
   ] = await Promise.all([
     listAccounts(team.user, params),
     // A failed drawer load shows its own error; it must not take the list down with it.
@@ -99,6 +113,8 @@ export default async function AccountsPage({
     openId && section === "overview" ? listRecommendations(user, openId).catch(() => null) : null,
     // E12-20: whether any rule is on, so an empty list says why.
     openId && section === "overview" ? countEnabledRules(user).catch(() => 1) : 1,
+    // R5: who accounts can be handed to from the bulk bar.
+    canAssign ? listAccountOwnerOptions(user).catch(() => []) : [],
   ]);
 
   // E19-05: the open account's open cases by severity, above the drawer's tabs.
@@ -150,6 +166,9 @@ export default async function AccountsPage({
         editFields={editFields}
         owners={owners}
         openCases={openCases}
+        view={params.view ?? "list"}
+        canAssign={canAssign}
+        assignOwners={assignOwners}
       />
     </>
   );

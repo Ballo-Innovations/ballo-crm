@@ -16,6 +16,7 @@ import {
   createPerson,
   createContact,
   deleteContact,
+  reassignAccounts,
   updateAccount,
   updateContact,
 } from "./mutations";
@@ -84,4 +85,12 @@ export async function createPersonAction(
   input: Record<string, string>,
 ): Promise<ActionResult<{ id: string }>> {
   return run((user) => createPerson(user, input));
+}
+
+/** Bulk owner change from the accounts list. */
+export async function reassignAccountsAction(input: {
+  accountIds: string[];
+  ownerId: string;
+}): Promise<ActionResult<{ changed: number }>> {
+  return run((user) => reassignAccounts(user, input));
 }

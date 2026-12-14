@@ -31,6 +31,7 @@ import type {
   AccountListParams,
   AccountListResult,
   AccountOverview,
+  AccountRow,
   ContactRow,
   ServicesView,
   TimelineView,
@@ -83,6 +84,7 @@ export async function listAccounts(
     AND: [
       scope,
       ...(cfIds ? [{ id: { in: cfIds } }] : []),
+      ...(params.ids?.length ? [{ id: { in: params.ids } }] : []),
       ...(params.kind ? [{ kind: params.kind }] : []),
       ...(params.sector.length ? [{ sector: { in: params.sector } }] : []),
       ...(params.tier.length ? [{ tier: { in: params.tier } }] : []),
@@ -114,7 +116,35 @@ export async function listAccounts(
   ]);
 
   const sorted = sortRows(accounts.map(toAccountRow), params.sort, params.dir);
-  return { ...paginate(sorted, params.page, params.pageSize), grandTotal };
+  const page = paginate(sorted, params.page, params.pageSize);
+  if (params.view === "cards") page.rows = await withNextBest(db, page.rows);
+  return { ...page, grandTotal };
+}
+
+/**
+ * Cards view: each account's top open recommendation (highest probability, not dismissed),
+ * as the product's name. One query for the page, not one per card.
+ */
+async function withNextBest(
+  db: ReturnType<typeof tenantDb>,
+  rows: AccountRow[],
+): Promise<AccountRow[]> {
+  if (!rows.length) return rows;
+  const recs = await db.recommendation.findMany({
+    where: { accountId: { in: rows.map((r) => r.id) }, dismissed: false },
+    orderBy: { probability: "desc" },
+    select: { accountId: true, productCode: true },
+  });
+  const products = await db.product.findMany({
+    where: { code: { in: [...new Set(recs.map((r) => r.productCode))] } },
+    select: { code: true, name: true },
+  });
+  const name = new Map(products.map((p) => [p.code, p.name]));
+  const top = new Map<string, string>();
+  for (const r of recs) {
+    if (!top.has(r.accountId)) top.set(r.accountId, name.get(r.productCode) ?? r.productCode);
+  }
+  return rows.map((r) => ({ ...r, nextBest: top.get(r.id) ?? null }));
 }
 
 /**

@@ -8,7 +8,7 @@ import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
-import { accountReadFilter, assertCan, canEditRecord } from "@/lib/rbac";
+import { accountReadFilter, assertCan, canEditRecord, mayAssignTo } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
 import { assertSectorOffered } from "@/modules/sectors/queries";
 import { customFieldsData, customValuesFor } from "@/modules/customfields/mutations";
@@ -19,6 +19,7 @@ import {
   accountInputSchema,
   contactInputSchema,
   personInputSchema,
+  reassignAccountsSchema,
   type ContactRow,
 } from "./types";
 
@@ -288,4 +289,50 @@ export async function createPerson(user: SessionUser, raw: unknown): Promise<{ i
         return account;
       }),
   );
+}
+
+/**
+ * Bulk owner change from the accounts list: hand the selected accounts to one active member.
+ * Only users who may assign owners (managers and admins, within their reporting line) can do
+ * it, and only for accounts they may edit; hidden ids are NOT_FOUND. Every account is checked
+ * before any changes; one audit entry per account that changes.
+ */
+export async function reassignAccounts(
+  user: SessionUser,
+  raw: unknown,
+): Promise<{ changed: number }> {
+  assertCan(user, "records.edit");
+  const { accountIds, ownerId } = parseInput(reassignAccountsSchema, raw);
+  if (!mayAssignTo(user, ownerId)) {
+    throw new AppError("FORBIDDEN", "Only a manager or admin can change who owns accounts.");
+  }
+  await assertActiveOwner(user, ownerId);
+  const db = tenantDb(user.organisationId);
+  const ids = [...new Set(accountIds)];
+  const accounts = await db.account.findMany({
+    where: { AND: [accountReadFilter(user), { id: { in: ids } }] },
+    select: { id: true, ownerId: true },
+  });
+  if (accounts.length !== ids.length) {
+    throw new AppError("NOT_FOUND", "Some of those accounts aren't available. Refresh and try again.");
+  }
+  if (accounts.some((a) => !canEditRecord(user, a))) {
+    throw new AppError("FORBIDDEN", "You can only change accounts you or your team own.");
+  }
+  const toChange = accounts.filter((a) => a.ownerId !== ownerId);
+  for (const a of toChange) {
+    await withAudit(
+      {
+        actor: user,
+        entity: "Account",
+        entityId: a.id,
+        action: "UPDATE",
+        before: { ownerId: a.ownerId },
+        after: (x: { ownerId: string }) => x,
+      },
+      () =>
+        db.account.update({ where: { id: a.id }, data: { ownerId }, select: { ownerId: true } }),
+    );
+  }
+  return { changed: toChange.length };
 }

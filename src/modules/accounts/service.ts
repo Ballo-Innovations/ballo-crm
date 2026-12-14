@@ -14,6 +14,7 @@ import { DEFAULT_SECTOR_KEYS, type SectorKey } from "@/modules/sectors/types";
 
 import {
   ACCOUNT_SORTS,
+  MAX_BULK_IDS,
   EVENT_TYPES,
   LIFECYCLES,
   TIERS,
@@ -77,9 +78,24 @@ export function parseListParams(
     sort: known ? key : DEFAULT_SORT,
     dir: known ? (desc ? "desc" : "asc") : DEFAULT_DIR,
     ...customParams(raw),
+    ...idsParam(raw.ids),
+    ...(first(raw.view) === "cards" ? { view: "cards" as const } : {}),
     page: int(first(raw.page), 1),
     pageSize: int(first(raw.pageSize), DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
   };
+}
+
+/** `ids=a,b`: record ids only (letters, digits, - and _), at most MAX_BULK_IDS. */
+function idsParam(v: string | string[] | undefined): { ids?: string[] } {
+  const ids = [
+    ...new Set(
+      (Array.isArray(v) ? v : [v ?? ""])
+        .flatMap((s) => s.split(","))
+        .map((s) => s.trim())
+        .filter((s) => /^[A-Za-z0-9_-]{1,64}$/.test(s)),
+    ),
+  ].slice(0, MAX_BULK_IDS);
+  return ids.length ? { ids } : {};
 }
 
 /** The URL query for the params, leaving out defaults so links stay short. */
@@ -94,6 +110,8 @@ export function listParamsToQuery(p: AccountListParams): Record<string, string> 
     out.sort = `${p.dir === "desc" ? "-" : ""}${p.sort}`;
   }
   Object.assign(out, customParamsToQuery(p));
+  if (p.ids?.length) out.ids = p.ids.join(",");
+  if (p.view === "cards") out.view = "cards";
   if (p.page !== 1) out.page = String(p.page);
   if (p.pageSize !== DEFAULT_PAGE_SIZE) out.pageSize = String(p.pageSize);
   return out;

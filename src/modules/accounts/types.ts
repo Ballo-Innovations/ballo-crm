@@ -59,9 +59,27 @@ export type AccountListParams = {
   cf?: Record<string, string[]>;
   /** Custom fields shown as columns, `cols=a,b` (E18-03); only set when used. */
   cols?: string[];
+  /** Only these accounts, `ids=a,b` (export of a selection); only set when used. */
+  ids?: string[];
+  /** The list as cards, `view=cards`; only set when used (the list is the default). */
+  view?: AccountsView;
   page: number;
   pageSize: number;
 };
+
+/** How the accounts list is shown: rows (default) or cards. */
+export const ACCOUNTS_VIEWS = ["list", "cards"] as const;
+export type AccountsView = (typeof ACCOUNTS_VIEWS)[number];
+/** Cookie that remembers the user's last list/cards choice. */
+export const ACCOUNTS_VIEW_COOKIE = "ballo-accounts-view";
+/** Most accounts one export or bulk change takes. */
+export const MAX_BULK_IDS = 500;
+
+/** Bulk owner change from the list: the accounts and their new owner. */
+export const reassignAccountsSchema = z.object({
+  accountIds: z.array(z.string().min(1).max(64)).min(1, "Select at least one account.").max(MAX_BULK_IDS),
+  ownerId: z.string().min(1, "Pick the new owner.").max(64),
+});
 
 /** One row of the accounts list. Money is integer ngwee. */
 export type AccountRow = {
@@ -83,6 +101,8 @@ export type AccountRow = {
   arr: number;
   /** Open pipeline: the amount of every deal not yet won or lost. */
   pipeline: number;
+  /** Cards view only: the top open recommendation's product name, if any. */
+  nextBest?: string | null;
 };
 
 export type AccountListResult = {
