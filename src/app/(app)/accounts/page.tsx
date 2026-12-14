@@ -25,7 +25,6 @@ import {
 import { parseEventTypes, parseListParams } from "@/modules/accounts/service";
 
 import {
-  ACCOUNT_SECTIONS,
   ACCOUNTS_VIEW_COOKIE,
   TIMELINE_PAGE,
   type AccountSection,
@@ -60,8 +59,13 @@ export default async function AccountsPage({
   const openParam = typeof raw.open === "string" && raw.open ? raw.open : null;
   // E21-01: `new-person` opens the New person form.
   const creating = openParam === "new" || openParam === "new-person";
-  // The account loads below are for an existing account only.
-  const openId = creating ? null : openParam;
+  // An account now has its own page: old `?open=<id>` links (notifications, search, other
+  // screens) land there, keeping the tab.
+  if (openParam && !creating) {
+    const tab = typeof raw.section === "string" ? `?section=${encodeURIComponent(raw.section)}` : "";
+    redirect(`/accounts/${encodeURIComponent(openParam)}${tab}`);
+  }
+  const openId: string | null = null;
   const parsed = parseListParams(raw, await sectorKeys(user));
   // List or cards: the URL wins, else the user's last choice. The cards load next steps.
   const remembered = (await cookies()).get(ACCOUNTS_VIEW_COOKIE)?.value;
@@ -72,8 +76,8 @@ export default async function AccountsPage({
   const canAssign = can(user, "records.edit") && mayAssignTo(user, null);
   // E18-02: the list for one team, from ?team=.
   const team = await scopeToTeam(user, raw.team);
-  const section: AccountSection =
-    (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
+  // Only the New account and New person forms open here now; the account itself has its page.
+  const section = "overview" as AccountSection;
   const eventLimit = Math.min(Math.max(Number(raw.events) || TIMELINE_PAGE, TIMELINE_PAGE), 500);
   const [
     result,

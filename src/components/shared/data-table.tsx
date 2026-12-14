@@ -197,7 +197,8 @@ export function DataTable<T>({
                         open && "[&>td]:shadow-[inset_0_2px_0_var(--ink),inset_0_-2px_0_var(--ink)]",
                       )
                     : cn(
-                        "bg-soft hover:bg-line text-sm transition-colors duration-150 [&>td]:py-4 [&>td:first-child]:rounded-l-2xl [&>td:first-child]:pl-6 [&>td:last-child]:rounded-r-2xl [&>td:last-child]:pr-6",
+                        "text-sm transition-colors duration-150 [&>td]:py-4 [&>td:first-child]:rounded-l-2xl [&>td:first-child]:pl-6 [&>td:last-child]:rounded-r-2xl [&>td:last-child]:pr-6",
+                        isSel ? "bg-signal/35 hover:bg-signal/45" : "bg-soft hover:bg-line",
                         // rounded 2px ring: inset shadows on the cells follow their radii
                         open &&
                           "[&>td]:shadow-[inset_0_2px_0_var(--ink),inset_0_-2px_0_var(--ink)] [&>td:first-child]:shadow-[inset_2px_2px_0_var(--ink),inset_0_-2px_0_var(--ink)] [&>td:last-child]:shadow-[inset_-2px_2px_0_var(--ink),inset_0_-2px_0_var(--ink)]",
@@ -267,7 +268,10 @@ export function DataTable<T>({
                       "border-line relative px-2 py-3.5 not-last:border-b",
                       selectable && selected!.has(id) && "bg-signal/25",
                     )
-                  : "bg-soft relative rounded-2xl px-6 py-4",
+                  : cn(
+                      "relative rounded-2xl px-6 py-4",
+                      selectable && selected!.has(id) ? "bg-signal/35" : "bg-soft",
+                    ),
                 onRowClick && (lines ? "active:bg-main transition-colors" : "active:bg-line transition-colors"),
                 openId === id && "outline-ink outline-2 -outline-offset-2",
               )}

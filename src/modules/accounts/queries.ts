@@ -22,6 +22,7 @@ import {
   eventPoints,
   paginate,
   sortRows,
+  summariseAccounts,
   toAccountOverview,
   toAccountRow,
   toServices,
@@ -88,7 +89,6 @@ export async function listAccounts(
       ...(params.kind ? [{ kind: params.kind }] : []),
       ...(params.sector.length ? [{ sector: { in: params.sector } }] : []),
       ...(params.tier.length ? [{ tier: { in: params.tier } }] : []),
-      ...(params.lifecycle.length ? [{ lifecycle: { in: params.lifecycle } }] : []),
       ...searchFilter(params.q, textIds),
     ],
   };
@@ -115,10 +115,16 @@ export async function listAccounts(
     db.account.count({ where: scope }),
   ]);
 
-  const sorted = sortRows(accounts.map(toAccountRow), params.sort, params.dir);
+  // The lifecycle tab filters after the summary, so every tab shows its own count (A2 design).
+  const all = accounts.map(toAccountRow);
+  const summary = summariseAccounts(all);
+  const shown = params.lifecycle.length
+    ? all.filter((r) => params.lifecycle.includes(r.lifecycle))
+    : all;
+  const sorted = sortRows(shown, params.sort, params.dir);
   const page = paginate(sorted, params.page, params.pageSize);
   if (params.view === "cards") page.rows = await withNextBest(db, page.rows);
-  return { ...page, grandTotal };
+  return { ...page, grandTotal, summary };
 }
 
 /**

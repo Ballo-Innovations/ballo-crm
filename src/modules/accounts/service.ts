@@ -25,6 +25,7 @@ import {
   type WhitespaceProduct,
   type AccountRow,
   type AccountSortKey,
+  type AccountSummary,
   type SortDir,
 } from "./types";
 
@@ -183,6 +184,31 @@ const COMPARE: Record<AccountSortKey, (a: AccountRow, b: AccountRow) => number> 
 export function sortRows(rows: AccountRow[], sort: AccountSortKey, dir: SortDir): AccountRow[] {
   const sign = dir === "asc" ? 1 : -1;
   return [...rows].sort((a, b) => COMPARE[sort](a, b) * sign || COMPARE.name(a, b));
+}
+
+/** Totals and per-lifecycle counts for the tiles and tabs above the accounts list. */
+export function summariseAccounts(rows: AccountRow[]): AccountSummary {
+  const counts = Object.fromEntries(LIFECYCLES.map((l) => [l, 0])) as Record<Lifecycle, number>;
+  const s: AccountSummary = {
+    arr: 0,
+    accounts: rows.length,
+    pipeline: 0,
+    withPipeline: 0,
+    atRiskArr: 0,
+    atRisk: 0,
+    counts,
+  };
+  for (const r of rows) {
+    s.arr += r.arr;
+    s.pipeline += r.pipeline;
+    if (r.pipeline > 0) s.withPipeline += 1;
+    if (r.lifecycle === "AT_RISK") {
+      s.atRiskArr += r.arr;
+      s.atRisk += 1;
+    }
+    counts[r.lifecycle] += 1;
+  }
+  return s;
 }
 
 /** One page of rows; a page past the end shows the last page. */
