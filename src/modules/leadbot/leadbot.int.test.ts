@@ -43,7 +43,7 @@ const registry = {
   config: {
     mode: "mock" as const,
     integrationsUrl: "http://mock.test",
-    balloads: { appEnv: "local" },
+    balloads: { appEnv: "local" as const },
   },
 };
 const conversation: ConversationDeps = {
@@ -194,7 +194,11 @@ describe("the three questions, through intake (E13-16)", () => {
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({ channel: "SMS", automated: true, sentById: null });
     expect(messages[0]!.body).toContain("I am an automated assistant");
-    expect(messages[0]!.body).toContain(org.name);
+    const { name } = await org.db.organisation.findFirstOrThrow({
+      where: { id: org.id },
+      select: { name: true },
+    });
+    expect(messages[0]!.body).toContain(name);
     expect(messages[0]!.body).toContain("Which company or organisation are you with?");
     expect(readMark(messages[0]!.meta)).toMatchObject({ asked: "company", closed: false });
     expect(sent.filter((r) => new URL(r.url).pathname === "/sms")).toHaveLength(1);

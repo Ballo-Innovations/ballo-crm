@@ -261,8 +261,6 @@ export function getConversationAdapter(
               sentById: input.sentById ?? null,
               automated: input.automated ?? false,
               ...(input.meta === undefined ? {} : { meta: input.meta }),
-              automated: input.automated ?? false,
-              ...(input.meta === undefined ? {} : { meta: input.meta }),
             },
             select: { id: true },
           });

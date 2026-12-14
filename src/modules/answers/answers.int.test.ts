@@ -205,7 +205,7 @@ describe("a question nothing answers", () => {
     const audit = await org.db.auditLog.findFirst({
       where: { entity: "KnowledgeGap", entityId: gapId },
     });
-    expect(audit).toMatchObject({ action: "resolve", actorId: admin.id });
+    expect(audit).toMatchObject({ action: "UPDATE", actorId: admin.id });
 
     await answerFromKnowledge(ctx(rep), question, NO_KEY);
     expect((await listGaps(admin)).open.find((g) => g.id === gapId)).toMatchObject({

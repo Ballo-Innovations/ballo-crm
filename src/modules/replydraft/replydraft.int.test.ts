@@ -63,7 +63,7 @@ const SEND = {
   config: {
     mode: "mock" as const,
     integrationsUrl: "http://mock.test",
-    balloads: { appEnv: "local" },
+    balloads: { appEnv: "local" as const },
   },
 };
 

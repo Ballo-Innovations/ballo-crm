@@ -70,7 +70,7 @@ export async function resolveGap(user: SessionUser, raw: unknown, now: Date = ne
       actor: user,
       entity: "KnowledgeGap",
       entityId: gap.id,
-      action: "resolve",
+      action: "UPDATE",
       before: { resolvedAt: null },
       after: { resolvedAt: now.toISOString(), question: gap.question },
     },
