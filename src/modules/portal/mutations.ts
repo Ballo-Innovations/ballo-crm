@@ -311,7 +311,8 @@ export async function updatePortalDetails(
       entity: "Contact",
       entityId: id,
       action: "UPDATE",
-      before: { via: "portal", linkId: link.id },
+      // Only what differs is kept, so the values stay out and the link shows on the after side.
+      before: {},
       after: { via: "portal", linkId: link.id, changed },
     },
     () => client.contact.update({ where: { id }, data: input, select: { id: true } }),
