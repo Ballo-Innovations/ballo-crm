@@ -22,6 +22,7 @@ describe("localiseNav (E20-04, E20-06)", () => {
       "Visitors",
       "Households",
       "Agreements",
+      "Payments",
       "Communications",
       "Settings",
     ]);

@@ -18,6 +18,7 @@ export function LinkPicker({
   initial,
   error,
   locked = false,
+  required = false,
 }: {
   link: LinkKey;
   /** The form field: accountId, contactId or opportunityId. */
@@ -28,6 +29,8 @@ export function LinkPicker({
   error?: string;
   /** Set when the form was opened from that record: the link is shown, not changed. */
   locked?: boolean;
+  /** The form cannot be saved without it, so the label does not say "(optional)". */
+  required?: boolean;
 }) {
   const [picked, setPicked] = useState<LinkRef | null>(initial);
   const [q, setQ] = useState("");
@@ -59,7 +62,7 @@ export function LinkPicker({
   return (
     <div className="flex flex-col gap-1.5 pt-3" data-link-picker={link}>
       <label htmlFor={id} className={cn("text-[13px] font-semibold", error && "text-danger")}>
-        {locked ? label : `${label} (optional)`}
+        {locked || required ? label : `${label} (optional)`}
       </label>
       <input type="hidden" name={name} value={picked?.id ?? ""} />
       {picked ? (
@@ -107,7 +110,7 @@ export function LinkPicker({
             {searching && found === null && <p className="text-mute px-2 text-xs">Looking...</p>}
             {found !== null && found.length === 0 && (
               <p className="text-mute px-2 text-xs">
-                {`Nothing matches "${q.trim()}". Check the spelling, or leave this blank.`}
+                {`Nothing matches "${q.trim()}". Check the spelling${required ? "" : ", or leave this blank"}.`}
               </p>
             )}
             {found !== null && found.length > 0 && (

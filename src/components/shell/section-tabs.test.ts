@@ -43,13 +43,14 @@ describe("matchTab", () => {
 });
 
 describe("the menu", () => {
-  it("has seven items, the rest as tabs", () => {
+  it("has eight items, the rest as tabs", () => {
     expect(primaryNav.map((i) => i.title)).toEqual([
       "Dashboard",
       "Pipeline",
       "Leads",
       "Accounts",
       "Contracts",
+      "Payments",
       "Communications",
       "Settings",
     ]);

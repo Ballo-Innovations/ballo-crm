@@ -379,6 +379,10 @@ model Organisation {
   customFieldDefs        CustomFieldDef[]
   recordTypes            RecordType[]
   customRecords          CustomRecord[]
+  pledges                Pledge[]
+  customerPayments       CustomerPayment[]
+  invoices               Invoice[]
+  invoiceLines           InvoiceLine[]
   mergeLogs              MergeLog[]
   webhookEndpoints       WebhookEndpoint[]
   webhookDeliveries      WebhookDelivery[]
@@ -535,6 +539,9 @@ model Account {
   supportCases     SupportCase[]
   handovers        Handover[]
   customRecords    CustomRecord[]
+  pledges          Pledge[]
+  customerPayments CustomerPayment[]
+  invoices         Invoice[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields     Json              @default("{}")
 
@@ -569,6 +576,9 @@ model Contact {
   supportCases         SupportCase[]
   eventAttendances     EventAttendance[]
   customRecords        CustomRecord[]
+  pledges              Pledge[]
+  customerPayments     CustomerPayment[]
+  invoices             Invoice[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields         Json                @default("{}")
 
@@ -1018,6 +1028,7 @@ model Contract {
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
   leads               Lead[]
+  invoices            Invoice[]
 
   @@index([endDate])
   @@index([organisationId])
@@ -1153,6 +1164,8 @@ enum NotificationKind {
   MEETING_BOOKED
   /// A connected channel's token is about to expire or was refused (E13-05).
   CHANNEL_NEEDS_ATTENTION
+  /// E21-16: an invoice is past its due date and not paid.
+  INVOICE_OVERDUE
 }
 
 /// In-app notifications for one user (bell in the top bar).
@@ -1896,6 +1909,7 @@ model Quote {
   updatedAt      DateTime        @updatedAt
   lines          QuoteLine[]
   approvals      QuoteApproval[]
+  invoices       Invoice[]
 
   @@unique([organisationId, number, version])
   @@index([opportunityId])
@@ -2995,4 +3009,167 @@ model LeadImport {
   skipped        Int          @default(0)
 
   @@index([organisationId, createdAt])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Money from customers (E21-15, E21-16): pledges and recurring payments collected by mobile
+// money, and invoices raised from quotes and contracts. Separate from Payment above, which is
+// what an organisation pays for BalloCRM itself.
+// ---------------------------------------------------------------------------------------------
+
+enum PledgeFrequency {
+  ONCE
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum PledgeStatus {
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+/// E21-15: what a person or an organisation has agreed to give or pay, and how often: giving,
+/// dues, fees, a subscription. Each collection of it is a CustomerPayment.
+model Pledge {
+  id             String            @id @default(cuid())
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// The account, or the person's own account when they are served on their own (E21-01).
+  accountId      String
+  account        Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?          @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  /// What it is for, in the organisation's words: "Tithe", "Term 1 fees", "Membership".
+  purpose        String
+  /// Minor units of the organisation's currency, per period.
+  amount         Int
+  frequency      PledgeFrequency
+  startDate      DateTime
+  /// When the next collection is due; null once a one-off is paid or the pledge has ended.
+  nextDueAt      DateTime?
+  /// The mobile money number collections are requested from (digits, with the country code).
+  phone          String?
+  status         PledgeStatus      @default(ACTIVE)
+  createdById    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  payments       CustomerPayment[]
+
+  @@index([organisationId, status, nextDueAt])
+  @@index([organisationId, accountId])
+}
+
+/// E21-15: one payment from a customer: requested by mobile money (PENDING until the provider
+/// confirms it) or recorded by hand (cash, bank). A PAID one is a receipt on the statement.
+/// No wallet secret is stored: only the network and the number masked to its last digits.
+model CustomerPayment {
+  id             String        @id @default(cuid())
+  organisationId String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  pledgeId       String?
+  pledge         Pledge?       @relation(fields: [pledgeId], references: [id], onDelete: SetNull)
+  invoiceId      String?
+  invoice        Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  /// Our reference, sent to the provider as its referenceId; unique across the platform.
+  reference      String        @unique
+  /// mock | lipila | manual
+  provider       String
+  providerRef    String?
+  purpose        String
+  /// Minor units of `currency`.
+  amount         Int
+  currency       String
+  /// MOBILE_MONEY | CASH | BANK | OTHER
+  method         String
+  network        String?
+  accountMasked  String?
+  status         PaymentStatus @default(PENDING)
+  failureReason  String?
+  /// Set when it is PAID: RCT-<year>-<4 digits>, counted per organisation.
+  receiptNumber  String?
+  requestedById  String?
+  createdAt      DateTime      @default(now())
+  paidAt         DateTime?
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([organisationId, receiptNumber])
+  @@index([organisationId, createdAt])
+  @@index([organisationId, accountId])
+  @@index([organisationId, status])
+}
+
+/// Where an invoice is (E21-16). Overdue is not stored: it is a SENT invoice past its due date.
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  VOID
+}
+
+/// E21-16: a bill raised from an accepted quote, a contract, or by hand.
+model Invoice {
+  id             String            @id @default(cuid())
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// INV-<year>-<4 digits>, counted per organisation.
+  number         String
+  accountId      String
+  account        Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?          @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  quoteId        String?
+  quote          Quote?            @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  contractId     String?
+  contract       Contract?         @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  status         InvoiceStatus     @default(DRAFT)
+  issueDate      DateTime
+  dueDate        DateTime
+  currency       String
+  /// Tax in hundredths of a percent: 1600 is 16%.
+  taxRateBps     Int               @default(0)
+  /// Minor units: subtotal is the lines' sum, tax is subtotal x rate, total is both.
+  subtotal       Int               @default(0)
+  tax            Int               @default(0)
+  total          Int               @default(0)
+  /// Sum of the PAID payments against it.
+  amountPaid     Int               @default(0)
+  notes          String?
+  sentAt         DateTime?
+  paidAt         DateTime?
+  voidedAt       DateTime?
+  /// When the owner was last reminded that it is overdue.
+  lastReminderAt DateTime?
+  createdById    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  lines          InvoiceLine[]
+  payments       CustomerPayment[]
+
+  @@unique([organisationId, number])
+  @@index([organisationId, status, dueDate])
+  @@index([organisationId, accountId])
+}
+
+model InvoiceLine {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  invoiceId      String
+  invoice        Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  position       Int          @default(0)
+  description    String
+  quantity       Int          @default(1)
+  /// Minor units.
+  unitPrice      Int
+  /// quantity x unitPrice.
+  amount         Int
+
+  @@index([invoiceId])
 }

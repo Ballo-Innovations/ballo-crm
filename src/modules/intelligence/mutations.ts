@@ -65,6 +65,7 @@ import type {
 } from "./types";
 import { scoringProfileFor } from "@/modules/industry/service";
 import { runContractJobs } from "@/modules/contracts/mutations";
+import { runInvoiceReminders } from "@/modules/invoices/mutations";
 
 /** The tenant client or a transaction on it; every function here runs for one organisation. */
 type Client = TenantClient;
@@ -351,6 +352,8 @@ export async function runNightlyJob(opts: {
       // Contracts move on by their dates, waiting signers get reminders, owners hear about
       // renewals; before the feed, so renewal insights see today's statuses.
       const contracts = await runContractJobs(organisationId, now);
+      // Owners hear about invoices past their due date, once a week each (E21-16).
+      const invoiceReminders = await runInvoiceReminders(organisationId, now);
       // The feed is rebuilt from the freshly scored deals (E5-06).
       const insights = await refreshInsights(db, now);
       // Recommendations and Focus List one-liners, so every screen has its text (E10-02).
@@ -363,6 +366,7 @@ export async function runNightlyJob(opts: {
         recommendations: warmed.recommendations,
         oneLiners: warmed.oneLiners,
         contracts,
+        invoiceReminders,
         ranAt: now.toISOString(),
       };
     },

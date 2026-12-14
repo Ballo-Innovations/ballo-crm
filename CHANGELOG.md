@@ -14,6 +14,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Payments (new menu item): record what someone has agreed to give or pay and how often (a
+  pledge, term fees, rent), see what is due and overdue, and ask for it by mobile money. The
+  payer approves on their phone and the payment gets a receipt number. Cash and bank payments
+  are recorded by hand. Each account has a statement, and the list exports to CSV.
+- Invoices (under Payments): raise one from an accepted quote, a signed contract or by hand,
+  with tax and a due date, download it as a PDF, and take payments against it until it is paid.
+  Overdue invoices are listed, and the account's owner is reminded once a week.
+- A "Collected this month" figure for the dashboard.
 - Scores fit the kind of organisation: a church, school, clinic or shop is no longer marked down
   for having no buying committee, competitor or confirmed budget. Each industry counts only the
   factors that apply to it, and Settings > Industry & wording says which. The B2B score is

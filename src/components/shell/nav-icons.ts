@@ -13,6 +13,7 @@ import {
   MessageCircle,
   Settings,
   Target,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -29,6 +30,8 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   "/studio": Palette,
   "/campaigns": Megaphone,
   "/contracts": FileSignature,
+  "/payments": Wallet,
+  "/invoices": FileText,
   "/intelligence": Lightbulb,
   "/records": Boxes,
   "/settings": Settings,

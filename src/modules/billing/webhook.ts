@@ -20,6 +20,8 @@ import {
 } from "@/modules/integrations/adapters/lipila/webhook";
 import { LOG_ADAPTER, LOG_DIRECTION, LOG_STATUS } from "@/modules/integrations/types";
 
+import { settleCollectionByReference } from "@/modules/payments/mutations";
+
 import { settleByReference, type BillingDeps } from "./mutations";
 
 export type CallbackRequest = {
@@ -70,10 +72,12 @@ export async function handleLipilaCallback(
   if (!reference) {
     return { status: 400, body: { error: { code: "VALIDATION", message: "No referenceId." } } };
   }
-  const settled = await settleByReference(organisationId, reference, {
-    ...opts.deps,
-    now: opts.now ?? opts.deps?.now,
-  });
+  const deps = { ...opts.deps, now: opts.now ?? opts.deps?.now };
+  // A plan payment first; otherwise a payment collected from one of the organisation's own
+  // customers (E21-15). References never collide: each kind has its own prefix.
+  const settled =
+    (await settleByReference(organisationId, reference, deps)) ??
+    (await settleCollectionByReference(organisationId, reference, deps));
   await log({
     adapter: LOG_ADAPTER.payments,
     direction: LOG_DIRECTION.in,

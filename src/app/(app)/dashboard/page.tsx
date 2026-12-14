@@ -74,6 +74,7 @@ const KPI_TESTID: Record<KpiKey, string> = {
   attendance: "kpi-attendance",
   overdueFollowUps: "kpi-overdue",
   revenue: "kpi-revenue",
+  collected: "kpi-collected",
 };
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -288,6 +289,14 @@ export default async function DashboardPage({
         icon={Banknote}
         value={fmt.valueCompact(figures.revenue ?? 0)}
         label="Won in the last 12 months"
+      />
+    ),
+    collected: () => (
+      <KpiCard
+        icon={Banknote}
+        value={fmt.moneyCompact(figures.collected?.thisMonth ?? 0)}
+        label={`Collected this month, ${fmt.moneyCompact(figures.collected?.lastMonth ?? 0)} last month`}
+        href="/payments?tab=payments"
       />
     ),
   };
