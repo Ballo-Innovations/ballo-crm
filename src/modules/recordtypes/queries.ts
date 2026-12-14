@@ -117,7 +117,11 @@ type StoredRecord = Prisma.CustomRecordGetPayload<{ select: typeof RECORD }>;
 
 /** Which records of the organisation this user may see. */
 export function recordReadFilter(user: SessionUser): Prisma.CustomRecordWhereInput {
-  return { OR: [{ accountId: null }, { account: accountReadFilter(user) }] };
+  const accounts = accountReadFilter(user);
+  // Unbounded scope sees every record. An empty relation filter (`account: {}`) does not mean
+  // "any account" on an optional relation, so it is left out rather than passed on.
+  if (Object.keys(accounts).length === 0) return {};
+  return { OR: [{ accountId: null }, { account: { is: accounts } }] };
 }
 
 /**

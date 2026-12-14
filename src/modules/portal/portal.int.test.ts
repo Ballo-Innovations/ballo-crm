@@ -246,7 +246,7 @@ describe("the person corrects their own details", () => {
       firstName: "Ruth",
       lastName: "Phiri",
       email: "ruth.phiri@example.test",
-      phone: "260966111222",
+      phone: "+260966111222",
     });
     const audit = await org.db.auditLog.findFirst({
       where: { entity: "Contact", entityId: ruth, action: "UPDATE" },
@@ -265,7 +265,7 @@ describe("the person corrects their own details", () => {
             firstName: "Ruth",
             lastName: "Phiri",
             email: "ruth.phiri@example.test",
-            phone: "260966111222",
+            phone: "+260966111222",
           },
           { now: NOW },
         )

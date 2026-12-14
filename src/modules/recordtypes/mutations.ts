@@ -14,7 +14,7 @@ import { accountReadFilter, assertCan, opportunityReadFilter } from "@/lib/rbac"
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 
-import { loadRecordTypes, mayEditRecord, toTypeDef } from "./queries";
+import { loadRecordTypes, mayEditRecord, recordReadFilter, toTypeDef } from "./queries";
 import { planFields, recordValues, typeKeyFromName } from "./service";
 import {
   recordInputSchema,
@@ -373,10 +373,7 @@ const EDITABLE = {
 async function editableRecord(db: TenantClient, user: SessionUser, id: string) {
   assertCan(user, "records.edit");
   const r = await db.customRecord.findFirst({
-    where: {
-      id,
-      OR: [{ accountId: null }, { account: accountReadFilter(user) }],
-    },
+    where: { id, AND: [recordReadFilter(user)] },
     select: EDITABLE,
   });
   if (!r) throw new AppError("NOT_FOUND", "That record isn't available.");

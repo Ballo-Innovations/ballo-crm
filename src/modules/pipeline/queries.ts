@@ -220,13 +220,16 @@ export async function getLead(user: RbacUser, id: string): Promise<LeadRow | nul
 /** Open deals the user can see, searched (name or account) and filtered, for the board. */
 export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardResult> {
   const db = tenantDb(user.organisationId);
-  // E22-05: the board shows one pipeline: the open deals in that pipeline's stages.
-  const [all, pipelines] = await Promise.all([getStageConfig(db), getPipelines(db)]);
-  const columns = openStages(stagesOfPipeline(all, pickPipeline(pipelines, p.pipeline).key));
-  const visible: Prisma.OpportunityWhereInput = {
-    stage: pipelines.length > 1 ? { in: columns.map((s) => s.stage) } : OPEN_STAGE_FILTER,
-    ...opportunityReadFilter(user),
-  };
+  // E22-05: the board shows one pipeline: the open deals in that pipeline's stages. With one
+  // pipeline that is every open deal, so the stages are read only when there are more.
+  const pipelines = await getPipelines(db);
+  let stage: Prisma.OpportunityWhereInput["stage"] = OPEN_STAGE_FILTER;
+  if (pipelines.length > 1) {
+    const all = await getStageConfig(db, pipelines);
+    const columns = openStages(stagesOfPipeline(all, pickPipeline(pipelines, p.pipeline).key));
+    stage = { in: columns.map((s) => s.stage) };
+  }
+  const visible: Prisma.OpportunityWhereInput = { stage, ...opportunityReadFilter(user) };
   const words = p.q.split(/\s+/).filter(Boolean);
   const where: Prisma.OpportunityWhereInput = {
     AND: [
@@ -424,12 +427,15 @@ export async function listAccountOptions(user: RbacUser): Promise<{ id: string; 
  * The organisation's stages, in order: the open stages of each pipeline in turn (the main one
  * first), then won, then lost (E12-17, E22-05).
  */
-export async function getStageConfig(db: TenantClient): Promise<StageConfig> {
+export async function getStageConfig(
+  db: TenantClient,
+  known?: PipelineDef[],
+): Promise<StageConfig> {
   const [rows, pipelines] = await Promise.all([
     db.pipelineStage.findMany({
       select: { key: true, name: true, probability: true, order: true, pipelineKey: true },
     }),
-    getPipelines(db),
+    known ?? getPipelines(db),
   ]);
   return buildStageConfig(rows, pipelines);
 }
@@ -450,7 +456,8 @@ export async function getPipelines(db: TenantClient): Promise<PipelineDef[]> {
  * replace, leaving any other pipeline as it is.
  */
 export async function getMainStageConfig(db: TenantClient): Promise<StageConfig> {
-  const [all, pipelines] = await Promise.all([getStageConfig(db), getPipelines(db)]);
+  const pipelines = await getPipelines(db);
+  const all = await getStageConfig(db, pipelines);
   const main = pickPipeline(pipelines, MAIN_PIPELINE);
   return stagesOfPipeline(all, main.key, main);
 }

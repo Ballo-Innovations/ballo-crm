@@ -95,7 +95,7 @@ describe("onboarding from an industry pack (E20-08)", () => {
   it("leaves a B2B organisation that finishes without a pack on the B2B words", async () => {
     const draft = await draftSetup(
       shopAdmin,
-      { industry: "We sell packaged foods to supermarkets and hotels" },
+      { industry: "We install fibre and managed networks for businesses" },
       deps,
     );
     await completeOnboarding(shopAdmin, draft.setup);
