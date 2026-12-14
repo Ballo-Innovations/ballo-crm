@@ -62,7 +62,7 @@ describe("userFromApiKey", () => {
       id: rep.id,
       organisationId: org.id,
       role: "REP",
-      teamId: `${TAG}-t`,
+      teamId: rep.teamId,
     });
     const saved = await org.db.apiKey.findUniqueOrThrow({ where: { id: apiKey.id } });
     expect(saved.lastUsed).toBeInstanceOf(Date);
