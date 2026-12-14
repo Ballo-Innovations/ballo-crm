@@ -113,9 +113,10 @@ const b64url = (text: string): string => Buffer.from(text, "utf8").toString("bas
 /** A plain-text RFC 5322 message. Header values lose line breaks, so nothing can add a header. */
 export function buildMime(mail: OutgoingMail, messageId: string): string {
   const one = (v: string) => v.replace(/[\r\n]+/g, " ").trim();
-  const subject = /[^\x20-\x7e]/.test(mail.subject)
-    ? `=?UTF-8?B?${Buffer.from(one(mail.subject), "utf8").toString("base64")}?=`
-    : one(mail.subject);
+  const plain = one(mail.subject);
+  const subject = /[^\x20-\x7e]/.test(plain)
+    ? `=?UTF-8?B?${Buffer.from(plain, "utf8").toString("base64")}?=`
+    : plain;
   const headers = [
     `From: ${one(mail.from)}`,
     `To: ${one(mail.to)}`,
