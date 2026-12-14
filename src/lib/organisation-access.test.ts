@@ -240,6 +240,9 @@ describe("the platform client", () => {
     "modules/cims/queries.ts",
     "modules/contracts/mutations.ts",
     "modules/contracts/queries.ts",
+    // E14-09: the organisation's response time (inboxResponseMinutes) is on its own row.
+    "modules/inbox/mutations.ts",
+    "modules/inbox/queries.ts",
     "modules/integrations/webhook-store.ts",
     // The scheduler's advisory lock is one per server, not per organisation.
     "modules/intelligence/scheduler.ts",
@@ -255,6 +258,10 @@ describe("the platform client", () => {
     // looked up across the platform (like a slug in lib/organisation.ts), then everything goes
     // through that organisation's tenant client.
     "modules/leadgen/webhooks/handler.ts",
+    // E17-05: whether synced mail keeps its whole text (syncFullBody) is on the organisation's
+    // row; mailboxes and synced items go through tenantDb.
+    "modules/mailsync/mutations.ts",
+    "modules/mailsync/queries.ts",
     // E15-09: a public material link (/m/<code>) names its organisation by its code.
     "modules/materials/queries.ts",
     // The setup chat keeps its conversation on the organisation (onboardingDraft).
@@ -275,6 +282,10 @@ describe("the platform client", () => {
     "modules/portal/mutations.ts",
     // E15-04: a public quote link (/quote/<token>) names its organisation by its token.
     "modules/quotes/mutations.ts",
+    // E17-06: the website script names its organisation by its site key, and the tracking
+    // settings are on the organisation's row; visitors and visits go through tenantDb.
+    "modules/sitevisits/mutations.ts",
+    "modules/sitevisits/queries.ts",
     // WhatsApp Embedded Signup: a business account belongs to one organisation only, so who
     // owns it is a platform lookup; the organisation's name labels a mock-mode number.
     "modules/whatsapp/store.ts",

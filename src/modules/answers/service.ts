@@ -334,6 +334,9 @@ export function scorePassage(p: Passage, asked: Asked): number {
   // A question that names a product is not answered from another product's sheet.
   if (asked.products.length && p.productCode !== null && !onProduct) return 0;
   if (asked.competitors.length && p.competitor !== null && !onCompetitor) return 0;
+  // A question about a competitor alone is answered from its battlecard, not from a product's
+  // sheet that happens to share a word or a topic with it.
+  if (asked.competitors.length && !asked.products.length && !onCompetitor) return 0;
 
   const onTopic = p.topics.some((t) => asked.topics.includes(t));
   // A question on a topic is answered only by passages on it: a price question never gets a
