@@ -264,8 +264,8 @@ describe("the platform client", () => {
     "modules/organisations/queries.ts",
     // Password reset works on a person and their reset tokens, which belong to no organisation.
     "modules/password-reset/mutations.ts",
-    // E21-15: the mobile money webhook names a customer payment by its reference alone, so
-    // finding its organisation is a platform lookup.
+    // E21-15: a mobile money request carries the organisation's own name and slug, and the
+    // organisation table is read through the platform client.
     "modules/payments/mutations.ts",
     "modules/pipeline/intake/handler.ts",
     // E12-14, the platform console: the one place that reads across organisations.
