@@ -44,6 +44,7 @@ import { FilesPanel } from "@/components/files/files-panel";
 import { LinkedRecordsPanel } from "@/components/recordtypes/linked-records-panel";
 import { CapturePanel } from "@/components/capture/capture-panel";
 import { ConversationsPanel } from "@/components/conversations/conversations-panel";
+import { RiskFlagsPanel } from "@/components/dealrisk/risk-flags-panel";
 import { NextActionCard } from "@/components/nextaction/next-action-card";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
 import { useFormat } from "@/components/shared/organisation-locale";
@@ -451,6 +452,7 @@ function DealSummary({
 
           <CapturePanel key={`capture-${deal.id}`} type="opportunity" id={deal.id} />
           <ConversationsPanel key={`conversations-${deal.id}`} type="opportunity" id={deal.id} />
+          <RiskFlagsPanel key={`risk-${deal.id}`} opportunityId={deal.id} />
 
           <NextActionCard key={`nba-${deal.id}`} type="opportunity" id={deal.id} />
 

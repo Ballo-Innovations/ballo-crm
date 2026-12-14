@@ -423,6 +423,16 @@ export async function confirmSummary(user: SessionUser, raw: unknown, now: Date 
         select: { id: true },
       }),
   );
+  // The confirmed summary now feeds the deal's risk flags (E16-06); a failure there is logged
+  // and never undoes the confirm.
+  if (event.opportunityId) {
+    try {
+      const { refreshRiskFlags } = await import("@/modules/dealrisk/mutations");
+      await refreshRiskFlags(db, now, { opportunityId: event.opportunityId });
+    } catch (err) {
+      process.stderr.write(`[conversations] risk flags: ${String(err)}\n`);
+    }
+  }
   return { eventId: event.id, tasks: input.tasks.length, members };
 }
 
