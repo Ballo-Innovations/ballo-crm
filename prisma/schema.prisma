@@ -393,6 +393,7 @@ model Organisation {
   invoiceLines           InvoiceLine[]
   mergeLogs              MergeLog[]
   webhookEndpoints       WebhookEndpoint[]
+  connectors             Connector[]
   webhookDeliveries      WebhookDelivery[]
   pushSubscriptions      PushSubscription[]
   messageEvents          MessageEvent[]
@@ -552,6 +553,8 @@ model Account {
   engagementScore  Int               @default(0)
   healthScore      Float             @default(1.0)
   consentMarketing Boolean           @default(false)
+  /// E18-06: the customer's id in the accounting system, once it has been pushed there.
+  accountingRef    String?
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
   contacts         Contact[]
@@ -1084,6 +1087,10 @@ model Contract {
   /// Who sent it for signature; told when it is signed.
   sentById            String?
   sentBy              User?            @relation("ContractSentBy", fields: [sentById], references: [id], onDelete: SetNull)
+  /// E18-06: claimed before the invoice draft is pushed to accounting, so it goes once.
+  accountingPushedAt  DateTime?
+  /// The invoice draft's reference in the accounting system.
+  accountingRef       String?
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
   leads               Lead[]
@@ -1968,34 +1975,38 @@ enum QuoteStatus {
 
 /// A priced offer on a deal (E15-04). A sent quote never changes: a change is a new version.
 model Quote {
-  id             String          @id @default(cuid())
-  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  number         Int
-  version        Int             @default(1)
-  opportunityId  String
-  opportunity    Opportunity     @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
-  status         QuoteStatus     @default(DRAFT)
-  validUntil     DateTime
-  notes          String?
+  id                 String          @id @default(cuid())
+  organisationId     String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation       Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  number             Int
+  version            Int             @default(1)
+  opportunityId      String
+  opportunity        Opportunity     @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  status             QuoteStatus     @default(DRAFT)
+  validUntil         DateTime
+  notes              String?
   /// Totals in ngwee; total = sum of the lines' totals.
-  listTotal      Int             @default(0)
-  discountTotal  Int             @default(0)
-  setupTotal     Int             @default(0)
-  total          Int             @default(0)
+  listTotal          Int             @default(0)
+  discountTotal      Int             @default(0)
+  setupTotal         Int             @default(0)
+  total              Int             @default(0)
   /// SHA-256 of the public link's token; the token itself is never stored.
-  tokenHash      String?         @unique
-  createdById    String?
-  sentAt         DateTime?
-  viewedAt       DateTime?
-  decidedAt      DateTime?
-  decidedByName  String?
-  declineReason  String?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  lines          QuoteLine[]
-  approvals      QuoteApproval[]
-  invoices       Invoice[]
+  tokenHash          String?         @unique
+  createdById        String?
+  sentAt             DateTime?
+  viewedAt           DateTime?
+  decidedAt          DateTime?
+  decidedByName      String?
+  declineReason      String?
+  /// E18-06: claimed before the invoice draft is pushed to accounting, so it goes once.
+  accountingPushedAt DateTime?
+  /// The invoice draft's reference in the accounting system.
+  accountingRef      String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  lines              QuoteLine[]
+  approvals          QuoteApproval[]
+  invoices           Invoice[]
 
   @@unique([organisationId, number, version])
   @@index([opportunityId])
@@ -2876,6 +2887,31 @@ model MergeLog {
 
 /// Where record events are sent (E18-05). The signing secret is stored encrypted, because the
 /// server needs it to sign; it is shown once, and only its last four characters after that.
+/// E18-06: one outside system an organisation connected: its team chat (CHAT) or its accounting
+/// system (ACCOUNTING). One of each per organisation.
+model Connector {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// CHAT or ACCOUNTING.
+  kind           String
+  active         Boolean      @default(true)
+  /// Chat: the channel's name as people know it, for example "#sales".
+  channel        String?
+  /// Chat: which events post (deal.won, lead.gold, approval.requested, renewal.due).
+  events         String[]     @default([])
+  /// The incoming webhook address (chat) or API key (accounting), encrypted. Never logged.
+  secretEnc      String?
+  secretLast4    String?
+  lastTestedAt   DateTime?
+  /// The last call's problem in plain words; null when it worked.
+  lastError      String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organisationId, kind])
+}
+
 model WebhookEndpoint {
   id             String            @id @default(cuid())
   organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))

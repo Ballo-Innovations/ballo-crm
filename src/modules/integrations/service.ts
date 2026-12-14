@@ -665,6 +665,8 @@ export function summariseLogRow(row: {
   const ref =
     str(response.erpOrderId) ??
     str(response.espfId) ??
+    str(response.invoiceRef) ??
+    str(response.customerRef) ??
     str(response.callId) ??
     str(response.messageId) ??
     str(response.id) ??
@@ -681,6 +683,12 @@ export function summariseLogRow(row: {
     detail = str(error.message) ?? str(p.error) ?? str(p.reason) ?? "Failed";
   } else if (str(order.accountName)) {
     detail = `Order for ${str(order.accountName)}`;
+  } else if (str(obj(request.chat).text)) {
+    detail = `${str(obj(request.chat).channel) ?? "Chat"} · ${str(obj(request.chat).text)}`;
+  } else if (str(obj(request.invoice).title)) {
+    detail = `Invoice draft · ${str(obj(request.invoice).title)}`;
+  } else if (str(obj(request.customer).name)) {
+    detail = `Customer · ${str(obj(request.customer).name)}`;
   } else if (str(account.name)) {
     detail = `${str(account.name)}${espfStatus ? ` · ${espfStatus}` : ""}`;
   } else if (typeof response.durationSeconds === "number") {

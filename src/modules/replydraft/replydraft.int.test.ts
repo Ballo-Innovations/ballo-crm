@@ -107,7 +107,7 @@ beforeAll(async () => {
       name: `${TAG} Branch fibre`,
       amount: 36_000_00,
       weightedValue: 10_000_00,
-      stage: "PROPOSAL",
+      stage: "PROPOSE",
       ownerId: rep.id,
       closeDate: new Date("2027-01-20T00:00:00Z"),
       productCodes: ["MF"],

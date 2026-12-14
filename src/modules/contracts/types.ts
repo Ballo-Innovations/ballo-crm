@@ -160,6 +160,8 @@ export type ContractDetail = ContractRow & {
   opportunityName: string | null;
   text: string;
   hasSignedPdf: boolean;
+  /** E18-06: the invoice draft's reference in the accounting system, once pushed. */
+  accountingRef: string | null;
   signers: SignerView[];
   createdAt: string;
   templateId: string;

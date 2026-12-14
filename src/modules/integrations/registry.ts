@@ -6,8 +6,11 @@ import {
   BalloAdsWhatsAppAdapter,
   type BalloAdsSettings,
 } from "./adapters/balloads";
+import { WebhookChatAdapter } from "./adapters/chat-webhook";
 import { LipilaPaymentsAdapter, type LipilaSettings } from "./adapters/lipila";
 import {
+  MockAccountingAdapter,
+  MockChatAdapter,
   MockEmailAdapter,
   MockErpAdapter,
   MockEspfAdapter,
@@ -62,12 +65,15 @@ function isBalloAdsAdapter(name: AdapterName): name is BalloAdsAdapterName {
 
 /**
  * Which backend serves an adapter: in live mode BalloAds for SMS, email and WhatsApp and Lipila
- * for payments (E12-10); the mock for everything else, and for everything in mock mode.
+ * for payments (E12-10) and the organisation's incoming webhook for team chat (E18-06); the mock
+ * for everything else, and for everything in mock mode.
  */
 export function providerFor(name: AdapterName, mode: IntegrationMode): AdapterProvider {
   if (mode !== "live") return "mock";
   if (isBalloAdsAdapter(name)) return "balloads";
   if (name === "payments") return "lipila";
+  // Team chat is the organisation's own incoming webhook (E18-06).
+  if (name === "chat") return "webhook";
   return "mock";
 }
 
@@ -123,6 +129,10 @@ export function createAdapter<N extends AdapterName>(name: N, deps: RegistryDeps
     const live = new LipilaPaymentsAdapter({ settings, http, timeoutMs: config.timeoutMs });
     return live as unknown as AdapterMap[N];
   }
+  if (provider === "webhook") {
+    const live = new WebhookChatAdapter({ http, timeoutMs: config.timeoutMs });
+    return live as unknown as AdapterMap[N];
+  }
   if (provider === "balloads") {
     const opts = { settings: config.balloads, http, timeoutMs: config.timeoutMs };
     const live: Pick<AdapterMap, BalloAdsAdapterName> = {
@@ -154,6 +164,8 @@ export function createAdapter<N extends AdapterName>(name: N, deps: RegistryDeps
       timeoutMs: config.timeoutMs,
       mock: true,
     }),
+    chat: new MockChatAdapter(opts),
+    accounting: new MockAccountingAdapter(opts),
   };
   return mocks[name];
 }
@@ -281,6 +293,23 @@ function wrap<N extends AdapterName>(
       checkStatus: (reference: string) =>
         invoke(ctx, "checkStatus", { reference }, () => a.checkStatus(reference)),
     }),
+    // The webhook address and the API key are secrets: the log never carries them.
+    chat: (a: AdapterMap["chat"]) => ({
+      send: (msg: Parameters<AdapterMap["chat"]["send"]>[0]) =>
+        invoke(ctx, "send", { chat: { channel: msg.channel, text: msg.text, url: msg.url } }, () =>
+          a.send(msg),
+        ),
+    }),
+    accounting: (a: AdapterMap["accounting"]) => ({
+      pushCustomer: (c: Parameters<AdapterMap["accounting"]["pushCustomer"]>[0]) =>
+        invoke(ctx, "pushCustomer", { customer: { ...c, apiKey: undefined } }, () =>
+          a.pushCustomer(c),
+        ),
+      draftInvoice: (inv: Parameters<AdapterMap["accounting"]["draftInvoice"]>[0]) =>
+        invoke(ctx, "draftInvoice", { invoice: { ...inv, apiKey: undefined } }, () =>
+          a.draftInvoice(inv),
+        ),
+    }),
   } satisfies { [K in AdapterName]: (a: AdapterMap[K]) => unknown };
 
   const methods = (all[name] as (a: AdapterMap[N]) => object)(impl);
@@ -300,6 +329,8 @@ function unavailable<N extends AdapterName>(name: N, message: string): AdapterMa
     email: { send: fail },
     whatsapp: { send: fail },
     payments: { collectMobileMoney: fail, checkStatus: fail },
+    chat: { send: fail },
+    accounting: { pushCustomer: fail, draftInvoice: fail },
   };
   return stubs[name];
 }

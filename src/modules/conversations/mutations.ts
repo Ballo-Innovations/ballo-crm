@@ -100,8 +100,9 @@ async function summarise(
       accept: (reply) => {
         const result = acceptSummaryReply(reply, segments);
         accepted = result?.draft ?? null;
+        // The reply itself is cached, so a later read passes the same check again.
         return result
-          ? { ok: true, text: JSON.stringify(result.draft) }
+          ? { ok: true, text: reply.trim() }
           : { ok: false, reason: "no line points at a passage" };
       },
     },

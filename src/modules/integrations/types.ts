@@ -57,6 +57,23 @@ export interface PaymentsAdapter {
   checkStatus(reference: string): Promise<PaymentProviderState>;
 }
 
+/**
+ * Team chat (E18-06): one message to the channel the organisation connected. The mock answers
+ * for dev and stage; live, it is the organisation's own incoming webhook.
+ */
+export interface ChatAdapter {
+  send(msg: ChatMessage): Promise<{ messageId: string }>;
+}
+
+/**
+ * Accounting (E18-06): the customer, then an invoice draft for a signed contract or an accepted
+ * quote. Assumed contract: the accounting system is mocked until a provider is agreed.
+ */
+export interface AccountingAdapter {
+  pushCustomer(customer: AccountingCustomer): Promise<{ customerRef: string }>;
+  draftInvoice(invoice: AccountingInvoiceDraft): Promise<{ invoiceRef: string }>;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Payload types
 // ---------------------------------------------------------------------------------------------
@@ -78,6 +95,48 @@ export type ErpOrder = {
   lineItems: ErpOrderLine[];
   /** Integer ngwee. */
   total: number;
+};
+
+/** One chat message: plain text with a link back to the record. */
+export type ChatMessage = {
+  /** The channel's name as people know it, for the log; the webhook decides where it lands. */
+  channel: string;
+  text: string;
+  /** The record in BalloCRM. */
+  url: string;
+  /**
+   * The organisation's incoming webhook address. A secret: the registry never logs it, and the
+   * mock never receives it.
+   */
+  webhookUrl?: string;
+};
+
+export type AccountingCustomer = {
+  /** Our reference for the customer: the account id. */
+  externalRef: string;
+  name: string;
+  email?: string;
+  /** The organisation's API key for its accounting system. A secret, never logged. */
+  apiKey?: string;
+};
+
+export type AccountingInvoiceLine = {
+  description: string;
+  quantity: number;
+  /** Integer ngwee. */
+  unitPrice: number;
+};
+
+export type AccountingInvoiceDraft = {
+  /** Our reference: "contract:<id>" or "quote:<id>". The same reference is never a second draft. */
+  externalRef: string;
+  customerRef: string;
+  title: string;
+  currency: string;
+  lines: AccountingInvoiceLine[];
+  /** Integer ngwee. */
+  total: number;
+  apiKey?: string;
 };
 
 /** Assumed eSPF contract (spec, "eSPF"): `{externalRef, name, sector, services[]}`. */
@@ -158,6 +217,8 @@ export type AdapterMap = {
   email: EmailAdapter;
   whatsapp: WhatsAppAdapter;
   payments: PaymentsAdapter;
+  chat: ChatAdapter;
+  accounting: AccountingAdapter;
 };
 
 export type AdapterName = keyof AdapterMap;
@@ -176,7 +237,7 @@ export const ADAPTER_NAMES = [
 ] as const satisfies readonly AdapterName[];
 
 /** Which backend served a call: the mock-integrations service, BalloAds or Lipila (live). */
-export type AdapterProvider = "mock" | "balloads" | "lipila";
+export type AdapterProvider = "mock" | "balloads" | "lipila" | "webhook";
 
 export type IntegrationMode = "mock" | "live";
 
@@ -227,6 +288,8 @@ export const LOG_ADAPTER = {
   email: "EMAIL",
   whatsapp: "WHATSAPP",
   payments: "PAYMENT",
+  chat: "CHAT",
+  accounting: "ACCOUNTING",
 } as const satisfies Record<AdapterName, string>;
 
 export type LogAdapter = (typeof LOG_ADAPTER)[AdapterName];
@@ -297,6 +360,8 @@ export const ADAPTER_LABEL: Record<AdapterName, string> = {
   email: "Email",
   whatsapp: "WhatsApp",
   payments: "Payments",
+  chat: "Team chat",
+  accounting: "Accounting",
 };
 
 export const adapterTestSchema = z.object({

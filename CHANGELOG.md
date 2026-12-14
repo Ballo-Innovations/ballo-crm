@@ -9,11 +9,21 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- A call or meeting summary that had already been written for the same words is shown again
+  instead of falling back to the transcript alone.
 - SMS and WhatsApp go to numbers in international form (260...). A number typed the local way,
   like 0974549983, was accepted by BalloAds but never delivered.
 
 ### Added
 
+- Team chat alerts (Settings, Integrations): an admin names a channel, pastes its incoming
+  webhook address and picks which moments post there: deal won, Gold lead arrived, approval
+  requested, renewal within 30 days. Each message links back to the record. A test button
+  sends a sample, and a chat that is down never blocks the person's action.
+- Accounting connector (Settings, Integrations): when a contract is signed or a quote is
+  accepted, the customer and an invoice draft go to accounting once, and the invoice's
+  reference shows on the contract and the quote. A deal with both gets one draft. Runs against
+  the test service until an accounting provider is agreed.
 - Send from your own mailbox: with a connected mailbox, a person can turn on "Send my email from
   this mailbox" and their email from threads, templates and sequences goes out as them; replies
   land on the same thread. Without it, email goes through the shared sender as before. Sends

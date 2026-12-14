@@ -32,6 +32,7 @@ import { emitWebhookEvent } from "@/modules/webhooks/deliver";
 import { stageEvents } from "@/modules/webhooks/service";
 import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
 import { alertLeadOwner } from "@/modules/leadalerts/mutations";
+import { postChatAlert } from "@/modules/connectors/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
 import { assertSectorOffered } from "@/modules/sectors/queries";
 import {
@@ -641,6 +642,8 @@ export async function changeOpportunityStage(
   );
   if (change.stage === WON_STAGE) {
     await pushWonOrder(db, id, opts.integrations);
+    // E18-06: the win goes to the team's chat channel, when they chose that.
+    await postChatAlert(user.organisationId, { type: "deal.won", dealId: id }, opts.integrations);
     // E19-04: the won deal's handover, once. It never undoes or blocks the win.
     await startHandover(db, id, user, now).catch(() => null);
   }

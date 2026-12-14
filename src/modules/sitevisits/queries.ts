@@ -5,10 +5,10 @@
 import "server-only";
 
 import { db as platformDb } from "@/lib/db";
-import { getEnv } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, type RbacUser } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
+import { appUrl } from "@/modules/contracts/links";
 import { leadReadFilter } from "@/modules/pipeline/queries";
 
 import { sessionsOf, snippetFor, trackerScript } from "./service";
@@ -43,8 +43,8 @@ export async function getSiteTracking(
     consentBanner: org.siteConsentBanner,
     highIntent: org.siteHighIntent,
     siteKey: org.siteKey,
-    snippet: org.siteKey ? snippetFor(getEnv().NEXTAUTH_URL, org.siteKey) : null,
-    appUrl: getEnv().NEXTAUTH_URL,
+    snippet: org.siteKey ? snippetFor(appUrl(), org.siteKey) : null,
+    appUrl: appUrl(),
     counts: { visitors, anonymous: visitors - known, known, views },
   };
 }
@@ -60,7 +60,7 @@ export async function scriptForKey(siteKey: string): Promise<string | null> {
   // Switched off: an empty script, so the tag on the website does nothing and breaks nothing.
   if (!org.siteTracking) return "/* BalloCRM: website tracking is switched off. */";
   return trackerScript({
-    baseUrl: getEnv().NEXTAUTH_URL,
+    baseUrl: appUrl(),
     siteKey,
     consentBanner: org.siteConsentBanner,
   });

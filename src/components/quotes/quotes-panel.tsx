@@ -270,6 +270,9 @@ function QuoteRow({
               value and products.
             </p>
           )}
+          {q.accountingRef && (
+            <p className="text-mute text-xs">Invoice draft in accounting: {q.accountingRef}</p>
+          )}
           {q.viewedAt && q.status !== "ACCEPTED" && q.status !== "DECLINED" && (
             <p className="text-mute text-xs">Opened by the buyer {fmt.date(q.viewedAt)}</p>
           )}

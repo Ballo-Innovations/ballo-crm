@@ -216,6 +216,7 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
       opportunityId: true,
       opportunity: { select: { name: true } },
       signedPdfKey: true,
+      accountingRef: true,
       mergeData: true,
       body: true,
       templateId: true,
@@ -248,6 +249,7 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
     text: renderContract(body, values, (await getOrganisationLocale(user.organisationId)).currency)
       .text,
     hasSignedPdf: !!c.signedPdfKey,
+    accountingRef: c.accountingRef,
     createdAt: c.createdAt.toISOString(),
     templateId: c.templateId,
     body,

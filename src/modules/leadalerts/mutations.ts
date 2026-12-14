@@ -6,6 +6,8 @@
 
 import "server-only";
 
+import { Grade } from "@prisma/client";
+
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { getEnv } from "@/lib/env";
@@ -13,6 +15,7 @@ import { AppError } from "@/lib/errors";
 import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { postChatAlert } from "@/modules/connectors/mutations";
 import { getAdapter, type RegistryDeps } from "@/modules/integrations/registry";
 import { createNotification } from "@/modules/notifications/mutations";
 
@@ -105,6 +108,10 @@ export async function alertLeadOwner(
       select: { id: true, company: true, contactName: true, grade: true, ownerId: true },
     });
     if (!lead) return { alerted: false, reason: "NO_LEAD" };
+    // E18-06: a new GOLD lead goes to the team's chat channel, with or without an owner.
+    if (event.reason === "NEW" && lead.grade === Grade.GOLD) {
+      await postChatAlert(organisationId, { type: "lead.gold", leadId: lead.id });
+    }
     const plan = planAlert({ reason: event.reason, lead, actorId: event.actorId });
     if (!plan) {
       return { alerted: false, reason: lead.ownerId ? "OWN_ACTION" : "NO_OWNER" };

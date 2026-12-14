@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { getBilling } from "@/modules/billing/queries";
 import { listAccountsForPrivacy, listApiKeys, listAudit, listUsers } from "@/modules/cims/queries";
 import { parseAuditParams } from "@/modules/cims/service";
+import { getConnectors } from "@/modules/connectors/queries";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { getLeadSourcesView, listSourceRuns } from "@/modules/leadgen/queries";
 import { listLeadWebhooks } from "@/modules/leadgen/webhooks/queries";
@@ -43,6 +44,7 @@ import { DoNotContactLoading, DoNotContactTab } from "./do-not-contact-tab";
 import { AuditTab } from "./audit-tab";
 import { BillingTab } from "./billing-tab";
 import { IndustryLoading, IndustryTab } from "./industry-tab";
+import { ConnectorsLoading, ConnectorsSection } from "./connectors-section";
 import { IntegrationsTab } from "./integrations-tab";
 import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
 import { getBotAdminView } from "@/modules/leadbot/queries";
@@ -218,6 +220,9 @@ export default async function SettingsPage({
                 <Suspense fallback={<LeadWebhooksLoading />}>
                   <LeadWebhooksServer user={user} />
                 </Suspense>
+                <Suspense fallback={<ConnectorsLoading />}>
+                  <ConnectorsServer user={user} />
+                </Suspense>
               </>
             }
           />
@@ -323,6 +328,11 @@ export default async function SettingsPage({
 /** The lead webhooks and connected channels (E13-05), streamed in like the secrets. */
 async function LeadWebhooksServer({ user }: { user: SessionUser }) {
   return <LeadWebhooksSection data={await listLeadWebhooks(user).catch(() => "error" as const)} />;
+}
+
+/** E18-06: team chat and accounting, read inside their own loading boundary. */
+async function ConnectorsServer({ user }: { user: SessionUser }) {
+  return <ConnectorsSection view={await getConnectors(user).catch(() => "error" as const)} />;
 }
 
 /** Read inside its own boundary, so the Integrations tab shows at once and the secrets stream in. */

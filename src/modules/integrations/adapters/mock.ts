@@ -12,6 +12,11 @@ import {
   requireString,
 } from "../service";
 import type {
+  AccountingAdapter,
+  AccountingCustomer,
+  AccountingInvoiceDraft,
+  ChatAdapter,
+  ChatMessage,
   EmailAdapter,
   ErpAdapter,
   ErpOrder,
@@ -112,5 +117,31 @@ export class MockEmailAdapter extends MockBase implements EmailAdapter {
 export class MockWhatsAppAdapter extends MockBase implements WhatsAppAdapter {
   async send(msg: OutboundWhatsApp): Promise<{ id: string; status: SmsStatus }> {
     return parseWhatsAppResponse(await this.post("/whatsapp/send", buildWhatsAppRequest(msg)));
+  }
+}
+
+/** The mock chat: it keeps the message, never the organisation's webhook address. */
+export class MockChatAdapter extends MockBase implements ChatAdapter {
+  async send(msg: ChatMessage): Promise<{ messageId: string }> {
+    const body = await this.post("/chat/messages", {
+      channel: msg.channel,
+      text: msg.text,
+      url: msg.url,
+    });
+    return { messageId: requireString(body, ["messageId", "id"], "chat message id") };
+  }
+}
+
+/** The mock accounting system: customers and invoice drafts, each idempotent on externalRef. */
+export class MockAccountingAdapter extends MockBase implements AccountingAdapter {
+  async pushCustomer(customer: AccountingCustomer): Promise<{ customerRef: string }> {
+    const rest = { externalRef: customer.externalRef, name: customer.name, email: customer.email };
+    const body = await this.post("/accounting/customers", rest);
+    return { customerRef: requireString(body, ["customerRef", "id"], "customer reference") };
+  }
+
+  async draftInvoice(invoice: AccountingInvoiceDraft): Promise<{ invoiceRef: string }> {
+    const body = await this.post("/accounting/invoices", { ...invoice, apiKey: undefined });
+    return { invoiceRef: requireString(body, ["invoiceRef", "id"], "invoice reference") };
   }
 }

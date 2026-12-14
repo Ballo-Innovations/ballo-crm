@@ -227,6 +227,13 @@ export function ContractView({
           )}
       </div>
 
+      {c.accountingRef && (
+        <p className="text-sm">
+          <span className="text-mute">Invoice draft in accounting: </span>
+          <span className="font-semibold">{c.accountingRef}</span>
+        </p>
+      )}
+
       {(c.renewedFrom || c.renewal) && (
         <div className="flex flex-col gap-1.5 text-sm">
           {c.renewedFrom && (

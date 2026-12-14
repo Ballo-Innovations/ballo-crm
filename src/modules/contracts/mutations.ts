@@ -15,6 +15,8 @@ import { getAdapter } from "@/modules/integrations/registry";
 import type { SafeAdapter } from "@/modules/integrations/types";
 import { fireContractSigned } from "@/modules/automation/engine";
 import { emitWebhookEvent } from "@/modules/webhooks/deliver";
+import { postChatAlert, pushToAccounting } from "@/modules/connectors/mutations";
+import { renewalAlertDue } from "@/modules/connectors/service";
 import { createNotifications } from "@/modules/notifications/mutations";
 import { contractSigned } from "@/modules/notifications/service";
 import { WON_STAGE } from "@/modules/pipeline/types";
@@ -808,6 +810,8 @@ export async function signContract(input: unknown, meta: { ip: string | null }, 
       null,
     );
     await fireContractSigned(signer.organisationId, result.contractId);
+    // E18-06: the customer and an invoice draft go to accounting, once.
+    await pushToAccounting(signer.organisationId, { kind: "contract", id: result.contractId });
     await emitWebhookEvent(signer.organisationId, "contract.signed", {
       kind: "contract",
       id: result.contractId,
@@ -941,6 +945,14 @@ export async function sendRenewalEmails(organisationId: string, now = new Date()
       });
       if (!res.ok) continue;
       sent += 1;
+    }
+    // E18-06: at the 30 day mark the team's chat channel hears of it too, once.
+    if (renewalAlertDue(mark, c.renewalNotifiedMark)) {
+      await postChatAlert(organisationId, {
+        type: "renewal.due",
+        contractId: c.id,
+        daysLeft: days,
+      });
     }
     await db.contract.update({ where: { id: c.id }, data: { renewalNotifiedMark: mark } });
   }

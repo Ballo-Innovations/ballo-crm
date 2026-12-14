@@ -51,14 +51,17 @@ organisation:
 
 ## Mock integrations service (`mock-integrations/`, Express, port 4100)
 
-| Endpoint                                                                                                              | Behaviour                                                                              |
-| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| POST /sms                                                                                                             | returns QUEUED, 2s later POSTs delivery receipt to app webhook                         |
-| POST /telephony/call                                                                                                  | returns callId; emits CALL event with random 1–6 min duration                          |
-| POST /erp/orders                                                                                                      | returns `ERP-xxxx`; echoes line items                                                  |
-| POST /espf/accounts                                                                                                   | returns `ESPF-xxxx`; GET /espf/accounts/:id returns status cycling ACTIVE/SUSPENDED    |
-| POST /email/send                                                                                                      | logs; returns messageId                                                                |
-| POST /api/v1/collections/mobile-money, GET /api/v1/collections/check-status                                           | Lipila payments (E12-10): `Pending`, settled after `PAYMENT_DELAY_MS`; callback posted |
+| Endpoint                                                                                                              | Behaviour                                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST /sms                                                                                                             | returns QUEUED, 2s later POSTs delivery receipt to app webhook                                                                                        |
+| POST /telephony/call                                                                                                  | returns callId; emits CALL event with random 1–6 min duration                                                                                         |
+| POST /chat/messages                                                                                                   | E18-06: `{ channel, text, url }` returns `messageId`. Live, team chat is the organisation's own incoming webhook (`{ text }`), not this service       |
+| POST /accounting/customers                                                                                            | E18-06 (assumed contract): `{ externalRef, name }` returns `customerRef`; the same `externalRef` is the same customer                                 |
+| POST /accounting/invoices                                                                                             | E18-06 (assumed contract): `{ externalRef, customerRef, title, currency, lines[], total }` returns `invoiceRef`, status DRAFT; once per `externalRef` |
+| POST /erp/orders                                                                                                      | returns `ERP-xxxx`; echoes line items                                                                                                                 |
+| POST /espf/accounts                                                                                                   | returns `ESPF-xxxx`; GET /espf/accounts/:id returns status cycling ACTIVE/SUSPENDED                                                                   |
+| POST /email/send                                                                                                      | logs; returns messageId                                                                                                                               |
+| POST /api/v1/collections/mobile-money, GET /api/v1/collections/check-status                                           | Lipila payments (E12-10): `Pending`, settled after `PAYMENT_DELAY_MS`; callback posted                                                                |
 | Mock UI page `/settings/integrations` shows last 20 IntegrationLog rows live (polling) - this is what we show judges. |
 
 ## eSPF (internal, unknown)

@@ -23,6 +23,7 @@ import type { NotificationDraft } from "@/modules/notifications/types";
 import { loadPricedProducts } from "@/modules/pricing/queries";
 import { priceQuote, type LineInput } from "@/modules/pricing/service";
 import { emitWebhookEvent } from "@/modules/webhooks/deliver";
+import { postChatAlert, pushToAccounting } from "@/modules/connectors/mutations";
 
 import { QUOTE_INCLUDE, lineView, loadDiscountLimits, visibleDeal } from "./queries";
 import {
@@ -699,6 +700,8 @@ export async function decideQuote(raw: unknown, opts: Now = {}) {
   }));
   await createNotifications(found.organisationId, drafts, null);
   if (accept) {
+    // E18-06: the customer and an invoice draft go to accounting, once.
+    await pushToAccounting(found.organisationId, { kind: "quote", id: result.quote.id });
     await emitWebhookEvent(found.organisationId, "quote.accepted", {
       kind: "quote",
       id: result.quote.id,
@@ -765,6 +768,16 @@ export async function requestQuoteApproval(
       href: `/pipeline?open=${deal.id}`,
     }));
   await createNotifications(user.organisationId, drafts, user.id);
+  // E18-06: the request also goes to the team's chat channel, when they chose that.
+  await postChatAlert(user.organisationId, {
+    type: "approval.requested",
+    dealId: deal.id,
+    quoteNumber: quote.number,
+    quoteVersion: quote.version,
+    discountBps: bps,
+    requesterName: user.name ?? null,
+    reason,
+  });
   return { id: approval.id, status: "PENDING_APPROVAL" as const, discountBps: bps };
 }
 
