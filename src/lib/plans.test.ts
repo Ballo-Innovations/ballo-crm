@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { formatZMW } from "./money";
 import {
+  PLAN_COMPARISON,
   PLAN_ORDER,
   PLANS,
   planAllows,
@@ -73,5 +74,49 @@ describe("plans", () => {
 
   it("never uses an em dash in plan copy", () => {
     expect(JSON.stringify(PLANS)).not.toContain("—");
+  });
+});
+
+// E12-12: every row of the comparison table is true of the product. The gates themselves are
+// proved against a database in plan-gates.int.test.ts; this holds the table to them.
+describe("plan comparison (E12-12)", () => {
+  const rows = PLAN_COMPARISON.flatMap((g) => g.rows);
+  const row = (label: string) => {
+    const found = rows.find((r) => r.label === label);
+    if (!found) throw new Error(`No comparison row "${label}"`);
+    return found.values;
+  };
+
+  it("lists the screens every plan includes for every plan", () => {
+    for (const label of [
+      "Forecast",
+      "Account-based marketing",
+      "Contracts",
+      "Cross-sell recommendations",
+    ]) {
+      expect(row(label), label).toEqual({ STARTER: true, GROWTH: true, ENTERPRISE: true });
+    }
+  });
+
+  it("says wording is standard on Starter and by Brutus from Growth, as the gate does", () => {
+    for (const label of ["Score explanations", "Recommendation wording"]) {
+      for (const plan of PLAN_ORDER) {
+        expect(row(label)[plan], `${label} on ${plan}`).toBe(
+          planAllows(plan, "ai") ? "Brutus AI" : "Standard wording",
+        );
+      }
+    }
+  });
+
+  it("says API keys and webhooks start at Growth, as the gate does", () => {
+    for (const plan of PLAN_ORDER) {
+      expect(row("API keys and webhooks")[plan], plan).toBe(planAllows(plan, "api"));
+    }
+  });
+
+  it("gives every row a value for every plan", () => {
+    for (const r of rows) {
+      expect(Object.keys(r.values).sort(), r.label).toEqual([...PLAN_ORDER].sort());
+    }
   });
 });
