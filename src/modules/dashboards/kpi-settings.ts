@@ -19,6 +19,7 @@ import { getIndustryView } from "@/modules/industry/queries";
 import { getStageConfig } from "@/modules/pipeline/queries";
 import { isOpenStage } from "@/modules/pipeline/service";
 import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
+import { paymentTotals } from "@/modules/payments/service";
 import { listSectorOptions } from "@/modules/sectors/queries";
 
 import {
@@ -155,6 +156,8 @@ export type KpiFigures = {
   attendance?: { checkIns: number; events: number; perEvent: number | null };
   overdueFollowUps?: number;
   revenue?: number;
+  /** Customer payments marked paid this month and last (E21-15), in minor units. */
+  collected?: { thisMonth: number; lastMonth: number };
 };
 
 /**
@@ -173,7 +176,7 @@ export async function getKpiFigures(
   const out: KpiFigures = {};
   const leadsNeeded = want.has("newLeads") || want.has("conversion");
   const wonNeeded = want.has("wonThisMonth") || want.has("revenue");
-  const [leads, won, open, events, held, overdue, locale] = await Promise.all([
+  const [leads, won, open, events, held, overdue, locale, paid] = await Promise.all([
     leadsNeeded
       ? db.lead.findMany({
           where: { createdAt: { gte: new Date(now.getTime() - 90 * DAY) } },
@@ -214,7 +217,20 @@ export async function getKpiFigures(
         })
       : [],
     getOrganisationLocale(user.organisationId),
+    want.has("collected")
+      ? db.customerPayment.findMany({
+          where: {
+            status: "PAID",
+            paidAt: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)) },
+          },
+          select: { status: true, amount: true, paidAt: true },
+        })
+      : [],
   ]);
+  if (want.has("collected")) {
+    const t = paymentTotals({ payments: paid, pledges: [] }, now);
+    out.collected = { thisMonth: t.collectedThisMonth, lastMonth: t.collectedLastMonth };
+  }
   if (want.has("newLeads")) out.newLeads = newLeadsCount(leads, now);
   if (want.has("conversion")) out.conversion = conversionRate(leads, now);
   if (want.has("wonThisMonth")) out.wonThisMonth = wonThisMonth(won, now, locale.timeZone);

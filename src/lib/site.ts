@@ -88,6 +88,18 @@ export const primaryNav: NavItem[] = [
     ],
   },
   {
+    title: "Payments",
+    href: "/payments",
+    epic: "E21",
+    spec: "docs/01-product/01-PRD.md",
+    summary:
+      "Pledges and recurring payments, mobile money collection with receipts, and invoices raised from quotes and contracts.",
+    tabs: [
+      { title: "Payments", href: "/payments" },
+      { title: "Invoices", href: "/invoices" },
+    ],
+  },
+  {
     title: "Communications",
     href: "/engagement",
     epic: "E3, E9, E14, E19",

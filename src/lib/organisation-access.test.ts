@@ -264,10 +264,15 @@ describe("the platform client", () => {
     "modules/organisations/queries.ts",
     // Password reset works on a person and their reset tokens, which belong to no organisation.
     "modules/password-reset/mutations.ts",
+    // E21-15: a mobile money request carries the organisation's own name and slug, and the
+    // organisation table is read through the platform client.
+    "modules/payments/mutations.ts",
     "modules/pipeline/intake/handler.ts",
     // E12-14, the platform console: the one place that reads across organisations.
     "modules/platform/mutations.ts",
     "modules/platform/queries.ts",
+    // E21-17: a customer portal link (/portal/<token>) names its organisation by its token.
+    "modules/portal/mutations.ts",
     // E15-04: a public quote link (/quote/<token>) names its organisation by its token.
     "modules/quotes/mutations.ts",
     // WhatsApp Embedded Signup: a business account belongs to one organisation only, so who

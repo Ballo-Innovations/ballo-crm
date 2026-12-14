@@ -70,6 +70,30 @@ Worked example (default stages): Negotiate (75) × committee 0.7 → 0.88 × eng
 | Bronze                                                | < 35  | -                                           |
 | Grades downgrade one level if no activity in 30 days. |
 
+## Scoring profiles (E22-07, ADR-011)
+
+The formula above is the full one and is what a B2B organisation with every feature on gets.
+An organisation whose work does not have one of the factors would be marked down for
+something it can never fill in: a church has no buying committee, a clinic no confirmed budget.
+A **scoring profile** says which of five factors are left out for an organisation:
+
+| Factor                 | Left out when                                                  |
+| ---------------------- | -------------------------------------------------------------- |
+| Committee `c_bc`       | The buying committee feature is switched off, or the pack says |
+| Competitor present `k` | The competitors feature is switched off, or the pack says      |
+| Budget confirmed `b`   | The pack says                                                  |
+| Deal size fit `s`      | The pack says                                                  |
+| Account health `h`     | The pack says                                                  |
+
+Stage, engagement and recency are in every profile. A factor that is left out multiplies by
+1, is not listed in the explanation and is never suggested as a next step. The part of a grade
+rule about a factor that is left out does not apply: with the committee left out, Gold needs
+only its score, and Platinum needs only its score and a confirmed budget; with budget left out
+as well, grades follow the score alone. The 30-day downgrade always applies.
+
+With nothing left out the formula, the grade rules and the worked example (58 / Gold) are
+exactly as above. Changing the pack or a feature rescores the organisation's open deals.
+
 ## Explanation payload (API)
 
 ```json

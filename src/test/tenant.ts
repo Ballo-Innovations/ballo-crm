@@ -29,6 +29,14 @@ export type TestOrg = {
 
 // Children before parents: several relations refuse to delete a parent that is still in use.
 const TENANT_TABLES = [
+  "portalLink",
+  "dataRequest",
+  "customerPayment",
+  "invoiceLine",
+  "invoice",
+  "pledge",
+  "customRecord",
+  "recordType",
   "pushSubscription",
   "webhookDelivery",
   "webhookEndpoint",
@@ -104,6 +112,7 @@ const TENANT_TABLES = [
   "opportunity",
   // After the deals that name them (E12-17).
   "pipelineStage",
+  "pipeline",
   "lead",
   "contact",
   "account",

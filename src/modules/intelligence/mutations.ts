@@ -10,7 +10,7 @@ import { Prisma, type EngagementType } from "@prisma/client";
 import { z } from "zod";
 
 import { withAudit } from "@/lib/audit";
-import { getOrganisationLocale } from "@/lib/organisation";
+import { getOrganisationLocale, organisationIndustryRow } from "@/lib/organisation";
 import type { SessionUser } from "@/lib/auth";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
@@ -56,8 +56,16 @@ import type { InsightSnapshot } from "./insights/types";
 import { buildWhitespaceMatrix, peerAdoption, topRecommendations } from "./recommender/service";
 import type { RecommendationResult } from "./recommender/types";
 import { loadRules } from "./rules/queries";
-import type { FocusItem, FocusList, RecommendationCard, ScoreExplanation } from "./types";
+import type {
+  FocusItem,
+  FocusList,
+  RecommendationCard,
+  ScoreExplanation,
+  ScoringProfile,
+} from "./types";
+import { scoringProfileFor } from "@/modules/industry/service";
 import { runContractJobs } from "@/modules/contracts/mutations";
+import { runInvoiceReminders } from "@/modules/invoices/mutations";
 
 /** The tenant client or a transaction on it; every function here runs for one organisation. */
 type Client = TenantClient;
@@ -68,10 +76,19 @@ export type RecomputeOptions = {
   stages?: StageConfig;
   /** Sector medians loaded once by a batch run, so each deal does not query them again. */
   medians?: Map<SectorKey, number | null>;
+  /** E22-07: the organisation's scoring profile, loaded once by a batch run. */
+  profile?: ScoringProfile;
 };
+
+/** E22-07: which score factors apply to an organisation, from its pack and its features. */
+export async function organisationScoringProfile(organisationId: string): Promise<ScoringProfile> {
+  const row = await organisationIndustryRow(organisationId);
+  return scoringProfileFor(row.industryPack, row.disabledFeatures);
+}
 
 const DEAL_FACTS = {
   id: true,
+  organisationId: true,
   stage: true,
   amount: true,
   competitorPresent: true,
@@ -147,7 +164,9 @@ export async function recomputeOpportunity(
   for (const e of events) mix[e.type] = (mix[e.type] ?? 0) + 1;
 
   const stages = opts.stages ?? (await getStageConfig(client));
+  const profile = opts.profile ?? (await organisationScoringProfile(deal.organisationId));
   const explanation = computeScore({
+    profile,
     stage: deal.stage,
     stageProbability: stageProbability(stages, deal.stage),
     stageLabel: stageName(stages, deal.stage),
@@ -185,6 +204,28 @@ export async function recomputeOpportunity(
     select: { id: true },
   });
   return explanation;
+}
+
+/**
+ * E22-07: rescores every open deal of an organisation with the profile given, after its
+ * industry settings changed which factors apply. Returns how many deals were rescored.
+ */
+export async function rescoreOpenDeals(
+  organisationId: string,
+  profile: ScoringProfile,
+  now: Date = new Date(),
+): Promise<number> {
+  const db = tenantDb(organisationId);
+  const [stages, deals] = await Promise.all([
+    getStageConfig(db),
+    db.opportunity.findMany({
+      where: { stage: OPEN_STAGE_FILTER },
+      select: { id: true },
+      orderBy: { id: "asc" },
+    }),
+  ]);
+  for (const d of deals) await recomputeOpportunity(db, d.id, { now, stages, profile });
+  return deals.length;
 }
 
 /**
@@ -297,6 +338,7 @@ export async function runNightlyJob(opts: {
         medians.set(key, await sectorMedianAmount(db, key));
       }
       const stages = await getStageConfig(db);
+      const profile = await organisationScoringProfile(organisationId);
       const deals = await db.opportunity.findMany({
         where: { stage: OPEN_STAGE_FILTER },
         select: { id: true, score: true, grade: true },
@@ -304,12 +346,14 @@ export async function runNightlyJob(opts: {
       });
       let changed = 0;
       for (const d of deals) {
-        const out = await recomputeOpportunity(db, d.id, { now, medians, stages });
+        const out = await recomputeOpportunity(db, d.id, { now, medians, stages, profile });
         if (out && (out.score !== d.score || out.grade !== d.grade)) changed += 1;
       }
       // Contracts move on by their dates, waiting signers get reminders, owners hear about
       // renewals; before the feed, so renewal insights see today's statuses.
       const contracts = await runContractJobs(organisationId, now);
+      // Owners hear about invoices past their due date, once a week each (E21-16).
+      const invoiceReminders = await runInvoiceReminders(organisationId, now);
       // The feed is rebuilt from the freshly scored deals (E5-06).
       const insights = await refreshInsights(db, now);
       // Recommendations and Focus List one-liners, so every screen has its text (E10-02).
@@ -322,6 +366,7 @@ export async function runNightlyJob(opts: {
         recommendations: warmed.recommendations,
         oneLiners: warmed.oneLiners,
         contracts,
+        invoiceReminders,
         ranAt: now.toISOString(),
       };
     },

@@ -31,11 +31,17 @@ let userId: string;
 const outbox: OutboundEmail[] = [];
 
 const http: HttpClient = async (req) => {
-  const body = req.body as { recipients?: string[]; subject?: string; message?: string };
+  // Plain-text emails go out in the branded HTML layout (#270), so the link is in htmlBody.
+  const body = req.body as {
+    recipients?: string[];
+    subject?: string;
+    message?: string;
+    htmlBody?: string;
+  };
   outbox.push({
     to: String(body.recipients?.[0]),
     subject: String(body.subject),
-    text: String(body.message),
+    text: String(body.message ?? body.htmlBody),
   });
   return { status: 200, body: { messageId: `${TAG}-${outbox.length}` } };
 };

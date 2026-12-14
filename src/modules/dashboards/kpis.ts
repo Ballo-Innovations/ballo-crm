@@ -21,6 +21,7 @@ export const KPI_KEYS = [
   "attendance",
   "overdueFollowUps",
   "revenue",
+  "collected",
 ] as const;
 export type KpiKey = (typeof KPI_KEYS)[number];
 
@@ -41,6 +42,7 @@ export const KPI_CATALOGUE: Record<KpiKey, { title: string; about: string }> = {
   attendance: { title: "Attendance", about: "Check-ins at events in the last 30 days" },
   overdueFollowUps: { title: "Overdue follow-ups", about: "Open tasks past their due time" },
   revenue: { title: "Revenue, 12 months", about: "The value of deals won in the last 12 months" },
+  collected: { title: "Collected this month", about: "Payments received since the 1st (E21-15)" },
 };
 
 /** Today's strip: what an organisation selling to businesses sees unless it changes it. */

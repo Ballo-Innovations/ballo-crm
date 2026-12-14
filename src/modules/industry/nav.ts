@@ -3,6 +3,9 @@
 
 import type { NavItem, NavTab } from "@/lib/site";
 
+import { recordsNavItem } from "@/modules/recordtypes/service";
+import type { RecordTypeNav } from "@/modules/recordtypes/types";
+
 import { pathEnabled, word } from "./service";
 import type { FeatureKey, NounKey, Vocabulary } from "./types";
 
@@ -30,15 +33,17 @@ function tabTitle(tab: NavTab, v: Vocabulary): string {
 }
 
 /**
- * The menu as this organisation sees it: items and tabs renamed in its words, and items and
- * tabs that belong to a switched-off feature left out.
+ * The menu as this organisation sees it: items and tabs renamed in its words, items and tabs
+ * that belong to a switched-off feature left out, and its own record types (E22) as one more
+ * item just before Settings.
  */
 export function localiseNav(
   nav: readonly NavItem[],
   v: Vocabulary,
   disabled: readonly FeatureKey[],
+  recordTypes: readonly RecordTypeNav[] = [],
 ): NavItem[] {
-  return nav
+  const items = nav
     .filter((item) => pathEnabled(item.href, disabled))
     .map((item) => {
       const named = ITEM_NOUN[item.href];
@@ -48,4 +53,9 @@ export function localiseNav(
         .map((t) => ({ ...t, title: tabTitle(t, v) }));
       return { ...item, title, ...(tabs ? { tabs } : {}) };
     });
+  const records = recordsNavItem(recordTypes);
+  if (!records) return items;
+  const settings = items.findIndex((i) => i.href === "/settings");
+  const at = settings < 0 ? items.length : settings;
+  return [...items.slice(0, at), records, ...items.slice(at)];
 }

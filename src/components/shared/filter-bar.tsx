@@ -83,55 +83,58 @@ export function FilterBar({
           onChange={onSearchChange}
         />
 
-        <Popover>
-          <PopoverTrigger
-            className={cn(
-              "inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm font-semibold transition-colors",
-              setCount ? "bg-ink text-shell" : "bg-soft hover:bg-line",
-            )}
-          >
-            <ListFilter aria-hidden className="size-4" />
-            Filters
-            {setCount > 0 && (
-              <span className="bg-shell text-ink rounded-full px-[7px] py-px text-xs tabular-nums">
-                {setCount}
-              </span>
-            )}
-          </PopoverTrigger>
-          <PopoverContent
-            align="start"
-            sideOffset={8}
-            className="bg-card text-ink border-line w-[min(92vw,560px)] rounded-3xl border p-2.5 shadow-[0_24px_60px_rgb(0_0_0/0.16)]"
-          >
-            <div className="grid gap-x-4 gap-y-1 sm:grid-cols-3">
-              {groups.map((g) => (
-                <fieldset key={g.key} className="min-w-0">
-                  <legend className="text-mute px-2 py-1.5 text-xs font-semibold tracking-[0.06em] uppercase">
-                    {g.label}
-                  </legend>
-                  {g.options.map((o) => {
-                    const id = `filter-${g.key}-${o.value}`;
-                    return (
-                      <div
-                        key={o.value}
-                        className="hover:bg-soft flex items-center gap-2.5 rounded-xl p-2 text-sm"
-                      >
-                        <KitCheckbox
-                          id={id}
-                          checked={(selected[g.key] ?? []).includes(o.value)}
-                          onChange={() => toggle(g.key, o.value)}
-                        />
-                        <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer truncate">
-                          {o.label}
-                        </label>
-                      </div>
-                    );
-                  })}
-                </fieldset>
-              ))}
-            </div>
-          </PopoverContent>
-        </Popover>
+        {/* A list with nothing to filter by has no Filters pill. */}
+        {groups.length > 0 && (
+          <Popover>
+            <PopoverTrigger
+              className={cn(
+                "inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm font-semibold transition-colors",
+                setCount ? "bg-ink text-shell" : "bg-soft hover:bg-line",
+              )}
+            >
+              <ListFilter aria-hidden className="size-4" />
+              Filters
+              {setCount > 0 && (
+                <span className="bg-shell text-ink rounded-full px-[7px] py-px text-xs tabular-nums">
+                  {setCount}
+                </span>
+              )}
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              sideOffset={8}
+              className="bg-card text-ink border-line w-[min(92vw,560px)] rounded-3xl border p-2.5 shadow-[0_24px_60px_rgb(0_0_0/0.16)]"
+            >
+              <div className="grid gap-x-4 gap-y-1 sm:grid-cols-3">
+                {groups.map((g) => (
+                  <fieldset key={g.key} className="min-w-0">
+                    <legend className="text-mute px-2 py-1.5 text-xs font-semibold tracking-[0.06em] uppercase">
+                      {g.label}
+                    </legend>
+                    {g.options.map((o) => {
+                      const id = `filter-${g.key}-${o.value}`;
+                      return (
+                        <div
+                          key={o.value}
+                          className="hover:bg-soft flex items-center gap-2.5 rounded-xl p-2 text-sm"
+                        >
+                          <KitCheckbox
+                            id={id}
+                            checked={(selected[g.key] ?? []).includes(o.value)}
+                            onChange={() => toggle(g.key, o.value)}
+                          />
+                          <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer truncate">
+                            {o.label}
+                          </label>
+                        </div>
+                      );
+                    })}
+                  </fieldset>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+        )}
 
         {children}
 

@@ -97,7 +97,7 @@ export function parseValue(
  * from its form. A field added later does not stop other changes to an older record.
  */
 export function buildValuesSchema(
-  defs: readonly FieldDef[],
+  defs: readonly Pick<FieldDef, "key" | "label" | "type" | "options" | "required" | "active">[],
   opts: { enforceRequired: boolean },
 ): z.ZodType<Record<string, CustomValue | null>, Record<string, unknown>> {
   const active = defs.filter((d) => d.active);

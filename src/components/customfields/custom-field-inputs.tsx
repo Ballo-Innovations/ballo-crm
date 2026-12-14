@@ -5,6 +5,7 @@ import type { CustomFieldEntity } from "@prisma/client";
 import { PillField } from "@/components/shared/pill-field";
 import { cn } from "@/lib/utils";
 import { asValues, filterParam, inputValue } from "@/modules/customfields/service";
+import type { FieldDef } from "@/modules/customfields/types";
 
 import { useCustomFields } from "./custom-fields-provider";
 
@@ -25,7 +26,19 @@ export function CustomFieldInputs({
   values?: unknown;
   errors: Record<string, string | undefined>;
 }) {
-  const defs = useCustomFields(entity);
+  return <FieldInputs defs={useCustomFields(entity)} values={values} errors={errors} />;
+}
+
+/** Inputs for a set of fields, whoever defines them: custom fields, or a record type's own. */
+export function FieldInputs({
+  defs,
+  values,
+  errors,
+}: {
+  defs: readonly Pick<FieldDef, "key" | "label" | "type" | "options" | "required">[];
+  values?: unknown;
+  errors: Record<string, string | undefined>;
+}) {
   if (!defs.length) return null;
   const current = asValues(values);
   return (

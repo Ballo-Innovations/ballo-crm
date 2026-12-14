@@ -62,7 +62,9 @@ beforeAll(async () => {
   rep = await org.user("rep", "REP", `${TAG}-a`);
   mate = await org.user("mate", "REP", `${TAG}-a`);
   far = await org.user("far", "REP", `${TAG}-b`);
-  manager = await org.user("mgr", "MANAGER", `${TAG}-a`);
+  // Since E18-02 a manager's team is the reporting line the session carries: team a.
+  const mgr = await org.user("mgr", "MANAGER", `${TAG}-a`);
+  manager = { ...mgr, reportIds: [mgr.id, rep.id, mate.id] };
   admin = await org.user("adm", "ADMIN");
   retailId = (
     await org.db.account.create({

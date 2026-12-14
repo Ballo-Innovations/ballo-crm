@@ -7,8 +7,15 @@ import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { leadRetentionOf } from "@/lib/organisation";
 
+import { dueLabel, requestState, sortRequests } from "./requests";
 import { readRetention, retentionDays } from "./service";
-import { RETENTION, type DncRow, type RetentionKind, type RetentionSetting } from "./types";
+import {
+  RETENTION,
+  type DataRequestRow,
+  type DncRow,
+  type RetentionKind,
+  type RetentionSetting,
+} from "./types";
 
 /** The organisation's do-not-contact list, newest first. */
 export async function listDoNotContact(user: SessionUser): Promise<DncRow[]> {
@@ -29,5 +36,36 @@ export async function getRetention(user: SessionUser): Promise<RetentionSetting[
     kind,
     ...RETENTION[kind],
     days: retentionDays(kind, chosen),
+  }));
+}
+
+/**
+ * The organisation's data protection requests (E21-22): open ones first, the most urgent on
+ * top, then the closed ones. ADMIN only.
+ */
+export async function listDataRequests(
+  user: SessionUser,
+  now: Date = new Date(),
+): Promise<DataRequestRow[]> {
+  assertCan(user, "admin.manage");
+  const rows = await tenantDb(user.organisationId).dataRequest.findMany({
+    select: {
+      id: true,
+      kind: true,
+      status: true,
+      subject: true,
+      receivedAt: true,
+      dueAt: true,
+      completedAt: true,
+      outcome: true,
+      account: { select: { id: true, name: true } },
+    },
+    orderBy: [{ receivedAt: "desc" }, { id: "asc" }],
+    take: 500,
+  });
+  return sortRequests(rows).map((r) => ({
+    ...r,
+    state: requestState(r, now),
+    due: r.status === "OPEN" ? dueLabel(r.dueAt, now) : "",
   }));
 }

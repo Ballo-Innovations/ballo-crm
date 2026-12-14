@@ -14,8 +14,12 @@ import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 import { leadRetentionOf, storeLeadRetention } from "@/lib/organisation";
 
+import { ERASED_SUBJECT, requestDueAt } from "./requests";
 import { normaliseDnc, parseDncImport, readRetention, retentionCutoffs } from "./service";
 import {
+  completeRequestSchema,
+  dataRequestSchema,
+  refuseRequestSchema,
   DNC_ORIGIN,
   dncIdSchema,
   dncImportSchema,
@@ -198,5 +202,165 @@ export async function applyRetention(
         ranAt: now.toISOString(),
       };
     },
+  );
+}
+
+// ---------- Data protection requests (E21-22) ----------
+
+const REQUEST = {
+  id: true,
+  kind: true,
+  status: true,
+  accountId: true,
+  subject: true,
+  receivedAt: true,
+  dueAt: true,
+  completedAt: true,
+  outcome: true,
+} as const;
+export type DataRequestRecord = Prisma.DataRequestGetPayload<{ select: typeof REQUEST }>;
+
+// The audit rows say what kind of request and where it stands, never who asked.
+const auditedRequest = (r: DataRequestRecord) => ({
+  kind: r.kind,
+  status: r.status,
+  accountId: r.accountId,
+  dueAt: r.dueAt.toISOString(),
+});
+
+/**
+ * Logs a request a person made for a copy of their data or to be erased (ADMIN only). It is
+ * due 30 days after the day it arrived. Logging does nothing to the data itself.
+ */
+export async function logDataRequest(
+  actor: SessionUser,
+  raw: unknown,
+  now: Date = new Date(),
+): Promise<DataRequestRecord> {
+  assertCan(actor, "admin.manage");
+  const input = parseInput(dataRequestSchema, raw);
+  if (input.receivedOn.getTime() > now.getTime()) {
+    throw new AppError("VALIDATION", "A request cannot arrive in the future.", {
+      receivedOn: "Pick today or an earlier day.",
+    });
+  }
+  const db = tenantDb(actor.organisationId);
+  if (input.accountId) {
+    const account = await db.account.findFirst({
+      where: { id: input.accountId },
+      select: { id: true },
+    });
+    if (!account) {
+      throw new AppError("VALIDATION", "That record isn't available.", {
+        accountId: "Pick a record from the list.",
+      });
+    }
+  }
+  return withAudit<DataRequestRecord>(
+    {
+      actor,
+      entity: "DataRequest",
+      entityId: (r) => r.id,
+      action: "CREATE",
+      after: auditedRequest,
+    },
+    () =>
+      db.dataRequest.create({
+        data: {
+          kind: input.kind,
+          accountId: input.accountId,
+          subject: input.subject,
+          receivedAt: input.receivedOn,
+          dueAt: requestDueAt(input.receivedOn),
+          createdById: actor.id,
+        },
+        select: REQUEST,
+      }),
+  );
+}
+
+async function openRequest(actor: SessionUser, id: string): Promise<DataRequestRecord> {
+  const request = await tenantDb(actor.organisationId).dataRequest.findFirst({
+    where: { id },
+    select: REQUEST,
+  });
+  if (!request) throw new AppError("NOT_FOUND", "That request isn't available.");
+  if (request.status !== "OPEN") {
+    throw new AppError("CONFLICT", "This request is already closed.");
+  }
+  return request;
+}
+
+/**
+ * Closes a request as done (ADMIN only). An erase request about an account erases it here
+ * (`erase` is `eraseAccount`, passed in so this module does not depend on cims), and the log
+ * then no longer says who asked. A copy request is closed once the admin has sent the export.
+ */
+export async function completeDataRequest(
+  actor: SessionUser,
+  raw: unknown,
+  deps: {
+    erase: (actor: SessionUser, accountId: string) => Promise<unknown>;
+    now?: Date;
+  },
+): Promise<DataRequestRecord> {
+  assertCan(actor, "admin.manage");
+  const input = parseInput(completeRequestSchema, raw);
+  const before = await openRequest(actor, input.id);
+  const erased = before.kind === "ERASE";
+  if (erased && before.accountId) await deps.erase(actor, before.accountId);
+  return withAudit<DataRequestRecord>(
+    {
+      actor,
+      entity: "DataRequest",
+      entityId: before.id,
+      action: "UPDATE",
+      before: auditedRequest(before),
+      after: auditedRequest,
+    },
+    () =>
+      tenantDb(actor.organisationId).dataRequest.update({
+        where: { id: before.id },
+        data: {
+          status: "DONE",
+          completedAt: deps.now ?? new Date(),
+          outcome: input.outcome,
+          handledById: actor.id,
+          ...(erased ? { subject: ERASED_SUBJECT } : {}),
+        },
+        select: REQUEST,
+      }),
+  );
+}
+
+/** Closes a request as refused, with the reason (ADMIN only). Nothing is exported or erased. */
+export async function refuseDataRequest(
+  actor: SessionUser,
+  raw: unknown,
+  now: Date = new Date(),
+): Promise<DataRequestRecord> {
+  assertCan(actor, "admin.manage");
+  const input = parseInput(refuseRequestSchema, raw);
+  const before = await openRequest(actor, input.id);
+  return withAudit<DataRequestRecord>(
+    {
+      actor,
+      entity: "DataRequest",
+      entityId: before.id,
+      action: "UPDATE",
+      before: auditedRequest(before),
+      after: auditedRequest,
+    },
+    () =>
+      tenantDb(actor.organisationId).dataRequest.update({
+        where: { id: before.id },
+        data: {
+          status: "REFUSED",
+          completedAt: now,
+          outcome: input.outcome,
+          handledById: actor.id,
+        },
+        select: REQUEST,
+      }),
   );
 }

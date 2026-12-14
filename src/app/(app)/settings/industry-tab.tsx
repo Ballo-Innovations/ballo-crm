@@ -19,8 +19,21 @@ import {
   saveIndustrySettingsAction,
 } from "@/modules/industry/actions";
 import type { IndustryDraft } from "@/modules/industry/mutations";
+import {
+  KIT_PART_LABEL,
+  KIT_PARTS,
+  kitFor,
+  type KitPart,
+  type PackKit,
+} from "@/modules/industry/kits";
 import { PACKS } from "@/modules/industry/packs";
-import { overridesFromVocabulary, packFor, resolveVocabulary } from "@/modules/industry/service";
+import {
+  overridesFromVocabulary,
+  packFor,
+  resolveVocabulary,
+  scoringProfileFor,
+} from "@/modules/industry/service";
+import { OPTIONAL_FACTORS, type OptionalFactor } from "@/modules/intelligence/types";
 import {
   FEATURE_KEYS,
   FEATURES,
@@ -28,6 +41,7 @@ import {
   NOUN_KEYS,
   type FeatureKey,
   type IndustrySettings,
+  type KitResult,
   type LabelGroup,
   type NounKey,
   type Vocabulary,
@@ -296,6 +310,7 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
             </li>
           ))}
         </ul>
+        <ScoringNote pack={pack} disabled={disabled} />
       </section>
 
       <div className="flex flex-wrap gap-2">
@@ -304,6 +319,36 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
         </AppButton>
       </div>
     </form>
+  );
+}
+
+/** What each score factor that can be left out is called in a sentence. */
+const FACTOR_WORDS: Record<OptionalFactor, string> = {
+  committee: "who is involved in the decision",
+  size: "whether the value is usual for its sector",
+  health: "the health of the relationship",
+  competitor: "whether a competitor is in the running",
+  budget: "whether the budget is confirmed",
+};
+
+const sentenceList = (items: string[]) =>
+  items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0];
+
+/**
+ * E22-07: what a score counts for this organisation, as the pack and the features above stand
+ * right now, so switching a feature off shows what it does to scoring before it is saved.
+ */
+function ScoringNote({ pack, disabled }: { pack: string; disabled: readonly FeatureKey[] }) {
+  const { off } = scoringProfileFor(pack, disabled);
+  const counted = OPTIONAL_FACTORS.filter((f) => !off.includes(f)).map((f) => FACTOR_WORDS[f]);
+  return (
+    <p data-testid="scoring-note" className="bg-main text-mute rounded-2xl px-4 py-3 text-sm">
+      <span className="text-ink font-semibold">How scores are worked out. </span>
+      Every score counts the stage, how engaged the people are and how recent the last activity was
+      {counted.length ? `, plus ${sentenceList(counted)}` : ""}.
+      {off.length > 0 && ` Not counted for you: ${sentenceList(off.map((f) => FACTOR_WORDS[f]))}.`}{" "}
+      Saving a change here rescores your open records.
+    </p>
   );
 }
 
@@ -473,64 +518,158 @@ function DraftReview({ draft }: { draft: IndustryDraft }) {
   );
 }
 
+/** What each part of a kit holds, by name, for the list under its checkbox. */
+function kitNames(kit: PackKit, part: KitPart): string[] {
+  switch (part) {
+    case "recordTypes":
+      return kit.recordTypes.map((t) => t.nameMany);
+    case "customFields":
+      return kit.customFields.map((f) => f.label);
+    case "pipelines":
+      return kit.pipelines.map((p) => p.name);
+    case "rules":
+      return kit.rules.map((r) => r.name);
+    case "templates":
+      return kit.templates.map((t) => t.name);
+    case "reports":
+      return kit.reports.map((r) => r.name);
+  }
+}
+
+/** "2 record types and 3 custom fields added. 1 already there." from what the apply did. */
+function kitSummary(result: KitResult): { added: string; notes: string[] } {
+  const added: string[] = [];
+  const notes: string[] = [];
+  let skipped = 0;
+  for (const part of KIT_PARTS) {
+    const r = result[part];
+    if (!r) continue;
+    const label = KIT_PART_LABEL[part];
+    if (r.added) added.push(`${r.added} ${r.added === 1 ? label.one : label.many}`);
+    skipped += r.skipped;
+    if (r.limited) notes.push(`Your plan's limit on ${label.many} was reached.`);
+  }
+  if (skipped)
+    notes.unshift(`${skipped} already there, left as ${skipped === 1 ? "it is" : "they are"}.`);
+  const list =
+    added.length > 1 ? `${added.slice(0, -1).join(", ")} and ${added[added.length - 1]}` : added[0];
+  return { added: list ? `${list} added` : "", notes };
+}
+
 /**
- * Sets the pipeline stages and sectors to a pack's. Separate from Save and confirmed, because it
- * changes what records can be filed under.
+ * Sets the pipeline stages and sectors to a pack's, and adds the parts of its kit the admin
+ * picks (E22-06): record types, custom fields, a second pipeline, automations, message templates
+ * and reports. Separate from Save and confirmed, because it changes what records can be filed
+ * under. The kit only ever adds: nothing the organisation has is changed or removed.
  */
 function ApplyPack({ current }: { current: string }) {
   const router = useRouter();
   const pack = packFor(current);
-  const [stages, setStages] = useState(true);
-  const [sectors, setSectors] = useState(true);
+  const kit = kitFor(current);
+  const parts = KIT_PARTS.filter((p) => kit[p].length > 0);
+  const [stages, setStages] = useState(false);
+  const [sectors, setSectors] = useState(false);
+  const [picked, setPicked] = useState<KitPart[]>(parts);
   const [open, setOpen] = useState(false);
   const [busy, start] = useTransition();
+  const nothing = !stages && !sectors && picked.length === 0;
+  const toggle = (part: KitPart) =>
+    setPicked((all) => (all.includes(part) ? all.filter((p) => p !== part) : [...all, part]));
 
   function apply() {
     start(async () => {
-      const res = await applyIndustryPackAction({ pack: current, stages, sectors });
+      const res = await applyIndustryPackAction({ pack: current, stages, sectors, kit: picked });
       setOpen(false);
-      if (res.ok) {
-        notify.success(`${pack.name} setup applied`);
-        router.refresh();
+      if (!res.ok) {
+        notify.error(res.error.message);
         return;
       }
-      notify.error(res.error.message);
+      const summary = kitSummary(res.data.kit);
+      const what = [res.data.stages ? "stages" : "", res.data.sectors ? "sectors" : ""].filter(
+        Boolean,
+      );
+      const lines = [
+        what.length ? `${pack.name} ${what.join(" and ")} applied` : "",
+        summary.added,
+        ...summary.notes,
+      ].filter(Boolean);
+      notify.success(lines.length ? `${lines.join(". ")}.` : `${pack.name} setup applied`);
+      router.refresh();
     });
   }
 
   return (
     <section
       aria-labelledby="ind-apply-h"
-      className="bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]"
+      className="bg-card rounded-card flex flex-col gap-4 p-4 md:p-[26px]"
     >
       <div>
         <h2 id="ind-apply-h" className="text-lg font-semibold">
           Start from the {pack.name.toLowerCase()} setup
         </h2>
-        <p className="text-mute text-sm">
-          Stages: {pack.stages.map((s) => s.name).join(", ")}, then {pack.won} or {pack.lost}.
-          Sectors: {pack.sectors.join(", ")}.
+        <p className="text-mute mt-1 max-w-[720px] text-sm leading-normal">
+          What a {pack.name.toLowerCase()} usually needs, ready to use. Pick the parts you want.
+          {parts.length > 0 &&
+            " Adding never changes or removes anything you already have, and automations arrive switched off."}
         </p>
       </div>
-      <div className="flex flex-wrap gap-4">
-        <span className="flex items-center gap-2 text-sm">
+      {parts.length > 0 && (
+        <fieldset className="flex flex-col gap-3">
+          <legend className="pb-2 text-[13px] font-semibold">Add to your workspace</legend>
+          {parts.map((part) => {
+            const id = `apply-kit-${part}`;
+            const label = KIT_PART_LABEL[part];
+            const count = kit[part].length;
+            return (
+              <div key={part} className="flex items-start gap-2.5 text-sm">
+                <KitCheckbox
+                  id={id}
+                  checked={picked.includes(part)}
+                  onChange={() => toggle(part)}
+                />
+                <div className="min-w-0">
+                  <label htmlFor={id} className="font-semibold">
+                    {count} {count === 1 ? label.one : label.many}
+                  </label>
+                  <p className="text-mute leading-normal">{kitNames(kit, part).join(", ")}</p>
+                </div>
+              </div>
+            );
+          })}
+        </fieldset>
+      )}
+      <fieldset className="flex flex-col gap-3">
+        <legend className="pb-2 text-[13px] font-semibold">Replace what you have</legend>
+        <div className="flex items-start gap-2.5 text-sm">
           <KitCheckbox id="apply-stages" checked={stages} onChange={() => setStages((s) => !s)} />
-          <label htmlFor="apply-stages">Pipeline stages</label>
-        </span>
-        <span className="flex items-center gap-2 text-sm">
+          <div className="min-w-0">
+            <label htmlFor="apply-stages" className="font-semibold">
+              Pipeline stages
+            </label>
+            <p className="text-mute leading-normal">
+              {pack.stages.map((s) => s.name).join(", ")}, then {pack.won} or {pack.lost}.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-start gap-2.5 text-sm">
           <KitCheckbox
             id="apply-sectors"
             checked={sectors}
             onChange={() => setSectors((s) => !s)}
           />
-          <label htmlFor="apply-sectors">Sectors</label>
-        </span>
-      </div>
+          <div className="min-w-0">
+            <label htmlFor="apply-sectors" className="font-semibold">
+              Sectors
+            </label>
+            <p className="text-mute leading-normal">{pack.sectors.join(", ")}.</p>
+          </div>
+        </div>
+      </fieldset>
       <div>
         <AppButton
           type="button"
           variant="secondary"
-          disabled={!stages && !sectors}
+          disabled={nothing}
           onClick={() => setOpen(true)}
         >
           Apply
@@ -540,7 +679,11 @@ function ApplyPack({ current }: { current: string }) {
         open={open}
         onOpenChange={setOpen}
         title={`Use the ${pack.name.toLowerCase()} setup?`}
-        description="Stages named the same keep their records. A stage that still holds records cannot be removed, so move them first. Sectors in use are archived, not deleted."
+        description={
+          stages || sectors
+            ? "Stages named the same keep their records. A stage that still holds records cannot be removed, so move them first. Sectors in use are archived, not deleted. Anything added is new: nothing else you have changes."
+            : "The parts you picked are added. Nothing you already have is changed or removed, and anything with the same name is left as it is."
+        }
         actionLabel="Apply"
         busyLabel="Applying"
         busy={busy}

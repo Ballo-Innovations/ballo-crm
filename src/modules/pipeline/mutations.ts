@@ -11,7 +11,12 @@ import type { SessionUser } from "@/lib/auth";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { valueToStored } from "@/lib/goal-unit";
-import { getOrganisationLocale, organisationIndustryRow } from "@/lib/organisation";
+import {
+  getOrganisationLocale,
+  organisationIndustryRow,
+  organisationPlan,
+} from "@/lib/organisation";
+import { pipelineLimit } from "@/lib/plans";
 import { kindForConvert } from "@/modules/accounts/service";
 import { accountReadFilter, assertCan, opportunityReadFilter } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
@@ -38,7 +43,7 @@ import {
 } from "@/modules/notifications/service";
 
 import { canNurture, NURTURE_RETURN_STATUS, nurtureInputSchema, revisitTaskTitle } from "./nurture";
-import { getStageConfig, getStageDealCounts, leadReadFilter } from "./queries";
+import { getPipelines, getStageConfig, getStageDealCounts, leadReadFilter } from "./queries";
 import {
   accountForConvert,
   canEditLead,
@@ -47,11 +52,16 @@ import {
   firstOpenStage,
   hasStage,
   isOpenStage,
+  pipelineKeyFromName,
+  pipelineOfStage,
   planStageSave,
   provisionalWeightedValue,
   resolveDealOwner,
   resolveLeadOwner,
   splitContactName,
+  stageKeyFromName,
+  stageName,
+  stagesOfPipeline,
   withPersonCompany,
 } from "./service";
 import {
@@ -59,10 +69,14 @@ import {
   convertLeadSchema,
   leadInputSchema,
   LOST_STAGE,
+  MAIN_PIPELINE,
   OPEN_STAGE_FILTER,
   opportunityInputSchema,
+  type PipelineDef,
+  pipelineInputSchema,
   stageChangeSchema,
   stageSettingsSchema,
+  STARTER_STAGES,
   type StageConfig,
   type StageKey,
   WON_STAGE,
@@ -424,10 +438,12 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
     withoutCustom(parseInput(opportunityInputSchema, raw)),
   );
   await assertAccountVisible(user, data.accountId);
-  // A new deal starts in the organisation's first open stage, unless one was picked.
+  // A new deal starts in the first open stage of the main pipeline, unless a stage was picked:
+  // the stage names the pipeline the deal runs in (E22-05).
   const stages = await getStageConfig(db);
   const stage = data.stage ?? firstOpenStage(stages);
   assertStageInUse(stages, stage, { open: true });
+  const pipelineKey = pipelineOfStage(stages, stage) ?? MAIN_PIPELINE;
   const custom = customFieldsData(await customValuesFor(db, "OPPORTUNITY", raw));
   const saved = await withAudit<SavedOpportunity>(
     {
@@ -444,6 +460,7 @@ export async function createOpportunity(user: SessionUser, raw: unknown) {
             ...data,
             ...custom,
             stage,
+            pipelineKey,
             ownerId: user.id,
             weightedValue: provisionalWeightedValue(data.amount, stage, stages),
           },
@@ -535,6 +552,7 @@ export async function changeOpportunityStage(
   if (change.stage === before.stage && change.stage !== LOST_STAGE) return before;
   const stages = await getStageConfig(db);
   assertStageInUse(stages, change.stage);
+  const movedTo = pipelineOfStage(stages, change.stage);
   // E15-07: a deal lost to a competitor names it, and the competitor is named on the deal too.
   const lostTo =
     change.stage === LOST_STAGE && change.lostReason === "Chose a competitor"
@@ -563,6 +581,8 @@ export async function changeOpportunityStage(
           where: { id },
           data: {
             stage: change.stage,
+            // E22-05: an open stage names its pipeline; won and lost keep the deal's own.
+            ...(movedTo ? { pipelineKey: movedTo } : {}),
             lastActivityAt: now,
             weightedValue: provisionalWeightedValue(before.amount, change.stage, stages),
             ...closeFields(change, now),
@@ -851,39 +871,74 @@ function assertStageInUse(
 }
 
 /**
- * Saves the organisation's pipeline (ADMIN only): its open stages in order, with their names and
- * win probabilities, and the names of won and lost. A new row gets a key from its name; a stage
- * left out is deleted, which is refused while any deal is in it. Every open deal is rescored
- * afterwards, because the probabilities feed the score. Audited.
+ * Saves one pipeline's stages (ADMIN only; the main pipeline unless another is named): its open
+ * stages in order, with their names and win probabilities, and what it calls won and lost. A new
+ * row gets a key from its name; a stage left out is deleted, which is refused while any deal is
+ * in it. Every open deal is rescored afterwards, because the probabilities feed the score.
+ * Audited. Returns that pipeline's stages as saved.
  */
-export async function saveStageSettings(user: SessionUser, raw: unknown): Promise<StageConfig> {
+export async function saveStageSettings(
+  user: SessionUser,
+  raw: unknown,
+  pipelineKey: string = MAIN_PIPELINE,
+): Promise<StageConfig> {
   const db = tenantDb(user.organisationId);
   assertCan(user, "admin.manage");
   const rows = parseInput(stageSettingsSchema, raw);
-  const [before, held] = await Promise.all([getStageConfig(db), getStageDealCounts(db)]);
-  const check = planStageSave(before, held, rows);
+  const [all, held, pipelines] = await Promise.all([
+    getStageConfig(db),
+    getStageDealCounts(db),
+    getPipelines(db),
+  ]);
+  const pipeline = pipelines.find((p) => p.key === pipelineKey);
+  if (!pipeline) throw new AppError("NOT_FOUND", "That pipeline isn't available.");
+  const main = pipeline.key === MAIN_PIPELINE;
+  const before = stagesOfPipeline(all, pipeline.key, pipeline);
+  const check = planStageSave(
+    before,
+    held,
+    rows,
+    all.map((s) => s.stage),
+  );
   if (!check.ok) throw new AppError("CONFLICT", check.message, check.fields);
   const { keep, remove } = check.plan;
+  // Won and lost are one pair of rows for the whole organisation, named by the main pipeline.
+  // Another pipeline keeps its own names for them, or none when they read the same.
+  const mainName = (key: StageKey) => stageName(all, key);
+  const ownName = (key: StageKey) => {
+    const name = keep.find((s) => s.key === key)?.name ?? mainName(key);
+    return name === mainName(key) ? null : name;
+  };
+  const names = main ? null : { wonName: ownName(WON_STAGE), lostName: ownName(LOST_STAGE) };
 
   const saved = await withAudit<StageConfig>(
     {
       actor: user,
       entity: "PipelineStage",
-      entityId: user.organisationId,
+      entityId: main ? user.organisationId : `${user.organisationId}:${pipeline.key}`,
       action: "UPDATE",
       before,
-      after: (c: StageConfig) => c,
+      after: (c: StageConfig) => stagesOfPipeline(c, pipeline.key, names),
     },
     async () => {
       await db.$transaction(async (tx) => {
         // The foreign key from Opportunity refuses a stage a deal moved into meanwhile.
         if (remove.length) await tx.pipelineStage.deleteMany({ where: { key: { in: remove } } });
         for (const s of keep) {
+          if (!main && !isOpenStage(s.key)) continue;
           const data = { name: s.name, probability: s.probability, order: s.order };
           await tx.pipelineStage.upsert({
             where: { organisationId_key: { organisationId: user.organisationId, key: s.key } },
             update: data,
-            create: { key: s.key, ...data },
+            create: { key: s.key, pipelineKey: pipeline.key, ...data },
+          });
+        }
+        if (!main) {
+          await tx.pipeline.update({
+            where: {
+              organisationId_key: { organisationId: user.organisationId, key: pipeline.key },
+            },
+            data: names ?? {},
           });
         }
       });
@@ -896,5 +951,136 @@ export async function saveStageSettings(user: SessionUser, raw: unknown): Promis
     select: { id: true },
   });
   for (const deal of open) await recomputeOpportunity(db, deal.id, { stages: saved });
-  return saved;
+  return stagesOfPipeline(saved, pipeline.key, names);
+}
+
+// ---------- Pipelines (ADR-009, E22-05) ----------
+
+async function findPipeline(db: TenantClient, key: string): Promise<PipelineDef> {
+  const found = (await getPipelines(db)).find((p) => p.key === key);
+  if (!found) throw new AppError("NOT_FOUND", "That pipeline isn't available.");
+  return found;
+}
+
+function assertPipelineNameFree(
+  pipelines: readonly PipelineDef[],
+  name: string,
+  selfKey?: string,
+): void {
+  if (pipelines.some((p) => p.key !== selfKey && p.name.toLowerCase() === name.toLowerCase())) {
+    throw new AppError("CONFLICT", `You already have a pipeline called ${name}.`, {
+      name: "Pick another name.",
+    });
+  }
+}
+
+/**
+ * Adds a pipeline (ADMIN only, within the plan's limit) with a few starter stages, which its
+ * admin then names in Settings. Stage keys stay unique across the organisation's pipelines.
+ */
+export async function createPipeline(user: SessionUser, raw: unknown): Promise<PipelineDef> {
+  assertCan(user, "admin.manage");
+  const { name } = parseInput(pipelineInputSchema, raw);
+  const db = tenantDb(user.organisationId);
+  const [pipelines, all, plan] = await Promise.all([
+    getPipelines(db),
+    getStageConfig(db),
+    organisationPlan(user.organisationId).then((p) => p ?? "STARTER"),
+  ]);
+  const limit = pipelineLimit(plan);
+  if (limit !== null && pipelines.length >= limit) {
+    throw new AppError(
+      "FORBIDDEN",
+      `Your plan allows ${limit} ${limit === 1 ? "pipeline" : "pipelines"}. Delete one or move up a plan to add more.`,
+    );
+  }
+  assertPipelineNameFree(pipelines, name);
+  const key = pipelineKeyFromName(name, new Set(pipelines.map((p) => p.key)));
+  const order = pipelines.reduce((m, p) => Math.max(m, p.order + 1), 1);
+  const taken = new Set(all.map((s) => s.stage));
+  const stages = STARTER_STAGES.map((s, i) => {
+    const stageKey = stageKeyFromName(s.name, taken);
+    taken.add(stageKey);
+    return { key: stageKey, name: s.name, probability: s.probability, order: i + 1 };
+  });
+  return withAudit<PipelineDef>(
+    {
+      actor: user,
+      entity: "Pipeline",
+      entityId: (p) => p.key,
+      action: "CREATE",
+      after: (p: PipelineDef) => ({ ...p, stages: stages.map((s) => s.name) }),
+    },
+    () =>
+      db.$transaction(async (tx) => {
+        const created = await tx.pipeline.create({
+          data: { key, name, order },
+          select: { key: true, name: true, order: true, wonName: true, lostName: true },
+        });
+        for (const s of stages) {
+          await tx.pipelineStage.create({ data: { ...s, pipelineKey: key } });
+        }
+        return created;
+      }),
+  );
+}
+
+/** Renames a pipeline. Its key, and so its stages and deals, stay as they are. */
+export async function renamePipeline(
+  user: SessionUser,
+  key: string,
+  raw: unknown,
+): Promise<PipelineDef> {
+  assertCan(user, "admin.manage");
+  const { name } = parseInput(pipelineInputSchema, raw);
+  const db = tenantDb(user.organisationId);
+  const before = await findPipeline(db, key);
+  assertPipelineNameFree(await getPipelines(db), name, key);
+  return withAudit<PipelineDef>(
+    {
+      actor: user,
+      entity: "Pipeline",
+      entityId: key,
+      action: "UPDATE",
+      before: { name: before.name },
+      after: (p: PipelineDef) => ({ name: p.name }),
+    },
+    () =>
+      db.pipeline.update({
+        where: { organisationId_key: { organisationId: user.organisationId, key } },
+        data: { name },
+        select: { key: true, name: true, order: true, wonName: true, lostName: true },
+      }),
+  );
+}
+
+/**
+ * Deletes a pipeline and its stages. Never the main one, and never one that has held a deal:
+ * open, won or lost, each deal keeps the pipeline it ran in.
+ */
+export async function deletePipeline(user: SessionUser, key: string): Promise<void> {
+  assertCan(user, "admin.manage");
+  const db = tenantDb(user.organisationId);
+  const before = await findPipeline(db, key);
+  if (key === MAIN_PIPELINE) {
+    throw new AppError("CONFLICT", "Your main pipeline can be renamed but not deleted.");
+  }
+  const deals = await db.opportunity.count({ where: { pipelineKey: key } });
+  if (deals > 0) {
+    throw new AppError(
+      "CONFLICT",
+      `${before.name} has ${deals} ${deals === 1 ? "deal" : "deals"} in it or closed from it, so it cannot be deleted.`,
+    );
+  }
+  await withAudit(
+    { actor: user, entity: "Pipeline", entityId: key, action: "DELETE", before, after: null },
+    () =>
+      db.$transaction(async (tx) => {
+        await tx.pipelineStage.deleteMany({ where: { pipelineKey: key } });
+        await tx.pipeline.delete({
+          where: { organisationId_key: { organisationId: user.organisationId, key } },
+          select: { id: true },
+        });
+      }),
+  );
 }

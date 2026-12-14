@@ -23,6 +23,20 @@ export const FACTOR_KEYS = [
 ] as const;
 export type FactorKey = (typeof FACTOR_KEYS)[number];
 
+/**
+ * E22-07 (ADR-011): the factors a scoring profile may leave out, for an organisation whose
+ * work does not have them (a church has no buying committee, a clinic no competitor flag).
+ * Stage, engagement and recency always apply.
+ */
+export const OPTIONAL_FACTORS = ["committee", "size", "health", "competitor", "budget"] as const;
+export type OptionalFactor = (typeof OPTIONAL_FACTORS)[number];
+
+/** Which factors are left out of the score. None left out is the spec's formula, unchanged. */
+export type ScoringProfile = { off: readonly OptionalFactor[] };
+
+/** Every factor applies: the B2B formula of the scoring spec. */
+export const FULL_SCORING: ScoringProfile = { off: [] };
+
 /** One line of the explanation: what the factor is, its multiplier, and whether it helps. */
 export type ScoreFactor = {
   key: FactorKey;
@@ -125,6 +139,8 @@ export type ScoreInput = {
   openEscalations?: number;
   competitorPresent: boolean;
   budgetConfirmed: boolean;
+  /** E22-07: the factors that do not apply to this organisation; absent means all apply. */
+  profile?: ScoringProfile;
 };
 
 // ---------- Grade badges (E4-04) ----------

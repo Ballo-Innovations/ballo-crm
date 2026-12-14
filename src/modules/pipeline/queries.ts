@@ -7,6 +7,8 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 
+import { organisationPlan } from "@/lib/organisation";
+import { pipelineLimit } from "@/lib/plans";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import {
   accountReadFilter,
@@ -25,9 +27,20 @@ import { customFilterIds, customTextIds, loadDefs } from "@/modules/customfields
 import { readTriage } from "@/modules/leadgen/service";
 
 import { leadOrder, statusFilter } from "./nurture";
-import { buildStageConfig, isOpenStage, isStandardStageList, stageLabels } from "./service";
 import {
+  buildStageConfig,
+  isOpenStage,
+  isStandardStageList,
+  openStages,
+  pickPipeline,
+  stageLabels,
+  stagesOfPipeline,
+} from "./service";
+import {
+  DEFAULT_PIPELINES,
+  MAIN_PIPELINE,
   OPEN_STAGE_FILTER,
+  type PipelineDef,
   type StageConfig,
   type StageKey,
   type StageSettingsView,
@@ -207,10 +220,16 @@ export async function getLead(user: RbacUser, id: string): Promise<LeadRow | nul
 /** Open deals the user can see, searched (name or account) and filtered, for the board. */
 export async function listBoard(user: RbacUser, p: BoardParams): Promise<BoardResult> {
   const db = tenantDb(user.organisationId);
-  const visible: Prisma.OpportunityWhereInput = {
-    stage: OPEN_STAGE_FILTER,
-    ...opportunityReadFilter(user),
-  };
+  // E22-05: the board shows one pipeline: the open deals in that pipeline's stages. With one
+  // pipeline that is every open deal, so the stages are read only when there are more.
+  const pipelines = await getPipelines(db);
+  let stage: Prisma.OpportunityWhereInput["stage"] = OPEN_STAGE_FILTER;
+  if (pipelines.length > 1) {
+    const all = await getStageConfig(db, pipelines);
+    const columns = openStages(stagesOfPipeline(all, pickPipeline(pipelines, p.pipeline).key));
+    stage = { in: columns.map((s) => s.stage) };
+  }
+  const visible: Prisma.OpportunityWhereInput = { stage, ...opportunityReadFilter(user) };
   const words = p.q.split(/\s+/).filter(Boolean);
   const where: Prisma.OpportunityWhereInput = {
     AND: [
@@ -292,6 +311,7 @@ export async function getOpportunity(
         },
       },
       stage: true,
+      pipelineKey: true,
       amount: true,
       weightedValue: true,
       closeDate: true,
@@ -403,26 +423,73 @@ export async function listAccountOptions(user: RbacUser): Promise<{ id: string; 
 
 // ---------- Stage settings (ADR-005) ----------
 
-/** The organisation's pipeline stages, in order: open stages, then won, then lost (E12-17). */
-export async function getStageConfig(db: TenantClient): Promise<StageConfig> {
-  const rows = await db.pipelineStage.findMany({
-    select: { key: true, name: true, probability: true, order: true },
+/**
+ * The organisation's stages, in order: the open stages of each pipeline in turn (the main one
+ * first), then won, then lost (E12-17, E22-05).
+ */
+export async function getStageConfig(
+  db: TenantClient,
+  known?: PipelineDef[],
+): Promise<StageConfig> {
+  const [rows, pipelines] = await Promise.all([
+    db.pipelineStage.findMany({
+      select: { key: true, name: true, probability: true, order: true, pipelineKey: true },
+    }),
+    known ?? getPipelines(db),
+  ]);
+  return buildStageConfig(rows, pipelines);
+}
+
+/** The organisation's pipelines, the main one first (E22-05). */
+export async function getPipelines(db: TenantClient): Promise<PipelineDef[]> {
+  const rows = await db.pipeline.findMany({
+    orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+    select: { key: true, name: true, order: true, wonName: true, lostName: true },
   });
-  return buildStageConfig(rows);
+  // The trigger on Organisation writes the main pipeline; the fallback only serves a database
+  // someone edited by hand.
+  return rows.length ? rows : [...DEFAULT_PIPELINES];
 }
 
 /**
- * What Settings, Pipeline stages shows (E12-17, E12-18, ADMIN only): every stage in pipeline
- * order, whether the organisation has saved any of its own yet, and how many open deals each
- * stage holds, because a stage that holds deals cannot be removed.
+ * The main pipeline's stages on their own (E22-05): what onboarding and an industry pack
+ * replace, leaving any other pipeline as it is.
  */
-export async function getStageSettings(user: RbacUser): Promise<StageSettingsView> {
+export async function getMainStageConfig(db: TenantClient): Promise<StageConfig> {
+  const pipelines = await getPipelines(db);
+  const all = await getStageConfig(db, pipelines);
+  const main = pickPipeline(pipelines, MAIN_PIPELINE);
+  return stagesOfPipeline(all, main.key, main);
+}
+
+/**
+ * What Settings, Pipeline stages shows (E12-17, E12-18, E22-05, ADMIN only): the organisation's
+ * pipelines, and for the one picked every stage in order, whether it still has the standard
+ * stages it started with, and how many deals each stage holds, because a stage that holds deals
+ * cannot be removed.
+ */
+export async function getStageSettings(
+  user: RbacUser,
+  pipelineKey?: string | null,
+): Promise<StageSettingsView> {
   assertCan(user, "admin.manage");
   const db = tenantDb(user.organisationId);
-  const [config, deals] = await Promise.all([getStageConfig(db), getStageDealCounts(db)]);
+  const [all, deals, pipelines, perPipeline, plan] = await Promise.all([
+    getStageConfig(db),
+    getStageDealCounts(db),
+    getPipelines(db),
+    db.opportunity.groupBy({ by: ["pipelineKey"], _count: { _all: true } }),
+    organisationPlan(user.organisationId).then((p) => p ?? "STARTER"),
+  ]);
+  const current = pickPipeline(pipelines, pipelineKey);
+  const config = stagesOfPipeline(all, current.key, current);
+  const dealsIn = new Map(perPipeline.map((p) => [p.pipelineKey, p._count._all]));
   return {
+    pipelines: pipelines.map((p) => ({ ...p, deals: dealsIn.get(p.key) ?? 0 })),
+    pipeline: current.key,
+    pipelineLimit: pipelineLimit(plan),
     stages: [...config],
-    customised: !isStandardStageList(config),
+    customised: current.key !== MAIN_PIPELINE || !isStandardStageList(config),
     deals,
     openDealTotal: Object.entries(deals)
       .filter(([stage]) => isOpenStage(stage))

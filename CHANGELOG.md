@@ -14,6 +14,44 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Payments (new menu item): record what someone has agreed to give or pay and how often (a
+  pledge, term fees, rent), see what is due and overdue, and ask for it by mobile money. The
+  payer approves on their phone and the payment gets a receipt number. Cash and bank payments
+  are recorded by hand. Each account has a statement, and the list exports to CSV.
+- Invoices (under Payments): raise one from an accepted quote, a signed contract or by hand,
+  with tax and a due date, download it as a PDF, and take payments against it until it is paid.
+  Overdue invoices are listed, and the account's owner is reminded once a week.
+- Customer portal: from an account, make a link for a person that shows them their invoices
+  (with PDFs), payments, what they have agreed to pay and their contracts, with a button to
+  sign where they are a signer, and lets them correct their own name, email and phone. Links
+  need no password, expire after 7, 30 or 90 days, and can be withdrawn at any time.
+- A "Collected this month" figure for the dashboard.
+- Data protection requests (Settings > Data protection): log a person's request for a copy of
+  their data or to be erased, see the day it must be answered by (30 days), and close it as
+  done or refused. Closing an erase request about a record erases it and the log no longer
+  says who asked. An account's data can also be exported as a PDF a person can read, and the
+  export now includes pledges, payments and invoices.
+- Scores fit the kind of organisation: a church, school, clinic or shop is no longer marked down
+  for having no buying committee, competitor or confirmed budget. Each industry counts only the
+  factors that apply to it, and Settings > Industry & wording says which. The B2B score is
+  unchanged.
+- Nine more industries (Settings > Industry & wording): banking and lending, insurance, retail
+  and wholesale, mining, agriculture, construction, trade and logistics, media and advertising,
+  hospitality and travel, each with its own words, stages and sectors.
+- Every industry now comes with a ready setup you can add in one step: its record types (an
+  insurer gets Policies and Claims, a freight company Shipments and Lanes), extra fields, a
+  second pipeline where the work has one, automations, message templates and reports. Adding
+  never changes what you already have, and automations arrive switched off.
+- Several pipelines (Settings > Selling > Pipeline stages): an admin adds a second way of
+  selling, such as renewals or tenders, with its own stages and its own names for won and lost.
+  The Pipeline page shows a tab per pipeline, and each deal stays on the board of the pipeline
+  it was added to. Plans include 2, 10 or unlimited pipelines.
+- Record types (Settings > Selling > Record types): an admin defines the organisation's own kinds
+  of record, such as policies, properties, plots or shipments, each with its own fields and the
+  records it can be linked to. Every type gets a page in the menu with search, filters and a
+  detail view, and its records show on the account and deal they are linked to, where one can be
+  added already linked. Plans allow 3 types on Starter, 15 on Growth and any number on
+  Enterprise (ADR-008).
 - Forms: the SMS (and email) someone gets after submitting a form, for example after scanning its
   QR code, is now personal: it greets them by first name, and the thank-you text can use
   {first_name}, {name}, {company}, {form} and {business}. A form without thank-you text still

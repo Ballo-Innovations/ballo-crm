@@ -157,7 +157,8 @@ describe("sending a form (E21-12)", () => {
       opts(),
     );
     const mail = sent.find((r) => JSON.stringify(r.body).includes(`tia@${TAG}.zm`));
-    expect(JSON.stringify(mail?.body)).toContain("Thanks, we'll be in touch.");
+    // The email goes out in the branded HTML layout (#270), which escapes the apostrophe.
+    expect(JSON.stringify(mail?.body)).toContain("Thanks, we&#39;ll be in touch.");
 
     await savePublicPage(admin, {
       ...form,

@@ -19,7 +19,8 @@ const env = { url: "https://brutus.test", apiKey: "test-key" };
 const quiet = () => {};
 const caught = async (p: Promise<unknown>) => (await p.catch((e: unknown) => e)) as AppError;
 
-const industry = "We supply packaged foods to supermarkets and hotels across Zambia.";
+// Plainly B2B: no pack's keywords, so the B2B template is the fallback.
+const industry = "We install fibre and managed networks for businesses across Zambia.";
 const reply = JSON.stringify({
   stages: [
     { name: "New enquiry", probability: 15 },

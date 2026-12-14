@@ -297,6 +297,7 @@ model Organisation {
   integrationLogs        IntegrationLog[]
   aiArtifacts            AiArtifact[]
   pipelineStages         PipelineStage[]
+  pipelines              Pipeline[]
   sectorOptions          SectorOption[]
   notifications          Notification[]
   leadEvidence           LeadEvidence[]
@@ -376,6 +377,14 @@ model Organisation {
   teamMembers            TeamMember[]
   territories            Territory[]
   customFieldDefs        CustomFieldDef[]
+  recordTypes            RecordType[]
+  customRecords          CustomRecord[]
+  pledges                Pledge[]
+  dataRequests           DataRequest[]
+  portalLinks            PortalLink[]
+  customerPayments       CustomerPayment[]
+  invoices               Invoice[]
+  invoiceLines           InvoiceLine[]
   mergeLogs              MergeLog[]
   webhookEndpoints       WebhookEndpoint[]
   webhookDeliveries      WebhookDelivery[]
@@ -531,6 +540,12 @@ model Account {
   attachments      Attachment[]
   supportCases     SupportCase[]
   handovers        Handover[]
+  customRecords    CustomRecord[]
+  pledges          Pledge[]
+  dataRequests     DataRequest[]
+  portalLinks      PortalLink[]
+  customerPayments CustomerPayment[]
+  invoices         Invoice[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields     Json              @default("{}")
 
@@ -564,6 +579,11 @@ model Contact {
   campaignSends        CampaignSend[]
   supportCases         SupportCase[]
   eventAttendances     EventAttendance[]
+  customRecords        CustomRecord[]
+  pledges              Pledge[]
+  portalLinks          PortalLink[]
+  customerPayments     CustomerPayment[]
+  invoices             Invoice[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields         Json                @default("{}")
 
@@ -661,6 +681,10 @@ model Opportunity {
   /// always sets it; the default only serves rows written by hand.
   stage              String                  @default("QUALIFY")
   pipelineStage      PipelineStage           @relation(fields: [organisationId, stage], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
+  /// E22-05 (ADR-009): the key of the pipeline the deal runs in. An open deal's stage belongs to
+  /// it; a closed deal keeps the pipeline it was won or lost in.
+  pipelineKey        String                  @default("MAIN")
+  pipeline           Pipeline                @relation(fields: [organisationId, pipelineKey], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
   closeDate          DateTime
   ownerId            String
   owner              User                    @relation("oppOwner", fields: [ownerId], references: [id])
@@ -693,11 +717,13 @@ model Opportunity {
   dealRoom           DealRoom?
   stageChanges       StageChange[]
   handover           Handover?
+  customRecords      CustomRecord[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields       Json                    @default("{}")
 
   @@index([accountId])
   @@index([organisationId, stage])
+  @@index([organisationId, pipelineKey])
   @@index([ownerId])
   @@index([organisationId])
 }
@@ -718,6 +744,33 @@ model PipelineStage {
   probability    Float
   /// Position in the pipeline, 1 = first. Won and lost sort after every open stage.
   order          Int
+  /// E22-05: the pipeline this stage belongs to. Won and lost sit on the main pipeline's rows
+  /// and close a deal in any pipeline.
+  pipelineKey    String        @default("MAIN")
+  pipeline       Pipeline      @relation(fields: [organisationId, pipelineKey], references: [organisationId, key], onDelete: NoAction, onUpdate: Cascade)
+  opportunities  Opportunity[]
+
+  @@unique([organisationId, key])
+  @@index([organisationId, order])
+}
+
+/// E22-05 (ADR-009): one of an organisation's pipelines: Sales and Renewals, Admissions and
+/// Fundraising. Every organisation has the main one (key MAIN), written with its first stages by
+/// the trigger on Organisation; it is never deleted. Stage keys stay unique across the
+/// organisation's pipelines, so a stage names its pipeline and scores read as before.
+model Pipeline {
+  id             String          @id @default(cuid())
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// Upper-case letters, digits and underscores: MAIN, RENEWALS. Never changes.
+  key            String
+  name           String
+  order          Int             @default(0)
+  /// What won and lost are called in this pipeline; null uses the main pipeline's names.
+  wonName        String?
+  lostName       String?
+  createdAt      DateTime        @default(now())
+  stages         PipelineStage[]
   opportunities  Opportunity[]
 
   @@unique([organisationId, key])
@@ -980,6 +1033,7 @@ model Contract {
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
   leads               Lead[]
+  invoices            Invoice[]
 
   @@index([endDate])
   @@index([organisationId])
@@ -1115,6 +1169,8 @@ enum NotificationKind {
   MEETING_BOOKED
   /// A connected channel's token is about to expire or was refused (E13-05).
   CHANNEL_NEEDS_ATTENTION
+  /// E21-16: an invoice is past its due date and not paid.
+  INVOICE_OVERDUE
 }
 
 /// In-app notifications for one user (bell in the top bar).
@@ -1749,24 +1805,24 @@ enum SalesAssetKind {
 
 /// Proof material to send: case studies, datasheets, presentations (E15-09).
 model SalesAsset {
-  id             String         @id @default(cuid())
-  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String          @id @default(cuid())
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   title          String
   kind           SalesAssetKind
   sector         String?
-  productCodes   String[]       @default([])
+  productCodes   String[]        @default([])
   /// Committee roles this material is written for (empty: anyone). Offered first to members
   /// of a buying committee with one of these roles.
   roles          CommitteeRole[] @default([])
   storageKey     String
   size           Int
   mime           String
-  sentCount      Int            @default(0)
+  sentCount      Int             @default(0)
   /// Retired material is no longer offered; links already sent still work.
   retiredAt      DateTime?
   createdById    String?
-  createdAt      DateTime       @default(now())
+  createdAt      DateTime        @default(now())
 
   @@index([organisationId])
 }
@@ -1858,6 +1914,7 @@ model Quote {
   updatedAt      DateTime        @updatedAt
   lines          QuoteLine[]
   approvals      QuoteApproval[]
+  invoices       Invoice[]
 
   @@unique([organisationId, number, version])
   @@index([opportunityId])
@@ -2633,6 +2690,58 @@ model CustomFieldDef {
   @@unique([organisationId, entity, key])
 }
 
+/// E22-01 (ADR-008): a kind of record an organisation defines for itself, beyond the built-in
+/// ones: Policy, Property, Plot, Shipment, Student. Its records are CustomRecord rows.
+model RecordType {
+  id             String         @id @default(cuid())
+  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// Lower-case letters, digits and hyphens: its address (/records/policies). Never changes.
+  key            String
+  nameOne        String
+  nameMany       String
+  /// The built-in records its records may be linked to (recordtypes/types.ts LINK_KEYS).
+  links          String[]       @default([])
+  /// Its fields in order (recordtypes/types.ts RecordField): key, label, type, choices, required.
+  fields         Json           @default("[]")
+  order          Int            @default(0)
+  /// Left out of the menu and of new records; its records are kept.
+  archived       Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  records        CustomRecord[]
+
+  @@unique([organisationId, key])
+  @@index([organisationId, order])
+}
+
+/// E22-01: one record of an organisation's own type. `values` holds its fields, keyed by the
+/// field's key. A record linked to a person or a deal also carries their account, so the same
+/// rule decides who may see it as for the account.
+model CustomRecord {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  typeId         String
+  type           RecordType   @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  name           String
+  accountId      String?
+  account        Account?     @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  contactId      String?
+  contact        Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  opportunityId  String?
+  opportunity    Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  values         Json         @default("{}")
+  createdById    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organisationId, typeId, updatedAt])
+  @@index([accountId])
+  @@index([contactId])
+  @@index([opportunityId])
+}
+
 /// What a merge of duplicates did (E18-04): the record kept, the one merged into it, and a
 /// snapshot of the merged record and the rows moved, so an admin can see it afterwards.
 model MergeLog {
@@ -2905,4 +3014,233 @@ model LeadImport {
   skipped        Int          @default(0)
 
   @@index([organisationId, createdAt])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Money from customers (E21-15, E21-16): pledges and recurring payments collected by mobile
+// money, and invoices raised from quotes and contracts. Separate from Payment above, which is
+// what an organisation pays for BalloCRM itself.
+// ---------------------------------------------------------------------------------------------
+
+enum PledgeFrequency {
+  ONCE
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum PledgeStatus {
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+/// E21-15: what a person or an organisation has agreed to give or pay, and how often: giving,
+/// dues, fees, a subscription. Each collection of it is a CustomerPayment.
+model Pledge {
+  id             String            @id @default(cuid())
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// The account, or the person's own account when they are served on their own (E21-01).
+  accountId      String
+  account        Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?          @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  /// What it is for, in the organisation's words: "Tithe", "Term 1 fees", "Membership".
+  purpose        String
+  /// Minor units of the organisation's currency, per period.
+  amount         Int
+  frequency      PledgeFrequency
+  startDate      DateTime
+  /// When the next collection is due; null once a one-off is paid or the pledge has ended.
+  nextDueAt      DateTime?
+  /// The mobile money number collections are requested from (digits, with the country code).
+  phone          String?
+  status         PledgeStatus      @default(ACTIVE)
+  createdById    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  payments       CustomerPayment[]
+
+  @@index([organisationId, status, nextDueAt])
+  @@index([organisationId, accountId])
+}
+
+/// E21-15: one payment from a customer: requested by mobile money (PENDING until the provider
+/// confirms it) or recorded by hand (cash, bank). A PAID one is a receipt on the statement.
+/// No wallet secret is stored: only the network and the number masked to its last digits.
+model CustomerPayment {
+  id             String        @id @default(cuid())
+  organisationId String        @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  pledgeId       String?
+  pledge         Pledge?       @relation(fields: [pledgeId], references: [id], onDelete: SetNull)
+  invoiceId      String?
+  invoice        Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  /// Our reference, sent to the provider as its referenceId; unique across the platform.
+  reference      String        @unique
+  /// mock | lipila | manual
+  provider       String
+  providerRef    String?
+  purpose        String
+  /// Minor units of `currency`.
+  amount         Int
+  currency       String
+  /// MOBILE_MONEY | CASH | BANK | OTHER
+  method         String
+  network        String?
+  accountMasked  String?
+  status         PaymentStatus @default(PENDING)
+  failureReason  String?
+  /// Set when it is PAID: RCT-<year>-<4 digits>, counted per organisation.
+  receiptNumber  String?
+  requestedById  String?
+  createdAt      DateTime      @default(now())
+  paidAt         DateTime?
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([organisationId, receiptNumber])
+  @@index([organisationId, createdAt])
+  @@index([organisationId, accountId])
+  @@index([organisationId, status])
+}
+
+/// Where an invoice is (E21-16). Overdue is not stored: it is a SENT invoice past its due date.
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  VOID
+}
+
+/// E21-16: a bill raised from an accepted quote, a contract, or by hand.
+model Invoice {
+  id             String            @id @default(cuid())
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// INV-<year>-<4 digits>, counted per organisation.
+  number         String
+  accountId      String
+  account        Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?          @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  quoteId        String?
+  quote          Quote?            @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  contractId     String?
+  contract       Contract?         @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  status         InvoiceStatus     @default(DRAFT)
+  issueDate      DateTime
+  dueDate        DateTime
+  currency       String
+  /// Tax in hundredths of a percent: 1600 is 16%.
+  taxRateBps     Int               @default(0)
+  /// Minor units: subtotal is the lines' sum, tax is subtotal x rate, total is both.
+  subtotal       Int               @default(0)
+  tax            Int               @default(0)
+  total          Int               @default(0)
+  /// Sum of the PAID payments against it.
+  amountPaid     Int               @default(0)
+  notes          String?
+  sentAt         DateTime?
+  paidAt         DateTime?
+  voidedAt       DateTime?
+  /// When the owner was last reminded that it is overdue.
+  lastReminderAt DateTime?
+  createdById    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  lines          InvoiceLine[]
+  payments       CustomerPayment[]
+
+  @@unique([organisationId, number])
+  @@index([organisationId, status, dueDate])
+  @@index([organisationId, accountId])
+}
+
+model InvoiceLine {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  invoiceId      String
+  invoice        Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  position       Int          @default(0)
+  description    String
+  quantity       Int          @default(1)
+  /// Minor units.
+  unitPrice      Int
+  /// quantity x unitPrice.
+  amount         Int
+
+  @@index([invoiceId])
+}
+
+// ---------------------------------------------------------------------------------------------
+// E21-22: data protection requests. A person asks for their data or to be erased; the request is
+// logged with the date it must be answered by.
+
+enum DataRequestKind {
+  EXPORT
+  ERASE
+}
+
+enum DataRequestStatus {
+  OPEN
+  DONE
+  REFUSED
+}
+
+model DataRequest {
+  id             String            @id @default(cuid())
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  kind           DataRequestKind
+  status         DataRequestStatus @default(OPEN)
+  /// The account the request is about; kept as a link only while the account exists.
+  accountId      String?
+  account        Account?          @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  /// Who asked, as the admin typed it. Replaced by "Erased person" once an erase is done.
+  subject        String
+  receivedAt     DateTime
+  /// The day it must be answered by: 30 days after it was received.
+  dueAt          DateTime
+  completedAt    DateTime?
+  /// What was done, or why it was refused. No personal data.
+  outcome        String?
+  createdById    String?
+  handledById    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([organisationId, status, dueAt])
+}
+
+// ---------------------------------------------------------------------------------------------
+// E21-17: the customer portal. A link sent to a person shows them their invoices, payments and
+// contracts, and lets them correct their own details. The token is never stored, only its hash.
+
+model PortalLink {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  /// The person the link was made for; they may change their own details through it.
+  contactId      String?
+  contact        Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  tokenHash      String       @unique
+  /// The person's email when the link was made. Signing links are matched on this, not on the
+  /// email they can change through the portal, so nobody can reach another signer's link.
+  emailAtIssue   String?
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  lastSeenAt     DateTime?
+  createdById    String?
+  createdAt      DateTime     @default(now())
+
+  @@index([organisationId, accountId])
 }

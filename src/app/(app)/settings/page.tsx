@@ -4,6 +4,7 @@ import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
 
 import { CustomFieldsTab } from "@/components/customfields/custom-fields-tab";
+import { RecordTypesLoading, RecordTypesTab } from "@/components/recordtypes/record-types-tab";
 import { HandoverTemplates } from "@/components/handover/handover-templates";
 import { WebhooksTab } from "@/components/webhooks/webhooks-tab";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
@@ -17,11 +18,12 @@ import { getLeadSourcesView, listSourceRuns } from "@/modules/leadgen/queries";
 import { listLeadWebhooks } from "@/modules/leadgen/webhooks/queries";
 import { getOrganisationSettings, listInvites } from "@/modules/organisations/queries";
 import { listCustomFields } from "@/modules/customfields/queries";
+import { getRecordTypeSettings } from "@/modules/recordtypes/queries";
 import { CF_ENTITIES, CF_ENTITY_PARAM } from "@/modules/customfields/types";
 import { listHandoverTemplates } from "@/modules/handover/queries";
 import { getLeadProfileView } from "@/modules/lead-profile/queries";
 import { getStageSettings } from "@/modules/pipeline/queries";
-import { getRetention, listDoNotContact } from "@/modules/privacy/queries";
+import { getRetention, listDataRequests, listDoNotContact } from "@/modules/privacy/queries";
 import { getSectorSettings } from "@/modules/sectors/queries";
 import { getTeamsSettings, listTeamOptions } from "@/modules/teams/queries";
 import { listWebhookEndpoints } from "@/modules/webhooks/queries";
@@ -82,6 +84,7 @@ const GROUPS: SettingsGroup[] = [
       { key: "stages", label: "Pipeline stages" },
       { key: "sectors", label: "Sectors" },
       { key: "fields", label: "Custom fields" },
+      { key: "record-types", label: "Record types" },
       { key: "rules", label: "Recommendations" },
     ],
   },
@@ -228,7 +231,7 @@ export default async function SettingsPage({
           </Suspense>
         ) : tab === "stages" ? (
           <Suspense fallback={<StagesLoading />}>
-            <StagesSection user={user} />
+            <StagesSection user={user} pipeline={typeof raw.pl === "string" ? raw.pl : undefined} />
           </Suspense>
         ) : tab === "teams" ? (
           <Suspense fallback={<TeamsLoading />}>
@@ -245,6 +248,10 @@ export default async function SettingsPage({
               CF_ENTITIES.find((e) => CF_ENTITY_PARAM[e] === raw.ft) ?? "LEAD",
             ).catch(() => "error" as const)}
           />
+        ) : tab === "record-types" ? (
+          <Suspense fallback={<RecordTypesLoading />}>
+            <RecordTypesSection user={user} />
+          </Suspense>
         ) : tab === "handover" ? (
           <HandoverTemplates
             view={await listHandoverTemplates(user).catch(() => "error" as const)}
@@ -272,7 +279,10 @@ export default async function SettingsPage({
         ) : tab === "api" ? (
           <ApiDocsTab />
         ) : tab === "privacy" ? (
-          <PrivacyTab accounts={await listAccountsForPrivacy(user)} />
+          <PrivacyTab
+            accounts={await listAccountsForPrivacy(user)}
+            requests={await listDataRequests(user).catch(() => "error" as const)}
+          />
         ) : tab === "keys" ? (
           <ApiKeysTab
             keys={await listApiKeys(user).catch(() => "error" as const)}
@@ -314,6 +324,11 @@ async function TeamsSection({ user }: { user: SessionUser }) {
   return <TeamsTab view={await getTeamsSettings(user).catch(() => "error" as const)} />;
 }
 
+/** E22-02: the organisation's own record types, read inside their own loading boundary. */
+async function RecordTypesSection({ user }: { user: SessionUser }) {
+  return <RecordTypesTab view={await getRecordTypeSettings(user).catch(() => "error" as const)} />;
+}
+
 /** Read inside its own boundary, so the tab shows its loading state while the sectors load. */
 async function SectorsSection({ user }: { user: SessionUser }) {
   return <SectorsTab sectors={await getSectorSettings(user).catch(() => "error" as const)} />;
@@ -341,8 +356,8 @@ async function RulesSection({ user }: { user: SessionUser }) {
 }
 
 /** Read inside its own boundary, so the tab shows its loading state while the stages load. */
-async function StagesSection({ user }: { user: SessionUser }) {
-  return <StagesTab view={await getStageSettings(user).catch(() => "error" as const)} />;
+async function StagesSection({ user, pipeline }: { user: SessionUser; pipeline?: string }) {
+  return <StagesTab view={await getStageSettings(user, pipeline).catch(() => "error" as const)} />;
 }
 
 /** E13-09: the sources, and the open one's run history, inside their own loading boundary. */

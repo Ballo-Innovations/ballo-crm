@@ -10,9 +10,16 @@ import { AppError } from "@/lib/errors";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
-import { saveStageSettings } from "@/modules/pipeline/mutations";
-import { getStageConfig } from "@/modules/pipeline/queries";
+import { addStarterRules } from "@/modules/automation/mutations";
+import { createCustomField } from "@/modules/customfields/mutations";
+import { rescoreOpenDeals } from "@/modules/intelligence/mutations";
+import { createPipeline, saveStageSettings } from "@/modules/pipeline/mutations";
+import { getMainStageConfig, getPipelines } from "@/modules/pipeline/queries";
 import { keepStageKeysByName } from "@/modules/pipeline/service";
+import { LOST_STAGE, WON_STAGE } from "@/modules/pipeline/types";
+import { createRecordType } from "@/modules/recordtypes/mutations";
+import { createReport, shareReport } from "@/modules/reports/mutations";
+import { addStarterTemplates } from "@/modules/templates/mutations";
 import { applyProposedSectors } from "@/modules/sectors/mutations";
 import { generateNarrativeResult } from "@/lib/llm";
 import {
@@ -27,14 +34,17 @@ import { setupSchema } from "@/modules/onboarding/types";
 
 import { templateProfile, type IndustryProfile } from "./profile";
 
+import { kitFor, type KitPart, type PackKit } from "./kits";
 import { getIndustrySettings } from "./queries";
-import { isPackKey, packFor, packStages } from "./service";
+import { isPackKey, packFor, packStages, scoringProfileFor } from "./service";
 import {
   applyDraftSchema,
   applyPackSchema,
   draftProfileSchema,
   industrySettingsSchema,
   type IndustrySettings,
+  type KitPartResult,
+  type KitResult,
 } from "./types";
 
 function assertPack(key: string): void {
@@ -82,6 +92,11 @@ export async function saveIndustrySettings(
         vocabulary: after.overrides,
         disabledFeatures: after.disabledFeatures,
       });
+      // E22-07: the pack and the switched-off features decide which score factors apply, so a
+      // change to either rescores the open deals now, not at the next nightly run.
+      const was = scoringProfileFor(before.pack, before.disabledFeatures);
+      const now = scoringProfileFor(after.pack, after.disabledFeatures);
+      if (was.off.join() !== now.off.join()) await rescoreOpenDeals(user.organisationId, now);
       return after;
     },
   );
@@ -96,20 +111,140 @@ export async function saveIndustrySettings(
 export async function applyIndustryPack(
   user: SessionUser,
   raw: unknown,
-): Promise<{ stages: boolean; sectors: boolean }> {
+): Promise<{ stages: boolean; sectors: boolean; kit: KitResult }> {
   assertCan(user, "admin.manage");
   const input = parseInput(applyPackSchema, raw);
   assertPack(input.pack);
-  if (!input.stages && !input.sectors) {
-    throw new AppError("VALIDATION", "Pick the stages, the sectors or both.");
+  if (!input.stages && !input.sectors && input.kit.length === 0) {
+    throw new AppError("VALIDATION", "Pick at least one part of the setup to apply.");
   }
   const pack = packFor(input.pack);
   if (input.stages) {
-    const current = await getStageConfig(tenantDb(user.organisationId));
+    // The pack's stages are the main pipeline's; any other pipeline keeps its own (E22-05).
+    const current = await getMainStageConfig(tenantDb(user.organisationId));
     await saveStageSettings(user, keepStageKeysByName(current, packStages(pack)));
   }
   if (input.sectors) await applyProposedSectors(user, [...pack.sectors]);
-  return { stages: input.stages, sectors: input.sectors };
+  const kit = await applyPackKit(user, kitFor(pack.key), input.kit);
+  return { stages: input.stages, sectors: input.sectors, kit };
+}
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Adds one list of a kit, one item at a time. An item the organisation already has (`has`) is
+ * left alone; the plan's limit (a FORBIDDEN from the module's own write) stops the rest and is
+ * reported, never thrown, so the other parts still apply.
+ */
+async function addEach<T>(
+  items: readonly T[],
+  has: (item: T) => boolean,
+  add: (item: T) => Promise<unknown>,
+): Promise<KitPartResult> {
+  const out: KitPartResult = { added: 0, skipped: 0, limited: false };
+  for (const item of items) {
+    if (has(item)) {
+      out.skipped += 1;
+      continue;
+    }
+    try {
+      await add(item);
+      out.added += 1;
+    } catch (err) {
+      if (err instanceof AppError && err.code === "FORBIDDEN") {
+        out.limited = true;
+        break;
+      }
+      if (err instanceof AppError && err.code === "CONFLICT") {
+        out.skipped += 1;
+        continue;
+      }
+      throw err;
+    }
+  }
+  return out;
+}
+
+/**
+ * E22-06 (ADR-010): adds the chosen parts of a pack's kit. Everything is created through its
+ * own module's write, so each item has the same checks, plan limits and audit entry as one an
+ * admin adds by hand. Safe to run again: what is already there by name is skipped, nothing is
+ * changed or removed. Automations arrive switched off.
+ */
+export async function applyPackKit(
+  user: SessionUser,
+  kit: PackKit,
+  parts: readonly KitPart[],
+): Promise<KitResult> {
+  assertCan(user, "admin.manage");
+  const db = tenantDb(user.organisationId);
+  const out: KitResult = {};
+
+  if (parts.includes("recordTypes")) {
+    const have = await db.recordType.findMany({ select: { nameOne: true, nameMany: true } });
+    out.recordTypes = await addEach(
+      kit.recordTypes,
+      (t) => have.some((h) => sameName(h.nameMany, t.nameMany) || sameName(h.nameOne, t.nameOne)),
+      (t) => createRecordType(user, t),
+    );
+  }
+
+  if (parts.includes("customFields")) {
+    const have = await db.customFieldDef.findMany({ select: { entity: true, label: true } });
+    out.customFields = await addEach(
+      kit.customFields,
+      (f) => have.some((h) => h.entity === f.entity && sameName(h.label, f.label)),
+      (f) => createCustomField(user, f),
+    );
+  }
+
+  if (parts.includes("pipelines")) {
+    const have = await getPipelines(db);
+    out.pipelines = await addEach(
+      kit.pipelines,
+      (p) => have.some((h) => sameName(h.name, p.name)),
+      async (p) => {
+        const created = await createPipeline(user, { name: p.name });
+        // A new pipeline starts with starter stages; the kit's replace them.
+        await saveStageSettings(
+          user,
+          [
+            ...p.stages.map((s) => ({ stage: null, name: s.name, probability: s.probability })),
+            { stage: WON_STAGE, name: p.won, probability: 1 },
+            { stage: LOST_STAGE, name: p.lost, probability: 0 },
+          ],
+          created.key,
+        );
+      },
+    );
+  }
+
+  if (parts.includes("rules")) {
+    const added = await addStarterRules(user, kit.rules);
+    out.rules = { added, skipped: kit.rules.length - added, limited: false };
+  }
+
+  if (parts.includes("templates")) {
+    const added = await addStarterTemplates(user, kit.templates);
+    out.templates = { added, skipped: kit.templates.length - added, limited: false };
+  }
+
+  if (parts.includes("reports")) {
+    const have = await db.savedReport.findMany({
+      where: { OR: [{ ownerId: user.id }, { shared: true }] },
+      select: { name: true },
+    });
+    out.reports = await addEach(
+      kit.reports,
+      (r) => have.some((h) => sameName(h.name, r.name)),
+      async (r) => {
+        const saved = await createReport(user, r);
+        await shareReport(user, saved.id, true);
+      },
+    );
+  }
+
+  return out;
 }
 
 /** What Set up with Brutus drafts: nothing is saved until the admin saves or applies it. */
@@ -201,7 +336,7 @@ export async function applyIndustryDraft(
     throw new AppError("VALIDATION", "Pick the stages, the sectors or both.");
   }
   if (input.stages) {
-    const current = await getStageConfig(tenantDb(user.organisationId));
+    const current = await getMainStageConfig(tenantDb(user.organisationId));
     await saveStageSettings(user, keepStageKeysByName(current, input.stages));
   }
   if (input.sectors) await applyProposedSectors(user, input.sectors);
