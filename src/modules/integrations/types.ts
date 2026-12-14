@@ -112,6 +112,8 @@ export type OutboundWhatsApp = {
   to: string;
   title: string;
   body: string;
+  /** The CRM workspace: BalloAds sends from the number it connected, if it has one. */
+  workspaceId?: string;
 };
 
 export type PaymentProviderStatus = "PENDING" | "SUCCEEDED" | "FAILED";
@@ -255,7 +257,7 @@ export type IntegrationLogWriter = (entry: IntegrationLogEntry) => Promise<{ id:
 // ---------------------------------------------------------------------------------------------
 
 export type HttpRequest = {
-  method: "GET" | "POST" | "DELETE";
+  method: "GET" | "POST" | "PUT" | "DELETE";
   url: string;
   headers?: Record<string, string>;
   body?: unknown;

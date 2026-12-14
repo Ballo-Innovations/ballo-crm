@@ -85,6 +85,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- WhatsApp Business connects through BalloAds: the Connect button in Settings > Messaging >
+  WhatsApp runs BalloAds' Meta Embedded Signup for the workspace, BalloAds keeps the number's
+  token and sends the workspace's WhatsApp from it, and forwards replies and read receipts to the
+  workspace's BalloAds webhook (so the auto-reply bot answers them). The CRM no longer talks to
+  Meta for WhatsApp and needs no Meta settings for it. The bot's replies no longer fail for
+  want of a title.
 - The team on a user or an invitation is now a real team: typing a new name creates it. Existing
   team names were turned into teams by the migration. The demo seed adds Mwaba Lungu, manager of
   Copperbelt, inside a Sales Zambia team.
