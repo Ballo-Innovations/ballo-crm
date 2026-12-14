@@ -381,6 +381,7 @@ model Organisation {
   customRecords          CustomRecord[]
   pledges                Pledge[]
   dataRequests           DataRequest[]
+  portalLinks            PortalLink[]
   customerPayments       CustomerPayment[]
   invoices               Invoice[]
   invoiceLines           InvoiceLine[]
@@ -542,6 +543,7 @@ model Account {
   customRecords    CustomRecord[]
   pledges          Pledge[]
   dataRequests     DataRequest[]
+  portalLinks      PortalLink[]
   customerPayments CustomerPayment[]
   invoices         Invoice[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
@@ -579,6 +581,7 @@ model Contact {
   eventAttendances     EventAttendance[]
   customRecords        CustomRecord[]
   pledges              Pledge[]
+  portalLinks          PortalLink[]
   customerPayments     CustomerPayment[]
   invoices             Invoice[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
@@ -3214,4 +3217,30 @@ model DataRequest {
   updatedAt      DateTime          @updatedAt
 
   @@index([organisationId, status, dueAt])
+}
+
+// ---------------------------------------------------------------------------------------------
+// E21-17: the customer portal. A link sent to a person shows them their invoices, payments and
+// contracts, and lets them correct their own details. The token is never stored, only its hash.
+
+model PortalLink {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  /// The person the link was made for; they may change their own details through it.
+  contactId      String?
+  contact        Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  tokenHash      String       @unique
+  /// The person's email when the link was made. Signing links are matched on this, not on the
+  /// email they can change through the portal, so nobody can reach another signer's link.
+  emailAtIssue   String?
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  lastSeenAt     DateTime?
+  createdById    String?
+  createdAt      DateTime     @default(now())
+
+  @@index([organisationId, accountId])
 }

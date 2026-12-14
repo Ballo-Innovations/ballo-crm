@@ -16,6 +16,7 @@ import { EmptyState, ErrorState, GhostRows } from "@/components/shared/page-stat
 import { GradeBadge, Pill } from "@/components/shared/pills";
 import { CasesTab } from "@/components/cases/cases-tab";
 import { FilesPanel } from "@/components/files/files-panel";
+import { PortalPanel } from "@/components/portal/portal-panel";
 import { LinkedRecordsPanel } from "@/components/recordtypes/linked-records-panel";
 import { HandoverPanel } from "@/components/handover/handover-panel";
 import { openCasesLabel } from "@/modules/cases/service";
@@ -295,6 +296,7 @@ export function AccountDrawer({
           <NextActionCard key={`nba-${account.id}`} type="account" id={account.id} />
           <TasksPanel key={`tasks-${account.id}`} type="account" id={account.id} />
           <LinkedRecordsPanel key={`records-${account.id}`} link="account" id={account.id} />
+          <PortalPanel key={`portal-${account.id}`} accountId={account.id} />
           <FilesPanel key={`files-${account.id}`} type="account" id={account.id} />
           {deals.length > 0 && (
             <section aria-labelledby="open-deals-h" className="flex flex-col gap-1.5">

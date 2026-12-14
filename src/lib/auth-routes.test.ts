@@ -19,6 +19,8 @@ describe("isPublicPath", () => {
     "/f/kabwe-stars/trial-day",
     "/quote/abc123",
     "/quote/abc123/pdf",
+    "/portal/abc123",
+    "/portal/abc123/invoice/inv_1/pdf",
     "/m/abc123XYZ0",
     "/openapi.json",
     "/api/v1/webhooks/email/inbound",

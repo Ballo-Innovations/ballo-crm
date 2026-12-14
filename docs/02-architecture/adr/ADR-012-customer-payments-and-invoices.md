@@ -41,5 +41,19 @@ the provider's callback treated as a hint and the provider asked for the truth.
 - The menu gains a Payments item (Payments, Invoices) that stays when an organisation switches
   contracts or quotes off.
 - Month totals are by UTC month, like the invoice and receipt numbers.
-- Not built here: sending the invoice to the customer by email, a statement PDF, a customer
-  portal (E21-17), partial refunds, and tax beyond one rate per invoice.
+- Not built here: sending the invoice to the customer by email, a statement PDF, partial
+  refunds, and tax beyond one rate per invoice.
+
+## Customer portal (E21-17)
+
+A `PortalLink` belongs to an account and, usually, one person on it. Its address holds a random
+token; only the token's hash is stored, so the address is shown once. The page needs no session:
+the token is looked up by hash, and everything after that is read through the tenant client of
+the link's organisation, for the link's account only. It shows sent and paid invoices (never
+drafts or void ones), paid payments, active pledges and contracts. Files on the account are not
+shown: they are the organisation's working documents, and sharing one needs its own decision.
+A signing link is offered only to the signer whose email matches the email the link was made
+for (`emailAtIssue`), not the email the person can change through the portal, so a portal link
+never reaches another signer's link. Changes a person makes to their own details are audited
+with no actor and the names of the fields changed, never the values. An unknown, expired or
+withdrawn link all read the same.

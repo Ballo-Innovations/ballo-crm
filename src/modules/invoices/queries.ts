@@ -177,7 +177,8 @@ const DETAIL = {
     select: { id: true, description: true, quantity: true, unitPrice: true, amount: true },
   },
   payments: {
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    // One key, not a list: `as const` would make a list readonly, which Prisma refuses.
+    orderBy: { createdAt: "desc" },
     select: {
       id: true,
       amount: true,
@@ -274,4 +275,36 @@ export async function listInvoicesForExport(
     take: 5000,
   });
   return rows.map((r) => toRow(r, now));
+}
+
+/**
+ * An invoice as its PDF needs it, for the customer portal (E21-17): no user, so the caller
+ * must already have checked that the portal link may see it (`portalInvoiceId`).
+ */
+export async function getInvoiceForPortal(
+  organisationId: string,
+  invoiceId: string,
+  now: Date = new Date(),
+) {
+  const invoice = await tenantDb(organisationId).invoice.findFirst({
+    where: { id: invoiceId, status: { in: [InvoiceStatus.SENT, InvoiceStatus.PAID] } },
+    select: DETAIL,
+  });
+  if (!invoice) return null;
+  return {
+    number: invoice.number,
+    sellerName: invoice.organisation.name,
+    accountName: invoice.account.name,
+    state: invoiceState(invoice, now),
+    issueDate: invoice.issueDate,
+    dueDate: invoice.dueDate,
+    taxRateBps: invoice.taxRateBps,
+    subtotal: invoice.subtotal,
+    tax: invoice.tax,
+    total: invoice.total,
+    amountPaid: invoice.amountPaid,
+    notes: invoice.notes,
+    lines: invoice.lines,
+    currency: invoice.currency,
+  };
 }

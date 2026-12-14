@@ -21,6 +21,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - Invoices (under Payments): raise one from an accepted quote, a signed contract or by hand,
   with tax and a due date, download it as a PDF, and take payments against it until it is paid.
   Overdue invoices are listed, and the account's owner is reminded once a week.
+- Customer portal: from an account, make a link for a person that shows them their invoices
+  (with PDFs), payments, what they have agreed to pay and their contracts, with a button to
+  sign where they are a signer, and lets them correct their own name, email and phone. Links
+  need no password, expire after 7, 30 or 90 days, and can be withdrawn at any time.
 - A "Collected this month" figure for the dashboard.
 - Data protection requests (Settings > Data protection): log a person's request for a copy of
   their data or to be erased, see the day it must be answered by (30 days), and close it as
