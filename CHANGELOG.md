@@ -14,6 +14,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Sequences can now be journeys: people enter by themselves when a lead arrives, a lead
+  reaches a status or a deal reaches a stage; a step can branch on a reply, a lead status or a
+  deal stage; a person leaves on a reply, a stage change or an opt-out. Brutus drafts one from
+  a sentence for a manager to check and save. Existing sequences can now be edited.
 - Shared inbox on Messages: every conversation has an owner and a status (open, waiting,
   closed). Mine, Unassigned and Team views; a rep claims an unassigned conversation and a
   manager gives one to anyone. Each conversation shows how long the customer has waited and

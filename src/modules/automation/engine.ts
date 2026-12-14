@@ -378,6 +378,16 @@ export async function fireLeadEvent(
       },
       deps,
     );
+    // E21-14: journeys that start on a new lead or a lead status. Never blocks the rules.
+    if (trigger !== "MESSAGE_RECEIVED") {
+      const { enrolByTrigger } = await import("@/modules/campaigns/sequences");
+      await enrolByTrigger(
+        organisationId,
+        trigger === "LEAD_CREATED"
+          ? { kind: "LEAD_CREATED", leadId: lead.id }
+          : { kind: "LEAD_STATUS", status: lead.status, leadId: lead.id },
+      );
+    }
   } catch (err) {
     report(trigger, organisationId, err);
   }
@@ -432,7 +442,15 @@ export async function fireDealStageChanged(
       where: { id: opportunityId },
       select: DEAL_SELECT,
     });
-    if (deal) await dispatchAutomation(organisationId, dealEvent("DEAL_STAGE_CHANGED", deal), deps);
+    if (!deal) return;
+    await dispatchAutomation(organisationId, dealEvent("DEAL_STAGE_CHANGED", deal), deps);
+    // E21-14: journeys that start when a deal reaches a stage.
+    const { enrolByTrigger } = await import("@/modules/campaigns/sequences");
+    await enrolByTrigger(organisationId, {
+      kind: "DEAL_STAGE",
+      stage: String(deal.stage),
+      opportunityId: deal.id,
+    });
   } catch (err) {
     report("DEAL_STAGE_CHANGED", organisationId, err);
   }

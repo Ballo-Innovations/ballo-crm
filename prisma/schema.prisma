@@ -1587,6 +1587,14 @@ model Sequence {
   createdById    String?
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
+  /// E21-14: how people enter: MANUAL, LEAD_CREATED, LEAD_STATUS or DEAL_STAGE (with
+  /// `triggerValue`, the status or stage key).
+  trigger        String              @default("MANUAL")
+  triggerValue   String?
+  /// A reply ends the person's journey; off, the reply is kept for a branch to test.
+  stopOnReply    Boolean             @default(true)
+  /// The person leaves when their lead status or deal stage changes after they entered.
+  stopOnStage    Boolean             @default(false)
   steps          SequenceStep[]
   enrolments     SequenceEnrolment[]
 
@@ -1596,6 +1604,8 @@ model Sequence {
 enum SequenceAction {
   SEND_TEMPLATE
   CREATE_TASK
+  /// E21-14: tests the person (replied, lead status, deal stage) and jumps ahead or ends.
+  BRANCH
 }
 
 model SequenceStep {
@@ -1616,6 +1626,12 @@ model SequenceStep {
   variants       Json?
   /// The seed the split is drawn from, so it can be reproduced.
   splitSeed      String?
+  /// E21-14, BRANCH steps: what is tested (REPLIED, LEAD_STATUS, DEAL_STAGE), the status or
+  /// stage it is compared with, and the later step to jump to when it holds (null ends the
+  /// journey). When it does not hold the journey goes on to the next step.
+  branchOn       String?
+  branchValue    String?
+  branchToOrder  Int?
 
   @@unique([sequenceId, order])
   @@index([organisationId])
@@ -1645,6 +1661,11 @@ model SequenceEnrolment {
   stoppedReason  String?
   nextRunAt      DateTime?
   enrolledById   String?
+  /// E21-14: when the person last replied during the journey (journeys that go on after a reply).
+  repliedAt      DateTime?
+  /// The lead status or deal stage when they entered, and the deal for a deal-stage trigger.
+  stageAtEntry   String?
+  opportunityId  String?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   events         SequenceEvent[]
@@ -1661,6 +1682,8 @@ enum SequenceEventKind {
   TASK_CREATED
   REPLIED
   STOPPED
+  /// E21-14: a branch step was evaluated; `detail` says which way it went.
+  BRANCHED
 }
 
 /// What happened at a step, for the per-step counts.

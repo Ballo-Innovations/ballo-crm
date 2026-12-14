@@ -53,6 +53,7 @@ import { z } from "zod";
 import { createNextStepTask, replyAssist, type ReplyAssist } from "./replies";
 import { saveCommsRules, type CommsRules } from "./settings";
 import { enrolInSequence, listSequences, saveSequence, type SequenceRow } from "./sequences";
+import { draftJourneyFromWords } from "@/modules/journeys/mutations";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -228,6 +229,11 @@ export async function saveSequenceAction(input: unknown) {
     revalidatePath("/campaigns");
     return out;
   });
+}
+
+/** E21-14: a journey drafted from a sentence, for the builder to show. Nothing is saved. */
+export async function draftJourneyAction(input: unknown) {
+  return run(async () => draftJourneyFromWords(await sessionUser(), input));
 }
 
 export async function enrolAction(input: unknown) {
