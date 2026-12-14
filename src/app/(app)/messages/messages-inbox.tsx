@@ -3,7 +3,7 @@
 import { SectionHeader } from "@/components/shell/section-header";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Timer } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { AppButton } from "@/components/shared/app-button";
@@ -12,12 +12,14 @@ import { EmptyState, LoaderPill, NoResults } from "@/components/shared/page-stat
 import { useFormat } from "@/components/shared/organisation-locale";
 import type { Formatter } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import type { InboxList } from "@/modules/inbox/queries";
+import { INBOX_STATUSES, INBOX_VIEWS, STATUS_LABEL, VIEW_LABEL } from "@/modules/inbox/service";
+import type { StatusFilter, ThreadInbox } from "@/modules/inbox/types";
 import { markReadAction } from "@/modules/messages/actions";
 import {
   CHANNEL_LABEL,
   MESSAGE_CHANNELS,
   type ChannelFilter,
-  type ConversationRow,
   type MessagesParams,
   type Thread,
 } from "@/modules/messages/types";
@@ -27,18 +29,23 @@ import type { CampaignKey } from "@/modules/campaigns/service";
 
 import { ComposeFlow } from "./compose-flow";
 import { ContactPicker } from "./contact-picker";
+import { WaitChip } from "./inbox-bar";
+import { ResponseTimesDialog } from "./response-times";
 import { CHANNEL_ICON, ThreadView } from "./thread-view";
 
 /** How often the open page checks for replies and receipts (only while the tab is visible). */
 const REFRESH_MS = 20_000;
 
-type List = { rows: ConversationRow[]; total: number; unread: number };
+type List = InboxList;
+type Row = List["rows"][number];
 
 function toQuery(p: Partial<MessagesParams>): string {
   const q = new URLSearchParams();
   if (p.q) q.set("q", p.q);
   if (p.channel && p.channel !== "all") q.set("channel", p.channel);
   if (p.unread) q.set("unread", "1");
+  if (p.view && p.view !== "all") q.set("view", p.view);
+  if (p.status && p.status !== "any") q.set("status", p.status);
   if (p.contactId) q.set("c", p.contactId);
   return q.toString();
 }
@@ -53,6 +60,9 @@ export function MessagesInbox({
   params,
   list,
   thread,
+  inbox,
+  userId,
+  canSeeTimes,
   canSend,
   canAddContact,
   initialCampaign = null,
@@ -61,6 +71,11 @@ export function MessagesInbox({
   params: MessagesParams;
   list: List;
   thread: Thread | null;
+  /** The open conversation's inbox state: owner, status, the customer's wait. */
+  inbox: ThreadInbox | null;
+  userId: string;
+  /** Managers and admins open the response times. */
+  canSeeTimes: boolean;
   canSend: boolean;
   /** May add a contact from the picker (records.edit on some account). */
   canAddContact: boolean;
@@ -76,6 +91,9 @@ export function MessagesInbox({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(openCompose);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [timesOpen, setTimesOpen] = useState(false);
+  const view = params.view ?? "all";
+  const status = params.status ?? "any";
   const [focusComposer, setFocusComposer] = useState(false);
   const now = new Date();
 
@@ -128,18 +146,27 @@ export function MessagesInbox({
     go({ contactId });
   };
 
-  const filtered = !!params.q || params.channel !== "all" || params.unread;
+  const filtered =
+    !!params.q || params.channel !== "all" || params.unread || view !== "all" || status !== "any";
   const empty = list.total === 0 && !thread;
 
   return (
     <>
       <SectionHeader
         actions={
-          canSend &&
           !empty && (
-            <AppButton variant="hero" icon={Plus} onClick={() => setComposeOpen(true)}>
-              New message
-            </AppButton>
+            <>
+              {canSeeTimes && (
+                <AppButton variant="secondary" icon={Timer} onClick={() => setTimesOpen(true)}>
+                  Response times
+                </AppButton>
+              )}
+              {canSend && (
+                <AppButton variant="hero" icon={Plus} onClick={() => setComposeOpen(true)}>
+                  New message
+                </AppButton>
+              )}
+            </>
           )
         }
       />
@@ -184,10 +211,18 @@ export function MessagesInbox({
                   className="placeholder:text-mute min-w-0 flex-1 bg-transparent text-sm outline-none"
                 />
               </label>
+              <div role="group" aria-label="Whose conversations" className="flex flex-wrap gap-1.5">
+                {INBOX_VIEWS.map((v) => (
+                  <FilterPill key={v} on={view === v} onClick={() => go({ view: v })}>
+                    {VIEW_LABEL[v]}
+                    {v !== "all" && list.counts[v] > 0 ? ` · ${list.counts[v]}` : ""}
+                  </FilterPill>
+                ))}
+              </div>
               <div
                 role="group"
                 aria-label="Filter conversations"
-                className="flex flex-wrap gap-1.5"
+                className="flex flex-wrap items-center gap-1.5"
               >
                 {(["all", ...MESSAGE_CHANNELS] as ChannelFilter[]).map((c) => (
                   <FilterPill key={c} on={params.channel === c} onClick={() => go({ channel: c })}>
@@ -197,6 +232,24 @@ export function MessagesInbox({
                 <FilterPill on={params.unread} onClick={() => go({ unread: !params.unread })}>
                   Unread{list.unread > 0 ? ` · ${list.unread}` : ""}
                 </FilterPill>
+                <select
+                  aria-label="Status"
+                  value={status}
+                  onChange={(e) => go({ status: e.target.value as StatusFilter })}
+                  className={cn(
+                    "h-8 rounded-full border px-2.5 text-xs font-semibold outline-none",
+                    status === "any"
+                      ? "border-line bg-transparent"
+                      : "bg-ink text-shell border-ink",
+                  )}
+                >
+                  <option value="any">Any status</option>
+                  {INBOX_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {STATUS_LABEL[st]}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
             <div className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-3">
@@ -209,11 +262,15 @@ export function MessagesInbox({
                 <NoResults
                   title="No conversations match"
                   text={
-                    filtered ? "Try another name, channel or the All filter." : "Nothing here yet."
+                    filtered
+                      ? view === "mine"
+                        ? "Nothing is assigned to you. Look in Unassigned to claim one."
+                        : "Try another name, channel or the All filter."
+                      : "Nothing here yet."
                   }
                   onClear={() => {
                     setSearch("");
-                    go({ q: "", channel: "all", unread: false });
+                    go({ q: "", channel: "all", unread: false, view: "all", status: "any" });
                   }}
                 />
               ) : (
@@ -224,6 +281,7 @@ export function MessagesInbox({
                         row={r}
                         active={r.contactId === params.contactId}
                         now={now}
+                        mine={r.inbox.assignee?.id === userId}
                         onOpen={() => open(r.contactId)}
                       />
                     </li>
@@ -245,6 +303,7 @@ export function MessagesInbox({
               <ThreadView
                 key={thread.contact.id}
                 thread={thread}
+                inbox={inbox}
                 canSend={canSend}
                 focusComposer={focusComposer}
                 onBack={() => open(null)}
@@ -313,6 +372,7 @@ export function MessagesInbox({
           onSent={() => router.refresh()}
         />
       )}
+      {canSeeTimes && <ResponseTimesDialog open={timesOpen} onOpenChange={setTimesOpen} />}
       {canSend && (
         <ContactPicker
           open={pickerOpen}
@@ -356,11 +416,14 @@ function ConversationItem({
   row: r,
   active,
   now,
+  mine,
   onOpen,
 }: {
-  row: ConversationRow;
+  row: Row;
   active: boolean;
   now: Date;
+  /** The viewer holds this conversation. */
+  mine: boolean;
   onOpen: () => void;
 }) {
   const fmt = useFormat();
@@ -407,6 +470,20 @@ function ConversationItem({
             <span className="bg-ink size-2 shrink-0 rounded-full">
               <span className="sr-only">Unread</span>
             </span>
+          )}
+        </span>
+        <span className="mt-1 flex items-center gap-1.5">
+          <span className="text-mute min-w-0 flex-1 truncate text-[11px]" data-owner>
+            {r.inbox.status === "CLOSED"
+              ? "Closed"
+              : r.inbox.assignee
+                ? mine
+                  ? "Yours"
+                  : r.inbox.assignee.name
+                : "Unassigned"}
+          </span>
+          {r.inbox.waitingSince && (
+            <WaitChip since={r.inbox.waitingSince} overdue={r.inbox.overdue} now={now} short />
           )}
         </span>
       </span>

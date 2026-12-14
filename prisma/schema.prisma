@@ -401,6 +401,9 @@ model Organisation {
   leadImports            LeadImport[]
   callRecordings         CallRecording[]
   leadAlerts             LeadAlert[]
+  inboxThreads           InboxThread[]
+  /// E14-09: a customer\'s message should be answered within this many minutes.
+  inboxResponseMinutes   Int                     @default(60)
   transcripts            Transcript[]
   conversationSummaries  ConversationSummary[]
   knowledgeGaps          KnowledgeGap[]
@@ -602,6 +605,7 @@ model Contact {
   invoices             Invoice[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields         Json                @default("{}")
+  inboxThread          InboxThread[]
 
   @@index([accountId])
   @@index([organisationId])
@@ -3412,4 +3416,23 @@ model LeadAlert {
 
   @@index([organisationId, sentAt])
   @@index([leadId])
+}
+
+/// E14-09, E21-11: the shared inbox's state for one contact's conversation: who has it, when
+/// it was closed (a later message reopens it) and who is writing a reply now (polled presence).
+model InboxThread {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  contactId      String
+  contact        Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  assigneeId     String?
+  assignedAt     DateTime?
+  closedAt       DateTime?
+  replyingById   String?
+  replyingAt     DateTime?
+  updatedAt      DateTime     @default(now()) @updatedAt
+
+  @@unique([organisationId, contactId])
+  @@index([organisationId, assigneeId])
 }

@@ -14,6 +14,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Shared inbox on Messages: every conversation has an owner and a status (open, waiting,
+  closed). Mine, Unassigned and Team views; a rep claims an unassigned conversation and a
+  manager gives one to anyone. Each conversation shows how long the customer has waited and
+  turns overdue past the organisation's response time. If someone else is writing a reply,
+  you see who, and Send asks first. Managers see median response times per person.
 - Lead alerts: a lead's owner is told in the bell and by email when a lead is given to them or
   a customer writes on one of theirs. Gold leads and messages are emailed at once, the rest
   together every 15 minutes. Managers and admins get a digest at 08:00 with suggested leads

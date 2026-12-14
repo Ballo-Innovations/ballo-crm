@@ -172,6 +172,8 @@ export function buildConversations(
   contacts: ReadonlyMap<string, ContactInfo>,
 ): ConversationRow[] {
   const byContact = new Map<string, ConversationRow>();
+  // Contacts whose latest reply from us has been passed: older messages no longer count.
+  const answered = new Set<string>();
   const sorted = [...rows].sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
   for (const row of sorted) {
     if (!row.contactId) continue;
@@ -191,8 +193,15 @@ export function buildConversations(
         preview: previewOf(message),
         unread: isUnread(row),
         channels: [message.channel],
+        waitingSince: message.direction === "in" ? message.at : null,
       });
+      if (message.direction === "out") answered.add(row.contactId);
       continue;
+    }
+    // Newest first: the wait began at the oldest message from them since our last reply.
+    if (!answered.has(row.contactId)) {
+      if (message.direction === "out") answered.add(row.contactId);
+      else existing.waitingSince = message.at;
     }
     if (isUnread(row)) existing.unread = true;
     if (!existing.channels.includes(message.channel)) existing.channels.push(message.channel);

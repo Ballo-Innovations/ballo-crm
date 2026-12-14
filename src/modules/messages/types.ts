@@ -9,6 +9,9 @@
 import { EngagementType, LeadStatus, Tier, type Grade } from "@prisma/client";
 import { z } from "zod";
 
+import type { InboxView } from "@/modules/inbox/service";
+import type { StatusFilter } from "@/modules/inbox/types";
+
 import type { StageKey } from "@/modules/pipeline/types";
 import type { SectorKey } from "@/modules/sectors/types";
 
@@ -109,6 +112,8 @@ export type ConversationRow = {
   unread: boolean;
   /** Channels used in this conversation, for the channel filter. */
   channels: MessageChannel[];
+  /** E14-09: when the customer's unanswered message arrived; null when we spoke last. */
+  waitingSince: Date | null;
 };
 
 export type ChannelAvailability = Record<MessageChannel, boolean>;
@@ -195,6 +200,9 @@ export type MessagesParams = {
   unread: boolean;
   /** The open conversation: a contact id. */
   contactId: string | null;
+  /** E14-09: the inbox view (all, mine, unassigned, team) and status filter. */
+  view?: InboxView;
+  status?: StatusFilter;
 };
 
 const channelFilterSchema = z.enum(["all", ...MESSAGE_CHANNELS]).catch("all");

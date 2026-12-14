@@ -14,6 +14,7 @@ import { assertOrganisationWritable } from "@/lib/organisation";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { afterReply } from "@/modules/inbox/mutations";
 import { createContact } from "@/modules/accounts/mutations";
 import { leadReadFilter, REVIEWED_ONLY } from "@/modules/pipeline/queries";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
@@ -206,6 +207,8 @@ export async function sendMessage(
         return created;
       }),
   );
+  // E14-09: a conversation nobody had becomes the sender's. Never blocks the reply.
+  await afterReply(user.organisationId, user.id, contact.id, now);
   return { eventId: event.id, status: sent.status, error: sent.error, messageId: sent.messageId };
 }
 

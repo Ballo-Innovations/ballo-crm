@@ -17,9 +17,13 @@ import type { LucideIcon } from "lucide-react";
 import { notify } from "@/components/feedback/notify";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { useFormat } from "@/components/shared/organisation-locale";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { nextStepTaskAction, replyAssistAction } from "@/modules/campaigns/actions";
 import type { ReplyAssist } from "@/modules/campaigns/replies";
+import { markReplyingAction } from "@/modules/inbox/actions";
+import { PRESENCE_POLL_MS } from "@/modules/inbox/service";
+import type { Person, ThreadInbox } from "@/modules/inbox/types";
 import { retryMessageAction, sendMessageAction } from "@/modules/messages/actions";
 import { smsCounter, unavailableReason } from "@/modules/messages/service";
 import { draftReplyAction } from "@/modules/replydraft/actions";
@@ -37,6 +41,8 @@ import {
   type Thread,
   type ThreadMessage,
 } from "@/modules/messages/types";
+
+import { InboxBar } from "./inbox-bar";
 
 export const CHANNEL_ICON: Record<MessageChannel, LucideIcon> = {
   sms: MessageSquare,
@@ -67,6 +73,7 @@ const drafts = new Map<string, Draft>();
 /** One conversation: header, the messages with day chips, and the composer. */
 export function ThreadView({
   thread,
+  inbox,
   canSend,
   focusComposer,
   onBack,
@@ -74,6 +81,8 @@ export function ThreadView({
   onSent,
 }: {
   thread: Thread;
+  /** E14-09: who has the conversation, its status and the customer's wait. */
+  inbox: ThreadInbox | null;
   canSend: boolean;
   /** Put the cursor in the message box (a conversation opened from New message). */
   focusComposer: boolean;
@@ -122,6 +131,7 @@ export function ThreadView({
           <Info className="size-4" />
         </button>
       </header>
+      {inbox && <InboxBar inbox={inbox} now={new Date()} onChanged={onSent} />}
 
       <div
         ref={scroller}
@@ -152,7 +162,12 @@ export function ThreadView({
       </div>
 
       {canSend ? (
-        <Composer thread={thread} autoFocus={focusComposer} onSent={onSent} />
+        <Composer
+          thread={thread}
+          replying={inbox?.replying ?? null}
+          autoFocus={focusComposer}
+          onSent={onSent}
+        />
       ) : (
         <p className="border-line text-mute border-t px-5 py-4 text-[13px]">
           Your role can read messages but not send them.
@@ -244,10 +259,13 @@ function Bubble({
 
 function Composer({
   thread,
+  replying,
   autoFocus,
   onSent,
 }: {
   thread: Thread;
+  /** E14-09: someone else writing a reply here when the page loaded. */
+  replying: Person | null;
   autoFocus: boolean;
   onSent: () => void;
 }) {
@@ -288,7 +306,37 @@ function Composer({
     });
   };
 
-  const send = () => {
+  // E14-09: say "I am writing" while the box has text, and hear who else is. Polled.
+  const typing = draft.body.trim().length > 0;
+  const [other, setOther] = useState<Person | null>(replying);
+  const [confirmSend, setConfirmSend] = useState(false);
+  useEffect(() => setOther(replying), [replying]);
+  useEffect(() => {
+    let stopped = false;
+    const beat = () => {
+      if (document.visibilityState !== "visible") return;
+      void markReplyingAction(contact.id, typing)
+        .then((r) => {
+          if (!stopped && r.ok) setOther(r.data.replying);
+        })
+        .catch(() => undefined);
+    };
+    beat();
+    const t = setInterval(beat, PRESENCE_POLL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(t);
+    };
+  }, [contact.id, typing]);
+  // Leaving the conversation with a draft in the box clears the mark.
+  useEffect(
+    () => () => {
+      void markReplyingAction(contact.id, false).catch(() => undefined);
+    },
+    [contact.id],
+  );
+
+  const send = (confirmed = false) => {
     if (!channel || pending) return;
     const missing: Partial<Record<FieldKey, string>> = {};
     if (channel === "email" && !draft.subject.trim()) missing.subject = "Add a subject.";
@@ -298,6 +346,12 @@ function Composer({
       setErrors(missing);
       return;
     }
+    // Someone else is writing a reply here: ask before sending a second one.
+    if (other && !confirmed) {
+      setConfirmSend(true);
+      return;
+    }
+    setConfirmSend(false);
     // A text Brutus drafted is marked on the sent message with its sources; a template or the
     // holding reply it fell back to is not.
     const mark = draft.brutus?.ai ? { brutusDraft: true, sources: draft.brutus.sources } : {};
@@ -394,6 +448,24 @@ function Composer({
       }}
       aria-label={`Message ${contact.name}`}
     >
+      {other && (
+        <p
+          role="status"
+          data-testid="replying-note"
+          className="bg-soft rounded-2xl px-3.5 py-2 text-[13px] font-semibold"
+        >
+          {other.name} is writing a reply to this conversation.
+        </p>
+      )}
+      <ConfirmDialog
+        open={confirmSend}
+        onOpenChange={setConfirmSend}
+        title="Send anyway?"
+        description={`${other?.name ?? "Someone else"} is writing a reply to ${contact.name} right now. Sending yours too may give the customer two answers.`}
+        actionLabel="Send anyway"
+        busy={pending}
+        onConfirm={() => send(true)}
+      />
       {lastIn && (
         <ReplyHelp
           key={thread.messages.at(-1)?.id}

@@ -4,7 +4,10 @@ import { forbidden, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { CAMPAIGN_KEYS, type CampaignKey } from "@/modules/campaigns/service";
 import { can } from "@/lib/rbac";
-import { getThread, listConversations } from "@/modules/messages/queries";
+import { getThreadInbox, listInbox } from "@/modules/inbox/queries";
+import { canAssign } from "@/modules/inbox/service";
+import { inboxStatusSchema, inboxViewSchema } from "@/modules/inbox/types";
+import { getThread } from "@/modules/messages/queries";
 import { messagesParamsSchema, type MessagesParams } from "@/modules/messages/types";
 
 import { MessagesInbox } from "./messages-inbox";
@@ -14,7 +17,8 @@ export const metadata: Metadata = { title: "Messages" };
 /**
  * Messages (E9-10): SMS, email and WhatsApp with customer contacts, one conversation per contact,
  * with the account beside it (design system, "Messages page"). Search, channel and unread filters
- * and the open conversation (`?c=<contactId>`) live in the URL.
+ * and the open conversation (`?c=<contactId>`) live in the URL. It is a shared inbox (E14-09,
+ * E21-11): `?view=` narrows to Mine, Unassigned or Team and `?status=` to open, waiting or closed.
  */
 export default async function MessagesPage({
   searchParams,
@@ -37,15 +41,18 @@ export default async function MessagesPage({
     channel: parsed.channel,
     unread: parsed.unread,
     contactId: parsed.c,
+    view: inboxViewSchema.parse(typeof raw.view === "string" ? raw.view : undefined),
+    status: inboxStatusSchema.parse(typeof raw.status === "string" ? raw.status : undefined),
   };
   // ?campaign=<key> (from Leads, Forecast, Contracts, Accounts, the dashboard or Brutus) opens
   // New message on that campaign.
   const campaign = (CAMPAIGN_KEYS as readonly string[]).includes(String(raw.campaign))
     ? (raw.campaign as CampaignKey)
     : null;
-  const [list, thread] = await Promise.all([
-    listConversations(user, params),
+  const [list, thread, inbox] = await Promise.all([
+    listInbox(user, { ...params, view: params.view ?? "all", status: params.status ?? "any" }),
     params.contactId ? getThread(user, params.contactId) : null,
+    params.contactId ? getThreadInbox(user, params.contactId) : null,
   ]);
 
   return (
@@ -53,6 +60,9 @@ export default async function MessagesPage({
       params={params}
       list={list}
       thread={thread}
+      inbox={inbox}
+      userId={user.id}
+      canSeeTimes={canAssign(user.role)}
       canSend={can(user, "engagement.log")}
       initialCampaign={can(user, "engagement.log") ? campaign : null}
       openCompose={can(user, "engagement.log") && (raw.compose === "1" || campaign !== null)}
