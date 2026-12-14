@@ -27,7 +27,13 @@ import {
   type PackKit,
 } from "@/modules/industry/kits";
 import { PACKS } from "@/modules/industry/packs";
-import { overridesFromVocabulary, packFor, resolveVocabulary } from "@/modules/industry/service";
+import {
+  overridesFromVocabulary,
+  packFor,
+  resolveVocabulary,
+  scoringProfileFor,
+} from "@/modules/industry/service";
+import { OPTIONAL_FACTORS, type OptionalFactor } from "@/modules/intelligence/types";
 import {
   FEATURE_KEYS,
   FEATURES,
@@ -304,6 +310,7 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
             </li>
           ))}
         </ul>
+        <ScoringNote pack={pack} disabled={disabled} />
       </section>
 
       <div className="flex flex-wrap gap-2">
@@ -312,6 +319,36 @@ function IndustryForm({ settings }: { settings: IndustrySettings }) {
         </AppButton>
       </div>
     </form>
+  );
+}
+
+/** What each score factor that can be left out is called in a sentence. */
+const FACTOR_WORDS: Record<OptionalFactor, string> = {
+  committee: "who is involved in the decision",
+  size: "whether the value is usual for its sector",
+  health: "the health of the relationship",
+  competitor: "whether a competitor is in the running",
+  budget: "whether the budget is confirmed",
+};
+
+const sentenceList = (items: string[]) =>
+  items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0];
+
+/**
+ * E22-07: what a score counts for this organisation, as the pack and the features above stand
+ * right now, so switching a feature off shows what it does to scoring before it is saved.
+ */
+function ScoringNote({ pack, disabled }: { pack: string; disabled: readonly FeatureKey[] }) {
+  const { off } = scoringProfileFor(pack, disabled);
+  const counted = OPTIONAL_FACTORS.filter((f) => !off.includes(f)).map((f) => FACTOR_WORDS[f]);
+  return (
+    <p data-testid="scoring-note" className="bg-main text-mute rounded-2xl px-4 py-3 text-sm">
+      <span className="text-ink font-semibold">How scores are worked out. </span>
+      Every score counts the stage, how engaged the people are and how recent the last activity was
+      {counted.length ? `, plus ${sentenceList(counted)}` : ""}.
+      {off.length > 0 && ` Not counted for you: ${sentenceList(off.map((f) => FACTOR_WORDS[f]))}.`}{" "}
+      Saving a change here rescores your open records.
+    </p>
   );
 }
 

@@ -34,7 +34,10 @@ import type {
   ScoreView,
   Urgency,
   WaterfallRow,
+  OptionalFactor,
+  ScoringProfile,
 } from "./types";
+import { OPTIONAL_FACTORS } from "./types";
 
 export type { FocusDeal, ScoreInput } from "./types";
 
@@ -216,13 +219,25 @@ export function downgradeOnce(grade: Grade): Grade {
   return GRADE_THRESHOLDS[Math.min(i + 1, GRADE_THRESHOLDS.length - 1)]!.grade;
 }
 
-type GradeFacts = { committee: readonly CommitteeFact[]; budgetConfirmed: boolean };
+type GradeFacts = {
+  committee: readonly CommitteeFact[];
+  budgetConfirmed: boolean;
+  /** E22-07: a rule about a factor the organisation does not use is met by default. */
+  profile?: ScoringProfile;
+};
 
-/** Extra rule per grade, on top of the score threshold. */
+const applies = (f: { profile?: ScoringProfile }, factor: OptionalFactor) =>
+  !f.profile?.off.includes(factor);
+
+/**
+ * Extra rule per grade, on top of the score threshold. Each part of a rule is about one
+ * factor; a part whose factor is left out of the organisation's scoring profile does not apply.
+ */
 const GRADE_RULE: Partial<Record<Grade, (f: GradeFacts) => boolean>> = {
   PLATINUM: (f) =>
-    f.budgetConfirmed && f.committee.some((m) => m.role === "ECONOMIC_BUYER" && m.engaged),
-  GOLD: (f) => f.committee.some((m) => m.role === "CHAMPION"),
+    (!applies(f, "budget") || f.budgetConfirmed) &&
+    (!applies(f, "committee") || f.committee.some((m) => m.role === "ECONOMIC_BUYER" && m.engaged)),
+  GOLD: (f) => !applies(f, "committee") || f.committee.some((m) => m.role === "CHAMPION"),
 };
 
 /** The grade the score and the extra rules earn, before the 30-day downgrade. */
@@ -273,11 +288,22 @@ export function computeScore(input: ScoreInput): ScoreExplanation {
   const e = clamp(Math.round(input.engagementScore), 0, ENGAGEMENT_CAP);
   const days = Math.max(0, Math.floor(input.daysSinceActivity));
   const r = recencyFactor(days);
-  const s = sizeFitFactor(input.amount, input.sectorMedianAmount);
-  const h = clamp(input.healthScore ?? HEALTH_FACTOR[input.lifecycle], 0, 1);
-  const k = input.competitorPresent ? COMPETITOR_FACTOR.present : COMPETITOR_FACTOR.none;
-  const b = input.budgetConfirmed ? BUDGET_FACTOR.confirmed : BUDGET_FACTOR.unconfirmed;
-  const committeeFactor = 0.6 + 0.4 * coverage;
+  // E22-07: a factor left out of the organisation's profile multiplies by 1 and is not shown.
+  // With no profile every factor applies and this is the spec's formula, number for number.
+  const on = (factor: OptionalFactor) => applies(input, factor);
+  const s = on("size") ? sizeFitFactor(input.amount, input.sectorMedianAmount) : 1;
+  const h = on("health") ? clamp(input.healthScore ?? HEALTH_FACTOR[input.lifecycle], 0, 1) : 1;
+  const k = !on("competitor")
+    ? 1
+    : input.competitorPresent
+      ? COMPETITOR_FACTOR.present
+      : COMPETITOR_FACTOR.none;
+  const b = !on("budget")
+    ? 1
+    : input.budgetConfirmed
+      ? BUDGET_FACTOR.confirmed
+      : BUDGET_FACTOR.unconfirmed;
+  const committeeFactor = on("committee") ? 0.6 + 0.4 * coverage : 1;
   const engagementFactor = 0.7 + (0.3 * e) / 100;
 
   const score = clamp(
@@ -287,7 +313,7 @@ export function computeScore(input: ScoreInput): ScoreExplanation {
   );
 
   const sign = (good: boolean): "+" | "-" => (good ? "+" : "-");
-  const factors: ScoreFactor[] = [
+  const everyFactor: ScoreFactor[] = [
     {
       key: "stage",
       label: `Stage: ${input.stageLabel ?? standardStageName(input.stage)}`,
@@ -340,6 +366,9 @@ export function computeScore(input: ScoreInput): ScoreExplanation {
       impact: sign(input.budgetConfirmed),
     },
   ];
+  const factors = everyFactor.filter(
+    (f) => !(OPTIONAL_FACTORS as readonly string[]).includes(f.key) || on(f.key as OptionalFactor),
+  );
 
   // Next best actions, in factor order, each with the points it would add: the same formula
   // with that one factor repaired (a missing role added, a tour logged, the budget confirmed).
@@ -366,7 +395,7 @@ export function computeScore(input: ScoreInput): ScoreExplanation {
     competitor: COMPETITOR_FACTOR.none,
     budget: BUDGET_FACTOR.confirmed,
   };
-  const actions: ScoreAction[] = missing.map((m) => ({
+  const actions: ScoreAction[] = (on("committee") ? missing : []).map((m) => ({
     label: ROLE_ACTION[m]!,
     gain:
       product({ committee: 0.6 + 0.4 * Math.min(1, coverage + COMMITTEE_ROLE_WEIGHT[m]) }) - score,
@@ -374,7 +403,12 @@ export function computeScore(input: ScoreInput): ScoreExplanation {
   }));
   // Only worth saying when it is the thing between this deal and Platinum.
   const buyerEngaged = input.committee.some((m) => m.role === "ECONOMIC_BUYER" && m.engaged);
-  if (score >= GRADE_THRESHOLDS[0]!.min && held.has("ECONOMIC_BUYER") && !buyerEngaged) {
+  if (
+    on("committee") &&
+    score >= GRADE_THRESHOLDS[0]!.min &&
+    held.has("ECONOMIC_BUYER") &&
+    !buyerEngaged
+  ) {
     actions.push({ label: "Engage the economic buyer", gain: 0, target: "committee" });
   }
   for (const f of factors) {
@@ -426,7 +460,7 @@ const points = (n: number) => `${n} ${n === 1 ? "point" : "points"}`;
  */
 export function gradeNoteFor(
   e: Pick<ScoreExplanation, "score" | "grade" | "downgradedFrom">,
-  facts?: Pick<ScoreInput, "committee" | "budgetConfirmed" | "daysSinceActivity">,
+  facts?: Pick<ScoreInput, "committee" | "budgetConfirmed" | "daysSinceActivity" | "profile">,
 ): string {
   if (facts && facts.daysSinceActivity > STALE_DOWNGRADE_DAYS) {
     const days = Math.floor(facts.daysSinceActivity);
@@ -439,11 +473,17 @@ export function gradeNoteFor(
   if (i <= 0) return "Top grade";
   const next = GRADE_THRESHOLDS[i - 1]!;
   if (e.score < next.min) return `${points(next.min - e.score)} to ${GRADE_NAME[next.grade]}`;
-  const needs =
-    next.grade === "PLATINUM" && facts && !facts.budgetConfirmed
-      ? `${GRADE_RULE_NEEDS.PLATINUM} and budget confirmed`
-      : GRADE_RULE_NEEDS[next.grade];
-  return `Needs ${needs} for ${GRADE_NAME[next.grade]}`;
+  // E22-07: only the parts of the rule about factors this organisation uses are asked for.
+  const wants: string[] = [];
+  const uses = (factor: OptionalFactor) => !facts || applies(facts, factor);
+  const rule = GRADE_RULE_NEEDS[next.grade];
+  if (rule && uses("committee")) wants.push(rule);
+  if (next.grade === "PLATINUM" && facts && uses("budget") && !facts.budgetConfirmed) {
+    wants.push("budget confirmed");
+  }
+  if (!wants.length)
+    return `${points(Math.max(0, next.min - e.score))} to ${GRADE_NAME[next.grade]}`;
+  return `Needs ${wants.join(" and ")} for ${GRADE_NAME[next.grade]}`;
 }
 
 const FACTOR_SHORT: Record<FactorKey, string> = {

@@ -3,6 +3,11 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file.
 
 import { LIFECYCLE_LABEL, TIER_LABEL } from "@/modules/accounts/types";
+import {
+  OPTIONAL_FACTORS,
+  type OptionalFactor,
+  type ScoringProfile,
+} from "@/modules/intelligence/types";
 import { ENGAGEMENT_TYPE_LABEL } from "@/modules/engagement/types";
 import {
   COMMITTEE_ROLE_LABEL,
@@ -110,6 +115,30 @@ function lowerFirst(w: string): string {
 export function cleanFeatures(raw: readonly string[] | null | undefined): FeatureKey[] {
   const known = new Set<string>(FEATURE_KEYS);
   return [...new Set((raw ?? []).filter((f) => known.has(f)))] as FeatureKey[];
+}
+
+/** The score factor a switched-off feature takes with it: nobody can fill it in any more. */
+const FEATURE_FACTOR: Partial<Record<FeatureKey, OptionalFactor>> = {
+  buyingCommittee: "committee",
+  competitors: "competitor",
+};
+
+/**
+ * E22-07 (ADR-011): the scoring profile of one organisation. A factor is left out when its
+ * pack says it does not apply to that kind of establishment, or when the organisation switched
+ * off the feature that feeds it. The B2B pack with every feature on leaves nothing out, which
+ * is the scoring spec's formula exactly.
+ */
+export function scoringProfileFor(
+  packKey: string | null | undefined,
+  disabledFeatures: readonly string[] | null | undefined,
+): ScoringProfile {
+  const off = new Set<OptionalFactor>(packFor(packKey).scoringOff ?? []);
+  for (const feature of cleanFeatures(disabledFeatures)) {
+    const factor = FEATURE_FACTOR[feature];
+    if (factor) off.add(factor);
+  }
+  return { off: OPTIONAL_FACTORS.filter((f) => off.has(f)) };
 }
 
 /** The feature an app path belongs to, or null when it belongs to none. */

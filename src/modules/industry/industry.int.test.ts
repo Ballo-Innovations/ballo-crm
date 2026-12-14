@@ -17,7 +17,11 @@ import {
   draftIndustryProfile,
   saveIndustrySettings,
 } from "./mutations";
+import { organisationScoringProfile, recomputeOpportunity } from "@/modules/intelligence/mutations";
+import type { ScoreExplanation } from "@/modules/intelligence/types";
+
 import { KIT_PARTS, kitFor } from "./kits";
+import { packFor } from "./service";
 import { featureEnabled, getIndustrySettings, getIndustryView } from "./queries";
 
 // E20-07: an admin picks an industry pack, changes words and switches features off; the change
@@ -356,5 +360,87 @@ describe("a pack's kit (E22-06)", () => {
     expect(
       (await caught(applyIndustryPack(adminA, { pack: "custom", kit: ["robots"] }))).code,
     ).toBe("VALIDATION");
+  });
+});
+
+describe("the scoring profile follows the industry settings (E22-07)", () => {
+  let c: TestOrg;
+  let admin: SessionUser;
+  let dealId = "";
+  const stored = async () => {
+    const row = await c.db.opportunity.findUniqueOrThrow({
+      where: { id: dealId },
+      select: { score: true, grade: true, explanation: true },
+    });
+    const explanation = row.explanation as unknown as ScoreExplanation;
+    return { score: row.score, grade: row.grade, keys: explanation.factors.map((f) => f.key) };
+  };
+
+  beforeAll(async () => {
+    c = await createTestOrg(`${TAG}c`);
+    admin = await c.user("admin", "ADMIN");
+    const account = await c.db.account.create({
+      data: {
+        name: `${TAG} Kafue Foods`,
+        sector: "RETAIL",
+        lifecycle: "ONBOARDING",
+        ownerId: admin.id,
+      },
+    });
+    const deal = await c.db.opportunity.create({
+      data: {
+        accountId: account.id,
+        name: `${TAG} Fibre`,
+        amount: 500_000_00,
+        stage: "NEGOTIATE",
+        ownerId: admin.id,
+        budgetConfirmed: true,
+        closeDate: new Date(Date.now() + 45 * 86_400_000),
+        lastActivityAt: new Date(),
+      },
+    });
+    dealId = deal.id;
+    await recomputeOpportunity(c.db, dealId);
+  });
+
+  afterAll(async () => {
+    await c?.remove();
+  });
+
+  it("a B2B organisation is scored on every factor, as the spec says", async () => {
+    expect(await organisationScoringProfile(c.id)).toEqual({ off: [] });
+    const before = await stored();
+    // 100 x 0.75 x 0.6 (no committee) x 0.7 (no engagement) x 0.9 (onboarding) = 28.35
+    expect(before.score).toBe(28);
+    expect(before.grade).toBe("BRONZE");
+    expect(before.keys).toContain("committee");
+    expect(before.keys).toHaveLength(8);
+  });
+
+  it("switching off the buying committee takes its factor out and rescores the open deals", async () => {
+    await saveIndustrySettings(admin, {
+      pack: "b2b",
+      vocabulary: {},
+      disabledFeatures: ["buyingCommittee"],
+    });
+    const after = await stored();
+    // 100 x 0.75 x 0.7 x 0.9 = 47.25, and Silver needs no committee.
+    expect(after.score).toBe(47);
+    expect(after.grade).toBe("SILVER");
+    expect(after.keys).not.toContain("committee");
+  });
+
+  it("a pack brings its own profile, and going back to B2B restores the full formula", async () => {
+    await saveIndustrySettings(admin, {
+      pack: "church",
+      vocabulary: {},
+      disabledFeatures: [...packFor("church").disabledFeatures],
+    });
+    expect((await stored()).keys).toEqual(["stage", "engagement", "recency", "health"]);
+
+    await saveIndustrySettings(admin, { pack: "b2b", vocabulary: {}, disabledFeatures: [] });
+    const back = await stored();
+    expect(back.score).toBe(28);
+    expect(back.keys).toHaveLength(8);
   });
 });

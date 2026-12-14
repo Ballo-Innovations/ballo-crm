@@ -4,6 +4,8 @@
 
 import type { Serves } from "@prisma/client";
 
+import type { OptionalFactor } from "@/modules/intelligence/types";
+
 import type { FeatureKey, Noun, NounKey, VocabularyOverrides } from "./types";
 
 export type PackStage = { name: string; probability: number };
@@ -23,6 +25,11 @@ export type IndustryPack = {
   serves: Serves;
   /** Features this kind of establishment does not use. */
   disabledFeatures: readonly FeatureKey[];
+  /**
+   * E22-07: score factors that do not apply to this kind of establishment, on top of the ones
+   * its switched-off features already remove (see `scoringProfileFor`). Left out: none.
+   */
+  scoringOff?: readonly OptionalFactor[];
   /** Open stages in order (2 to 8), probabilities rising, then the won and lost names. */
   stages: readonly PackStage[];
   won: string;
@@ -141,6 +148,7 @@ export const PACKS: readonly IndustryPack[] = [
       "competitors",
       "recommendations",
     ],
+    scoringOff: ["budget", "size"],
     stages: [
       { name: "First visit", probability: 0.2 },
       { name: "Welcome call", probability: 0.4 },
@@ -201,6 +209,7 @@ export const PACKS: readonly IndustryPack[] = [
       "competitors",
       "recommendations",
     ],
+    scoringOff: ["budget", "size"],
     stages: [
       { name: "Enquiry", probability: 0.1 },
       { name: "Campus tour", probability: 0.3 },
@@ -256,6 +265,7 @@ export const PACKS: readonly IndustryPack[] = [
     },
     serves: "ORGANISATIONS",
     disabledFeatures: ["quotes", "competitors", "recommendations"],
+    scoringOff: ["budget"],
     stages: [
       { name: "Identified", probability: 0.1 },
       { name: "Concept note", probability: 0.3 },
@@ -317,6 +327,7 @@ export const PACKS: readonly IndustryPack[] = [
       "competitors",
       "recommendations",
     ],
+    scoringOff: ["budget", "size"],
     stages: [
       { name: "Enquiry", probability: 0.1 },
       { name: "Consultation booked", probability: 0.4 },
@@ -352,6 +363,7 @@ export const PACKS: readonly IndustryPack[] = [
     },
     serves: "BOTH",
     disabledFeatures: ["keyAccounts", "buyingCommittee", "competitors"],
+    scoringOff: ["size"],
     stages: [
       { name: "Enquiry", probability: 0.1 },
       { name: "Viewing", probability: 0.3 },
@@ -495,6 +507,7 @@ export const PACKS: readonly IndustryPack[] = [
     },
     serves: "BOTH",
     disabledFeatures: ["keyAccounts"],
+    scoringOff: ["budget"],
     stages: [
       { name: "Enquiry", probability: 0.1 },
       { name: "Needs review", probability: 0.25 },
@@ -542,6 +555,7 @@ export const PACKS: readonly IndustryPack[] = [
     },
     serves: "BOTH",
     disabledFeatures: ["buyingCommittee", "keyAccounts"],
+    scoringOff: ["budget"],
     stages: [
       { name: "Enquiry", probability: 0.15 },
       { name: "Quote sent", probability: 0.4 },
@@ -638,6 +652,7 @@ export const PACKS: readonly IndustryPack[] = [
     },
     serves: "BOTH",
     disabledFeatures: ["buyingCommittee", "competitors"],
+    scoringOff: ["budget"],
     stages: [
       { name: "Enquiry", probability: 0.1 },
       { name: "Farm visit", probability: 0.3 },
@@ -727,6 +742,7 @@ export const PACKS: readonly IndustryPack[] = [
     },
     serves: "ORGANISATIONS",
     disabledFeatures: ["buyingCommittee", "quotes"],
+    scoringOff: ["budget"],
     stages: [
       { name: "Enquiry", probability: 0.1 },
       { name: "Rate quoted", probability: 0.35 },
@@ -831,6 +847,7 @@ export const PACKS: readonly IndustryPack[] = [
     },
     serves: "BOTH",
     disabledFeatures: ["buyingCommittee", "keyAccounts", "competitors"],
+    scoringOff: ["budget", "size"],
     stages: [
       { name: "Enquiry", probability: 0.15 },
       { name: "Quote sent", probability: 0.4 },

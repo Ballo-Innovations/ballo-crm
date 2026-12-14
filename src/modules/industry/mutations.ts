@@ -12,6 +12,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 import { addStarterRules } from "@/modules/automation/mutations";
 import { createCustomField } from "@/modules/customfields/mutations";
+import { rescoreOpenDeals } from "@/modules/intelligence/mutations";
 import { createPipeline, saveStageSettings } from "@/modules/pipeline/mutations";
 import { getMainStageConfig, getPipelines } from "@/modules/pipeline/queries";
 import { keepStageKeysByName } from "@/modules/pipeline/service";
@@ -35,7 +36,7 @@ import { templateProfile, type IndustryProfile } from "./profile";
 
 import { kitFor, type KitPart, type PackKit } from "./kits";
 import { getIndustrySettings } from "./queries";
-import { isPackKey, packFor, packStages } from "./service";
+import { isPackKey, packFor, packStages, scoringProfileFor } from "./service";
 import {
   applyDraftSchema,
   applyPackSchema,
@@ -91,6 +92,11 @@ export async function saveIndustrySettings(
         vocabulary: after.overrides,
         disabledFeatures: after.disabledFeatures,
       });
+      // E22-07: the pack and the switched-off features decide which score factors apply, so a
+      // change to either rescores the open deals now, not at the next nightly run.
+      const was = scoringProfileFor(before.pack, before.disabledFeatures);
+      const now = scoringProfileFor(after.pack, after.disabledFeatures);
+      if (was.off.join() !== now.off.join()) await rescoreOpenDeals(user.organisationId, now);
       return after;
     },
   );

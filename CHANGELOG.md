@@ -14,6 +14,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Scores fit the kind of organisation: a church, school, clinic or shop is no longer marked down
+  for having no buying committee, competitor or confirmed budget. Each industry counts only the
+  factors that apply to it, and Settings > Industry & wording says which. The B2B score is
+  unchanged.
 - Nine more industries (Settings > Industry & wording): banking and lending, insurance, retail
   and wholesale, mining, agriculture, construction, trade and logistics, media and advertising,
   hospitality and travel, each with its own words, stages and sectors.
