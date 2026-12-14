@@ -250,7 +250,7 @@ describe("the person corrects their own details", () => {
     });
     const audit = await org.db.auditLog.findFirst({
       where: { entity: "Contact", entityId: ruth, action: "UPDATE" },
-      orderBy: { createdAt: "desc" },
+      orderBy: { at: "desc" },
     });
     expect(audit?.actorId).toBeNull();
     expect(audit?.after).toMatchObject({ via: "portal", linkId: made.id });
