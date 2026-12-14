@@ -345,3 +345,23 @@ describe("WhatsApp names the CRM workspace (own number through BalloAds)", () =>
     expect(JSON.stringify(h.requests[0]?.body)).not.toContain("workspaceId");
   });
 });
+
+describe("WhatsApp's own message id from a workspace send", () => {
+  it("keeps results[0].messageId, so receipts find the message", async () => {
+    const h = harness(() => ({
+      status: 200,
+      body: {
+        requestId: "req-9",
+        results: [{ recipient: "260971234567", messageId: "wamid.HBg" }],
+      },
+    }));
+    const res = await getAdapter("whatsapp", {
+      config: config("live"),
+      http: h.http,
+      log: h.log,
+      now: h.now,
+      organisationId: "org_ws1",
+    }).send({ to: "+260971234567", title: "T", body: "Hello" });
+    expect(res.ok && res.data.id).toBe("wamid.HBg");
+  });
+});
