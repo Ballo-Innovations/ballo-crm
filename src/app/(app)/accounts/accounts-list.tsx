@@ -138,7 +138,14 @@ const COLUMNS = ({
     sortKey: "lifecycle",
     cell: (r) => <LifecyclePill lifecycle={r.lifecycle} label={LIFECYCLE_LABEL[r.lifecycle]} />,
   },
-  { key: "owner", header: "Owner", sortKey: "owner", lowPriority: true, cell: (r) => r.owner },
+  {
+    key: "owner",
+    header: "Owner",
+    sortKey: "owner",
+    lowPriority: true,
+    hideOnPhone: true,
+    cell: (r) => r.owner,
+  },
   {
     key: "arr",
     header: "ARR",
@@ -163,6 +170,7 @@ const COLUMNS = ({
     sortKey: "engagement",
     numeric: true,
     lowPriority: true,
+    hideOnPhone: true,
     cell: (r) => <EngagementBar value={r.engagementScore} />,
   },
 ];
@@ -368,7 +376,7 @@ export function AccountsList({
           />
         ) : (
           <div className="flex flex-col gap-4">
-            {(serves === "BOTH" || canCreateDeal) && (
+            {serves === "BOTH" && (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {serves === "BOTH" ? (
                   <div
@@ -399,12 +407,7 @@ export function AccountsList({
                       </button>
                     ))}
                   </div>
-                ) : (
-                  <span />
-                )}
-                {canCreateDeal && (
-                  <div className="flex flex-wrap gap-2">{newButtons("tertiary")}</div>
-                )}
+                ) : null}
               </div>
             )}
             <div className="grid grid-cols-3 gap-2" role="group" aria-label="Account totals">
@@ -568,6 +571,7 @@ export function AccountsList({
                   </button>
                 ))}
               </div>
+              {canCreateDeal && newButtons("hero")}
             </FilterBar>
 
             {selected.size > 0 && (
