@@ -362,11 +362,14 @@ describe("chat alerts", () => {
     const now = new Date("2031-06-01T08:00:00Z");
     const far = await contract({ endDate: new Date("2031-08-20T00:00:00Z") });
     const near = await contract({ endDate: new Date("2031-06-25T00:00:00Z") });
-    // The nightly job uses the real registry, not the stand-in: with no owner there is no
-    // email to send, and the chat post is tried once and logged, whatever its outcome.
-    await org.db.account.update({ where: { id: accountId }, data: { ownerId: null } });
+    // The nightly job posts to chat through the real registry, not the stand-in: the owner's
+    // email is accepted by a stand-in mailer, and the chat post is tried once and logged,
+    // whatever its outcome.
+    const mail = {
+      email: { send: async () => ({ ok: true as const, data: { messageId: "m1" }, logId: null }) },
+    };
     try {
-      await sendRenewalEmails(org.id, now);
+      await sendRenewalEmails(org.id, now, mail);
       expect(
         (await org.db.contract.findUniqueOrThrow({ where: { id: near.id } })).renewalNotifiedMark,
       ).toBe(30);
@@ -374,10 +377,9 @@ describe("chat alerts", () => {
         (await org.db.contract.findUniqueOrThrow({ where: { id: far.id } })).renewalNotifiedMark,
       ).toBe(90);
       expect(await logs("CHAT")).toHaveLength(1);
-      await sendRenewalEmails(org.id, now);
+      await sendRenewalEmails(org.id, now, mail);
       expect(await logs("CHAT")).toHaveLength(1);
     } finally {
-      await org.db.account.update({ where: { id: accountId }, data: { ownerId: rep.id } });
       await org.db.contract.deleteMany({ where: { id: { in: [far.id, near.id] } } });
     }
   });
