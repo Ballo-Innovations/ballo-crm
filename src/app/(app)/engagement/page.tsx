@@ -5,6 +5,7 @@ import { forbidden, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { EngagementConversionCard } from "@/components/charts/engagement-conversion";
+import { MailboxSync } from "@/components/mailsync/mailbox-sync";
 import {
   engagementByMonth,
   engagementConversionFor,
@@ -47,7 +48,7 @@ export default async function EngagementPage({
 
   return (
     <>
-      <SectionHeader />
+      <SectionHeader actions={canLog ? <MailboxSync /> : undefined} />
       <EngagementChartCard months={months} filtered={!!params.q || params.types.length > 0} />
       <EngagementConversionCard data={conversion} />
       <EngagementLog

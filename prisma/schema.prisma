@@ -405,6 +405,8 @@ model Organisation {
   /// E17-06: the public key in the website tracking script; null until tracking is first set up.
   siteKey                String?                 @unique
   siteTracking           Boolean                 @default(false)
+  /// E17-05: keep the full text of synced mail on the timeline. Off: subject and a snippet only.
+  syncFullBody           Boolean                 @default(false)
   /// The script sets nothing and sends nothing until the visitor accepts its banner.
   siteConsentBanner      Boolean                 @default(false)
   /// Page paths that show buying intent; a known person coming back to one alerts their owner.
@@ -2339,11 +2341,20 @@ model MailboxConnection {
   userId          String
   provider        MailboxProvider
   address         String
+  /// Sealed with LEADGEN_ENCRYPTION_KEY for this row. Blank once disconnected.
   accessTokenEnc  String
   refreshTokenEnc String?
+  tokenExpiresAt  DateTime?
   scopes          String[]        @default([])
   status          MailboxStatus   @default(ACTIVE)
+  /// E17-05: what the user chose to sync.
+  syncMail        Boolean         @default(true)
+  syncCalendar    Boolean         @default(true)
+  /// Mail and meetings up to here have been read.
+  syncedTo        DateTime?
   lastSyncAt      DateTime?
+  /// Why the last sync failed, in words for the user. Null when it worked.
+  lastError       String?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
   items           SyncedItem[]
@@ -2363,13 +2374,20 @@ model SyncedItem {
   organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   connectionId   String
   connection     MailboxConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  /// The id every copy of the item shares (the Message-ID header, a meeting's iCalendar UID),
+  /// so a second connected user's copy is found and not added again (E17-05).
   externalId     String
   kind           SyncedItemKind
+  /// What it became: an engagement event on an account, or a message on a lead.
   eventId        String?
+  leadMessageId  String?
+  /// The user took it back out: it is gone from the record and must not return.
+  private        Boolean           @default(false)
   syncedAt       DateTime          @default(now())
 
   @@unique([connectionId, externalId])
   @@index([organisationId])
+  @@index([organisationId, kind, externalId])
 }
 
 /// A browser seen on the organisation's website (E17), matched to a lead, contact or account

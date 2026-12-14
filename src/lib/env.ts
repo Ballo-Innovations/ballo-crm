@@ -64,6 +64,13 @@ const envSchema = z.object({
   LINKEDIN_CLIENT_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
   TIKTOK_APP_ID: z.preprocess(blankToUndefined, z.string().optional()),
   TIKTOK_APP_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  // Mailbox and calendar sync, and sending from a user's own mailbox (E17-05, E14-10): one OAuth
+  // app per provider serves every organisation; each user connects their own mailbox. Blank =
+  // that provider cannot be connected in live mode. Mock mode needs none (never on prod).
+  GOOGLE_OAUTH_CLIENT_ID: z.preprocess(blankToUndefined, z.string().optional()),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  MICROSOFT_OAUTH_CLIENT_ID: z.preprocess(blankToUndefined, z.string().optional()),
+  MICROSOFT_OAUTH_CLIENT_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
   // Per-organisation webhook secrets (E12-19): encrypts them at rest (AES-256-GCM). 32+
   // characters, different in every environment, never changed once secrets exist (they would no
   // longer decrypt). Blank = organisations cannot make their own secret.

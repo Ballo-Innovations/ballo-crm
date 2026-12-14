@@ -14,6 +14,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Mailbox and calendar sync (Engagement, Mailbox sync): each person can connect their own
+  Google or Microsoft mailbox and calendar. Email and meetings with a contact or an open lead
+  are added to that record once, whoever's mailbox they came from, and count toward
+  engagement. Mail between colleagues, newsletters, no-reply senders and private items are
+  skipped; mail with nobody known is left alone. Only the subject, people, time and a snippet
+  are kept unless an admin turns on full text. A person can mark an item private, and can
+  disconnect with or without removing what was added.
 - Website visitor tracking (Settings, Lead sources): an admin turns it on and pastes one line
   of script into the organisation's website. A visitor becomes known when they open a tracked
   link or send a form; their visits, by session and page, then show on the lead or account.
