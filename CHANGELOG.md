@@ -16,6 +16,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Export for QuickBooks and Sage (Invoices and Payments, Export): beside the spreadsheet CSV,
+  the lists now export as a file laid out for QuickBooks or for Sage. Invoices go line by line
+  with their tax; payments go with the invoice they paid. Drafts, void invoices and payments
+  that were not received are left out.
 - Team chat alerts (Settings, Integrations): an admin names a channel, pastes its incoming
   webhook address and picks which moments post there: deal won, Gold lead arrived, approval
   requested, renewal within 30 days. Each message links back to the record. A test button

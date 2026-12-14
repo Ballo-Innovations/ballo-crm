@@ -15,7 +15,13 @@ import {
   updateInvoice,
   voidInvoice,
 } from "./mutations";
-import { getInvoice, getInvoiceSources, getInvoicesView, listInvoicesForExport } from "./queries";
+import {
+  getInvoice,
+  getInvoiceSources,
+  getInvoicesView,
+  listInvoicesForAccounting,
+  listInvoicesForExport,
+} from "./queries";
 
 // E21-16: invoices by hand (the quote and contract sources are covered by the pure line
 // builders), numbering, the draft to sent to paid path through payments, voiding, the overdue
@@ -248,6 +254,16 @@ describe("the list, the totals and the overdue reminder", () => {
     ).toEqual([fresh.id]);
     expect((await getInvoicesView(rep, { ...list, q: "Kafue" }, NOW)).total).toBe(3);
     expect((await listInvoicesForExport(rep, { q: "", filter: "unpaid" }, NOW)).length).toBe(2);
+    // E21-21: the accounting files hold what was billed, with its lines; never a draft, and
+    // nothing of an account the person may not open.
+    const billed = await listInvoicesForAccounting(rep, { q: "", filter: "all" }, NOW);
+    expect(billed.map((i) => i.number).sort()).toEqual([fresh.number, late.number].sort());
+    for (const inv of billed) {
+      expect(inv.customer).toContain("Kafue");
+      expect(inv.lines.length).toBeGreaterThan(0);
+      expect(inv.lines.reduce((s, l) => s + l.amount, 0) + inv.tax).toBeGreaterThan(0);
+    }
+    expect(await listInvoicesForAccounting(farRep, { q: "", filter: "all" }, NOW)).toEqual([]);
 
     // Another team's rep sees none; a read-only user sees all but cannot raise one.
     expect((await getInvoicesView(farRep, list, NOW)).grandTotal).toBe(0);

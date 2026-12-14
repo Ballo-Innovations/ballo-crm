@@ -7,10 +7,11 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarClock, Clock, Download, Plus, Smartphone, Wallet, X } from "lucide-react";
+import { CalendarClock, Clock, Plus, Smartphone, Wallet, X } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { useIndustry } from "@/components/industry/industry-provider";
+import { ExportMenu } from "@/components/shared/export-menu";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTable, type Column } from "@/components/shared/data-table";
@@ -277,16 +278,14 @@ export function PaymentsView({
               onClearAll={() => go({ q: "" })}
             >
               {view.tab === "payments" && (
-                <a
-                  href={`/payments/export?${new URLSearchParams({
+                <ExportMenu
+                  path="/payments/export"
+                  params={{
                     ...(view.q ? { q: view.q } : {}),
                     ...(account ? { account: account.id } : {}),
-                  }).toString()}`}
-                  className="bg-soft hover:bg-line inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold"
-                >
-                  <Download aria-hidden className="size-4" />
-                  Export CSV
-                </a>
+                  }}
+                  note="Payments received, with their invoice"
+                />
               )}
             </FilterBar>
             <LoadingVeil loading={pending} label="Loading payments">

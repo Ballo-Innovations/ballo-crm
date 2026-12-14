@@ -6,8 +6,9 @@
 import { useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CircleCheck, Clock, Download, FileText, Plus, Receipt } from "lucide-react";
+import { CircleCheck, Clock, FileText, Plus, Receipt } from "lucide-react";
 
+import { ExportMenu } from "@/components/shared/export-menu";
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { DockedDrawer, useOpenParam } from "@/components/shared/docked-drawer";
@@ -133,10 +134,10 @@ export function InvoicesView({
       New invoice
     </AppButton>
   );
-  const exportQs = new URLSearchParams({
+  const exportParams: Record<string, string> = {
     ...(view.q ? { q: view.q } : {}),
     ...(view.filter !== "all" ? { filter: view.filter } : {}),
-  }).toString();
+  };
 
   return (
     <>
@@ -203,13 +204,11 @@ export function InvoicesView({
               total={view.grandTotal}
               onClearAll={() => go({ q: "", filter: "all" })}
             >
-              <a
-                href={`/invoices/export${exportQs ? `?${exportQs}` : ""}`}
-                className="bg-soft hover:bg-line inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold"
-              >
-                <Download aria-hidden className="size-4" />
-                Export CSV
-              </a>
+              <ExportMenu
+                path="/invoices/export"
+                params={exportParams}
+                note="Sent and paid invoices, line by line"
+              />
               {addButton}
             </FilterBar>
             <LoadingVeil loading={pending} label="Loading invoices">

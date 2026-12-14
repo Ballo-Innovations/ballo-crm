@@ -20,7 +20,12 @@ import {
   updatePledge,
   type PaymentsPort,
 } from "./mutations";
-import { getPaymentsView, getPledge, listPaymentsForExport } from "./queries";
+import {
+  getPaymentsView,
+  getPledge,
+  listPaymentsForAccounting,
+  listPaymentsForExport,
+} from "./queries";
 
 // E21-15: pledges and recurring payments, mobile money collection through the payments adapter
 // (a scripted provider here, never a live call), receipts, statements and isolation.
@@ -419,6 +424,13 @@ describe("the payments page and isolation", () => {
     const statement = await getPaymentsView(rep, { ...params, account: household }, NOW);
     expect(statement.statement).toMatchObject({ paid: 10_000, pending: 0 });
     expect((await listPaymentsForExport(rep, { q: "", account: household })).length).toBe(1);
+    // E21-21: the accounting files hold the money that was received, for accounts the person
+    // may open.
+    const receivedRows = await listPaymentsForAccounting(rep, { q: "", account: household });
+    expect(receivedRows).toHaveLength(1);
+    expect(receivedRows[0]).toMatchObject({ amount: 10_000, purpose: "Offering" });
+    expect(receivedRows[0]!.date).toBeInstanceOf(Date);
+    expect(await listPaymentsForAccounting(farRep, { q: "", account: null })).toEqual([]);
 
     // Another team's rep sees none of it; a read-only user sees it but cannot add.
     const far = await getPaymentsView(farRep, params, NOW);
