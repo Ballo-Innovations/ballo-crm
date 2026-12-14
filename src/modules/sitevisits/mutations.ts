@@ -135,8 +135,8 @@ export async function recordPageView(
       return { ok: true, stored: false };
     }
     const db = tenantDb(org.id);
-    const before = await db.siteVisitor.findFirst({
-      where: { visitorKey: input.v },
+    const before = await db.webVisitor.findFirst({
+      where: { cookieId: input.v },
       select: { id: true, leadId: true, contactId: true, lastSeenAt: true, lastAlertAt: true },
     });
     // A tracked link names who this is, when the link belongs to a lead or contact here.
@@ -160,21 +160,21 @@ export async function recordPageView(
 
     const highIntent = isHighIntent(path, org.siteHighIntent);
     const visitor = before
-      ? await db.siteVisitor.update({
+      ? await db.webVisitor.update({
           where: { id: before.id },
           data: { lastSeenAt: now, ...(person ?? {}) },
           select: { id: true },
         })
-      : await db.siteVisitor.create({
-          data: { visitorKey: input.v, firstSeenAt: now, lastSeenAt: now, ...(person ?? {}) },
+      : await db.webVisitor.create({
+          data: { cookieId: input.v, firstSeenAt: now, lastSeenAt: now, ...(person ?? {}) },
           select: { id: true },
         });
-    await db.pageView.create({
+    await db.webVisit.create({
       data: {
         visitorId: visitor.id,
-        path,
+        page: path,
         title: input.t?.trim().slice(0, TITLE_MAX) || null,
-        referrerHost: referrerHost(input.r, input.h ?? null),
+        referrer: referrerHost(input.r, input.h ?? null),
         highIntent,
         at: now,
       },
@@ -203,7 +203,7 @@ export async function recordPageView(
           null,
         );
       }
-      await db.siteVisitor.update({
+      await db.webVisitor.update({
         where: { id: visitor.id },
         data: { lastAlertAt: now },
         select: { id: true },
@@ -231,21 +231,21 @@ export async function claimVisitor(
   try {
     const db = tenantDb(organisationId);
     if (await onDoNotContact(db, person)) return false;
-    const visitor = await db.siteVisitor.findFirst({
-      where: { visitorKey },
+    const visitor = await db.webVisitor.findFirst({
+      where: { cookieId: visitorKey },
       select: { id: true, leadId: true, contactId: true },
     });
     // A browser already tied to someone stays theirs: a shared computer does not move history.
     if (visitor?.leadId || visitor?.contactId) return false;
     if (visitor) {
-      await db.siteVisitor.update({
+      await db.webVisitor.update({
         where: { id: visitor.id },
         data: person,
         select: { id: true },
       });
     } else {
-      await db.siteVisitor.create({
-        data: { visitorKey, firstSeenAt: now, lastSeenAt: now, ...person },
+      await db.webVisitor.create({
+        data: { cookieId: visitorKey, firstSeenAt: now, lastSeenAt: now, ...person },
         select: { id: true },
       });
     }
@@ -315,9 +315,9 @@ export async function saveSiteTracking(user: SessionUser, raw: unknown) {
 /** The nightly clean-up: views past the retention period, then visitors left with none. */
 export async function purgeOldVisits(organisationId: string, now: Date = new Date()) {
   const db = tenantDb(organisationId);
-  const views = await db.pageView.deleteMany({ where: { at: { lt: visitCutoff(now) } } });
-  const visitors = await db.siteVisitor.deleteMany({
-    where: { lastSeenAt: { lt: visitCutoff(now) }, views: { none: {} } },
+  const views = await db.webVisit.deleteMany({ where: { at: { lt: visitCutoff(now) } } });
+  const visitors = await db.webVisitor.deleteMany({
+    where: { lastSeenAt: { lt: visitCutoff(now) }, visits: { none: {} } },
   });
   return { views: views.count, visitors: visitors.count };
 }

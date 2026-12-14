@@ -812,7 +812,7 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
             })
           ).id;
         // E17-06: their website visits follow them from the lead to the contact.
-        await tx.siteVisitor.updateMany({
+        await tx.webVisitor.updateMany({
           where: { leadId },
           data: { leadId: null, contactId },
         });

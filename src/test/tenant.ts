@@ -29,8 +29,6 @@ export type TestOrg = {
 
 // Children before parents: several relations refuse to delete a parent that is still in use.
 const TENANT_TABLES = [
-  "pageView",
-  "siteVisitor",
   "inboxThread",
   "leadAlert",
   "agentHandover",

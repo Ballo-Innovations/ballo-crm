@@ -181,7 +181,7 @@ export async function exportLeadData(db: TenantClient, leadIds: string[]) {
       evidence: true,
       messages: true,
       identities: true,
-      siteVisitors: { select: { firstSeenAt: true, lastSeenAt: true, views: true } },
+      webVisitors: { select: { firstSeenAt: true, lastSeenAt: true, visits: true } },
     },
     orderBy: { createdAt: "asc" },
   });
@@ -250,7 +250,7 @@ export async function eraseLeadData(
   if (naming.length) await tx.leadEvidence.deleteMany({ where: { id: { in: naming } } });
   await tx.leadIdentity.deleteMany({ where: { leadId: { in: keptIds } } });
   // E17-06: their website visits go too (the views go with the visitor).
-  await tx.siteVisitor.deleteMany({ where: { leadId: { in: keptIds } } });
+  await tx.webVisitor.deleteMany({ where: { leadId: { in: keptIds } } });
   for (const l of kept) {
     const enrichment = withoutPersonalEnrichment(l.enrichment);
     await tx.lead.update({

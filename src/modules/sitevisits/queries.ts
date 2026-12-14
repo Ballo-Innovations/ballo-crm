@@ -29,14 +29,14 @@ export async function getSiteTracking(
       where: { id: user.organisationId },
       select: { siteKey: true, siteTracking: true, siteConsentBanner: true, siteHighIntent: true },
     }),
-    db.siteVisitor.count({ where: { lastSeenAt: { gte: since } } }),
-    db.siteVisitor.count({
+    db.webVisitor.count({ where: { lastSeenAt: { gte: since } } }),
+    db.webVisitor.count({
       where: {
         lastSeenAt: { gte: since },
         OR: [{ leadId: { not: null } }, { contactId: { not: null } }],
       },
     }),
-    db.pageView.count({ where: { at: { gte: since } } }),
+    db.webVisit.count({ where: { at: { gte: since } } }),
   ]);
   return {
     enabled: org.siteTracking,
@@ -84,12 +84,13 @@ export async function visitsFor(
           select: { id: true },
         });
   if (!visible) return null;
-  const views = await db.pageView.findMany({
+  const rows = await db.webVisit.findMany({
     where: { visitor: who },
     orderBy: { at: "desc" },
     take: 300,
-    select: { path: true, title: true, at: true, highIntent: true },
+    select: { page: true, title: true, at: true, highIntent: true },
   });
+  const views = rows.map(({ page, ...rest }) => ({ path: page, ...rest }));
   const since = now.getTime() - DAYS_30;
   return {
     sessions: sessionsOf(views).slice(0, 20),
@@ -102,7 +103,7 @@ export async function visitsFor(
 export async function accountVisits(user: RbacUser, accountId: string, now: Date = new Date()) {
   const db = tenantDb(user.organisationId);
   const contacts = await db.contact.findMany({
-    where: { accountId, account: accountReadFilter(user), siteVisitors: { some: {} } },
+    where: { accountId, account: accountReadFilter(user), webVisitors: { some: {} } },
     select: { id: true, firstName: true, lastName: true },
   });
   const out: { contactId: string; name: string; visits: PersonVisits }[] = [];
@@ -129,9 +130,9 @@ export async function exportVisits(
   organisationId: string,
   who: { leadId: string } | { contactId: string },
 ) {
-  return tenantDb(organisationId).pageView.findMany({
+  return tenantDb(organisationId).webVisit.findMany({
     where: { visitor: who },
     orderBy: { at: "asc" },
-    select: { path: true, title: true, referrerHost: true, at: true },
+    select: { page: true, title: true, referrer: true, at: true },
   });
 }

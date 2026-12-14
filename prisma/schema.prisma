@@ -402,8 +402,6 @@ model Organisation {
   callRecordings         CallRecording[]
   leadAlerts             LeadAlert[]
   inboxThreads           InboxThread[]
-  siteVisitors           SiteVisitor[]
-  pageViews              PageView[]
   /// E17-06: the public key in the website tracking script; null until tracking is first set up.
   siteKey                String?                 @unique
   siteTracking           Boolean                 @default(false)
@@ -615,7 +613,7 @@ model Contact {
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields         Json                @default("{}")
   inboxThread          InboxThread[]
-  siteVisitors         SiteVisitor[]
+  webVisitors          WebVisitor[]
 
   @@index([accountId])
   @@index([organisationId])
@@ -691,7 +689,7 @@ model Lead {
   customFields           Json                @default("{}")
   agentHandovers         AgentHandover[]
   leadAlerts             LeadAlert[]
-  siteVisitors           SiteVisitor[]
+  webVisitors            WebVisitor[]
 
   @@unique([organisationId, channel, channelRef])
   @@index([organisationId, sector])
@@ -2380,16 +2378,23 @@ model WebVisitor {
   id             String       @id @default(cuid())
   organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// The id the website script keeps in the browser (first-party storage, E17-06).
   cookieId       String
   leadId         String?
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
   contactId      String?
+  contact        Contact?     @relation(fields: [contactId], references: [id], onDelete: Cascade)
   accountId      String?
   companyGuess   String?
   firstSeenAt    DateTime     @default(now())
   lastSeenAt     DateTime     @default(now())
+  /// When the owner was last told this person came back: at most once a day (E17-06).
+  lastAlertAt    DateTime?
   visits         WebVisit[]
 
   @@unique([organisationId, cookieId])
+  @@index([leadId])
+  @@index([contactId])
 }
 
 /// One page view by a web visitor.
@@ -2399,12 +2404,18 @@ model WebVisit {
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   visitorId      String
   visitor        WebVisitor   @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  /// The page's path: never the query string (E17-06).
   page           String
+  title          String?
+  /// The host they came from, when it is another site. Never the full address.
   referrer       String?
+  /// The page was one the organisation marks as showing buying intent.
+  highIntent     Boolean      @default(false)
   at             DateTime     @default(now())
 
   @@index([visitorId, at])
   @@index([organisationId])
+  @@index([organisationId, at])
 }
 
 /// A report a user saved (E17): its definition, and whether colleagues can open it.
@@ -3469,46 +3480,4 @@ model InboxThread {
 
   @@unique([organisationId, contactId])
   @@index([organisationId, assigneeId])
-}
-
-/// E17-06: a browser on the organisation's website, under a first-party id the tracking script
-/// keeps. Anonymous until the person arrives from a tracked link, an enquiry form or a booking
-/// page; then it is tied to their lead or contact. No IP address is stored.
-model SiteVisitor {
-  id             String       @id @default(cuid())
-  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  /// The random id the script made in the visitor's browser.
-  visitorKey     String
-  leadId         String?
-  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  contactId      String?
-  contact        Contact?     @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  firstSeenAt    DateTime     @default(now())
-  lastSeenAt     DateTime     @default(now())
-  /// When the owner was last told of a return to a high-intent page: once a day at most.
-  lastAlertAt    DateTime?
-  views          PageView[]
-
-  @@unique([organisationId, visitorKey])
-  @@index([leadId])
-  @@index([contactId])
-}
-
-/// E17-06: one page a visitor opened: the path only, never the query string.
-model PageView {
-  id             String       @id @default(cuid())
-  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  visitorId      String
-  visitor        SiteVisitor  @relation(fields: [visitorId], references: [id], onDelete: Cascade)
-  path           String
-  title          String?
-  /// The host the visitor came from, when it was another site.
-  referrerHost   String?
-  highIntent     Boolean      @default(false)
-  at             DateTime     @default(now())
-
-  @@index([organisationId, at])
-  @@index([visitorId, at])
 }

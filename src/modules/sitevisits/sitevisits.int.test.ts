@@ -131,20 +131,20 @@ describe("a page view", () => {
       h: "shop.example",
     });
     expect(res).toEqual({ ok: true, stored: true });
-    const row = await org.db.siteVisitor.findFirstOrThrow({
-      where: { visitorKey: v },
-      include: { views: true },
+    const row = await org.db.webVisitor.findFirstOrThrow({
+      where: { cookieId: v },
+      include: { visits: true },
     });
     expect(row.leadId).toBeNull();
-    expect(row.views).toHaveLength(1);
-    expect(row.views[0]).toMatchObject({
-      path: "/products/fibre",
+    expect(row.visits).toHaveLength(1);
+    expect(row.visits[0]).toMatchObject({
+      page: "/products/fibre",
       title: "Fibre",
-      referrerHost: "search.example",
+      referrer: "search.example",
       highIntent: false,
     });
     // Nothing reaches the other organisation.
-    expect(await other.db.siteVisitor.count({ where: { visitorKey: v } })).toBe(0);
+    expect(await other.db.webVisitor.count({ where: { cookieId: v } })).toBe(0);
   });
 
   it("refuses a wrong key and stores nothing", async () => {
@@ -153,7 +153,7 @@ describe("a page view", () => {
       ok: false,
       code: "UNKNOWN_KEY",
     });
-    expect(await platformDb.siteVisitor.count({ where: { visitorKey: v } })).toBe(0);
+    expect(await platformDb.webVisitor.count({ where: { cookieId: v } })).toBe(0);
   });
 
   it("refuses a malformed body", async () => {
@@ -177,7 +177,7 @@ describe("a page view", () => {
       ok: true,
       stored: false,
     });
-    expect(await org.db.siteVisitor.count({ where: { visitorKey: v } })).toBe(0);
+    expect(await org.db.webVisitor.count({ where: { cookieId: v } })).toBe(0);
   });
 
   it("is rate limited per caller", async () => {
@@ -198,7 +198,7 @@ describe("a page view", () => {
     await saveSiteTracking(outsider, { enabled: false, consentBanner: true, highIntent: [] });
     const v = visitor();
     expect(await view({ k: otherKey, v, p: "/" })).toEqual({ ok: true, stored: false });
-    expect(await other.db.siteVisitor.count({ where: { visitorKey: v } })).toBe(0);
+    expect(await other.db.webVisitor.count({ where: { cookieId: v } })).toBe(0);
     expect(await scriptForKey(otherKey)).not.toContain("api/v1/track");
   });
 });
@@ -217,7 +217,7 @@ describe("a known visitor", () => {
       { k: key, v, p: "/products", ref: code },
       { now: new Date(day1.getTime() + 60_000) },
     );
-    const row = await org.db.siteVisitor.findFirstOrThrow({ where: { visitorKey: v } });
+    const row = await org.db.webVisitor.findFirstOrThrow({ where: { cookieId: v } });
     expect(row.leadId).toBe(l.id);
 
     const visits = await visitsFor(rep, { leadId: l.id }, new Date("2026-12-11T00:00:00Z"));
@@ -235,7 +235,7 @@ describe("a known visitor", () => {
     });
     const v = visitor();
     await view({ k: key, v, p: "/", ref: code });
-    const row = await org.db.siteVisitor.findFirstOrThrow({ where: { visitorKey: v } });
+    const row = await org.db.webVisitor.findFirstOrThrow({ where: { cookieId: v } });
     expect(row.leadId).toBeNull();
     expect(row.contactId).toBeNull();
   });
@@ -275,7 +275,7 @@ describe("a known visitor", () => {
     expect(await claimFromIntake(org.id, v, { kind: "CREATED", leadId: second.id })).toBe(false);
     expect(await claimFromIntake(org.id, v, { kind: "SUPPRESSED" })).toBe(false);
     expect(await claimVisitor(org.id, "not a key", { leadId: first.id })).toBe(false);
-    const row = await org.db.siteVisitor.findFirstOrThrow({ where: { visitorKey: v } });
+    const row = await org.db.webVisitor.findFirstOrThrow({ where: { cookieId: v } });
     expect(row.leadId).toBe(first.id);
   });
 
@@ -285,10 +285,10 @@ describe("a known visitor", () => {
     const v = visitor();
     await view({ k: key, v, p: "/" });
     await claimVisitor(org.id, v, { leadId: l.id });
-    const before = await org.db.pageView.count({ where: { visitor: { visitorKey: v } } });
+    const before = await org.db.webVisit.count({ where: { visitor: { cookieId: v } } });
     await org.db.doNotContact.create({ data: { kind: "EMAIL", value: email } });
     expect(await view({ k: key, v, p: "/pricing" })).toEqual({ ok: true, stored: false });
-    expect(await org.db.pageView.count({ where: { visitor: { visitorKey: v } } })).toBe(before);
+    expect(await org.db.webVisit.count({ where: { visitor: { cookieId: v } } })).toBe(before);
     // And a listed person is never tied to a new browser.
     expect(await claimVisitor(org.id, visitor(), { leadId: l.id })).toBe(false);
   });
@@ -323,7 +323,7 @@ describe("retention", () => {
     await view({ k: key, v: fresh, p: "/" });
     const out = await purgeOldVisits(org.id, new Date());
     expect(out.views).toBeGreaterThanOrEqual(1);
-    expect(await org.db.siteVisitor.count({ where: { visitorKey: v } })).toBe(0);
-    expect(await org.db.siteVisitor.count({ where: { visitorKey: fresh } })).toBe(1);
+    expect(await org.db.webVisitor.count({ where: { cookieId: v } })).toBe(0);
+    expect(await org.db.webVisitor.count({ where: { cookieId: fresh } })).toBe(1);
   });
 });

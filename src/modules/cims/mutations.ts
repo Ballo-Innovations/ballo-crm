@@ -217,7 +217,7 @@ export async function exportAccount(actor: SessionUser, accountId: string): Prom
             // E17-06: with the pages each contact opened on the organisation's website.
             contacts: {
               include: {
-                siteVisitors: { select: { firstSeenAt: true, lastSeenAt: true, views: true } },
+                webVisitors: { select: { firstSeenAt: true, lastSeenAt: true, visits: true } },
               },
             },
             opportunities: { include: { committee: true } },
@@ -302,7 +302,7 @@ export async function eraseAccount(
         phones,
       });
       // E17-06: the contacts' website visits go (the views go with the visitor).
-      await db.siteVisitor.deleteMany({ where: { contact: { accountId } } });
+      await db.webVisitor.deleteMany({ where: { contact: { accountId } } });
       const { count } = await db.contact.updateMany({
         where: { accountId },
         data: { firstName: ERASED_NAME, lastName: "", email: null, phone: null, title: null },
