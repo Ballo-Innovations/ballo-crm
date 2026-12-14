@@ -256,7 +256,7 @@ export function DataRequestsCard({
           closing?.refuse
             ? `Refuse the request from ${closing.row.subject}?`
             : erases
-              ? `Erase ${closing.row.account!.name} and close the request?`
+              ? `Erase ${closing?.row.account?.name ?? "this record"} and close the request?`
               : `Close the request from ${closing?.row.subject ?? ""} as done?`
         }
         description={

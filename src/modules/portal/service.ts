@@ -52,9 +52,9 @@ export function greetingName(
 }
 
 /** Which of a person's details changed, by field name: what the audit row lists. */
-export function changedFields<T extends Record<string, string | null>>(
-  before: T,
-  after: T,
+export function changedFields(
+  before: Record<string, string | null>,
+  after: Record<string, string | null>,
 ): string[] {
   return Object.keys(after).filter((k) => (before[k] ?? null) !== (after[k] ?? null));
 }

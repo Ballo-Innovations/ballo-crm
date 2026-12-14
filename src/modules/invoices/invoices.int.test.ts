@@ -286,14 +286,21 @@ describe("isolation", () => {
     expect((await getInvoicesView(otherAdmin, list, NOW)).rows.map((r) => r.id)).toEqual([
       theirs.id,
     ]);
-    for (const attempt of [
-      updateInvoice(otherAdmin, mine.id, input()),
-      sendInvoice(otherAdmin, mine.id, NOW),
-      voidInvoice(otherAdmin, mine.id, NOW),
-      deleteInvoice(otherAdmin, mine.id),
-    ]) {
-      expect((await caught(attempt)).code).toBe("NOT_FOUND");
-    }
+    // Each refusal is caught as it is made, so none is left unhandled while another runs.
+    const refused = await Promise.all(
+      [
+        updateInvoice(otherAdmin, mine.id, input()),
+        sendInvoice(otherAdmin, mine.id, NOW),
+        voidInvoice(otherAdmin, mine.id, NOW),
+        deleteInvoice(otherAdmin, mine.id),
+      ].map(caught),
+    );
+    expect(refused.map((e) => e.code)).toEqual([
+      "NOT_FOUND",
+      "NOT_FOUND",
+      "NOT_FOUND",
+      "NOT_FOUND",
+    ]);
     expect((await row(mine.id)).status).toBe("DRAFT");
     await other.db.invoice.deleteMany({});
   });
