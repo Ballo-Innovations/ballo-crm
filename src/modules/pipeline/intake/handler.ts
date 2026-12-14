@@ -4,7 +4,7 @@
 
 import "server-only";
 
-import { Prisma } from "@prisma/client";
+import { LeadChannel, Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
@@ -272,7 +272,47 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
       id: outcome.leadId,
     });
   }
+  await botTurn(organisationId, item, ctx, outcome);
   return outcome;
+}
+
+/** The channel a reply goes back on: BalloAds delivers a WhatsApp reply as a phone message. */
+function replyChannel(item: IntakeItem): LeadChannel {
+  const raw = item.raw as { channel?: unknown } | null | undefined;
+  return raw && typeof raw === "object" && raw.channel === "whatsapp"
+    ? LeadChannel.WHATSAPP
+    : item.channel;
+}
+
+/**
+ * E13-16, E16-04: after a message from a lead is saved, the source's bot (when it is on) sends
+ * the first reply, asks its next question, or the agent answers and hands over. A failure here
+ * is logged and never undoes the lead.
+ */
+async function botTurn(
+  organisationId: string | undefined,
+  item: IntakeItem,
+  ctx: IntakeContext,
+  outcome: IntakeOutcome,
+): Promise<void> {
+  const body = item.message?.trim();
+  if (!organisationId || !body) return;
+  if (outcome.kind !== "CREATED" && outcome.kind !== "MERGED") return;
+  if (outcome.kind === "CREATED" && outcome.status === "REJECTED") return;
+  try {
+    // Loaded here: the bot reaches the booking pages, which themselves take leads in.
+    const { runLeadBot } = await import("@/modules/leadbot/mutations");
+    // `ctx.now` is when the message was sent; the reply window is measured from it to now.
+    const at = ctx.now ?? new Date();
+    await runLeadBot(
+      organisationId,
+      outcome.leadId,
+      { channel: replyChannel(item), body, at },
+      ctx.sendDeps ? { conversation: { registry: ctx.sendDeps } } : {},
+    );
+  } catch (err) {
+    process.stderr.write(`[intake] bot turn failed for ${outcome.leadId}: ${String(err)}\n`);
+  }
 }
 
 async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<IntakeOutcome> {

@@ -302,7 +302,7 @@ export async function submitPublicPage(
 }
 
 /** Takes the slot for the host, rechecked inside the transaction so two visitors can't share it. */
-async function bookSlot(
+export async function bookSlot(
   organisationId: string,
   page: PublicPage,
   slot: { startsAt: Date; hostId: string },

@@ -1,6 +1,8 @@
 // leadgen module - review reads (E13-03). The review screen (E13-08) and the lead drawer use
 // these. Scoped to what the user may see, inside their organisation only (ADR-005).
 
+import { HANDOVER_LABEL, type HandoverReason } from "@/modules/leadbot/service";
+import { sourcesOf } from "@/modules/messages/service";
 import "server-only";
 
 import type { Prisma } from "@prisma/client";
@@ -76,7 +78,13 @@ export type LeadReview = {
     body: string;
     sentAt: Date;
     channel: ReviewRow["channel"];
+    /** E13-16, E16-04: written by the bot or the agent, not a person. */
+    automated: boolean;
+    /** The sheets and cards an agent answer was written from. */
+    sources: { label: string; detail: string; href: string }[];
   }[];
+  /** E16-04: the agent passing the conversation to a person, newest first. */
+  handovers: { id: string; reasonLabel: string; summary: string; at: Date }[];
   /** Each enriched field with where it came from (spec section 9). */
   enriched: EnrichedField[];
 };
@@ -95,12 +103,26 @@ export async function getLeadReview(user: RbacUser, leadId: string): Promise<Lea
         orderBy: { capturedAt: "asc" },
       },
       messages: {
-        select: { id: true, direction: true, body: true, sentAt: true, channel: true },
+        select: {
+          id: true,
+          direction: true,
+          body: true,
+          sentAt: true,
+          channel: true,
+          automated: true,
+          meta: true,
+        },
         orderBy: { sentAt: "asc" },
       },
     },
   });
   if (!lead) return null;
+  const handovers = await db.agentHandover.findMany({
+    where: { leadId },
+    orderBy: { at: "desc" },
+    take: 10,
+    select: { id: true, reason: true, summary: true, at: true },
+  });
   const suggested = readMergeSuggestions(lead.enrichment);
   const others = suggested.length
     ? await db.lead.findMany({
@@ -120,7 +142,16 @@ export async function getLeadReview(user: RbacUser, leadId: string): Promise<Lea
   return {
     identities: lead.identities,
     evidence: lead.evidence,
-    messages: lead.messages,
+    messages: lead.messages.map(({ meta, ...m }) => ({
+      ...m,
+      sources: sourcesOf((meta as { sources?: unknown } | null)?.sources),
+    })),
+    handovers: handovers.map((h) => ({
+      id: h.id,
+      reasonLabel: HANDOVER_LABEL[h.reason as HandoverReason] ?? h.reason,
+      summary: h.summary,
+      at: h.at,
+    })),
     enriched: enrichedFields(lead.enrichment),
     mergeSuggestions: suggested.flatMap((s) => {
       const o = byId.get(s.leadId);

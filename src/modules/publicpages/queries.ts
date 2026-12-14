@@ -215,3 +215,33 @@ export async function pageForPoster(user: SessionUser, pageId: string) {
   ]);
   return page && org ? { ...page, organisation: org.name, orgSlug: org.slug } : null;
 }
+
+/**
+ * E16-04: the next open times of one person, from the organisation's active booking page that
+ * lists them, for the agent to offer a qualified lead. Null when they have no booking page.
+ */
+export async function slotsForOwner(
+  organisationId: string,
+  ownerId: string,
+  now: Date,
+  limit: number,
+): Promise<{
+  page: PublicPage;
+  timeZone: string;
+  slots: { startsAt: Date; hostId: string }[];
+} | null> {
+  const db = tenantDb(organisationId);
+  const page = await db.publicPage.findFirst({
+    where: {
+      kind: PublicPageKind.BOOKING,
+      active: true,
+      ownerIds: { has: ownerId },
+      meetingTypeId: { not: null },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  if (!page) return null;
+  const { timeZone } = await getOrganisationLocale(organisationId);
+  const slots = (await slotsFor(db, page, now, timeZone)).filter((s) => s.hostId === ownerId);
+  return { page, timeZone, slots: slots.slice(0, limit) };
+}

@@ -44,6 +44,8 @@ import { BillingTab } from "./billing-tab";
 import { IndustryLoading, IndustryTab } from "./industry-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
+import { getBotAdminView } from "@/modules/leadbot/queries";
+import { LeadBotSection } from "./lead-bot-section";
 import { LeadSourcesLoading, LeadSourcesTab } from "./lead-sources-tab";
 import { LeadWebhooksLoading, LeadWebhooksSection } from "./lead-webhooks-section";
 import { OrganisationLoading, OrganisationTab } from "./organisation-tab";
@@ -366,7 +368,12 @@ async function LeadSourcesSection({ user, open }: { user: SessionUser; open: str
     getLeadSourcesView(user).catch(() => "error" as const),
     open ? listSourceRuns(user, open).catch(() => "error" as const) : null,
   ]);
-  return <LeadSourcesTab view={view} runs={runs} />;
+  return (
+    <>
+      <LeadSourcesTab view={view} runs={runs} />
+      <LeadBotSection view={await getBotAdminView(user).catch(() => "error" as const)} />
+    </>
+  );
 }
 
 /** E13-46: the list and the retention periods, read inside their own loading boundary. */
