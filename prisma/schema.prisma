@@ -400,6 +400,7 @@ model Organisation {
   recommendationRules    RecommendationRule[]
   leadImports            LeadImport[]
   callRecordings         CallRecording[]
+  leadAlerts             LeadAlert[]
   transcripts            Transcript[]
   conversationSummaries  ConversationSummary[]
   knowledgeGaps          KnowledgeGap[]
@@ -442,6 +443,10 @@ model Membership {
   createdAt        DateTime           @default(now())
   /// Notification kinds this member has switched off in this organisation (E14-03).
   notificationsOff NotificationKind[] @default([])
+  /// E13-48: an email when a lead is theirs or a customer writes on one. On unless they turn it off.
+  leadAlertEmail   Boolean            @default(true)
+  /// E13-48: the 08:00 digest of leads waiting, for managers and admins.
+  leadDigest       Boolean            @default(true)
 
   @@unique([userId, organisationId])
   @@index([organisationId])
@@ -671,6 +676,7 @@ model Lead {
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields           Json                @default("{}")
   agentHandovers         AgentHandover[]
+  leadAlerts             LeadAlert[]
 
   @@unique([organisationId, channel, channelRef])
   @@index([organisationId, sector])
@@ -3384,5 +3390,26 @@ model AgentHandover {
   at             DateTime     @default(now())
 
   @@index([organisationId, at])
+  @@index([leadId])
+}
+
+/// E13-48: an email owed to a lead's owner. Urgent ones go at once; the rest wait for the next
+/// quarter-hour and go together. `sentAt` is set when the email went, or when it was given up.
+model LeadAlert {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId         String
+  leadId         String
+  lead           Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  /// NEW, ASSIGNED or MESSAGE.
+  reason         String
+  urgent         Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  sentAt         DateTime?
+  /// Why the email did not go, when it did not.
+  failure        String?
+
+  @@index([organisationId, sentAt])
   @@index([leadId])
 }

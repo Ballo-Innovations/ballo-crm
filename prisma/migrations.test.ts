@@ -55,7 +55,8 @@ describe("prisma migrations", () => {
     // Invoice and InvoiceLine; 112 with DataRequest (E21-22); 113 with
     // PortalLink (E21-17); 118 with the AI assistant (E16-01): CallRecording, Transcript,
     // ConversationSummary, KnowledgeGap and AgentHandover.
-    expect(models).toHaveLength(118);
+    // 119 with LeadAlert (E13-48).
+    expect(models).toHaveLength(119);
     // 14 with NotificationKind; 16 with Plan and OrganisationStatus (ADR-005); 26 with the lead
     // engine's LeadKind, LeadLawfulBasis, LeadTriage, MessageDirection, IdentityKind,
     // LeadSourceRunStatus, ChannelProvider, ConnectionStatus, IntakeLinkKind, DoNotContactKind;

@@ -14,6 +14,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Lead alerts: a lead's owner is told in the bell and by email when a lead is given to them or
+  a customer writes on one of theirs. Gold leads and messages are emailed at once, the rest
+  together every 15 minutes. Managers and admins get a digest at 08:00 with suggested leads
+  waiting, leads with no first response in 24 hours and lead sources that failed. Each person
+  turns their own emails on or off from the bell.
 - Payments (new menu item): record what someone has agreed to give or pay and how often (a
   pledge, term fees, rent), see what is due and overdue, and ask for it by mobile money. The
   payer approves on their phone and the payment gets a receipt number. Cash and bank payments

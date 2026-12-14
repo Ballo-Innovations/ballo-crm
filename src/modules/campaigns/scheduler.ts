@@ -8,6 +8,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { writableOrganisationIds } from "@/lib/organisation";
 import { jobsEnabled } from "@/modules/intelligence/service";
+import { sendDueAlertBatches, sendDueDigest } from "@/modules/leadalerts/mutations";
 
 import { refreshSendTimeStats, runDueCampaigns } from "./mutations";
 import { runDueSequenceSteps } from "./sequences";
@@ -32,6 +33,9 @@ export async function commsTick(now: Date = new Date()): Promise<CommsTickResult
           try {
             out.campaignSends += await runDueCampaigns(organisationId, now);
             out.sequenceSteps += await runDueSequenceSteps(organisationId, now);
+            // E13-48: the quarter-hour's lead alerts, and the managers' 08:00 digest.
+            await sendDueAlertBatches(organisationId, now);
+            await sendDueDigest(organisationId, now);
             // Once a night, in the first tick after 02:00 UTC: the best-time table.
             if (now.getUTCHours() === 2 && now.getUTCMinutes() < TICK_MS / 60_000)
               await refreshSendTimeStats(organisationId, now);

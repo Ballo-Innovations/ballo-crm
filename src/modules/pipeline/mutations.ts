@@ -31,6 +31,7 @@ import { withoutCustom } from "@/modules/customfields/service";
 import { emitWebhookEvent } from "@/modules/webhooks/deliver";
 import { stageEvents } from "@/modules/webhooks/service";
 import { recomputeOpportunity, rollUpAccountHealth } from "@/modules/intelligence/mutations";
+import { alertLeadOwner } from "@/modules/leadalerts/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
 import { assertSectorOffered } from "@/modules/sectors/queries";
 import {
@@ -145,6 +146,13 @@ export async function createLead(user: SessionUser, raw: unknown) {
     await fireLeadEvent(user.organisationId, "LEAD_CREATED", lead.id);
     // E18-05: queued for the organisation's webhooks; sent in the background.
     await emitWebhookEvent(user.organisationId, "lead.created", { kind: "lead", id: lead.id });
+    // E13-48: a lead made for someone else reaches them in the bell and by email.
+    await alertLeadOwner(user.organisationId, {
+      leadId: lead.id,
+      reason: "NEW",
+      actorId: user.id,
+      bell: true,
+    });
     return lead;
   });
 }
@@ -192,6 +200,15 @@ export async function updateLead(user: SessionUser, leadId: string, raw: unknown
   ).then(async (lead) => {
     if (lead.status !== before.status) {
       await fireLeadEvent(user.organisationId, "LEAD_STATUS_CHANGED", lead.id);
+    }
+    // E13-48: the new owner hears of a lead given to them.
+    if (lead.ownerId !== before.ownerId) {
+      await alertLeadOwner(user.organisationId, {
+        leadId: lead.id,
+        reason: "ASSIGNED",
+        actorId: user.id,
+        bell: true,
+      });
     }
     return lead;
   });

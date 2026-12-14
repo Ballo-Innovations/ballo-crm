@@ -17,6 +17,7 @@ import { fieldErrors, parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { fireLeadEvent } from "@/modules/automation/engine";
 import { emitWebhookEvent } from "@/modules/webhooks/deliver";
+import { alertLeadOwner } from "@/modules/leadalerts/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
 import { leadAssigned, leadBackFromNurture } from "@/modules/notifications/service";
 import { listSectorOptions } from "@/modules/sectors/queries";
@@ -265,11 +266,29 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
   if (organisationId && outcome.kind === "CREATED") {
     await fireLeadEvent(organisationId, "LEAD_CREATED", outcome.leadId);
     await emitWebhookEvent(organisationId, "lead.created", { kind: "lead", id: outcome.leadId });
+    // E13-48: the owner's email alert; the bell row was written with the lead.
+    if (outcome.status === "NEW") {
+      await alertLeadOwner(organisationId, {
+        leadId: outcome.leadId,
+        reason: "NEW",
+        actorId: ctx.actor?.id ?? null,
+        bell: false,
+      });
+    }
   } else if (organisationId && outcome.kind === "MERGED") {
     await fireLeadEvent(organisationId, "MESSAGE_RECEIVED", outcome.leadId);
     await emitWebhookEvent(organisationId, "message.received", {
       kind: "lead",
       id: outcome.leadId,
+    });
+  }
+  // E13-48: a customer's message on a lead that has an owner reaches the owner.
+  if (organisationId && outcome.kind === "MERGED" && item.message?.trim()) {
+    await alertLeadOwner(organisationId, {
+      leadId: outcome.leadId,
+      reason: "MESSAGE",
+      actorId: ctx.actor?.id ?? null,
+      bell: true,
     });
   }
   await botTurn(organisationId, item, ctx, outcome);
