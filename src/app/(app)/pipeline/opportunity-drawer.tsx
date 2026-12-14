@@ -41,6 +41,7 @@ import { MaterialsPanel } from "@/components/materials/deal-materials";
 import { DiscoveryPanel, ObjectionsPanel } from "@/components/playbook/deal-playbook";
 import { QuotesPanel } from "@/components/quotes/quotes-panel";
 import { FilesPanel } from "@/components/files/files-panel";
+import { LinkedRecordsPanel } from "@/components/recordtypes/linked-records-panel";
 import { CapturePanel } from "@/components/capture/capture-panel";
 import { NextActionCard } from "@/components/nextaction/next-action-card";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
@@ -452,6 +453,8 @@ function DealSummary({
           <NextActionCard key={`nba-${deal.id}`} type="opportunity" id={deal.id} />
 
           <TasksPanel key={`tasks-${deal.id}`} type="opportunity" id={deal.id} />
+
+          <LinkedRecordsPanel key={`records-${deal.id}`} link="deal" id={deal.id} />
 
           <FilesPanel key={`files-${deal.id}`} type="opportunity" id={deal.id} />
 

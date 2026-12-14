@@ -92,7 +92,12 @@ export function AppShell({
 }) {
   // E20-04, E20-06: the menu in the organisation's words, without its switched-off features.
   const industry = useIndustry();
-  const nav = localiseNav(navFor(user.role), industry.vocabulary, industry.disabledFeatures);
+  const nav = localiseNav(
+    navFor(user.role),
+    industry.vocabulary,
+    industry.disabledFeatures,
+    industry.recordTypes,
+  );
   const pathname = usePathname();
   const activeItem = matchTab(pathname, new URLSearchParams(), nav)?.item;
   const [collapsed, setCollapsed] = useState(false);

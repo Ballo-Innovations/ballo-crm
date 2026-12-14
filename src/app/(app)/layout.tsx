@@ -20,6 +20,7 @@ import { getSetupChecklist, getUnfinishedDraft } from "@/modules/onboarding/chat
 import { draftIndustryView } from "@/modules/onboarding/chat-service";
 import { getIndustryView } from "@/modules/industry/queries";
 import { countUnreadConversations } from "@/modules/messages/queries";
+import { getRecordTypesNav } from "@/modules/recordtypes/queries";
 import { getStageConfig } from "@/modules/pipeline/queries";
 import { getCurrentOrganisation, listMyOrganisations } from "@/modules/organisations/queries";
 import type { CurrentOrganisation } from "@/modules/organisations/types";
@@ -50,6 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     customFields,
     locale,
     industry,
+    recordTypes,
   ] = await Promise.all([
     getCurrentOrganisation(user),
     listMyOrganisations(user),
@@ -62,6 +64,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     getOrganisationLocale(user.organisationId),
     // E20: the organisation's words and switched-off features.
     getIndustryView(user.organisationId),
+    // E22: the organisation's own record types, for the menu.
+    getRecordTypesNav(user.organisationId).catch(() => []),
   ]);
   if (!organisation || organisation.status === "SUSPENDED") {
     return <OrganisationUnavailable name={organisation?.name ?? null} />;
@@ -72,7 +76,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ? [null, null]
     : await Promise.all([getSetupChecklist(user), getUnfinishedDraft(user)]);
   // Not set up yet: once a kind is chosen in the setup chat, the app already uses its words.
-  const words = organisation.onboarded ? industry : draftIndustryView(draft, industry);
+  const words = {
+    ...(organisation.onboarded ? industry : draftIndustryView(draft, industry)),
+    recordTypes,
+  };
   return (
     // The shell is inside too: the notification bell shows times.
     <OrganisationLocaleProvider locale={locale}>

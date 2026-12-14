@@ -22,7 +22,12 @@ export function SectionHeader({ actions }: { actions?: React.ReactNode }) {
   const role = useRole();
   const industry = useIndustry();
   // E20-04: the title and tabs in the organisation's words, without switched-off features.
-  const nav = localiseNav(primaryNav, industry.vocabulary, industry.disabledFeatures);
+  const nav = localiseNav(
+    primaryNav,
+    industry.vocabulary,
+    industry.disabledFeatures,
+    industry.recordTypes,
+  );
   const match = matchTab(pathname, search, nav);
   if (!match) return null;
   const tabs = tabsFor(match.item, role);

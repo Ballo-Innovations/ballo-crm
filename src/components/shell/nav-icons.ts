@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Boxes,
   Building2,
   CalendarDays,
   FileSignature,
@@ -29,5 +30,6 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   "/campaigns": Megaphone,
   "/contracts": FileSignature,
   "/intelligence": Lightbulb,
+  "/records": Boxes,
   "/settings": Settings,
 };

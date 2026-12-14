@@ -237,4 +237,6 @@ export type IndustryView = {
   serves: Serves;
   vocabulary: Vocabulary;
   disabledFeatures: FeatureKey[];
+  /** E22: the organisation's own record types, for the menu; absent means none. */
+  recordTypes?: readonly { key: string; nameOne: string; nameMany: string }[];
 };

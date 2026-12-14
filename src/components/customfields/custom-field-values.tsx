@@ -3,15 +3,14 @@
 import type { CustomFieldEntity } from "@prisma/client";
 
 import { asValues, formatValue } from "@/modules/customfields/service";
+import type { FieldDef } from "@/modules/customfields/types";
 
 import { useCustomFields } from "./custom-fields-provider";
 
 /** A record's custom field values in its drawer (E18-03); blank fields are left out. */
 export function CustomFieldValues({
   entity,
-  values,
-  className,
-  bare = false,
+  ...rest
 }: {
   entity: CustomFieldEntity;
   values: unknown;
@@ -19,7 +18,21 @@ export function CustomFieldValues({
   /** Rows only, for a details list that already has its own <dl>. */
   bare?: boolean;
 }) {
-  const defs = useCustomFields(entity);
+  return <FieldValues defs={useCustomFields(entity)} {...rest} />;
+}
+
+/** The values of a set of fields, whoever defines them; blank ones are left out. */
+export function FieldValues({
+  defs,
+  values,
+  className,
+  bare = false,
+}: {
+  defs: readonly Pick<FieldDef, "key" | "label" | "type">[];
+  values: unknown;
+  className?: string;
+  bare?: boolean;
+}) {
   const current = asValues(values);
   const rows = defs
     .map((d) => ({ d, text: formatValue(d, current[d.key]) }))

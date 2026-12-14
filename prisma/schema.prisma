@@ -376,6 +376,8 @@ model Organisation {
   teamMembers            TeamMember[]
   territories            Territory[]
   customFieldDefs        CustomFieldDef[]
+  recordTypes            RecordType[]
+  customRecords          CustomRecord[]
   mergeLogs              MergeLog[]
   webhookEndpoints       WebhookEndpoint[]
   webhookDeliveries      WebhookDelivery[]
@@ -531,6 +533,7 @@ model Account {
   attachments      Attachment[]
   supportCases     SupportCase[]
   handovers        Handover[]
+  customRecords    CustomRecord[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields     Json              @default("{}")
 
@@ -564,6 +567,7 @@ model Contact {
   campaignSends        CampaignSend[]
   supportCases         SupportCase[]
   eventAttendances     EventAttendance[]
+  customRecords        CustomRecord[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields         Json                @default("{}")
 
@@ -693,6 +697,7 @@ model Opportunity {
   dealRoom           DealRoom?
   stageChanges       StageChange[]
   handover           Handover?
+  customRecords      CustomRecord[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields       Json                    @default("{}")
 
@@ -1749,24 +1754,24 @@ enum SalesAssetKind {
 
 /// Proof material to send: case studies, datasheets, presentations (E15-09).
 model SalesAsset {
-  id             String         @id @default(cuid())
-  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  id             String          @id @default(cuid())
+  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   title          String
   kind           SalesAssetKind
   sector         String?
-  productCodes   String[]       @default([])
+  productCodes   String[]        @default([])
   /// Committee roles this material is written for (empty: anyone). Offered first to members
   /// of a buying committee with one of these roles.
   roles          CommitteeRole[] @default([])
   storageKey     String
   size           Int
   mime           String
-  sentCount      Int            @default(0)
+  sentCount      Int             @default(0)
   /// Retired material is no longer offered; links already sent still work.
   retiredAt      DateTime?
   createdById    String?
-  createdAt      DateTime       @default(now())
+  createdAt      DateTime        @default(now())
 
   @@index([organisationId])
 }
@@ -2631,6 +2636,58 @@ model CustomFieldDef {
   updatedAt      DateTime          @updatedAt
 
   @@unique([organisationId, entity, key])
+}
+
+/// E22-01 (ADR-008): a kind of record an organisation defines for itself, beyond the built-in
+/// ones: Policy, Property, Plot, Shipment, Student. Its records are CustomRecord rows.
+model RecordType {
+  id             String         @id @default(cuid())
+  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// Lower-case letters, digits and hyphens: its address (/records/policies). Never changes.
+  key            String
+  nameOne        String
+  nameMany       String
+  /// The built-in records its records may be linked to (recordtypes/types.ts LINK_KEYS).
+  links          String[]       @default([])
+  /// Its fields in order (recordtypes/types.ts RecordField): key, label, type, choices, required.
+  fields         Json           @default("[]")
+  order          Int            @default(0)
+  /// Left out of the menu and of new records; its records are kept.
+  archived       Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  records        CustomRecord[]
+
+  @@unique([organisationId, key])
+  @@index([organisationId, order])
+}
+
+/// E22-01: one record of an organisation's own type. `values` holds its fields, keyed by the
+/// field's key. A record linked to a person or a deal also carries their account, so the same
+/// rule decides who may see it as for the account.
+model CustomRecord {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  typeId         String
+  type           RecordType   @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  name           String
+  accountId      String?
+  account        Account?     @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  contactId      String?
+  contact        Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  opportunityId  String?
+  opportunity    Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  values         Json         @default("{}")
+  createdById    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organisationId, typeId, updatedAt])
+  @@index([accountId])
+  @@index([contactId])
+  @@index([opportunityId])
 }
 
 /// What a merge of duplicates did (E18-04): the record kept, the one merged into it, and a

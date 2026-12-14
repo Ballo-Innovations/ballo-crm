@@ -24,6 +24,8 @@ export type PlanDef = {
   seats: number | null;
   /** Most custom fields across all record types (E18-03); null = no limit. */
   customFields: number | null;
+  /** Most record types of its own an organisation may define (E22-01); null = no limit. */
+  recordTypes: number | null;
   features: Record<PlanFeature, boolean>;
   recommended: boolean;
   /** The bullet list on the plan card. */
@@ -39,6 +41,7 @@ export const PLANS: Record<Plan, PlanDef> = {
     pricePerSeat: 45_000,
     seats: 5,
     customFields: 10,
+    recordTypes: 3,
     features: { ai: false, api: false },
     recommended: false,
     highlights: [
@@ -58,6 +61,7 @@ export const PLANS: Record<Plan, PlanDef> = {
     pricePerSeat: 95_000,
     seats: 25,
     customFields: 50,
+    recordTypes: 15,
     features: { ai: true, api: true },
     recommended: true,
     highlights: [
@@ -75,6 +79,7 @@ export const PLANS: Record<Plan, PlanDef> = {
     pricePerSeat: null,
     seats: null,
     customFields: null,
+    recordTypes: null,
     features: { ai: true, api: true },
     recommended: false,
     highlights: [
@@ -99,6 +104,11 @@ export function seatLimit(plan: Plan): number | null {
 /** Most custom fields a plan allows across leads, accounts, contacts and deals, or null. */
 export function customFieldLimit(plan: Plan): number | null {
   return PLANS[plan].customFields;
+}
+
+/** Most record types of its own a plan allows, or null for no limit. */
+export function recordTypeLimit(plan: Plan): number | null {
+  return PLANS[plan].recordTypes;
 }
 
 export function planAllows(plan: Plan, feature: PlanFeature): boolean {

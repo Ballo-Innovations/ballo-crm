@@ -14,6 +14,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Record types (Settings > Selling > Record types): an admin defines the organisation's own kinds
+  of record, such as policies, properties, plots or shipments, each with its own fields and the
+  records it can be linked to. Every type gets a page in the menu with search, filters and a
+  detail view, and its records show on the account and deal they are linked to, where one can be
+  added already linked. Plans allow 3 types on Starter, 15 on Growth and any number on
+  Enterprise (ADR-008).
 - Forms: the SMS (and email) someone gets after submitting a form, for example after scanning its
   QR code, is now personal: it greets them by first name, and the thank-you text can use
   {first_name}, {name}, {company}, {form} and {business}. A form without thank-you text still

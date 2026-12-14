@@ -4,6 +4,7 @@ import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
 
 import { CustomFieldsTab } from "@/components/customfields/custom-fields-tab";
+import { RecordTypesLoading, RecordTypesTab } from "@/components/recordtypes/record-types-tab";
 import { HandoverTemplates } from "@/components/handover/handover-templates";
 import { WebhooksTab } from "@/components/webhooks/webhooks-tab";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
@@ -17,6 +18,7 @@ import { getLeadSourcesView, listSourceRuns } from "@/modules/leadgen/queries";
 import { listLeadWebhooks } from "@/modules/leadgen/webhooks/queries";
 import { getOrganisationSettings, listInvites } from "@/modules/organisations/queries";
 import { listCustomFields } from "@/modules/customfields/queries";
+import { getRecordTypeSettings } from "@/modules/recordtypes/queries";
 import { CF_ENTITIES, CF_ENTITY_PARAM } from "@/modules/customfields/types";
 import { listHandoverTemplates } from "@/modules/handover/queries";
 import { getLeadProfileView } from "@/modules/lead-profile/queries";
@@ -82,6 +84,7 @@ const GROUPS: SettingsGroup[] = [
       { key: "stages", label: "Pipeline stages" },
       { key: "sectors", label: "Sectors" },
       { key: "fields", label: "Custom fields" },
+      { key: "record-types", label: "Record types" },
       { key: "rules", label: "Recommendations" },
     ],
   },
@@ -245,6 +248,10 @@ export default async function SettingsPage({
               CF_ENTITIES.find((e) => CF_ENTITY_PARAM[e] === raw.ft) ?? "LEAD",
             ).catch(() => "error" as const)}
           />
+        ) : tab === "record-types" ? (
+          <Suspense fallback={<RecordTypesLoading />}>
+            <RecordTypesSection user={user} />
+          </Suspense>
         ) : tab === "handover" ? (
           <HandoverTemplates
             view={await listHandoverTemplates(user).catch(() => "error" as const)}
@@ -312,6 +319,11 @@ async function WebhookSecretsServer({ user }: { user: SessionUser }) {
 /** E18-02: teams and territories, read inside their own loading boundary. */
 async function TeamsSection({ user }: { user: SessionUser }) {
   return <TeamsTab view={await getTeamsSettings(user).catch(() => "error" as const)} />;
+}
+
+/** E22-02: the organisation's own record types, read inside their own loading boundary. */
+async function RecordTypesSection({ user }: { user: SessionUser }) {
+  return <RecordTypesTab view={await getRecordTypeSettings(user).catch(() => "error" as const)} />;
 }
 
 /** Read inside its own boundary, so the tab shows its loading state while the sectors load. */
