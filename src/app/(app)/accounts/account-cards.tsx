@@ -78,7 +78,8 @@ export function AccountCards({
           >
             <span
               className={cn(
-                "absolute top-4 right-4 z-10 flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100",
+                // Touch screens have no hover, so the checkbox always shows there.
+                "absolute top-4 right-4 z-10 flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100",
                 sel && "opacity-100",
               )}
             >
