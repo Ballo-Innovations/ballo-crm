@@ -188,7 +188,12 @@ export function PledgePanel({
                     {fmt.day(p.paidAt ?? p.createdAt, { year: true })}
                   </span>
                   <span className="text-mute">{` · ${methodLabel(p.method)} · ${PAYMENT_STATUS_LABEL[p.status]}`}</span>
-                  {p.receiptNumber && <span className="text-mute">{` · ${p.receiptNumber}`}</span>}
+                  {p.receiptNumber && (
+                    <span className="text-mute">
+                      {" · "}
+                      <span className="whitespace-nowrap">{p.receiptNumber}</span>
+                    </span>
+                  )}
                 </span>
                 <span className="font-semibold tabular-nums">{fmt.money(p.amount)}</span>
               </li>

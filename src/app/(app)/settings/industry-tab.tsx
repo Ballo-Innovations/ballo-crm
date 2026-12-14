@@ -605,10 +605,10 @@ function ApplyPack({ current }: { current: string }) {
     >
       <div>
         <h2 id="ind-apply-h" className="text-lg font-semibold">
-          Start from the {pack.name.toLowerCase()} setup
+          Starter kit: {pack.name}
         </h2>
         <p className="text-mute mt-1 max-w-[720px] text-sm leading-normal">
-          What a {pack.name.toLowerCase()} usually needs, ready to use. Pick the parts you want.
+          What this kind of organisation usually needs, ready to use. Pick the parts you want.
           {parts.length > 0 &&
             " Adding never changes or removes anything you already have, and automations arrive switched off."}
         </p>
@@ -678,7 +678,7 @@ function ApplyPack({ current }: { current: string }) {
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
-        title={`Use the ${pack.name.toLowerCase()} setup?`}
+        title={`Add the ${pack.name} starter kit?`}
         description={
           stages || sectors
             ? "Stages named the same keep their records. A stage that still holds records cannot be removed, so move them first. Sectors in use are archived, not deleted. Anything added is new: nothing else you have changes."

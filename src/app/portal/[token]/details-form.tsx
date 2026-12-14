@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 
 import { AppButton } from "@/components/shared/app-button";
 import { PillField } from "@/components/shared/pill-field";
+import { formatPhone } from "@/modules/accounts/phone";
 import { updatePortalDetailsAction } from "@/modules/portal/actions";
 
 type Contact = { firstName: string; lastName: string; email: string | null; phone: string | null };
@@ -87,7 +88,7 @@ export function DetailsForm({ token, contact }: { token: string; contact: Contac
           name="phone"
           type="tel"
           label="Phone"
-          defaultValue={contact.phone ?? ""}
+          defaultValue={contact.phone ? formatPhone(contact.phone) : ""}
           autoComplete="tel"
           error={errors.phone}
         />

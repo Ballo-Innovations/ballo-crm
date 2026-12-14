@@ -210,6 +210,7 @@ export function PaymentForm({
           link="account"
           name="accountId"
           label={`Who it is from (${w("account", { lower: true })})`}
+          noun={w("account", { lower: true })}
           initial={null}
           error={errors.accountId}
           required

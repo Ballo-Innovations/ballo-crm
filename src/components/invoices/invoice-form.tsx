@@ -193,6 +193,7 @@ export function InvoiceForm({
           link="account"
           name="accountId"
           label={`Who it is for (${w("account", { lower: true })})`}
+          noun={w("account", { lower: true })}
           initial={null}
           error={errors.accountId}
           required

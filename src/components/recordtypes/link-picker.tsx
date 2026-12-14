@@ -19,6 +19,7 @@ export function LinkPicker({
   error,
   locked = false,
   required = false,
+  noun,
 }: {
   link: LinkKey;
   /** The form field: accountId, contactId or opportunityId. */
@@ -31,6 +32,8 @@ export function LinkPicker({
   locked?: boolean;
   /** The form cannot be saved without it, so the label does not say "(optional)". */
   required?: boolean;
+  /** What is searched for, when the label is a question ("Who it is from"): "account". */
+  noun?: string;
 }) {
   const [picked, setPicked] = useState<LinkRef | null>(initial);
   const [q, setQ] = useState("");
@@ -39,6 +42,10 @@ export function LinkPicker({
   const latest = useRef(0);
   const id = useId();
   const listId = `${id}-list`;
+  // An error from the last save stops showing once something is picked, until the next save.
+  const [answered, setAnswered] = useState(false);
+  useEffect(() => setAnswered(false), [error]);
+  const shownError = answered ? undefined : error;
 
   useEffect(() => {
     const term = q.trim();
@@ -58,10 +65,10 @@ export function LinkPicker({
     return () => clearTimeout(t);
   }, [q, link]);
 
-  const lower = label.toLowerCase();
+  const lower = noun ?? label.toLowerCase();
   return (
     <div className="flex flex-col gap-1.5 pt-3" data-link-picker={link}>
-      <label htmlFor={id} className={cn("text-[13px] font-semibold", error && "text-danger")}>
+      <label htmlFor={id} className={cn("text-[13px] font-semibold", shownError && "text-danger")}>
         {locked || required ? label : `${label} (optional)`}
       </label>
       <input type="hidden" name={name} value={picked?.id ?? ""} />
@@ -88,7 +95,7 @@ export function LinkPicker({
           <div
             className={cn(
               "bg-soft focus-within:border-ink focus-within:bg-card flex h-[50px] items-center gap-2 rounded-full border-[1.5px] border-transparent px-[18px]",
-              error && "border-danger",
+              shownError && "border-danger",
             )}
           >
             <Search aria-hidden className="text-mute size-4 shrink-0" />
@@ -122,6 +129,7 @@ export function LinkPicker({
                       onClick={() => {
                         setPicked({ id: o.id, name: o.name });
                         setFound(null);
+                        setAnswered(true);
                       }}
                       className="hover:bg-line flex w-full items-baseline gap-2 rounded-xl px-3 py-2 text-left text-sm"
                     >
@@ -135,7 +143,7 @@ export function LinkPicker({
           </div>
         </>
       )}
-      {error && <span className="text-danger pl-1 text-xs">{error}</span>}
+      {shownError && <span className="text-danger pl-1 text-xs">{shownError}</span>}
     </div>
   );
 }
