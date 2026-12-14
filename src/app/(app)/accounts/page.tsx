@@ -25,7 +25,6 @@ import {
 import { parseEventTypes, parseListParams } from "@/modules/accounts/service";
 
 import {
-  ACCOUNT_SECTIONS,
   ACCOUNTS_VIEW_COOKIE,
   TIMELINE_PAGE,
   type AccountSection,
@@ -77,8 +76,8 @@ export default async function AccountsPage({
   const canAssign = can(user, "records.edit") && mayAssignTo(user, null);
   // E18-02: the list for one team, from ?team=.
   const team = await scopeToTeam(user, raw.team);
-  const section: AccountSection =
-    (openId && ACCOUNT_SECTIONS.find((t) => t.key === raw.section)?.key) || "overview";
+  // Only the New account and New person forms open here now; the account itself has its page.
+  const section = "overview" as AccountSection;
   const eventLimit = Math.min(Math.max(Number(raw.events) || TIMELINE_PAGE, TIMELINE_PAGE), 500);
   const [
     result,

@@ -167,7 +167,7 @@ export function AccountPage({
 
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
-          <EntityAvatar name={account.name} size={64} className="bg-card" />
+          <EntityAvatar name={account.name} size={56} className="bg-card" />
           <div className="min-w-0">
             <h1 className="truncate text-[26px] leading-tight font-bold tracking-tight">
               {account.name}
@@ -189,7 +189,7 @@ export function AccountPage({
               )}
               <span aria-hidden>·</span>
               <span className="text-ink inline-flex items-center gap-1.5">
-                <EntityAvatar name={account.owner} size={22} />
+                <EntityAvatar name={account.owner} size={24} />
                 <span className="sr-only">Owner </span>
                 {account.owner}
               </span>
@@ -596,7 +596,7 @@ function ContactsSummary({
             const name = `${c.firstName} ${c.lastName}`.trim();
             return (
               <li key={c.id} className="flex items-center gap-3 py-1.5">
-                <EntityAvatar name={name} size={36} />
+                <EntityAvatar name={name} size={32} />
                 <span className="min-w-0">
                   <b className="block truncate text-sm font-semibold">{name}</b>
                   <span className="text-mute block truncate text-xs">
