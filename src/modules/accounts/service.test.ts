@@ -1,9 +1,9 @@
-import {
-  summariseAccounts, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 
 import {
+  summariseAccounts,
   DEFAULT_PAGE_SIZE,
   formatHealth,
   kindForConvert,

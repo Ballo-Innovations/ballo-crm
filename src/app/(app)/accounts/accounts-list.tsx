@@ -12,7 +12,6 @@ import { Activity, LayoutGrid, List, Plus, TriangleAlert, Wallet } from "lucide-
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { DockedDrawer, DockedSplit } from "@/components/shared/docked-drawer";
-import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import { EmptyState, LoadingVeil, NoResults } from "@/components/shared/page-states";
