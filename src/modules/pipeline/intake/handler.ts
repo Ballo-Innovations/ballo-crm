@@ -651,6 +651,8 @@ export async function submitWebsiteEnquiry(
     clientKey: string;
     /** Whose form it is: the organisation's slug from the form's address (`/enquiry?org=<slug>`). */
     organisationSlug: string;
+    /** The website script's visitor id, when the form was reached from a tracked site (E17-06). */
+    visitor?: string;
     now?: Date;
     limiter?: RateLimiter;
   },
@@ -693,7 +695,7 @@ export async function submitWebsiteEnquiry(
     return { ok: false, code: "FORBIDDEN", message: FORM_CLOSED_MESSAGE };
   }
 
-  await ingestLead(
+  const outcome = await ingestLead(
     {
       channel: "WEB_FORM",
       company: form.company,
@@ -711,6 +713,12 @@ export async function submitWebsiteEnquiry(
     },
     { actor: null, organisationId: organisation.id, now },
   );
+  if (opts.visitor) {
+    // Their earlier visits to the website now show on the lead. Loaded here: that module
+    // reads leads through this one's filters.
+    const { claimFromIntake } = await import("@/modules/sitevisits/mutations");
+    await claimFromIntake(organisation.id, opts.visitor, outcome, now);
+  }
   return { ok: true };
 }
 

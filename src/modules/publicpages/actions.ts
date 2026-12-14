@@ -52,10 +52,12 @@ export async function submitPublicPageAction(
     startsAt?: string;
     website?: string;
   },
+  visitor?: string,
 ): Promise<PublicResult> {
   try {
     return await submitPublicPage(orgSlug, pageSlug, raw, {
       clientKey: clientKey(await headers()),
+      visitor: typeof visitor === "string" ? visitor : undefined,
     });
   } catch {
     return { ok: false, code: "INTERNAL", message: "That didn't go through. Try again shortly." };

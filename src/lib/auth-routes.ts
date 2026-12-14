@@ -9,6 +9,8 @@
 // BalloCRM's sales form without. It rate-limits and checks a honeypot itself. "/pricing" and "/signup" are
 // the marketing site's way in (ADR-005); sign-up rate-limits itself. "/invite/<token>" is the link
 // in an invitation email (E12-13): the token is the secret, and accepting rate-limits itself.
+// "/t.js" and "/api/v1/track" are the website visitor script and where it posts (E17-06): the
+// site key names the organisation, and the endpoint rate-limits itself.
 const PUBLIC_EXACT = new Set([
   "/",
   "/login",
@@ -17,6 +19,8 @@ const PUBLIC_EXACT = new Set([
   "/enquiry",
   "/forgot-password",
   "/api/v1/health",
+  "/api/v1/track",
+  "/t.js",
   "/openapi.json",
 ]);
 // "/forgot-password" and "/reset-password/<token>" are the self-service reset; requests rate-limit.

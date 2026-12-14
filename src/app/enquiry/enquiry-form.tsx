@@ -22,7 +22,9 @@ export function EnquiryForm({ slug }: { slug?: string }) {
       [...new FormData(e.currentTarget)].map(([k, v]) => [k, String(v)]),
     );
     start(async () => {
-      const res = await submitEnquiryAction(data, slug);
+      // The website script adds its visitor id to links that lead here (E17-06).
+      const visitor = new URLSearchParams(window.location.search).get("bvid") ?? undefined;
+      const res = await submitEnquiryAction(data, slug, visitor);
       if (res.ok) {
         setSent(true);
         return;

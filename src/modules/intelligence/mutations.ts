@@ -359,6 +359,9 @@ export async function runNightlyJob(opts: {
       // Loaded here: that module reaches back into this one through the buying committee.
       const { purgeExpiredRecordings } = await import("@/modules/conversations/mutations");
       await purgeExpiredRecordings(organisationId, now).catch(() => 0);
+      // Website visits past their retention period go (E17-06).
+      const { purgeOldVisits } = await import("@/modules/sitevisits/mutations");
+      await purgeOldVisits(organisationId, now).catch(() => null);
       // The feed is rebuilt from the freshly scored deals (E5-06).
       const insights = await refreshInsights(db, now);
       // Risk flags from confirmed conversation summaries (E16-06). They never change a score.

@@ -54,12 +54,17 @@ export function PublicForm({
       return;
     }
     start(async () => {
-      const res = await submitPublicPageAction(org, slug, {
-        answers,
-        consent: data.get("__consent") === "on",
-        startsAt: time ?? undefined,
-        website: String(data.get("website") ?? ""),
-      });
+      const res = await submitPublicPageAction(
+        org,
+        slug,
+        {
+          answers,
+          consent: data.get("__consent") === "on",
+          startsAt: time ?? undefined,
+          website: String(data.get("website") ?? ""),
+        },
+        new URLSearchParams(window.location.search).get("bvid") ?? undefined,
+      );
       if (res.ok) return void setDone(res.message);
       setErrors(res.fields ?? {});
       setMessage(res.message);

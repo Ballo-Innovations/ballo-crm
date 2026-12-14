@@ -14,6 +14,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Website visitor tracking (Settings, Lead sources): an admin turns it on and pastes one line
+  of script into the organisation's website. A visitor becomes known when they open a tracked
+  link or send a form; their visits, by session and page, then show on the lead or account.
+  The owner is told when a known person comes back to a page marked as high intent. Anonymous
+  visitors are only counted. Do Not Track is honoured, a consent banner is optional, people on
+  the do-not-contact list are not tracked, no IP address is stored and visits go after 180 days.
 - Sequences can now be journeys: people enter by themselves when a lead arrives, a lead
   reaches a status or a deal reaches a stage; a step can branch on a reply, a lead status or a
   deal stage; a person leaves on a reply, a stage change or an opt-out. Brutus drafts one from

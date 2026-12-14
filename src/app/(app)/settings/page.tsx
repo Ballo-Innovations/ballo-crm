@@ -45,8 +45,10 @@ import { IndustryLoading, IndustryTab } from "./industry-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
 import { getBotAdminView } from "@/modules/leadbot/queries";
+import { getSiteTracking } from "@/modules/sitevisits/queries";
 import { getRecordingSettings } from "@/modules/conversations/queries";
 import { LeadBotSection } from "./lead-bot-section";
+import { SiteTrackingSection } from "./site-tracking-section";
 import { LeadSourcesLoading, LeadSourcesTab } from "./lead-sources-tab";
 import { LeadWebhooksLoading, LeadWebhooksSection } from "./lead-webhooks-section";
 import { OrganisationLoading, OrganisationTab } from "./organisation-tab";
@@ -374,6 +376,7 @@ async function LeadSourcesSection({ user, open }: { user: SessionUser; open: str
     <>
       <LeadSourcesTab view={view} runs={runs} />
       <LeadBotSection view={await getBotAdminView(user).catch(() => "error" as const)} />
+      <SiteTrackingSection view={await getSiteTracking(user).catch(() => "error" as const)} />
     </>
   );
 }

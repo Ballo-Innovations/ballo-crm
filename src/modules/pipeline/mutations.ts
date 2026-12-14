@@ -798,16 +798,24 @@ export async function convertLead(user: SessionUser, leadId: string, raw: unknow
               select: { id: true },
             })
           : null;
-        if (!sameEmail) {
-          await tx.contact.create({
-            data: {
-              accountId,
-              ...splitContactName(before.contactName),
-              email: before.email,
-              phone: before.phone,
-            },
-          });
-        }
+        const contactId =
+          sameEmail?.id ??
+          (
+            await tx.contact.create({
+              data: {
+                accountId,
+                ...splitContactName(before.contactName),
+                email: before.email,
+                phone: before.phone,
+              },
+              select: { id: true },
+            })
+          ).id;
+        // E17-06: their website visits follow them from the lead to the contact.
+        await tx.siteVisitor.updateMany({
+          where: { leadId },
+          data: { leadId: null, contactId },
+        });
         const opp = await tx.opportunity.create({
           data: {
             accountId,

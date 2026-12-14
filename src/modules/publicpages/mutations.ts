@@ -144,7 +144,14 @@ export async function submitPublicPage(
     startsAt?: string;
     website?: string;
   },
-  opts: { clientKey: string; now?: Date; limiter?: RateLimiter; sendDeps?: Partial<RegistryDeps> },
+  opts: {
+    clientKey: string;
+    /** The website script's visitor id, when the page was reached from a tracked site (E17-06). */
+    visitor?: string;
+    now?: Date;
+    limiter?: RateLimiter;
+    sendDeps?: Partial<RegistryDeps>;
+  },
 ): Promise<PublicResult> {
   const now = opts.now ?? new Date();
   const hit = (opts.limiter ?? pageLimiter).hit(
@@ -218,6 +225,10 @@ export async function submitPublicPage(
     { actor: null, organisationId, now },
   );
   const suppressed = outcome.kind === "SUPPRESSED";
+  if (opts.visitor) {
+    const { claimFromIntake } = await import("@/modules/sitevisits/mutations");
+    await claimFromIntake(organisationId, opts.visitor, outcome, now);
+  }
   const leadId = "leadId" in outcome ? outcome.leadId : null;
   const accountId = outcome.kind === "EXISTING_CONTACT" ? outcome.accountId : null;
 

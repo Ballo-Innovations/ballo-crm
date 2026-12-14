@@ -40,6 +40,7 @@ import { NextStepLine } from "@/components/tasks/next-step";
 import { FilesPanel } from "@/components/files/files-panel";
 import { NextActionCard } from "@/components/nextaction/next-action-card";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
+import { VisitsPanel } from "@/components/sitevisits/visits-panel";
 import { cn } from "@/lib/utils";
 import { leadHintsAction, readCardAction } from "@/modules/assist/actions";
 import { leadChecks } from "@/modules/assist/service";
@@ -497,6 +498,7 @@ export function LeadsList({
             <div className="flex flex-col gap-4">
               <LeadDetails lead={current} />
               <LeadReach key={`reach-${current.id}`} leadId={current.id} />
+              <VisitsPanel key={`visits-${current.id}`} type="lead" id={current.id} />
               <NextActionCard key={`nba-${current.id}`} type="lead" id={current.id} />
               <TasksPanel key={`tasks-${current.id}`} type="lead" id={current.id} />
               <FilesPanel key={`files-${current.id}`} type="lead" id={current.id} />
@@ -975,6 +977,7 @@ function LeadEditor({
       )}
       <NurtureControls key={`nurture-${lead.id}-${lead.status}`} lead={lead} />
       <LeadReach key={`reach-${lead.id}`} leadId={lead.id} />
+      <VisitsPanel key={`visits-${lead.id}`} type="lead" id={lead.id} />
       <NextActionCard key={`nba-${lead.id}`} type="lead" id={lead.id} />
       <TasksPanel key={`tasks-${lead.id}`} type="lead" id={lead.id} />
       <FilesPanel key={`files-${lead.id}`} type="lead" id={lead.id} />

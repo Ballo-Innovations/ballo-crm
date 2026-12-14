@@ -20,11 +20,13 @@ import type { EnquiryResult } from "./types";
 export async function submitEnquiryAction(
   input: Record<string, string>,
   slug?: string,
+  visitor?: string,
 ): Promise<EnquiryResult> {
   try {
     return await submitWebsiteEnquiry(input, {
       clientKey: clientKey(await headers()),
       organisationSlug: slug ?? getEnv().PLATFORM_ORG_SLUG,
+      visitor: typeof visitor === "string" ? visitor : undefined,
     });
   } catch {
     // Never show a database or config error to the public.

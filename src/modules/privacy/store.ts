@@ -176,7 +176,13 @@ export async function exportLeadData(db: TenantClient, leadIds: string[]) {
   if (!leadIds.length) return [];
   return db.lead.findMany({
     where: { id: { in: leadIds } },
-    include: { evidence: true, messages: true, identities: true },
+    // E17-06: with the pages they opened on the organisation's website.
+    include: {
+      evidence: true,
+      messages: true,
+      identities: true,
+      siteVisitors: { select: { firstSeenAt: true, lastSeenAt: true, views: true } },
+    },
     orderBy: { createdAt: "asc" },
   });
 }
@@ -243,6 +249,8 @@ export async function eraseLeadData(
     .map((e) => e.id);
   if (naming.length) await tx.leadEvidence.deleteMany({ where: { id: { in: naming } } });
   await tx.leadIdentity.deleteMany({ where: { leadId: { in: keptIds } } });
+  // E17-06: their website visits go too (the views go with the visitor).
+  await tx.siteVisitor.deleteMany({ where: { leadId: { in: keptIds } } });
   for (const l of kept) {
     const enrichment = withoutPersonalEnrichment(l.enrichment);
     await tx.lead.update({
