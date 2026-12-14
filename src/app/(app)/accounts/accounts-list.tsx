@@ -4,10 +4,10 @@ import type { LabelGroups } from "@/modules/industry/types";
 import { useIndustry, useVocabulary, useWord } from "@/components/industry/industry-provider";
 import { withArticle } from "@/modules/industry/service";
 import type { SeverityCount } from "@/modules/cases/types";
-import { useOptimistic, useTransition, useRef } from "react";
+import { useOptimistic, useTransition, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
-import { Plus } from "lucide-react";
+import { LayoutGrid, List, Plus } from "lucide-react";
 
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
@@ -26,7 +26,6 @@ import {
 } from "@/components/customfields/custom-list";
 import { Pagination } from "@/components/shared/pagination";
 import { useSectors } from "@/components/sectors/sectors-provider";
-import { Pill } from "@/components/shared/pills";
 import { useFormat } from "@/components/shared/organisation-locale";
 import { listParamsToQuery, toggleSort } from "@/modules/accounts/service";
 import { sectorFilterOptions } from "@/modules/sectors/service";
@@ -40,7 +39,13 @@ import {
   type AccountRow,
   type AccountSection as Section,
   type AccountSortKey,
+  type AccountsView,
+  ACCOUNTS_VIEW_COOKIE,
 } from "@/modules/accounts/types";
+
+import { AccountCards } from "./account-cards";
+import { BulkBar } from "./bulk-bar";
+import { LifecycleStatus } from "./lifecycle-status";
 
 import { AccountDrawer, type OverviewState } from "./account-drawer";
 import { AccountForm } from "./account-form";
@@ -83,6 +88,22 @@ function Money({ ngwee }: { ngwee: number }) {
   return <span title={fmt.money(ngwee)}>{fmt.moneyCompact(ngwee)}</span>;
 }
 
+/** Engagement as a short bar and its number; lime from 75 up. */
+function EngagementBar({ value }: { value: number }) {
+  const v = Math.max(0, Math.min(100, value));
+  return (
+    <span className="inline-flex items-center justify-end gap-2">
+      <span aria-hidden className="bg-soft block h-1.5 w-12 overflow-hidden rounded-full">
+        <span
+          className={cn("block h-full rounded-full", v >= 75 ? "bg-signal" : "bg-ink")}
+          style={{ width: `${v}%` }}
+        />
+      </span>
+      <span className="min-w-6 tabular-nums">{v}</span>
+    </span>
+  );
+}
+
 const COLUMNS = ({
   tier: TIER_LABEL,
   lifecycle: LIFECYCLE_LABEL,
@@ -109,7 +130,9 @@ const COLUMNS = ({
     key: "lifecycle",
     header: "Lifecycle",
     sortKey: "lifecycle",
-    cell: (r) => <Pill strong={r.lifecycle === "AT_RISK"}>{LIFECYCLE_LABEL[r.lifecycle]}</Pill>,
+    cell: (r) => (
+      <LifecycleStatus lifecycle={r.lifecycle} label={LIFECYCLE_LABEL[r.lifecycle]} />
+    ),
   },
   { key: "owner", header: "Owner", sortKey: "owner", lowPriority: true, cell: (r) => r.owner },
   {
@@ -135,7 +158,7 @@ const COLUMNS = ({
     sortKey: "engagement",
     numeric: true,
     lowPriority: true,
-    cell: (r) => r.engagementScore,
+    cell: (r) => <EngagementBar value={r.engagementScore} />,
   },
 ];
 
@@ -164,6 +187,9 @@ export function AccountsList({
   editFields = null,
   owners = [],
   openCases = [],
+  view: viewMode = "list",
+  canAssign = false,
+  assignOwners = [],
 }: {
   params: AccountListParams;
   result: AccountListResult;
@@ -191,6 +217,12 @@ export function AccountsList({
   canContact?: boolean;
   /** Sync the account to eSPF (E9-07). */
   canSyncEspf?: boolean;
+  /** List or cards; from the URL, else the user's last choice (cookie). */
+  view?: AccountsView;
+  /** The user may change account owners in bulk (managers and admins). */
+  canAssign?: boolean;
+  /** Who accounts may be handed to, for the bulk owner change. */
+  assignOwners?: { id: string; name: string }[];
 }) {
   const vocabulary = useVocabulary();
   const w = useWord();
@@ -279,6 +311,24 @@ export function AccountsList({
       setSectionView(tab);
       router.replace(url, { scroll: false });
     });
+  }
+
+  // Ticked accounts (R5 multi-select); only those on the current page count.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const onPage = new Set(result.rows.map((r) => r.id));
+  const selected = new Set([...picked].filter((id) => onPage.has(id)));
+  const selectedArr = result.rows.filter((r) => selected.has(r.id)).reduce((a, r) => a + r.arr, 0);
+  function togglePick(id: string) {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setPicked(next);
+  }
+  const shownView: AccountsView = view.view === "cards" ? "cards" : viewMode;
+  function setViewMode(next: AccountsView) {
+    // Remembered for next time; the URL carries it now so the server loads what cards need.
+    document.cookie = `${ACCOUNTS_VIEW_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+    go({ view: next === "cards" ? "cards" : undefined }, true);
   }
 
   const clearAll = () => go({ q: "", sector: [], tier: [], lifecycle: [], cf: undefined });
@@ -405,7 +455,49 @@ export function AccountsList({
                 onChange={(cols) => go({ cols }, true)}
               />
               <ExportCsvButton entity="accounts" query={listParamsToQuery(view)} />
+              <div
+                role="group"
+                aria-label="Show as"
+                className="bg-soft flex h-10 shrink-0 items-center rounded-full p-1"
+              >
+                {(
+                  [
+                    ["list", "List", List],
+                    ["cards", "Cards", LayoutGrid],
+                  ] as const
+                ).map(([key, label, Icon]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={shownView === key}
+                    onClick={() => setViewMode(key)}
+                    className={cn(
+                      "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors",
+                      shownView === key
+                        ? "bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]"
+                        : "text-mute hover:text-ink",
+                    )}
+                  >
+                    <Icon aria-hidden className="size-3.5" />
+                    {label}
+                  </button>
+                ))}
+              </div>
             </FilterBar>
+
+            {selected.size > 0 && (
+              <BulkBar
+                ids={[...selected]}
+                arr={selectedArr}
+                owners={assignOwners}
+                canAssign={canAssign}
+                onClear={() => setPicked(new Set())}
+                onDone={() => {
+                  setPicked(new Set());
+                  router.refresh();
+                }}
+              />
+            )}
 
             <LoadingVeil loading={pending} label="Loading accounts">
               {result.total === 0 ? (
@@ -418,8 +510,20 @@ export function AccountsList({
                   }
                   onClear={clearAll}
                 />
+              ) : shownView === "cards" ? (
+                <AccountCards
+                  rows={result.rows}
+                  labels={vocabulary.labels}
+                  openId={openView}
+                  onOpen={setOpen}
+                  selected={selected}
+                  onToggle={togglePick}
+                />
               ) : (
                 <DataTable
+                  variant="lines"
+                  selected={selected}
+                  onSelectedChange={setPicked}
                   label="Accounts"
                   rows={result.rows}
                   columns={[

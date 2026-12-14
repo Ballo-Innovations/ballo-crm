@@ -41,7 +41,8 @@ export type RowAction<T> = {
 /**
  * DataTable per the design system: separated rounded `--soft` rows, checkbox column,
  * ⋯ row menu. On phones rows become stacked cards. Selection and the open row are
- * controlled by the page.
+ * controlled by the page. `variant="lines"` (accounts, R5 design) drops the grey row blocks
+ * for flat rows split by hairlines, a square hover band and a lime tint on selected rows.
  */
 export function DataTable<T>({
   label,
@@ -57,6 +58,7 @@ export function DataTable<T>({
   compact,
   sort,
   onSortChange,
+  variant = "rows",
 }: {
   /** Accessible name, e.g. "Leads". */
   label: string;
@@ -74,7 +76,10 @@ export function DataTable<T>({
   /** The current sort; the page sorts the rows (usually on the server). */
   sort?: TableSort;
   onSortChange?: (key: string) => void;
+  /** "rows": separated rounded grey rows (default). "lines": flat rows with dividers. */
+  variant?: "rows" | "lines";
 }) {
+  const lines = variant === "lines";
   const cols = columns.filter((c) => !(compact && c.lowPriority));
   const selectable = !!selected && !!onSelectedChange;
   const all = rows.length > 0 && rows.every((r) => selected?.has(getRowId(r)));
@@ -92,10 +97,20 @@ export function DataTable<T>({
     <>
       <table
         aria-label={label}
-        className="hidden w-full border-separate border-spacing-y-2 md:table"
+        className={cn(
+          "hidden w-full md:table",
+          lines ? "border-collapse" : "border-separate border-spacing-y-2",
+        )}
       >
         <thead>
-          <tr className="text-mute text-left text-xs [&>th:first-child]:pl-6 [&>th:last-child]:pr-6">
+          <tr
+            className={cn(
+              "text-mute text-left text-xs",
+              lines
+                ? "border-line border-b [&>th]:pb-2.5 [&>th:first-child]:pl-3 [&>th:last-child]:pr-3"
+                : "[&>th:first-child]:pl-6 [&>th:last-child]:pr-6",
+            )}
+          >
             {selectable && (
               <th className="w-10 px-3.5 font-medium">
                 <Box
@@ -168,17 +183,26 @@ export function DataTable<T>({
           {rows.map((row) => {
             const id = getRowId(row);
             const open = openId === id;
+            const isSel = selectable && selected!.has(id);
             return (
               <tr
                 key={id}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
                 aria-selected={selectable ? selected!.has(id) : undefined}
                 className={cn(
-                  "bg-soft hover:bg-line text-sm transition-colors duration-150 [&>td]:py-4 [&>td:first-child]:rounded-l-2xl [&>td:first-child]:pl-6 [&>td:last-child]:rounded-r-2xl [&>td:last-child]:pr-6",
+                  lines
+                    ? cn(
+                        "border-line text-sm transition-colors duration-150 not-last:border-b [&>td]:py-3 [&>td:first-child]:pl-3 [&>td:last-child]:pr-3",
+                        isSel ? "bg-signal/25 hover:bg-signal/35" : "hover:bg-main",
+                        open && "[&>td]:shadow-[inset_0_2px_0_var(--ink),inset_0_-2px_0_var(--ink)]",
+                      )
+                    : cn(
+                        "bg-soft hover:bg-line text-sm transition-colors duration-150 [&>td]:py-4 [&>td:first-child]:rounded-l-2xl [&>td:first-child]:pl-6 [&>td:last-child]:rounded-r-2xl [&>td:last-child]:pr-6",
+                        // rounded 2px ring: inset shadows on the cells follow their radii
+                        open &&
+                          "[&>td]:shadow-[inset_0_2px_0_var(--ink),inset_0_-2px_0_var(--ink)] [&>td:first-child]:shadow-[inset_2px_2px_0_var(--ink),inset_0_-2px_0_var(--ink)] [&>td:last-child]:shadow-[inset_-2px_2px_0_var(--ink),inset_0_-2px_0_var(--ink)]",
+                      ),
                   onRowClick && "cursor-pointer",
-                  // rounded 2px ring: inset shadows on the cells follow their radii
-                  open &&
-                    "[&>td]:shadow-[inset_0_2px_0_var(--ink),inset_0_-2px_0_var(--ink)] [&>td:first-child]:shadow-[inset_2px_2px_0_var(--ink),inset_0_-2px_0_var(--ink)] [&>td:last-child]:shadow-[inset_-2px_2px_0_var(--ink),inset_0_-2px_0_var(--ink)]",
                 )}
               >
                 {selectable && (
@@ -229,7 +253,7 @@ export function DataTable<T>({
       </table>
 
       {/* phone: stacked cards */}
-      <ul aria-label={label} className="flex flex-col gap-2 md:hidden">
+      <ul aria-label={label} className={cn("flex flex-col md:hidden", !lines && "gap-2")}>
         {rows.map((row) => {
           const id = getRowId(row);
           return (
@@ -238,8 +262,13 @@ export function DataTable<T>({
               className={cn(
                 // The title button stretches over the whole card (its ::after), so a tap anywhere
                 // opens the row; the checkbox, menu and any link in a cell sit above it.
-                "bg-soft relative rounded-2xl px-6 py-4",
-                onRowClick && "active:bg-line transition-colors",
+                lines
+                  ? cn(
+                      "border-line relative px-2 py-3.5 not-last:border-b",
+                      selectable && selected!.has(id) && "bg-signal/25",
+                    )
+                  : "bg-soft relative rounded-2xl px-6 py-4",
+                onRowClick && (lines ? "active:bg-main transition-colors" : "active:bg-line transition-colors"),
                 openId === id && "outline-ink outline-2 -outline-offset-2",
               )}
             >

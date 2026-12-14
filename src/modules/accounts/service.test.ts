@@ -20,6 +20,20 @@ import {
 // E2-01: accounts list - paginated, sortable, searchable, filtered by sector, tier and lifecycle.
 
 describe("parseListParams", () => {
+  it("reads a selection of ids and the cards view, and writes them back", () => {
+    const p = parseListParams({ ids: "abc123, def_456,bad id!,abc123", view: "cards" });
+    expect(p.ids).toEqual(["abc123", "def_456"]);
+    expect(p.view).toBe("cards");
+    expect(listParamsToQuery(p)).toMatchObject({ ids: "abc123,def_456", view: "cards" });
+  });
+
+  it("ignores an unknown view and caps the ids", () => {
+    const many = Array.from({ length: 600 }, (_, i) => `id${i}`).join(",");
+    const p = parseListParams({ ids: many, view: "grid" });
+    expect(p.ids).toHaveLength(500);
+    expect(p.view).toBeUndefined();
+  });
+
   it("defaults to page 1 of 25, sorted by ARR, highest first", () => {
     expect(parseListParams({})).toEqual({
       q: "",
