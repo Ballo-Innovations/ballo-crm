@@ -37,7 +37,7 @@ describe("localiseNav (E20-04, E20-06)", () => {
       "keyAccounts",
     ]);
     expect(titles(nav)).not.toContain("Contracts");
-    expect(tabs(nav, "/dashboard")).toEqual(["Executive", "Sales", "Insights"]);
+    expect(tabs(nav, "/dashboard")).toEqual(["Executive", "Sales", "Team", "Insights"]);
     expect(tabs(nav, "/accounts")).toEqual(["All accounts", "Products"]);
   });
 });
