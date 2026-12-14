@@ -60,6 +60,7 @@ import {
   type MailboxProviderKey,
   type TimelineDraft,
 } from "./service";
+import { bounceOf } from "./sending";
 import {
   disconnectSchema,
   fullBodySchema,
@@ -126,7 +127,7 @@ export type MailboxDeps = {
   now?: Date;
 };
 
-function resolve(deps: MailboxDeps) {
+export function resolve(deps: MailboxDeps) {
   const config = deps.config ?? mailboxConfig();
   const http = deps.http ?? createFetchHttpClient();
   const now = deps.now ?? new Date();
@@ -139,7 +140,7 @@ export const redirectUri = (appUrl: string, provider: MailboxProviderKey): strin
   `${appUrl}/mailbox/${provider}/callback`;
 
 /** A failure in words for the person, never the provider's raw text or a token. */
-function problemText(err: unknown, provider: MailboxProviderKey): string {
+export function problemText(err: unknown, provider: MailboxProviderKey): string {
   const status = err instanceof IntegrationError ? err.httpStatus : undefined;
   if (status === 400 || status === 401 || status === 403) {
     return `${PROVIDER_LABEL[provider]} no longer lets us read this mailbox. Connect it again.`;
@@ -293,7 +294,7 @@ type Connection = {
 };
 
 /** A usable access token, renewed and stored again when it is about to run out. */
-async function accessToken(
+export async function accessToken(
   db: TenantClient,
   organisationId: string,
   conn: Connection,
@@ -377,6 +378,17 @@ async function knownPeople(db: TenantClient, addresses: string[]): Promise<Map<s
   return known;
 }
 
+/** A hard bounce: the address is marked invalid on every contact and lead that has it. */
+export async function markBounced(db: TenantClient, address: string, at: Date): Promise<number> {
+  const where = { email: { equals: address, mode: "insensitive" as const } };
+  const data = { emailInvalid: address, emailInvalidAt: at };
+  const [contacts, leads] = await Promise.all([
+    db.contact.updateMany({ where, data }),
+    db.lead.updateMany({ where, data }),
+  ]);
+  return contacts.count + leads.count;
+}
+
 type Candidate = {
   kind: SyncedItemKind;
   externalId: string;
@@ -455,6 +467,13 @@ export async function syncMailbox(
 
     const candidates: Candidate[] = [];
     for (const m of mail) {
+      // E14-10: a returned-mail notice marks the address on its record; it is never an event.
+      const bounce = bounceOf(m);
+      if (bounce) {
+        if (bounce.hard && bounce.address) await markBounced(db, bounce.address, m.at);
+        out.skipped += 1;
+        continue;
+      }
       if (mailSkip(m, internal)) {
         out.skipped += 1;
         continue;
@@ -773,24 +792,32 @@ export async function saveMailboxOptions(user: SessionUser, raw: unknown) {
   const db = tenantDb(user.organisationId);
   const before = await db.mailboxConnection.findFirst({
     where: { id: input.connectionId, userId: user.id },
-    select: { id: true, syncMail: true, syncCalendar: true },
+    select: { id: true, syncMail: true, syncCalendar: true, sendAs: true },
   });
   if (!before) throw new AppError("NOT_FOUND", "That mailbox is not connected.");
-  const data = { syncMail: input.syncMail, syncCalendar: input.syncCalendar };
+  const data = {
+    syncMail: input.syncMail,
+    syncCalendar: input.syncCalendar,
+    sendAs: input.sendAs ?? before.sendAs,
+  };
   return withAudit(
     {
       actor: user,
       entity: "MailboxConnection",
       entityId: before.id,
       action: "UPDATE",
-      before: { syncMail: before.syncMail, syncCalendar: before.syncCalendar },
+      before: {
+        syncMail: before.syncMail,
+        syncCalendar: before.syncCalendar,
+        sendAs: before.sendAs,
+      },
       after: data,
     },
     () =>
       db.mailboxConnection.update({
         where: { id: before.id },
         data,
-        select: { id: true, ...{ syncMail: true, syncCalendar: true } },
+        select: { id: true, syncMail: true, syncCalendar: true, sendAs: true },
       }),
   );
 }

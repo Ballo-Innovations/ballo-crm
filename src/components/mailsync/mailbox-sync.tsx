@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, EyeOff, Mail, RefreshCw } from "lucide-react";
+import { CalendarDays, EyeOff, Mail, RefreshCw, Send } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
@@ -87,7 +87,10 @@ export function MailboxSync() {
       router.refresh();
     });
 
-  const options = (c: MailboxRow, patch: Partial<Pick<MailboxRow, "syncMail" | "syncCalendar">>) =>
+  const options = (
+    c: MailboxRow,
+    patch: Partial<Pick<MailboxRow, "syncMail" | "syncCalendar" | "sendAs">>,
+  ) =>
     start(async () => {
       const res = await saveMailboxOptionsAction({
         connectionId: c.id,
@@ -210,6 +213,23 @@ export function MailboxSync() {
                     />
                     <CalendarDays aria-hidden className="size-4" />
                     <span>Meetings with contacts and open leads</span>
+                  </label>
+                  <label className="flex items-start gap-3 text-sm">
+                    <Switch
+                      checked={c.sendAs}
+                      disabled={busy}
+                      onCheckedChange={(on) => options(c, { sendAs: on })}
+                      aria-label="Send my email from this mailbox"
+                    />
+                    <Send aria-hidden className="mt-0.5 size-4" />
+                    <span>
+                      Send my email from this mailbox
+                      <span className="text-mute block text-xs">
+                        {c.sendAs
+                          ? `Email you send from threads, templates and sequences goes out as ${c.address}. Sent ${c.sent.hour} of ${c.sent.hourLimit} this hour, ${c.sent.day} of ${c.sent.dayLimit} today. Past the limit a sequence waits.`
+                          : "Off: your email goes out through the shared sender."}
+                      </span>
+                    </span>
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {c.status === "ERROR" ? (

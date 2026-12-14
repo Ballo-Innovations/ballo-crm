@@ -9,6 +9,8 @@ export const mailboxOptionsSchema = z.object({
   connectionId: z.string().min(1),
   syncMail: z.boolean(),
   syncCalendar: z.boolean(),
+  /** E14-10: send the user's email from this mailbox. Left out: unchanged. */
+  sendAs: z.boolean().optional(),
 });
 
 export const disconnectSchema = z.object({
@@ -27,6 +29,10 @@ export type MailboxRow = {
   status: MailboxStatus;
   syncMail: boolean;
   syncCalendar: boolean;
+  /** E14-10: the user's email from the CRM goes out from this mailbox. */
+  sendAs: boolean;
+  /** Sent from it through the CRM in the last hour and day, with the limits. */
+  sent: { hour: number; day: number; hourLimit: number; dayLimit: number };
   lastSyncAt: Date | null;
   lastError: string | null;
   /** How many items on the timeline came from this mailbox. */

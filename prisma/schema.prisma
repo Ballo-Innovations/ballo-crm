@@ -592,6 +592,9 @@ model Contact {
   lastName             String
   title                String?
   email                String?
+  /// E14-10: the address a hard bounce came back for. Invalid while it is still the email.
+  emailInvalid         String?
+  emailInvalidAt       DateTime?
   phone                String?
   influence            Int                 @default(3) // 1-5
   stance               Stance              @default(NEUTRAL)
@@ -628,6 +631,9 @@ model Lead {
   company                String
   contactName            String
   email                  String?
+  /// E14-10: the address a hard bounce came back for. Invalid while it is still the email.
+  emailInvalid           String?
+  emailInvalidAt         DateTime?
   phone                  String?
   /// The key of one of the organisation's sectors (SectorOption, E12-15).
   sector                 String?
@@ -2350,6 +2356,8 @@ model MailboxConnection {
   /// E17-05: what the user chose to sync.
   syncMail        Boolean         @default(true)
   syncCalendar    Boolean         @default(true)
+  /// E14-10: the user's email from the CRM goes out from this mailbox, as them.
+  sendAs          Boolean         @default(false)
   /// Mail and meetings up to here have been read.
   syncedTo        DateTime?
   lastSyncAt      DateTime?
@@ -2383,11 +2391,15 @@ model SyncedItem {
   leadMessageId  String?
   /// The user took it back out: it is gone from the record and must not return.
   private        Boolean           @default(false)
+  /// E14-10: set on mail the CRM sent through this mailbox. Counted for the hourly and daily
+  /// limits, and known so the sync does not add the sent copy again.
+  sentAt         DateTime?
   syncedAt       DateTime          @default(now())
 
   @@unique([connectionId, externalId])
   @@index([organisationId])
   @@index([organisationId, kind, externalId])
+  @@index([connectionId, sentAt])
 }
 
 /// A browser seen on the organisation's website (E17), matched to a lead, contact or account

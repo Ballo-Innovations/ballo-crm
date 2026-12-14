@@ -376,6 +376,7 @@ export function googleConnector(
             "Precedence",
             "Auto-Submitted",
             "Sensitivity",
+            "X-Failed-Recipients",
           ]) {
             u.searchParams.append("metadataHeaders", h);
           }
@@ -409,6 +410,9 @@ export function googleConnector(
           list: headers.has("list-unsubscribe"),
           automated: precedence === "bulk" || precedence === "list" || auto !== "no",
           private: sensitivity === "private" || sensitivity === "company-confidential",
+          failedRecipients: parseAddressList(headers.get("x-failed-recipients")).map(
+            (p) => p.address,
+          ),
         });
       }
       return out;

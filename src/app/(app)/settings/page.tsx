@@ -37,6 +37,7 @@ import { getBotSettings } from "@/modules/whatsapp/bot-store";
 import { getWhatsAppView } from "@/modules/whatsapp/store";
 
 import { CommsTab } from "./comms-tab";
+import { SendingDomainsSection } from "./sending-domains-section";
 import { ApiKeysTab } from "./api-keys-tab";
 import { DoNotContactLoading, DoNotContactTab } from "./do-not-contact-tab";
 import { AuditTab } from "./audit-tab";
@@ -45,6 +46,7 @@ import { IndustryLoading, IndustryTab } from "./industry-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
 import { getBotAdminView } from "@/modules/leadbot/queries";
+import { getSendingDomains } from "@/modules/mailsync/dns";
 import { getSiteTracking } from "@/modules/sitevisits/queries";
 import { getRecordingSettings } from "@/modules/conversations/queries";
 import { LeadBotSection } from "./lead-bot-section";
@@ -278,7 +280,12 @@ export default async function SettingsPage({
             <WhatsAppSection user={user} />
           </Suspense>
         ) : tab === "comms" ? (
-          <CommsTab rules={await getCommsRules(user).catch(() => "error" as const)} />
+          <>
+            <CommsTab rules={await getCommsRules(user).catch(() => "error" as const)} />
+            <SendingDomainsSection
+              domains={await getSendingDomains(user).catch(() => "error" as const)}
+            />
+          </>
         ) : tab === "webhooks" ? (
           <WebhooksTab view={await listWebhookEndpoints(user).catch(() => "error" as const)} />
         ) : tab === "api" ? (

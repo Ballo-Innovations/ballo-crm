@@ -28,6 +28,8 @@ export type MailItem = {
   automated: boolean;
   /** Marked private or confidential in the mailbox. */
   private: boolean;
+  /** On a returned-mail notice: who it could not reach, when the provider says (E14-10). */
+  failedRecipients?: string[];
 };
 
 export type MeetingItem = {

@@ -20,6 +20,7 @@ import { leadReadFilter, REVIEWED_ONLY } from "@/modules/pipeline/queries";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { getAdapter, type RegistryDeps } from "@/modules/integrations/registry";
 import type { AdapterResult } from "@/modules/integrations/types";
+import { sendUserEmail, type SendDeps } from "@/modules/mailsync/send";
 import { findSuppression } from "@/modules/privacy/store";
 
 import { channelsFor, markedRead, outboundTitle, resendContent, withDelivery } from "./service";
@@ -39,7 +40,7 @@ import {
   type SendOutcome,
 } from "./types";
 
-export type MessageDeps = Partial<RegistryDeps>;
+export type MessageDeps = SendDeps;
 
 type Recipient = { name: string; phone: string | null; email: string | null };
 
@@ -74,7 +75,13 @@ async function deliver(
   content: { subject: string | null; body: string },
   deps: MessageDeps,
 ): Promise<Delivery & { logId: string | null }> {
-  const opts = { ...deps, organisationId: user.organisationId };
+  const opts: Partial<RegistryDeps> & { organisationId: string } = {
+    config: deps.config,
+    http: deps.http,
+    log: deps.log,
+    now: deps.now,
+    organisationId: user.organisationId,
+  };
   const fromResult = (
     res: AdapterResult<{ id?: string; messageId?: string; status?: MessageStatus }>,
     // Email answers with an id only: the send was accepted (a refusal throws), so it is Sent.
@@ -110,11 +117,13 @@ async function deliver(
       );
     case "email":
       return fromResult(
-        await getAdapter("email", opts).send({
-          to: to.email ?? "",
-          subject: content.subject ?? "",
-          text: content.body,
-        }),
+        // E14-10: as the user, from their own mailbox, when they connected one for sending.
+        await sendUserEmail(
+          user.organisationId,
+          user.id,
+          { to: to.email ?? "", subject: content.subject ?? "", text: content.body },
+          deps,
+        ),
         "SENT",
       );
   }

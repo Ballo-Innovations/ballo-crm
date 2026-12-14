@@ -23,6 +23,7 @@ import { assertOrganisationWritable } from "@/lib/organisation";
 import { accountReadFilter, assertCan, type RbacUser } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { mailboxSendWait } from "@/modules/mailsync/send";
 import { sendMessage, sendToLead } from "@/modules/messages/mutations";
 import { BULK_MAX } from "@/modules/messages/types";
 import {
@@ -546,6 +547,18 @@ export async function runDueSequenceSteps(
         },
       });
     } else {
+      // E14-10: at the sender's own mailbox limit an email step waits its turn, it does not fail.
+      if (
+        step.action === SequenceAction.SEND_TEMPLATE &&
+        step.template &&
+        CHANNEL_OF[step.template.channel] === "email"
+      ) {
+        const wait = await mailboxSendWait(organisationId, actor.id, now);
+        if (wait) {
+          await db.sequenceEnrolment.update({ where: { id: e.id }, data: { nextRunAt: wait } });
+          continue;
+        }
+      }
       const outcome = await runStep(actor, e, step, now);
       await db.sequenceEvent.create({
         data: {

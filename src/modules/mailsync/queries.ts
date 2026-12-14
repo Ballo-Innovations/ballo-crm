@@ -11,6 +11,7 @@ import { tenantDb } from "@/lib/tenant-db";
 
 import { providerAvailable } from "./connector";
 import { mailboxConfig, type MailboxDeps } from "./mutations";
+import { SEND_LIMITS } from "./sending";
 import type { MailboxView, SyncedRow } from "./types";
 
 const RECENT = 15;
@@ -34,9 +35,19 @@ export async function getMailboxView(user: RbacUser, deps: MailboxDeps = {}): Pr
         status: true,
         syncMail: true,
         syncCalendar: true,
+        sendAs: true,
         lastSyncAt: true,
         lastError: true,
-        _count: { select: { items: { where: { private: false } } } },
+        _count: {
+          select: {
+            items: {
+              where: {
+                private: false,
+                OR: [{ eventId: { not: null } }, { leadMessageId: { not: null } }],
+              },
+            },
+          },
+        },
       },
     }),
     db.syncedItem.findMany({
@@ -50,6 +61,16 @@ export async function getMailboxView(user: RbacUser, deps: MailboxDeps = {}): Pr
       select: { id: true, kind: true, eventId: true, leadMessageId: true },
     }),
   ]);
+  const now = deps.now ?? new Date();
+  const sent = connections.length
+    ? await db.syncedItem.findMany({
+        where: {
+          connectionId: { in: connections.map((c) => c.id) },
+          sentAt: { gt: new Date(now.getTime() - 86_400_000) },
+        },
+        select: { connectionId: true, sentAt: true },
+      })
+    : [];
   const eventIds = items.flatMap((i) => (i.eventId ? [i.eventId] : []));
   const messageIds = items.flatMap((i) => (i.leadMessageId ? [i.leadMessageId] : []));
   const [events, messages] = await Promise.all([
@@ -115,7 +136,19 @@ export async function getMailboxView(user: RbacUser, deps: MailboxDeps = {}): Pr
       google: hasKey && providerAvailable("google", settings),
       microsoft: hasKey && providerAvailable("microsoft", settings),
     },
-    connections: connections.map(({ _count, ...c }) => ({ ...c, added: _count.items })),
+    connections: connections.map(({ _count, ...c }) => {
+      const times = sent.filter((s) => s.connectionId === c.id).map((s) => s.sentAt!.getTime());
+      return {
+        ...c,
+        added: _count.items,
+        sent: {
+          hour: times.filter((t) => t > now.getTime() - 3_600_000).length,
+          day: times.length,
+          hourLimit: SEND_LIMITS[c.provider].hour,
+          dayLimit: SEND_LIMITS[c.provider].day,
+        },
+      };
+    }),
     recent,
     fullBody: org.syncFullBody,
     canSetFullBody: user.role === "ADMIN",

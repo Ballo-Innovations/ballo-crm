@@ -14,6 +14,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Send from your own mailbox: with a connected mailbox, a person can turn on "Send my email from
+  this mailbox" and their email from threads, templates and sequences goes out as them; replies
+  land on the same thread. Without it, email goes through the shared sender as before. Sends
+  are limited per person per hour and per day, and a sequence waits at the limit. A hard bounce
+  marks the address on the record and stops further sends to it. Settings, Messaging rules
+  shows SPF, DKIM and DMARC for each sending domain and what to fix.
 - Mailbox and calendar sync (Engagement, Mailbox sync): each person can connect their own
   Google or Microsoft mailbox and calendar. Email and meetings with a contact or an open lead
   are added to that record once, whoever's mailbox they came from, and count toward
