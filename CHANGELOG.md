@@ -14,6 +14,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Nine more industries (Settings > Industry & wording): banking and lending, insurance, retail
+  and wholesale, mining, agriculture, construction, trade and logistics, media and advertising,
+  hospitality and travel, each with its own words, stages and sectors.
+- Every industry now comes with a ready setup you can add in one step: its record types (an
+  insurer gets Policies and Claims, a freight company Shipments and Lanes), extra fields, a
+  second pipeline where the work has one, automations, message templates and reports. Adding
+  never changes what you already have, and automations arrive switched off.
 - Several pipelines (Settings > Selling > Pipeline stages): an admin adds a second way of
   selling, such as renewals or tenders, with its own stages and its own names for won and lost.
   The Pipeline page shows a tab per pipeline, and each deal stays on the board of the pipeline

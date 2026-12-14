@@ -7,6 +7,8 @@ import { z } from "zod";
 
 import { goalUnitSchema, type GoalUnit } from "@/lib/goal-unit";
 
+import { KIT_PARTS, type KitPart } from "./kits";
+
 import { stageSettingsSchema } from "@/modules/pipeline/types";
 import { proposedSectorsSchema } from "@/modules/sectors/types";
 
@@ -201,7 +203,19 @@ export const applyPackSchema = z.object({
   pack: z.string({ error: "Pick an industry." }).trim().min(1, "Pick an industry."),
   stages: z.boolean().default(false),
   sectors: z.boolean().default(false),
+  /** E22-06: the parts of the pack's kit to add (record types, fields, pipelines and so on). */
+  kit: z.array(z.enum(KIT_PARTS)).max(KIT_PARTS.length).default([]),
 });
+
+/** What applying one part of a kit did. */
+export type KitPartResult = {
+  added: number;
+  /** Already there under the same name, so left as it is. */
+  skipped: number;
+  /** True when the plan's limit stopped the rest from being added. */
+  limited: boolean;
+};
+export type KitResult = Partial<Record<KitPart, KitPartResult>>;
 
 /** Settings, Set up with Brutus: the organisation in its own words. */
 export const draftProfileSchema = z.object({

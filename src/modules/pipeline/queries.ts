@@ -446,6 +446,16 @@ export async function getPipelines(db: TenantClient): Promise<PipelineDef[]> {
 }
 
 /**
+ * The main pipeline's stages on their own (E22-05): what onboarding and an industry pack
+ * replace, leaving any other pipeline as it is.
+ */
+export async function getMainStageConfig(db: TenantClient): Promise<StageConfig> {
+  const [all, pipelines] = await Promise.all([getStageConfig(db), getPipelines(db)]);
+  const main = pickPipeline(pipelines, MAIN_PIPELINE);
+  return stagesOfPipeline(all, main.key, main);
+}
+
+/**
  * What Settings, Pipeline stages shows (E12-17, E12-18, E22-05, ADMIN only): the organisation's
  * pipelines, and for the one picked every stage in order, whether it still has the standard
  * stages it started with, and how many deals each stage holds, because a stage that holds deals

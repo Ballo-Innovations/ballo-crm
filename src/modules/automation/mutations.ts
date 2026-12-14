@@ -26,7 +26,7 @@ import {
   type DraftRule,
 } from "./draft";
 import { getRuleOptions, RULE_FIELDS, RULE_MANAGERS, type SavedRule } from "./queries";
-import { STARTER_RULES, type Action, type Conditions } from "./service";
+import { STARTER_RULES, type Action, type Conditions, type StarterRule } from "./service";
 import { ruleIdSchema, ruleInputSchemaFor, ruleSentenceSchema } from "./types";
 
 const NAME_TAKEN = "Another rule already has this name.";
@@ -199,15 +199,21 @@ export async function deleteRule(user: SessionUser, rawId: unknown): Promise<{ i
   return { id: before.id };
 }
 
-/** Adds the starter rules not there yet (by name), switched off. Returns how many were added. */
-export async function addStarterRules(user: SessionUser): Promise<number> {
+/**
+ * Adds the starter rules not there yet (by name), switched off. Returns how many were added.
+ * E22-06: an industry pack passes its own list.
+ */
+export async function addStarterRules(
+  user: SessionUser,
+  rules: readonly StarterRule[] = STARTER_RULES,
+): Promise<number> {
   assertRole(user, RULE_MANAGERS);
   const db = tenantDb(user.organisationId);
   const have = new Set(
     (await db.automationRule.findMany({ select: { name: true } })).map((r) => r.name.toLowerCase()),
   );
   let added = 0;
-  for (const starter of STARTER_RULES) {
+  for (const starter of rules) {
     if (have.has(starter.name.toLowerCase())) continue;
     await withAudit<SavedRule>(
       {

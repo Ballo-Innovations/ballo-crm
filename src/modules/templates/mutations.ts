@@ -18,7 +18,7 @@ import {
   TEMPLATE_MANAGERS,
   type SavedTemplate,
 } from "./queries";
-import { STARTER_TEMPLATES } from "./service";
+import { STARTER_TEMPLATES, type StarterTemplate } from "./service";
 import { templateIdSchema, templateInputSchema } from "./types";
 
 const NAME_TAKEN = "Another template already has this name.";
@@ -177,7 +177,11 @@ export async function deleteTemplate(user: SessionUser, rawId: unknown): Promise
  * Adds the starter templates the organisation does not have yet (matched by name), so it is
  * safe to run again. Returns how many were added.
  */
-export async function addStarterTemplates(user: SessionUser): Promise<number> {
+export async function addStarterTemplates(
+  user: SessionUser,
+  /** E22-06: an industry pack passes its own list. */
+  templates: readonly StarterTemplate[] = STARTER_TEMPLATES,
+): Promise<number> {
   assertRole(user, TEMPLATE_MANAGERS);
   const db = tenantDb(user.organisationId);
   const have = new Set(
@@ -186,7 +190,7 @@ export async function addStarterTemplates(user: SessionUser): Promise<number> {
     ),
   );
   let added = 0;
-  for (const starter of STARTER_TEMPLATES) {
+  for (const starter of templates) {
     if (have.has(starter.name.toLowerCase())) continue;
     await withAudit<SavedTemplate>(
       {

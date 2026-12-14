@@ -86,6 +86,7 @@ describe("tabsFor", () => {
     expect(tabsFor(dashboard, "MANAGER").map((t) => t.title)).toEqual([
       "Executive",
       "Sales",
+      "Team",
       "Forecast",
       "Insights",
     ]);
