@@ -54,6 +54,7 @@ CREATE TABLE "ConversationSummary" (
     "organisationId" TEXT NOT NULL DEFAULT current_setting('app.organisation_id'::text),
     "engagementEventId" TEXT NOT NULL,
     "summary" TEXT NOT NULL,
+    "lines" JSONB NOT NULL DEFAULT '[]',
     "nextSteps" JSONB NOT NULL DEFAULT '[]',
     "objections" JSONB NOT NULL DEFAULT '[]',
     "peopleNamed" JSONB NOT NULL DEFAULT '[]',

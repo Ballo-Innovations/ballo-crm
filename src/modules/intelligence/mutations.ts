@@ -354,6 +354,11 @@ export async function runNightlyJob(opts: {
       const contracts = await runContractJobs(organisationId, now);
       // Owners hear about invoices past their due date, once a week each (E21-16).
       const invoiceReminders = await runInvoiceReminders(organisationId, now);
+      // Recordings past the organisation's retention period are removed (E16-05). A store
+      // that is down leaves them for tomorrow and never fails the job.
+      // Loaded here: that module reaches back into this one through the buying committee.
+      const { purgeExpiredRecordings } = await import("@/modules/conversations/mutations");
+      await purgeExpiredRecordings(organisationId, now).catch(() => 0);
       // The feed is rebuilt from the freshly scored deals (E5-06).
       const insights = await refreshInsights(db, now);
       // Recommendations and Focus List one-liners, so every screen has its text (E10-02).

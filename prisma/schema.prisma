@@ -3329,6 +3329,8 @@ model ConversationSummary {
   engagementEventId String          @unique
   engagementEvent   EngagementEvent @relation(fields: [engagementEventId], references: [id], onDelete: Cascade)
   summary           String
+  /// The summary's lines, each { text, segment }.
+  lines             Json            @default("[]")
   nextSteps         Json            @default("[]")
   objections        Json            @default("[]")
   peopleNamed       Json            @default("[]")

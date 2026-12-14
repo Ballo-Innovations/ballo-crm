@@ -18,6 +18,7 @@ import { assertCan } from "@/lib/rbac";
 import { planAllows } from "@/lib/plans";
 import { parseInput } from "@/lib/validation";
 import type { FileStore } from "@/modules/contracts/storage";
+import { eraseAccountConversations } from "@/modules/conversations/mutations";
 import { accountFiles, eraseAccountFiles } from "@/modules/files/mutations";
 import { assertSeatFree } from "@/modules/organisations/mutations";
 import { normalizePhone } from "@/modules/accounts/phone";
@@ -307,6 +308,8 @@ export async function eraseAccount(
       });
       // E15-06: files may hold personal data, so they go too, from the store and the list.
       const filesDeleted = await eraseAccountFiles(db, accountId, deps.store);
+      // E16-05: recordings, transcripts and summaries hold what the person said, so they go.
+      await eraseAccountConversations(db, accountId, deps.store);
       return { contactsErased: count, filesDeleted };
     },
   );

@@ -45,6 +45,7 @@ import { IndustryLoading, IndustryTab } from "./industry-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
 import { getBotAdminView } from "@/modules/leadbot/queries";
+import { getRecordingSettings } from "@/modules/conversations/queries";
 import { LeadBotSection } from "./lead-bot-section";
 import { LeadSourcesLoading, LeadSourcesTab } from "./lead-sources-tab";
 import { LeadWebhooksLoading, LeadWebhooksSection } from "./lead-webhooks-section";
@@ -284,6 +285,7 @@ export default async function SettingsPage({
           <PrivacyTab
             accounts={await listAccountsForPrivacy(user)}
             requests={await listDataRequests(user).catch(() => "error" as const)}
+            recording={await getRecordingSettings(user).catch(() => "error" as const)}
           />
         ) : tab === "keys" ? (
           <ApiKeysTab

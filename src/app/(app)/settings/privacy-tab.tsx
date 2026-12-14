@@ -19,6 +19,7 @@ import type { DataRequestRow } from "@/modules/privacy/types";
 import { ConsentToggle } from "../accounts/consent-toggle";
 
 import { DataRequestsCard } from "./data-requests-card";
+import { RecordingSection, type RecordingSettings } from "./recording-section";
 
 type PrivacyAccount = {
   id: string;
@@ -34,10 +35,13 @@ type PrivacyAccount = {
 export function PrivacyTab({
   accounts,
   requests,
+  recording,
 }: {
   accounts: PrivacyAccount[];
   /** E21-22: the log of requests people have made. */
   requests: DataRequestRow[] | "error";
+  /** E16-05: whether recordings are kept, and for how long. */
+  recording: RecordingSettings | "error";
 }) {
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
   const [erasing, setErasing] = useState(false);
@@ -134,8 +138,9 @@ export function PrivacyTab({
                   {account._count.contacts === 1 ? "contact" : "contacts"}, deals, contracts,
                   invoices and payments. Erase replaces each contact&apos;s name with
                   &quot;Erased&quot; and removes email, phone and title, and deletes the files on
-                  the account and its deals and its mobile money numbers; deals, contracts,
-                  invoices, payments and the signed record stay.
+                  the account and its deals, its call and meeting recordings, transcripts and
+                  summaries, and its mobile money numbers; deals, contracts, invoices, payments and
+                  the signed record stay.
                 </p>
               </>
             )}
@@ -144,6 +149,8 @@ export function PrivacyTab({
       </section>
 
       <PersonSection />
+
+      <RecordingSection settings={recording} />
 
       <section
         aria-labelledby="dp-policy"
@@ -169,6 +176,25 @@ export function PrivacyTab({
           </li>
           <li>
             Every export and erase is recorded in the audit log, without the personal data itself.
+          </li>
+        </ul>
+        <h3 className="mt-3 font-semibold">What is recorded from calls and meetings</h3>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            Recording is off unless an administrator turns it on above. A recording is kept only
+            when the person keeping it confirms the other person was told.
+          </li>
+          <li>
+            Kept with a call or meeting: the recording (when there is one), the transcript or the
+            notes pasted in, and a summary with next steps, objections and the people named. Each
+            summary line shows the words it came from.
+          </li>
+          <li>
+            A recording is played only to people who can open the account it is on. It is removed at
+            the end of the period set above; the transcript and summary stay on the timeline.
+          </li>
+          <li>
+            Erasing an account removes its recordings, transcripts and summaries with the rest.
           </li>
         </ul>
         <h3 className="mt-3 font-semibold">What the lead engine collects</h3>

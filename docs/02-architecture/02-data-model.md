@@ -238,7 +238,7 @@ ticket changes the schema. Every table carries `organisationId` with the tenant 
 | --- | --- |
 | `CallRecording` | One per `EngagementEvent`: the MinIO key, type, size, duration, `consentRecorded`, who uploaded it and `expiresAt` (the organisation's retention period). |
 | `Transcript` | One per event: `segments` Json (`[{ at, speaker, text }]`), `language`, `source` (`RECORDING` or `PASTED`). |
-| `ConversationSummary` | One per event: `summary`, and Json lists `nextSteps`, `objections`, `peopleNamed`, `riskFlags`, each line with the index of the transcript segment it came from. `confirmedAt` is set when the rep has checked it; only confirmed summaries feed the risk rules. |
+| `ConversationSummary` | One per event: `summary` (the paragraph shown on the timeline), and Json lists `lines`, `nextSteps`, `objections`, `peopleNamed`, `riskFlags`, each line with the index of the transcript segment it came from. `confirmedAt` is set when the rep has checked it; only confirmed summaries feed the risk rules. |
 | `KnowledgeGap` | A question the knowledge base could not answer: `question`, `normalised` (unique per organisation, so a repeat raises `timesAsked`), `askedById`, `channel`, `resolvedAt`. |
 | `AgentHandover` | The agent passing a lead to a person: `leadId`, `summary`, `reason`, `sourceKey`, `bookingId`, `at`. |
 
