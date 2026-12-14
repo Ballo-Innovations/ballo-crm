@@ -47,8 +47,8 @@ export function whatsappConfig(): WhatsAppConfig {
     mode: env.INTEGRATION_MODE,
     balloads: {
       appEnv: env.APP_ENV,
-      apiUrl: env.BALLOADS_API_URL,
-      apiKey: env.BALLOADS_API_KEY,
+      apiUrl: env.BALLOADS_WHATSAPP_API_URL ?? env.BALLOADS_API_URL,
+      apiKey: env.BALLOADS_WHATSAPP_API_KEY ?? env.BALLOADS_API_KEY,
       allowLive: env.BALLOADS_ALLOW_LIVE === "true",
     },
     appUrl: env.NEXTAUTH_URL.replace(/\/+$/, ""),

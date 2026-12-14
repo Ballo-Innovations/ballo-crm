@@ -27,6 +27,9 @@ const envSchema = z.object({
   BALLOADS_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
   BALLOADS_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   BALLOADS_WEBHOOK_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  // WhatsApp may use another BalloAds environment; each falls back to the BALLOADS_API_* value.
+  BALLOADS_WHATSAPP_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
+  BALLOADS_WHATSAPP_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   // "true" lets a live BalloAds key (ba_live_...) send outside prod: real messages, real credits.
   // Off by default so a copied prod key never sends from dev or stage by accident.
   BALLOADS_ALLOW_LIVE: z.preprocess(blankToUndefined, z.enum(["true", "false"]).default("false")),

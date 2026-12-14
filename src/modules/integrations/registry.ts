@@ -39,6 +39,8 @@ export type RegistryConfig = {
   /** Base URL of the mock-integrations service. */
   integrationsUrl: string;
   balloads: BalloAdsSettings;
+  /** WhatsApp may run on a different BalloAds environment than SMS and email (dev: BalloAds dev). */
+  balloadsWhatsApp?: BalloAdsSettings;
   /** Lipila payments (E12-10). Left out (tests of other adapters): not configured. */
   lipila?: LipilaSettings;
   timeoutMs?: number;
@@ -81,6 +83,13 @@ export function configFromEnv(): RegistryConfig {
       webhookSecret: env.BALLOADS_WEBHOOK_SECRET,
       allowLive: env.BALLOADS_ALLOW_LIVE === "true",
     },
+    balloadsWhatsApp: {
+      appEnv: env.APP_ENV,
+      apiUrl: env.BALLOADS_WHATSAPP_API_URL ?? env.BALLOADS_API_URL,
+      apiKey: env.BALLOADS_WHATSAPP_API_KEY ?? env.BALLOADS_API_KEY,
+      webhookSecret: env.BALLOADS_WEBHOOK_SECRET,
+      allowLive: env.BALLOADS_ALLOW_LIVE === "true",
+    },
     lipila: {
       appEnv: env.APP_ENV,
       apiUrl: env.LIPILA_API_URL,
@@ -119,7 +128,10 @@ export function createAdapter<N extends AdapterName>(name: N, deps: RegistryDeps
     const live: Pick<AdapterMap, BalloAdsAdapterName> = {
       sms: new BalloAdsSmsAdapter(opts),
       email: new BalloAdsEmailAdapter(opts),
-      whatsapp: new BalloAdsWhatsAppAdapter(opts),
+      whatsapp: new BalloAdsWhatsAppAdapter({
+        ...opts,
+        settings: config.balloadsWhatsApp ?? config.balloads,
+      }),
     };
     return live[name as BalloAdsAdapterName] as AdapterMap[N];
   }
