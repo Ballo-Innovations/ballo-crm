@@ -90,7 +90,7 @@ export async function runWhatsAppBot(
     const db = tenantDb(organisationId);
     const org = await db.organisation.findFirst({
       where: { id: organisationId },
-      select: { whatsappBot: true, timeZone: true },
+      select: { whatsappBot: true, timeZone: true, name: true },
     });
     const config = readBotConfig(org?.whatsappBot);
     if (!config.enabled) return { replied: false, reason: "OFF" };
@@ -135,7 +135,12 @@ export async function runWhatsAppBot(
     const send =
       deps.send ??
       (async (to: string, body: string) => {
-        const res = await getAdapter("whatsapp", { organisationId }).send({ to, title: "", body });
+        // The title is required: the business name heads the reply.
+        const res = await getAdapter("whatsapp", { organisationId }).send({
+          to,
+          title: org?.name ?? "Reply",
+          body,
+        });
         return res.ok
           ? { id: res.data.id, failed: res.data.status === "FAILED" }
           : { id: null, failed: true };

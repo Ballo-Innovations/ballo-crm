@@ -166,7 +166,7 @@ export function WhatsAppTab({ view }: { view: WhatsAppView | "error" }) {
           config_id: signup.configId,
           response_type: "code",
           override_default_response_type: true,
-          extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
+          extras: { setup: {}, featureType: "", sessionInfoVersion: signup.sessionInfoVersion },
         },
       );
     } catch (err) {

@@ -7,7 +7,6 @@ import {
   type BalloAdsSettings,
 } from "./adapters/balloads";
 import { LipilaPaymentsAdapter, type LipilaSettings } from "./adapters/lipila";
-import { OwnNumberWhatsAppAdapter, type OwnNumber } from "./adapters/meta-whatsapp";
 import {
   MockEmailAdapter,
   MockErpAdapter,
@@ -299,30 +298,21 @@ function unavailable<N extends AdapterName>(name: N, message: string): AdapterMa
  * `AdapterResult`; it never throws, also when the configuration is broken. The log row belongs
  * to `organisationId` (ADR-005). Tests pass `deps` with their own log writer instead.
  */
-function ownNumberWhatsApp(
-  fallback: AdapterMap["whatsapp"],
-  organisationId: string,
-  deps: RegistryDeps,
-  sender?: () => Promise<OwnNumber | null>,
+/**
+ * WhatsApp sends name the CRM workspace, so BalloAds sends from the number the workspace
+ * connected through it (Settings > WhatsApp). BalloAds ignores a workspace without one.
+ */
+function forWorkspace(
+  adapter: AdapterMap["whatsapp"],
+  workspaceId: string,
 ): AdapterMap["whatsapp"] {
-  return new OwnNumberWhatsAppAdapter({
-    fallback,
-    // Loaded on use: the store reads the database, which the registry's unit tests never touch.
-    sender:
-      sender ??
-      (() => import("@/modules/whatsapp/store").then((m) => m.ownWhatsAppSender(organisationId))),
-    http: deps.http,
-    graphUrl: process.env.META_GRAPH_URL || "https://graph.facebook.com/v21.0",
-    timeoutMs: deps.config.timeoutMs,
-  });
+  return { send: (msg) => adapter.send({ ...msg, workspaceId }) };
 }
 
 export function getAdapter<N extends AdapterName>(
   name: N,
   deps: Partial<RegistryDeps> & {
     organisationId?: string;
-    /** Tests: the organisation's own WhatsApp number, instead of reading it from the database. */
-    ownWhatsApp?: () => Promise<OwnNumber | null>;
   } = {},
 ): SafeAdapter<N> {
   const log = deps.log ?? orgLog(deps.organisationId);
@@ -331,13 +321,10 @@ export function getAdapter<N extends AdapterName>(
     const resolved = resolveDeps({ ...deps, log, now });
     const provider = providerFor(name, resolved.config.mode);
     let adapter = createAdapter(name, resolved);
-    // WhatsApp goes from the organisation's own number once it has connected one (live mode).
     if (name === "whatsapp" && resolved.config.mode === "live" && deps.organisationId) {
-      adapter = ownNumberWhatsApp(
+      adapter = forWorkspace(
         adapter as AdapterMap["whatsapp"],
         deps.organisationId,
-        resolved,
-        deps.ownWhatsApp,
       ) as AdapterMap[N];
     }
     return wrap(name, adapter, provider, resolved);

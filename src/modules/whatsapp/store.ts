@@ -10,47 +10,48 @@ import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 import { createFetchHttpClient } from "@/modules/integrations/http";
 import { toJson } from "@/modules/integrations/log";
-import { toFailure } from "@/modules/integrations/service";
-import type { HttpClient, HttpResponse } from "@/modules/integrations/types";
-import {
-  disconnectChannel,
-  openToken,
-  sealToken,
-  type ChannelDeps,
-} from "@/modules/leadgen/channels/store";
+import { checkBalloAdsSettings, joinUrl } from "@/modules/integrations/service";
+import type { AppEnvName, HttpClient, HttpResponse } from "@/modules/integrations/types";
+import { acceptedWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 
 import {
-  graphVersionOf,
-  isAlreadyRegistered,
-  metaFailureMessage,
+  failureMessage,
   numberHealth,
-  signupAvailable,
-  twoStepPin,
+  readSignupConfig,
+  readWorkspaceNumber,
+  workspaceWebhookUrl,
+  type SignupConfig,
+  type WorkspaceNumber,
 } from "./service";
 import { completeSignupSchema, type CompleteSignupResult, type WhatsAppView } from "./types";
 
-const DEFAULT_GRAPH_URL = "https://graph.facebook.com/v21.0";
 export const WHATSAPP_LOG_ADAPTER = "WHATSAPP";
+
+/** BalloAds' workspace WhatsApp endpoints (it holds the Meta app and every number's token). */
+const PATHS = {
+  config: "/v1/messaging/whatsapp/workspaces/embedded-signup/config",
+  workspace: (id: string) => `/v1/messaging/whatsapp/workspaces/${encodeURIComponent(id)}`,
+};
 
 export type WhatsAppConfig = {
   mode: "mock" | "live";
-  appId?: string;
-  appSecret?: string;
-  configId?: string;
-  graphUrl: string;
-  /** LEADGEN_ENCRYPTION_KEY, which seals every channel token. */
-  key?: string;
+  balloads: { appEnv: AppEnvName; apiUrl?: string; apiKey?: string; allowLive?: boolean };
+  /** The app's public address, for the webhook BalloAds forwards replies to. */
+  appUrl: string;
+  timeoutMs?: number;
 };
 
 export function whatsappConfig(): WhatsAppConfig {
   const env = getEnv();
   return {
     mode: env.INTEGRATION_MODE,
-    appId: env.META_APP_ID,
-    appSecret: env.META_APP_SECRET,
-    configId: env.META_WHATSAPP_CONFIG_ID,
-    graphUrl: (env.META_GRAPH_URL ?? DEFAULT_GRAPH_URL).replace(/\/+$/, ""),
-    key: env.LEADGEN_ENCRYPTION_KEY,
+    balloads: {
+      appEnv: env.APP_ENV,
+      apiUrl: env.BALLOADS_API_URL,
+      apiKey: env.BALLOADS_API_KEY,
+      allowLive: env.BALLOADS_ALLOW_LIVE === "true",
+    },
+    appUrl: env.NEXTAUTH_URL.replace(/\/+$/, ""),
   };
 }
 
@@ -58,7 +59,8 @@ export type WhatsAppDeps = {
   config?: WhatsAppConfig;
   http?: HttpClient;
   now?: Date;
-  random?: () => number;
+  /** Tests: the secret BalloAds signs forwarded replies with, instead of reading it. */
+  webhookSecret?: string;
 };
 
 function log(organisationId: string, status: "OK" | "FAILED", payload: Record<string, unknown>) {
@@ -69,39 +71,85 @@ function log(organisationId: string, status: "OK" | "FAILED", payload: Record<st
     .catch(() => undefined);
 }
 
-/** Settings, WhatsApp: the organisation's own number, if any, and whether one can be connected. */
+/** One call to BalloAds with the CRM's API key. Network failures become a person-readable error. */
+async function balloads(
+  config: WhatsAppConfig,
+  http: HttpClient,
+  method: "GET" | "PUT" | "DELETE",
+  path: string,
+  body?: unknown,
+): Promise<HttpResponse> {
+  let target: { apiUrl: string; apiKey: string };
+  try {
+    target = checkBalloAdsSettings({ ...config.balloads });
+  } catch {
+    throw new AppError("VALIDATION", "BalloAds isn't set up on this server.");
+  }
+  const { apiUrl, apiKey } = target;
+  try {
+    return await http({
+      method,
+      url: joinUrl(apiUrl, path),
+      headers: { "x-api-key": apiKey },
+      ...(body === undefined ? {} : { body }),
+      timeoutMs: config.timeoutMs ?? 30_000,
+    });
+  } catch {
+    throw new AppError("INTERNAL", "Couldn't reach BalloAds. Try again in a moment.");
+  }
+}
+
+const ok = (res: HttpResponse) => res.status >= 200 && res.status < 300;
+
+/** BalloAds' Embedded Signup settings; null when it is off or cannot be reached. */
+async function signupConfig(
+  config: WhatsAppConfig,
+  http: HttpClient,
+): Promise<SignupConfig | null> {
+  if (config.mode === "mock")
+    return {
+      appId: "mock-app",
+      configId: "mock-config",
+      graphVersion: "v22.0",
+      sessionInfoVersion: "3",
+    };
+  try {
+    const res = await balloads(config, http, "GET", PATHS.config);
+    return ok(res) ? readSignupConfig(res.body) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Settings, WhatsApp: the workspace's own number, if any, and whether one can be connected. */
 export async function getWhatsAppView(
   user: SessionUser,
   deps: WhatsAppDeps = {},
 ): Promise<WhatsAppView> {
   assertCan(user, "admin.manage");
   const config = deps.config ?? whatsappConfig();
+  const http = deps.http ?? createFetchHttpClient();
   const now = deps.now ?? new Date();
-  const available = signupAvailable(config);
-  const rows = await tenantDb(user.organisationId).channelConnection.findMany({
-    where: { provider: "WHATSAPP" },
-    select: {
-      id: true,
-      externalAccountId: true,
-      phoneNumberId: true,
-      displayPhoneNumber: true,
-      verifiedName: true,
-      tokenExpiresAt: true,
-      updatedAt: true,
-    },
-    orderBy: { updatedAt: "desc" },
-  });
+  const [signup, rows] = await Promise.all([
+    signupConfig(config, http),
+    tenantDb(user.organisationId).channelConnection.findMany({
+      where: { provider: "WHATSAPP" },
+      select: {
+        id: true,
+        externalAccountId: true,
+        phoneNumberId: true,
+        displayPhoneNumber: true,
+        verifiedName: true,
+        tokenExpiresAt: true,
+        updatedAt: true,
+      },
+      orderBy: { updatedAt: "desc" },
+    }),
+  ]);
   const sender = rows.find((r) => r.phoneNumberId);
   return {
-    available,
-    signup: available
-      ? {
-          appId: config.appId ?? "mock-app",
-          configId: config.configId ?? "mock-config",
-          graphVersion: graphVersionOf(config.graphUrl),
-          mock: config.mode === "mock",
-        }
-      : null,
+    available: !!signup,
+    signup: signup ? { ...signup, mock: config.mode === "mock" } : null,
     number: sender
       ? {
           id: sender.id,
@@ -118,16 +166,11 @@ export async function getWhatsAppView(
   };
 }
 
-function ok(res: HttpResponse, what: string): Record<string, unknown> {
-  if (res.status >= 200 && res.status < 300) return (res.body ?? {}) as Record<string, unknown>;
-  throw new AppError("VALIDATION", `${what}: ${metaFailureMessage(res.body)}`);
-}
-
 /**
- * Finishes Embedded Signup (ADMIN only): swaps Meta's code for a long-lived token, subscribes the
- * app to the business account's webhooks (so replies and delivery receipts arrive), registers the
- * number for the Cloud API and stores it with its sealed token. From then on WhatsApp messages
- * go from this number. Audited without the token. In mock mode Meta is not called.
+ * Finishes Embedded Signup (ADMIN only): BalloAds swaps Meta's code for a long-lived token,
+ * subscribes the business account to webhooks, registers the number and keeps its token. It
+ * forwards replies and receipts to this workspace's BalloAds webhook, signed with the workspace's
+ * secret. Here we keep the number (no token) so Settings can show it. Audited.
  */
 export async function completeWhatsAppSignup(
   actor: SessionUser,
@@ -137,12 +180,10 @@ export async function completeWhatsAppSignup(
   assertCan(actor, "admin.manage");
   const input = parseInput(completeSignupSchema, raw);
   const config = deps.config ?? whatsappConfig();
-  if (!signupAvailable(config) || !config.key)
-    throw new AppError("VALIDATION", "Connecting a WhatsApp number isn't set up on this server.");
+  const http = deps.http ?? createFetchHttpClient();
   const organisationId = actor.organisationId;
-  const now = deps.now ?? new Date();
 
-  // A business account belongs to one organisation only.
+  // A business account belongs to one workspace only (a platform lookup).
   const where = {
     provider_externalAccountId: { provider: "WHATSAPP" as const, externalAccountId: input.wabaId },
   };
@@ -153,107 +194,58 @@ export async function completeWhatsAppSignup(
       "That WhatsApp Business account is connected to another workspace. Disconnect it there first.",
     );
 
-  let token: string;
-  let expiresAt: Date | null = null;
-  let phoneRegistered = true;
-  let displayPhoneNumber: string | null = null;
-  let verifiedName: string | null = null;
-  if (config.mode === "mock") {
-    token = `mock-token-${input.phoneNumberId}`;
-    displayPhoneNumber = "+260 97 000 0000";
-    const org = await db.organisation.findUnique({
-      where: { id: organisationId },
-      select: { name: true },
-    });
-    verifiedName = org?.name ?? null;
-  } else {
-    const http = deps.http ?? createFetchHttpClient();
-    const g = config.graphUrl;
-    const auth = (t: string) => ({ authorization: `Bearer ${t}` });
-    try {
-      const q = (extra: Record<string, string>) =>
-        new URLSearchParams({
-          client_id: config.appId!,
-          client_secret: config.appSecret!,
-          ...extra,
-        }).toString();
-      const short = ok(
-        await http({ method: "GET", url: `${g}/oauth/access_token?${q({ code: input.code })}` }),
-        "Meta didn't accept the sign-in",
-      );
-      token = String(short.access_token ?? "");
-      if (!token) throw new AppError("VALIDATION", "Meta didn't return an access token.");
-      let expiresIn = Number(short.expires_in) || 0;
-      // Embedded Signup can hand out a short-lived token: swap it for a 60-day one when allowed.
-      if (!expiresIn || expiresIn < 86_400) {
-        const long = await http({
-          method: "GET",
-          url: `${g}/oauth/access_token?${q({ grant_type: "fb_exchange_token", fb_exchange_token: token })}`,
-        }).catch(() => null);
-        const body = (long?.body ?? {}) as Record<string, unknown>;
-        if (long && long.status < 300 && typeof body.access_token === "string") {
-          token = body.access_token;
-          expiresIn = Number(body.expires_in) || 0;
-        }
-      }
-      expiresAt = expiresIn > 0 ? new Date(now.getTime() + expiresIn * 1000) : null;
+  const org = await db.organisation.findUniqueOrThrow({
+    where: { id: organisationId },
+    select: { slug: true, name: true },
+  });
 
-      ok(
-        await http({
-          method: "POST",
-          url: `${g}/${input.wabaId}/subscribed_apps`,
-          headers: auth(token),
-          body: {},
-        }),
-        "Meta didn't subscribe the account to replies",
+  let number: WorkspaceNumber;
+  if (config.mode === "mock") {
+    number = {
+      phoneNumberId: input.phoneNumberId,
+      businessAccountId: input.wabaId,
+      displayPhoneNumber: "+260 97 000 0000",
+      verifiedName: org.name,
+      tokenExpiresAt: null,
+      phoneRegistered: true,
+    };
+  } else {
+    const secret =
+      deps.webhookSecret ?? (await acceptedWebhookSecrets(organisationId, "BALLOADS"))[0];
+    if (!secret)
+      throw new AppError(
+        "VALIDATION",
+        "Make this workspace's BalloAds webhook secret first (Settings > Integrations), so replies can come back.",
       );
-      const reg = await http({
-        method: "POST",
-        url: `${g}/${input.phoneNumberId}/register`,
-        headers: auth(token),
-        body: {
-          messaging_product: "whatsapp",
-          pin: twoStepPin(null, deps.random ?? Math.random),
-        },
-      });
-      if (!(reg.status < 300 || isAlreadyRegistered(reg.status, reg.body))) {
-        phoneRegistered = false;
-        await log(organisationId, "FAILED", {
-          op: "register",
-          phoneNumberId: input.phoneNumberId,
-          error: metaFailureMessage(reg.body),
-        });
-      }
-      const info = await http({
-        method: "GET",
-        url: `${g}/${input.phoneNumberId}?fields=display_phone_number,verified_name`,
-        headers: auth(token),
-      }).catch(() => null);
-      const b = (info && info.status < 300 ? info.body : {}) as Record<string, unknown>;
-      displayPhoneNumber =
-        typeof b.display_phone_number === "string" ? b.display_phone_number : null;
-      verifiedName = typeof b.verified_name === "string" ? b.verified_name : null;
-    } catch (err) {
-      await log(organisationId, "FAILED", { op: "connect", error: toFailure(err) });
-      if (err instanceof AppError) throw err;
-      throw new AppError("VALIDATION", "Couldn't reach Meta. Try again in a moment.");
+    const res = await balloads(config, http, "PUT", PATHS.workspace(organisationId), {
+      code: input.code,
+      wabaId: input.wabaId,
+      phoneNumberId: input.phoneNumberId,
+      ...(input.businessId ? { businessId: input.businessId } : {}),
+      webhookUrl: workspaceWebhookUrl(config.appUrl, org.slug),
+      webhookSecret: secret,
+    });
+    const read = ok(res) ? readWorkspaceNumber(res.body) : null;
+    if (!read) {
+      const message =
+        res.status === 404
+          ? "Connecting a WhatsApp number isn't switched on at BalloAds yet."
+          : failureMessage(res.body, "BalloAds couldn't connect the number. Try again.");
+      await log(organisationId, "FAILED", { op: "connect", status: res.status, error: message });
+      throw new AppError(res.status === 409 ? "CONFLICT" : "VALIDATION", message);
     }
+    number = read;
   }
 
   const data = {
-    label: verifiedName ?? displayPhoneNumber,
-    token: sealToken(
-      organisationId,
-      "WHATSAPP",
-      input.wabaId,
-      { accessToken: token, userToken: token },
-      config.key,
-    ),
-    tokenExpiresAt: expiresAt,
+    label: number.verifiedName ?? number.displayPhoneNumber,
+    // BalloAds keeps the token; none is stored here.
+    token: null,
+    tokenExpiresAt: number.tokenExpiresAt,
     status: "CONNECTED" as const,
-    phoneNumberId: input.phoneNumberId,
-    displayPhoneNumber,
-    verifiedName,
+    phoneNumberId: number.phoneNumberId,
+    displayPhoneNumber: number.displayPhoneNumber,
+    verifiedName: number.verifiedName,
     connectedById: actor.id,
   };
   const tdb = tenantDb(organisationId);
@@ -267,7 +259,7 @@ export async function completeWhatsAppSignup(
         provider: "WHATSAPP",
         externalAccountId: c.externalAccountId,
         displayPhoneNumber: c.displayPhoneNumber,
-        via: "EMBEDDED_SIGNUP",
+        via: "BALLOADS_EMBEDDED_SIGNUP",
       }),
     },
     () =>
@@ -277,7 +269,7 @@ export async function completeWhatsAppSignup(
             data: { provider: "WHATSAPP", externalAccountId: input.wabaId, ...data },
           }),
   );
-  // One sending number per organisation: an older one stops sending (it keeps lead capture).
+  // One sending number per workspace: BalloAds replaced it, so an older row stops showing as one.
   await tdb.channelConnection.updateMany({
     where: {
       provider: "WHATSAPP",
@@ -288,43 +280,67 @@ export async function completeWhatsAppSignup(
   });
   await log(organisationId, "OK", {
     op: "connect",
-    summary: `WhatsApp number ${displayPhoneNumber ?? input.phoneNumberId} connected`,
+    summary: `WhatsApp number ${number.displayPhoneNumber ?? number.phoneNumberId} connected`,
   });
-  return { phoneRegistered, displayPhoneNumber };
+  return { phoneRegistered: number.phoneRegistered, displayPhoneNumber: number.displayPhoneNumber };
 }
 
-/** Disconnects the organisation's own number: its token is revoked and deleted. */
+/**
+ * Disconnects the workspace's own number (ADMIN only): BalloAds deletes its token and stops
+ * sending from it; WhatsApp goes from the shared number again. Audited.
+ */
 export async function disconnectWhatsAppNumber(
   actor: SessionUser,
-  channelDeps: ChannelDeps = {},
+  deps: WhatsAppDeps = {},
 ): Promise<void> {
   assertCan(actor, "admin.manage");
-  const row = await tenantDb(actor.organisationId).channelConnection.findFirst({
+  const config = deps.config ?? whatsappConfig();
+  const http = deps.http ?? createFetchHttpClient();
+  const organisationId = actor.organisationId;
+  const tdb = tenantDb(organisationId);
+  const row = await tdb.channelConnection.findFirst({
     where: { provider: "WHATSAPP", phoneNumberId: { not: null } },
-    select: { id: true },
+    select: { id: true, externalAccountId: true, displayPhoneNumber: true, token: true },
   });
   if (!row) throw new AppError("NOT_FOUND", "There's no WhatsApp number to disconnect.");
-  await disconnectChannel(actor, { id: row.id }, channelDeps);
+  if (config.mode === "live") {
+    const res = await balloads(config, http, "DELETE", PATHS.workspace(organisationId));
+    // Already gone at BalloAds is fine: it is disconnected either way.
+    if (!ok(res) && res.status !== 404) {
+      const message = failureMessage(
+        res.body,
+        "BalloAds couldn't disconnect the number. Try again.",
+      );
+      await log(organisationId, "FAILED", { op: "disconnect", status: res.status, error: message });
+      throw new AppError("VALIDATION", message);
+    }
+  }
+  await withAudit(
+    {
+      actor,
+      entity: "ChannelConnection",
+      entityId: row.id,
+      action: "UPDATE",
+      before: { displayPhoneNumber: row.displayPhoneNumber },
+      after: { displayPhoneNumber: null, via: "BALLOADS_EMBEDDED_SIGNUP", disconnected: true },
+    },
+    () =>
+      // A business account connected for lead capture keeps that; without a token it is only
+      // this number, so it goes.
+      row.token
+        ? tdb.channelConnection.update({
+            where: { id: row.id },
+            data: { phoneNumberId: null, displayPhoneNumber: null, verifiedName: null },
+          })
+        : tdb.channelConnection.delete({ where: { id: row.id } }),
+  );
+  await log(organisationId, "OK", { op: "disconnect", summary: "WhatsApp number disconnected" });
 }
 
-/** The number an organisation sends WhatsApp from, with its token; null for Ballo's shared one. */
-export async function ownWhatsAppSender(
-  organisationId: string,
-  key: string | undefined = whatsappConfig().key,
-): Promise<{ phoneNumberId: string; accessToken: string } | null> {
-  const row = await tenantDb(organisationId).channelConnection.findFirst({
-    where: { provider: "WHATSAPP", phoneNumberId: { not: null }, status: { not: "DISCONNECTED" } },
-    select: {
-      organisationId: true,
-      provider: true,
-      externalAccountId: true,
-      token: true,
-      phoneNumberId: true,
-      tokenExpiresAt: true,
-    },
-  });
-  if (!row?.phoneNumberId) return null;
-  if (row.tokenExpiresAt && row.tokenExpiresAt.getTime() <= Date.now()) return null;
-  const token = openToken(row, key);
-  return token ? { phoneNumberId: row.phoneNumberId, accessToken: token.accessToken } : null;
+/** Whether the workspace sends WhatsApp from its own number (the bot answers only there). */
+export async function hasOwnWhatsAppNumber(organisationId: string): Promise<boolean> {
+  return !!(await tenantDb(organisationId).channelConnection.findFirst({
+    where: { provider: "WHATSAPP", phoneNumberId: { not: null } },
+    select: { id: true },
+  }));
 }

@@ -312,3 +312,36 @@ describe("failures never throw and are logged as FAILED", () => {
     expect(h.logs[0]).toMatchObject({ adapter: "SMS", status: "FAILED" });
   });
 });
+
+describe("WhatsApp names the CRM workspace (own number through BalloAds)", () => {
+  it("live sends carry the workspace, so BalloAds sends from its own number", async () => {
+    const h = harness(() => ({ status: 200, body: { messageId: "wamid.1", status: "Sent" } }));
+    const res = await getAdapter("whatsapp", {
+      config: config("live"),
+      http: h.http,
+      log: h.log,
+      now: h.now,
+      organisationId: "org_ws1",
+    }).send({ to: "+260971234567", title: "Luangwa Networks", body: "Hello" });
+    expect(res.ok).toBe(true);
+    expect(h.requests[0]?.url).toBe("https://app-api-dev.balloads.com/v1/messaging/whatsapp/send");
+    expect(h.requests[0]?.body).toEqual({
+      message: "Hello",
+      subject: "Luangwa Networks",
+      recipients: ["260971234567"],
+      workspaceId: "org_ws1",
+    });
+  });
+
+  it("mock sends are unchanged", async () => {
+    const h = harness(() => ({ status: 200, body: { id: "m1", status: "SENT" } }));
+    await getAdapter("whatsapp", {
+      config: config("mock"),
+      http: h.http,
+      log: h.log,
+      now: h.now,
+      organisationId: "org_ws1",
+    }).send({ to: "+260971234567", title: "T", body: "Hello" });
+    expect(JSON.stringify(h.requests[0]?.body)).not.toContain("workspaceId");
+  });
+});
