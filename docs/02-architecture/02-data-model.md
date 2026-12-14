@@ -229,6 +229,28 @@ Added in one migration by E15-01 (`20261203190500_quoting`). Every new table has
 | `LearningProgress`      | A user's progress through a product on the Learn the catalogue page                                                                                                                                                                           |
 | `NotificationKind`      | gains `QUOTE_VIEWED QUOTE_ACCEPTED APPROVAL_REQUESTED MEETING_BOOKED`                                                                                                                                                                         |
 
+## AI assistant (E16)
+
+One migration, `20261215100000_ai_assistant`, adds everything the epic needs, so no later E16
+ticket changes the schema. Every table carries `organisationId` with the tenant default.
+
+| Model | What it holds |
+| --- | --- |
+| `CallRecording` | One per `EngagementEvent`: the MinIO key, type, size, duration, `consentRecorded`, who uploaded it and `expiresAt` (the organisation's retention period). |
+| `Transcript` | One per event: `segments` Json (`[{ at, speaker, text }]`), `language`, `source` (`RECORDING` or `PASTED`). |
+| `ConversationSummary` | One per event: `summary`, and Json lists `nextSteps`, `objections`, `peopleNamed`, `riskFlags`, each line with the index of the transcript segment it came from. `confirmedAt` is set when the rep has checked it; only confirmed summaries feed the risk rules. |
+| `KnowledgeGap` | A question the knowledge base could not answer: `question`, `normalised` (unique per organisation, so a repeat raises `timesAsked`), `askedById`, `channel`, `resolvedAt`. |
+| `AgentHandover` | The agent passing a lead to a person: `leadId`, `summary`, `reason`, `sourceKey`, `bookingId`, `at`. |
+
+Fields added to existing models, all with defaults so existing rows keep working:
+
+- `Organisation.aiAgentOff` (the kill switch), `callRecording`, `recordingRetentionDays` (365).
+- `LeadMessage.automated` and `meta` (`{ sources, draftedWithBrutus }`).
+- `Insight.opportunityId`, `sourceQuote`, `dedupeKey` (unique per organisation), `dismissedReason`,
+  `dismissedById`, `dismissedAt`: deal risk flags (E16-06).
+
+Row-level security is not in the database yet (E21-18 adds it for every table at once).
+
 ## Capture and visibility (E17)
 
 Added in one migration by E17-01 (`20261203205000_capture`). Every new table has

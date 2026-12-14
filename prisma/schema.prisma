@@ -322,6 +322,12 @@ model Organisation {
   commsCapDays           Int                     @default(3)
   /// Templates need a manager's approval before reps can use them.
   templateApproval       Boolean                 @default(false)
+  /// E16-04: the kill switch. True stops every automated agent reply at once.
+  aiAgentOff             Boolean                 @default(false)
+  /// E16-05: calls and meetings may be recorded only when this is on.
+  callRecording          Boolean                 @default(false)
+  /// E16-05: days a recording is kept before the nightly job removes it.
+  recordingRetentionDays Int                     @default(365)
   tasks                  Task[]
   messageTemplates       MessageTemplate[]
   sequences              Sequence[]
@@ -393,6 +399,11 @@ model Organisation {
   learningProgress       LearningProgress[]
   recommendationRules    RecommendationRule[]
   leadImports            LeadImport[]
+  callRecordings         CallRecording[]
+  transcripts            Transcript[]
+  conversationSummaries  ConversationSummary[]
+  knowledgeGaps          KnowledgeGap[]
+  agentHandovers         AgentHandover[]
 }
 
 /// A code typed at sign-up that gives the new organisation a plan with full access and no trial
@@ -659,6 +670,7 @@ model Lead {
   campaignSends          CampaignSend[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields           Json                @default("{}")
+  agentHandovers         AgentHandover[]
 
   @@unique([organisationId, channel, channelRef])
   @@index([organisationId, sector])
@@ -720,6 +732,7 @@ model Opportunity {
   customRecords      CustomRecord[]
   /// E18-03: values of the organisation's custom fields, keyed by CustomFieldDef.key.
   customFields       Json                    @default("{}")
+  insights           Insight[]
 
   @@index([accountId])
   @@index([organisationId, stage])
@@ -876,22 +889,25 @@ model Subscription {
 }
 
 model EngagementEvent {
-  id             String         @id @default(cuid())
-  organisationId String         @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  accountId      String
-  account        Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  opportunityId  String?
-  opportunity    Opportunity?   @relation(fields: [opportunityId], references: [id])
-  contactId      String?
-  contact        Contact?       @relation(fields: [contactId], references: [id])
-  type           EngagementType
-  title          String
-  body           String?
-  productCode    String? // for demos
-  occurredAt     DateTime       @default(now())
-  createdById    String?
-  meta           Json?
+  id                  String               @id @default(cuid())
+  organisationId      String               @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation        Organisation         @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  accountId           String
+  account             Account              @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  opportunityId       String?
+  opportunity         Opportunity?         @relation(fields: [opportunityId], references: [id])
+  contactId           String?
+  contact             Contact?             @relation(fields: [contactId], references: [id])
+  type                EngagementType
+  title               String
+  body                String?
+  productCode         String? // for demos
+  occurredAt          DateTime             @default(now())
+  createdById         String?
+  meta                Json?
+  callRecording       CallRecording?
+  transcript          Transcript?
+  conversationSummary ConversationSummary?
 
   @@index([accountId, occurredAt])
   // The deal drawer's activity list (E1-05, E1-06); found by E10-06.
@@ -963,20 +979,31 @@ model Recommendation {
 }
 
 model Insight {
-  id             String          @id @default(cuid())
-  organisationId String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
-  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  type           String
-  severity       InsightSeverity
-  title          String
-  body           String
-  linkHref       String?
-  accountId      String?
-  account        Account?        @relation(fields: [accountId], references: [id])
-  dismissed      Boolean         @default(false)
-  createdAt      DateTime        @default(now())
+  id              String          @id @default(cuid())
+  organisationId  String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation    Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  type            String
+  severity        InsightSeverity
+  title           String
+  body            String
+  linkHref        String?
+  accountId       String?
+  account         Account?        @relation(fields: [accountId], references: [id])
+  /// E16-06: the deal a risk flag is about, the words that caused it, and why it was dismissed.
+  opportunityId   String?
+  opportunity     Opportunity?    @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  sourceQuote     String?
+  /// One flag per rule and cause: a second run does not raise it again.
+  dedupeKey       String?
+  dismissedReason String?
+  dismissedById   String?
+  dismissedAt     DateTime?
+  dismissed       Boolean         @default(false)
+  createdAt       DateTime        @default(now())
 
+  @@unique([organisationId, dedupeKey])
   @@index([organisationId])
+  @@index([opportunityId])
 }
 
 model ContractTemplate {
@@ -1230,6 +1257,10 @@ model LeadMessage {
   /// QUEUED, SENT, DELIVERED, READ or FAILED for outbound messages.
   status         String?
   sentById       String?
+  /// E16-04: written by the bot or the agent, not a person.
+  automated      Boolean          @default(false)
+  /// E16: { sources: [{ label, href }], draftedWithBrutus } for a reply worded by Brutus.
+  meta           Json?
   sentAt         DateTime         @default(now())
 
   @@unique([organisationId, channel, externalId])
@@ -3243,4 +3274,113 @@ model PortalLink {
   createdAt      DateTime     @default(now())
 
   @@index([organisationId, accountId])
+}
+
+// ---------------------------------------------------------------------------------------------
+// E16: the AI assistant. One migration for the whole epic (E16-01).
+
+enum TranscriptSource {
+  RECORDING
+  PASTED
+}
+
+/// A recording of a call or meeting (E16-05), kept in MinIO under the organisation's prefix.
+model CallRecording {
+  id                String          @id @default(cuid())
+  organisationId    String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation      Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  engagementEventId String          @unique
+  engagementEvent   EngagementEvent @relation(fields: [engagementEventId], references: [id], onDelete: Cascade)
+  storageKey        String
+  mimeType          String
+  sizeBytes         Int
+  durationSeconds   Int?
+  /// The person recording confirmed the other side was told. No recording is kept without it.
+  consentRecorded   Boolean         @default(false)
+  uploadedById      String?
+  /// When the retention period ends and the file is removed.
+  expiresAt         DateTime?
+  createdAt         DateTime        @default(now())
+
+  @@index([organisationId, expiresAt])
+}
+
+/// What was said (E16-05). `segments` is [{ at, speaker, text }], oldest first.
+model Transcript {
+  id                String           @id @default(cuid())
+  organisationId    String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation      Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  engagementEventId String           @unique
+  engagementEvent   EngagementEvent  @relation(fields: [engagementEventId], references: [id], onDelete: Cascade)
+  segments          Json
+  language          String           @default("en")
+  source            TranscriptSource
+  createdAt         DateTime         @default(now())
+
+  @@index([organisationId])
+}
+
+/// The summary of a conversation (E16-05). Every line of the Json lists carries the index of
+/// the transcript segment it came from; a line with none is never stored.
+model ConversationSummary {
+  id                String          @id @default(cuid())
+  organisationId    String          @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation      Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  engagementEventId String          @unique
+  engagementEvent   EngagementEvent @relation(fields: [engagementEventId], references: [id], onDelete: Cascade)
+  summary           String
+  nextSteps         Json            @default("[]")
+  objections        Json            @default("[]")
+  peopleNamed       Json            @default("[]")
+  riskFlags         Json            @default("[]")
+  /// "template" when Brutus could not be used.
+  model             String?
+  /// Set when the rep has checked it; only confirmed summaries feed the risk rules (E16-06).
+  confirmedAt       DateTime?
+  confirmedById     String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([organisationId, confirmedAt])
+}
+
+/// A question the knowledge base could not answer (E16-02), for admins to close.
+model KnowledgeGap {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  question       String
+  /// The question in lower case without punctuation: asking it again raises `timesAsked`.
+  normalised     String
+  askedById      String?
+  /// "chat" for the Brutus island, "draft" for a thread draft, else the lead's channel.
+  channel        String
+  productCode    String?
+  leadId         String?
+  timesAsked     Int          @default(1)
+  lastAskedAt    DateTime     @default(now())
+  resolvedAt     DateTime?
+  resolvedById   String?
+  createdAt      DateTime     @default(now())
+
+  @@unique([organisationId, normalised])
+  @@index([organisationId, resolvedAt])
+}
+
+/// The agent passing a conversation to a person (E16-04), with what was asked and answered.
+model AgentHandover {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  leadId         String
+  lead           Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  summary        String
+  /// HUMAN_ASKED, PRICE, CONTRACT, COMPLAINT, NO_SOURCE, UNGROUNDED, QUALIFIED or BOOKED.
+  reason         String
+  sourceKey      String?
+  bookingId      String?
+  at             DateTime     @default(now())
+
+  @@index([organisationId, at])
+  @@index([leadId])
 }

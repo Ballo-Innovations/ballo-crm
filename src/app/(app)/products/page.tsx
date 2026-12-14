@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { KnowledgeGaps } from "@/components/answers/knowledge-gaps";
 import { ProductSheets } from "@/components/knowledge/product-sheets";
 import { DiscountLimits } from "@/components/quotes/discount-limits";
 import { SectionHeader } from "@/components/shell/section-header";
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
+import { countOpenGaps, listGaps } from "@/modules/answers/queries";
+import { GAP_EDITORS } from "@/modules/answers/types";
 import { listProducts } from "@/modules/cims/queries";
 import { getIndustryView } from "@/modules/industry/queries";
 import { listSheets } from "@/modules/knowledge/queries";
@@ -19,7 +22,8 @@ export const metadata = { title: "Products" };
 /**
  * Products, a tab of Accounts: every product's sheet (E15-02, everyone reads; admins and
  * managers write) and, for admins, the catalogue with list prices and discount limits, moved
- * here from Settings. `?view=catalogue` opens the catalogue.
+ * here from Settings. `?view=catalogue` opens the catalogue. Admins and managers also get the
+ * questions Brutus could not answer from the knowledge base (E16-02), `?view=questions`.
  */
 export default async function ProductsPage({
   searchParams,
@@ -29,21 +33,42 @@ export default async function ProductsPage({
   const user = await getSessionUser();
   if (!user) redirect("/login?callbackUrl=%2Fproducts");
   const admin = can(user, "admin.manage");
-  const view = admin && (await searchParams).view === "catalogue" ? "catalogue" : "sheets";
+  const editor = GAP_EDITORS.includes(user.role);
+  const asked = (await searchParams).view;
+  const view =
+    admin && asked === "catalogue"
+      ? "catalogue"
+      : editor && asked === "questions"
+        ? "questions"
+        : "sheets";
+  const waiting = editor ? await countOpenGaps(user).catch(() => 0) : 0;
+  const views = [
+    ["sheets", "Sheets", "/products"],
+    ...(admin
+      ? ([["catalogue", "Catalogue and prices", "/products?view=catalogue"]] as const)
+      : []),
+    ...(editor
+      ? ([
+          [
+            "questions",
+            waiting > 0 ? `Unanswered questions (${waiting})` : "Unanswered questions",
+            "/products?view=questions",
+          ],
+        ] as const)
+      : []),
+  ] as const;
   const industry = await getIndustryView(user.organisationId);
   const quotesOn = !industry.disabledFeatures.includes("quotes");
 
   return (
     <>
       <SectionHeader />
-      {admin && (
-        <nav aria-label="Products views" className="bg-soft flex gap-1 self-start rounded-full p-1">
-          {(
-            [
-              ["sheets", "Sheets", "/products"],
-              ["catalogue", "Catalogue and prices", "/products?view=catalogue"],
-            ] as const
-          ).map(([key, label, href]) => (
+      {views.length > 1 && (
+        <nav
+          aria-label="Products views"
+          className="bg-soft flex max-w-full gap-1 self-start overflow-x-auto rounded-full p-1"
+        >
+          {views.map(([key, label, href]) => (
             <Link
               key={key}
               href={href}
@@ -65,6 +90,8 @@ export default async function ProductsPage({
             <DiscountLimits limits={await getDiscountLimits(user).catch(() => "error" as const)} />
           )}
         </>
+      ) : view === "questions" ? (
+        <KnowledgeGaps view={await listGaps(user).catch(() => "error" as const)} />
       ) : (
         <ProductSheets view={await listSheets(user).catch(() => "error" as const)} />
       )}
