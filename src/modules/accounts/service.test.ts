@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import {
+  summariseAccounts, describe, expect, it } from "vitest";
 
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 
@@ -384,5 +385,32 @@ describe("people as customers (E21-01)", () => {
 
   it("names a person", () => {
     expect(personName(" Ruth ", "Mwansa ")).toBe("Ruth Mwansa");
+  });
+});
+
+describe("summariseAccounts (A2 totals tiles and lifecycle tabs)", () => {
+  const row = (lifecycle: "ACTIVE" | "AT_RISK" | "PROSPECT", arr: number, pipeline: number) =>
+    ({ lifecycle, arr, pipeline }) as Parameters<typeof summariseAccounts>[0][number];
+
+  it("adds ARR, pipeline and at-risk ARR and counts each lifecycle", () => {
+    const s = summariseAccounts([
+      row("ACTIVE", 500, 0),
+      row("AT_RISK", 200, 300),
+      row("PROSPECT", 0, 1000),
+    ]);
+    expect(s).toMatchObject({
+      arr: 700,
+      accounts: 3,
+      pipeline: 1300,
+      withPipeline: 2,
+      atRiskArr: 200,
+      atRisk: 1,
+    });
+    expect(s.counts).toEqual({ PROSPECT: 1, ONBOARDING: 0, ACTIVE: 1, AT_RISK: 1, CHURNED: 0 });
+  });
+
+  it("is all zeros for no accounts", () => {
+    const s = summariseAccounts([]);
+    expect(s.arr + s.pipeline + s.atRisk + s.accounts).toBe(0);
   });
 });

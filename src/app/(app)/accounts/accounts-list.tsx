@@ -7,7 +7,7 @@ import type { SeverityCount } from "@/modules/cases/types";
 import { useOptimistic, useTransition, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
-import { LayoutGrid, List, Plus } from "lucide-react";
+import { Activity, LayoutGrid, List, Plus, TriangleAlert, Wallet } from "lucide-react";
 
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
@@ -60,15 +60,10 @@ import type { TimelineState } from "./timeline-tab";
 /** The filters; the sector list is the organisation's own (E12-15). */
 const groups = (
   sectors: readonly SectorOption[],
-  { tier: TIER_LABEL, lifecycle: LIFECYCLE_LABEL }: LabelGroups,
+  { tier: TIER_LABEL }: LabelGroups,
 ): FilterGroup[] => [
   { key: "sector", label: "Sector", options: sectorFilterOptions(sectors) },
   { key: "tier", label: "Tier", options: TIERS.map((v) => ({ value: v, label: TIER_LABEL[v] })) },
-  {
-    key: "lifecycle",
-    label: "Lifecycle",
-    options: LIFECYCLES.map((v) => ({ value: v, label: LIFECYCLE_LABEL[v] })),
-  },
 ];
 
 /** Phones have no column headers, so sorting is a menu there. */
@@ -93,7 +88,7 @@ function EngagementBar({ value }: { value: number }) {
   const v = Math.max(0, Math.min(100, value));
   return (
     <span className="inline-flex items-center justify-end gap-2">
-      <span aria-hidden className="bg-soft block h-1.5 w-12 overflow-hidden rounded-full">
+      <span aria-hidden className="bg-card block h-1.5 w-12 overflow-hidden rounded-full">
         <span
           className={cn("block h-full rounded-full", v >= 75 ? "bg-signal" : "bg-ink")}
           style={{ width: `${v}%` }}
@@ -101,6 +96,21 @@ function EngagementBar({ value }: { value: number }) {
       </span>
       <span className="min-w-6 tabular-nums">{v}</span>
     </span>
+  );
+}
+
+/** Lifecycle as a pill, like contract status: black when active, red at risk (A2 design). */
+function LifecyclePill({ lifecycle, label }: { lifecycle: AccountRow["lifecycle"]; label: string }) {
+  return (
+    <Pill
+      strong={lifecycle === "ACTIVE"}
+      className={cn(
+        lifecycle === "AT_RISK" && "bg-danger border-danger font-medium text-white",
+        lifecycle !== "ACTIVE" && lifecycle !== "AT_RISK" && "bg-card",
+      )}
+    >
+      {label}
+    </Pill>
   );
 }
 
@@ -113,24 +123,21 @@ const COLUMNS = ({
     header: "Account",
     sortKey: "name",
     cell: (r) => (
-      <span className="flex min-w-0 items-center gap-3">
-        <EntityAvatar name={r.name} size={32} className="hidden md:inline-grid" />
-        <span className="min-w-0 leading-tight">
-          <span data-account-name className="block truncate">
-            {r.name}
-          </span>
-          {r.city && <span className="text-mute block text-xs font-normal">{r.city}</span>}
+      <span className="block min-w-0 leading-tight">
+        <span data-account-name className="block truncate font-medium">
+          {r.name}
+        </span>
+        <span className="text-mute mt-0.5 block text-[13px] font-normal">
+          {[r.sectorName, r.city, TIER_LABEL[r.tier]].filter(Boolean).join(" · ")}
         </span>
       </span>
     ),
   },
-  { key: "sector", header: "Sector", sortKey: "sector", cell: (r) => r.sectorName },
-  { key: "tier", header: "Tier", term: "tier", sortKey: "tier", cell: (r) => TIER_LABEL[r.tier] },
   {
     key: "lifecycle",
     header: "Lifecycle",
     sortKey: "lifecycle",
-    cell: (r) => <Pill strong={r.lifecycle === "AT_RISK"}>{LIFECYCLE_LABEL[r.lifecycle]}</Pill>,
+    cell: (r) => <LifecyclePill lifecycle={r.lifecycle} label={LIFECYCLE_LABEL[r.lifecycle]} />,
   },
   { key: "owner", header: "Owner", sortKey: "owner", lowPriority: true, cell: (r) => r.owner },
   {
@@ -147,6 +154,7 @@ const COLUMNS = ({
     term: "openPipeline",
     sortKey: "pipeline",
     numeric: true,
+    lowPriority: true,
     cell: (r) => <Money ngwee={r.pipeline} />,
   },
   {
@@ -400,6 +408,87 @@ export function AccountsList({
                 )}
               </div>
             )}
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Account totals">
+              {[
+                {
+                  icon: Wallet,
+                  value: result.summary.arr,
+                  label: "Total ARR",
+                  note: `${result.summary.accounts} ${w("account", { plural: result.summary.accounts !== 1, lower: true })}`,
+                  highlight: true,
+                },
+                {
+                  icon: Activity,
+                  value: result.summary.pipeline,
+                  label: "Open pipeline",
+                  note: `${result.summary.withPipeline} with open deals`,
+                },
+                {
+                  icon: TriangleAlert,
+                  value: result.summary.atRiskArr,
+                  label: "ARR at risk",
+                  note: `${result.summary.atRisk} at risk`,
+                  lifecycle: "AT_RISK" as const,
+                },
+              ].map((k) => (
+                <div
+                  key={k.label}
+                  className={cn(
+                    "flex min-w-0 flex-col gap-1 rounded-[18px] p-3 md:flex-row md:items-center md:gap-3 md:p-4",
+                    k.highlight ? "bg-signal text-signal-fg" : "bg-soft",
+                  )}
+                >
+                  <k.icon className="hidden size-5 shrink-0 md:block" aria-hidden />
+                  <div className="min-w-0">
+                    <p className="text-lg font-bold tabular-nums md:text-[22px]">
+                      {k.lifecycle ? (
+                        <button
+                          type="button"
+                          onClick={() => go({ lifecycle: [k.lifecycle] })}
+                          className="hover:underline"
+                        >
+                          <Money ngwee={k.value} />
+                        </button>
+                      ) : (
+                        <Money ngwee={k.value} />
+                      )}
+                    </p>
+                    <p className="text-xs leading-tight opacity-75">
+                      {k.label}
+                      <span className="block">{k.note}</span>
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div
+              role="tablist"
+              aria-label="Lifecycle"
+              className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5"
+            >
+              {([undefined, ...LIFECYCLES] as const).map((l) => {
+                const on = l ? view.lifecycle.length === 1 && view.lifecycle[0] === l : view.lifecycle.length === 0;
+                const count = l ? result.summary.counts[l] : result.summary.accounts;
+                return (
+                  <button
+                    key={l ?? "all"}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    onClick={() => go({ lifecycle: l ? [l] : [] })}
+                    className={cn(
+                      "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap transition-colors",
+                      on ? "bg-ink text-shell" : "bg-soft hover:bg-line",
+                    )}
+                  >
+                    {l ? vocabulary.labels.lifecycle[l] : "All"}
+                    <span className={cn("text-xs tabular-nums", on ? "opacity-70" : "text-mute")}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
             <FilterBar
               searchLabel={`Search ${w("account", { plural: true, lower: true })}`}
               searchPlaceholder={`Search ${w("account", { plural: true, lower: true })} or ${w("contact", { plural: true, lower: true })}`}
@@ -414,7 +503,6 @@ export function AccountsList({
               selected={{
                 sector: view.sector,
                 tier: view.tier,
-                lifecycle: view.lifecycle,
                 ...customSelected(view.cf),
               }}
               onSelectedChange={(key, values) => {
@@ -519,16 +607,13 @@ export function AccountsList({
                 />
               ) : (
                 <DataTable
-                  variant="lines"
                   selected={selected}
                   onSelectedChange={setPicked}
                   label="Accounts"
                   rows={result.rows}
                   columns={[
                     { ...COLUMNS(vocabulary.labels)[0], header: w("account") },
-                    ...COLUMNS(vocabulary.labels)
-                      .slice(1)
-                      .map((c) => (c.key === "sector" ? { ...c, header: w("sector") } : c)),
+                    ...COLUMNS(vocabulary.labels).slice(1),
                     ...customColumns<AccountRow>(cfDefs, view.cols),
                   ]}
                   getRowId={(r) => r.id}
