@@ -97,9 +97,12 @@ export function PortalPanel({ accountId }: { accountId: string }) {
   function revoke() {
     if (!revoking) return;
     start(async () => {
-      const res = await revokePortalLinkAction(revoking.id).catch(() => null);
+      const id = revoking.id;
+      const res = await revokePortalLinkAction(id).catch(() => null);
       setRevoking(null);
       if (res?.ok) {
+        // A link that no longer works is not offered for copying.
+        setMade((m) => (m?.id === id ? null : m));
         notify.success("Link withdrawn");
         void load();
       } else {

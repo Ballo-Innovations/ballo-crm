@@ -164,8 +164,8 @@ export function PrivacyTab({
             after an account closes, then erased.
           </li>
           <li>
-            On request, an administrator exports an account&apos;s data as JSON, or erases its
-            contacts.
+            On request, an administrator exports an account&apos;s data as JSON or PDF, or erases
+            its contacts.
           </li>
           <li>
             Every export and erase is recorded in the audit log, without the personal data itself.
