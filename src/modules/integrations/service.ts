@@ -181,19 +181,31 @@ export function buildEmailRequest(msg: {
 }
 
 /** BalloAds `subject` is the WhatsApp header; the message is plain text it fits to a template. */
-export type WhatsAppRequestBody = { message: string; subject: string; recipients: string[] };
+export type WhatsAppRequestBody = {
+  message: string;
+  subject: string;
+  recipients: string[];
+  /** The CRM workspace whose own number sends it (BalloAds), when it has one. */
+  workspaceId?: string;
+};
 
 export function buildWhatsAppRequest(msg: {
   to: string;
   title: string;
   body: string;
+  workspaceId?: string;
 }): WhatsAppRequestBody {
   if (msg.to.trim() === "") {
     throw new IntegrationError("INVALID_REQUEST", "At least one recipient is required.");
   }
   if (msg.title.trim() === "") throw new IntegrationError("INVALID_REQUEST", "Title is required.");
   if (msg.body.trim() === "") throw new IntegrationError("INVALID_REQUEST", "Message is required.");
-  return { message: msg.body, subject: msg.title.trim(), recipients: [smsRecipient(msg.to)] };
+  return {
+    message: msg.body,
+    subject: msg.title.trim(),
+    recipients: [smsRecipient(msg.to)],
+    ...(msg.workspaceId ? { workspaceId: msg.workspaceId } : {}),
+  };
 }
 
 /**
@@ -248,9 +260,24 @@ export function parseSmsResponse(body: unknown): { id: string; status: SmsStatus
 }
 
 /** Same shape as an SMS: an id and QUEUED, SENT or FAILED. */
+/**
+ * A send from the workspace's own number (through BalloAds) names WhatsApp's own id per
+ * recipient (`results[0].messageId`); receipts come back under that id, so it wins.
+ */
+function recipientMessageId(body: unknown): string | undefined {
+  const layers = isRecord(body) ? [body, body.data] : [];
+  for (const layer of layers) {
+    if (!isRecord(layer) || !Array.isArray(layer.results)) continue;
+    const first: unknown = layer.results[0];
+    if (isRecord(first) && typeof first.messageId === "string" && first.messageId.trim())
+      return first.messageId;
+  }
+  return undefined;
+}
+
 export function parseWhatsAppResponse(body: unknown): { id: string; status: SmsStatus } {
   return {
-    id: requireString(body, MESSAGE_ID_KEYS, "message id"),
+    id: recipientMessageId(body) ?? requireString(body, MESSAGE_ID_KEYS, "message id"),
     status: sendStatus(body),
   };
 }

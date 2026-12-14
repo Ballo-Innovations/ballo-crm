@@ -14,6 +14,7 @@ import { prismaLogWriter } from "@/modules/integrations/log";
 import { handleBalloAdsWebhook } from "@/modules/integrations/webhook";
 import { organisationIdForMessage, prismaWebhookStore } from "@/modules/integrations/webhook-store";
 import { acceptedWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
+import { runWhatsAppBot } from "@/modules/whatsapp/bot-store";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,16 @@ export async function POST(req: Request) {
       log: prismaLogWriter(organisationId),
     },
   );
+  // A new WhatsApp reply (not a redelivery) gets the auto-reply bot's answer, if it is on.
+  const event = result.status === 200 ? parseBalloAdsWebhook(rawBody, eventHeader) : null;
+  const outcome = (result.body as { data?: { duplicate?: boolean } } | null)?.data;
+  if (event?.type === "reply" && event.channel === "whatsapp" && outcome?.duplicate !== true) {
+    await runWhatsAppBot(organisationId, {
+      from: event.from,
+      body: event.body,
+      at: event.at ? new Date(event.at) : new Date(),
+    });
+  }
   return NextResponse.json(result.body, { status: result.status });
 }
 

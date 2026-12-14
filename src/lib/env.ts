@@ -27,6 +27,9 @@ const envSchema = z.object({
   BALLOADS_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
   BALLOADS_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   BALLOADS_WEBHOOK_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  // WhatsApp may use another BalloAds environment; each falls back to the BALLOADS_API_* value.
+  BALLOADS_WHATSAPP_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
+  BALLOADS_WHATSAPP_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   // "true" lets a live BalloAds key (ba_live_...) send outside prod: real messages, real credits.
   // Off by default so a copied prod key never sends from dev or stage by accident.
   BALLOADS_ALLOW_LIVE: z.preprocess(blankToUndefined, z.enum(["true", "false"]).default("false")),
@@ -57,9 +60,6 @@ const envSchema = z.object({
   META_VERIFY_TOKEN: z.preprocess(blankToUndefined, z.string().optional()),
   // Graph API base with its version. Blank = https://graph.facebook.com/v21.0.
   META_GRAPH_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
-  // WhatsApp Business Embedded Signup: the Facebook Login for Business configuration id of the
-  // Meta app above. Blank = organisations send from Ballo's shared WhatsApp number only.
-  META_WHATSAPP_CONFIG_ID: z.preprocess(blankToUndefined, z.string().optional()),
   LINKEDIN_CLIENT_ID: z.preprocess(blankToUndefined, z.string().optional()),
   LINKEDIN_CLIENT_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
   TIKTOK_APP_ID: z.preprocess(blankToUndefined, z.string().optional()),

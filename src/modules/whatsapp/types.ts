@@ -5,7 +5,13 @@ export type WhatsAppView = {
   /** Embedded Signup can run here (the Meta app is set up, or mock mode). */
   available: boolean;
   /** For the Meta popup. Null when signup is not available. */
-  signup: { appId: string; configId: string; graphVersion: string; mock: boolean } | null;
+  signup: {
+    appId: string;
+    configId: string;
+    graphVersion: string;
+    sessionInfoVersion: string;
+    mock: boolean;
+  } | null;
   /** The organisation's own number, or null: messages go from Ballo's shared number. */
   number: {
     id: string;
