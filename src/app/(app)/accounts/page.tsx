@@ -60,8 +60,13 @@ export default async function AccountsPage({
   const openParam = typeof raw.open === "string" && raw.open ? raw.open : null;
   // E21-01: `new-person` opens the New person form.
   const creating = openParam === "new" || openParam === "new-person";
-  // The account loads below are for an existing account only.
-  const openId = creating ? null : openParam;
+  // An account now has its own page: old `?open=<id>` links (notifications, search, other
+  // screens) land there, keeping the tab.
+  if (openParam && !creating) {
+    const tab = typeof raw.section === "string" ? `?section=${encodeURIComponent(raw.section)}` : "";
+    redirect(`/accounts/${encodeURIComponent(openParam)}${tab}`);
+  }
+  const openId: string | null = null;
   const parsed = parseListParams(raw, await sectorKeys(user));
   // List or cards: the URL wins, else the user's last choice. The cards load next steps.
   const remembered = (await cookies()).get(ACCOUNTS_VIEW_COOKIE)?.value;

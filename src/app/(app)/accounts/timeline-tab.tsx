@@ -30,7 +30,7 @@ import {
 /** What the page loaded for the tab: the events, or an error. */
 export type TimelineState = TimelineView | "error";
 
-const ICON: Record<TimelineEvent["type"], LucideIcon> = {
+export const ICON: Record<TimelineEvent["type"], LucideIcon> = {
   DC_TOUR: Building2,
   DEMO: Presentation,
   EVENT: CalendarDays,

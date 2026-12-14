@@ -513,7 +513,7 @@ export function AccountsList({
                   rows={result.rows}
                   labels={vocabulary.labels}
                   openId={openView}
-                  onOpen={setOpen}
+                  onOpen={(id) => router.push(`/accounts/${id}`)}
                   selected={selected}
                   onToggle={togglePick}
                 />
@@ -533,7 +533,7 @@ export function AccountsList({
                   ]}
                   getRowId={(r) => r.id}
                   openId={openView}
-                  onRowClick={(r) => setOpen(r.id)}
+                  onRowClick={(r) => router.push(`/accounts/${r.id}`)}
                   compact={!!openView}
                   sort={{ key: view.sort, dir: view.dir }}
                   onSortChange={(key) => go(toggleSort(view, key as AccountSortKey))}
