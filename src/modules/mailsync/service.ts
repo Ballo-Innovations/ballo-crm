@@ -6,6 +6,13 @@
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
+import {
+  MAILBOX_PROVIDERS,
+  PROVIDER_LABEL,
+  isMailboxProvider,
+  type MailboxProviderKey,
+} from "./types";
+
 // ---------- What the connector hands over ----------
 
 export type Person = { address: string; name?: string | null };
@@ -275,8 +282,8 @@ export function tokenStale(expiresAt: Date | null, now: Date): boolean {
 // ---------- The connect flow's state ----------
 
 // The providers live in ./types so a client component can read them without this file's crypto.
-export { MAILBOX_PROVIDERS, PROVIDER_LABEL, isMailboxProvider } from "./types";
-export type { MailboxProviderKey } from "./types";
+export { MAILBOX_PROVIDERS, PROVIDER_LABEL, isMailboxProvider };
+export type { MailboxProviderKey };
 
 export const STATE_TTL_SECONDS = 10 * 60;
 export const NONCE_COOKIE = "ballo_mailbox_oauth";
