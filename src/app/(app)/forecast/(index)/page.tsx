@@ -1,3 +1,4 @@
+import { PageSettings } from "@/app/(app)/settings/page-settings";
 import { SectionHeader } from "@/components/shell/section-header";
 import { TeamPicker } from "@/components/teams/team-picker";
 import { scopeToTeam } from "@/modules/teams/queries";
@@ -71,7 +72,14 @@ export default async function ForecastPage({
   if (!can(user, "dashboards.executive")) {
     return (
       <>
-        <SectionHeader actions={teamPicker} />
+        <SectionHeader
+        actions={
+          <div className="flex items-center gap-2">
+            {teamPicker}
+            <PageSettings user={user} page="/forecast" raw={raw} />
+          </div>
+        }
+      />
         {planner}
         {targetsSection}
         <section className="bg-card rounded-card flex flex-col items-start gap-3 p-4 md:p-[26px]">
@@ -100,7 +108,14 @@ export default async function ForecastPage({
   if (data === "error") {
     return (
       <>
-        <SectionHeader actions={teamPicker} />
+        <SectionHeader
+        actions={
+          <div className="flex items-center gap-2">
+            {teamPicker}
+            <PageSettings user={user} page="/forecast" raw={raw} />
+          </div>
+        }
+      />
         <DashboardLoadError />
       </>
     );
@@ -109,7 +124,14 @@ export default async function ForecastPage({
 
   return (
     <>
-      <SectionHeader actions={teamPicker} />
+      <SectionHeader
+        actions={
+          <div className="flex items-center gap-2">
+            {teamPicker}
+            <PageSettings user={user} page="/forecast" raw={raw} />
+          </div>
+        }
+      />
       {planner}
       <Suspense fallback={null}>
         <CampaignPrompts

@@ -1,3 +1,4 @@
+import { PageSettings } from "@/app/(app)/settings/page-settings";
 import { SectionHeader } from "@/components/shell/section-header";
 import { TeamPicker } from "@/components/teams/team-picker";
 import { scopeToTeam } from "@/modules/teams/queries";
@@ -65,7 +66,7 @@ export default async function LeadsPage({
     const section = sections.find((s) => s === raw.section) ?? (sections[0] as CaptureSection);
     return (
       <>
-        <SectionHeader />
+        <SectionHeader actions={<PageSettings user={user} page="/leads" raw={raw} />} />
         <LeadsTabs view="capture" suggested={suggestedCount} />
         <CaptureView
           user={user}
@@ -82,7 +83,7 @@ export default async function LeadsPage({
     const entity = raw.dt === "contacts" ? "CONTACT" : raw.dt === "accounts" ? "ACCOUNT" : "LEAD";
     return (
       <>
-        <SectionHeader />
+        <SectionHeader actions={<PageSettings user={user} page="/leads" raw={raw} />} />
         <LeadsTabs view="duplicates" suggested={suggestedCount} />
         <DuplicatesTab view={await listDuplicates(user, entity).catch(() => "error" as const)} />
       </>
@@ -99,7 +100,7 @@ export default async function LeadsPage({
     ]);
     return (
       <>
-        <SectionHeader />
+        <SectionHeader actions={<PageSettings user={user} page="/leads" raw={raw} />} />
         <LeadsTabs view={params.view} suggested={suggestedCount} />
         {params.view === "suggested" && (
           <Suspense fallback={null}>
@@ -143,7 +144,12 @@ export default async function LeadsPage({
   return (
     <>
       <SectionHeader
-        actions={<TeamPicker teams={user.role === "REP" ? [] : team.teams} value={team.teamId} />}
+        actions={
+          <div className="flex items-center gap-2">
+            <TeamPicker teams={user.role === "REP" ? [] : team.teams} value={team.teamId} />
+            <PageSettings user={user} page="/leads" raw={raw} />
+          </div>
+        }
       />
       <Suspense fallback={null}>
         <CampaignPrompts
