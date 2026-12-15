@@ -258,13 +258,13 @@ export function TemplateStudio({ template }: { template: TemplateDetail | null }
         </div>
       </div>
 
-      <div className="grid items-start gap-[22px] xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-[22px] xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="contents xl:sticky xl:top-0 xl:order-last xl:flex xl:flex-col xl:gap-3.5">
           <section
             aria-label="Fields"
             className={cn(
               CARD,
-              "sticky top-0 z-[3] order-first px-4 py-3.5 shadow-[0_8px_28px_rgb(20_20_18/0.08)] xl:static xl:order-none xl:p-5 xl:shadow-none",
+              "sticky -top-4 z-[3] order-first px-4 py-3.5 shadow-[0_8px_28px_rgb(20_20_18/0.08)] md:-top-[22px] xl:static xl:order-none xl:p-5 xl:shadow-none",
             )}
           >
             <h2 className="mb-2.5 text-base font-semibold xl:mb-1">Fields</h2>
@@ -363,7 +363,11 @@ export function TemplateStudio({ template }: { template: TemplateDetail | null }
                             variant="tertiary"
                             size="sm"
                             aria-pressed={viewing?.version === v.version}
-                            onClick={() => setViewing(viewing?.version === v.version ? null : v)}
+                            onClick={() => {
+                              setViewing(viewing?.version === v.version ? null : v);
+                              // The version opens at the top of the page: bring it into view.
+                              document.getElementById("main")?.scrollTo({ top: 0 });
+                            }}
                           >
                             {viewing?.version === v.version ? "Close" : "View"}
                           </AppButton>

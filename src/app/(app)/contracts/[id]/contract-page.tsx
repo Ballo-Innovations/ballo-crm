@@ -387,7 +387,7 @@ export function ContractPage({
       </Link>
 
       {/* The slim bar, once the banner is out of view */}
-      <div className="sticky top-0 z-10 -my-[11px] h-0">
+      <div className="sticky -top-4 z-10 -my-[11px] h-0 md:-top-[22px]">
         <div
           aria-hidden={!floating}
           className={cn(
@@ -508,9 +508,9 @@ export function ContractPage({
         </div>
       </header>
 
-      <div className="grid items-start gap-[22px] xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-[22px] xl:grid-cols-[minmax(0,1fr)_340px]">
         {/* Side panel: first on a phone, beside the sheet on a wide screen */}
-        <aside className="flex min-w-0 flex-col gap-3.5 xl:sticky xl:top-[70px] xl:order-last">
+        <aside className="flex min-w-0 flex-col gap-3.5 xl:sticky xl:top-[52px] xl:order-last">
           {sending && (
             <div ref={sendBox}>
               <SendForm
@@ -541,7 +541,9 @@ export function ContractPage({
                     ? waiting
                       ? "They sign in this order"
                       : "Everyone has signed"
-                    : "Added when you send it"}
+                    : c.status === "DRAFT"
+                      ? "Added when you send it"
+                      : "None on record"}
                 </p>
               </div>
               {c.signers.length > 0 && (
@@ -560,7 +562,9 @@ export function ContractPage({
             </div>
             {c.signers.length === 0 ? (
               <p className="bg-soft text-mute rounded-[14px] p-3.5 text-[13px]">
-                Nobody yet. You name the signers when you send the contract.
+                {c.status === "DRAFT"
+                  ? "Nobody yet. You name the signers when you send the contract."
+                  : "This contract was not signed through BalloCRM, so no signers are recorded."}
               </p>
             ) : (
               <div className="flex flex-col">
@@ -1012,7 +1016,7 @@ function SignatureBlocks({ contract: c }: { contract: ContractDetail }) {
           name: c.values.customerSignatory?.trim() || "Customer signatory",
           detail: c.values.customerTitle?.trim() || c.accountName,
           signed: false,
-          wait: "Not sent yet",
+          wait: c.status === "DRAFT" ? "Not sent yet" : "Signed outside BalloCRM",
         },
       ];
   return (

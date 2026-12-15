@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, FileText } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -51,7 +51,14 @@ export function NewContract({
   const [pickErrors, setPickErrors] = useState<{ accountId?: string; templateId?: string }>({});
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState(false);
-  const [busy, startBusy] = useTransition();
+  // Plain state, not a transition: the step change inside one left the button pending for good.
+  const [busy, setBusy] = useState<"prefill" | "save" | null>(null);
+  const run = (kind: "prefill" | "save", work: () => Promise<void>) => {
+    setBusy(kind);
+    work()
+      .catch(() => notify.error("That did not go through. Try again."))
+      .finally(() => setBusy(null));
+  };
   const sheet = useRef<HTMLDivElement>(null);
 
   const template = templates.find((t) => t.id === templateId);
@@ -111,7 +118,7 @@ export function NewContract({
       document.getElementById("main")?.scrollTo({ top: 0 });
     };
     if (prefilledFor === accountId) return open();
-    startBusy(async () => {
+    run("prefill", async () => {
       const res = await prefillAction(accountId, start.opportunity?.id ?? null);
       if (!res.ok) return void notify.error(res.error.message);
       setValues(res.data);
@@ -130,7 +137,7 @@ export function NewContract({
       }
       return;
     }
-    startBusy(async () => {
+    run("save", async () => {
       const res = await createContractAction({
         templateId: template.id,
         accountId,
@@ -270,7 +277,12 @@ export function NewContract({
           >
             Cancel
           </Link>
-          <AppButton variant="hero" icon={ArrowRight} loading={busy} onClick={toDocument}>
+          <AppButton
+            variant="hero"
+            icon={ArrowRight}
+            loading={busy === "prefill"}
+            onClick={toDocument}
+          >
             Continue to the contract
           </AppButton>
         </div>
@@ -281,7 +293,7 @@ export function NewContract({
   const ready = !empty.length && !wrong.length;
   return (
     <div className="flex flex-col gap-[22px]">
-      <div className="bg-card sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-b-[24px] py-2.5 pr-2.5 pl-3 shadow-[0_8px_28px_rgb(20_20_18/0.07)]">
+      <div className="bg-card sticky -top-4 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-b-[24px] py-2.5 pr-2.5 pl-3 shadow-[0_8px_28px_rgb(20_20_18/0.07)] md:-top-[22px]">
         <button
           type="button"
           aria-label="Back to account and contract type"
@@ -332,12 +344,12 @@ export function NewContract({
         </Link>
         <AppButton
           size="sm"
-          loading={busy}
+          loading={busy === "save"}
           disabled={!ready}
           className="ml-auto md:ml-0"
           onClick={save}
         >
-          {busy ? "Saving…" : "Save draft"}
+          {busy === "save" ? "Saving…" : "Save draft"}
         </AppButton>
       </div>
 
