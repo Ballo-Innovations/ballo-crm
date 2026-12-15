@@ -57,6 +57,7 @@ export function MessagesInbox({
   canAddContact,
   initialCampaign = null,
   openCompose = false,
+  settings = null,
 }: {
   params: MessagesParams;
   list: List;
@@ -68,6 +69,8 @@ export function MessagesInbox({
   initialCampaign?: CampaignKey | null;
   /** Open New message straight away (?compose=1 or ?campaign=). */
   openCompose?: boolean;
+  /** The gear with the messaging settings (admins only), rendered by the page. */
+  settings?: React.ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -135,12 +138,14 @@ export function MessagesInbox({
     <>
       <SectionHeader
         actions={
-          canSend &&
-          !empty && (
-            <AppButton variant="hero" icon={Plus} onClick={() => setComposeOpen(true)}>
-              New message
-            </AppButton>
-          )
+          <div className="flex items-center gap-2">
+            {canSend && !empty && (
+              <AppButton variant="hero" icon={Plus} onClick={() => setComposeOpen(true)}>
+                New message
+              </AppButton>
+            )}
+            {settings}
+          </div>
         }
       />
 

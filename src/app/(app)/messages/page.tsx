@@ -1,3 +1,4 @@
+import { PageSettings } from "@/app/(app)/settings/page-settings";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
@@ -57,6 +58,7 @@ export default async function MessagesPage({
       initialCampaign={can(user, "engagement.log") ? campaign : null}
       openCompose={can(user, "engagement.log") && (raw.compose === "1" || campaign !== null)}
       canAddContact={can(user, "engagement.log") && can(user, "records.edit")}
+      settings={<PageSettings user={user} page="/messages" raw={raw} />}
     />
   );
 }
