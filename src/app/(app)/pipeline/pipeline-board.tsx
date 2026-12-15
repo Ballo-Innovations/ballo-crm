@@ -14,7 +14,15 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { Columns3, List as ListIcon, Plus, Trophy, XCircle } from "lucide-react";
+import {
+  CalendarDays,
+  CircleAlert,
+  Columns3,
+  List as ListIcon,
+  Plus,
+  Trophy,
+  XCircle,
+} from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { competitorOptionsAction } from "@/modules/competitors/actions";
@@ -24,7 +32,6 @@ import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { FilterBar, type FilterGroup } from "@/components/shared/filter-bar";
 import { ErrorState, GhostRows, NoResults } from "@/components/shared/page-states";
 import { GradeBadge, Pill } from "@/components/shared/pills";
-import { NextStepLine } from "@/components/tasks/next-step";
 import { useFormat } from "@/components/shared/organisation-locale";
 import type { Scope } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
@@ -345,21 +352,26 @@ export function PipelineBoard({
           />
         ) : (
           <>
-            <FilterBar
-              searchLabel="Search deals"
-              searchPlaceholder="Search deal or account"
-              search={view.q}
-              onSearchChange={(q) => go({ q })}
-              groups={groups}
-              selected={{ owner: view.owner, grade: view.grade, sector: view.sector }}
-              onSelectedChange={(key, values) => go({ [key]: values })}
-              shown={shown}
-              total={result.grandTotal}
-              onClearAll={() => go({ q: "", owner: [], grade: [], sector: [] })}
-            />
-            <div className="flex items-center justify-end gap-2">
-              <ExportCsvButton entity="opportunities" query={boardToQuery(view)} />
-              <LayoutSwitch value={layoutView} onChange={setLayout} />
+            {/* One toolbar row: search, Filters and the count, then Export and Board | List. */}
+            <div className="flex flex-wrap items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <FilterBar
+                  searchLabel="Search deals"
+                  searchPlaceholder="Search deal or account"
+                  search={view.q}
+                  onSearchChange={(q) => go({ q })}
+                  groups={groups}
+                  selected={{ owner: view.owner, grade: view.grade, sector: view.sector }}
+                  onSelectedChange={(key, values) => go({ [key]: values })}
+                  shown={shown}
+                  total={result.grandTotal}
+                  onClearAll={() => go({ q: "", owner: [], grade: [], sector: [] })}
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <ExportCsvButton iconOnly entity="opportunities" query={boardToQuery(view)} />
+                <LayoutSwitch value={layoutView} onChange={setLayout} />
+              </div>
             </div>
             {shown === 0 && filtered ? (
               <div className="bg-card rounded-card p-4 md:p-[26px]">
@@ -717,18 +729,48 @@ function DealCard({
       )}
     >
       <span className="text-sm leading-tight font-semibold">{card.name}</span>
-      {/* a deal named after its company would say the same thing twice */}
-      {card.account !== card.name && <span className="text-mute text-xs">{card.account}</span>}
-      <span className="flex items-center justify-between">
+      {/* Account and value share a line; a deal named after its company skips the account. */}
+      <span className="-mt-1 flex items-baseline justify-between gap-2">
+        <span className="text-mute min-w-0 truncate text-xs">
+          {card.account !== card.name ? card.account : null}
+        </span>
+        <span className="shrink-0 text-sm font-bold tabular-nums">
+          {fmt.valueCompact(card.amount)}
+        </span>
+      </span>
+      {/* Grade and next step share a line; a deal with nothing planned shows no label. */}
+      <span className="flex min-w-0 items-center gap-2">
         {isScored(card.score) ? (
           <GradeBadge grade={card.grade} score={card.score} />
         ) : (
           <Pill>Not scored</Pill>
         )}
-        <span className="text-sm font-bold tabular-nums">{fmt.valueCompact(card.amount)}</span>
+        <CardNextStep step={card.nextStep} />
       </span>
-      <NextStepLine step={card.nextStep} />
     </div>
+  );
+}
+
+/** The deal's next step on its card, one line; red when overdue, nothing when none is planned. */
+function CardNextStep({ step }: { step: BoardCard["nextStep"] }) {
+  const fmt = useFormat();
+  if (!step) return null;
+  const Icon = step.overdue ? CircleAlert : CalendarDays;
+  return (
+    <span
+      data-next-step={step.overdue ? "overdue" : "planned"}
+      title={`${step.title}, due ${fmt.dateTime(step.dueAt)}`}
+      className={cn(
+        "flex min-w-0 items-center gap-1 text-xs",
+        step.overdue ? "text-danger font-semibold" : "text-mute",
+      )}
+    >
+      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <span className="truncate">
+        {step.title} · {step.overdue ? "was due " : ""}
+        {fmt.relative(step.dueAt)}
+      </span>
+    </span>
   );
 }
 
