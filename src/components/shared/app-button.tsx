@@ -1,6 +1,5 @@
 import { Loader2, type LucideIcon } from "lucide-react";
 
-import { Translated } from "@/components/language/language-provider";
 import { cn } from "@/lib/utils";
 
 /**
@@ -71,8 +70,7 @@ export function AppButton({
       ) : (
         glyph
       )}
-      {/* E21-20: a plain label is shown in the person's language when there is a translation. */}
-      {typeof children === "string" ? <Translated text={children} /> : children}
+      {children}
     </button>
   );
 }

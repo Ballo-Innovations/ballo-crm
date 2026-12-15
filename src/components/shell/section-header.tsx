@@ -4,12 +4,9 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { useIndustry } from "@/components/industry/industry-provider";
-import { useLanguage, useT } from "@/components/language/language-provider";
 import { primaryNav } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { localiseNav } from "@/modules/industry/nav";
-import { DEFAULT_VOCABULARY } from "@/modules/industry/service";
-import { translateNav } from "@/modules/language/service";
 
 import { useRole } from "./role-context";
 import { matchTab, tabsFor } from "./section-tabs";
@@ -25,13 +22,11 @@ export function SectionHeader({ actions }: { actions?: React.ReactNode }) {
   const role = useRole();
   const industry = useIndustry();
   // E20-04: the title and tabs in the organisation's words, without switched-off features.
-  // E21-20: then in the person's language, the organisation's own words kept as written.
-  const { messages } = useLanguage();
-  const t = useT();
-  const nav = translateNav(
-    localiseNav(primaryNav, industry.vocabulary, industry.disabledFeatures, industry.recordTypes),
-    localiseNav(primaryNav, DEFAULT_VOCABULARY, industry.disabledFeatures, industry.recordTypes),
-    messages,
+  const nav = localiseNav(
+    primaryNav,
+    industry.vocabulary,
+    industry.disabledFeatures,
+    industry.recordTypes,
   );
   const match = matchTab(pathname, search, nav);
   if (!match) return null;
@@ -44,7 +39,7 @@ export function SectionHeader({ actions }: { actions?: React.ReactNode }) {
       </div>
       {tabs.length > 1 && (
         <nav
-          aria-label={t("{title} views", { title: match.item.title })}
+          aria-label={`${match.item.title} views`}
           className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
         >
           {tabs.map((t) => {

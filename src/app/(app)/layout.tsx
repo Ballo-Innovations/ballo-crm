@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 
 import { signOutAction } from "@/app/login/actions";
 import { IndustryProvider } from "@/components/industry/industry-provider";
-import { LanguageProvider } from "@/components/language/language-provider";
 import { CustomFieldsProvider } from "@/components/customfields/custom-fields-provider";
 import { AppButton } from "@/components/shared/app-button";
 import { OrganisationLocaleProvider } from "@/components/shared/organisation-locale";
@@ -20,7 +19,6 @@ import { loadDefs } from "@/modules/customfields/queries";
 import { getSetupChecklist, getUnfinishedDraft } from "@/modules/onboarding/chat-mutations";
 import { draftIndustryView } from "@/modules/onboarding/chat-service";
 import { getIndustryView } from "@/modules/industry/queries";
-import { getMyLanguage } from "@/modules/language/queries";
 import { countUnreadConversations } from "@/modules/messages/queries";
 import { getRecordTypesNav } from "@/modules/recordtypes/queries";
 import { getStageConfig } from "@/modules/pipeline/queries";
@@ -54,7 +52,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     locale,
     industry,
     recordTypes,
-    language,
   ] = await Promise.all([
     getCurrentOrganisation(user),
     listMyOrganisations(user),
@@ -69,8 +66,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     getIndustryView(user.organisationId),
     // E22: the organisation's own record types, for the menu.
     getRecordTypesNav(user.organisationId).catch(() => []),
-    // E21-20: the language this person reads the interface in.
-    getMyLanguage(user),
   ]);
   if (!organisation || organisation.status === "SUSPENDED") {
     return <OrganisationUnavailable name={organisation?.name ?? null} />;
@@ -89,33 +84,31 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // The shell is inside too: the notification bell shows times.
     <OrganisationLocaleProvider locale={locale}>
       <IndustryProvider view={words}>
-        <LanguageProvider view={language}>
-          <AppShell
-            user={{ name: user.name, role: user.role, platformAdmin }}
-            organisation={{
-              name: organisation.name,
-              trialDaysLeft: organisation.trialDaysLeft,
-              // E12-11, E12-10: read-only after the trial, or once a paid month has run out, until
-              // an admin pays.
-              readOnly: readOnlyNotice(
-                organisation,
-                can(user, "admin.manage"),
-                formatFor(locale).date,
-              ),
-              others: mine.filter((o) => !o.current).map(({ id, name }) => ({ id, name })),
-            }}
-            badges={{ "/engagement": unreadMessages }}
-            setup={setup}
-          >
-            <RoleProvider role={user.role}>
-              <StageSettingsProvider config={stageConfig}>
-                <SectorsProvider sectors={sectors}>
-                  <CustomFieldsProvider defs={customFields}>{children}</CustomFieldsProvider>
-                </SectorsProvider>
-              </StageSettingsProvider>
-            </RoleProvider>
-          </AppShell>
-        </LanguageProvider>
+        <AppShell
+          user={{ name: user.name, role: user.role, platformAdmin }}
+          organisation={{
+            name: organisation.name,
+            trialDaysLeft: organisation.trialDaysLeft,
+            // E12-11, E12-10: read-only after the trial, or once a paid month has run out, until
+            // an admin pays.
+            readOnly: readOnlyNotice(
+              organisation,
+              can(user, "admin.manage"),
+              formatFor(locale).date,
+            ),
+            others: mine.filter((o) => !o.current).map(({ id, name }) => ({ id, name })),
+          }}
+          badges={{ "/engagement": unreadMessages }}
+          setup={setup}
+        >
+          <RoleProvider role={user.role}>
+            <StageSettingsProvider config={stageConfig}>
+              <SectorsProvider sectors={sectors}>
+                <CustomFieldsProvider defs={customFields}>{children}</CustomFieldsProvider>
+              </SectorsProvider>
+            </StageSettingsProvider>
+          </RoleProvider>
+        </AppShell>
       </IndustryProvider>
     </OrganisationLocaleProvider>
   );
