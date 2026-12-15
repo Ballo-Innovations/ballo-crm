@@ -108,7 +108,10 @@ export function DockedDrawer({
     window.addEventListener("keydown", onKey);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // The floating Brutus button hides while a modal is open, so it never covers the footer.
+    document.body.dataset.modal = "open";
     return () => {
+      delete document.body.dataset.modal;
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
       if (opener.current instanceof HTMLElement) opener.current.focus({ preventScroll: true });
