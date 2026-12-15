@@ -39,5 +39,16 @@ export const PAGE_SETTINGS: Record<string, PageSettingsTab[]> = {
   ],
 };
 
+/** The page's name in the dialog's title ("Communications settings"), as the menu calls it. */
+export const PAGE_SETTINGS_TITLE: Record<string, string> = {
+  "/pipeline": "Pipeline",
+  "/forecast": "Forecast",
+  "/leads": "Leads",
+  "/accounts": "Accounts",
+  "/engagement": "Communications",
+  "/intelligence": "Intelligence",
+  "/records": "Record",
+};
+
 /** The URL parameter that opens a page's settings: `?settings=<tab>`. */
 export const PAGE_SETTINGS_PARAM = "settings";

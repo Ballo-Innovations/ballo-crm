@@ -1,7 +1,11 @@
 import { Suspense } from "react";
 
 import { PageSettingsDialog } from "@/components/settings/page-settings-dialog";
-import { PAGE_SETTINGS, PAGE_SETTINGS_PARAM } from "@/components/settings/page-settings-map";
+import {
+  PAGE_SETTINGS,
+  PAGE_SETTINGS_PARAM,
+  PAGE_SETTINGS_TITLE,
+} from "@/components/settings/page-settings-map";
 import type { SessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 
@@ -28,7 +32,7 @@ export function PageSettings({
   const contentRaw: SettingsRaw =
     active?.ft && typeof raw.ft !== "string" ? { ...raw, ft: active.ft } : raw;
   return (
-    <PageSettingsDialog tabs={tabs} active={active?.key ?? null}>
+    <PageSettingsDialog pageTitle={PAGE_SETTINGS_TITLE[page]} tabs={tabs} active={active?.key ?? null}>
       {active && (
         <Suspense>
           <SettingsContent user={user} tab={active.key} raw={contentRaw} inPage />
