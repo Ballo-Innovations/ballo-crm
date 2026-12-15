@@ -460,34 +460,6 @@ export function AccountsList({
                 </div>
               ))}
             </div>
-            <div
-              role="tablist"
-              aria-label="Lifecycle"
-              className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5"
-            >
-              {([undefined, ...LIFECYCLES] as const).map((l) => {
-                const on = l ? view.lifecycle.length === 1 && view.lifecycle[0] === l : view.lifecycle.length === 0;
-                const count = l ? result.summary.counts[l] : result.summary.accounts;
-                return (
-                  <button
-                    key={l ?? "all"}
-                    type="button"
-                    role="tab"
-                    aria-selected={on}
-                    onClick={() => go({ lifecycle: l ? [l] : [] })}
-                    className={cn(
-                      "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap transition-colors",
-                      on ? "bg-ink text-shell" : "bg-soft hover:bg-line",
-                    )}
-                  >
-                    {l ? vocabulary.labels.lifecycle[l] : "All"}
-                    <span className={cn("text-xs tabular-nums", on ? "opacity-70" : "text-mute")}>
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
             <FilterBar
               searchLabel={`Search ${w("account", { plural: true, lower: true })}`}
               searchPlaceholder={`Search ${w("account", { plural: true, lower: true })} or ${w("contact", { plural: true, lower: true })}`}
@@ -511,6 +483,37 @@ export function AccountsList({
               shown={result.total}
               total={result.grandTotal}
               onClearAll={clearAll}
+              compact
+              leading={
+            <div
+              role="tablist"
+              aria-label="Lifecycle"
+              className="-mx-1 flex max-w-full gap-1.5 overflow-x-auto px-1 pb-0.5 lg:mx-0 lg:px-0 lg:pb-0"
+            >
+              {([undefined, ...LIFECYCLES] as const).map((l) => {
+                const on = l ? view.lifecycle.length === 1 && view.lifecycle[0] === l : view.lifecycle.length === 0;
+                const count = l ? result.summary.counts[l] : result.summary.accounts;
+                return (
+                  <button
+                    key={l ?? "all"}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    onClick={() => go({ lifecycle: l ? [l] : [] })}
+                    className={cn(
+                      "flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap transition-colors",
+                      on ? "bg-ink text-shell" : "bg-soft hover:bg-line",
+                    )}
+                  >
+                    {l ? vocabulary.labels.lifecycle[l] : "All"}
+                    <span className={cn("text-xs tabular-nums", on ? "opacity-70" : "text-mute")}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+              }
             >
               <label className="bg-soft flex h-10 items-center gap-1.5 rounded-full pr-2 pl-3.5 text-sm md:hidden">
                 <span className="text-mute">Sort</span>
@@ -539,7 +542,7 @@ export function AccountsList({
                 selected={view.cols ?? []}
                 onChange={(cols) => go({ cols }, true)}
               />
-              <ExportCsvButton entity="accounts" query={listParamsToQuery(view)} />
+              <ExportCsvButton entity="accounts" query={listParamsToQuery(view)} iconOnly />
               <div
                 role="group"
                 aria-label="Show as"
@@ -555,16 +558,17 @@ export function AccountsList({
                     key={key}
                     type="button"
                     aria-pressed={shownView === key}
+                    aria-label={label}
+                    title={label}
                     onClick={() => setViewMode(key)}
                     className={cn(
-                      "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors",
+                      "inline-flex h-8 w-9 items-center justify-center rounded-full transition-colors",
                       shownView === key
                         ? "bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]"
                         : "text-mute hover:text-ink",
                     )}
                   >
-                    <Icon aria-hidden className="size-3.5" />
-                    {label}
+                    <Icon aria-hidden className="size-4" />
                   </button>
                 ))}
               </div>
