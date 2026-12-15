@@ -16,6 +16,16 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Row-level security as a second wall between organisations (E21-18, supersedes E12-09). Every
+  business table has a Postgres policy that shows and accepts only the rows of the organisation
+  named in `app.organisation_id`. `tenantDb` runs each call in a transaction that steps down to
+  the `ballocrm_tenant` role (which owns nothing and cannot bypass the policies) and names its
+  organisation; a query as that role with no organisation named returns nothing. Plain `db`
+  (sign-in, public tokens, jobs that walk every organisation) keeps the app's own role, which
+  the policies do not hold. No row is changed by the migration. A later migration that adds a
+  business table must end with `SELECT ballocrm_enable_tenant_policy('"<Table>"');`
+  (`src/lib/row-level-security.int.test.ts` fails without it).
+
 - Installable offline app for field staff (E21-19). BalloCRM installs to a phone's home screen
   (web app manifest, icons, a small service worker in `public/sw.js`). While signed in, the app
   keeps a copy on the device: today's and overdue tasks, the briefing, the last twelve records
