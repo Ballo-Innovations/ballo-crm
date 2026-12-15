@@ -71,7 +71,7 @@ export type AccountListParams = {
 export const ACCOUNTS_VIEWS = ["list", "cards"] as const;
 export type AccountsView = (typeof ACCOUNTS_VIEWS)[number];
 /** Cookie that remembers the user's last list/cards choice. */
-export const ACCOUNTS_VIEW_COOKIE = "ballo-accounts-view";
+export const ACCOUNTS_VIEW_COOKIE = "ballo-accounts-view-2";
 /** Most accounts one export or bulk change takes. */
 export const MAX_BULK_IDS = 500;
 

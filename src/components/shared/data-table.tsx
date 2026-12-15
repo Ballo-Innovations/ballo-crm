@@ -23,6 +23,8 @@ export type Column<T> = {
   numeric?: boolean;
   /** Dropped first when the drawer is docked (`compact`). */
   lowPriority?: boolean;
+  /** Left off the stacked phone card, to keep it short. */
+  hideOnPhone?: boolean;
   /** Makes the header a sort button (with `sort` and `onSortChange` on the table). */
   sortKey?: string;
   /** A jargon header (ARR, Tier...): shown with its plain meaning on hover, focus or tap. */
@@ -85,6 +87,7 @@ export function DataTable<T>({
   const all = rows.length > 0 && rows.every((r) => selected?.has(getRowId(r)));
   const some = !all && rows.some((r) => selected?.has(getRowId(r)));
   const first = columns.find((c) => c.key === primary) ?? columns[0]!;
+  const phoneCols = columns.filter((c) => c.key !== first.key && !c.hideOnPhone);
 
   function toggle(id: string) {
     const next = new Set(selected);
@@ -305,10 +308,13 @@ export function DataTable<T>({
                   </span>
                 )}
               </div>
-              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[13px] [&_a]:relative [&_a]:z-10 [&_button]:relative [&_button]:z-10">
-                {columns
-                  .filter((c) => c.key !== first.key)
-                  .map((c) => (
+              <dl
+                className={cn(
+                  "mt-2 grid gap-x-3 gap-y-1.5 text-[13px] [&_a]:relative [&_a]:z-10 [&_button]:relative [&_button]:z-10",
+                  phoneCols.length === 3 ? "grid-cols-3" : "grid-cols-2",
+                )}
+              >
+                {phoneCols.map((c) => (
                     <div key={c.key} className="min-w-0">
                       <dt className="text-mute text-xs">
                         {c.term ? <Term k={c.term}>{c.header}</Term> : c.header}
