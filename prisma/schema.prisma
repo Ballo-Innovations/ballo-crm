@@ -394,6 +394,7 @@ model Organisation {
   mergeLogs              MergeLog[]
   webhookEndpoints       WebhookEndpoint[]
   connectors             Connector[]
+  offlineSyncs           OfflineSync[]
   webhookDeliveries      WebhookDelivery[]
   pushSubscriptions      PushSubscription[]
   messageEvents          MessageEvent[]
@@ -2914,6 +2915,29 @@ model Connector {
   updatedAt      DateTime     @updatedAt
 
   @@unique([organisationId, kind])
+}
+
+/// E21-19: one thing a person did while offline (an engagement, a note or a check-in), as the
+/// server answered it. `clientId` is made on the device, so sending the same item twice writes
+/// once and gives the first answer again.
+model OfflineSync {
+  id             String       @id @default(cuid())
+  organisationId String       @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId         String
+  clientId       String
+  /// ENGAGEMENT, NOTE or CHECK_IN.
+  kind           String
+  /// PENDING while it is being written, then SYNCED, CONFLICT or REJECTED.
+  status         String       @default("PENDING")
+  /// What the person is told; null for a plain success.
+  message        String?
+  /// When it was done on the device.
+  queuedAt       DateTime
+  createdAt      DateTime     @default(now())
+
+  @@unique([organisationId, userId, clientId])
+  @@index([organisationId, createdAt])
 }
 
 model WebhookEndpoint {

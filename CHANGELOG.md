@@ -16,6 +16,17 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Installable offline app for field staff (E21-19). BalloCRM installs to a phone's home screen
+  (web app manifest, icons, a small service worker in `public/sw.js`). While signed in, the app
+  keeps a copy on the device: today's and overdue tasks, the briefing, the last twelve records
+  the person opened (accounts, leads, deals) and the lists of events today and tomorrow. With no
+  signal the app opens on `/offline`, where that copy is readable and a person can log an
+  engagement, add a note or check someone in; each waits on the device and is sent when the
+  signal is back (`POST /api/v1/offline/sync`), written once however often it is sent
+  (`OfflineSync`). A record that went away, or a lead whose notes someone else changed, comes
+  back as a conflict with the choice to keep both or discard. Signing out forgets the device's
+  copy; a queue is only ever sent as the person who made it.
+
 - Interface languages (E21-20): each person picks the language they read BalloCRM in, from the
   sidebar beside Sign out: English (the default), Bemba, Nyanja or Tonga. The menu, the shell,
   common buttons and the shared empty, no-results and error states come from a message catalogue
