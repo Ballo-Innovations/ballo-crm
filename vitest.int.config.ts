@@ -21,5 +21,7 @@ export default defineConfig({
     fileParallelism: false,
     // Real queries on a shared host: a busy moment can take one test past the 5 second default.
     testTimeout: 20_000,
+    // Setup and cleanup create and remove a whole organisation; the same busy moment applies.
+    hookTimeout: 60_000,
   },
 });
