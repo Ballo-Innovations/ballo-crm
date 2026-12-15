@@ -4,7 +4,7 @@ import { forbidden, redirect } from "next/navigation";
 import { SectionHeader } from "@/components/shell/section-header";
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
-import { getContract, listRenewals } from "@/modules/contracts/queries";
+import { listRenewals } from "@/modules/contracts/queries";
 
 import { RenewalsList } from "./renewals-list";
 
@@ -19,22 +19,16 @@ export default async function RenewalsPage({
   const user = await getSessionUser();
   if (!user) redirect("/login?callbackUrl=%2Fcontracts%2Frenewals");
   if (!can(user, "records.view")) forbidden();
+  // Older links opened a contract over this list; it has its own page now.
   const raw = await searchParams;
-  const openId = typeof raw.open === "string" && raw.open ? raw.open : null;
-  const [rows, contract] = await Promise.all([
-    listRenewals(user),
-    openId ? getContract(user, openId).catch(() => "error" as const) : null,
-  ]);
+  if (typeof raw.open === "string" && raw.open) {
+    redirect(`/contracts/${encodeURIComponent(raw.open)}`);
+  }
+  const rows = await listRenewals(user);
   return (
     <>
       <SectionHeader />
-      <RenewalsList
-        rows={rows}
-        openId={openId}
-        contract={contract}
-        canSend={can(user, "contracts.send")}
-        canCreateDeals={can(user, "records.edit")}
-      />
+      <RenewalsList rows={rows} />
     </>
   );
 }

@@ -1,0 +1,920 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Contract page and new contract - design options</title>
+<link rel="icon" href="data:," />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Urbanist:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="kit/tokens.css" />
+<link rel="stylesheet" href="kit/components.css" />
+<style>
+  /* Only page-level layout here: every visual piece comes from kit/components.css */
+  body { margin: 0; font-family: var(--font); font-weight: 500; background: var(--shell); color: var(--ink); font-size: var(--fs-body); display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+  button, input, select { font: inherit; color: inherit; } button { cursor: pointer; } a { color: inherit; text-decoration: none; }
+  h1, h2, h3, h4, p { margin: 0; }
+  .shell { flex: 1; min-height: 0; height: auto; }
+  .i { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .i.s { width: 15px; height: 15px; }
+  :root { color-scheme: light; }
+
+  .switcher { flex: none; display: flex; gap: 6px 18px; align-items: center; padding: 9px 20px; background: #000; color: #fff; flex-wrap: wrap; font-size: 13px; }
+  .switcher .grp { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .switcher span { opacity: .6; white-space: nowrap; }
+  .switcher button { background: none; border: 1px solid #555; color: #fff; border-radius: 999px; padding: 5px 12px; font-size: 13px; white-space: nowrap; }
+  .switcher button.on { background: #fff; color: #000; border-color: #fff; }
+  .switcher #stateGrp button.on { background: var(--signal); border-color: var(--signal); }
+
+  .nav.is-active { background: var(--signal); color: var(--ink); box-shadow: 0 0 0 2px var(--shell), 0 0 0 4px var(--ink); }
+  .nav.is-active .nav__icon { background: var(--shell); color: var(--ink); }
+  .btn--hero.qa { background: var(--signal); color: var(--ink); } .btn--hero.qa .btn__circle { background: var(--ink); color: var(--signal); }
+  .org { margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 6px; font-size: 15px; }
+  .menu-btn { display: none; } @media (max-width: 720px) { .menu-btn { display: grid; } .qa { display: none; } }
+  .page { position: relative; } .page > * { flex-shrink: 0; }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .note { font-size: 13px; color: var(--mute); border: 1px dashed var(--bar2); border-radius: var(--r-row); padding: 10px 14px; line-height: 1.5; }
+  .note b { color: var(--ink); }
+  .crumb { font-size: 13px; color: var(--mute); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .crumb a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  .lbl { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--mute); }
+  .lime { background: var(--signal); color: var(--signal-fg); }
+  .stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .card h3 { font-size: 16px; font-weight: 600; }
+  .sec-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+
+  /* the pop-up's pieces, reused by every option */
+  .progress { grid-template-columns: repeat(4, 1fr); }
+  .progress.three { grid-template-columns: repeat(3, 1fr); }
+  .progress__step > span { display: flex; align-items: center; gap: 4px; }
+  .contract__doc { display: grid; place-items: center; color: var(--mute); } .contract__doc::before { display: none; }
+  .page-title { font-size: var(--fs-page-title); font-weight: 700; line-height: 1.15; }
+  .status-card .ghostbtn { border: 1.5px solid rgb(255 255 255 / .4); color: var(--shell); }
+  .status-card .ghostbtn:hover { background: rgb(255 255 255 / .1); }
+  .actrow { display: flex; gap: 6px; flex-wrap: wrap; }
+  .before { border: 1.5px solid var(--line); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: var(--card); }
+  .before .hd { display: flex; align-items: center; gap: 8px; }
+  .before .spark { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; }
+  .before p { font-size: 14px; line-height: 1.6; } .before small { color: var(--mute); font-size: 12px; }
+  .before ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .before li { display: flex; gap: 8px; align-items: flex-start; } .before li .i { margin-top: 2px; color: var(--mute); } .before li.hi .i { color: var(--danger); }
+  .signer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--soft); border-radius: 14px; padding: 10px 12px; font-size: 14px; }
+  .signer .n { width: 18px; color: var(--mute); font-variant-numeric: tabular-nums; }
+  .signer .w { flex: 1 1 150px; min-width: 0; } .signer .w b { display: block; font-weight: 600; } .signer .w small { display: block; color: var(--mute); font-size: 12px; overflow-wrap: anywhere; }
+  .signers { display: flex; flex-direction: column; gap: 8px; }
+  .empty { background: var(--soft); border-radius: 14px; padding: 14px; font-size: 13px; color: var(--mute); }
+  .paper { background: var(--soft); border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.65; }
+  .paper h3 { font-size: 18px; font-weight: 700; } .paper h4 { font-size: 14px; font-weight: 600; padding-top: 8px; }
+  .paper.sheet { background: var(--card); border-radius: 6px; box-shadow: 0 1px 0 var(--line), 0 14px 40px rgb(20 20 18 / .08); padding: 44px 48px; font-size: 15px; gap: 10px; }
+  .paper.sheet h3 { font-size: 22px; }
+  .miss { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); border-radius: 5px; padding: 1px 6px; }
+  .activity-l { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+  .activity-l li { display: flex; gap: 12px; } .activity-l time { width: 84px; flex: none; color: var(--mute); font-size: 12px; line-height: 21px; font-variant-numeric: tabular-nums; }
+  details > summary { cursor: pointer; font-size: 14px; font-weight: 600; } details > summary + * { margin-top: 10px; }
+  .dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; font-size: 14px; margin: 0; } .dl dt { color: var(--mute); } .dl dd { margin: 0; text-align: right; font-weight: 600; }
+  .sendform { border: 1.5px solid var(--line); border-radius: 22px; padding: 16px; background: var(--card); display: flex; flex-direction: column; gap: 4px; }
+  .sendform p { color: var(--mute); font-size: 12px; margin-bottom: 8px; }
+  .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .formfoot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+
+  /* current: list with the pop-up over it */
+  .lrow { display: flex; gap: 12px; align-items: center; padding: 14px 6px; border-bottom: 1px solid var(--line); font-size: 14px; } .lrow:last-child { border: 0; }
+  .lrow b { flex: 1; min-width: 0; font-weight: 600; } .lrow b small { display: block; color: var(--mute); font-size: 12px; font-weight: 500; }
+  .cscrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 5; padding: 12px; }
+  .cmodal { background: var(--card); border-radius: 30px; width: min(680px, 100%); max-height: 100%; overflow: auto; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box; }
+  .cmodal > * { flex-shrink: 0; }
+  .mhead { display: flex; gap: 12px; align-items: flex-start; } .mhead div { flex: 1; min-width: 0; } .mhead b { font-size: 22px; font-weight: 700; display: block; line-height: 1.2; } .mhead small { color: var(--mute); font-size: 13px; }
+
+  /* C1: the pop-up as a page */
+  .col { width: 100%; max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  .col .card { display: flex; flex-direction: column; gap: 20px; }
+  /* C2: work beside the document */
+  .beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 18px; align-items: start; }
+  .beside .docside { position: sticky; top: 0; display: flex; flex-direction: column; max-height: calc(100dvh - 190px); box-sizing: border-box; }
+  .beside .docside .paper { overflow-y: auto; min-height: 0; }
+  .tophead { display: flex; flex-direction: column; gap: 18px; }
+  .beside .detail-tiles { grid-template-columns: 1fr 1fr; }
+  /* C3: header and tabs */
+  .ovw { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+
+  /* new contract */
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chipbtn { height: 36px; border: 0; border-radius: 999px; padding: 0 14px; font-size: 14px; font-weight: 600; background: var(--soft); } .chipbtn:hover { background: var(--line); }
+  .chipbtn[aria-checked="true"] { background: var(--ink); color: var(--shell); }
+  .flabel { font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px; }
+  .sel { height: 50px; width: 100%; border-radius: 999px; border: 1.5px solid transparent; background: var(--soft); padding: 0 44px 0 18px; font-size: 15px; outline: none; box-sizing: border-box; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236f6b62' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 18px center; } .sel:focus { border-color: var(--ink); background: var(--card); }
+  .hint { color: var(--mute); font-size: 13px; line-height: 1.5; }
+  .alert { color: var(--danger); font-size: 14px; }
+  .grp-t { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--mute); margin: 22px 0 10px; }
+  .live { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 18px; align-items: start; }
+  .live .prev { position: sticky; top: 0; display: flex; flex-direction: column; max-height: calc(100dvh - 190px); box-sizing: border-box; }
+  .live .prev .paper { overflow-y: auto; min-height: 0; }
+  .savebar { position: sticky; bottom: 0; margin: 18px -8px -8px; background: var(--card); border-radius: 999px; padding: 8px 8px 8px 20px; display: flex; align-items: center; gap: 12px; box-shadow: 0 8px 30px rgb(20 20 18 / .12); border: 1px solid var(--line); z-index: 3; }
+  .savebar span { flex: 1; font-size: 13px; color: var(--mute); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fill { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+  .fill .side { position: sticky; top: 0; display: flex; flex-direction: column; gap: 18px; }
+  .fill .sheetwrap { max-width: 820px; width: 100%; margin: 0 auto; }
+  .inl { border-bottom: 1.5px solid var(--ink); background: var(--soft); border-radius: 6px 6px 0 0; padding: 2px 7px; font-weight: 600; outline: none; box-decoration-break: clone; -webkit-box-decoration-break: clone; cursor: text; }
+  .inl:empty::before { content: attr(data-ph); color: var(--danger); font-weight: 500; }
+  .inl:empty { border-bottom-color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, transparent); }
+  .inl:focus { background: var(--signal); color: var(--signal-fg); border-bottom-color: var(--ink); } .inl:focus:empty::before { color: var(--signal-fg); opacity: .6; }
+  .meter { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; } .meter i { display: block; height: 100%; background: var(--ink); border-radius: 999px; transition: width .2s; }
+  .todo { display: flex; flex-direction: column; gap: 6px; } .todo button { text-align: left; border: 0; background: var(--soft); border-radius: 12px; padding: 9px 12px; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; } .todo button:hover { background: var(--line); }
+  .ptoast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--shell); border-radius: 999px; padding: 12px 20px; font-size: 14px; font-weight: 600; z-index: 50; box-shadow: 0 10px 30px rgb(0 0 0 / .25); }
+
+
+  /* ================= round two: free from the pop-up ================= */
+  .switcher button.new::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--signal); margin-left: 7px; vertical-align: middle; }
+  .switcher button.new.on::after { background: #000; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; flex: none; }
+  .dot.lime { background: var(--signal); }
+  .stat { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .ghostbtn { border: 1.5px solid color-mix(in srgb, var(--shell) 40%, transparent); color: var(--shell); }
+  .ghostbtn:hover { background: color-mix(in srgb, var(--shell) 10%, transparent); }
+  .sheetwrap { max-width: 820px; width: 100%; margin: 0 auto; }
+  .pageno { text-align: center; font-size: 12px; color: var(--mute); margin-top: 14px; }
+  .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 26px; }
+  .sigbox { display: flex; flex-direction: column; font-size: 12px; color: var(--mute); line-height: 1.5; min-width: 0; }
+  .sigbox b { color: var(--ink); font-size: 14px; margin-top: 8px; }
+  .sig-hand, .sig-wait { height: 46px; display: flex; align-items: flex-end; border-bottom: 1.5px solid var(--ink); padding-bottom: 4px; }
+  .sig-hand { font-family: "Caveat", "Snell Roundhand", cursive; font-size: 34px; font-weight: 600; color: var(--ink); line-height: 1; }
+  .sig-wait { border-bottom: 1.5px dashed var(--bar2); font-size: 12px; }
+  .pers { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .pers:last-child { border: 0; padding-bottom: 0; } .pers:first-child { padding-top: 0; }
+  .pers .avatar { width: 38px; height: 38px; font-size: 12px; flex: none; }
+  .pers .w { flex: 1 1 96px; min-width: 0; } .pers .w b { display: block; font-size: 14px; font-weight: 600; } .pers .w small { display: block; font-size: 12px; color: var(--mute); overflow-wrap: anywhere; }
+  .pers__acts { flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; padding-left: 50px; }
+  .term__t { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; } .term__t i { display: block; height: 100%; border-radius: 999px; background: var(--ink); }
+  .term__l { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--mute); margin-top: 8px; } .term__l b { color: var(--ink); font-weight: 600; }
+  .thumb { background: var(--soft); border-radius: 18px; padding: 18px 22px 0; height: 150px; overflow: hidden; box-sizing: border-box; display: block; width: 100%; border: 0; cursor: pointer; }
+  .thumb i { display: block; height: 100%; background-color: var(--card); border-radius: 6px 6px 0 0; box-shadow: 0 8px 24px rgb(20 20 18 / .1); background-image: linear-gradient(var(--ink), var(--ink)), repeating-linear-gradient(var(--line) 0 3px, transparent 3px 11px); background-size: 46% 5px, calc(100% - 32px) 100%; background-position: 16px 18px, 16px 36px; background-repeat: no-repeat; transition: transform var(--t-base) var(--ease); }
+  .thumb:hover i { transform: translateY(-4px); }
+  .reader { position: fixed; inset: 0; z-index: 40; background: var(--scrim); backdrop-filter: blur(6px); overflow-y: auto; padding: 28px 16px 60px; }
+  .reader__in { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .reader__bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: #fff; font-weight: 600; }
+  .reader__bar .btn { background: var(--card); color: var(--ink); }
+
+  /* C4: document first */
+  .dbar { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--card); border-radius: 24px; padding: 10px 10px 10px 12px; box-shadow: 0 8px 28px rgb(20 20 18 / .07); }
+  .dbar__t { flex: 1 1 220px; min-width: 0; line-height: 1.25; } .dbar__t b { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .dbar__t small { color: var(--mute); font-size: 12px; }
+  .dbar__v { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; } .dbar__v small { font-size: 12px; font-weight: 500; color: var(--mute); }
+  .dbar .sep { width: 1px; height: 26px; background: var(--line); }
+  .dfirst { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; }
+  .insp { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 14px; }
+  .insp .card { padding: 20px; border-radius: 24px; }
+  .vsteps { list-style: none; margin: 0; padding: 0; }
+  .vsteps li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px; position: relative; padding-bottom: 16px; min-height: 22px; }
+  .vsteps li:last-child { padding-bottom: 0; }
+  .vsteps li::before { content: ""; position: absolute; left: 10px; top: 22px; bottom: 0; width: 2px; background: var(--line); }
+  .vsteps li.done::before { background: var(--ink); } .vsteps li:last-child::before { display: none; }
+  .vsteps .mk { width: 22px; height: 22px; border-radius: 50%; box-sizing: border-box; border: 2px solid var(--line); background: var(--card); display: grid; place-items: center; }
+  .vsteps .done .mk { background: var(--ink); border-color: var(--ink); color: var(--shell); } .vsteps .mk .i { width: 12px; height: 12px; stroke-width: 3; }
+  .vsteps .now .mk { background: var(--signal); border-color: var(--ink); }
+  .vsteps b { display: block; font-size: 14px; font-weight: 600; line-height: 22px; } .vsteps small { display: block; font-size: 12px; color: var(--mute); }
+  .vsteps .todo b { color: var(--mute); font-weight: 500; }
+
+  /* C5: journey */
+  .jhead h1 { font-size: 34px; font-weight: 700; line-height: 1.12; letter-spacing: -.015em; }
+  .jmeta { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; color: var(--mute); font-size: 14px; margin-top: 10px; } .jmeta .stat { color: var(--ink); }
+  .journey { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start; }
+  .tl { list-style: none; margin: 0; padding: 0; }
+  .tl > li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 16px; position: relative; padding-bottom: 20px; }
+  .tl > li:last-child { padding-bottom: 0; }
+  .tl > li::before { content: ""; position: absolute; left: 14px; top: 30px; bottom: 0; width: 2px; background: var(--line); }
+  .tl > li.done::before { background: var(--ink); } .tl > li:last-child::before { display: none; }
+  .tl .mk { width: 30px; height: 30px; border-radius: 50%; box-sizing: border-box; border: 2px solid var(--line); background: var(--main); display: grid; place-items: center; position: relative; }
+  .tl .done .mk { background: var(--ink); border-color: var(--ink); color: var(--shell); }
+  .tl .now .mk { background: var(--signal); border-color: var(--ink); color: var(--ink); box-shadow: 0 0 0 5px color-mix(in srgb, var(--signal) 35%, transparent); }
+  .tl .tr { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; align-items: baseline; padding-top: 4px; }
+  .tl .tr b { font-size: 15px; font-weight: 600; } .tl time { font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
+  .tl .by { display: block; font-size: 13px; color: var(--mute); margin-top: 2px; }
+  .tl .todo .tr b { color: var(--mute); font-weight: 500; }
+  .nowcard { background: var(--card); border-radius: 26px; padding: 24px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 14px 44px rgb(20 20 18 / .08); min-width: 0; }
+  .nowcard h2 { font-size: 24px; font-weight: 700; line-height: 1.2; } .nowcard > p { color: var(--mute); font-size: 14px; line-height: 1.55; margin-top: -8px; }
+  .jside { position: sticky; top: 0; display: flex; flex-direction: column; gap: 14px; }
+  .sumcard { background: var(--ink); color: var(--shell); border-radius: 26px; padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+  .sumcard .lbl { color: inherit; opacity: .55; }
+  .sumcard .val { font-size: 38px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; margin-top: -10px; } .sumcard .val small { font-size: 13px; font-weight: 500; opacity: .6; margin-left: 6px; }
+  .sumcard .term__t, .hero6 .term__t { background: color-mix(in srgb, var(--shell) 18%, transparent); } .sumcard .term__t i { background: var(--signal); }
+  .sumcard .term__l { color: color-mix(in srgb, var(--shell) 60%, transparent); } .sumcard .term__l b { color: var(--shell); }
+  .sumcard .dl dt { color: color-mix(in srgb, var(--shell) 60%, transparent); } .sumcard .dl { padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--shell) 16%, transparent); }
+  .doctile { padding: 14px; border-radius: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .doctile .ft { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 4px 2px 6px; } .doctile .ft b { font-size: 14px; font-weight: 600; } .doctile .ft small { display: block; font-size: 12px; color: var(--mute); font-weight: 500; }
+
+  /* C7: banner + document */
+  .floatwrap { position: sticky; top: 0; height: 0; z-index: 5; }
+  .floatwrap .dbar { position: absolute; left: 0; right: 0; top: 0; opacity: 0; transform: translateY(-10px); pointer-events: none; transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease); }
+  .floatwrap.show .dbar { opacity: 1; transform: none; pointer-events: auto; }
+  .page:has(.floatwrap) { gap: 0; } .page:has(.floatwrap) > * + * { margin-top: var(--gap-cards); } .page:has(.floatwrap) > .floatwrap, .page:has(.floatwrap) > .floatwrap + * { margin-top: 0; }
+  @media (prefers-reduced-motion: reduce) { .floatwrap .dbar { transition: none; } }
+  .floatwrap, .page > .dbar { top: -22px; } .page > .sbar { top: -16px; } .floatwrap .dbar { border-radius: 0 0 24px 24px; }
+  .insp .g2 { grid-template-columns: 1fr; }
+  @media (max-width: 720px) { .floatwrap, .page > .dbar, .page > .sbar { top: -12px; } .floatwrap .dbar { flex-wrap: nowrap; gap: 10px; } .floatwrap .dbar__t { flex: 1 1 0; } .floatwrap .dbar__t small, .floatwrap .dbar__v, .floatwrap .btn--tertiary, .floatwrap .dbar:has(.btn--hero) .stat { display: none; } }
+  /* inline editing of the contract (N7, and C7 while it is a draft) */
+  .edbar { display: flex; justify-content: space-between; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 12px; }
+  .edbar .hint { flex: 1 1 240px; } .edbar b { color: var(--ink); font-size: 16px; font-weight: 600; margin-right: 8px; } .edbar .pill { margin-right: 8px; }
+  #savedTag { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  .tok { background: var(--soft); border-radius: 6px; padding: 2px 7px; font-weight: 600; user-select: all; cursor: default; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .tok.miss { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); font-weight: 500; }
+  .paper.word :is([data-di], [data-ti]) { outline: none; border-radius: 8px; padding: 3px 8px; margin: -3px -8px; cursor: text; transition: background var(--t-fast), box-shadow var(--t-fast); }
+  .paper.word :is([data-di], [data-ti]):hover { background: color-mix(in srgb, var(--soft) 55%, transparent); }
+  .paper.word :is([data-di], [data-ti]):focus { background: var(--card); box-shadow: 0 0 0 1.5px var(--ink); }
+  @media (max-width: 720px) { .edbar .lead:not(:has(:empty:only-child)) { display: block; margin-bottom: 6px; } }
+  .live .prev7 { position: sticky; top: 0; max-height: calc(100dvh - 190px); overflow-y: auto; padding: 0 14px 30px; margin: 0 -14px; scrollbar-width: thin; }
+  @media (max-width: 1100px) { .live .prev7 { position: static; max-height: none; overflow: visible; } }
+  /* T1: template studio */
+  .thead { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px 20px; flex-wrap: wrap; }
+  .tname { font: inherit; font-size: 30px; font-weight: 700; letter-spacing: -.015em; color: var(--ink); width: 100%; box-sizing: border-box; border: 0; border-bottom: 2px solid transparent; background: none; outline: none; padding: 0 0 2px; text-overflow: ellipsis; }
+  .tname:hover { border-bottom-color: var(--bar2); } .tname:focus { border-bottom-color: var(--ink); }
+  .tgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; }
+  .tside { position: sticky; top: 0; display: flex; flex-direction: column; gap: 14px; } .tside .card { padding: 20px; border-radius: 24px; }
+  .tsheet .tok { background: var(--ink); color: var(--shell); border-radius: 999px; padding: 2px 10px; font-size: .86em; font-weight: 600; white-space: nowrap; }
+  .tb { position: relative; } .tb [data-ti]:empty::before { content: "Write here"; color: var(--mute); }
+  .tb__x { position: absolute; right: -36px; top: 0; width: 26px; height: 26px; border-radius: 50%; border: 0; padding: 0; background: var(--soft); color: var(--mute); font-size: 11px; opacity: 0; transition: opacity var(--t-fast); }
+  .tb:hover .tb__x, .tb:focus-within .tb__x, .tb__x:focus-visible { opacity: 1; } .tb__x:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+  .fchips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .fchip { display: inline-flex; align-items: center; gap: 8px; height: 34px; border: 0; border-radius: 999px; background: var(--soft); padding: 0 6px 0 13px; font-size: 13px; font-weight: 600; }
+  .fchip:hover { background: var(--line); } .fchip.used { background: var(--ink); color: var(--shell); }
+  .fchip span { min-width: 22px; height: 22px; border-radius: 50%; background: var(--card); color: var(--ink); display: grid; place-items: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .fchip i { font-style: normal; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; opacity: .6; }
+  .ver { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; } .ver:last-child { border: 0; padding-bottom: 0; } .ver:first-of-type { padding-top: 0; }
+  .ver .vn { width: 34px; height: 34px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; } .ver.cur .vn { background: var(--signal); color: var(--signal-fg); } .ver.new .vn { background: none; border: 1.5px dashed var(--bar2); color: var(--mute); }
+  .ver div { flex: 1; min-width: 0; } .ver b { display: block; font-size: 14px; font-weight: 600; } .ver small { color: var(--mute); font-size: 12px; }
+  .tgal { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; }
+  .tgal .card { padding: 14px; border-radius: 24px; display: flex; flex-direction: column; gap: 12px; } .tgal .card.arch { opacity: .55; }
+  .tgal .ft { padding: 0 6px 4px; } .tgal .ft b { display: block; font-size: 15px; font-weight: 600; } .tgal .ft small { color: var(--mute); font-size: 12px; }
+  .tgal .acts { padding: 0 4px 2px; justify-content: space-between; }
+  .rawbox { width: 100%; box-sizing: border-box; min-height: 250px; border: 1.5px solid transparent; border-radius: 20px; background: var(--soft); padding: 16px; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); resize: vertical; outline: none; }
+  @media (max-width: 1100px) { .tgrid { grid-template-columns: minmax(0, 1fr); } .tside { display: contents; }
+    #tfields { order: -1; position: sticky; top: -22px; z-index: 3; padding: 14px 16px; box-shadow: 0 8px 28px rgb(20 20 18 / .08); } #tfields .hint { display: none; } #tfields .sec-h { margin-bottom: 10px; }
+    #tfields .fchips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; } #tfields .fchip { flex: none; } }
+  @media (max-width: 720px) { #tfields { top: -12px; } }
+  @media (max-width: 720px) { .tname { font-size: 24px; } .tb__x { right: -17px; width: 22px; height: 22px; } .thead .acts { width: 100%; } }
+  @media (hover: none) { .tb__x { opacity: .7; } }
+  /* N8: pick, then the document with a guide */
+  .inl.hot { background: var(--signal); color: var(--signal-fg); } .inl.hot:empty { background: color-mix(in srgb, var(--danger) 9%, transparent); box-shadow: 0 0 0 3px var(--signal); }
+  .g8h { font-size: 21px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
+  #guide8 .qbar .segs button { height: 5px; }
+  .n8m { display: inline-flex; align-items: center; gap: 10px; } .n8m .meter { width: 120px; display: block; }
+  .inl.next { box-shadow: 0 0 0 3px var(--signal); }
+  @media (max-width: 720px) { .n8m .meter, .n8c { display: none; } .page > .dbar #save3 { margin-left: auto; } .page > .dbar .dbar__t { flex-basis: 50%; } }
+  /* C6: bento */
+  .hero6 { background: var(--ink); color: var(--shell); border-radius: 30px; padding: 30px; display: flex; flex-direction: column; gap: 26px; }
+  .hero6 .top { display: flex; justify-content: space-between; gap: 18px 28px; flex-wrap: wrap; align-items: flex-start; }
+  .hero6 h1 { font-size: 32px; font-weight: 700; line-height: 1.14; letter-spacing: -.015em; margin-top: 12px; }
+  .hero6 .sub { opacity: .62; font-size: 14px; line-height: 1.5; } .hero6 h1 + .sub { margin-top: 8px; }
+  .hero6 .val { font-size: 46px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; text-align: right; } .hero6 .val small { display: block; font-size: 13px; font-weight: 500; opacity: .6; margin-top: 8px; }
+  .hero6 .progress__step { color: color-mix(in srgb, var(--shell) 50%, transparent); } .hero6 .progress__step.is-done, .hero6 .progress__step.is-current { color: var(--shell); }
+  .hero6 .progress__bar { background: color-mix(in srgb, var(--shell) 18%, transparent); }
+  .hero6 .progress__step.is-done .progress__bar, .hero6 .progress__step.is-current .progress__bar::after { background: var(--signal); }
+  .hero6 .bot { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .hero6 .btn--hero, .sumcard .btn--hero { background: var(--shell); color: var(--ink); } .hero6 .btn--hero .btn__circle, .sumcard .btn--hero .btn__circle { background: var(--ink); color: var(--shell); }
+  .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; }
+  .bento > * { min-width: 0; } .b3 { grid-column: span 3; } .b4 { grid-column: span 4; } .b5 { grid-column: span 5; } .b7 { grid-column: span 7; }
+  .bento .card { display: flex; flex-direction: column; gap: 16px; padding: 22px; }
+  .bento .sec-h { margin: 0; }
+  .ring { width: 54px; height: 54px; border-radius: 50%; background: conic-gradient(var(--ink) calc(var(--p) * 1%), var(--line) 0); display: grid; place-items: center; flex: none; }
+  .ring span { width: 42px; height: 42px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .bignum { font-size: 34px; font-weight: 700; line-height: 1; } .bignum small { font-size: 14px; font-weight: 500; color: var(--mute); margin-left: 6px; }
+  .kv { display: flex; justify-content: space-between; gap: 12px; align-items: center; font-size: 14px; padding: 11px 0; border-bottom: 1px solid var(--line); } .kv:last-child { border: 0; padding-bottom: 0; } .kv:first-child { padding-top: 0; } .kv span { color: var(--mute); } .kv b { font-weight: 600; text-align: right; }
+
+  /* N4: only what needs you */
+  .sentence { font-size: 30px; font-weight: 600; line-height: 1.55; letter-spacing: -.012em; max-width: 980px; }
+  .sentence .fixed { color: var(--mute); }
+  .sentence select { font: inherit; font-weight: 700; letter-spacing: inherit; color: var(--ink); border: 0; border-bottom: 2.5px solid var(--ink); border-radius: 8px 8px 0 0; padding: 0 34px 0 6px; max-width: 100%; appearance: none; outline: none; cursor: pointer; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23141412' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 6px center no-repeat; text-overflow: ellipsis; }
+  .sentence select:hover, .sentence select:focus { background-color: var(--signal); }
+  .autos { display: flex; flex-direction: column; }
+  .auto { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding: 3px 0; } .auto:last-child { border: 0; }
+  .auto label { font-size: 13px; color: var(--mute); }
+  .auto input { width: 100%; box-sizing: border-box; height: 40px; border: 1.5px solid transparent; border-radius: 12px; background: transparent; padding: 0 10px; font-size: 14px; font-weight: 600; outline: none; text-overflow: ellipsis; }
+  .auto input:hover { background: var(--soft); } .auto input:focus { background: var(--card); border-color: var(--ink); }
+
+  /* N5: studio */
+  .shell.is-studio { grid-template-columns: minmax(0, 1fr); } .shell.is-studio .sidebar, .shell.is-studio .topbar { display: none; }
+  .shell.is-studio .content { padding: var(--gap-panel); } .shell.is-studio .page { padding-top: 16px; }
+  .sbar { position: sticky; top: 0; z-index: 4; background: var(--ink); color: var(--shell); border-radius: 24px; padding: 10px 10px 10px 12px; display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; }
+  .sbar .x { background: color-mix(in srgb, var(--shell) 14%, transparent); color: var(--shell); }
+  .sbar__t { flex: 1 1 200px; min-width: 0; line-height: 1.25; } .sbar__t b { display: block; font-size: 15px; font-weight: 700; } .sbar__t small { font-size: 12px; opacity: .6; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sbar__m { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .sbar .meter { width: 130px; background: color-mix(in srgb, var(--shell) 20%, transparent); } .sbar .meter i { background: var(--signal); }
+  .sbar .lime:disabled { opacity: .45; }
+  .studio { display: grid; grid-template-columns: 210px minmax(0, 1fr) 340px; gap: 22px; align-items: start; }
+  .outline { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 2px; }
+  .outline .lbl { padding: 0 14px 8px; }
+  .outline button { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 0; background: none; border-radius: 999px; padding: 10px 14px; font-size: 14px; font-weight: 500; text-align: left; color: var(--mute); white-space: nowrap; }
+  .outline button:hover { color: var(--ink); } .outline button.on { background: var(--card); color: var(--ink); font-weight: 600; }
+  .outline .bad { background: var(--danger); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 1px 7px; } .outline .i { width: 14px; height: 14px; stroke-width: 2.6; color: var(--ink); }
+  .chipf { font-weight: 600; background: var(--soft); border-radius: 6px; padding: 2px 7px; cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background var(--t-fast); }
+  .chipf:hover { background: var(--line); } .chipf.on { background: var(--signal); color: var(--signal-fg); }
+  .chipf.miss { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); font-weight: 500; } .chipf.miss.on { box-shadow: 0 0 0 1.5px var(--danger); }
+  .chipf:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .inspector { position: sticky; top: 84px; border-radius: 24px; padding: 22px; display: flex; flex-direction: column; gap: 4px; }
+  .inspector h3 { font-size: 20px; font-weight: 700; margin-top: 4px; }
+
+  /* N6: one question at a time */
+  .oneq { width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
+  .qbar { display: flex; align-items: center; gap: 14px; } .qbar .btn { background: var(--card); }
+  .segs { flex: 1; display: flex; gap: 6px; } .segs button { flex: 1; height: 6px; padding: 0; border: 0; border-radius: 999px; background: var(--line); position: relative; }
+  .segs button::after { content: ""; position: absolute; inset: -10px 0; } .segs button.done { background: var(--ink); }
+  .qn { font-size: 13px; font-weight: 600; color: var(--mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .oneq h2 { font-size: 36px; font-weight: 700; line-height: 1.12; letter-spacing: -.02em; } .qsub { color: var(--mute); font-size: 15px; line-height: 1.5; margin-top: 10px; }
+  .tcards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .tcard { text-align: left; border: 1.5px solid transparent; background: var(--card); border-radius: 22px; padding: 18px; display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 4px 14px; align-items: center; transition: box-shadow var(--t-fast), border-color var(--t-fast); }
+  .tcard:hover { border-color: var(--bar2); } .tcard[aria-checked="true"] { border-color: var(--ink); box-shadow: 0 0 0 4px var(--signal); }
+  .tcard .ico { grid-row: span 2; width: 38px; height: 46px; border-radius: 9px; background: var(--soft); display: grid; place-items: center; color: var(--mute); } .tcard[aria-checked="true"] .ico { background: var(--ink); color: var(--shell); }
+  .tcard b { font-size: 15px; font-weight: 600; align-self: end; } .tcard small { font-size: 13px; color: var(--mute); align-self: start; }
+  .goes { border-radius: 22px; padding: 20px 22px; background: color-mix(in srgb, var(--card) 60%, transparent); border: 1px dashed var(--bar2); display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.75; }
+  .hl { background: var(--signal); color: var(--signal-fg); border-radius: 5px; padding: 2px 7px; font-weight: 600; box-decoration-break: clone; -webkit-box-decoration-break: clone; } .hl.miss { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); font-weight: 500; }
+  .qfoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .qfoot .enter { margin-left: auto; }
+
+  @media (max-width: 1100px) {
+    .dfirst, .journey, .studio { grid-template-columns: minmax(0, 1fr); }
+    .insp, .jside, .outline, .inspector { position: static; }
+    .dfirst .insp { order: -1; }
+    .b3, .b4, .b5, .b7 { grid-column: span 6; }
+    .outline { flex-direction: row; overflow-x: auto; scrollbar-width: none; } .outline .lbl { display: none; }
+    .studio .inspector { order: -1; } .studio .outline { order: -2; }
+  }
+  @media (max-width: 720px) {
+    .b3, .b4, .b5, .b7 { grid-column: span 12; }
+    .sigs { grid-template-columns: 1fr; gap: 18px; }
+    .dbar { border-radius: 22px; } .dbar .sep, .dbar__v small { display: none; } .dbar__t { flex-basis: 60%; }
+    .jhead h1, .hero6 h1 { font-size: 24px; } .hero6 { padding: 22px 18px; border-radius: 26px; } .hero6 .val { font-size: 34px; text-align: left; }
+    .hero6 .bot .btn { flex: 1; }
+    .sentence { font-size: 22px; } .oneq h2 { font-size: 26px; } .tcards { grid-template-columns: 1fr; }
+    .qfoot .enter, .sbar .meter { display: none; } .auto { grid-template-columns: 110px minmax(0, 1fr); }
+    .shell.is-studio .content { padding: 8px; } .pers__acts { padding-left: 0; }
+    .nowcard { padding: 18px; border-radius: 22px; } .tl > li { grid-template-columns: 26px minmax(0, 1fr); gap: 12px; } .tl .mk { width: 26px; height: 26px; } .tl > li::before { left: 12px; top: 26px; }
+  }
+
+  @media (max-width: 1100px) {
+    .beside, .live, .fill, .ovw { grid-template-columns: minmax(0, 1fr); }
+    .beside .docside, .live .prev, .fill .side { position: static; max-height: none; }
+    .fill .side { display: contents; } .fill .pick { order: -1; }
+  }
+  @media (max-width: 720px) {
+    .switcher { padding: 8px 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .switcher .grp { flex-wrap: nowrap; }
+    .g2 { grid-template-columns: 1fr; }
+    .page-title { font-size: 21px; }
+    .contract__value { margin-left: 0; flex-basis: 100%; }
+    .paper.sheet { padding: 24px 20px; }
+    .cmodal { padding: 18px; border-radius: 24px; } .cscrim { padding: 6px; }
+    .progress__step { font-size: 11px; }
+    .savebar { margin: 18px 0 0; padding-left: 14px; }
+    .status-card .btn { flex: 1; }
+  }
+</style>
+</head>
+<body>
+<nav class="switcher" aria-label="Design options">
+  <div class="grp"><span>Contract page:</span><button data-v="c0">Current</button><button data-v="c1">C1 Pop-up as a page</button><button data-v="c2">C2 Beside the document</button><button data-v="c3">C3 Header + tabs</button><button data-v="c4">C4 Document first</button><button data-v="c5">C5 Journey</button><button data-v="c6">C6 Bento</button><button data-v="c7">C7 Banner + document</button></div>
+  <div class="grp"><span>New contract:</span><button data-v="n0">Current</button><button data-v="n1">N1 Steps on a page</button><button data-v="n2">N2 Form + live preview</button><button data-v="n3">N3 Fill in the document</button><button data-v="n4">N4 Only what needs you</button><button data-v="n5">N5 Studio</button><button data-v="n6">N6 One question at a time</button><button data-v="n7">N7 Form + editable contract</button><button data-v="n8" class="new">N8 Pick, then the document</button></div>
+  <div class="grp"><span>Templates:</span><button data-v="t0">Current</button><button data-v="t1">T1 Template studio</button></div>
+  <div class="grp" id="stateGrp"><span>Show the contract as:</span><button data-s="draft">Draft</button><button data-s="sent">Out for signature</button><button data-s="active">Active</button></div>
+</nav>
+<div class="shell" id="shell">
+  <aside class="sidebar" aria-label="Main navigation">
+    <div class="brand"><span class="brand__logo"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="currentColor" stroke-width="3"/><path d="M15 6l4 9-4 9-4-9z" fill="currentColor"/></svg><span class="brand__name">BalloCRM</span></span><button class="btn btn--icon btn--sm" aria-label="Collapse sidebar">‹</button></div>
+    <a href="#" class="nav"><span class="nav__icon"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg></span><span class="nav__label">Dashboard</span></a><a href="#" class="nav"><span class="nav__icon"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7M12 7v10M16 7v4"/></svg></span><span class="nav__label">Pipeline</span></a><a href="#" class="nav"><span class="nav__icon"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></span><span class="nav__label">Leads</span></a><a href="#" class="nav"><span class="nav__icon"><svg class="i" viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v8h4M18 9h2a2 2 0 0 1 2 2v11h-4M10 6h4M10 10h4M10 14h4M10 18h4"/></svg></span><span class="nav__label">Accounts</span></a><a href="#" class="nav is-active"><span class="nav__icon"><svg class="i" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 18h4"/></svg></span><span class="nav__label">Contracts</span></a><a href="#" class="nav"><span class="nav__icon"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M16 15h2"/></svg></span><span class="nav__label">Payments</span></a><a href="#" class="nav"><span class="nav__icon"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span><span class="nav__label">Communications</span></a>
+    <div class="org"><span class="nav__icon"><svg class="i" viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v8h4M18 9h2a2 2 0 0 1 2 2v11h-4M10 6h4M10 10h4M10 14h4M10 18h4"/></svg></span><b style="flex:1">Infratel</b>⇅</div>
+    <div class="me" style="margin-top:0"><span class="avatar">CM</span><span class="me__who" style="flex:1;line-height:1.25"><b style="font-size:14px;display:block">Chanda Mwila</b><span style="font-size:12px;color:var(--mute)">Sales manager</span></span></div>
+  </aside>
+  <div class="content"><div class="panel">
+    <header class="topbar">
+      <button class="btn btn--icon menu-btn" aria-label="Open menu" style="background:var(--card)">☰</button>
+      <label class="topbar__search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input placeholder="Search accounts, leads, opportunities…" /><span class="kbd">⌘K</span></label>
+      <div class="acts" style="margin-left:auto"><button class="btn btn--hero qa"><span class="btn__circle">＋</span>Quick add</button><button class="btn btn--icon" style="background:var(--card);position:relative" aria-label="Notifications"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg><span class="btn__dot" style="border-color:var(--card)"></span></button></div>
+    </header>
+    <main class="page" id="view"></main>
+  </div></div>
+</div>
+<script>
+/* ---------- icons ---------- */
+const P = {
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>', dl: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  pen: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>', copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>', x: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+  ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>', repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  spark: '<path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/>',
+  warn: '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3M12 9v4M12 17h.01"/>', mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M20 6 9 17l-5-5"/>', back: '<path d="m15 18-6-6 6-6"/>', refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>',
+};
+const ic = (n, c = "") => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/* ---------- sample data (fictional companies) ---------- */
+const S = { view: "n8", p8: 0, g8: 0, tpage: "edit", tprev: false, tdirty: false, tname: "Master Services Agreement", tvers: [{ v: 4, when: "2 Dec 2026", by: "Chanda Mwila", n: 12 }, { v: 3, when: "18 Nov 2026", by: "Mwape Zulu", n: 31 }, { v: 2, when: "30 Sep 2026", by: "Mwape Zulu", n: 8 }, { v: 1, when: "4 Aug 2026", by: "Chanda Mwila", n: 2 }], word: false, sec: "sign", q: 0, reader: false, state: "draft", step: 1, tab: "overview", sending: false, err: false, tpl: "Master Services Agreement" };
+const TITLE = "Master Services Agreement - Kariba Power Co.";
+const FIELDS = [
+  ["accountName", "Customer name", "Parties"], ["accountCity", "Customer city", "Parties"],
+  ["customerSignatory", "Customer signatory", "Parties"], ["customerTitle", "Signatory title", "Parties"],
+  ["services", "Services", "Term and value"], ["annualValue", "Annual value", "Term and value"],
+  ["startDate", "Start date", "Term and value"], ["endDate", "End date", "Term and value"],
+  ["termMonths", "Term (months)", "Term and value"], ["paymentTerms", "Payment terms", "Term and value"],
+  ["uptime", "Uptime commitment", "Service levels"], ["responseHours", "Response time (hours)", "Service levels"],
+];
+const LABEL = Object.fromEntries(FIELDS.map(([k, l]) => [k, l]));
+/* the new-contract form: filled from the account, two fields left for the user */
+const V = { accountName: "Kariba Power Co.", accountCity: "Lusaka", customerSignatory: "", customerTitle: "", services: "Dedicated Internet 500 Mbps, MPLS VPN for 12 sites", annualValue: "K1,840,000", startDate: "1 January 2027", endDate: "31 December 2027", termMonths: "12", paymentTerms: "quarterly in advance", uptime: "99.9%", responseHours: "4" };
+const FULL = { ...V, customerSignatory: "Ruth Banda", customerTitle: "Chief Financial Officer" };
+const DOC = [
+  ["h1", "Master Services Agreement"],
+  ["p", "This agreement is between Infratel Ltd (\"Infratel\") and {{accountName}} of {{accountCity}} (\"the Customer\")."],
+  ["h2", "1. Services"], ["p", "Infratel will provide the Customer with: {{services}}."],
+  ["h2", "2. Term"], ["p", "This agreement runs for {{termMonths}} months, from {{startDate}} to {{endDate}}. It does not renew automatically."],
+  ["h2", "3. Fees"], ["p", "The annual fee is {{annualValue}}, payable {{paymentTerms}}. Fees exclude VAT."],
+  ["h2", "4. Service levels"], ["p", "Infratel commits to {{uptime}} uptime, measured monthly, and a first response to every fault within {{responseHours}} hours."],
+  ["h2", "5. Ending the agreement"], ["p", "Either party may end this agreement with 90 days' written notice. Fees for the remaining term fall due on early termination by the Customer."],
+  ["h2", "6. Signatures"], ["p", "Signed for the Customer by {{customerSignatory}}, {{customerTitle}}. Signed for Infratel by its authorised signatory."],
+];
+const missing = () => FIELDS.filter(([k]) => !V[k].trim());
+function docHTML(vals, edit, cls = "", extra = "") {
+  const fill = (t) => esc(t).replace(/\{\{(\w+)\}\}/g, (_, k) => edit
+    ? `<span class="inl" contenteditable="plaintext-only" role="textbox" data-k="${k}" data-ph="${LABEL[k]}" aria-label="${LABEL[k]}">${esc(vals[k])}</span>`
+    : vals[k].trim() ? esc(vals[k]) : `<mark class="miss">${LABEL[k]}</mark>`);
+  return `<div class="paper ${cls}">` + DOC.map(([t, s]) => t === "h1" ? `<h3>${fill(s)}</h3>` : t === "h2" ? `<h4>${fill(s)}</h4>` : `<p>${fill(s)}</p>`).join("") + extra + "</div>";
+}
+
+const ST = {
+  draft: { label: "Draft", start: "1 Jan 2027", end: "31 Dec 2027", at: 0,
+    card: ["Draft", "The PDF is ready", "Add the signers and send it for signature."],
+    events: [["10 Dec 2026", "Chanda Mwila created the draft from the deal Core network refresh"], ["10 Dec 2026", "PDF generated"]] },
+  sent: { label: "Partially signed", start: "1 Jan 2027", end: "31 Dec 2027", at: 2,
+    card: ["Partially signed", "Waiting for 1 signature", "Signers sign in order. Each gets an email when it's their turn, and a reminder every 3 days."],
+    events: [["13 Dec 2026", "Mwape Zulu opened the contract"], ["12 Dec 2026", "Sent to Mwape Zulu"], ["12 Dec 2026", "Ruth Banda signed"], ["11 Dec 2026", "Sent to Ruth Banda"], ["10 Dec 2026", "PDF generated"], ["10 Dec 2026", "Chanda Mwila created the draft from the deal Core network refresh"]] },
+  active: { label: "Active", start: "1 Jan 2026", end: "31 Dec 2026", at: 4,
+    card: ["Active", "Live until 31 Dec 2026", "The account owner is emailed 90, 60 and 30 days before it ends."],
+    events: [["1 Dec 2026", "30-day renewal reminder sent to Chanda Mwila"], ["1 Jan 2026", "The contract went live"], ["14 Dec 2025", "Mwape Zulu signed. Signed by everyone"], ["12 Dec 2025", "Ruth Banda signed"], ["11 Dec 2025", "Sent to Ruth Banda"], ["10 Dec 2025", "Chanda Mwila created the draft from the deal Core network refresh"]] },
+};
+const st = () => ST[S.state];
+
+/* ---------- the pop-up's pieces ---------- */
+const head = (big) => `<div class="contract__head"><span class="contract__doc">${ic("file")}</span>
+  <div style="flex:1;min-width:200px">${big ? `<h1 class="page-title">${TITLE}</h1>` : ""}<p class="contract__sub"${big ? ' style="margin-top:4px"' : ""}>Kariba Power Co. · from Core network refresh${big ? " · Master Services Agreement" : ""}</p></div>
+  <span class="contract__value">K1,840,000<small style="font-size:12px;font-weight:500;color:var(--mute);margin-left:5px">a year</small></span></div>`;
+const progress = () => `<ol class="progress" aria-label="Contract progress" style="margin:0;padding:0;list-style:none">${["Draft", "Sent", "Partially signed", "Signed"].map((s, i) => {
+  const done = i < st().at, cur = i === st().at;
+  return `<li class="progress__step ${done ? "is-done" : cur ? "is-current" : ""}"><span class="progress__bar"></span><span>${done ? ic("check", "s") : ""}${s}</span></li>`; }).join("")}</ol>`;
+function statusCard() {
+  const [l, t, c] = st().card;
+  const btns = S.state === "draft"
+    ? `<button class="btn ghostbtn">${ic("dl")}Download PDF</button>${S.sending ? "" : `<button class="btn btn--hero" data-act="send"><span class="btn__circle">${ic("send", "s")}</span>Send for signature</button>`}`
+    : S.state === "sent" ? `<button class="btn ghostbtn">${ic("dl")}Download PDF</button>`
+    : `<button class="btn btn--hero"><span class="btn__circle">${ic("repeat", "s")}</span>Renew</button><button class="btn lime">${ic("dl")}Signed PDF</button>`;
+  return `<div class="status-card"><div class="status-card__text"><span class="status-card__label">${l}</span><span class="status-card__title">${t}</span><span class="status-card__context">${c}</span></div>${btns}</div>`;
+}
+const actions = () => `<div class="actrow" aria-label="Contract actions">${S.state === "draft" ? `<button class="btn btn--sm btn--tertiary" data-go="n-edit">${ic("pen", "s")}Edit draft</button>` : ""}<button class="btn btn--sm btn--tertiary">${ic("copy", "s")}Duplicate</button>${
+  S.state === "draft" ? `<button class="btn btn--sm btn--danger-outline">${ic("trash", "s")}Delete draft</button>` : S.state === "sent" ? `<button class="btn btn--sm btn--danger-outline">${ic("x", "s")}Cancel contract</button>` : `<button class="btn btn--sm btn--danger-outline">${ic("ban", "s")}Terminate</button>`}</div>`;
+const before = () => S.state !== "draft" ? "" : `<section class="before" aria-label="Before you send"><div class="hd"><span class="spark lime">${ic("spark", "s")}</span><h3 style="flex:1;font-size:14px">Before you send</h3><button class="btn btn--sm btn--ghost">${ic("refresh", "s")}Again</button></div>
+  <p>A 12-month services agreement with Kariba Power Co. for dedicated internet and an MPLS VPN across 12 sites, worth K1,840,000 a year and billed quarterly in advance. <small>· Brutus</small></p>
+  <ul aria-label="Terms to check"><li class="hi">${ic("warn", "s")}<span>The remaining fees fall due if the customer ends it early.</span></li><li>${ic("warn", "s")}<span>It does not renew automatically: a renewal needs a new contract.</span></li></ul></section>`;
+const tiles = () => `<div class="detail-tiles">${[["Start", st().start], ["End", st().end], ["Template", "Master Services Agreement"], ["Status", st().label]].map(([k, v]) => `<div>${k}<b>${v}</b></div>`).join("")}</div>`;
+function signers(title = true) {
+  const h = title ? `<h3 style="font-size:14px">Signers, in order</h3>` : "";
+  if (S.state === "draft") return `<section class="signers" aria-label="Signers">${h}<div class="empty">Nobody yet. You add the signers when you send it for signature.</div></section>`;
+  const yr = S.state === "active" ? "2025" : "";
+  const two = S.state === "sent"
+    ? `<div class="signer"><span class="n">2.</span><span class="w"><b>Mwape Zulu</b><small>mwape.zulu@infratel.example</small><small>Opened 13 Dec · 1 reminder · link until 11 Jan</small></span><span class="pill">Their turn</span><button class="btn btn--sm btn--tertiary">${ic("copy", "s")}Copy link</button><button class="btn btn--sm btn--tertiary">${ic("mail", "s")}Resend</button></div>`
+    : `<div class="signer"><span class="n">2.</span><span class="w"><b>Mwape Zulu</b><small>mwape.zulu@infratel.example</small></span><span class="pill pill--strong">Signed 14 Dec ${yr}</span></div>`;
+  return `<section class="signers" aria-label="Signers">${h}<div class="signer"><span class="n">1.</span><span class="w"><b>Ruth Banda</b><small>ruth.banda@karibapower.example</small></span><span class="pill pill--strong">Signed 12 Dec ${yr}</span></div>${two}</section>`;
+}
+const field = (k, l, val = "", err = "") => `<div class="field is-up${err ? " is-invalid" : ""}"><label class="field__label" for="f-${k}">${l}</label><div class="field__control"><input id="f-${k}" data-k="${k}" value="${esc(val)}"></div><span class="field__error">${err}</span></div>`;
+const sendForm = () => !S.sending ? "" : `<form class="sendform" aria-label="Send for signature" onsubmit="return false"><h3 style="font-size:14px">Who signs, in order</h3><p>Signer 1 is emailed now; each next signer when the one before has signed. Links work for 30 days.</p>
+  <div class="g2">${field("s1n", "Signer 1 name", "Ruth Banda")}${field("s1e", "Signer 1 email", "ruth.banda@karibapower.example")}</div>
+  <div class="formfoot"><button type="button" class="btn btn--sm btn--ghost">${ic("plus", "s")}Add signer</button><span class="acts"><button type="button" class="btn btn--sm btn--secondary" data-act="unsend">Cancel</button><button type="button" class="btn btn--sm btn--primary" data-act="sent">Send</button></span></div></form>`;
+const activity = () => `<ol class="activity-l" aria-label="Contract activity">${st().events.map(([d, t]) => `<li><time>${d}</time><span>${t}</span></li>`).join("")}</ol>`;
+const crumb = (last) => `<div class="crumb"><a href="#" data-go="c0">Contracts</a><span>/</span><span>${last}</span></div>`;
+const note = (h) => `<div class="note">${h}</div>`;
+const list = () => `<h1 class="page-title">Contracts</h1><section class="card">${[["Master Services Agreement - Kariba Power Co.", "Kariba Power Co.", "Draft", "K1.84M"], ["Service Level Agreement - Nyali Mobile", "Nyali Mobile", "Active", "K620K"], ["Master Services Agreement - Kafue Valley Foods", "Kafue Valley Foods", "Sent", "K410K"], ["Colocation Agreement - Mwezi Fibre", "Mwezi Fibre", "Signed", "K290K"], ["Master Services Agreement - Kalulu Retail", "Kalulu Retail", "Expired", "K180K"]].map(([t, a, s, v]) => `<div class="lrow"><b>${t}<small>${a}</small></b><span class="pill${s === "Active" || s === "Signed" ? " pill--strong" : ""}">${s}</span><span style="width:64px;text-align:right;font-variant-numeric:tabular-nums">${v}</span></div>`).join("")}</section>`;
+
+/* ---------- contract page options ---------- */
+const VIEWS = {
+  c0: () => note(`<b>Current.</b> Clicking a contract opens it in a pop-up over the list, at /contracts?open=&lt;id&gt;. Everything is one narrow column, and the contract text and activity are folded away at the bottom.`) + list() +
+    `<div class="cscrim"><div class="cmodal"><div class="mhead"><div><b>${TITLE}</b><small>Kariba Power Co. · Master Services Agreement</small></div><button class="btn btn--icon btn--sm" aria-label="Close">✕</button></div>
+    ${head()}${progress()}${statusCard()}${sendForm()}${actions()}${before()}${tiles()}${signers()}
+    <details><summary>Contract text</summary>${docHTML(FULL)}</details><details><summary>Activity (${st().events.length})</summary>${activity()}</details></div></div>`,
+
+  c1: () => note(`<b>C1 - The pop-up as a page.</b> /contracts/[id]. Exactly what the pop-up shows today, in the same order, as its own page with a link you can share and a way back. The contract text and activity get their own cards and are open, not folded. Smallest change; on a wide screen the sides stay empty.`) +
+    `<div class="col">${crumb(TITLE)}<section class="card">${head(true)}${progress()}${statusCard()}${sendForm()}${actions()}${before()}${tiles()}${signers()}</section>
+    <section class="card"><div class="sec-h" style="margin:0"><h3>Contract text</h3><button class="btn btn--sm btn--tertiary">${ic("dl", "s")}Download PDF</button></div>${docHTML(FULL)}</section>
+    <section class="card"><h3>Activity</h3>${activity()}</section></div>`,
+
+  c2: () => note(`<b>C2 - Beside the document.</b> /contracts/[id]. The pop-up's column on the left (status card, what to check, signers, details, activity) and the contract itself always open on the right, so you read what you are sending while you send it. The document stays in view and scrolls on its own. Uses the full width.`) +
+    crumb(TITLE) + `<div class="tophead">${head(true)}${progress()}</div>
+    <div class="beside"><div class="stack">${statusCard()}${sendForm()}${actions()}${before()}<section class="card stack" style="gap:16px">${signers()}${tiles()}</section><section class="card"><div class="sec-h"><h3>Activity</h3></div>${activity()}</section></div>
+    <section class="card docside"><div class="sec-h"><h3>Contract text</h3><button class="btn btn--sm btn--tertiary">${ic("dl", "s")}Download PDF</button></div>${docHTML(FULL)}</section></div>`,
+
+  c3: () => {
+    const tabs = [["overview", "Overview"], ["text", "Contract text"], ["activity", `Activity <span class="tab__count">${st().events.length}</span>`]];
+    const body = S.tab === "text" ? `<div class="col" style="max-width:860px">${docHTML(FULL, false, "sheet")}</div>`
+      : S.tab === "activity" ? `<section class="card">${activity()}</section>`
+      : `<div class="ovw"><div class="stack">${sendForm()}${before()}<section class="card"><div class="sec-h"><h3>Signers, in order</h3></div>${signers(false)}</section></div>
+         <div class="stack"><section class="card"><div class="sec-h"><h3>Details</h3></div><dl class="dl"><dt>Account</dt><dd>Kariba Power Co.</dd><dt>Deal</dt><dd>Core network refresh</dd><dt>Template</dt><dd>Master Services Agreement</dd><dt>Start</dt><dd>${st().start}</dd><dt>End</dt><dd>${st().end}</dd><dt>Annual value</dt><dd>K1,840,000</dd></dl></section>
+         <section class="card"><div class="sec-h"><h3>Latest activity</h3><button class="btn btn--sm btn--tertiary" data-tab="activity">See all</button></div><ol class="activity-l">${st().events.slice(0, 2).map(([d, t]) => `<li><time>${d}</time><span>${t}</span></li>`).join("")}</ol></section></div></div>`;
+    return note(`<b>C3 - Header + tabs.</b> /contracts/[id]. The header, progress bar and black status card stay on top of every tab; the rest is split into Overview (what to check, signers, details), Contract text (as a full sheet) and Activity. Matches the account page pattern; the text is one click away.`) +
+      crumb(TITLE) + `<div class="tophead">${head(true)}${progress()}${statusCard()}</div>
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button class="tab" role="tab" aria-selected="${S.tab === k}" data-tab="${k}">${l}</button>`).join("")}</div>${actions()}</div>${body}`;
+  },
+
+  /* ---------- new contract options ---------- */
+  n0: () => note(`<b>Current.</b> "New from template" opens a pop-up with three steps: template and account, details, preview. You only see the contract at the last step. Editing a draft reuses steps 2 and 3.`) + list() +
+    `<div class="cscrim"><div class="cmodal"><div class="mhead"><div><b>New contract</b><small>From a template</small></div><button class="btn btn--icon btn--sm" aria-label="Close">✕</button></div>${wizard(false)}</div></div>`,
+
+  n1: () => note(`<b>N1 - Steps on a page.</b> /contracts/new. The same three steps as the pop-up, with room to breathe: a step bar in the style of the contract progress bar, fields in two columns, and a full-height preview. Smallest change; you still only see the contract at step 3.`) +
+    `<div class="col">${crumb("New contract")}<h1 class="page-title">New contract</h1><section class="card" style="gap:16px">${wizard(true)}</section></div>`,
+
+  n2: () => note(`<b>N2 - Form + live preview.</b> /contracts/new. No steps. Template, account and the fields on one side; the contract beside them (below, on a phone) fills in as you type, with anything still empty marked in red. Try typing in a field. Save is always in reach at the bottom.`) +
+    crumb("New contract") + `<h1 class="page-title">New contract</h1>
+    <div class="live"><section class="card"><div class="stack" style="gap:16px">${pickers()}</div>
+      <p class="hint" style="margin-top:16px">Filled from the account and the won deal; check every field.</p>${groups()}
+      <div class="savebar" id="savebar"></div></section>
+    <section class="card prev"><div class="sec-h"><h3>Preview</h3><span class="pill" id="leftPill"></span></div><div id="prev" style="display:flex;flex-direction:column;min-height:0">${docHTML(V)}</div></section></div>`,
+
+  n3: () => note(`<b>N3 - Fill in the document.</b> /contracts/new. The contract is the form: every merge field is a blank you type straight into, so you always read the sentence you are completing. The side panel picks the template and account, counts what is left and jumps to each empty blank. Most direct, and the biggest change from today.`) +
+    crumb("New contract") + `<h1 class="page-title">New contract</h1>
+    <div class="fill"><div class="sheetwrap" id="sheet">${docHTML(V, true, "sheet")}</div>
+    <aside class="side"><section class="card stack pick" style="gap:16px">${pickers()}</section><section class="card stack" style="gap:16px"><div><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:8px"><span>Fields filled</span><span id="cnt"></span></div><div class="meter"><i id="bar"></i></div></div>
+      <div class="todo" id="todo"></div><div class="acts" style="justify-content:space-between"><button class="btn btn--sm btn--secondary" data-go="c0">Cancel</button><button class="btn btn--sm btn--primary" id="save3" data-act="save">Save draft</button></div></section></aside></div>`,
+};
+
+function pickers() {
+  return `<div role="radiogroup" aria-label="Template"><span class="flabel">Template</span><div class="chips">${["Master Services Agreement", "Service Level Agreement", "Colocation Agreement", "Non-disclosure Agreement"].map((t) => `<button class="chipbtn" role="radio" aria-checked="${S.tpl === t}" data-tpl="${t}">${t}</button>`).join("")}</div></div>
+  <label><span class="flabel">Account</span><select class="sel" aria-label="Account"><option>Kariba Power Co.</option><option>Nyali Mobile</option><option>Kafue Valley Foods</option><option>Mwezi Fibre</option><option>Kalulu Retail</option></select></label>`;
+}
+function groups() {
+  return ["Parties", "Term and value", "Service levels"].map((g) => `<p class="grp-t">${g}</p><div class="g2">${FIELDS.filter((f) => f[2] === g).map(([k, l]) => field(k, l, V[k], S.err && !V[k].trim() ? `Enter the ${l.toLowerCase()}.` : "")).join("")}</div>`).join("");
+}
+function wizard(page) {
+  const steps = ["Template and account", "Details", "Preview"];
+  const bar = page
+    ? `<ol class="progress three" aria-label="Steps" style="margin:0;padding:0;list-style:none">${steps.map((s, i) => `<li class="progress__step ${i + 1 < S.step ? "is-done" : i + 1 === S.step ? "is-current" : ""}"><span class="progress__bar"></span><span>${i + 1 < S.step ? ic("check", "s") : ""}${i + 1}. ${s}</span></li>`).join("")}</ol>`
+    : `<ol aria-label="Steps" style="margin:0;padding:0;list-style:none;display:flex;gap:4px 12px;flex-wrap:wrap;font-size:12px;font-weight:600;color:var(--mute)">${steps.map((s, i) => `<li${i + 1 === S.step ? ' style="color:var(--ink)"' : ""}>${i + 1}. ${s}</li>`).join("")}</ol>`;
+  if (S.step === 1) return bar + pickers() + `<div class="formfoot"><button class="btn btn--sm btn--secondary" data-go="c0">Cancel</button><button class="btn btn--sm btn--primary" data-step="2">Next: details</button></div>`;
+  if (S.step === 2) return bar + `<p class="hint">${S.tpl} for Kariba Power Co. Filled from the account and the won deal; check every field.</p><div>${page ? groups() : `<div class="g2">${FIELDS.map(([k, l]) => field(k, l, V[k], S.err && !V[k].trim() ? `Enter the ${l.toLowerCase()}.` : "")).join("")}</div>`}</div>
+    <div class="formfoot"><button class="btn btn--sm btn--secondary" data-step="1">Back</button><button class="btn btn--sm btn--primary" data-act="preview">Preview</button></div>`;
+  return bar + docHTML(V, false, page ? "" : "") + `<div class="formfoot"><button class="btn btn--sm btn--secondary" data-step="2">Back</button><button class="btn btn--sm btn--primary" data-act="save">Save draft</button></div>`;
+}
+
+/* ---------- live parts of N2 and N3 ---------- */
+function sync() {
+  const m = missing(), n = FIELDS.length - m.length;
+  const left = m.length ? `${m.length} ${m.length === 1 ? "field" : "fields"} still empty` : "Ready to save";
+  const q = (id) => document.getElementById(id);
+  if (q("prev")) q("prev").innerHTML = docHTML(V);
+  if (q("leftPill")) { q("leftPill").textContent = left; q("leftPill").className = "pill" + (m.length ? "" : " pill--strong"); }
+  if (q("savebar")) q("savebar").innerHTML = `<span>${m.length ? left + ": " + m.map((f) => f[1].toLowerCase()).join(", ") : "Every field is filled."}</span><button class="btn btn--sm btn--secondary" data-go="c0">Cancel</button><button class="btn btn--sm btn--primary" data-act="save"${m.length ? " disabled" : ""}>Save draft</button>`;
+  if (q("cnt")) q("cnt").textContent = `${n} of ${FIELDS.length}`;
+  if (q("bar")) q("bar").style.width = (n / FIELDS.length) * 100 + "%";
+  if (q("save3")) q("save3").disabled = m.length > 0;
+  if (q("todo")) q("todo").innerHTML = m.length ? `<span class="lbl">Still empty</span>` + m.map(([k, l]) => `<button data-jump="${k}">${l}<span aria-hidden="true">→</span></button>`).join("") : `<div class="empty">Every blank is filled. Read it through, then save the draft.</div>`;
+  if (q("outline")) q("outline").innerHTML = outlineHTML();
+  if (q("nextBtn")) q("nextBtn").style.display = m.length ? "" : "none";
+  if (q("n8hint")) q("n8hint").textContent = m.length ? `Type straight into the highlighted values. ${m.length} ${m.length === 1 ? "blank still needs" : "blanks still need"} you.` : "Every value is filled. Read it through, then save the draft.";
+  view.querySelectorAll("[data-savebtn]").forEach((b) => (b.disabled = m.length > 0));
+  view.querySelectorAll("[data-left]").forEach((e) => (e.textContent = m.length ? `${n} of ${FIELDS.length} filled` : "Ready to save"));
+}
+function toast(t) { document.querySelectorAll('.ptoast').forEach((x) => x.remove()); const d = document.createElement("div"); d.className = "ptoast"; d.setAttribute("role", "status"); d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2400); }
+
+/* ================= round two: free from the pop-up ================= */
+const yr = () => (S.state === "active" ? "2025" : "2026");
+const stBtns = (sm = "") => S.state === "draft"
+  ? `<button class="btn ${sm} ghostbtn">${ic("dl", "s")}Download PDF</button>${S.sending ? "" : `<button class="btn ${sm} btn--hero" data-act="send"><span class="btn__circle">${ic("send", "s")}</span>Send for signature</button>`}`
+  : S.state === "sent" ? `<button class="btn ${sm} ghostbtn">${ic("dl", "s")}Download PDF</button>`
+  : `<button class="btn ${sm} btn--hero"><span class="btn__circle">${ic("repeat", "s")}</span>Renew</button><button class="btn ${sm} lime">${ic("dl", "s")}Signed PDF</button>`;
+function sigBlocks() {
+  const box = (n, r, signed, when) => `<div class="sigbox">${signed ? `<span class="sig-hand">${n}</span>` : `<span class="sig-wait">${S.state === "draft" ? "Not sent yet" : "Waiting to sign"}</span>`}<b>${n}</b><span>${r}${signed ? `<br>Signed ${when} · IP recorded` : ""}</span></div>`;
+  return `<div class="sigs">${box("Ruth Banda", "Chief Financial Officer, Kariba Power Co.", S.state !== "draft", `12 Dec ${yr()}, 14:02`)}${box("Mwape Zulu", "Commercial Director, Infratel", S.state === "active", `14 Dec ${yr()}, 09:31`)}</div>`;
+}
+function people() {
+  if (S.state === "draft") return `<div class="empty">Nobody yet. You add the signers when you send it for signature.</div>`;
+  const two = S.state === "sent"
+    ? `<div class="pers"><span class="avatar">MZ</span><div class="w"><b>Mwape Zulu</b><small>Opened 13 Dec · 1 reminder · link until 11 Jan</small></div><span class="pill">Their turn</span><div class="pers__acts"><button class="btn btn--sm btn--tertiary">${ic("copy", "s")}Copy link</button><button class="btn btn--sm btn--tertiary">${ic("mail", "s")}Resend</button></div></div>`
+    : `<div class="pers"><span class="avatar">MZ</span><div class="w"><b>Mwape Zulu</b><small>Commercial Director, Infratel</small></div><span class="pill pill--strong">Signed 14 Dec</span></div>`;
+  return `<div><div class="pers"><span class="avatar">RB</span><div class="w"><b>Ruth Banda</b><small>Chief Financial Officer, Kariba Power Co.</small></div><span class="pill pill--strong">Signed 12 Dec</span></div>${two}</div>`;
+}
+function vsteps() {
+  const a = S.state === "draft" ? 0 : S.state === "sent" ? 2 : 5;
+  const rows = [["Draft", `Created 10 Dec ${yr()}`], ["Sent", `11 Dec ${yr()}`], ["Partially signed", `Ruth Banda signed 12 Dec ${yr()}`], ["Signed", `Mwape Zulu signed 14 Dec ${yr()}`], ["Live", `From ${st().start}`]];
+  return `<ol class="vsteps" aria-label="Contract progress">${rows.map(([t, c], i) => `<li class="${i < a ? "done" : i === a ? "now" : "todo"}"><span class="mk">${i < a ? ic("check") : ""}</span><div><b>${t}</b>${i <= a || i === 4 ? `<small>${c}</small>` : ""}</div></li>`).join("")}</ol>`;
+}
+const termBar = () => { const a = S.state === "active"; return `<div class="term"><div class="term__t"><i style="width:${a ? 95 : 0}%"></i></div><div class="term__l"><span>${st().start}</span><b>${a ? "17 days left" : "Starts in 18 days"}</b><span>${st().end}</span></div></div>`; };
+const docTile = () => `<section class="card doctile"><button class="thumb" data-act="read" aria-label="Read the contract"><i></i></button><div class="ft"><b>Contract text<small>${S.state === "active" ? "Signed PDF, 4 pages" : "PDF, 4 pages"}</small></b><span class="acts"><button class="btn btn--sm btn--tertiary" data-act="read">Read</button><button class="btn btn--sm btn--icon btn--tertiary" aria-label="Download PDF">${ic("dl", "s")}</button></span></div></section>`;
+const readerHTML = () => `<div class="reader"><div class="reader__in"><div class="reader__bar"><span>${TITLE}</span><button class="btn btn--sm" data-act="unread">Close ✕</button></div>${docHTML(FULL, false, "sheet", sigBlocks())}</div></div>`;
+
+Object.assign(VIEWS, {
+  c4: () => note(`<b>C4 - Document first.</b> /contracts/[id]. The contract is the page, like a signing tool: a real sheet with the signature blocks filling in as people sign. A slim bar on top keeps the title, status, value and the one next action in reach while you scroll; a quiet side panel holds progress, signers and details.`) +
+    `<div class="dbar"><button class="btn btn--icon btn--sm" data-go="c0" aria-label="Back to contracts">${ic("back", "s")}</button>
+      <div class="dbar__t"><b>${TITLE}</b><small>Kariba Power Co. · from Core network refresh</small></div>
+      <span class="stat"><i class="dot${S.state === "active" ? " lime" : ""}"></i>${st().label}</span><span class="sep"></span>
+      <span class="dbar__v">K1,840,000<small> a year</small></span>
+      <button class="btn btn--sm btn--tertiary">${ic("dl", "s")}${S.state === "active" ? "Signed PDF" : "PDF"}</button>
+      ${S.state === "draft" ? (S.sending ? "" : `<button class="btn btn--sm btn--hero" data-act="send"><span class="btn__circle">${ic("send", "s")}</span>Send for signature</button>`) : S.state === "active" ? `<button class="btn btn--sm btn--hero"><span class="btn__circle">${ic("repeat", "s")}</span>Renew</button>` : ""}</div>
+    <div class="dfirst"><div class="sheetwrap">${docHTML(FULL, false, "sheet", sigBlocks())}<p class="pageno">Master Services Agreement · Kariba Power Co. · page 1 of 4</p></div>
+      <aside class="insp">${sendForm()}<section class="card">${vsteps()}</section>${before()}
+        <section class="card"><div class="sec-h"><h3>Signers</h3></div>${people()}</section>
+        <section class="card"><div class="kv"><span>Start</span><b>${st().start}</b></div><div class="kv"><span>End</span><b>${st().end}</b></div><div class="kv"><span>Template</span><b>Master Services Agreement</b></div><div class="kv"><span>Deal</span><b>Core network refresh</b></div></section>
+        ${actions()}</aside></div>`,
+
+  c5: () => {
+    const y = yr();
+    const done = (t, d, by = "") => `<li class="done"><span class="mk">${ic("check", "s")}</span><div><div class="tr"><b>${t}</b><time>${d}</time></div>${by ? `<span class="by">${by}</span>` : ""}</div></li>`;
+    const todo = (t, d) => `<li class="todo"><span class="mk"></span><div><div class="tr"><b>${t}</b><time>${d}</time></div></div></li>`;
+    const now = (h, p, body) => `<li class="now"><span class="mk">${ic("spark", "s")}</span><div class="nowcard"><span class="lbl">Now</span><h2>${h}</h2><p>${p}</p>${body}</div></li>`;
+    const start = done("Draft created", `10 Dec ${y}`, "By Chanda Mwila, from the deal Core network refresh") + done("PDF generated", `10 Dec ${y}`);
+    const items = S.state === "draft"
+      ? start + now("Send it for signature", "The PDF is ready. Add the signers and send it; each one signs in order.", before() + sendForm() + (S.sending ? "" : `<div class="acts"><button class="btn btn--hero" data-act="send"><span class="btn__circle">${ic("send", "s")}</span>Send for signature</button><button class="btn btn--tertiary" data-go="n-edit">${ic("pen", "s")}Edit draft</button></div>`))
+        + todo("Kariba Power Co. signs", "") + todo("Infratel countersigns", "") + todo("Goes live", "1 Jan 2027") + todo("Renewal reminders start", "2 Oct 2027")
+      : S.state === "sent"
+      ? start + done("Sent to Ruth Banda", `11 Dec ${y}`) + done("Ruth Banda signed", `12 Dec ${y}`, "Chief Financial Officer, Kariba Power Co.")
+        + now("Waiting for Mwape Zulu", "Opened it on 13 Dec. One reminder sent; the next goes in 2 days. The link works until 11 Jan.", `<div class="acts"><button class="btn btn--primary">${ic("mail", "s")}Resend</button><button class="btn btn--tertiary">${ic("copy", "s")}Copy link</button></div>`)
+        + todo("Goes live", "1 Jan 2027") + todo("Renewal reminders start", "2 Oct 2027")
+      : start + done("Signed by everyone", `14 Dec ${y}`, "Ruth Banda, then Mwape Zulu") + done("Went live", "1 Jan 2026") + done("Renewal reminders sent", "2 Oct, 1 Nov, 1 Dec 2026", "To Chanda Mwila, the account owner")
+        + now("Ends in 17 days", "It ends on 31 Dec 2026 and does not renew by itself. Renewing starts a new draft with the same length and terms.", `<div class="acts"><button class="btn btn--hero"><span class="btn__circle">${ic("repeat", "s")}</span>Renew</button><button class="btn btn--tertiary">${ic("dl", "s")}Signed PDF</button></div>`)
+        + todo("Ends", "31 Dec 2026");
+    return note(`<b>C5 - Journey.</b> /contracts/[id]. The page tells the contract's story top to bottom: what happened, what is happening now, what comes next. Only the current step is open, with its one action; everything done collapses to a line. The dark card keeps the money and the term in view.`) +
+      crumb(TITLE) + `<div class="jhead"><h1>${TITLE}</h1><div class="jmeta"><span class="stat"><i class="dot${S.state === "active" ? " lime" : ""}"></i>${st().label}</span><span>Kariba Power Co.</span><span>·</span><span>from Core network refresh</span></div></div>
+      <div class="journey"><ol class="tl" aria-label="Contract journey">${items}</ol>
+      <aside class="jside"><section class="sumcard"><span class="lbl">Annual value</span><div class="val">K1,840,000</div>${termBar()}<dl class="dl"><dt>Account</dt><dd>Kariba Power Co.</dd><dt>Template</dt><dd>Master Services Agreement</dd><dt>Billing</dt><dd>Quarterly in advance</dd></dl></section>${docTile()}${actions()}</aside></div>`;
+  },
+
+  c6: () => {
+    const [l, t, c] = st().card;
+    const next = S.state === "draft" ? before()
+      : S.state === "sent" ? `<section class="card"><div class="sec-h"><h3>Reminders</h3><span class="pill">Every 3 days</span></div><div><div class="kv"><span>Next reminder</span><b>In 2 days, 16 Dec</b></div><div class="kv"><span>Sent so far</span><b>1, to Mwape Zulu</b></div><div class="kv"><span>Signing link works until</span><b>11 Jan 2027</b></div></div></section>`
+      : `<section class="card"><div class="sec-h"><h3>Renewal</h3><span class="pill pill--strong">17 days left</span></div><div><div class="kv"><span>90-day reminder</span><b>Sent 2 Oct</b></div><div class="kv"><span>60-day reminder</span><b>Sent 1 Nov</b></div><div class="kv"><span>30-day reminder</span><b>Sent 1 Dec</b></div></div></section>`;
+    const signed = S.state === "draft" ? 0 : S.state === "sent" ? 1 : 2;
+    return note(`<b>C6 - Bento.</b> /contracts/[id]. One dark band carries the title, the value, the progress and the next action. Under it, each question has its own tile: who has signed, how long it runs, what to check, what happened. The document opens in a reader over the page. The most visual of the set.`) +
+      crumb(TITLE) + `<section class="hero6"><div class="top"><div style="flex:1 1 380px;min-width:0"><span class="stat"><i class="dot lime"></i>${l} · ${t}</span><h1>${TITLE}</h1><p class="sub">Kariba Power Co. · from Core network refresh</p></div><div class="val">K1,840,000<small>a year</small></div></div>
+        ${progress()}<div class="bot"><p class="sub" style="flex:1 1 280px">${c}</p><div class="acts">${stBtns()}</div></div></section>${sendForm()}
+      <div class="bento"><section class="card b5"><div class="sec-h"><h3>Signers</h3><div class="ring" style="--p:${signed * 50}" role="img" aria-label="${signed} of 2 signed"><span>${signed}/2</span></div></div>${people()}</section>
+        <section class="card b4"><div class="sec-h"><h3>Term</h3><span class="pill">Does not auto-renew</span></div><div class="bignum">12<small>months</small></div>${termBar()}<div><div class="kv"><span>Billing</span><b>Quarterly in advance</b></div><div class="kv"><span>Notice to end</span><b>90 days</b></div></div></section>
+        <div class="b3">${docTile()}</div>
+        <div class="b7">${next}</div>
+        <section class="card b5"><div class="sec-h"><h3>Activity</h3><span class="pill">${st().events.length}</span></div><ol class="activity-l">${st().events.slice(0, 4).map(([d, x]) => `<li><time>${d}</time><span>${x}</span></li>`).join("")}</ol></section></div>${actions()}`;
+  },
+
+  c7: () => {
+    const [l, t, c] = st().card;
+    const signed = S.state === "draft" ? 0 : S.state === "sent" ? 1 : 2;
+    return `<div class="floatwrap" id="floatbar"><div class="dbar"><button class="btn btn--icon btn--sm" data-go="c0" aria-label="Back to contracts">${ic("back", "s")}</button>
+        <div class="dbar__t"><b>${TITLE}</b><small>Kariba Power Co. · from Core network refresh</small></div>
+        <span class="stat"><i class="dot${S.state === "active" ? " lime" : ""}"></i>${st().label}</span><span class="sep"></span><span class="dbar__v">K1,840,000<small> a year</small></span>
+        <button class="btn btn--sm btn--tertiary">${ic("dl", "s")}${S.state === "active" ? "Signed PDF" : "PDF"}</button>
+        ${S.state === "draft" ? (S.sending ? "" : `<button class="btn btn--sm btn--hero" data-act="send"><span class="btn__circle">${ic("send", "s")}</span>Send for signature</button>`) : S.state === "active" ? `<button class="btn btn--sm btn--hero"><span class="btn__circle">${ic("repeat", "s")}</span>Renew</button>` : ""}</div></div>` +
+      note(`<b>C7 - Banner + document.</b> /contracts/[id]. The dark banner from C6 on top: title, value, progress and the next action. Under it the contract itself as a sheet, as in C4, with signature blocks that fill in as people sign, and a quiet side panel for what to check, signers, term and activity. Scroll down and the banner shrinks to a slim bar so the action stays in reach. While it is a draft you edit it right on the sheet: values inline, and the wording with "Edit wording". Once sent it is locked.`) +
+      crumb(TITLE) + `<section class="hero6" id="hero7"><div class="top"><div style="flex:1 1 380px;min-width:0"><span class="stat"><i class="dot lime"></i>${l} · ${t}</span><h1>${TITLE}</h1><p class="sub">Kariba Power Co. · from Core network refresh</p></div><div class="val">K1,840,000<small>a year</small></div></div>
+        ${progress()}<div class="bot"><p class="sub" style="flex:1 1 280px">${c}</p><div class="acts">${stBtns()}</div></div></section>
+      <div class="dfirst"><div class="sheetwrap">${S.state === "draft" ? edBar(`<span id="savedTag"></span>`) + docEdit(FULL, true, sigBlocks()) : docHTML(FULL, false, "sheet", sigBlocks())}<p class="pageno">Master Services Agreement · Kariba Power Co. · page 1 of 4</p></div>
+        <aside class="insp">${sendForm()}${before()}
+          <section class="card"><div class="sec-h"><h3>Signers</h3><div class="ring" style="--p:${signed * 50}" role="img" aria-label="${signed} of 2 signed"><span>${signed}/2</span></div></div>${people()}</section>
+          <section class="card"><div class="sec-h"><h3>Term</h3><span class="pill">12 months</span></div>${termBar()}<div style="margin-top:14px"><div class="kv"><span>Billing</span><b>Quarterly in advance</b></div><div class="kv"><span>Template</span><b>Master Services Agreement</b></div><div class="kv"><span>Deal</span><b>Core network refresh</b></div></div></section>
+          <section class="card"><div class="sec-h"><h3>Activity</h3><span class="pill">${st().events.length}</span></div><ol class="activity-l" style="font-size:13px">${st().events.slice(0, 3).map(([d, x]) => `<li><time>${d}</time><span>${x}</span></li>`).join("")}</ol></section>
+          ${actions()}</aside></div>`;
+  },
+
+  n7: () => note(`<b>N7 - Form + editable contract.</b> /contracts/new. N2, with the contract itself editable. Every value is a blank you can type straight into on the sheet, and it stays in step with the form: change either one and the other follows. "Edit wording" unlocks the sentences too, for a clause that needs changing on this contract only; the values stay linked to their fields.`) +
+    crumb("New contract") + `<h1 class="page-title">New contract</h1>
+    <div class="live"><section class="card"><div class="stack" style="gap:16px">${pickers()}</div><p class="hint" style="margin-top:10px">Need a different standard wording? <a href="#" data-go="t1" style="color:var(--ink);text-decoration:underline;text-underline-offset:3px">Manage templates</a></p>
+      <p class="hint" style="margin-top:16px">Filled from the account and the won deal; check every field.</p>${groups()}
+      <div class="savebar" id="savebar"></div></section>
+    <div class="prev7">${edBar(`<b>Contract</b><span class="pill" id="leftPill"></span>`)}<div id="sheet7">${docEdit(V)}</div></div></div>`,
+
+  n4: () => note(`<b>N4 - Only what needs you.</b> /contracts/new. You start by finishing one sentence: which contract, for whom. Everything the account and the deal already know is filled and tucked into a quiet list; the two things only you know are asked up front. The preview fills in as you type.`) +
+    crumb("New contract") + `<p class="sentence">Draft a <select aria-label="Template"><option>Master Services Agreement</option><option>Service Level Agreement</option><option>Colocation Agreement</option><option>Non-disclosure Agreement</option></select> for <select aria-label="Account"><option>Kariba Power Co.</option><option>Nyali Mobile</option><option>Kafue Valley Foods</option><option>Mwezi Fibre</option></select><span class="fixed">, from the deal Core network refresh.</span></p>
+    <div class="live"><div class="stack"><section class="card"><div class="sec-h" style="margin-bottom:4px"><h3>Needs you</h3><span class="pill pill--strong">2 fields</span></div><p class="hint" style="margin-bottom:6px">These are not on the account or the deal.</p><div class="g2">${NEED.map((k) => field(k, LABEL[k], V[k])).join("")}</div></section>
+      <section class="card"><div class="sec-h" style="margin-bottom:4px"><h3>Filled for you</h3><span class="pill">10 from the account and deal</span></div><p class="hint" style="margin-bottom:10px">Click any value to change it.</p><div class="autos">${FIELDS.filter(([k]) => !NEED.includes(k)).map(([k, lb]) => `<div class="auto"><label for="a-${k}">${lb}</label><input id="a-${k}" data-k="${k}" value="${esc(V[k])}"></div>`).join("")}</div></section></div>
+    <section class="card prev"><div class="sec-h"><h3>Preview</h3><span class="acts"><span class="pill" id="leftPill"></span><button class="btn btn--sm btn--ghost" data-go="c0">Cancel</button><button class="btn btn--sm btn--primary" data-act="save" data-savebtn>Save draft</button></span></div><div id="prev" style="display:flex;flex-direction:column;min-height:0">${docHTML(V)}</div></section></div>`,
+
+  n5: () => note(`<b>N5 - Studio.</b> /contracts/new, full screen with the app's menu out of the way. The contract sits in the middle with every filled-in value highlighted; click one to edit it in the panel on the right. The outline on the left shows each clause and what is still missing. Built for long contracts.`) +
+    `<div class="sbar"><button class="btn btn--icon btn--sm x" data-go="c0" aria-label="Close">✕</button><div class="sbar__t"><b>New contract</b><small>${S.tpl} · Kariba Power Co.</small></div><div class="sbar__m"><span data-left></span><div class="meter"><i id="bar"></i></div></div><button class="btn btn--sm lime" data-act="save" data-savebtn>Save draft</button></div>
+    <div class="studio"><nav class="outline" id="outline" aria-label="Clauses"></nav><div class="sheetwrap" id="chips">${docChips()}</div><aside class="card inspector" id="insp">${inspHTML()}</aside></div>`,
+
+  n6: () => {
+    const Q = QS[S.q], last = S.q === QS.length - 1;
+    const body = Q.kind === "pick"
+      ? `<div class="tcards" role="radiogroup" aria-label="Template">${TPLS.map(([n, d]) => `<button class="tcard" role="radio" aria-checked="${S.tpl === n}" data-tpl="${n}"><span class="ico">${ic("file")}</span><b>${n}</b><small>${d}</small></button>`).join("")}</div><label><span class="flabel">Account</span><select class="sel" style="background-color:var(--card)" aria-label="Account"><option>Kariba Power Co.</option><option>Nyali Mobile</option><option>Kafue Valley Foods</option><option>Mwezi Fibre</option></select></label>`
+      : Q.kind === "read" ? docHTML(V, false, "sheet")
+      : `<section class="card" style="padding-top:8px"><div class="g2">${Q.f.map((k) => `<div${k === "services" ? ' style="grid-column:1/-1"' : ""}>${field(k, LABEL[k], V[k], S.err && !V[k].trim() ? `Enter the ${LABEL[k].toLowerCase()}.` : "")}</div>`).join("")}</div></section>
+         <section class="goes"><span class="lbl">Where it goes in the contract</span>${Q.doc.map((i) => `<p>${chipFill(DOC[i][1], (k, txt, miss) => `<mark class="hl${miss ? " miss" : ""}" data-chip="${k}">${txt}</mark>`)}</p>`).join("")}</section>`;
+    return note(`<b>N6 - One question at a time.</b> /contracts/new. A calm, guided flow: one plain question per screen, the answer already filled where the account or deal knows it, and the exact sentence of the contract it lands in shown underneath. Enter moves on. Easiest for someone who rarely creates contracts.`) +
+      `<div class="oneq"><div class="qbar"><button class="btn btn--icon btn--sm" data-go="c0" aria-label="Close">✕</button><div class="segs">${QS.map((_, i) => `<button class="${i <= S.q ? "done" : ""}" data-q="${i}" aria-label="Step ${i + 1}"></button>`).join("")}</div><span class="qn">${S.q + 1} of ${QS.length}</span></div>
+      <div><h2>${Q.h}</h2><p class="qsub">${Q.sub}</p></div>${body}
+      <div class="qfoot">${S.q ? `<button class="btn btn--secondary" data-q="${S.q - 1}">Back</button>` : `<button class="btn btn--secondary" data-go="c0">Cancel</button>`}${last ? `<span class="enter"></span><button class="btn btn--hero" data-act="save" data-savebtn><span class="btn__circle">${ic("check", "s")}</span>Save draft</button>` : `<span class="hint enter">${Q.kind ? "" : "Press Enter ↵"}</span><button class="btn btn--primary" data-act="qnext">Continue</button>`}</div></div>`;
+  },
+});
+
+/* ---------- N8 ---------- */
+const G8 = () => QS.filter((x) => x.f);
+function g8HTML() {
+  const g = G8(), i = S.g8;
+  if (i >= g.length) return `<span class="lbl">Guide</span><h3 class="g8h">Read it through</h3><p class="hint">That was the last question. Read the contract, change anything right on the sheet, then save it as a draft.</p><div class="formfoot"><button class="btn btn--sm btn--secondary" data-g8="${g.length - 1}">Back</button><span></span></div>`;
+  const Q = g[i];
+  return `<div class="qbar" style="gap:10px"><div class="segs">${g.map((_, j) => `<button class="${j <= i ? "done" : ""}" data-g8="${j}" aria-label="Question ${j + 1}"></button>`).join("")}</div><span class="qn">${i + 1} of ${g.length}</span></div>
+    <h3 class="g8h">${Q.h}</h3><p class="hint">${Q.sub}</p><div>${Q.f.map((k) => field(k, LABEL[k], V[k])).join("")}</div>
+    <div class="formfoot">${i ? `<button class="btn btn--sm btn--secondary" data-g8="${i - 1}">Back</button>` : "<span></span>"}<button class="btn btn--sm btn--primary" data-g8="${i + 1}">${i === g.length - 1 ? "Done" : "Next"}</button></div>`;
+}
+function g8Mark() { const f = (G8()[S.g8] || {}).f || []; view.querySelectorAll("#sheet8 .inl").forEach((el) => el.classList.toggle("hot", f.includes(el.dataset.k))); }
+function g8Go(i, focus) {
+  S.g8 = i; const el = document.getElementById("guide8"); if (!el) return;
+  el.innerHTML = g8HTML(); g8Mark();
+  if (!focus) return;
+  const hot = view.querySelector("#sheet8 .inl.hot"); if (hot) hot.scrollIntoView({ block: "center", behavior: "smooth" });
+  const inp = el.querySelector("input"); if (inp && matchMedia("(min-width: 1101px)").matches) inp.focus({ preventScroll: true });
+}
+Object.assign(VIEWS, {
+  n8: () => S.p8 === 0
+    ? note(`<b>N8 - Pick, then the document.</b> /contracts/new. N6 and N3 together. First the calm picking screen from N6, account first: who it is for, then which contract. Then the contract itself, as in N3, on its own: every value is a blank you type into, with nothing beside it repeating the same fields.`) +
+      `<div class="oneq"><div class="qbar"><button class="btn btn--icon btn--sm" data-go="c0" aria-label="Close">✕</button><div class="segs"><button class="done" aria-label="Step 1"></button><button aria-label="Step 2" data-act="p8next"></button></div><span class="qn">1 of 2</span></div>
+        <div><h2>Who is it for, and which contract?</h2><p class="qsub">Pick the account, then a template. The rest is filled from the account and its won deal.</p></div>
+        <label><span class="flabel">Account</span><select class="sel" style="background-color:var(--card)" aria-label="Account"><option>Kariba Power Co.</option><option>Nyali Mobile</option><option>Kafue Valley Foods</option><option>Mwezi Fibre</option></select></label>
+        <div><span class="flabel">Template</span><div class="tcards" role="radiogroup" aria-label="Template">${TPLS.map(([n, d]) => `<button class="tcard" role="radio" aria-checked="${S.tpl === n}" data-tpl="${n}"><span class="ico">${ic("file")}</span><b>${n}</b><small>${d}</small></button>`).join("")}</div></div>
+        <div class="qfoot"><button class="btn btn--secondary" data-go="c0">Cancel</button><button class="btn btn--primary" data-act="p8next">Continue to the contract</button></div></div>`
+    : note(`<b>N8 - Pick, then the document.</b> Step 2. Just the contract. Type straight into the highlighted values; nothing is asked twice. The bar on top stays in view with how many are filled, a "Next blank" button that takes you to each empty one, and Save draft, which unlocks when nothing is empty.`) +
+      `<div class="dbar"><button class="btn btn--icon btn--sm" data-act="p8back" aria-label="Back to template and account">${ic("back", "s")}</button>
+        <div class="dbar__t"><b>New contract</b><small>${S.tpl} for Kariba Power Co. · <a href="#" data-act="p8back" style="text-decoration:underline;text-underline-offset:2px">Change</a></small></div>
+        <span class="n8m"><span class="stat"><span id="cnt"></span>&nbsp;filled</span><span class="meter"><i id="bar"></i></span></span>
+        <button class="btn btn--sm btn--tertiary" id="nextBtn" data-act="nextblank">Next blank<span aria-hidden="true">→</span></button>
+        <button class="btn btn--sm btn--secondary n8c" data-go="c0">Cancel</button><button class="btn btn--sm btn--primary" id="save3" data-act="save">Save draft</button></div>
+      <div class="sheetwrap" id="sheet8b"><p class="hint" id="n8hint" style="margin:0 0 12px;text-align:center"></p>${docEdit(V)}</div>`,
+});
+
+/* ---------- templates ---------- */
+const TDOC = DOC.map((b) => [...b]);
+const TRAW = DOC.map(([t, x]) => (t === "h1" ? "# " : t === "h2" ? "## " : "") + x).join("\n\n");
+const REQ = ["annualValue", "startDate", "endDate"];
+const TAG = { h1: "h3", h2: "h4", p: "p" };
+const tUsed = () => { const c = {}; TDOC.forEach(([, x]) => x.replace(/\{\{(\w+)\}\}/g, (_, k) => (c[k] = (c[k] || 0) + 1))); return c; };
+const tMiss = () => { const u = tUsed(); return REQ.filter((k) => !u[k]); };
+const tFields = () => { const u = tUsed(), miss = tMiss(); return `<div class="sec-h"><h3>Fields</h3><span class="pill">${FIELDS.filter(([k]) => u[k]).length} of ${FIELDS.length} used</span></div><p class="hint" style="margin-bottom:12px">Click in the text, then pick a field to drop it there. Each contract fills them from its account and deal.</p><div class="fchips">${FIELDS.map(([k, l]) => `<button class="fchip${u[k] ? " used" : ""}" data-tins="${k}" aria-label="Insert ${l}">${l}${REQ.includes(k) ? "<i>Required</i>" : ""}<span>${u[k] || "+"}</span></button>`).join("")}</div>${miss.length ? `<p class="alert" role="alert" style="font-size:13px;margin-top:12px">${miss.map((k) => LABEL[k]).join(", ")} ${miss.length === 1 ? "is" : "are"} missing. Every template needs Annual value, Start date and End date: they set the contract's value and term.</p>` : ""}`; };
+const tStatus = () => `<span class="pill${S.tdirty ? " pill--strong" : ""}">${S.tdirty ? "Unsaved changes" : "All changes saved"}</span><div class="tabs tabs--segmented" role="tablist" aria-label="View"><button class="tab" role="tab" aria-selected="${!S.tprev}" data-act="tedit">Edit</button><button class="tab" role="tab" aria-selected="${S.tprev}" data-act="tprev">Preview</button></div><button class="btn btn--hero" data-act="tsave"${S.tdirty && !tMiss().length ? "" : " disabled"}><span class="btn__circle">${ic("check", "s")}</span>Save as version ${S.tvers[0].v + 1}</button>`;
+const tHistory = () => `<div class="sec-h"><h3>Versions</h3></div>${S.tdirty ? `<div class="ver new"><span class="vn">v${S.tvers[0].v + 1}</span><div><b>Your changes</b><small>Not saved yet</small></div></div>` : ""}${S.tvers.map((v, i) => `<div class="ver${i ? "" : " cur"}"><span class="vn">v${v.v}</span><div><b>${i ? v.when : "Current"}</b><small>${i ? "" : v.when + " · "}${v.by} · ${v.n} ${v.n === 1 ? "contract" : "contracts"}</small></div>${i ? `<button class="btn btn--sm btn--tertiary" data-toast="Version ${v.v} opens read-only, with Restore">View</button>` : ""}</div>`).join("")}<p class="hint" style="margin-top:12px">Saving makes a new version for new contracts. Contracts already made keep the text they were created with.</p>`;
+const tSheet = () => `<div class="paper sheet word tsheet" id="tsheet">` + TDOC.map(([t, x], i) => `<div class="tb"><${TAG[t]} contenteditable="true" data-ti="${i}">${esc(x).replace(/\{\{(\w+)\}\}/g, (_, k) => `<span class="tok" contenteditable="false" data-tok="${k}">${LABEL[k] || k}</span>`)}</${TAG[t]}>${i ? `<button class="tb__x" data-tdel="${i}" aria-label="Remove this block">✕</button>` : ""}</div>`).join("") + `<div class="acts" style="margin-top:14px"><button class="btn btn--sm btn--tertiary" data-act="tadd">${ic("plus", "s")}Add clause</button></div></div>`;
+const tRead = () => `<p class="hint" style="margin-bottom:12px">Preview with sample values from Kariba Power Co.</p><div class="paper sheet">` + TDOC.map(([t, x]) => `<${TAG[t]}>${esc(x).replace(/\{\{(\w+)\}\}/g, (_, k) => esc(FULL[k] || LABEL[k] || k))}</${TAG[t]}>`).join("") + "</div>";
+const tCrumb = (last) => `<div class="crumb"><a href="#" data-go="c0">Contracts</a><span>/</span>${last ? `<a href="#" data-tpage="list">Templates</a><span>/</span><span>${esc(last)}</span>` : "<span>Templates</span>"}</div>`;
+const TLIST = [["Service Level Agreement", "Version 2 · 8 fields · used by 7 contracts"], ["Colocation Agreement", "Version 1 · 9 fields · used by 3 contracts"], ["Non-disclosure Agreement", "Version 3 · 5 fields · used by 21 contracts"]];
+Object.assign(VIEWS, {
+  t0: () => note(`<b>Current.</b> Contracts, Templates (admins). A list of templates; editing one opens a form with a name, a row of field buttons, and a plain text box where headings are written as # and fields as {{codes}}. A separate Preview tab shows how it reads. Saving makes a new version.`) +
+    `<h1 class="page-title">Templates</h1><section class="card">${[[S.tname, "Version 4 · 12 fields · used by 12 contracts"], ...TLIST].map(([n, m]) => `<div class="lrow"><b>${n}<small>${m}</small></b><button class="btn btn--sm btn--tertiary">${ic("pen", "s")}Edit</button><button class="btn btn--sm btn--tertiary">Archive</button></div>`).join("")}</section>
+    <div class="cscrim"><div class="cmodal"><div class="mhead"><div><b>Edit ${S.tname}</b><small>Version 4 · used by 12 contracts</small></div><button class="btn btn--icon btn--sm" aria-label="Close">✕</button></div>
+      ${field("tn0", "Template name", S.tname)}<div class="chips" aria-label="Insert a field">${FIELDS.map(([k, l]) => `<button class="chipbtn" aria-checked="true" style="height:30px;font-size:12px;padding:0 11px">${l}</button>`).join("")}</div>
+      <div class="tabs"><button class="tab" aria-selected="true">Write</button><button class="tab" aria-selected="false">Preview</button></div>
+      <textarea class="rawbox" aria-label="Template text">${esc(TRAW)}</textarea>
+      <div class="formfoot" style="margin:0"><button class="btn btn--sm btn--secondary">Cancel</button><button class="btn btn--sm btn--primary">Save as new version</button></div></div></div>`,
+
+  t1: () => S.tpage === "list"
+    ? note(`<b>T1 - Template studio, the list.</b> /contracts/templates. Templates as cards showing the page, the version and how many contracts use them. Edit opens the studio. The emails sent with contracts stay under this list, as today.`) +
+      tCrumb() + `<div class="thead"><h1 class="page-title">Templates</h1><button class="btn btn--hero" data-toast="Starts a blank template in the studio"><span class="btn__circle">${ic("plus", "s")}</span>New template</button></div>
+      <div class="tgal">${[[S.tname, `Version ${S.tvers[0].v} · 12 fields · used by ${S.tvers[0].n} contracts`], ...TLIST].map(([n, m]) => `<section class="card"><button class="thumb" data-tpage="edit" aria-label="Edit ${n}"><i></i></button><div class="ft"><b>${esc(n)}</b><small>${m}</small></div><div class="acts"><button class="btn btn--sm btn--tertiary" data-tpage="edit">${ic("pen", "s")}Edit</button><button class="btn btn--sm btn--ghost" data-toast="Archived templates stop showing for new contracts">Archive</button></div></section>`).join("")}
+        <section class="card arch"><div class="thumb" style="cursor:default"><i></i></div><div class="ft"><b>Reseller Agreement</b><small>Archived · version 2 · used by 4 contracts</small></div><div class="acts"><button class="btn btn--sm btn--tertiary" data-toast="Restored templates show again for new contracts">Restore</button></div></section></div>`
+    : note(`<b>T1 - Template studio.</b> /contracts/templates/[id], admins. The template is a sheet you type on, the same one people see when they fill and read a contract. Fields are dark pills in the text, not {{codes}}: click where one should go and pick it on the right. The panel shows which fields are used, warns if a required one is missing, and keeps the version history. Edit and Preview swap in place.`) +
+      tCrumb(S.tname) + `<div class="thead"><div style="flex:1 1 340px;min-width:0"><input class="tname" aria-label="Template name" value="${esc(S.tname)}"><div class="jmeta" style="margin-top:6px;font-size:13px">Version ${S.tvers[0].v} · used by ${S.tvers[0].n} contracts · saved ${S.tvers[0].when} by ${S.tvers[0].by}</div></div><div class="acts" id="tstatus">${tStatus()}</div></div>
+      <div class="tgrid"><div class="sheetwrap">${S.tprev ? tRead() : tSheet()}</div><aside class="tside"><section class="card" id="tfields">${tFields()}</section><section class="card" id="thist">${tHistory()}</section></aside></div>`,
+});
+let tRange = null;
+const tHost = (n) => { const el = n && (n.nodeType === 1 ? n : n.parentElement); return el && el.closest ? el.closest("[data-ti]") : null; };
+const tPersist = (el) => { TDOC[+el.dataset.ti][1] = [...el.childNodes].map((n) => (n.nodeType === 1 && n.dataset.tok ? `{{${n.dataset.tok}}}` : n.textContent)).join("").replace(/\s+/g, " ").trim(); if (!el.textContent.trim()) el.textContent = ""; };
+function tRefresh() { const q = (id) => document.getElementById(id); if (q("tfields")) q("tfields").innerHTML = tFields(); if (q("tstatus")) q("tstatus").innerHTML = tStatus(); if (q("thist")) q("thist").innerHTML = tHistory(); }
+function tInsert(k) {
+  if (S.tprev) return toast("Switch to Edit to add a field");
+  if (!tRange || !document.contains(tRange.startContainer) || !tHost(tRange.startContainer)) return toast("Click in the text where the field should go, then pick it");
+  const host = tHost(tRange.startContainer), el = document.createElement("span");
+  el.className = "tok"; el.contentEditable = "false"; el.dataset.tok = k; el.textContent = LABEL[k];
+  tRange.deleteContents(); tRange.insertNode(el); tRange.setStartAfter(el); tRange.collapse(true);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(tRange);
+  tPersist(host); S.tdirty = true; tRefresh();
+}
+document.addEventListener("selectionchange", () => { const sel = getSelection(); if (sel.rangeCount && tHost(sel.anchorNode)) tRange = sel.getRangeAt(0).cloneRange(); });
+
+function docEdit(vals, full, extra = "") {
+  const fill = (t) => esc(t).replace(/\{\{(\w+)\}\}/g, (_, k) => S.word
+    ? `<span class="tok${vals[k].trim() ? "" : " miss"}" contenteditable="false" data-tok="${k}">${vals[k].trim() ? esc(vals[k]) : LABEL[k]}</span>`
+    : `<span class="inl" contenteditable="plaintext-only" role="textbox" data-k="${k}"${full ? ' data-full="1"' : ""} data-ph="${LABEL[k]}" aria-label="${LABEL[k]}">${esc(vals[k])}</span>`);
+  const tag = { h1: "h3", h2: "h4", p: "p" };
+  return `<div class="paper sheet${S.word ? " word" : ""}">` + DOC.map(([t, x], i) => `<${tag[t]}${S.word ? ` contenteditable="true" data-di="${i}"` : ""}>${fill(x)}</${tag[t]}>`).join("") + extra + "</div>";
+}
+const edBar = (lead) => `<div class="edbar"><span class="hint"><span class="lead">${lead}</span>${S.word ? "Editing the wording. Click a sentence and type; the highlighted values stay linked to their fields." : "Click any highlighted value on the contract to change it."}</span><button class="btn btn--sm ${S.word ? "btn--primary" : "btn--tertiary"}" data-act="word">${S.word ? ic("check", "s") + "Done" : ic("pen", "s") + "Edit wording"}</button></div>`;
+const NEED = ["customerSignatory", "customerTitle"];
+const TPLS = [["Master Services Agreement", "The umbrella terms for every service."], ["Service Level Agreement", "Uptime and response commitments."], ["Colocation Agreement", "Rack space, power and site access."], ["Non-disclosure Agreement", "Confidentiality before a deal."]];
+const SECS = [["parties", "Parties", ["accountName", "accountCity"]], ["services", "1. Services", ["services"]], ["term", "2. Term", ["termMonths", "startDate", "endDate"]], ["fees", "3. Fees", ["annualValue", "paymentTerms"]], ["sla", "4. Service levels", ["uptime", "responseHours"]], ["sign", "6. Signatures", ["customerSignatory", "customerTitle"]]];
+const QS = [
+  { h: "Which contract, and who is it for?", sub: "Pick a template and the account. The rest is filled from the account and its won deal.", kind: "pick" },
+  { h: "Who signs for Kariba Power Co.?", sub: "This is not on the account yet, so it needs you.", f: ["customerSignatory", "customerTitle"], doc: [13] },
+  { h: "What are they buying, and for how much?", sub: "Filled from the deal Core network refresh. Change anything that is off.", f: ["services", "annualValue", "paymentTerms"], doc: [3, 7] },
+  { h: "When does it run?", sub: "Filled from the deal's close date and term.", f: ["startDate", "endDate", "termMonths"], doc: [5] },
+  { h: "What do we promise?", sub: "The template's standard service levels.", f: ["uptime", "responseHours"], doc: [9] },
+  { h: "Read it through", sub: "This is what the signers will read. It saves as a draft, so you can still edit it before sending.", kind: "read" },
+];
+const secOf = (k) => SECS.find((s) => s[2].includes(k));
+const chipFill = (t, mk) => esc(t).replace(/\{\{(\w+)\}\}/g, (_, k) => mk(k, V[k].trim() ? esc(V[k]) : LABEL[k], !V[k].trim()));
+const docChips = () => `<div class="paper sheet">` + DOC.map(([t, s]) => { const x = chipFill(s, (k, txt, miss) => `<span class="chipf${miss ? " miss" : ""}${secOf(k)[0] === S.sec ? " on" : ""}" role="button" tabindex="0" data-pick="${k}" data-chip="${k}">${txt}</span>`); return t === "h1" ? `<h3>${x}</h3>` : t === "h2" ? `<h4>${x}</h4>` : `<p>${x}</p>`; }).join("") + "</div>";
+const outlineHTML = () => `<span class="lbl">Clauses</span>` + SECS.map(([id, t, f]) => { const m = f.filter((k) => !V[k].trim()).length; return `<button class="${id === S.sec ? "on" : ""}" data-sec="${id}">${t}${m ? `<span class="bad">${m}</span>` : ic("check")}</button>`; }).join("");
+function inspHTML() {
+  const i = SECS.findIndex((s) => s[0] === S.sec), [, t, f] = SECS[i];
+  return `<span class="lbl">Editing</span><h3>${t}</h3>${f.map((k) => field(k, LABEL[k], V[k])).join("")}<p class="hint" style="margin-top:12px">${S.sec === "sign" ? "Not on the account yet, so it needs you." : "Filled from the account and the won deal."}</p>
+    <div class="formfoot">${i ? `<button class="btn btn--sm btn--secondary" data-sec="${SECS[i - 1][0]}">Previous</button>` : "<span></span>"}${i < SECS.length - 1 ? `<button class="btn btn--sm btn--primary" data-sec="${SECS[i + 1][0]}">Next clause</button>` : ""}</div>`;
+}
+function pickSec(id, focusKey) {
+  S.sec = id;
+  document.getElementById("insp").innerHTML = inspHTML();
+  document.getElementById("outline").innerHTML = outlineHTML();
+  view.querySelectorAll(".chipf").forEach((c) => c.classList.toggle("on", secOf(c.dataset.pick)[0] === id));
+  const el = document.getElementById("f-" + (focusKey || secOf(SECS.find((s) => s[0] === id)[2][0])[2][0]));
+  if (el) el.focus({ preventScroll: true });
+  const chip = view.querySelector(`.chipf[data-pick="${focusKey || SECS.find((s) => s[0] === id)[2][0]}"]`);
+  if (chip) chip.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+/* ---------- render and events ---------- */
+const view = document.getElementById("view");
+function render(keepScroll) {
+  const y = view.scrollTop; tRange = null;
+  if (!keepScroll) document.querySelectorAll('.ptoast').forEach((x) => x.remove());
+  view.innerHTML = VIEWS[S.view]() + (S.reader ? readerHTML() : "");
+  document.getElementById("shell").classList.toggle("is-studio", S.view === "n5");
+  view.scrollTop = keepScroll ? y : 0;
+  document.querySelectorAll(".switcher [data-v]").forEach((b) => b.classList.toggle("on", b.dataset.v === S.view));
+  document.querySelectorAll(".switcher [data-s]").forEach((b) => b.classList.toggle("on", b.dataset.s === S.state));
+  document.getElementById("stateGrp").style.display = S.view[0] === "c" ? "" : "none";
+  sync();
+  floatBar();
+  g8Mark();
+}
+document.querySelector(".switcher").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.v) { S.view = b.dataset.v; S.step = 1; S.err = false; S.sending = false; S.tab = "overview"; S.q = 0; S.sec = "sign"; S.reader = false; S.word = false; S.tpage = "edit"; S.tprev = false; S.p8 = 0; S.g8 = 0; render(); }
+  if (b.dataset.s) { S.state = b.dataset.s; S.sending = false; render(true); }
+});
+view.addEventListener("click", (e) => {
+  if (e.target.classList.contains("reader")) { S.reader = false; return render(true); }
+  const b = e.target.closest("[data-go],[data-act],[data-step],[data-tab],[data-tpl],[data-jump],[data-pick],[data-sec],[data-q],[data-tpage],[data-tdel],[data-tins],[data-toast],[data-g8]"); if (!b) return;
+  const d = b.dataset;
+  if (d.go) { e.preventDefault(); if (d.go === "n-edit") { S.view = "n2"; } else S.view = d.go; if (d.go === "t1") S.tpage = "list"; S.step = 1; S.q = 0; S.sending = false; S.reader = false; render(); }
+  else if (d.pick) pickSec(secOf(d.pick)[0], d.pick);
+  else if (d.sec) pickSec(d.sec);
+  else if (d.q) { S.q = +d.q; S.err = false; render(); }
+  else if (d.g8) g8Go(+d.g8, true);
+  else if (d.act === "p8next") { S.p8 = 1; render(); const el = view.querySelector("#sheet8b .inl:empty"); if (el && matchMedia("(min-width: 721px)").matches) el.focus({ preventScroll: true }); }
+  else if (d.act === "nextblank") { const all = [...view.querySelectorAll("#sheet8b .inl:empty")], cur = all.indexOf(document.activeElement), el = all[(cur + 1) % all.length]; if (el) { view.querySelectorAll(".inl.next").forEach((x) => x.classList.remove("next")); el.classList.add("next"); el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus({ preventScroll: true }); } }
+  else if (d.act === "p8back") { e.preventDefault(); S.p8 = 0; render(); }
+  else if (d.tpage) { e.preventDefault(); S.tpage = d.tpage; S.tprev = false; render(); }
+  else if (d.tins) tInsert(d.tins);
+  else if (d.toast) toast(d.toast);
+  else if (d.tdel) { TDOC.splice(+d.tdel, 1); S.tdirty = true; render(true); }
+  else if (d.act === "tadd") { TDOC.push(["h2", `${TDOC.filter((x) => x[0] === "h2").length + 1}. New clause`], ["p", ""]); S.tdirty = true; render(true); const n = view.querySelector(`[data-ti="${TDOC.length - 1}"]`); n.focus(); n.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  else if (d.act === "tprev" || d.act === "tedit") { S.tprev = d.act === "tprev"; render(true); }
+  else if (d.act === "tsave") { const v = S.tvers[0].v + 1; S.tvers.unshift({ v, when: "14 Dec 2026", by: "Chanda Mwila", n: 0 }); S.tdirty = false; render(true); toast(`Saved as version ${v}. New contracts use it from now on`); }
+  else if (d.act === "word") { S.word = !S.word; render(true); if (S.word) toast("Click any sentence to edit it"); }
+  else if (d.act === "read") { S.reader = true; render(true); }
+  else if (d.act === "unread") { S.reader = false; render(true); }
+  else if (d.act === "qnext") { const f = QS[S.q].f || []; if (f.some((k) => !V[k].trim())) { S.err = true; render(true); view.querySelector(".is-invalid input").focus(); } else { S.err = false; S.q++; render(); const i = view.querySelector(".oneq .field input"); if (i) i.focus(); } }
+  else if (d.step) { S.step = +d.step; S.err = false; render(); }
+  else if (d.tab) { S.tab = d.tab; render(true); }
+  else if (d.tpl) { S.tpl = d.tpl; render(true); }
+  else if (d.jump) { const el = view.querySelector(`.inl[data-k="${d.jump}"]`); el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus({ preventScroll: true }); }
+  else if (d.act === "send") { S.sending = true; render(true); floatBar(); const sf = view.querySelector(".sendform"); sf.scrollIntoView({ block: "center", behavior: "smooth" }); sf.querySelector("input").focus({ preventScroll: true }); }
+  else if (d.act === "unsend") { S.sending = false; render(true); }
+  else if (d.act === "sent") { S.sending = false; S.state = "sent"; render(true); toast("Sent to the first signer"); }
+  else if (d.act === "preview") { if (missing().length) { S.err = true; render(true); view.querySelector(".is-invalid input").focus(); toast("Fix the highlighted fields"); } else { S.err = false; S.step = 3; render(); } }
+  else if (d.act === "save") { S.state = "draft"; toast("Draft contract saved"); }
+});
+view.addEventListener("input", (e) => {
+  const k = e.target.dataset.k; if (!k || !(k in V)) return;
+  const full = !!e.target.dataset.full, O = full ? FULL : V;
+  if (e.target.isContentEditable && !e.target.textContent.trim()) e.target.textContent = "";
+  O[k] = e.target.isContentEditable ? e.target.textContent : e.target.value;
+  if (full) { const t = document.getElementById("savedTag"); if (t) t.textContent = "Saved just now."; return; }
+  view.querySelectorAll(`[data-k="${k}"]`).forEach((o) => { if (o === e.target || o.dataset.full) return; if (o.isContentEditable) o.textContent = V[k]; else o.value = V[k]; });
+  view.querySelectorAll(`[data-tok="${k}"]`).forEach((o) => { o.textContent = V[k].trim() || LABEL[k]; o.classList.toggle("miss", !V[k].trim()); });
+  const f = e.target.closest(".field"); if (f && V[k].trim()) f.classList.remove("is-invalid");
+  view.querySelectorAll(`[data-chip="${k}"]`).forEach((c) => { if (c === e.target) return; c.textContent = V[k].trim() || LABEL[k]; c.classList.toggle("miss", !V[k].trim()); });
+  sync();
+});
+view.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  if (e.target.isContentEditable) { e.preventDefault(); e.target.blur(); }
+  else if (e.target.dataset.pick) e.target.click();
+  else if (e.target.matches("#guide8 input")) { e.preventDefault(); view.querySelector("#guide8 .btn--primary").click(); }
+  else if (e.target.matches(".oneq input")) { e.preventDefault(); view.querySelector('[data-act="qnext"]').click(); }
+});
+document.querySelector(".menu-btn").onclick = () => document.getElementById("shell").classList.toggle("is-open");
+function floatBar() { const f = document.getElementById("floatbar"), h = document.getElementById("hero7"); if (f && h) f.classList.toggle("show", h.getBoundingClientRect().bottom < view.getBoundingClientRect().top + 40); }
+view.addEventListener("focusin", (e) => {
+  if (S.view !== "n8" || !e.target.classList || !e.target.classList.contains("inl")) return;
+  const i = G8().findIndex((x) => x.f.includes(e.target.dataset.k)); if (i >= 0 && i !== S.g8) g8Go(i, false);
+});
+view.addEventListener("mousedown", (e) => { if (e.target.closest("[data-tins]")) e.preventDefault(); });
+view.addEventListener("input", (e) => {
+  if (e.target.classList.contains("tname")) { S.tname = e.target.value; S.tdirty = true; tRefresh(); }
+  else if (e.target.dataset.ti !== undefined) { tPersist(e.target); S.tdirty = true; tRefresh(); }
+});
+view.addEventListener("focusout", (e) => {
+  const el = e.target; if (!el.dataset || el.dataset.di === undefined) return;
+  DOC[+el.dataset.di][1] = [...el.childNodes].map((n) => (n.nodeType === 1 && n.dataset.tok ? `{{${n.dataset.tok}}}` : n.textContent)).join("").replace(/\s+/g, " ").trim();
+  const t = document.getElementById("savedTag"); if (t) t.textContent = "Saved just now.";
+});
+view.addEventListener("scroll", floatBar, { passive: true });
+render();
+</script>
+</body>
+</html>
