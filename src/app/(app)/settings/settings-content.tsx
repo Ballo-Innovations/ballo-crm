@@ -62,6 +62,12 @@ import { WebhookSecretsLoading, WebhookSecretsSection } from "./webhook-secrets-
 export type SettingsRaw = Record<string, string | string[] | undefined>;
 
 /** The content of one settings page. `inPage`: shown from another page's gear, where ?open= is that page's record. */
+/** The lead source whose runs are shown: ?open= on /settings, ?source= in a page's dialog. */
+const openSource = (raw: SettingsRaw, inPage: boolean) => {
+  const v = raw[inPage ? "source" : "open"];
+  return typeof v === "string" && v ? v : null;
+};
+
 export async function SettingsContent({
   user,
   tab,
@@ -102,7 +108,7 @@ export async function SettingsContent({
             <Suspense fallback={<LeadSourcesLoading />}>
               <LeadSourcesSection
                 user={user}
-                open={!inPage && typeof raw.open === "string" && raw.open ? raw.open : null}
+                open={openSource(raw, inPage)}
               />
             </Suspense>
           ) : tab === "stages" ? (
