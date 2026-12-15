@@ -98,6 +98,7 @@ export function quoteView(
     decidedAt: q.decidedAt?.toISOString() ?? null,
     decidedByName: q.decidedByName,
     declineReason: q.declineReason,
+    accountingRef: q.accountingRef,
     createdAt: q.createdAt.toISOString(),
     lines: q.lines.map(lineView),
     superseded: q.version < latestVersion,

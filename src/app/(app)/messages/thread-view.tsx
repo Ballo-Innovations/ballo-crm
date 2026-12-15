@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   ArrowLeft,
@@ -16,11 +17,16 @@ import type { LucideIcon } from "lucide-react";
 import { notify } from "@/components/feedback/notify";
 import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { useFormat } from "@/components/shared/organisation-locale";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { nextStepTaskAction, replyAssistAction } from "@/modules/campaigns/actions";
 import type { ReplyAssist } from "@/modules/campaigns/replies";
+import { markReplyingAction } from "@/modules/inbox/actions";
+import { PRESENCE_POLL_MS } from "@/modules/inbox/service";
+import type { Person, ThreadInbox } from "@/modules/inbox/types";
 import { retryMessageAction, sendMessageAction } from "@/modules/messages/actions";
 import { smsCounter, unavailableReason } from "@/modules/messages/service";
+import { draftReplyAction } from "@/modules/replydraft/actions";
 import {
   CHANNEL_LABEL,
   EMAIL_BODY_MAX,
@@ -30,10 +36,13 @@ import {
   STATUS_LABEL,
   WHATSAPP_MAX,
   WHATSAPP_TITLE_MAX,
+  type DraftSource,
   type MessageChannel,
   type Thread,
   type ThreadMessage,
 } from "@/modules/messages/types";
+
+import { InboxBar } from "./inbox-bar";
 
 export const CHANNEL_ICON: Record<MessageChannel, LucideIcon> = {
   sms: MessageSquare,
@@ -52,6 +61,8 @@ export type Draft = {
   subject: string;
   title: string;
   body: string;
+  /** E16-03: set while the text in the box started as a Brutus draft. */
+  brutus?: { ai: boolean; note: string | null; sources: DraftSource[] } | null;
 };
 
 type FieldKey = "body" | "subject" | "title";
@@ -62,6 +73,7 @@ const drafts = new Map<string, Draft>();
 /** One conversation: header, the messages with day chips, and the composer. */
 export function ThreadView({
   thread,
+  inbox,
   canSend,
   focusComposer,
   onBack,
@@ -69,6 +81,8 @@ export function ThreadView({
   onSent,
 }: {
   thread: Thread;
+  /** E14-09: who has the conversation, its status and the customer's wait. */
+  inbox: ThreadInbox | null;
   canSend: boolean;
   /** Put the cursor in the message box (a conversation opened from New message). */
   focusComposer: boolean;
@@ -117,6 +131,7 @@ export function ThreadView({
           <Info className="size-4" />
         </button>
       </header>
+      {inbox && <InboxBar inbox={inbox} now={new Date()} onChanged={onSent} />}
 
       <div
         ref={scroller}
@@ -147,7 +162,12 @@ export function ThreadView({
       </div>
 
       {canSend ? (
-        <Composer thread={thread} autoFocus={focusComposer} onSent={onSent} />
+        <Composer
+          thread={thread}
+          replying={inbox?.replying ?? null}
+          autoFocus={focusComposer}
+          onSent={onSent}
+        />
       ) : (
         <p className="border-line text-mute border-t px-5 py-4 text-[13px]">
           Your role can read messages but not send them.
@@ -210,6 +230,12 @@ function Bubble({
             · {STATUS_LABEL[m.status]}
           </span>
         )}
+        {m.brutusDraft && (
+          <span className="inline-flex items-center gap-1">
+            · <Sparkles aria-hidden className="size-3" />
+            Drafted with Brutus
+          </span>
+        )}
         {failed && canSend && (
           <button
             type="button"
@@ -222,16 +248,24 @@ function Bubble({
         )}
       </span>
       {failed && m.error && <span className="text-danger max-w-full text-xs">{m.error}</span>}
+      {m.brutusDraft && m.sources.length > 0 && (
+        <span className="text-mute max-w-full text-xs">
+          From: <SourceLinks sources={m.sources} />
+        </span>
+      )}
     </div>
   );
 }
 
 function Composer({
   thread,
+  replying,
   autoFocus,
   onSent,
 }: {
   thread: Thread;
+  /** E14-09: someone else writing a reply here when the page loaded. */
+  replying: Person | null;
   autoFocus: boolean;
   onSent: () => void;
 }) {
@@ -249,6 +283,7 @@ function Composer({
   );
   const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({});
   const [pending, start] = useTransition();
+  const [drafting, startDraft] = useTransition();
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const channel = draft.channel && available[draft.channel] ? draft.channel : thread.defaultChannel;
 
@@ -271,7 +306,37 @@ function Composer({
     });
   };
 
-  const send = () => {
+  // E14-09: say "I am writing" while the box has text, and hear who else is. Polled.
+  const typing = draft.body.trim().length > 0;
+  const [other, setOther] = useState<Person | null>(replying);
+  const [confirmSend, setConfirmSend] = useState(false);
+  useEffect(() => setOther(replying), [replying]);
+  useEffect(() => {
+    let stopped = false;
+    const beat = () => {
+      if (document.visibilityState !== "visible") return;
+      void markReplyingAction(contact.id, typing)
+        .then((r) => {
+          if (!stopped && r.ok) setOther(r.data.replying);
+        })
+        .catch(() => undefined);
+    };
+    beat();
+    const t = setInterval(beat, PRESENCE_POLL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(t);
+    };
+  }, [contact.id, typing]);
+  // Leaving the conversation with a draft in the box clears the mark.
+  useEffect(
+    () => () => {
+      void markReplyingAction(contact.id, false).catch(() => undefined);
+    },
+    [contact.id],
+  );
+
+  const send = (confirmed = false) => {
     if (!channel || pending) return;
     const missing: Partial<Record<FieldKey, string>> = {};
     if (channel === "email" && !draft.subject.trim()) missing.subject = "Add a subject.";
@@ -281,12 +346,21 @@ function Composer({
       setErrors(missing);
       return;
     }
+    // Someone else is writing a reply here: ask before sending a second one.
+    if (other && !confirmed) {
+      setConfirmSend(true);
+      return;
+    }
+    setConfirmSend(false);
+    // A text Brutus drafted is marked on the sent message with its sources; a template or the
+    // holding reply it fell back to is not.
+    const mark = draft.brutus?.ai ? { brutusDraft: true, sources: draft.brutus.sources } : {};
     const input =
       channel === "email"
-        ? { channel, contactId: contact.id, subject: draft.subject, body: draft.body }
+        ? { channel, contactId: contact.id, subject: draft.subject, body: draft.body, ...mark }
         : channel === "whatsapp"
-          ? { channel, contactId: contact.id, title: draft.title, body: draft.body }
-          : { channel, contactId: contact.id, body: draft.body };
+          ? { channel, contactId: contact.id, title: draft.title, body: draft.body, ...mark }
+          : { channel, contactId: contact.id, body: draft.body, ...mark };
     start(async () => {
       const r = await sendMessageAction(input);
       if (!r.ok) {
@@ -297,7 +371,7 @@ function Composer({
         else notify.error(r.error.message);
         return;
       }
-      const cleared: Draft = { channel, subject: "", title: "", body: "" };
+      const cleared: Draft = { channel, subject: "", title: "", body: "", brutus: null };
       drafts.set(contact.id, cleared);
       setDraftState(cleared);
       if (r.data.status === "FAILED") {
@@ -308,6 +382,29 @@ function Composer({
         notify.success(`${CHANNEL_LABEL[channel]} sent to ${contact.name}`);
       }
       onSent();
+      bodyRef.current?.focus();
+    });
+  };
+
+  const askBrutus = () => {
+    if (!channel || drafting) return;
+    startDraft(async () => {
+      const r = await draftReplyAction({
+        contactId: contact.id,
+        channel,
+        regenerate: Boolean(draft.brutus),
+      }).catch(() => null);
+      if (!r?.ok) {
+        notify.error((r && !r.ok && r.error.message) || "Brutus could not draft that. Try again.");
+        return;
+      }
+      const d = r.data;
+      setDraft({
+        body: d.body,
+        ...(channel === "email" && d.subject ? { subject: d.subject } : {}),
+        ...(channel === "whatsapp" && d.subject ? { title: d.subject } : {}),
+        brutus: { ai: d.ai, note: d.note, sources: d.sources },
+      });
       bodyRef.current?.focus();
     });
   };
@@ -351,12 +448,30 @@ function Composer({
       }}
       aria-label={`Message ${contact.name}`}
     >
+      {other && (
+        <p
+          role="status"
+          data-testid="replying-note"
+          className="bg-soft rounded-2xl px-3.5 py-2 text-[13px] font-semibold"
+        >
+          {other.name} is writing a reply to this conversation.
+        </p>
+      )}
+      <ConfirmDialog
+        open={confirmSend}
+        onOpenChange={setConfirmSend}
+        title="Send anyway?"
+        description={`${other?.name ?? "Someone else"} is writing a reply to ${contact.name} right now. Sending yours too may give the customer two answers.`}
+        actionLabel="Send anyway"
+        busy={pending}
+        onConfirm={() => send(true)}
+      />
       {lastIn && (
         <ReplyHelp
           key={thread.messages.at(-1)?.id}
           contactId={contact.id}
           onUse={(text) => {
-            setDraft({ body: text });
+            setDraft({ body: text, brutus: null });
             bodyRef.current?.focus();
           }}
         />
@@ -387,8 +502,25 @@ function Composer({
             </button>
           );
         })}
+        {thread.canDraft && (
+          <button
+            type="button"
+            onClick={askBrutus}
+            disabled={drafting}
+            aria-busy={drafting || undefined}
+            className="border-line hover:bg-soft ml-auto inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors disabled:opacity-50"
+          >
+            <Sparkles aria-hidden className={cn("size-3.5", drafting && "animate-pulse")} />
+            {drafting ? "Brutus is drafting" : draft.brutus ? "Draft again" : "Draft with Brutus"}
+          </button>
+        )}
       </div>
       {reason && <p className="text-mute text-xs">{reason}</p>}
+      {!thread.canDraft && (
+        <p className="text-mute text-xs">
+          {contact.name} is on the do-not-contact list, so Brutus does not draft to them.
+        </p>
+      )}
 
       {channel === "email" && (
         <input
@@ -422,7 +554,13 @@ function Composer({
           maxLength={BODY_MAX[channel]}
           aria-invalid={!!errors.body || undefined}
           aria-describedby="composer-hint"
-          onChange={(e) => setDraft({ body: e.target.value })}
+          onChange={(e) =>
+            setDraft(
+              e.target.value.trim()
+                ? { body: e.target.value }
+                : { body: e.target.value, brutus: null },
+            )
+          }
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
@@ -440,6 +578,32 @@ function Composer({
           <ArrowUp className={cn("size-5", pending && "animate-pulse")} strokeWidth={2.4} />
         </button>
       </div>
+      {draft.brutus && (
+        <div
+          role="status"
+          aria-label="About this draft"
+          className="bg-soft flex flex-col gap-1 rounded-2xl px-3.5 py-2.5 text-xs"
+        >
+          <p className="flex items-start gap-1.5">
+            <Sparkles aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              {draft.brutus.note ??
+                "Brutus drafted this. Read it and change what you need: nothing is sent until you press Send."}
+            </span>
+          </p>
+          {draft.brutus.ai && (
+            <p className="text-mute pl-5">
+              {draft.brutus.sources.length > 0 ? (
+                <>
+                  Written from: <SourceLinks sources={draft.brutus.sources} />
+                </>
+              ) : (
+                "Written from the conversation and the record only: no product sheet or card was used."
+              )}
+            </p>
+          )}
+        </div>
+      )}
       <p
         id="composer-hint"
         aria-live="polite"
@@ -519,5 +683,21 @@ function ReplyHelp({ contactId, onUse }: { contactId: string; onUse: (text: stri
         </p>
       )}
     </section>
+  );
+}
+
+/** The sheets and cards a draft was written from, as links. */
+function SourceLinks({ sources }: { sources: DraftSource[] }) {
+  return (
+    <>
+      {sources.map((src, i) => (
+        <span key={`${src.href}:${src.label}`}>
+          {i > 0 && ", "}
+          <Link href={src.href} className="text-ink font-semibold underline underline-offset-2">
+            {src.label}
+          </Link>
+        </span>
+      ))}
+    </>
   );
 }

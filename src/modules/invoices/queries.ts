@@ -9,6 +9,7 @@ import type { SessionUser } from "@/lib/auth";
 import { getOrganisationLocale } from "@/lib/organisation";
 import { accountReadFilter, assertCan, can, canEditRecord } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
+import type { ExportInvoice } from "@/modules/accountingexport/service";
 import { quoteLabel } from "@/modules/quotes/service";
 
 import { daysOverdue, invoiceState, invoiceTotalsFor, type InvoiceTotals } from "./service";
@@ -275,6 +276,43 @@ export async function listInvoicesForExport(
     take: 5000,
   });
   return rows.map((r) => toRow(r, now));
+}
+
+/**
+ * E21-21: the same invoices with their lines, for the QuickBooks and Sage files. Drafts and
+ * void invoices are left out: an accounting package should only get what was really billed.
+ */
+export async function listInvoicesForAccounting(
+  user: SessionUser,
+  params: Pick<InvoicesParams, "q" | "filter">,
+  now: Date = new Date(),
+): Promise<ExportInvoice[]> {
+  assertCan(user, "records.view");
+  const rows = await tenantDb(user.organisationId).invoice.findMany({
+    where: {
+      AND: [
+        listWhere(user, params, now),
+        { status: { in: [InvoiceStatus.SENT, InvoiceStatus.PAID] } },
+      ],
+    },
+    select: {
+      number: true,
+      issueDate: true,
+      dueDate: true,
+      currency: true,
+      taxRateBps: true,
+      tax: true,
+      notes: true,
+      account: { select: { name: true } },
+      lines: {
+        orderBy: { position: "asc" },
+        select: { description: true, quantity: true, unitPrice: true, amount: true },
+      },
+    },
+    orderBy: [{ issueDate: "asc" }, { number: "asc" }],
+    take: 5000,
+  });
+  return rows.map(({ account, ...r }) => ({ ...r, customer: account.name }));
 }
 
 /**

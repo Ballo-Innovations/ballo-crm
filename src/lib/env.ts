@@ -41,6 +41,13 @@ const envSchema = z.object({
   LIPILA_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
   LIPILA_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
   LIPILA_WEBHOOK_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  // Live calling (E14-11): used only when INTEGRATION_MODE=live; without them calls use the mock.
+  TELEPHONY_API_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
+  TELEPHONY_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
+  /** The line calls go out from, in international form. */
+  TELEPHONY_FROM_NUMBER: z.preprocess(blankToUndefined, z.string().optional()),
+  /** "true" where the provider can leave a saved voicemail message. */
+  TELEPHONY_VOICEMAIL: z.preprocess(blankToUndefined, z.enum(["true", "false"]).optional()),
   // Lead engine web search (E13-07), live mode only: Brave first, Google Programmable Search as
   // the fallback. Blank keys = the fixture mock.
   BRAVE_SEARCH_API_KEY: z.preprocess(blankToUndefined, z.string().optional()),
@@ -64,6 +71,13 @@ const envSchema = z.object({
   LINKEDIN_CLIENT_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
   TIKTOK_APP_ID: z.preprocess(blankToUndefined, z.string().optional()),
   TIKTOK_APP_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  // Mailbox and calendar sync, and sending from a user's own mailbox (E17-05, E14-10): one OAuth
+  // app per provider serves every organisation; each user connects their own mailbox. Blank =
+  // that provider cannot be connected in live mode. Mock mode needs none (never on prod).
+  GOOGLE_OAUTH_CLIENT_ID: z.preprocess(blankToUndefined, z.string().optional()),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
+  MICROSOFT_OAUTH_CLIENT_ID: z.preprocess(blankToUndefined, z.string().optional()),
+  MICROSOFT_OAUTH_CLIENT_SECRET: z.preprocess(blankToUndefined, z.string().optional()),
   // Per-organisation webhook secrets (E12-19): encrypts them at rest (AES-256-GCM). 32+
   // characters, different in every environment, never changed once secrets exist (they would no
   // longer decrypt). Blank = organisations cannot make their own secret.

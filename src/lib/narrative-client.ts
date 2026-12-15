@@ -14,7 +14,13 @@ export type NarrativeKind =
   | "BRIEFING"
   | "CAPTURE"
   | "WIN_LOSS"
-  | "ROLE_BRIEF";
+  | "ROLE_BRIEF"
+  /** E16: a product answer, a thread draft, an agent reply, a call summary and a journey draft. */
+  | "PRODUCT_ANSWER"
+  | "THREAD_DRAFT"
+  | "AGENT_REPLY"
+  | "CALL_SUMMARY"
+  | "JOURNEY_DRAFT";
 
 export type ReplyCheck = { ok: true; text: string } | { ok: false; reason: string };
 

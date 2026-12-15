@@ -1,6 +1,8 @@
-// campaigns module - follow-up sequences (E14-06). A sequence is ordered steps: send a template,
-// or create a task, each after some working days. People are enrolled from the Campaigns tab or a
-// record; the comms tick runs the steps that are due; a reply stops the person's sequence.
+// campaigns module - follow-up sequences (E14-06) and journeys (E21-14). A sequence is ordered
+// steps: send a template, create a task or branch, each after some working days. People are
+// enrolled from the Campaigns tab or a record, or enter by a trigger (a new lead, a lead status,
+// a deal stage); the comms tick runs the steps that are due; a person leaves on a reply, a
+// stage change or an opt-out, as the journey says. The rules are in `journeys/service.ts`.
 
 import "server-only";
 
@@ -21,9 +23,21 @@ import { assertOrganisationWritable } from "@/lib/organisation";
 import { accountReadFilter, assertCan, type RbacUser } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { mailboxSendWait } from "@/modules/mailsync/send";
 import { sendMessage, sendToLead } from "@/modules/messages/mutations";
 import { BULK_MAX } from "@/modules/messages/types";
-import { leadReadFilter } from "@/modules/pipeline/queries";
+import {
+  JOURNEY_LEAD_STATUSES,
+  branchOutcome,
+  exitReason,
+  isJourneyTrigger,
+  journeyProblem,
+  triggerMatches,
+  type Facts,
+  type JourneyEvent,
+} from "@/modules/journeys/service";
+import { getStageConfig, leadReadFilter } from "@/modules/pipeline/queries";
+import { blockedBy, dncKeysFor } from "@/modules/privacy/service";
 
 import { actorFor, CHANNEL_OF, commsSettings } from "./mutations";
 import { firstNameOf, inQuietHours, localClock, personalise, type MergeValues } from "./service";
@@ -38,6 +52,11 @@ export const sequenceStepSchema = z
     templateId: id.nullable().catch(null).default(null),
     taskKind: z.enum(TaskKind).nullable().catch(null).default(null),
     taskTitle: z.string().trim().max(140).nullable().catch(null).default(null),
+    // E21-14, BRANCH steps: the test, what it is compared with, and the position (from 0) of
+    // the later step to jump to when it holds (null ends the journey).
+    branchOn: z.string().trim().max(20).nullable().catch(null).default(null),
+    branchValue: z.string().trim().max(64).nullable().catch(null).default(null),
+    branchTo: z.coerce.number().int().min(0).max(9).nullable().catch(null).default(null),
   })
   .superRefine((s, ctx) => {
     if (s.action === SequenceAction.SEND_TEMPLATE && !s.templateId)
@@ -51,6 +70,11 @@ export const sequenceSchema = z.object({
   name: z.string({ error: "Name the sequence." }).trim().min(1, "Name the sequence.").max(80),
   description: z.string().trim().max(300).catch("").default(""),
   steps: z.array(sequenceStepSchema).min(1, "Add at least one step.").max(10),
+  // E21-14: how people enter, and when they leave.
+  trigger: z.string().trim().max(20).catch("MANUAL").default("MANUAL"),
+  triggerValue: z.string().trim().max(64).nullable().catch(null).default(null),
+  stopOnReply: z.boolean().catch(true).default(true),
+  stopOnStage: z.boolean().catch(false).default(false),
 });
 
 export const enrolSchema = z.object({
@@ -64,19 +88,35 @@ export type SequenceRow = {
   name: string;
   description: string | null;
   active: boolean;
+  trigger: string;
+  triggerValue: string | null;
+  stopOnReply: boolean;
+  stopOnStage: boolean;
   steps: {
     order: number;
     waitDays: number;
     action: SequenceAction;
+    templateId: string | null;
     templateName: string | null;
     channel: string | null;
+    taskKind: TaskKind | null;
     taskTitle: string | null;
+    branchOn: string | null;
+    branchValue: string | null;
+    branchToOrder: number | null;
     sent: number;
     failed: number;
     tasks: number;
+    /** Times the branch's test held, and times it did not. */
+    branchedYes: number;
+    branchedNo: number;
   }[];
   enrolled: { active: number; stopped: number; done: number; replied: number };
 };
+
+/** What a BRANCHED event's detail says: the test held, or it did not. */
+export const BRANCH_YES = "Yes";
+export const BRANCH_NO = "No";
 
 /** Working days after `from`: Saturday and Sunday are skipped. */
 export function addWorkingDays(from: Date, days: number): Date {
@@ -99,13 +139,22 @@ export async function listSequences(user: RbacUser): Promise<SequenceRow[]> {
       name: true,
       description: true,
       active: true,
+      trigger: true,
+      triggerValue: true,
+      stopOnReply: true,
+      stopOnStage: true,
       steps: {
         orderBy: { order: "asc" },
         select: {
           order: true,
           waitDays: true,
           action: true,
+          templateId: true,
+          taskKind: true,
           taskTitle: true,
+          branchOn: true,
+          branchValue: true,
+          branchToOrder: true,
           template: { select: { name: true, channel: true } },
         },
       },
@@ -113,7 +162,7 @@ export async function listSequences(user: RbacUser): Promise<SequenceRow[]> {
         select: {
           status: true,
           stoppedReason: true,
-          events: { select: { stepOrder: true, kind: true } },
+          events: { select: { stepOrder: true, kind: true, detail: true } },
         },
       },
     },
@@ -122,21 +171,37 @@ export async function listSequences(user: RbacUser): Promise<SequenceRow[]> {
     const events = r.enrolments.flatMap((e) => e.events);
     const at = (order: number, kind: SequenceEventKind) =>
       events.filter((e) => e.stepOrder === order && e.kind === kind).length;
+    const branched = (order: number, detail: string) =>
+      events.filter(
+        (e) =>
+          e.stepOrder === order && e.kind === SequenceEventKind.BRANCHED && e.detail === detail,
+      ).length;
     return {
       id: r.id,
       name: r.name,
       description: r.description,
       active: r.active,
+      trigger: r.trigger,
+      triggerValue: r.triggerValue,
+      stopOnReply: r.stopOnReply,
+      stopOnStage: r.stopOnStage,
       steps: r.steps.map((s) => ({
         order: s.order,
         waitDays: s.waitDays,
         action: s.action,
+        templateId: s.templateId,
         templateName: s.template?.name ?? null,
         channel: s.template?.channel ?? null,
+        taskKind: s.taskKind,
         taskTitle: s.taskTitle,
+        branchOn: s.branchOn,
+        branchValue: s.branchValue,
+        branchToOrder: s.branchToOrder,
         sent: at(s.order, SequenceEventKind.SENT),
         failed: at(s.order, SequenceEventKind.FAILED),
         tasks: at(s.order, SequenceEventKind.TASK_CREATED),
+        branchedYes: branched(s.order, BRANCH_YES),
+        branchedNo: branched(s.order, BRANCH_NO),
       })),
       enrolled: {
         active: r.enrolments.filter((e) => e.status === EnrolmentStatus.ACTIVE).length,
@@ -161,14 +226,46 @@ export async function saveSequence(user: SessionUser, raw: unknown): Promise<{ i
     if (found !== new Set(templateIds).size)
       throw new AppError("VALIDATION", "A step's template is not available.");
   }
-  const steps = input.steps.map((s, order) => ({
-    order,
-    waitDays: s.waitDays,
-    action: s.action,
-    templateId: s.action === SequenceAction.SEND_TEMPLATE ? s.templateId : null,
-    taskKind: s.action === SequenceAction.CREATE_TASK ? (s.taskKind ?? TaskKind.CALL) : null,
-    taskTitle: s.action === SequenceAction.CREATE_TASK ? s.taskTitle : null,
-  }));
+  // E21-14: the journey's shape, and that a status or stage it names is real.
+  const problem = journeyProblem(input);
+  if (problem) throw new AppError("VALIDATION", problem);
+  const trigger = isJourneyTrigger(input.trigger) ? input.trigger : "MANUAL";
+  const statuses: readonly string[] = JOURNEY_LEAD_STATUSES;
+  const namedStatuses = [
+    ...(trigger === "LEAD_STATUS" ? [input.triggerValue] : []),
+    ...input.steps.filter((s) => s.branchOn === "LEAD_STATUS").map((s) => s.branchValue),
+  ];
+  if (namedStatuses.some((v) => !v || !statuses.includes(v)))
+    throw new AppError("VALIDATION", "Choose a lead status from the list.");
+  const namedStages = [
+    ...(trigger === "DEAL_STAGE" ? [input.triggerValue] : []),
+    ...input.steps.filter((s) => s.branchOn === "DEAL_STAGE").map((s) => s.branchValue),
+  ];
+  if (namedStages.length) {
+    const stages = (await getStageConfig(db)).map((st) => String(st.stage));
+    if (namedStages.some((v) => !v || !stages.includes(v)))
+      throw new AppError("VALIDATION", "Choose a deal stage from your pipeline.");
+  }
+  const journey = {
+    trigger,
+    triggerValue: trigger === "LEAD_STATUS" || trigger === "DEAL_STAGE" ? input.triggerValue : null,
+    stopOnReply: input.stopOnReply,
+    stopOnStage: input.stopOnStage,
+  };
+  const steps = input.steps.map((s, order) => {
+    const branch = s.action === SequenceAction.BRANCH;
+    return {
+      order,
+      waitDays: s.waitDays,
+      action: s.action,
+      templateId: s.action === SequenceAction.SEND_TEMPLATE ? s.templateId : null,
+      taskKind: s.action === SequenceAction.CREATE_TASK ? (s.taskKind ?? TaskKind.CALL) : null,
+      taskTitle: s.action === SequenceAction.CREATE_TASK ? s.taskTitle : null,
+      branchOn: branch ? s.branchOn : null,
+      branchValue: branch && s.branchOn !== "REPLIED" ? s.branchValue : null,
+      branchToOrder: branch ? s.branchTo : null,
+    };
+  });
   return withAudit(
     {
       actor: user,
@@ -191,6 +288,7 @@ export async function saveSequence(user: SessionUser, raw: unknown): Promise<{ i
             data: {
               name: input.name,
               description: input.description || null,
+              ...journey,
               steps: { create: steps },
             },
           }),
@@ -202,6 +300,7 @@ export async function saveSequence(user: SessionUser, raw: unknown): Promise<{ i
           name: input.name,
           description: input.description || null,
           createdById: user.id,
+          ...journey,
           steps: { create: steps },
         },
         select: { id: true },
@@ -229,14 +328,17 @@ export async function enrolInSequence(
   });
   if (!seq || !seq.steps[0]) throw new AppError("NOT_FOUND", "That sequence is not available.");
   const key = input.audience === "leads" ? "leadId" : "contactId";
+  const leads =
+    input.audience === "leads"
+      ? await db.lead.findMany({
+          where: { AND: [await leadReadFilter(user), { id: { in: input.ids } }] },
+          select: { id: true, status: true },
+        })
+      : [];
+  const statusOf = new Map(leads.map((l) => [l.id, l.status as string]));
   const visible =
     input.audience === "leads"
-      ? (
-          await db.lead.findMany({
-            where: { AND: [await leadReadFilter(user), { id: { in: input.ids } }] },
-            select: { id: true },
-          })
-        ).map((l) => l.id)
+      ? leads.map((l) => l.id)
       : (
           await db.contact.findMany({
             where: { id: { in: input.ids }, account: accountReadFilter(user) },
@@ -269,6 +371,7 @@ export async function enrolInSequence(
             [key]: pid,
             nextRunAt,
             enrolledById: user.id,
+            stageAtEntry: statusOf.get(pid) ?? null,
           })),
         }),
     );
@@ -289,12 +392,15 @@ export async function stopSequencesOnReply(
       status: EnrolmentStatus.ACTIVE,
       ...(who.contactId ? { contactId: who.contactId } : { leadId: who.leadId }),
     },
-    select: { id: true, currentStep: true },
+    select: { id: true, currentStep: true, sequence: { select: { stopOnReply: true } } },
   });
   for (const e of active) {
+    // E21-14: a journey that goes on after a reply keeps it, for a branch to test.
     await db.sequenceEnrolment.update({
       where: { id: e.id },
-      data: { status: EnrolmentStatus.STOPPED, stoppedReason: "Replied", nextRunAt: null },
+      data: e.sequence.stopOnReply
+        ? { status: EnrolmentStatus.STOPPED, stoppedReason: "Replied", nextRunAt: null }
+        : { repliedAt: now },
     });
     await db.sequenceEvent.create({
       data: {
@@ -361,9 +467,14 @@ export async function runDueSequenceSteps(
       contactId: true,
       leadId: true,
       enrolledById: true,
+      repliedAt: true,
+      stageAtEntry: true,
+      opportunityId: true,
       sequence: {
         select: {
           active: true,
+          stopOnReply: true,
+          stopOnStage: true,
           steps: {
             orderBy: { order: "asc" },
             select: {
@@ -372,6 +483,9 @@ export async function runDueSequenceSteps(
               action: true,
               taskKind: true,
               taskTitle: true,
+              branchOn: true,
+              branchValue: true,
+              branchToOrder: true,
               template: { select: { channel: true, subject: true, body: true, active: true } },
             },
           },
@@ -394,17 +508,68 @@ export async function runDueSequenceSteps(
       });
       continue;
     }
-    const outcome = await runStep(actor, e, step, now);
-    await db.sequenceEvent.create({
-      data: {
-        enrolmentId: e.id,
-        stepOrder: step.order,
-        kind: outcome.kind,
-        detail: outcome.detail,
-        at: now,
-      },
-    });
-    const next = e.sequence.steps.find((s) => s.order > step.order);
+    // E21-14: the person leaves before the step when they have opted out, or replied or
+    // changed stage in a journey that ends on those.
+    const facts = await factsFor(organisationId, e);
+    const leaving = exitReason(e.sequence, e, facts);
+    if (leaving) {
+      await db.sequenceEnrolment.update({
+        where: { id: e.id },
+        data: { status: EnrolmentStatus.STOPPED, stoppedReason: leaving, nextRunAt: null },
+      });
+      await db.sequenceEvent.create({
+        data: {
+          enrolmentId: e.id,
+          stepOrder: step.order,
+          kind: SequenceEventKind.STOPPED,
+          detail: leaving,
+          at: now,
+        },
+      });
+      ran++;
+      continue;
+    }
+    let next = e.sequence.steps.find((s) => s.order > step.order);
+    if (step.action === SequenceAction.BRANCH) {
+      const way = branchOutcome(
+        step,
+        e.sequence.steps.map((s) => s.order),
+        facts,
+      );
+      next = way.next === null ? undefined : e.sequence.steps.find((s) => s.order === way.next);
+      await db.sequenceEvent.create({
+        data: {
+          enrolmentId: e.id,
+          stepOrder: step.order,
+          kind: SequenceEventKind.BRANCHED,
+          detail: way.holds ? BRANCH_YES : BRANCH_NO,
+          at: now,
+        },
+      });
+    } else {
+      // E14-10: at the sender's own mailbox limit an email step waits its turn, it does not fail.
+      if (
+        step.action === SequenceAction.SEND_TEMPLATE &&
+        step.template &&
+        CHANNEL_OF[step.template.channel] === "email"
+      ) {
+        const wait = await mailboxSendWait(organisationId, actor.id, now);
+        if (wait) {
+          await db.sequenceEnrolment.update({ where: { id: e.id }, data: { nextRunAt: wait } });
+          continue;
+        }
+      }
+      const outcome = await runStep(actor, e, step, now);
+      await db.sequenceEvent.create({
+        data: {
+          enrolmentId: e.id,
+          stepOrder: step.order,
+          kind: outcome.kind,
+          detail: outcome.detail,
+          at: now,
+        },
+      });
+    }
     await db.sequenceEnrolment.update({
       where: { id: e.id },
       data: next
@@ -414,6 +579,145 @@ export async function runDueSequenceSteps(
     ran++;
   }
   return ran;
+}
+
+/** What is known about an enrolled person now: reply, status or stage, and opt-out. */
+async function factsFor(
+  organisationId: string,
+  e: {
+    contactId: string | null;
+    leadId: string | null;
+    repliedAt: Date | null;
+    opportunityId: string | null;
+  },
+): Promise<Facts> {
+  const db = tenantDb(organisationId);
+  const lead = e.leadId
+    ? await db.lead.findFirst({
+        where: { id: e.leadId },
+        select: { status: true, email: true, phone: true },
+      })
+    : null;
+  const contact = e.contactId
+    ? await db.contact.findFirst({
+        where: { id: e.contactId },
+        select: { email: true, phone: true, accountId: true },
+      })
+    : null;
+  // The deal that brought them in; for a contact added by hand, the account's newest deal.
+  const deal = e.opportunityId
+    ? await db.opportunity.findFirst({
+        where: { id: e.opportunityId },
+        select: { stage: true },
+      })
+    : contact
+      ? await db.opportunity.findFirst({
+          where: { accountId: contact.accountId },
+          orderBy: { createdAt: "desc" },
+          select: { stage: true },
+        })
+      : null;
+  const person = { email: lead?.email ?? contact?.email, phone: lead?.phone ?? contact?.phone };
+  const keys = dncKeysFor(person);
+  const listed = keys.length
+    ? await db.doNotContact.findMany({
+        where: { OR: keys.map((k) => ({ kind: k.kind, value: k.value })) },
+        select: { kind: true, value: true },
+      })
+    : [];
+  return {
+    replied: e.repliedAt !== null,
+    leadStatus: lead?.status ?? null,
+    dealStage: deal ? String(deal.stage) : null,
+    // A person who is gone has nobody to message: they leave as if they had opted out.
+    optedOut: (!lead && !contact) || blockedBy(listed, person) !== null,
+  };
+}
+
+/**
+ * E21-14: an event puts its lead, or its deal's contact, on every active journey whose trigger
+ * it matches. Someone already on an active journey is left where they are. The steps run as
+ * the record's owner, or the person who built the journey when it has none. Never throws.
+ */
+export async function enrolByTrigger(
+  organisationId: string,
+  event: JourneyEvent & { leadId?: string; opportunityId?: string },
+  now: Date = new Date(),
+): Promise<number> {
+  try {
+    const db = tenantDb(organisationId);
+    const journeys = (
+      await db.sequence.findMany({
+        where: { active: true, trigger: event.kind },
+        select: {
+          id: true,
+          active: true,
+          trigger: true,
+          triggerValue: true,
+          createdById: true,
+          steps: { orderBy: { order: "asc" }, take: 1, select: { waitDays: true } },
+        },
+      })
+    ).filter((j) => triggerMatches(j, event) && j.steps[0]);
+    if (journeys.length === 0) return 0;
+
+    let who: { leadId: string } | { contactId: string } | null = null;
+    let ownerId: string | null = null;
+    let stageAtEntry: string | null = null;
+    if (event.kind === "DEAL_STAGE") {
+      if (!event.opportunityId) return 0;
+      const deal = await db.opportunity.findFirst({
+        where: { id: event.opportunityId },
+        select: { accountId: true, ownerId: true, stage: true },
+      });
+      if (!deal) return 0;
+      const contact = await db.contact.findFirst({
+        where: {
+          accountId: deal.accountId,
+          OR: [{ email: { not: null } }, { phone: { not: null } }],
+        },
+        orderBy: { id: "asc" },
+        select: { id: true },
+      });
+      if (!contact) return 0;
+      who = { contactId: contact.id };
+      ownerId = deal.ownerId;
+      stageAtEntry = String(deal.stage);
+    } else {
+      if (!event.leadId) return 0;
+      const lead = await db.lead.findFirst({
+        where: { id: event.leadId },
+        select: { id: true, ownerId: true, status: true },
+      });
+      // A suggested or rejected lead is nobody's yet: it enters when it becomes a real lead.
+      if (!lead || lead.status === "SUGGESTED" || lead.status === "REJECTED") return 0;
+      who = { leadId: lead.id };
+      ownerId = lead.ownerId;
+      stageAtEntry = lead.status;
+    }
+    const busy = await db.sequenceEnrolment.count({
+      where: { status: EnrolmentStatus.ACTIVE, ...who },
+    });
+    if (busy > 0) return 0;
+    // One journey at a time: the first that matches, oldest first.
+    const journey = journeys[0]!;
+    const enrolledById = ownerId ?? journey.createdById;
+    if (!enrolledById) return 0;
+    await db.sequenceEnrolment.create({
+      data: {
+        sequenceId: journey.id,
+        ...who,
+        nextRunAt: addWorkingDays(now, journey.steps[0]!.waitDays),
+        enrolledById,
+        stageAtEntry,
+        opportunityId: event.kind === "DEAL_STAGE" ? (event.opportunityId ?? null) : null,
+      },
+    });
+    return 1;
+  } catch (err) {
+    process.stderr.write(`[journeys] ${event.kind} for ${organisationId}: ${String(err)}\n`);
+    return 0;
+  }
 }
 
 async function runStep(

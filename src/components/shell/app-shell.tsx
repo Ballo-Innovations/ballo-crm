@@ -1,7 +1,7 @@
 "use client";
 
 import { BRUTUS_ASK } from "@/components/brutus/ask-event";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeft, LayoutDashboard, LogOut, Menu, Search, ShieldCheck, X } from "lucide-react";
@@ -16,6 +16,8 @@ import { CommandPalette } from "@/components/shell/command-palette";
 import { NAV_ICONS } from "@/components/shell/nav-icons";
 import { matchTab } from "@/components/shell/section-tabs";
 import { useIndustry } from "@/components/industry/industry-provider";
+import { OfflineAgent } from "@/components/offline/offline-agent";
+import { forgetAll } from "@/components/offline/store";
 import { localiseNav } from "@/modules/industry/nav";
 import { word } from "@/modules/industry/service";
 import { NotificationBell } from "@/components/shell/notification-bell";
@@ -330,7 +332,8 @@ export function AppShell({
               <span className="block truncate text-sm font-semibold">{user.name}</span>
               <span className="text-mute block truncate text-xs">{ROLE_LABEL[user.role]}</span>
             </span>
-            <form action={signOutAction}>
+            {/* E21-19: signing out forgets what this device kept for offline use. */}
+            <form action={signOutAction} onSubmit={() => void forgetAll()}>
               <button
                 type="submit"
                 aria-label="Sign out"
@@ -373,6 +376,10 @@ export function AppShell({
               <div className="ml-auto flex items-center gap-1.5 md:gap-2">
                 <QuickAdd role={user.role} />
                 {can(user, "records.view") && <TasksButton />}
+                {/* E21-19: keeps the offline copy fresh; shows only when something waits. */}
+                <Suspense fallback={null}>
+                  <OfflineAgent />
+                </Suspense>
                 <NotificationBell
                   insightsHref={
                     nav.some((item) => item.href === "/intelligence") ? "/intelligence" : null

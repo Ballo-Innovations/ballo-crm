@@ -9,6 +9,7 @@ import type { SessionUser } from "@/lib/auth-session";
 import { accountReadFilter, can, opportunityReadFilter } from "@/lib/rbac";
 import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
+import { productAnswerFor } from "@/modules/answers/queries";
 import { campaignSuggestions, todayContacts } from "@/modules/campaigns/queries";
 
 import { getAccountOverview } from "@/modules/accounts/queries";
@@ -79,6 +80,8 @@ export async function answerQuestion(
   now: Date = new Date(),
 ): Promise<ChatAnswer> {
   const intent = detectIntent(question, ctx);
+  const product = await knowledgeAnswer(user, question, ctx);
+  if (product) return product;
   if (intent.kind === "greeting") return greetingAnswer(user.name.split(/\s+/)[0] || user.name);
   if (intent.kind === "help") return helpAnswer();
   if (intent.kind === "define") return defineAnswer(intent.term);
@@ -252,4 +255,30 @@ async function accountFor(
     open,
     (await getOrganisationLocale(user.organisationId)).currency,
   );
+}
+
+/** Intents the knowledge base never takes: they are not questions about a record or a product. */
+const NOT_A_QUESTION = new Set(["greeting", "help", "smalltalk", "define"]);
+
+/**
+ * E16-02: the product intent. A question about a product, a price, a service level, a
+ * prerequisite or a competitor is answered from the organisation's knowledge base, with the
+ * sheet or card it came from as links. Null when the question is for the records instead.
+ */
+export async function knowledgeAnswer(
+  user: SessionUser,
+  question: string,
+  ctx: PageContext,
+): Promise<ChatAnswer | null> {
+  const intent = detectIntent(question, ctx);
+  if (NOT_A_QUESTION.has(intent.kind)) return null;
+  if (!can(user, "records.view")) return null;
+  const recordsCanAnswer = intent.kind !== "unknown" && !(intent.kind === "account" && intent.soft);
+  const answer = await productAnswerFor(user, question, recordsCanAnswer).catch(() => null);
+  if (!answer) return null;
+  return {
+    text: answer.text,
+    links: answer.sources,
+    followUps: answer.found ? [] : ["Which deals need attention?"],
+  };
 }

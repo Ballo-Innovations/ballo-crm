@@ -22,8 +22,10 @@ import { HandoverPanel } from "@/components/handover/handover-panel";
 import { openCasesLabel } from "@/modules/cases/service";
 import { SEVERITY_LABEL, type SeverityCount } from "@/modules/cases/types";
 import { CapturePanel } from "@/components/capture/capture-panel";
+import { ConversationsPanel } from "@/components/conversations/conversations-panel";
 import { NextActionCard } from "@/components/nextaction/next-action-card";
 import { TasksPanel } from "@/components/tasks/tasks-panel";
+import { VisitsPanel } from "@/components/sitevisits/visits-panel";
 import { useFormat } from "@/components/shared/organisation-locale";
 import { formatHealth } from "@/modules/accounts/service";
 import type { AccountDeal, RecommendationCard } from "@/modules/intelligence/types";
@@ -293,6 +295,8 @@ export function AccountDrawer({
           />
           <HandoverPanel key={`handover-${account.id}`} accountId={account.id} />
           <CapturePanel key={`capture-${account.id}`} type="account" id={account.id} />
+          <ConversationsPanel key={`conversations-${account.id}`} type="account" id={account.id} />
+          <VisitsPanel key={`visits-${account.id}`} type="account" id={account.id} />
           <NextActionCard key={`nba-${account.id}`} type="account" id={account.id} />
           <TasksPanel key={`tasks-${account.id}`} type="account" id={account.id} />
           <LinkedRecordsPanel key={`records-${account.id}`} link="account" id={account.id} />

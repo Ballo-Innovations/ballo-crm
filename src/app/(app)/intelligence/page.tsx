@@ -10,9 +10,11 @@ import { can } from "@/lib/rbac";
 import { CalibrationReport } from "@/components/calibration/calibration-report";
 import { HeadToHeadCard } from "@/components/competitors/head-to-head";
 import { CompetitorWinRates } from "@/components/competitors/win-rates";
+import { RiskByRepCard } from "@/components/dealrisk/risk-by-rep-card";
 import { getCalibration } from "@/modules/calibration/queries";
 import { CALIBRATION_ROLES } from "@/modules/calibration/types";
 import { getCompetitorWinRates, getHeadToHead } from "@/modules/competitors/queries";
+import { riskFlagsByRep } from "@/modules/dealrisk/queries";
 import {
   groupInsightsByAccount,
   insightsBriefing,
@@ -50,7 +52,7 @@ export default async function IntelligencePage({
   const range = { from: one(params.cfrom), to: one(params.cto) };
   const calibrates = CALIBRATION_ROLES.includes(user.role);
   const now = new Date();
-  const [fmt, feed, winRates, h2h, calibration, winLoss, industry] = await Promise.all([
+  const [fmt, feed, winRates, h2h, calibration, winLoss, industry, risk] = await Promise.all([
     formatterFor(user.organisationId),
     // Every open insight: the briefing and the week count them all; the board filters.
     listInsights(user, { severity: null }, now)
@@ -74,6 +76,8 @@ export default async function IntelligencePage({
     // E21-10: why deals are won and lost.
     getWinLoss(user, now).catch(() => "error" as const),
     getIndustryView(user.organisationId),
+    // E16-06: deal risk flags by rep, for managers and admins.
+    calibrates ? riskFlagsByRep(user).catch(() => "error" as const) : null,
   ]);
   const winLossWords = {
     deals: industry.vocabulary.nouns.deal.many.toLowerCase(),
@@ -158,6 +162,7 @@ export default async function IntelligencePage({
           <CompetitorWinRates view={winRates} />
         </>
       )}
+      {risk && <RiskByRepCard view={risk} />}
       <WinLossCard view={winLoss} words={winLossWords} />
       {calibration && <CalibrationReport view={calibration} />}
     </>

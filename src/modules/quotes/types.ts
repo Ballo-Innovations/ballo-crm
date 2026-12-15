@@ -132,6 +132,8 @@ export type QuoteView = {
   decidedAt: string | null;
   decidedByName: string | null;
   declineReason: string | null;
+  /** E18-06: the invoice draft's reference in the accounting system, once pushed. */
+  accountingRef?: string | null;
   createdAt: string;
   lines: QuoteLineView[];
   /** A newer version of the same number exists. */

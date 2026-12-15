@@ -1,13 +1,17 @@
 import type { NextConfig } from "next";
 
+const skipBuildChecks = process.env.SKIP_BUILD_CHECKS === "1" || !!process.env.VERIFY_MODE;
+
 const nextConfig: NextConfig = {
   // Self-contained server bundle for the Docker image (see Dockerfile, `runner` target).
   output: "standalone",
-  // The Docker image build (Dockerfile sets SKIP_BUILD_CHECKS=1) skips the type-check and lint
-  // that pnpm verify already ran on the commit: they are most of next build's memory, and the
-  // host ran out of it. Local and verify builds still check.
-  typescript: { ignoreBuildErrors: process.env.SKIP_BUILD_CHECKS === "1" },
-  eslint: { ignoreDuringBuilds: process.env.SKIP_BUILD_CHECKS === "1" },
+  // next build's own type-check and lint are most of its memory, and the app has outgrown the
+  // heap the host can give it. They are skipped where the same checks have already run on the
+  // commit: the Docker image build (Dockerfile sets SKIP_BUILD_CHECKS=1) and the verify gate
+  // (VERIFY_MODE is set there), whose lint and typecheck steps run before its build step. A
+  // plain local `pnpm build` still checks.
+  typescript: { ignoreBuildErrors: skipBuildChecks },
+  eslint: { ignoreDuringBuilds: skipBuildChecks },
   // Contract PDFs (E7-03): @react-pdf/renderer breaks when bundled into the server build, so
   // Node loads it from node_modules instead. pdfjs-dist (lead engine PDF text, E13-07) loads its
   // worker module at run time, which bundling breaks too.

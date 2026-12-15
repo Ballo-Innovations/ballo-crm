@@ -250,6 +250,11 @@ export function createApp(options = {}) {
     }
   }
 
+  /** @type {Map<string, string>} */
+  const accountingRefs = new Map();
+  /** @type {Map<string, object>} */
+  const calls = new Map();
+
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json());
@@ -280,21 +285,43 @@ export function createApp(options = {}) {
     res.json({ id, status: "QUEUED", message, recipients, createdAt });
   });
 
-  // Telephony: { to, from } -> a completed call of 1 to 6 minutes.
+  // Telephony: { to, from, voicemail? } -> a call that has already ended. Most are answered and
+  // last 1 to 6 minutes. A number ending 01 is not answered, 02 is busy and 03 goes to
+  // voicemail, so every outcome can be shown without a real phone (E14-11).
   app.post("/telephony/call", (req, res) => {
-    const { to, from } = req.body ?? {};
+    const { to, from, voicemail } = req.body ?? {};
     if (!isNonEmptyString(to)) return problem(res, 400, "A number to call is required.");
-    const durationSeconds = 60 + Math.floor(random() * 301);
+    const tail = String(to).replace(/\D/g, "").slice(-2);
+    const outcome =
+      tail === "01"
+        ? "NO_ANSWER"
+        : tail === "02"
+          ? "BUSY"
+          : tail === "03"
+            ? "VOICEMAIL"
+            : "ANSWERED";
+    const durationSeconds = outcome === "ANSWERED" ? 60 + Math.floor(random() * 301) : 0;
     const callId = `call_${randomUUID()}`;
-    log({ event: "telephony.call", callId, to, durationSeconds });
-    res.json({
+    const call = {
       callId,
       to,
       from: typeof from === "string" ? from : null,
       status: "COMPLETED",
+      outcome,
       durationSeconds,
+      voicemailLeft:
+        isNonEmptyString(voicemail) && (outcome === "VOICEMAIL" || outcome === "NO_ANSWER"),
       startedAt: new Date().toISOString(),
-    });
+    };
+    calls.set(callId, call);
+    log({ event: "telephony.call", callId, to, outcome, durationSeconds });
+    res.json(call);
+  });
+
+  app.get("/telephony/calls/:callId", (req, res) => {
+    const call = calls.get(req.params.callId);
+    if (!call) return problem(res, 404, "No such call.");
+    res.json(call);
   });
 
   // ERP: echoes the order's line items with a new ERP-xxxx id.
@@ -306,6 +333,46 @@ export function createApp(options = {}) {
     const erpOrderId = nextErpId();
     log({ event: "erp.order", erpOrderId, externalRef, lines: lineItems.length });
     res.status(201).json({ erpOrderId, status: "ACCEPTED", externalRef, accountName, lineItems });
+  });
+
+  // Team chat (E18-06): keeps nothing, answers with an id. A text is required.
+  app.post("/chat/messages", (req, res) => {
+    const { channel = null, text } = req.body ?? {};
+    if (typeof text !== "string" || !text.trim()) {
+      return problem(res, 400, "A message text is required.");
+    }
+    const messageId = `CHAT-${randomUUID().slice(0, 8)}`;
+    log({ event: "chat.message", messageId, channel });
+    res.status(201).json({ messageId, channel, status: "POSTED" });
+  });
+
+  // Accounting (E18-06, assumed contract): customers and invoice drafts. The same externalRef
+  // is the same record, so a retry never makes a second customer or a second draft.
+  app.post("/accounting/customers", (req, res) => {
+    const { externalRef, name } = req.body ?? {};
+    if (typeof name !== "string" || !name.trim()) {
+      return problem(res, 400, "A customer name is required.");
+    }
+    const key = `customer:${externalRef ?? name}`;
+    const customerRef = accountingRefs.get(key) ?? `CUS-${randomUUID().slice(0, 8)}`;
+    accountingRefs.set(key, customerRef);
+    log({ event: "accounting.customer", customerRef, externalRef: externalRef ?? null });
+    res.status(201).json({ customerRef, name });
+  });
+
+  app.post("/accounting/invoices", (req, res) => {
+    const { externalRef, customerRef, lines, total } = req.body ?? {};
+    if (typeof customerRef !== "string" || !customerRef) {
+      return problem(res, 400, "A customer reference is required.");
+    }
+    if (!Array.isArray(lines) || lines.length === 0) {
+      return problem(res, 400, "At least one invoice line is required.");
+    }
+    const key = `invoice:${externalRef ?? randomUUID()}`;
+    const invoiceRef = accountingRefs.get(key) ?? `INV-${randomUUID().slice(0, 8)}`;
+    accountingRefs.set(key, invoiceRef);
+    log({ event: "accounting.invoice", invoiceRef, externalRef: externalRef ?? null, total });
+    res.status(201).json({ invoiceRef, customerRef, status: "DRAFT", total: total ?? null });
   });
 
   // eSPF (assumed contract): { externalRef, name, sector, services[] }.

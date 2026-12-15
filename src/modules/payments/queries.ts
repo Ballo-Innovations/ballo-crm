@@ -3,7 +3,7 @@
 
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
+import { PaymentStatus, type Prisma } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
@@ -11,9 +11,10 @@ import { DEFAULT_CURRENCY } from "@/lib/money";
 import { getOrganisationLocale } from "@/lib/organisation";
 import { accountReadFilter, assertCan, can, canEditRecord } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
+import type { ExportPayment } from "@/modules/accountingexport/service";
 import { maskMsisdn } from "@/modules/billing/service";
 
-import { dueState, paymentTotals, statementOf, type PaymentTotals } from "./service";
+import { dueState, methodLabel, paymentTotals, statementOf, type PaymentTotals } from "./service";
 import {
   PAGE_SIZE,
   type PaymentRow,
@@ -304,4 +305,61 @@ export async function listPaymentsForExport(
     take: 5000,
   });
   return rows.map(toPayment);
+}
+
+/** The filter the payments list and its exports share. */
+function exportWhere(
+  user: SessionUser,
+  params: Pick<PaymentsParams, "q" | "account">,
+): Prisma.CustomerPaymentWhereInput {
+  return {
+    account: { ...accountReadFilter(user), ...(params.account ? { id: params.account } : {}) },
+    ...(params.q
+      ? {
+          OR: [
+            { purpose: { contains: params.q, mode: "insensitive" } },
+            { account: { name: { contains: params.q, mode: "insensitive" } } },
+          ],
+        }
+      : {}),
+  };
+}
+
+/**
+ * E21-21: the same payments for the QuickBooks and Sage files: only money that was really
+ * received (PAID), oldest first, each with the invoice it paid.
+ */
+export async function listPaymentsForAccounting(
+  user: SessionUser,
+  params: Pick<PaymentsParams, "q" | "account">,
+): Promise<ExportPayment[]> {
+  assertCan(user, "records.view");
+  const rows = await tenantDb(user.organisationId).customerPayment.findMany({
+    where: { AND: [exportWhere(user, params), { status: PaymentStatus.PAID }] },
+    select: {
+      amount: true,
+      currency: true,
+      method: true,
+      reference: true,
+      receiptNumber: true,
+      purpose: true,
+      paidAt: true,
+      createdAt: true,
+      account: { select: { name: true } },
+      invoice: { select: { number: true } },
+    },
+    orderBy: [{ paidAt: "asc" }, { id: "asc" }],
+    take: 5000,
+  });
+  return rows.map((r) => ({
+    date: r.paidAt ?? r.createdAt,
+    customer: r.account.name,
+    amount: r.amount,
+    currency: r.currency,
+    method: methodLabel(r.method),
+    reference: r.reference,
+    receiptNumber: r.receiptNumber,
+    invoiceNumber: r.invoice?.number ?? null,
+    purpose: r.purpose,
+  }));
 }

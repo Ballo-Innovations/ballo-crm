@@ -79,13 +79,14 @@ describe("quotes across organisations", () => {
   });
 
   it("B cannot change, send, revise or delete A's quote", async () => {
-    for (const p of [
-      updateQuote(adminB, quoteA, { lines: line, validUntil: "2026-12-20" }, { now: NOW }),
-      sendQuote(adminB, quoteA, { channel: "LINK" }, { now: NOW }),
-      reviseQuote(adminB, quoteA, { now: NOW }),
-      deleteQuote(adminB, quoteA),
+    // One at a time: a call started before its turn would be refused with nobody listening yet.
+    for (const attempt of [
+      () => updateQuote(adminB, quoteA, { lines: line, validUntil: "2026-12-20" }, { now: NOW }),
+      () => sendQuote(adminB, quoteA, { channel: "LINK" }, { now: NOW }),
+      () => reviseQuote(adminB, quoteA, { now: NOW }),
+      () => deleteQuote(adminB, quoteA),
     ]) {
-      expect((await caught(p)).code).toBe("NOT_FOUND");
+      expect((await caught(attempt())).code).toBe("NOT_FOUND");
     }
     expect((await a.db.quote.findUniqueOrThrow({ where: { id: quoteA } })).status).toBe("SENT");
   });

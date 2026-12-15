@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import type { IdentityKind } from "@prisma/client";
 import { Check, ExternalLink, GitMerge, Link2, RotateCcw, Unlink, X } from "lucide-react";
@@ -280,14 +281,49 @@ export function ReviewDrawer({
                         m.direction === "IN" ? "text-mute" : "opacity-70",
                       )}
                     >
-                      {m.direction === "IN" ? "From them" : "From us"} · {CHANNEL_LABEL[m.channel]}{" "}
-                      · <When at={m.sentAt} time />
+                      {m.direction === "IN"
+                        ? "From them"
+                        : m.automated
+                          ? "Automated assistant"
+                          : "From us"}{" "}
+                      · {CHANNEL_LABEL[m.channel]} · <When at={m.sentAt} time />
                     </p>
+                    {m.sources.length > 0 && (
+                      <p className="mt-1 text-xs opacity-80">
+                        From:{" "}
+                        {m.sources.map((src, i) => (
+                          <span key={`${src.href}:${src.label}`}>
+                            {i > 0 && ", "}
+                            <Link href={src.href} className="font-semibold underline">
+                              {src.label}
+                            </Link>
+                          </span>
+                        ))}
+                      </p>
+                    )}
                   </li>
                 ))}
               </ol>
             )}
           </Section>
+
+          {review.handovers.length > 0 && (
+            <Section title="Handed over by the AI agent" count={review.handovers.length}>
+              <ol className="flex flex-col gap-2">
+                {review.handovers.map((h) => (
+                  <li key={h.id} className="border-line rounded-2xl border px-3.5 py-2.5 text-sm">
+                    <p className="font-semibold">{h.reasonLabel}</p>
+                    <p className="text-mute mt-1 text-xs break-words whitespace-pre-line">
+                      {h.summary}
+                    </p>
+                    <p className="text-mute mt-1 text-xs">
+                      <When at={h.at} time />
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </Section>
+          )}
 
           {review.enriched.length > 0 && (
             <Section title="Found about them" count={review.enriched.length}>

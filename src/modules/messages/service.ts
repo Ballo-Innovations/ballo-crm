@@ -64,6 +64,17 @@ export function isUnread(row: Pick<MessageEventRow, "type" | "meta">): boolean {
   return directionOf(row.type, row.meta) === "in" && asRecord(row.meta).unread === true;
 }
 
+/** The sources kept on a message drafted with Brutus: well-formed rows only. */
+export function sourcesOf(raw: unknown): { label: string; detail: string; href: string }[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((row) => {
+    const r = asRecord(row);
+    const label = text(r.label);
+    const href = text(r.href);
+    return label && href?.startsWith("/") ? [{ label, detail: text(r.detail) ?? "", href }] : [];
+  });
+}
+
 /**
  * A stored event as a thread message, or null when it is not a message. The subject is the
  * email subject or WhatsApp title from `meta`; an older email event without one shows its title.
@@ -85,6 +96,8 @@ export function toThreadMessage(row: MessageEventRow): ThreadMessage | null {
     at: row.occurredAt,
     status: statusOf(direction, row.meta),
     error: direction === "out" ? text(meta.error) : null,
+    brutusDraft: direction === "out" && meta.brutusDraft === true,
+    sources: sourcesOf(meta.sources),
   };
 }
 
@@ -159,6 +172,8 @@ export function buildConversations(
   contacts: ReadonlyMap<string, ContactInfo>,
 ): ConversationRow[] {
   const byContact = new Map<string, ConversationRow>();
+  // Contacts whose latest reply from us has been passed: older messages no longer count.
+  const answered = new Set<string>();
   const sorted = [...rows].sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
   for (const row of sorted) {
     if (!row.contactId) continue;
@@ -178,8 +193,15 @@ export function buildConversations(
         preview: previewOf(message),
         unread: isUnread(row),
         channels: [message.channel],
+        waitingSince: message.direction === "in" ? message.at : null,
       });
+      if (message.direction === "out") answered.add(row.contactId);
       continue;
+    }
+    // Newest first: the wait began at the oldest message from them since our last reply.
+    if (!answered.has(row.contactId)) {
+      if (message.direction === "out") answered.add(row.contactId);
+      else existing.waitingSince = message.at;
     }
     if (isUnread(row)) existing.unread = true;
     if (!existing.channels.includes(message.channel)) existing.channels.push(message.channel);

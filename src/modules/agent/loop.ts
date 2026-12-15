@@ -21,7 +21,7 @@ import { fetchTransport } from "@/lib/llm";
 import { BRUTUS_PRODUCT_ID, type Transport } from "@/lib/narrative-client";
 import { tenantDb } from "@/lib/tenant-db";
 import { formHrefFor } from "@/modules/assist/service";
-import { answerQuestion } from "@/modules/assistant/queries";
+import { answerQuestion, knowledgeAnswer } from "@/modules/assistant/queries";
 import type { AnswerLink, ChatAnswer, PageContext } from "@/modules/assistant/types";
 
 import {
@@ -58,6 +58,11 @@ export type AgentDeps = {
   /** The rule-based assistant, used without Brutus. */
   rules: (user: SessionUser, question: string, ctx: PageContext) => Promise<ChatAnswer>;
   warn: (message: string) => void;
+  /**
+   * E16-02: the product intent. A question for the knowledge base is answered from it, under
+   * `acceptGrounded`, before any tool runs. Tests that are not about it leave it out.
+   */
+  knowledge?: (user: SessionUser, question: string, ctx: PageContext) => Promise<ChatAnswer | null>;
   turnBudgetMs?: number;
   callTimeoutMs?: number;
 };
@@ -75,6 +80,7 @@ export function defaultAgentDeps(): AgentDeps {
     now: Date.now,
     nonce: randomUUID,
     rules: (user, question, ctx) => answerQuestion(user, question, ctx),
+    knowledge: (user, question, ctx) => knowledgeAnswer(user, question, ctx),
     warn: (message) => process.stderr.write(`${message}\n`),
   };
 }
@@ -159,6 +165,13 @@ export async function runAgentTurn(
       };
     }
   };
+
+  // A product question never reaches the tool loop: its answer may only say what the
+  // organisation's sheets, prices and cards say.
+  const known = deps.knowledge
+    ? await deps.knowledge(user, input.message, ctx).catch(() => null)
+    : null;
+  if (known) return fromRules(known);
 
   const { url, apiKey } = deps.env;
   if (!apiKey) return rules("BRUTUS_API_KEY is not set");

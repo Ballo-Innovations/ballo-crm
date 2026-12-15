@@ -28,6 +28,14 @@ stages are configurable during onboarding; onboarding is helped by Brutus.
    the session setting `app.organisation_id`, which the app never sets, so the insert errors
    instead of landing in the wrong organisation. (The seed and the e2e helpers do set it, for the
    demo organisation.)
+   Since E21-18 the database holds the same line itself: every business table has a row-level
+   security policy on `organisationId = current_setting('app.organisation_id', true)`, and
+   `tenantDb` runs each call in a transaction that steps down to the `ballocrm_tenant` role
+   (`SET LOCAL ROLE`) and names its organisation (`set_config(..., true)`), both gone when the
+   transaction ends. That role cannot bypass the policies, so a query that lost its filter still
+   returns one organisation's rows, and none when no organisation is named. Plain `db` keeps the
+   app's own role, the tables' owner, which the policies do not hold. A migration that adds a
+   business table ends with `SELECT ballocrm_enable_tenant_policy('"<Table>"');`.
 4. **The session names one organisation.** The JWT carries `org`, `role` and `teamId` from the
    membership. Sign-in opens the organisation used last. Switching rewrites the token after
    reading the membership from the database (`src/auth.ts`); a request from the browser cannot

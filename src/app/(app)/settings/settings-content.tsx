@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { getBilling } from "@/modules/billing/queries";
 import { listAccountsForPrivacy, listApiKeys, listAudit, listUsers } from "@/modules/cims/queries";
 import { parseAuditParams } from "@/modules/cims/service";
+import { getConnectors } from "@/modules/connectors/queries";
 import { listWebhookSecrets } from "@/modules/integrations/webhook-secrets/queries";
 import { getLeadSourcesView, listSourceRuns } from "@/modules/leadgen/queries";
 import { listLeadWebhooks } from "@/modules/leadgen/webhooks/queries";
@@ -38,12 +39,20 @@ import { getBotSettings } from "@/modules/whatsapp/bot-store";
 import { getWhatsAppView } from "@/modules/whatsapp/store";
 
 import { CommsTab } from "./comms-tab";
+import { SendingDomainsSection } from "./sending-domains-section";
 import { ApiKeysTab } from "./api-keys-tab";
 import { DoNotContactLoading, DoNotContactTab } from "./do-not-contact-tab";
 import { AuditTab } from "./audit-tab";
 import { BillingTab } from "./billing-tab";
 import { IndustryLoading, IndustryTab } from "./industry-tab";
+import { ConnectorsLoading, ConnectorsSection } from "./connectors-section";
 import { IntegrationsTab } from "./integrations-tab";
+import { getBotAdminView } from "@/modules/leadbot/queries";
+import { getSendingDomains } from "@/modules/mailsync/dns";
+import { getSiteTracking } from "@/modules/sitevisits/queries";
+import { getRecordingSettings } from "@/modules/conversations/queries";
+import { LeadBotSection } from "./lead-bot-section";
+import { SiteTrackingSection } from "./site-tracking-section";
 import { LeadProfileLoading, LeadProfileTab } from "./lead-profile-tab";
 import { LeadSourcesLoading, LeadSourcesTab } from "./lead-sources-tab";
 import { LeadWebhooksLoading, LeadWebhooksSection } from "./lead-webhooks-section";
@@ -81,109 +90,113 @@ export async function SettingsContent({
 }) {
   return (
     <>
-          {tab === "billing" ? (
-            <BillingTab view={await getBilling(user).catch(() => "error" as const)} />
-          ) : tab === "integrations" ? (
-            <IntegrationsTab
-              webhooks={
-                <>
-                  <Suspense fallback={<WebhookSecretsLoading />}>
-                    <WebhookSecretsServer user={user} />
-                  </Suspense>
-                  <Suspense fallback={<LeadWebhooksLoading />}>
-                    <LeadWebhooksServer user={user} />
-                  </Suspense>
-                </>
-              }
-            />
-          ) : tab === "industry" ? (
-            <Suspense fallback={<IndustryLoading />}>
-              <IndustrySection user={user} />
-            </Suspense>
-          ) : tab === "organisation" ? (
-            <Suspense fallback={<OrganisationLoading />}>
-              <OrganisationSection user={user} />
-            </Suspense>
-          ) : tab === "lead-sources" ? (
-            <Suspense fallback={<LeadSourcesLoading />}>
-              <LeadSourcesSection
-                user={user}
-                open={openSource(raw, inPage)}
-              />
-            </Suspense>
-          ) : tab === "stages" ? (
-            <Suspense fallback={<StagesLoading />}>
-              <StagesSection user={user} pipeline={typeof raw.pl === "string" ? raw.pl : undefined} />
-            </Suspense>
-          ) : tab === "teams" ? (
-            <Suspense fallback={<TeamsLoading />}>
-              <TeamsSection user={user} />
-            </Suspense>
-          ) : tab === "sectors" ? (
-            <Suspense fallback={<SectorsLoading />}>
-              <SectorsSection user={user} />
-            </Suspense>
-          ) : tab === "fields" ? (
-            <CustomFieldsTab
-              view={await listCustomFields(
-                user,
-                CF_ENTITIES.find((e) => CF_ENTITY_PARAM[e] === raw.ft) ?? "LEAD",
-              ).catch(() => "error" as const)}
-            />
-          ) : tab === "record-types" ? (
-            <Suspense fallback={<RecordTypesLoading />}>
-              <RecordTypesSection user={user} />
-            </Suspense>
-          ) : tab === "handover" ? (
-            <HandoverTemplates
-              view={await listHandoverTemplates(user).catch(() => "error" as const)}
-            />
-          ) : tab === "lead-profile" ? (
-            <Suspense fallback={<LeadProfileLoading />}>
-              <LeadProfileSection user={user} />
-            </Suspense>
-          ) : tab === "rules" ? (
-            <Suspense fallback={<RulesLoading />}>
-              <RulesSection user={user} />
-            </Suspense>
-          ) : tab === "dnc" ? (
-            <Suspense fallback={<DoNotContactLoading />}>
-              <DoNotContactSection user={user} />
-            </Suspense>
-          ) : tab === "whatsapp" ? (
-            <Suspense fallback={<WhatsAppLoading />}>
-              <WhatsAppSection user={user} />
-            </Suspense>
-          ) : tab === "comms" ? (
-            <CommsTab rules={await getCommsRules(user).catch(() => "error" as const)} />
-          ) : tab === "webhooks" ? (
-            <WebhooksTab view={await listWebhookEndpoints(user).catch(() => "error" as const)} />
-          ) : tab === "api" ? (
-            <ApiDocsTab />
-          ) : tab === "privacy" ? (
-            <PrivacyTab
-              accounts={await listAccountsForPrivacy(user)}
-              requests={await listDataRequests(user).catch(() => "error" as const)}
-            />
-          ) : tab === "keys" ? (
-            <ApiKeysTab
-              keys={await listApiKeys(user).catch(() => "error" as const)}
-              users={(await listUsers(user).catch(() => [])).filter((u) => u.active)}
-              meId={user.id}
-            />
-          ) : tab === "audit" ? (
-            <AuditTab
-              params={parseAuditParams(raw)}
-              result={await listAudit(user, parseAuditParams(raw)).catch(() => "error" as const)}
-            />
-          ) : (
-            <UsersTab
-              users={await listUsers(user).catch(() => "error" as const)}
-              invites={await listInvites(user).catch(() => "error" as const)}
-              meId={user.id}
-              teamNames={(await listTeamOptions(user).catch(() => [])).map((t) => t.name)}
-            />
-          )}
+      {tab === "billing" ? (
+        <BillingTab view={await getBilling(user).catch(() => "error" as const)} />
+      ) : tab === "integrations" ? (
+        <IntegrationsTab
+          webhooks={
+            <>
+              <Suspense fallback={<WebhookSecretsLoading />}>
+                <WebhookSecretsServer user={user} />
+              </Suspense>
+              <Suspense fallback={<LeadWebhooksLoading />}>
+                <LeadWebhooksServer user={user} />
+              </Suspense>
+              <Suspense fallback={<ConnectorsLoading />}>
+                <ConnectorsServer user={user} />
+              </Suspense>
+            </>
+          }
+        />
+      ) : tab === "industry" ? (
+        <Suspense fallback={<IndustryLoading />}>
+          <IndustrySection user={user} />
+        </Suspense>
+      ) : tab === "organisation" ? (
+        <Suspense fallback={<OrganisationLoading />}>
+          <OrganisationSection user={user} />
+        </Suspense>
+      ) : tab === "lead-sources" ? (
+        <Suspense fallback={<LeadSourcesLoading />}>
+          <LeadSourcesSection user={user} open={openSource(raw, inPage)} />
+        </Suspense>
+      ) : tab === "stages" ? (
+        <Suspense fallback={<StagesLoading />}>
+          <StagesSection user={user} pipeline={typeof raw.pl === "string" ? raw.pl : undefined} />
+        </Suspense>
+      ) : tab === "teams" ? (
+        <Suspense fallback={<TeamsLoading />}>
+          <TeamsSection user={user} />
+        </Suspense>
+      ) : tab === "sectors" ? (
+        <Suspense fallback={<SectorsLoading />}>
+          <SectorsSection user={user} />
+        </Suspense>
+      ) : tab === "fields" ? (
+        <CustomFieldsTab
+          view={await listCustomFields(
+            user,
+            CF_ENTITIES.find((e) => CF_ENTITY_PARAM[e] === raw.ft) ?? "LEAD",
+          ).catch(() => "error" as const)}
+        />
+      ) : tab === "record-types" ? (
+        <Suspense fallback={<RecordTypesLoading />}>
+          <RecordTypesSection user={user} />
+        </Suspense>
+      ) : tab === "handover" ? (
+        <HandoverTemplates view={await listHandoverTemplates(user).catch(() => "error" as const)} />
+      ) : tab === "lead-profile" ? (
+        <Suspense fallback={<LeadProfileLoading />}>
+          <LeadProfileSection user={user} />
+        </Suspense>
+      ) : tab === "rules" ? (
+        <Suspense fallback={<RulesLoading />}>
+          <RulesSection user={user} />
+        </Suspense>
+      ) : tab === "dnc" ? (
+        <Suspense fallback={<DoNotContactLoading />}>
+          <DoNotContactSection user={user} />
+        </Suspense>
+      ) : tab === "whatsapp" ? (
+        <Suspense fallback={<WhatsAppLoading />}>
+          <WhatsAppSection user={user} />
+        </Suspense>
+      ) : tab === "comms" ? (
+        <>
+          <CommsTab rules={await getCommsRules(user).catch(() => "error" as const)} />
+          <SendingDomainsSection
+            domains={await getSendingDomains(user).catch(() => "error" as const)}
+          />
+        </>
+      ) : tab === "webhooks" ? (
+        <WebhooksTab view={await listWebhookEndpoints(user).catch(() => "error" as const)} />
+      ) : tab === "api" ? (
+        <ApiDocsTab />
+      ) : tab === "privacy" ? (
+        <PrivacyTab
+          accounts={await listAccountsForPrivacy(user)}
+          requests={await listDataRequests(user).catch(() => "error" as const)}
+          recording={await getRecordingSettings(user).catch(() => "error" as const)}
+        />
+      ) : tab === "keys" ? (
+        <ApiKeysTab
+          keys={await listApiKeys(user).catch(() => "error" as const)}
+          users={(await listUsers(user).catch(() => [])).filter((u) => u.active)}
+          meId={user.id}
+        />
+      ) : tab === "audit" ? (
+        <AuditTab
+          params={parseAuditParams(raw)}
+          result={await listAudit(user, parseAuditParams(raw)).catch(() => "error" as const)}
+        />
+      ) : (
+        <UsersTab
+          users={await listUsers(user).catch(() => "error" as const)}
+          invites={await listInvites(user).catch(() => "error" as const)}
+          meId={user.id}
+          teamNames={(await listTeamOptions(user).catch(() => [])).map((t) => t.name)}
+        />
+      )}
     </>
   );
 }
@@ -191,6 +204,11 @@ export async function SettingsContent({
 /** The lead webhooks and connected channels (E13-05), streamed in like the secrets. */
 async function LeadWebhooksServer({ user }: { user: SessionUser }) {
   return <LeadWebhooksSection data={await listLeadWebhooks(user).catch(() => "error" as const)} />;
+}
+
+/** E18-06: team chat and accounting, read inside their own loading boundary. */
+async function ConnectorsServer({ user }: { user: SessionUser }) {
+  return <ConnectorsSection view={await getConnectors(user).catch(() => "error" as const)} />;
 }
 
 /** Read inside its own boundary, so the Integrations tab shows at once and the secrets stream in. */
@@ -247,7 +265,13 @@ async function LeadSourcesSection({ user, open }: { user: SessionUser; open: str
     getLeadSourcesView(user).catch(() => "error" as const),
     open ? listSourceRuns(user, open).catch(() => "error" as const) : null,
   ]);
-  return <LeadSourcesTab view={view} runs={runs} />;
+  return (
+    <>
+      <LeadSourcesTab view={view} runs={runs} />
+      <LeadBotSection view={await getBotAdminView(user).catch(() => "error" as const)} />
+      <SiteTrackingSection view={await getSiteTracking(user).catch(() => "error" as const)} />
+    </>
+  );
 }
 
 /** E13-46: the list and the retention periods, read inside their own loading boundary. */

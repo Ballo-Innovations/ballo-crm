@@ -119,6 +119,34 @@ describe("toThreadMessage", () => {
     });
   });
 
+  it("marks a sent message that started as a Brutus draft, with its sources (E16-03)", () => {
+    const m = toThreadMessage(
+      row({
+        meta: {
+          direction: "OUT",
+          brutusDraft: true,
+          sources: [
+            { label: "Fibre: Price", detail: "Price list", href: "/products?open=FIB" },
+            { label: "Off-site", detail: "x", href: "https://example.com" },
+            "junk",
+          ],
+        },
+      }),
+    );
+    expect(m).toMatchObject({
+      brutusDraft: true,
+      sources: [{ label: "Fibre: Price", detail: "Price list", href: "/products?open=FIB" }],
+    });
+    expect(toThreadMessage(row({ meta: { direction: "OUT" } }))).toMatchObject({
+      brutusDraft: false,
+      sources: [],
+    });
+    // What a customer sent is never a draft of ours.
+    expect(
+      toThreadMessage(row({ meta: { direction: "IN", brutusDraft: true } }))?.brutusDraft,
+    ).toBe(false);
+  });
+
   it("is null for an event that is not a message", () => {
     expect(toThreadMessage(row({ type: EngagementType.MEETING }))).toBeNull();
   });
@@ -230,6 +258,39 @@ describe("buildConversations", () => {
     });
     expect(list[1]!.channels.sort()).toEqual(["sms", "whatsapp"]);
     expect(list[0]).toMatchObject({ unread: false, preview: "You: Hello" });
+  });
+
+  it("knows when the customer's unanswered message arrived (E14-09)", () => {
+    const list = buildConversations(rows, contacts);
+    // c1: we wrote on the 1st, they answered on the 2nd and nobody has replied.
+    expect(list[1]!.waitingSince).toEqual(at("2026-12-02T09:40:00Z"));
+    // c2: we spoke last.
+    expect(list[0]!.waitingSince).toBeNull();
+    const more = buildConversations(
+      [
+        ...rows,
+        row({
+          id: "7",
+          contactId: "c1",
+          body: "Are you there?",
+          meta: { direction: "IN" },
+          occurredAt: at("2026-12-02T11:00:00Z"),
+        }),
+        row({
+          id: "8",
+          contactId: "c2",
+          body: "Hello?",
+          meta: { direction: "IN" },
+          occurredAt: at("2026-12-01T08:00:00Z"),
+        }),
+      ],
+      contacts,
+    );
+    // A second message from them does not restart the wait; one we already answered is over.
+    expect(more.find((r) => r.contactId === "c1")!.waitingSince).toEqual(
+      at("2026-12-02T09:40:00Z"),
+    );
+    expect(more.find((r) => r.contactId === "c2")!.waitingSince).toBeNull();
   });
 
   it("filters by search, channel and unread, and the filters combine", () => {

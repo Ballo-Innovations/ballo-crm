@@ -11,9 +11,7 @@ import { GROUPS } from "./settings-groups";
 import { SettingsContent } from "./settings-content";
 import { SettingsPagePicker } from "./settings-page-picker";
 
-
 export const metadata: Metadata = { title: "Settings" };
-
 
 const TABS = GROUPS.flatMap((g) => g.tabs);
 

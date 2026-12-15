@@ -9,6 +9,9 @@
 import { EngagementType, LeadStatus, Tier, type Grade } from "@prisma/client";
 import { z } from "zod";
 
+import type { InboxView } from "@/modules/inbox/service";
+import type { StatusFilter } from "@/modules/inbox/types";
+
 import type { StageKey } from "@/modules/pipeline/types";
 import type { SectorKey } from "@/modules/sectors/types";
 
@@ -90,6 +93,10 @@ export type ThreadMessage = {
   status: MessageStatus | null;
   /** The provider's reason when a send failed. */
   error: string | null;
+  /** E16-03: the text started as a Brutus draft the rep checked and sent. */
+  brutusDraft: boolean;
+  /** The sheets and cards that draft was written from. */
+  sources: { label: string; detail: string; href: string }[];
 };
 
 /** One row in the conversation list. */
@@ -105,6 +112,8 @@ export type ConversationRow = {
   unread: boolean;
   /** Channels used in this conversation, for the channel filter. */
   channels: MessageChannel[];
+  /** E14-09: when the customer's unanswered message arrived; null when we spoke last. */
+  waitingSince: Date | null;
 };
 
 export type ChannelAvailability = Record<MessageChannel, boolean>;
@@ -149,6 +158,8 @@ export type Thread = {
   account: AccountContext;
   /** The channel the composer starts on: the last one used that the contact can receive. */
   defaultChannel: MessageChannel | null;
+  /** E16-03: false when the person is on the do-not-contact list, so no draft is offered. */
+  canDraft: boolean;
 };
 
 /** A contact in the New message picker. */
@@ -189,6 +200,9 @@ export type MessagesParams = {
   unread: boolean;
   /** The open conversation: a contact id. */
   contactId: string | null;
+  /** E14-09: the inbox view (all, mine, unassigned, team) and status filter. */
+  view?: InboxView;
+  status?: StatusFilter;
 };
 
 const channelFilterSchema = z.enum(["all", ...MESSAGE_CHANNELS]).catch("all");
@@ -214,9 +228,23 @@ const body = (max: number, what: string) =>
     .min(1, "Write a message first.")
     .max(max, `Keep the ${what} under ${max.toLocaleString("en-GB")} characters.`);
 
+/** A source shown under a Brutus draft and kept on the sent message (E16-03). */
+export const draftSourceSchema = z.object({
+  label: z.string().max(120),
+  detail: z.string().max(60),
+  href: z.string().max(300).regex(/^\//, "A source is a page in the app."),
+});
+export type DraftSource = z.infer<typeof draftSourceSchema>;
+
+/** E16-03: set when the text started as a Brutus draft, with the sources it was written from. */
+const brutus = {
+  brutusDraft: z.boolean().optional().default(false),
+  sources: z.array(draftSourceSchema).max(8).optional().default([]),
+};
+
 /** What the composer sends. Email needs a subject and WhatsApp a title. */
 export const sendMessageSchema = z.discriminatedUnion("channel", [
-  z.object({ channel: z.literal("sms"), contactId: id, body: body(SMS_MAX, "SMS") }),
+  z.object({ channel: z.literal("sms"), contactId: id, body: body(SMS_MAX, "SMS"), ...brutus }),
   z.object({
     channel: z.literal("email"),
     contactId: id,
@@ -226,6 +254,7 @@ export const sendMessageSchema = z.discriminatedUnion("channel", [
       .min(1, "Add a subject.")
       .max(EMAIL_SUBJECT_MAX, `Keep the subject under ${EMAIL_SUBJECT_MAX} characters.`),
     body: body(EMAIL_BODY_MAX, "email"),
+    ...brutus,
   }),
   z.object({
     channel: z.literal("whatsapp"),
@@ -236,6 +265,7 @@ export const sendMessageSchema = z.discriminatedUnion("channel", [
       .min(1, "Add a title.")
       .max(WHATSAPP_TITLE_MAX, `Keep the title under ${WHATSAPP_TITLE_MAX} characters.`),
     body: body(WHATSAPP_MAX, "message"),
+    ...brutus,
   }),
 ]);
 export type SendMessageInput = z.output<typeof sendMessageSchema>;

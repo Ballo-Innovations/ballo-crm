@@ -338,6 +338,7 @@ export async function countOpenInsights(user: RbacUser): Promise<number> {
   return db.insight.count({
     where: {
       dismissed: false,
+      dedupeKey: null,
       OR: [{ accountId: null }, { account: { is: accountReadFilter(user) } }],
     },
   });
@@ -350,12 +351,17 @@ export async function listInsights(
 ): Promise<InsightFeed> {
   const db = tenantDb(user.organisationId);
   // Building the feed writes; a read-only organisation (E12-11) keeps the feed it has.
-  if ((await db.insight.count()) === 0 && (await organisationCanWrite(user.organisationId))) {
+  if (
+    (await db.insight.count({ where: { dedupeKey: null } })) === 0 &&
+    (await organisationCanWrite(user.organisationId))
+  ) {
     await refreshInsights(db, now);
   }
   const rows = await db.insight.findMany({
     where: {
       dismissed: false,
+      // Deal risk flags (E16-06) show on the deal and by rep, not in this feed.
+      dedupeKey: null,
       OR: [{ accountId: null }, { account: { is: accountReadFilter(user) } }],
     },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
@@ -441,6 +447,7 @@ export async function getInsightBoard(
     where: {
       id: { in: [...new Set(audits.map((a) => a.entityId))] },
       dismissed: true,
+      dedupeKey: null,
       OR: [{ accountId: null }, { account: { is: accountReadFilter(user) } }],
     },
   });

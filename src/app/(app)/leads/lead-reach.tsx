@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Mail, MessageCircle, MessageSquare, Phone, Send, Sparkles } from "lucide-react";
 
+import { CallDialog } from "@/components/calls/call-dialog";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { useFormat } from "@/components/shared/organisation-locale";
@@ -39,6 +40,7 @@ export function LeadReach({ leadId }: { leadId: string }) {
   const [body, setBody] = useState("");
   const [drafting, setDrafting] = useState(false);
   const [sending, startSend] = useTransition();
+  const [calling, setCalling] = useState(false);
 
   const load = useCallback(async () => {
     const res = await leadThreadAction(leadId);
@@ -114,12 +116,28 @@ export function LeadReach({ leadId }: { leadId: string }) {
           Reach out
         </h3>
         {thread.phone && (
-          <a
-            href={`tel:${thread.phone.replace(/\s+/g, "")}`}
-            className="bg-soft hover:bg-ink hover:text-shell flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold"
-          >
-            <Phone className="size-4" aria-hidden /> Call
-          </a>
+          <>
+            <button
+              type="button"
+              onClick={() => setCalling(true)}
+              className="bg-soft hover:bg-ink hover:text-shell flex min-h-11 items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold"
+            >
+              <Phone className="size-4" aria-hidden /> Call
+            </button>
+            <CallDialog
+              open={calling}
+              onOpenChange={(o) => {
+                setCalling(o);
+                if (!o) void load();
+              }}
+              person={{
+                target: { type: "lead", id: leadId },
+                name: thread.name,
+                about: null,
+                phone: thread.phone,
+              }}
+            />
+          </>
         )}
       </div>
 

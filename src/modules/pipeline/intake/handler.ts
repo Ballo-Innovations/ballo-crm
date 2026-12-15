@@ -4,7 +4,7 @@
 
 import "server-only";
 
-import { Prisma } from "@prisma/client";
+import { LeadChannel, Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
@@ -17,6 +17,7 @@ import { fieldErrors, parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { fireLeadEvent } from "@/modules/automation/engine";
 import { emitWebhookEvent } from "@/modules/webhooks/deliver";
+import { alertLeadOwner } from "@/modules/leadalerts/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
 import { leadAssigned, leadBackFromNurture } from "@/modules/notifications/service";
 import { listSectorOptions } from "@/modules/sectors/queries";
@@ -265,6 +266,15 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
   if (organisationId && outcome.kind === "CREATED") {
     await fireLeadEvent(organisationId, "LEAD_CREATED", outcome.leadId);
     await emitWebhookEvent(organisationId, "lead.created", { kind: "lead", id: outcome.leadId });
+    // E13-48: the owner's email alert; the bell row was written with the lead.
+    if (outcome.status === "NEW") {
+      await alertLeadOwner(organisationId, {
+        leadId: outcome.leadId,
+        reason: "NEW",
+        actorId: ctx.actor?.id ?? null,
+        bell: false,
+      });
+    }
   } else if (organisationId && outcome.kind === "MERGED") {
     await fireLeadEvent(organisationId, "MESSAGE_RECEIVED", outcome.leadId);
     await emitWebhookEvent(organisationId, "message.received", {
@@ -272,7 +282,56 @@ export async function ingestLead(item: IntakeItem, ctx: IntakeContext): Promise<
       id: outcome.leadId,
     });
   }
+  // E13-48: a customer's message on a lead that has an owner reaches the owner.
+  if (organisationId && outcome.kind === "MERGED" && item.message?.trim()) {
+    await alertLeadOwner(organisationId, {
+      leadId: outcome.leadId,
+      reason: "MESSAGE",
+      actorId: ctx.actor?.id ?? null,
+      bell: true,
+    });
+  }
+  await botTurn(organisationId, item, ctx, outcome);
   return outcome;
+}
+
+/** The channel a reply goes back on: BalloAds delivers a WhatsApp reply as a phone message. */
+function replyChannel(item: IntakeItem): LeadChannel {
+  const raw = item.raw as { channel?: unknown } | null | undefined;
+  return raw && typeof raw === "object" && raw.channel === "whatsapp"
+    ? LeadChannel.WHATSAPP
+    : item.channel;
+}
+
+/**
+ * E13-16, E16-04: after a message from a lead is saved, the source's bot (when it is on) sends
+ * the first reply, asks its next question, or the agent answers and hands over. A failure here
+ * is logged and never undoes the lead.
+ */
+async function botTurn(
+  organisationId: string | undefined,
+  item: IntakeItem,
+  ctx: IntakeContext,
+  outcome: IntakeOutcome,
+): Promise<void> {
+  const body = item.message?.trim();
+  if (!organisationId || !body) return;
+  if (outcome.kind !== "CREATED" && outcome.kind !== "MERGED") return;
+  if (outcome.kind === "CREATED" && outcome.status === "REJECTED") return;
+  try {
+    // Loaded here: the bot reaches the booking pages, which themselves take leads in.
+    const { runLeadBot } = await import("@/modules/leadbot/mutations");
+    // `ctx.now` is when the message was sent; the reply window is measured from it to now.
+    const at = ctx.now ?? new Date();
+    await runLeadBot(
+      organisationId,
+      outcome.leadId,
+      { channel: replyChannel(item), body, at },
+      ctx.sendDeps ? { conversation: { registry: ctx.sendDeps } } : {},
+    );
+  } catch (err) {
+    process.stderr.write(`[intake] bot turn failed for ${outcome.leadId}: ${String(err)}\n`);
+  }
 }
 
 async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<IntakeOutcome> {
@@ -592,6 +651,8 @@ export async function submitWebsiteEnquiry(
     clientKey: string;
     /** Whose form it is: the organisation's slug from the form's address (`/enquiry?org=<slug>`). */
     organisationSlug: string;
+    /** The website script's visitor id, when the form was reached from a tracked site (E17-06). */
+    visitor?: string;
     now?: Date;
     limiter?: RateLimiter;
   },
@@ -634,7 +695,7 @@ export async function submitWebsiteEnquiry(
     return { ok: false, code: "FORBIDDEN", message: FORM_CLOSED_MESSAGE };
   }
 
-  await ingestLead(
+  const outcome = await ingestLead(
     {
       channel: "WEB_FORM",
       company: form.company,
@@ -652,6 +713,12 @@ export async function submitWebsiteEnquiry(
     },
     { actor: null, organisationId: organisation.id, now },
   );
+  if (opts.visitor) {
+    // Their earlier visits to the website now show on the lead. Loaded here: that module
+    // reads leads through this one's filters.
+    const { claimFromIntake } = await import("@/modules/sitevisits/mutations");
+    await claimFromIntake(organisation.id, opts.visitor, outcome, now);
+  }
   return { ok: true };
 }
 

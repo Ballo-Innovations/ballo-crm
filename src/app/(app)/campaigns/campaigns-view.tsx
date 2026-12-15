@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Megaphone, Plus, Trash2, Trophy } from "lucide-react";
+import { Megaphone, Trophy } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
@@ -16,15 +16,14 @@ import {
   cancelCampaignAction,
   disqualifySilentAction,
   pickWinnerAction,
-  saveSequenceAction,
 } from "@/modules/campaigns/actions";
 import type { TeamStat, TemplateStat } from "@/modules/campaigns/queries";
 import type { SequenceRow } from "@/modules/campaigns/sequences";
 import type { CampaignRow } from "@/modules/campaigns/types";
 
+import { SequencesTab } from "./sequences-tab";
+
 const card = "bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]";
-const field =
-  "bg-soft w-full rounded-2xl border-[1.5px] border-transparent px-3.5 py-2.5 text-sm outline-none focus-visible:border-ink placeholder:text-mute";
 
 const STATUS_LABEL: Record<CampaignRow["status"], string> = {
   DRAFT: "Draft",
@@ -53,12 +52,15 @@ export function CampaignsView({
   team,
   sequences,
   templates,
+  stages,
   manager,
 }: {
   campaigns: CampaignRow[];
   team: { people: TeamStat[]; plays: TemplateStat[] };
   sequences: SequenceRow[];
   templates: { id: string; name: string; channel: string }[];
+  /** E21-14: the pipeline's stages, for a sequence's trigger and branches. */
+  stages: { key: string; name: string }[];
   manager: boolean;
 }) {
   const [tab, setTab] = useState<Tab>("campaigns");
@@ -97,7 +99,12 @@ export function CampaignsView({
       </div>
       {tab === "campaigns" && <CampaignList campaigns={campaigns} />}
       {tab === "sequences" && (
-        <Sequences sequences={sequences} templates={templates} manager={manager} />
+        <SequencesTab
+          sequences={sequences}
+          templates={templates}
+          stages={stages}
+          manager={manager}
+        />
       )}
       {tab === "team" && <Team team={team} />}
     </>
@@ -288,241 +295,6 @@ function CampaignList({ campaigns }: { campaigns: CampaignRow[] }) {
         })}
       </ul>
     </>
-  );
-}
-
-type StepDraft = {
-  waitDays: number;
-  action: "SEND_TEMPLATE" | "CREATE_TASK";
-  templateId: string;
-  taskTitle: string;
-};
-
-function Sequences({
-  sequences,
-  templates,
-  manager,
-}: {
-  sequences: SequenceRow[];
-  templates: { id: string; name: string; channel: string }[];
-  manager: boolean;
-}) {
-  const router = useRouter();
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState("");
-  const [steps, setSteps] = useState<StepDraft[]>([
-    { waitDays: 0, action: "SEND_TEMPLATE", templateId: "", taskTitle: "" },
-  ]);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, start] = useTransition();
-
-  const save = () =>
-    start(async () => {
-      const r = await saveSequenceAction({
-        name,
-        steps: steps.map((s) => ({
-          waitDays: s.waitDays,
-          action: s.action,
-          templateId: s.action === "SEND_TEMPLATE" ? s.templateId || null : null,
-          taskTitle: s.action === "CREATE_TASK" ? s.taskTitle : null,
-          taskKind: s.action === "CREATE_TASK" ? "CALL" : null,
-        })),
-      });
-      if (!r.ok) return setError(r.error.message);
-      notify.success("Sequence saved");
-      setEditing(false);
-      setName("");
-      router.refresh();
-    });
-
-  return (
-    <div className="flex flex-col gap-3">
-      <section className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-semibold">Follow-up sequences</h2>
-            <p className="text-mute text-sm">
-              Steps that run by themselves: a message, then another a few working days later, or a
-              call task. A person&apos;s sequence stops when they reply. Add people from a record or
-              the Messages tab.
-            </p>
-          </div>
-          {manager && !editing && (
-            <AppButton icon={Plus} onClick={() => setEditing(true)}>
-              New sequence
-            </AppButton>
-          )}
-        </div>
-        {editing && (
-          <form
-            aria-label="New sequence"
-            className="border-line flex flex-col gap-3 rounded-2xl border p-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              save();
-            }}
-          >
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-semibold">Name</span>
-              <input value={name} onChange={(e) => setName(e.target.value)} className={field} />
-            </label>
-            <ol className="flex flex-col gap-2">
-              {steps.map((s, i) => {
-                const set = (patch: Partial<StepDraft>) =>
-                  setSteps((all) => all.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-                return (
-                  <li
-                    key={i}
-                    className="bg-soft flex flex-wrap items-center gap-2 rounded-2xl p-2.5"
-                  >
-                    <span className="text-xs font-semibold">Step {i + 1}</span>
-                    <label className="flex items-center gap-1 text-xs">
-                      after
-                      <input
-                        type="number"
-                        min={0}
-                        max={60}
-                        value={s.waitDays}
-                        onChange={(e) => set({ waitDays: Number(e.target.value) })}
-                        className="bg-card w-14 rounded-full px-2 py-1 text-xs"
-                        aria-label={`Step ${i + 1} wait in working days`}
-                      />
-                      working days
-                    </label>
-                    <select
-                      value={s.action}
-                      aria-label={`Step ${i + 1} action`}
-                      onChange={(e) => set({ action: e.target.value as StepDraft["action"] })}
-                      className="bg-card rounded-full px-2 py-1 text-xs"
-                    >
-                      <option value="SEND_TEMPLATE">Send a template</option>
-                      <option value="CREATE_TASK">Create a call task</option>
-                    </select>
-                    {s.action === "SEND_TEMPLATE" ? (
-                      <select
-                        value={s.templateId}
-                        aria-label={`Step ${i + 1} template`}
-                        onChange={(e) => set({ templateId: e.target.value })}
-                        className="bg-card min-w-40 flex-1 rounded-full px-2 py-1 text-xs"
-                      >
-                        <option value="">Pick a template…</option>
-                        {templates.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name} ({t.channel.toLowerCase()})
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        value={s.taskTitle}
-                        aria-label={`Step ${i + 1} task`}
-                        placeholder="Call to follow up"
-                        onChange={(e) => set({ taskTitle: e.target.value })}
-                        className="bg-card min-w-40 flex-1 rounded-full px-3 py-1 text-xs"
-                      />
-                    )}
-                    {steps.length > 1 && (
-                      <button
-                        type="button"
-                        aria-label={`Remove step ${i + 1}`}
-                        onClick={() => setSteps((all) => all.filter((_, j) => j !== i))}
-                        className="text-mute hover:text-ink"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-            {templates.length === 0 && (
-              <p className="text-mute text-xs">
-                No templates yet: add some in the Templates tab first.
-              </p>
-            )}
-            {error && (
-              <p role="alert" className="text-danger text-sm">
-                {error}
-              </p>
-            )}
-            <div className="flex flex-wrap justify-between gap-2">
-              <AppButton
-                type="button"
-                variant="secondary"
-                icon={Plus}
-                disabled={steps.length >= 10}
-                onClick={() =>
-                  setSteps((all) => [
-                    ...all,
-                    { waitDays: 3, action: "SEND_TEMPLATE", templateId: "", taskTitle: "" },
-                  ])
-                }
-              >
-                Add a step
-              </AppButton>
-              <div className="flex gap-2">
-                <AppButton type="button" variant="secondary" onClick={() => setEditing(false)}>
-                  Cancel
-                </AppButton>
-                <AppButton type="submit" loading={saving}>
-                  Save sequence
-                </AppButton>
-              </div>
-            </div>
-          </form>
-        )}
-      </section>
-      {sequences.length === 0 ? (
-        !editing && (
-          <section className={card}>
-            <EmptyState
-              title="No sequences yet"
-              text={
-                manager
-                  ? "Build one: for example an SMS intro, an email three days later, then a call task."
-                  : "A manager builds sequences; you can then add people to them."
-              }
-              actions={null}
-            />
-          </section>
-        )
-      ) : (
-        <ul aria-label="Sequences" className="flex flex-col gap-3">
-          {sequences.map((s) => (
-            <li key={s.id} className={card}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-semibold">{s.name}</h3>
-                <span className="text-mute text-xs">
-                  {s.enrolled.active} active · {s.enrolled.replied} replied · {s.enrolled.done}{" "}
-                  finished · {s.enrolled.stopped} stopped
-                </span>
-              </div>
-              <ol className="flex flex-col gap-1">
-                {s.steps.map((st) => (
-                  <li
-                    key={st.order}
-                    className="bg-soft flex flex-wrap justify-between gap-2 rounded-2xl px-3 py-2 text-sm"
-                  >
-                    <span>
-                      {st.order + 1}.{" "}
-                      {st.waitDays ? `After ${st.waitDays} working days: ` : "Straight away: "}
-                      {st.action === "SEND_TEMPLATE"
-                        ? `send ${st.templateName ?? "a template"}${st.channel ? ` (${st.channel.toLowerCase()})` : ""}`
-                        : `task: ${st.taskTitle}`}
-                    </span>
-                    <span className="text-mute text-xs tabular-nums">
-                      {st.action === "SEND_TEMPLATE"
-                        ? `${st.sent} sent${st.failed ? `, ${st.failed} failed` : ""}`
-                        : `${st.tasks} tasks`}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   );
 }
 

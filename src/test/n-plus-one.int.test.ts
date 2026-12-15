@@ -10,8 +10,12 @@ import type { SessionUser } from "@/lib/auth";
 // anything imports it, so the app's own queries are counted without changing src/lib.
 const logged = new PrismaClient({ log: [{ emit: "event", level: "query" }] });
 let queries = 0;
-logged.$on("query", () => {
-  queries += 1;
+// Row-level security (E21-18) wraps each tenant query in a short transaction that names the
+// organisation. Those statements are the same for every query, so they are not counted: the
+// count is the app's own reads.
+const WRAPPER = /^(BEGIN|COMMIT|ROLLBACK)\b|set_config\('role'/i;
+logged.$on("query", (event) => {
+  if (!WRAPPER.test(event.query)) queries += 1;
 });
 (globalThis as unknown as { prisma?: PrismaClient }).prisma = logged;
 

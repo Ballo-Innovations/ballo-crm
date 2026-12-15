@@ -6,21 +6,26 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import { formatCallDuration } from "./duration";
+
 import type { SectorKey } from "@/modules/sectors/types";
 
 import { z } from "zod";
 
 import { normalizePhone } from "@/modules/accounts/phone";
 
-import type {
-  AdapterFailure,
-  AppEnvName,
-  ErpOrder,
-  ErpOrderLine,
-  EspfAccountPayload,
-  EspfAccountStatus,
-  IntegrationErrorCode,
-  SmsStatus,
+import {
+  CALL_OUTCOMES,
+  type AdapterFailure,
+  type AppEnvName,
+  type CallOutcome,
+  type CallState,
+  type ErpOrder,
+  type ErpOrderLine,
+  type EspfAccountPayload,
+  type EspfAccountStatus,
+  type IntegrationErrorCode,
+  type SmsStatus,
 } from "./types";
 
 import { brandedEmailHtml } from "./email-layout";
@@ -100,6 +105,84 @@ export function mapSmsStatus(raw: string | undefined): SmsStatus {
 export function mapEspfStatus(raw: string | undefined): EspfAccountStatus {
   const value = raw?.trim().toUpperCase();
   return value === "ACTIVE" || value === "SUSPENDED" ? value : "UNKNOWN";
+}
+
+// ---------------------------------------------------------------------------------------------
+// Calls (E14-11): what a telephony provider's words mean. Tables, not scattered ifs.
+// ---------------------------------------------------------------------------------------------
+
+const word = (raw: string) =>
+  raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+
+/** Provider words for how a call ended, across the providers we may sit behind. */
+const OUTCOME_WORDS: Record<CallOutcome, readonly string[]> = {
+  ANSWERED: ["answered", "completed", "complete", "normal_clearing", "success", "connected"],
+  NO_ANSWER: [
+    "no_answer",
+    "noanswer",
+    "not_answered",
+    "unanswered",
+    "timeout",
+    "originator_cancel",
+    "canceled",
+    "cancelled",
+    "missed",
+    "failed",
+    "unreachable",
+  ],
+  BUSY: ["busy", "user_busy", "call_rejected", "rejected", "declined"],
+  VOICEMAIL: ["voicemail", "machine", "answering_machine", "machine_start", "amd"],
+};
+
+/**
+ * How a call ended, from the provider's outcome or hang-up word. A word we do not know is read
+ * from the call's length: any talk time means it was answered.
+ */
+export function mapCallOutcome(raw: string | undefined, durationSeconds?: number): CallOutcome {
+  const w = raw ? word(raw) : "";
+  for (const outcome of CALL_OUTCOMES) {
+    if (OUTCOME_WORDS[outcome].includes(w)) return outcome;
+  }
+  return (durationSeconds ?? 0) > 0 ? "ANSWERED" : "NO_ANSWER";
+}
+
+const LIVE_WORDS = ["queued", "initiated", "ringing", "in_progress", "active", "dialing"];
+
+/** Whether the provider's status word says the call is still going. */
+export function callInProgress(status: string | undefined): boolean {
+  return status ? LIVE_WORDS.includes(word(status)) : false;
+}
+
+/**
+ * One call as a provider answered it. Only what the body holds is returned: a body with a call
+ * id and nothing else is a call we know nothing more about.
+ */
+export function parseCallState(body: unknown, fallbackId?: string): CallState {
+  const callId = pickString(body, ["callId", "id", "sessionId"]) ?? fallbackId;
+  if (!callId) throw new IntegrationError("INVALID_RESPONSE", "The provider sent no call id.");
+  const out: CallState = { callId };
+  const length = pickString(body, ["durationSeconds", "duration"]);
+  const seconds = Number(length);
+  if (length !== undefined && Number.isFinite(seconds) && seconds >= 0) {
+    out.durationSeconds = Math.round(seconds);
+  }
+  const status = pickString(body, ["status", "state"]);
+  const outcome = pickString(body, ["outcome", "hangupCause", "result"]);
+  if (callInProgress(status)) {
+    out.ended = false;
+  } else if (status || outcome) {
+    out.ended = true;
+    // A status of "completed" alone says the call ended, not how; the outcome word says how.
+    out.outcome = mapCallOutcome(outcome ?? status, out.durationSeconds);
+  }
+  const startedAt = pickString(body, ["startedAt", "startTime"]);
+  if (startedAt) out.startedAt = startedAt;
+  const left = isRecord(body) ? body.voicemailLeft : undefined;
+  if (left === true || left === "true") out.voicemailLeft = true;
+  return out;
 }
 
 /** The error message a provider put in its body (`error`, problem JSON `detail`, `message`). */
@@ -593,16 +676,7 @@ export function buildErpOrder(
 // Click-to-call and SMS (E9-06), eSPF sync (E9-07)
 // ---------------------------------------------------------------------------------------------
 
-/** "4m 12s", "45s", "1h 2m". */
-export function formatCallDuration(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const rest = s % 60;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${rest}s`;
-  return `${rest}s`;
-}
+export { formatCallDuration };
 
 /** Assumed eSPF contract: the account and the product codes of its active services, sorted. */
 export function buildEspfPayload(
@@ -665,6 +739,8 @@ export function summariseLogRow(row: {
   const ref =
     str(response.erpOrderId) ??
     str(response.espfId) ??
+    str(response.invoiceRef) ??
+    str(response.customerRef) ??
     str(response.callId) ??
     str(response.messageId) ??
     str(response.id) ??
@@ -681,6 +757,12 @@ export function summariseLogRow(row: {
     detail = str(error.message) ?? str(p.error) ?? str(p.reason) ?? "Failed";
   } else if (str(order.accountName)) {
     detail = `Order for ${str(order.accountName)}`;
+  } else if (str(obj(request.chat).text)) {
+    detail = `${str(obj(request.chat).channel) ?? "Chat"} · ${str(obj(request.chat).text)}`;
+  } else if (str(obj(request.invoice).title)) {
+    detail = `Invoice draft · ${str(obj(request.invoice).title)}`;
+  } else if (str(obj(request.customer).name)) {
+    detail = `Customer · ${str(obj(request.customer).name)}`;
   } else if (str(account.name)) {
     detail = `${str(account.name)}${espfStatus ? ` · ${espfStatus}` : ""}`;
   } else if (typeof response.durationSeconds === "number") {

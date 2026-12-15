@@ -633,6 +633,14 @@ export function ContractPage({
                   </dd>
                 </>
               )}
+              {c.accountingRef && (
+                <>
+                  <dt className="text-mute">Invoice draft</dt>
+                  <dd className="min-w-0 text-right font-semibold break-words">
+                    {c.accountingRef}
+                  </dd>
+                </>
+              )}
             </dl>
             {(c.renewedFrom || c.renewal) && (
               <div className="mt-4 flex flex-col gap-1.5 text-sm">

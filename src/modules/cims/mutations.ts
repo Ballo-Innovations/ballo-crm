@@ -18,6 +18,7 @@ import { assertCan } from "@/lib/rbac";
 import { planAllows } from "@/lib/plans";
 import { parseInput } from "@/lib/validation";
 import type { FileStore } from "@/modules/contracts/storage";
+import { eraseAccountConversations } from "@/modules/conversations/mutations";
 import { accountFiles, eraseAccountFiles } from "@/modules/files/mutations";
 import { assertSeatFree } from "@/modules/organisations/mutations";
 import { normalizePhone } from "@/modules/accounts/phone";
@@ -213,7 +214,12 @@ export async function exportAccount(actor: SessionUser, accountId: string): Prom
         {
           where: { id: accountId },
           include: {
-            contacts: true,
+            // E17-06: with the pages each contact opened on the organisation's website.
+            contacts: {
+              include: {
+                webVisitors: { select: { firstSeenAt: true, lastSeenAt: true, visits: true } },
+              },
+            },
             opportunities: { include: { committee: true } },
             contracts: { include: { signers: { omit: { token: true } } } },
           },
@@ -295,6 +301,8 @@ export async function eraseAccount(
         emails,
         phones,
       });
+      // E17-06: the contacts' website visits go (the views go with the visitor).
+      await db.webVisitor.deleteMany({ where: { contact: { accountId } } });
       const { count } = await db.contact.updateMany({
         where: { accountId },
         data: { firstName: ERASED_NAME, lastName: "", email: null, phone: null, title: null },
@@ -307,6 +315,8 @@ export async function eraseAccount(
       });
       // E15-06: files may hold personal data, so they go too, from the store and the list.
       const filesDeleted = await eraseAccountFiles(db, accountId, deps.store);
+      // E16-05: recordings, transcripts and summaries hold what the person said, so they go.
+      await eraseAccountConversations(db, accountId, deps.store);
       return { contactsErased: count, filesDeleted };
     },
   );

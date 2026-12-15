@@ -201,6 +201,33 @@ describe("POST /telephony/call", () => {
   });
 });
 
+describe("telephony outcomes (E14-11)", () => {
+  test("an ordinary number is answered; 01, 02 and 03 are not answered, busy and voicemail", async () => {
+    const { url } = await startMock();
+    const outcomeOf = async (to, extra = {}) =>
+      (await post(`${url}/telephony/call`, { to, from: "0211234567", ...extra })).json();
+    assert.equal((await outcomeOf("+260971234567")).outcome, "ANSWERED");
+    const missed = await outcomeOf("+260971234501");
+    assert.deepEqual(
+      [missed.outcome, missed.durationSeconds, missed.voicemailLeft],
+      ["NO_ANSWER", 0, false],
+    );
+    assert.equal((await outcomeOf("+260971234502")).outcome, "BUSY");
+    const voicemail = await outcomeOf("+260971234503", { voicemail: "Please call me back." });
+    assert.deepEqual([voicemail.outcome, voicemail.voicemailLeft], ["VOICEMAIL", true]);
+  });
+
+  test("a call can be read back by its id; an unknown id is 404", async () => {
+    const { url } = await startMock();
+    const placed = await (
+      await post(`${url}/telephony/call`, { to: "+260971234567", from: "0211234567" })
+    ).json();
+    const read = await (await fetch(`${url}/telephony/calls/${placed.callId}`)).json();
+    assert.deepEqual(read, placed);
+    assert.equal((await fetch(`${url}/telephony/calls/nope`)).status, 404);
+  });
+});
+
 describe("POST /erp/orders", () => {
   const order = {
     externalRef: "deal_123",
@@ -613,5 +640,79 @@ describe("Meta Send API", () => {
     assert.equal(ok.status, 200);
     assert.match((await ok.json()).message_id, /^m_/);
     assert.equal((await postJson(`${url}/meta/messages`, { message: { text: "Hi" } })).status, 400);
+  });
+});
+
+describe("POST /chat/messages (E18-06)", () => {
+  test("answers with a message id and logs the channel, not the text", async () => {
+    const { url, logs } = await startMock();
+    const res = await post(`${url}/chat/messages`, {
+      channel: "#sales",
+      text: "Deal won: Racks at Kafue Retail.",
+      url: "https://crm.example/pipeline?open=d1",
+    });
+    assert.equal(res.status, 201);
+    const body = await res.json();
+    assert.match(body.messageId, /^CHAT-/);
+    assert.equal(body.channel, "#sales");
+    assert.equal(logs.at(-1).event, "chat.message");
+    assert.equal(JSON.stringify(logs).includes("Deal won"), false);
+  });
+
+  test("400 without a text", async () => {
+    const { url } = await startMock();
+    const res = await post(`${url}/chat/messages`, { channel: "#sales" });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).detail, "A message text is required.");
+  });
+});
+
+describe("accounting (E18-06)", () => {
+  const invoice = {
+    externalRef: "contract:c1",
+    customerRef: "CUS-1",
+    title: "Managed WAN",
+    lines: [{ description: "Managed WAN", quantity: 1, unitPrice: 1200000 }],
+    total: 1200000,
+  };
+
+  test("a customer gets a reference, and the same externalRef gets the same one", async () => {
+    const { url } = await startMock();
+    const a = await post(`${url}/accounting/customers`, {
+      externalRef: "acc1",
+      name: "Kafue Retail",
+    });
+    assert.equal(a.status, 201);
+    const first = await a.json();
+    assert.match(first.customerRef, /^CUS-/);
+    const again = await (
+      await post(`${url}/accounting/customers`, { externalRef: "acc1", name: "Kafue Retail" })
+    ).json();
+    assert.equal(again.customerRef, first.customerRef);
+    const other = await (
+      await post(`${url}/accounting/customers`, { externalRef: "acc2", name: "Luapula Foods" })
+    ).json();
+    assert.notEqual(other.customerRef, first.customerRef);
+  });
+
+  test("an invoice draft gets a reference, once per externalRef", async () => {
+    const { url } = await startMock();
+    const res = await post(`${url}/accounting/invoices`, invoice);
+    assert.equal(res.status, 201);
+    const first = await res.json();
+    assert.match(first.invoiceRef, /^INV-/);
+    assert.equal(first.status, "DRAFT");
+    const again = await (await post(`${url}/accounting/invoices`, invoice)).json();
+    assert.equal(again.invoiceRef, first.invoiceRef);
+  });
+
+  test("400 without a customer name, a customer reference or lines", async () => {
+    const { url } = await startMock();
+    assert.equal((await post(`${url}/accounting/customers`, { externalRef: "x" })).status, 400);
+    assert.equal(
+      (await post(`${url}/accounting/invoices`, { ...invoice, customerRef: "" })).status,
+      400,
+    );
+    assert.equal((await post(`${url}/accounting/invoices`, { ...invoice, lines: [] })).status, 400);
   });
 });

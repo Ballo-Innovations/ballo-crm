@@ -17,6 +17,7 @@ import { planIncludesLeadSource } from "@/lib/plans";
 import { assertCan, assertRole } from "@/lib/rbac";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { alertLeadOwner } from "@/modules/leadalerts/mutations";
 import { createNotification } from "@/modules/notifications/mutations";
 import { leadAssigned } from "@/modules/notifications/service";
 import { leadReadFilter } from "@/modules/pipeline/queries";
@@ -120,6 +121,13 @@ export async function acceptSuggestedLead(user: SessionUser, leadId: string) {
       user.id,
     );
   }
+  // E13-48: the owner's email alert for a lead that has just become theirs to work.
+  await alertLeadOwner(user.organisationId, {
+    leadId,
+    reason: "NEW",
+    actorId: user.id,
+    bell: false,
+  });
   return { id: saved.id, status: saved.status };
 }
 
@@ -174,6 +182,13 @@ export async function restoreRejectedLead(user: SessionUser, leadId: string) {
       user.id,
     );
   }
+  // E13-48: the owner's email alert for a lead that has just become theirs to work.
+  await alertLeadOwner(user.organisationId, {
+    leadId,
+    reason: "NEW",
+    actorId: user.id,
+    bell: false,
+  });
   return { id: saved.id, status: saved.status };
 }
 

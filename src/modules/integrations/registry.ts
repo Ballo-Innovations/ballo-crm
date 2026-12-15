@@ -6,8 +6,12 @@ import {
   BalloAdsWhatsAppAdapter,
   type BalloAdsSettings,
 } from "./adapters/balloads";
+import { WebhookChatAdapter } from "./adapters/chat-webhook";
 import { LipilaPaymentsAdapter, type LipilaSettings } from "./adapters/lipila";
 import {
+  HttpTelephonyAdapter,
+  MockAccountingAdapter,
+  MockChatAdapter,
   MockEmailAdapter,
   MockErpAdapter,
   MockEspfAdapter,
@@ -43,6 +47,8 @@ export type RegistryConfig = {
   balloadsWhatsApp?: BalloAdsSettings;
   /** Lipila payments (E12-10). Left out (tests of other adapters): not configured. */
   lipila?: LipilaSettings;
+  /** Live calling (E14-11). Without an address, calls go to the mock in every mode. */
+  telephony?: { apiUrl?: string; apiKey?: string };
   timeoutMs?: number;
 };
 
@@ -62,12 +68,21 @@ function isBalloAdsAdapter(name: AdapterName): name is BalloAdsAdapterName {
 
 /**
  * Which backend serves an adapter: in live mode BalloAds for SMS, email and WhatsApp and Lipila
- * for payments (E12-10); the mock for everything else, and for everything in mock mode.
+ * for payments (E12-10) and the organisation's incoming webhook for team chat (E18-06); the mock
+ * for everything else, and for everything in mock mode.
  */
-export function providerFor(name: AdapterName, mode: IntegrationMode): AdapterProvider {
+export function providerFor(
+  name: AdapterName,
+  mode: IntegrationMode,
+  opts: { telephony?: boolean } = {},
+): AdapterProvider {
   if (mode !== "live") return "mock";
+  // Calls go live only where a telephony address is configured (E14-11).
+  if (name === "telephony") return opts.telephony ? "telephony" : "mock";
   if (isBalloAdsAdapter(name)) return "balloads";
   if (name === "payments") return "lipila";
+  // Team chat is the organisation's own incoming webhook (E18-06).
+  if (name === "chat") return "webhook";
   return "mock";
 }
 
@@ -96,6 +111,7 @@ export function configFromEnv(): RegistryConfig {
       apiKey: env.LIPILA_API_KEY,
       webhookSecret: env.LIPILA_WEBHOOK_SECRET,
     },
+    telephony: { apiUrl: env.TELEPHONY_API_URL, apiKey: env.TELEPHONY_API_KEY },
   };
 }
 
@@ -117,10 +133,23 @@ function orgLog(organisationId: string | undefined): IntegrationLogWriter {
 /** The raw implementation behind an adapter name (no logging, may throw). */
 export function createAdapter<N extends AdapterName>(name: N, deps: RegistryDeps): AdapterMap[N] {
   const { config, http } = deps;
-  const provider = providerFor(name, config.mode);
+  const provider = providerFor(name, config.mode, { telephony: !!config.telephony?.apiUrl });
+  if (provider === "telephony" && config.telephony?.apiUrl) {
+    const live = new HttpTelephonyAdapter({
+      apiUrl: config.telephony.apiUrl,
+      apiKey: config.telephony.apiKey,
+      http,
+      timeoutMs: config.timeoutMs,
+    });
+    return live as unknown as AdapterMap[N];
+  }
   if (provider === "lipila") {
     const settings = config.lipila ?? { appEnv: config.balloads.appEnv };
     const live = new LipilaPaymentsAdapter({ settings, http, timeoutMs: config.timeoutMs });
+    return live as unknown as AdapterMap[N];
+  }
+  if (provider === "webhook") {
+    const live = new WebhookChatAdapter({ http, timeoutMs: config.timeoutMs });
     return live as unknown as AdapterMap[N];
   }
   if (provider === "balloads") {
@@ -154,6 +183,8 @@ export function createAdapter<N extends AdapterName>(name: N, deps: RegistryDeps
       timeoutMs: config.timeoutMs,
       mock: true,
     }),
+    chat: new MockChatAdapter(opts),
+    accounting: new MockAccountingAdapter(opts),
   };
   return mocks[name];
 }
@@ -249,7 +280,13 @@ function wrap<N extends AdapterName>(
       send: (to: string, body: string) => invoke(ctx, "send", { to, body }, () => a.send(to, body)),
     }),
     telephony: (a: AdapterMap["telephony"]) => ({
-      call: (to: string, from: string) => invoke(ctx, "call", { to, from }, () => a.call(to, from)),
+      // The voicemail message is the rep's own words to a customer: the log notes only that
+      // one was asked for.
+      call: (to: string, from: string, opts?: Parameters<AdapterMap["telephony"]["call"]>[2]) =>
+        invoke(ctx, "call", opts?.voicemail ? { to, from, voicemail: true } : { to, from }, () =>
+          a.call(to, from, opts),
+        ),
+      status: (callId: string) => invoke(ctx, "status", { callId }, () => a.status(callId)),
     }),
     erp: (a: AdapterMap["erp"]) => ({
       pushOrder: (order: Parameters<AdapterMap["erp"]["pushOrder"]>[0]) =>
@@ -281,6 +318,23 @@ function wrap<N extends AdapterName>(
       checkStatus: (reference: string) =>
         invoke(ctx, "checkStatus", { reference }, () => a.checkStatus(reference)),
     }),
+    // The webhook address and the API key are secrets: the log never carries them.
+    chat: (a: AdapterMap["chat"]) => ({
+      send: (msg: Parameters<AdapterMap["chat"]["send"]>[0]) =>
+        invoke(ctx, "send", { chat: { channel: msg.channel, text: msg.text, url: msg.url } }, () =>
+          a.send(msg),
+        ),
+    }),
+    accounting: (a: AdapterMap["accounting"]) => ({
+      pushCustomer: (c: Parameters<AdapterMap["accounting"]["pushCustomer"]>[0]) =>
+        invoke(ctx, "pushCustomer", { customer: { ...c, apiKey: undefined } }, () =>
+          a.pushCustomer(c),
+        ),
+      draftInvoice: (inv: Parameters<AdapterMap["accounting"]["draftInvoice"]>[0]) =>
+        invoke(ctx, "draftInvoice", { invoice: { ...inv, apiKey: undefined } }, () =>
+          a.draftInvoice(inv),
+        ),
+    }),
   } satisfies { [K in AdapterName]: (a: AdapterMap[K]) => unknown };
 
   const methods = (all[name] as (a: AdapterMap[N]) => object)(impl);
@@ -294,12 +348,14 @@ function unavailable<N extends AdapterName>(name: N, message: string): AdapterMa
   };
   const stubs: AdapterMap = {
     sms: { send: fail },
-    telephony: { call: fail },
+    telephony: { call: fail, status: fail },
     erp: { pushOrder: fail },
     espf: { syncAccount: fail, pullStatus: fail },
     email: { send: fail },
     whatsapp: { send: fail },
     payments: { collectMobileMoney: fail, checkStatus: fail },
+    chat: { send: fail },
+    accounting: { pushCustomer: fail, draftInvoice: fail },
   };
   return stubs[name];
 }
@@ -331,7 +387,9 @@ export function getAdapter<N extends AdapterName>(
   const now = deps.now ?? Date.now;
   try {
     const resolved = resolveDeps({ ...deps, log, now });
-    const provider = providerFor(name, resolved.config.mode);
+    const provider = providerFor(name, resolved.config.mode, {
+      telephony: !!resolved.config.telephony?.apiUrl,
+    });
     let adapter = createAdapter(name, resolved);
     if (name === "whatsapp" && resolved.config.mode === "live" && deps.organisationId) {
       adapter = forWorkspace(

@@ -354,8 +354,21 @@ export async function runNightlyJob(opts: {
       const contracts = await runContractJobs(organisationId, now);
       // Owners hear about invoices past their due date, once a week each (E21-16).
       const invoiceReminders = await runInvoiceReminders(organisationId, now);
+      // Recordings past the organisation's retention period are removed (E16-05). A store
+      // that is down leaves them for tomorrow and never fails the job.
+      // Loaded here: that module reaches back into this one through the buying committee.
+      const { purgeExpiredRecordings } = await import("@/modules/conversations/mutations");
+      await purgeExpiredRecordings(organisationId, now).catch(() => 0);
+      // Website visits past their retention period go (E17-06).
+      const { purgeOldVisits } = await import("@/modules/sitevisits/mutations");
+      await purgeOldVisits(organisationId, now).catch(() => null);
       // The feed is rebuilt from the freshly scored deals (E5-06).
       const insights = await refreshInsights(db, now);
+      // Risk flags from confirmed conversation summaries (E16-06). They never change a score.
+      const { refreshRiskFlags } = await import("@/modules/dealrisk/mutations");
+      await refreshRiskFlags(db, now).catch((err: unknown) => {
+        process.stderr.write(`[nightly] risk flags: ${String(err)}\n`);
+      });
       // Recommendations and Focus List one-liners, so every screen has its text (E10-02).
       const warmed = await warmDemoCache(db, { now, deps: opts.deps });
       return {
@@ -894,7 +907,9 @@ export async function refreshInsights(
   now: Date = new Date(),
 ): Promise<{ total: number; created: number; updated: number; removed: number }> {
   const drafts = generateInsights(await loadInsightSnapshot(db, now));
+  // Deal risk flags (E16-06) carry a dedupe key and belong to their own job, not the feed.
   const stored = await db.insight.findMany({
+    where: { dedupeKey: null },
     select: {
       id: true,
       type: true,
@@ -950,8 +965,9 @@ export async function setInsightDismissed(
   if (typeof id !== "string" || !/^[\w-]{1,40}$/.test(id) || typeof dismissed !== "boolean") {
     throw new AppError("VALIDATION", "That insight isn't available.");
   }
-  const before = await db.insight.findUnique({
-    where: { id },
+  // A deal risk flag is dismissed with a reason, through its own module (E16-06).
+  const before = await db.insight.findFirst({
+    where: { id, dedupeKey: null },
     select: { id: true, dismissed: true, accountId: true },
   });
   if (!before) throw new AppError("NOT_FOUND", "That insight isn't available.");

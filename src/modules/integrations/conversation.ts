@@ -8,7 +8,7 @@
 
 import "server-only";
 
-import type { IdentityKind, LeadChannel } from "@prisma/client";
+import type { IdentityKind, LeadChannel, Prisma } from "@prisma/client";
 
 import { getEnv } from "@/lib/env";
 import { tenantDb } from "@/lib/tenant-db";
@@ -34,6 +34,10 @@ export type SendReplyInput = {
   /** Email subject, or the WhatsApp template title. */
   subject?: string | null;
   sentById?: string | null;
+  /** E13-16, E16-04: written by the bot or the agent, not a person. */
+  automated?: boolean;
+  /** Kept on the message: the bot's place in its flow and the sources of an answer. */
+  meta?: Prisma.InputJsonValue;
 };
 
 export type SendReplyFailure =
@@ -255,6 +259,8 @@ export function getConversationAdapter(
               body,
               status: "FAILED",
               sentById: input.sentById ?? null,
+              automated: input.automated ?? false,
+              ...(input.meta === undefined ? {} : { meta: input.meta }),
             },
             select: { id: true },
           });
@@ -270,6 +276,8 @@ export function getConversationAdapter(
             body,
             status: sent.status,
             sentById: input.sentById ?? null,
+            automated: input.automated ?? false,
+            ...(input.meta === undefined ? {} : { meta: input.meta }),
           },
           select: { id: true },
         });

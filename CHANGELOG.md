@@ -9,11 +9,86 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- A call or meeting summary that had already been written for the same words is shown again
+  instead of falling back to the transcript alone.
 - SMS and WhatsApp go to numbers in international form (260...). A number typed the local way,
   like 0974549983, was accepted by BalloAds but never delivered.
 
 ### Added
 
+- Row-level security as a second wall between organisations (E21-18, supersedes E12-09). Every
+  business table has a Postgres policy that shows and accepts only the rows of the organisation
+  named in `app.organisation_id`. `tenantDb` runs each call in a transaction that steps down to
+  the `ballocrm_tenant` role (which owns nothing and cannot bypass the policies) and names its
+  organisation; a query as that role with no organisation named returns nothing. Plain `db`
+  (sign-in, public tokens, jobs that walk every organisation) keeps the app's own role, which
+  the policies do not hold. No row is changed by the migration. A later migration that adds a
+  business table must end with `SELECT ballocrm_enable_tenant_policy('"<Table>"');`
+  (`src/lib/row-level-security.int.test.ts` fails without it).
+
+- Installable offline app for field staff (E21-19). BalloCRM installs to a phone's home screen
+  (web app manifest, icons, a small service worker in `public/sw.js`). While signed in, the app
+  keeps a copy on the device: today's and overdue tasks, the briefing, the last twelve records
+  the person opened (accounts, leads, deals) and the lists of events today and tomorrow. With no
+  signal the app opens on `/offline`, where that copy is readable and a person can log an
+  engagement, add a note or check someone in; each waits on the device and is sent when the
+  signal is back (`POST /api/v1/offline/sync`), written once however often it is sent
+  (`OfflineSync`). A record that went away, or a lead whose notes someone else changed, comes
+  back as a conflict with the choice to keep both or discard. Signing out forgets the device's
+  copy; a queue is only ever sent as the person who made it.
+
+- Calling from the app (Call on a contact or a lead): the call is logged when it ends with its
+  start time, length and outcome (Answered, No answer, Busy, Voicemail), nothing to type. The
+  rep is then asked for a note and a next task. A call list (Leads, and Tasks) goes through the
+  leads of the current filter or the rep's call tasks that are due, one after another. A saved
+  voicemail message can be left with one click where the phone provider supports it. Someone
+  on the do-not-contact list cannot be called. Calls go to the test phone service until a
+  provider's address and key are set.
+- Export for QuickBooks and Sage (Invoices and Payments, Export): beside the spreadsheet CSV,
+  the lists now export as a file laid out for QuickBooks or for Sage. Invoices go line by line
+  with their tax; payments go with the invoice they paid. Drafts, void invoices and payments
+  that were not received are left out.
+- Team chat alerts (Settings, Integrations): an admin names a channel, pastes its incoming
+  webhook address and picks which moments post there: deal won, Gold lead arrived, approval
+  requested, renewal within 30 days. Each message links back to the record. A test button
+  sends a sample, and a chat that is down never blocks the person's action.
+- Accounting connector (Settings, Integrations): when a contract is signed or a quote is
+  accepted, the customer and an invoice draft go to accounting once, and the invoice's
+  reference shows on the contract and the quote. A deal with both gets one draft. Runs against
+  the test service until an accounting provider is agreed.
+- Send from your own mailbox: with a connected mailbox, a person can turn on "Send my email from
+  this mailbox" and their email from threads, templates and sequences goes out as them; replies
+  land on the same thread. Without it, email goes through the shared sender as before. Sends
+  are limited per person per hour and per day, and a sequence waits at the limit. A hard bounce
+  marks the address on the record and stops further sends to it. Settings, Messaging rules
+  shows SPF, DKIM and DMARC for each sending domain and what to fix.
+- Mailbox and calendar sync (Engagement, Mailbox sync): each person can connect their own
+  Google or Microsoft mailbox and calendar. Email and meetings with a contact or an open lead
+  are added to that record once, whoever's mailbox they came from, and count toward
+  engagement. Mail between colleagues, newsletters, no-reply senders and private items are
+  skipped; mail with nobody known is left alone. Only the subject, people, time and a snippet
+  are kept unless an admin turns on full text. A person can mark an item private, and can
+  disconnect with or without removing what was added.
+- Website visitor tracking (Settings, Lead sources): an admin turns it on and pastes one line
+  of script into the organisation's website. A visitor becomes known when they open a tracked
+  link or send a form; their visits, by session and page, then show on the lead or account.
+  The owner is told when a known person comes back to a page marked as high intent. Anonymous
+  visitors are only counted. Do Not Track is honoured, a consent banner is optional, people on
+  the do-not-contact list are not tracked, no IP address is stored and visits go after 180 days.
+- Sequences can now be journeys: people enter by themselves when a lead arrives, a lead
+  reaches a status or a deal reaches a stage; a step can branch on a reply, a lead status or a
+  deal stage; a person leaves on a reply, a stage change or an opt-out. Brutus drafts one from
+  a sentence for a manager to check and save. Existing sequences can now be edited.
+- Shared inbox on Messages: every conversation has an owner and a status (open, waiting,
+  closed). Mine, Unassigned and Team views; a rep claims an unassigned conversation and a
+  manager gives one to anyone. Each conversation shows how long the customer has waited and
+  turns overdue past the organisation's response time. If someone else is writing a reply,
+  you see who, and Send asks first. Managers see median response times per person.
+- Lead alerts: a lead's owner is told in the bell and by email when a lead is given to them or
+  a customer writes on one of theirs. Gold leads and messages are emailed at once, the rest
+  together every 15 minutes. Managers and admins get a digest at 08:00 with suggested leads
+  waiting, leads with no first response in 24 hours and lead sources that failed. Each person
+  turns their own emails on or off from the bell.
 - Contracts open on their own page instead of a pop-up: a banner with the status, value and
   next action, the contract as a sheet of paper, and its signers, term and activity beside it.
   A draft is edited on the sheet itself: type into the highlighted values and it saves as you
