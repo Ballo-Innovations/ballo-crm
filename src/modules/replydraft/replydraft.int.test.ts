@@ -165,7 +165,7 @@ describe("draftReply", () => {
       { label: `${FIBRE}: Service level`, detail: "Product sheet", href: "/products?open=MF" },
     ]);
     const prompt = JSON.stringify(fake.calls[0]!.body);
-    expect(prompt).toContain("Proposal");
+    expect(prompt).toContain("Propose stage");
     expect(prompt).toContain("99.5% uptime a month");
 
     const again = await draftReply(rep, { contactId, channel: "whatsapp" }, fake.deps);
@@ -205,14 +205,14 @@ describe("draftReply", () => {
           name: `${TAG} Proposal follow up`,
           channel: "SMS",
           body: "Hi {{contact_first_name}}, did the proposal answer your questions?",
-          stageKey: "PROPOSAL",
+          stageKey: "PROPOSE",
         },
         { name: `${TAG} Any stage`, channel: "SMS", body: "Hi, just checking in." },
         {
           name: `${TAG} Not approved`,
           channel: "SMS",
           body: "Draft wording.",
-          stageKey: "PROPOSAL",
+          stageKey: "PROPOSE",
           approval: "DRAFT",
         },
       ],

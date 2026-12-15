@@ -35,20 +35,17 @@ export const TENANT_ROLE = "ballocrm_tenant";
 const openTransaction = new AsyncLocalStorage<string>();
 
 type Raw = {
-  $executeRawUnsafe(sql: string): Prisma.PrismaPromise<number>;
   $executeRaw(sql: TemplateStringsArray, ...values: unknown[]): Prisma.PrismaPromise<number>;
 };
 
 /**
- * The two statements that put a transaction behind the row-level security policies (E21-18):
- * step down to the tenant role and name the organisation. Both last until the transaction ends,
- * so a pooled connection never carries one organisation into another's request.
+ * The statement that puts a transaction behind the row-level security policies (E21-18): it
+ * steps down to the tenant role and names the organisation, in one round trip. Both last until
+ * the transaction ends, so a pooled connection never carries one organisation into another's
+ * request.
  */
 function wall(client: Raw, organisationId: string) {
-  return [
-    client.$executeRawUnsafe(`SET LOCAL ROLE ${TENANT_ROLE}`),
-    client.$executeRaw`SELECT set_config('app.organisation_id', ${organisationId}, true)`,
-  ] as const;
+  return client.$executeRaw`SELECT set_config('role', ${TENANT_ROLE}, true), set_config('app.organisation_id', ${organisationId}, true)`;
 }
 
 type Transaction = (arg: unknown, options?: unknown) => Promise<unknown>;
@@ -82,7 +79,7 @@ export function tenantDb(organisationId: string) {
           }
           // On its own: a short transaction of its own, so the role and the organisation are
           // set for this query and gone with it.
-          const [, , result] = await db.$transaction([...wall(db, organisationId), query(scoped)]);
+          const [, result] = await db.$transaction([wall(db, organisationId), query(scoped)]);
           return result;
         },
       },
@@ -94,15 +91,15 @@ export function tenantDb(organisationId: string) {
     if (typeof arg === "function") {
       const work = arg as (tx: Raw) => Promise<unknown>;
       return run(async (tx: Raw) => {
-        for (const statement of wall(tx, organisationId)) await statement;
+        await wall(tx, organisationId);
         return openTransaction.run(organisationId, () => work(tx));
       }, options);
     }
-    // A list of calls run as one: the wall goes up first, and its two results are left out.
+    // A list of calls run as one: the wall goes up first, and its result is left out.
     const calls = arg as Prisma.PrismaPromise<unknown>[];
     return openTransaction
-      .run(organisationId, () => run([...wall(extended, organisationId), ...calls], options))
-      .then((results) => (results as unknown[]).slice(2));
+      .run(organisationId, () => run([wall(extended, organisationId), ...calls], options))
+      .then((results) => (results as unknown[]).slice(1));
   };
 
   // The same client, with transactions that start behind the wall.
