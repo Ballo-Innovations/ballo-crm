@@ -2,7 +2,7 @@
 // Unit-tested in `service.test.ts`. The outcome mapping itself (provider words to an outcome)
 // is `mapCallOutcome` in the integrations module, beside the adapters that use it.
 
-import { formatCallDuration } from "@/modules/integrations/service";
+import { formatCallDuration } from "@/modules/integrations/duration";
 import type { CallOutcome, CallState } from "@/modules/integrations/types";
 
 import type { CallListItem } from "./types";

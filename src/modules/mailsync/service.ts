@@ -274,15 +274,9 @@ export function tokenStale(expiresAt: Date | null, now: Date): boolean {
 
 // ---------- The connect flow's state ----------
 
-export const MAILBOX_PROVIDERS = ["google", "microsoft"] as const;
-export type MailboxProviderKey = (typeof MAILBOX_PROVIDERS)[number];
-export const isMailboxProvider = (v: unknown): v is MailboxProviderKey =>
-  MAILBOX_PROVIDERS.some((p) => p === v);
-
-export const PROVIDER_LABEL: Record<MailboxProviderKey, string> = {
-  google: "Google",
-  microsoft: "Microsoft",
-};
+// The providers live in ./types so a client component can read them without this file's crypto.
+export { MAILBOX_PROVIDERS, PROVIDER_LABEL, isMailboxProvider } from "./types";
+export type { MailboxProviderKey } from "./types";
 
 export const STATE_TTL_SECONDS = 10 * 60;
 export const NONCE_COOKIE = "ballo_mailbox_oauth";

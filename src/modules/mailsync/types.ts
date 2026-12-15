@@ -3,7 +3,15 @@
 import type { MailboxProvider, MailboxStatus, SyncedItemKind } from "@prisma/client";
 import { z } from "zod";
 
-import type { MailboxProviderKey } from "./service";
+export const MAILBOX_PROVIDERS = ["google", "microsoft"] as const;
+export type MailboxProviderKey = (typeof MAILBOX_PROVIDERS)[number];
+export const isMailboxProvider = (v: unknown): v is MailboxProviderKey =>
+  MAILBOX_PROVIDERS.some((p) => p === v);
+
+export const PROVIDER_LABEL: Record<MailboxProviderKey, string> = {
+  google: "Google",
+  microsoft: "Microsoft",
+};
 
 export const mailboxOptionsSchema = z.object({
   connectionId: z.string().min(1),

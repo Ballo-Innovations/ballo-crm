@@ -20,7 +20,7 @@ import {
   saveSyncFullBodyAction,
   syncMailboxAction,
 } from "@/modules/mailsync/actions";
-import { MAILBOX_PROVIDERS, PROVIDER_LABEL } from "@/modules/mailsync/service";
+import { MAILBOX_PROVIDERS, PROVIDER_LABEL } from "@/modules/mailsync/types";
 import type { MailboxRow, MailboxView } from "@/modules/mailsync/types";
 
 type State = { status: "loading" } | { status: "error" } | { status: "ready"; view: MailboxView };

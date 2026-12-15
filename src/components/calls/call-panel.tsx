@@ -29,7 +29,7 @@ import {
   type CallView,
 } from "@/modules/calls/types";
 import { formatPhone } from "@/modules/accounts/phone";
-import { formatCallDuration } from "@/modules/integrations/service";
+import { formatCallDuration } from "@/modules/integrations/duration";
 import type { CallOutcome } from "@/modules/integrations/types";
 
 const FIELD =
