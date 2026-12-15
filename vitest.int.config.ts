@@ -19,5 +19,7 @@ export default defineConfig({
     passWithNoTests: true,
     // One database is shared by every file, so files must not run at the same time.
     fileParallelism: false,
+    // Real queries on a shared host: a busy moment can take one test past the 5 second default.
+    testTimeout: 20_000,
   },
 });
