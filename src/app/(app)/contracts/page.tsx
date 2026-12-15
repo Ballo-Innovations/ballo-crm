@@ -8,13 +8,7 @@ import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { syncContractLifecycle } from "@/modules/contracts/mutations";
 import { parseFilter, parseSort } from "@/modules/contracts/service";
-import {
-  getContract,
-  listAccountOptions,
-  listContracts,
-  listTemplates,
-  prefillFor,
-} from "@/modules/contracts/queries";
+import { listContracts } from "@/modules/contracts/queries";
 
 import { ContractsList } from "./contracts-list";
 
@@ -23,8 +17,9 @@ export const metadata: Metadata = { title: "Contracts" };
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
 
 /**
- * Contracts (E7-02..E7-05): the repository, `?open=<id>` for a contract's detail, and
- * `?open=new` for the new-from-template flow (`&account=` and `&opportunity=` prefill it, E7-07).
+ * Contracts (E7-02..E7-05): the repository. A contract opens on its own page, and a new one
+ * starts at /contracts/new. Older links (`?open=<id>`, `?open=new&account=&opportunity=`) are
+ * sent on to those pages.
  */
 export default async function ContractsPage({
   searchParams,
@@ -41,19 +36,15 @@ export default async function ContractsPage({
   const sort = parseSort(one(raw.sort));
   // Statuses follow the dates the moment the page is opened, not only overnight.
   await syncContractLifecycle(user.organisationId).catch(() => null);
-  const openId = one(raw.open) || null;
-  const canSend = can(user, "contracts.send");
-  const isNew = openId === "new" && canSend;
-  const accountId = one(raw.account);
-  const opportunityId = one(raw.opportunity) || null;
+  const openId = one(raw.open);
+  if (openId === "new") {
+    const p = new URLSearchParams();
+    for (const k of ["account", "opportunity", "template"]) if (one(raw[k])) p.set(k, one(raw[k]));
+    redirect(`/contracts/new${p.size ? `?${p}` : ""}`);
+  }
+  if (openId) redirect(`/contracts/${encodeURIComponent(openId)}`);
 
-  const [result, contract, templates, accounts, prefill] = await Promise.all([
-    listContracts(user, q, { filter, sort }),
-    openId && openId !== "new" ? getContract(user, openId).catch(() => "error" as const) : null,
-    canSend ? listTemplates(user) : [],
-    canSend ? listAccountOptions(user) : [],
-    isNew && accountId ? prefillFor(user, accountId, opportunityId) : null,
-  ]);
+  const result = await listContracts(user, q, { filter, sort });
 
   return (
     <>
@@ -66,22 +57,7 @@ export default async function ContractsPage({
         filter={filter}
         sort={sort}
         result={result}
-        openId={openId === "new" && !canSend ? null : openId}
-        contract={contract}
-        canSend={canSend}
-        canCreateDeals={can(user, "records.edit")}
-        templates={templates}
-        accounts={accounts}
-        start={
-          isNew
-            ? {
-                accountId: prefill ? accountId : "",
-                opportunity: prefill?.opportunity ?? null,
-                values: prefill?.values ?? null,
-                templateId: one(raw.template),
-              }
-            : null
-        }
+        canSend={can(user, "contracts.send")}
       />
     </>
   );

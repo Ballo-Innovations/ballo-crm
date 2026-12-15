@@ -23,6 +23,8 @@ export type Column<T> = {
   numeric?: boolean;
   /** Dropped first when the drawer is docked (`compact`). */
   lowPriority?: boolean;
+  /** Left off the stacked phone card, to keep it short. */
+  hideOnPhone?: boolean;
   /** Makes the header a sort button (with `sort` and `onSortChange` on the table). */
   sortKey?: string;
   /** A jargon header (ARR, Tier...): shown with its plain meaning on hover, focus or tap. */
@@ -85,6 +87,7 @@ export function DataTable<T>({
   const all = rows.length > 0 && rows.every((r) => selected?.has(getRowId(r)));
   const some = !all && rows.some((r) => selected?.has(getRowId(r)));
   const first = columns.find((c) => c.key === primary) ?? columns[0]!;
+  const phoneCols = columns.filter((c) => c.key !== first.key && !c.hideOnPhone);
 
   function toggle(id: string) {
     const next = new Set(selected);
@@ -197,7 +200,8 @@ export function DataTable<T>({
                         open && "[&>td]:shadow-[inset_0_2px_0_var(--ink),inset_0_-2px_0_var(--ink)]",
                       )
                     : cn(
-                        "bg-soft hover:bg-line text-sm transition-colors duration-150 [&>td]:py-4 [&>td:first-child]:rounded-l-2xl [&>td:first-child]:pl-6 [&>td:last-child]:rounded-r-2xl [&>td:last-child]:pr-6",
+                        "text-sm transition-colors duration-150 [&>td]:py-4 [&>td:first-child]:rounded-l-2xl [&>td:first-child]:pl-6 [&>td:last-child]:rounded-r-2xl [&>td:last-child]:pr-6",
+                        isSel ? "bg-signal/35 hover:bg-signal/45" : "bg-soft hover:bg-line",
                         // rounded 2px ring: inset shadows on the cells follow their radii
                         open &&
                           "[&>td]:shadow-[inset_0_2px_0_var(--ink),inset_0_-2px_0_var(--ink)] [&>td:first-child]:shadow-[inset_2px_2px_0_var(--ink),inset_0_-2px_0_var(--ink)] [&>td:last-child]:shadow-[inset_-2px_2px_0_var(--ink),inset_0_-2px_0_var(--ink)]",
@@ -267,7 +271,10 @@ export function DataTable<T>({
                       "border-line relative px-2 py-3.5 not-last:border-b",
                       selectable && selected!.has(id) && "bg-signal/25",
                     )
-                  : "bg-soft relative rounded-2xl px-6 py-4",
+                  : cn(
+                      "relative rounded-2xl px-6 py-4",
+                      selectable && selected!.has(id) ? "bg-signal/35" : "bg-soft",
+                    ),
                 onRowClick && (lines ? "active:bg-main transition-colors" : "active:bg-line transition-colors"),
                 openId === id && "outline-ink outline-2 -outline-offset-2",
               )}
@@ -301,10 +308,13 @@ export function DataTable<T>({
                   </span>
                 )}
               </div>
-              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[13px] [&_a]:relative [&_a]:z-10 [&_button]:relative [&_button]:z-10">
-                {columns
-                  .filter((c) => c.key !== first.key)
-                  .map((c) => (
+              <dl
+                className={cn(
+                  "mt-2 grid gap-x-3 gap-y-1.5 text-[13px] [&_a]:relative [&_a]:z-10 [&_button]:relative [&_button]:z-10",
+                  phoneCols.length === 3 ? "grid-cols-3" : "grid-cols-2",
+                )}
+              >
+                {phoneCols.map((c) => (
                     <div key={c.key} className="min-w-0">
                       <dt className="text-mute text-xs">
                         {c.term ? <Term k={c.term}>{c.header}</Term> : c.header}

@@ -138,7 +138,7 @@ export function AccountForm({
           } else {
             notify.success("Account created");
           }
-          router.push(`/accounts?open=${res.data.id}`);
+          router.push(`/accounts/${res.data.id}`);
           return;
         }
         notify.success("Account saved");

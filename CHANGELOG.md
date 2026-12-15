@@ -89,6 +89,17 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   together every 15 minutes. Managers and admins get a digest at 08:00 with suggested leads
   waiting, leads with no first response in 24 hours and lead sources that failed. Each person
   turns their own emails on or off from the bell.
+- Contracts open on their own page instead of a pop-up: a banner with the status, value and
+  next action, the contract as a sheet of paper, and its signers, term and activity beside it.
+  A draft is edited on the sheet itself: type into the highlighted values and it saves as you
+  go. Legal and admins can also change a draft's wording; that contract is then flagged as no
+  longer matching its template.
+- New contract is a page too: pick the account and the contract type, then fill the contract
+  itself. A bar shows how many values are left and jumps to the next blank.
+- Template studio (Contracts, Templates): templates are cards, and each opens as a sheet you
+  type on with fields as pills, a preview with sample values, and its earlier versions to read
+  back or restore.
+
 - Payments (new menu item): record what someone has agreed to give or pay and how often (a
   pledge, term fees, rent), see what is due and overdue, and ask for it by mobile money. The
   payer approves on their phone and the payment gets a receipt number. Cash and bank payments

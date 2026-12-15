@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 
+import { useSettingsHref } from "@/components/settings/use-settings-href";
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -42,6 +43,7 @@ type Errors = Record<string, string>;
  */
 export function CustomFieldsTab({ view }: { view: CustomFieldsView | "error" }) {
   const router = useRouter();
+  const settingsHref = useSettingsHref();
   const [adding, setAdding] = useState(false);
   if (view === "error") {
     return (
@@ -64,7 +66,7 @@ export function CustomFieldsTab({ view }: { view: CustomFieldsView | "error" }) 
           {CF_ENTITIES.map((e) => (
             <Link
               key={e}
-              href={`/settings?tab=fields&ft=${CF_ENTITY_PARAM[e]}`}
+              href={settingsHref("fields", { ft: CF_ENTITY_PARAM[e] })}
               aria-current={entity === e ? "page" : undefined}
               className={cn(
                 "rounded-full px-3.5 py-1.5 text-sm font-semibold",

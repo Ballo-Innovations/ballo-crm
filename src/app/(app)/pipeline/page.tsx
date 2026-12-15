@@ -1,3 +1,4 @@
+import { PageSettings } from "@/app/(app)/settings/page-settings";
 import { SectionHeader } from "@/components/shell/section-header";
 import { TeamPicker } from "@/components/teams/team-picker";
 import { scopeToTeam } from "@/modules/teams/queries";
@@ -131,6 +132,7 @@ export default async function PipelinePage({
               <Crosshair aria-hidden className="size-4" />
               Focus List
             </Link>
+            <PageSettings user={user} page="/pipeline" raw={raw} />
           </>
         }
       />

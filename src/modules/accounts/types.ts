@@ -71,7 +71,7 @@ export type AccountListParams = {
 export const ACCOUNTS_VIEWS = ["list", "cards"] as const;
 export type AccountsView = (typeof ACCOUNTS_VIEWS)[number];
 /** Cookie that remembers the user's last list/cards choice. */
-export const ACCOUNTS_VIEW_COOKIE = "ballo-accounts-view";
+export const ACCOUNTS_VIEW_COOKIE = "ballo-accounts-view-2";
 /** Most accounts one export or bulk change takes. */
 export const MAX_BULK_IDS = 500;
 
@@ -113,6 +113,19 @@ export type AccountListResult = {
   grandTotal: number;
   page: number;
   pageCount: number;
+  /** Totals and lifecycle counts over the search and filters, before the lifecycle tab. */
+  summary: AccountSummary;
+};
+
+/** The totals tiles and lifecycle tab counts above the list (A2 design). Money in ngwee. */
+export type AccountSummary = {
+  arr: number;
+  accounts: number;
+  pipeline: number;
+  withPipeline: number;
+  atRiskArr: number;
+  atRisk: number;
+  counts: Record<Lifecycle, number>;
 };
 
 /** Account 360 header and Overview tab (E2-02). Money is integer ngwee. */

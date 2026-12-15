@@ -35,6 +35,8 @@ export function FilterBar({
   countLabel,
   onClearAll,
   children,
+  leading,
+  compact = false,
 }: {
   /** Accessible name of the search box, e.g. "Search accounts". */
   searchLabel: string;
@@ -55,6 +57,10 @@ export function FilterBar({
   onClearAll: () => void;
   /** Extra controls after the Filters pill (e.g. a phone sort menu). */
   children?: React.ReactNode;
+  /** Controls before the search, on the same row (e.g. view tabs); the controls then sit right. */
+  leading?: React.ReactNode;
+  /** One-row toolbar: a shorter search and an icon-only Filters button (name on hover). */
+  compact?: boolean;
 }) {
   const setCount = groups.reduce((n, g) => n + (selected[g.key]?.length ?? 0), 0);
   const chips = groups.flatMap((g) =>
@@ -75,8 +81,11 @@ export function FilterBar({
 
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={cn("flex flex-wrap items-center gap-2", leading && "lg:flex-nowrap")}>
+        {leading}
+        {leading && <span aria-hidden className="hidden flex-1 lg:block" />}
         <SearchPill
+          compact={compact}
           label={searchLabel}
           placeholder={searchPlaceholder}
           value={search}
@@ -87,13 +96,16 @@ export function FilterBar({
         {groups.length > 0 && (
           <Popover>
             <PopoverTrigger
+              aria-label={compact ? "Filters" : undefined}
+              title={compact ? "Filters" : undefined}
               className={cn(
-                "inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm font-semibold transition-colors",
+                "inline-flex h-10 items-center gap-2 rounded-full text-sm font-semibold transition-colors",
+                compact && !setCount ? "w-10 justify-center" : "px-3.5",
                 setCount ? "bg-ink text-shell" : "bg-soft hover:bg-line",
               )}
             >
               <ListFilter aria-hidden className="size-4" />
-              Filters
+              {!compact && "Filters"}
               {setCount > 0 && (
                 <span className="bg-shell text-ink rounded-full px-[7px] py-px text-xs tabular-nums">
                   {setCount}
@@ -138,7 +150,10 @@ export function FilterBar({
 
         {children}
 
-        <p className="text-mute ml-auto text-[13px] tabular-nums" aria-live="polite">
+        <p
+          className={cn("text-mute text-[13px] whitespace-nowrap tabular-nums", leading ? "ml-1" : "ml-auto")}
+          aria-live="polite"
+        >
           {shown} of {total}
           {countLabel ? ` ${countLabel}` : null}
         </p>
@@ -177,7 +192,9 @@ function SearchPill({
   placeholder,
   value,
   onChange,
+  compact = false,
 }: {
+  compact?: boolean;
   label: string;
   placeholder: string;
   value: string;
@@ -206,7 +223,12 @@ function SearchPill({
   }
 
   return (
-    <label className="bg-soft text-mute focus-within:outline-ink flex h-10 min-w-[180px] flex-[1_1_220px] items-center gap-2 rounded-full px-3.5 focus-within:outline-2 sm:flex-[0_1_280px]">
+    <label
+      className={cn(
+        "bg-soft text-mute focus-within:outline-ink flex h-10 min-w-[180px] flex-[1_1_220px] items-center gap-2 rounded-full px-3.5 focus-within:outline-2",
+        compact ? "sm:flex-[0_1_220px] lg:min-w-[150px]" : "sm:flex-[0_1_280px]",
+      )}
+    >
       <Search aria-hidden className="size-4 shrink-0" />
       <input
         type="search"

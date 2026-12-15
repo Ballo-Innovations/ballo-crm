@@ -11,6 +11,9 @@ import { z } from "zod";
 /** Who creates, generates and sends contracts (E7-02, E7-04, E7-07). */
 export const CONTRACT_ROLES: readonly Role[] = [Role.LEGAL, Role.MANAGER, Role.ADMIN];
 
+/** Who may change a draft's own wording, clause by clause; everyone else fills the blanks. */
+export const WORDING_ROLES: readonly Role[] = [Role.LEGAL, Role.ADMIN];
+
 export type MergeValues = Record<string, string>;
 
 export type MergeFieldKind = "text" | "money" | "date" | "number";
@@ -81,11 +84,6 @@ export const sendContractSchema = z.object({
 });
 export type SendContractInput = z.input<typeof sendContractSchema>;
 
-export const updateDraftSchema = z.object({
-  title: z.string().trim().max(160).optional().default(""),
-  values: z.record(z.string(), z.string().max(2000)),
-});
-
 export const reasonSchema = z.object({
   reason: z
     .string()
@@ -101,6 +99,13 @@ const templateBody = z
   .trim()
   .min(20, "Write the contract text.")
   .max(60_000, "Keep the template under 60,000 characters.");
+
+export const updateDraftSchema = z.object({
+  title: z.string().trim().max(160).optional().default(""),
+  values: z.record(z.string(), z.string().max(2000)),
+  /** The draft's own wording, when it was edited on the contract (Legal and admins). */
+  body: templateBody.optional(),
+});
 
 export const templateSchema = z.object({
   name: z.string().trim().min(2, "Name the template.").max(80, "Keep it under 80 characters."),
@@ -165,8 +170,12 @@ export type ContractDetail = ContractRow & {
   signers: SignerView[];
   createdAt: string;
   templateId: string;
+  /** The template version this contract was made from; null for the oldest ones. */
+  templateVersion: number | null;
   /** The template text this contract renders from (its own copy). */
   body: string;
+  /** True once the wording was edited on the contract and no longer matches its template. */
+  wordingChanged: boolean;
   values: MergeValues;
   fields: string[];
   terminatedAt: string | null;
@@ -179,13 +188,29 @@ export type ContractDetail = ContractRow & {
   events: ContractEvent[];
 };
 
-export type TemplateOption = { id: string; name: string; body: string; fields: string[] };
+export type TemplateOption = {
+  id: string;
+  name: string;
+  body: string;
+  fields: string[];
+  /** One line on what it is for, from its first paragraph. */
+  summary: string;
+};
 export type TemplateRow = TemplateOption & {
   version: number;
   archived: boolean;
   contracts: number;
   updatedAt: string;
 };
+/** One saved text of a template; `body` is null for versions saved before texts were kept. */
+export type TemplateVersion = {
+  version: number;
+  at: string;
+  by: string | null;
+  body: string | null;
+  current: boolean;
+};
+export type TemplateDetail = TemplateRow & { versions: TemplateVersion[] };
 export type AccountOption = { id: string; name: string };
 
 export type RenewalRow = ContractRow & {

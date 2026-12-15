@@ -31,6 +31,8 @@ import {
   renewalMark,
   renewalsDue,
   signingState,
+  templateSummary,
+  wordingDiffers,
   type ContractFilter,
   type ContractSort,
 } from "./service";
@@ -42,8 +44,10 @@ import type {
   MergeValues,
   RenewalRow,
   SigningView,
+  TemplateDetail,
   TemplateOption,
   TemplateRow,
+  TemplateVersion,
 } from "./types";
 import { CONTRACT_STATUS_LABEL } from "./types";
 
@@ -183,6 +187,7 @@ function eventsOf(
   for (const a of audit) {
     const after = (a.after ?? {}) as Record<string, unknown>;
     if (after.pdfKey) ev.push({ at: a.at, text: "PDF generated" });
+    if (after.wording) ev.push({ at: a.at, text: "Wording edited" });
     if (after.status === "SENT") ev.push({ at: a.at, text: "Sent for signature" });
     if (typeof after.resentTo === "string")
       ev.push({ at: a.at, text: `New link sent to ${after.resentTo}` });
@@ -220,6 +225,7 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
       mergeData: true,
       body: true,
       templateId: true,
+      templateVersion: true,
       createdAt: true,
       voidedAt: true,
       voidReason: true,
@@ -227,7 +233,7 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
       terminationReason: true,
       renewedFrom: { select: { id: true, title: true } },
       renewal: { select: { id: true, title: true, status: true } },
-      template: { select: { name: true, body: true } },
+      template: { select: { name: true, body: true, version: true } },
       signers: { orderBy: { order: "asc" } },
     },
   });
@@ -236,6 +242,11 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
   const now = new Date();
   const body = c.body ?? c.template.body;
   const values = mergeOf(c.mergeData);
+  // Only comparable while the template is still at the version the contract was made from.
+  const wordingChanged =
+    c.body !== null &&
+    c.templateVersion === c.template.version &&
+    wordingDiffers(c.body, c.template.body);
   const audit = await db.auditLog.findMany({
     where: { entity: "Contract", entityId: c.id },
     select: { at: true, after: true },
@@ -252,7 +263,9 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
     accountingRef: c.accountingRef,
     createdAt: c.createdAt.toISOString(),
     templateId: c.templateId,
+    templateVersion: c.templateVersion,
     body,
+    wordingChanged,
     values,
     fields: extractMergeFields(body),
     voidedAt: c.voidedAt?.toISOString() ?? null,
@@ -261,7 +274,21 @@ export async function getContract(user: SessionUser, id: string): Promise<Contra
     terminationReason: c.terminationReason,
     renewedFrom: c.renewedFrom,
     renewal: c.renewal,
-    risks: c.status === "DRAFT" ? contractRisks(values, c) : [],
+    risks:
+      c.status === "DRAFT"
+        ? [
+            ...(wordingChanged
+              ? [
+                  {
+                    key: "wording",
+                    level: "medium" as const,
+                    text: "The wording was edited on this contract and no longer matches the template.",
+                  },
+                ]
+              : []),
+            ...contractRisks(values, c),
+          ]
+        : [],
     events: eventsOf(c, audit),
     signers: c.signers.map((s) => {
       const state = signingState(s, c.status, c.signers, now);
@@ -324,6 +351,7 @@ export async function listTemplates(user: SessionUser): Promise<TemplateOption[]
     name: t.name,
     body: t.body,
     fields: extractMergeFields(t.body),
+    summary: templateSummary(t.body),
   }));
 }
 
@@ -339,11 +367,70 @@ export async function listTemplateRows(user: SessionUser): Promise<TemplateRow[]
     name: t.name,
     body: t.body,
     fields: extractMergeFields(t.body),
+    summary: templateSummary(t.body),
     version: t.version,
     archived: !!t.archivedAt,
     contracts: t._count.contracts,
     updatedAt: t.updatedAt.toISOString(),
   }));
+}
+
+/**
+ * One template for the studio, with its saved texts newest first. Older texts come from the
+ * audit trail, which keeps the text a version replaced; versions saved before that have none.
+ */
+export async function getTemplate(user: SessionUser, id: string): Promise<TemplateDetail | null> {
+  if (!can(user, "admin.manage")) return null;
+  const db = tenantDb(user.organisationId);
+  const t = await db.contractTemplate.findUnique({
+    where: { id },
+    include: { _count: { select: { contracts: true } } },
+  });
+  if (!t) return null;
+  const audit = await db.auditLog.findMany({
+    where: { entity: "ContractTemplate", entityId: t.id },
+    select: { at: true, before: true, after: true, actor: { select: { name: true } } },
+    orderBy: { at: "desc" },
+    take: 200,
+  });
+  const obj = (v: Prisma.JsonValue | null) =>
+    v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  // Each version's text is what the next save replaced; who and when come from the save that made it.
+  const made = new Map<number, { at: Date; by: string | null }>();
+  const texts = new Map<number, string>();
+  for (const a of audit) {
+    const before = obj(a.before);
+    const after = obj(a.after);
+    if (typeof after.version === "number" && !made.has(after.version)) {
+      made.set(after.version, { at: a.at, by: a.actor?.name ?? null });
+    }
+    if (typeof before.version === "number" && typeof before.body === "string") {
+      texts.set(before.version, before.body);
+    }
+  }
+  const versions: TemplateVersion[] = [];
+  for (let v = t.version; v >= 1; v--) {
+    const m = made.get(v);
+    versions.push({
+      version: v,
+      at: (m?.at ?? t.updatedAt).toISOString(),
+      by: m?.by ?? null,
+      body: v === t.version ? t.body : (texts.get(v) ?? null),
+      current: v === t.version,
+    });
+  }
+  return {
+    id: t.id,
+    name: t.name,
+    body: t.body,
+    fields: extractMergeFields(t.body),
+    summary: templateSummary(t.body),
+    version: t.version,
+    archived: !!t.archivedAt,
+    contracts: t._count.contracts,
+    updatedAt: t.updatedAt.toISOString(),
+    versions,
+  };
 }
 
 export async function getEmailTemplates(user: SessionUser): Promise<ContractEmailTemplates> {

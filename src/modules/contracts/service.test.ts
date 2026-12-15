@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  blocksToMarkdown,
   daysUntil,
   decodeSignaturePng,
   displayValues,
   extractMergeFields,
   fieldDef,
+  fieldUseCounts,
   fillTemplate,
   isoDate,
   markdownBlocks,
@@ -15,12 +17,16 @@ import {
   renderContract,
   renewalMark,
   renewalsDue,
+  splitFields,
   statusAfterSigning,
   stepIndex,
   storageKeys,
+  templateSummary,
+  termProgress,
   tokenState,
   unresolvedFields,
   validateMergeValues,
+  wordingDiffers,
 } from "./service";
 
 const BODY =
@@ -239,5 +245,68 @@ describe("renewals (E7-06)", () => {
   });
   it("isoDate prints the UTC day", () => {
     expect(isoDate(new Date("2027-03-04T23:00:00Z"))).toBe("2027-03-04");
+  });
+});
+
+describe("the contract as a sheet (contract page, new contract, template studio)", () => {
+  it("splits a line into plain runs and fields, in order", () => {
+    expect(splitFields("Between us and {{accountName}}, for {{ services }}.")).toEqual([
+      { text: "Between us and " },
+      { field: "accountName" },
+      { text: ", for " },
+      { field: "services" },
+      { text: "." },
+    ]);
+    expect(splitFields("{{annualValue}}")).toEqual([{ field: "annualValue" }]);
+    expect(splitFields("No fields")).toEqual([{ text: "No fields" }]);
+  });
+
+  it("writes blocks back as markdown that reads as the same blocks", () => {
+    const md =
+      "# Agreement\n\nBetween us and {{accountName}}.\n\n## Fees\n\n- {{annualValue}} a year\n- Paid {{paymentTerms}}\n\n---\n\nSigned by {{customerSignatory}}.";
+    const blocks = markdownBlocks(md);
+    expect(blocksToMarkdown(blocks)).toBe(md);
+    expect(markdownBlocks(blocksToMarkdown(blocks))).toEqual(blocks);
+  });
+
+  it("drops empty blocks and squeezes line breaks when writing markdown", () => {
+    expect(
+      blocksToMarkdown([
+        { kind: "h2", text: " Term " },
+        { kind: "p", text: "" },
+        { kind: "p", text: "From {{startDate}}\nto {{endDate}}." },
+      ]),
+    ).toBe("## Term\n\nFrom {{startDate}} to {{endDate}}.");
+  });
+
+  it("counts how often each field is used", () => {
+    expect(fieldUseCounts(BODY)).toEqual({ accountName: 2, services: 1, annualValue: 1 });
+  });
+
+  it("describes a template by its clauses, or its first paragraph with fields as labels, kept short", () => {
+    expect(templateSummary(BODY)).toBe(
+      "Between Infratel and customer name for services. customer name pays annual value.",
+    );
+    expect(templateSummary("# Only a heading")).toBe("");
+    expect(
+      templateSummary(
+        "# T\n\nBetween us.\n\n## 1. Services\n\nx\n\n## 2. Term\n\ny\n\n## Signatures\n\nz",
+      ),
+    ).toBe("Covers services, term.");
+    const long = templateSummary(`# T\n\n${"word ".repeat(60)}`);
+    expect(long.length).toBeLessThanOrEqual(110);
+    expect(long.endsWith("…")).toBe(true);
+  });
+
+  it("knows when a contract's wording has left its template, ignoring spacing", () => {
+    expect(wordingDiffers(BODY, `${BODY}\n\n`)).toBe(false);
+    expect(wordingDiffers(BODY, BODY.replace("pays", "owes"))).toBe(true);
+  });
+
+  it("says how far through its term a contract is", () => {
+    const c = { startDate: new Date("2027-01-01"), endDate: new Date("2027-12-31") };
+    expect(termProgress(c, new Date("2026-12-01"))).toBe(0);
+    expect(termProgress(c, new Date("2027-07-02T12:00:00Z"))).toBe(50);
+    expect(termProgress(c, new Date("2028-02-01"))).toBe(100);
   });
 });

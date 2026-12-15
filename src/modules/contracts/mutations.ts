@@ -55,6 +55,7 @@ import { objectStore, type ObjectStore } from "./storage";
 import {
   CONTRACT_ROLES,
   REQUIRED_TEMPLATE_FIELDS,
+  WORDING_ROLES,
   createContractSchema,
   emailTemplatesSchema,
   reasonSchema,
@@ -261,8 +262,18 @@ export async function updateDraft(user: SessionUser, id: string, input: unknown)
   });
   if (!c) throw notFound();
   assertAction(c.status, "edit");
+  // The wording itself is Legal's and the admins' to change; everyone else fills the blanks.
+  const current = bodyOf(c);
+  const reworded = data.body !== undefined && data.body !== current;
+  if (reworded) {
+    if (!WORDING_ROLES.includes(user.role)) {
+      throw new AppError("FORBIDDEN", "Only Legal and admins can change a contract's wording.");
+    }
+    checkTemplateBody(data.body!);
+  }
+  const body = reworded ? data.body! : current;
   const { currency } = await getOrganisationLocale(user.organisationId);
-  const checked = checkValues(bodyOf(c), data.values, currency);
+  const checked = checkValues(body, data.values, currency);
   return withAudit(
     {
       actor: user,
@@ -270,7 +281,12 @@ export async function updateDraft(user: SessionUser, id: string, input: unknown)
       entityId: c.id,
       action: "UPDATE",
       before: { title: c.title, values: c.mergeData, pdfKey: c.pdfKey },
-      after: { title: data.title || c.title, values: checked.values, pdfKey: null },
+      after: {
+        title: data.title || c.title,
+        values: checked.values,
+        pdfKey: null,
+        ...(reworded ? { wording: "edited" } : {}),
+      },
     },
     () =>
       db.contract.update({
@@ -282,6 +298,7 @@ export async function updateDraft(user: SessionUser, id: string, input: unknown)
           endDate: checked.endDate,
           mergeData: checked.values,
           pdfKey: null,
+          ...(reworded ? { body } : {}),
         },
         select: SAVED,
       }),
@@ -1019,8 +1036,13 @@ export async function updateTemplate(user: SessionUser, id: string, input: unkno
       entity: "ContractTemplate",
       entityId: t.id,
       action: "UPDATE",
-      before: { name: t.name, version: t.version },
-      after: { name: data.name, version: changed ? t.version + 1 : t.version },
+      // The old text is kept with the change: it is the template's version history.
+      before: { name: t.name, version: t.version, ...(changed ? { body: t.body } : {}) },
+      after: {
+        name: data.name,
+        version: changed ? t.version + 1 : t.version,
+        ...(changed ? { body: data.body } : {}),
+      },
     },
     () =>
       db.contractTemplate.update({

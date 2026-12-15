@@ -223,6 +223,88 @@ export function markdownBlocks(markdown: string): DocBlock[] {
   return blocks;
 }
 
+// ---------- The contract as a sheet you type on ----------
+
+export type DocSegment = { text: string } | { field: string };
+
+/** A line of template text as plain runs and merge fields, in order, for inline editing. */
+export function splitFields(text: string): DocSegment[] {
+  const out: DocSegment[] = [];
+  let last = 0;
+  for (const m of text.matchAll(FIELD)) {
+    if (m.index > last) out.push({ text: text.slice(last, m.index) });
+    out.push({ field: m[1]! });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last) });
+  return out;
+}
+
+/** Blocks back to the templates' markdown: `markdownBlocks(blocksToMarkdown(b))` gives `b`. */
+export function blocksToMarkdown(blocks: readonly DocBlock[]): string {
+  const lines: string[] = [];
+  let prev: DocBlock["kind"] | null = null;
+  for (const b of blocks) {
+    const text = b.kind === "hr" ? "" : b.text.replace(/\s+/g, " ").trim();
+    if (b.kind !== "hr" && !text) continue;
+    if (prev !== null && !(prev === "li" && b.kind === "li")) lines.push("");
+    lines.push(
+      b.kind === "hr"
+        ? "---"
+        : b.kind === "h1"
+          ? `# ${text}`
+          : b.kind === "h2"
+            ? `## ${text}`
+            : b.kind === "li"
+              ? `- ${text}`
+              : text,
+    );
+    prev = b.kind;
+  }
+  return lines.join("\n");
+}
+
+/** How many times a text uses each merge field. */
+export function fieldUseCounts(body: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const m of body.matchAll(FIELD)) out[m[1]!] = (out[m[1]!] ?? 0) + 1;
+  return out;
+}
+
+/** One line saying what a template is for: its clause headings, or its first paragraph. */
+export function templateSummary(body: string, max = 110): string {
+  const blocks = markdownBlocks(body);
+  // Clause headings tell two templates apart; opening paragraphs usually read the same.
+  const clauses = blocks
+    .flatMap((b) => (b.kind === "h2" ? [b.text.replace(/^\d+[.)]\s*/, "").trim()] : []))
+    .filter((t) => t && !/^signatures?$/i.test(t));
+  const first = blocks.find((b) => b.kind === "p");
+  if (clauses.length < 2 && (!first || first.kind !== "p")) return "";
+  const text =
+    clauses.length >= 2
+      ? `Covers ${clauses.map((t) => t.toLowerCase()).join(", ")}.`
+      : first && first.kind === "p"
+        ? first.text.replace(FIELD, (_w, name: string) => fieldDef(name).label.toLowerCase())
+        : "";
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+/** Whether a contract's wording is no longer its template's (spacing aside). */
+export function wordingDiffers(body: string, templateBody: string): boolean {
+  const flat = (s: string) => blocksToMarkdown(markdownBlocks(s));
+  return flat(body) !== flat(templateBody);
+}
+
+/** How far through its term a contract is today, 0 to 100. */
+export function termProgress(c: { startDate: Date; endDate: Date }, now: Date): number {
+  const span = c.endDate.getTime() + DAY_MS - c.startDate.getTime();
+  if (span <= 0) return 0;
+  return Math.min(
+    100,
+    Math.max(0, Math.round(((now.getTime() - c.startDate.getTime()) / span) * 100)),
+  );
+}
+
 /** Where a contract's files live in the bucket. */
 export const storageKeys = {
   pdf: (contractId: string) => `contracts/${contractId}/contract.pdf`,
