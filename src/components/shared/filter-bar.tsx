@@ -81,7 +81,7 @@ export function FilterBar({
 
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={cn("flex flex-wrap items-center gap-2", leading && "lg:flex-nowrap")}>
         {leading}
         {leading && <span aria-hidden className="hidden flex-1 lg:block" />}
         <SearchPill
@@ -151,7 +151,7 @@ export function FilterBar({
         {children}
 
         <p
-          className={cn("text-mute text-[13px] tabular-nums", leading ? "ml-1" : "ml-auto")}
+          className={cn("text-mute text-[13px] whitespace-nowrap tabular-nums", leading ? "ml-1" : "ml-auto")}
           aria-live="polite"
         >
           {shown} of {total}
@@ -226,7 +226,7 @@ function SearchPill({
     <label
       className={cn(
         "bg-soft text-mute focus-within:outline-ink flex h-10 min-w-[180px] flex-[1_1_220px] items-center gap-2 rounded-full px-3.5 focus-within:outline-2",
-        compact ? "sm:flex-[0_1_220px]" : "sm:flex-[0_1_280px]",
+        compact ? "sm:flex-[0_1_220px] lg:min-w-[150px]" : "sm:flex-[0_1_280px]",
       )}
     >
       <Search aria-hidden className="size-4 shrink-0" />

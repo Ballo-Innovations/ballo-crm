@@ -462,7 +462,7 @@ export function AccountsList({
             </div>
             <FilterBar
               searchLabel={`Search ${w("account", { plural: true, lower: true })}`}
-              searchPlaceholder={`Search ${w("account", { plural: true, lower: true })} or ${w("contact", { plural: true, lower: true })}`}
+              searchPlaceholder={`Search ${w("account", { plural: true, lower: true })}`}
               search={view.q}
               onSearchChange={(q) => go({ q })}
               groups={[
