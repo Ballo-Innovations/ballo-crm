@@ -15,10 +15,12 @@ import { PAGE_SETTINGS_PARAM, type PageSettingsTab } from "./page-settings-map";
  * actions opens the detail modal with only this page's settings as tabs, and a link to the rest.
  */
 export function PageSettingsDialog({
+  pageTitle,
   tabs,
   active,
   children,
 }: {
+  pageTitle: string;
   tabs: PageSettingsTab[];
   active: string | null;
   children: React.ReactNode;
@@ -37,8 +39,7 @@ export function PageSettingsDialog({
     [params, pathname],
   );
   const close = useCallback(() => router.replace(href(null), { scroll: false }), [href, router]);
-  const pageName = pathname.split("/")[1] ?? "";
-  const title = `${pageName.charAt(0).toUpperCase()}${pageName.slice(1)} settings`;
+  const title = `${pageTitle} settings`;
 
   return (
     <>
