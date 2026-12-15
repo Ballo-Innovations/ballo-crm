@@ -55,7 +55,13 @@ beforeAll(async () => {
   adminB = await b.user("admin", "ADMIN");
   leadA = (
     await a.db.lead.create({
-      data: { company: `${TAG} A lead`, phone: PHONE, status: "NEW", ownerId: adminA.id },
+      data: {
+        company: `${TAG} A lead`,
+        contactName: "Mutale Banda",
+        phone: PHONE,
+        status: "NEW",
+        ownerId: adminA.id,
+      },
     })
   ).id;
   const account = await a.db.account.create({
