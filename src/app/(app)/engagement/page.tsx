@@ -1,3 +1,4 @@
+import { PageSettings } from "@/app/(app)/settings/page-settings";
 import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
@@ -47,7 +48,7 @@ export default async function EngagementPage({
 
   return (
     <>
-      <SectionHeader />
+      <SectionHeader actions={<PageSettings user={user} page="/engagement" raw={raw} />} />
       <EngagementChartCard months={months} filtered={!!params.q || params.types.length > 0} />
       <EngagementConversionCard data={conversion} />
       <EngagementLog

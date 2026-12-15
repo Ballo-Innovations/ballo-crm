@@ -1,3 +1,4 @@
+import { PageSettings } from "@/app/(app)/settings/page-settings";
 import type { Metadata } from "next";
 import { forbidden, notFound, redirect } from "next/navigation";
 
@@ -54,7 +55,7 @@ export default async function RecordTypePage({ params, searchParams }: Props) {
 
   return (
     <>
-      <SectionHeader />
+      <SectionHeader actions={<PageSettings user={user} page="/records" raw={raw} />} />
       <RecordsList
         view={view}
         openId={openId}

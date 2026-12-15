@@ -23,6 +23,7 @@ import {
   renamePipelineAction,
   saveStageSettingsAction,
 } from "@/modules/pipeline/actions";
+import { useSettingsHref } from "@/components/settings/use-settings-href";
 import { stageFieldErrors } from "@/modules/pipeline/service";
 import {
   MAIN_PIPELINE,
@@ -31,9 +32,6 @@ import {
   type StageSettingsView,
 } from "@/modules/pipeline/types";
 
-/** Settings, Pipeline stages, on one pipeline (the main one has no parameter). */
-const pipelineHref = (key: string) =>
-  key === MAIN_PIPELINE ? "/settings?tab=stages" : `/settings?tab=stages&pl=${key}`;
 
 const FIX_TOAST = "stage-settings-errors";
 
@@ -78,6 +76,10 @@ export function StagesTab({ view }: { view: StageSettingsView | "error" }) {
  */
 function PipelinesCard({ view }: { view: StageSettingsView }) {
   const router = useRouter();
+  const settingsHref = useSettingsHref();
+  // One pipeline's stages (the main one has no parameter), on /settings or in a page's dialog.
+  const pipelineHref = (key: string) =>
+    key === MAIN_PIPELINE ? settingsHref("stages") : settingsHref("stages", { pl: key });
   const current = view.pipelines.find((p) => p.key === view.pipeline) ?? view.pipelines[0];
   const [mode, setMode] = useState<"idle" | "add" | "rename">("idle");
   const [name, setName] = useState("");

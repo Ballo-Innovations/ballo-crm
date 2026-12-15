@@ -1,3 +1,4 @@
+import { PageSettings } from "@/app/(app)/settings/page-settings";
 import { SectionHeader } from "@/components/shell/section-header";
 import { TeamPicker } from "@/components/teams/team-picker";
 import { scopeToTeam } from "@/modules/teams/queries";
@@ -140,7 +141,12 @@ export default async function AccountsPage({
   return (
     <>
       <SectionHeader
-        actions={<TeamPicker teams={user.role === "REP" ? [] : team.teams} value={team.teamId} />}
+        actions={
+          <div className="flex items-center gap-2">
+            <TeamPicker teams={user.role === "REP" ? [] : team.teams} value={team.teamId} />
+            <PageSettings user={user} page="/accounts" raw={raw} />
+          </div>
+        }
       />
       <Suspense fallback={null}>
         <CampaignPrompts

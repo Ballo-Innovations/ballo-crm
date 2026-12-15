@@ -1,3 +1,4 @@
+import { PageSettings } from "@/app/(app)/settings/page-settings";
 import { SectionHeader } from "@/components/shell/section-header";
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
@@ -144,7 +145,7 @@ export default async function IntelligencePage({
   return (
     <>
       <div className="flex flex-col gap-2">
-        <SectionHeader />
+        <SectionHeader actions={<PageSettings user={user} page="/intelligence" raw={params} />} />
         <p className="text-mute max-w-[62ch] text-sm">
           What the rules noticed in the pipeline, accounts, engagement and contracts, by the account
           it concerns. Refreshed every night.
