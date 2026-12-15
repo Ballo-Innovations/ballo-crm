@@ -271,11 +271,21 @@ export function fieldUseCounts(body: string): Record<string, number> {
   return out;
 }
 
-/** One line saying what a template is for: its first paragraph, with fields as their labels. */
+/** One line saying what a template is for: its clause headings, or its first paragraph. */
 export function templateSummary(body: string, max = 110): string {
-  const first = markdownBlocks(body).find((b) => b.kind === "p");
-  if (!first || first.kind !== "p") return "";
-  const text = first.text.replace(FIELD, (_w, name: string) => fieldDef(name).label.toLowerCase());
+  const blocks = markdownBlocks(body);
+  // Clause headings tell two templates apart; opening paragraphs usually read the same.
+  const clauses = blocks
+    .flatMap((b) => (b.kind === "h2" ? [b.text.replace(/^\d+[.)]\s*/, "").trim()] : []))
+    .filter((t) => t && !/^signatures?$/i.test(t));
+  const first = blocks.find((b) => b.kind === "p");
+  if (clauses.length < 2 && (!first || first.kind !== "p")) return "";
+  const text =
+    clauses.length >= 2
+      ? `Covers ${clauses.map((t) => t.toLowerCase()).join(", ")}.`
+      : first && first.kind === "p"
+        ? first.text.replace(FIELD, (_w, name: string) => fieldDef(name).label.toLowerCase())
+        : "";
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 

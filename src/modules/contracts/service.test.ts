@@ -283,11 +283,16 @@ describe("the contract as a sheet (contract page, new contract, template studio)
     expect(fieldUseCounts(BODY)).toEqual({ accountName: 2, services: 1, annualValue: 1 });
   });
 
-  it("describes a template by its first paragraph, fields as labels, kept short", () => {
+  it("describes a template by its clauses, or its first paragraph with fields as labels, kept short", () => {
     expect(templateSummary(BODY)).toBe(
       "Between Infratel and customer name for services. customer name pays annual value.",
     );
     expect(templateSummary("# Only a heading")).toBe("");
+    expect(
+      templateSummary(
+        "# T\n\nBetween us.\n\n## 1. Services\n\nx\n\n## 2. Term\n\ny\n\n## Signatures\n\nz",
+      ),
+    ).toBe("Covers services, term.");
     const long = templateSummary(`# T\n\n${"word ".repeat(60)}`);
     expect(long.length).toBeLessThanOrEqual(110);
     expect(long.endsWith("…")).toBe(true);
