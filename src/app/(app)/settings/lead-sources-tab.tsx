@@ -1,5 +1,6 @@
 "use client";
 
+import { useSettingsHref } from "@/components/settings/use-settings-href";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import type { ChannelProvider, ConnectionStatus } from "@prisma/client";
@@ -162,17 +163,21 @@ export function LeadSourcesTab({
   runs: SourceRunRow[] | "error" | null;
 }) {
   const router = useRouter();
+  const settingsHref = useSettingsHref();
   const pathname = usePathname();
   const search = useSearchParams();
-  const openKey = search.get("open");
+  // On /settings the open source is ?open=; in a page's settings dialog ?open= is that page's
+  // own record, so the source uses ?source= there.
+  const openParam = pathname.startsWith("/settings") ? "open" : "source";
+  const openKey = search.get(openParam);
   const [pendingOpen, startOpen] = useTransition();
   const [opening, setOpening] = useState<string | null>(null);
 
   function setOpen(key: string | null) {
     const next = new URLSearchParams(search);
     next.set("tab", "lead-sources");
-    if (key) next.set("open", key);
-    else next.delete("open");
+    if (key) next.set(openParam, key);
+    else next.delete(openParam);
     setOpening(key);
     startOpen(() => router.replace(`${pathname}?${next.toString()}`, { scroll: false }));
   }
@@ -210,11 +215,11 @@ export function LeadSourcesTab({
             Suggested leads
           </Link>
           . What you sell and to whom is your{" "}
-          <Link href="/settings?tab=lead-profile" className="text-ink font-semibold underline">
+          <Link href={settingsHref("lead-profile")} className="text-ink font-semibold underline">
             lead profile
           </Link>
           ; people who must not be contacted are on the{" "}
-          <Link href="/settings?tab=dnc" className="text-ink font-semibold underline">
+          <Link href={settingsHref("dnc")} className="text-ink font-semibold underline">
             do-not-contact list
           </Link>
           .

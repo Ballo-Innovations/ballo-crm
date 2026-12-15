@@ -158,7 +158,7 @@ export function BrutusFloatingButton({
       aria-label={setupUnfinished ? "Ask Brutus (setup not finished)" : "Ask Brutus"}
       aria-expanded={open}
       aria-controls="brutus"
-      className="group bg-card ring-signal hover:bg-soft focus-visible:bg-soft fixed right-4 bottom-4 z-40 flex h-11 items-center rounded-full px-[5px] text-sm font-semibold whitespace-nowrap shadow-lg ring-2 md:right-6 md:bottom-6"
+      className="group bg-card ring-signal hover:bg-soft focus-visible:bg-soft fixed right-4 bottom-4 z-40 flex h-11 items-center rounded-full px-[5px] text-sm font-semibold whitespace-nowrap shadow-lg ring-2 md:right-6 md:bottom-6 [body[data-modal=open]_&]:hidden"
     >
       <BrutusAvatar size={34} />
       {setupUnfinished && (

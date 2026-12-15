@@ -31,7 +31,7 @@ export function PageSettingsDialog({
   const href = useCallback(
     (tab: string | null) => {
       const q = new URLSearchParams(params);
-      for (const k of [PAGE_SETTINGS_PARAM, "pl", "ft"]) q.delete(k);
+      for (const k of [PAGE_SETTINGS_PARAM, "pl", "ft", "source"]) q.delete(k);
       if (tab) q.set(PAGE_SETTINGS_PARAM, tab);
       const qs = q.toString();
       return qs ? `${pathname}?${qs}` : pathname;

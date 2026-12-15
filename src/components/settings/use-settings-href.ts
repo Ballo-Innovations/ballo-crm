@@ -20,7 +20,7 @@ export function useSettingsHref() {
         return `/settings?${q}`;
       }
       const q = new URLSearchParams(params);
-      for (const k of [PAGE_SETTINGS_PARAM, "pl", "ft", "open"]) q.delete(k);
+      for (const k of [PAGE_SETTINGS_PARAM, "pl", "ft", "source", "open"]) q.delete(k);
       q.set(PAGE_SETTINGS_PARAM, tab);
       for (const [k, v] of Object.entries(extra)) q.set(k, v);
       return `${pathname}?${q}`;
