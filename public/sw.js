@@ -62,7 +62,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Build files are named by their content: the kept copy is always right.
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/pwa-icon-")) {
     event.respondWith(
       (async () => {
         const store = await caches.open(STATIC);
