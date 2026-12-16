@@ -3,12 +3,20 @@ import { describe, expect, it } from "vitest";
 import {
   applyCommand,
   availableActions,
+  CONSOLE_STATUS_LABEL,
+  consoleStatus,
   defaultWorkspaceName,
   extendedTrialEnd,
+  filterOrganisations,
+  looksLikeTest,
   normalisePromoCode,
   PROMO_CODE_PATTERN,
   promoCodeUsable,
   summarise,
+  trialDaysLeft,
+  trialEndsWithinWeek,
+  trialLeftLabel,
+  type ConsoleListFilter,
   type OrganisationState,
 } from "./service";
 import { consoleCommandSchema, promoCodeSchema } from "./types";
@@ -189,6 +197,101 @@ describe("summarise", () => {
       ]),
     ).toEqual({ total: 4, trialing: 2, active: 1, suspended: 1, readOnly: 1 });
     expect(summarise([])).toEqual({ total: 0, trialing: 0, active: 0, suspended: 0, readOnly: 0 });
+  });
+});
+
+describe("the list's filters (page review)", () => {
+  it("names each organisation's status the way the console shows it", () => {
+    expect(consoleStatus({ status: "TRIALING", access: "FULL" })).toBe("trialing");
+    expect(consoleStatus({ status: "TRIALING", access: "READ_ONLY" })).toBe("trialEnded");
+    expect(consoleStatus({ status: "ACTIVE", access: "FULL" })).toBe("active");
+    expect(consoleStatus({ status: "ACTIVE", access: "READ_ONLY" })).toBe("overdue");
+    expect(consoleStatus({ status: "SUSPENDED", access: "SUSPENDED" })).toBe("suspended");
+    expect(CONSOLE_STATUS_LABEL.trialEnded).toBe("Trial ended");
+    expect(CONSOLE_STATUS_LABEL.overdue).toBe("Payment overdue");
+  });
+
+  it("takes an organisation for a test only when test is a word of its own", () => {
+    const tests = [
+      ["Test", "test"],
+      ["Walk Test 390 Agro", "walk-test-390-agro"],
+      ["Kabwe Valley University (test 2)", "kabwe-valley-university-test-2"],
+      ["Chipata Clinic", "chipata-clinic-test"],
+      ["QA run", "test2"],
+    ];
+    for (const [name, slug] of tests) expect(looksLikeTest({ name, slug }), name).toBe(true);
+    const real = [
+      ["Testimony Church", "testimony-church"],
+      ["Contest Media", "contest-media"],
+      ["Latest Foods", "latest-foods"],
+      ["Kafue Connect", "kafue-connect"],
+    ];
+    for (const [name, slug] of real) expect(looksLikeTest({ name, slug }), name).toBe(false);
+    // Never BalloCRM's own organisation, whatever it is called.
+    expect(looksLikeTest({ name: "Ballo test bench", slug: "ballo" }, "ballo")).toBe(false);
+  });
+
+  it("finds a running trial that ends within the next seven days, and what is left", () => {
+    const trial = (days: number | null) => ({
+      status: "TRIALING" as const,
+      trialEndsAt: days === null ? null : later(days),
+    });
+    expect(trialEndsWithinWeek(trial(3), NOW)).toBe(true);
+    expect(trialEndsWithinWeek(trial(7), NOW)).toBe(true);
+    expect(trialEndsWithinWeek(trial(8), NOW)).toBe(false);
+    expect(trialEndsWithinWeek(trial(-1), NOW)).toBe(false);
+    expect(trialEndsWithinWeek(trial(null), NOW)).toBe(false);
+    expect(trialEndsWithinWeek({ status: "ACTIVE", trialEndsAt: later(3) }, NOW)).toBe(false);
+    expect(trialDaysLeft(later(3), NOW)).toBe(3);
+    expect(trialDaysLeft(new Date(NOW.getTime() + 5 * 3_600_000), NOW)).toBe(1);
+    expect(trialLeftLabel(1)).toBe("1 day left");
+    expect(trialLeftLabel(4)).toBe("4 days left");
+  });
+
+  it("filters by status, plan, search and the trial week, and hides tests unless asked", () => {
+    const row = (
+      name: string,
+      over: Partial<Parameters<typeof filterOrganisations>[0][number]> = {},
+    ) => ({
+      name,
+      slug: name.toLowerCase().replace(/\W+/g, "-"),
+      plan: "STARTER",
+      statusKey: "trialing" as const,
+      trialEndsThisWeek: false,
+      trialEndsAtMs: null,
+      test: false,
+      ...over,
+    });
+    const rows = [
+      row("Kafue Connect", { trialEndsThisWeek: true, trialEndsAtMs: 300 }),
+      row("Mukuba Traders", { plan: "GROWTH", statusKey: "active" }),
+      row("Walk Test Agro", { test: true, trialEndsThisWeek: true, trialEndsAtMs: 100 }),
+      row("Chipata Clinic", { trialEndsThisWeek: true, trialEndsAtMs: 200 }),
+      row("Spy Academy", { plan: "ENTERPRISE", statusKey: "suspended" }),
+    ];
+    const none: ConsoleListFilter = {
+      q: "",
+      statuses: [],
+      plans: [],
+      trialWeek: false,
+      showTests: false,
+    };
+    const names = (f: Partial<ConsoleListFilter>) =>
+      filterOrganisations(rows, { ...none, ...f }).map((r) => r.name);
+
+    expect(names({})).toEqual(["Kafue Connect", "Mukuba Traders", "Chipata Clinic", "Spy Academy"]);
+    expect(names({ showTests: true })).toHaveLength(5);
+    expect(names({ statuses: ["active", "suspended"] })).toEqual(["Mukuba Traders", "Spy Academy"]);
+    expect(names({ plans: ["GROWTH"] })).toEqual(["Mukuba Traders"]);
+    expect(names({ q: "  CHIP " })).toEqual(["Chipata Clinic"]);
+    expect(names({ q: "mukuba-traders" })).toEqual(["Mukuba Traders"]);
+    // The trial week: soonest end first.
+    expect(names({ trialWeek: true })).toEqual(["Chipata Clinic", "Kafue Connect"]);
+    expect(names({ trialWeek: true, showTests: true })).toEqual([
+      "Walk Test Agro",
+      "Chipata Clinic",
+      "Kafue Connect",
+    ]);
   });
 });
 

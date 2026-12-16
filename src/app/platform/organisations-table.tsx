@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Ban, Search } from "lucide-react";
+import { Ban, MoreHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { notify } from "@/components/feedback/notify";
@@ -9,10 +9,28 @@ import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { DockedDrawer, DockedSplit, useOpenParam } from "@/components/shared/docked-drawer";
+import { FilterBar } from "@/components/shared/filter-bar";
 import { EmptyState, ErrorState, NoResults } from "@/components/shared/page-states";
 import { Pill } from "@/components/shared/pills";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { consoleCommandAction } from "@/modules/platform/actions";
+import {
+  CONSOLE_STATUSES,
+  CONSOLE_STATUS_LABEL,
+  filterOrganisations,
+  type ConsoleStatus,
+} from "@/modules/platform/service";
 
 /** One organisation as the table shows it. Plain values only: dates are already written out. */
 export type ConsoleRow = {
@@ -22,14 +40,24 @@ export type ConsoleRow = {
   plan: string;
   planName: string;
   status: string;
+  /** The status as the console shows and filters it. */
+  statusKey: ConsoleStatus;
   access: string;
   trialEnds: string | null;
+  /** For the trial week, soonest first. */
+  trialEndsAtMs: number | null;
+  /** A running trial that ends within the next seven days. */
+  trialEndsThisWeek: boolean;
+  /** "3 days left", for a trial that ends this week. */
+  trialLeft: string | null;
   /** The end of the last paid month (E12-10), written out; null when nothing has been paid. */
   paidUntil: string | null;
   activeMembers: number;
   seats: number | null;
   created: string;
   actions: string[];
+  /** Looks like a test ("test" as a word of its own in its name or slug): hidden unless asked. */
+  test: boolean;
 };
 
 const PLAN_OPTIONS = [
@@ -39,20 +67,13 @@ const PLAN_OPTIONS = [
 ];
 const EXTEND_OPTIONS = [7, 14, 30];
 
-function statusLabel(row: ConsoleRow): string {
-  if (row.status === "SUSPENDED") return "Suspended";
-  if (row.status === "ACTIVE") return row.access === "READ_ONLY" ? "Payment overdue" : "Active";
-  return row.access === "READ_ONLY" ? "Trial ended" : "Trialing";
-}
-
 function StatusPill({ row }: { row: ConsoleRow }) {
-  const label = statusLabel(row);
   return (
     <Pill
       strong={row.status === "SUSPENDED"}
       className={cn(row.access === "READ_ONLY" && "border-ink")}
     >
-      {label}
+      {CONSOLE_STATUS_LABEL[row.statusKey]}
     </Pill>
   );
 }
@@ -63,7 +84,128 @@ function trialText(row: ConsoleRow): string {
   return row.trialEnds;
 }
 
-const COLUMNS: Column<ConsoleRow>[] = [
+type Command = { action: string; days?: number; plan?: string };
+
+/** Runs one console command (the same audited command as the drawer's), then says how it went. */
+function useConsoleCommand() {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  function run(id: string, command: Command, done: string, after?: () => void) {
+    start(async () => {
+      const res = await consoleCommandAction(id, command);
+      if (res.ok) {
+        notify.success(done);
+        router.refresh();
+      } else {
+        notify.error(res.error.message);
+      }
+      after?.();
+    });
+  }
+  return { busy, run };
+}
+
+const MENU_ITEM = "focus:bg-soft rounded-2xl px-3 py-2.5 text-sm font-medium";
+const MENU_LABEL = "text-mute px-3 pt-2 pb-1 text-xs font-semibold";
+
+/**
+ * Page review: a row's own actions (open, extend the trial, change the plan, suspend or
+ * reactivate), offered only where they apply. On a phone the row opens the drawer instead.
+ */
+function RowActions({
+  row,
+  busy,
+  onOpen,
+  onRun,
+  onSuspend,
+}: {
+  row: ConsoleRow;
+  busy: boolean;
+  onOpen: () => void;
+  onRun: (command: Command, done: string) => void;
+  onSuspend: () => void;
+}) {
+  const can = (action: string) => row.actions.includes(action);
+  return (
+    <span className="inline-flex" onClick={(e) => e.stopPropagation()}>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={`Actions for ${row.name}`}
+          disabled={busy}
+          className="hover:bg-card grid size-8 place-items-center rounded-full transition-colors disabled:opacity-40"
+        >
+          <MoreHorizontal className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="bg-card text-ink w-60 rounded-[18px] border-0 p-2 shadow-[0_18px_48px_rgb(0_0_0/0.16)]"
+        >
+          <DropdownMenuItem onSelect={onOpen} className={MENU_ITEM}>
+            Open
+          </DropdownMenuItem>
+          {can("extendTrial") && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className={MENU_LABEL}>Extend the trial</DropdownMenuLabel>
+              {EXTEND_OPTIONS.map((days) => (
+                <DropdownMenuItem
+                  key={days}
+                  aria-label={`Extend the trial by ${days} days`}
+                  onSelect={() =>
+                    onRun(
+                      { action: "extendTrial", days },
+                      `Trial of ${row.name} extended by ${days} days`,
+                    )
+                  }
+                  className={MENU_ITEM}
+                >
+                  {`By ${days} days`}
+                </DropdownMenuItem>
+              ))}
+            </>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel className={MENU_LABEL}>Plan</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={row.plan}
+            onValueChange={(plan) =>
+              plan !== row.plan &&
+              onRun(
+                { action: "changePlan", plan },
+                `${row.name} moved to ${PLAN_OPTIONS.find((p) => p.value === plan)?.label ?? plan}`,
+              )
+            }
+          >
+            {PLAN_OPTIONS.map((p) => (
+              <DropdownMenuRadioItem key={p.value} value={p.value} className={MENU_ITEM}>
+                {p.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          {(can("reactivate") || can("suspend")) && <DropdownMenuSeparator />}
+          {can("reactivate") && (
+            <DropdownMenuItem
+              onSelect={() => onRun({ action: "reactivate" }, `${row.name} reactivated`)}
+              className={MENU_ITEM}
+            >
+              Reactivate
+            </DropdownMenuItem>
+          )}
+          {can("suspend") && (
+            <DropdownMenuItem
+              onSelect={onSuspend}
+              className={cn(MENU_ITEM, "text-danger focus:text-danger")}
+            >
+              Suspend
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  );
+}
+
+const BASE_COLUMNS: Column<ConsoleRow>[] = [
   {
     key: "name",
     header: "Organisation",
@@ -78,7 +220,21 @@ const COLUMNS: Column<ConsoleRow>[] = [
   },
   { key: "plan", header: "Plan", cell: (o) => o.planName },
   { key: "status", header: "Status", cell: (o) => <StatusPill row={o} /> },
-  { key: "trial", header: "Trial ends", lowPriority: true, cell: trialText },
+  {
+    key: "trial",
+    header: "Trial ends",
+    lowPriority: true,
+    cell: (o) => (
+      <span className="leading-tight">
+        {trialText(o)}
+        {o.trialLeft && (
+          <span data-trial-left className="text-mute block text-xs">
+            {o.trialLeft}
+          </span>
+        )}
+      </span>
+    ),
+  },
   { key: "paid", header: "Paid until", lowPriority: true, cell: (o) => o.paidUntil ?? "-" },
   {
     key: "members",
@@ -90,18 +246,42 @@ const COLUMNS: Column<ConsoleRow>[] = [
   { key: "created", header: "Created", lowPriority: true, cell: (o) => o.created },
 ];
 
-/** The console's list of organisations, with the detail modal that holds the commands. */
+const FILTER_GROUPS = [
+  {
+    key: "status",
+    label: "Status",
+    options: CONSOLE_STATUSES.map((s) => ({ value: s, label: CONSOLE_STATUS_LABEL[s] })),
+  },
+  { key: "plan", label: "Plan", options: PLAN_OPTIONS },
+];
+
+/**
+ * The console's list of organisations, with the detail modal that holds the commands. Page
+ * review: filters by status and plan, a "Trial ends this week" view, test organisations hidden
+ * unless asked for, and each row's own actions.
+ */
 export function OrganisationsTable({ rows }: { rows: ConsoleRow[] | "error" }) {
   const router = useRouter();
   const [openId, setOpenId] = useOpenParam();
   const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<Record<string, string[]>>({});
+  const [trialWeek, setTrialWeek] = useState(false);
+  const [showTests, setShowTests] = useState(false);
+  const [suspending, setSuspending] = useState<ConsoleRow | null>(null);
+  const { busy, run } = useConsoleCommand();
 
-  const shown = useMemo(() => {
-    if (rows === "error") return [];
-    const q = query.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((o) => o.name.toLowerCase().includes(q) || o.slug.includes(q));
-  }, [rows, query]);
+  const all = useMemo(() => (rows === "error" ? [] : rows), [rows]);
+  const shown = useMemo(
+    () =>
+      filterOrganisations(all, {
+        q: query,
+        statuses: (selected.status ?? []) as ConsoleStatus[],
+        plans: selected.plan ?? [],
+        trialWeek,
+        showTests,
+      }),
+    [all, query, selected, trialWeek, showTests],
+  );
 
   if (rows === "error") {
     return (
@@ -111,43 +291,120 @@ export function OrganisationsTable({ rows }: { rows: ConsoleRow[] | "error" }) {
     );
   }
   const current = rows.find((o) => o.id === openId) ?? null;
+  const tests = rows.filter((o) => o.test).length;
+  const weekCount = rows.filter((o) => o.trialEndsThisWeek && (showTests || !o.test)).length;
+  const filtered = !!query.trim() || Object.values(selected).some((v) => v.length > 0);
+  const columns: Column<ConsoleRow>[] = [
+    ...BASE_COLUMNS,
+    {
+      key: "menu",
+      header: "",
+      hideOnPhone: true,
+      className: "w-px text-right",
+      cell: (o) => (
+        <RowActions
+          row={o}
+          busy={busy}
+          onOpen={() => setOpenId(o.id)}
+          onRun={(command, done) => run(o.id, command, done)}
+          onSuspend={() => setSuspending(o)}
+        />
+      ),
+    },
+  ];
+  const views: [boolean, string][] = [
+    [false, "All"],
+    [true, `Trial ends this week${weekCount ? ` · ${weekCount}` : ""}`],
+  ];
 
   return (
     <DockedSplit>
-      <section className="bg-card rounded-card min-w-0 flex-1 p-4 md:p-[26px]">
-        <label className="bg-soft mb-4 flex h-11 items-center gap-2.5 rounded-full px-4 md:max-w-[360px]">
-          <Search aria-hidden className="text-mute size-4 shrink-0" />
-          <span className="sr-only">Search organisations</span>
-          <input
-            type="text"
-            inputMode="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name or slug"
-            className="placeholder:text-mute min-w-0 flex-1 bg-transparent text-[15px] outline-none"
-          />
-        </label>
+      <section className="bg-card rounded-card flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-[26px]">
         {rows.length === 0 ? (
           <EmptyState
             title="No organisations yet"
             text="The first company to sign up will appear here."
             actions={null}
           />
-        ) : shown.length === 0 ? (
-          <NoResults
-            title="No organisation matches"
-            text={`Nothing has "${query.trim()}" in its name or slug.`}
-            onClear={() => setQuery("")}
-          />
         ) : (
-          <DataTable
-            label="Organisations"
-            rows={shown}
-            columns={COLUMNS}
-            getRowId={(o) => o.id}
-            openId={openId}
-            onRowClick={(o) => setOpenId(o.id)}
-          />
+          <>
+            <FilterBar
+              searchLabel="Search organisations"
+              searchPlaceholder="Search by name or slug"
+              search={query}
+              onSearchChange={setQuery}
+              groups={FILTER_GROUPS}
+              selected={selected}
+              onSelectedChange={(key, values) => setSelected((cur) => ({ ...cur, [key]: values }))}
+              shown={shown.length}
+              total={rows.length}
+              onClearAll={() => {
+                setQuery("");
+                setSelected({});
+                setTrialWeek(false);
+              }}
+              leading={
+                <nav aria-label="Organisation views" className="bg-soft flex rounded-full p-1">
+                  {views.map(([week, label]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={trialWeek === week}
+                      onClick={() => setTrialWeek(week)}
+                      className={cn(
+                        "h-9 rounded-full px-4 text-[13px] font-semibold whitespace-nowrap transition-colors",
+                        trialWeek === week ? "bg-ink text-shell" : "hover:bg-line",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </nav>
+              }
+            >
+              {tests > 0 && (
+                <label className="flex h-10 items-center gap-2 px-1 text-[13px]">
+                  <Switch
+                    checked={showTests}
+                    onCheckedChange={setShowTests}
+                    aria-describedby="console-test-rule"
+                  />
+                  {`Show ${tests} test ${tests === 1 ? "organisation" : "organisations"}`}
+                  <span id="console-test-rule" className="sr-only">
+                    Test organisations have the word test in their name or slug.
+                  </span>
+                </label>
+              )}
+            </FilterBar>
+            {shown.length === 0 ? (
+              <NoResults
+                title={
+                  trialWeek && !filtered ? "No trial ends this week" : "No organisation matches"
+                }
+                text={
+                  trialWeek && !filtered
+                    ? "Every running trial has more than seven days to go."
+                    : query.trim()
+                      ? `Nothing has "${query.trim()}" in its name or slug${showTests || !tests ? "" : ", among the organisations that are not tests"}.`
+                      : "No organisation has this status and plan."
+                }
+                onClear={() => {
+                  setQuery("");
+                  setSelected({});
+                  setTrialWeek(false);
+                }}
+              />
+            ) : (
+              <DataTable
+                label="Organisations"
+                rows={shown}
+                columns={columns}
+                getRowId={(o) => o.id}
+                openId={openId}
+                onRowClick={(o) => setOpenId(o.id)}
+              />
+            )}
+          </>
         )}
       </section>
       <DockedDrawer
@@ -168,30 +425,33 @@ export function OrganisationsTable({ rows }: { rows: ConsoleRow[] | "error" }) {
           )
         )}
       </DockedDrawer>
+      <ConfirmDialog
+        open={!!suspending}
+        onOpenChange={(open) => !open && setSuspending(null)}
+        title={`Suspend ${suspending?.name ?? "this organisation"}?`}
+        description="Nobody will be able to open it, and its API keys, webhooks and enquiry form will be refused. Its data is kept, and you can reactivate it at any time."
+        actionLabel="Suspend"
+        busyLabel="Suspending"
+        destructive
+        icon={Ban}
+        busy={busy}
+        onConfirm={() =>
+          suspending &&
+          run(suspending.id, { action: "suspend" }, `${suspending.name} suspended`, () =>
+            setSuspending(null),
+          )
+        }
+      />
     </DockedSplit>
   );
 }
 
-type Command = { action: string; days?: number; plan?: string };
-
 function OrganisationPanel({ row }: { row: ConsoleRow }) {
-  const router = useRouter();
-  const [busy, start] = useTransition();
   const [confirm, setConfirm] = useState<"suspend" | "endTrial" | null>(null);
   const can = (action: string) => row.actions.includes(action);
-
-  function run(command: Command, done: string) {
-    start(async () => {
-      const res = await consoleCommandAction(row.id, command);
-      if (res.ok) {
-        notify.success(done);
-        router.refresh();
-      } else {
-        notify.error(res.error.message);
-      }
-      setConfirm(null);
-    });
-  }
+  const command = useConsoleCommand();
+  const busy = command.busy;
+  const run = (c: Command, done: string) => command.run(row.id, c, done, () => setConfirm(null));
 
   return (
     <div className="flex flex-col gap-6">

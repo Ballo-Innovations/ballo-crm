@@ -25,6 +25,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   drawer. Below the list, ready-made rules for the organisation's pack (its own first, then
   general ones in its words; contract and renewal ones only while Contracts is on) are each added
   in one click, switched off, with Switch on in the toast, or all at once.
+- Platform console (page review): the organisations list filters by status (as the console
+  shows it, so "Trial ended" and "Payment overdue" are their own) and by plan, has a "Trial ends
+  this week" view (running trials that end within seven days, soonest first, with the days
+  left), and hides organisations that look like tests unless "Show test organisations" is on. A
+  test is an organisation with "test" as a word of its own in its name or slug ("Walk Test 390
+  Agro", "kabwe-valley-university-test-2"; never "Testimony Church" or BalloCRM's own). Each row
+  has its own menu (open, extend the trial, change the plan, suspend or reactivate), offering
+  only what applies and running the same audited commands as the drawer.
 
 ### Fixed
 
