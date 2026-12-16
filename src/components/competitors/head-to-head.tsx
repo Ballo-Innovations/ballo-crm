@@ -1,15 +1,22 @@
 import Link from "next/link";
 
 import { SectorName } from "@/components/sectors/sectors-provider";
+import type { Formatter } from "@/lib/format";
 import { rateLabel } from "@/modules/competitors/service";
 import type { HeadToHeadView } from "@/modules/competitors/types";
 
 /**
  * Insights tab (design E): our record against the competitor met most often in the win-rate
  * range. Win rate by sector shows only when it was met in more than one sector, and the loss
- * reason only when one was recorded.
+ * reason only when one was recorded. Dates read "15 Dec 2025" (page review).
  */
-export function HeadToHeadCard({ view }: { view: HeadToHeadView | null | "error" }) {
+export function HeadToHeadCard({
+  view,
+  fmt,
+}: {
+  view: HeadToHeadView | null | "error";
+  fmt: Formatter;
+}) {
   return (
     <section
       id="head-to-head"
@@ -23,7 +30,7 @@ export function HeadToHeadCard({ view }: { view: HeadToHeadView | null | "error"
         </h2>
         {view && view !== "error" && (
           <p className="text-mute text-[13px]">
-            {view.name}, {view.fromIso} to {view.toIso}
+            {view.name}, {fmt.day(view.fromIso)} to {fmt.day(view.toIso)}
           </p>
         )}
       </div>
@@ -48,10 +55,10 @@ export function HeadToHeadCard({ view }: { view: HeadToHeadView | null | "error"
                 {view.met.closed} {view.met.closed === 1 ? "deal" : "deals"}
               </p>
             </div>
-            <div className="bg-signal text-signal-fg rounded-[18px] p-4">
-              <p className="text-xs font-semibold tracking-[0.06em] uppercase opacity-70">We won</p>
+            <div className="bg-soft rounded-[18px] p-4">
+              <p className="text-mute text-xs font-semibold tracking-[0.06em] uppercase">We won</p>
               <p className="mt-1 text-2xl font-bold tabular-nums">{rateLabel(view.met)}</p>
-              <p className="text-xs opacity-70">
+              <p className="text-mute text-xs">
                 {view.met.won} of {view.met.closed}
               </p>
             </div>

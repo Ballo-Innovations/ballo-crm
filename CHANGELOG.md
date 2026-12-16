@@ -175,6 +175,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- Insights (page review): the Open now figure and the head to head's We won are plain cards, not
+  lime blocks. The date fields of the competitor win rates and of score calibration read
+  "15 Dec 2025" and open a calendar (a new shared `DateField`), and the head to head's range is
+  written the same way. The win-rate table fits its column instead of losing its last column.
+  While competitors are switched off, the head to head, the win rates and calibration's
+  competitor row are left out and the insights take the full width.
+
 - Dashboard, Team (page review): a column that is empty for everyone in view is left out (Target
   and Attained while nobody has a target, Activity while nobody logged any, and so on). One line
   says who has no target for the period, with Set targets for managers and admins, instead of
