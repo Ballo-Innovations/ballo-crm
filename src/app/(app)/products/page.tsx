@@ -12,7 +12,9 @@ import { countOpenGaps, listGaps } from "@/modules/answers/queries";
 import { GAP_EDITORS } from "@/modules/answers/types";
 import { listProducts } from "@/modules/cims/queries";
 import { getIndustryView } from "@/modules/industry/queries";
+import { word } from "@/modules/industry/service";
 import { listSheets } from "@/modules/knowledge/queries";
+import { catalogueIntro, sheetsIntro } from "@/modules/knowledge/service";
 import { getDiscountLimits } from "@/modules/quotes/queries";
 
 import { ProductsTab } from "./catalogue";
@@ -59,13 +61,21 @@ export default async function ProductsPage({
   ] as const;
   const industry = await getIndustryView(user.organisationId);
   const quotesOn = !industry.disabledFeatures.includes("quotes");
+  // Page review: one line saying what this view holds next to the other one.
+  const one = word(industry.vocabulary, "product", { lower: true });
+  const intro =
+    view === "sheets"
+      ? sheetsIntro(one, admin)
+      : view === "catalogue"
+        ? catalogueIntro(one, quotesOn)
+        : null;
 
   return (
     <>
       <SectionHeader />
       {views.length > 1 && (
         <nav
-          aria-label="Products views"
+          aria-label={`${word(industry.vocabulary, "product", { plural: true })} views`}
           className="bg-soft flex max-w-full gap-1 self-start overflow-x-auto rounded-full p-1"
         >
           {views.map(([key, label, href]) => (
@@ -82,6 +92,11 @@ export default async function ProductsPage({
             </Link>
           ))}
         </nav>
+      )}
+      {intro && (
+        <p className="text-mute max-w-[760px] text-sm leading-relaxed" data-products-intro>
+          {intro}
+        </p>
       )}
       {view === "catalogue" ? (
         <>

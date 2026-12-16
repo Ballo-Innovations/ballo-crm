@@ -2,6 +2,8 @@
 // questions. Pure rules: which sections are written, and how a search ranks the sheets.
 // Nothing here writes text: a section nobody filled in is "Not written yet", never invented.
 
+import { withArticle } from "@/modules/industry/service";
+
 export type SpecRow = { name: string; value: string };
 export type Faq = { question: string; answer: string };
 
@@ -161,4 +163,59 @@ export function searchSheets(sheets: readonly SearchableSheet[], query: string):
     });
   }
   return hits.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+}
+
+// ---------- The sheets list (page review) ----------
+
+export type SheetProgress = {
+  /** 0 to 1: the share of sections written, for the small bar. */
+  share: number;
+  label: string;
+  finished: boolean;
+  /** What a writer is offered on an unfinished sheet; null when finished or for readers. */
+  action: string | null;
+};
+
+const isFinished = (c: { done: number; total: number }) => c.total > 0 && c.done >= c.total;
+
+/** How a sheet's progress reads in the list: the bar's share, a short label and the next step. */
+export function sheetProgress(c: { done: number; total: number }, canEdit: boolean): SheetProgress {
+  const finished = isFinished(c);
+  const share = c.total > 0 ? Math.min(1, Math.max(0, c.done / c.total)) : 0;
+  const label =
+    c.done <= 0
+      ? "Not written yet"
+      : finished
+        ? `All ${c.total} written`
+        : `${c.done} of ${c.total} written`;
+  const action = !canEdit || finished ? null : c.done <= 0 ? "Write this sheet" : "Write the rest";
+  return { share, label, finished, action };
+}
+
+/** The line above the list: how many there are, how many are finished and how many are left. */
+export function sheetsSummary(
+  sheets: readonly { completeness: { done: number; total: number } }[],
+  noun: { one: string; many: string },
+): string {
+  const total = sheets.length;
+  const finished = sheets.filter((s) => isFinished(s.completeness)).length;
+  if (total === 0) return `No ${noun.many} yet`;
+  const what = `${total} ${total === 1 ? noun.one : noun.many}`;
+  if (finished === total)
+    return total === 1 ? `${what}, fully written` : `${what}, every sheet fully written`;
+  if (finished === 0)
+    return total === 1 ? `${what}, not fully written yet` : `${what}, none fully written yet`;
+  return `${what}: ${finished} fully written, ${total - finished} to finish`;
+}
+
+/** What the sheets are for, next to Catalogue and prices when the reader can open it. */
+export function sheetsIntro(one: string, catalogue: boolean): string {
+  const sheets = `Sheets are what your team and Brutus know about each ${one}: what it is, who it is for and the questions people ask.`;
+  return catalogue ? `${sheets} Prices are set in Catalogue and prices.` : sheets;
+}
+
+/** What the catalogue is for, and where the rest of what is known about each item goes. */
+export function catalogueIntro(one: string, discounts: boolean): string {
+  const prices = `Catalogue and prices sets each ${one}'s list price${discounts ? " and how far it may be discounted" : ""}.`;
+  return `${prices} What ${withArticle(one)} is and who it is for go in its sheet.`;
 }
