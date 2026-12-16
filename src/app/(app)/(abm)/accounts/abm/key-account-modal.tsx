@@ -116,10 +116,11 @@ export function KeyAccountModal({
           <div className="flex flex-col gap-3">
             {row && (
               <dl className="grid grid-cols-3 gap-2">
-                <Figure label="ARR" value={fmt.money(row.arr)} />
+                <Figure label="ARR" value={fmt.money(row.arr)} compact={fmt.moneyCompact(row.arr)} />
                 <Figure
                   label={`Open ${w("pipeline", { lower: true })}`}
                   value={fmt.money(row.pipeline)}
+                  compact={fmt.moneyCompact(row.pipeline)}
                   sub={`${row.openDeals} open ${w("deal", { lower: true, plural: row.openDeals !== 1 })}`}
                 />
                 <Figure label="Engagement" value={`${row.engagementScore} of 100`} />
@@ -225,11 +226,31 @@ export function KeyAccountModal({
   );
 }
 
-function Figure({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Figure({
+  label,
+  value,
+  compact,
+  sub,
+}: {
+  label: string;
+  value: string;
+  /** Shown on phones, where the exact amount does not fit a third of the width. */
+  compact?: string;
+  sub?: string;
+}) {
   return (
     <div className="bg-soft flex min-w-0 flex-col gap-0.5 rounded-2xl px-3 py-2.5">
       <dt className="text-mute truncate text-xs">{label}</dt>
-      <dd className="truncate text-sm font-bold tabular-nums">{value}</dd>
+      <dd className="truncate text-sm font-bold tabular-nums" title={value}>
+        {compact ? (
+          <>
+            <span className="sm:hidden">{compact}</span>
+            <span className="hidden sm:inline">{value}</span>
+          </>
+        ) : (
+          value
+        )}
+      </dd>
       {sub && <dd className="text-mute truncate text-xs">{sub}</dd>}
     </div>
   );

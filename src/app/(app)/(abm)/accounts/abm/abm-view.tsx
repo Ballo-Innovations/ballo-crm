@@ -232,7 +232,6 @@ export function AbmView({
     tier: t,
     rows: result.rows.filter((r) => r.tier === t),
   })).filter((g) => g.rows.length > 0);
-  const filtered = !!(view.q || view.tier.length || view.who === "me" || view.needs);
 
   return (
     <>
@@ -489,19 +488,6 @@ export function AbmView({
                   </section>
                 ))}
               </div>
-              {filtered && (
-                <p className="text-mute mt-3 text-xs">
-                  {result.total} of {result.grandTotal} key{" "}
-                  {w("account", { lower: true, plural: result.grandTotal !== 1 })} shown.{" "}
-                  <button
-                    type="button"
-                    onClick={resetAll}
-                    className="text-ink font-semibold underline-offset-4 hover:underline"
-                  >
-                    Show all
-                  </button>
-                </p>
-              )}
             </div>
           )}
         </LoadingVeil>
@@ -575,7 +561,7 @@ function MessageRole({ campaigns }: { campaigns: RoleCampaign[] }) {
             key={c.key}
             icon={Send}
             href={`/messages?campaign=${c.key}`}
-            hint={`${c.count} ${c.count === 1 ? "person" : "people"}: ${ROLE[c.role].toLowerCase()} on open ${w("deal", { lower: true, plural: true })}`}
+            hint={`${c.count} ${c.count === 1 ? "person" : "people"}: ${ROLE[c.role].toLowerCase()}s on open ${w("deal", { lower: true, plural: true })}`}
           >
             {c.title}
           </KitMenuItem>
