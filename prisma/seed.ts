@@ -14,7 +14,7 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-import { STARTER_TEMPLATES } from "../src/modules/templates/service";
+import { STARTER_TEMPLATES, templateKey } from "../src/modules/templates/service";
 
 import { buildDemo, demoStageHistory, demoSubscriptionStart, SEED_TODAY } from "./seed-demo";
 import {
@@ -241,10 +241,20 @@ async function main() {
     await db.objection.createMany({ data: playbook.objections });
   }
 
-  // Starter message templates (E14-04), three a channel; kept as they are if already there.
+  // Starter message templates (E14-04), three a channel; kept as they are if already there,
+  // under today's name or the one with the channel typed in ("SMS: first hello"). Names are
+  // unique per channel, so the seed no longer types the channel into them.
+  const keptTemplates = new Set(
+    (await db.messageTemplate.findMany({ where: ORG, select: { name: true, channel: true } })).map(
+      (t) => templateKey(t.channel, t.name),
+    ),
+  );
   for (const template of STARTER_TEMPLATES) {
+    if (keptTemplates.has(templateKey(template.channel, template.name))) continue;
     await db.messageTemplate.upsert({
-      where: { organisationId_name: { ...ORG, name: template.name } },
+      where: {
+        organisationId_channel_name: { ...ORG, channel: template.channel, name: template.name },
+      },
       update: {},
       create: template,
     });

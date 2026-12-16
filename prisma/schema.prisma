@@ -1600,7 +1600,8 @@ model MessageTemplate {
   waReason       String?
   waSubmittedAt  DateTime?
 
-  @@unique([organisationId, name])
+  /// Names are unique per channel: "First hello" may be an SMS and a WhatsApp template.
+  @@unique([organisationId, channel, name])
 }
 
 /// An ordered follow-up that stops when the person replies (E14-06).

@@ -11,9 +11,10 @@ import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
 import {
-  addStarterTemplates,
+  addStarterSet,
   createTemplate,
   deleteTemplate,
+  restoreTemplate,
   setTemplateActive,
   updateTemplate,
 } from "./mutations";
@@ -62,8 +63,14 @@ export async function deleteTemplateAction(id: string) {
   return run((user) => deleteTemplate(user, id));
 }
 
+/** Undo after Delete: the template comes back as it was. */
+export async function restoreTemplateAction(id: string) {
+  return run(async (user) => (await restoreTemplate(user, id)).id);
+}
+
+/** The starter set in the organisation's words (its pack's templates, or the general ones). */
 export async function addStarterTemplatesAction() {
-  return run((user) => addStarterTemplates(user));
+  return run((user) => addStarterSet(user));
 }
 
 /** The templates the composer offers for a channel and the record's stage. */
@@ -102,6 +109,7 @@ export async function sendTestEmailAction(id: string) {
   return run((user) => sendTestEmail(user, id), false);
 }
 
-export async function addCampaignTemplatesAction() {
-  return run((user) => addCampaignTemplates(user));
+/** Adds the picked campaigns' messages on the picked channels. */
+export async function addCampaignTemplatesAction(input: { keys: string[]; channels: string[] }) {
+  return run((user) => addCampaignTemplates(user, input));
 }

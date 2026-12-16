@@ -2,21 +2,25 @@
 
 import "server-only";
 
-import { Role, type Prisma } from "@prisma/client";
+import { Prisma, Role } from "@prisma/client";
 
 import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { accountReadFilter, assertCan, opportunityReadFilter, type RbacUser } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
+import { ROLE_LABEL } from "@/modules/cims/types";
 import { leadReadFilter } from "@/modules/pipeline/queries";
 import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 
-import { fieldLabel, mergeTemplate, templatesFor, type MergeContext } from "./service";
+import { fieldLabel, mergeTemplate, templatesFor, usageOf, type MergeContext } from "./service";
 import {
   composerQuerySchema,
+  readDesign,
   templateIdSchema,
   templateSubjectSchema,
+  type LibraryTemplate,
+  type PreviewPerson,
   type ResolvedTemplate,
   type TemplateRow,
   type TemplateSubject,
@@ -55,7 +59,7 @@ export function toTemplateRow(t: SavedTemplate): TemplateRow {
     ...t,
     stageKey: t.stageKey as TemplateRow["stageKey"],
     updatedAt: t.updatedAt.toISOString(),
-    design: Array.isArray(t.design) ? (t.design as TemplateRow["design"]) : null,
+    design: readDesign(t.design),
     waButtons: Array.isArray(t.waButtons) ? (t.waButtons as TemplateRow["waButtons"]) : null,
   };
 }
@@ -92,6 +96,74 @@ export async function listTemplates(user: RbacUser): Promise<TemplateRow[]> {
   }));
 }
 
+/**
+ * The library as the Templates page shows it: every template with its reply rate, the sequences
+ * and campaigns that send it, who wrote it and who changed it last.
+ */
+export async function listTemplateLibrary(user: RbacUser): Promise<LibraryTemplate[]> {
+  const rows = await listTemplates(user);
+  if (!rows.length) return [];
+  const db = tenantDb(user.organisationId);
+  const ids = rows.map((r) => r.id);
+  const hasVariants = { variants: { not: Prisma.DbNull } };
+  const [steps, campaigns, writers, changes] = await Promise.all([
+    db.sequenceStep.findMany({
+      where: { OR: [{ templateId: { in: ids } }, hasVariants] },
+      select: {
+        order: true,
+        templateId: true,
+        variants: true,
+        sequence: { select: { id: true, name: true } },
+      },
+    }),
+    db.campaign.findMany({
+      where: { OR: [{ templateId: { in: ids } }, hasVariants] },
+      select: {
+        id: true,
+        name: true,
+        templateId: true,
+        variants: true,
+        sentAt: true,
+        createdAt: true,
+      },
+    }),
+    db.messageTemplate.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, createdById: true },
+    }),
+    db.auditLog.findMany({
+      where: { entity: "MessageTemplate", entityId: { in: ids }, actorId: { not: null } },
+      orderBy: { at: "desc" },
+      distinct: ["entityId"],
+      select: { entityId: true, actorId: true },
+    }),
+  ]);
+  const people = [
+    ...new Set([...writers.map((w) => w.createdById), ...changes.map((c) => c.actorId)]),
+  ].filter((id): id is string => !!id);
+  const members = people.length
+    ? await db.membership.findMany({
+        where: { userId: { in: people } },
+        select: { userId: true, role: true, user: { select: { name: true } } },
+      })
+    : [];
+  const member = new Map(members.map((m) => [m.userId, m]));
+  const writerOf = new Map(writers.map((w) => [w.id, w.createdById]));
+  const changedBy = new Map(changes.map((c) => [c.entityId, c.actorId]));
+  const used = usageOf(steps, campaigns);
+  return rows.map((r) => {
+    const w = member.get(writerOf.get(r.id) ?? "");
+    const c = member.get(changedBy.get(r.id) ?? "");
+    return {
+      ...r,
+      stats: r.stats ?? { sent: 0, replied: 0 },
+      used: used.get(r.id) ?? [],
+      writer: w ? { name: w.user.name, role: ROLE_LABEL[w.role] } : null,
+      changedBy: c?.user.name ?? w?.user.name ?? null,
+    };
+  });
+}
+
 /** The templates a composer offers for a channel and, when the record has one, its stage. */
 export async function listComposerTemplates(user: RbacUser, raw: unknown): Promise<TemplateRow[]> {
   assertCan(user, "engagement.log");
@@ -106,7 +178,7 @@ export async function listComposerTemplates(user: RbacUser, raw: unknown): Promi
 const firstName = (name: string | null | undefined) => name?.trim().split(/\s+/)[0] ?? null;
 
 /** The newest open deal's product and amount speak for a contact's account. */
-const DEAL_FIELDS = { productCodes: true, amount: true } as const;
+const DEAL_FIELDS = { name: true, productCodes: true, amount: true } as const;
 
 async function productName(user: RbacUser, codes: readonly string[]): Promise<string | null> {
   const code = codes[0];
@@ -126,6 +198,20 @@ export async function mergeContextFor(
   user: RbacUser,
   subject: TemplateSubject,
 ): Promise<MergeContext> {
+  return { ...(await recordContext(user, subject)), senderName: await senderNameOf(user) };
+}
+
+/** {{sender_name}} is the person writing: the signed-in user. */
+async function senderNameOf(user: RbacUser): Promise<string | null> {
+  if ("name" in user && typeof user.name === "string") return user.name;
+  const me = await tenantDb(user.organisationId).user.findFirst({
+    where: { id: user.id },
+    select: { name: true },
+  });
+  return me?.name ?? null;
+}
+
+async function recordContext(user: RbacUser, subject: TemplateSubject): Promise<MergeContext> {
   const db = tenantDb(user.organisationId);
   if (subject.type === "contact") {
     const contact = await db.contact.findFirst({
@@ -154,6 +240,7 @@ export async function mergeContextFor(
       ownerName: contact.account.owner.name,
       product: deal ? await productName(user, deal.productCodes) : null,
       dealAmount: deal?.amount ?? null,
+      dealName: deal?.name ?? null,
       currency: (await getOrganisationLocale(user.organisationId)).currency,
     };
   }
@@ -193,8 +280,110 @@ export async function mergeContextFor(
     ownerName: deal.owner.name,
     product: await productName(user, deal.productCodes),
     dealAmount: deal.amount,
+    dealName: deal.name,
     currency: (await getOrganisationLocale(user.organisationId)).currency,
   };
+}
+
+const PREVIEW_PEOPLE = 3;
+
+/**
+ * Who the Templates page can fill a template in for ("Preview as"): the newest open deal, lead
+ * and contact the user may see, each with what a template would merge for them. An organisation
+ * with none yet gets one example, so the preview still reads like a message.
+ */
+export async function previewPeople(user: RbacUser): Promise<PreviewPerson[]> {
+  assertCan(user, "engagement.log");
+  const db = tenantDb(user.organisationId);
+  const [deal, lead, contact] = await Promise.all([
+    db.opportunity.findFirst({
+      where: { stage: OPEN_STAGE_FILTER, ...opportunityReadFilter(user) },
+      orderBy: { updatedAt: "desc" },
+      select: {
+        id: true,
+        stage: true,
+        account: {
+          select: {
+            name: true,
+            contacts: {
+              orderBy: { influence: "desc" },
+              take: 1,
+              select: { firstName: true, lastName: true, phone: true, email: true },
+            },
+          },
+        },
+      },
+    }),
+    db.lead.findFirst({
+      where: await leadReadFilter(user),
+      orderBy: { createdAt: "desc" },
+      select: { id: true, contactName: true, company: true, phone: true, email: true },
+    }),
+    db.contact.findFirst({
+      where: { account: accountReadFilter(user) },
+      orderBy: [{ influence: "desc" }, { id: "asc" }],
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        email: true,
+        account: { select: { name: true } },
+      },
+    }),
+  ]);
+  const out: PreviewPerson[] = [];
+  const name = (first: string, last: string | null) => [first, last].filter(Boolean).join(" ");
+  if (deal) {
+    const c = deal.account.contacts[0];
+    out.push({
+      key: `opportunity:${deal.id}`,
+      kind: "opportunity",
+      name: c ? name(c.firstName, c.lastName) : deal.account.name,
+      company: deal.account.name,
+      stageKey: deal.stage,
+      phone: c?.phone ?? null,
+      email: c?.email ?? null,
+      values: await mergeContextFor(user, { type: "opportunity", id: deal.id }),
+    });
+  }
+  if (lead) {
+    out.push({
+      key: `lead:${lead.id}`,
+      kind: "lead",
+      name: lead.contactName,
+      company: lead.company,
+      stageKey: null,
+      phone: lead.phone,
+      email: lead.email,
+      values: await mergeContextFor(user, { type: "lead", id: lead.id }),
+    });
+  }
+  if (contact) {
+    out.push({
+      key: `contact:${contact.id}`,
+      kind: "contact",
+      name: name(contact.firstName, contact.lastName),
+      company: contact.account.name,
+      stageKey: null,
+      phone: contact.phone,
+      email: contact.email,
+      values: await mergeContextFor(user, { type: "contact", id: contact.id }),
+    });
+  }
+  if (out.length) return out.slice(0, PREVIEW_PEOPLE);
+  return [
+    {
+      key: "example",
+      kind: "example",
+      name: "Chipo Banda",
+      company: null,
+      stageKey: null,
+      phone: "+260 97 000 0201",
+      email: "chipo.banda@example.com",
+      values: { contactFirstName: "Chipo", senderName: await senderNameOf(user) },
+    },
+  ];
 }
 
 /**
