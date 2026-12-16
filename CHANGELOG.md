@@ -14,6 +14,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   sheets get a "Write the rest" button on each unfinished one that opens it straight in the
   editor. One line under the tabs says what the sheets are for next to Catalogue and prices, and
   the count reads "11 products: 8 fully written, 3 to finish", all in the organisation's words.
+- Payments and Invoices (page review): a figure with nothing to show no longer reads K0 or
+  "from 0". The figures that have data stay, and one note in the rest of the row says the others
+  in words ("Nothing else due this month, nothing overdue and nothing waiting for approval on a
+  phone.") with the next date something is due and a button to open it, or the next useful
+  step. On first use the figures make way for the empty state.
 
 ### Fixed
 

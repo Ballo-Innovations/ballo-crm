@@ -16,6 +16,7 @@ import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { DockedDrawer, useOpenParam } from "@/components/shared/docked-drawer";
+import { FiguresRow, type QuietNote } from "@/components/shared/figures-row";
 import { FilterBar } from "@/components/shared/filter-bar";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { useFormat } from "@/components/shared/organisation-locale";
@@ -29,7 +30,10 @@ import {
   MOBILE_MONEY,
   PAYMENT_STATUS_LABEL,
   PLEDGE_STATUS_LABEL,
+  collectedLabel,
   methodLabel,
+  paymentFiguresWithData,
+  quietPaymentsLine,
   scheduleWords,
 } from "@/modules/payments/service";
 import type {
@@ -182,6 +186,67 @@ export function PaymentsView({
 
   const t = view.totals;
   const empty = view.total === 0 && !view.q;
+  // Page review: a figure with nothing to show is said in words, with what comes next.
+  const figures = paymentFiguresWithData(t);
+  const cards = {
+    collected: (
+      <KpiCard
+        icon={Wallet}
+        value={fmt.moneyCompact(t.collectedThisMonth)}
+        label={collectedLabel(t.collectedLastMonth, fmt.moneyCompact)}
+        highlight
+      />
+    ),
+    due: (
+      <KpiCard
+        icon={CalendarClock}
+        value={fmt.moneyCompact(t.dueThisMonth.amount)}
+        label={`Still due this month, from ${t.dueThisMonth.count}`}
+      />
+    ),
+    overdue: (
+      <KpiCard
+        icon={Clock}
+        value={fmt.moneyCompact(t.overdue.amount)}
+        label={`Overdue, from ${t.overdue.count}`}
+      />
+    ),
+    pending: (
+      <KpiCard
+        icon={Smartphone}
+        value={String(t.pending.count)}
+        label="Waiting for approval on a phone"
+      />
+    ),
+  };
+  const line = quietPaymentsLine(t, fmt.moneyCompact);
+  const next = view.next;
+  const quiet: QuietNote | null = line
+    ? next
+      ? {
+          line,
+          detail: `Next due ${fmt.day(next.dueAt, { year: true })}: ${fmt.money(next.amount)} from ${next.account}`,
+          action: (
+            <AppButton
+              variant="secondary"
+              size="sm"
+              aria-label={`Open ${next.purpose}`}
+              onClick={() => setOpenId(next.id)}
+            >
+              Open
+            </AppButton>
+          ),
+        }
+      : {
+          line,
+          detail:
+            view.canAdd && t.dueThisMonth.count + t.overdue.count === 0
+              ? `Add a ${words.one} to see what is due and when.`
+              : undefined,
+        }
+    : null;
+  // First use: nothing to count and nothing listed. The empty state below says what to do.
+  const showFigures = figures.length > 0 || !!next || !empty;
   const tabs: [PaymentsTab, string][] = [
     ["pledges", words.tab],
     ["payments", "Received"],
@@ -199,29 +264,13 @@ export function PaymentsView({
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard
-          icon={Wallet}
-          value={fmt.moneyCompact(t.collectedThisMonth)}
-          label={`Collected this month (${fmt.moneyCompact(t.collectedLastMonth)} last month)`}
-          highlight
+      {showFigures && (
+        <FiguresRow
+          label="Payment figures"
+          cards={figures.map((key) => ({ key, card: cards[key] }))}
+          quiet={quiet}
         />
-        <KpiCard
-          icon={CalendarClock}
-          value={fmt.moneyCompact(t.dueThisMonth.amount)}
-          label={`Still due this month, from ${t.dueThisMonth.count}`}
-        />
-        <KpiCard
-          icon={Clock}
-          value={fmt.moneyCompact(t.overdue.amount)}
-          label={`Overdue, from ${t.overdue.count}`}
-        />
-        <KpiCard
-          icon={Smartphone}
-          value={String(t.pending.count)}
-          label="Waiting for approval on a phone"
-        />
-      </div>
+      )}
       <section className="bg-card rounded-card flex flex-col gap-4 p-4 md:p-[26px]">
         {account && (
           <div className="bg-soft flex flex-wrap items-center justify-between gap-3 rounded-3xl px-4 py-3">

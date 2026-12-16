@@ -178,6 +178,78 @@ export function paymentTotals(input: TotalsInput, now: Date): PaymentTotals {
   };
 }
 
+/** The four figures above the payments lists, in the order they are shown. */
+export type PaymentFigure = "collected" | "due" | "overdue" | "pending";
+
+/**
+ * The figures that have something to show. One that would read K0 or "from 0" is left out, and
+ * quietPaymentsLine says it in words instead (page review: four zeros look broken).
+ */
+export function paymentFiguresWithData(t: PaymentTotals): PaymentFigure[] {
+  const has: [PaymentFigure, boolean][] = [
+    ["collected", t.collectedThisMonth > 0],
+    ["due", t.dueThisMonth.count > 0],
+    ["overdue", t.overdue.count > 0],
+    ["pending", t.pending.count > 0],
+  ];
+  return has.filter(([, yes]) => yes).map(([figure]) => figure);
+}
+
+/** "a, b and c", with a capital and a full stop: one sentence from its parts. */
+function sentence(parts: readonly string[]): string {
+  const list =
+    parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)}.`;
+}
+
+/**
+ * What the figures left out would have shown, in one sentence: "Nothing else due this month,
+ * nothing overdue and nothing waiting for approval on a phone." Null when every figure has
+ * something to show. `money` formats last month's takings when this month has none.
+ */
+export function quietPaymentsLine(
+  t: PaymentTotals,
+  money: (minor: number) => string,
+): string | null {
+  const parts: string[] = [];
+  const collected = t.collectedThisMonth > 0;
+  const due = t.dueThisMonth.count > 0;
+  const last = t.collectedLastMonth > 0 ? money(t.collectedLastMonth) : null;
+  if (!collected && !due) {
+    parts.push(
+      `nothing collected or due this month${last ? ` (${last} collected last month)` : ""}`,
+    );
+  } else if (!collected) {
+    parts.push(`nothing collected yet this month${last ? ` (${last} last month)` : ""}`);
+  } else if (!due) {
+    parts.push("nothing else due this month");
+  }
+  if (t.overdue.count === 0) parts.push("nothing overdue");
+  if (t.pending.count === 0) parts.push("nothing waiting for approval on a phone");
+  return parts.length ? sentence(parts) : null;
+}
+
+/** The label under this month's takings: "Collected this month (K4.5K last month)". */
+export function collectedLabel(lastMonth: number, money: (minor: number) => string): string {
+  return `Collected this month (${lastMonth > 0 ? money(lastMonth) : "nothing"} last month)`;
+}
+
+/**
+ * The next payment still to fall due: the active pledge with the earliest date that has not
+ * come yet. One already due or overdue is in the figures, not here. Null when none is set.
+ */
+export function nextCollection<T extends { status: PledgeStatus; nextDueAt: Date | null }>(
+  pledges: readonly T[],
+  now: Date,
+): T | null {
+  let next: T | null = null;
+  for (const p of pledges) {
+    if (dueState(p, now) !== "upcoming") continue;
+    if (!next || p.nextDueAt!.getTime() < next.nextDueAt!.getTime()) next = p;
+  }
+  return next;
+}
+
 export type StatementLine = {
   id: string;
   date: Date;
