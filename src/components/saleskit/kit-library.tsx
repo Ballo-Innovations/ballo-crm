@@ -40,6 +40,7 @@ import { SectionHeader } from "@/components/shell/section-header";
 import { cn } from "@/lib/utils";
 import { resolveGapAction } from "@/modules/answers/actions";
 import { setCompetitorActiveAction } from "@/modules/competitors/actions";
+import { withArticle } from "@/modules/industry/service";
 import { setMaterialRetiredAction } from "@/modules/materials/actions";
 import { KIND_LABEL } from "@/modules/materials/service";
 import type { MaterialRow } from "@/modules/materials/types";
@@ -545,7 +546,7 @@ function CoverageSection({
               <span className="text-right">Open {deals}</span>
             </div>
             {rowsP.map((r) => {
-              const name = r.name ?? `Not tied to a ${product}`;
+              const name = r.name ?? `Not tied to ${withArticle(product)}`;
               return (
                 <div
                   key={r.code ?? "none"}
@@ -830,7 +831,7 @@ function BattlecardsCard({
             Battlecards
           </h2>
           <p className="text-mute text-sm">
-            Shown in a {w("deal", { lower: true })} once the competitor is named.
+            Shown in {withArticle(w("deal", { lower: true }))} once the competitor is named.
           </p>
         </div>
         {canEdit && (
@@ -1570,9 +1571,10 @@ function KitModal({
   let subtitle: string | undefined;
   let lead: React.ReactNode = null;
   let body: React.ReactNode = null;
+  // A link to something deleted since (or a mistyped one) still opens, and says so.
   const gone = () => {
-    title = "This was removed";
-    subtitle = "Use Undo in the message at the bottom to bring it back.";
+    title = "This is no longer in the kit";
+    subtitle = "Someone may have deleted it. Close this to go back to the library.";
   };
   const productName = (code: string | null) =>
     lib.products.find((p) => p.code === code)?.name ?? code ?? "";
@@ -1763,7 +1765,7 @@ function KitModal({
         const scope = top.key
           ? `for ${byProduct ? productName(top.key) : sectorName(names, top.key)}`
           : byProduct
-            ? `not tied to a ${w("product", { lower: true })}`
+            ? `not tied to ${withArticle(w("product", { lower: true }))}`
             : `for any ${w("sector", { lower: true })}`;
         if (top.what === "ans") {
           const list = lib.objections.filter((o) =>

@@ -39,6 +39,7 @@ import {
   setCompetitorActiveAction,
   setDealCompetitorsAction,
 } from "@/modules/competitors/actions";
+import { withArticle } from "@/modules/industry/service";
 import { sendMaterialAction, setMaterialRetiredAction } from "@/modules/materials/actions";
 import { KIND_LABEL } from "@/modules/materials/service";
 import { stageName } from "@/modules/pipeline/service";
@@ -488,13 +489,13 @@ function AskAt({
     if (d.closed) {
       none = (
         <KitNone icon={ListChecks}>
-          Discovery questions are asked while a {w("deal", { lower: true })} is open.
+          Discovery questions are asked while {withArticle(w("deal", { lower: true }))} is open.
         </KitNone>
       );
     } else if (!d.hasProducts) {
       none = (
         <KitNone icon={ListChecks}>
-          Add a {w("product", { lower: true })} to this {w("deal", { lower: true })} to see the
+          Add {withArticle(w("product", { lower: true }))} to this {w("deal", { lower: true })} to see the
           questions to ask.
         </KitNone>
       );

@@ -20,6 +20,7 @@ import {
 } from "@/modules/competitors/actions";
 import type { Battlecard } from "@/modules/competitors/types";
 import { ACCEPT, ALLOWED_LABEL, MAX_FILE_BYTES, checkFile, sizeLabel } from "@/modules/files/service";
+import { withArticle } from "@/modules/industry/service";
 import { sendMaterialAction, updateMaterialAction } from "@/modules/materials/actions";
 import { KIND_LABEL, materialMessage } from "@/modules/materials/service";
 import type { MaterialRow } from "@/modules/materials/types";
@@ -583,7 +584,7 @@ export function MaterialForm({
           value={draft.productCodes}
           onChange={(v) => setDraft((d) => ({ ...d, productCodes: v }))}
           error={errors.productCodes}
-          hint={`Tied to a ${w("sector", { lower: true })} or ${w("product", { plural: true, lower: true })}, it is offered only where they match.`}
+          hint={`Tied to ${withArticle(w("sector", { lower: true }))} or ${w("product", { plural: true, lower: true })}, it is offered only where they match.`}
         />
       )}
       {committeeOn && (
