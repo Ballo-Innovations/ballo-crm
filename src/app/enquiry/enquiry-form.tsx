@@ -166,16 +166,21 @@ export function EnquiryForm({ view, slug }: { view: EnquiryView; slug?: string }
 
   /** What the form sends for the way they picked: only the fields they can see. */
   function payload(v: Values, p: ReplyPath): Record<string, string> {
-    const base = { path: p, contactName: v.contactName, consent: consent ? "on" : "" };
-    const grade = words.grades ? { grade: v.grade } : {};
-    if (p === "call") return { ...base, phone: v.phone, when: v.when, ...grade };
-    return {
-      ...base,
-      email: v.email,
-      message: v.message,
-      ...(words.company ? { company: v.company } : {}),
-      ...grade,
+    const out: Record<string, string> = {
+      path: p,
+      contactName: v.contactName,
+      consent: consent ? "on" : "",
     };
+    if (p === "call") {
+      out.phone = v.phone;
+      out.when = v.when;
+    } else {
+      out.email = v.email;
+      out.message = v.message;
+      if (words.company) out.company = v.company;
+    }
+    if (words.grades) out.grade = v.grade;
+    return out;
   }
 
   /** The same checks the server makes, so a field is fixed before anything is sent. */
