@@ -161,7 +161,8 @@ export function EnquiryForm({ view, slug }: { view: EnquiryView; slug?: string }
   const slot = callSlot(values.when, now, view.responseMinutes, view.hours, zone);
   const chat = whatsappLink(view.whatsapp, `Hello ${view.name}, ${words.ask}`);
   const shownNumber = view.whatsapp ? formatPhone(view.whatsapp) : "";
-  const callReceipt: CallReceipt | null = sent && sent.receipt.path === "call" ? sent.receipt : null;
+  const receipt = sent ? sent.receipt : null;
+  const callReceipt: CallReceipt | null = receipt?.path === "call" ? receipt : null;
 
   /** What the form sends for the way they picked: only the fields they can see. */
   function payload(v: Values, p: ReplyPath): Record<string, string> {
@@ -182,7 +183,7 @@ export function EnquiryForm({ view, slug }: { view: EnquiryView; slug?: string }
     const parsed = changing
       ? callChangeSchema.safeParse({ contactName: v.contactName, phone: v.phone, when: v.when })
       : enquirySchema.safeParse(payload(v, p));
-    const errs = parsed.success ? {} : fieldErrors(parsed.error);
+    const errs: Record<string, string> = parsed.success ? {} : fieldErrors(parsed.error);
     if (p === "call" && !callSlot(v.when, now, view.responseMinutes, view.hours, zone)) {
       errs.when = AFTERNOON_GONE;
     }
@@ -849,10 +850,10 @@ export function EnquiryForm({ view, slug }: { view: EnquiryView; slug?: string }
 
   const body = view.closed
     ? closedBody()
-    : sent && !changing
-      ? sent.receipt.path === "call"
-        ? callBody(sent.receipt, sent.cancelled, sent.note)
-        : emailBody(sent.receipt)
+    : sent && receipt && !changing
+      ? receipt.path === "call"
+        ? callBody(receipt, sent.cancelled, sent.note)
+        : emailBody(receipt)
       : formBody();
 
   return (
