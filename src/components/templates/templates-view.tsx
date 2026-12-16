@@ -708,7 +708,7 @@ export function TemplatesView({
           <div
             role="group"
             aria-label="Channel"
-            className="-mx-1 mb-3.5 flex gap-1.5 overflow-x-auto px-1 pb-1"
+            className="-mx-1 mb-3.5 flex shrink-0 gap-1.5 overflow-x-auto px-1 pb-1"
           >
             {(["ALL", ...CHANNEL_ORDER] as const).map((c) => {
               const on = filter.channel === c;

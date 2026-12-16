@@ -44,7 +44,7 @@ export function StudioView({ data, viewer }: { data: StudioData | "error"; viewe
     <div className="flex flex-col gap-4">
       <nav
         aria-label="Content studio"
-        className="bg-soft flex max-w-full gap-1 self-start overflow-x-auto rounded-full p-1"
+        className="bg-soft flex max-w-full shrink-0 gap-1 self-start overflow-x-auto rounded-full p-1"
       >
         {SECTIONS.map((s) => {
           const [label, Icon] = LABEL[s];

@@ -176,7 +176,7 @@ export function BrandStudio({
       <div
         role="group"
         aria-label="Parts of the brand kit"
-        className="bg-soft flex max-w-full gap-1 self-start overflow-x-auto rounded-full p-1"
+        className="bg-soft flex max-w-full shrink-0 gap-1 self-start overflow-x-auto rounded-full p-1"
       >
         {TABS.map((t) => (
           <button
