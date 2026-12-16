@@ -14,9 +14,17 @@ import { tenantDb } from "@/lib/tenant-db";
 import type { ExportPayment } from "@/modules/accountingexport/service";
 import { maskMsisdn } from "@/modules/billing/service";
 
-import { dueState, methodLabel, paymentTotals, statementOf, type PaymentTotals } from "./service";
+import {
+  dueState,
+  methodLabel,
+  nextCollection,
+  paymentTotals,
+  statementOf,
+  type PaymentTotals,
+} from "./service";
 import {
   PAGE_SIZE,
+  type NextCollection,
   type PaymentRow,
   type PaymentsParams,
   type PaymentsTab,
@@ -115,12 +123,15 @@ async function paidByPledge(user: SessionUser, ids: string[]) {
   );
 }
 
-/** The figures above the lists (and on the dashboard), over what the user may see. */
+/**
+ * The figures above the lists, over what the user may see, and the next payment still to fall
+ * due (said under a quiet month instead of zeros).
+ */
 export async function getPaymentTotals(
   user: SessionUser,
   now: Date = new Date(),
   accountId: string | null = null,
-): Promise<PaymentTotals> {
+): Promise<{ totals: PaymentTotals; next: NextCollection | null }> {
   assertCan(user, "records.view");
   const db = tenantDb(user.organisationId);
   const account = { ...accountReadFilter(user), ...(accountId ? { id: accountId } : {}) };
@@ -135,10 +146,29 @@ export async function getPaymentTotals(
     }),
     db.pledge.findMany({
       where: { account, status: "ACTIVE" },
-      select: { status: true, amount: true, nextDueAt: true },
+      select: {
+        id: true,
+        purpose: true,
+        status: true,
+        amount: true,
+        nextDueAt: true,
+        account: { select: { name: true } },
+      },
     }),
   ]);
-  return paymentTotals({ payments, pledges }, now);
+  const next = nextCollection(pledges, now);
+  return {
+    totals: paymentTotals({ payments, pledges }, now),
+    next: next?.nextDueAt
+      ? {
+          id: next.id,
+          purpose: next.purpose,
+          account: next.account.name,
+          amount: next.amount,
+          dueAt: next.nextDueAt,
+        }
+      : null,
+  };
 }
 
 /**
@@ -192,11 +222,12 @@ export async function getPaymentsView(
       }
     : {};
   const skip = (params.page - 1) * PAGE_SIZE;
-  const totals = await getPaymentTotals(user, now, params.account);
+  const { totals, next } = await getPaymentTotals(user, now, params.account);
   const base = {
     currency,
     mobileMoney: currency === DEFAULT_CURRENCY,
     totals,
+    next,
     tab: params.tab,
     q: params.q,
     statement,

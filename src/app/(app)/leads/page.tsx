@@ -12,11 +12,13 @@ import { can } from "@/lib/rbac";
 import { decodeFill } from "@/modules/assist/service";
 import {
   getLead,
+  getLeadListSummary,
   listAccountOptions,
+  listLeadBoard,
   listLeadOwnerOptions,
   listLeads,
 } from "@/modules/pipeline/queries";
-import { canEditLead, parseLeadListParams } from "@/modules/pipeline/service";
+import { canEditLead, leadPageSort, parseLeadListParams } from "@/modules/pipeline/service";
 import {
   countSuggested,
   getLeadReview,
@@ -44,7 +46,8 @@ export const metadata: Metadata = { title: "Leads" };
  * Leads (E1-01): search, status and sector filters, pages, all in the URL. `?open=new` opens
  * the drawer to add a lead; `?open=<id>` edits one. Reps see their team's leads and the
  * unassigned pool; they change their own and the pool. `?view=suggested` (or `rejected`) is the
- * review queue (E13-08), for anyone who can change leads.
+ * review queue (E13-08), for anyone who can change leads. The list puts the lead owed a reply
+ * first; `?layout=board` shows the statuses as columns (page review of 16 Dec 2026).
  */
 export default async function LeadsPage({
   searchParams,
@@ -120,11 +123,19 @@ export default async function LeadsPage({
     );
   }
 
+  const layout = raw.layout === "board" ? "board" : "list";
   const params = parseLeadListParams(raw, await sectorKeys(user));
   // E18-02: the list for one team, from ?team=.
   const team = await scopeToTeam(user, raw.team);
-  const [result, lead] = await Promise.all([
-    listLeads(team.user, params),
+  const now = new Date();
+  const [result, board, summary, lead] = await Promise.all([
+    layout === "list"
+      ? listLeads(team.user, { ...params, sort: leadPageSort(params) }).catch(() => "error" as const)
+      : null,
+    layout === "board"
+      ? listLeadBoard(team.user, params, { reviews }, now).catch(() => "error" as const)
+      : null,
+    layout === "list" ? getLeadListSummary(team.user, params, now).catch(() => null) : null,
     openId && openId !== "new" ? getLead(user, openId).catch(() => "error" as const) : null,
   ]);
   const canCreate = can(user, "records.edit");
@@ -132,7 +143,8 @@ export default async function LeadsPage({
     openId === "new" ? canCreate : !!lead && lead !== "error" && canEditLead(user, lead);
   const [accounts, owners] = await Promise.all([
     canEdit && openId !== "new" ? listAccountOptions(user) : [],
-    canEdit ? listLeadOwnerOptions(user) : [],
+    // the owner picker on each row and card, and the form's Owner field (managers only)
+    canCreate ? listLeadOwnerOptions(user) : [],
   ]);
 
   // E5-13: "Edit in form" on Brutus's confirm card opens the new-lead form with its values.
@@ -160,14 +172,23 @@ export default async function LeadsPage({
       </Suspense>
       {reviews && <LeadsTabs view="all" suggested={suggestedCount} />}
       <LeadsList
+        layout={layout}
         params={params}
         result={result}
+        board={board}
+        summary={summary}
         openId={openId}
         lead={lead}
         canCreate={canCreate}
         canEdit={canEdit}
+        canChange={canCreate}
+        canMessage={can(user, "engagement.log")}
+        reviews={reviews}
+        viewer={{ id: user.id, role: user.role, reportIds: user.reportIds ?? null }}
         accounts={accounts}
         owners={owners}
+        teamId={team.teamId}
+        serverNow={now.getTime()}
         fill={fill}
       />
     </>

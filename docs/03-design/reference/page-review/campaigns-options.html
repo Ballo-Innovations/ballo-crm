@@ -1,0 +1,1392 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campaigns - options</title>
+<link rel="stylesheet" href="shared/app.css">
+<style>
+/* ---------- Campaigns options: page styles (mock only, not part of the app) ---------- */
+.mi .mi__h { display: block; margin: 1px 0 0; font-size: 12px; font-weight: 500; color: var(--mute); white-space: normal; }
+.mi__grow { flex: 1; min-width: 0; }
+.mi--title { font-size: 12.5px; font-weight: 600; color: var(--mute); padding: 8px 12px 4px; cursor: default; white-space: normal; }
+.mi--title:hover { background: none; }
+.mi--danger { color: var(--danger); }
+.fpill--card { background: var(--card); }
+.fpill--card:hover { background: var(--line); }
+.fpill--card .fpill__n { background: var(--soft); }
+.seg--card { background: var(--card); }
+.segn { font-size: 11.5px; font-weight: 700; background: var(--soft); color: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 2px; }
+.seg--card .segn { background: var(--soft); }
+.seg button.on .segn { background: rgb(255 255 255 / .2); color: inherit; }
+:root[data-theme="dark"] .seg button.on .segn { background: rgb(0 0 0 / .15); }
+.ib[disabled] { opacity: .35; cursor: not-allowed; }
+
+/* status pill and small tags */
+.st { display: inline-flex; align-items: center; gap: 6px; height: 26px; border-radius: 999px; padding: 0 10px; font-size: 12.5px; font-weight: 500; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; flex: none; }
+.st svg.i { width: 13px; height: 13px; }
+.st--strong { background: var(--ink); color: var(--shell); box-shadow: none; }
+.st--mute { color: var(--mute); }
+.tg { display: inline-flex; align-items: center; gap: 4px; height: 20px; border-radius: 999px; padding: 0 7px; font-size: 11.5px; font-weight: 600; background: var(--card); color: var(--ink); white-space: nowrap; flex: none; }
+.tg svg.i { width: 11px; height: 11px; }
+.tg--danger { color: var(--danger); box-shadow: inset 0 0 0 1px currentColor; }
+
+/* channel icon circle (white inside soft rows) */
+.cic { width: 40px; height: 40px; border-radius: 50%; background: var(--soft); color: var(--ink); display: grid; place-items: center; flex: none; }
+.cic--lg { width: 48px; height: 48px; }
+.cic--lg svg.i { width: 20px; height: 20px; }
+.crow .cic, .brow .cic, .ag__r .cic, .play .cic, .prow2 .cic { background: var(--card); }
+
+/* row under the section tabs */
+.subbar { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; min-width: 0; }
+.subbar .sp { flex: 1; }
+.subbar .seg { flex: none; }
+.rules { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--mute); border-radius: 999px; padding: 6px 10px; white-space: nowrap; }
+.rules:hover { color: var(--ink); background: var(--card); }
+.rules svg.i { width: 15px; height: 15px; }
+
+/* list toolbar */
+.ctabs { margin-bottom: 14px; }
+.csearch { flex: 1 1 220px; max-width: 320px; }
+
+/* ---------- A: grouped by status ---------- */
+.grp + .grp { margin-top: 22px; }
+.grp__h { display: flex; align-items: center; gap: 8px; margin: 0 4px 10px; flex-wrap: wrap; }
+.grp__h h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.grp__s { margin-left: auto; font-size: 13px; color: var(--mute); }
+.grp__more { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 48px; border-radius: 16px; border: 1.5px dashed var(--bar2); color: var(--mute); font-size: 13.5px; font-weight: 600; }
+.grp__more:hover { color: var(--ink); border-color: var(--ink); }
+.crows { display: flex; flex-direction: column; gap: 8px; }
+.crow { display: grid; grid-template-columns: 40px minmax(0, 1fr) 360px 100px 34px; grid-template-areas: "ic main mid key more"; align-items: center; column-gap: 14px; background: var(--soft); border-radius: 16px; padding: 12px 14px; min-height: 76px; cursor: pointer; transition: background var(--t-fast); }
+.crow:hover { background: var(--line); }
+.crow > .cic { grid-area: ic; }
+.cr-main { grid-area: main; min-width: 0; }
+.cr-mid { grid-area: mid; min-width: 0; }
+.cr-key { grid-area: key; justify-self: end; text-align: right; }
+.cr-more { grid-area: more; }
+.cr-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cr-name b { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cr-main small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr-key b { display: block; font-size: 20px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cr-key small { display: block; font-size: 12px; color: var(--mute); white-space: nowrap; }
+.cr-more .ib, .b-more .ib { background: var(--card); }
+.cr-more .ib:hover, .b-more .ib:hover { background: var(--shell); }
+.crow--stop { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); }
+.crow--stop:hover { background: var(--soft); }
+.crow--stop .cic { background: var(--soft); }
+.mf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.mf__c { min-width: 0; display: flex; flex-direction: column; }
+.mf__n { font-size: 15px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.mf__l { font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mf__b { height: 4px; border-radius: 999px; background: var(--card); margin-top: 5px; overflow: hidden; }
+.mf__b > i { display: block; height: 100%; border-radius: 999px; background: var(--chart-2); }
+.mf__c--hi .mf__n { font-weight: 700; }
+.mf__c--hi .mf__b > i { background: var(--ink); }
+.prg__t { font-size: 13.5px; }
+.prg__t b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.prg .bar { background: var(--card); margin: 6px 0 5px; }
+.prg small, .info small { display: block; font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.info b { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; }
+.info b svg.i { width: 15px; height: 15px; }
+.info--mute b { color: var(--mute); font-weight: 500; }
+@media (max-width: 1260px) { .crow { grid-template-columns: 40px minmax(0, 1fr) 300px 92px 34px; } .mf { gap: 8px; } }
+@media (max-width: 1100px) {
+  .crow { grid-template-columns: 40px minmax(0, 1fr) auto 34px; grid-template-areas: "ic main key more" "mid mid mid mid"; row-gap: 12px; }
+}
+
+/* ---------- the campaign itself: modal (A, B) and panel (C) ---------- */
+.dxm { width: min(760px, 100%); }
+.dx__head { display: flex; align-items: flex-start; gap: 14px; }
+.dx__ti { flex: 1; min-width: 0; }
+.dx__ti h2 { margin: 2px 0 0; font-size: 21px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }
+.dx__ti p { margin: 3px 0 0; font-size: 13.5px; color: var(--mute); }
+.dx__tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
+.dx__ban { display: flex; gap: 12px; align-items: flex-start; background: var(--soft); border-radius: 18px; padding: 12px 14px; margin-top: 14px; font-size: 13.5px; color: var(--mute); line-height: 1.45; }
+.dx__ban > svg.i { margin-top: 2px; color: var(--ink); }
+.dx__ban b { display: block; font-size: 14.5px; color: var(--ink); font-weight: 600; }
+.dx__ban .grow { flex: 1; min-width: 0; }
+.dx__ban .bar { background: var(--card); margin-top: 8px; }
+.dx__ban--act { flex-wrap: wrap; margin-top: 12px; }
+.dx__ban__acts { display: flex; gap: 6px; flex-wrap: wrap; align-self: center; }
+.dx__tabs { margin-top: 16px; }
+.dx__body { margin-top: 14px; }
+.dx__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.dx__grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.dx__box { background: var(--soft); border-radius: 18px; padding: 14px 16px; min-width: 0; }
+.dx h3 { font-size: 14px; font-weight: 600; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dx h3 svg.i { width: 15px; height: 15px; }
+.h3__s { font-size: 12.5px; font-weight: 500; color: var(--mute); }
+.dx__n { margin-left: auto; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dx__n.neg { color: var(--danger); }
+.dx__p { margin: 0; font-size: 13.5px; color: var(--mute); line-height: 1.5; }
+.dx__note { display: flex; align-items: center; gap: 8px; margin: 14px 2px 0; font-size: 13px; color: var(--mute); }
+.dx__note svg.i { width: 15px; height: 15px; flex: none; }
+.ff__r { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; padding: 4px 0; }
+.ff__r span { color: var(--mute); min-width: 0; }
+.ff__r b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ff__r b.neg { color: var(--danger); }
+.ff__tot { border-top: 1px solid var(--bar2); margin-top: 6px; padding-top: 9px; }
+.ff__tot span { color: var(--ink); font-weight: 600; }
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; font-size: 13.5px; margin: 0; }
+.kv dt { color: var(--mute); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.dx__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.dx__foot .sp { flex: 1; }
+.dx__hint { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mute); }
+.dx__hint svg.i { width: 15px; height: 15px; flex: none; }
+/* funnel: the kit's bold-pill funnel, the outcome picked out in ink */
+.fn { display: flex; flex-direction: column; gap: 6px; }
+.fn__r { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.fn__l { width: 92px; flex: none; color: var(--mute); }
+.fn__t { flex: 1; min-width: 0; }
+.fn__b { height: 30px; min-width: 46px; border-radius: 999px; background: var(--chart-3); display: flex; align-items: center; justify-content: flex-end; padding: 0 10px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.fn__r:last-child .fn__b { background: var(--ink); color: var(--shell); }
+.fn__rate { width: 62px; flex: none; text-align: right; font-size: 11.5px; color: var(--mute); line-height: 1.2; }
+.fn__rate b { display: block; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* A/B bars */
+.ab { display: flex; flex-direction: column; gap: 8px; }
+.ab__r { display: grid; grid-template-columns: 84px minmax(0, 1fr) 84px; gap: 10px; align-items: center; font-size: 13px; }
+.ab__k { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; white-space: nowrap; }
+.ab__k svg.i { width: 13px; height: 13px; }
+.ab__b { height: 22px; border-radius: 999px; background: var(--card); overflow: hidden; }
+.ab__b > i { display: block; height: 100%; border-radius: 999px; background: var(--chart-2); }
+.ab__r--lead .ab__b > i { background: var(--ink); }
+.ab__v { text-align: right; font-size: 12px; color: var(--mute); line-height: 1.2; white-space: nowrap; }
+.ab__v b { display: block; font-size: 13.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ab__note { margin: 10px 0 0; font-size: 13px; color: var(--mute); line-height: 1.45; }
+.ab__note b { color: var(--ink); }
+.ab__acts { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+/* people */
+.pf { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; }
+.pf::-webkit-scrollbar { display: none; }
+.pf .fpill { height: 34px; font-size: 13px; padding: 0 12px; }
+.pp { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.pp__r { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--soft); border-radius: 14px; padding: 8px 12px; }
+.pp__r .av { background: var(--card); }
+.pp__r .cell-main b { font-size: 13.5px; }
+.pp__s { text-align: right; font-size: 12px; color: var(--mute); white-space: nowrap; line-height: 1.3; }
+.pp__s b { display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 13px; color: var(--ink); font-weight: 600; }
+.pp__s b.neg { color: var(--danger); }
+.pp__more { font-size: 12.5px; color: var(--mute); margin: 10px 4px 0; }
+/* message */
+.msgs { display: flex; flex-direction: column; gap: 12px; }
+.msg { background: var(--soft); border-radius: 18px; padding: 14px 16px; }
+.msg__h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12.5px; color: var(--mute); font-weight: 600; }
+.msg__subj { font-weight: 600; font-size: 14.5px; margin-bottom: 6px; }
+.msg__body { font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mfc { display: inline-block; border-radius: 999px; padding: 0 8px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-size: 12.5px; font-weight: 600; white-space: nowrap; line-height: 21px; }
+.msg__bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.msg__bar .sp { flex: 1; }
+.msg__meta { margin-top: 14px; }
+
+/* confirm dialog: centred card, the safe choice on the left */
+.scrim--top { z-index: 66; }
+.cfm { width: min(440px, 100%); border-radius: 28px; position: relative; }
+.cfm__ic { width: 48px; height: 48px; border-radius: 50%; background: color-mix(in srgb, var(--danger) 12%, var(--card)); color: var(--danger); display: grid; place-items: center; margin-bottom: 14px; }
+.cfm__ic svg.i { width: 20px; height: 20px; }
+.cfm h2 { margin: 0 0 6px; padding-right: 40px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.cfm p { margin: 0; font-size: 14px; color: var(--mute); line-height: 1.5; }
+.cfm .dlg__x { position: absolute; top: 18px; right: 18px; }
+.cfm__acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 22px; flex-wrap: wrap; }
+.btn--red { background: var(--danger); color: #fff; }
+.btn--red:hover { opacity: .92; }
+:root[data-theme="dark"] .btn--red { color: #1a1a17; }
+
+/* new campaign, step 1 */
+.ncm { width: min(660px, 100%); }
+.steps { display: flex; gap: 6px; margin: -4px 0 16px; flex-wrap: wrap; }
+.step { display: inline-flex; align-items: center; gap: 6px; height: 28px; border-radius: 999px; padding: 0 12px 0 4px; font-size: 12.5px; font-weight: 600; background: var(--soft); color: var(--mute); }
+.step i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--card); font-style: normal; font-size: 11px; }
+.step.on { background: var(--ink); color: var(--shell); }
+.step.on i { background: var(--shell); color: var(--ink); }
+.ncm__h { font-size: 13px; font-weight: 600; color: var(--mute); margin: 0 0 8px 4px; }
+.plays { display: flex; flex-direction: column; gap: 8px; }
+.play { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; text-align: left; background: var(--soft); border-radius: 16px; padding: 10px 14px 10px 10px; transition: background var(--t-fast); }
+.play:hover { background: var(--line); }
+.play.on { box-shadow: inset 0 0 0 2px var(--ink); }
+.play .cell-main b { white-space: normal; }
+.play .cell-main small { white-space: normal; }
+.play__n { text-align: right; font-size: 13px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.play__n small { display: block; font-size: 11.5px; color: var(--mute); font-weight: 500; }
+.ncm__row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.ncm__row .flabel { margin: 0 2px 0 4px; }
+.ncm__hint { display: flex; gap: 8px; align-items: flex-start; margin: 14px 2px 0; font-size: 13px; color: var(--mute); line-height: 1.45; }
+.ncm__hint svg.i { width: 15px; height: 15px; margin-top: 1px; flex: none; }
+
+/* ---------- B: results first ---------- */
+.rq { display: flex; align-items: center; gap: 14px; background: #0d0d0d; color: #f4f3ee; border-radius: 22px; padding: 12px 12px 12px 14px; margin-bottom: 16px; }
+:root[data-theme="dark"] .rq { background: #050505; box-shadow: inset 0 0 0 1px #2a2a2a; }
+.rq__ic { width: 40px; height: 40px; border-radius: 50%; background: #2a2a26; color: #f4f3ee; display: grid; place-items: center; flex: none; }
+.rq__t { flex: 1; min-width: 0; font-size: 13.5px; color: #b9b6ac; }
+.rq__t b { display: block; font-size: 15.5px; font-weight: 600; color: #f4f3ee; }
+.rq .btn { background: #f4f3ee; color: #0d0d0d; }
+.rq .btn:hover { background: #fff; }
+.bkpis { margin-bottom: 16px; }
+.b-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; align-items: stretch; }
+.b-grid > .card + .card { margin-top: 0; }
+.b-grid--top { align-items: start; }
+.b-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.b-col > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+.best { align-items: center; }
+.best .ring { width: 112px; height: 112px; }
+.best__t { flex: 1; min-width: 0; }
+.best__acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.best__more { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid rgb(255 255 255 / .14); font-size: 13.5px; color: #c9c6bc; }
+.best__more b { color: #f4f3ee; }
+.abx__i { padding: 14px 0 0; margin-top: 14px; border-top: 1px solid var(--line); }
+.abx__i:first-of-type { padding-top: 0; margin-top: 0; border-top: 0; }
+.abx__h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-width: 0; }
+.abx__h b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.abx .ab__b { background: var(--soft); }
+.prow2 { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; background: var(--soft); border-radius: 16px; padding: 10px 12px; }
+.prow2 + .prow2 { margin-top: 8px; }
+.prow2 .cell-main small { white-space: normal; }
+.prow2__n { text-align: right; font-size: 13px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.prow2__n small { display: block; font-size: 11.5px; color: var(--mute); font-weight: 500; }
+.prow2 .btn { background: var(--card); }
+.prow2 .btn:hover { background: var(--line); }
+.pers { display: flex; flex-direction: column; gap: 4px; }
+.pers__r { display: grid; grid-template-columns: 32px minmax(0, 1fr) 132px; gap: 12px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--line); }
+.pers__r:first-child { border-top: 0; }
+.pers__r .cell-main b { font-size: 14px; }
+.rate { display: flex; align-items: center; gap: 8px; }
+.rate .bar { flex: 1; }
+.rate b { width: 40px; text-align: right; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.rate--few b { color: var(--mute); font-weight: 500; }
+.rate--few .bar > i { background: var(--chart-2); }
+.few { font-size: 12px; color: var(--mute); margin: 10px 4px 0; display: flex; gap: 6px; align-items: center; }
+.few svg.i { width: 14px; height: 14px; }
+.bgrid { --bcols: minmax(0, 1fr) 168px 70px 84px 150px 92px 80px 34px; }
+.bthead, .brow { display: grid; grid-template-columns: var(--bcols); align-items: center; column-gap: 12px; }
+.bthead { padding: 0 16px 8px; font-size: 12.5px; color: var(--mute); }
+.brows { display: flex; flex-direction: column; gap: 8px; }
+.brow { background: var(--soft); border-radius: 16px; padding: 10px 16px; min-height: 64px; font-size: 14px; cursor: pointer; transition: background var(--t-fast); }
+.brow:hover { background: var(--line); }
+.b-meta { display: contents; }
+.b-c { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.b-rate { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.b-rate .bar { flex: 1; background: var(--card); }
+.b-rate b { width: 40px; text-align: right; }
+.b-rate .mute { font-size: 13px; white-space: nowrap; }
+.b-out b { display: block; font-variant-numeric: tabular-nums; }
+.b-out small { display: block; font-size: 11.5px; color: var(--mute); }
+.b-lbl { display: none; }
+@media (max-width: 1350px) { .bgrid { --bcols: minmax(0, 1fr) 168px 70px 140px 92px 34px; } .b-dl, .b-opt { display: none !important; } }
+@media (max-width: 1100px) {
+  .b-grid { grid-template-columns: 1fr; }
+  .bthead { display: none; }
+  .brow { grid-template-columns: minmax(0, 1fr) 34px; grid-template-areas: "c more" "meta meta"; row-gap: 10px; padding: 12px 14px; }
+  .b-c { grid-area: c; }
+  .b-more { grid-area: more; }
+  .b-meta { display: flex; grid-area: meta; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .b-meta .b-n, .b-meta .b-out { text-align: left; justify-self: start; }
+  .b-rate { flex: 1 1 160px; }
+  .b-lbl { display: inline; color: var(--mute); font-size: 12.5px; font-weight: 500; margin-right: 4px; }
+  .b-out b, .b-out small { display: inline; }
+}
+
+/* ---------- C: calendar ---------- */
+.cwrap { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+.cwrap > .card + .card { margin-top: 0; }
+.cal { padding: 20px 20px 18px; min-width: 0; }
+.cal__bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.cal__nav { display: flex; align-items: center; gap: 6px; }
+.cal__m { margin: 0 4px; font-size: 18px; font-weight: 600; min-width: 148px; text-align: center; }
+.cal__bar .csearch { max-width: 220px; }
+.aon { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--soft); border-radius: 14px; padding: 9px 12px; font-size: 13px; color: var(--mute); margin-bottom: 12px; }
+.aon b { color: var(--ink); font-weight: 600; }
+.aon:hover { background: var(--line); }
+.aon svg.i { width: 16px; height: 16px; color: var(--ink); }
+.aon .i:last-child { margin-left: auto; }
+.cal__hd, .cal__g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.cal__hd { font-size: 12px; color: var(--mute); padding: 0 6px 6px; font-weight: 600; }
+.cal__d { min-height: 108px; background: var(--soft); border-radius: 14px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 0; border: 1.5px solid transparent; }
+.cal__d.we { background: transparent; border: 1.5px dashed var(--line); }
+.cal__d.out .cal__n > span { opacity: .4; }
+.cal__n { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 1px 3px; min-height: 22px; }
+.cal__n em { font-style: normal; font-size: 11px; color: var(--mute); font-weight: 600; }
+.cal__d.today .cal__n > span { background: var(--ink); color: var(--shell); border-radius: 999px; padding: 1px 7px; }
+.ev { display: flex; flex-direction: column; gap: 1px; width: 100%; text-align: left; border-radius: 10px; padding: 5px 7px; background: var(--card); font-size: 12px; line-height: 1.25; min-width: 0; color: var(--ink); overflow: hidden; }
+.ev:hover { box-shadow: inset 0 0 0 1.5px var(--bar2); }
+.ev__t { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; color: var(--mute); font-weight: 600; font-variant-numeric: tabular-nums; min-width: 0; }
+.ev__t svg.i { width: 12px; height: 12px; flex: none; }
+.ev__r { margin-left: auto; color: var(--ink); font-weight: 700; display: inline-flex; align-items: center; white-space: nowrap; }
+.ev__n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev--going { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.ev--sched { background: transparent; box-shadow: inset 0 0 0 1.5px var(--bar2); }
+.ev--wait { background: var(--ink); color: var(--shell); }
+.ev--wait .ev__t, .ev--wait .ev__r { color: var(--shell); }
+.ev--wait:hover { box-shadow: none; opacity: .9; }
+.ev--stop { background: transparent; }
+.ev--stop .ev__n { text-decoration: line-through; color: var(--mute); font-weight: 500; }
+.ev--cont { background: transparent; border: 1.5px dashed var(--ink); padding: 4px 6px; }
+.ev.sel { outline: 2px solid var(--ink); outline-offset: 2px; }
+.cal__lg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 12px; color: var(--mute); }
+.cal__lg span { display: inline-flex; align-items: center; gap: 6px; }
+.cal__lg i { width: 16px; height: 11px; border-radius: 4px; display: inline-block; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.cal__lg i.lg-go { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.cal__lg i.lg-sch { background: transparent; box-shadow: inset 0 0 0 1.5px var(--bar2); }
+.cal__lg i.lg-wait { background: var(--ink); box-shadow: none; }
+.cal__lg i.lg-we { background: transparent; box-shadow: none; border: 1.5px dashed var(--bar2); }
+.cal__none { margin: 12px 0 0; }
+.agenda { display: none; }
+.pv { position: sticky; top: 60px; max-height: calc(100vh - 76px); overflow: auto; padding: 22px; }
+.pv .dx__grid { grid-template-columns: 1fr; }
+.pv .fn__l { width: 78px; }
+.pv .dx__foot .btn--primary { flex: 1 1 auto; }
+.ag + .ag { margin-top: 16px; }
+.ag__h { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; font-size: 14px; font-weight: 600; }
+.ag__r { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--soft); border-radius: 16px; padding: 10px 12px; cursor: pointer; }
+.ag__r + .ag__r { margin-top: 6px; }
+.ag__x { text-align: right; font-size: 12px; color: var(--mute); white-space: nowrap; }
+.ag__x b { display: block; font-size: 16px; color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) { .cwrap { grid-template-columns: 1fr; } .cwrap .pv { display: none; } }
+
+/* ---------- sequences and team results (all options) ---------- */
+.seqs { display: flex; flex-direction: column; gap: 10px; }
+.sq { background: var(--soft); border-radius: 18px; padding: 14px 16px; }
+.sq__h { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sq__h .cell-main { flex: 1 1 240px; }
+.sq__stats { font-size: 12.5px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.sq__h .btn { background: var(--card); }
+.sq__h .btn:hover { background: var(--line); }
+.sq__steps { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sq__steps li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--card); border-radius: 12px; padding: 8px 12px; font-size: 13.5px; }
+.sq__n { width: 24px; height: 24px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.sq__c { font-size: 12.5px; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.tgrid > .card + .card { margin-top: 0; }
+.tt__h, .tt__r { display: grid; grid-template-columns: minmax(0, 1fr) 70px 70px 150px; gap: 12px; align-items: center; }
+.tt__h { font-size: 12.5px; color: var(--mute); padding: 0 4px 8px; }
+.tt__r { padding: 9px 4px; border-top: 1px solid var(--line); font-size: 14px; }
+.tt__p { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tt__p b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1100px) { .tgrid { grid-template-columns: 1fr; } }
+
+/* loading skeletons */
+.sk-tabs { display: flex; gap: 6px; margin-bottom: 14px; overflow: hidden; }
+.sk-row { display: flex; align-items: center; gap: 16px; background: var(--soft); border-radius: 16px; padding: 0 16px; min-height: 76px; }
+.sk-row + .sk-row { margin-top: 8px; }
+.sk-col { flex: 1; display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.sk-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.sk-cal > div { min-height: 96px; background: var(--soft); border-radius: 14px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+
+/* ---------- phone ---------- */
+@media (max-width: 720px) {
+  .ph .btn--hero { width: 44px; padding: 0; justify-content: center; }
+  .ph .btn--hero .btn__label { display: none; }
+  .rules { display: none; }
+  .subbar { margin-bottom: 12px; }
+  .subbar .seg { overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .subbar .seg::-webkit-scrollbar { display: none; }
+  .csearch { flex: 1 1 100%; max-width: none; }
+  .tb .count { display: none; }
+  .crow { padding: 12px; column-gap: 10px; }
+  .cr-key b { font-size: 18px; }
+  .cr-name { align-items: flex-start; flex-wrap: wrap; row-gap: 4px; }
+  .cr-name b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+  .cr-main small { white-space: normal; line-height: 1.35; }
+  .mf { gap: 6px; }
+  .mf__n { font-size: 14px; }
+  .mf__l { font-size: 11.5px; white-space: normal; line-height: 1.2; }
+  .grp__s { margin-left: 0; width: 100%; }
+  .dx__grid { grid-template-columns: 1fr; }
+  .dx__foot .btn--primary { flex: 1 1 100%; }
+  .dx__foot .sp { display: none; }
+  .dx__ti h2 { font-size: 19px; }
+  .fn__l { width: 70px; }
+  .fn__rate { width: 54px; }
+  .ab__r { grid-template-columns: 76px minmax(0, 1fr) 72px; }
+  .pp__r { grid-template-columns: 32px minmax(0, 1fr); }
+  .pp__s { grid-column: 2; text-align: left; }
+  .pp__s b { justify-content: flex-start; }
+  .cfm__acts { flex-direction: column-reverse; }
+  .cfm__acts .btn { width: 100%; }
+  .rq { flex-wrap: wrap; }
+  .rq .btn { flex: 1 1 100%; }
+  .best .ring { width: 96px; height: 96px; }
+  .prow2 { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .prow2 .btn { grid-column: 2 / -1; justify-self: start; }
+  .pers__r { grid-template-columns: 32px minmax(0, 1fr) 112px; }
+  .cal { padding: 16px 14px; }
+  .cal__hd, .cal__g, .cal__lg { display: none; }
+  .agenda { display: block; }
+  .cal__bar .csearch { max-width: none; }
+  .cal__nav { width: 100%; }
+  .cal__m { flex: 1; min-width: 0; }
+  .play { grid-template-columns: 40px minmax(0, 1fr); }
+  .play__n { grid-column: 2; text-align: left; }
+  .play__n small { display: inline; margin-left: 4px; }
+  .sq__steps li { grid-template-columns: 24px minmax(0, 1fr); }
+  .sq__c { grid-column: 2; }
+  .tt__h, .tt__r { grid-template-columns: minmax(0, 1fr) 56px 112px; }
+  .tt__camp { display: none; }
+}
+</style>
+</head>
+<body>
+<script src="shared/app.js"></script>
+<script>
+(function () {
+  "use strict";
+  const I = BR.icon, E = BR.esc, F = BR.fmt;
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const NOWMS = Date.UTC(2026, 11, 15, 10, 40); // Tue 15 Dec 2026, 10:40 in Lusaka (dates below are Lusaka time)
+  const NOWS = "2026-12-15 10:40";
+  // The organisation's messaging rules (Settings > Messaging rules; the defaults in commsSettings)
+  const RULES = { daily: 1000, approvalOver: 500, followMax: 50 };
+
+  // TemplateChannel values (prisma) with the label and icon
+  const CH = { SMS: ["SMS", "sms"], EMAIL: ["Email", "mail"], WHATSAPP: ["WhatsApp", "whatsapp"] };
+  // CampaignStatus values with the labels the app uses (CANCELLED shows as Stopped)
+  const ST = {
+    DRAFT: { label: "Draft", ic: "pencil" },
+    PENDING_APPROVAL: { label: "Waiting for approval", ic: "hourglass", strong: true },
+    SCHEDULED: { label: "Scheduled", ic: "clock" },
+    SENDING: { label: "Sending", ic: "send" },
+    SENT: { label: "Sent", ic: "checkCircle" },
+    CANCELLED: { label: "Stopped", ic: "x", mute: true },
+  };
+  const GROUPS = [["WAIT", "Waiting for approval"], ["GOING", "Going out"], ["SENT", "Sent"], ["STOPPED", "Stopped"]];
+  // Campaign plays (CAMPAIGN_PLAYS in src/modules/campaigns/service.ts); the church titles are the pack's words (new)
+  const PLAY = {
+    b2b: { new_leads: "Introduce yourself to new leads", lead_follow_up: "Follow up contacted leads", lead_close_out: "Last check-in with silent leads", closing_deals: "Push deals closing this month", stalled_deals: "Restart stalled deals", renewals: "Upcoming renewals", upsell: "Offer the next best product", at_risk: "Check in with at-risk customers", quiet_key_accounts: "Stay close to key accounts", win_back: "Win back lost customers" },
+    church: { new_leads: "Welcome new visitors", lead_follow_up: "Follow up visitors", lead_close_out: "Last check-in with quiet visitors", at_risk: "Check in with drifting members", stalled_deals: "Restart quiet journeys", win_back: "Reach members who moved on" },
+  };
+  const MY = {
+    b2b: { phone: "+260 97 555 0100", email: "natasha.mwanza@luangwanetworks.co.zm", sign: "Luangwa Networks" },
+    church: { phone: "+260 96 555 0177", email: "chileshe.mwale@kabulongagrace.org.zm", sign: "Kabulonga Grace Fellowship" },
+  };
+
+  /*
+   * One row per Campaign. Counts are CampaignSend rows by status, so they add up:
+   * q QUEUED, s SENT (no receipt yet), dl DELIVERED, f FAILED, k SKIPPED ("held back", reasons in `held`).
+   * rep = repliedAt set, opt = optedOutAt set, out = createdLeadId set (contacts) or lead converted (leads).
+   * pipe and won: open and won value of the opportunities from those leads (B2B only). silent: open leads with no reply after 7 days.
+   */
+  const DATA = {
+    b2b: {
+      camps: [
+        { id: 1, name: "Year-end bundle offer", play: "upsell", ch: "EMAIL", aud: "contacts", status: "PENDING_APPROVAL", by: "Mutale Banda", created: "2026-12-15 09:12", mode: "SCHEDULED", at: "2026-12-16 09:00",
+          q: 612, s: 0, dl: 0, f: 0, k: 28, rep: 0, opt: 0, out: 0, held: [["Messaged by a campaign 2 days ago", 12], ["Has an open support case", 9], ["No email on file", 7]], fail: [],
+          ab: [{ key: "A", sent: 0, rep: 0 }, { key: "B", sent: 0, rep: 0, subject: "A year-end price on {{product}} for {{company}}" }], winner: null,
+          subject: "{{product}} for {{company}}", body: "Hi {{contact_first_name}},\n\nThank you for working with us. Looking at how {{company}} uses our services, I think {{product}} could help you too.\n\nWould you be open to a short call so I can show you how it would work?\n\nKind regards,\n{{sender_name}}" },
+        { id: 2, name: "SME fibre launch offer", play: null, ch: "SMS", aud: "contacts", status: "SENDING", by: "Natasha Mwanza", created: "2026-12-15 08:05", mode: "NOW", at: "2026-12-15 08:05", next: "2026-12-16 08:05",
+          q: 429, s: 40, dl: 951, f: 9, k: 21, rep: 37, opt: 4, out: 3, pipe: 0, won: 0, held: [["Messaged by a campaign 2 days ago", 14], ["Has an open support case", 5], ["No phone on file", 2]], fail: [["Number not in service", 6], ["Not delivered", 3]],
+          body: "Hi {{contact_first_name}}, {{sender_name}} from Luangwa Networks here. Business fibre is now live in your area: 50 Mbps for K1,450 a month, installed free before 31 Jan. Reply YES and we will call you. Reply STOP to opt out." },
+        { id: 3, name: "Push deals closing this month", play: "closing_deals", ch: "WHATSAPP", aud: "contacts", status: "SCHEDULED", by: "Natasha Mwanza", created: "2026-12-14 16:20", mode: "SCHEDULED", at: "2026-12-17 10:00",
+          q: 13, s: 0, dl: 0, f: 0, k: 1, rep: 0, opt: 0, out: 0, held: [["Has an open support case", 1]], fail: [],
+          subject: "Next steps on {{deal_name}}", body: "Hi {{contact_first_name}}, is there anything you need from us to move {{deal_name}} forward this month?" },
+        { id: 4, name: "Restart stalled deals", play: "stalled_deals", ch: "EMAIL", aud: "contacts", status: "SCHEDULED", by: "Lewis Chanda", created: "2026-12-15 08:50", mode: "BEST_TIME", at: "2026-12-16 08:00",
+          q: 20, s: 0, dl: 0, f: 0, k: 2, rep: 0, opt: 0, out: 0, held: [["Already in a follow-up sequence", 2]], fail: [],
+          subject: "Checking in on {{deal_name}}", body: "Hi {{contact_first_name}},\n\nIt has been a few weeks since we last spoke about {{deal_name}}. Is it still a priority for {{company}}? If something has changed, I am happy to adjust the proposal.\n\nKind regards,\n{{sender_name}}" },
+        { id: 5, name: "Introduce yourself to new leads", play: "new_leads", ch: "SMS", aud: "leads", status: "SENT", by: "Lewis Chanda", created: "2026-12-04 14:30", mode: "NOW", at: "2026-12-04 14:39",
+          q: 0, s: 1, dl: 33, f: 0, k: 2, rep: 13, opt: 1, out: 3, pipe: 2100000, won: 0, silent: 15, held: [["Already in a follow-up sequence", 2]], fail: [],
+          ab: [{ key: "A", sent: 17, rep: 4 }, { key: "B", sent: 17, rep: 9, body: "Hi {{contact_first_name}}, {{sender_name}} here from Luangwa Networks. How many sites does {{company}} need connected? Reply with a number and I will send prices today." }], winner: null,
+          body: "Hi {{contact_first_name}}, this is {{sender_name}}. Thanks for your interest. Could we have a short call this week to see how we can help {{company}}?" },
+        { id: 6, name: "Upcoming renewals", play: "renewals", ch: "EMAIL", aud: "contacts", status: "SENT", by: "Natasha Mwanza", created: "2026-12-01 08:40", mode: "SCHEDULED", at: "2026-12-01 09:00",
+          q: 0, s: 2, dl: 41, f: 2, k: 3, rep: 14, opt: 1, out: 2, pipe: 640000, won: 320000, held: [["Has an open support case", 2], ["Messaged by a campaign 2 days ago", 1]], fail: [["Mailbox full", 1], ["Address not found", 1]],
+          subject: "Your contract renews on {{renewal_date}}", body: "Hi {{contact_first_name}},\n\n{{company}}'s contract with us is up for renewal on {{renewal_date}}. Before then I would like to review how the service has worked for you and whether anything should change.\n\nCould we find 30 minutes in the next two weeks?\n\nKind regards,\n{{sender_name}}" },
+        { id: 7, name: "Check in with at-risk customers", play: "at_risk", ch: "EMAIL", aud: "contacts", status: "SENT", by: "Mutale Banda", created: "2026-11-26 10:00", mode: "NOW", at: "2026-11-26 10:15",
+          q: 0, s: 1, dl: 18, f: 0, k: 0, rep: 8, opt: 0, out: 0, pipe: 0, won: 0, held: [], fail: [],
+          subject: "How are things at {{company}}?", body: "Hi {{contact_first_name}},\n\nI want to make sure {{company}} is getting what it needs from us. If anything has not been working, I would like to hear it and put it right.\n\nCould we talk this week?\n\nKind regards,\n{{sender_name}}" },
+        { id: 8, name: "Kafue Business Expo follow-up", play: null, ch: "SMS", aud: "leads", status: "SENT", by: "Chanda Mulenga", created: "2026-11-20 11:30", mode: "NOW", at: "2026-11-20 11:32",
+          q: 0, s: 1, dl: 24, f: 1, k: 0, rep: 5, opt: 2, out: 1, pipe: 0, won: 380000, silent: 9, held: [], fail: [["Number not in service", 1]],
+          body: "Hi {{contact_first_name}}, it was good to meet you at the Kafue Business Expo. Shall I send {{company}} the fibre and backup prices we talked about? {{sender_name}}, Luangwa Networks" },
+        { id: 9, name: "Win back lost customers", play: "win_back", ch: "EMAIL", aud: "contacts", status: "CANCELLED", by: "Chanda Mulenga", created: "2026-12-09 15:10", mode: "SCHEDULED", at: "2026-12-11 09:00", stopped: "2026-12-10 16:45", stoppedBy: "Natasha Mwanza",
+          q: 0, s: 0, dl: 0, f: 0, k: 85, rep: 0, opt: 0, out: 0, held: [["Campaign stopped", 73], ["No marketing consent on the account", 12]], fail: [],
+          subject: "It has been a while, {{contact_first_name}}", body: "Hi {{contact_first_name}},\n\nIt has been a while since we last worked together. We have improved a lot since then, and I would like to hear what {{company}} needs today.\n\nWould you be open to a short catch-up?\n\nKind regards,\n{{sender_name}}" },
+        { id: 10, name: "Stay close to key accounts", play: "quiet_key_accounts", ch: "EMAIL", aud: "contacts", status: "SENT", by: "Natasha Mwanza", created: "2026-10-28 09:20", mode: "NOW", at: "2026-10-28 09:30",
+          q: 0, s: 0, dl: 12, f: 0, k: 0, rep: 5, opt: 0, out: 1, pipe: 1500000, won: 0, held: [], fail: [],
+          subject: "Planning ahead with {{company}}", body: "Hi {{contact_first_name}},\n\nI wanted to check in. Is there anything coming up at {{company}}, new sites, more staff or new systems, that we can help you plan for?\n\nKind regards,\n{{sender_name}}" },
+        { id: 11, name: "Follow up contacted leads", play: "lead_follow_up", ch: "SMS", aud: "leads", status: "SENT", by: "Mutale Banda", created: "2026-10-14 10:00", mode: "NOW", at: "2026-10-14 10:05",
+          q: 0, s: 2, dl: 32, f: 2, k: 4, rep: 9, opt: 1, out: 2, pipe: 900000, won: 250000, silent: 0, held: [["Already in a follow-up sequence", 4]], fail: [["Number not in service", 2]],
+          ab: [{ key: "A", sent: 17, rep: 6 }, { key: "B", sent: 17, rep: 3, body: "Hi {{contact_first_name}}, {{sender_name}} again from Luangwa Networks. Would a 15 minute call this week help {{company}} choose? Reply with a day that suits you." }], winner: "A",
+          body: "Hi {{contact_first_name}}, {{sender_name}} here again. To point you to the right option: how many sites does {{company}} need connected, and by when?" },
+      ],
+      seqs: [
+        { id: 1, name: "New lead welcome", trigger: "LEAD_CREATED", steps: [{ wait: 0, act: "SEND", tpl: "SMS: first reply", sent: 46, failed: 1 }, { wait: 2, act: "BRANCH", yes: 19, no: 24 }, { wait: 3, act: "SEND", tpl: "Email: what we offer", sent: 21 }, { wait: 2, act: "TASK", title: "Call to qualify", tasks: 12 }], enrolled: { active: 14, replied: 19, done: 9, stopped: 4 } },
+        { id: 2, name: "Proposal follow-up", trigger: "DEAL_STAGE", value: "Propose", steps: [{ wait: 2, act: "SEND", tpl: "Email: proposal check-in", sent: 18 }, { wait: 5, act: "TASK", title: "Call about the proposal", tasks: 7 }], enrolled: { active: 6, replied: 8, done: 3, stopped: 1 } },
+        { id: 3, name: "Renewal reminders", trigger: "MANUAL", steps: [{ wait: 0, act: "SEND", tpl: "Email: renewal in 60 days", sent: 12 }, { wait: 10, act: "SEND", tpl: "SMS: renewal in 30 days", sent: 9, failed: 1 }], enrolled: { active: 3, replied: 4, done: 5, stopped: 0 } },
+      ],
+      sugg: [
+        { play: "lead_follow_up", n: 18, aud: "leads", ch: "SMS", why: "Contacted leads with no message in the last 5 days." },
+        { play: "renewals", n: 9, aud: "contacts", ch: "EMAIL", why: "Contracts ending in the next 60 days, new since your last renewals send." },
+        { play: "lead_close_out", n: 15, aud: "leads", ch: "EMAIL", why: "Leads messaged three times or more with no reply." },
+        { play: "quiet_key_accounts", n: 6, aud: "contacts", ch: "EMAIL", why: "Tier 1 accounts with no contact in 14 days." },
+      ],
+    },
+    church: {
+      camps: [
+        { id: 1, name: "Christmas carol service invitation", play: null, ch: "WHATSAPP", aud: "contacts", status: "PENDING_APPROVAL", by: "Bupe Lungu", created: "2026-12-15 08:55", mode: "SCHEDULED", at: "2026-12-17 17:30",
+          q: 790, s: 0, dl: 0, f: 0, k: 30, rep: 0, opt: 0, out: 0, held: [["No phone on file", 18], ["Messaged by a campaign 2 days ago", 12]], fail: [],
+          ab: [{ key: "A", sent: 0, rep: 0 }, { key: "B", sent: 0, rep: 0, body: "Hi {{contact_first_name}}, bring your family and a friend to carols by candlelight this Sunday, 20 Dec at 18:00. There is a place for everyone. Kabulonga Grace Fellowship" }], winner: null,
+          subject: "Carols by candlelight", body: "Hi {{contact_first_name}}, join us for carols by candlelight on Sunday 20 Dec at 18:00, with tea in the hall afterwards. Kabulonga Grace Fellowship" },
+        { id: 2, name: "Year-end giving update", play: null, ch: "EMAIL", aud: "contacts", status: "SENDING", by: "Chileshe Mwale", created: "2026-12-15 07:30", mode: "NOW", at: "2026-12-15 07:30", next: "2026-12-16 07:30",
+          q: 160, s: 31, dl: 962, f: 7, k: 20, rep: 24, opt: 3, out: 0, held: [["No email on file", 20]], fail: [["Address not found", 5], ["Mailbox full", 2]],
+          subject: "Thank you for a year of giving", body: "Dear {{contact_first_name}},\n\nThank you for your generosity this year. Together we fed 240 families through the food bank, ran the youth camp and finished the new children's hall.\n\nThe full year-end report is on our website, and you can give for 2027 by mobile money or at the church office.\n\nWith thanks,\n{{sender_name}}" },
+        { id: 3, name: "Sunday service reminder", play: null, ch: "SMS", aud: "contacts", status: "SCHEDULED", by: "Chileshe Mwale", created: "2026-12-14 09:00", mode: "SCHEDULED", at: "2026-12-18 17:00",
+          q: 634, s: 0, dl: 0, f: 0, k: 6, rep: 0, opt: 0, out: 0, held: [["No phone on file", 6]], fail: [],
+          body: "Hi {{contact_first_name}}, see you this Sunday, 20 Dec. Services are at 08:00 and 10:30, and carols by candlelight at 18:00. Kabulonga Grace Fellowship. Reply STOP to opt out." },
+        { id: 4, name: "Christmas Day service times", play: null, ch: "SMS", aud: "contacts", status: "SCHEDULED", by: "Grace Zulu", created: "2026-12-11 14:00", mode: "SCHEDULED", at: "2026-12-23 10:00",
+          q: 178, s: 0, dl: 0, f: 0, k: 2, rep: 0, opt: 0, out: 0, held: [["No phone on file", 2]], fail: [],
+          body: "Hi {{contact_first_name}}, our Christmas Day service is at 09:00 on Friday 25 Dec, with a family lunch afterwards. All are welcome. Kabulonga Grace Fellowship" },
+        { id: 5, name: "Thank you for visiting", play: "new_leads", ch: "SMS", aud: "leads", status: "SENT", by: "Grace Zulu", created: "2026-12-14 12:25", mode: "NOW", at: "2026-12-14 12:30", template: "SMS: thank you for visiting",
+          q: 0, s: 1, dl: 21, f: 0, k: 1, rep: 9, opt: 0, out: 3, silent: 0, held: [["No phone on file", 1]], fail: [],
+          body: "Hi {{contact_first_name}}, thank you for joining us on Sunday. It was good to have you. If you have any questions, reply to this message. Kabulonga Grace Fellowship" },
+        { id: 6, name: "Small group invitation", play: null, ch: "SMS", aud: "contacts", status: "SENT", by: "Mwila Tembo", created: "2026-12-07 09:50", mode: "NOW", at: "2026-12-07 10:00", template: "SMS: small group invitation",
+          q: 0, s: 2, dl: 58, f: 0, k: 4, rep: 19, opt: 1, out: 2, held: [["Already in a follow-up sequence", 4]], fail: [],
+          ab: [{ key: "A", sent: 30, rep: 5 }, { key: "B", sent: 30, rep: 14, body: "Hi {{contact_first_name}}, would you like to join a small group in January? Reply YES and we will match you with one near you. Kabulonga Grace Fellowship" }], winner: null,
+          body: "Hi {{contact_first_name}}, we have a small group meeting near you this week and you would be very welcome. Shall I send the details? Kabulonga Grace Fellowship" },
+        { id: 7, name: "Prayer breakfast, 10 Dec", play: null, ch: "SMS", aud: "contacts", status: "CANCELLED", by: "Bupe Lungu", created: "2026-12-08 14:00", mode: "SCHEDULED", at: "2026-12-09 08:00", stopped: "2026-12-08 17:20", stoppedBy: "Chileshe Mwale",
+          q: 0, s: 0, dl: 0, f: 0, k: 300, rep: 0, opt: 0, out: 0, held: [["Campaign stopped", 296], ["No phone on file", 4]], fail: [],
+          body: "Hi {{contact_first_name}}, join us for the prayer breakfast on Thursday 10 Dec at 07:00 in the church hall. Kabulonga Grace Fellowship" },
+        { id: 8, name: "Youth camp registration", play: null, ch: "EMAIL", aud: "contacts", status: "SENT", by: "Mwila Tembo", created: "2026-11-30 15:00", mode: "NOW", at: "2026-11-30 15:05",
+          q: 0, s: 4, dl: 106, f: 2, k: 8, rep: 31, opt: 1, out: 6, held: [["No email on file", 8]], fail: [["Address not found", 2]],
+          subject: "Youth camp 2027: places are open", body: "Dear {{contact_first_name}},\n\nYouth camp is back from 11 to 15 January at the Chisamba retreat centre, for ages 12 to 18. Places are limited, so reply to this email to save one for your family, and tell us if a friend would like to come too.\n\nBlessings,\n{{sender_name}}" },
+        { id: 9, name: "Welcome to the membership class", play: null, ch: "EMAIL", aud: "leads", status: "SENT", by: "Grace Zulu", created: "2026-12-02 08:50", mode: "NOW", at: "2026-12-02 09:00",
+          q: 0, s: 0, dl: 18, f: 0, k: 0, rep: 11, opt: 0, out: 7, silent: 4, held: [], fail: [],
+          subject: "Your place in the membership class", body: "Hi {{contact_first_name}},\n\nThank you for asking about membership. The next class starts on Sunday 10 January after the second service, in the small hall, and runs for four Sundays.\n\nReply to this email and we will save you a seat.\n\nWarmly,\n{{sender_name}}" },
+        { id: 10, name: "Harvest thanksgiving invitation", play: null, ch: "SMS", aud: "contacts", status: "SENT", by: "Chileshe Mwale", created: "2026-10-23 09:00", mode: "NOW", at: "2026-10-23 09:05",
+          q: 0, s: 20, dl: 940, f: 8, k: 12, rep: 96, opt: 5, out: 14, held: [["No phone on file", 12]], fail: [["Number not in service", 8]],
+          body: "Hi {{contact_first_name}}, you and your household are invited to our harvest thanksgiving on Sunday 25 Oct at 10:30, with lunch after the service. Kabulonga Grace Fellowship. Reply STOP to opt out." },
+        { id: 11, name: "Second Sunday follow-up", play: "lead_follow_up", ch: "WHATSAPP", aud: "leads", status: "SENT", by: "Grace Zulu", created: "2026-10-12 11:00", mode: "NOW", at: "2026-10-12 11:05",
+          q: 0, s: 1, dl: 29, f: 1, k: 0, rep: 12, opt: 0, out: 5, silent: 0, held: [], fail: [["Not delivered", 1]],
+          ab: [{ key: "A", sent: 15, rep: 4 }, { key: "B", sent: 15, rep: 8, body: "Hi {{contact_first_name}}, thank you for coming back on Sunday. Would you like to meet one of the pastors for tea this week?" }], winner: "B",
+          subject: "Good to see you", body: "Hi {{contact_first_name}}, it was good to see you again on Sunday. Is there anything we can pray about with you this week?" },
+        { id: 12, name: "Prayer and fasting week", play: null, ch: "SMS", aud: "contacts", status: "SCHEDULED", by: "Chileshe Mwale", created: "2026-12-10 10:00", mode: "SCHEDULED", at: "2027-01-04 07:30",
+          q: 1230, s: 0, dl: 0, f: 0, k: 10, rep: 0, opt: 0, out: 0, held: [["No phone on file", 10]], fail: [],
+          body: "Hi {{contact_first_name}}, our week of prayer and fasting starts today. Join us for evening prayer at 18:00, Monday to Friday, in the main hall. Kabulonga Grace Fellowship. Reply STOP to opt out." },
+      ],
+      seqs: [
+        { id: 1, name: "Welcome new visitors", trigger: "LEAD_CREATED", steps: [{ wait: 0, act: "SEND", tpl: "SMS: thank you for visiting", sent: 38 }, { wait: 3, act: "TASK", title: "Welcome call", tasks: 31 }, { wait: 5, act: "SEND", tpl: "SMS: small group invitation", sent: 22, failed: 1 }], enrolled: { active: 11, replied: 17, done: 14, stopped: 2 } },
+        { id: 2, name: "Membership class follow-up", trigger: "DEAL_STAGE", value: "Membership class", steps: [{ wait: 1, act: "SEND", tpl: "Email: class details", sent: 9 }, { wait: 7, act: "TASK", title: "Check in after the class", tasks: 5 }], enrolled: { active: 4, replied: 5, done: 3, stopped: 0 } },
+        { id: 3, name: "Drifting members check-in", trigger: "MANUAL", steps: [{ wait: 0, act: "SEND", tpl: "SMS: we miss you", sent: 16 }, { wait: 2, act: "BRANCH", yes: 7, no: 9 }, { wait: 3, act: "TASK", title: "Pastoral call", tasks: 9 }], enrolled: { active: 6, replied: 7, done: 5, stopped: 1 } },
+      ],
+      sugg: [
+        { play: "new_leads", n: 7, aud: "leads", ch: "SMS", why: "Visitors from Sunday that nobody has contacted yet." },
+        { play: "lead_follow_up", n: 12, aud: "leads", ch: "SMS", why: "Visitors contacted with no message in the last 5 days." },
+        { play: "at_risk", n: 9, aud: "contacts", ch: "SMS", why: "Members marked as drifting: not seen for a month or more." },
+        { play: "lead_close_out", n: 5, aud: "leads", ch: "SMS", why: "Visitors messaged three times or more with no reply." },
+      ],
+    },
+  };
+
+  // ---------- helpers ----------
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const first = (n) => n.split(" ")[0];
+  const byId = (s, id) => s.camps.find((c) => c.id === id);
+  const isMenu = (s, kind, id) => !!s.menu && s.menu.kind === kind && (id == null || s.menu.id === id);
+  const menu = (items, style) => `<div class="menu" role="menu" style="${style || "right:0;top:calc(100% + 8px)"}">${items}</div>`;
+  const wide = () => matchMedia("(min-width: 1101px)").matches;
+  const pct = (n, d) => (d ? Math.round((n / d) * 100) + "%" : "-");
+  const pct1 = (n, d) => { if (!d) return "-"; const v = (n / d) * 100; return (v > 0 && v < 10 ? v.toFixed(1).replace(/\.0$/, "") : Math.round(v)) + "%"; };
+  const plural = (n, one, many) => (n === 1 ? one : many);
+  const an = (w) => (/^[aeiou]/i.test(w) ? "an" : "a");
+  const me = (ctx) => ctx.pack.user;
+  const canApprove = (c, ctx) => c.status === "PENDING_APPROVAL" && c.by !== me(ctx);
+
+  function P(s) {
+    const [d, t = "00:00"] = s.split(" ");
+    const [y, m, dd] = d.split("-").map(Number), [hh, mm] = t.split(":").map(Number);
+    return { y, m: m - 1, d: dd, t, ms: Date.UTC(y, m - 1, dd, hh, mm) };
+  }
+  const dayN = (s) => { const a = P(s); return Math.round((Date.UTC(a.y, a.m, a.d) - Date.UTC(2026, 11, 15)) / 864e5); };
+  const wdOf = (s) => { const a = P(s); return WD[new Date(Date.UTC(a.y, a.m, a.d)).getUTCDay()]; };
+  const dShort = (s) => { const a = P(s); return `${a.d} ${MON[a.m]}${a.y !== 2026 ? " " + a.y : ""}`; };
+  const whenFull = (s) => { const a = P(s); return `${wdOf(s)} ${a.d} ${MON[a.m]} ${a.y}, ${a.t}`; };
+  /** "Today 08:05", "Tomorrow 09:00", "Thu 17 Dec, 10:00" (this week), "4 Dec, 14:39". */
+  function when(s, lower) {
+    const a = P(s), n = dayN(s);
+    let r;
+    if (n === 0) r = `Today ${a.t}`;
+    else if (n === -1) r = `Yesterday ${a.t}`;
+    else if (n === 1) r = `Tomorrow ${a.t}`;
+    else if (n > 1 && n < 7) r = `${wdOf(s)} ${a.d} ${MON[a.m]}, ${a.t}`;
+    else r = `${dShort(s)}, ${a.t}`;
+    return lower && /^(Today|Yesterday|Tomorrow)/.test(r) ? r[0].toLowerCase() + r.slice(1) : r;
+  }
+  /** For sentences: "today at 08:05", "tomorrow at 09:00", "on Thu 17 Dec at 10:00". */
+  function whenIn(s) {
+    const a = P(s), n = dayN(s);
+    if (n === 0) return `today at ${a.t}`;
+    if (n === -1) return `yesterday at ${a.t}`;
+    if (n === 1) return `tomorrow at ${a.t}`;
+    return `on ${wdOf(s)} ${a.d} ${MON[a.m]}${a.y !== 2026 ? " " + a.y : ""} at ${a.t}`;
+  }
+  function addMin(s, m) {
+    const d = new Date(P(s).ms + m * 60e3), z = (n) => String(n).padStart(2, "0");
+    return `${d.getUTCFullYear()}-${z(d.getUTCMonth() + 1)}-${z(d.getUTCDate())} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}`;
+  }
+
+  /** The counts as the page uses them. Sent = SENT + DELIVERED, as in listCampaigns. */
+  function K(c) {
+    const reached = c.s + c.dl, done = reached + c.f, total = done + c.q + c.k;
+    const st = c.held.find((h) => h[0] === "Campaign stopped");
+    return { reached, done, total, stopped: st ? st[1] : 0, noreply: Math.max(0, reached - c.rep - c.opt) };
+  }
+  const grpOf = (c) => (c.status === "PENDING_APPROVAL" ? "WAIT" : c.status === "SENDING" || c.status === "SCHEDULED" ? "GOING" : c.status === "SENT" ? "SENT" : "STOPPED");
+  const audWord = (aud, N, n) => (aud === "leads" ? (n === 1 ? N.lead : N.leads) : (n === 1 ? N.contact : N.contacts));
+  const audLine = (c, N) => { const n = K(c).total; return `${CH[c.ch][0]} to ${F.int(n)} ${audWord(c.aud, N, n)}`; };
+  const outLabel = (c, N) => (c.aud === "leads" ? "Converted" : `New ${N.leads}`);
+  const outTitle = (c, N) => (c.aud === "leads" ? `Became ${an(N.deal)} ${N.deal.toLowerCase()} since the send` : `${N.Leads} created from replies to this campaign`);
+  const playTitle = (ctx, c) => (c.play ? PLAY[ctx.packKey][c.play] || c.play : null);
+  function timeText(c) {
+    switch (c.status) {
+      case "SENT": return `sent ${when(c.at, true)}`;
+      case "SENDING": return `started ${when(c.at, true)}`;
+      case "PENDING_APPROVAL": return `goes ${when(c.at, true)} once approved`;
+      case "SCHEDULED": return `goes ${when(c.at, true)}`;
+      default: return `stopped ${when(c.stopped, true)}`;
+    }
+  }
+  function smsParts(t) { return t.length <= 160 ? 1 : Math.ceil(t.length / 153); }
+
+  function filtered(ctx, useTab) {
+    const s = ctx.state, q = s.q.trim().toLowerCase();
+    return s.camps.filter((c) => {
+      if (useTab !== false && s.tab !== "ALL" && grpOf(c) !== s.tab) return false;
+      if (s.ch !== "ALL" && c.ch !== s.ch) return false;
+      if (s.who === "me" && c.by !== me(ctx)) return false;
+      if (q && !`${c.name} ${c.by} ${playTitle(ctx, c) || ""}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }
+  function sortGroup(items, g) {
+    const a = items.slice(), at = (c) => P(c.at).ms;
+    if (g === "GOING") return a.sort((x, y) => (y.status === "SENDING") - (x.status === "SENDING") || at(x) - at(y));
+    if (g === "WAIT") return a.sort((x, y) => at(x) - at(y));
+    if (g === "STOPPED") return a.sort((x, y) => P(y.stopped).ms - P(x.stopped).ms);
+    return a.sort((x, y) => at(y) - at(x));
+  }
+
+  /** A/B verdict (new: E19-03 asks for a stated rule): 30 or more per version, and a gap outside the 95% margin. */
+  function verdict(c) {
+    const [a, b] = c.ab, ra = a.sent ? a.rep / a.sent : 0, rb = b.sent ? b.rep / b.sent : 0;
+    if (!a.sent && !b.sent) return { lead: null, call: false, text: `Not sent yet. People are split evenly between the two versions${c.q ? `, about ${F.int(Math.round(c.q / 2))} each` : ""}, and the split is kept so it can be checked later.` };
+    if (ra === rb) return { lead: null, call: false, text: "Both versions have the same reply rate so far." };
+    const lead = ra > rb ? a : b, gap = Math.round(Math.abs(ra - rb) * 100), min = Math.min(a.sent, b.sent);
+    if (min < 30) return { lead, call: false, text: `Too close to call: ${min} people got each version and the rule needs 30. ${lead.key} is ahead by ${gap} pts so far.` };
+    const p = (a.rep + b.rep) / (a.sent + b.sent), se = Math.sqrt(p * (1 - p) * (1 / a.sent + 1 / b.sent)), z = se ? Math.abs(ra - rb) / se : 0;
+    return z >= 1.96 ? { lead, call: true, text: `Version ${lead.key} is ahead by ${gap} pts, a big enough gap to call it.` } : { lead, call: false, text: `Too close to call: ${lead.key} is ahead by ${gap} pts, inside the margin of error.` };
+  }
+
+  // ---------- the people behind the counts (generated, but the counts are the campaign's) ----------
+  const FN = ["Mutale", "Chipo", "Bwalya", "Joseph", "Agnes", "Daniel", "Ireen", "Peter", "Brian", "Bupe", "Musonda", "Esther", "Thandiwe", "Moses", "Mercy", "John", "Faith", "Charity", "Kelvin", "Ruth", "Mwamba", "Lombe", "Kondwani", "Precious", "Gift", "Alick", "Lillian", "Patrick", "Nalukui", "Ivy"];
+  const LN = ["Phiri", "Banda", "Mwale", "Zulu", "Tembo", "Lungu", "Mulenga", "Chanda", "Sakala", "Daka", "Ngoma", "Kalaba", "Sinkala", "Mumba", "Musonda", "Chirwa", "Nkonde", "Sichone", "Kunda", "Mbewe", "Kasonde", "Hamoonga", "Mwansa", "Simwanza"];
+  const CO = ["Chongwe Cold Chain", "Kasama Water Board", "Solwezi Mine Services", "Kafue Gorge Renewables", "Mulungushi Agro Processors", "Lusaka Print Hub", "Mfuwe Microfinance", "Mansa Solar Co-op", "Ndola Fresh Produce", "Kopala Ledger", "Copperbelt Haulage", "Chipata Clinics Trust", "Livingstone Lodges Group", "Kabwe Builders Supply", "Mpika Grain Traders", "Kitwe Office Park", "Mazabuka Sugar Growers", "Choma Dairy Co-op", "Mongu Rice Mills", "Itezhi Fisheries"];
+  const BUCKETS = [["REPLIED", "Replied"], ["OPTED", "Opted out"], ["NOREPLY", "No reply"], ["FAILED", "Failed"], ["HELD", "Held back"], ["QUEUED", "Queued"]];
+  function hash(str) { let h = 2166136261; for (const ch of str) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; }
+  function bucketCount(c, b) { const k = K(c); return { REPLIED: c.rep, OPTED: c.opt, NOREPLY: k.noreply, FAILED: c.f, HELD: c.k, QUEUED: c.q }[b]; }
+  function reasonAt(list, i) { let n = i; for (const [t, v] of list) { if (n < v) return t; n -= v; } return list.length ? list[list.length - 1][0] : ""; }
+  function variantAt(c, b, i) {
+    if (!c.ab) return null;
+    if (b === "REPLIED") { const [a, bb] = c.ab, tot = a.rep + bb.rep || 1; return (i * a.rep) % tot < a.rep ? "A" : "B"; }
+    return b === "HELD" ? null : i % 2 ? "B" : "A";
+  }
+  function person(ctx, c, b, i) {
+    const h = hash(`${ctx.packKey}:${c.id}:${b}:${i}`), fn = FN[h % FN.length], ln = LN[(h >>> 7) % LN.length];
+    const b2b = ctx.packKey === "b2b", org = b2b ? CO[(h >>> 13) % CO.length] : c.aud === "leads" ? ctx.N.Lead : `${ln} household`;
+    const dom = b2b ? org.toLowerCase().replace(/[^a-z]/g, "").slice(0, 14) + ".co.zm" : "zedmail.co.zm";
+    const addr = c.ch === "EMAIL" ? `${fn}.${ln}@${dom}`.toLowerCase() : `+260 9${[5, 6, 7][h % 3]} 555 0${100 + (h % 900)}`;
+    return { name: `${fn} ${ln}`, org, addr };
+  }
+  function personRow(ctx, c, b, i) {
+    const p = person(ctx, c, b, i), v = variantAt(c, b, i), span = Math.max(30, Math.min((NOWMS - P(c.at).ms) / 60e3 - 10, 9 * 1440));
+    let head, sub = "", neg = false;
+    if (b === "REPLIED") { head = "Replied"; sub = when(addMin(c.at, 6 + ((i * 397) % span))); }
+    else if (b === "OPTED") { head = "Opted out"; sub = `Replied STOP ${when(addMin(c.at, 20 + ((i * 211) % span)), true)}`; }
+    else if (b === "NOREPLY") { head = i < c.s ? "Sent, no receipt yet" : "Delivered"; sub = when(c.at); }
+    else if (b === "FAILED") { head = "Failed"; sub = reasonAt(c.fail, i); neg = true; }
+    else if (b === "HELD") { head = "Held back"; sub = reasonAt(c.held, i); }
+    else { head = "Queued"; sub = `Goes ${when(c.next || c.at, true)}`; }
+    return `<div class="pp__r">${BR.avatar(p.name)}<span class="cell-main"><b>${E(p.name)}</b><small>${E(p.org)} · ${E(p.addr)}</small></span><span class="pp__s"><b class="${neg ? "neg" : ""}">${v ? `<span class="tg" title="Got version ${v}">${v}</span>` : ""}${E(head)}</b>${E(sub)}</span></div>`;
+  }
+
+  // ---------- shared pieces ----------
+  const stPill = (c) => { const s = ST[c.status]; return `<span class="st${s.strong ? " st--strong" : ""}${s.mute ? " st--mute" : ""}">${I(s.ic)}${s.label}</span>`; };
+  const cic = (ch, cls) => `<span class="cic${cls ? " " + cls : ""}" role="img" aria-label="${CH[ch][0]}" title="${CH[ch][0]}">${I(CH[ch][1])}</span>`;
+  const sk = (w, h, cls) => `<span class="skel${cls ? " " + cls : ""}" style="width:${w};height:${h}px"></span>`;
+  const skTabs = () => `<div class="sk-tabs" aria-hidden="true">${[56, 96, 104, 74, 92].map((w) => sk(w + "px", 36)).join("")}</div>`;
+  const skBar = () => `<div class="tb" aria-hidden="true">${sk("300px", 40)}${sk("140px", 40, "hide-sm")}${sk("170px", 40, "hide-sm")}</div>`;
+  const skRows = (n) => `<div aria-busy="true" aria-label="Loading">${Array.from({ length: n }, (_, i) => `<div class="sk-row">${sk("40px", 40, "skel--on-soft")}<span class="sk-col">${sk(30 + (i % 3) * 8 + "%", 13, "skel--on-soft")}${sk(42 + (i % 2) * 10 + "%", 10, "skel--on-soft")}</span>${sk("300px", 30, "skel--on-soft hide-sm")}${sk("56px", 22, "skel--on-soft")}</div>`).join("")}</div>`;
+
+  function header(ctx) {
+    const s = ctx.state, seq = s.sub === "sequences", label = seq ? "New sequence" : "New campaign";
+    const more = isMenu(s, "more") ? menu(`
+      <button class="mi" role="menuitem" data-act="tool" data-t="rules">${I("gear")}<span class="mi__grow">Messaging rules<small class="mi__h">Quiet hours, daily limit and who approves</small></span></button>
+      <button class="mi" role="menuitem" data-act="tool" data-t="templates">${I("file")}Message templates</button>
+      <button class="mi" role="menuitem" data-act="tool" data-t="dnc">${I("shield")}Do not contact list</button>`) : "";
+    return ctx.section("comms", "Campaigns", `<div class="rel"><button class="ib" data-act="menu" data-kind="more" aria-haspopup="menu" aria-expanded="${isMenu(s, "more")}" aria-label="More campaign tools" title="More" data-fk="more">${I("more")}</button>${more}</div>
+      <button class="btn btn--hero" data-act="${seq ? "seqNew" : "create"}" aria-label="${label}" data-fk="hero"><span class="btn__ic">${I("plus")}</span><span class="btn__label">${label}</span></button>`);
+  }
+  const rulesHint = () => `<button class="rules" data-act="tool" data-t="rules" title="Messaging rules">${I("clock")}Sends go Monday to Friday, 07:00 to 19:00, up to ${F.int(RULES.daily)} a day</button>`;
+  function subBar(ctx, o) {
+    const s = ctx.state, items = [["campaigns", "Campaigns", s.camps.length], ["sequences", "Sequences", s.seqs.length]];
+    if (!o || o.team !== false) items.push(["team", "Team results", null]);
+    return `<div class="subbar"><div class="seg seg--card" role="tablist" aria-label="Campaign views">${items.map(([k, t, n]) => `<button role="tab" aria-selected="${s.sub === k}" class="${s.sub === k ? "on" : ""}" data-act="sub" data-v="${k}" data-fk="sub-${k}">${t}${n != null && ctx.view === "data" ? `<span class="segn">${n}</span>` : ""}</button>`).join("")}</div><span class="sp"></span>${(o && o.right) || rulesHint()}</div>`;
+  }
+  function statusTabs(ctx, base) {
+    const s = ctx.state, n = (g) => (g === "ALL" ? base.length : base.filter((x) => grpOf(x) === g).length);
+    const T = [["ALL", "All"], ["WAIT", "Waiting"], ["GOING", "Going out"], ["SENT", "Sent"], ["STOPPED", "Stopped"]];
+    return `<div class="tabs tabs--soft ctabs" role="tablist" aria-label="Status">${T.map(([k, t]) => `<button class="tab${s.tab === k ? " on" : ""}" role="tab" aria-selected="${s.tab === k}" data-act="tab" data-v="${k}" data-fk="tab-${k}">${t}<span class="tab__n">${n(k)}</span></button>`).join("")}</div>`;
+  }
+  const searchBox = (ctx) => `<label class="search csearch">${I("search")}<input id="q" data-input="q" value="${E(ctx.state.q)}" placeholder="Search campaigns" aria-label="Search campaigns" autocomplete="off"></label>`;
+  function chPill(ctx, onCard) {
+    const s = ctx.state, label = s.ch === "ALL" ? "All channels" : CH[s.ch][0];
+    const opts = [["ALL", "All channels", "layers"]].concat(Object.keys(CH).map((k) => [k, CH[k][0], CH[k][1]]));
+    const m = isMenu(s, "ch") ? menu(opts.map(([k, t, ic]) => `<button class="mi${s.ch === k ? " on" : ""}" role="menuitemradio" aria-checked="${s.ch === k}" data-act="ch" data-v="${k}">${I(ic)}${t}${s.ch === k ? `<small>${I("check")}</small>` : ""}</button>`).join(""), "left:0;top:calc(100% + 8px)") : "";
+    return `<div class="rel"><button class="fpill${s.ch !== "ALL" ? " on" : ""}${onCard ? " fpill--card" : ""}" data-act="menu" data-kind="ch" aria-haspopup="menu" aria-expanded="${isMenu(s, "ch")}" data-fk="chp">${I(s.ch === "ALL" ? "layers" : CH[s.ch][1])}${E(label)}${I("chevDown")}</button>${m}</div>`;
+  }
+  function whoSeg(ctx, onCard) {
+    const s = ctx.state;
+    return `<div class="seg${onCard ? " seg--card" : ""}" role="group" aria-label="Sent by">${[["all", "Everyone"], ["me", "Mine"]].map(([k, t]) => `<button class="${s.who === k ? "on" : ""}" aria-pressed="${s.who === k}" data-act="who" data-v="${k}" data-fk="who-${k}">${t}</button>`).join("")}</div>`;
+  }
+  const SORTS = [["newest", "Newest first", "By the day it was created"], ["rate", "Best reply rate", "Replies as a share of messages sent"], ["sent", "Most sent", "The biggest sends first"]];
+  function sortPill(ctx) {
+    const s = ctx.state, cur = SORTS.find((x) => x[0] === s.sort);
+    const m = isMenu(s, "sort") ? menu(SORTS.map(([k, t, h]) => `<button class="mi${s.sort === k ? " on" : ""}" role="menuitemradio" aria-checked="${s.sort === k}" data-act="sort" data-v="${k}"><span class="mi__grow">${t}<small class="mi__h">${h}</small></span>${s.sort === k ? I("check") : ""}</button>`).join("")) : "";
+    return `<div class="rel"><button class="fpill" data-act="menu" data-kind="sort" aria-haspopup="menu" aria-expanded="${isMenu(s, "sort")}" aria-label="Sort: ${cur[1]}" data-fk="sortp">${I("chevUpDown")}${cur[1]}</button>${m}</div>`;
+  }
+  function toolbar(ctx, o) {
+    const n = filtered(ctx).length;
+    return `<div class="tb">${searchBox(ctx)}${chPill(ctx)}${whoSeg(ctx)}<span class="tb__sp"></span><span class="count">${n} ${plural(n, "campaign", "campaigns")}</span>${o && o.sort ? sortPill(ctx) : ""}</div>`;
+  }
+  function emptyState(ctx) {
+    const N = ctx.N, church = ctx.packKey === "church";
+    return `<div class="state"><div class="state__ic">${I("megaphone")}</div><h3>No campaigns yet</h3><p>Send one message to many ${E(N.contacts)} or ${E(N.leads)} at once: ${church ? `a service reminder, an event invitation or a thank-you to new ${E(N.leads)}` : "a renewal reminder, an offer or a follow-up"}. Start from a suggested play and Brutus helps you write it.</p><div class="state__acts"><button class="btn btn--primary" data-act="create" data-fk="empty-play">${I("zap")}Start from a suggested play</button><button class="btn btn--tertiary" data-act="create" data-own="1" data-fk="empty-own">${I("pencil")}Write your own</button></div></div>`;
+  }
+  const errorState = (what) => `<div class="state state--error" role="alert"><div class="state__ic">${I("alert")}</div><h3>We could not load your ${what || "campaigns"}</h3><p>This is usually a dropped connection. Nothing was sent or stopped because of it.</p><div class="state__acts"><button class="btn btn--primary" data-act="retry">${I("refresh")}Try again</button></div></div>`;
+  function noResults(ctx, inMonth) {
+    const s = ctx.state;
+    if (s.q.trim()) return `<div class="state"><div class="state__ic">${I("search")}</div><h3>No campaigns match "${E(s.q.trim())}"${inMonth ? ` in ${inMonth}` : ""}</h3><p>Search by the campaign's name, its play or who sent it.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="clearSearch">Clear search</button></div></div>`;
+    return `<div class="state"><div class="state__ic">${I("inbox")}</div><h3>Nothing here</h3><p>No campaigns match these filters.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="resetFilters">Show all campaigns</button></div></div>`;
+  }
+
+  // ---------- the campaign itself: detail (modal in A and B, docked panel in C) ----------
+  function banner(c, ctx) {
+    const N = ctx.N, k = K(c);
+    switch (c.status) {
+      case "PENDING_APPROVAL":
+        return canApprove(c, ctx)
+          ? `<div class="dx__ban">${I("hourglass")}<span class="grow"><b>Waiting for your approval</b>${F.int(c.q)} of ${F.int(k.total)} ${E(audWord(c.aud, N, k.total))} can get it, over the ${F.int(RULES.approvalOver)} that need a second person. ${E(first(c.by))} wrote it ${E(when(c.created, true))}. Once approved it goes ${E(whenIn(c.at))}.</span></div>`
+          : `<div class="dx__ban">${I("hourglass")}<span class="grow"><b>Waiting for a manager or admin</b>It goes to ${F.int(c.q)} ${E(audWord(c.aud, N, c.q))}, over the ${F.int(RULES.approvalOver)} that need a second person to approve it.</span></div>`;
+      case "SENDING":
+        return `<div class="dx__ban">${I("send")}<span class="grow"><b>Sending: ${F.int(k.done)} of ${F.int(k.done + c.q)} gone</b>Today's limit of ${F.int(RULES.daily)} is used, so the other ${F.int(c.q)} go ${E(whenIn(c.next))}.<span class="bar"><i style="width:${Math.round((k.done / (k.done + c.q)) * 100)}%"></i></span></span></div>`;
+      case "SCHEDULED": {
+        const over = c.q > RULES.daily ? ` ${F.int(c.q)} is over the daily limit of ${F.int(RULES.daily)}, so the last ${F.int(c.q - RULES.daily)} go the next working day.` : "";
+        const why = c.mode === "BEST_TIME" ? `The hour your ${CH[c.ch][0] === "Email" ? "emails" : "messages"} get the most replies, from your last 90 days.` : c.approvedBy ? `Approved by ${c.approvedBy === me(ctx) ? "you" : c.approvedBy}.` : `Set by ${first(c.by)}.`;
+        return `<div class="dx__ban">${I("clock")}<span class="grow"><b>Goes ${E(whenFull(c.at))}</b>${E(why + over)}</span></div>`;
+      }
+      case "CANCELLED":
+        return `<div class="dx__ban">${I("x")}<span class="grow"><b>Stopped ${E(when(c.stopped, true))} by ${E(c.stoppedBy === me(ctx) ? "you" : c.stoppedBy)}</b>${k.reached ? `${F.int(k.reached)} had already gone. ` : "Nobody got it. "}${F.int(k.stopped)} ${plural(k.stopped, "message", "messages")} did not go.</span></div>`;
+      default: return "";
+    }
+  }
+  function reasonsBox(title, ic, n, rows, empty, neg) {
+    return `<section class="dx__box"><h3>${I(ic)}${title}<span class="dx__n${neg && n ? " neg" : ""}">${F.int(n)}</span></h3>${n ? `<div class="ff">${rows.map(([t, v]) => `<div class="ff__r"><span>${E(t)}</span><b>${F.int(v)}</b></div>`).join("")}</div>` : `<p class="dx__p">${empty}</p>`}</section>`;
+  }
+  function funnelBox(c, ctx) {
+    const N = ctx.N, k = K(c), tot = k.total || 1, leadsAud = c.aud === "leads";
+    const rows = [
+      ["Sent", k.reached, pct(k.reached, k.total), `of ${F.int(k.total)}`, "Messages that went: sent or delivered"],
+      ["Delivered", c.dl, pct(c.dl, k.reached), "of sent", "A delivery receipt came back"],
+      ["Replied", c.rep, pct(c.rep, k.reached), "of sent", "The reply rate: replies as a share of messages sent"],
+      [outLabel(c, N), c.out, leadsAud ? pct(c.out, k.reached) : pct(c.out, c.rep), leadsAud ? "of sent" : "of replies", outTitle(c, N)],
+    ];
+    return `<section class="dx__box"><h3>${I("chart")}What happened<span class="h3__s">${c.status === "SENDING" ? "so far" : `since ${dShort(c.at)}`}</span></h3><div class="fn">${rows.map(([l, n, p, of, t]) => `<div class="fn__r" title="${E(t)}"><span class="fn__l">${E(l)}</span><span class="fn__t"><span class="fn__b" style="width:${Math.max(18, (n / tot) * 100)}%">${F.int(n)}</span></span><span class="fn__rate"><b>${p}</b>${of}</span></div>`).join("")}</div></section>`;
+  }
+  function abBox(c, ctx) {
+    const vd = verdict(c), gone = K(c).reached > 0;
+    const rows = c.ab.map((v) => {
+      const r = v.sent ? v.rep / v.sent : 0, win = c.winner === v.key, lead = c.winner ? win : vd.lead && vd.lead.key === v.key;
+      return `<div class="ab__r${lead ? " ab__r--lead" : ""}"><span class="ab__k">Version ${v.key}${win ? I("trophy") : ""}</span><span class="ab__b" role="img" aria-label="Version ${v.key}: ${v.sent ? pct(v.rep, v.sent) : "not sent"}"><i style="width:${Math.round(r * 100)}%"></i></span><span class="ab__v"><b>${v.sent ? pct(v.rep, v.sent) : "Not sent"}</b>${v.sent ? `${v.rep} of ${v.sent}` : ""}</span></div>`;
+    }).join("");
+    const note = c.winner ? `<p class="ab__note"><b>Winner: version ${c.winner}</b>, picked by hand. Nothing switches by itself; start the next one from it.</p>` : `<p class="ab__note">${E(vd.text)}</p>`;
+    const act = gone && c.status === "SENT" && !c.winner && vd.lead ? `<div class="ab__acts"><button class="btn btn--card btn--sm" data-act="winner" data-id="${c.id}" data-v="${vd.lead.key}" data-fk="win${c.id}">${I("trophy")}${vd.call ? `Pick ${vd.lead.key} as the winner` : `Pick ${vd.lead.key} anyway`}</button></div>` : "";
+    return `<section class="dx__box"><h3>${I("layers")}A/B test<span class="h3__s">reply rate by version</span></h3><div class="ab">${rows}</div>${note}${act}</section>`;
+  }
+  function silentBox(c, ctx) {
+    const N = ctx.N;
+    if (c.aud !== "leads" || c.status !== "SENT") return "";
+    if (c.dq) return `<p class="dx__note">${I("checkCircle")}${c.dq} ${E(plural(c.dq, N.lead, N.leads))} disqualified today, with "No reply to ${E(c.name)}" as the reason.</p>`;
+    if (c.seqd) return `<p class="dx__note">${I("checkCircle")}${c.seqd} ${E(plural(c.seqd, N.lead, N.leads))} added to a follow-up sequence today.</p>`;
+    if (!c.silent) return "";
+    return `<div class="dx__ban dx__ban--act">${I("snooze")}<span class="grow"><b>${c.silent} ${E(plural(c.silent, N.lead, N.leads))} ${plural(c.silent, "has", "have")} not replied in a week</b>${plural(c.silent, "It is", "They are")} still open. Give ${plural(c.silent, "it", "them")} one more try in a sequence, or close ${plural(c.silent, "it", "them")} with this campaign as the reason.</span><span class="dx__ban__acts"><button class="btn btn--card btn--sm" data-act="silentSeq" data-id="${c.id}">${I("send")}Add to a sequence</button><button class="btn btn--card btn--sm" data-act="dqAsk" data-id="${c.id}" data-fk="dq${c.id}">${I("x")}Disqualify ${c.silent}</button></span></div>`;
+  }
+  function resultsTab(c, ctx) {
+    const N = ctx.N, k = K(c), b2b = ctx.packKey === "b2b";
+    if (!k.reached) {
+      const pre = c.status === "PENDING_APPROVAL" || c.status === "SCHEDULED";
+      const who = `<section class="dx__box"><h3>${I("users")}Who gets it</h3><div class="ff"><div class="ff__r"><span>Picked</span><b>${F.int(k.total)}</b></div><div class="ff__r"><span>Held back</span><b>${F.int(c.k - k.stopped)}</b></div>${k.stopped ? `<div class="ff__r"><span>Stopped before they went</span><b>${F.int(k.stopped)}</b></div>` : ""}<div class="ff__r ff__tot"><span>${pre ? "Will get it" : "Got it"}</span><b>${F.int(pre ? c.q : 0)}</b></div></div></section>`;
+      const held = reasonsBox("Held back", "hourglass", c.k - k.stopped, c.held.filter((h) => h[0] !== "Campaign stopped"), "Nobody is held back: everyone has a channel address and none was messaged in the last 3 days.");
+      return `<div class="dx__grid" style="margin-top:0">${who}${held}</div>${c.ab ? `<div style="margin-top:12px">${abBox(c, ctx)}</div>` : ""}${pre ? `<p class="dx__note">${I("info")}Results show here once it goes: sent, delivered, replies, opt-outs and new ${E(N.leads)}.</p>` : ""}`;
+    }
+    const boxes = [
+      reasonsBox("Held back", "hourglass", c.k, c.held, "Nobody was held back."),
+      reasonsBox("Failed", "alert", c.f, c.fail, "None failed.", true),
+      `<section class="dx__box"><h3>${I("x")}Opted out<span class="dx__n">${F.int(c.opt)}</span></h3><p class="dx__p">${c.opt ? `${c.opt} replied STOP and ${plural(c.opt, "is", "are")} now on the do-not-contact list, so no campaign reaches ${plural(c.opt, "them", "them")} again.` : "Nobody opted out."}</p></section>`,
+    ];
+    if (b2b) boxes.push(`<section class="dx__box"><h3>${I("trendUp")}Value from these ${E(c.aud === "leads" ? "conversions" : N.leads)}</h3><div class="ff"><div class="ff__r"><span>Open pipeline</span><b>${F.money(c.pipe || 0)}</b></div><div class="ff__r"><span>Won</span><b>${F.money(c.won || 0)}</b></div></div></section>`);
+    return `${funnelBox(c, ctx)}${silentBox(c, ctx)}<div class="dx__grid">${boxes.join("")}</div>${c.ab ? `<div style="margin-top:12px">${abBox(c, ctx)}</div>` : ""}`;
+  }
+  function peopleTab(c, ctx) {
+    const s = ctx.state, k = K(c);
+    const pills = [["ALL", "All", k.total]].concat(BUCKETS.map(([b, l]) => [b, l, bucketCount(c, b)]).filter((x) => x[2] > 0));
+    const cur = pills.some((p) => p[0] === s.pf) ? s.pf : "ALL", MAX = 10;
+    let rows = [];
+    if (cur === "ALL") { for (const [b] of BUCKETS) { const n = Math.min(bucketCount(c, b), Math.ceil(MAX / 3), MAX - rows.length); for (let i = 0; i < n; i++) rows.push(personRow(ctx, c, b, i)); } }
+    else for (let i = 0; i < Math.min(bucketCount(c, cur), MAX); i++) rows.push(personRow(ctx, c, cur, i));
+    const n = cur === "ALL" ? k.total : bucketCount(c, cur);
+    return `<div class="pf" role="group" aria-label="Show people by status">${pills.map(([b, l, v]) => `<button class="fpill${cur === b ? " on" : ""}" aria-pressed="${cur === b}" data-act="pf" data-v="${b}" data-fk="pf-${b}">${l}<span class="fpill__n">${F.int(v)}</span></button>`).join("")}</div>
+      <div class="pp">${rows.join("")}</div>
+      ${n > rows.length ? `<p class="pp__more">Showing ${rows.length} of ${F.int(n)}. Each person's message and reply is on their own timeline too.</p>` : ""}`;
+  }
+  const FIELD = (ctx) => ({ contact_first_name: "First name", company: ctx.packKey === "b2b" ? "Company" : ctx.N.Account, sender_name: "Your name", product: ctx.N.Product, deal_name: `${ctx.N.Deal} name`, renewal_date: "Renewal date" });
+  function fill(text, ctx, c, example) {
+    const p = person(ctx, c, "REPLIED", 0), lab = FIELD(ctx);
+    const ex = { contact_first_name: first(p.name), company: p.org, sender_name: c.by, product: "Fibre backup line", deal_name: "Head office fibre", renewal_date: "30 Jan 2027" };
+    return text.split(/(\{\{\s*\w+\s*\}\})/).map((part) => {
+      const m = part.match(/^\{\{\s*(\w+)\s*\}\}$/);
+      if (!m) return E(part);
+      return example ? E(ex[m[1]] || "") : `<span class="mfc">${E(lab[m[1]] || m[1])}</span>`;
+    }).join("");
+  }
+  function messageTab(c, ctx) {
+    const s = ctx.state, ex = s.msgEx, p = person(ctx, c, "REPLIED", 0);
+    const blocks = c.ab ? c.ab.map((v) => ({ label: `Version ${v.key}`, subject: v.subject || c.subject, body: v.body || c.body })) : [{ label: "", subject: c.subject, body: c.body }];
+    const msgs = blocks.map((b) => `<div class="msg">${b.label ? `<div class="msg__h">${I("layers")}${b.label}</div>` : ""}${b.subject && c.ch !== "SMS" ? `<div class="msg__subj">${fill(b.subject, ctx, c, ex)}</div>` : ""}<div class="msg__body">${fill(b.body, ctx, c, ex)}</div></div>`).join("");
+    const parts = c.ch === "SMS" ? smsParts(c.body.replace(/\{\{\s*\w+\s*\}\}/g, "Xxxxxxxx")) : 0;
+    const from = c.template ? `The template "${c.template}"` : c.play ? `The play's own message: ${playTitle(ctx, c)}` : "Written for this campaign";
+    const sendTime = { NOW: "As soon as possible, outside quiet hours", SCHEDULED: "At a set time", BEST_TIME: "Best time: the hour people reply most" }[c.mode];
+    return `<div class="msg__bar"><div class="seg" role="group" aria-label="Show the message"><button class="${!ex ? "on" : ""}" aria-pressed="${!ex}" data-act="msgEx" data-v="0" data-fk="mx0">With fields</button><button class="${ex ? "on" : ""}" aria-pressed="${ex}" data-act="msgEx" data-v="1" data-fk="mx1">As ${E(first(p.name))} sees it</button></div></div>
+      <div class="msgs">${msgs}</div>
+      <dl class="kv msg__meta"><dt>Channel</dt><dd>${CH[c.ch][0]}${parts ? `, about ${parts} SMS ${plural(parts, "part", "parts")} per person` : ""}</dd><dt>Written from</dt><dd>${E(from)}</dd><dt>Send time</dt><dd>${E(sendTime)}</dd><dt>Created</dt><dd>${E(when(c.created))} by ${E(c.by)}</dd></dl>`;
+  }
+  function footer(c, ctx) {
+    const k = K(c), id = c.id, mine = c.by === me(ctx);
+    const stop = (t) => `<button class="btn btn--danger btn--sm" data-act="stopAsk" data-id="${id}" data-fk="stop${id}">${I("x")}${t}</button>`;
+    const test = (cls) => `<button class="btn ${cls}" data-act="test" data-id="${id}">${I("send")}Send me a test</button>`;
+    switch (c.status) {
+      case "PENDING_APPROVAL":
+        return canApprove(c, ctx) ? `${stop("Stop")}<span class="sp"></span>${test("btn--tertiary")}<button class="btn btn--primary" data-act="approve" data-id="${id}">${I("check")}Approve</button>`
+          : `${stop("Stop")}<span class="sp"></span><span class="dx__hint">${I("hourglass")}A manager or admin approves it</span>`;
+      case "SCHEDULED": return `${stop("Stop")}<span class="sp"></span>${test("btn--primary")}`;
+      case "SENDING": return `${stop("Stop sending")}<span class="sp"></span><span class="dx__hint">${I("clock")}Next batch ${E(when(c.next, true))}</span>`;
+      case "SENT":
+        if (c.followed) return `<span class="dx__hint">${I("checkCircle")}${c.followed} follow-up ${plural(c.followed, "call", "calls")} added, due Fri 18 Dec</span>`;
+        if (!k.noreply) return `<span class="dx__hint">${I("checkCircle")}Everyone it reached has replied or opted out</span>`;
+        if (!mine) return `<span class="dx__hint">${I("info")}${E(first(c.by))} can add follow-up calls for the ${F.int(k.noreply)} who did not reply</span>`;
+        return `<span class="dx__hint">${I("info")}One call per ${ctx.packKey === "b2b" ? "account" : ctx.N.account.toLowerCase()} or ${E(ctx.N.lead.toLowerCase())}, ${RULES.followMax} at most</span><span class="sp"></span><button class="btn btn--primary" data-act="followUp" data-id="${id}">${I("tasks")}Follow up the ${F.int(k.noreply)} who did not reply</button>`;
+      default: return `<span class="dx__hint">${I("info")}A stopped campaign does not restart</span><span class="sp"></span><button class="btn btn--tertiary" data-act="close">Close</button>`;
+    }
+  }
+  function detail(c, ctx, mode) {
+    const s = ctx.state, N = ctx.N, k = K(c), tid = "dx-t-" + mode;
+    const x = mode === "panel" ? "" : `<button class="ib ib--soft dlg__x" data-act="close" aria-label="Close" data-fk="close">${I("x")}</button>`;
+    const tags = [stPill(c), c.play ? `<span class="pill" title="The campaign play it came from">${I("zap")}${E(playTitle(ctx, c))}</span>` : `<span class="pill">${I("pencil")}Own message</span>`, c.template ? `<span class="pill">${I("file")}${E(c.template)}</span>` : "", c.ab ? `<span class="pill">${I("layers")}A/B test</span>` : ""].join("");
+    const T = [["results", "Results"], ["people", "People", F.int(k.total)], ["message", c.ab ? "Messages" : "Message"]];
+    const body = s.dtab === "people" ? peopleTab(c, ctx) : s.dtab === "message" ? messageTab(c, ctx) : resultsTab(c, ctx);
+    return `<div class="dx">
+      <div class="dx__head">${cic(c.ch, "cic--lg")}<div class="dx__ti"><h2 id="${tid}">${E(c.name)}</h2><p>${E(audLine(c, N))} · ${E(c.by === me(ctx) ? "you" : c.by)} · ${E(timeText(c))}</p></div>${x}</div>
+      <div class="dx__tags">${tags}</div>
+      ${banner(c, ctx)}
+      <div class="tabs tabs--soft dx__tabs" role="tablist" aria-label="Campaign details">${T.map(([t, l, n]) => `<button class="tab${s.dtab === t ? " on" : ""}" role="tab" aria-selected="${s.dtab === t}" data-act="dtab" data-v="${t}" data-fk="dt-${mode}-${t}">${l}${n ? `<span class="tab__n">${n}</span>` : ""}</button>`).join("")}</div>
+      <div class="dx__body" role="tabpanel">${body}</div>
+      <div class="dx__foot">${footer(c, ctx)}</div>
+    </div>`;
+  }
+  function detailModal(ctx) {
+    const s = ctx.state;
+    if (s.open == null) return "";
+    const c = byId(s, s.open);
+    return c ? `<div class="scrim"><div class="modal dxm" role="dialog" aria-modal="true" aria-labelledby="dx-t-modal">${detail(c, ctx, "modal")}</div></div>` : "";
+  }
+
+  // ---------- dialogs: confirm, new campaign ----------
+  function confirmDlg(ctx) {
+    const s = ctx.state, N = ctx.N;
+    if (!s.confirm) return "";
+    const c = byId(s, s.confirm.id), k = K(c);
+    let ic = "x", title, text, act, label;
+    if (s.confirm.kind === "stop") {
+      act = "stopDo";
+      if (c.status === "SENDING") { title = "Stop sending?"; text = `The ${F.int(c.q)} messages still queued will not go. The ${F.int(k.done)} already sent stay sent, and replies still come in.`; label = "Stop sending"; }
+      else { title = "Stop this campaign?"; text = `Nobody gets it: ${c.status === "PENDING_APPROVAL" ? `it will not go to the ${F.int(c.q)} ${audWord(c.aud, N, c.q)} once approved` : `it will not go ${whenIn(c.at)}`}. It moves to Stopped, where you can still see who it was for.`; label = "Stop campaign"; }
+    } else {
+      act = "dqDo"; ic = "alert";
+      title = `Disqualify ${c.silent} silent ${plural(c.silent, N.lead, N.leads)}?`;
+      text = `They were sent "${c.name}" over a week ago and never replied. They leave the open ${N.leads} list with the campaign as the reason; you can reopen any of them from ${N.Leads}.`;
+      label = `Disqualify ${c.silent}`;
+    }
+    return `<div class="scrim scrim--top"><div class="modal cfm" role="alertdialog" aria-modal="true" aria-labelledby="cfm-t" aria-describedby="cfm-d">
+      <span class="cfm__ic">${I(ic)}</span><h2 id="cfm-t">${E(title)}</h2><p id="cfm-d">${E(text)}</p>
+      <button class="ib ib--soft ib--sm dlg__x" data-act="keep" aria-label="Close">${I("x")}</button>
+      <div class="cfm__acts"><button class="btn btn--secondary" data-act="keep" data-autofocus="1">Keep it</button><button class="btn btn--red" data-act="${act}">${E(label)}</button></div>
+    </div></div>`;
+  }
+  function createDlg(ctx) {
+    const s = ctx.state, N = ctx.N, cr = s.create;
+    if (!cr) return "";
+    const sug = DATA[ctx.packKey].sugg;
+    const rows = sug.map((p) => { const on = cr.pick === p.play; return `<button class="play${on ? " on" : ""}" role="radio" aria-checked="${on}" data-act="cpick" data-v="${p.play}" data-fk="cp-${p.play}">${cic(p.ch)}<span class="cell-main"><b>${E(PLAY[ctx.packKey][p.play])}</b><small>${E(p.why)}</small></span><span class="play__n">${p.n} ${E(audWord(p.aud, N, p.n))}<small>ready now</small></span></button>`; }).join("");
+    const own = `<button class="play${cr.pick === "own" ? " on" : ""}" role="radio" aria-checked="${cr.pick === "own"}" data-act="cpick" data-v="own" data-fk="cp-own"><span class="cic">${I("users")}</span><span class="cell-main"><b>Pick people yourself</b><small>Choose ${E(N.contacts)} or ${E(N.leads)} by hand, or filter by ${E(N.sector.toLowerCase())}, tier or status</small></span><span class="play__n">${I("chevRight")}</span></button>`;
+    return `<div class="scrim"><div class="modal ncm" role="dialog" aria-modal="true" aria-labelledby="ncm-t">
+      <div class="dlg__head"><div><h2 id="ncm-t">New campaign</h2><p>One message to many people, on one channel</p></div><button class="ib ib--soft dlg__x" data-act="cclose" aria-label="Close" data-fk="cx">${I("x")}</button></div>
+      <div class="steps" aria-label="Step 1 of 3"><span class="step on"><i>1</i>Who it is for</span><span class="step"><i>2</i>People</span><span class="step"><i>3</i>Message and time</span></div>
+      <h3 class="ncm__h">Suggested for today</h3>
+      <div class="plays" role="radiogroup" aria-label="Who it is for">${rows}${own}</div>
+      <div class="ncm__row"><span class="flabel">Send by</span><div class="seg" role="group" aria-label="Channel">${Object.keys(CH).map((k) => `<button class="${cr.ch === k ? "on" : ""}" aria-pressed="${cr.ch === k}" data-act="cch" data-v="${k}" data-fk="cch-${k}">${I(CH[k][1])}${CH[k][0]}</button>`).join("")}</div></div>
+      <p class="ncm__hint">${I("info")}Over ${F.int(RULES.approvalOver)} people, a manager or admin approves it first. Anyone messaged by a campaign in the last 3 days, or already in a sequence, is held back and listed with the reason.</p>
+      <div class="dlg__foot"><button class="btn btn--secondary" data-act="cclose">Cancel</button><span class="sp"></span><button class="btn btn--primary" data-act="cnext" ${cr.pick ? "" : "disabled"}>Next: choose people${I("arrowRight")}</button></div>
+    </div></div>`;
+  }
+  const overlays = (ctx) => detailModal(ctx) + createDlg(ctx) + confirmDlg(ctx);
+
+  // ---------- sequences and team results (the other two sub-views) ----------
+  function trigText(q, ctx) {
+    const N = ctx.N;
+    if (q.trigger === "LEAD_CREATED") return `Starts when a new ${N.lead} arrives`;
+    if (q.trigger === "DEAL_STAGE") return `Starts when ${an(N.deal)} ${N.deal.toLowerCase()} reaches ${q.value}`;
+    return "Starts when someone adds people to it";
+  }
+  function stepText(st) {
+    const w = st.wait === 0 ? "Straight away" : `After ${st.wait} working ${plural(st.wait, "day", "days")}`;
+    if (st.act === "SEND") return `${w}: send "${st.tpl}"`;
+    if (st.act === "TASK") return `${w}: create a task, "${st.title}"`;
+    return `${w}: if they have replied, end the sequence; otherwise carry on`;
+  }
+  const stepCount = (st) => (st.act === "SEND" ? `${st.sent} sent${st.failed ? `, ${st.failed} failed` : ""}` : st.act === "TASK" ? `${st.tasks} tasks` : `${st.yes} yes, ${st.no} no`);
+  function seqView(ctx) {
+    const s = ctx.state, v = ctx.view;
+    if (v === "loading") return `<section class="card">${skRows(3)}</section>`;
+    if (v === "error") return `<section class="card">${errorState("sequences")}</section>`;
+    if (v === "empty") return `<section class="card"><div class="state"><div class="state__ic">${I("send")}</div><h3>No sequences yet</h3><p>Build one: for example an SMS straight away, an email three working days later, then a call task. Anyone who replies or opts out leaves by themselves.</p><div class="state__acts"><button class="btn btn--primary" data-act="seqNew">${I("plus")}Build a sequence</button><button class="btn btn--tertiary" data-act="seqNew" data-brutus="1">${I("sparkles")}Describe it to Brutus</button></div></div></section>`;
+    return `<section class="card" aria-labelledby="seq-h"><div class="ch"><div><h2 class="ch__t" id="seq-h">Follow-up sequences</h2><p class="ch__s">Steps that run by themselves: a message, another a few working days later, a call task, or a check on what the person did. Anyone who replies or opts out leaves.</p></div></div>
+      <div class="seqs">${s.seqs.map((q) => `<article class="sq"><div class="sq__h"><span class="cell-main"><b>${E(q.name)}</b><small>${E(trigText(q, ctx))}</small></span><span class="sq__stats">${q.enrolled.active} in it now · ${q.enrolled.replied} replied · ${q.enrolled.done} finished · ${q.enrolled.stopped} stopped</span><button class="btn btn--sm" data-act="seqAdd" data-id="${q.id}">${I("users")}Add people</button><button class="btn btn--sm" data-act="seqEdit" data-id="${q.id}">${I("pencil")}Edit</button></div><ol class="sq__steps">${q.steps.map((st, i) => `<li><span class="sq__n">${i + 1}</span><span>${E(stepText(st))}</span><span class="sq__c">${E(stepCount(st))}</span></li>`).join("")}</ol></article>`).join("")}</div></section>`;
+  }
+  /** Reply rates by person and by play, like teamStats; under 30 sent they sort last and are marked. */
+  function teamStats(ctx, days) {
+    const since = NOWMS - days * 864e5, people = new Map(), plays = new Map();
+    for (const c of ctx.state.camps) {
+      if (P(c.created).ms < since) continue;
+      const k = K(c), add = (m, key, name) => { const x = m.get(key) || { name, campaigns: 0, sent: 0, rep: 0 }; x.campaigns++; x.sent += k.reached; x.rep += c.rep; m.set(key, x); };
+      add(people, c.by, c.by);
+      add(plays, c.play || "own", playTitle(ctx, c) || "Own message");
+    }
+    const rate = (x) => (x.sent ? x.rep / x.sent : -1), order = (a, b) => (b.sent >= 30) - (a.sent >= 30) || rate(b) - rate(a);
+    return { people: [...people.values()].sort(order), plays: [...plays.values()].filter((x) => x.sent).sort(order) };
+  }
+  function rateCell(x) {
+    const few = x.sent < 30;
+    return `<span class="rate${few ? " rate--few" : ""}" title="${few ? "Fewer than 30 sent: too few to compare" : ""}"><span class="bar"><i style="width:${x.sent ? Math.round((x.rep / x.sent) * 100) : 0}%"></i></span><b>${pct(x.rep, x.sent)}</b></span>`;
+  }
+  function teamTable(rows, label, avatars) {
+    return `<div class="tt__h"><span>${label}</span><span class="r tt__camp">Campaigns</span><span class="r">Sent</span><span>Reply rate</span></div>${rows.map((x) => `<div class="tt__r"><span class="tt__p">${avatars ? BR.avatar(x.name) : ""}<b title="${E(x.name)}">${E(x.name)}</b></span><span class="r num tt__camp">${x.campaigns}</span><span class="r num">${F.int(x.sent)}</span>${rateCell(x)}</div>`).join("")}`;
+  }
+  function teamView(ctx) {
+    const v = ctx.view;
+    if (v === "loading") return `<div class="tgrid">${[0, 1].map(() => `<section class="card">${sk("40%", 16)}<div style="height:14px"></div>${skRows(3)}</section>`).join("")}</div>`;
+    if (v === "error") return `<section class="card">${errorState("team results")}</section>`;
+    if (v === "empty") return `<section class="card"><div class="state"><div class="state__ic">${I("chart")}</div><h3>No results yet</h3><p>Once campaigns go out, reply rates by person and by play show here for the last 90 days.</p><div class="state__acts"><button class="btn btn--primary" data-act="create">${I("plus")}New campaign</button></div></div></section>`;
+    const t = teamStats(ctx, 90), few = t.people.some((x) => x.sent < 30) || t.plays.some((x) => x.sent < 30);
+    return `<div class="tgrid"><section class="card" aria-labelledby="tp-h"><div class="ch"><div><h2 class="ch__t" id="tp-h">By person</h2><p class="ch__s">Last 90 days, campaigns they sent</p></div></div>${teamTable(t.people, "Person", true)}</section>
+      <section class="card" aria-labelledby="tq-h"><div class="ch"><div><h2 class="ch__t" id="tq-h">By play</h2><p class="ch__s">Last 90 days, what each kind of campaign earns</p></div></div>${teamTable(t.plays, "Play", false)}</section></div>
+      ${few ? `<p class="few">${I("info")}Grey rates are from fewer than 30 messages: too few to compare, so they sort last.</p>` : ""}`;
+  }
+  const subView = (ctx) => (ctx.state.sub === "sequences" ? seqView(ctx) : teamView(ctx));
+
+  // ---------- A. By status, with a funnel ----------
+  function miniFunnel(c, ctx) {
+    const N = ctx.N, k = K(c), tot = k.total || 1;
+    const cells = [["Sent", k.reached], ["Delivered", c.dl], ["Replied", c.rep, true], [outLabel(c, N), c.out, true, outTitle(c, N)]];
+    return `<div class="mf" role="list" aria-label="Results of ${E(c.name)}">${cells.map(([l, n, hi, t]) => `<div class="mf__c${hi ? " mf__c--hi" : ""}" role="listitem"${t ? ` title="${E(t)}"` : ""}><span class="mf__n">${F.int(n)}</span><span class="mf__l">${E(l)}</span><span class="mf__b"><i style="width:${n ? Math.max(3, Math.round((n / tot) * 100)) : 0}%"></i></span></div>`).join("")}</div>`;
+  }
+  function rowMenu(c, ctx) {
+    if (!isMenu(ctx.state, "row", c.id)) return "";
+    const k = K(c), it = [`<div class="mi mi--title">${E(c.name)}</div>`, `<button class="mi" role="menuitem" data-act="open" data-id="${c.id}">${I("eye")}Open</button>`];
+    if (canApprove(c, ctx)) it.push(`<button class="mi" role="menuitem" data-act="approve" data-id="${c.id}">${I("check")}Approve</button>`);
+    if (c.status === "PENDING_APPROVAL" || c.status === "SCHEDULED") it.push(`<button class="mi" role="menuitem" data-act="test" data-id="${c.id}">${I("send")}Send me a test</button>`);
+    if (k.reached) it.push(`<button class="mi" role="menuitem" data-act="open" data-id="${c.id}" data-tab="people">${I("users")}See who replied</button>`);
+    if (c.status === "SENT" && c.ab && !c.winner) { const vd = verdict(c); if (vd.lead) it.push(`<button class="mi" role="menuitem" data-act="winner" data-id="${c.id}" data-v="${vd.lead.key}">${I("trophy")}Pick version ${vd.lead.key} as the winner</button>`); }
+    if (c.status === "SENT" && c.by === me(ctx) && k.noreply && !c.followed) it.push(`<button class="mi" role="menuitem" data-act="followUp" data-id="${c.id}">${I("tasks")}Follow up the ${F.int(k.noreply)} who did not reply</button>`);
+    if (["PENDING_APPROVAL", "SCHEDULED", "SENDING"].includes(c.status)) it.push(`<div class="msep"></div><button class="mi mi--danger" role="menuitem" data-act="stopAsk" data-id="${c.id}" data-fk="rm${c.id}">${I("x")}${c.status === "SENDING" ? "Stop sending" : "Stop campaign"}</button>`);
+    return menu(it.join(""), "right:0;top:calc(100% + 6px)");
+  }
+  const moreBtn = (c, ctx) => `<button class="ib ib--sm" data-act="menu" data-kind="row" data-id="${c.id}" aria-haspopup="menu" aria-expanded="${isMenu(ctx.state, "row", c.id)}" aria-label="Actions for ${E(c.name)}" data-fk="rm${c.id}">${I("more")}</button>${rowMenu(c, ctx)}`;
+  function rowA(c, ctx) {
+    const N = ctx.N, k = K(c);
+    let mid = "", key = "";
+    if (c.status === "SENT") { mid = miniFunnel(c, ctx); key = `<b>${pct(c.rep, k.reached)}</b><small>reply rate</small>`; }
+    else if (c.status === "SENDING") { mid = `<div class="prg"><div class="prg__t"><b>${F.int(k.done)} of ${F.int(k.done + c.q)}</b> gone</div><span class="bar"><i style="width:${Math.round((k.done / (k.done + c.q)) * 100)}%"></i></span><small>${F.int(c.q)} left, from ${E(when(c.next, true))} (daily limit)</small></div>`; key = `<b>${F.int(c.rep)}</b><small>${plural(c.rep, "reply", "replies")} so far</small>`; }
+    else if (c.status === "SCHEDULED") { mid = `<div class="info"><b>${I("clock")}Goes ${E(when(c.at, true))}</b><small>${c.mode === "BEST_TIME" ? "Best time" : "Set time"} · ${F.int(c.q)} ${E(audWord(c.aud, N, c.q))}${c.k ? `, ${F.int(c.k)} held back` : ""}</small></div>`; key = `<b>${F.int(c.q)}</b><small>to get it</small>`; }
+    else if (c.status === "PENDING_APPROVAL") { mid = `<div class="info"><b>${I("users")}${F.int(c.q)} ${E(audWord(c.aud, N, c.q))} can get it</b><small>Over ${F.int(RULES.approvalOver)}, so a second person approves · goes ${E(when(c.at, true))}</small></div>`; key = canApprove(c, ctx) ? `<button class="btn btn--primary btn--sm" data-act="open" data-id="${c.id}" data-tab="message" data-fk="rev${c.id}">Review</button>` : `<small>With a manager</small>`; }
+    else { mid = `<div class="info info--mute"><b>Stopped ${E(when(c.stopped, true))} by ${E(c.stoppedBy === me(ctx) ? "you" : first(c.stoppedBy))}</b><small>${k.reached ? `${F.int(k.reached)} went before it stopped · ` : "Nobody got it · "}${F.int(k.stopped)} did not go</small></div>`; key = ""; }
+    const tags = (c.ab ? `<span class="tg" title="A/B test">A/B</span>` : "") + (c.f && c.status !== "PENDING_APPROVAL" ? `<span class="tg tg--danger" title="${F.int(c.f)} failed">${I("alert")}${F.int(c.f)}</span>` : "") + (c.silent && c.status === "SENT" ? `<span class="tg" title="Open ${E(N.leads)} with no reply after a week">${c.silent} silent</span>` : "");
+    return `<div class="crow${c.status === "CANCELLED" ? " crow--stop" : ""}" data-act="open" data-id="${c.id}" tabindex="0" data-fk="row${c.id}" aria-label="${E(c.name)}, ${ST[c.status].label}">
+      ${cic(c.ch)}
+      <span class="cr-main"><span class="cr-name"><b>${E(c.name)}</b>${tags}</span><small>${E(audLine(c, N))} · ${E(c.by === me(ctx) ? "You" : first(c.by))} · ${E(timeText(c))}</small></span>
+      <span class="cr-mid">${mid}</span>
+      <span class="cr-key">${key}</span>
+      <span class="cr-more rel">${moreBtn(c, ctx)}</span>
+    </div>`;
+  }
+  function groupSummary(g, items, ctx) {
+    const N = ctx.N;
+    if (g === "WAIT") return `<span class="grp__s">A manager or admin other than the sender approves</span>`;
+    if (g === "GOING") { const q = items.reduce((n, c) => n + c.q, 0); return `<span class="grp__s">${F.int(q)} messages still to go</span>`; }
+    if (g === "SENT") { const r = items.reduce((n, c) => n + K(c).reached, 0), rep = items.reduce((n, c) => n + c.rep, 0); return `<span class="grp__s">${F.int(r)} messages, ${pct(rep, r)} replied</span>`; }
+    return "";
+  }
+  function renderA(ctx) {
+    const s = ctx.state, v = ctx.view, top = header(ctx) + subBar(ctx);
+    if (s.sub !== "campaigns") return top + subView(ctx) + overlays(ctx);
+    if (v === "loading") return top + `<section class="card">${skTabs()}${skBar()}${sk("120px", 14)}<div style="height:12px"></div>${skRows(6)}</section>`;
+    if (v === "empty") return top + `<section class="card">${emptyState(ctx)}</section>` + overlays(ctx);
+    if (v === "error") return top + `<section class="card">${errorState()}</section>`;
+    const base = filtered(ctx, false), list = filtered(ctx);
+    const groups = GROUPS.map(([g, label]) => {
+      const items = sortGroup(list.filter((c) => grpOf(c) === g), g);
+      if (!items.length) return "";
+      const folded = g === "STOPPED" && s.tab === "ALL" && !s.showStopped;
+      return `<section class="grp" aria-label="${label}"><header class="grp__h"><h3>${label}</h3><span class="tab__n">${items.length}</span>${groupSummary(g, items, ctx)}</header>${folded ? `<button class="grp__more" data-act="showStopped" data-fk="showStopped">${I("chevDown")}Show ${items.length} stopped ${plural(items.length, "campaign", "campaigns")}</button>` : `<div class="crows">${items.map((c) => rowA(c, ctx)).join("")}</div>`}</section>`;
+    }).join("");
+    return top + `<section class="card" aria-label="Campaigns">${statusTabs(ctx, base)}${toolbar(ctx)}${list.length ? groups : noResults(ctx)}</section>` + overlays(ctx);
+  }
+
+  // ---------- B. Results first ----------
+  function periodStats(ctx, days) {
+    const since = NOWMS - days * 864e5, t = { list: [], reached: 0, dl: 0, rep: 0, opt: 0, neu: 0, conv: 0, pipe: 0, won: 0 };
+    for (const c of ctx.state.camps) {
+      const k = K(c);
+      if (!k.reached || P(c.at).ms < since) continue;
+      t.list.push(c); t.reached += k.reached; t.dl += c.dl; t.rep += c.rep; t.opt += c.opt;
+      if (c.aud === "leads") t.conv += c.out; else t.neu += c.out;
+      t.pipe += c.pipe || 0; t.won += c.won || 0;
+    }
+    return t;
+  }
+  function periodSeg(ctx) {
+    const s = ctx.state;
+    return `<div class="seg seg--card" role="group" aria-label="Period">${[[30, "Last 30 days"], [90, "Last 90 days"]].map(([d, t]) => `<button class="${s.period === d ? "on" : ""}" aria-pressed="${s.period === d}" data-act="period" data-v="${d}" data-fk="per-${d}">${t}</button>`).join("")}</div>`;
+  }
+  function kpisB(ctx, t) {
+    const N = ctx.N, b2b = ctx.packKey === "b2b";
+    const kpi = (ic, n, l) => `<div class="kpi"><span class="kpi__ic">${I(ic)}</span><span class="kpi__n">${n}</span><span class="kpi__l">${l}</span></div>`;
+    return `<div class="kpis bkpis">
+      ${kpi("send", F.int(t.reached), `Messages sent, ${pct(t.dl, t.reached)} delivered`)}
+      ${kpi("reply", pct(t.rep, t.reached), `Reply rate, from ${F.int(t.rep)} ${plural(t.rep, "reply", "replies")}`)}
+      ${b2b ? kpi("trendUp", F.k(t.pipe), `Pipeline from ${t.neu} new ${E(N.leads)} and ${t.conv} converted, ${F.k(t.won)} won`) : kpi("users", F.int(t.neu), `New ${E(N.leads)}, and ${t.conv} ${E(plural(t.conv, N.lead, N.leads))} started ${an(N.deal)} ${E(N.deal.toLowerCase())}`)}
+      ${kpi("x", F.int(t.opt), `Opted out, ${pct1(t.opt, t.reached)} of messages sent`)}
+    </div>`;
+  }
+  function ring(rate) {
+    const len = 2 * Math.PI * 44;
+    return `<svg viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="44" fill="none" stroke="rgb(255 255 255 / .16)" stroke-width="10"/><circle cx="52" cy="52" r="44" fill="none" stroke="#f4f3ee" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(len * rate).toFixed(1)} ${len.toFixed(1)}"/></svg>`;
+  }
+  function bestCard(ctx, t) {
+    const N = ctx.N, b2b = ctx.packKey === "b2b", s = ctx.state;
+    const pool = t.list.filter((c) => c.status === "SENT" && K(c).reached >= 15);
+    if (!pool.length) return `<section class="hero-card best"><div class="best__t"><span class="hero-card__eyebrow">Best reply rate, last ${s.period} days</span><h2 class="hero-card__t">Nothing to compare yet</h2><p class="hero-card__s">Campaigns sent to 15 people or more show here.</p></div></section>`;
+    const best = pool.slice().sort((a, b) => b.rep / K(b).reached - a.rep / K(a).reached)[0], kb = K(best);
+    const most = b2b ? pool.slice().sort((a, b) => (b.pipe || 0) + (b.won || 0) - ((a.pipe || 0) + (a.won || 0)))[0] : pool.slice().sort((a, b) => b.out - a.out)[0];
+    const moreLine = most ? (b2b ? `Most value: <b>${E(most.name)}</b>, ${F.k((most.pipe || 0) + (most.won || 0))} in pipeline and won from ${most.out} ${E(most.aud === "leads" ? "converted " + plural(most.out, N.lead, N.leads) : "new " + plural(most.out, N.lead, N.leads))}.` : `Most ${E(N.leads)} moved on: <b>${E(most.name)}</b>, ${most.out} ${most.aud === "leads" ? `started ${an(N.deal)} ${E(N.deal.toLowerCase())}` : `new ${E(plural(most.out, N.lead, N.leads))}`}.`) : "";
+    return `<section class="hero-card best" aria-label="What worked"><div class="ring">${ring(best.rep / kb.reached)}<span class="ring__n">${pct(best.rep, kb.reached)}<small>replied</small></span></div>
+      <div class="best__t"><span class="hero-card__eyebrow">Best reply rate, last ${s.period} days</span><h2 class="hero-card__t">${E(best.name)}</h2><p class="hero-card__s">${best.rep} of ${kb.reached} replied · ${E(audLine(best, N))} · ${E(first(best.by))}</p>
+      <div class="best__acts"><button class="btn btn--card btn--sm" data-act="open" data-id="${best.id}" data-fk="best-open">Open</button><button class="btn btn--card btn--sm" data-act="again" data-id="${best.id}" data-fk="best-again">${I("refresh")}Run it again</button></div>
+      ${moreLine ? `<p class="best__more">${moreLine}</p>` : ""}</div></section>`;
+  }
+  function abCard(ctx, t) {
+    const s = ctx.state, since = NOWMS - s.period * 864e5;
+    const list = s.camps.filter((c) => c.ab && (P(c.at).ms >= since || c.status === "PENDING_APPROVAL" || c.status === "SCHEDULED")).sort((a, b) => P(b.at).ms - P(a.at).ms);
+    const items = list.map((c) => { const vd = verdict(c); return `<div class="abx__i"><div class="abx__h"><b>${E(c.name)}</b>${stPill(c)}</div><div class="ab">${c.ab.map((v) => { const win = c.winner === v.key, lead = c.winner ? win : vd.lead && vd.lead.key === v.key; return `<div class="ab__r${lead ? " ab__r--lead" : ""}"><span class="ab__k">Version ${v.key}${win ? I("trophy") : ""}</span><span class="ab__b"><i style="width:${v.sent ? Math.round((v.rep / v.sent) * 100) : 0}%"></i></span><span class="ab__v"><b>${v.sent ? pct(v.rep, v.sent) : "Not sent"}</b>${v.sent ? `${v.rep} of ${v.sent}` : ""}</span></div>`; }).join("")}</div><p class="ab__note">${c.winner ? `<b>Winner: version ${c.winner}</b>, picked by hand.` : E(vd.text)}</p>${c.status === "SENT" && !c.winner && vd.lead ? `<div class="ab__acts"><button class="btn btn--tertiary btn--sm" data-act="winner" data-id="${c.id}" data-v="${vd.lead.key}" data-fk="abw${c.id}">${I("trophy")}${vd.call ? `Pick ${vd.lead.key}` : `Pick ${vd.lead.key} anyway`}</button><button class="btn btn--ghost btn--sm" data-act="open" data-id="${c.id}" data-tab="message" data-fk="abo${c.id}">Compare the messages</button></div>` : ""}</div>`; }).join("");
+    return `<section class="card abx" aria-labelledby="ab-h"><div class="ch"><div><h2 class="ch__t" id="ab-h">A/B tests</h2><p class="ch__s">Reply rate by version. A winner is picked by hand.</p></div></div>${items || `<p class="dx__p">No A/B tests in this period. Add a version B when you write a campaign.</p>`}</section>`;
+  }
+  function playsCard(ctx) {
+    const N = ctx.N, s = ctx.state;
+    const last = (play) => s.camps.filter((c) => c.play === play && c.status === "SENT").sort((a, b) => P(b.at).ms - P(a.at).ms)[0];
+    return `<section class="card" aria-labelledby="pl-h"><div class="ch"><div><h2 class="ch__t" id="pl-h">Plays worth running</h2><p class="ch__s">Who is ready for each play today, and how it did last time</p></div></div>
+      ${DATA[ctx.packKey].sugg.map((p) => { const l = last(p.play); return `<div class="prow2">${cic(p.ch)}<span class="cell-main"><b>${E(PLAY[ctx.packKey][p.play])}</b><small>${E(p.why)}</small></span><span class="prow2__n">${p.n} ${E(audWord(p.aud, N, p.n))}<small>${l ? `${pct(l.rep, K(l).reached)} replied last time` : "Not run yet"}</small></span><button class="btn btn--sm" data-act="create" data-play="${p.play}" data-fk="pl-${p.play}">Start${I("arrowRight")}</button></div>`; }).join("")}</section>`;
+  }
+  function peopleCard(ctx) {
+    const s = ctx.state, t = teamStats(ctx, s.period);
+    return `<section class="card" aria-labelledby="pp-h"><div class="ch"><div><h2 class="ch__t" id="pp-h">By person</h2><p class="ch__s">Reply rate on the campaigns each person sent, last ${s.period} days</p></div></div>
+      <div class="pers">${t.people.map((x) => `<div class="pers__r">${BR.avatar(x.name)}<span class="cell-main"><b>${E(x.name)}</b><small>${x.campaigns} ${plural(x.campaigns, "campaign", "campaigns")} · ${F.int(x.sent)} sent</small></span>${rateCell(x)}</div>`).join("")}</div>
+      ${t.people.some((x) => x.sent < 30) ? `<p class="few">${I("info")}Grey: fewer than 30 sent, too few to compare.</p>` : ""}</section>`;
+  }
+  function sortB(list, by) {
+    const a = list.slice(), r = (c) => { const k = K(c); return k.reached ? c.rep / k.reached : -1; };
+    if (by === "rate") return a.sort((x, y) => r(y) - r(x));
+    if (by === "sent") return a.sort((x, y) => K(y).reached - K(x).reached || K(y).total - K(x).total);
+    return a.sort((x, y) => P(y.created).ms - P(x.created).ms);
+  }
+  function rowB(c, ctx) {
+    const N = ctx.N, k = K(c), gone = k.reached > 0;
+    return `<div class="brow" data-act="open" data-id="${c.id}" tabindex="0" data-fk="brow${c.id}" aria-label="${E(c.name)}, ${ST[c.status].label}">
+      <span class="b-c">${cic(c.ch)}<span class="cell-main"><b>${E(c.name)}</b><small>${E(audLine(c, N))} · ${E(c.by === me(ctx) ? "You" : first(c.by))} · ${E(timeText(c))}</small></span></span>
+      <span class="b-meta">
+        <span class="b-st">${stPill(c)}</span>
+        <span class="r num b-n"><span class="b-lbl">Sent</span>${gone ? F.int(k.reached) : "-"}</span>
+        <span class="r num b-dl">${gone ? pct(c.dl, k.reached) : "-"}</span>
+        <span class="b-rate">${gone ? `<span class="bar"><i style="width:${Math.round((c.rep / k.reached) * 100)}%"></i></span><b class="num">${pct(c.rep, k.reached)}</b>` : `<span class="mute">${c.status === "CANCELLED" ? "Did not go" : c.status === "PENDING_APPROVAL" ? "Waiting" : "Not sent yet"}</span>`}</span>
+        <span class="r b-out">${gone ? `<b class="num">${F.int(c.out)}</b><small>${c.aud === "leads" ? "converted" : `new ${E(plural(c.out, N.lead, N.leads))}`}</small>` : "-"}</span>
+        <span class="r num b-opt">${gone ? F.int(c.opt) : "-"}</span>
+      </span>
+      <span class="b-more rel">${moreBtn(c, ctx)}</span>
+    </div>`;
+  }
+  function renderB(ctx) {
+    const s = ctx.state, N = ctx.N, v = ctx.view, top = header(ctx) + subBar(ctx, { team: false, right: s.sub === "campaigns" && v === "data" ? periodSeg(ctx) : null });
+    if (s.sub !== "campaigns") return top + subView(ctx) + overlays(ctx);
+    if (v === "loading") return top + `<div class="kpis bkpis" aria-busy="true">${[0, 1, 2, 3].map(() => `<div class="kpi">${sk("46px", 46)}<div style="height:8px"></div>${sk("70px", 22)}${sk("120px", 11)}</div>`).join("")}</div><div class="b-grid">${[0, 1].map(() => `<section class="card">${sk("50%", 16)}<div style="height:14px"></div>${skRows(2)}</section>`).join("")}</div><section class="card">${skTabs()}${skRows(4)}</section>`;
+    if (v === "empty") return top + `<section class="card">${emptyState(ctx)}</section>` + overlays(ctx);
+    if (v === "error") return top + `<div class="kpis bkpis">${["Messages sent", "Reply rate", "Outcome", "Opted out"].map((l) => `<div class="kpi"><span class="kpi__ic">${I("chart")}</span><span class="kpi__n">-</span><span class="kpi__l">${l}</span></div>`).join("")}</div><section class="card">${errorState()}</section>`;
+    const t = periodStats(ctx, s.period), wait = s.camps.filter((c) => canApprove(c, ctx));
+    const strip = wait.length ? `<div class="rq" role="status"><span class="rq__ic">${I("hourglass")}</span><div class="rq__t"><b>${E(wait[0].name)} is waiting for your approval</b>${E(audLine(wait[0], N))} from ${E(wait[0].by)}. It goes ${E(whenIn(wait[0].at))} once approved.</div><button class="btn" data-act="open" data-id="${wait[0].id}" data-tab="message" data-fk="rq">Review${I("arrowRight")}</button></div>` : "";
+    const base = filtered(ctx, false), list = sortB(filtered(ctx), s.sort);
+    const head = `<div class="bthead"><span>Campaign</span><span>Status</span><span class="r">Sent</span><span class="r b-dl">Delivered</span><span>Reply rate</span><span class="r">Outcome</span><span class="r b-opt">Opted out</span><span></span></div>`;
+    return top + strip + kpisB(ctx, t) + `<div class="b-grid b-grid--top"><div class="b-col">${bestCard(ctx, t)}${playsCard(ctx)}</div><div class="b-col">${abCard(ctx, t)}${peopleCard(ctx)}</div></div>`
+      + `<section class="card" aria-labelledby="all-h"><div class="ch"><div><h2 class="ch__t" id="all-h">All campaigns</h2><p class="ch__s">Every campaign, going out and done. Open one for its people and messages.</p></div></div>${statusTabs(ctx, base)}${toolbar(ctx, { sort: true })}${list.length ? `<div class="bgrid">${head}<div class="brows">${list.map((c) => rowB(c, ctx)).join("")}</div></div>` : noResults(ctx)}</section>` + overlays(ctx);
+  }
+
+  // ---------- C. Calendar ----------
+  const MONTHS = [{ y: 2026, m: 9 }, { y: 2026, m: 10 }, { y: 2026, m: 11 }, { y: 2027, m: 0 }];
+  const ymd = (y, m, d) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  function monthDays(y, m) {
+    const dow = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7, last = new Date(Date.UTC(y, m + 1, 0)), ldow = (last.getUTCDay() + 6) % 7, out = [];
+    for (let t = Date.UTC(y, m, 1 - dow), end = Date.UTC(y, m + 1, 6 - ldow); t <= end; t += 864e5) { const d = new Date(t); out.push({ y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), dow: (d.getUTCDay() + 6) % 7, key: ymd(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) }); }
+    return out;
+  }
+  /** What a day shows: the campaign on its send day, plus a "continues" entry for a send that runs into the next day. */
+  function dayItems(list) {
+    const map = new Map(), put = (k, v) => { if (!map.has(k)) map.set(k, []); map.get(k).push(v); };
+    for (const c of list) { put(c.at.slice(0, 10), { c, cont: false }); if (c.status === "SENDING" && c.next) put(c.next.slice(0, 10), { c, cont: true }); }
+    for (const v of map.values()) v.sort((a, b) => P(a.cont ? a.c.next : a.c.at).ms - P(b.cont ? b.c.next : b.c.at).ms);
+    return map;
+  }
+  function chip(it, ctx, sel) {
+    const c = it.c, k = K(c), st = c.status, t = P(it.cont ? c.next : c.at).t;
+    const cls = it.cont ? "ev--cont" : { SENT: "", SENDING: "ev--going", SCHEDULED: "ev--sched", PENDING_APPROVAL: "ev--wait", CANCELLED: "ev--stop" }[st];
+    const right = it.cont ? `${F.int(c.q)} left` : st === "SENT" ? pct(c.rep, k.reached) : st === "SENDING" ? `${Math.round((k.done / (k.done + c.q)) * 100)}%` : st === "PENDING_APPROVAL" ? I("hourglass") : st === "CANCELLED" ? "Stopped" : "";
+    return `<button class="ev ${cls}${sel ? " sel" : ""}" data-act="open" data-id="${c.id}" data-fk="ev${c.id}${it.cont ? "c" : ""}" aria-label="${E(c.name)}, ${it.cont ? "continues" : ST[st].label}, ${E(when(it.cont ? c.next : c.at))}"${sel ? ' aria-current="true"' : ""}><span class="ev__t">${I(CH[c.ch][1])}${t}<span class="ev__r">${right}</span></span><span class="ev__n">${it.cont ? "Continues: " : ""}${E(c.name)}</span></button>`;
+  }
+  function agenda(ctx, map, mo) {
+    const N = ctx.N, keys = [...map.keys()].filter((k) => k.startsWith(ymd(mo.y, mo.m, 1).slice(0, 7))).sort();
+    if (!keys.length) return "";
+    return `<div class="agenda">${keys.map((key) => { const s = key + " 00:00", n = dayN(s); return `<section class="ag" aria-label="${E(whenFull(s).replace(", 00:00", ""))}"><h3 class="ag__h">${wdOf(s)} ${P(s).d} ${MON[P(s).m]}${n === 0 ? `<span class="tab__n">Today</span>` : ""}</h3>${map.get(key).map((it) => { const c = it.c, k = K(c); const x = it.cont ? `<span class="ag__x"><b>${F.int(c.q)}</b>left</span>` : c.status === "SENT" ? `<span class="ag__x"><b>${pct(c.rep, k.reached)}</b>replied</span>` : stPill(c); return `<div class="ag__r" data-act="open" data-id="${c.id}" tabindex="0" data-fk="ag${c.id}${it.cont ? "c" : ""}">${cic(c.ch)}<span class="cell-main"><b>${it.cont ? "Continues: " : ""}${E(c.name)}</b><small>${P(it.cont ? c.next : c.at).t} · ${E(audLine(c, N))}</small></span>${x}</div>`; }).join("")}</section>`; }).join("")}</div>`;
+  }
+  function renderC(ctx) {
+    const s = ctx.state, N = ctx.N, v = ctx.view, top = header(ctx) + subBar(ctx);
+    if (s.sub !== "campaigns") return top + subView(ctx) + overlays(ctx);
+    const mo = MONTHS[s.mon], mname = `${MONTH[mo.m]} ${mo.y}`;
+    const nav = `<div class="cal__nav"><button class="ib ib--soft ib--sm" data-act="mon" data-d="-1" aria-label="Previous month" ${s.mon === 0 ? "disabled" : ""} data-fk="mprev">${I("chevLeft")}</button><h2 class="cal__m" aria-live="polite">${mname}</h2><button class="ib ib--soft ib--sm" data-act="mon" data-d="1" aria-label="Next month" ${s.mon === MONTHS.length - 1 ? "disabled" : ""} data-fk="mnext">${I("chevRight")}</button><button class="btn btn--tertiary btn--sm" data-act="today" data-fk="mtoday">Today</button></div>`;
+    if (v === "loading") return top + `<div class="cwrap"><section class="card cal">${nav}<div class="sk-cal" aria-busy="true">${Array.from({ length: 35 }, (_, i) => `<div>${sk("18px", 12, "skel--on-soft")}${i % 3 === 0 ? sk("90%", 30, "skel--on-soft") : ""}</div>`).join("")}</div></section><section class="card pv" aria-hidden="true">${sk("48px", 48)}<div style="height:12px"></div>${sk("70%", 18)}<div style="height:8px"></div>${sk("50%", 12)}<div style="height:18px"></div>${sk("100%", 120)}</section></div>`;
+    if (v === "empty") return top + `<section class="card">${emptyState(ctx)}</section>` + overlays(ctx);
+    if (v === "error") return top + `<section class="card">${errorState()}</section>`;
+    const list = filtered(ctx, false), map = dayItems(list), days = monthDays(mo.y, mo.m);
+    const prefix = ymd(mo.y, mo.m, 1).slice(0, 7), inMonth = list.filter((c) => c.at.startsWith(prefix) || (c.status === "SENDING" && c.next && c.next.startsWith(prefix)));
+    const pickDefault = () => inMonth.find((c) => c.status === "PENDING_APPROVAL") || inMonth.find((c) => c.status === "SENDING") || inMonth.filter((c) => c.status === "SCHEDULED").sort((a, b) => P(a.at).ms - P(b.at).ms)[0] || inMonth.slice().sort((a, b) => P(b.at).ms - P(a.at).ms)[0] || null;
+    const sel = wide() ? (s.sel != null && inMonth.some((c) => c.id === s.sel) ? byId(s, s.sel) : pickDefault()) : null;
+    const seqActive = s.seqs.reduce((n, q) => n + q.enrolled.active, 0);
+    const cells = days.map((d) => {
+      const items = map.get(d.key) || [], out = d.m !== mo.m, we = d.dow > 4, today = d.key === "2026-12-15";
+      return `<div class="cal__d${out ? " out" : ""}${we ? " we" : ""}${today ? " today" : ""}"${we ? ' title="Campaigns do not go on Saturday or Sunday"' : ""}><span class="cal__n"><span>${d.d}</span>${today ? "<em>Today</em>" : ""}</span>${out ? "" : items.map((it) => chip(it, ctx, sel && sel.id === it.c.id)).join("")}</div>`;
+    }).join("");
+    const none = !inMonth.length ? `<div class="cal__none">${s.q.trim() || s.ch !== "ALL" || s.who !== "all" ? noResults(ctx, mname) : `<div class="state"><div class="state__ic">${I("calendar")}</div><h3>Nothing in ${mname} yet</h3><p>Campaigns you schedule for ${MONTH[mo.m]} show here, with sequences running alongside.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="today">Back to this month</button></div></div>`}</div>` : "";
+    const legend = `<div class="cal__lg" aria-hidden="true"><span><i></i>Sent, with reply rate</span><span><i class="lg-go"></i>Sending now</span><span><i class="lg-sch"></i>Scheduled</span><span><i class="lg-wait"></i>Waiting for approval</span><span><i class="lg-we"></i>Weekend: nothing goes</span></div>`;
+    const panel = `<section class="card pv" aria-label="Selected campaign">${sel ? detail(sel, ctx, "panel") : `<div class="state"><div class="state__ic">${I("calendar")}</div><h3>Nothing selected</h3><p>Pick a campaign on the calendar to see it here.</p></div>`}</section>`;
+    return top + `<div class="cwrap"><section class="card cal" aria-label="Campaign calendar">
+      <div class="cal__bar">${nav}<span class="tb__sp"></span>${searchBox(ctx)}${chPill(ctx)}${whoSeg(ctx)}</div>
+      <button class="aon" data-act="sub" data-v="sequences" data-fk="aon">${I("refresh")}<span><b>${s.seqs.length} sequences always on</b>, ${seqActive} people in them now. They send by themselves, so they are not on the calendar.</span>${I("chevRight")}</button>
+      <div class="cal__hd" aria-hidden="true">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<span>${d}</span>`).join("")}</div>
+      <div class="cal__g">${cells}</div>${legend}${agenda(ctx, map, mo)}${none}
+    </section>${panel}</div>` + overlays(ctx);
+  }
+
+  // ---------- actions ----------
+  /** Change the data, then toast with an Undo that puts it back. */
+  function change(ctx, fn, msg) {
+    const s = ctx.state, snap = clone({ camps: s.camps, seqs: s.seqs });
+    fn(s);
+    ctx.toast(msg, { undo: () => { s.camps = snap.camps; s.seqs = snap.seqs; } });
+  }
+  function closeTop(s) {
+    if (s.confirm) { s.confirm = null; s.focus = s.cret; return true; }
+    if (s.create) { s.create = null; s.focus = s.nret; return true; }
+    if (s.open != null) { s.open = null; s.focus = s.ret; s.ret = null; return true; }
+    return false;
+  }
+  const A = {
+    sub(el, ctx) { const s = ctx.state; s.sub = el.dataset.v; s.open = null; s.focus = "sub-" + el.dataset.v; },
+    tab(el, ctx) { ctx.state.tab = el.dataset.v; },
+    ch(el, ctx) { ctx.state.ch = el.dataset.v; ctx.state.focus = "chp"; },
+    who(el, ctx) { ctx.state.who = el.dataset.v; },
+    sort(el, ctx) { ctx.state.sort = el.dataset.v; ctx.state.focus = "sortp"; },
+    period(el, ctx) { ctx.state.period = +el.dataset.v; },
+    clearSearch(el, ctx) { ctx.state.q = ""; },
+    resetFilters(el, ctx) { Object.assign(ctx.state, { q: "", ch: "ALL", who: "all", tab: "ALL" }); },
+    menu(el, ctx) { const s = ctx.state, k = el.dataset.kind, id = el.dataset.id ? +el.dataset.id : null; s.menu = isMenu(s, k, id) ? null : { kind: k, id }; },
+    showStopped(el, ctx) { ctx.state.showStopped = true; },
+    open(el, ctx, ev) {
+      const s = ctx.state, id = +el.dataset.id, fromMenu = el.classList.contains("mi");
+      if (!fromMenu && ev && ev.target.closest(".menu")) return false;
+      s.dtab = el.dataset.tab || "results"; s.pf = "ALL"; s.msgEx = false;
+      if (ctx.opt === "c" && wide() && !el.closest(".modal")) { s.sel = id; s.focus = el.dataset.fk || null; return; }
+      s.open = id; s.ret = fromMenu ? "rm" + id : el.dataset.fk || null;
+    },
+    close(el, ctx) { const s = ctx.state; if (s.open != null) { s.open = null; s.focus = s.ret; s.ret = null; } },
+    dtab(el, ctx) { const s = ctx.state; s.dtab = el.dataset.v; s.focus = el.dataset.fk; },
+    pf(el, ctx) { ctx.state.pf = el.dataset.v; },
+    msgEx(el, ctx) { ctx.state.msgEx = el.dataset.v === "1"; },
+    approve(el, ctx) {
+      const c = byId(ctx.state, +el.dataset.id);
+      if (!c || !canApprove(c, ctx)) return false;
+      change(ctx, (s) => { const x = byId(s, c.id); x.status = "SCHEDULED"; x.approvedBy = me(ctx); }, `Approved. It goes ${whenIn(c.at)}`);
+    },
+    stopAsk(el, ctx) { const s = ctx.state; s.confirm = { kind: "stop", id: +el.dataset.id }; s.cret = el.dataset.fk || null; },
+    dqAsk(el, ctx) { const s = ctx.state; s.confirm = { kind: "dq", id: +el.dataset.id }; s.cret = el.dataset.fk || null; },
+    keep(el, ctx) { const s = ctx.state; s.confirm = null; s.focus = s.cret; },
+    stopDo(el, ctx) {
+      const s = ctx.state, c = byId(s, s.confirm.id), q = c.q;
+      s.confirm = null; s.focus = "close";
+      change(ctx, (st) => {
+        const x = byId(st, c.id), h = x.held.find((r) => r[0] === "Campaign stopped");
+        if (h) h[1] += x.q; else x.held.unshift(["Campaign stopped", x.q]);
+        x.k += x.q; x.q = 0; x.status = "CANCELLED"; x.stopped = NOWS; x.stoppedBy = me(ctx);
+      }, q ? `Campaign stopped. ${F.int(q)} ${plural(q, "message", "messages")} will not go.` : "Campaign stopped");
+    },
+    dqDo(el, ctx) {
+      const s = ctx.state, c = byId(s, s.confirm.id), n = c.silent, N = ctx.N;
+      s.confirm = null; s.focus = "close";
+      change(ctx, (st) => { const x = byId(st, c.id); x.dq = n; x.silent = 0; }, `${n} ${plural(n, N.lead, N.leads)} disqualified`);
+    },
+    silentSeq(el, ctx) {
+      const s = ctx.state, c = byId(s, +el.dataset.id), n = c.silent, q = s.seqs[0], N = ctx.N;
+      change(ctx, (st) => { const x = byId(st, c.id); x.seqd = n; x.silent = 0; st.seqs[0].enrolled.active += n; }, `${n} ${plural(n, N.lead, N.leads)} added to "${q.name}"`);
+    },
+    winner(el, ctx) { const id = +el.dataset.id, v = el.dataset.v; change(ctx, (st) => { byId(st, id).winner = v; }, `Version ${v} marked as the winner`); },
+    followUp(el, ctx) {
+      const c = byId(ctx.state, +el.dataset.id), all = K(c).noreply, n = Math.min(RULES.followMax, all);
+      change(ctx, (st) => { byId(st, c.id).followed = n; }, `${n} follow-up ${plural(n, "call", "calls")} added, due Fri 18 Dec${all > n ? ` (${RULES.followMax} is the most at once)` : ""}`);
+    },
+    test(el, ctx) { const c = byId(ctx.state, +el.dataset.id), my = MY[ctx.packKey]; ctx.toast(`A test of "${c.name}" went to ${c.ch === "EMAIL" ? my.email : `your phone, ${my.phone}`}`); return false; },
+    tool(el, ctx) {
+      ctx.toast({ rules: "Opens Settings, Messaging rules: quiet hours 19:00 to 07:00, 1,000 a day, approval over 500", templates: "Opens the Templates tab", dnc: "Opens the do-not-contact list in Settings" }[el.dataset.t]);
+    },
+    create(el, ctx) {
+      const s = ctx.state, play = el.dataset.play || null, sug = DATA[ctx.packKey].sugg.find((p) => p.play === play);
+      s.create = { pick: el.dataset.own ? "own" : play, ch: sug ? sug.ch : "SMS" }; s.nret = el.dataset.fk || "hero"; s.menu = null;
+    },
+    again(el, ctx) {
+      const s = ctx.state, c = byId(s, +el.dataset.id), sug = DATA[ctx.packKey].sugg.some((p) => p.play === c.play);
+      s.create = { pick: sug ? c.play : "own", ch: c.ch }; s.nret = el.dataset.fk || "hero";
+    },
+    cpick(el, ctx) { const s = ctx.state, sug = DATA[ctx.packKey].sugg.find((p) => p.play === el.dataset.v); s.create.pick = el.dataset.v; if (sug) s.create.ch = sug.ch; },
+    cch(el, ctx) { ctx.state.create.ch = el.dataset.v; },
+    cclose(el, ctx) { const s = ctx.state; s.create = null; s.focus = s.nret; },
+    cnext(el, ctx) {
+      const s = ctx.state, N = ctx.N, cr = s.create, sug = DATA[ctx.packKey].sugg.find((p) => p.play === cr.pick);
+      s.create = null; s.focus = s.nret;
+      ctx.toast(sug ? `Opens step 2 with the ${sug.n} ${audWord(sug.aud, N, sug.n)} for "${PLAY[ctx.packKey][sug.play]}", by ${CH[cr.ch][0]}` : `Opens step 2: pick the ${N.contacts} or ${N.leads} to send to, by ${CH[cr.ch][0]}`);
+      return true;
+    },
+    seqNew(el, ctx) { ctx.toast(el.dataset.brutus ? "Opens the sequence builder with a box to describe it to Brutus" : "Opens the sequence builder, or describe it and Brutus drafts it"); return false; },
+    seqEdit(el, ctx) { const q = ctx.state.seqs.find((x) => x.id === +el.dataset.id); ctx.toast(`Opens "${q.name}" in the sequence builder`); return false; },
+    seqAdd(el, ctx) { const q = ctx.state.seqs.find((x) => x.id === +el.dataset.id); ctx.toast(`Opens the picker to add ${ctx.N.contacts} or ${ctx.N.leads} to "${q.name}"`); return false; },
+    retry(el, ctx) { ctx.setView("data"); ctx.toast("Campaigns loaded"); return false; },
+    mon(el, ctx) { const s = ctx.state; s.mon = Math.max(0, Math.min(MONTHS.length - 1, s.mon + +el.dataset.d)); s.sel = null; s.focus = el.dataset.fk; },
+    today(el, ctx) { const s = ctx.state; s.mon = 2; s.sel = null; s.focus = "mtoday"; },
+  };
+  const actions = {};
+  for (const [k, fn] of Object.entries(A)) {
+    actions[k] = (el, ctx, ev) => {
+      const hadMenu = !!ctx.state.menu;
+      if (k !== "menu") ctx.state.menu = null;
+      const r = fn(el, ctx, ev);
+      return r !== false || hadMenu;
+    };
+  }
+  actions.q = (el, ctx) => { ctx.state.q = el.value; return true; };
+  actions.__escape = (el, ctx) => {
+    const s = ctx.state;
+    if (s.menu) { const m = s.menu; s.menu = null; s.focus = m.kind === "row" ? "rm" + m.id : { more: "more", ch: "chp", sort: "sortp" }[m.kind]; return true; }
+    return closeTop(s);
+  };
+  actions.__click = (el, ctx, ev) => {
+    const s = ctx.state;
+    let r = false;
+    if (s.menu && !ev.target.closest(".menu")) { s.menu = null; r = true; }
+    if (ev.target.classList && ev.target.classList.contains("scrim")) r = closeTop(s) || r;
+    return r;
+  };
+
+  function mounted(ctx) {
+    const s = ctx.state, stage = document.getElementById("stage");
+    const scr = stage.querySelectorAll(".scrim"), dlg = scr.length ? scr[scr.length - 1].querySelector(".modal") : null;
+    const want = s.focus ? stage.querySelector(`[data-fk="${CSS.escape(s.focus)}"]`) : null;
+    s.focus = null;
+    if (dlg) {
+      if (want && dlg.contains(want)) want.focus({ preventScroll: true });
+      else if (!dlg.contains(document.activeElement)) { const f = dlg.querySelector("[data-autofocus]") || dlg.querySelector(".dlg__x") || dlg.querySelector("button"); if (f) f.focus({ preventScroll: true }); }
+    } else if (want) want.focus({ preventScroll: true });
+    document.documentElement.style.overflow = dlg ? "hidden" : "";
+  }
+
+  const ctx = BR.options({
+    page: "comms",
+    title: "Campaigns",
+    packs: ["b2b", "church"],
+    pick: "a",
+    chosen: ["a", "c"],
+    decision: "<b>A and C, behind a List | Calendar switch.</b> The list is A, By status, with a funnel; the calendar is C. The choice is kept in the URL (<code>?layout=calendar</code>).",
+    views: [{ key: "data", label: "With data" }, { key: "loading", label: "Loading" }, { key: "empty", label: "Empty" }, { key: "error", label: "Error" }],
+    state: (p) => ({ camps: clone(DATA[p].camps), seqs: clone(DATA[p].seqs), sub: "campaigns", tab: "ALL", ch: "ALL", who: "all", q: "", sort: "newest", period: 30, mon: 2, sel: null, open: null, dtab: "results", pf: "ALL", msgEx: false, menu: null, confirm: null, create: null, ret: null, cret: null, nret: null, focus: null, showStopped: false }),
+    options: [
+      {
+        key: "a", label: "A. By status, with a funnel", render: renderA,
+        note: (c) => `<b>A. By status, with a funnel.</b> Campaigns sorted into Waiting for approval, Going out, Sent and Stopped, so what needs you is always on top. A sent campaign shows a small funnel (sent, delivered, replied, new ${E(c.N.leads)}) and its reply rate; one going out shows its progress or when it goes. Open one for the full funnel, why people were held back or failed, the A/B result and every person by status. Try Review, Stop with Undo, and the silent ${E(c.N.leads)} on "${c.packKey === "b2b" ? "Introduce yourself to new leads" : "Welcome to the membership class"}". <b>New:</b> opted out and new ${E(c.N.leads)} (the database has room for both, but nothing records them yet), the A/B rule and Send me a test.`,
+      },
+      {
+        key: "b", label: "B. Results first", render: renderB,
+        note: (c) => `<b>B. Results first.</b> Opens on how campaigns did in the last 30 or 90 days: messages sent, reply rate, ${c.packKey === "b2b" ? "pipeline from new leads" : `new ${E(c.N.leads)}`} and opt-outs, then the best campaign, every A/B test with a verdict, the plays worth running today with how many people are ready, and reply rates by person (Team results moves in here). The full list sits underneath with sort and filters. <b>New:</b> the same counts as A, plus Run it again.`,
+      },
+      {
+        key: "c", label: "C. Calendar", render: renderC,
+        note: () => `<b>C. Calendar.</b> A month of campaigns: what went (with its reply rate), what is sending today and continues tomorrow, what waits for approval and what is booked, with the selected campaign docked on the right. Weekends are marked because nothing goes on Saturday or Sunday. Use the arrows to change month; below 1,100px a campaign opens as a modal, and on a phone the month becomes a day-by-day list.`,
+      },
+    ],
+    why: {
+      shot: "current/campaigns.jpg",
+      shotPhone: "current/campaigns-phone.jpg",
+      problems: [
+        "<b>Six equal grey boxes per campaign, most of them zero.</b> Sent, Delivered, Replied, Reply rate, Failed and Held back all get the same pill, so a 0 weighs as much as the one number that matters, and a send to three people fills a third of the screen.",
+        "<b>The numbers do not explain themselves.</b> \"SMS to 3 leads\" shows Sent 1 and Held back 2 but never why two were held back, although every send stores the reason (\"Messaged by a campaign 2 days ago\"). Sent already includes Delivered, so two boxes count the same people.",
+        "<b>You cannot see who got it.</b> \"Replies show on each lead\" means opening leads one by one to find who replied, who failed or who was held back.",
+        "<b>Opted out, leads created and pipeline are missing.</b> E19-02 asks the campaign page for them and CampaignSend has optedOutAt and createdLeadId, but nothing fills them. The A/B note for a gap too small to call (E19-03) is missing too, and the A won and B won buttons show before anything has gone.",
+        "<b>Waiting, going out and done share one newest-first list</b> with no filter or search, and Stop acts at once on a campaign that is sending, with no confirmation and no Undo.",
+        "<b>New campaign is a black link that leaves the page</b> for the Messages tab, and it sits on the sub-tab row rather than in the title row where the hero button goes.",
+        "<b>The words are fixed to B2B.</b> \"SMS to 3 leads\", \"deals on these accounts\" and \"Disqualify them\" are hard-coded, so a church reads leads and deals instead of visitors and journeys. \"1 lead has not replied in a week. Disqualify them\" mixes singular and plural.",
+        "<b>On a phone one campaign fills the screen:</b> the status pill drops to its own line and the six boxes become a 3 by 2 grid of large pills.",
+      ],
+      keeps: "the Communications title and tabs, the Campaigns, Sequences and Team results views, the lime New campaign button as the one strong element, white cards with soft rows, approval by a second person over 500 people, Stop, picking the A/B winner by hand, disqualifying silent leads, and loading, empty, no-results and error states (State buttons above).",
+      pick: "<b>A. By status, with a funnel.</b> It answers the two questions people open this page with, what needs me and how did it go, on one screen, and puts the people behind every number one click away. It keeps today's list, works on a phone, and needs only two fields the schema already has to be filled in. B's results header could replace the Team results view later; C suits organisations that book many sends ahead, such as a church's weekly reminders.",
+    },
+    actions,
+    mounted,
+  });
+
+  // Enter or Space on a focused row opens it (rows are divs so they can hold their own buttons)
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    const t = ev.target;
+    if (!t || !t.matches || !t.matches('[data-act="open"][tabindex]') || t.tagName === "BUTTON") return;
+    ev.preventDefault();
+    t.click();
+  });
+  void ctx;
+})();
+</script>
+</body>
+</html>
