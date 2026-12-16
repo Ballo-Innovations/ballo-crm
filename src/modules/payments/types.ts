@@ -173,11 +173,21 @@ export type PaymentsParams = {
   account: string | null;
 };
 
+/** The next payment still to fall due, shown when the month is quiet. */
+export type NextCollection = {
+  id: string;
+  purpose: string;
+  account: string;
+  amount: number;
+  dueAt: Date;
+};
+
 export type PaymentsView = {
   currency: string;
   /** Whether mobile money can be requested in this currency. */
   mobileMoney: boolean;
   totals: PaymentTotals;
+  next: NextCollection | null;
   tab: PaymentsTab;
   q: string;
   page: number;

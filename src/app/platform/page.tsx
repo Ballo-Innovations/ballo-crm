@@ -11,8 +11,20 @@ import { getSessionIdentity } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { PLANS } from "@/lib/plans";
 import { siteConfig } from "@/lib/site";
-import { isPlatformAdmin, listOrganisations, listPromoCodes } from "@/modules/platform/queries";
-import { summarise } from "@/modules/platform/service";
+import {
+  isPlatformAdmin,
+  listOrganisations,
+  listPromoCodes,
+  platformOrganisationSlug,
+} from "@/modules/platform/queries";
+import {
+  consoleStatus,
+  looksLikeTest,
+  summarise,
+  trialDaysLeft,
+  trialEndsWithinWeek,
+  trialLeftLabel,
+} from "@/modules/platform/service";
 
 import { OrganisationsTable, type ConsoleRow } from "./organisations-table";
 import { PromoCodes, type PromoRow } from "./promo-codes";
@@ -33,26 +45,38 @@ export default async function PlatformPage() {
   let rows: ConsoleRow[] | "error";
   let summary = null;
   try {
-    const organisations = await listOrganisations(me);
+    const now = new Date();
+    const ownSlug = platformOrganisationSlug();
+    const organisations = await listOrganisations(me, now);
     summary = summarise(
       organisations.map((o) => ({ status: o.status, readOnly: o.access === "READ_ONLY" })),
     );
     // Dates are written out here, in Lusaka time, so the server and the browser agree.
-    rows = organisations.map((o) => ({
-      id: o.id,
-      name: o.name,
-      slug: o.slug,
-      plan: o.plan,
-      planName: PLANS[o.plan].name,
-      status: o.status,
-      access: o.access,
-      trialEnds: o.trialEndsAt ? formatDate(o.trialEndsAt, { year: true }) : null,
-      paidUntil: o.paidUntil ? formatDate(o.paidUntil, { year: true }) : null,
-      activeMembers: o.activeMembers,
-      seats: PLANS[o.plan].seats,
-      created: formatDate(o.createdAt, { year: true }),
-      actions: o.actions,
-    }));
+    rows = organisations.map((o) => {
+      // Page review: the filters, the trial week and the test rule are worked out here too.
+      const endsThisWeek = trialEndsWithinWeek(o, now);
+      return {
+        id: o.id,
+        name: o.name,
+        slug: o.slug,
+        plan: o.plan,
+        planName: PLANS[o.plan].name,
+        status: o.status,
+        statusKey: consoleStatus(o),
+        access: o.access,
+        trialEnds: o.trialEndsAt ? formatDate(o.trialEndsAt, { year: true }) : null,
+        trialEndsAtMs: o.trialEndsAt?.getTime() ?? null,
+        trialEndsThisWeek: endsThisWeek,
+        trialLeft:
+          endsThisWeek && o.trialEndsAt ? trialLeftLabel(trialDaysLeft(o.trialEndsAt, now)) : null,
+        paidUntil: o.paidUntil ? formatDate(o.paidUntil, { year: true }) : null,
+        activeMembers: o.activeMembers,
+        seats: PLANS[o.plan].seats,
+        created: formatDate(o.createdAt, { year: true }),
+        actions: o.actions,
+        test: looksLikeTest(o, ownSlug),
+      };
+    });
   } catch {
     rows = "error";
   }

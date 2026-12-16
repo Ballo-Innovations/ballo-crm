@@ -163,11 +163,28 @@ export type LeadRow = {
   nurtureReason?: string | null;
   /** How triage labelled the lead's message and the words that decided it (E13-28). */
   triage?: { label: LeadTriage; quote: string | null } | null;
+  // Leads page review (16 Dec 2026): fit, the first-reply clock and why it was closed.
+  /** 0 to 100 and its grade, from the lead engine's fit rules (E13-30); null until scored. */
+  fitScore?: number | null;
+  grade?: Grade | null;
+  /** When the first reply is due (E13-18); null falls back to FIRST_RESPONSE_HOURS. */
+  slaDueAt?: Date | null;
+  /** When someone first reached the lead (a call, a message, or marked as contacted). */
+  firstTouchAt?: Date | null;
+  /** Why it was disqualified (or rejected in review). */
+  rejectedReason?: string | null;
 };
 
-/** Sorts the leads list offers beyond newest first (E14-08). */
-export const LEAD_SORTS = ["revisit", "-revisit"] as const;
+/**
+ * Sorts the leads list offers. Newest first is what the API and the export use when none is
+ * set; the leads page asks for "reply" (owed a first reply first) unless one is picked.
+ */
+export const LEAD_SORTS = ["reply", "fit", "newest", "revisit", "-revisit"] as const;
 export type LeadSort = (typeof LEAD_SORTS)[number];
+
+/** Whose leads: the user's own, or the unassigned pool. Left out: everyone's. */
+export const LEAD_OWNER_FILTERS = ["me", "none"] as const;
+export type LeadOwnerFilter = (typeof LEAD_OWNER_FILTERS)[number];
 
 export type LeadListParams = {
   q: string;
@@ -175,7 +192,9 @@ export type LeadListParams = {
   sector: SectorKey[];
   /** Only set when filtering by how leads came in (E9-09). */
   channel?: LeadChannel[];
-  /** Only set when sorting by revisit date (E14-08); otherwise newest first. */
+  /** Only set when filtering by owner: `me` or `none` (the pool). */
+  owner?: LeadOwnerFilter;
+  /** Only set when a sort is picked; the API's default is newest first. */
   sort?: LeadSort;
   /** Custom field filters, `cf.<key>=a,b` in the URL (E18-03); only set when used. */
   cf?: Record<string, string[]>;
@@ -193,6 +212,106 @@ export type LeadListResult = {
   grandTotal: number;
   page: number;
   pageCount: number;
+};
+
+// ---------- Respond first and the status board (leads page review, 16 Dec 2026) ----------
+
+/** The leads list's status tabs. All leaves nurtured leads out, as the default view always has. */
+export const LEAD_TABS = ["ALL", "NEW", "CONTACTED", "QUALIFIED", "NURTURE", "CLOSED"] as const;
+export type LeadTab = (typeof LEAD_TABS)[number];
+
+/** Leads that are finished with: converted or disqualified. */
+export const CLOSED_LEAD_STATUSES: readonly LeadStatus[] = [
+  LeadStatus.CONVERTED,
+  LeadStatus.DISQUALIFIED,
+];
+
+/** The status board's columns, in order. Closed leads sit behind a button instead. */
+export const LEAD_BOARD_STATUSES: readonly LeadStatus[] = [
+  LeadStatus.NEW,
+  LeadStatus.CONTACTED,
+  LeadStatus.QUALIFIED,
+  LeadStatus.NURTURE,
+];
+
+/** Where a lead can be moved from the list or the board. Converting has its own flow. */
+export const LEAD_MOVE_STATUSES = [
+  LeadStatus.NEW,
+  LeadStatus.CONTACTED,
+  LeadStatus.QUALIFIED,
+  LeadStatus.NURTURE,
+  LeadStatus.DISQUALIFIED,
+] as const;
+export type LeadMoveStatus = (typeof LEAD_MOVE_STATUSES)[number];
+
+/** The short list a lead is disqualified from; Other takes a few words of the user's own. */
+export const DISQUALIFY_REASONS = [
+  "No budget",
+  "Not a fit for what we offer",
+  "Chose someone else",
+  "Stopped replying",
+  "Not a real enquiry",
+  "Outside the area we serve",
+] as const;
+
+/** The quick change a row, a card or the bulk bar makes (all undoable for a few minutes). */
+export const LEAD_BULK_ACTIONS = ["assign_me", "contacted"] as const;
+export type LeadBulkAction = (typeof LEAD_BULK_ACTIONS)[number];
+
+export const leadIdsSchema = z
+  .array(z.string().trim().min(1).max(40), { error: "Pick at least one lead." })
+  .min(1, "Pick at least one lead.")
+  .max(100, "Pick 100 leads or fewer at a time.");
+
+export const leadBulkSchema = z.object({
+  ids: leadIdsSchema,
+  action: z.enum(LEAD_BULK_ACTIONS, { error: "Pick what to do with the leads." }),
+});
+
+export const leadAssignSchema = z.object({
+  /** Blank sends the lead back to the pool. */
+  ownerId: z.preprocess(blankToNull, z.string().max(40).nullable()),
+});
+
+/** The reply strip above the list: who is owed a first reply, and how fast replies go. */
+export type LeadReplyFacts = {
+  /** New leads nobody has replied to yet. */
+  waiting: number;
+  /** Of those, the ones past their reply-by time. */
+  late: number;
+  /** The lead to open first: the earliest reply-by. */
+  nextId: string | null;
+  /** Median minutes from coming in to the first reply, for replies this month; null when none. */
+  medianMinutes: number | null;
+};
+
+export type LeadListSummary = {
+  /** Leads in each status tab, under the other filters. */
+  tabs: Record<LeadTab, number>;
+  /** Unassigned leads in the current tab, under the other filters. */
+  unassigned: number;
+  reply: LeadReplyFacts;
+};
+
+export type LeadBoardColumn = {
+  status: LeadStatus;
+  /** All the leads in the column; `rows` holds the first of them. */
+  total: number;
+  rows: LeadRow[];
+  /** New leads past their reply-by time (the New column). */
+  overdue: number;
+  /** Contacted leads with no open task (the Contacted column). */
+  noNextStep: number;
+};
+
+export type LeadBoardResult = {
+  columns: LeadBoardColumn[];
+  /** Converted and disqualified leads, most recently changed first. */
+  closed: { total: number; rows: LeadRow[] };
+  /** Suggestions turned down in review; they open in the review queue. Reviewers only. */
+  rejected: number;
+  /** Every lead the user can see, before filters: zero shows the empty state. */
+  grandTotal: number;
 };
 
 // ---------- Opportunities (E1-03) ----------

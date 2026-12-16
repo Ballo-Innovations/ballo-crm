@@ -12,7 +12,13 @@ import { tenantDb } from "@/lib/tenant-db";
 import type { ExportInvoice } from "@/modules/accountingexport/service";
 import { quoteLabel } from "@/modules/quotes/service";
 
-import { daysOverdue, invoiceState, invoiceTotalsFor, type InvoiceTotals } from "./service";
+import {
+  daysOverdue,
+  invoiceState,
+  invoiceTotalsFor,
+  nextInvoiceDue,
+  type InvoiceTotals,
+} from "./service";
 import {
   INVOICE_FILTERS,
   PAGE_SIZE,
@@ -22,6 +28,7 @@ import {
   type InvoiceSources,
   type InvoicesParams,
   type InvoicesView,
+  type NextInvoiceDue,
 } from "./types";
 
 const ROW = {
@@ -110,11 +117,14 @@ function listWhere(
   };
 }
 
-/** Owed, overdue, paid this month and drafts, over the invoices the user may see. */
+/**
+ * Owed, overdue, paid this month and drafts, over the invoices the user may see, and the sent
+ * invoice due soonest (said under a quiet month instead of zeros).
+ */
 export async function getInvoiceTotals(
   user: SessionUser,
   now: Date = new Date(),
-): Promise<InvoiceTotals> {
+): Promise<{ totals: InvoiceTotals; next: NextInvoiceDue | null }> {
   assertCan(user, "records.view");
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const rows = await tenantDb(user.organisationId).invoice.findMany({
@@ -125,9 +135,30 @@ export async function getInvoiceTotals(
         { status: InvoiceStatus.PAID, paidAt: { gte: monthStart } },
       ],
     },
-    select: { status: true, dueDate: true, total: true, amountPaid: true, paidAt: true },
+    select: {
+      id: true,
+      number: true,
+      status: true,
+      dueDate: true,
+      total: true,
+      amountPaid: true,
+      paidAt: true,
+      account: { select: { name: true } },
+    },
   });
-  return invoiceTotalsFor(rows, now);
+  const next = nextInvoiceDue(rows, now);
+  return {
+    totals: invoiceTotalsFor(rows, now),
+    next: next
+      ? {
+          id: next.id,
+          number: next.number,
+          account: next.account.name,
+          owing: next.total - next.amountPaid,
+          dueDate: next.dueDate,
+        }
+      : null,
+  };
 }
 
 /** The Invoices page: totals, then the list, filtered and searched, a page at a time. */
@@ -139,7 +170,7 @@ export async function getInvoicesView(
   assertCan(user, "records.view");
   const db = tenantDb(user.organisationId);
   const where = listWhere(user, params, now);
-  const [{ currency }, totals, rows, total, grandTotal] = await Promise.all([
+  const [{ currency }, { totals, next }, rows, total, grandTotal] = await Promise.all([
     getOrganisationLocale(user.organisationId),
     getInvoiceTotals(user, now),
     db.invoice.findMany({
@@ -155,6 +186,7 @@ export async function getInvoicesView(
   return {
     currency,
     totals,
+    next,
     rows: rows.map((r) => toRow(r, now)),
     q: params.q,
     filter: params.filter,

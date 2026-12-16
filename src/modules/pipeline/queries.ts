@@ -7,7 +7,8 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 
-import { organisationPlan } from "@/lib/organisation";
+import { dayStartIn, toISODate } from "@/lib/dates";
+import { getOrganisationLocale, organisationPlan } from "@/lib/organisation";
 import { pipelineLimit } from "@/lib/plans";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import {
@@ -31,10 +32,16 @@ import {
   buildStageConfig,
   isOpenStage,
   isStandardStageList,
+  leadTabCounts,
+  median,
   openStages,
+  pageAcrossGroups,
   pickPipeline,
+  replyFirstOrder,
+  replyMinutes,
   stageLabels,
   stagesOfPipeline,
+  untimedLateBefore,
 } from "./service";
 import {
   DEFAULT_PIPELINES,
@@ -47,8 +54,13 @@ import {
   type OpportunityDetail,
   type BoardParams,
   type BoardResult,
+  CLOSED_LEAD_STATUSES,
+  LEAD_BOARD_STATUSES,
+  type LeadBoardColumn,
+  type LeadBoardResult,
   type LeadListParams,
   type LeadListResult,
+  type LeadListSummary,
   type LeadRow,
 } from "./types";
 
@@ -106,6 +118,12 @@ const LEAD_FIELDS = {
   nurtureReason: true,
   customFields: true,
   tasks: NEXT_STEP_SELECT,
+  // Leads page review: fit, the first-reply clock and the reason it was disqualified.
+  fitScore: true,
+  grade: true,
+  slaDueAt: true,
+  firstTouchAt: true,
+  rejectedReason: true,
 } as const;
 
 /** The row as the screens read it: the open-task relation becomes the next step. */
@@ -150,10 +168,46 @@ function searchFilter(q: string, customIds: string[][] = []): Prisma.LeadWhereIn
     });
 }
 
-/** The leads list (E1-01): newest first, paged, scoped to what the user may see. */
-export async function listLeads(user: RbacUser, p: LeadListParams): Promise<LeadListResult> {
+/** Leads owed a first reply: new, and nobody has reached them yet. */
+const OWED: Prisma.LeadWhereInput = { status: "NEW", firstTouchAt: null };
+const NOT_OWED: Prisma.LeadWhereInput = {
+  OR: [{ status: { not: "NEW" } }, { firstTouchAt: { not: null } }],
+};
+const CLOSED: Prisma.LeadWhereInput = { status: { in: [...CLOSED_LEAD_STATUSES] } };
+
+/** Owed leads past their reply-by time: their own, or the standard time after they came in. */
+function lateWhere(now: Date): Prisma.LeadWhereInput {
+  return {
+    AND: [
+      OWED,
+      {
+        OR: [
+          { slaDueAt: { lte: now } },
+          { slaDueAt: null, createdAt: { lte: untimedLateBefore(now) } },
+        ],
+      },
+    ],
+  };
+}
+const NOT_CLOSED: Prisma.LeadWhereInput = { status: { notIn: [...CLOSED_LEAD_STATUSES] } };
+
+/** `owner=me` is the user's own leads, `owner=none` the unassigned pool. */
+function ownerFilter(user: RbacUser, owner: LeadListParams["owner"]): Prisma.LeadWhereInput[] {
+  if (owner === "me") return [{ ownerId: user.id }];
+  if (owner === "none") return [{ ownerId: null }];
+  return [];
+}
+
+/**
+ * The leads list's filters as where-clauses: search, sector, channel, owner and custom fields.
+ * The status filter is separate, since the tabs count each status under the same filters.
+ */
+async function leadFilters(
+  user: RbacUser,
+  p: LeadListParams,
+  opts: { owner?: boolean } = {},
+): Promise<Prisma.LeadWhereInput[]> {
   const db = tenantDb(user.organisationId);
-  const scope = await leadReadFilter(user);
   // E18-03: custom field filters and text, read from the JSON column by id.
   const defs = await loadDefs(db, "LEAD", { activeOnly: true });
   const [cfIds, textIds] = await Promise.all([
@@ -165,18 +219,28 @@ export async function listLeads(user: RbacUser, p: LeadListParams): Promise<Lead
         .map((w) => customTextIds(user.organisationId, "LEAD", defs, w)),
     ),
   ]);
+  return [
+    ...(cfIds ? [{ id: { in: cfIds } }] : []),
+    ...(p.sector.length ? [{ sector: { in: p.sector } }] : []),
+    ...(p.channel?.length ? [{ channel: { in: p.channel } }] : []),
+    ...(opts.owner === false ? [] : ownerFilter(user, p.owner)),
+    ...searchFilter(p.q, textIds),
+  ];
+}
+
+/** The status part of the list's filter: the statuses asked for, else every worked one but nurture. */
+function statusWhere(status: LeadListParams["status"]): Prisma.LeadWhereInput[] {
+  // Suggested and rejected leads wait in the review queue (E13-03, E13-08): they are shown
+  // only when asked for by status, never in the default view or its counts.
+  return [statusFilter(status), ...(status.length ? [] : [REVIEWED_ONLY])];
+}
+
+/** The leads list (E1-01): newest first unless a sort is picked, paged, scoped to the user. */
+export async function listLeads(user: RbacUser, p: LeadListParams): Promise<LeadListResult> {
+  const db = tenantDb(user.organisationId);
+  const scope = await leadReadFilter(user);
   const where: Prisma.LeadWhereInput = {
-    AND: [
-      scope,
-      ...(cfIds ? [{ id: { in: cfIds } }] : []),
-      statusFilter(p.status),
-      // Suggested and rejected leads wait in the review queue (E13-03, E13-08): they are shown
-      // only when asked for by status, never in the default view or its counts.
-      ...(p.status.length ? [] : [REVIEWED_ONLY]),
-      ...(p.sector.length ? [{ sector: { in: p.sector } }] : []),
-      ...(p.channel?.length ? [{ channel: { in: p.channel } }] : []),
-      ...searchFilter(p.q, textIds),
-    ],
+    AND: [scope, ...statusWhere(p.status), ...(await leadFilters(user, p))],
   };
   const [total, grandTotal, nurturing] = await Promise.all([
     db.lead.count({ where }),
@@ -185,13 +249,17 @@ export async function listLeads(user: RbacUser, p: LeadListParams): Promise<Lead
   ]);
   const pageCount = Math.max(1, Math.ceil(total / p.pageSize));
   const page = Math.min(p.page, pageCount);
-  const rows = await db.lead.findMany({
-    where,
-    orderBy: leadOrder(p),
-    skip: (page - 1) * p.pageSize,
-    take: p.pageSize,
-    select: LEAD_FIELDS,
-  });
+  const skip = (page - 1) * p.pageSize;
+  const rows =
+    p.sort === "reply"
+      ? await replyFirstPage(db, where, skip, p.pageSize)
+      : await db.lead.findMany({
+          where,
+          orderBy: leadOrder(p),
+          skip,
+          take: p.pageSize,
+          select: LEAD_FIELDS,
+        });
   return {
     rows: await withOwners(db, rows.map(withNextStep)),
     nurturing,
@@ -199,6 +267,221 @@ export async function listLeads(user: RbacUser, p: LeadListParams): Promise<Lead
     grandTotal,
     page,
     pageCount,
+  };
+}
+
+const NEWEST: Prisma.LeadOrderByWithRelationInput[] = [{ createdAt: "desc" }, { id: "desc" }];
+
+/**
+ * A page in reply-first order (leads page review): leads owed a first reply by their reply-by
+ * time, earliest first; then the open rest, newest first; then the closed ones, newest first.
+ * The reply-by time is the lead's own or one taken from when it came in, so the owed group is
+ * read in two parts, each already in order, and only as far as this page needs.
+ */
+async function replyFirstPage(
+  db: TenantClient,
+  where: Prisma.LeadWhereInput,
+  skip: number,
+  take: number,
+) {
+  const owedWhere = { AND: [where, OWED] };
+  const openWhere = { AND: [where, NOT_OWED, NOT_CLOSED] };
+  const closedWhere = { AND: [where, CLOSED] };
+  const need = skip + take;
+  const clock = { id: true, createdAt: true, slaDueAt: true } as const;
+  const [owedCount, openCount, closedCount, timed, untimed] = await Promise.all([
+    db.lead.count({ where: owedWhere }),
+    db.lead.count({ where: openWhere }),
+    db.lead.count({ where: closedWhere }),
+    db.lead.findMany({
+      where: { AND: [owedWhere, { slaDueAt: { not: null } }] },
+      orderBy: [{ slaDueAt: "asc" }, ...NEWEST],
+      take: need,
+      select: clock,
+    }),
+    db.lead.findMany({
+      where: { AND: [owedWhere, { slaDueAt: null }] },
+      orderBy: [{ createdAt: "asc" }, { id: "desc" }],
+      take: need,
+      select: clock,
+    }),
+  ]);
+  const [owed, open, closed] = pageAcrossGroups([owedCount, openCount, closedCount], skip, take);
+  const owedIds = replyFirstOrder([...timed, ...untimed])
+    .slice(owed!.skip, owed!.skip + owed!.take)
+    .map((l) => l.id);
+  const [owedRows, openRows, closedRows] = await Promise.all([
+    owedIds.length
+      ? db.lead.findMany({ where: { id: { in: owedIds } }, select: LEAD_FIELDS })
+      : [],
+    open!.take
+      ? db.lead.findMany({
+          where: openWhere,
+          orderBy: NEWEST,
+          skip: open!.skip,
+          take: open!.take,
+          select: LEAD_FIELDS,
+        })
+      : [],
+    closed!.take
+      ? db.lead.findMany({
+          where: closedWhere,
+          orderBy: NEWEST,
+          skip: closed!.skip,
+          take: closed!.take,
+          select: LEAD_FIELDS,
+        })
+      : [],
+  ]);
+  const byId = new Map(owedRows.map((r) => [r.id, r]));
+  return [
+    ...owedIds.map((id) => byId.get(id)).filter((r): r is (typeof owedRows)[number] => !!r),
+    ...openRows,
+    ...closedRows,
+  ];
+}
+
+/**
+ * The counts around the leads list (leads page review): each status tab under the other filters,
+ * the unassigned leads in the tab, and the reply strip, which reads every lead the user can see
+ * (the team picker applies; search and filters do not).
+ */
+export async function getLeadListSummary(
+  user: RbacUser,
+  p: LeadListParams,
+  now: Date = new Date(),
+): Promise<LeadListSummary> {
+  const db = tenantDb(user.organisationId);
+  const scope = await leadReadFilter(user);
+  const [filters, others] = await Promise.all([
+    leadFilters(user, p),
+    leadFilters(user, p, { owner: false }),
+  ]);
+  const [byStatus, unassigned, reply] = await Promise.all([
+    db.lead.groupBy({
+      by: ["status"],
+      where: { AND: [scope, REVIEWED_ONLY, ...filters] },
+      _count: { _all: true },
+    }),
+    db.lead.count({
+      where: {
+        AND: [scope, ...statusWhere(p.status), ...others, { ownerId: null }],
+      },
+    }),
+    replyFacts(user, scope, now),
+  ]);
+  return {
+    tabs: leadTabCounts(Object.fromEntries(byStatus.map((g) => [g.status, g._count._all]))),
+    unassigned,
+    reply,
+  };
+}
+
+/** Who is owed a first reply, how many are late, which to open first, and the month's median. */
+async function replyFacts(user: RbacUser, scope: Prisma.LeadWhereInput, now: Date) {
+  const db = tenantDb(user.organisationId);
+  const owed = { AND: [scope, OWED] };
+  const { timeZone } = await getOrganisationLocale(user.organisationId);
+  const monthStart = dayStartIn(`${toISODate(now, { timeZone }).slice(0, 8)}01`, timeZone);
+  const [waiting, late, timed, untimed, replied] = await Promise.all([
+    db.lead.count({ where: owed }),
+    db.lead.count({ where: { AND: [scope, lateWhere(now)] } }),
+    db.lead.findFirst({
+      where: { AND: [owed, { slaDueAt: { not: null } }] },
+      orderBy: [{ slaDueAt: "asc" }, ...NEWEST],
+      select: { id: true, createdAt: true, slaDueAt: true },
+    }),
+    db.lead.findFirst({
+      where: { AND: [owed, { slaDueAt: null }] },
+      orderBy: [{ createdAt: "asc" }, { id: "desc" }],
+      select: { id: true, createdAt: true, slaDueAt: true },
+    }),
+    db.lead.findMany({
+      where: { AND: [scope, { firstTouchAt: { gte: monthStart, lte: now } }] },
+      select: { createdAt: true, firstTouchAt: true },
+      take: 5000,
+    }),
+  ]);
+  const first = [timed, untimed].filter((l): l is NonNullable<typeof l> => l !== null);
+  const next = replyFirstOrder(first)[0] ?? null;
+  return {
+    waiting,
+    late,
+    nextId: next?.id ?? null,
+    medianMinutes: median(
+      replied.map((r) => replyMinutes(r.createdAt, r.firstTouchAt ?? r.createdAt)),
+    ),
+  };
+}
+
+/** How many cards each board column shows; the rest are a search away. */
+export const BOARD_COLUMN_LIMIT = 50;
+const CLOSED_LIMIT = 30;
+
+/**
+ * The status board (leads page review): New, Contacted, Qualified and Nurture under the list's
+ * filters, each with its count. New is in reply-first order with its overdue count; Contacted and
+ * Qualified best fit first; Nurture soonest revisit first. Converted and disqualified leads come
+ * separately for the Closed button, most recently changed first.
+ */
+export async function listLeadBoard(
+  user: RbacUser,
+  p: LeadListParams,
+  opts: { reviews?: boolean } = {},
+  now: Date = new Date(),
+): Promise<LeadBoardResult> {
+  const db = tenantDb(user.organisationId);
+  const scope = await leadReadFilter(user);
+  const filters = await leadFilters(user, p);
+  const base = (status: Prisma.LeadWhereInput): Prisma.LeadWhereInput => ({
+    AND: [scope, status, ...filters],
+  });
+  const columns = await Promise.all(
+    LEAD_BOARD_STATUSES.map(async (status): Promise<LeadBoardColumn> => {
+      const where = base({ status });
+      const [total, rows, overdue, noNextStep] = await Promise.all([
+        db.lead.count({ where }),
+        status === "NEW"
+          ? replyFirstPage(db, where, 0, BOARD_COLUMN_LIMIT)
+          : db.lead.findMany({
+              where,
+              orderBy: leadOrder({ status: [status], sort: status === "NURTURE" ? "revisit" : "fit" }),
+              take: BOARD_COLUMN_LIMIT,
+              select: LEAD_FIELDS,
+            }),
+        status === "NEW"
+          ? db.lead.count({ where: { AND: [where, lateWhere(now)] } })
+          : 0,
+        status === "CONTACTED"
+          ? db.lead.count({ where: { AND: [where, { tasks: { none: { doneAt: null } } }] } })
+          : 0,
+      ]);
+      return {
+        status,
+        total,
+        rows: await withOwners(db, rows.map(withNextStep)),
+        overdue,
+        noNextStep,
+      };
+    }),
+  );
+  const closedWhere = base(CLOSED);
+  const [closedTotal, closedRows, rejected, grandTotal] = await Promise.all([
+    db.lead.count({ where: closedWhere }),
+    db.lead.findMany({
+      where: closedWhere,
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: CLOSED_LIMIT,
+      select: LEAD_FIELDS,
+    }),
+    opts.reviews ? db.lead.count({ where: { AND: [scope, { status: "REJECTED" }] } }) : 0,
+    db.lead.count({ where: { AND: [scope, REVIEWED_ONLY] } }),
+  ]);
+  return {
+    columns,
+    closed: { total: closedTotal, rows: await withOwners(db, closedRows.map(withNextStep)) },
+    rejected,
+    grandTotal,
   };
 }
 
