@@ -1,8 +1,9 @@
-import type { StageKey as Stage } from "@/modules/pipeline/types";
+import { MAIN_PIPELINE, type StageKey as Stage } from "@/modules/pipeline/types";
 import Link from "next/link";
 
 import { formatFor, type Formatter, type OrganisationLocale } from "@/lib/format";
 import { SectorOptions } from "@/components/sectors/sector-options";
+import { DateField } from "@/components/shared/date-field";
 import { formatRate } from "@/modules/dashboards/service";
 import { formatDays, formatHours } from "@/modules/funnel/service";
 import type { FunnelView } from "@/modules/funnel/types";
@@ -18,6 +19,7 @@ function linkTo(view: FunnelView, drill: string | null): string {
   if (view.ownerId) q.set("fowner", view.ownerId);
   if (view.sector) q.set("fsector", view.sector);
   if (view.source) q.set("fsource", view.source);
+  if (view.pipeline !== MAIN_PIPELINE) q.set("fpipeline", view.pipeline);
   if (drill) q.set("fd", drill);
   return `/dashboard/sales?${q.toString()}${drill ? "#funnel-records" : "#funnel-h"}`;
 }
@@ -25,19 +27,25 @@ function linkTo(view: FunnelView, drill: string | null): string {
 /**
  * Sales dashboard, Funnel (E17-02): deals opened and leads that came in between two dates. Stage
  * to stage conversion, median days in each stage, lead to deal and deal to won, time to first
- * touch, and lost reasons. Every figure links to the records behind it.
+ * touch, and lost reasons. Every figure links to the records behind it. It follows one
+ * pipeline at a time, with a picker when the organisation has more than one (page review).
  */
 export function FunnelSection({
   view,
   labels,
   locale,
+  pipelineLabel = "Pipeline",
 }: {
   view: FunnelView | "error";
   labels: Record<Stage, string>;
   /** The organisation's currency and time zone (E12-16). */
   locale: OrganisationLocale;
+  /** The organisation's word for a pipeline. */
+  pipelineLabel?: string;
 }) {
   const fmt = formatFor(locale);
+  // The followed pipeline's names, won and lost under its own.
+  const names = view === "error" ? labels : { ...labels, ...view.stageNames };
   return (
     <section aria-labelledby="funnel-h" className={card} data-funnel>
       <div className="flex flex-col gap-3">
@@ -54,7 +62,7 @@ export function FunnelSection({
             between the two dates, and what has happened to them since.
           </p>
         </div>
-        {view !== "error" && <FunnelFilters view={view} />}
+        {view !== "error" && <FunnelFilters view={view} pipelineLabel={pipelineLabel} />}
       </div>
       {view === "error" ? (
         <p className="text-danger text-sm" role="alert">
@@ -62,19 +70,22 @@ export function FunnelSection({
         </p>
       ) : view.dealToWon.deals === 0 && view.leadToDeal.leads === 0 ? (
         <p className="bg-soft rounded-2xl px-4 py-6 text-center text-sm" data-funnel-empty>
-          No deals were opened and no leads came in between {view.fromIso} and {view.toIso}
-          {view.ownerId || view.sector || view.source ? " with these filters" : ""}. Try a wider
-          range.
+          No deals were opened and no leads came in between {fmt.day(view.fromIso)} and{" "}
+          {fmt.day(view.toIso)}
+          {view.ownerId || view.sector || view.source || view.pipeline !== MAIN_PIPELINE
+            ? " with these filters"
+            : ""}
+          . Try a wider range.
         </p>
       ) : (
-        <FunnelFigures view={view} labels={labels} fmt={fmt} />
+        <FunnelFigures view={view} labels={names} fmt={fmt} />
       )}
-      {view !== "error" && view.drill && <FunnelRecords view={view} labels={labels} fmt={fmt} />}
+      {view !== "error" && view.drill && <FunnelRecords view={view} labels={names} fmt={fmt} />}
     </section>
   );
 }
 
-function FunnelFilters({ view }: { view: FunnelView }) {
+function FunnelFilters({ view, pipelineLabel }: { view: FunnelView; pipelineLabel: string }) {
   return (
     <form
       method="get"
@@ -82,14 +93,20 @@ function FunnelFilters({ view }: { view: FunnelView }) {
       aria-label="Funnel filters"
       className="flex flex-wrap items-end gap-2 text-[13px] font-semibold"
     >
-      <label className="flex flex-col gap-1">
-        From
-        <input type="date" name="ffrom" defaultValue={view.fromIso} className={field} />
-      </label>
-      <label className="flex flex-col gap-1">
-        To
-        <input type="date" name="fto" defaultValue={view.toIso} className={field} />
-      </label>
+      {view.pipelines.length > 1 && (
+        <label className="flex flex-col gap-1">
+          {pipelineLabel}
+          <select name="fpipeline" defaultValue={view.pipeline} className={field}>
+            {view.pipelines.map((p) => (
+              <option key={p.key} value={p.key}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <DateField name="ffrom" label="From" defaultValue={view.fromIso} />
+      <DateField name="fto" label="To" defaultValue={view.toIso} />
       {view.owners.length > 0 && (
         <label className="flex flex-col gap-1">
           Owner

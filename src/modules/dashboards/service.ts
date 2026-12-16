@@ -11,9 +11,20 @@ import {
   DEFAULT_STAGE_CONFIG,
   isOpenStage,
   openStages,
+  pickPipeline,
+  pipelineOfStage,
   stageName,
+  stagesOfPipeline,
 } from "@/modules/pipeline/service";
-import { LOST_STAGE, type StageConfig, type StageKey, WON_STAGE } from "@/modules/pipeline/types";
+import {
+  DEFAULT_PIPELINES,
+  LOST_STAGE,
+  MAIN_PIPELINE,
+  type PipelineDef,
+  type StageConfig,
+  type StageKey,
+  WON_STAGE,
+} from "@/modules/pipeline/types";
 import { sectorKeyFromSlug, sectorSlug } from "@/modules/sectors/service";
 import { DEFAULT_SECTOR_KEYS, type SectorKey, type SectorOption } from "@/modules/sectors/types";
 
@@ -406,36 +417,58 @@ export function funnelSteps(config: StageConfig): { step: StageKey; label: strin
   ];
 }
 
+/** A deal's pipeline: its own, or the main one. */
+const pipelineOf = (d: Pick<SalesDeal, "pipelineKey">) => d.pipelineKey ?? MAIN_PIPELINE;
+/** Only a pipeline other than the main one is named on a line, so a one-pipeline view is as it was. */
+const named = (key: string) => (key === MAIN_PIPELINE ? {} : { pipeline: key });
+
 /**
  * Everything on the sales dashboard, from the deals a user may see.
  *
  * Stage totals come from the kanban's own `buildBoard`, so the two screens cannot disagree.
  * The funnel counts the deals that reached each step: a deal's current stage and every stage
  * before it, in the organisation's order. Nothing records how far a lost deal got, so lost
- * deals count at the first step only.
+ * deals count at the first step only. Page review (E22-05): only the pipelines with deals in
+ * view show, each with its own stages and its own funnel, so no stage of another pipeline sits
+ * at K0.
  */
 export function buildSalesDashboard(
   deals: readonly SalesDeal[],
   now: Date,
   stageConfig: StageConfig = DEFAULT_STAGE_CONFIG,
+  pipelines: readonly PipelineDef[] = DEFAULT_PIPELINES,
 ): SalesDashboard {
   const open = deals.filter(isOpen);
+  const used = new Set(deals.map(pipelineOf));
+  const inView = pipelines.filter((p) => used.has(p.key));
+  const shown = inView.length ? inView : [pickPipeline(pipelines, MAIN_PIPELINE)];
+  const keys = new Set(shown.map((p) => p.key));
   const stages = buildBoard(
     deals.map((d) => ({ ...d })),
     stageConfig,
-  ).map((c) => ({
-    stage: c.stage,
-    count: c.count,
-    total: c.total,
-    weighted: c.weighted,
-  }));
+  ).flatMap((c) => {
+    const pipeline = pipelineOfStage(stageConfig, c.stage) ?? MAIN_PIPELINE;
+    if (!keys.has(pipeline)) return [];
+    return [
+      { stage: c.stage, count: c.count, total: c.total, weighted: c.weighted, ...named(pipeline) },
+    ];
+  });
 
-  const FUNNEL = funnelSteps(stageConfig);
-  const reached = FUNNEL.map(({ step }, i) =>
-    i === 0
-      ? deals.length
-      : deals.filter((d) => FUNNEL.findIndex((f) => f.step === d.stage) >= i).length,
-  );
+  const funnel = shown.flatMap((p) => {
+    const own = deals.filter((d) => pipelineOf(d) === p.key);
+    const steps = funnelSteps(stagesOfPipeline(stageConfig, p.key, p));
+    const reached = steps.map(({ step }, i) =>
+      i === 0
+        ? own.length
+        : own.filter((d) => steps.findIndex((f) => f.step === d.stage) >= i).length,
+    );
+    return steps.map((f, i) => ({
+      ...f,
+      ...named(p.key),
+      count: reached[i]!,
+      fromPrevious: i > 0 && reached[i - 1]! > 0 ? reached[i]! / reached[i - 1]! : null,
+    }));
+  });
 
   const quiet = open
     .map((d) => ({
@@ -449,17 +482,14 @@ export function buildSalesDashboard(
   for (const d of deals) owners.set(d.ownerId, [...(owners.get(d.ownerId) ?? []), d]);
 
   return {
+    pipelines: shown.map((p) => ({ key: p.key, name: p.name })),
     stages,
     open: {
       count: open.length,
       total: sum(open, (d) => d.amount),
       weighted: sum(stages, (s) => s.weighted),
     },
-    funnel: FUNNEL.map((f, i) => ({
-      ...f,
-      count: reached[i]!,
-      fromPrevious: i > 0 && reached[i - 1]! > 0 ? reached[i]! / reached[i - 1]! : null,
-    })),
+    funnel,
     stale: quiet.slice(0, STALE_SHOWN).map(({ d, days }) => ({
       id: d.id,
       name: d.name,
@@ -611,14 +641,22 @@ export function quarterTotals(byOwner: Record<string, QuarterAttainment> | undef
   return { closed, target };
 }
 
-/** The share of deals entering the funnel that were won: its last step over its first. */
+/**
+ * The share of deals entering the funnel that were won: its last step over its first, added up
+ * over the pipelines in view (each pipeline's run of steps starts with its entry and ends in won).
+ */
 export function leadToWon(funnel: SalesDashboard["funnel"]): {
   won: number;
   entered: number;
   rate: number | null;
 } {
-  const entered = funnel[0]?.count ?? 0;
-  const won = funnel.length ? funnel[funnel.length - 1]!.count : 0;
+  const run = (i: number) => funnel[i]?.pipeline ?? MAIN_PIPELINE;
+  let entered = 0;
+  let won = 0;
+  funnel.forEach((f, i) => {
+    if (i === 0 || run(i - 1) !== run(i)) entered += f.count;
+    if (i === funnel.length - 1 || run(i + 1) !== run(i)) won += f.count;
+  });
   return { won, entered, rate: entered > 0 ? won / entered : null };
 }
 

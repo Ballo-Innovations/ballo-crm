@@ -9,7 +9,7 @@ import "server-only";
 import { AppError } from "@/lib/errors";
 import { tenantDb } from "@/lib/tenant-db";
 import { accountReadFilter, assertCan, type RbacUser, opportunityReadFilter } from "@/lib/rbac";
-import { getStageConfig } from "@/modules/pipeline/queries";
+import { getPipelines, getStageConfig } from "@/modules/pipeline/queries";
 import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 import { listSectorOptions } from "@/modules/sectors/queries";
 import type { SectorKey } from "@/modules/sectors/types";
@@ -219,14 +219,18 @@ export async function getSalesDashboard(
       ownerId: true,
       lastActivityAt: true,
       closeDate: true,
+      pipelineKey: true,
       account: { select: { name: true } },
       owner: { select: { name: true } },
     },
   });
+  // Page review (E22-05): each pipeline with deals in view, under its own stages.
+  const pipelines = await getPipelines(db);
   const dashboard = buildSalesDashboard(
     rows.map(({ account, owner, ...r }) => ({ ...r, account: account.name, owner: owner.name })),
     now,
-    await getStageConfig(db),
+    await getStageConfig(db, pipelines),
+    pipelines,
   );
   // E17-03: each rep's closed value this quarter against their quarter target.
   const quarter = quarterPeriod(now.getUTCFullYear(), Math.floor(now.getUTCMonth() / 3));

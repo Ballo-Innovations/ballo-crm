@@ -177,6 +177,8 @@ export type SalesDeal = {
   ownerId: string;
   owner: string;
   lastActivityAt: Date;
+  /** The deal's pipeline (E22-05); absent means the main one. */
+  pipelineKey?: string;
 };
 
 /** A rep's closed value this quarter against their quarter target (E17-03). */
@@ -190,11 +192,28 @@ export type QuarterAttainment = {
 export type SalesDashboard = {
   /** Per owner id, this quarter's closed value and target; the leaderboard shows it (E17-03). */
   quarterTargets?: { label: string; byOwner: Record<string, QuarterAttainment> };
-  /** The open stages, in order, with the same count, total and weighted as the kanban's columns. */
-  stages: { stage: StageKey; count: number; total: number; weighted: number }[];
+  /**
+   * The pipelines with deals in view, in order; the main one when there are none (page review).
+   * The stages and the funnel below cover only these.
+   */
+  pipelines: { key: string; name: string }[];
+  /**
+   * The open stages of the pipelines in view, in order, with the same count, total and weighted
+   * as the kanban's columns. `pipeline` names a stage's pipeline when it is not the main one.
+   */
+  stages: { stage: StageKey; count: number; total: number; weighted: number; pipeline?: string }[];
   open: { count: number; total: number; weighted: number };
-  /** Deals that reached each step, and the share that moved on from the step before. */
-  funnel: { step: StageKey; label: string; count: number; fromPrevious: number | null }[];
+  /**
+   * Deals that reached each step, and the share that moved on from the step before: one run of
+   * steps per pipeline in view, each ending in won under that pipeline's name.
+   */
+  funnel: {
+    step: StageKey;
+    label: string;
+    count: number;
+    fromPrevious: number | null;
+    pipeline?: string;
+  }[];
   /** Open deals with no activity for more than 14 days, quietest first (the first eight). */
   stale: {
     id: string;

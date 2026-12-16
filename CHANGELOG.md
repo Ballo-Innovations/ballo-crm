@@ -9,6 +9,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Sales dashboard (page review): a second pipeline's stages no longer sit at K0 for people with
+  no deal in it, and its stages no longer run on from Negotiate in the conversion funnel. Pipeline
+  by stage and the conversion funnel show the pipelines with deals in view, each under its own
+  name when there is more than one, each funnel ending in won under that pipeline's name; lead to
+  won adds them up. The funnel by date range follows one pipeline, the main one unless another is
+  picked (a new Pipeline choice when there are several), and its dates read "15 Dec 2025".
+
 - A call or meeting summary that had already been written for the same words is shown again
   instead of falling back to the transcript alone.
 - SMS and WhatsApp go to numbers in international form (260...). A number typed the local way,
