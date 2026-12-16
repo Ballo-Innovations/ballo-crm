@@ -1,0 +1,1401 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Templates - options</title>
+<link rel="stylesheet" href="shared/app.css">
+<style>
+/* ---------- Templates options: page styles (mock only, not part of the app) ---------- */
+.sp { flex: 1; }
+.fpill--card { background: var(--card); }
+.fpill--card:hover { background: var(--line); }
+.fpill svg.i { width: 16px; height: 16px; }
+.fpill .av { background: var(--card); }
+.fpill--card .av { background: var(--soft); }
+.fpill__v { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.seg--card { background: var(--card); }
+.seg--sm button { height: 26px; padding: 0 11px; font-size: 12.5px; }
+.segn { font-size: 11.5px; font-weight: 700; background: var(--card); color: var(--ink); border-radius: 999px; padding: 0 6px; }
+.seg--card .segn { background: var(--soft); }
+.seg button.on .segn { background: rgb(255 255 255 / .2); color: inherit; }
+:root[data-theme="dark"] .seg button.on .segn { background: rgb(0 0 0 / .15); }
+.mi .mi__h { display: block; margin: 1px 0 0; font-size: 12px; font-weight: 500; color: var(--mute); white-space: normal; }
+.mi__grow { flex: 1; min-width: 0; }
+.mi--title { font-size: 12.5px; font-weight: 600; color: var(--mute); padding: 8px 12px 4px; cursor: default; }
+.mi--title:hover { background: none; }
+.mi .av { background: var(--soft); }
+.menu--wide { min-width: 300px; }
+.opt { font-weight: 500; color: var(--mute); }
+
+/* personal fields: words in a chip, never {{codes}} */
+.tok { display: inline-block; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; margin: 0 1px; font-size: .87em; font-weight: 600; line-height: 1.55; color: var(--ink); white-space: nowrap; vertical-align: baseline; user-select: none; }
+.tok--miss { background: transparent; border: 1.5px dashed var(--ink); }
+.fv { background: color-mix(in srgb, var(--ink) 9%, transparent); border-radius: 5px; padding: 0 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* status pills */
+.pill--dash { background: transparent; box-shadow: none; border: 1px dashed var(--mute); }
+.tsw { display: inline-flex; align-items: center; gap: 8px; height: 32px; border-radius: 999px; padding: 0 10px 0 4px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.tsw:hover { background: var(--card); }
+.tsw .switch { width: 34px; height: 20px; }
+.tsw .switch::after { width: 14px; height: 14px; }
+.tsw .switch.on::after { transform: translateX(14px); }
+.waitp { white-space: nowrap; }
+
+/* "needs you" strip */
+.nb { display: flex; align-items: center; gap: 12px; background: var(--soft); border-radius: 20px; padding: 10px 10px 10px 12px; margin-bottom: 16px; }
+.nb--card { background: var(--card); }
+.nb__ic { width: 36px; height: 36px; border-radius: 50%; background: var(--card); display: grid; place-items: center; flex: none; }
+.nb--card .nb__ic { background: var(--soft); }
+.nb__t { flex: 1; min-width: 0; font-size: 13px; color: var(--mute); line-height: 1.45; }
+.nb__t b { display: block; font-size: 14.5px; color: var(--ink); font-weight: 600; }
+.nb .btn--card:hover { background: var(--line); }
+.nb--card .btn--card { background: var(--soft); }
+
+/* A: tidy list */
+.ttabs { margin-bottom: 14px; }
+.ttabs .tab svg.i { width: 15px; height: 15px; }
+.tsearch { flex: 1 1 220px; max-width: 300px; }
+.tb__f { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.tl { --tcols: minmax(0, 1fr) 124px 104px 140px 34px; }
+.tl-thd, .trow { display: grid; grid-template-columns: var(--tcols); column-gap: 14px; align-items: center; }
+.tl-thd { padding: 0 16px 4px; font-size: 12.5px; color: var(--mute); min-height: 22px; }
+.tgrp { display: flex; align-items: center; gap: 10px; margin: 20px 4px 8px; }
+.tl-thd + .tgrp { margin-top: 6px; }
+.tgrp .ch-ic { width: 28px; height: 28px; }
+.tgrp b { font-size: 15px; font-weight: 600; }
+.tgrp__s { font-size: 12.5px; color: var(--mute); }
+.trows { display: flex; flex-direction: column; gap: 8px; }
+.trow { background: var(--soft); border-radius: 16px; padding: 10px 16px; min-height: 66px; cursor: pointer; transition: background var(--t-fast); }
+.trow:hover { background: var(--line); }
+.trow.sel { box-shadow: inset 0 0 0 2px var(--ink); }
+.t-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.t-main > .ch-ic { width: 34px; height: 34px; background: var(--card); }
+.t-main > .ch-ic svg.i { width: 15px; height: 15px; }
+.t-txt { flex: 1; min-width: 0; }
+.t-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.t-nm { font-size: 14.5px; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; border-radius: 6px; }
+.t-name .pill { height: 22px; font-size: 11.5px; padding: 0 8px; }
+.t-line { display: block; font-size: 13px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
+.t-line .tok { font-size: 11.5px; line-height: 18px; }
+.t-subj { color: var(--ink); font-weight: 500; }
+.t-meta { display: contents; }
+.t-any { font-size: 13px; color: var(--mute); }
+.rep { display: flex; flex-direction: column; font-size: 13px; line-height: 1.25; }
+.rep b { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rep small { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.rep--none { color: var(--mute); font-size: 13px; }
+.trow.off .t-nm, .trow.off .t-line, .trow.off .tok { color: var(--mute); }
+.t-more .ib { background: var(--card); }
+.t-more .ib:hover { background: var(--shell); }
+
+/* template detail and editor (modal; a sheet on a phone) */
+.modal.tm { width: min(960px, 100%); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.modal.tm--ed { width: min(1080px, 100%); }
+.tm__b { padding: 22px 24px 20px; overflow: auto; flex: 1 1 auto; min-height: 0; }
+.tm__f { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 14px 24px; border-top: 1px solid var(--line); background: var(--card); }
+.tm__ti { flex: 1; min-width: 0; }
+.tm__ti h2 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; overflow-wrap: anywhere; }
+.tm__ti p { margin: 3px 0 0; font-size: 13.5px; color: var(--mute); }
+.ch-ic--lg { width: 44px; height: 44px; }
+.ch-ic--lg svg.i { width: 18px; height: 18px; }
+.tm__tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: -2px 0 14px; }
+.tm__tags .tsw { background: var(--soft); }
+.dt { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.dt__info { background: var(--soft); border-radius: 18px; padding: 14px 16px; }
+.dt__info h3, .epv h3, .spv h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 14px; font-size: 13.5px; margin: 0; }
+.kv dt { color: var(--mute); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.used { list-style: none; margin: 12px 0 0; padding: 12px 0 0; border-top: 1px solid var(--bar2); display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.used li { display: flex; gap: 8px; align-items: flex-start; }
+.used svg.i { margin-top: 1px; width: 15px; height: 15px; }
+.used__h { font-weight: 600; font-size: 13px; }
+.used .mute { font-size: 13px; }
+.box { display: flex; gap: 12px; align-items: flex-start; background: var(--soft); border-radius: 18px; padding: 12px 14px; margin-bottom: 12px; font-size: 13.5px; color: var(--mute); line-height: 1.45; }
+.box > svg.i { margin-top: 2px; color: var(--ink); }
+.box b { display: block; color: var(--ink); font-weight: 600; font-size: 14px; }
+.box__t { flex: 1; min-width: 0; }
+.box__a { display: flex; gap: 6px; flex-wrap: wrap; align-self: center; }
+.box--bad { background: color-mix(in srgb, var(--danger) 8%, var(--card)); }
+.box--bad > svg.i, .box--bad b { color: var(--danger); }
+.box .btn--card:hover { background: var(--line); }
+
+/* the message as it arrives */
+.pvh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.psel { display: inline-flex; align-items: center; gap: 6px; height: 34px; border-radius: 999px; background: var(--soft); padding: 0 8px 0 12px; font-size: 13px; font-weight: 600; position: relative; max-width: 100%; min-width: 0; }
+.psel > svg.i { width: 15px; height: 15px; flex: none; }
+.psel select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; font-weight: 600; font-size: 13px; padding: 0 20px 0 0; outline: none; cursor: pointer; min-width: 0; max-width: 220px; text-overflow: ellipsis; }
+.psel .psel__chev { position: absolute; right: 9px; width: 14px; height: 14px; pointer-events: none; }
+.psel:focus-within { box-shadow: 0 0 0 2px var(--ink); }
+.dev { background: var(--soft); border-radius: 20px; padding: 12px; }
+.dev__m { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--mute); margin: 0 2px 8px; }
+.dev__m svg.i { width: 13px; height: 13px; }
+.dev__m .sp { flex: 1; }
+.bub { background: var(--card); border-radius: 4px 16px 16px 16px; padding: 9px 12px 6px; max-width: 94%; width: fit-content; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 1px 1px rgb(0 0 0 / .06); }
+.bub__h { font-weight: 700; margin-bottom: 3px; }
+.bub__f { font-size: 12px; color: var(--mute); margin-top: 6px; }
+.bub__t { display: block; text-align: right; font-size: 11px; color: var(--mute); margin-top: 2px; }
+.bub__e { color: var(--mute); font-style: italic; }
+.wab { display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--card); border-radius: 12px; min-height: 34px; margin-top: 4px; max-width: 94%; font-size: 13px; font-weight: 600; box-shadow: 0 1px 1px rgb(0 0 0 / .06); padding: 0 10px; }
+.wab svg.i { width: 14px; height: 14px; }
+.mail { background: var(--card); border-radius: 14px; overflow: hidden; }
+.mail__h { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.mail__h dt { color: var(--mute); }
+.mail__h dd { margin: 0; overflow-wrap: anywhere; }
+.mail__s { font-weight: 700; }
+.mail__b { padding: 12px 14px 14px; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pvf { margin: 10px 2px 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--mute); line-height: 1.45; }
+.pvf p { margin: 0; display: flex; gap: 7px; align-items: flex-start; }
+.pvf svg.i { width: 14px; height: 14px; margin-top: 1px; flex: none; }
+.pvf b { color: var(--ink); font-weight: 600; }
+.stat { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--mute); }
+.stat b { color: var(--ink); }
+.stat .bar { margin: 8px 0 4px; }
+
+/* the editor */
+.ed { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
+.ed__pv { position: sticky; top: 0; }
+.ef { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.ef .flabel { margin-left: 8px; }
+.ef__hint { margin: 6px 0 0 8px; font-size: 12.5px; color: var(--mute); line-height: 1.45; }
+.ef__hint.err { color: var(--danger); font-weight: 600; }
+.field.err, .mbox.err { box-shadow: inset 0 0 0 1.5px var(--danger); }
+.ef__lh { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ef__lh .flabel { margin-bottom: 0; }
+.ef__g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ef__g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ef__f { display: block; min-width: 0; }
+.ef__set { border: 0; border-top: 1px solid var(--line); margin: 4px 0 0; padding: 16px 0 0; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ef__set legend { font-size: 14px; font-weight: 600; padding: 0 8px 0 0; }
+.selw { position: relative; display: block; }
+.selw select.field { appearance: none; -webkit-appearance: none; padding-right: 40px; cursor: pointer; text-overflow: ellipsis; }
+.selw > svg.i { position: absolute; right: 16px; top: 50%; margin-top: -8px; width: 16px; height: 16px; pointer-events: none; color: var(--mute); }
+.field--sm { height: 42px; font-size: 14px; padding: 0 14px; }
+.selw .field--sm { padding-right: 34px; }
+.selw .field--sm + svg.i { right: 12px; }
+.mbox { min-height: 150px; border-radius: 22px; background: var(--soft); padding: 14px 18px; font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
+.mbox:focus { background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.mbox--line { min-height: 50px; border-radius: 999px; padding: 11px 18px; white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.mbox--line::-webkit-scrollbar { display: none; }
+.mbox:empty::before { content: attr(data-ph); color: var(--mute); pointer-events: none; }
+.ins-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.ins { height: 32px; border-radius: 999px; padding: 0 12px 0 9px; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.ins:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.ins svg.i { width: 13px; height: 13px; }
+.wabtns { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.wabtn { display: grid; grid-template-columns: 140px minmax(0, 1fr) 34px; gap: 6px; align-items: center; width: 100%; }
+.wabtn--url { grid-template-columns: 140px minmax(0, 1fr) minmax(0, 1.3fr) 34px; }
+.chk { background: var(--soft); border-radius: 18px; padding: 12px 14px; font-size: 13px; color: var(--mute); line-height: 1.45; }
+.chk b { color: var(--ink); font-weight: 600; }
+.chk ul { margin: 6px 0 0; padding-left: 18px; }
+.chk--ok { display: flex; gap: 8px; align-items: flex-start; }
+.chk--ok svg.i { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--ink); }
+.epv { min-width: 0; }
+
+/* B: by stage, with previews */
+.btb { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.bjump { margin-bottom: 2px; }
+.bjump .tab__n { background: var(--soft); }
+.stg { scroll-margin-top: 70px; margin-top: 18px; }
+.stg__h { display: flex; align-items: center; gap: 10px; margin: 0 6px 10px; flex-wrap: wrap; }
+.stg__h h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.stg__h .tab__n { background: var(--card); }
+.stg__s { font-size: 13px; color: var(--mute); }
+.bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.tc { background: var(--card); border-radius: 24px; padding: 12px 12px 12px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; transition: box-shadow var(--t-fast); min-width: 0; }
+.tc:hover { box-shadow: inset 0 0 0 2px var(--line); }
+.tc__h { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; padding: 0 2px; min-height: 34px; }
+.tc__h .ch-ic { width: 28px; height: 28px; }
+.tc__h .pill { height: 24px; font-size: 12px; padding: 0 8px; }
+.tc__pv { height: 196px; overflow: hidden; position: relative; border-radius: 18px; }
+.tc__pv::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 36px; background: linear-gradient(to bottom, transparent, var(--soft)); pointer-events: none; }
+.tc__pv .dev { min-height: 100%; border-radius: 18px; }
+.tc__f { display: flex; align-items: center; gap: 8px; padding: 0 2px 0 6px; }
+.tc__f .cell-main { flex: 1; }
+.tc__nm { font-size: 15px; font-weight: 600; text-align: left; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; }
+.tc.off .tc__pv > .dev { opacity: .5; }
+.tc--gap { background: transparent; border: 1.5px dashed var(--bar2); align-items: center; justify-content: center; text-align: center; color: var(--mute); font-size: 13.5px; min-height: 230px; cursor: default; padding: 22px; gap: 12px; }
+.tc--gap:hover { box-shadow: none; }
+.tc--gap p { margin: 0; max-width: 240px; line-height: 1.5; }
+
+/* C: studio */
+.studio { display: grid; grid-template-columns: 300px minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+.studio > .card + .card { margin-top: 0; }
+.slist { padding: 16px 12px; position: sticky; top: 58px; max-height: calc(100vh - 74px); overflow: auto; grid-row: span 2; }
+.slist .search { margin: 0 2px 10px; }
+.sseg { display: flex; margin: 0 2px 4px; }
+.sseg button { flex: 1; justify-content: center; padding: 0 6px; }
+.sneeds { display: flex; align-items: center; gap: 6px; width: calc(100% - 4px); margin: 8px 2px 0; padding: 8px 10px; border-radius: 14px; font-size: 13px; font-weight: 600; background: var(--soft); text-align: left; }
+.sneeds:hover { background: var(--line); }
+.sneeds svg.i { width: 15px; height: 15px; }
+.sneeds.on { background: var(--ink); color: var(--shell); }
+.sgrp { font-size: 12.5px; font-weight: 600; color: var(--mute); margin: 16px 8px 6px; display: flex; gap: 6px; align-items: center; }
+.sgrp svg.i { width: 14px; height: 14px; }
+.srows { display: flex; flex-direction: column; gap: 4px; }
+.srow { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 14px; background: var(--soft); cursor: pointer; transition: background var(--t-fast); }
+.srow:hover { background: var(--line); }
+.srow.sel { background: var(--card); box-shadow: inset 0 0 0 2px var(--ink); }
+.srow .ch-ic { width: 30px; height: 30px; background: var(--card); }
+.srow.sel .ch-ic { background: var(--soft); }
+.srow .cell-main b { font-size: 14px; }
+.srow__s { font-size: 11.5px; font-weight: 600; color: var(--mute); white-space: nowrap; }
+.srow__s--bad { color: var(--danger); }
+.srow.off .cell-main b { color: var(--mute); }
+.slist__hint { margin: 12px 6px 2px; font-size: 12.5px; color: var(--mute); }
+.sed { padding: 20px 22px 16px; min-width: 0; }
+.sed__h { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.sed__h .tsw { background: var(--soft); }
+.savebar { position: sticky; bottom: 12px; z-index: 5; margin-top: 18px; display: flex; align-items: center; gap: 8px; background: var(--ink); color: var(--shell); border-radius: 999px; padding: 6px 6px 6px 18px; box-shadow: 0 10px 30px rgb(0 0 0 / .18); font-size: 14px; font-weight: 600; }
+.savebar[hidden] { display: none; }
+.savebar .grow { flex: 1; min-width: 0; }
+.savebar .btn--ghost { color: var(--shell); }
+.savebar .btn--ghost:hover { background: rgb(255 255 255 / .14); }
+:root[data-theme="dark"] .savebar .btn--ghost:hover { background: rgb(0 0 0 / .1); }
+.savebar .btn--card { background: var(--shell); color: var(--ink); }
+.sed__foot { margin-top: 16px; font-size: 12.5px; color: var(--mute); }
+.spv { padding: 18px; position: sticky; top: 58px; max-height: calc(100vh - 74px); overflow: auto; min-width: 0; }
+@media (max-width: 1380px) {
+  .studio { grid-template-columns: 290px minmax(0, 1fr); }
+  .spv { grid-column: 2; position: static; max-height: none; }
+}
+@media (max-width: 1100px) {
+  .studio { grid-template-columns: 1fr; }
+  .slist { position: static; max-height: none; grid-row: auto; }
+}
+
+/* confirm */
+.scrim--top { z-index: 66; }
+.modal.cm { width: min(460px, 100%); }
+.cm h2 { margin: 0 0 8px; font-size: 19px; font-weight: 600; }
+.cm p { margin: 0; color: var(--mute); font-size: 14px; line-height: 1.5; }
+
+/* loading skeletons */
+.sk-tabs { display: flex; gap: 6px; margin-bottom: 14px; overflow: hidden; }
+.sk-bar { display: flex; gap: 8px; margin-bottom: 14px; }
+.sk-row { display: flex; align-items: center; gap: 14px; background: var(--soft); border-radius: 16px; padding: 0 16px; min-height: 66px; }
+.sk-col { flex: 1; display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.sk-card { background: var(--card); border-radius: 24px; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.sk-dev { height: 196px; border-radius: 18px; background: var(--soft); padding: 14px; display: flex; flex-direction: column; gap: 9px; }
+
+/* narrower screens: rows stack */
+@media (max-width: 1180px) {
+  .tl-thd { display: none; }
+  .trow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main more" "meta meta"; row-gap: 8px; padding: 12px 14px; }
+  .t-main { grid-area: main; }
+  .t-more { grid-area: more; align-self: start; }
+  .t-meta { grid-area: meta; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-left: 46px; }
+  .t-st { margin-left: auto; }
+  .rep { flex-direction: row; align-items: baseline; gap: 5px; }
+  .t-line { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .ed { grid-template-columns: minmax(0, 1fr) 320px; }
+}
+@media (max-width: 900px) {
+  .dt, .ed { grid-template-columns: 1fr; }
+  .ed__pv { position: static; }
+}
+
+/* phone */
+@media (max-width: 720px) {
+  .ph .btn--hero { width: 44px; padding: 0; justify-content: center; }
+  .ph .btn--hero .btn__label { display: none; }
+  .tsearch { flex: 1 1 100%; max-width: none; }
+  .tb__f { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: calc(100% + 36px); margin: 0 -18px; padding: 0 18px 2px; }
+  .tb__f::-webkit-scrollbar { display: none; }
+  .tb .count { display: none; }
+  .tb__sp { display: none; }
+  .t-meta { padding-left: 0; }
+  .nb { align-items: flex-start; flex-wrap: wrap; row-gap: 10px; }
+  .nb__t { flex: 1 1 calc(100% - 48px); }
+  .nb .btn { margin-left: 48px; }
+  .ef__g3, .ef__g2 { grid-template-columns: 1fr; }
+  .tm__b { padding: 18px 16px; }
+  .tm__f { padding: 12px 16px 16px; }
+  .tm__f .btn--primary { flex: 1 1 100%; }
+  .tm__f .sp { display: none; }
+  .wabtn, .wabtn--url { grid-template-columns: minmax(0, 1fr) 34px; }
+  .wabtn > .selw { grid-column: 1 / -1; }
+  .bgrid { grid-template-columns: 1fr; }
+  .btb .tsearch { order: -1; }
+  .btb .segn { display: none; }
+  .btb .tb__sp { display: none; }
+  .stg__s { width: 100%; }
+}
+</style>
+</head>
+<body>
+<script src="shared/app.js"></script>
+<script>
+(function () {
+  "use strict";
+  const I = BR.icon, E = BR.esc;
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const TODAY = "2026-12-15"; // Tue 15 Dec 2026, 10:40 in Lusaka
+  const day = (iso) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MON[m - 1]} ${y}`; };
+
+  // TemplateChannel (prisma/schema.prisma) with the label and icon the page shows
+  const CH = { SMS: { label: "SMS", icon: "sms" }, EMAIL: { label: "Email", icon: "mail" }, WHATSAPP: { label: "WhatsApp", icon: "whatsapp" } };
+  const CHS = ["SMS", "EMAIL", "WHATSAPP"];
+  const CH_HINT = { SMS: "160 characters fit in one SMS part", EMAIL: "Sent from your own address", WHATSAPP: "Only a template Meta approved can start a conversation" };
+  const LANGS = [["en", "English"], ["bem", "Bemba"], ["nya", "Nyanja"]];
+  const langName = (k) => (LANGS.find((l) => l[0] === k) || LANGS[0])[1];
+  // the pack's open stages (src/modules/industry/packs.ts)
+  const STAGES = { b2b: ["Qualify", "Discover", "Propose", "Negotiate"], school: ["Enquiry", "Campus tour", "Application", "Assessment", "Offer made"] };
+  // WhatsAppTemplateStatus
+  const META = {
+    APPROVED: { label: "Meta approved", short: "Approved", icon: "checkCircle", cls: "" },
+    PENDING: { label: "Meta reviewing", short: "Reviewing", icon: "hourglass", cls: "" },
+    REJECTED: { label: "Rejected by Meta", short: "Rejected", icon: "alert", cls: " pill--danger" },
+    NOT_SUBMITTED: { label: "Not sent to Meta", short: "Not sent", icon: "send", cls: " pill--dash" },
+  };
+  const CATS = [["", "Pick a category"], ["UTILITY", "Utility: about a service they have"], ["MARKETING", "Marketing: offers, invitations, follow-ups"]];
+  const catName = (k) => (k === "UTILITY" ? "Utility" : k === "MARKETING" ? "Marketing" : "Not picked");
+
+  // campaign plays a template can be written for (MessageTemplate.purpose, src/modules/campaigns/service.ts)
+  function plays(ctx) {
+    const N = ctx.N;
+    const p = [
+      ["new_leads", `Introduce yourself to new ${N.leads}`],
+      ["lead_follow_up", `Follow up contacted ${N.leads}`],
+      ["lead_close_out", `Last check-in with silent ${N.leads}`],
+      ["closing_deals", `Push ${N.deals} closing this month`],
+    ];
+    if (ctx.packKey === "b2b") p.push(["renewals", "Upcoming renewals"], ["quiet_key_accounts", `Stay close to key ${N.accounts}`]);
+    return p;
+  }
+  const playName = (ctx, k) => { const p = plays(ctx).find((x) => x[0] === k); return p ? p[1] : "Any campaign"; };
+
+  // merge fields: the one table in src/modules/templates/service.ts, labelled in the pack's words
+  const FKEYS = ["contact_first_name", "company", "owner_name", "product", "deal_amount", "meeting_link", "sender_name", "deal_name", "renewal_date"];
+  function fieldLabels(ctx) {
+    const N = ctx.N, b2b = ctx.packKey === "b2b";
+    return {
+      contact_first_name: "First name",
+      company: b2b ? "Company" : N.Account,
+      owner_name: "Owner name",
+      product: N.Product,
+      deal_amount: `${N.Deal} amount`,
+      meeting_link: "Meeting link",
+      sender_name: "Your name",
+      deal_name: `${N.Deal} name`,
+      renewal_date: "Renewal date",
+    };
+  }
+
+  // sample records the preview fills in for (values as mergeContextFor would find them)
+  const PEOPLE = {
+    b2b: [
+      { id: "p1", name: "Mutale Bwalya", sub: (N) => `${N.Lead} · Chongwe Cold Chain`, phone: "+260 97 555 0142", email: "mutale@chongwecold.co.zm",
+        v: { contact_first_name: "Mutale", company: "Chongwe Cold Chain", owner_name: "Natasha Mwanza", sender_name: "Natasha Mwanza" } },
+      { id: "p2", name: "Ireen Banda", sub: (N) => `${N.Deal} at Propose · Mfuwe Microfinance`, phone: "+260 97 555 0105", email: "ireen.banda@mfuwemf.co.zm",
+        v: { contact_first_name: "Ireen", company: "Mfuwe Microfinance", owner_name: "Mutale Banda", sender_name: "Natasha Mwanza", product: "Branch connectivity", deal_amount: "K480,000", deal_name: "Twelve-branch link", meeting_link: "https://luangwanetworks.co.zm/book/natasha" } },
+      { id: "p3", name: "Musonda Kalaba", sub: (N) => `${N.Account} · Copperbelt Haulage`, phone: "+260 96 555 0191", email: "m.kalaba@cbhaulage.co.zm",
+        v: { contact_first_name: "Musonda", company: "Copperbelt Haulage", owner_name: "Natasha Mwanza", sender_name: "Natasha Mwanza", product: "Fleet tracking", deal_amount: "K1,250,000", deal_name: "Fleet tracking renewal", renewal_date: "30 Jan 2027", meeting_link: "https://luangwanetworks.co.zm/book/natasha" } },
+    ],
+    school: [
+      { id: "p1", name: "Esther Mwale", sub: (N) => `${N.Lead} · Mwale family`, phone: "+260 97 555 0171", email: "esther.mwale@zedmail.co.zm",
+        v: { contact_first_name: "Esther", company: "Mwale family", owner_name: "Ruth Banda", sender_name: "Ruth Banda" } },
+      { id: "p2", name: "Thomas Zulu", sub: (N) => `${N.Deal} at Assessment · Zulu family`, phone: "+260 97 555 0168", email: "tzulu@zedmail.co.zm",
+        v: { contact_first_name: "Thomas", company: "Zulu family", owner_name: "Ruth Banda", sender_name: "Ruth Banda", product: "Secondary, Form 1", deal_amount: "K18,500", deal_name: "Chanda Zulu", meeting_link: "https://kafuevalley.ac.zm/visit" } },
+      { id: "p3", name: "Precious Kasonde", sub: (N) => `${N.Account} · Kasonde family`, phone: "+260 96 555 0145", email: "precious.kasonde@zedmail.co.zm",
+        v: { contact_first_name: "Precious", company: "Kasonde family", owner_name: "Grace Phiri", sender_name: "Ruth Banda", product: "Primary, Grade 2", deal_amount: "K16,200", deal_name: "Mapalo Kasonde", renewal_date: "11 Jan 2027", meeting_link: "https://kafuevalley.ac.zm/visit" } },
+    ],
+  };
+
+  // ---------- sample templates (MessageTemplate fields, plus stats from campaign sends) ----------
+  const W = (status, cat, o) => Object.assign({ status, cat, header: "", footer: "", buttons: [], reason: null, sentAt: null, approvedOn: null }, o || {});
+  const QR = (text) => ({ type: "QUICK_REPLY", text, url: "" });
+  const LINK = (text, url) => ({ type: "URL", text, url });
+  const U = (kind, name, at) => ({ kind, name, at });
+  const T = (o) => Object.assign({ stage: null, purpose: null, lang: "en", subject: null, active: true, approval: "APPROVED", wa: null, sent: 0, replied: 0, changed: "2026-11-18", by: null, byRole: null, used: [] }, o);
+  const DATA = {
+    b2b: [
+      T({ id: 1, name: "First hello", ch: "SMS", purpose: "new_leads", body: "Hi {{contact_first_name}}, this is {{owner_name}}. Thanks for your interest. When is a good time for a short call about {{company}}?", sent: 214, replied: 66, used: [U("Sequence", "New lead welcome", "step 1"), U("Campaign", "Introduce yourself to new leads", "Nov 2026")] }),
+      T({ id: 2, name: "Follow up", ch: "SMS", stage: "Qualify", purpose: "lead_follow_up", body: "Hi {{contact_first_name}}, following up on my last message. Is this still on your list for {{company}}? Happy to call when it suits you. {{owner_name}}", sent: 148, replied: 27, used: [U("Sequence", "New lead welcome", "step 3")] }),
+      T({ id: 3, name: "Quote sent", ch: "SMS", stage: "Propose", body: "Hi {{contact_first_name}}, I have sent the {{product}} quote for {{company}}: {{deal_amount}}. Any questions, call me. {{owner_name}}" }),
+      T({ id: 4, name: "Site visit confirmed", ch: "SMS", stage: "Discover", body: "Hi {{contact_first_name}}, confirming our site visit for {{company}}. Details here: {{meeting_link}}. {{owner_name}}", changed: "2026-12-02" }),
+      T({ id: 5, name: "Last check-in", ch: "SMS", purpose: "lead_close_out", body: "Hi {{contact_first_name}}, {{sender_name}} here. I have not heard back, so I will close this for now. Reply YES if {{company}} would still like to talk.", active: false, sent: 96, replied: 7, changed: "2026-10-30" }),
+      T({ id: 6, name: "Introduction", ch: "EMAIL", stage: "Qualify", purpose: "new_leads", subject: "A quick introduction for {{company}}", body: "Hello {{contact_first_name}},\n\nThank you for getting in touch. I look after {{company}} and would like to understand what you need before I suggest anything.\n\nCould we speak for 15 minutes this week?\n\nKind regards,\n{{owner_name}}", sent: 120, replied: 29 }),
+      T({ id: 7, name: "Book a meeting", ch: "EMAIL", stage: "Discover", subject: "A time to talk, {{contact_first_name}}?", body: "Hello {{contact_first_name}},\n\nIt would be good to walk you through the options for {{company}}. You can pick a time that suits you here: {{meeting_link}}\n\nKind regards,\n{{owner_name}}" }),
+      T({ id: 8, name: "Proposal follow up", ch: "EMAIL", stage: "Propose", purpose: "closing_deals", subject: "Your {{product}} proposal", body: "Hello {{contact_first_name}},\n\nI am following up on the {{product}} proposal for {{company}}, at {{deal_amount}}.\n\nIs there anything you would like changed, or anyone else who should see it?\n\nKind regards,\n{{owner_name}}", sent: 64, replied: 18, changed: "2026-11-26" }),
+      T({ id: 9, name: "Renewal review", ch: "EMAIL", purpose: "renewals", subject: "Your {{product}} renewal on {{renewal_date}}", body: "Hello {{contact_first_name}},\n\nThe {{product}} service for {{company}} renews on {{renewal_date}}. I would like to review how it has served you and what should change before then.\n\nCould we speak for 20 minutes this week?\n\nKind regards,\n{{owner_name}}", sent: 38, replied: 15, changed: "2026-12-02", used: [U("Campaign", "Upcoming renewals", "Dec 2026")] }),
+      T({ id: 10, name: "Planning 2027", ch: "EMAIL", purpose: "quiet_key_accounts", subject: "Planning 2027 with {{company}}", body: "Hello {{contact_first_name}},\n\nAs the year closes, I would like to hear what {{company}} has planned for 2027: new sites, more staff or new systems.\n\nIf it helps, pick a time here: {{meeting_link}}\n\nKind regards,\n{{sender_name}}", approval: "PENDING", changed: "2026-12-14", by: "Mwila Sakala", byRole: "Marketing" }),
+      T({ id: 11, name: "First hello", ch: "WHATSAPP", purpose: "new_leads", body: "Hello {{contact_first_name}}, {{owner_name}} here. Thanks for reaching out about {{company}}. What would you like to know first?", wa: W("APPROVED", "MARKETING", { footer: "Reply STOP to opt out", buttons: [QR("Call me"), QR("Send prices")], approvedOn: "20 Nov 2026" }), sent: 180, replied: 77, changed: "2026-11-19", used: [U("Sequence", "New lead welcome", "step 2")] }),
+      T({ id: 12, name: "Follow up", ch: "WHATSAPP", stage: "Qualify", purpose: "lead_follow_up", body: "Hello {{contact_first_name}}, just checking in on my last message. Shall I call you, or is WhatsApp easier?", wa: W("PENDING", "MARKETING", { buttons: [QR("Call me"), QR("WhatsApp is fine")], sentAt: "14 Dec, 16:20" }), changed: "2026-12-14" }),
+      T({ id: 13, name: "Quote sent", ch: "WHATSAPP", stage: "Propose", body: "Hello {{contact_first_name}}, the {{product}} quote for {{company}} is with you: {{deal_amount}}. Tell me if anything needs changing.", wa: W("REJECTED", "UTILITY", { header: "Your quote", reason: "Meta says this reads as marketing, not a service update. Change the category to Marketing and send it again.", sentAt: "11 Dec, 09:15" }), changed: "2026-12-11" }),
+      T({ id: 14, name: "Renewal reminder", ch: "WHATSAPP", purpose: "renewals", body: "Hello {{contact_first_name}}, the {{product}} service for {{company}} renews on {{renewal_date}}. Shall we book 20 minutes to review it?", wa: W("NOT_SUBMITTED", "UTILITY", { header: "Your renewal", footer: "Luangwa Networks", buttons: [LINK("Book a time", "https://luangwanetworks.co.zm/book")] }), changed: "2026-12-15" }),
+    ],
+    school: [
+      T({ id: 1, name: "Thank you for your enquiry", ch: "SMS", stage: "Enquiry", purpose: "new_leads", body: "Hello {{contact_first_name}}, thank you for your enquiry to Kafue Valley Academy. This is {{owner_name}} from admissions. When is a good time to call you?", sent: 156, replied: 61, used: [U("Sequence", "New enquiry welcome", "step 1")] }),
+      T({ id: 2, name: "Campus tour invitation", ch: "SMS", stage: "Enquiry", body: "Hello {{contact_first_name}}, thank you for your enquiry. We would be glad to show you the school. Pick a time for a tour here: {{meeting_link}}. {{owner_name}}", changed: "2026-11-20" }),
+      T({ id: 3, name: "Tour reminder", ch: "SMS", stage: "Campus tour", body: "Hello {{contact_first_name}}, a reminder of your campus tour tomorrow. Please come to the main gate and ask for {{owner_name}}.", sent: 88, replied: 20 }),
+      T({ id: 4, name: "Fees reminder", ch: "SMS", stage: "Offer made", body: "Hello {{contact_first_name}}, the first term fees of {{deal_amount}} for {{deal_name}} are due before term starts. Reply if you would like a payment plan. {{owner_name}}", active: false, sent: 34, replied: 9, changed: "2026-10-28" }),
+      T({ id: 5, name: "Application received", ch: "EMAIL", stage: "Application", subject: "We have received your application", body: "Dear {{contact_first_name}},\n\nThank you for applying. We have everything we need for now and will write to you about the assessment date.\n\nIf anything changes, reply to this email.\n\nKind regards,\n{{owner_name}}", sent: 47, replied: 12 }),
+      T({ id: 6, name: "Fees and what is included", ch: "EMAIL", stage: "Campus tour", purpose: "lead_follow_up", subject: "Fees for {{product}} in 2027", body: "Dear {{contact_first_name}},\n\nThank you for visiting us. Here is what the fees for {{product}} cover: tuition, lunch, sport and the school bus within 15 km.\n\nThe full fees schedule is attached. Ask me anything.\n\nKind regards,\n{{owner_name}}", sent: 72, replied: 22, changed: "2026-11-25", used: [U("Campaign", "Follow up contacted enquiries", "Nov 2026")] }),
+      T({ id: 7, name: "Assessment day", ch: "EMAIL", stage: "Assessment", subject: "Assessment day for {{deal_name}}", body: "Dear {{contact_first_name}},\n\nWe would like to invite {{deal_name}} to the entrance assessment on Saturday morning. It takes about two hours. Please bring the last school report.\n\nConfirm a time here: {{meeting_link}}\n\nKind regards,\n{{owner_name}}", changed: "2026-12-01" }),
+      T({ id: 8, name: "Offer of a place", ch: "EMAIL", stage: "Offer made", purpose: "closing_deals", subject: "A place for {{deal_name}} at Kafue Valley Academy", body: "Dear {{contact_first_name}},\n\nWe are delighted to offer {{deal_name}} a place in {{product}} from January 2027.\n\nTo accept, reply to this email and pay the first term fees of {{deal_amount}}.\n\nKind regards,\n{{owner_name}}", sent: 41, replied: 30, changed: "2026-11-30" }),
+      T({ id: 9, name: "Open day invitation", ch: "EMAIL", purpose: "new_leads", subject: "Come to our open day", body: "Dear {{contact_first_name}},\n\nWe open our doors on Saturday 16 January 2027 from 09:00. Meet the teachers, see the classrooms and ask anything about {{product}}.\n\nBook your place here: {{meeting_link}}\n\nKind regards,\n{{sender_name}}", approval: "PENDING", changed: "2026-12-14", by: "Chipo Mulenga", byRole: "Communications" }),
+      T({ id: 10, name: "First reply", ch: "WHATSAPP", stage: "Enquiry", purpose: "new_leads", body: "Hello {{contact_first_name}}, thank you for contacting Kafue Valley Academy. I am {{owner_name}} from admissions. Would you like to book a campus tour or get the fees first?", wa: W("APPROVED", "MARKETING", { footer: "Reply STOP to opt out", buttons: [QR("Book a tour"), QR("Send the fees")], approvedOn: "21 Nov 2026" }), sent: 204, replied: 112, changed: "2026-11-20", used: [U("Sequence", "New enquiry welcome", "step 2")] }),
+      T({ id: 11, name: "Tour booked", ch: "WHATSAPP", stage: "Campus tour", body: "Hello {{contact_first_name}}, your campus tour is booked. Please come to the main gate and ask for {{owner_name}}. Reply here if you need to change the time.", wa: W("PENDING", "UTILITY", { header: "Your campus tour", footer: "Kafue Valley Academy", buttons: [LINK("Get directions", "https://kafuevalley.ac.zm/visit")], sentAt: "14 Dec, 15:05" }), changed: "2026-12-14" }),
+      T({ id: 12, name: "Fees due", ch: "WHATSAPP", stage: "Offer made", body: "Hello {{contact_first_name}}, the first term fees of {{deal_amount}} for {{deal_name}} are due on 11 January. Pay this week and get a free uniform set.", wa: W("REJECTED", "UTILITY", { header: "Term 1 fees", reason: "Meta found an offer in a Utility template. Take the offer out, or change the category to Marketing.", sentAt: "10 Dec, 11:30" }), changed: "2026-12-10" }),
+      T({ id: 13, name: "Welcome to the school", ch: "WHATSAPP", body: "Hello {{contact_first_name}}, a warm welcome to Kafue Valley Academy. Term 1 starts on Monday 11 January 2027 and the gates open at 07:00. Ask {{owner_name}} anything.", wa: W("NOT_SUBMITTED", "UTILITY", { footer: "Kafue Valley Academy" }), changed: "2026-12-15" }),
+    ],
+  };
+
+  // ---------- helpers ----------
+  const TOKEN = /\{\{\s*([a-z_]+)\s*\}\}/g;
+  const byId = (s, id) => s.list.find((t) => t.id === id);
+  const isMenu = (s, kind, id) => !!s.menu && s.menu.kind === kind && (id == null || s.menu.id === id);
+  const menu = (items, style, cls) => `<div class="menu${cls ? " " + cls : ""}" role="menu" style="${style || "right:0;top:calc(100% + 8px)"}">${items}</div>`;
+  const wide = () => matchMedia("(min-width: 1101px)").matches;
+  const pct = (t) => Math.round((t.replied / t.sent) * 100);
+  const nTemplates = (n) => `${n} ${n === 1 ? "template" : "templates"}`;
+  const personOf = (ctx) => PEOPLE[ctx.packKey].find((p) => p.id === ctx.state.person) || PEOPLE[ctx.packKey][0];
+  const chName = (t) => `${t.name} (${CH[t.ch].label})`;
+  function listOf(a) { return a.length < 2 ? a[0] || "" : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`; }
+  const article = (w) => (/^[aeiou]/i.test(w) ? "an" : "a");
+
+  /** Text with fields as word chips. editable: chips for the message box. */
+  function chips(text, L, editable) {
+    const s = String(text || "");
+    let out = "", at = 0;
+    for (const m of s.matchAll(TOKEN)) {
+      out += E(s.slice(at, m.index));
+      const k = m[1];
+      out += editable ? `<span class="tok" contenteditable="false" data-key="${k}">${E(L[k] || k)}</span>` : `<span class="tok">${E(L[k] || k)}</span>`;
+      at = m.index + m[0].length;
+    }
+    return out + E(s.slice(at));
+  }
+  /** Text filled in for one person; a field their record has no value for stays a dashed chip. */
+  function filled(text, P, L, mode) {
+    if (mode === "fields") return chips(text, L);
+    const s = String(text || "");
+    let out = "", at = 0;
+    for (const m of s.matchAll(TOKEN)) {
+      out += E(s.slice(at, m.index));
+      const k = m[1], v = P.v[k];
+      out += v ? `<span class="fv">${E(v)}</span>` : `<span class="tok tok--miss" title="Not on this record yet">${E(L[k] || k)}</span>`;
+      at = m.index + m[0].length;
+    }
+    return out + E(s.slice(at));
+  }
+  const fillText = (text, P) => String(text || "").replace(TOKEN, (w, k) => P.v[k] || w);
+  const keysIn = (text) => [...String(text || "").matchAll(TOKEN)].map((m) => m[1]);
+  const plain = (text, L) => String(text || "").replace(TOKEN, (w, k) => L[k] || k);
+  function missing(t, P) {
+    const used = new Set([...keysIn(t.subject), ...keysIn(t.body), ...keysIn(t.wa && t.wa.header)]);
+    return FKEYS.filter((k) => used.has(k) && !P.v[k]);
+  }
+
+  // SMS parts (src/modules/templates/service.ts smsSize): GSM 160 then 153 a part, Unicode 70 then 67
+  const GSM = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
+  const GSMX = "^{}\\[~]|€";
+  function smsSize(text) {
+    const chars = [...text];
+    const uni = chars.some((c) => !GSM.includes(c) && !GSMX.includes(c));
+    const units = uni ? text.length : chars.reduce((n, c) => n + (GSMX.includes(c) ? 2 : 1), 0);
+    const parts = units === 0 ? 0 : uni ? (units <= 70 ? 1 : Math.ceil(units / 67)) : (units <= 160 ? 1 : Math.ceil(units / 153));
+    return { units, parts, uni };
+  }
+  // what Meta refuses (src/modules/templates/whatsapp.ts waProblems), in the same words
+  function waProblems(d) {
+    const p = [], body = String(d.body || "").trim(), w = d.wa || {};
+    if (!body) p.push("Write the message.");
+    if (body.length > 1024) p.push("Keep the message under 1,024 characters.");
+    if (/^\{\{/.test(body) || /\}\}[.!?]?$/.test(body)) p.push("Meta refuses a message that starts or ends with a field: add words around it.");
+    if (/\{\{[^}]*\}\}\s*\{\{/.test(body)) p.push("Put words between two fields that sit side by side.");
+    if (/\{\{/.test(w.footer || "")) p.push("The footer cannot have a field.");
+    for (const b of w.buttons || []) if (b.type === "URL" && !/^https:\/\//.test(b.url || "")) p.push(`Give "${b.text || "the link button"}" a link starting https://.`);
+    if (!w.cat) p.push("Pick a category: Utility (about a service they have) or Marketing.");
+    return p;
+  }
+
+  // ---------- filters and order ----------
+  const needsYou = (t) => t.approval === "PENDING" || (t.ch === "WHATSAPP" && t.active && (t.wa.status === "REJECTED" || t.wa.status === "NOT_SUBMITTED"));
+  const isOn = (t) => t.active && t.approval === "APPROVED";
+  function visible(ctx, ignoreCh) {
+    const s = ctx.state, q = s.q.trim().toLowerCase(), L = fieldLabels(ctx);
+    return s.list.filter((t) => {
+      if (!ignoreCh && s.ch !== "ALL" && t.ch !== s.ch) return false;
+      if (s.stage !== "ALL" && (s.stage === "ANY" ? t.stage !== null : t.stage !== s.stage)) return false;
+      if (s.camp !== "ALL" && (s.camp === "NONE" ? t.purpose !== null : t.purpose !== s.camp)) return false;
+      if (s.status === "ON" && !isOn(t)) return false;
+      if (s.status === "OFF" && t.active) return false;
+      if (s.status === "NEEDS" && !needsYou(t)) return false;
+      if (q && !`${t.name} ${plain(t.subject, L)} ${plain(t.body, L)} ${CH[t.ch].label}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }
+  function sortList(list, by) {
+    const a = list.slice();
+    if (by === "replies") return a.sort((x, y) => (y.sent ? pct(y) : -1) - (x.sent ? pct(x) : -1) || y.sent - x.sent || x.name.localeCompare(y.name));
+    if (by === "recent") return a.sort((x, y) => y.changed.localeCompare(x.changed) || x.name.localeCompare(y.name));
+    return a.sort((x, y) => CHS.indexOf(x.ch) - CHS.indexOf(y.ch) || Number(!x.active) - Number(!y.active) || x.name.localeCompare(y.name));
+  }
+
+  // ---------- drafts (the editor) ----------
+  function toDraft(t) {
+    return { id: t.id, name: t.name, ch: t.ch, subject: t.subject || "", body: t.body, stage: t.stage, purpose: t.purpose, lang: t.lang,
+      wa: t.wa ? { cat: t.wa.cat || "", header: t.wa.header || "", footer: t.wa.footer || "", buttons: clone(t.wa.buttons || []) } : { cat: "", header: "", footer: "", buttons: [] }, err: {} };
+  }
+  function blank(ctx, o) {
+    const s = ctx.state, ch = s.ch !== "ALL" ? s.ch : "SMS";
+    return Object.assign({ id: null, name: "", ch, subject: "", body: "", stage: null, purpose: null, lang: "en", wa: { cat: "", header: "", footer: "", buttons: [] }, err: {} }, o || {});
+  }
+  const draftT = (d) => ({ ch: d.ch, subject: d.subject, body: d.body, wa: d.ch === "WHATSAPP" ? d.wa : null });
+  function norm(d) {
+    if (!d) return "";
+    const w = d.ch === "WHATSAPP" ? d.wa : null;
+    return JSON.stringify([d.name.trim(), d.ch, d.ch === "SMS" ? "" : d.ch === "EMAIL" ? d.subject.trim() : "", d.body.trim(), d.stage, d.purpose, d.lang, w && [w.cat, w.header.trim(), w.footer.trim(), w.buttons]]);
+  }
+  const dirty = (s) => !!s.draft && norm(s.draft) !== norm(s.orig);
+  function waWordsChanged(d, t) {
+    if (!t || t.ch !== "WHATSAPP" || d.ch !== "WHATSAPP") return false;
+    return d.body.trim() !== t.body || d.wa.header.trim() !== (t.wa.header || "") || d.wa.footer.trim() !== (t.wa.footer || "") || JSON.stringify(d.wa.buttons) !== JSON.stringify(t.wa.buttons || []);
+  }
+  function validate(ctx, d) {
+    const e = {}, s = ctx.state;
+    if (!d.name.trim()) e.name = "Give the template a name.";
+    else if (s.list.some((t) => t.id !== d.id && t.ch === d.ch && t.name.toLowerCase() === d.name.trim().toLowerCase())) e.name = `Another ${CH[d.ch].label} template is called this.`;
+    if (d.ch === "EMAIL" && !d.subject.trim()) e.subject = "Give the email a subject.";
+    if (!d.body.trim()) e.body = "Write the message.";
+    else if (d.ch === "SMS" && d.body.length > 480) e.body = "Keep an SMS under 480 characters.";
+    else if (d.ch === "WHATSAPP" && d.body.length > 1024) e.body = "Keep the message under 1,024 characters.";
+    if (d.ch === "WHATSAPP" && d.wa.buttons.some((b) => !b.text.trim())) e.btn = "Name every button, or remove the empty one.";
+    return e;
+  }
+  const ERR_FOCUS = { name: "ed-name", subject: "ed-subj", body: "ed-body", btn: "ed-bt0" };
+
+  /** Save the draft. Returns the template id, or null when a field needs fixing. */
+  function commit(ctx) {
+    const s = ctx.state, d = s.draft, err = validate(ctx, d), me = ctx.pack.user;
+    d.err = err;
+    const first = Object.keys(err)[0];
+    if (first) { s.focusErr = first === "btn" ? `ed-bt${Math.max(0, d.wa.buttons.findIndex((b) => !b.text.trim()))}` : ERR_FOCUS[first]; return null; }
+    const snap = clone(s.list);
+    const wa = d.ch === "WHATSAPP";
+    const parts = { name: d.name.trim(), ch: d.ch, subject: d.ch === "EMAIL" ? d.subject.trim() : null, body: d.body.trim(), stage: d.stage, purpose: d.purpose, lang: d.lang, changed: TODAY, by: me, byRole: null };
+    if (d.id == null) {
+      const id = Math.max(0, ...s.list.map((t) => t.id)) + 1;
+      s.list.push(T(Object.assign(parts, { id, wa: wa ? W("NOT_SUBMITTED", d.wa.cat, { header: d.wa.header.trim(), footer: d.wa.footer.trim(), buttons: clone(d.wa.buttons) }) : null })));
+      ctx.toast(`${chName(parts)} added${wa ? ". Send it to Meta when it is ready" : ""}`, { undo: (c) => { c.state.list = snap; c.state.open = null; c.state.draft = null; if (c.state.cur === id) { c.state.cur = null; } } });
+      return id;
+    }
+    const t = byId(s, d.id), back = waWordsChanged(d, t) && t.wa.status !== "NOT_SUBMITTED";
+    Object.assign(t, parts, { approval: "APPROVED" });
+    if (wa) {
+      const w = t.wa && t.ch === "WHATSAPP" ? t.wa : W("NOT_SUBMITTED", "");
+      Object.assign(w, { cat: d.wa.cat, header: d.wa.header.trim(), footer: d.wa.footer.trim(), buttons: clone(d.wa.buttons) });
+      if (back) Object.assign(w, { status: "NOT_SUBMITTED", reason: null, approvedOn: null, sentAt: null });
+      t.wa = w;
+    } else t.wa = null;
+    ctx.toast(back ? `${chName(t)} saved. The words changed, so send it to Meta again` : `${chName(t)} saved`, { undo: (c) => { c.state.list = snap; } });
+    return t.id;
+  }
+  /** Change one template, with an Undo that puts the whole list back. */
+  function change(ctx, id, fn, msg) {
+    const s = ctx.state, snap = clone(s.list), t = byId(s, id);
+    if (!t) return;
+    fn(t);
+    ctx.toast(typeof msg === "function" ? msg(t) : msg, { undo: (c) => { c.state.list = snap; } });
+  }
+  function removeT(ctx, id) {
+    const s = ctx.state, snap = clone(s.list), t = byId(s, id);
+    if (!t) return;
+    s.list = s.list.filter((x) => x.id !== id);
+    if (s.open === id) { s.open = null; s.draft = null; }
+    if (s.cur === id) { s.cur = null; s.draft = null; s.orig = null; }
+    ctx.toast(`${chName(t)} deleted`, { undo: (c) => { c.state.list = snap; } });
+  }
+
+  // ---------- shared pieces ----------
+  function metaPill(t, short) {
+    const m = META[t.wa.status];
+    return `<span class="pill${m.cls}" title="${m.label}">${I(m.icon)}${short ? m.short : m.label}</span>`;
+  }
+  function statusCell(t) {
+    if (t.approval === "PENDING") return `<span class="pill waitp" title="Reps do not see it until it is approved">${I("hourglass")}Awaiting approval</span>`;
+    if (t.approval === "REJECTED") return `<span class="pill waitp" title="Sent back to ${E(t.by)}">${I("undo")}Sent back</span>`;
+    return `<button class="tsw" role="switch" aria-checked="${t.active}" data-act="toggle" data-id="${t.id}" aria-label="Offer ${E(chName(t))} to reps" title="${t.active ? "On: reps can use it" : "Off: reps do not see it"}" data-fk="sw${t.id}"><span class="switch${t.active ? " on" : ""}"></span>${t.active ? "On" : "Off"}</button>`;
+  }
+  function repCell(t) {
+    if (!t.sent) return `<span class="rep rep--none" title="Not sent in a campaign yet">None yet</span>`;
+    return `<span class="rep" title="${t.replied} of ${t.sent} campaign sends got a reply"><b>${pct(t)}%</b><small>of ${BR.fmt.int(t.sent)} sent</small></span>`;
+  }
+  const stageCell = (t) => (t.stage ? `<span class="pill">${E(t.stage)}</span>` : `<span class="t-any">Any stage</span>`);
+  function lineHtml(t, L) {
+    const body = chips(String(t.body).replace(/\s*\n+\s*/g, " "), L);
+    return t.ch === "EMAIL" && t.subject ? `<span class="t-subj">${chips(t.subject, L)}</span> · ${body}` : body;
+  }
+  function rowMenu(t, ctx) {
+    if (!isMenu(ctx.state, "row", t.id)) return "";
+    const wa = t.ch === "WHATSAPP", canMeta = wa && (t.wa.status === "NOT_SUBMITTED" || t.wa.status === "REJECTED");
+    return menu(`<div class="mi mi--title">${E(chName(t))}</div>
+      <button class="mi" role="menuitem" data-act="open" data-id="${t.id}">${I("eye")}Preview</button>
+      <button class="mi" role="menuitem" data-act="edit" data-id="${t.id}">${I("pencil")}Edit</button>
+      <button class="mi" role="menuitem" data-act="use" data-id="${t.id}">${I("message")}Use in a message</button>
+      <button class="mi" role="menuitem" data-act="dup" data-id="${t.id}">${I("copy")}Duplicate</button>
+      ${canMeta ? `<button class="mi" role="menuitem" data-act="toMeta" data-id="${t.id}">${I("send")}${t.wa.status === "REJECTED" ? "Send to Meta again" : "Send to Meta"}</button>` : ""}
+      ${t.ch === "EMAIL" ? `<button class="mi" role="menuitem" data-act="test" data-id="${t.id}">${I("mail")}Send me a test</button>` : ""}
+      ${t.approval === "PENDING" ? `<button class="mi" role="menuitem" data-act="approve" data-id="${t.id}">${I("check")}Approve</button>` : ""}
+      <div class="msep"></div>
+      ${t.approval === "APPROVED" ? `<button class="mi" role="menuitem" data-act="toggle" data-id="${t.id}">${I(t.active ? "pause" : "play")}${t.active ? "Switch off" : "Switch on"}</button>` : ""}
+      <button class="mi" role="menuitem" data-act="del" data-id="${t.id}">${I("trash")}Delete</button>`, "right:0;top:calc(100% + 6px)");
+  }
+  function headerRight(ctx) {
+    const s = ctx.state, school = ctx.packKey === "school";
+    const pend = s.list.some((t) => t.ch === "WHATSAPP" && t.wa.status === "PENDING");
+    const m = isMenu(s, "more") ? menu(`
+      <button class="mi" role="menuitem" data-act="tool" data-t="campaign">${I("megaphone")}<span class="mi__grow">Add campaign templates<small class="mi__h">Pick the campaigns you want messages for</small></span></button>
+      <button class="mi" role="menuitem" data-act="tool" data-t="starter">${I("layers")}<span class="mi__grow">Add starter templates<small class="mi__h">${school ? "An enquiry reply, a tour invitation and more" : "A first hello, a follow up and a quote message"}</small></span></button>
+      ${pend ? `<button class="mi" role="menuitem" data-act="tool" data-t="meta">${I("refresh")}Check Meta reviews now</button>` : ""}
+      <div class="msep"></div>
+      <button class="mi" role="menuitem" data-act="tool" data-t="rules">${I("shield")}Who approves templates</button>`, "right:0;top:calc(100% + 8px)", "menu--wide") : "";
+    return `<div class="rel"><button class="ib" data-act="menu" data-kind="more" aria-haspopup="menu" aria-expanded="${isMenu(s, "more")}" aria-label="More template tools" title="More" data-fk="more">${I("more")}</button>${m}</div>
+      <button class="btn btn--hero" data-act="new" data-fk="new" aria-label="New template"><span class="btn__ic">${I("plus")}</span><span class="btn__label">New template</span></button>`;
+  }
+  const header = (ctx) => ctx.section("comms", "Templates", headerRight(ctx));
+  function needsBanner(ctx, onMain) {
+    const s = ctx.state, items = s.list.filter(needsYou);
+    if (!items.length) return "";
+    const why = (t) => (t.approval === "PENDING" ? "waiting for your approval" : t.wa.status === "REJECTED" ? "rejected by Meta" : "not sent to Meta");
+    const on = s.status === "NEEDS";
+    return `<div class="nb${onMain ? " nb--card" : ""}" role="status">
+      <span class="nb__ic">${I("alert")}</span>
+      <div class="nb__t"><b>${items.length} ${items.length === 1 ? "template needs" : "templates need"} you</b>${items.map((t) => `${E(chName(t))}: ${why(t)}`).join(" · ")}</div>
+      <button class="btn btn--card btn--sm" data-act="showNeeds" aria-pressed="${on}" data-fk="needs">${on ? "Show all" : "Show them"}</button>
+    </div>`;
+  }
+  function searchBox(ctx, cls) {
+    return `<label class="search ${cls || ""}">${I("search")}<input id="q" data-input="q" value="${E(ctx.state.q)}" placeholder="Search names and words" aria-label="Search templates" autocomplete="off"></label>`;
+  }
+  function pillMenu(ctx, kind, icon, label, on, items, aria) {
+    const s = ctx.state, open = isMenu(s, kind);
+    const m = open ? menu(items.map(([v, t, h, cur]) => `<button class="mi${cur ? " on" : ""}" role="menuitemradio" aria-checked="${!!cur}" data-act="${kind}F" data-v="${E(v)}"><span class="mi__grow">${E(t)}${h ? `<small class="mi__h">${E(h)}</small>` : ""}</span>${cur ? I("check") : ""}</button>`).join(""), "left:0;top:calc(100% + 8px)") : "";
+    return `<div class="rel"><button class="fpill${on ? " on" : ""}" data-act="menu" data-kind="${kind}" aria-haspopup="menu" aria-expanded="${open}" aria-label="${E(aria)}" data-fk="f-${kind}">${I(icon)}<span class="fpill__v">${E(label)}</span>${I("chevDown")}</button>${m}</div>`;
+  }
+  function filterPills(ctx) {
+    const s = ctx.state, st = STAGES[ctx.packKey], cps = plays(ctx), needs = s.list.filter(needsYou).length;
+    const stageL = s.stage === "ALL" ? "Stage" : s.stage === "ANY" ? "Any stage" : s.stage;
+    const campL = s.camp === "ALL" ? "Campaign" : s.camp === "NONE" ? "No campaign" : playName(ctx, s.camp);
+    const statL = { ALL: "Status", ON: "On", OFF: "Off", NEEDS: "Needs you" }[s.status];
+    return pillMenu(ctx, "stage", "pipeline", stageL, s.stage !== "ALL", [["ALL", "Every stage", "", s.stage === "ALL"], ["ANY", "Any stage", "Offered at every stage", s.stage === "ANY"]].concat(st.map((x) => [x, x, "", s.stage === x])), `Stage: ${stageL === "Stage" ? "every stage" : stageL}`)
+      + pillMenu(ctx, "camp", "megaphone", campL, s.camp !== "ALL", [["ALL", "Every campaign", "", s.camp === "ALL"], ["NONE", "No campaign", "Written for everyday use", s.camp === "NONE"]].concat(cps.map(([k, t]) => [k, t, "", s.camp === k])), `Campaign: ${campL === "Campaign" ? "every campaign" : campL}`)
+      + pillMenu(ctx, "status", "filter", statL, s.status !== "ALL", [["ALL", "Every status", "", s.status === "ALL"], ["ON", "On", "Reps can use them", s.status === "ON"], ["OFF", "Off", "Switched off, kept for later", s.status === "OFF"], ["NEEDS", `Needs you (${needs})`, "Waiting on Meta or on your approval", s.status === "NEEDS"]], `Status: ${statL === "Status" ? "every status" : statL}`);
+  }
+  const SORTS = [["name", "Channel and name", "Grouped by channel"], ["replies", "Most replies", "Best reply rate in campaigns first"], ["recent", "Recently changed", "Newest changes first"]];
+  function sortPill(ctx) {
+    const s = ctx.state, cur = SORTS.find((x) => x[0] === s.sort), open = isMenu(s, "sort");
+    const m = open ? menu(SORTS.map(([k, t, h]) => `<button class="mi${s.sort === k ? " on" : ""}" role="menuitemradio" aria-checked="${s.sort === k}" data-act="sort" data-v="${k}"><span class="mi__grow">${t}<small class="mi__h">${h}</small></span>${s.sort === k ? I("check") : ""}</button>`).join("")) : "";
+    return `<div class="rel"><button class="fpill" data-act="menu" data-kind="sort" aria-haspopup="menu" aria-expanded="${open}" aria-label="Sort: ${cur[1]}" data-fk="f-sort">${I("chevUpDown")}${cur[1]}</button>${m}</div>`;
+  }
+  function chTabs(ctx, base, cls) {
+    const s = ctx.state, cnt = (c) => (c === "ALL" ? base.length : base.filter((t) => t.ch === c).length);
+    return `<div class="tabs tabs--soft ${cls || "ttabs"}" role="tablist" aria-label="Channel">${["ALL"].concat(CHS).map((c) => `<button class="tab${s.ch === c ? " on" : ""}" role="tab" aria-selected="${s.ch === c}" data-act="ch" data-v="${c}" data-fk="ch-${c}">${c === "ALL" ? "All" : I(CH[c].icon) + CH[c].label}<span class="tab__n">${cnt(c)}</span></button>`).join("")}</div>`;
+  }
+  function emptyState(ctx) {
+    const school = ctx.packKey === "school";
+    return `<div class="state"><div class="state__ic">${I("file")}</div><h3>No templates yet</h3><p>Write a message once and your team reuses it, with each person's details filled in. Start with the starter set (${school ? "an enquiry reply, a campus tour invitation, an application receipt and more" : "a first hello, a follow up and a quote message on each channel"}), or write your own.</p><div class="state__acts"><button class="btn btn--primary" data-act="starters" data-fk="starters">${I("layers")}Add starter templates</button><button class="btn btn--tertiary" data-act="new">${I("pencil")}Write my own</button></div></div>`;
+  }
+  function errorState() {
+    return `<div class="state state--error" role="alert"><div class="state__ic">${I("alert")}</div><h3>We could not load the templates</h3><p>This is usually a dropped connection. Nothing you saved is lost.</p><div class="state__acts"><button class="btn btn--primary" data-act="retry">${I("refresh")}Try again</button></div></div>`;
+  }
+  function noResults(ctx) {
+    const s = ctx.state;
+    if (s.q.trim()) return `<div class="state"><div class="state__ic">${I("search")}</div><h3>No templates match "${E(s.q.trim())}"</h3><p>Search looks at names, subjects and the words in each message.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="clearSearch">Clear search</button></div></div>`;
+    return `<div class="state"><div class="state__ic">${I("filter")}</div><h3>No templates match these filters</h3><p>Try another channel, stage or status.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="resetFilters">Show all templates</button></div></div>`;
+  }
+  const sk = (w, h, cls) => `<span class="skel${cls ? " " + cls : ""}" style="width:${w};height:${h}px"></span>`;
+  const skTabs = () => `<div class="sk-tabs" aria-hidden="true">${[58, 82, 88, 116].map((w) => sk(w + "px", 36)).join("")}</div>`;
+  const skBar = (card) => `<div class="sk-bar" aria-hidden="true">${sk("280px", 40, card ? "" : "")}${sk("96px", 40, "hide-sm")}${sk("118px", 40, "hide-sm")}${sk("96px", 40, "hide-sm")}</div>`;
+  const skRows = (n) => `<div class="trows" aria-busy="true" aria-label="Loading templates">${Array.from({ length: n }, (_, i) => `<div class="sk-row">${sk("34px", 34, "skel--on-soft")}<span class="sk-col">${sk(18 + (i % 3) * 6 + "%", 12, "skel--on-soft")}${sk(48 + (i % 2) * 14 + "%", 10, "skel--on-soft")}</span>${sk("76px", 24, "skel--on-soft hide-sm")}${sk("52px", 14, "skel--on-soft hide-sm")}${sk("58px", 22, "skel--on-soft")}</div>`).join("")}</div>`;
+
+  // ---------- the message as it arrives ----------
+  function device(t, ctx, P, mode) {
+    const L = fieldLabels(ctx), f = (s) => filled(s, P, L, mode);
+    const body = String(t.body || "").trim() ? f(t.body) : `<span class="bub__e">Your message</span>`;
+    if (t.ch === "SMS") return `<div class="dev"><div class="dev__m">${I("sms")}<span>SMS to ${E(P.phone)}</span><span class="sp"></span><span>Today 10:40</span></div><div class="bub">${body}</div></div>`;
+    if (t.ch === "WHATSAPP") {
+      const w = t.wa || {};
+      return `<div class="dev"><div class="dev__m">${I("whatsapp")}<span>WhatsApp to ${E(P.phone)}</span></div><div class="bub">${w.header ? `<div class="bub__h">${f(w.header)}</div>` : ""}<div>${body}</div>${w.footer ? `<div class="bub__f">${E(w.footer)}</div>` : ""}<span class="bub__t">10:40</span></div>${(w.buttons || []).map((b) => `<div class="wab">${I(b.type === "URL" ? "arrowUpRight" : "reply")}${E(b.text || "Button")}</div>`).join("")}</div>`;
+    }
+    return `<div class="dev"><div class="mail"><dl class="mail__h"><dt>From</dt><dd>${E(P.v.sender_name)}</dd><dt>To</dt><dd>${E(P.name)}</dd><dt>Subject</dt><dd class="mail__s">${String(t.subject || "").trim() ? f(t.subject) : `<span class="bub__e">No subject yet</span>`}</dd></dl><div class="mail__b">${body}</div></div></div>`;
+  }
+  function pvFoot(t, ctx, P) {
+    const L = fieldLabels(ctx), miss = missing(t, P), first = P.v.contact_first_name;
+    let out = "";
+    if (t.ch === "SMS" && String(t.body || "").trim()) { const z = smsSize(fillText(t.body, P)); out += `<p>${I("sms")}<span>${z.units} characters, ${z.parts} SMS ${z.parts === 1 ? "part" : "parts"} with ${E(first)}'s details${z.uni ? " (a special character makes parts shorter)" : ""}.</span></p>`; }
+    if (miss.length) out += `<p>${I("info")}<span><b>${E(first)}'s record has no ${E(listOf(miss.map((k) => L[k].toLowerCase())))}.</b> The rep fills ${miss.length === 1 ? "it" : "them"} in before the message can go.</span></p>`;
+    else if (keysIn(t.body).length || keysIn(t.subject).length) out += `<p>${I("checkCircle")}<span>Every field fills in for ${E(first)}.</span></p>`;
+    return out;
+  }
+  function pvHead(ctx) {
+    const s = ctx.state, N = ctx.N;
+    return `<div class="pvh"><label class="psel">${I("user")}<span class="sr">Preview as</span><select id="pv-person" data-input="person" aria-label="Preview as">${PEOPLE[ctx.packKey].map((p) => `<option value="${p.id}"${p.id === s.person ? " selected" : ""}>${E(p.name)}, ${E(p.sub(N))}</option>`).join("")}</select>${I("chevDown", "psel__chev")}</label>
+      <div class="seg seg--sm" role="group" aria-label="Show the message">${[["fill", "Filled in"], ["fields", "Fields"]].map(([k, t]) => `<button class="${s.pvMode === k ? "on" : ""}" aria-pressed="${s.pvMode === k}" data-act="pvMode" data-v="${k}" data-fk="pv-${k}">${t}</button>`).join("")}</div></div>`;
+  }
+
+  // ---------- detail (A and B): centred modal, a sheet on a phone ----------
+  function metaBox(t) {
+    const w = t.wa;
+    if (w.status === "APPROVED") return `<div class="box">${I("checkCircle")}<div class="box__t"><b>Meta approved it${w.approvedOn ? " on " + E(w.approvedOn) : ""}</b>It can start a WhatsApp conversation, including with people who have not written in the last 24 hours.</div></div>`;
+    if (w.status === "PENDING") return `<div class="box">${I("hourglass")}<div class="box__t"><b>Meta is reviewing it</b>Sent ${E(w.sentAt || "today")}. Until Meta approves it, it can only reply to someone who wrote in the last 24 hours.</div></div>`;
+    if (w.status === "REJECTED") return `<div class="box box--bad">${I("alert")}<div class="box__t"><b>Rejected by Meta</b>${E(w.reason || "Meta gave no reason.")}</div><div class="box__a"><button class="btn btn--card btn--sm" data-act="edit" data-id="${t.id}">${I("pencil")}Edit</button><button class="btn btn--card btn--sm" data-act="toMeta" data-id="${t.id}">${I("send")}Send again</button></div></div>`;
+    const p = waProblems(toDraft(t));
+    return `<div class="box">${I("send")}<div class="box__t"><b>Not sent to Meta yet</b>${p.length ? `Fix this first: ${E(p[0])}` : "Only a template Meta approved can start a WhatsApp conversation."}</div><div class="box__a"><button class="btn btn--card btn--sm" data-act="${p.length ? "edit" : "toMeta"}" data-id="${t.id}">${p.length ? I("pencil") + "Fix it" : I("send") + "Send to Meta"}</button></div></div>`;
+  }
+  function statusBoxes(t, withOff) {
+    let h = "";
+    if (t.approval === "PENDING") h += `<div class="box">${I("hourglass")}<div class="box__t"><b>Waiting for your approval</b>Written by ${E(t.by)}${t.byRole ? ` (${E(t.byRole)})` : ""} on ${day(t.changed)}. Reps do not see it until it is approved.</div><div class="box__a"><button class="btn btn--card btn--sm" data-act="sendBack" data-id="${t.id}">${I("undo")}Send back</button><button class="btn btn--card btn--sm" data-act="approve" data-id="${t.id}" data-fk="approve">${I("check")}Approve</button></div></div>`;
+    if (t.approval === "REJECTED") h += `<div class="box">${I("undo")}<div class="box__t"><b>Sent back to ${E(t.by)}</b>Reps do not see it. Once it is changed, it comes back here for approval.</div><div class="box__a"><button class="btn btn--card btn--sm" data-act="approve" data-id="${t.id}">${I("check")}Approve after all</button></div></div>`;
+    if (withOff && !t.active && t.approval === "APPROVED") h += `<div class="box">${I("pause")}<div class="box__t"><b>Switched off</b>Reps do not see it when they write a message. It is kept for later.</div><div class="box__a"><button class="btn btn--card btn--sm" data-act="toggle" data-id="${t.id}">${I("play")}Switch on</button></div></div>`;
+    if (t.ch === "WHATSAPP") h += metaBox(t);
+    return h;
+  }
+  function usedBlock(t) {
+    return `<div class="used"><span class="used__h">Used in</span>${t.used.length ? t.used.map((u) => `<li>${I(u.kind === "Sequence" ? "layers" : "megaphone")}<span><b>${E(u.name)}</b> ${u.kind.toLowerCase()}, ${E(u.at)}</span></li>`).join("") : `<li class="mute">No sequence or campaign uses it yet.</li>`}</div>`;
+  }
+  function detail(t, ctx) {
+    const s = ctx.state, P = personOf(ctx), wa = t.ch === "WHATSAPP";
+    const kv = [["Channel", CH[t.ch].label], ["Offer it at", t.stage || "Any stage"], ["Campaign", t.purpose ? playName(ctx, t.purpose) : "Any campaign"], ["Language", langName(t.lang)]];
+    if (wa) kv.push(["Category", catName(t.wa.cat)]);
+    kv.push(["Replies", t.sent ? `${pct(t)}%, ${t.replied} of ${BR.fmt.int(t.sent)} campaign sends` : "Not sent in a campaign yet"], ["Last changed", `${day(t.changed)} by ${t.by}`]);
+    return `<div class="tm__b">
+      <div class="dlg__head"><span class="ch-ic ch-ic--lg">${I(CH[t.ch].icon)}</span><div class="tm__ti"><h2 id="tm-title">${E(t.name)}</h2><p>${CH[t.ch].label} · ${t.stage ? "Offered at " + E(t.stage) : "Any stage"}${t.purpose ? " · " + E(playName(ctx, t.purpose)) : ""}</p></div><button class="ib ib--soft dlg__x" data-act="close" aria-label="Close" data-fk="close">${I("x")}</button></div>
+      <div class="tm__tags">${statusCell(t)}${wa ? metaPill(t) : ""}${t.lang !== "en" ? `<span class="pill">${langName(t.lang)}</span>` : ""}</div>
+      ${statusBoxes(t, true)}
+      <div class="dt">
+        <section aria-label="Preview">${pvHead(ctx)}<div id="live-pv">${device(t, ctx, P, s.pvMode)}</div><div class="pvf" id="live-miss">${pvFoot(t, ctx, P)}</div></section>
+        <section class="dt__info"><h3>Details</h3><dl class="kv">${kv.map(([k, v]) => `<dt>${E(k)}</dt><dd>${E(v)}</dd>`).join("")}</dl>${usedBlock(t)}</section>
+      </div>
+    </div>
+    <div class="tm__f">
+      <button class="btn btn--ghost btn--sm" data-act="del" data-id="${t.id}">${I("trash")}Delete</button>
+      <button class="btn btn--ghost btn--sm" data-act="dup" data-id="${t.id}">${I("copy")}Duplicate</button>
+      ${t.ch === "EMAIL" ? `<button class="btn btn--ghost btn--sm" data-act="test" data-id="${t.id}">${I("mail")}Send me a test</button>` : ""}
+      <span class="sp"></span>
+      <button class="btn btn--tertiary" data-act="use" data-id="${t.id}">${I("message")}Use in a message</button>
+      <button class="btn btn--primary" data-act="edit" data-id="${t.id}" data-fk="edit">${I("pencil")}Edit</button>
+    </div>`;
+  }
+
+  // ---------- the editor (modal in A and B, inline in C) ----------
+  function selHtml(id, act, opts, val, label, small) {
+    return `<label class="ef__f"><span class="flabel">${label}</span><span class="selw"><select class="field${small ? " field--sm" : ""}" id="${id}" data-input="${act}">${opts.map(([v, t]) => `<option value="${E(v)}"${v === (val || "") ? " selected" : ""}>${E(t)}</option>`).join("")}</select>${I("chevDown")}</span></label>`;
+  }
+  function countText(d, ctx) {
+    const P = personOf(ctx), first = P.v.contact_first_name;
+    if (d.ch === "SMS") { const z = smsSize(fillText(d.body, P)); return `With ${E(first)}'s details: ${z.units} characters, ${z.parts} SMS ${z.parts === 1 ? "part" : "parts"}. Up to 480 characters.`; }
+    if (d.ch === "WHATSAPP") return `${BR.fmt.int(d.body.length)} of 1,024 characters.`;
+    return `${BR.fmt.int(d.body.length)} characters.`;
+  }
+  function checksHtml(d) {
+    const p = waProblems(d);
+    if (!p.length) return `<div class="chk chk--ok">${I("checkCircle")}<span><b>Ready for Meta.</b> Nothing here that Meta usually refuses.</span></div>`;
+    return `<div class="chk"><b>${p.length === 1 ? "1 thing" : p.length + " things"} Meta would refuse</b><ul>${p.map((x) => `<li>${E(x)}</li>`).join("")}</ul></div>`;
+  }
+  function waNote(ctx, d) {
+    const t = d.id != null ? byId(ctx.state, d.id) : null;
+    if (!t || t.ch !== "WHATSAPP" || t.wa.status === "NOT_SUBMITTED" || !waWordsChanged(d, t)) return "";
+    return `<div class="box">${I("info")}<div class="box__t"><b>Saving sends it back to Meta</b>Meta approved the old words. Until it approves the new ones, this template can only reply to someone who wrote in the last 24 hours.</div></div>`;
+  }
+  function btnRow(b, i) {
+    return `<div class="wabtn${b.type === "URL" ? " wabtn--url" : ""}">
+      ${selHtml(`ed-bk${i}`, "btnType", [["QUICK_REPLY", "Quick reply"], ["URL", "Link"]], b.type, `<span class="sr">Button ${i + 1} kind</span>`, true).replace('<span class="flabel">', '<span class="flabel sr">')}
+      <input class="field field--sm" id="ed-bt${i}" data-input="btnText" data-i="${i}" value="${E(b.text)}" maxlength="25" placeholder="Button text" aria-label="Button ${i + 1} text" autocomplete="off">
+      ${b.type === "URL" ? `<input class="field field--sm" id="ed-bu${i}" data-input="btnUrl" data-i="${i}" value="${E(b.url || "")}" placeholder="https://" aria-label="Button ${i + 1} link" autocomplete="off">` : ""}
+      <button class="ib ib--sm ib--soft" data-act="btnDel" data-i="${i}" aria-label="Remove button ${i + 1}" title="Remove">${I("trash")}</button>
+    </div>`;
+  }
+  function waParts(ctx, d) {
+    const err = d.err || {};
+    return `<fieldset class="ef__set"><legend>WhatsApp parts Meta reviews</legend>
+      <div class="ef__g2">${selHtml("ed-cat", "edCat", CATS, d.wa.cat, "Category")}<div><label class="flabel" for="ed-foot">Footer <span class="opt">optional, no fields</span></label><input class="field" id="ed-foot" data-input="edFooter" value="${E(d.wa.footer)}" maxlength="60" placeholder="Reply STOP to opt out" autocomplete="off"></div></div>
+      <div><span class="flabel" id="ed-btn-l">Buttons <span class="opt">up to three</span></span><div class="wabtns" role="group" aria-labelledby="ed-btn-l">${d.wa.buttons.map(btnRow).join("")}${d.wa.buttons.length < 3 ? `<button class="btn btn--tertiary btn--sm" data-act="btnAdd" data-fk="btnadd">${I("plus")}Add a button</button>` : ""}</div>${err.btn ? `<p class="ef__hint err">${E(err.btn)}</p>` : ""}</div>
+      ${d.lang !== "en" ? `<p class="ef__hint">Meta has no ${langName(d.lang)} templates, so this one is filed with Meta as English.</p>` : ""}
+      <div id="live-checks" aria-live="polite">${checksHtml(d)}</div>
+      <div id="live-wanote">${waNote(ctx, d)}</div>
+    </fieldset>`;
+  }
+  function editorForm(ctx, d) {
+    const L = fieldLabels(ctx), err = d.err || {};
+    const stOpts = [["", "Any stage"]].concat(STAGES[ctx.packKey].map((x) => [x, x]));
+    const cpOpts = [["", "Any campaign"]].concat(plays(ctx));
+    return `<div class="ef">
+      <div><label class="flabel" for="ed-name">Name</label><input class="field${err.name ? " err" : ""}" id="ed-name" data-input="edName" value="${E(d.name)}" maxlength="80" autocomplete="off" placeholder="${d.ch === "EMAIL" ? "Proposal follow up" : "First hello"}" aria-describedby="ed-name-h"${err.name ? ' aria-invalid="true"' : ""}${d.id == null ? " data-autofocus" : ""}><p class="ef__hint${err.name ? " err" : ""}" id="ed-name-h">${err.name ? E(err.name) : "Reps see this name when they pick a template. The channel shows on its own."}</p></div>
+      <div><span class="flabel" id="ed-ch-l">Channel</span><div class="seg" role="radiogroup" aria-labelledby="ed-ch-l">${CHS.map((c) => `<button role="radio" aria-checked="${d.ch === c}" class="${d.ch === c ? "on" : ""}" data-act="edCh" data-v="${c}" data-fk="edch-${c}">${I(CH[c].icon)}${CH[c].label}</button>`).join("")}</div></div>
+      ${d.ch === "EMAIL" ? `<div><span class="flabel" id="ed-subj-l">Subject</span><div class="mbox mbox--line${err.subject ? " err" : ""}" id="ed-subj" contenteditable="true" role="textbox" aria-labelledby="ed-subj-l" data-input="edSubj" data-box="subj" data-ph="What they see in their inbox"${err.subject ? ' aria-invalid="true" aria-describedby="ed-subj-h"' : ""}>${chips(d.subject, L, true)}</div>${err.subject ? `<p class="ef__hint err" id="ed-subj-h">${E(err.subject)}</p>` : ""}</div>` : ""}
+      ${d.ch === "WHATSAPP" ? `<div><label class="flabel" for="ed-head">Header <span class="opt">optional</span></label><input class="field" id="ed-head" data-input="edHeader" value="${E(d.wa.header)}" maxlength="60" placeholder="Your quote" autocomplete="off" aria-describedby="ed-head-h"><p class="ef__hint" id="ed-head-h">A bold first line, up to 60 characters.</p></div>` : ""}
+      <div><div class="ef__lh"><span class="flabel" id="ed-body-l">Message</span><span class="sp"></span><button class="btn btn--tertiary btn--sm" data-act="brutus" data-fk="brutus">${I("sparkles")}Write with Brutus</button></div>
+        <div class="mbox${err.body ? " err" : ""}" id="ed-body" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="ed-body-l" aria-describedby="ed-count" data-input="edBody" data-box="body" data-ph="Write the message, then add the person's details with the fields below"${err.body ? ' aria-invalid="true"' : ""}>${chips(d.body, L, true)}</div>
+        <p class="ef__hint${err.body ? " err" : ""}" id="ed-count">${err.body ? E(err.body) : countText(d, ctx)}</p></div>
+      <div><span class="flabel" id="ed-ins-l">Add a field</span><div class="ins-row" role="group" aria-labelledby="ed-ins-l">${FKEYS.map((k) => `<button class="ins" data-act="insField" data-key="${k}" title="Adds the ${E(L[k].toLowerCase())} where the cursor is">${I("plus")}${E(L[k])}</button>`).join("")}</div><p class="ef__hint">Click in the ${d.ch === "EMAIL" ? "subject or message" : "message"}, then pick. Each field fills in from the record when a rep uses the template.</p></div>
+      <div class="ef__g3">${selHtml("ed-stage", "edStage", stOpts, d.stage, "Offer it at")}${selHtml("ed-camp", "edCamp", cpOpts, d.purpose, "For campaign")}${selHtml("ed-lang", "edLang", LANGS, d.lang, "Language")}</div>
+      ${d.ch === "WHATSAPP" ? waParts(ctx, d) : ""}
+    </div>`;
+  }
+  function editorPreview(ctx, d) {
+    const P = personOf(ctx), t = draftT(d);
+    return `<section class="epv" aria-label="Live preview"><h3>Preview</h3>${pvHead(ctx)}<div id="live-pv">${device(t, ctx, P, ctx.state.pvMode)}</div><div id="live-miss" class="pvf">${pvFoot(t, ctx, P)}</div></section>`;
+  }
+  function editorModal(ctx) {
+    const s = ctx.state, d = s.draft, t = d.id != null ? byId(s, d.id) : null;
+    return `<div class="tm__b">
+      <div class="dlg__head"><div class="tm__ti"><h2 id="tm-title">${t ? "Edit template" : "New template"}</h2><p>${t ? E(chName(t)) : "Write it once. Reps reuse it with each person's details filled in."}</p></div><button class="ib ib--soft dlg__x" data-act="cancelEdit" aria-label="Close" data-fk="close">${I("x")}</button></div>
+      <div class="ed">${editorForm(ctx, d)}<aside class="ed__pv">${editorPreview(ctx, d)}</aside></div>
+    </div>
+    <div class="tm__f"><button class="btn btn--tertiary" data-act="cancelEdit">Cancel</button><span class="sp"></span><button class="btn btn--primary" data-act="save" data-fk="save">${I("check")}${t ? "Save template" : "Add template"}</button></div>`;
+  }
+  function confirmModal(ctx) {
+    const s = ctx.state, c = s.confirm;
+    if (c.kind === "del") {
+      const t = byId(s, c.id);
+      if (!t) return "";
+      const what = listOf(t.used.map((u) => `the ${u.name} ${u.kind.toLowerCase()} (${u.at})`));
+      return `<div class="scrim scrim--top"><div class="modal cm" role="alertdialog" aria-modal="true" aria-labelledby="cm-t" aria-describedby="cm-d"><h2 id="cm-t">Delete ${E(chName(t))}?</h2><p id="cm-d">It is used in ${E(what)}. ${t.used.some((u) => u.kind === "Sequence") ? "The sequence step will have no message until you pick another template. " : ""}Messages already sent stay as they are.</p><div class="dlg__foot"><span class="sp"></span><button class="btn btn--tertiary" data-act="cfNo" data-autofocus>Keep it</button><button class="btn btn--danger" data-act="cfDel">${I("trash")}Delete</button></div></div></div>`;
+    }
+    const t = s.draft && s.draft.id != null ? byId(s, s.draft.id) : null;
+    return `<div class="scrim scrim--top"><div class="modal cm" role="alertdialog" aria-modal="true" aria-labelledby="cm-t" aria-describedby="cm-d"><h2 id="cm-t">Save your changes${t ? ` to ${E(t.name)}` : ""}?</h2><p id="cm-d">You changed this template. Save it before you open another one, or throw the changes away.</p><div class="dlg__foot"><button class="btn btn--ghost" data-act="cfNo">Keep editing</button><span class="sp"></span><button class="btn btn--tertiary" data-act="cfDiscard">Discard changes</button><button class="btn btn--primary" data-act="cfSave" data-autofocus>${I("check")}Save</button></div></div></div>`;
+  }
+  function modal(ctx) {
+    const s = ctx.state;
+    let html = "";
+    if (s.open != null) {
+      if (s.mode === "edit" && s.draft) html += `<div class="scrim"><div class="modal tm tm--ed" role="dialog" aria-modal="true" aria-labelledby="tm-title">${editorModal(ctx)}</div></div>`;
+      else { const t = byId(s, s.open); if (t) html += `<div class="scrim"><div class="modal tm" role="dialog" aria-modal="true" aria-labelledby="tm-title">${detail(t, ctx)}</div></div>`; }
+    }
+    if (s.confirm) html += confirmModal(ctx);
+    return html;
+  }
+  /** Patches the live parts of the editor without redrawing it (the message box keeps its cursor). */
+  function refreshLive(ctx) {
+    const s = ctx.state, d = s.draft;
+    if (!d) return;
+    const P = personOf(ctx), t = draftT(d), $ = (id) => document.getElementById(id);
+    if ($("live-pv")) $("live-pv").innerHTML = device(t, ctx, P, s.pvMode);
+    if ($("live-miss")) $("live-miss").innerHTML = pvFoot(t, ctx, P);
+    if ($("ed-count") && !d.err.body) $("ed-count").innerHTML = countText(d, ctx);
+    if ($("live-checks")) $("live-checks").innerHTML = checksHtml(d);
+    if ($("live-wanote")) $("live-wanote").innerHTML = waNote(ctx, d);
+    const bar = $("save-bar");
+    if (bar && d.id != null) bar.hidden = !dirty(s);
+  }
+  function clearErr(d, key, id, hintId, hint) {
+    if (!d.err[key]) return;
+    delete d.err[key];
+    const el = document.getElementById(id);
+    if (el) { el.classList.remove("err"); el.removeAttribute("aria-invalid"); }
+    const h = hintId && document.getElementById(hintId);
+    if (h) { h.classList.remove("err"); h.innerHTML = hint; }
+  }
+
+  // message box: chips stay one unit; the value stays plain text with {{field}} codes
+  function serialise(node) {
+    let out = "";
+    node.childNodes.forEach((n) => {
+      if (n.nodeType === 3) out += n.nodeValue;
+      else if (n.nodeType === 1) {
+        if (n.dataset && n.dataset.key) out += `{{${n.dataset.key}}}`;
+        else if (n.tagName === "BR") out += "\n";
+        else { if (out && !out.endsWith("\n")) out += "\n"; out += serialise(n); }
+      }
+    });
+    return out.replace(/ /g, " ");
+  }
+  let savedRange = null, lastBox = "body";
+  document.addEventListener("selectionchange", () => {
+    const sel = getSelection();
+    if (!sel.rangeCount || !sel.anchorNode) return;
+    const el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+    const box = el && el.closest && el.closest(".mbox");
+    if (box) { savedRange = sel.getRangeAt(0).cloneRange(); lastBox = box.dataset.box; }
+  });
+  // field buttons keep the cursor in the message box
+  document.addEventListener("mousedown", (ev) => { if (ev.target.closest && ev.target.closest(".ins")) ev.preventDefault(); });
+  document.addEventListener("keydown", (ev) => {
+    const box = ev.target.closest && ev.target.closest(".mbox");
+    if (!box || ev.key !== "Enter") return;
+    ev.preventDefault();
+    if (box.dataset.box === "subj") return;
+    document.execCommand("insertLineBreak");
+  });
+  document.addEventListener("paste", (ev) => {
+    const box = ev.target.closest && ev.target.closest(".mbox");
+    if (!box) return;
+    ev.preventDefault();
+    let text = (ev.clipboardData || window.clipboardData).getData("text/plain");
+    if (box.dataset.box === "subj") text = text.replace(/\s*\n\s*/g, " ");
+    document.execCommand("insertText", false, text);
+  });
+  function insertField(ctx, key) {
+    const L = fieldLabels(ctx);
+    const box = document.querySelector(`.mbox[data-box="${lastBox}"]`) || document.getElementById("ed-body");
+    if (!box) return;
+    const chip = document.createElement("span");
+    chip.className = "tok"; chip.contentEditable = "false"; chip.dataset.key = key; chip.textContent = L[key];
+    box.focus({ preventScroll: true });
+    let r = savedRange && box.contains(savedRange.startContainer) ? savedRange : null;
+    if (!r) { r = document.createRange(); r.selectNodeContents(box); r.collapse(false); }
+    r.deleteContents();
+    r.insertNode(chip);
+    const after = document.createRange();
+    after.setStartAfter(chip); after.collapse(true);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(after);
+    savedRange = after.cloneRange();
+    syncBox(ctx, box);
+  }
+  function syncBox(ctx, box) {
+    const d = ctx.state.draft;
+    if (!d) return;
+    if (box.dataset.box === "subj") { d.subject = serialise(box).replace(/\n/g, " "); clearErr(d, "subject", "ed-subj", "ed-subj-h", ""); }
+    else { d.body = serialise(box); if (d.err.body) { delete d.err.body; box.classList.remove("err"); box.removeAttribute("aria-invalid"); const h = document.getElementById("ed-count"); if (h) h.classList.remove("err"); } }
+    refreshLive(ctx);
+  }
+  function brutusDraft(ctx, ch) {
+    const school = ctx.packKey === "school";
+    if (ch === "EMAIL") return school
+      ? { subject: "A place for {{deal_name}} at Kafue Valley Academy", body: "Dear {{contact_first_name}},\n\nThank you for your interest in {{product}}. I would be glad to answer any questions about fees, transport or the assessment.\n\nYou can book a time to talk here: {{meeting_link}}\n\nKind regards,\n{{sender_name}}" }
+      : { subject: "Next steps for {{company}}", body: "Hello {{contact_first_name}},\n\nThank you for your time this week. I have noted what {{company}} needs and will come back with options.\n\nIf it helps to talk it through, pick a time here: {{meeting_link}}\n\nKind regards,\n{{sender_name}}" };
+    if (ch === "WHATSAPP") return { body: school ? "Hello {{contact_first_name}}, this is {{sender_name}} from Kafue Valley Academy. Would you like to visit the school this week?" : "Hello {{contact_first_name}}, this is {{sender_name}} from Luangwa Networks. Is this a good week to talk about what {{company}} needs?" };
+    return { body: school ? "Hello {{contact_first_name}}, {{sender_name}} from Kafue Valley Academy. Would a campus tour this week suit you?" : "Hi {{contact_first_name}}, {{sender_name}} here. Could we have a short call this week about {{company}}?" };
+  }
+
+  // ---------- A. Tidy list ----------
+  function rowA(t, ctx) {
+    const s = ctx.state, L = fieldLabels(ctx);
+    return `<div class="trow${t.active ? "" : " off"}${s.open === t.id ? " sel" : ""}" data-act="open" data-id="${t.id}">
+      <span class="t-main"><span class="ch-ic" aria-hidden="true">${I(CH[t.ch].icon)}</span>
+        <span class="t-txt"><span class="t-name"><button class="t-nm" data-act="open" data-id="${t.id}" data-fk="nm${t.id}" aria-label="${E(chName(t))}">${E(t.name)}</button>${t.ch === "WHATSAPP" ? metaPill(t) : ""}${t.lang !== "en" ? `<span class="pill">${langName(t.lang)}</span>` : ""}</span>
+        <span class="t-line">${lineHtml(t, L)}</span></span></span>
+      <span class="t-meta"><span class="t-stage">${stageCell(t)}</span><span class="t-rep">${repCell(t)}</span><span class="t-st">${statusCell(t)}</span></span>
+      <span class="t-more rel"><button class="ib ib--sm" data-act="menu" data-kind="row" data-id="${t.id}" aria-haspopup="menu" aria-expanded="${isMenu(s, "row", t.id)}" aria-label="More for ${E(chName(t))}" data-fk="mr${t.id}">${I("more")}</button>${rowMenu(t, ctx)}</span>
+    </div>`;
+  }
+  function listA(ctx, list) {
+    const s = ctx.state;
+    const head = `<div class="tl-thd" aria-hidden="true"><span>Template</span><span>Offered at</span><span title="Replies to campaign sends">Replies</span><span>Status</span><span></span></div>`;
+    if (s.ch !== "ALL" || s.sort !== "name") return `<div class="tl">${head}<div class="trows">${list.map((t) => rowA(t, ctx)).join("")}</div></div>`;
+    return `<div class="tl">${head}${CHS.map((c) => {
+      const g = list.filter((t) => t.ch === c);
+      if (!g.length) return "";
+      return `<div class="tgrp"><span class="ch-ic">${I(CH[c].icon)}</span><b>${CH[c].label}</b><span class="tab__n">${g.length}</span><span class="tgrp__s">${CH_HINT[c]}</span></div><div class="trows">${g.map((t) => rowA(t, ctx)).join("")}</div>`;
+    }).join("")}</div>`;
+  }
+  function renderA(ctx) {
+    const s = ctx.state, v = ctx.view;
+    if (v === "loading") return header(ctx) + `<section class="card" aria-busy="true">${skTabs()}${skBar()}${skRows(7)}</section>`;
+    if (v === "error") return header(ctx) + `<section class="card">${errorState()}</section>`;
+    if (v === "empty" && !s.emptyInit) { s.list = []; s.emptyInit = true; }
+    if (!s.list.length) return header(ctx) + `<section class="card">${emptyState(ctx)}</section>` + modal(ctx);
+    const base = visible(ctx, true), list = sortList(visible(ctx), s.sort);
+    return header(ctx) + `<section class="card" aria-label="Templates">
+      ${needsBanner(ctx)}
+      ${chTabs(ctx, base)}
+      <div class="tb">${searchBox(ctx, "tsearch")}<div class="tb__f">${filterPills(ctx)}<span class="tb__sp"></span>${sortPill(ctx)}</div><span class="tb__sp"></span><span class="count">${nTemplates(list.length)}</span></div>
+      ${list.length ? listA(ctx, list) : noResults(ctx)}
+    </section>` + modal(ctx);
+  }
+
+  // ---------- B. By stage, with previews ----------
+  function cardB(t, ctx) {
+    const s = ctx.state, P = personOf(ctx);
+    return `<article class="tc${t.active ? "" : " off"}" data-act="open" data-id="${t.id}">
+      <div class="tc__h"><span class="ch-ic" aria-hidden="true">${I(CH[t.ch].icon)}</span><span>${CH[t.ch].label}</span><span class="sp"></span>${t.ch === "WHATSAPP" ? metaPill(t, true) : ""}<span class="rel"><button class="ib ib--sm ib--soft" data-act="menu" data-kind="row" data-id="${t.id}" aria-haspopup="menu" aria-expanded="${isMenu(s, "row", t.id)}" aria-label="More for ${E(chName(t))}" data-fk="mr${t.id}">${I("more")}</button>${rowMenu(t, ctx)}</span></div>
+      <div class="tc__pv" aria-hidden="true">${device(t, ctx, P, s.pvMode)}</div>
+      <div class="tc__f"><span class="cell-main"><button class="tc__nm" data-act="open" data-id="${t.id}" data-fk="cn${t.id}" aria-label="${E(chName(t))}">${E(t.name)}</button><small>${t.sent ? `${pct(t)}% replied · ${BR.fmt.int(t.sent)} sent` : "Not sent in a campaign yet"}</small></span>${statusCell(t)}</div>
+    </article>`;
+  }
+  function toolbarB(ctx, base) {
+    const s = ctx.state, P = personOf(ctx), N = ctx.N, open = isMenu(s, "person");
+    const cnt = (c) => (c === "ALL" ? base.length : base.filter((t) => t.ch === c).length);
+    const pm = open ? menu(`<div class="mi mi--title">Fill the previews in for</div>` + PEOPLE[ctx.packKey].map((p) => `<button class="mi${p.id === s.person ? " on" : ""}" role="menuitemradio" aria-checked="${p.id === s.person}" data-act="personPick" data-v="${p.id}">${BR.avatar(p.name, 24)}<span class="mi__grow">${E(p.name)}<small class="mi__h">${E(p.sub(N))}</small></span>${p.id === s.person ? I("check") : ""}</button>`).join(""), "right:0;top:calc(100% + 8px)", "menu--wide") : "";
+    return `<div class="btb">
+      ${searchBox(ctx, "search--card tsearch")}
+      <div class="seg seg--card" role="group" aria-label="Channel">${["ALL"].concat(CHS).map((c) => `<button class="${s.ch === c ? "on" : ""}" aria-pressed="${s.ch === c}" data-act="ch" data-v="${c}" data-fk="ch-${c}">${c === "ALL" ? "All" : I(CH[c].icon) + CH[c].label}<span class="segn">${cnt(c)}</span></button>`).join("")}</div>
+      <span class="tb__sp"></span>
+      <div class="rel"><button class="fpill fpill--card" data-act="menu" data-kind="person" aria-haspopup="menu" aria-expanded="${open}" aria-label="Preview as ${E(P.name)}" data-fk="person">${BR.avatar(P.name, 24)}<span class="fpill__v">As ${E(P.name)}</span>${I("chevDown")}</button>${pm}</div>
+      <div class="seg seg--card" role="group" aria-label="Show the messages">${[["fill", "Filled in"], ["fields", "Fields"]].map(([k, t]) => `<button class="${s.pvMode === k ? "on" : ""}" aria-pressed="${s.pvMode === k}" data-act="pvMode" data-v="${k}" data-fk="pv-${k}">${t}</button>`).join("")}</div>
+    </div>`;
+  }
+  const slug = (st) => (st || "any").toLowerCase().replace(/[^a-z]+/g, "-");
+  function renderB(ctx) {
+    const s = ctx.state, v = ctx.view, N = ctx.N;
+    if (v === "loading") return header(ctx) + `<div class="btb" aria-hidden="true">${sk("280px", 40)}${sk("300px", 40, "hide-sm")}</div><div class="bgrid" aria-busy="true" aria-label="Loading templates">${Array.from({ length: 6 }, (_, i) => `<div class="sk-card">${sk("40%", 14)}<div class="sk-dev">${sk(70 - (i % 3) * 8 + "%", 12, "skel--on-soft")}${sk("86%", 12, "skel--on-soft")}${sk("62%", 12, "skel--on-soft")}</div>${sk("55%", 14)}</div>`).join("")}</div>`;
+    if (v === "error") return header(ctx) + `<section class="card">${errorState()}</section>`;
+    if (v === "empty" && !s.emptyInit) { s.list = []; s.emptyInit = true; }
+    if (!s.list.length) return header(ctx) + `<section class="card">${emptyState(ctx)}</section>` + modal(ctx);
+    const base = visible(ctx, true), list = visible(ctx);
+    const filtered = !!s.q.trim() || s.ch !== "ALL" || s.status !== "ALL";
+    const stages = [null].concat(STAGES[ctx.packKey]);
+    const tb = needsBanner(ctx, true) + toolbarB(ctx, base);
+    if (!list.length) return header(ctx) + tb + `<section class="card">${noResults(ctx)}</section>` + modal(ctx);
+    const secs = stages.map((st) => {
+      const items = sortList(list.filter((t) => t.stage === st), "name");
+      if (!items.length && filtered) return "";
+      const label = st || "Any stage";
+      const hint = st ? `Offered when ${article(N.deal)} ${N.deal} is at ${st}` : "Offered at every stage";
+      const gap = `<div class="tc tc--gap"><p>Nothing is offered at ${E(st || "every stage")} yet. A template here saves reps writing the same message each time.</p><button class="btn btn--tertiary btn--sm" data-act="newAt" data-v="${E(st || "")}">${I("plus")}Write one</button></div>`;
+      return `<section class="stg" id="stg-${slug(st)}" aria-labelledby="stg-h-${slug(st)}"><div class="stg__h"><h2 id="stg-h-${slug(st)}">${E(label)}</h2><span class="tab__n">${items.length}</span><span class="stg__s">${E(hint)}</span></div><div class="bgrid">${items.length ? items.map((t) => cardB(t, ctx)).join("") : gap}</div></section>`;
+    }).join("");
+    const jump = `<nav class="tabs bjump" aria-label="Jump to a stage">${stages.map((st) => { const n = list.filter((t) => t.stage === st).length; return n || !filtered ? `<button class="tab" data-act="jump" data-v="${slug(st)}">${E(st || "Any stage")}<span class="tab__n">${n}</span></button>` : ""; }).join("")}</nav>`;
+    return header(ctx) + tb + jump + secs + modal(ctx);
+  }
+
+  // ---------- C. Studio ----------
+  function rowC(t, cur) {
+    const on = cur === t.id;
+    let badge = "";
+    if (t.approval === "PENDING") badge = `<span class="srow__s">To approve</span>`;
+    else if (!t.active) badge = `<span class="srow__s">Off</span>`;
+    else if (t.ch === "WHATSAPP") badge = `<span class="srow__s${t.wa.status === "REJECTED" ? " srow__s--bad" : ""}" title="${META[t.wa.status].label}">${META[t.wa.status].short}</span>`;
+    return `<div class="srow${on ? " sel" : ""}${t.active ? "" : " off"}" role="option" aria-selected="${on}" tabindex="${on ? 0 : -1}" data-act="pick" data-id="${t.id}" data-fk="sr${t.id}" aria-label="${E(chName(t))}"><span class="ch-ic" aria-hidden="true">${I(CH[t.ch].icon)}</span><span class="cell-main"><b>${E(t.name)}</b><small>${E(t.stage || "Any stage")}${t.sent ? ` · ${pct(t)}% replied` : ""}</small></span>${badge}</div>`;
+  }
+  function listC(ctx, list) {
+    const s = ctx.state, needs = s.list.filter(needsYou).length;
+    const groups = CHS.map((c) => { const g = list.filter((t) => t.ch === c); return g.length ? `<div class="sgrp">${I(CH[c].icon)}${CH[c].label} · ${g.length}</div><div class="srows">${g.map((t) => rowC(t, s.cur)).join("")}</div>` : ""; }).join("");
+    return `<section class="card slist" aria-label="Templates">
+      ${searchBox(ctx)}
+      <div class="seg sseg" role="group" aria-label="Channel">${["ALL"].concat(CHS).map((c) => `<button class="${s.ch === c ? "on" : ""}" aria-pressed="${s.ch === c}" data-act="ch" data-v="${c}" data-fk="ch-${c}"${c === "ALL" ? "" : ` aria-label="${CH[c].label}" title="${CH[c].label}"`}>${c === "ALL" ? "All" : I(CH[c].icon)}</button>`).join("")}</div>
+      ${needs ? `<button class="sneeds${s.status === "NEEDS" ? " on" : ""}" data-act="showNeeds" aria-pressed="${s.status === "NEEDS"}" data-fk="needs">${I("alert")}${needs} need you<span class="sp"></span>${s.status === "NEEDS" ? "Show all" : "Show"}</button>` : ""}
+      ${list.length ? `<div role="listbox" aria-label="Templates">${groups}</div><p class="slist__hint hide-sm">Use ↑ and ↓ to move through the list.</p>` : noResults(ctx)}
+    </section>`;
+  }
+  function editorC(ctx) {
+    const s = ctx.state, d = s.draft, isNew = d.id == null, t = isNew ? null : byId(s, d.id), mm = isMenu(s, "ed");
+    const m = mm && t ? menu(`<button class="mi" role="menuitem" data-act="use" data-id="${t.id}">${I("message")}Use in a message</button><button class="mi" role="menuitem" data-act="dup" data-id="${t.id}">${I("copy")}Duplicate</button>${t.ch === "EMAIL" ? `<button class="mi" role="menuitem" data-act="test" data-id="${t.id}">${I("mail")}Send me a test</button>` : ""}<div class="msep"></div><button class="mi" role="menuitem" data-act="del" data-id="${t.id}">${I("trash")}Delete</button>`, "right:0;top:calc(100% + 8px)") : "";
+    return `<section class="card sed" aria-labelledby="sed-t">
+      <div class="sed__h"><span class="ch-ic ch-ic--lg" aria-hidden="true">${I(CH[d.ch].icon)}</span><div class="tm__ti"><h2 id="sed-t">${isNew ? "New template" : E(t.name)}</h2><p>${isNew ? "Write it once. Reps reuse it with each person's details filled in." : `${CH[t.ch].label} · last changed ${day(t.changed)} by ${E(t.by)}`}</p></div>
+        ${t ? `${statusCell(t)}<div class="rel"><button class="ib ib--soft" data-act="menu" data-kind="ed" aria-haspopup="menu" aria-expanded="${mm}" aria-label="More for ${E(chName(t))}" data-fk="edmore">${I("more")}</button>${m}</div>` : ""}</div>
+      ${t ? statusBoxes(t, false) : ""}
+      ${editorForm(ctx, d)}
+      <div class="savebar" id="save-bar" role="region" aria-label="Save"${isNew || dirty(s) ? "" : " hidden"}><span class="grow">${isNew ? "New template" : "Unsaved changes"}</span><button class="btn btn--ghost btn--sm" data-act="discard">${isNew ? "Cancel" : "Discard"}</button><button class="btn btn--card btn--sm" data-act="save" data-fk="save">${I("check")}${isNew ? "Add template" : "Save"}</button></div>
+    </section>`;
+  }
+  function previewC(ctx) {
+    const s = ctx.state, d = s.draft, P = personOf(ctx), t = d.id != null ? byId(s, d.id) : null, dt = draftT(d);
+    const stats = t ? `<div class="stat">${t.sent ? `<b>${pct(t)}% replied</b>, ${t.replied} of ${BR.fmt.int(t.sent)} campaign sends<div class="bar" aria-hidden="true"><i style="width:${pct(t)}%"></i></div>` : "Not sent in a campaign yet."}${usedBlock(t)}</div>` : "";
+    return `<section class="card spv" aria-label="Live preview"><h3>Preview</h3>${pvHead(ctx)}<div id="live-pv">${device(dt, ctx, P, s.pvMode)}</div><div id="live-miss" class="pvf">${pvFoot(dt, ctx, P)}</div>${stats}</section>`;
+  }
+  function selectC(s, id) {
+    const t = byId(s, id);
+    s.cur = t ? id : null; s.draft = t ? toDraft(t) : null; s.orig = t ? toDraft(t) : null;
+  }
+  function renderC(ctx) {
+    const s = ctx.state, v = ctx.view;
+    if (v === "loading") return header(ctx) + `<div class="studio" aria-busy="true"><section class="card slist">${sk("100%", 40)}<div style="height:10px"></div>${sk("100%", 38)}<div style="height:14px"></div><div class="srows">${Array.from({ length: 8 }, (_, i) => `<div class="sk-row" style="min-height:52px;padding:0 10px">${sk("30px", 30, "skel--on-soft")}<span class="sk-col">${sk(50 + (i % 3) * 12 + "%", 11, "skel--on-soft")}${sk("38%", 9, "skel--on-soft")}</span></div>`).join("")}</div></section><section class="card sed hide-sm">${sk("40%", 22)}<div style="height:18px"></div>${sk("100%", 50)}<div style="height:14px"></div>${sk("60%", 30)}<div style="height:14px"></div>${sk("100%", 150)}</section><section class="card spv hide-sm">${sk("30%", 14)}<div style="height:12px"></div><div class="sk-dev">${sk("80%", 12, "skel--on-soft")}${sk("64%", 12, "skel--on-soft")}</div></section></div>`;
+    if (v === "error") return header(ctx) + `<section class="card">${errorState()}</section>`;
+    if (v === "empty" && !s.emptyInit) { s.list = []; s.emptyInit = true; s.cur = null; s.draft = null; }
+    const isWide = wide();
+    if (!s.list.length && !(isWide && s.draft && s.draft.id == null)) return header(ctx) + `<section class="card">${emptyState(ctx)}</section>` + modal(ctx);
+    const list = visible(ctx);
+    if (isWide) {
+      if (!s.draft || (s.draft.id != null && !byId(s, s.draft.id))) { const first = sortList(list.length ? list : s.list, "name")[0]; selectC(s, first.id); }
+      return header(ctx) + `<div class="studio">${listC(ctx, sortList(list, "name"))}${editorC(ctx)}${previewC(ctx)}</div>` + modal(ctx);
+    }
+    return header(ctx) + `<div class="studio">${listC(ctx, sortList(list, "name"))}</div>` + modal(ctx);
+  }
+
+  // ---------- actions ----------
+  function openEdit(ctx, t, el) {
+    const s = ctx.state;
+    if (ctx.opt === "c" && wide()) {
+      if (s.draft && s.draft.id === t.id) return;
+      if (dirty(s)) { s.confirm = { kind: "leave", to: t.id }; return; }
+      selectC(s, t.id); return;
+    }
+    s.open = t.id; s.mode = "edit"; s.draft = toDraft(t); s.orig = toDraft(t);
+    if (el && !el.closest(".modal")) s.ret = el.classList.contains("mi") ? `mr${t.id}` : el.dataset.fk || `nm${t.id}`;
+  }
+  function openNew(ctx, d) {
+    const s = ctx.state;
+    if (ctx.opt === "c" && wide()) {
+      if (dirty(s) && s.draft.id != null) { s.confirm = { kind: "leave", to: "new", draft: d }; return; }
+      s.prev = s.cur; s.cur = "new"; s.draft = d; s.orig = clone(d); return;
+    }
+    s.open = "new"; s.mode = "edit"; s.draft = d; s.orig = blank(ctx); s.ret = s.ret || "new";
+  }
+  function retFor(ctx, id, el) {
+    if (el.classList.contains("mi")) return `mr${id}`;
+    if (el.dataset.fk) return el.dataset.fk;
+    return ctx.opt === "b" ? `cn${id}` : ctx.opt === "c" ? `sr${id}` : `nm${id}`;
+  }
+  /** Leaves the editor or the detail. A discarded draft can come back with Undo. */
+  function closeModal(ctx) {
+    const s = ctx.state;
+    if (s.mode === "edit" && s.draft && dirty(s)) {
+      const keep = { open: s.open, draft: clone(s.draft), orig: clone(s.orig) };
+      ctx.toast("Changes not saved", { undo: (c) => Object.assign(c.state, keep, { mode: "edit" }) });
+    }
+    s.open = null; s.mode = "view"; s.draft = null; s.orig = null;
+  }
+  const A = {
+    menu(el, ctx) { const s = ctx.state, k = el.dataset.kind, id = el.dataset.id ? +el.dataset.id : null; s.menu = isMenu(s, k, id) ? null : { kind: k, id }; },
+    ch(el, ctx) { ctx.state.ch = el.dataset.v; },
+    stageF(el, ctx) { ctx.state.stage = el.dataset.v; },
+    campF(el, ctx) { ctx.state.camp = el.dataset.v; },
+    statusF(el, ctx) { ctx.state.status = el.dataset.v; },
+    sort(el, ctx) { ctx.state.sort = el.dataset.v; },
+    showNeeds(el, ctx) { const s = ctx.state; s.status = s.status === "NEEDS" ? "ALL" : "NEEDS"; if (s.status === "NEEDS") Object.assign(s, { ch: "ALL", stage: "ALL", camp: "ALL", q: "" }); },
+    clearSearch(el, ctx) { ctx.state.q = ""; },
+    resetFilters(el, ctx) { Object.assign(ctx.state, { q: "", ch: "ALL", stage: "ALL", camp: "ALL", status: "ALL" }); },
+    open(el, ctx, ev) {
+      const s = ctx.state, id = +el.dataset.id, t = byId(s, id);
+      if (!t) return false;
+      if (!el.classList.contains("mi") && ev && ev.target.closest(".menu")) return false;
+      if (ctx.opt === "c") return A.pick(el, ctx);
+      s.open = id; s.mode = "view"; s.draft = null; s.ret = retFor(ctx, id, el);
+    },
+    pick(el, ctx) {
+      const s = ctx.state, id = +el.dataset.id, t = byId(s, id);
+      if (!t) return false;
+      if (!wide()) { s.open = id; s.mode = "edit"; s.draft = toDraft(t); s.orig = toDraft(t); s.ret = `sr${id}`; return; }
+      if (s.cur === id) return false;
+      if (dirty(s) || (s.draft && s.draft.id == null && norm(s.draft) !== norm(s.orig))) { s.confirm = { kind: "leave", to: id }; return; }
+      selectC(s, id);
+    },
+    edit(el, ctx) { const t = byId(ctx.state, +el.dataset.id); if (t) openEdit(ctx, t, el); },
+    new(el, ctx) { ctx.state.ret = el.dataset.fk || "new"; openNew(ctx, blank(ctx)); },
+    newAt(el, ctx) { ctx.state.ret = null; openNew(ctx, blank(ctx, { stage: el.dataset.v || null })); },
+    dup(el, ctx) {
+      const s = ctx.state, t = byId(s, +el.dataset.id);
+      let name = `${t.name} (copy)`, n = 2;
+      while (s.list.some((x) => x.ch === t.ch && x.name.toLowerCase() === name.toLowerCase())) name = `${t.name} (copy ${n++})`;
+      const d = Object.assign(toDraft(t), { id: null, name });
+      s.open = null; s.mode = "view";
+      openNew(ctx, d);
+      ctx.toast(`A copy of ${chName(t)} is open. Rename it, then add it`);
+    },
+    close(el, ctx) { closeModal(ctx); },
+    cancelEdit(el, ctx) {
+      const s = ctx.state, d = s.draft;
+      if (ctx.opt !== "c" && d && d.id != null && s.open === d.id) {
+        if (dirty(s)) { const keep = { draft: clone(d), orig: clone(s.orig) }; ctx.toast("Changes not saved", { undo: (c) => Object.assign(c.state, keep, { open: keep.draft.id, mode: "edit" }) }); }
+        s.mode = "view"; s.draft = null; s.orig = null; return;
+      }
+      closeModal(ctx);
+    },
+    save(el, ctx) {
+      const s = ctx.state, id = commit(ctx);
+      if (id == null) return;
+      if (ctx.opt === "c" && wide() && s.open == null) { selectC(s, id); return; }
+      if (ctx.opt === "c") { s.open = null; s.mode = "view"; s.draft = null; s.orig = null; s.ret = `sr${id}`; return; }
+      s.open = id; s.mode = "view"; s.draft = null; s.orig = null; s.ret = `nm${id}`;
+    },
+    discard(el, ctx) {
+      const s = ctx.state, d = s.draft;
+      if (d && d.id == null) { const back = s.prev && byId(s, s.prev) ? s.prev : null; s.draft = null; s.cur = null; if (back) selectC(s, back); return; }
+      if (d) { const keep = clone(d); s.draft = clone(s.orig); ctx.toast("Changes discarded", { undo: (c) => { c.state.draft = keep; } }); }
+    },
+    toggle(el, ctx) {
+      const s = ctx.state, id = +el.dataset.id;
+      change(ctx, id, (t) => { t.active = !t.active; }, (t) => (t.active ? `${chName(t)} is on. Reps can use it again` : `${chName(t)} is off. Reps no longer see it`));
+    },
+    del(el, ctx) {
+      const s = ctx.state, t = byId(s, +el.dataset.id);
+      if (!t) return;
+      if (t.used.length) { s.confirm = { kind: "del", id: t.id }; return; }
+      removeT(ctx, t.id);
+    },
+    cfNo(el, ctx) { ctx.state.confirm = null; },
+    cfDel(el, ctx) { const s = ctx.state, id = s.confirm.id; s.confirm = null; removeT(ctx, id); },
+    cfDiscard(el, ctx) {
+      const s = ctx.state, c = s.confirm; s.confirm = null;
+      if (c.to === "new") { s.prev = s.cur; s.cur = "new"; s.draft = c.draft; s.orig = clone(c.draft); }
+      else selectC(s, c.to);
+    },
+    cfSave(el, ctx) {
+      const s = ctx.state, c = s.confirm; s.confirm = null;
+      const id = commit(ctx);
+      if (id == null) return;
+      if (c.to === "new") { s.prev = id; s.cur = "new"; s.draft = c.draft; s.orig = clone(c.draft); }
+      else selectC(s, c.to);
+    },
+    approve(el, ctx) { change(ctx, +el.dataset.id, (t) => { t.approval = "APPROVED"; }, (t) => `${chName(t)} approved. Reps can use it now`); },
+    sendBack(el, ctx) { change(ctx, +el.dataset.id, (t) => { t.approval = "REJECTED"; }, (t) => `${chName(t)} sent back to ${t.by}`); },
+    toMeta(el, ctx) {
+      const s = ctx.state, t = byId(s, +el.dataset.id), p = waProblems(toDraft(t));
+      if (p.length) { openEdit(ctx, t, el); ctx.toast(`Fix ${p.length === 1 ? "1 thing" : p.length + " things"} Meta would refuse first`); return; }
+      t.wa.status = "PENDING"; t.wa.reason = null; t.wa.sentAt = "15 Dec, 10:40";
+      ctx.toast(`${chName(t)} sent to Meta. Its answer shows here`);
+    },
+    test(el, ctx) { const t = byId(ctx.state, +el.dataset.id), P = personOf(ctx); ctx.toast(`Test sent to ${ctx.packKey === "b2b" ? "natasha@luangwanetworks.co.zm" : "ruth.banda@kafuevalley.ac.zm"}, filled in for ${P.name}`); return t ? false : false; },
+    use(el, ctx) { const t = byId(ctx.state, +el.dataset.id); ctx.toast(`New message opens with ${t.name}, filled in for the ${ctx.N.contact.toLowerCase()} you pick`); return false; },
+    pvMode(el, ctx) { ctx.state.pvMode = el.dataset.v; },
+    personPick(el, ctx) { ctx.state.person = el.dataset.v; },
+    edCh(el, ctx) { const d = ctx.state.draft; d.ch = el.dataset.v; d.err = {}; },
+    insField(el, ctx) { insertField(ctx, el.dataset.key); return false; },
+    brutus(el, ctx) {
+      const d = ctx.state.draft, keep = { subject: d.subject, body: d.body }, b = brutusDraft(ctx, d.ch);
+      d.body = b.body; if (b.subject) d.subject = b.subject; d.err = {};
+      ctx.toast("Brutus wrote a draft. Read it before you save", { undo: (c) => { if (c.state.draft) Object.assign(c.state.draft, keep); } });
+    },
+    btnAdd(el, ctx) { const d = ctx.state.draft; if (d.wa.buttons.length < 3) d.wa.buttons.push({ type: "QUICK_REPLY", text: "", url: "" }); ctx.state.focusErr = `ed-bt${d.wa.buttons.length - 1}`; },
+    btnDel(el, ctx) { const d = ctx.state.draft; d.wa.buttons.splice(+el.dataset.i, 1); if (d.err.btn && d.wa.buttons.every((b) => b.text.trim())) delete d.err.btn; },
+    tool(el, ctx) {
+      const s = ctx.state, t = el.dataset.t, pend = s.list.find((x) => x.ch === "WHATSAPP" && x.wa.status === "PENDING");
+      ctx.toast({
+        campaign: "Opens the campaign library to pick from, instead of adding all 39 at once",
+        starter: "The starter templates are already here",
+        meta: pend ? `Checked with Meta: ${pend.name} is still being reviewed` : "Checked with Meta: nothing waiting",
+        rules: "Opens Settings, Messaging: who must approve a template before reps see it",
+      }[t]);
+    },
+    starters(el, ctx) {
+      const s = ctx.state;
+      s.list = clone(DATA[ctx.packKey]).map((x) => Object.assign(x, { by: x.by || ctx.pack.user }));
+      ctx.toast("Starter templates added", { undo: (c) => { c.state.list = []; c.state.cur = null; c.state.draft = null; } });
+    },
+    retry(el, ctx) { ctx.setView("data"); ctx.toast("Templates loaded"); return false; },
+    jump(el) {
+      const sec = document.getElementById("stg-" + el.dataset.v);
+      if (sec) sec.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      return false;
+    },
+  };
+  const actions = {};
+  for (const [k, fn] of Object.entries(A)) {
+    actions[k] = (el, ctx, ev) => {
+      const hadMenu = !!ctx.state.menu;
+      if (k !== "menu") ctx.state.menu = null;
+      const r = fn(el, ctx, ev);
+      return r !== false || hadMenu;
+    };
+  }
+  // typing: change the draft and patch the preview, without redrawing
+  const draftOf = (ctx) => ctx.state.draft;
+  Object.assign(actions, {
+    q(el, ctx) { ctx.state.q = el.value; return true; },
+    person(el, ctx) { ctx.state.person = el.value; return true; },
+    edName(el, ctx) { const d = draftOf(ctx); d.name = el.value; clearErr(d, "name", "ed-name", "ed-name-h", "Reps see this name when they pick a template. The channel shows on its own."); refreshLive(ctx); return false; },
+    edBody(el, ctx) { syncBox(ctx, el); return false; },
+    edSubj(el, ctx) { syncBox(ctx, el); return false; },
+    edHeader(el, ctx) { draftOf(ctx).wa.header = el.value; refreshLive(ctx); return false; },
+    edFooter(el, ctx) { draftOf(ctx).wa.footer = el.value; refreshLive(ctx); return false; },
+    btnText(el, ctx) { const d = draftOf(ctx); d.wa.buttons[+el.dataset.i].text = el.value; refreshLive(ctx); return false; },
+    btnUrl(el, ctx) { const d = draftOf(ctx); d.wa.buttons[+el.dataset.i].url = el.value; refreshLive(ctx); return false; },
+    btnType(el, ctx) { const d = draftOf(ctx), i = +el.id.replace("ed-bk", ""); d.wa.buttons[i].type = el.value; return true; },
+    edStage(el, ctx) { draftOf(ctx).stage = el.value || null; refreshLive(ctx); return false; },
+    edCamp(el, ctx) { draftOf(ctx).purpose = el.value || null; refreshLive(ctx); return false; },
+    edLang(el, ctx) { draftOf(ctx).lang = el.value; return true; },
+    edCat(el, ctx) { draftOf(ctx).wa.cat = el.value; refreshLive(ctx); return false; },
+  });
+  actions.__escape = (el, ctx) => {
+    const s = ctx.state;
+    if (s.menu) { s.menu = null; return true; }
+    if (s.confirm) { s.confirm = null; return true; }
+    if (s.open != null) { closeModal(ctx); return true; }
+    return false;
+  };
+  actions.__click = (el, ctx, ev) => {
+    const s = ctx.state;
+    let r = false;
+    if (s.menu && !ev.target.closest(".menu")) { s.menu = null; r = true; }
+    if (ev.target.classList && ev.target.classList.contains("scrim")) {
+      if (s.confirm) s.confirm = null; else if (s.open != null) closeModal(ctx);
+      r = true;
+    }
+    return r;
+  };
+
+  function mounted(ctx) {
+    const s = ctx.state, stage = document.getElementById("stage");
+    const mods = stage.querySelectorAll(".modal"), top = mods[mods.length - 1];
+    if (s.focusErr) {
+      const el = document.getElementById(s.focusErr);
+      s.focusErr = null;
+      if (el) { el.focus(); if (el.isContentEditable) { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } }
+    } else if (top && !top.contains(document.activeElement)) {
+      const f = top.querySelector("[data-autofocus]") || top.querySelector(".dlg__x") || top.querySelector("button");
+      if (f) f.focus({ preventScroll: true });
+    }
+    if (!top && s.ret) { const r = stage.querySelector(`[data-fk="${s.ret}"]`); if (r) r.focus({ preventScroll: true }); s.ret = null; }
+    document.documentElement.style.overflow = top ? "hidden" : "";
+    if (s.kb) { const r = stage.querySelector(".srow.sel"); if (r) { r.focus({ preventScroll: true }); r.scrollIntoView({ block: "nearest" }); } s.kb = false; }
+  }
+
+  const ctx = BR.options({
+    page: "comms",
+    title: "Templates",
+    packs: ["b2b", "school"],
+    pick: "a",
+    chosen: ["a"],
+    decision: "<b>A, Tidy list.</b> Template names become unique per channel (so the channel leaves the name). Content studio\u2019s email designer, SMS and WhatsApp editor and Meta approval become the Templates editors, saved in the database; Content studio keeps the content plan and the brand kit, saved on the server.",
+    views: [{ key: "data", label: "With data" }, { key: "loading", label: "Loading" }, { key: "empty", label: "Empty" }, { key: "error", label: "Error" }],
+    state: (p) => ({
+      list: clone(DATA[p]).map((x) => Object.assign(x, { by: x.by || BR.PACKS[p].user })),
+      q: "", ch: "ALL", stage: "ALL", camp: "ALL", status: "ALL", sort: "name",
+      menu: null, open: null, mode: "view", draft: null, orig: null, confirm: null, ret: null,
+      person: "p2", pvMode: "fill", cur: null, prev: null, kb: false, focusErr: null, emptyInit: false,
+    }),
+    options: [
+      {
+        key: "a", label: "A. Tidy list", render: renderA,
+        note: `<b>A. Tidy list.</b> One list that fits the card, grouped by channel: every row shows the message in words with its fields as chips ("First name"), the stage it is offered at, its reply rate, an on/off switch and, for WhatsApp, Meta's verdict. Search, filter by stage, campaign or status, or press "Show them" for what is waiting on you; open a template for a filled-in preview, then Edit for the editor with a live preview beside it. <b>New:</b> names unique per channel (so "SMS:" leaves the name), field names in the pack's words, and "Used in" (sequences and campaigns).`,
+      },
+      {
+        key: "b", label: "B. By stage, with previews", render: renderB,
+        note: (c) => `<b>B. By stage, with previews.</b> Templates laid out by the stage of ${article(c.N.deal)} ${E(c.N.deal)} they are offered at, each card showing the message exactly as it arrives (an SMS bubble, a WhatsApp bubble with header, footer, buttons and Meta's verdict, an email with its subject), filled in for the person in "As ...". Gaps stand out, and "Fields" shows where the personal details go. <b>New:</b> the same as A.`,
+      },
+      {
+        key: "c", label: "C. Studio", render: renderC,
+        note: `<b>C. Studio.</b> The list, the editor and a live preview side by side, so writing never leaves the page: fields go in as chips at the cursor, the SMS part count and Meta's rules check as you type, and the preview fills in for the person you pick and names any detail their record is missing. Use ↑ and ↓ to move through the list; unsaved changes ask before you leave. On a phone or tablet the editor opens as a sheet. <b>New:</b> the same as A.`,
+      },
+    ],
+    why: {
+      shot: "current/templates.jpg",
+      shotPhone: "current/templates-phone.jpg",
+      problems: [
+        "<b>The list runs off the card.</b> The Template column stretches to the full length of each message, so the table is about 2,110px wide in a 1,120px card: Channel, Stage, Status, Meta and Replies are cut off and the rows spill past the card's right edge.",
+        "<b>Messages show raw codes.</b> Every row reads \"Hi {{contact_first_name}}, this is {{owner_name}}\", while the Messages composer already shows the same fields as chips (\"First name\") and the design system says never to show {{codes}}.",
+        "<b>The channel is typed into the name.</b> \"SMS: first hello\" and \"WhatsApp: first hello\" exist because names must be unique across the whole organisation; the campaign templates do it the other way round (\"Upcoming renewals (Email)\").",
+        "<b>Nothing helps you find a template.</b> No search and no filter by channel, stage, campaign or status. That works at 11, but \"Add campaign templates\" adds 39 more.",
+        "<b>No preview on the page.</b> How a message reads only shows at the bottom of a long editor form, and its WhatsApp preview uses WhatsApp's own beige and blue, outside the black-and-white design.",
+        "<b>WhatsApp approval is hidden.</b> Only a template Meta approved can start a WhatsApp conversation, yet the Meta column is off-screen on desktop and shows an empty \"Meta\" label for SMS and email on a phone.",
+        "<b>Reply rates are off-screen too</b>, and show \"-\" for most rows without saying they only count campaign sends.",
+        "<b>Two buttons compete for attention.</b> \"Add campaign templates\", a one-off setup step, sits beside the lime New template on every visit; pressed again it only says they are already there.",
+        "<b>On a phone</b> each template is a tall card of six labels and values (an empty Meta, Replies \"-\"), about one per screen, and the two header buttons stack on their own rows.",
+      ],
+      keeps: "the Communications title and tabs, one lime New template button (the setup actions move into the ⋯ menu), white cards with soft rows, templates opening in a centred modal (a sheet on a phone) instead of a page, every field the template has today (channel, subject, stage, campaign, language, approval, the WhatsApp parts and Meta review, SMS parts), Write with Brutus, and loading, empty, no-results and error states (State buttons above).",
+      pick: "<b>A. Tidy list.</b> It fixes every problem on the list itself with parts the app already has (soft rows, pills, the composer's field chips), fits the card at every width, and keeps working at 50 templates once the campaign set is added; the preview is one click away. B is a good second view for reps, who think in stages; C suits marketing writing several templates in one sitting.",
+    },
+    actions,
+    mounted,
+  });
+
+  // C: ↑ and ↓ move through the list
+  document.addEventListener("keydown", (ev) => {
+    if (ctx.opt !== "c" || ctx.view !== "data" || !wide()) return;
+    if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+    if (ev.target.closest && ev.target.closest("input, textarea, select, .mbox, .menu, .sw, .modal")) return;
+    const s = ctx.state;
+    if (s.open != null || s.confirm) return;
+    const list = sortList(visible(ctx), "name");
+    if (!list.length) return;
+    let i = list.findIndex((t) => t.id === s.cur);
+    i = Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + (ev.key === "ArrowDown" ? 1 : -1)));
+    ev.preventDefault();
+    if (list[i].id === s.cur) return;
+    if (dirty(s)) { s.confirm = { kind: "leave", to: list[i].id }; ctx.rerender(); return; }
+    selectC(s, list[i].id); s.kb = true; s.menu = null;
+    ctx.rerender();
+  });
+  // keep keyboard focus inside an open dialog
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Tab") return;
+    const mods = document.querySelectorAll("#stage .modal"), top = mods[mods.length - 1];
+    if (!top) return;
+    const f = [...top.querySelectorAll('button, [href], input, select, textarea, [contenteditable="true"], [tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (!top.contains(document.activeElement)) { ev.preventDefault(); first.focus(); return; }
+    if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+  });
+  // C changes layout at 1100px: redraw when the width crosses it
+  matchMedia("(min-width: 1101px)").addEventListener("change", () => { if (ctx.opt === "c") ctx.rerender(); });
+})();
+</script>
+</body>
+</html>

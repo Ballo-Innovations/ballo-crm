@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leads - options</title>
+<link rel="stylesheet" href="shared/app.css">
+<style>
+/* ---------- Leads options: page styles (mock only, not part of the app) ---------- */
+.lsug svg.i { width: 16px; height: 16px; }
+.fpill--card { background: var(--card); }
+.fpill--card:hover { background: var(--line); }
+.fpill--card .fpill__n { background: var(--soft); }
+.seg--card { background: var(--card); }
+.segn { font-size: 11.5px; font-weight: 700; background: var(--card); color: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
+.seg--card .segn { background: var(--soft); }
+.seg button.on .segn { background: rgb(255 255 255 / .2); color: inherit; }
+:root[data-theme="dark"] .seg button.on .segn { background: rgb(0 0 0 / .15); }
+.mi .mi__h { display: block; margin: 1px 0 0; font-size: 12px; font-weight: 500; color: var(--mute); }
+.mi__grow { flex: 1; min-width: 0; }
+.mi--title { font-size: 12.5px; font-weight: 600; color: var(--mute); padding: 8px 12px 4px; cursor: default; }
+.mi--title:hover { background: none; }
+.mi .av { background: var(--soft); }
+
+/* status pill, first-reply chip, owner */
+.st { display: inline-flex; align-items: center; gap: 6px; height: 26px; border-radius: 999px; padding: 0 10px; font-size: 12.5px; font-weight: 500; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
+.st .dot { width: 7px; height: 7px; }
+.st svg.i { width: 13px; height: 13px; }
+.st--closed { color: var(--mute); }
+.due { display: inline-flex; align-items: center; gap: 5px; height: 26px; border-radius: 999px; padding: 0 10px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
+.due svg.i { width: 13px; height: 13px; }
+.due--late { color: var(--danger); box-shadow: inset 0 0 0 1.5px currentColor; }
+.due--soon { background: var(--ink); color: var(--shell); box-shadow: none; }
+.due--done { background: none; box-shadow: none; color: var(--mute); font-weight: 500; padding: 0; }
+.own, .assign { display: inline-flex; align-items: center; gap: 8px; height: 32px; border-radius: 999px; padding: 0 10px 0 4px; font-size: 13.5px; font-weight: 500; max-width: 100%; min-width: 0; }
+.own:hover, .assign:hover { background: var(--card); }
+.own-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.assign { color: var(--mute); }
+.assign:hover { color: var(--ink); }
+.assign__c { width: 24px; height: 24px; border-radius: 50%; border: 1.5px dashed var(--bar2); display: grid; place-items: center; flex: none; color: var(--mute); }
+.assign__c svg.i { width: 12px; height: 12px; }
+
+/* reply strip (A) */
+.rq { display: flex; align-items: center; gap: 14px; background: #0d0d0d; color: #f4f3ee; border-radius: 22px; padding: 12px 12px 12px 14px; margin-bottom: 16px; }
+:root[data-theme="dark"] .rq { background: #050505; box-shadow: inset 0 0 0 1px #2a2a2a; }
+.rq__ic { width: 40px; height: 40px; border-radius: 50%; background: #2a2a26; color: #f4f3ee; display: grid; place-items: center; flex: none; }
+.rq__t { flex: 1; min-width: 0; font-size: 13.5px; color: #b9b6ac; }
+.rq__t b { display: block; font-size: 15.5px; font-weight: 600; color: #f4f3ee; }
+.rq .btn { background: #f4f3ee; color: #0d0d0d; }
+.rq .btn:hover { background: #fff; }
+
+/* list (A) */
+.ltabs { margin-bottom: 14px; }
+.lsearch { flex: 1 1 240px; max-width: 340px; }
+.lgrid { --lcols: 22px minmax(200px, 1fr) 112px 108px 144px 116px 116px 104px; }
+.lhead, .lrow { display: grid; grid-template-columns: var(--lcols); align-items: center; column-gap: 12px; }
+.lhead { padding: 0 18px 8px; font-size: 12.5px; color: var(--mute); min-height: 30px; }
+.lhead .c-end { justify-self: end; }
+.lrows { display: flex; flex-direction: column; gap: 8px; }
+.lrow { background: var(--soft); border-radius: 16px; padding: 10px 18px; min-height: 62px; font-size: 14px; cursor: pointer; transition: background var(--t-fast); }
+.lrow:hover { background: var(--line); }
+.lrow.sel { box-shadow: inset 0 0 0 2px var(--ink); }
+.lrow .av { background: var(--card); }
+.c-meta { display: contents; }
+.c-lead { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.c-via { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.c-via .ch-ic { background: var(--card); }
+.c-via .cell-main b { font-size: 13.5px; font-weight: 500; }
+.c-own { min-width: 0; }
+.c-end { justify-self: end; display: flex; align-items: center; }
+.age { color: var(--mute); font-size: 13px; font-variant-numeric: tabular-nums; }
+.acts { display: none; gap: 4px; }
+.lrow:hover .acts, .lrow:focus-within .acts { display: flex; }
+.lrow:hover .age, .lrow:focus-within .age { display: none; }
+.acts .ib, .c-more .ib { background: var(--card); }
+.acts .ib:hover, .c-more .ib:hover { background: var(--shell); }
+.c-more { display: none; }
+.sm-status { display: none; }
+.bulk { min-height: 40px; }
+.bulk__n { font-size: 14px; margin-right: 6px; }
+
+@media (max-width: 1413px) {
+  .lgrid { --lcols: 22px minmax(200px, 1fr) 112px 108px 144px 116px 104px; }
+  .lgrid .c-via { display: none; }
+}
+@media (max-width: 1285px) {
+  .lgrid { --lcols: 22px minmax(180px, 1fr) 112px 108px 144px 44px 104px; }
+  .lgrid .own-name { display: none; }
+  .lgrid .own, .lgrid .assign { padding: 0 4px; }
+}
+@media (max-width: 1209px) {
+  .lhead { display: none; }
+  .lrow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lead end" "meta meta"; row-gap: 10px; padding: 12px 14px; }
+  .lrow .c-sel { display: none; }
+  .c-lead { grid-area: lead; }
+  .c-end { grid-area: end; align-self: start; }
+  .c-meta { display: flex; grid-area: meta; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .c-meta .c-st, .c-meta .c-via { display: none; }
+  .c-own { margin-left: auto; }
+  .lrow .age, .lrow .acts { display: none !important; }
+  .c-more { display: block; }
+  .sm-sector { display: none; }
+  .sm-status { display: inline; }
+}
+
+/* board (B) */
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.col { background: var(--card); border-radius: 24px; padding: 14px 12px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 180px; transition: box-shadow var(--t-fast); }
+.col.drop { box-shadow: inset 0 0 0 2px var(--ink); }
+.col__h { display: flex; align-items: center; gap: 8px; padding: 2px 6px 6px; min-height: 30px; }
+.col__h b { font-size: 15px; font-weight: 600; }
+.col__n { font-size: 12px; font-weight: 600; background: var(--soft); border-radius: 999px; padding: 1px 8px; color: var(--mute); }
+.col__hint { margin-left: auto; font-size: 12.5px; color: var(--mute); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.col__hint svg.i { width: 13px; height: 13px; }
+.col__hint--late { color: var(--danger); font-weight: 600; }
+.kc { background: var(--soft); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; cursor: grab; transition: background var(--t-fast); }
+.kc:hover { background: var(--line); }
+.kc:active { cursor: grabbing; }
+.kc.dragging { opacity: .45; }
+.kc__top { display: flex; align-items: flex-start; gap: 8px; }
+.kc__main { flex: 1; }
+.kc__main b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+.kc__foot { display: flex; align-items: center; gap: 6px; }
+.kc__foot .sp { flex: 1; }
+.kc .av { background: var(--card); }
+.kc .grade--low { background: var(--card); }
+.ib.kc__more { width: 28px; height: 28px; background: var(--card); }
+.ib.kc__more svg.i { width: 14px; height: 14px; }
+.col__empty { border: 1.5px dashed var(--bar2); border-radius: 16px; padding: 22px 12px; text-align: center; color: var(--mute); font-size: 13px; }
+.kc--sk { cursor: default; gap: 9px; }
+.bjump { display: none; }
+@media (max-width: 720px) {
+  .board { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; margin: 0 -12px; padding: 0 12px 8px; scrollbar-width: none; }
+  .board::-webkit-scrollbar { display: none; }
+  .col { flex: 0 0 86%; scroll-snap-align: center; }
+  .bjump { display: flex; margin-bottom: 12px; }
+}
+
+/* list and preview (C) */
+.split { display: grid; grid-template-columns: minmax(330px, 400px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.split > .card + .card { margin-top: 0; }
+.plist { padding: 18px 16px; }
+.plist .ltabs { margin-bottom: 12px; }
+.plist .lsearch { max-width: none; }
+.plist__bar { display: flex; align-items: center; gap: 8px; margin: 10px 0 12px; }
+.plist__bar .sp { flex: 1; }
+.plist__hint { margin: 12px 4px 0; font-size: 12.5px; color: var(--mute); }
+.prows { display: flex; flex-direction: column; gap: 6px; }
+.prow { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px; align-items: center; background: var(--soft); border-radius: 16px; padding: 10px 12px; cursor: pointer; transition: background var(--t-fast); }
+.prow:hover { background: var(--line); }
+.prow.sel { background: var(--card); box-shadow: inset 0 0 0 2px var(--ink); }
+.prow .av, .prow--sk > .skel:first-child { grid-row: 1 / span 2; }
+.prow .av { background: var(--card); }
+.prow.sel .av { background: var(--soft); }
+.prow__t { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow__g { justify-self: end; }
+.prow__g .grade { height: 22px; font-size: 11.5px; padding: 0 8px; }
+.prow__s { font-size: 12.5px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow__d { justify-self: end; font-size: 12px; color: var(--mute); white-space: nowrap; font-weight: 500; font-variant-numeric: tabular-nums; }
+.prow__d.late { color: var(--danger); font-weight: 600; }
+.pv { position: sticky; top: 60px; max-height: calc(100vh - 76px); overflow: auto; padding: 22px 24px; }
+@media (max-width: 1100px) {
+  .split { grid-template-columns: 1fr; }
+  .split .pv { display: none; }
+}
+
+/* the lead itself: preview panel (C) and modal (A, B) */
+.pvx__head { display: flex; align-items: flex-start; gap: 14px; }
+.pvx__head .av { background: var(--soft); }
+.pvx__ti { flex: 1; min-width: 0; }
+.pvx__ti h2 { margin: 2px 0 0; font-size: 21px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }
+.pvx__ti p { margin: 3px 0 0; font-size: 13.5px; color: var(--mute); }
+.pvx__tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+.pvx__tags .pill .av { width: 20px; height: 20px; font-size: 8px; margin-left: -6px; background: var(--soft); }
+.pill--btn { cursor: pointer; }
+.pill--btn:hover { background: var(--soft); }
+.pvx__sla { display: flex; gap: 12px; align-items: flex-start; background: var(--soft); border-radius: 18px; padding: 12px 14px; margin-top: 14px; font-size: 13.5px; color: var(--mute); }
+.pvx__sla > svg.i { margin-top: 2px; color: var(--ink); }
+.pvx__sla b { display: block; font-size: 14.5px; color: var(--ink); font-weight: 600; }
+.pvx__sla--late { background: color-mix(in srgb, var(--danger) 8%, var(--card)); }
+.pvx__sla--late > svg.i, .pvx__sla--late b { color: var(--danger); }
+.pvx__acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
+.pvx__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.pvx__box { background: var(--soft); border-radius: 18px; padding: 14px 16px; }
+.pvx h3 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+.pvx__p { margin: 0; font-size: 13.5px; color: var(--mute); line-height: 1.5; }
+.ff__r { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; padding: 4px 0; }
+.ff__r span { color: var(--mute); }
+.ff__r b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ff__r b.neg { color: var(--danger); }
+.ff__tot { border-top: 1px solid var(--bar2); margin-top: 6px; padding-top: 9px; }
+.ff__tot span { color: var(--ink); font-weight: 600; }
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; font-size: 13.5px; margin: 0; }
+.kv dt { color: var(--mute); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.pvx__sec { margin-top: 18px; }
+.nx { display: flex; align-items: center; gap: 12px; background: var(--soft); border-radius: 16px; padding: 10px 10px 10px 14px; font-size: 13.5px; }
+.nx__t { flex: 1; min-width: 0; }
+.nx__t b { display: block; font-weight: 600; }
+.nx__t small { color: var(--mute); font-size: 12.5px; }
+.nx--none .nx__t { color: var(--mute); }
+.tl { list-style: none; margin: 0; padding: 0; }
+.tl li { position: relative; padding: 0 0 12px 22px; font-size: 13.5px; }
+.tl li::before { content: ""; position: absolute; left: 4px; top: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+.tl li::after { content: ""; position: absolute; left: 8px; top: 17px; bottom: 2px; width: 1.5px; background: var(--bar2); }
+.tl li:last-child { padding-bottom: 0; }
+.tl li:last-child::after { display: none; }
+.tl b { display: block; font-weight: 600; }
+.tl small { display: block; color: var(--mute); font-size: 12.5px; }
+.pvx__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.pvx__foot .sp { flex: 1; }
+.pvx__hint { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mute); }
+.pvm { width: min(780px, 100%); }
+
+/* loading skeletons */
+.sk-tabs { display: flex; gap: 6px; margin-bottom: 14px; overflow: hidden; }
+.sk-row { display: flex; align-items: center; gap: 16px; background: var(--soft); border-radius: 16px; padding: 0 18px; min-height: 62px; }
+.sk-col { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+
+/* phone */
+@media (max-width: 720px) {
+  .ph .btn--hero { width: 44px; padding: 0; justify-content: center; }
+  .ph .btn--hero .btn__label { display: none; }
+  .lsug__t { display: none; }
+  .rq { flex-wrap: wrap; }
+  .rq .btn { flex: 1 1 100%; }
+  .lsearch { flex: 1 1 100%; max-width: none; }
+  .tb .count { display: none; }
+  .pvx__grid { grid-template-columns: 1fr; }
+  .pvx__foot .btn--primary { flex: 1 1 100%; }
+  .pvx__foot .sp { display: none; }
+}
+</style>
+</head>
+<body>
+<script src="shared/app.js"></script>
+<script>
+(function () {
+  "use strict";
+  const I = BR.icon, E = BR.esc;
+  const NOW = Date.UTC(2026, 11, 15, 8, 40); // Tue 15 Dec 2026, 10:40 in Lusaka (UTC+2)
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  const TEAMS = {
+    b2b: [["Enterprise sales", ["Natasha Mwanza", "Lewis Chanda"]], ["SME sales", ["Mutale Banda", "Chanda Mulenga"]]],
+    school: [["Primary admissions", ["Ruth Banda", "Grace Phiri"]], ["Secondary admissions", ["Joseph Tembo"]]],
+  };
+  const people = (p) => TEAMS[p].flatMap((t) => t[1]);
+
+  // LeadChannel values from prisma/schema.prisma, with the label and icon the list shows
+  const CH = {
+    WEB_FORM: ["Web form", "globe"], EMAIL: ["Email", "mail"], SMS: ["SMS", "sms"], WHATSAPP: ["WhatsApp", "whatsapp"],
+    PHONE: ["Phone", "phone"], EVENT: ["Event", "calendar"], REFERRAL: ["Referral", "users"], ADS: ["Ads", "megaphone"],
+    LINKEDIN: ["LinkedIn", "link"], FACEBOOK: ["Facebook", "users"], IMPORT: ["Import", "upload"], CHAT: ["Website chat", "message"],
+  };
+  const ST = {
+    NEW: { label: "New" },
+    CONTACTED: { label: "Contacted", ic: "reply" },
+    QUALIFIED: { label: "Qualified", ic: "check" },
+    NURTURE: { label: "Nurture", ic: "snooze" },
+    CONVERTED: { label: "Converted", ic: "checkCircle", closed: true },
+    DISQUALIFIED: { label: "Disqualified", ic: "x", closed: true },
+  };
+  const GN = { PLATINUM: "Platinum", GOLD: "Gold", SILVER: "Silver", BRONZE: "Bronze" };
+  const COLS = ["NEW", "CONTACTED", "QUALIFIED", "NURTURE"];
+
+  // age and due are minutes (due: until the first reply is due; negative = overdue). replied: minutes to first reply.
+  const DATA = {
+    b2b: [
+      { id: 1, company: "Chongwe Cold Chain", contact: "Mutale Bwalya", role: "Operations manager", sector: "Logistics", channel: "WEB_FORM", source: "Website: Get a quote", status: "NEW", grade: "GOLD", fit: 74, owner: null, age: 190, due: -70, email: "mutale@chongwecold.co.zm", phone: "+260 97 555 0142",
+        factors: [["Logistics, a sector you win in", 20], ["Asked for a quote", 18], ["40 to 120 staff", 16], ["In your coverage area", 12], ["Senior contact", 8]] },
+      { id: 2, company: "Kasama Water Board", contact: "Joseph Lungu", role: "Procurement officer", sector: "Government", channel: "EMAIL", source: "Inbound email", status: "NEW", grade: "SILVER", fit: 52, owner: null, age: 270, due: -150, email: "j.lungu@kasamawater.gov.zm", phone: "+260 96 555 0187",
+        factors: [["Large organisation", 20], ["Asked for a tender pack", 18], ["Government buyer", 14], ["Contact works in procurement", 6], ["Outside your main area", -6]] },
+      { id: 3, company: "Solwezi Mine Services", contact: "Agnes Phiri", role: "Head of IT", sector: "Mining", channel: "LINKEDIN", source: "LinkedIn post: Site connectivity", status: "NEW", grade: "GOLD", fit: 77, owner: null, age: 45, due: 75, email: "agnes.phiri@solwezims.co.zm", phone: "+260 95 555 0114",
+        factors: [["Mining, a sector you win in", 20], ["200 to 500 staff", 17], ["Senior contact", 15], ["Asked for a site survey", 15], ["In your coverage area", 10]] },
+      { id: 4, company: "Kafue Gorge Renewables", contact: "Daniel Mumba", role: "Finance director", sector: "Energy", channel: "SMS", source: "SMS shortcode 4040", status: "NEW", grade: "PLATINUM", fit: 86, owner: "Natasha Mwanza", age: 70, due: 50, email: "dmumba@kgrenewables.co.zm", phone: "+260 97 555 0163",
+        factors: [["Energy, a sector you win in", 20], ["Finance director", 18], ["200 to 500 staff", 18], ["Asked for pricing", 18], ["Partner of an existing customer", 12]] },
+      { id: 5, company: "Mulungushi Agro Processors", contact: "Chipo Mwale", role: "Owner", sector: "Agriculture", channel: "WHATSAPP", source: "WhatsApp", status: "NEW", grade: "BRONZE", fit: 31, owner: null, age: 20, due: 100, email: "", phone: "+260 96 555 0129",
+        factors: [["Asked about prices", 15], ["Owner is the contact", 12], ["In your coverage area", 5], ["Under 20 staff", 4], ["No email address", -5]] },
+      { id: 6, company: "Lusaka Print Hub", contact: "Faith Mumba", role: "Office manager", sector: "Retail", channel: "CHAT", source: "Website chat", status: "NEW", grade: null, fit: null, owner: null, age: 5, due: 115, email: "faith@lusakaprinthub.co.zm", phone: "", factors: [] },
+      { id: 7, company: "Mfuwe Microfinance", contact: "Ireen Banda", role: "Head of operations", sector: "Banking", channel: "REFERRAL", source: "Referred by Kopala Ledger", status: "CONTACTED", grade: "GOLD", fit: 68, owner: "Mutale Banda", age: 2880, due: null, replied: 42, email: "ireen.banda@mfuwemf.co.zm", phone: "+260 97 555 0105",
+        next: { t: "Send the branch connectivity proposal", due: "Thu 17 Dec" },
+        factors: [["Banking, a sector you win in", 20], ["Came through a referral", 15], ["12 branches", 15], ["Senior contact", 10], ["In your coverage area", 8]] },
+      { id: 8, company: "Mansa Solar Co-op", contact: "Peter Chanda", role: "Chairperson", sector: "Energy", channel: "EVENT", source: "Lusaka Energy Expo", status: "CONTACTED", grade: "SILVER", fit: 49, owner: "Natasha Mwanza", age: 5760, due: null, replied: 185, email: "peter@mansasolar.coop", phone: "+260 96 555 0158",
+        next: { t: "Call back about the site visit", due: "Today 15:00" },
+        factors: [["Energy, a sector you win in", 20], ["Asked for references", 12], ["Met at an event", 12], ["20 to 50 staff", 10], ["Co-operative: slower decisions", -5]] },
+      { id: 9, company: "Ndola Fresh Produce", contact: "Brian Zulu", role: "Buying manager", sector: "Retail", channel: "ADS", source: "Facebook ad: Fibre for shops", status: "CONTACTED", grade: "SILVER", fit: 46, owner: "Lewis Chanda", age: 1440, due: null, replied: 25, email: "brian.zulu@ndolafresh.co.zm", phone: "+260 97 555 0176", next: null,
+        factors: [["Clicked a pricing ad", 14], ["6 shops", 14], ["In your coverage area", 10], ["Retail, a mid fit for you", 8]] },
+      { id: 10, company: "Kopala Ledger", contact: "Bupe Mulenga", role: "Chief executive", sector: "Banking", channel: "EVENT", source: "Fintech breakfast, Nov 2026", status: "QUALIFIED", grade: "GOLD", fit: 71, owner: "Lewis Chanda", age: 8640, due: null, replied: 70, email: "bupe@kopalaledger.co.zm", phone: "+260 95 555 0133",
+        next: { t: "Demo for their IT team", due: "Fri 18 Dec" },
+        factors: [["Banking, a sector you win in", 20], ["Chief executive", 18], ["Budget confirmed", 18], ["In your coverage area", 10], ["Met at an event", 5]] },
+      { id: 11, company: "Copperbelt Haulage", contact: "Musonda Kalaba", role: "Fleet director", sector: "Logistics", channel: "PHONE", source: "Inbound call", status: "QUALIFIED", grade: "PLATINUM", fit: 88, owner: "Natasha Mwanza", age: 7200, due: null, replied: 5, email: "m.kalaba@cbhaulage.co.zm", phone: "+260 96 555 0191",
+        next: { t: "Send the fleet tracking quote", due: "Wed 16 Dec" },
+        factors: [["Logistics, a sector you win in", 20], ["300 trucks", 20], ["Budget confirmed", 18], ["Called in themselves", 15], ["Director", 15]] },
+      { id: 12, company: "Chipata Clinics Trust", contact: "Esther Daka", role: "Administrator", sector: "Health", channel: "WEB_FORM", source: "Website: Contact us", status: "QUALIFIED", grade: "GOLD", fit: 65, owner: "Chanda Mulenga", age: 12960, due: null, replied: 95, email: "edaka@chipataclinics.org.zm", phone: "+260 97 555 0120",
+        next: { t: "Visit the Chipata site", due: "Mon 21 Dec" },
+        factors: [["8 clinics", 18], ["Asked for a quote", 16], ["Grant-funded budget", 15], ["Partner covers Eastern Province", 10], ["Contact can sign small orders", 6]] },
+      { id: 13, company: "Livingstone Lodges Group", contact: "Thandiwe Sakala", role: "General manager", sector: "Hospitality", channel: "WEB_FORM", source: "Website: Get a quote", status: "NURTURE", grade: "SILVER", fit: 44, owner: "Mutale Banda", age: 30240, due: null, replied: 160, revisit: "15 Jan 2027", reason: "Budget opens in the new year", email: "thandiwe@livingstonelodges.co.zm", phone: "+260 97 555 0137",
+        factors: [["Asked for a quote", 14], ["4 lodges", 14], ["General manager", 12], ["Tourism, a mid fit for you", 8], ["Outside your main area", -4]] },
+      { id: 14, company: "Kabwe Builders Supply", contact: "Moses Ngoma", role: "Director", sector: "Construction", channel: "IMPORT", source: "Expo list, Oct 2026", status: "NURTURE", grade: "BRONZE", fit: 28, owner: "Chanda Mulenga", age: 48960, due: null, replied: 1440, revisit: "2 Feb 2027", reason: "Waiting for the new depot to open", email: "moses@kabwebuilders.co.zm", phone: "+260 96 555 0102",
+        factors: [["Director", 12], ["2 depots", 8], ["Construction, a low fit for you", 6], ["In your coverage area", 6], ["From a bought list", -4]] },
+      { id: 15, company: "Mpika Grain Traders", contact: "Mercy Sinkala", role: "Finance manager", sector: "Agriculture", channel: "REFERRAL", source: "Referred by Mansa Solar Co-op", status: "CONVERTED", grade: "GOLD", fit: 70, owner: "Lewis Chanda", age: 20160, due: null, replied: 30, email: "mercy@mpikagrain.co.zm", phone: "+260 97 555 0148",
+        factors: [["Budget confirmed", 18], ["Came through a referral", 15], ["Finance manager", 15], ["30 depots", 14], ["In your coverage area", 8]] },
+      { id: 16, company: "Itezhi Fisheries", contact: "John Hamoonga", role: "Owner", sector: "Agriculture", channel: "WEB_FORM", source: "Website", status: "DISQUALIFIED", grade: "BRONZE", fit: 22, owner: "Mutale Banda", age: 25920, due: null, replied: 240, reason: "No budget this year", email: "john@itezhifish.co.zm", phone: "+260 96 555 0166",
+        factors: [["Asked about prices", 14], ["Owner is the contact", 10], ["Under 20 staff", 4], ["Outside your main area", -6]] },
+    ],
+    school: [
+      { id: 1, company: "Mwale family", contact: "Esther Mwale", role: "Mother", sector: "Primary, Grade 3", channel: "WHATSAPP", source: "WhatsApp", status: "NEW", grade: "GOLD", fit: 72, owner: null, age: 160, due: -40, email: "esther.mwale@zedmail.co.zm", phone: "+260 97 555 0171",
+        factors: [["Grade 3 has places", 20], ["Sibling already at the school", 18], ["Lives within 10 km", 14], ["Asked about fees", 12], ["Wants a January start", 8]] },
+      { id: 2, company: "Chirwa family", contact: "Patrick Chirwa", role: "Father", sector: "Secondary, Form 1", channel: "WEB_FORM", source: "Website: Apply now", status: "NEW", grade: "SILVER", fit: 55, owner: null, age: 240, due: -120, email: "pchirwa@zedmail.co.zm", phone: "+260 96 555 0124",
+        factors: [["Form 1 has places", 20], ["Wants a January start", 15], ["Started an application", 15], ["Lives within 10 km", 10], ["Fees not discussed yet", -5]] },
+      { id: 3, company: "Nkonde family", contact: "Mercy Nkonde", role: "Mother", sector: "Early years, Reception", channel: "PHONE", source: "Front desk call", status: "NEW", grade: "GOLD", fit: 66, owner: "Ruth Banda", age: 60, due: 60, email: "mercy.nkonde@zedmail.co.zm", phone: "+260 97 555 0139",
+        factors: [["Reception has places", 20], ["Called the school", 14], ["Lives within 10 km", 14], ["Asked about fees", 10], ["Wants a January start", 8]] },
+      { id: 4, company: "Sichone family", contact: "Alick Sichone", role: "Father", sector: "Primary, Grade 6", channel: "EVENT", source: "Open day, 12 Dec", status: "NEW", grade: "PLATINUM", fit: 84, owner: null, age: 30, due: 90, email: "alick.sichone@zedmail.co.zm", phone: "+260 95 555 0182",
+        factors: [["Came to the open day", 20], ["Grade 6 has places", 20], ["Sibling already at the school", 18], ["Asked about fees", 14], ["Lives within 10 km", 12]] },
+      { id: 5, company: "Hamweemba family", contact: "Lillian Hamweemba", role: "Guardian", sector: "Secondary, Form 2", channel: "EMAIL", source: "Inbound email", status: "NEW", grade: null, fit: null, owner: null, age: 10, due: 110, email: "lhamweemba@zedmail.co.zm", phone: "", factors: [] },
+      { id: 6, company: "Lungu family", contact: "Gift Lungu", role: "Father", sector: "Secondary, Form 3", channel: "REFERRAL", source: "Referred by the Daka family", status: "CONTACTED", grade: "GOLD", fit: 69, owner: "Joseph Tembo", age: 2880, due: null, replied: 20, email: "gift.lungu@zedmail.co.zm", phone: "+260 97 555 0116",
+        next: { t: "Book a campus tour", due: "Thu 17 Dec" },
+        factors: [["Form 3 has places", 18], ["Came through a referral", 16], ["Asked about fees", 13], ["Lives within 10 km", 12], ["Wants a January start", 10]] },
+      { id: 7, company: "Mbewe family", contact: "Nalukui Mbewe", role: "Mother", sector: "Primary, Grade 1", channel: "FACEBOOK", source: "Facebook ad: 2027 intake", status: "CONTACTED", grade: "SILVER", fit: 47, owner: "Grace Phiri", age: 4320, due: null, replied: 120, email: "nalukui.mbewe@zedmail.co.zm", phone: "+260 96 555 0153",
+        next: { t: "Send the fees schedule", due: "Today 14:00" },
+        factors: [["Grade 1 has places", 20], ["Clicked an intake ad", 10], ["Asked about transport", 10], ["Wants a January start", 10], ["Lives 25 km away", -3]] },
+      { id: 8, company: "Zulu family", contact: "Thomas Zulu", role: "Father", sector: "Secondary, Form 1", channel: "EVENT", source: "Open day, 12 Dec", status: "QUALIFIED", grade: "GOLD", fit: 73, owner: "Ruth Banda", age: 4320, due: null, replied: 15, email: "tzulu@zedmail.co.zm", phone: "+260 97 555 0168",
+        next: { t: "Entrance assessment", due: "Sat 19 Dec" },
+        factors: [["Came to the open day", 20], ["Form 1 has places", 18], ["Fees agreed", 17], ["Lives within 10 km", 12], ["Wants a January start", 6]] },
+      { id: 9, company: "Kunda family", contact: "Ivy Kunda", role: "Mother", sector: "Early years, Nursery", channel: "WEB_FORM", source: "Website: Contact us", status: "QUALIFIED", grade: "SILVER", fit: 58, owner: "Joseph Tembo", age: 10080, due: null, replied: 90, email: "ivy.kunda@zedmail.co.zm", phone: "+260 95 555 0107",
+        next: { t: "Campus tour", due: "Mon 21 Dec" },
+        factors: [["Nursery has places", 18], ["Fees agreed", 15], ["Asked about after-school care", 13], ["Lives within 10 km", 12]] },
+      { id: 10, company: "Mumba family", contact: "Bwalya Mumba", role: "Father", sector: "Primary, Grade 4", channel: "WHATSAPP", source: "WhatsApp", status: "NURTURE", grade: "BRONZE", fit: 34, owner: "Grace Phiri", age: 36000, due: null, replied: 300, revisit: "11 Jan 2027", reason: "Deciding after the school holidays", email: "bwalya.mumba@zedmail.co.zm", phone: "+260 97 555 0194",
+        factors: [["Grade 4 has places", 16], ["Asked about fees", 12], ["Wants a 2028 start", 10], ["Lives 30 km away", -4]] },
+      { id: 11, company: "Kasonde family", contact: "Precious Kasonde", role: "Mother", sector: "Primary, Grade 2", channel: "REFERRAL", source: "Referred by the Zulu family", status: "CONVERTED", grade: "GOLD", fit: 70, owner: "Ruth Banda", age: 17280, due: null, replied: 25, email: "precious.kasonde@zedmail.co.zm", phone: "+260 96 555 0145",
+        factors: [["Grade 2 has places", 20], ["Fees agreed", 18], ["Came through a referral", 16], ["Lives within 10 km", 16]] },
+      { id: 12, company: "Sakala family", contact: "Daniel Sakala", role: "Father", sector: "Secondary, Form 4", channel: "WEB_FORM", source: "Website", status: "DISQUALIFIED", grade: "BRONZE", fit: 20, owner: "Joseph Tembo", age: 21600, due: null, replied: 180, reason: "Moved to Kitwe", email: "dsakala@zedmail.co.zm", phone: "+260 97 555 0111",
+        factors: [["Asked about fees", 12], ["Wants a mid-year start", 10], ["Form 4 has few places", 4], ["Lives 40 km away", -6]] },
+    ],
+  };
+
+  // ---------- helpers ----------
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const first = (n) => n.split(" ")[0];
+  const byId = (s, id) => s.leads.find((l) => l.id === id);
+  const isMenu = (s, kind, id) => !!s.menu && s.menu.kind === kind && (id == null || s.menu.id === id);
+  const menu = (items, style) => `<div class="menu" role="menu" style="${style || "right:0;top:calc(100% + 8px)"}">${items}</div>`;
+  const wide = () => matchMedia("(min-width: 1101px)").matches;
+  const plural = (n, N) => (n === 1 ? N.lead : N.leads);
+  function dur(m) {
+    m = Math.abs(Math.round(m));
+    if (m < 60) return m + "m";
+    const h = Math.floor(m / 60), r = m % 60;
+    if (h < 24) return r ? `${h}h ${r}m` : `${h}h`;
+    return Math.floor(h / 24) + "d";
+  }
+  function ago(m) { return m < 60 ? m + "m" : m < 1440 ? Math.floor(m / 60) + "h" : Math.floor(m / 1440) + "d"; }
+  function lus(ms) { const d = new Date(ms + 2 * 3600e3); return { d: d.getUTCDate(), mo: d.getUTCMonth(), hh: String(d.getUTCHours()).padStart(2, "0"), mm: String(d.getUTCMinutes()).padStart(2, "0") }; }
+  function clock(minsFromNow) { const t = lus(NOW + minsFromNow * 60e3); return `${t.hh}:${t.mm}`; }
+  function when(minsAgo) {
+    const t = lus(NOW - Math.round(minsAgo) * 60e3);
+    if (t.mo === 11 && t.d === 15) return `Today ${t.hh}:${t.mm}`;
+    if (t.mo === 11 && t.d === 14) return `Yesterday ${t.hh}:${t.mm}`;
+    return `${t.d} ${MON[t.mo]}, ${t.hh}:${t.mm}`;
+  }
+  function median(a) { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y), m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); }
+  const rank = (l) => (l.status === "NEW" ? 0 : ST[l.status].closed ? 2 : 1);
+  function sortLeads(list, by) {
+    const a = list.slice();
+    if (by === "fit") return a.sort((x, y) => (y.fit ?? -1) - (x.fit ?? -1));
+    if (by === "newest") return a.sort((x, y) => x.age - y.age);
+    return a.sort((x, y) => rank(x) - rank(y) || (rank(x) === 0 ? x.due - y.due : (y.fit ?? -1) - (x.fit ?? -1)));
+  }
+  function filtered(ctx, useTab) {
+    const s = ctx.state, q = s.q.trim().toLowerCase(), me = ctx.pack.user;
+    const team = s.team ? TEAMS[ctx.packKey][s.team - 1][1] : null;
+    return s.leads.filter((l) => {
+      if (useTab !== false && (s.tab === "CLOSED" ? !ST[l.status].closed : s.tab !== "ALL" && l.status !== s.tab)) return false;
+      if (s.who === "me" && l.owner !== me) return false;
+      if (s.who === "none" && l.owner) return false;
+      if (team && !team.includes(l.owner)) return false;
+      if (q && !`${l.company} ${l.contact} ${l.email} ${l.phone}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }
+  function markContacted(l, me) {
+    if (l.status !== "NEW") return;
+    l.status = "CONTACTED"; l.replied = l.age; l.due = null;
+    if (!l.owner) l.owner = me;
+  }
+  /** Change some leads, then toast with an Undo that restores the list as it was. */
+  function change(ctx, ids, fn, msg) {
+    const s = ctx.state, snap = clone(s.leads);
+    const list = ids.map((id) => byId(s, id)).filter(Boolean);
+    list.forEach(fn);
+    ctx.toast(typeof msg === "function" ? msg(list) : msg, { undo: () => { s.leads = snap; } });
+  }
+  function moveTo(ctx, id, k) {
+    const l = byId(ctx.state, id);
+    if (!l || l.status === k) return false;
+    change(ctx, [id], (x) => {
+      if (k === "NEW") { x.status = "NEW"; x.due = 60; x.replied = null; return; }
+      if (x.status === "NEW") markContacted(x, ctx.pack.user);
+      x.status = k; x.due = null;
+      if (k === "NURTURE") { x.revisit = x.revisit || "15 Jan 2027"; x.reason = x.reason || "Set aside for now"; }
+    }, `${l.company} moved to ${ST[k].label}`);
+    return true;
+  }
+
+  // ---------- shared pieces ----------
+  function statusPill(l) {
+    const s = ST[l.status];
+    return `<span class="st${s.closed ? " st--closed" : ""}">${s.ic ? I(s.ic) : `<span class="dot"></span>`}${s.label}</span>`;
+  }
+  function dueChip(l) {
+    if (l.status === "NEW" && l.due != null) {
+      if (l.due < 0) return `<span class="due due--late">${I("alert")}Overdue ${dur(l.due)}</span>`;
+      return `<span class="due${l.due <= 60 ? " due--soon" : ""}">${I("clock")}Due in ${dur(l.due)}</span>`;
+    }
+    if (l.status === "NURTURE" && l.revisit) return `<span class="due due--done">${I("snooze")}Revisit ${E(l.revisit.replace(/ \d{4}$/, ""))}</span>`;
+    if (l.replied != null) return `<span class="due due--done">${I("check")}Replied in ${dur(l.replied)}</span>`;
+    return `<span class="due due--done">No reply yet</span>`;
+  }
+  function header(ctx) {
+    const s = ctx.state, N = ctx.N, b2b = ctx.packKey === "b2b";
+    const more = isMenu(s, "more") ? menu(`
+      <button class="mi" role="menuitem" data-act="tool" data-t="import">${I("upload")}Import CSV</button>
+      <button class="mi" role="menuitem" data-act="tool" data-t="export">${I("download")}Export CSV</button>
+      <div class="msep"></div>
+      <button class="mi" role="menuitem" data-act="tool" data-t="capture">${I("globe")}${E(N.Lead)} capture forms</button>
+      <button class="mi" role="menuitem" data-act="tool" data-t="dupes">${I("copy")}Find duplicates</button>
+      ${b2b ? `<button class="mi" role="menuitem" data-act="tool" data-t="rejected">${I("x")}Rejected suggestions</button>` : ""}`) : "";
+    return `<div class="ph">
+      <h1>${E(N.Leads)}</h1>
+      <span class="ph__sp"></span>
+      ${b2b ? `<button class="btn btn--card lsug" data-act="suggested" aria-label="10 suggested leads to review" data-fk="sug">${I("sparkles")}<span>10<span class="lsug__t"> suggested</span></span></button>` : ""}
+      <div class="rel"><button class="ib" data-act="menu" data-kind="more" aria-haspopup="menu" aria-expanded="${isMenu(s, "more")}" aria-label="More ${E(N.lead)} tools" title="More" data-fk="more">${I("more")}</button>${more}</div>
+      <button class="btn btn--hero" data-act="add" aria-label="Add ${E(N.lead)}"><span class="btn__ic">${I("plus")}</span><span class="btn__label">Add ${E(N.lead)}</span></button>
+    </div>`;
+  }
+  function tabs(ctx, base) {
+    const s = ctx.state;
+    const c = (k) => (k === "ALL" ? base.length : k === "CLOSED" ? base.filter((l) => ST[l.status].closed).length : base.filter((l) => l.status === k).length);
+    const T = [["ALL", "All"], ["NEW", "New"], ["CONTACTED", "Contacted"], ["QUALIFIED", "Qualified"], ["NURTURE", "Nurture"], ["CLOSED", "Closed"]];
+    return `<div class="tabs tabs--soft ltabs" role="tablist" aria-label="Status">${T.map(([k, t]) => `<button class="tab${s.tab === k ? " on" : ""}" role="tab" aria-selected="${s.tab === k}" data-act="tab" data-v="${k}" data-fk="tab-${k}">${t}<span class="tab__n">${c(k)}</span></button>`).join("")}</div>`;
+  }
+  function searchBox(ctx, onCard) {
+    const N = ctx.N, what = ctx.packKey === "b2b" ? "company" : N.account.toLowerCase();
+    return `<label class="search lsearch${onCard ? " search--card" : ""}">${I("search")}<input id="q" data-input="q" value="${E(ctx.state.q)}" placeholder="Search ${E(what)}, ${E(N.contact.toLowerCase())} or email" aria-label="Search ${E(N.leads)}" autocomplete="off"></label>`;
+  }
+  function whoSeg(ctx, onCard) {
+    const s = ctx.state, un = s.leads.filter((l) => !l.owner && !ST[l.status].closed).length;
+    return `<div class="seg${onCard ? " seg--card" : ""}" role="group" aria-label="Owner">${[["all", "Everyone"], ["me", "Mine"], ["none", "Unassigned"]].map(([k, t]) => `<button class="${s.who === k ? "on" : ""}" aria-pressed="${s.who === k}" data-act="who" data-v="${k}" data-fk="who-${k}">${t}${k === "none" && un ? `<span class="segn">${un}</span>` : ""}</button>`).join("")}</div>`;
+  }
+  function teamPill(ctx, onCard) {
+    const s = ctx.state, teams = TEAMS[ctx.packKey], label = s.team ? teams[s.team - 1][0] : "All teams";
+    const opts = [[0, "All teams"]].concat(teams.map((t, i) => [i + 1, t[0]]));
+    const m = isMenu(s, "team") ? menu(opts.map(([v, t]) => `<button class="mi${s.team === v ? " on" : ""}" role="menuitemradio" aria-checked="${s.team === v}" data-act="team" data-v="${v}">${E(t)}${s.team === v ? `<small>${I("check")}</small>` : ""}</button>`).join(""), "left:0;top:calc(100% + 8px)") : "";
+    return `<div class="rel"><button class="fpill${onCard ? " fpill--card" : ""}" data-act="menu" data-kind="team" aria-haspopup="menu" aria-expanded="${isMenu(s, "team")}" data-fk="team">${I("users")}${E(label)}${I("chevDown")}</button>${m}</div>`;
+  }
+  const SORTS = [["reply", "Reply first", "New ones by reply-by time, then best fit"], ["fit", "Best fit", "Highest fit score first"], ["newest", "Newest", "Most recent first"]];
+  function sortPill(ctx) {
+    const s = ctx.state, cur = SORTS.find((x) => x[0] === s.sort);
+    const m = isMenu(s, "sort") ? menu(SORTS.map(([k, t, h]) => `<button class="mi${s.sort === k ? " on" : ""}" role="menuitemradio" aria-checked="${s.sort === k}" data-act="sort" data-v="${k}"><span class="mi__grow">${t}<small class="mi__h">${h}</small></span>${s.sort === k ? I("check") : ""}</button>`).join("")) : "";
+    return `<div class="rel"><button class="fpill" data-act="menu" data-kind="sort" aria-haspopup="menu" aria-expanded="${isMenu(s, "sort")}" aria-label="Sort: ${cur[1]}" data-fk="sort">${I("chevUpDown")}${cur[1]}</button>${m}</div>`;
+  }
+  function ownerPill(ctx) {
+    const s = ctx.state, teams = TEAMS[ctx.packKey];
+    const label = s.who === "me" ? "Mine" : s.who === "none" ? "Unassigned" : s.team ? teams[s.team - 1][0] : "Everyone";
+    const row = (who, team, t) => { const on = s.who === who && s.team === team; return `<button class="mi${on ? " on" : ""}" role="menuitemradio" aria-checked="${on}" data-act="ownerPick" data-who="${who}" data-team="${team}">${E(t)}${on ? `<small>${I("check")}</small>` : ""}</button>`; };
+    const m = isMenu(s, "owner") ? menu(row("all", 0, "Everyone") + row("me", 0, "Mine") + row("none", 0, "Unassigned") + `<div class="msep"></div>` + teams.map((t, i) => row("all", i + 1, t[0])).join(""), "left:0;top:calc(100% + 8px)") : "";
+    return `<div class="rel"><button class="fpill" data-act="menu" data-kind="owner" aria-haspopup="menu" aria-expanded="${isMenu(s, "owner")}" data-fk="owner">${I("users")}${E(label)}${I("chevDown")}</button>${m}</div>`;
+  }
+  function ownerCell(l, ctx) {
+    const s = ctx.state, me = ctx.pack.user, open = isMenu(s, "assign", l.id);
+    const m = open ? menu(`<div class="mi mi--title">Owner of ${E(l.company)}</div>` + people(ctx.packKey).map((n) => `<button class="mi${n === l.owner ? " on" : ""}" role="menuitemradio" aria-checked="${n === l.owner}" data-act="assign" data-id="${l.id}" data-name="${E(n)}">${BR.avatar(n, 24)}${E(n)}${n === me ? "<small>You</small>" : ""}</button>`).join("") + (l.owner ? `<div class="msep"></div><button class="mi" role="menuitem" data-act="assign" data-id="${l.id}" data-name="">${I("x")}Unassign</button>` : ""), "left:0;top:calc(100% + 6px)") : "";
+    const btn = l.owner
+      ? `<button class="own" data-act="menu" data-kind="assign" data-id="${l.id}" aria-haspopup="menu" aria-expanded="${open}" aria-label="Owner: ${E(l.owner)}. Change owner" title="${E(l.owner)}" data-fk="own${l.id}">${BR.avatar(l.owner, 24)}<span class="own-name">${E(first(l.owner))}</span></button>`
+      : `<button class="assign" data-act="menu" data-kind="assign" data-id="${l.id}" aria-haspopup="menu" aria-expanded="${open}" aria-label="Assign an owner to ${E(l.company)}" title="Assign" data-fk="own${l.id}"><span class="assign__c">${I("plus")}</span><span class="own-name">Assign</span></button>`;
+    return `<span class="rel">${btn}${m}</span>`;
+  }
+  function emptyState(ctx) {
+    const N = ctx.N;
+    return `<div class="state"><div class="state__ic">${I("target")}</div><h3>No ${E(N.leads)} yet</h3><p>New ${E(N.leads)} arrive here from your web form, WhatsApp, email and events. You can also add one by hand or import a list.</p><div class="state__acts"><button class="btn btn--primary" data-act="tool" data-t="capture">${I("globe")}Set up ${E(N.lead)} capture</button><button class="btn btn--tertiary" data-act="tool" data-t="import">${I("upload")}Import CSV</button></div></div>`;
+  }
+  function errorState(ctx) {
+    return `<div class="state state--error" role="alert"><div class="state__ic">${I("alert")}</div><h3>We could not load your ${E(ctx.N.leads)}</h3><p>This is usually a dropped connection. Nothing you saved is lost.</p><div class="state__acts"><button class="btn btn--primary" data-act="retry">${I("refresh")}Try again</button></div></div>`;
+  }
+  function noResults(ctx) {
+    const s = ctx.state, N = ctx.N;
+    if (s.q.trim()) return `<div class="state"><div class="state__ic">${I("search")}</div><h3>No ${E(N.leads)} match "${E(s.q.trim())}"</h3><p>Check the spelling, or search by email or phone number.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="clearSearch">Clear search</button></div></div>`;
+    return `<div class="state"><div class="state__ic">${I("inbox")}</div><h3>Nothing here</h3><p>No ${E(N.leads)} match these filters.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="resetFilters">Show all ${E(N.leads)}</button></div></div>`;
+  }
+  const sk = (w, h, cls) => `<span class="skel${cls ? " " + cls : ""}" style="width:${w};height:${h}px"></span>`;
+  const skTabs = () => `<div class="sk-tabs" aria-hidden="true">${[56, 70, 104, 98, 92, 80].map((w) => sk(w + "px", 36)).join("")}</div>`;
+  const skRows = (n) => `<div class="lrows" aria-busy="true" aria-label="Loading">${Array.from({ length: n }, (_, i) => `<div class="sk-row">${sk("32px", 32, "skel--on-soft")}<span class="sk-col">${sk(34 + (i % 3) * 9 + "%", 12, "skel--on-soft")}${sk(20 + (i % 2) * 9 + "%", 10, "skel--on-soft")}</span>${sk("84px", 24, "skel--on-soft hide-sm")}${sk("112px", 24, "skel--on-soft")}${sk("60px", 12, "skel--on-soft hide-sm")}</div>`).join("")}</div>`;
+
+  // ---------- the lead itself (preview panel in C, modal in A and B) ----------
+  function timeline(l, ctx) {
+    const N = ctx.N, ch = CH[l.channel], ev = [];
+    ev.push([l.age, `Came in via ${ch[0]}`, l.source]);
+    if (l.grade) ev.push([Math.max(l.age - 1, 0), `Scored ${GN[l.grade]} · ${l.fit}`, "From your fit rules"]);
+    if (l.replied != null) ev.push([l.age - l.replied, `First reply by ${l.owner ? first(l.owner) : "the team"}`, `${dur(l.replied)} after it came in`]);
+    const later = l.replied != null ? Math.round((l.age - l.replied) / 2) : 0;
+    if (l.status === "QUALIFIED") ev.push([later, "Marked as qualified", ""]);
+    if (l.status === "NURTURE") ev.push([later, "Moved to nurture", l.reason || ""]);
+    if (l.status === "CONVERTED") ev.push([later, `Converted to ${N.deal.toLowerCase()}`, ""]);
+    if (l.status === "DISQUALIFIED") ev.push([later, "Disqualified", l.reason || ""]);
+    ev.sort((a, b) => a[0] - b[0]);
+    return `<ol class="tl">${ev.map(([m, t, d]) => `<li><b>${E(t)}</b><small>${when(m)}${d ? " · " + E(d) : ""}</small></li>`).join("")}</ol>`;
+  }
+  function footer(l, ctx) {
+    const N = ctx.N, id = l.id, deal = E(N.deal.toLowerCase());
+    const dq = `<button class="btn btn--ghost btn--sm" data-act="disqualify" data-id="${id}">${I("x")}Disqualify</button>`;
+    const nu = `<button class="btn btn--tertiary btn--sm" data-act="nurture" data-id="${id}">${I("snooze")}Nurture</button>`;
+    switch (l.status) {
+      case "NEW": return `${dq}${nu}<span class="sp"></span><button class="btn btn--primary" data-act="contacted" data-id="${id}">${I("check")}Mark as contacted</button>`;
+      case "CONTACTED": return `${dq}${nu}<span class="sp"></span><button class="btn btn--tertiary" data-act="qualify" data-id="${id}">Mark as qualified</button><button class="btn btn--primary" data-act="convert" data-id="${id}">${I("arrowUpRight")}Convert to ${deal}</button>`;
+      case "QUALIFIED": return `${dq}${nu}<span class="sp"></span><button class="btn btn--primary" data-act="convert" data-id="${id}">${I("arrowUpRight")}Convert to ${deal}</button>`;
+      case "NURTURE": return `${dq}<span class="pvx__hint">${I("snooze")}Revisit ${E(l.revisit || "")}: ${E(l.reason || "")}</span><span class="sp"></span><button class="btn btn--primary" data-act="wake" data-id="${id}">Bring back now</button>`;
+      case "CONVERTED": return `<span class="pvx__hint">${I("checkCircle")}Converted to ${deal}</span><span class="sp"></span><button class="btn btn--primary" data-act="full" data-id="${id}">Open the ${deal}</button>`;
+      default: return `<span class="pvx__hint">${I("x")}Disqualified: ${E(l.reason || "No reason given")}</span><span class="sp"></span><button class="btn btn--tertiary" data-act="wake" data-id="${id}">Reopen</button>`;
+    }
+  }
+  function preview(l, ctx, mode) {
+    const N = ctx.N, ch = CH[l.channel], tid = "pvt-" + mode, closed = ST[l.status].closed;
+    const top = mode === "panel"
+      ? `<button class="ib ib--soft" data-act="full" data-id="${l.id}" aria-label="Open the full ${E(N.lead)} record" title="Open the full record">${I("arrowUpRight")}</button>`
+      : `<button class="ib ib--soft dlg__x" data-act="close" aria-label="Close" data-fk="close">${I("x")}</button>`;
+    let sla = "";
+    if (l.status === "NEW" && l.due != null) {
+      sla = l.due < 0
+        ? `<div class="pvx__sla pvx__sla--late">${I("alert")}<span><b>First reply overdue by ${dur(l.due)}</b>It was due at ${clock(l.due)}. Reply now, or hand it to someone who can.</span></div>`
+        : `<div class="pvx__sla">${I("clock")}<span><b>First reply due in ${dur(l.due)}</b>Reply by ${clock(l.due)} to stay inside your response time.</span></div>`;
+    }
+    const reach = [
+      l.phone ? `<button class="btn btn--tertiary btn--sm" data-act="call" data-id="${l.id}">${I("phone")}Call</button>` : "",
+      l.phone ? `<button class="btn btn--tertiary btn--sm" data-act="message" data-id="${l.id}">${I("whatsapp")}WhatsApp</button>` : "",
+      l.email ? `<button class="btn btn--tertiary btn--sm" data-act="email" data-id="${l.id}">${I("mail")}Email</button>` : "",
+      `<button class="btn btn--tertiary btn--sm" data-act="note" data-id="${l.id}">${I("pencil")}Log a note</button>`,
+    ].join("");
+    const fit = l.fit == null
+      ? `<p class="pvx__p">Not scored yet. The score appears once the email or phone number has been checked.</p>`
+      : `<div class="ff">${l.factors.map(([t, p]) => `<div class="ff__r"><span>${E(t)}</span><b class="${p < 0 ? "neg" : ""}">${p < 0 ? "−" : "+"}${Math.abs(p)}</b></div>`).join("")}<div class="ff__r ff__tot"><span>Fit score</span><b>${l.fit} of 100</b></div></div>`;
+    const kv = [["Email", l.email || "Not given"], ["Phone", l.phone || "Not given"], [N.Sector, l.sector], ["Came in via", ch[0]], ["Source", l.source], ["Created", when(l.age)]];
+    const next = closed ? "" : `<section class="pvx__sec"><h3>Next step</h3>${l.next
+      ? `<div class="nx">${I("tasks")}<div class="nx__t"><b>${E(l.next.t)}</b><small>${E(l.next.due)}${l.owner ? " · " + E(first(l.owner)) : ""}</small></div><button class="btn btn--card btn--sm" data-act="taskDone" data-id="${l.id}">${I("check")}Done</button></div>`
+      : `<div class="nx nx--none"><span class="nx__t">No next step yet.</span><button class="btn btn--card btn--sm" data-act="addTask" data-id="${l.id}">${I("plus")}Add a task</button></div>`}</section>`;
+    const ownerTag = l.owner
+      ? `<span class="pill">${BR.avatar(l.owner, 24)}${E(l.owner)}</span>`
+      : `<button class="pill pill--btn" data-act="assign" data-id="${l.id}" data-name="${E(ctx.pack.user)}">${I("plus")}Assign to me</button>`;
+    return `<div class="pvx">
+      <div class="pvx__head">
+        ${BR.avatar(l.company, 48)}
+        <div class="pvx__ti"><h2 id="${tid}">${E(l.company)}</h2><p>${E(l.contact)}${l.role ? ", " + E(l.role) : ""} · ${E(l.sector)}</p></div>
+        ${top}
+      </div>
+      <div class="pvx__tags">${statusPill(l)}${BR.grade(l.grade, l.fit)}${ownerTag}</div>
+      ${sla}
+      ${closed ? "" : `<div class="pvx__acts">${reach}</div>`}
+      <div class="pvx__grid">
+        <section class="pvx__box"><h3>${l.grade ? `Why ${GN[l.grade]} · ${l.fit}` : "Fit score"}</h3>${fit}</section>
+        <section class="pvx__box"><h3>Details</h3><dl class="kv">${kv.map(([k, v]) => `<dt>${E(k)}</dt><dd>${E(v)}</dd>`).join("")}</dl></section>
+      </div>
+      ${next}
+      <section class="pvx__sec"><h3>Activity</h3>${timeline(l, ctx)}</section>
+      <div class="pvx__foot">${footer(l, ctx)}</div>
+    </div>`;
+  }
+  function modal(ctx) {
+    const s = ctx.state;
+    if (s.open == null) return "";
+    const l = byId(s, s.open);
+    if (!l) return "";
+    return `<div class="scrim"><div class="modal pvm" role="dialog" aria-modal="true" aria-labelledby="pvt-modal">${preview(l, ctx, "modal")}</div></div>`;
+  }
+
+  // ---------- A. Respond first ----------
+  function replyStrip(ctx) {
+    const s = ctx.state, N = ctx.N;
+    const waiting = s.leads.filter((l) => l.status === "NEW");
+    const late = waiting.filter((l) => l.due < 0).length;
+    const med = median(s.leads.map((l) => l.replied).filter((x) => x != null));
+    if (!waiting.length) return `<div class="rq" role="status"><span class="rq__ic">${I("checkCircle")}</span><div class="rq__t"><b>Every new ${E(N.lead)} has had a first reply</b>Median first reply this month: ${dur(med)}.</div></div>`;
+    return `<div class="rq" role="status">
+      <span class="rq__ic">${I(late ? "alert" : "clock")}</span>
+      <div class="rq__t"><b>${waiting.length} new ${E(plural(waiting.length, N))} waiting for a first reply</b>${late ? `${late} ${late === 1 ? "is" : "are"} past the reply-by time. ` : ""}Median first reply this month: ${dur(med)}.</div>
+      <button class="btn" data-act="replyOldest" data-fk="rq">${late ? "Open the most overdue" : "Open the next one"}${I("arrowRight")}</button>
+    </div>`;
+  }
+  function bulkBar(ctx) {
+    const n = ctx.state.sel.length;
+    return `<div class="tb bulk" role="toolbar" aria-label="Bulk actions">
+      <button class="check on" data-act="clearSel" role="checkbox" aria-checked="true" aria-label="Clear selection" data-fk="bulkclear">${I("check")}</button>
+      <b class="bulk__n">${n} selected</b>
+      <button class="btn btn--tertiary btn--sm" data-act="bulkMe">${I("user")}Assign to me</button>
+      <button class="btn btn--tertiary btn--sm" data-act="bulkContacted">${I("reply")}Mark contacted</button>
+      <button class="btn btn--tertiary btn--sm" data-act="bulkSeq">${I("send")}Add to a sequence</button>
+      <span class="tb__sp"></span>
+      <button class="btn btn--ghost btn--sm" data-act="clearSel">Clear</button>
+    </div>`;
+  }
+  function rowMenu(l, ctx) {
+    if (!isMenu(ctx.state, "row", l.id)) return "";
+    return menu(`<div class="mi mi--title">${E(l.company)}</div>
+      <button class="mi" role="menuitem" data-act="open" data-id="${l.id}" data-fk="row${l.id}">${I("eye")}Open</button>
+      ${l.phone ? `<button class="mi" role="menuitem" data-act="call" data-id="${l.id}">${I("phone")}Call ${E(first(l.contact))}</button>` : ""}
+      ${l.phone ? `<button class="mi" role="menuitem" data-act="message" data-id="${l.id}">${I("whatsapp")}Message on WhatsApp</button>` : ""}
+      ${l.status === "NEW" ? `<button class="mi" role="menuitem" data-act="contacted" data-id="${l.id}">${I("check")}Mark as contacted</button>` : ""}
+      ${l.owner !== ctx.pack.user ? `<button class="mi" role="menuitem" data-act="assign" data-id="${l.id}" data-name="${E(ctx.pack.user)}">${I("user")}Assign to me</button>` : ""}`);
+  }
+  function rowA(l, ctx) {
+    const s = ctx.state, sel = s.sel.includes(l.id), ch = CH[l.channel];
+    return `<div class="lrow${sel ? " sel" : ""}" data-act="open" data-id="${l.id}" tabindex="0" data-fk="row${l.id}" aria-label="${E(l.company)}, ${ST[l.status].label}">
+      <span class="c-sel"><button class="check${sel ? " on" : ""}" data-act="toggle" data-id="${l.id}" role="checkbox" aria-checked="${sel}" aria-label="Select ${E(l.company)}" data-fk="sel${l.id}">${sel ? I("check") : ""}</button></span>
+      <span class="c-lead">${BR.avatar(l.company)}<span class="cell-main"><b>${E(l.company)}</b><small>${E(l.contact)}<span class="sm-sector"> · ${E(l.sector)}</span><span class="sm-status"> · ${ST[l.status].label}</span></small></span></span>
+      <span class="c-meta">
+        <span class="c-fit">${BR.grade(l.grade, l.fit)}</span>
+        <span class="c-st">${statusPill(l)}</span>
+        <span class="c-due">${dueChip(l)}</span>
+        <span class="c-via"><span class="ch-ic">${I(ch[1])}</span><span class="cell-main"><b>${ch[0]}</b><small>${E(l.source)}</small></span></span>
+        <span class="c-own">${ownerCell(l, ctx)}</span>
+      </span>
+      <span class="c-end">
+        <span class="age" title="Came in ${when(l.age)}">${ago(l.age)}</span>
+        <span class="acts">
+          ${l.phone ? `<button class="ib ib--sm" data-act="call" data-id="${l.id}" aria-label="Call ${E(l.contact)}" title="Call">${I("phone")}</button>` : ""}
+          ${l.phone ? `<button class="ib ib--sm" data-act="message" data-id="${l.id}" aria-label="WhatsApp ${E(l.contact)}" title="WhatsApp">${I("whatsapp")}</button>` : `<button class="ib ib--sm" data-act="email" data-id="${l.id}" aria-label="Email ${E(l.contact)}" title="Email">${I("mail")}</button>`}
+          ${l.status === "NEW" ? `<button class="ib ib--sm" data-act="contacted" data-id="${l.id}" aria-label="Mark ${E(l.company)} as contacted" title="Mark as contacted">${I("check")}</button>` : ""}
+        </span>
+        <span class="c-more rel"><button class="ib ib--sm" data-act="menu" data-kind="row" data-id="${l.id}" aria-haspopup="menu" aria-expanded="${isMenu(s, "row", l.id)}" aria-label="Actions for ${E(l.company)}" data-fk="more${l.id}">${I("more")}</button>${rowMenu(l, ctx)}</span>
+      </span>
+    </div>`;
+  }
+  function renderA(ctx) {
+    const s = ctx.state, N = ctx.N, v = ctx.view;
+    if (v === "loading") return header(ctx) + `<section class="card">${skTabs()}<div class="tb">${sk("300px", 40)}${sk("250px", 40, "hide-sm")}</div>${skRows(7)}</section>`;
+    if (v === "empty") return header(ctx) + `<section class="card">${emptyState(ctx)}</section>`;
+    if (v === "error") return header(ctx) + `<section class="card">${errorState(ctx)}</section>`;
+    const base = filtered(ctx, false);
+    const list = sortLeads(filtered(ctx), s.sort);
+    const all = list.length > 0 && list.every((l) => s.sel.includes(l.id));
+    const head = `<div class="lhead">
+      <span class="c-sel"><button class="check${all ? " on" : ""}" data-act="selAll" role="checkbox" aria-checked="${all}" aria-label="Select all ${E(N.leads)} in this view" data-fk="selall">${all ? I("check") : ""}</button></span>
+      <span>${E(N.Lead)}</span><span class="c-fit">Fit</span><span class="c-st">Status</span><span class="c-due">First reply</span><span class="c-via">Came in via</span><span class="c-own">Owner</span><span class="c-end">Age</span>
+    </div>`;
+    const toolbar = `<div class="tb">${searchBox(ctx)}${whoSeg(ctx)}${teamPill(ctx)}<span class="tb__sp"></span><span class="count">${list.length} ${E(plural(list.length, N))}</span>${sortPill(ctx)}</div>`;
+    return header(ctx) + replyStrip(ctx) + `<section class="card" aria-label="${E(N.Leads)}">
+      ${tabs(ctx, base)}
+      ${s.sel.length ? bulkBar(ctx) : toolbar}
+      ${list.length ? `<div class="lgrid">${head}<div class="lrows">${list.map((l) => rowA(l, ctx)).join("")}</div></div>` : noResults(ctx)}
+    </section>` + modal(ctx);
+  }
+
+  // ---------- B. Status board ----------
+  function cardB(l, ctx) {
+    const s = ctx.state, N = ctx.N, ch = CH[l.channel], open = isMenu(s, "move", l.id);
+    const mm = open ? menu(`<div class="mi mi--title">Move ${E(l.company)}</div>` + COLS.filter((k) => k !== l.status).map((k) => `<button class="mi" role="menuitem" data-act="move" data-id="${l.id}" data-to="${k}">${I(ST[k].ic || "circle")}${ST[k].label}</button>`).join("") + `<div class="msep"></div><button class="mi" role="menuitem" data-act="convert" data-id="${l.id}">${I("arrowUpRight")}Convert to ${E(N.deal.toLowerCase())}</button><button class="mi" role="menuitem" data-act="disqualify" data-id="${l.id}">${I("x")}Disqualify</button>`, "right:0;top:calc(100% + 6px)") : "";
+    return `<article class="kc" draggable="true" data-act="open" data-id="${l.id}" tabindex="0" data-fk="kc${l.id}" aria-label="${E(l.company)}, ${ST[l.status].label}">
+      <div class="kc__top"><div class="cell-main kc__main"><b>${E(l.company)}</b><small>${E(l.contact)} · ${ch[0]}</small></div>${BR.grade(l.grade, l.fit)}</div>
+      <div class="kc__foot">${dueChip(l)}<span class="sp"></span>${l.owner ? BR.avatar(l.owner, 24) : `<span class="assign__c" title="Unassigned" role="img" aria-label="Unassigned">${I("plus")}</span>`}<span class="rel"><button class="ib kc__more" data-act="menu" data-kind="move" data-id="${l.id}" aria-haspopup="menu" aria-expanded="${open}" aria-label="Move ${E(l.company)}" data-fk="km${l.id}">${I("more")}</button>${mm}</span></div>
+    </article>`;
+  }
+  function column(k, base, ctx) {
+    const N = ctx.N, items = sortLeads(base.filter((l) => l.status === k), k === "NEW" ? "reply" : "fit");
+    let hint = "";
+    if (k === "NEW" && items.length) {
+      const late = items.filter((l) => l.due < 0).length;
+      hint = late ? `<span class="col__hint col__hint--late">${I("alert")}${late} overdue</span>` : `<span class="col__hint">All on time</span>`;
+    }
+    if (k === "CONTACTED") { const no = items.filter((l) => !l.next).length; if (no) hint = `<span class="col__hint">${no} with no next step</span>`; }
+    return `<section class="col" data-status="${k}" aria-label="${ST[k].label}, ${items.length}">
+      <header class="col__h"><b>${ST[k].label}</b><span class="col__n">${items.length}</span>${hint}</header>
+      ${items.length ? items.map((l) => cardB(l, ctx)).join("") : `<div class="col__empty">${k === "NEW" ? `No new ${E(N.leads)} waiting` : "Drag a card here"}</div>`}
+    </section>`;
+  }
+  function renderB(ctx) {
+    const s = ctx.state, N = ctx.N, v = ctx.view;
+    if (v === "loading") return header(ctx) + `<div class="tb">${sk("300px", 40)}${sk("250px", 40, "hide-sm")}</div><div class="board" aria-busy="true">${[3, 2, 2, 1].map((n) => `<div class="col"><div class="col__h">${sk("96px", 14)}</div>${Array.from({ length: n }, () => `<div class="kc kc--sk">${sk("72%", 13, "skel--on-soft")}${sk("46%", 10, "skel--on-soft")}${sk("104px", 22, "skel--on-soft")}</div>`).join("")}</div>`).join("")}</div>`;
+    if (v === "empty") return header(ctx) + `<section class="card">${emptyState(ctx)}</section>`;
+    if (v === "error") return header(ctx) + `<section class="card">${errorState(ctx)}</section>`;
+    const base = filtered(ctx, false);
+    const closed = base.filter((l) => ST[l.status].closed);
+    const closedMenu = isMenu(s, "closed") ? menu(closed.length ? closed.map((l) => `<button class="mi" role="menuitem" data-act="open" data-id="${l.id}">${BR.avatar(l.company, 24)}<span class="mi__grow">${E(l.company)}<small class="mi__h">${ST[l.status].label}</small></span></button>`).join("") : `<div class="mi mi--title">Nothing closed yet</div>`) : "";
+    const open = base.filter((l) => !ST[l.status].closed);
+    const toolbar = `<div class="tb">
+      ${searchBox(ctx, true)}${whoSeg(ctx, true)}${teamPill(ctx, true)}
+      <span class="tb__sp"></span>
+      <div class="rel"><button class="fpill fpill--card" data-act="menu" data-kind="closed" aria-haspopup="menu" aria-expanded="${isMenu(s, "closed")}" data-fk="closed">${I("checkCircle")}Closed<span class="fpill__n">${closed.length}</span>${I("chevDown")}</button>${closedMenu}</div>
+    </div>`;
+    if (!open.length) return header(ctx) + toolbar + `<section class="card">${noResults(ctx)}</section>` + modal(ctx);
+    const cnt = (k) => base.filter((l) => l.status === k).length;
+    return header(ctx) + toolbar
+      + `<div class="tabs bjump" role="tablist" aria-label="Jump to a column">${COLS.map((k, i) => `<button class="tab${i === 0 ? " on" : ""}" role="tab" aria-selected="${i === 0}" data-act="jump" data-v="${k}">${ST[k].label}<span class="tab__n">${cnt(k)}</span></button>`).join("")}</div>`
+      + `<div class="board">${COLS.map((k) => column(k, base, ctx)).join("")}</div>`
+      + modal(ctx);
+  }
+  function wireBoard(ctx, stage) {
+    const s = ctx.state, board = stage.querySelector(".board");
+    if (!board) return;
+    board.scrollLeft = s.bx || 0;
+    board.addEventListener("scroll", () => { s.bx = board.scrollLeft; }, { passive: true });
+    stage.querySelectorAll(".kc[draggable]").forEach((el) => {
+      el.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/plain", el.dataset.id); e.dataTransfer.effectAllowed = "move"; el.classList.add("dragging"); });
+      el.addEventListener("dragend", () => { el.classList.remove("dragging"); stage.querySelectorAll(".col.drop").forEach((c) => c.classList.remove("drop")); });
+    });
+    stage.querySelectorAll(".col[data-status]").forEach((col) => {
+      col.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; col.classList.add("drop"); });
+      col.addEventListener("dragleave", (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove("drop"); });
+      col.addEventListener("drop", (e) => { e.preventDefault(); col.classList.remove("drop"); if (moveTo(ctx, +e.dataTransfer.getData("text/plain"), col.dataset.status)) ctx.rerender(); });
+    });
+  }
+
+  // ---------- C. List and preview ----------
+  function rowC(l, ctx, cur) {
+    const on = !!cur && cur.id === l.id;
+    let d = `<span class="prow__d">${ago(l.age)}</span>`;
+    if (l.status === "NEW" && l.due != null) d = l.due < 0 ? `<span class="prow__d late">Overdue ${dur(l.due)}</span>` : `<span class="prow__d">Due in ${dur(l.due)}</span>`;
+    return `<div class="prow${on ? " sel" : ""}" role="option" aria-selected="${on}" tabindex="${on ? 0 : -1}" data-act="open" data-id="${l.id}" data-fk="pr${l.id}">
+      ${BR.avatar(l.company)}
+      <span class="prow__t">${E(l.company)}</span>
+      <span class="prow__g">${BR.grade(l.grade, l.fit)}</span>
+      <span class="prow__s">${E(l.contact)} · ${ST[l.status].label}</span>
+      ${d}
+    </div>`;
+  }
+  function renderC(ctx) {
+    const s = ctx.state, N = ctx.N, v = ctx.view;
+    if (v === "loading") return header(ctx) + `<div class="split"><section class="card plist">${skTabs()}${sk("100%", 40)}<div style="height:12px"></div><div class="prows" aria-busy="true">${Array.from({ length: 7 }, () => `<div class="prow prow--sk">${sk("32px", 32, "skel--on-soft")}${sk("70%", 12, "skel--on-soft")}${sk("64px", 18, "skel--on-soft")}${sk("50%", 10, "skel--on-soft")}${sk("40px", 10, "skel--on-soft")}</div>`).join("")}</div></section><section class="card pv" aria-hidden="true"><div class="pvx__head">${sk("48px", 48)}<div class="pvx__ti">${sk("52%", 18)}<div style="height:8px"></div>${sk("36%", 12)}</div></div><div class="pvx__grid" style="margin-top:22px">${[0, 1].map(() => `<div class="pvx__box">${sk("60%", 12, "skel--on-soft")}<div style="height:10px"></div>${sk("90%", 10, "skel--on-soft")}<div style="height:8px"></div>${sk("78%", 10, "skel--on-soft")}<div style="height:8px"></div>${sk("84%", 10, "skel--on-soft")}</div>`).join("")}</div></section></div>`;
+    if (v === "empty") return header(ctx) + `<section class="card">${emptyState(ctx)}</section>`;
+    if (v === "error") return header(ctx) + `<section class="card">${errorState(ctx)}</section>`;
+    const base = filtered(ctx, false);
+    const list = sortLeads(filtered(ctx), s.sort);
+    const cur = list.find((l) => l.id === s.cur) || list[0] || null;
+    return header(ctx) + `<div class="split">
+      <section class="card plist" aria-label="${E(N.Leads)}">
+        ${tabs(ctx, base)}
+        ${searchBox(ctx)}
+        <div class="plist__bar">${ownerPill(ctx)}<span class="sp"></span>${sortPill(ctx)}</div>
+        ${list.length ? `<div class="prows" role="listbox" aria-label="${E(N.Leads)}">${list.map((l) => rowC(l, ctx, cur)).join("")}</div><p class="plist__hint hide-sm">Use ↑ and ↓ to move through the list.</p>` : noResults(ctx)}
+      </section>
+      <section class="card pv" aria-label="Selected ${E(N.lead)}">${cur ? preview(cur, ctx, "panel") : `<div class="state"><div class="state__ic">${I("target")}</div><h3>Nothing selected</h3><p>Pick a ${E(N.lead)} on the left to see it here.</p></div>`}</section>
+    </div>` + modal(ctx);
+  }
+
+  // ---------- actions ----------
+  const A = {
+    tab(el, ctx) { ctx.state.tab = el.dataset.v; ctx.state.sel = []; },
+    who(el, ctx) { ctx.state.who = el.dataset.v; ctx.state.sel = []; },
+    team(el, ctx) { ctx.state.team = +el.dataset.v; },
+    ownerPick(el, ctx) { ctx.state.who = el.dataset.who; ctx.state.team = +el.dataset.team; },
+    sort(el, ctx) { ctx.state.sort = el.dataset.v; },
+    clearSearch(el, ctx) { ctx.state.q = ""; },
+    resetFilters(el, ctx) { Object.assign(ctx.state, { q: "", who: "all", team: 0, tab: "ALL" }); },
+    menu(el, ctx) { const s = ctx.state, k = el.dataset.kind, id = el.dataset.id ? +el.dataset.id : null; s.menu = isMenu(s, k, id) ? null : { kind: k, id }; },
+    toggle(el, ctx) { const s = ctx.state, id = +el.dataset.id; s.sel = s.sel.includes(id) ? s.sel.filter((x) => x !== id) : s.sel.concat(id); },
+    selAll(el, ctx) { const s = ctx.state, ids = filtered(ctx).map((l) => l.id); s.sel = ids.length && ids.every((id) => s.sel.includes(id)) ? [] : ids; },
+    clearSel(el, ctx) { ctx.state.sel = []; },
+    bulkMe(el, ctx) { const N = ctx.N; change(ctx, ctx.state.sel, (l) => { l.owner = ctx.pack.user; }, (L) => `Assigned ${L.length} ${plural(L.length, N)} to you`); ctx.state.sel = []; },
+    bulkContacted(el, ctx) { const N = ctx.N; change(ctx, ctx.state.sel, (l) => markContacted(l, ctx.pack.user), (L) => `Marked ${L.length} ${plural(L.length, N)} as contacted`); ctx.state.sel = []; },
+    bulkSeq(el, ctx) { const n = ctx.state.sel.length; ctx.toast(`Added ${n} ${plural(n, ctx.N)} to the sequence "Introduce yourself"`); ctx.state.sel = []; },
+    assign(el, ctx) {
+      const id = +el.dataset.id, name = el.dataset.name || null, me = ctx.pack.user;
+      change(ctx, [id], (l) => { l.owner = name; }, (L) => (name ? `${L[0].company} assigned to ${name === me ? "you" : name}` : `${L[0].company} is now unassigned`));
+    },
+    open(el, ctx, ev) {
+      const s = ctx.state, id = +el.dataset.id;
+      if (!el.classList.contains("mi") && ev.target.closest(".menu")) return false;
+      if (ctx.opt === "c" && wide()) { s.cur = id; return; }
+      s.open = id; s.ret = el.classList.contains("mi") ? null : el.dataset.fk || null;
+    },
+    close(el, ctx) { ctx.state.open = null; },
+    contacted(el, ctx) { change(ctx, [+el.dataset.id], (l) => markContacted(l, ctx.pack.user), (L) => `${L[0].company} marked as contacted`); },
+    qualify(el, ctx) { change(ctx, [+el.dataset.id], (l) => { l.status = "QUALIFIED"; }, (L) => `${L[0].company} marked as qualified`); },
+    nurture(el, ctx) { change(ctx, [+el.dataset.id], (l) => { l.status = "NURTURE"; l.due = null; l.revisit = "15 Jan 2027"; l.reason = "Set aside for now"; }, (L) => `${L[0].company} moved to nurture until 15 Jan`); },
+    disqualify(el, ctx) { change(ctx, [+el.dataset.id], (l) => { l.status = "DISQUALIFIED"; l.due = null; l.reason = "Marked by you"; }, (L) => `${L[0].company} disqualified`); },
+    convert(el, ctx) { const d = ctx.N.deal.toLowerCase(); change(ctx, [+el.dataset.id], (l) => { if (l.replied == null) l.replied = l.age; l.status = "CONVERTED"; l.due = null; }, (L) => `${L[0].company} converted to ${d}`); },
+    wake(el, ctx) { change(ctx, [+el.dataset.id], (l) => { if (l.replied == null) l.replied = l.age; l.status = "CONTACTED"; }, (L) => `${L[0].company} is back in Contacted`); },
+    move(el, ctx) { moveTo(ctx, +el.dataset.id, el.dataset.to); },
+    taskDone(el, ctx) { change(ctx, [+el.dataset.id], (l) => { l.next = null; }, "Task done. Add the next step when you know it."); },
+    addTask(el, ctx) { ctx.toast(`Opens the new task form, linked to this ${ctx.N.lead}`); return false; },
+    call(el, ctx) { const l = byId(ctx.state, +el.dataset.id); ctx.toast(`Calling ${l.contact} on ${l.phone}. The call is logged on the ${ctx.N.lead}.`); },
+    message(el, ctx) { const l = byId(ctx.state, +el.dataset.id); ctx.toast(`WhatsApp opens with the "First reply" template for ${first(l.contact)}`); },
+    email(el, ctx) { const l = byId(ctx.state, +el.dataset.id); ctx.toast(`A new email to ${l.email} opens`); },
+    note(el, ctx) { ctx.toast("A note box opens above the activity"); return false; },
+    full(el, ctx) { const l = byId(ctx.state, +el.dataset.id); ctx.toast(l.status === "CONVERTED" ? `Opens the ${ctx.N.deal.toLowerCase()} for ${l.company}` : `Opens the full record for ${l.company}`); return false; },
+    replyOldest(el, ctx) {
+      const s = ctx.state, n = sortLeads(s.leads.filter((l) => l.status === "NEW"), "reply")[0];
+      if (!n) return false;
+      Object.assign(s, { tab: "NEW", sort: "reply", who: "all", team: 0, q: "", sel: [] });
+      if (ctx.opt === "c" && wide()) s.cur = n.id; else { s.open = n.id; s.ret = "rq"; }
+    },
+    suggested(el, ctx) { ctx.toast("Opens the 10 suggested leads to accept or reject"); return false; },
+    tool(el, ctx) {
+      const N = ctx.N;
+      ctx.toast({
+        import: "Opens the CSV import, with a preview before anything is saved",
+        export: `Downloads the ${N.leads} in this view as a CSV file`,
+        capture: `Opens the ${N.lead} capture forms (moved here from the tabs)`,
+        dupes: "Opens the duplicate finder (moved here from the tabs)",
+        rejected: "Opens the rejected suggestions (moved here from the tabs)",
+      }[el.dataset.t]);
+    },
+    add(el, ctx) { ctx.toast(`Opens the Add ${ctx.N.lead} form`); return false; },
+    retry(el, ctx) { ctx.setView("data"); ctx.toast(`${ctx.N.Leads} loaded`); return false; },
+    jump(el) {
+      const col = document.querySelector(`.col[data-status="${el.dataset.v}"]`);
+      if (col) col.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+      document.querySelectorAll(".bjump .tab").forEach((b) => { b.classList.toggle("on", b === el); b.setAttribute("aria-selected", String(b === el)); });
+      return false;
+    },
+  };
+  const actions = {};
+  for (const [k, fn] of Object.entries(A)) {
+    actions[k] = (el, ctx, ev) => {
+      const hadMenu = !!ctx.state.menu;
+      if (k !== "menu") ctx.state.menu = null;
+      const r = fn(el, ctx, ev);
+      return r !== false || hadMenu;
+    };
+  }
+  actions.q = (el, ctx) => { ctx.state.q = el.value; ctx.state.sel = []; return true; };
+  actions.__escape = (el, ctx) => {
+    const s = ctx.state;
+    if (s.menu) { s.menu = null; return true; }
+    if (s.open != null) { s.open = null; return true; }
+    return false;
+  };
+  actions.__click = (el, ctx, ev) => {
+    const s = ctx.state;
+    let r = false;
+    if (s.menu && !ev.target.closest(".menu")) { s.menu = null; r = true; }
+    if (s.open != null && ev.target.classList && ev.target.classList.contains("scrim")) { s.open = null; r = true; }
+    return r;
+  };
+
+  function mounted(ctx) {
+    const s = ctx.state, stage = document.getElementById("stage");
+    const m = stage.querySelector(".pvm");
+    if (m && !m.contains(document.activeElement)) { const x = m.querySelector(".dlg__x"); if (x) x.focus({ preventScroll: true }); }
+    if (!m && s.ret) { const r = stage.querySelector(`[data-fk="${s.ret}"]`); if (r) r.focus({ preventScroll: true }); s.ret = null; }
+    if (s.kb) { const r = stage.querySelector(".prow.sel"); if (r) { r.focus({ preventScroll: true }); r.scrollIntoView({ block: "nearest" }); } s.kb = false; }
+    document.documentElement.style.overflow = s.open != null ? "hidden" : "";
+    if (ctx.opt === "b" && ctx.view === "data") wireBoard(ctx, stage);
+  }
+
+  const ctx = BR.options({
+    page: "leads",
+    title: "Leads",
+    packs: ["b2b", "school"],
+    pick: "a",
+    chosen: ["a", "b"],
+    decision: "<b>A and B, behind a List | Board switch.</b> The list is A, Respond first; the board is B, Status board. Both use the shared view switch and keep the choice in the URL (<code>?layout=board</code>).",
+    views: [{ key: "data", label: "With data" }, { key: "loading", label: "Loading" }, { key: "empty", label: "Empty" }, { key: "error", label: "Error" }],
+    state: (p) => ({ leads: clone(DATA[p]), tab: "ALL", who: "all", team: 0, sort: "reply", q: "", sel: [], menu: null, open: null, cur: null, ret: null, kb: false, bx: 0 }),
+    options: [
+      {
+        key: "a", label: "A. Respond first", render: renderA,
+        note: (c) => `<b>A. Respond first.</b> One list, sorted so the ${E(c.N.lead)} you owe a reply comes first. Seven columns that fit the card: fit grade and score, status, first reply, how it came in, owner and age. Hover a row to call, message or mark it contacted; tick rows for bulk actions; click the owner to reassign. The dark strip counts who is waiting and opens the most overdue one. Use the State buttons for loading, empty and error.`,
+      },
+      {
+        key: "b", label: "B. Status board", render: renderB,
+        note: (c) => `<b>B. Status board.</b> The same ${E(c.N.leads)} as columns from New to Nurture, with the reply-by time on every new card and the overdue count in the column header. Drag a card to another column (on a phone, use the ⋯ button). Converted and disqualified ${E(c.N.leads)} sit behind the Closed button instead of taking a column.`,
+      },
+      {
+        key: "c", label: "C. List and preview", render: renderC,
+        note: (c) => `<b>C. List and preview.</b> A narrow list on the left and the selected ${E(c.N.lead)} on the right: why it scored what it did, contact details, next step and activity, with Call, WhatsApp and the next status one click away. Use ↑ and ↓ to move through the list. On a phone or tablet the ${E(c.N.lead)} opens as a sheet.`,
+      },
+    ],
+    why: {
+      shot: "current/leads.jpg",
+      shotPhone: "current/leads-phone.jpg",
+      problems: [
+        "<b>Nine columns in a card that fits seven.</b> Age is cut off at the right edge and Source wraps to three lines, so rows have uneven heights.",
+        "<b>The grade is missing.</b> Every lead has a fit score and a grade, but the list never shows them, so a Platinum lead looks the same as a Bronze one.",
+        "<b>Nothing says who to answer first.</b> Each lead has a reply-by time, but the list hides it, while \"No next step\" and \"Unassigned\" repeat on almost every row.",
+        "<b>Two columns say the same thing.</b> \"Came in via\" (Event) and \"Source\" (iHub Hackathon 2026) belong together.",
+        "<b>The Lead campaigns card is hard to read.</b> \"7 Introduce yourself to new leads Qualify\" looks like a button but does not say what clicking it does.",
+        "<b>Tabs mix lists and tools.</b> All leads, Suggested and Rejected are lists; Lead capture and Duplicates are tools.",
+        "<b>On a phone each lead is a nine-field card</b>, about one and a half per screen, with no way to act without opening it.",
+      ],
+      keeps: "the app shell and top bar, the white card with soft rows, the lime Add lead button as the one strong element, black-and-white grade pills, the lead opening in a centred modal, and loading, empty, no-results and error states (State buttons above).",
+      pick: "<b>A. Respond first.</b> It answers the question people open this page with (who do I reply to now?), fits the card at every width and needs no new data: grade, fit score, reply-by time and channel are already on every lead. B is a good second view to add later behind a List and Board switch. C suits a team that works through leads one by one all day.",
+    },
+    actions,
+    mounted,
+  });
+
+  // C: arrow keys move through the list
+  document.addEventListener("keydown", (ev) => {
+    if (ctx.opt !== "c" || ctx.view !== "data" || !wide()) return;
+    if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+    if (ev.target.closest && ev.target.closest("input, textarea, .menu, .sw")) return;
+    const s = ctx.state;
+    if (s.open != null) return;
+    const list = sortLeads(filtered(ctx), s.sort);
+    if (!list.length) return;
+    let i = list.findIndex((l) => l.id === (s.cur == null ? list[0].id : s.cur));
+    i = Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + (ev.key === "ArrowDown" ? 1 : -1)));
+    s.cur = list[i].id; s.kb = true; s.menu = null;
+    ev.preventDefault();
+    ctx.rerender();
+  });
+})();
+</script>
+</body>
+</html>
