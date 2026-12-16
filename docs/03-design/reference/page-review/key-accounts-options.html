@@ -1,0 +1,1302 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Key accounts - options</title>
+<link rel="stylesheet" href="shared/app.css">
+<style>
+/* ---------- Key accounts options: page styles (mock only, not part of the app) ---------- */
+:root[data-theme="dark"] { color-scheme: dark; }
+.mi .mi__h { display: block; margin: 1px 0 0; font-size: 12px; font-weight: 500; color: var(--mute); white-space: normal; }
+.mi__grow { flex: 1; min-width: 0; white-space: normal; }
+.mi--title { font-size: 12.5px; font-weight: 600; color: var(--mute); padding: 8px 12px 4px; cursor: default; white-space: normal; }
+.mi--title:hover { background: none; }
+.mi .av { background: var(--soft); }
+.fpill--card { background: var(--card); }
+.fpill--card:hover { background: var(--line); }
+.fpill--card .fpill__n { background: var(--soft); }
+.fpill.on .fpill__n { background: var(--shell); color: var(--ink); }
+.seg--card { background: var(--card); }
+.seg button[disabled] { opacity: .45; cursor: not-allowed; }
+.kmsg .i:last-child { width: 15px; height: 15px; }
+.sp { flex: 1; }
+
+/* tier pill: Tier 1 ink, Tier 2 soft (as the app) */
+.tier { display: inline-flex; align-items: center; gap: 4px; height: 26px; border-radius: 999px; padding: 0 10px; font-size: 12.5px; font-weight: 600; white-space: nowrap; flex: none; }
+.tier--TIER1 { background: var(--ink); color: var(--shell); }
+.tier--TIER2 { background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
+.on-soft .tier--TIER2 { background: var(--card); }
+button.tier .i { width: 14px; height: 14px; }
+button.tier--TIER1:hover { opacity: .88; }
+button.tier--TIER2:hover { background: var(--line); }
+
+/* avatars: the account on a soft row switches to card; people show stance and engaged */
+.av--20 { width: 20px; height: 20px; font-size: 8px; }
+.av--28 { width: 28px; height: 28px; font-size: 10.5px; }
+.on-soft .av, .on-soft.av { background: var(--card); }
+.av.stc-s { outline: 2px solid var(--ink); outline-offset: 1.5px; }
+.av.stc-k { outline: 2px dashed var(--ink); outline-offset: 1.5px; }
+.av.eng { position: relative; }
+.av.eng::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--card); }
+
+/* coverage meter: the four roles the score weighs, each as wide as its weight */
+.cov { display: flex; gap: 2px; height: 8px; min-width: 0; }
+.cov > i { display: block; height: 100%; min-width: 4px; border-radius: 2px; background: var(--line); }
+.cov > i:first-child { border-radius: 999px 2px 2px 999px; }
+.cov > i:last-child { border-radius: 2px 999px 999px 2px; }
+.cov > i.on { background: var(--ink); }
+.on-soft .cov > i:not(.on), .on-soft .bar { background: var(--card); }
+:root[data-theme="dark"] .on-soft .cov > i:not(.on), :root[data-theme="dark"] .on-soft .bar { background: var(--bar2); }
+
+/* due chips */
+.due { display: inline-flex; align-items: center; gap: 5px; height: 26px; border-radius: 999px; padding: 0 10px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; flex: none; }
+.due .i { width: 13px; height: 13px; }
+.due--late { color: var(--danger); box-shadow: inset 0 0 0 1.5px currentColor; }
+.due--soon { background: var(--ink); color: var(--shell); box-shadow: none; }
+.kdue { font-size: 12.5px; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
+
+/* KPI row (A) */
+.kkpis { margin-bottom: 16px; }
+.kpi__late { color: var(--danger); font-weight: 600; }
+
+/* list (A) */
+.ktabs { margin-bottom: 14px; }
+.ksearch { flex: 1 1 240px; max-width: 340px; }
+.kgrid { --kcols: minmax(220px, 1fr) 176px 150px 108px 72px 92px 44px 34px; }
+.khead, .krow { display: grid; grid-template-columns: var(--kcols); align-items: center; column-gap: 14px; }
+.khead { padding: 0 18px 8px; font-size: 12.5px; color: var(--mute); min-height: 28px; }
+.khead .r, .krow .r { justify-self: end; text-align: right; }
+.khead .c-own, .krow .c-own { justify-self: center; }
+.krows { display: flex; flex-direction: column; gap: 8px; }
+.kgrp { display: flex; align-items: center; gap: 8px; padding: 12px 4px 2px; font-size: 14.5px; }
+.krows > .kgrp:first-child { padding-top: 0; }
+.kgrp b { font-weight: 600; }
+.kgrp__s { margin-left: auto; font-size: 12.5px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.krow { background: var(--soft); border-radius: 16px; padding: 10px 18px; min-height: 68px; font-size: 14px; cursor: pointer; transition: background var(--t-fast); }
+.krow:hover { background: var(--line); }
+.c-acc { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.c-meta { display: contents; }
+.c-nums { display: none; }
+.kcell { display: flex; flex-direction: column; align-items: stretch; gap: 6px; text-align: left; min-width: 0; width: calc(100% + 16px); padding: 7px 8px; margin: -7px -8px; border-radius: 12px; transition: background var(--t-fast); }
+.krow .kcell:hover { background: var(--soft); }
+.kcell__top { display: flex; align-items: center; gap: 10px; }
+.kcell__top .cov, .kcell__top .bar { flex: 1; }
+.kcell__top b { font-size: 13.5px; font-weight: 700; min-width: 34px; text-align: right; }
+.kcell small { font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kcell small.late { color: var(--danger); font-weight: 600; }
+.kcell--none { margin: 0; padding: 0; width: auto; }
+.kcell--add { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1.5px dashed var(--bar2); font-size: 13px; font-weight: 600; color: var(--mute); justify-self: start; width: auto; margin: 0; }
+.kcell--add .i { width: 14px; height: 14px; }
+.kcell--add:hover { color: var(--ink); border-color: var(--ink); }
+.krow .kcell--add:hover { background: none; }
+.keng { display: flex; align-items: center; gap: 8px; }
+.keng .bar { flex: 1; }
+.keng .num { width: 24px; text-align: right; font-size: 13.5px; }
+.c-more .ib { background: var(--card); }
+.c-more .ib:hover { background: var(--shell); }
+@media (max-width: 1360px) {
+  .kgrid { --kcols: minmax(200px, 1fr) 170px 146px 72px 92px 44px 34px; }
+  .kgrid .c-eng { display: none; }
+}
+@media (max-width: 1260px) {
+  .khead { display: none; }
+  .krow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "acc more" "meta meta"; row-gap: 12px; padding: 12px 14px; }
+  .c-acc { grid-area: acc; }
+  .c-more { grid-area: more; align-self: start; }
+  .c-meta { display: grid; grid-area: meta; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; align-items: start; }
+  .c-meta .c-eng, .c-meta .c-arr, .c-meta .c-pipe, .c-meta .c-own { display: none; }
+  .c-nums { display: flex; grid-column: 1 / -1; align-items: center; gap: 6px 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--mute); font-variant-numeric: tabular-nums; }
+  .c-nums b { color: var(--ink); font-weight: 700; }
+  .kcell--add { justify-self: start; }
+}
+
+/* strip and cards (B) */
+.kstrip { display: flex; align-items: center; gap: 14px; background: #0d0d0d; color: #f4f3ee; border-radius: 22px; padding: 12px 12px 12px 14px; margin-bottom: 16px; }
+:root[data-theme="dark"] .kstrip { background: #050505; box-shadow: inset 0 0 0 1px #2a2a2a; }
+.kstrip__ic { width: 40px; height: 40px; border-radius: 50%; background: #2a2a26; color: #f4f3ee; display: grid; place-items: center; flex: none; }
+.kstrip__t { flex: 1; min-width: 0; font-size: 13.5px; color: #b9b6ac; }
+.kstrip__t b { display: block; font-size: 15.5px; font-weight: 600; color: #f4f3ee; }
+.kstrip .btn { background: #f4f3ee; color: #0d0d0d; }
+.kstrip .btn:hover { background: #fff; }
+.kcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; align-items: stretch; }
+.kcards .kgrp { grid-column: 1 / -1; padding: 6px 4px 0; }
+.kcards .kgrp:first-child { padding-top: 0; }
+.kcard { background: var(--card); border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 14px; cursor: pointer; min-width: 0; transition: box-shadow var(--t-fast); }
+.kcard:hover { box-shadow: 0 6px 22px rgb(0 0 0 / .08); }
+.kcard__h { display: flex; align-items: flex-start; gap: 12px; }
+.kcard__h .cell-main { flex: 1; }
+.kcard__h .cell-main b { font-size: 15.5px; }
+.kcard__h .ib { width: 30px; height: 30px; }
+.kcard__sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.kcard__lh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--mute); font-weight: 600; }
+.kcard__lh b { color: var(--ink); font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.kcard__late { color: var(--danger); }
+.kcard__more, .kcard__none { font-size: 12.5px; color: var(--mute); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kcard__none { white-space: normal; }
+.kmini { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.kslotm { display: flex; align-items: center; gap: 9px; background: var(--soft); border-radius: 14px; padding: 7px 9px; text-align: left; min-width: 0; transition: background var(--t-fast); }
+.kslotm:hover { background: var(--line); }
+.kslotm .av { background: var(--card); }
+.kslotm__c { width: 28px; height: 28px; border-radius: 50%; border: 1.5px dashed var(--bar2); display: grid; place-items: center; color: var(--mute); flex: none; }
+.kslotm__c .i { width: 13px; height: 13px; }
+.kslotm:hover .kslotm__c { border-color: var(--ink); color: var(--ink); }
+.kslotm__t { min-width: 0; display: flex; flex-direction: column; }
+.kslotm__t small { font-size: 11.5px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kslotm__t b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kslotm:not(.kslotm--on) .kslotm__t b { color: var(--mute); }
+.knext { display: flex; align-items: center; gap: 10px; background: var(--soft); border-radius: 14px; padding: 8px 10px; }
+.knext__t { flex: 1; min-width: 0; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kcard__f { display: flex; align-items: center; gap: 16px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: auto; }
+.kcard__f > span:not(.sp):not(.av) small { display: block; font-size: 11.5px; color: var(--mute); }
+.kcard__f > span:not(.sp):not(.av) b { font-size: 14px; font-weight: 700; }
+.kcard .kcell--add { align-self: flex-start; }
+
+/* list and workspace (C) */
+.split { display: grid; grid-template-columns: minmax(320px, 370px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.split > .card + .card { margin-top: 0; }
+.klist { padding: 18px 16px; }
+.klist .ksearch { max-width: none; width: 100%; }
+.klist__bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 12px; }
+.klist__hint { margin: 12px 4px 0; font-size: 12.5px; color: var(--mute); }
+.kprows { display: flex; flex-direction: column; gap: 6px; }
+.kprows .kgrp { padding: 10px 4px 2px; font-size: 13.5px; }
+.kprows > .kgrp:first-child { padding-top: 0; }
+.kprow { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; row-gap: 6px; align-items: center; background: var(--soft); border-radius: 16px; padding: 10px 12px; cursor: pointer; transition: background var(--t-fast); }
+.kprow:hover { background: var(--line); }
+.kprow.sel { background: var(--card); box-shadow: inset 0 0 0 2px var(--ink); }
+.kprow .av { grid-row: 1 / span 2; }
+.kprow.sel .av { background: var(--soft); }
+.kprow__t { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kprow__g { justify-self: end; font-size: 12.5px; color: var(--mute); font-weight: 600; }
+.kprow__s { grid-column: 2 / span 2; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--mute); min-width: 0; }
+.kprow__s .cov { width: 64px; flex: none; height: 6px; }
+.kprow__s .num { color: var(--ink); font-weight: 600; }
+.kprow__p { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kprow__p.late { color: var(--danger); font-weight: 600; }
+.kws { position: sticky; top: 60px; max-height: calc(100vh - 76px); overflow: auto; padding: 22px 24px; }
+@media (max-width: 1100px) {
+  .split { grid-template-columns: 1fr; }
+  .split .kws { display: none; }
+}
+
+/* the key account itself: modal (A, B, and C on small screens) and workspace panel (C) */
+.kdm { width: min(800px, 100%); }
+.kd__head { display: flex; align-items: flex-start; gap: 14px; }
+.kd__head > .av { background: var(--soft); }
+.kd__ti { flex: 1; min-width: 0; }
+.kd__ti h2 { margin: 2px 0 0; font-size: 21px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }
+.kd__ti p { margin: 3px 0 0; font-size: 13.5px; color: var(--mute); }
+.kd__tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+.kd__tags .pill .av { width: 20px; height: 20px; font-size: 8px; margin-left: -6px; background: var(--soft); }
+.kd__figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.kd__fig { background: var(--soft); border-radius: 16px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kd__fig > span:first-child { font-size: 12px; color: var(--mute); }
+.kd__fig b { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kd__fig b small { font-size: 12.5px; font-weight: 600; color: var(--mute); }
+.kd__fig > small { font-size: 12px; color: var(--mute); }
+.kd__fig .bar { margin-top: 5px; }
+.kd__tabs { margin: 18px 0 12px; }
+.kd__sec { margin-top: 22px; }
+.kd__h { font-size: 16px; font-weight: 600; margin: 0 0 10px; }
+.kdeals { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.kdeal { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; background: var(--soft); border-radius: 16px; padding: 8px 14px; text-align: left; max-width: 100%; min-width: 0; }
+.kdeal:hover { background: var(--line); }
+.kdeal.on { background: var(--ink); color: var(--shell); }
+.kdeal__n { font-size: 13.5px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kdeal__s { font-size: 12px; opacity: .75; font-variant-numeric: tabular-nums; }
+.kdeal1 { margin: 0 0 10px; font-size: 13.5px; color: var(--mute); }
+.kdeal1 b { color: var(--ink); font-weight: 600; }
+.kcov { background: var(--soft); border-radius: 18px; padding: 14px 16px; margin-bottom: 10px; }
+.kcov__top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13.5px; color: var(--mute); }
+.kcov__top b { font-size: 22px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; }
+.kcov .cov { height: 12px; }
+.kleg { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; padding: 0; font-size: 12.5px; color: var(--mute); }
+.kleg li { display: inline-flex; align-items: center; gap: 5px; }
+.kleg li span { font-variant-numeric: tabular-nums; }
+.kleg li.on { color: var(--ink); font-weight: 600; }
+.kleg .i { width: 14px; height: 14px; }
+.kmap { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.kcol { background: var(--soft); border-radius: 18px; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.kcol--block { box-shadow: inset 0 0 0 2px var(--ink); }
+.kcol__h { display: flex; align-items: baseline; gap: 6px; padding: 2px 4px; font-size: 12.5px; }
+.kcol__h b { font-weight: 600; }
+.kcol__h span { margin-left: auto; color: var(--mute); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.kchip { display: flex; align-items: flex-start; gap: 10px; background: var(--card); border-radius: 14px; padding: 9px 10px; text-align: left; width: 100%; min-width: 0; transition: box-shadow var(--t-fast); }
+.kchip:hover { box-shadow: inset 0 0 0 1.5px var(--bar2); }
+.kchip.on { box-shadow: inset 0 0 0 2px var(--ink); }
+.kchip .av { background: var(--soft); margin-top: 2px; }
+.kchip__t { min-width: 0; display: flex; flex-direction: column; }
+.kchip__t b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kchip__t small { font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kchip__t .kchip__st { color: var(--ink); font-weight: 500; }
+.kslot { display: flex; align-items: center; justify-content: center; gap: 6px; border: 1.5px dashed var(--bar2); border-radius: 14px; min-height: 58px; padding: 8px; font-size: 13px; font-weight: 600; color: var(--mute); width: 100%; }
+.kslot:hover { color: var(--ink); border-color: var(--ink); }
+.kslot .i { width: 14px; height: 14px; }
+.kd__acts { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-top: 12px; }
+.kmapleg { display: flex; gap: 6px 12px; flex-wrap: wrap; margin: 0; font-size: 12px; color: var(--mute); }
+.kmapleg__i { display: inline-flex; align-items: center; gap: 6px; }
+.kmapleg .av { background: var(--soft); }
+.kdot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); display: inline-block; }
+.knone { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 12px; background: var(--soft); border-radius: 18px; padding: 14px 16px; }
+.knone > .i { margin-top: 2px; }
+.knone__t { flex: 1 1 260px; min-width: 0; }
+.knone__t b { display: block; font-size: 14.5px; font-weight: 600; }
+.knone__t p { margin: 2px 0 0; font-size: 13.5px; color: var(--mute); line-height: 1.45; }
+.knone__acts { display: flex; gap: 6px; flex-wrap: wrap; align-self: center; }
+
+/* plan */
+.kplan__txt { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kplan__txt section { background: var(--soft); border-radius: 18px; padding: 12px 14px; }
+.kplan h4, .kplan__txt h4 { font-size: 12.5px; font-weight: 600; margin: 0 0 4px; color: var(--mute); }
+.kplan__txt p { margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.kplan__h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 16px 0 8px; }
+.kplan__h h4 { margin: 0; color: var(--ink); font-size: 15px; }
+.kplan__n { font-size: 13px; color: var(--mute); }
+.kplan__u { font-size: 12.5px; color: var(--mute); }
+.ktasks { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ktask { display: flex; align-items: center; gap: 12px; background: var(--soft); border-radius: 14px; padding: 9px 12px; font-size: 14px; cursor: pointer; transition: background var(--t-fast); }
+.ktask:hover { background: var(--line); }
+.ktask__t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ktask.done .ktask__t { color: var(--mute); text-decoration: line-through; }
+.kadd { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+.kadd .field { height: 40px; font-size: 14px; padding: 0 16px; }
+.kadd #nt-text { flex: 1 1 220px; min-width: 0; }
+.kadd #nt-due { flex: 0 0 160px; }
+.kplan__foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+
+/* forms inside the account */
+.kform { background: var(--soft); border-radius: 22px; padding: 16px; margin-top: 12px; display: flex; flex-direction: column; gap: 14px; }
+.kform__hd { display: flex; align-items: center; gap: 10px; }
+.kform__h { margin: 0; font-size: 15px; font-weight: 600; flex: 1; min-width: 0; }
+.kform__p { margin: 0; font-size: 14px; color: var(--mute); line-height: 1.5; }
+.kform__who { display: flex; align-items: center; gap: 12px; }
+.kform__who .cell-main { flex: 1; }
+.kform .field { background: var(--card); height: 46px; }
+.kform textarea.field { height: auto; min-height: 92px; }
+.kform .field:focus { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.ib--card { background: var(--card); }
+.ib--card:hover { background: var(--line); }
+.kf { display: flex; flex-direction: column; min-width: 0; }
+.kf > .flabel, .kf > span.flabel { margin-left: 8px; }
+.kf__h { font-size: 12px; color: var(--mute); margin: 6px 0 0 8px; }
+.flabel.err { color: var(--danger); }
+.field.bad, .kform .field.bad { box-shadow: inset 0 0 0 1.5px var(--danger); }
+.ferr { display: flex; align-items: center; gap: 5px; margin: 6px 0 0 8px; font-size: 12px; color: var(--danger); }
+.ferr .i { width: 13px; height: 13px; }
+.ksel { position: relative; display: block; }
+.ksel select { appearance: none; -webkit-appearance: none; padding-right: 44px; cursor: pointer; }
+.ksel .i { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--mute); }
+.klink { align-self: flex-start; margin: 6px 0 0 8px; font-size: 12.5px; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; }
+.klink:hover { color: var(--ink); }
+.kroles { display: flex; flex-wrap: wrap; gap: 6px; }
+.kr { height: 34px; border-radius: 999px; padding: 0 12px; background: var(--card); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.kr small { font-size: 11px; color: var(--mute); font-weight: 600; }
+.kr:hover { background: var(--line); }
+.kr.on { background: var(--ink); color: var(--shell); }
+.kr.on small { color: inherit; opacity: .7; }
+.kform__row2 { display: flex; gap: 14px 24px; flex-wrap: wrap; align-items: flex-start; }
+.kswitch { display: inline-flex; align-items: center; gap: 10px; height: 38px; font-size: 13.5px; font-weight: 500; padding: 0 8px; border-radius: 999px; }
+.kform__foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* candidates: empty state and the Add key account dialog */
+.kpick { width: min(680px, 100%); }
+.kpick .search { margin-bottom: 4px; }
+.kpick__h { margin: 12px 4px 8px; font-size: 12.5px; font-weight: 600; color: var(--mute); }
+.kpick__rows { display: flex; flex-direction: column; gap: 6px; }
+.kpick__tip { font-size: 12.5px; color: var(--mute); max-width: 380px; }
+.kcand { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; background: var(--soft); border-radius: 16px; padding: 10px 12px; text-align: left; }
+.kcand__m { font-size: 12.5px; color: var(--mute); text-align: right; line-height: 1.35; white-space: nowrap; }
+.kcand__m b { color: var(--ink); font-weight: 700; }
+.kcand__b { display: flex; gap: 6px; }
+.kcand__ok { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; font-size: 13px; font-weight: 600; }
+.kcand__ok .i { width: 15px; height: 15px; }
+.kstate .ksug { width: min(640px, 100%); display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.state .kstate__h { margin-top: 12px; font-size: 12.5px; font-weight: 600; }
+.state .kstate__tip { margin-top: 4px; font-size: 12.5px; }
+
+/* loading */
+.sk-tabs { display: flex; gap: 6px; margin-bottom: 14px; overflow: hidden; }
+.sk-row { display: flex; align-items: center; gap: 16px; background: var(--soft); border-radius: 16px; padding: 0 18px; min-height: 68px; }
+.sk-col { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+.sk-card { background: var(--card); border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.sk-strip { background: var(--card); border-radius: 22px; padding: 12px 14px; display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+
+/* phone */
+@media (max-width: 720px) {
+  .ph .btn--hero { width: 44px; padding: 0; justify-content: center; }
+  .ph .btn--hero .btn__label { display: none; }
+  .kmsg { width: 44px; padding: 0; }
+  .kmsg__t, .kmsg .i:last-child { display: none; }
+  .ksearch { flex: 1 1 100%; max-width: none; }
+  .tb .count { display: none; }
+  .kstrip { flex-wrap: wrap; }
+  .kstrip .btn { flex: 1 1 100%; }
+  .kcards { grid-template-columns: 1fr; }
+  .kd__figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kd__figs .kd__fig:last-child { grid-column: 1 / -1; }
+  .kplan__txt { grid-template-columns: 1fr; }
+  .kmap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kadd #nt-due { flex: 1 1 140px; }
+  .kcand { grid-template-columns: 32px minmax(0, 1fr) auto; }
+  .kcand__b { grid-column: 1 / -1; }
+  .kcand__b .btn { flex: 1; }
+  .kpick .dlg__foot .btn { flex: 1 1 100%; }
+  .kform__foot .btn--primary { flex: 1 1 100%; order: -1; }
+  .kform__foot .sp { display: none; }
+}
+</style>
+</head>
+<body>
+<script src="shared/app.js"></script>
+<script>
+(function () {
+  "use strict";
+  const I = BR.icon, E = BR.esc, F = BR.fmt;
+  const TODAY = "2026-12-15"; // Tue 15 Dec 2026 in Lusaka
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  // CommitteeRole and Stance from prisma/schema.prisma; the weights are COMMITTEE_ROLE_WEIGHT in
+  // src/modules/abm/service.ts (coverage c_bc). Stance is shown in UK spelling ("Sceptic").
+  const RL = { ECONOMIC_BUYER: "Economic buyer", CHAMPION: "Champion", TECHNICAL_BUYER: "Technical buyer", PROCUREMENT: "Procurement", USER: "User", INFLUENCER: "Influencer", BLOCKER: "Blocker" };
+  const W = { ECONOMIC_BUYER: 40, CHAMPION: 30, TECHNICAL_BUYER: 20, PROCUREMENT: 10, USER: 0, INFLUENCER: 0, BLOCKER: 0 };
+  const KEY = ["ECONOMIC_BUYER", "CHAMPION", "TECHNICAL_BUYER", "PROCUREMENT"];
+  const OTHER = ["USER", "INFLUENCER", "BLOCKER"];
+  const ALLR = KEY.concat(OTHER);
+  const STL = { SUPPORTER: "Supporter", NEUTRAL: "Neutral", SKEPTIC: "Sceptic" };
+  const STANCES = ["SUPPORTER", "NEUTRAL", "SKEPTIC"];
+  const TIER = { TIER1: "Tier 1", TIER2: "Tier 2", TIER3: "Tier 3" };
+  // the app's three buying committee campaigns (src/modules/campaigns/service.ts)
+  const CAMPAIGNS = [["ECONOMIC_BUYER", "Make the business case to economic buyers"], ["TECHNICAL_BUYER", "Answer the technical questions"], ["CHAMPION", "Equip your champions"]];
+  const GAPTASK = { ECONOMIC_BUYER: "Find and meet the economic buyer", CHAMPION: "Find a champion", TECHNICAL_BUYER: "Find the technical buyer", PROCUREMENT: "Meet procurement" };
+
+  // ---------- data ----------
+  // people: [name, title, stance S/N/K]; deals (open only): [name, stage, kwacha, [[person, role, engaged]]];
+  // plan: [objectives, strategy, updated, [[task, done, due]]]. Tier 3 accounts are the candidates.
+  const RC = { EB: "ECONOMIC_BUYER", CH: "CHAMPION", TB: "TECHNICAL_BUYER", PR: "PROCUREMENT", US: "USER", IN: "INFLUENCER", BL: "BLOCKER" };
+  const SC = { S: "SUPPORTER", N: "NEUTRAL", K: "SKEPTIC" };
+  function acct(id, name, city, sector, tier, owner, eng, arr, people, deals, plan) {
+    return {
+      id, name, city, sector, tier: "TIER" + tier, owner, eng, arr,
+      contacts: people.map(([n, t, st], i) => ({ id: `${id}c${i}`, name: n, title: t, stance: SC[st] })),
+      deals: deals.map(([n, stage, amount, mem], i) => ({ id: `${id}d${i}`, name: n, stage, amount, members: mem.map(([ci, r, e]) => ({ id: `${id}d${i}m${ci}`, cid: `${id}c${ci}`, role: RC[r], engaged: !!e })) })),
+      plan: plan ? { objectives: plan[0], strategy: plan[1], updated: plan[2], tasks: plan[3].map(([t, done, due]) => ({ task: t, done: !!done, due: due || null })) } : null,
+    };
+  }
+  const DATA = {
+    b2b: [
+      acct("a1", "Kariba Mutual Bank", "Lusaka", "Banking", 1, "Natasha Mwanza", 72, 1240000,
+        [["Mwansa Kapambwe", "Chief financial officer", "S"], ["Jane Siame", "Head of IT", "N"], ["Peter Mulenga", "Procurement manager", "N"], ["Grace Chilufya", "Head of branch operations", "S"], ["Kelvin Tembo", "IT security officer", "K"], ["Rachel Mbewe", "Head of compliance", "N"]],
+        [["Branch network upgrade", "Negotiate", 3800000, [[0, "EB", 1], [3, "CH", 1], [1, "TB", 1], [2, "PR", 0], [4, "BL", 1]]],
+          ["Managed Wi-Fi for 14 branches", "Discover", 950000, [[3, "CH", 1], [1, "TB", 0]]]],
+        ["Renew the core network contract in March and add managed Wi-Fi to all 14 branches.", "Keep Mwansa close to the business case. Win over Kelvin in IT security with a visit to a bank we already run.", "2026-12-09",
+          [["Quarterly business review with Mwansa", 1, "2026-11-27"], ["Send the revised branch upgrade proposal", 1, "2026-12-04"], ["Security review with Kelvin Tembo's team", 0, "2026-12-11"], ["Visit a reference bank in Ndola with Jane", 0, "2026-12-18"], ["Agree the renewal timeline with procurement", 0, "2027-01-15"]]]),
+      acct("a2", "Mwambashi Copper Works", "Kitwe", "Mining", 1, "Lewis Chanda", 58, 980000,
+        [["Joseph Mwale", "General manager", "N"], ["Ruth Nkhata", "Head of engineering", "S"], ["Daniel Phiri", "Supply chain manager", "K"], ["Agness Bwalya", "Site IT lead", "S"]],
+        [["Site connectivity for the Kitwe plant", "Propose", 2600000, [[1, "CH", 1], [3, "TB", 1], [2, "PR", 0]]]],
+        ["Win the plant connectivity project before the 2027 budget closes in February.", "Use Ruth to reach Joseph Mwale with what an hour of downtime at the plant costs.", "2026-12-08",
+          [["Send the downtime cost model", 1, "2026-12-08"], ["Ask Ruth for an introduction to Joseph Mwale", 0, "2026-12-10"], ["Answer the supply chain questionnaire", 0, "2026-12-22"]]]),
+      acct("a3", "Luapula Solar Farms", "Mansa", "Energy", 1, "Natasha Mwanza", 45, 760000,
+        [["Chanda Musonda", "Managing director", "S"], ["Bupe Kasonde", "Operations engineer", "N"], ["Felix Mumba", "Finance manager", "N"]],
+        [["Remote site monitoring", "Qualify", 1400000, [[0, "EB", 1]]]],
+        null),
+      acct("a4", "Lukanga Health Network", "Kabwe", "Education & health", 1, "Chanda Mulenga", 81, 640000,
+        [["Mary Zimba", "Executive director", "S"], ["Paul Chisenga", "ICT manager", "S"], ["Ireen Daka", "Procurement officer", "N"], ["Moses Lungu", "Finance director", "N"], ["Esther Phiri", "Clinic manager", "S"]],
+        [["Clinic links for 9 sites", "Negotiate", 1900000, [[0, "EB", 1], [4, "CH", 1], [1, "TB", 1], [2, "PR", 1], [3, "IN", 0]]]],
+        ["Connect all nine clinics by June 2027 and become their only network partner.", "Phase the rollout so the first three clinics are live before the grant review in February.", "2026-12-07",
+          [["Confirm the phase 1 clinics", 1, "2026-11-30"], ["Send the signed-off design to Paul", 1, "2026-12-07"], ["Grant review pack for Mary Zimba", 0, "2026-12-17"], ["Plan the go-live day in Kabwe", 0, "2027-01-12"]]]),
+      acct("a5", "Kafwala Mobile", "Lusaka", "Telecoms", 1, "Lewis Chanda", 34, 1520000,
+        [["Brian Sakala", "Chief technology officer", "N"], ["Martha Ngoma", "Head of procurement", "K"], ["Lillian Mweemba", "Network planning lead", "S"], ["Joel Banda", "Finance director", "N"]],
+        [["Fibre backhaul, Lusaka east", "Discover", 4200000, [[2, "CH", 1], [0, "TB", 0]]], ["Tower site power backup", "Qualify", 700000, []]],
+        ["Become the backhaul partner for Lusaka east in 2027.", "Earn Brian's confidence with a two-tower pilot, then bid for the full route.", "2026-12-01",
+          [["Reference call with a mobile operator", 1, "2026-12-01"], ["Pilot proposal for two towers", 0, "2026-12-09"], ["Technical session with Brian's team", 0, "2026-12-14"], ["Meet Martha Ngoma about the tender rules", 0, "2027-01-08"]]]),
+      acct("a6", "Kapiri Fresh Markets", "Kapiri Mposhi", "Retail", 2, "Mutale Banda", 66, 420000,
+        [["Alice Banda", "Owner and director", "S"], ["John Mutale", "Store systems manager", "N"], ["Ivy Chileshe", "Finance manager", "N"]],
+        [["Store Wi-Fi and payments network", "Propose", 680000, [[0, "EB", 1], [1, "TB", 1]]]],
+        ["Put all six stores on one network with card payments by Easter.", "Alice decides. Keep John involved so the install plan suits the stores.", "2026-12-02",
+          [["Survey the six stores", 1, "2026-11-20"], ["Send the store network proposal", 1, "2026-12-02"], ["Follow up the proposal with Alice", 0, "2026-12-16"]]]),
+      acct("a7", "Bangweulu Water Trust", "Samfya", "NGO", 2, "Chanda Mulenga", 28, 180000,
+        [["Thomas Kunda", "Programme director", "N"], ["Mercy Mbewe", "Grants and finance lead", "S"]],
+        [],
+        ["Keep the satellite links running and renew in April.", "Fix the Samfya outages fast and bring the uptime figures to the renewal meeting.", "2026-12-03",
+          [["Check in on the Samfya link outages", 1, "2026-12-03"], ["Send the renewal quote", 0, "2027-02-15"]]]),
+      acct("a8", "Chisamba Agro Bank", "Chisamba", "Banking", 2, "Mutale Banda", 52, 560000,
+        [["Patrick Hamoonga", "Chief executive", "N"], ["Ruth Zulu", "IT manager", "S"], ["Gift Chanda", "Procurement officer", "N"], ["Ivy Musonda", "Head of branches", "S"]],
+        [["Agent banking connectivity", "Discover", 1100000, [[1, "CH", 1], [2, "PR", 0], [3, "US", 1]]]],
+        null),
+      acct("a9", "Copperbelt Roads Office", "Ndola", "Government", 2, "Natasha Mwanza", 19, 300000,
+        [["Frank Mwila", "Provincial roads engineer", "N"], ["Doris Tembo", "Head of procurement and supplies", "K"], ["Henry Banda", "ICT officer", "N"]],
+        [["Weighbridge site links", "Qualify", 850000, [[2, "TB", 0], [1, "BL", 1]]]],
+        ["Get on the approved supplier list before the weighbridge tender.", "Answer the procurement questions early and take Henry to a site we already connect.", "2026-11-30",
+          [["Get the tender calendar from Doris Tembo", 0, "2026-12-07"], ["Visit two weighbridge sites with Henry", 0, "2027-01-20"]]]),
+      acct("a10", "Maramba Schools Trust", "Livingstone", "Education & health", 2, "Mutale Banda", 47, 240000,
+        [["Edith Sitali", "Trust director", "S"], ["Kennedy Mubita", "Bursar", "N"], ["Lubasi Akapelwa", "ICT teacher", "S"]],
+        [["Campus Wi-Fi for 4 schools", "Propose", 520000, [[0, "EB", 1], [2, "CH", 1], [1, "PR", 1]]]],
+        ["Wi-Fi in all four schools for the January term.", "Phase it school by school so the fees fit the trust's budget.", "2026-12-09",
+          [["Demo the classroom Wi-Fi at Maramba Primary", 1, "2026-12-01"], ["Send the phased quote to Kennedy", 1, "2026-12-09"], ["Agree the January install dates", 0, "2026-12-21"]]]),
+      acct("a11", "Solwezi Drilling Services", "Solwezi", "Mining", 2, "Lewis Chanda", 61, 390000,
+        [["Owen Kalaba", "Operations director", "S"], ["Precious Njobvu", "Finance controller", "N"], ["Victor Simwanza", "Field IT supervisor", "S"]],
+        [["Rig site satellite links", "Negotiate", 1250000, [[0, "EB", 1], [2, "TB", 1], [1, "PR", 1]]]],
+        ["Connect the two new rig sites and extend the contract to 2029.", "Owen backs it. Clear the contract terms with Precious before Christmas.", "2026-12-05",
+          [["Price the two extra rig sites", 1, "2026-12-05"], ["Contract review with Precious", 0, "2026-12-18"]]]),
+      acct("a12", "Mpongwe Energy Co-op", "Mpongwe", "Energy", 2, "Chanda Mulenga", 12, 150000,
+        [["Josephine Lungu", "Co-op chairperson", "N"], ["Sam Phiri", "Plant technician", "N"]],
+        [["Mini-grid monitoring", "Qualify", 300000, []]],
+        null),
+      acct("c1", "Lusaka East Clinics", "Lusaka", "Education & health", 3, "Chanda Mulenga", 54, 610000, [["Mapalo Chirwa", "Operations director", "N"], ["Bright Lungu", "IT officer", "S"]], [["Clinic network refresh", "Propose", 1300000, [[1, "CH", 1]]]], null),
+      acct("c2", "Kitwe Credit Union", "Kitwe", "Banking", 3, "Mutale Banda", 47, 450000, [["Loveness Banda", "General manager", "N"], ["Kasonde Mwila", "Systems officer", "N"]], [["Branch links for 5 offices", "Discover", 900000, []]], null),
+      acct("c3", "Choma Fresh Dairy", "Choma", "Retail", 3, "Lewis Chanda", 38, 280000, [["Kalaluka Mwiya", "Plant manager", "N"]], [["Cold room monitoring", "Qualify", 1150000, []]], null),
+      acct("c4", "Kasama Teachers College", "Kasama", "Education & health", 3, "Natasha Mwanza", 30, 120000, [["Mercy Kabaso", "Principal", "S"]], [["Campus fibre", "Qualify", 400000, []]], null),
+      acct("c5", "Chinsali Solar Co-op", "Chinsali", "Energy", 3, "Chanda Mulenga", 18, 90000, [["Davies Mumba", "Chairperson", "N"]], [["Mini-grid meters", "Qualify", 250000, []]], null),
+    ],
+    services: [
+      acct("s1", "Chongwe Cooperative Bank", "Lusaka", "Banking", 1, "Bwalya Phiri", 76, 860000,
+        [["Charity Mwape", "Chief executive", "S"], ["Isaac Zulu", "Chief risk officer", "N"], ["Nancy Kabwe", "Head of finance", "S"], ["Robert Lungu", "Procurement lead", "N"], ["Thandiwe Daka", "Internal audit manager", "K"]],
+        [["Risk and controls review", "Proposal", 1400000, [[0, "EB", 1], [2, "CH", 1], [1, "TB", 1], [3, "PR", 0], [4, "IN", 0]]]],
+        ["Move from the yearly audit to a three-year advisory retainer.", "Show value early with the controls review and keep Charity's board briefed.", "2026-12-10",
+          [["Send the controls review scope", 1, "2026-12-02"], ["Board briefing pack for Charity", 0, "2026-12-17"], ["Agree fees with Robert Lungu", 0, "2027-01-11"]]]),
+      acct("s2", "Kabompo Minerals", "Solwezi", "Mining", 1, "Mwila Kunda", 41, 1100000,
+        [["Stephen Mutale", "Finance director", "N"], ["Annie Chibwe", "Group tax manager", "S"], ["Lazarus Sinyangwe", "Head of supply chain", "K"], ["Ben Musonda", "Financial controller", "N"]],
+        [["Mineral royalty tax review", "Scoping", 2300000, [[1, "CH", 1], [2, "PR", 1]]], ["Transfer pricing documentation", "Enquiry", 650000, [[1, "CH", 1], [3, "TB", 0]]]],
+        ["Win the royalty review and the transfer pricing work for 2027.", "Annie champions it. We still need Stephen Mutale in the room.", "2026-12-04",
+          [["Share the royalty benchmark", 1, "2026-12-04"], ["Get Stephen Mutale to the scoping meeting", 0, "2026-12-11"]]]),
+      acct("s3", "Kalomo Wind and Solar", "Kalomo", "Energy", 1, "Chipo Lungu", 22, 450000,
+        [["Gilbert Hachinga", "Managing director", "N"], ["Rose Mweetwa", "Finance manager", "N"], ["Daniel Chiluba", "Project engineer", "S"]],
+        [["Project finance model review", "Enquiry", 900000, [[1, "TB", 0]]]],
+        null),
+      acct("s4", "Mpika Rural Health Fund", "Mpika", "NGO", 1, "Bwalya Phiri", 68, 390000,
+        [["Catherine Mulenga", "Executive director", "S"], ["Elijah Chanda", "Grants manager", "S"], ["Ruth Simukonda", "Finance officer", "N"], ["Peter Kaoma", "Board chair", "N"]],
+        [["Donor audit for three grants", "Negotiation", 760000, [[0, "EB", 1], [1, "CH", 1], [2, "TB", 1]]]],
+        ["Audit all three grants on time and keep the fund for 2027 and 2028.", "Make the audit painless for Elijah's team: fixed dates and one list of documents.", "2026-12-10",
+          [["Confirm the audit fieldwork dates", 1, "2026-12-01"], ["Send the engagement letter", 1, "2026-12-10"], ["Donor reporting templates to Elijah", 0, "2026-12-19"]]]),
+      acct("s5", "Kasama Retail Holdings", "Kasama", "Retail", 2, "Kondwani Zulu", 55, 280000,
+        [["Mutinta Hamududu", "Owner", "S"], ["Joel Mwansa", "Accountant", "N"]],
+        [["Payroll and tax health check", "Proposal", 340000, [[0, "EB", 1], [1, "TB", 1]]]],
+        ["Win the health check, then the monthly payroll service.", "Mutinta decides. Show Joel how much time the payroll service saves him.", "2026-12-03",
+          [["Send the health check proposal", 1, "2026-12-03"], ["Follow up with Mutinta", 0, "2026-12-16"]]]),
+      acct("s6", "Ndola Home Loans", "Ndola", "Banking", 2, "Mwila Kunda", 37, 520000,
+        [["Faith Nyirenda", "Managing director", "N"], ["Kabwe Mumba", "Head of credit", "S"], ["Linda Phiri", "Compliance officer", "K"]],
+        [["Credit risk model validation", "Scoping", 880000, [[1, "CH", 1], [2, "BL", 1]]], ["IFRS 9 refresher training", "Enquiry", 160000, [[1, "CH", 1]]]],
+        null),
+      acct("s7", "Western Province Planning Unit", "Mongu", "Government", 2, "Chipo Lungu", 15, 210000,
+        [["Mubiana Lubinda", "Provincial planner", "N"], ["Agnes Muyunda", "Procurement officer", "N"]],
+        [["Five-year development plan", "Enquiry", 1200000, [[1, "PR", 0]]]],
+        ["Be appointed to write the 2027 to 2031 development plan.", "Show our credentials early and learn who signs off the budget.", "2026-12-01",
+          [["Send credentials and past plans", 1, "2026-12-01"], ["Find out who signs off the plan budget", 0, "2026-12-08"]]]),
+      acct("s8", "Livingstone Tourism Fund", "Livingstone", "NGO", 2, "Bwalya Phiri", 49, 160000,
+        [["Namakau Sitali", "Fund manager", "S"], ["Bornwell Siame", "Board treasurer", "N"]],
+        [],
+        ["Renew the annual audit and add a governance review.", "Raise the governance review with Bornwell on the year-end call.", "2026-12-02",
+          [["Year-end review call", 0, "2027-01-14"]]]),
+      acct("s9", "Chililabombwe Mining Supplies", "Chililabombwe", "Mining", 2, "Kondwani Zulu", 58, 330000,
+        [["Teddy Mulonda", "Managing director", "S"], ["Beatrice Kanyanta", "Finance manager", "S"], ["Allan Mwiinga", "Stores and procurement lead", "N"]],
+        [["Inventory controls audit", "Negotiation", 450000, [[0, "EB", 1], [1, "CH", 1], [2, "PR", 1]]]],
+        ["Close the inventory audit and add a quarterly stock count.", "Beatrice wants it done before year end, so keep the fee letter simple.", "2026-11-26",
+          [["Walk the Chililabombwe stores", 1, "2026-11-26"], ["Send the final fee letter", 0, "2026-12-17"]]]),
+      acct("s10", "Monze Grain Stores", "Monze", "Retail", 2, "Chipo Lungu", 26, 120000,
+        [["Hilda Moono", "Director", "N"], ["Simon Hamweemba", "Bookkeeper", "N"]],
+        [["Bookkeeping clean-up", "Enquiry", 90000, [[0, "EB", 0]]]],
+        null),
+      acct("d1", "Chipata Microcredit", "Chipata", "Banking", 3, "Mwila Kunda", 44, 300000, [["Esther Zimba", "Chief executive", "N"]], [["Loan book audit", "Scoping", 650000, []]], null),
+      acct("d2", "Kafue Flats Conservation Trust", "Kafue", "NGO", 3, "Bwalya Phiri", 51, 140000, [["Lombe Mwansa", "Programme director", "S"]], [["Grant compliance review", "Proposal", 700000, [[0, "CH", 1]]]], null),
+      acct("d3", "Kasama Planning Office", "Kasama", "Government", 3, "Chipo Lungu", 20, 90000, [["Mary Chisanga", "Finance manager", "N"]], [["Tariff study", "Enquiry", 560000, []]], null),
+      acct("d4", "Mansa Hardware Centre", "Mansa", "Retail", 3, "Kondwani Zulu", 33, 220000, [["Joseph Kabamba", "Owner", "N"]], [["Tax health check", "Enquiry", 180000, []]], null),
+    ],
+  };
+
+  // ---------- helpers ----------
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const pl = (n, one, many) => (n === 1 ? one : many);
+  const art = (w) => (/^[aeiou]/i.test(w) ? "an" : "a");
+  const lc = (s) => s.toLowerCase();
+  const firstName = (n) => n.split(" ")[0];
+  function fd(iso, year) { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MON[m - 1]}${year ? " " + y : ""}`; }
+  const isLate = (t) => !t.done && !!t.due && t.due < TODAY;
+  const clip = (s, n) => (s.length > (n || 44) ? s.slice(0, (n || 44) - 1).trimEnd() + "…" : s);
+  function short(n) { const p = n.split(" "); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : n; }
+  const byId = (s, id) => s.all.find((a) => a.id === id);
+  const contactOf = (a, cid) => a.contacts.find((c) => c.id === cid);
+  const isMenu = (s, kind, id) => !!s.menu && s.menu.kind === kind && (id == null || s.menu.id === id);
+  const menu = (items, style) => `<div class="menu" role="menu" style="${style || "right:0;top:calc(100% + 8px)"}">${items}</div>`;
+  const wide = () => matchMedia("(min-width: 1101px)").matches;
+
+  /** Coverage c_bc as a percentage: the weights of the distinct key roles held (scoring spec). */
+  function cov(d) { const held = new Set(d.members.map((m) => m.role)); return Math.min(100, [...held].reduce((s, r) => s + W[r], 0)); }
+  const missing = (d) => KEY.filter((r) => !d.members.some((m) => m.role === r));
+  const dealsBySize = (a) => a.deals.slice().sort((x, y) => y.amount - x.amount || x.name.localeCompare(y.name));
+  const mainDeal = (a) => dealsBySize(a)[0] || null;
+  const acov = (a) => { const d = mainDeal(a); return d ? cov(d) : null; };
+  const pipe = (a) => a.deals.reduce((s, d) => s + d.amount, 0);
+  function prog(a) { if (!a.plan) return null; const t = a.plan.tasks; return { done: t.filter((x) => x.done).length, total: t.length, late: t.filter(isLate).length }; }
+  const pct = (p) => (p && p.total ? Math.round((p.done / p.total) * 100) : 0);
+  /** What needs attention: no economic buyer on the biggest open deal, no plan, overdue tasks. */
+  function gaps(a) { const g = [], d = mainDeal(a), p = prog(a); if (d && !d.members.some((m) => m.role === "ECONOMIC_BUYER")) g.push("eb"); if (!a.plan) g.push("plan"); if (p && p.late) g.push("late"); return g; }
+  function nextTask(a) {
+    if (!a.plan) return null;
+    const open = a.plan.tasks.map((t, i) => ({ t, i })).filter((x) => !x.t.done);
+    open.sort((x, y) => (x.t.due || "9999").localeCompare(y.t.due || "9999") || x.i - y.i);
+    return open[0] || null;
+  }
+  const keyList = (ctx) => ctx.state.all.filter((a) => a.tier !== "TIER3");
+  const valueOf = (a) => a.arr + pipe(a);
+  const candidates = (s) => s.all.filter((a) => a.tier === "TIER3").sort((x, y) => valueOf(y) - valueOf(x) || x.name.localeCompare(y.name));
+  function roleCount(ctx, role) {
+    const ids = new Set();
+    keyList(ctx).forEach((a) => a.deals.forEach((d) => d.members.forEach((m) => { if (m.role === role) ids.add(m.cid); })));
+    return ids.size;
+  }
+
+  const SORTS = [
+    ["arr", "ARR", "Biggest first"],
+    ["pipeline", "Open pipeline", "Biggest first"],
+    ["coverage", "Committee coverage", "Least covered first"],
+    ["plan", "Plan progress", "Least done first"],
+    ["eng", "Engagement", "Most engaged first"],
+    ["name", "Name", "A to Z"],
+  ];
+  function sortAccts(list, by) {
+    const cv = (x) => { const c = acov(x); return c == null ? 101 : c; };
+    const pp = (x) => { const p = prog(x); return p ? (p.total ? p.done / p.total : 0) : -1; };
+    const f = { arr: (x, y) => y.arr - x.arr, pipeline: (x, y) => pipe(y) - pipe(x), coverage: (x, y) => cv(x) - cv(y), plan: (x, y) => pp(x) - pp(y), eng: (x, y) => y.eng - x.eng, name: () => 0 }[by];
+    return list.slice().sort((x, y) => f(x, y) || x.name.localeCompare(y.name));
+  }
+  function filtered(ctx, useTier) {
+    const s = ctx.state, me = ctx.pack.user, words = s.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return keyList(ctx).filter((a) => {
+      if (useTier !== false && s.tier !== "ALL" && a.tier !== s.tier) return false;
+      if (s.who === "me" && a.owner !== me) return false;
+      if (s.gapsOnly && !gaps(a).length) return false;
+      const hay = `${a.name} ${a.city} ${a.sector} ${a.owner}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+  }
+  const tiersShown = (s) => (s.tier === "ALL" ? ["TIER1", "TIER2"] : [s.tier]);
+  function ordered(ctx) { const s = ctx.state, list = filtered(ctx); return tiersShown(s).flatMap((t) => sortAccts(list.filter((a) => a.tier === t), s.sort)); }
+
+  /** Change something, then toast with an Undo that restores every account as it was. */
+  function change(ctx, fn, msg) {
+    const s = ctx.state, snap = clone(s.all);
+    fn();
+    ctx.toast(typeof msg === "function" ? msg() : msg, { undo: () => { s.all = snap; } });
+  }
+  /** The empty state starts with no key accounts (and no plans: nobody has used the tab yet). */
+  function prep(ctx) {
+    const s = ctx.state;
+    if (s.prepped) return;
+    s.prepped = true;
+    if (ctx.view === "empty") s.all.forEach((a) => { a.tier = "TIER3"; a.plan = null; });
+  }
+  function closeDetail(s) { s.open = null; s.add = null; s.edit = null; s.planEdit = null; s.deal = null; }
+  function startPlan(s, a) {
+    s.planEdit = a.id; s.tab = "plan";
+    s.draft = { objectives: a.plan ? a.plan.objectives : "", strategy: a.plan ? a.plan.strategy : "", err: {} };
+    s.focus = "pe-obj";
+  }
+  const curAcct = (s) => byId(s, s.open != null ? s.open : s.cur);
+
+  // ---------- shared pieces ----------
+  const tierPill = (a) => `<span class="tier tier--${a.tier}">${TIER[a.tier]}</span>`;
+  function covMeter(d) {
+    const held = new Set(d.members.map((m) => m.role)), miss = KEY.filter((r) => !held.has(r));
+    return `<span class="cov" role="img" aria-label="Committee coverage ${cov(d)}%${miss.length ? ", missing " + miss.map((r) => lc(RL[r])).join(", ") : ""}">${KEY.map((r) => `<i class="${held.has(r) ? "on" : ""}" style="flex:${W[r]}"></i>`).join("")}</span>`;
+  }
+  function missHint(d) { const m = missing(d); return m.length ? `No ${lc(RL[m[0]])}${m.length > 1 ? ` +${m.length - 1}` : ""}` : "All four roles mapped"; }
+  function pav(c, m, size) {
+    const cls = [c.stance === "SUPPORTER" ? "stc-s" : c.stance === "SKEPTIC" ? "stc-k" : "", m && m.engaged ? "eng" : ""].filter(Boolean).join(" ");
+    return BR.avatar(c.name, size, cls);
+  }
+  function dueChip(t) {
+    if (!t.due) return "";
+    if (t.done) return `<span class="kdue">${fd(t.due)}</span>`;
+    if (t.due < TODAY) return `<span class="due due--late">${I("alert")}Overdue, ${fd(t.due)}</span>`;
+    if (t.due === TODAY) return `<span class="due due--soon">${I("clock")}Today</span>`;
+    return `<span class="due">${I("calendar")}${fd(t.due)}</span>`;
+  }
+  function header(ctx) {
+    const s = ctx.state, N = ctx.N;
+    const m = isMenu(s, "msg") ? menu(`<div class="mi mi--title">Message one role on every key ${E(N.account)}'s committee</div>` + CAMPAIGNS.map(([r, t]) => {
+      const n = roleCount(ctx, r);
+      return `<button class="mi" role="menuitem" data-act="campaign" data-role="${r}">${I("send")}<span class="mi__grow">${t}<small class="mi__h">${n} ${pl(n, "person", "people")}: ${lc(RL[r])}s on open ${E(N.deals)}</small></span></button>`;
+    }).join(""), "right:0;top:calc(100% + 8px);width:340px") : "";
+    return ctx.section("accounts", `Key ${N.accounts}`, `
+      <div class="rel"><button class="btn btn--card kmsg" data-act="menu" data-kind="msg" aria-haspopup="menu" aria-expanded="${isMenu(s, "msg")}" aria-label="Message a committee role" title="Message a committee role" data-fk="msg">${I("send")}<span class="kmsg__t">Message a role</span>${I("chevDown")}</button>${m}</div>
+      <button class="btn btn--hero" data-act="picker" data-fk="hero" aria-label="Add key ${E(N.account)}"><span class="btn__ic">${I("plus")}</span><span class="btn__label">Add key ${E(N.account)}</span></button>`);
+  }
+  function kpis(ctx, dash) {
+    const N = ctx.N, L = keyList(ctx);
+    const t1 = L.filter((a) => a.tier === "TIER1").length, t2 = L.length - t1;
+    const arr = L.reduce((s, a) => s + a.arr, 0), pp = L.reduce((s, a) => s + pipe(a), 0), nd = L.reduce((s, a) => s + a.deals.length, 0);
+    const wd = L.filter((a) => a.deals.length), avg = wd.length ? Math.round(wd.reduce((s, a) => s + acov(a), 0) / wd.length) : 0, full = wd.filter((a) => acov(a) === 100).length;
+    const plans = L.filter((a) => a.plan).length, late = L.filter((a) => gaps(a).includes("late")).length;
+    const v = (x) => (dash ? "-" : x);
+    return `<div class="kpis kkpis">
+      <div class="kpi kpi--hi"><span class="kpi__ic">${I("star")}</span><span class="kpi__n">${v(L.length)}</span><span class="kpi__l">Key ${E(N.accounts)}${dash ? "" : `<br>${t1} Tier 1 · ${t2} Tier 2`}</span></div>
+      <div class="kpi"><span class="kpi__ic">${I("trendUp")}</span><span class="kpi__n">${v(F.k(pp))}</span><span class="kpi__l">Open pipeline${dash ? "" : ` in ${nd} ${E(pl(nd, N.deal, N.deals))}<br>${F.k(arr)} ARR`}</span></div>
+      <div class="kpi"><span class="kpi__ic">${I("users")}</span><span class="kpi__n">${v(avg + "%")}</span><span class="kpi__l">Average committee coverage${dash ? "" : `<br>${full} of ${wd.length} fully mapped`}</span></div>
+      <div class="kpi"><span class="kpi__ic">${I("tasks")}</span><span class="kpi__n">${dash ? "-" : `${plans}<small> of ${L.length}</small>`}</span><span class="kpi__l">Have ${art(N.account)} ${E(N.account)} plan${dash ? "" : `<br><span class="${late ? "kpi__late" : ""}">${late} with overdue tasks</span>`}</span></div>
+    </div>`;
+  }
+  function tierTabs(ctx, base, cls) {
+    const s = ctx.state, c = (k) => (k === "ALL" ? base.length : base.filter((a) => a.tier === k).length);
+    return `<div class="tabs${cls ? " " + cls : ""}" role="tablist" aria-label="Tier">${[["ALL", "All"], ["TIER1", "Tier 1"], ["TIER2", "Tier 2"]].map(([k, t]) => `<button class="tab${s.tier === k ? " on" : ""}" role="tab" aria-selected="${s.tier === k}" data-act="tier" data-v="${k}" data-fk="tier-${k}">${t}<span class="tab__n">${c(k)}</span></button>`).join("")}</div>`;
+  }
+  function searchBox(ctx, onCard) {
+    const N = ctx.N;
+    return `<label class="search ksearch${onCard ? " search--card" : ""}">${I("search")}<input id="q" data-input="q" value="${E(ctx.state.q)}" placeholder="Search name, ${E(N.sector)}, city or owner" aria-label="Search key ${E(N.accounts)}" autocomplete="off"></label>`;
+  }
+  function whoSeg(ctx, onCard) {
+    const s = ctx.state;
+    return `<div class="seg${onCard ? " seg--card" : ""}" role="group" aria-label="Owner">${[["all", "Everyone"], ["me", "Mine"]].map(([k, t]) => `<button class="${s.who === k ? "on" : ""}" aria-pressed="${s.who === k}" data-act="who" data-v="${k}" data-fk="who-${k}">${t}</button>`).join("")}</div>`;
+  }
+  function gapsPill(ctx, onCard) {
+    const s = ctx.state, n = keyList(ctx).filter((a) => gaps(a).length).length;
+    return `<button class="fpill${onCard ? " fpill--card" : ""}${s.gapsOnly ? " on" : ""}" data-act="gapsOnly" aria-pressed="${s.gapsOnly}" data-fk="gaps" title="No economic buyer on the biggest open ${E(ctx.N.deal)}, no plan, or overdue tasks">${I("flag")}Needs attention<span class="fpill__n">${n}</span></button>`;
+  }
+  function sortPill(ctx, onCard) {
+    const s = ctx.state, cur = SORTS.find((x) => x[0] === s.sort);
+    const m = isMenu(s, "sort") ? menu(SORTS.map(([k, t, h]) => `<button class="mi${s.sort === k ? " on" : ""}" role="menuitemradio" aria-checked="${s.sort === k}" data-act="sort" data-v="${k}"><span class="mi__grow">${t}<small class="mi__h">${h}</small></span>${s.sort === k ? I("check") : ""}</button>`).join("")) : "";
+    return `<div class="rel"><button class="fpill${onCard ? " fpill--card" : ""}" data-act="menu" data-kind="sort" aria-haspopup="menu" aria-expanded="${isMenu(s, "sort")}" aria-label="Sort: ${cur[1]}" data-fk="sort">${I("chevUpDown")}${cur[1]}</button>${m}</div>`;
+  }
+  function acctMenu(a, ctx) {
+    const N = ctx.N, d = mainDeal(a), other = a.tier === "TIER1" ? "TIER2" : "TIER1";
+    return menu(`<div class="mi mi--title">${E(a.name)}</div>
+      <button class="mi" role="menuitem" data-act="open" data-id="${a.id}">${I("eye")}Open</button>
+      ${d ? `<button class="mi" role="menuitem" data-act="addOpen" data-id="${a.id}" data-deal="${d.id}">${I("users")}Add a person to the committee</button>` : ""}
+      <button class="mi" role="menuitem" data-act="open" data-id="${a.id}" data-tab="plan"${a.plan ? "" : ' data-write="1"'}>${I("tasks")}${a.plan ? "Open" : "Write"} the ${E(N.account)} plan</button>
+      <div class="msep"></div>
+      <button class="mi" role="menuitem" data-act="tierSet" data-id="${a.id}" data-tier="${other}">${I("layers")}Move to ${TIER[other]}</button>
+      <button class="mi" role="menuitem" data-act="tierSet" data-id="${a.id}" data-tier="TIER3">${I("x")}Remove from key ${E(N.accounts)}</button>`, "right:0;top:calc(100% + 6px)");
+  }
+  function candRow(a, ctx) {
+    const added = a.tier !== "TIER3";
+    return `<div class="kcand on-soft" role="listitem">
+      ${BR.avatar(a.name)}
+      <span class="cell-main"><b>${E(a.name)}</b><small>${E(a.sector)} · ${E(a.city)} · ${E(a.owner)}</small></span>
+      <span class="kcand__m"><b>${F.k(a.arr)}</b> ARR<br><b>${F.k(pipe(a))}</b> open</span>
+      <span class="kcand__b">${added ? `<span class="kcand__ok">${I("check")}Added as ${TIER[a.tier]}</span>` : ["TIER1", "TIER2"].map((t) => `<button class="btn btn--card btn--sm" data-act="promote" data-id="${a.id}" data-tier="${t}" data-fk="pr-${a.id}-${t}" aria-label="Make ${E(a.name)} ${TIER[t]}">${TIER[t]}</button>`).join("")}</span>
+    </div>`;
+  }
+  function emptyState(ctx) {
+    const N = ctx.N, top = candidates(ctx.state).slice(0, 3);
+    return `<div class="state kstate">
+      <div class="state__ic">${I("star")}</div>
+      <h3>No key ${E(N.accounts)} yet</h3>
+      <p>Key ${E(N.accounts)} are the few worth a plan of their own: who decides there, what you want from them this year and the tasks to get it. Start with the ones that bring the most ARR and open pipeline.</p>
+      ${top.length ? `<p class="kstate__h">Suggested, biggest first</p><div class="ksug" role="list" aria-label="Suggested key ${E(N.accounts)}">${top.map((a) => candRow(a, ctx)).join("")}</div>` : ""}
+      <div class="state__acts"><button class="btn btn--primary" data-act="picker" data-fk="emptypick">${I("search")}Choose from all ${E(N.accounts)}</button></div>
+      <p class="kstate__tip">Tier 1 and Tier 2 ${E(N.accounts)} show here. You can also set the tier on the ${E(N.account)} itself.</p>
+    </div>`;
+  }
+  function errorState(ctx) {
+    return `<div class="state state--error" role="alert"><div class="state__ic">${I("alert")}</div><h3>Couldn't load key ${E(ctx.N.accounts)}</h3><p>Your data is safe. This is usually a dropped connection, so try again in a moment.</p><div class="state__acts"><button class="btn btn--primary" data-act="retry">${I("refresh")}Try again</button></div></div>`;
+  }
+  function noResults(ctx) {
+    const s = ctx.state, N = ctx.N;
+    if (s.q.trim()) return `<div class="state"><div class="state__ic">${I("search")}</div><h3>No key ${E(N.accounts)} match "${E(s.q.trim())}"</h3><p>Search by name, ${E(N.sector)}, city or owner. ${E(N.Accounts)} that are not key yet are under Add key ${E(N.account)}.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="clearSearch">Clear search</button></div></div>`;
+    return `<div class="state"><div class="state__ic">${I("inbox")}</div><h3>Nothing here</h3><p>No key ${E(N.accounts)} match these filters.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="resetFilters">Show all key ${E(N.accounts)}</button></div></div>`;
+  }
+  const sk = (w, h, cls) => `<span class="skel${cls ? " " + cls : ""}" style="width:${w};height:${h}px"></span>`;
+  const skTabs = () => `<div class="sk-tabs" aria-hidden="true">${[64, 86, 86].map((w) => sk(w + "px", 36)).join("")}</div>`;
+  const skRows = (n) => `<div class="krows" aria-busy="true" aria-label="Loading">${Array.from({ length: n }, (_, i) => `<div class="sk-row">${sk("32px", 32, "skel--on-soft")}<span class="sk-col">${sk(30 + (i % 3) * 8 + "%", 12, "skel--on-soft")}${sk(18 + (i % 2) * 8 + "%", 10, "skel--on-soft")}</span>${sk("150px", 8, "skel--on-soft hide-sm")}${sk("120px", 6, "skel--on-soft hide-sm")}${sk("56px", 12, "skel--on-soft")}</div>`).join("")}</div>`;
+
+  // ---------- the key account itself: modal (A, B) or workspace panel (C) ----------
+  const curDeal = (a, s) => a.deals.find((d) => d.id === s.deal) || mainDeal(a);
+  function tierButton(a, ctx, where) {
+    const s = ctx.state, N = ctx.N, open = isMenu(s, "tier-" + where, a.id);
+    const m = open ? menu(["TIER1", "TIER2"].map((t) => `<button class="mi${a.tier === t ? " on" : ""}" role="menuitemradio" aria-checked="${a.tier === t}" data-act="tierSet" data-id="${a.id}" data-tier="${t}">${TIER[t]}${a.tier === t ? `<small>${I("check")}</small>` : ""}</button>`).join("") + `<div class="msep"></div><button class="mi" role="menuitem" data-act="tierSet" data-id="${a.id}" data-tier="TIER3">${I("x")}Remove from key ${E(N.accounts)}</button>`, "left:0;top:calc(100% + 6px)") : "";
+    return `<span class="rel"><button class="tier tier--${a.tier}" data-act="menu" data-kind="tier-${where}" data-id="${a.id}" aria-haspopup="menu" aria-expanded="${open}" aria-label="${TIER[a.tier]}. Change the tier" data-fk="tierbtn-${where}">${TIER[a.tier]}${I("chevDown")}</button>${m}</span>`;
+  }
+  function memberChip(a, d, m, ctx) {
+    const c = contactOf(a, m.cid), on = ctx.state.edit === m.id;
+    return `<button class="kchip${on ? " on" : ""}" data-act="editMember" data-id="${a.id}" data-deal="${d.id}" data-m="${m.id}" aria-pressed="${on}" aria-label="${E(c.name)}, ${E(c.title)}. ${STL[c.stance]}, ${m.engaged ? "engaged" : "not engaged yet"}. Edit" data-fk="m-${m.id}">
+      ${pav(c, m, 28)}
+      <span class="kchip__t"><b>${E(c.name)}</b><small>${E(c.title)}</small><small class="kchip__st">${STL[c.stance]}${m.engaged ? " · Engaged" : ""}</small></span>
+    </button>`;
+  }
+  function roleCol(a, d, r, ctx) {
+    const ms = d.members.filter((m) => m.role === r);
+    return `<section class="kcol on-soft${r === "BLOCKER" ? " kcol--block" : ""}" aria-label="${RL[r]}">
+      <header class="kcol__h"><b>${RL[r]}</b>${W[r] ? `<span>${W[r]}%</span>` : ""}</header>
+      ${ms.length ? ms.map((m) => memberChip(a, d, m, ctx)).join("") : `<button class="kslot" data-act="addOpen" data-id="${a.id}" data-deal="${d.id}" data-role="${r}" aria-label="Add ${art(RL[r])} ${lc(RL[r])}" data-fk="slot-${d.id}-${r}">${I("plus")}Add</button>`}
+    </section>`;
+  }
+  function addForm(a, d, ctx) {
+    const s = ctx.state, f = s.add, N = ctx.N;
+    const free = a.contacts.filter((c) => !d.members.some((m) => m.cid === c.id));
+    const head = `<div class="kform__hd"><h3 class="kform__h">Add a person to the committee</h3><button class="ib ib--sm ib--card" data-act="addCancel" aria-label="Cancel adding a person" data-fk="addx">${I("x")}</button></div>`;
+    if (!free.length) return `<div class="kform" role="group" aria-label="Add a person to the committee">${head}<p class="kform__p">Everyone at ${E(a.name)} is already on this committee. Add a new ${E(N.contact)} first, then come back.</p><div class="kform__foot"><span class="sp"></span><button class="btn btn--primary btn--sm" data-act="newContact" data-id="${a.id}" data-fk="newcontact">${I("plus")}New ${E(N.contact)}</button></div></div>`;
+    const pc = f.cid ? contactOf(a, f.cid) : null, stance = f.stance || (pc && pc.stance);
+    return `<div class="kform" role="group" aria-label="Add a person to the committee">
+      ${head}
+      <div class="kf">
+        <label class="flabel${f.err.cid ? " err" : ""}" for="add-cid">Person</label>
+        <span class="ksel"><select id="add-cid" class="field${f.err.cid ? " bad" : ""}" data-input="addCid" aria-invalid="${!!f.err.cid}"${f.err.cid ? ' aria-describedby="add-cid-err"' : ""}>
+          <option value="">Pick someone at ${E(a.name)}</option>
+          ${free.map((c) => `<option value="${c.id}"${f.cid === c.id ? " selected" : ""}>${E(c.name)}, ${E(c.title)}</option>`).join("")}
+        </select>${I("chevDown")}</span>
+        ${f.err.cid ? `<span class="ferr" id="add-cid-err">${I("info")}${f.err.cid}</span>` : `<button class="klink" data-act="newContact" data-id="${a.id}" data-fk="newcontact">Not listed? Add a new ${E(N.contact)}</button>`}
+      </div>
+      <div class="kf">
+        <span class="flabel${f.err.role ? " err" : ""}" id="add-role-l">Role</span>
+        <div class="kroles" role="radiogroup" aria-labelledby="add-role-l"${f.err.role ? ' aria-describedby="add-role-err"' : ""}>${ALLR.map((r) => `<button class="kr${f.role === r ? " on" : ""}" role="radio" aria-checked="${f.role === r}" data-act="addRole" data-v="${r}" data-fk="role-${r}">${RL[r]}${W[r] ? `<small>+${W[r]}%</small>` : ""}</button>`).join("")}</div>
+        ${f.err.role ? `<span class="ferr" id="add-role-err">${I("info")}${f.err.role}</span>` : `<span class="kf__h">The first four add to coverage. A blocker gets a column of its own.</span>`}
+      </div>
+      <div class="kform__row2">
+        <div class="kf"><span class="flabel" id="add-st-l">Stance</span><div class="seg seg--card" role="radiogroup" aria-labelledby="add-st-l">${STANCES.map((k) => { const on = stance === k; return `<button class="${on ? "on" : ""}" role="radio" aria-checked="${on}" data-act="addStance" data-v="${k}" data-fk="st-${k}"${pc ? "" : " disabled"}>${STL[k]}</button>`; }).join("")}</div><span class="kf__h">${pc ? `Saved on ${E(firstName(pc.name))}'s ${E(N.contact)} record` : "Pick a person first"}</span></div>
+        <div class="kf"><span class="flabel" id="add-en-l">Engaged</span><button class="kswitch" role="switch" aria-checked="${f.engaged}" aria-labelledby="add-en-l" data-act="addEngaged" data-fk="add-en"><span class="switch${f.engaged ? " on" : ""}"></span>${f.engaged ? "Yes" : "Not yet"}</button></div>
+      </div>
+      <div class="kform__foot"><button class="btn btn--ghost btn--sm" data-act="addCancel">Cancel</button><span class="sp"></span><button class="btn btn--primary btn--sm" data-act="addSave" data-fk="addsave">${I("plus")}Add to committee</button></div>
+    </div>`;
+  }
+  function memberEditor(a, d, ctx) {
+    const m = d.members.find((x) => x.id === ctx.state.edit);
+    if (!m) return "";
+    const c = contactOf(a, m.cid);
+    return `<div class="kform" role="group" aria-label="${E(c.name)} on the committee">
+      <div class="kform__who">${pav(c, m, 40)}<span class="cell-main"><b>${E(c.name)}</b><small>${E(c.title)} · ${RL[m.role]}</small></span><button class="ib ib--sm ib--card" data-act="editClose" aria-label="Close" data-fk="editx">${I("x")}</button></div>
+      <div class="kf"><span class="flabel" id="ed-role-l">Role</span><div class="kroles" role="radiogroup" aria-labelledby="ed-role-l">${ALLR.map((r) => `<button class="kr${m.role === r ? " on" : ""}" role="radio" aria-checked="${m.role === r}" data-act="setRole" data-v="${r}" data-fk="erole-${r}">${RL[r]}</button>`).join("")}</div></div>
+      <div class="kform__row2">
+        <div class="kf"><span class="flabel" id="ed-st-l">Stance</span><div class="seg seg--card" role="radiogroup" aria-labelledby="ed-st-l">${STANCES.map((k) => `<button class="${c.stance === k ? "on" : ""}" role="radio" aria-checked="${c.stance === k}" data-act="setStance" data-v="${k}" data-fk="est-${k}">${STL[k]}</button>`).join("")}</div></div>
+        <div class="kf"><span class="flabel" id="ed-en-l">Engaged</span><button class="kswitch" role="switch" aria-checked="${m.engaged}" aria-labelledby="ed-en-l" data-act="setEngaged" data-fk="ed-en"><span class="switch${m.engaged ? " on" : ""}"></span>${m.engaged ? "Yes" : "Not yet"}</button></div>
+      </div>
+      <div class="kform__foot"><button class="btn btn--danger btn--sm" data-act="removeMember" data-fk="rm">${I("trash")}Remove from committee</button><span class="sp"></span><button class="btn btn--card btn--sm" data-act="brief" data-fk="brief">${I("book")}Open brief</button></div>
+    </div>`;
+  }
+  function committee(a, ctx) {
+    const s = ctx.state, N = ctx.N;
+    if (!a.deals.length) return `<div class="knone">${I("users")}<div class="knone__t"><b>No open ${E(N.deals)} at ${E(a.name)}</b><p>A buying committee belongs to ${art(N.deal)} ${E(N.deal)}. Add one to map who decides.</p></div><div class="knone__acts"><button class="btn btn--card btn--sm" data-act="newDeal" data-id="${a.id}">${I("plus")}New ${E(N.deal)}</button></div></div>`;
+    const d = curDeal(a, s), miss = missing(d), held = new Set(d.members.map((m) => m.role));
+    const deals = a.deals.length > 1
+      ? `<div class="kdeals" role="group" aria-label="${E(N.Deals)} at ${E(a.name)}">${dealsBySize(a).map((x) => `<button class="kdeal${x.id === d.id ? " on" : ""}" aria-pressed="${x.id === d.id}" data-act="deal" data-id="${a.id}" data-deal="${x.id}" data-fk="deal-${x.id}"><span class="kdeal__n">${E(x.name)}</span><span class="kdeal__s">${E(x.stage)} · ${F.k(x.amount)} · ${cov(x)}% covered</span></button>`).join("")}</div>`
+      : `<p class="kdeal1">${E(N.Deal)}: <b>${E(d.name)}</b> · ${E(d.stage)} · ${F.money(d.amount)}</p>`;
+    const roles = KEY.concat(OTHER.filter((r) => d.members.some((m) => m.role === r)));
+    const box = `<div class="kcov on-soft">
+        <div class="kcov__top"><b class="num">${cov(d)}%</b><span>${miss.length ? `covered. Missing: ${miss.map((r) => lc(RL[r])).join(", ")}.` : "covered. All four roles the score weighs are mapped."}</span></div>
+        ${covMeter(d)}
+        <ul class="kleg">${KEY.map((r) => `<li class="${held.has(r) ? "on" : ""}">${I(held.has(r) ? "checkCircle" : "circle")}${RL[r]} <span>${W[r]}%</span></li>`).join("")}</ul>
+      </div>`;
+    const legend = `<p class="kmapleg"><span class="kmapleg__i"><span class="av av--20 stc-s"></span>Supporter</span><span class="kmapleg__i"><span class="av av--20"></span>Neutral</span><span class="kmapleg__i"><span class="av av--20 stc-k"></span>Sceptic</span><span class="kmapleg__i"><span class="kdot"></span>Engaged</span></p>`;
+    let below;
+    if (s.add && s.add.deal === d.id) below = addForm(a, d, ctx);
+    else if (s.edit && d.members.some((m) => m.id === s.edit)) below = memberEditor(a, d, ctx) + `<div class="kd__acts">${legend}</div>`;
+    else below = `<div class="kd__acts"><button class="btn btn--tertiary btn--sm" data-act="addOpen" data-id="${a.id}" data-deal="${d.id}" data-fk="addopen">${I("plus")}Add a person</button><span class="sp"></span>${legend}</div>`;
+    return deals + box + `<div class="kmap">${roles.map((r) => roleCol(a, d, r, ctx)).join("")}</div>` + below;
+  }
+  function planEditor(a, ctx) {
+    const f = ctx.state.draft, N = ctx.N;
+    const fe = (k, id) => (f.err[k] ? `<span class="ferr" id="${id}-err">${I("info")}${f.err[k]}</span>` : "");
+    return `<div class="kform" role="group" aria-label="${a.plan ? "Edit" : "Write"} the ${E(N.account)} plan">
+      <div class="kform__hd"><h3 class="kform__h">${a.plan ? "Edit" : "Write"} the ${E(N.account)} plan</h3></div>
+      <div class="kf"><label class="flabel${f.err.objectives ? " err" : ""}" for="pe-obj">Objectives</label><textarea id="pe-obj" class="field${f.err.objectives ? " bad" : ""}" rows="3" maxlength="4000" data-input="draftObj" placeholder="What we want from ${E(a.name)} this year" aria-invalid="${!!f.err.objectives}"${f.err.objectives ? ' aria-describedby="pe-obj-err"' : ""}>${E(f.objectives)}</textarea>${fe("objectives", "pe-obj")}</div>
+      <div class="kf"><label class="flabel${f.err.strategy ? " err" : ""}" for="pe-str">Strategy</label><textarea id="pe-str" class="field${f.err.strategy ? " bad" : ""}" rows="3" maxlength="4000" data-input="draftStr" placeholder="How we will get there" aria-invalid="${!!f.err.strategy}"${f.err.strategy ? ' aria-describedby="pe-str-err"' : ""}>${E(f.strategy)}</textarea>${fe("strategy", "pe-str")}</div>
+      <div class="kform__foot"><button class="btn btn--ghost btn--sm" data-act="planCancel">Cancel</button><span class="sp"></span><button class="btn btn--primary btn--sm" data-act="planSave" data-fk="plansave">Save plan</button></div>
+    </div>`;
+  }
+  function plan(a, ctx) {
+    const s = ctx.state, N = ctx.N, p = a.plan;
+    if (s.planEdit === a.id) return planEditor(a, ctx);
+    if (!p) return `<div class="knone">${I("tasks")}<div class="knone__t"><b>No ${E(N.account)} plan yet</b><p>Write what you want from ${E(a.name)} this year and how you will get it, then add the tasks.</p></div><div class="knone__acts"><button class="btn btn--primary btn--sm" data-act="planEdit" data-id="${a.id}" data-fk="writeplan">${I("pencil")}Write plan</button><button class="btn btn--card btn--sm" data-act="generate" data-id="${a.id}" data-fk="gen">${I("sparkles")}Generate from ${E(N.deal)} gaps</button></div></div>`;
+    const pr = prog(a), txt = (t) => (t ? E(t) : `<span class="mute">Not written yet. Use Edit plan to add it.</span>`);
+    return `<div class="kplan">
+      <div class="kplan__txt"><section><h4>Objectives</h4><p>${txt(p.objectives)}</p></section><section><h4>Strategy</h4><p>${txt(p.strategy)}</p></section></div>
+      <div class="kplan__h"><h4>Playbook</h4><span class="kplan__n num" aria-live="polite">${pr.total ? `${pr.done} of ${pr.total} done` : "No tasks yet"}</span>${pr.late ? `<span class="due due--late">${I("alert")}${pr.late} overdue</span>` : ""}<span class="sp"></span><span class="kplan__u">Updated ${p.updated === TODAY ? "today" : fd(p.updated, true)}</span></div>
+      ${pr.total ? `<span class="bar" role="img" aria-label="${pct(pr)}% of tasks done"><i style="width:${pct(pr)}%"></i></span>` : ""}
+      <ul class="ktasks" aria-label="Playbook tasks">${p.tasks.map((t, i) => `<li class="ktask on-soft${t.done ? " done" : ""}" data-act="tick" data-id="${a.id}" data-i="${i}"><button class="check${t.done ? " on" : ""}" role="checkbox" aria-checked="${t.done}" data-act="tick" data-id="${a.id}" data-i="${i}" data-fk="t-${a.id}-${i}" aria-label="${E(t.task)}">${t.done ? I("check") : ""}</button><span class="ktask__t">${E(t.task)}</span>${dueChip(t)}</li>`).join("")}</ul>
+      <div class="kadd">
+        <input id="nt-text" class="field${s.nt.err ? " bad" : ""}" data-input="ntText" value="${E(s.nt.text)}" placeholder="Add a task" aria-label="New task" aria-invalid="${!!s.nt.err}"${s.nt.err ? ' aria-describedby="nt-err"' : ""} maxlength="200" autocomplete="off">
+        <input id="nt-due" type="date" class="field" data-input="ntDue" value="${E(s.nt.due)}" aria-label="Due date (optional)">
+        <button class="btn btn--tertiary btn--sm" data-act="taskAdd" data-id="${a.id}" data-fk="taskadd">${I("plus")}Add task</button>
+      </div>
+      ${s.nt.err ? `<span class="ferr" id="nt-err">${I("info")}${s.nt.err}</span>` : ""}
+      <div class="kplan__foot"><button class="btn btn--tertiary btn--sm" data-act="planEdit" data-id="${a.id}" data-fk="editplan">${I("pencil")}Edit plan</button><button class="btn btn--tertiary btn--sm" data-act="generate" data-id="${a.id}" data-fk="gen">${I("sparkles")}Generate from ${E(N.deal)} gaps</button></div>
+    </div>`;
+  }
+  function detail(a, ctx, mode) {
+    const s = ctx.state, N = ctx.N, tid = "kdt-" + mode, p = prog(a), c = acov(a), nd = a.deals.length;
+    const top = mode === "panel"
+      ? `<button class="ib ib--soft" data-act="full" data-id="${a.id}" aria-label="Open the full ${E(N.account)} record" title="Open the full record">${I("arrowUpRight")}</button>`
+      : `<button class="ib ib--soft dlg__x" data-act="close" aria-label="Close" data-fk="close">${I("x")}</button>`;
+    const head = `<div class="kd__head">${BR.avatar(a.name, 48)}<div class="kd__ti"><h2 id="${tid}">${E(a.name)}</h2><p>${E(a.sector)} · ${E(a.city)}</p></div>${top}</div>
+      <div class="kd__tags">${tierButton(a, ctx, mode)}<span class="pill">${BR.avatar(a.owner, 24)}${E(a.owner)}</span>${p && p.late ? `<span class="pill pill--danger">${I("alert")}${p.late} overdue ${pl(p.late, "task", "tasks")}</span>` : ""}</div>
+      <div class="kd__figs">
+        <div class="kd__fig on-soft"><span>ARR</span><b class="num">${F.money(a.arr)}</b></div>
+        <div class="kd__fig on-soft"><span>Open pipeline</span><b class="num">${F.money(pipe(a))}</b><small>${nd} open ${E(pl(nd, N.deal, N.deals))}</small></div>
+        <div class="kd__fig on-soft"><span>Engagement</span><b class="num">${a.eng}<small> of 100</small></b><span class="bar"><i style="width:${a.eng}%"></i></span></div>
+      </div>`;
+    if (mode === "panel") {
+      return `<div class="kd">${head}
+        <section class="kd__sec" aria-labelledby="kd-com"><h3 class="kd__h" id="kd-com">Buying committee</h3>${committee(a, ctx)}</section>
+        <section class="kd__sec" aria-labelledby="kd-plan"><h3 class="kd__h" id="kd-plan">${E(N.Account)} plan</h3>${plan(a, ctx)}</section>
+      </div>`;
+    }
+    const tab = (k, label, n, id) => `<button class="tab${s.tab === k ? " on" : ""}" role="tab" aria-selected="${s.tab === k}" id="${id}" aria-controls="kdpanel" tabindex="${s.tab === k ? 0 : -1}" data-act="dtab" data-v="${k}" data-fk="${id}">${label}<span class="tab__n">${n}</span></button>`;
+    return `<div class="kd">${head}
+      <div class="tabs tabs--soft kd__tabs" role="tablist" aria-label="${E(a.name)}">${tab("committee", "Buying committee", c == null ? "None" : c + "%", "kdtab-c")}${tab("plan", `${E(N.Account)} plan`, p ? `${p.done}/${p.total}` : "None", "kdtab-p")}</div>
+      <div class="kd__panel" role="tabpanel" id="kdpanel" aria-labelledby="${s.tab === "plan" ? "kdtab-p" : "kdtab-c"}">${s.tab === "plan" ? plan(a, ctx) : committee(a, ctx)}</div>
+    </div>`;
+  }
+  function modal(ctx) {
+    const s = ctx.state;
+    if (s.open == null) return "";
+    const a = byId(s, s.open);
+    if (!a || a.tier === "TIER3") return "";
+    return `<div class="scrim"><div class="modal kdm" role="dialog" aria-modal="true" aria-labelledby="kdt-modal" data-keep="modal">${detail(a, ctx, "modal")}</div></div>`;
+  }
+  function picker(ctx) {
+    const s = ctx.state, N = ctx.N;
+    if (!s.picker) return "";
+    const words = s.pq.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const pool = s.all.filter((a) => a.tier === "TIER3" || s.added.includes(a.id)).sort((x, y) => valueOf(y) - valueOf(x) || x.name.localeCompare(y.name));
+    const list = pool.filter((a) => words.every((w) => `${a.name} ${a.city} ${a.sector} ${a.owner}`.toLowerCase().includes(w)));
+    return `<div class="scrim"><div class="modal kpick" role="dialog" aria-modal="true" aria-labelledby="kpt" data-keep="pick">
+      <div class="dlg__head"><div><h2 id="kpt">Add key ${E(N.accounts)}</h2><p>Key ${E(N.accounts)} get a mapped buying committee and a plan of their own. Start with the ${E(N.accounts)} that bring the most ARR and open pipeline.</p></div><button class="ib ib--soft dlg__x" data-act="pickClose" aria-label="Close" data-fk="pclose">${I("x")}</button></div>
+      <label class="search">${I("search")}<input id="pq" data-input="pq" value="${E(s.pq)}" placeholder="Search ${E(N.accounts)} that are not key yet" aria-label="Search ${E(N.accounts)} that are not key yet" autocomplete="off"></label>
+      <p class="kpick__h">${words.length ? `${list.length} ${pl(list.length, "match", "matches")}` : "Biggest first, by ARR plus open pipeline"}</p>
+      <div class="kpick__rows" role="list">${list.length ? list.map((a) => candRow(a, ctx)).join("") : `<div class="state"><div class="state__ic">${I("search")}</div><h3>No ${E(N.accounts)} match "${E(s.pq.trim())}"</h3><p>Check the spelling. ${E(N.Accounts)} that are already key are not listed here.</p></div>`}</div>
+      <div class="dlg__foot"><span class="kpick__tip">Tier 1 for the few that get the closest attention, Tier 2 for the next ones.</span><span class="sp"></span><button class="btn btn--primary" data-act="pickClose" data-fk="pdone">Done</button></div>
+    </div></div>`;
+  }
+  const dialogs = (ctx) => modal(ctx) + picker(ctx);
+
+  // ---------- A. Coverage list ----------
+  function rowA(a, ctx) {
+    const s = ctx.state, N = ctx.N, d = mainDeal(a), p = prog(a), open = isMenu(s, "row", a.id), nt = nextTask(a);
+    const miss = d ? missing(d) : [], missTxt = miss.map((r) => lc(RL[r])).join(", ");
+    const covCell = d
+      ? `<button class="kcell" data-act="open" data-id="${a.id}" data-tab="committee" title="${miss.length ? "Missing: " + missTxt : "All four roles mapped"}" aria-label="Buying committee ${cov(d)}% covered${miss.length ? ", missing " + missTxt : ""}. Open the committee" data-fk="cov-${a.id}"><span class="kcell__top">${covMeter(d)}<b class="num">${cov(d)}%</b></span><small>${missHint(d)}</small></button>`
+      : `<span class="kcell kcell--none"><small>No open ${E(N.deal)}</small></span>`;
+    const planCell = p
+      ? `<button class="kcell" data-act="open" data-id="${a.id}" data-tab="plan" aria-label="${E(N.Account)} plan: ${p.done} of ${p.total} tasks done${p.late ? `, ${p.late} overdue` : ""}. Open the plan" data-fk="plan-${a.id}"><span class="kcell__top"><span class="bar"><i style="width:${pct(p)}%"></i></span><b class="num">${p.done}/${p.total}</b></span><small class="${p.late ? "late" : ""}">${p.late ? `${p.late} overdue` : nt ? (nt.t.due ? `Next due ${fd(nt.t.due)}` : "Next task has no date") : p.total ? "All tasks done" : "No tasks yet"}</small></button>`
+      : `<button class="kcell kcell--add" data-act="open" data-id="${a.id}" data-tab="plan" data-write="1" aria-label="Write ${art(N.account)} ${E(N.account)} plan for ${E(a.name)}" data-fk="plan-${a.id}">${I("plus")}Write plan</button>`;
+    return `<div class="krow on-soft" data-act="open" data-id="${a.id}" tabindex="0" data-fk="row-${a.id}" aria-label="${E(a.name)}, ${TIER[a.tier]}">
+      <span class="c-acc">${BR.avatar(a.name)}<span class="cell-main"><b>${E(a.name)}</b><small>${E(a.sector)} · ${E(a.city)}</small></span></span>
+      <span class="c-meta">
+        <span class="c-cov">${covCell}</span>
+        <span class="c-plan">${planCell}</span>
+        <span class="c-eng"><span class="keng"><span class="bar" role="img" aria-label="Engagement ${a.eng} of 100"><i style="width:${a.eng}%"></i></span><span class="num">${a.eng}</span></span></span>
+        <span class="c-arr r num" title="${F.money(a.arr)}">${F.k(a.arr)}</span>
+        <span class="c-pipe r num" title="${F.money(pipe(a))}">${F.k(pipe(a))}</span>
+        <span class="c-own">${BR.avatar(a.owner, 28)}</span>
+        <span class="c-nums"><span><b>${F.k(a.arr)}</b> ARR</span><span><b>${F.k(pipe(a))}</b> open pipeline</span><span>Engagement <b>${a.eng}</b></span><span class="sp"></span>${BR.avatar(a.owner, 24)}</span>
+      </span>
+      <span class="c-more rel"><button class="ib ib--sm" data-act="menu" data-kind="row" data-id="${a.id}" aria-haspopup="menu" aria-expanded="${open}" aria-label="Actions for ${E(a.name)}" data-fk="more-${a.id}">${I("more")}</button>${open ? acctMenu(a, ctx) : ""}</span>
+    </div>`;
+  }
+  function groupHead(t, g) {
+    const arr = g.reduce((x, a) => x + a.arr, 0), pp = g.reduce((x, a) => x + pipe(a), 0);
+    return `<div class="kgrp"><b>${TIER[t]}</b><span class="tab__n">${g.length}</span><span class="kgrp__s">${F.k(arr)} ARR · ${F.k(pp)} open pipeline</span></div>`;
+  }
+  function renderA(ctx) {
+    prep(ctx);
+    const s = ctx.state, N = ctx.N, v = ctx.view;
+    if (v === "loading") return header(ctx) + `<div class="kpis kkpis" aria-hidden="true">${[0, 1, 2, 3].map(() => `<div class="kpi">${sk("46px", 46)}<span style="height:8px"></span>${sk("64px", 22)}${sk("120px", 11)}</div>`).join("")}</div><section class="card">${skTabs()}<div class="tb">${sk("300px", 40)}${sk("200px", 40, "hide-sm")}</div>${skRows(7)}</section>`;
+    if (v === "error") return header(ctx) + kpis(ctx, true) + `<section class="card">${errorState(ctx)}</section>`;
+    if (!keyList(ctx).length) return header(ctx) + `<section class="card">${emptyState(ctx)}</section>` + dialogs(ctx);
+    const base = filtered(ctx, false), list = filtered(ctx);
+    const body = tiersShown(s).map((t) => { const g = sortAccts(list.filter((a) => a.tier === t), s.sort); return g.length ? groupHead(t, g) + g.map((a) => rowA(a, ctx)).join("") : ""; }).join("");
+    const head = `<div class="khead" aria-hidden="true"><span>${E(N.Account)}</span><span class="c-cov" title="The four roles the score weighs, on the biggest open ${E(N.deal)}: economic buyer 40%, champion 30%, technical buyer 20%, procurement 10%">Buying committee</span><span class="c-plan">${E(N.Account)} plan</span><span class="c-eng">Engagement</span><span class="r">ARR</span><span class="r">Open pipeline</span><span class="c-own">Owner</span><span></span></div>`;
+    const toolbar = `<div class="tb">${searchBox(ctx)}${whoSeg(ctx)}${gapsPill(ctx)}<span class="tb__sp"></span><span class="count">${list.length} key ${E(pl(list.length, N.account, N.accounts))}</span>${sortPill(ctx)}</div>`;
+    return header(ctx) + kpis(ctx) + `<section class="card" aria-label="Key ${E(N.accounts)}">${tierTabs(ctx, base, "tabs--soft ktabs")}${toolbar}${list.length ? `<div class="kgrid">${head}<div class="krows">${body}</div></div>` : noResults(ctx)}</section>` + dialogs(ctx);
+  }
+
+  // ---------- B. Committee cards ----------
+  function stripB(ctx) {
+    const s = ctx.state, N = ctx.N, L = keyList(ctx);
+    const by = (g) => L.filter((a) => gaps(a).includes(g)).length;
+    const any = L.filter((a) => gaps(a).length).length;
+    if (!any) return `<div class="kstrip" role="status"><span class="kstrip__ic">${I("checkCircle")}</span><div class="kstrip__t"><b>Every key ${E(N.account)} has an economic buyer and a plan on track</b>Keep the committees current as people change jobs.</div></div>`;
+    const parts = [[by("eb"), "with no economic buyer"], [by("plan"), "with no plan"], [by("late"), "with overdue tasks"]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`);
+    return `<div class="kstrip" role="status"><span class="kstrip__ic">${I("flag")}</span><div class="kstrip__t"><b>${any} of ${L.length} key ${E(N.accounts)} need attention</b>${parts.join(" · ")}</div><button class="btn" data-act="gapsOnly" aria-pressed="${s.gapsOnly}" data-fk="strip">${s.gapsOnly ? `Show all ${L.length}` : `Show only these ${any}`}${I("arrowRight")}</button></div>`;
+  }
+  function miniSlot(a, d, r) {
+    const ms = d.members.filter((m) => m.role === r);
+    if (!ms.length) return `<button class="kslotm" data-act="addOpen" data-id="${a.id}" data-deal="${d.id}" data-role="${r}" aria-label="Add ${art(RL[r])} ${lc(RL[r])} to the ${E(a.name)} committee" data-fk="ms-${a.id}-${r}"><span class="kslotm__c">${I("plus")}</span><span class="kslotm__t"><small>${RL[r]}</small><b>Add</b></span></button>`;
+    const m = ms[0], c = contactOf(a, m.cid);
+    return `<button class="kslotm kslotm--on" data-act="editMember" data-id="${a.id}" data-deal="${d.id}" data-m="${m.id}" aria-label="${RL[r]}: ${E(c.name)}, ${STL[c.stance]}${m.engaged ? ", engaged" : ""}${ms.length > 1 ? ` and ${ms.length - 1} more` : ""}" data-fk="ms-${a.id}-${r}">${pav(c, m, 28)}<span class="kslotm__t"><small>${RL[r]}</small><b>${E(short(c.name))}${ms.length > 1 ? ` +${ms.length - 1}` : ""}</b></span></button>`;
+  }
+  function cardB(a, ctx) {
+    const s = ctx.state, N = ctx.N, d = mainDeal(a), p = prog(a), nt = nextTask(a), open = isMenu(s, "card", a.id);
+    const others = d ? d.members.filter((m) => OTHER.includes(m.role)) : [];
+    const com = d
+      ? `<div class="kcard__lh"><span>Buying committee</span><b class="num">${cov(d)}%</b></div>
+        ${covMeter(d)}
+        <div class="kmini">${KEY.map((r) => miniSlot(a, d, r)).join("")}</div>
+        <small class="kcard__more" title="${E(d.name)}">${others.length ? `Also ${others.map((m) => `${E(short(contactOf(a, m.cid).name))} (${lc(RL[m.role])})`).join(", ")} · ` : ""}For ${E(d.name)}${a.deals.length > 1 ? ` and ${a.deals.length - 1} more` : ""}</small>`
+      : `<div class="kcard__lh"><span>Buying committee</span></div><p class="kcard__none">No open ${E(N.deal)}, so no committee to map.</p>`;
+    const pln = p
+      ? `<div class="kcard__lh"><span>${E(N.Account)} plan</span><b class="num">${p.done} of ${p.total}${p.late ? `<span class="kcard__late"> · ${p.late} overdue</span>` : ""}</b></div>
+        <span class="bar"><i style="width:${pct(p)}%"></i></span>
+        ${nt ? `<div class="knext on-soft"><button class="check" role="checkbox" aria-checked="false" data-act="tick" data-id="${a.id}" data-i="${nt.i}" data-fk="next-${a.id}" aria-label="Mark done: ${E(nt.t.task)}"></button><span class="knext__t" title="${E(nt.t.task)}">${E(nt.t.task)}</span>${dueChip(nt.t)}</div>` : `<p class="kcard__none">${p.total ? "Every task is done. Add the next ones." : "No tasks yet."}</p>`}`
+      : `<div class="kcard__lh"><span>${E(N.Account)} plan</span></div><button class="kcell--add" data-act="open" data-id="${a.id}" data-tab="plan" data-write="1" data-fk="write-${a.id}">${I("plus")}Write plan</button>`;
+    return `<article class="kcard" data-act="open" data-id="${a.id}" tabindex="0" data-fk="card-${a.id}" aria-label="${E(a.name)}, ${TIER[a.tier]}">
+      <header class="kcard__h">${BR.avatar(a.name, 40)}<span class="cell-main"><b>${E(a.name)}</b><small>${E(a.sector)} · ${E(a.city)}</small></span>${tierPill(a)}<span class="rel"><button class="ib ib--sm ib--soft" data-act="menu" data-kind="card" data-id="${a.id}" aria-haspopup="menu" aria-expanded="${open}" aria-label="Actions for ${E(a.name)}" data-fk="more-${a.id}">${I("more")}</button>${open ? acctMenu(a, ctx) : ""}</span></header>
+      <section class="kcard__sec" aria-label="Buying committee">${com}</section>
+      <section class="kcard__sec" aria-label="${E(N.Account)} plan">${pln}</section>
+      <footer class="kcard__f"><span><small>ARR</small><b class="num">${F.k(a.arr)}</b></span><span><small>Open pipeline</small><b class="num">${F.k(pipe(a))}</b></span><span><small>Engagement</small><b class="num">${a.eng}</b></span><span class="sp"></span>${BR.avatar(a.owner, 28)}</footer>
+    </article>`;
+  }
+  function renderB(ctx) {
+    prep(ctx);
+    const s = ctx.state, N = ctx.N, v = ctx.view;
+    if (v === "loading") return header(ctx) + `<div class="sk-strip" aria-hidden="true">${sk("40px", 40)}<span class="sk-col">${sk("40%", 14)}${sk("60%", 10)}</span>${sk("150px", 40, "hide-sm")}</div><div class="tb" aria-hidden="true">${sk("230px", 36)}${sk("260px", 40, "hide-sm")}</div><div class="kcards" aria-busy="true" aria-label="Loading">${Array.from({ length: 6 }, () => `<div class="sk-card">${sk("60%", 14)}${sk("40%", 10)}${sk("100%", 8)}<span style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${sk("100%", 42)}${sk("100%", 42)}${sk("100%", 42)}${sk("100%", 42)}</span>${sk("100%", 6)}${sk("100%", 36)}</div>`).join("")}</div>`;
+    if (v === "error") return header(ctx) + `<section class="card">${errorState(ctx)}</section>`;
+    if (!keyList(ctx).length) return header(ctx) + `<section class="card">${emptyState(ctx)}</section>` + dialogs(ctx);
+    const base = filtered(ctx, false), list = filtered(ctx);
+    const toolbar = `<div class="tb">${tierTabs(ctx, base)}${searchBox(ctx, true)}${whoSeg(ctx, true)}<span class="tb__sp"></span><span class="count">${list.length} key ${E(pl(list.length, N.account, N.accounts))}</span>${sortPill(ctx, true)}</div>`;
+    const body = tiersShown(s).map((t) => { const g = sortAccts(list.filter((a) => a.tier === t), s.sort); return g.length ? groupHead(t, g) + g.map((a) => cardB(a, ctx)).join("") : ""; }).join("");
+    return header(ctx) + stripB(ctx) + toolbar + (list.length ? `<div class="kcards">${body}</div>` : `<section class="card">${noResults(ctx)}</section>`) + dialogs(ctx);
+  }
+
+  // ---------- C. Plan workspace ----------
+  function rowC(a, ctx, cur) {
+    const N = ctx.N, on = !!cur && cur.id === a.id, d = mainDeal(a), p = prog(a);
+    return `<div class="kprow${on ? " sel" : " on-soft"}" role="option" aria-selected="${on}" tabindex="${on ? 0 : -1}" data-act="open" data-id="${a.id}" data-fk="pr-${a.id}">
+      ${BR.avatar(a.name)}
+      <span class="kprow__t">${E(a.name)}</span>
+      <span class="kprow__g num" title="ARR ${F.money(a.arr)}">${F.k(a.arr)}</span>
+      <span class="kprow__s">${d ? `${covMeter(d)}<span class="num">${cov(d)}%</span>` : `<span>No open ${E(N.deal)}</span>`}<span class="kprow__p${p && p.late ? " late" : ""}">${p ? `${p.done}/${p.total} tasks${p.late ? `, ${p.late} overdue` : ""}` : "No plan"}</span></span>
+    </div>`;
+  }
+  function renderC(ctx) {
+    prep(ctx);
+    const s = ctx.state, N = ctx.N, v = ctx.view;
+    if (v === "loading") return header(ctx) + `<div class="split"><section class="card klist">${skTabs()}${sk("100%", 40)}<div style="height:12px"></div><div class="kprows" aria-busy="true" aria-label="Loading">${Array.from({ length: 7 }, () => `<div class="kprow">${sk("32px", 32, "skel--on-soft")}${sk("70%", 12, "skel--on-soft")}${sk("44px", 12, "skel--on-soft")}${sk("80%", 8, "skel--on-soft")}</div>`).join("")}</div></section><section class="card kws" aria-hidden="true"><div class="kd__head">${sk("48px", 48)}<div class="kd__ti">${sk("52%", 18)}<div style="height:8px"></div>${sk("36%", 12)}</div></div><div class="kd__figs">${[0, 1, 2].map(() => `<div class="kd__fig">${sk("50%", 10, "skel--on-soft")}<div style="height:6px"></div>${sk("70%", 16, "skel--on-soft")}</div>`).join("")}</div><div style="height:22px"></div><div class="kmap">${[0, 1, 2, 3].map(() => `<div class="kcol">${sk("60%", 10, "skel--on-soft")}${sk("100%", 52, "skel--on-soft")}</div>`).join("")}</div></section></div>`;
+    if (v === "error") return header(ctx) + `<section class="card">${errorState(ctx)}</section>`;
+    if (!keyList(ctx).length) return header(ctx) + `<section class="card">${emptyState(ctx)}</section>` + dialogs(ctx);
+    const base = filtered(ctx, false), list = filtered(ctx), all = ordered(ctx);
+    const cur = all.find((a) => a.id === s.cur) || all[0] || null;
+    const rows = tiersShown(s).map((t) => { const g = sortAccts(list.filter((a) => a.tier === t), s.sort); return g.length ? `<div class="kgrp" role="presentation"><b>${TIER[t]}</b><span class="tab__n">${g.length}</span></div>` + g.map((a) => rowC(a, ctx, cur)).join("") : ""; }).join("");
+    return header(ctx) + `<div class="split">
+      <section class="card klist" aria-label="Key ${E(N.accounts)}">
+        ${tierTabs(ctx, base, "tabs--soft ktabs")}
+        ${searchBox(ctx)}
+        <div class="klist__bar">${whoSeg(ctx)}${gapsPill(ctx)}<span class="sp"></span>${sortPill(ctx)}</div>
+        ${list.length ? `<div class="kprows" role="listbox" aria-label="Key ${E(N.accounts)}">${rows}</div><p class="klist__hint hide-sm">Use ↑ and ↓ to move through the list.</p>` : noResults(ctx)}
+      </section>
+      <section class="card kws" aria-label="Selected key ${E(N.account)}" data-keep="ws">${cur ? detail(cur, ctx, "panel") : `<div class="state"><div class="state__ic">${I("star")}</div><h3>Nothing selected</h3><p>Pick a key ${E(N.account)} on the left to see its committee and plan here.</p></div>`}</section>
+    </div>` + dialogs(ctx);
+  }
+
+  // ---------- actions ----------
+  function editing(ctx) {
+    const s = ctx.state, a = curAcct(s);
+    if (!a || !s.edit) return null;
+    for (const d of a.deals) { const m = d.members.find((x) => x.id === s.edit); if (m) return { a, d, m, c: contactOf(a, m.cid) }; }
+    return null;
+  }
+  const inside = (ctx, id) => ctx.state.open === id || (ctx.opt === "c" && wide() && ctx.state.cur === id);
+  const A = {
+    tier(el, ctx) { ctx.state.tier = el.dataset.v; },
+    who(el, ctx) { ctx.state.who = el.dataset.v; },
+    gapsOnly(el, ctx) { ctx.state.gapsOnly = !ctx.state.gapsOnly; },
+    sort(el, ctx) { ctx.state.sort = el.dataset.v; ctx.state.focus = "sort"; },
+    clearSearch(el, ctx) { ctx.state.q = ""; ctx.state.focus = "q"; },
+    resetFilters(el, ctx) { Object.assign(ctx.state, { q: "", who: "all", tier: "ALL", gapsOnly: false }); },
+    menu(el, ctx) { const s = ctx.state, k = el.dataset.kind, id = el.dataset.id || null; s.menu = isMenu(s, k, id) ? null : { kind: k, id }; },
+    open(el, ctx, ev) {
+      const s = ctx.state, id = el.dataset.id, a = byId(s, id);
+      if (!a) return false;
+      if (!el.classList.contains("mi") && ev && ev.target.closest && ev.target.closest(".menu")) return false;
+      const same = inside(ctx, id);
+      s.add = null; s.edit = null; s.planEdit = null; s.nt = { text: "", due: "", err: "" };
+      if (!same) { s.deal = null; s.scroll.modal = 0; s.scroll.ws = 0; }
+      s.tab = el.dataset.tab || "committee";
+      if (el.dataset.write) startPlan(s, a);
+      if (ctx.opt === "c" && wide()) { s.cur = id; return; }
+      s.open = id;
+      s.ret = el.classList.contains("mi") ? `more-${id}` : el.dataset.fk || null;
+    },
+    close(el, ctx) { closeDetail(ctx.state); },
+    dtab(el, ctx) { const s = ctx.state; s.tab = el.dataset.v; s.add = null; s.edit = null; s.planEdit = null; },
+    deal(el, ctx) { const s = ctx.state; s.deal = el.dataset.deal; s.add = null; s.edit = null; },
+    addOpen(el, ctx) {
+      const s = ctx.state, id = el.dataset.id;
+      if (!byId(s, id)) return false;
+      if (!inside(ctx, id)) { s.scroll.modal = 0; s.scroll.ws = 0; }
+      s.deal = el.dataset.deal; s.tab = "committee"; s.edit = null; s.planEdit = null;
+      s.add = { deal: el.dataset.deal, cid: "", role: el.dataset.role || "", engaged: false, stance: null, err: {} };
+      s.focus = "add-cid";
+      if (ctx.opt === "c" && wide()) { s.cur = id; return; }
+      if (s.open !== id) { s.open = id; s.ret = el.classList.contains("mi") ? `more-${id}` : el.dataset.fk || null; }
+    },
+    addRole(el, ctx) { const f = ctx.state.add; if (!f) return false; f.role = el.dataset.v; delete f.err.role; },
+    addStance(el, ctx) { const f = ctx.state.add; if (!f) return false; f.stance = el.dataset.v; },
+    addEngaged(el, ctx) { const f = ctx.state.add; if (!f) return false; f.engaged = !f.engaged; },
+    addCancel(el, ctx) { ctx.state.add = null; ctx.state.focus = "addopen"; },
+    addSave(el, ctx) {
+      const s = ctx.state, f = s.add, a = curAcct(s);
+      if (!f || !a) return false;
+      const d = a.deals.find((x) => x.id === f.deal);
+      f.err = {};
+      if (!f.cid) f.err.cid = "Pick a person.";
+      if (!f.role) f.err.role = "Pick a role.";
+      if (f.err.cid || f.err.role) { s.focus = f.err.cid ? "add-cid" : "role-ECONOMIC_BUYER"; return; }
+      const c = contactOf(a, f.cid), role = f.role, engaged = f.engaged, stance = f.stance, before = cov(d);
+      change(ctx, () => {
+        d.members.push({ id: `${d.id}m-${c.id}`, cid: c.id, role, engaged });
+        if (stance && stance !== c.stance) c.stance = stance;
+      }, () => `${c.name} added as ${lc(RL[role])}${cov(d) !== before ? `. Coverage now ${cov(d)}%` : ""}`);
+      s.add = null; s.focus = "addopen";
+    },
+    newContact(el, ctx) { const a = byId(ctx.state, el.dataset.id); ctx.toast(`Opens New ${ctx.N.contact} at ${a.name}, then adds them here`); return false; },
+    editMember(el, ctx) {
+      const s = ctx.state, id = el.dataset.id, mid = el.dataset.m;
+      if (!byId(s, id)) return false;
+      const already = inside(ctx, id);
+      if (already && s.edit === mid) { s.edit = null; return; }
+      if (!already) { s.scroll.modal = 0; s.scroll.ws = 0; }
+      s.deal = el.dataset.deal; s.tab = "committee"; s.add = null; s.planEdit = null; s.edit = mid;
+      if (ctx.opt === "c" && wide()) { s.cur = id; return; }
+      if (s.open !== id) { s.open = id; s.ret = el.dataset.fk || null; s.focus = `m-${mid}`; }
+    },
+    editClose(el, ctx) { const s = ctx.state, m = s.edit; s.edit = null; s.focus = `m-${m}`; },
+    setRole(el, ctx) {
+      const x = editing(ctx), r = el.dataset.v;
+      if (!x || x.m.role === r) return false;
+      change(ctx, () => { x.m.role = r; }, () => `${x.c.name}: role changed to ${RL[r]}. Coverage ${cov(x.d)}%`);
+    },
+    setStance(el, ctx) {
+      const x = editing(ctx), k = el.dataset.v;
+      if (!x || x.c.stance === k) return false;
+      change(ctx, () => { x.c.stance = k; }, `${firstName(x.c.name)}'s stance is now ${STL[k]}`);
+    },
+    setEngaged(el, ctx) {
+      const x = editing(ctx);
+      if (!x) return false;
+      const v = !x.m.engaged;
+      change(ctx, () => { x.m.engaged = v; }, `${x.c.name} marked as ${v ? "engaged" : "not engaged yet"}`);
+    },
+    removeMember(el, ctx) {
+      const s = ctx.state, x = editing(ctx);
+      if (!x) return false;
+      change(ctx, () => { x.d.members = x.d.members.filter((m) => m.id !== x.m.id); }, () => `${x.c.name} removed from the committee. Coverage ${cov(x.d)}%`);
+      s.edit = null; s.focus = "addopen";
+    },
+    brief(el, ctx) { const x = editing(ctx); if (!x) return false; ctx.toast(`Opens the brief for ${x.c.name}: what ${art(RL[x.m.role])} ${lc(RL[x.m.role])} cares about, what to say and a draft message`); return false; },
+    tick(el, ctx) {
+      const s = ctx.state, a = byId(s, el.dataset.id), i = +el.dataset.i, t = a && a.plan && a.plan.tasks[i];
+      if (!t) return false;
+      const done = !t.done, name = t.task;
+      change(ctx, () => { t.done = done; a.plan.updated = TODAY; }, done ? `Done: ${clip(name)}` : `Not done yet: ${clip(name)}`);
+    },
+    planEdit(el, ctx) { const a = byId(ctx.state, el.dataset.id); if (!a) return false; startPlan(ctx.state, a); },
+    planCancel(el, ctx) { const s = ctx.state, a = byId(s, s.planEdit); s.planEdit = null; s.focus = a && a.plan ? "editplan" : "writeplan"; },
+    planSave(el, ctx) {
+      const s = ctx.state, a = byId(s, s.planEdit), f = s.draft, N = ctx.N;
+      if (!a) return false;
+      f.err = {};
+      if (!f.objectives.trim()) f.err.objectives = "Write the objectives.";
+      if (!f.strategy.trim()) f.err.strategy = "Write the strategy.";
+      if (f.err.objectives || f.err.strategy) { s.focus = f.err.objectives ? "pe-obj" : "pe-str"; return; }
+      const had = !!a.plan;
+      change(ctx, () => {
+        if (!a.plan) a.plan = { objectives: "", strategy: "", updated: TODAY, tasks: [] };
+        a.plan.objectives = f.objectives.trim(); a.plan.strategy = f.strategy.trim(); a.plan.updated = TODAY;
+      }, had ? `${N.Account} plan saved` : `${N.Account} plan written. Add the first tasks next.`);
+      s.planEdit = null; s.focus = "nt-text";
+    },
+    taskAdd(el, ctx) {
+      const s = ctx.state, a = byId(s, el.dataset.id), t = s.nt.text.trim();
+      if (!a || !a.plan) return false;
+      if (!t) { s.nt.err = "Write the task."; s.focus = "nt-text"; return; }
+      if (a.plan.tasks.length >= 50) { s.nt.err = "A playbook holds up to 50 tasks."; s.focus = "nt-text"; return; }
+      const due = s.nt.due || null;
+      change(ctx, () => { a.plan.tasks.push({ task: t, done: false, due }); a.plan.updated = TODAY; }, `Task added: ${clip(t)}`);
+      s.nt = { text: "", due: "", err: "" }; s.focus = "nt-text";
+    },
+    generate(el, ctx) {
+      const s = ctx.state, a = byId(s, el.dataset.id), N = ctx.N;
+      if (!a) return false;
+      const want = [];
+      dealsBySize(a).forEach((d) => missing(d).forEach((r) => want.push(`${GAPTASK[r]} for ${d.name}`)));
+      const have = new Set(a.plan ? a.plan.tasks.map((t) => t.task) : []);
+      const add = want.filter((t) => !have.has(t));
+      s.tab = "plan";
+      if (!add.length) { ctx.toast(a.deals.length ? "The playbook already covers every gap" : `No open ${N.deals}, so there are no gaps to plan for`); return; }
+      change(ctx, () => {
+        if (!a.plan) a.plan = { objectives: "", strategy: "", updated: TODAY, tasks: [] };
+        add.forEach((t) => a.plan.tasks.push({ task: t, done: false, due: null }));
+        a.plan.updated = TODAY;
+      }, `${add.length} ${pl(add.length, "task", "tasks")} added to the playbook`);
+      s.focus = "gen";
+    },
+    tierSet(el, ctx) {
+      const s = ctx.state, a = byId(s, el.dataset.id), t = el.dataset.tier, N = ctx.N;
+      if (!a || a.tier === t) return;
+      change(ctx, () => { a.tier = t; }, t === "TIER3" ? `${a.name} is no longer a key ${N.account}` : `${a.name} moved to ${TIER[t]}`);
+      if (t === "TIER3") { if (s.open === a.id) { closeDetail(s); s.ret = null; } if (s.cur === a.id) s.cur = null; }
+    },
+    picker(el, ctx) { const s = ctx.state; closeDetail(s); s.picker = true; s.pq = ""; s.added = []; s.scroll.pick = 0; s.ret = el.dataset.fk || null; s.focus = "pq"; },
+    pickClose(el, ctx) { ctx.state.picker = false; },
+    promote(el, ctx) {
+      const s = ctx.state, a = byId(s, el.dataset.id), t = el.dataset.tier, N = ctx.N;
+      if (!a || a.tier !== "TIER3") return false;
+      const order = candidates(s), at = order.findIndex((x) => x.id === a.id), next = order.slice(at + 1)[0];
+      change(ctx, () => { a.tier = t; }, `${a.name} is now a ${TIER[t]} key ${N.account}`);
+      if (!s.added.includes(a.id)) s.added.push(a.id);
+      s.focus = s.picker ? (next ? `pr-${next.id}-TIER1` : "pdone") : `@${a.id}`;
+    },
+    campaign(el, ctx) {
+      const r = el.dataset.role, n = roleCount(ctx, r), c = CAMPAIGNS.find((x) => x[0] === r);
+      ctx.toast(`Opens New message with "${c[1]}" for ${n} ${pl(n, "person", "people")}`);
+      ctx.state.focus = "msg";
+    },
+    full(el, ctx) { const a = byId(ctx.state, el.dataset.id); ctx.toast(`Opens ${a.name} in All ${ctx.N.accounts}`); return false; },
+    newDeal(el, ctx) { const a = byId(ctx.state, el.dataset.id); ctx.toast(`Opens New ${ctx.N.deal} for ${a.name}`); return false; },
+    retry(el, ctx) { ctx.setView("data"); ctx.toast(`Key ${ctx.N.accounts} loaded`); return false; },
+  };
+  const actions = {};
+  for (const [k, fn] of Object.entries(A)) {
+    actions[k] = (el, ctx, ev) => {
+      const hadMenu = !!ctx.state.menu;
+      if (k !== "menu") ctx.state.menu = null;
+      const r = fn(el, ctx, ev);
+      return r !== false || hadMenu;
+    };
+  }
+  actions.q = (el, ctx) => { ctx.state.q = el.value; return true; };
+  actions.pq = (el, ctx) => { ctx.state.pq = el.value; return true; };
+  actions.addCid = (el, ctx) => { const f = ctx.state.add; if (!f) return false; f.cid = el.value; f.stance = null; delete f.err.cid; return true; };
+  actions.draftObj = (el, ctx) => { const f = ctx.state.draft; f.objectives = el.value; return false; };
+  actions.draftStr = (el, ctx) => { const f = ctx.state.draft; f.strategy = el.value; return false; };
+  actions.ntText = (el, ctx) => { const n = ctx.state.nt; n.text = el.value; if (n.err && el.value.trim()) { n.err = ""; return true; } return false; };
+  actions.ntDue = (el, ctx) => { ctx.state.nt.due = el.value; return false; };
+  const trigger = (m) => ({ msg: "msg", sort: "sort" })[m.kind] || (m.kind.startsWith("tier-") ? "tierbtn-" + m.kind.slice(5) : `more-${m.id}`);
+  actions.__escape = (el, ctx) => {
+    const s = ctx.state;
+    if (s.menu) { s.focus = trigger(s.menu); s.menu = null; return true; }
+    if (s.add) { s.add = null; s.focus = "addopen"; return true; }
+    if (s.edit) { const m = s.edit; s.edit = null; s.focus = `m-${m}`; return true; }
+    if (s.planEdit) { const a = byId(s, s.planEdit); s.planEdit = null; s.focus = a && a.plan ? "editplan" : "writeplan"; return true; }
+    if (s.picker) { s.picker = false; return true; }
+    if (s.open != null) { closeDetail(s); return true; }
+    return false;
+  };
+  actions.__click = (el, ctx, ev) => {
+    const s = ctx.state;
+    let r = false;
+    if (s.menu && !ev.target.closest(".menu")) { s.menu = null; r = true; }
+    if (ev.target.classList && ev.target.classList.contains("scrim")) {
+      if (s.picker) { s.picker = false; r = true; } else if (s.open != null) { closeDetail(s); r = true; }
+    }
+    return r;
+  };
+
+  function mounted(ctx) {
+    const s = ctx.state, stage = document.getElementById("stage");
+    const dlg = stage.querySelector('[role="dialog"]');
+    // keep the scroll position of inner scrollers (modal, workspace) across re-renders
+    stage.querySelectorAll("[data-keep]").forEach((el) => {
+      const k = el.dataset.keep;
+      if (s.scroll[k]) el.scrollTop = s.scroll[k];
+      el.addEventListener("scroll", () => { s.scroll[k] = el.scrollTop; }, { passive: true });
+    });
+    let target = null;
+    if (s.focus) {
+      const f = s.focus;
+      s.focus = null;
+      target = f.startsWith("@") ? stage.querySelector(`[data-id="${CSS.escape(f.slice(1))}"][tabindex]`) : document.getElementById(f) || stage.querySelector(`[data-fk="${CSS.escape(f)}"]`);
+    }
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest" });
+    } else if (dlg && !dlg.contains(document.activeElement)) {
+      const x = dlg.querySelector(".dlg__x");
+      if (x) x.focus({ preventScroll: true });
+    }
+    if (!dlg && s.ret) { const r = stage.querySelector(`[data-fk="${CSS.escape(s.ret)}"]`); if (r) r.focus({ preventScroll: true }); s.ret = null; }
+    if (s.kb) { const r = stage.querySelector(".kprow.sel"); if (r) { r.focus({ preventScroll: true }); r.scrollIntoView({ block: "nearest" }); } s.kb = false; }
+    document.documentElement.style.overflow = dlg ? "hidden" : "";
+  }
+
+  const ctx = BR.options({
+    page: "accounts",
+    title: "Key accounts",
+    packs: ["b2b", "services"],
+    pick: "a",
+    chosen: ["a"],
+    decision: "<b>A, Coverage list.</b>",
+    views: [{ key: "data", label: "With data" }, { key: "loading", label: "Loading" }, { key: "empty", label: "Empty" }, { key: "error", label: "Error" }],
+    state: (p) => ({ all: clone(DATA[p]), tier: "ALL", q: "", who: "all", gapsOnly: false, sort: "arr", menu: null, open: null, cur: null, tab: "committee", deal: null, add: null, edit: null, planEdit: null, draft: { objectives: "", strategy: "", err: {} }, nt: { text: "", due: "", err: "" }, picker: false, pq: "", added: [], ret: null, focus: null, kb: false, scroll: {}, prepped: false }),
+    options: [
+      {
+        key: "a", label: "A. Coverage list", render: renderA,
+        note: (c) => `<b>A. Coverage list.</b> The key ${E(c.N.accounts)} in one list grouped by tier, with two new columns: how much of each buying committee is mapped (the four roles the score weighs, each as wide as its weight) and how far the ${E(c.N.account)} plan has got, with overdue tasks in red. Click a committee or plan cell to open the ${E(c.N.account)} on that tab, add a person, tick a task (Undo in the toast), or try Needs attention and the sort. New: the list query returns coverage and plan progress, both worked out from data that exists today.`,
+      },
+      {
+        key: "b", label: "B. Committee cards", render: renderB,
+        note: (c) => `<b>B. Committee cards.</b> A card per key ${E(c.N.account)} with a small committee map: an empty role is one click from adding that person, a filled one opens them, and the plan's next task can be ticked on the card. The dark strip counts the gaps across all ${E(c.N.accounts)} and filters to them. New: the stance can be set while adding a person (it is stored on the ${E(c.N.contact)}, as today).`,
+      },
+      {
+        key: "c", label: "C. Plan workspace", render: renderC,
+        note: (c) => `<b>C. Plan workspace.</b> A narrow list on the left; the selected ${E(c.N.account)}'s whole committee map and ${E(c.N.account)} plan on the right, so a manager can review every key ${E(c.N.account)} in turn with ↑ and ↓ without opening and closing anything. On a phone or tablet the ${E(c.N.account)} opens as a sheet with the two tabs. New: the tier can be changed, or the ${E(c.N.account)} removed from key ${E(c.N.accounts)}, from here.`,
+      },
+    ],
+    why: {
+      shot: "current/key-accounts.jpg",
+      problems: [
+        "<b>The avatar circles are invisible.</b> The account avatar is a soft circle on a soft row, so only the initials show, floating in front of each name (\"ZC\", \"Z\", \"P\") like a code column.",
+        "<b>The list never says how far each account has got.</b> The tab exists to map buying committees and run account plans, but its columns are All accounts minus Lifecycle. Coverage and plan progress only show one account at a time, in the drawer.",
+        "<b>Engagement is a bare number.</b> 0, 25, 60 and 100 with no scale or bar, while All accounts next door draws a bar, and there is no summary at all: nothing says how many key accounts have no plan or no economic buyer.",
+        "<b>The drawer buries the committee.</b> It stacks one committee map per open deal under the plan, each a two-column grid of up to seven role boxes, with coverage as a small grey \"Coverage 70%\" line under the map.",
+        "<b>Ticking a playbook task gives no feedback and no Undo.</b> It saves silently; only a failure shows a toast.",
+        "<b>Record words are hard-coded.</b> \"Account\" (column, drawer title), \"Strategic accounts didn't load\" and \"Search strategic accounts\" are fixed, so a services firm sees \"Account\" under Key clients. The tab says Key accounts while search, empty and error states say strategic accounts, and the stance label is US spelling (\"Skeptic\").",
+        "<b>The empty state is a dead end.</b> \"Set an account's tier to add it\", with no button and no hint of which accounts to pick.",
+        "<b>The campaign card reads as unexplained buttons.</b> \"14 Answer the technical questions Win the deal\": 14 of what? Each one leaves the page for Messages.",
+      ],
+      keeps: "the Accounts title with its tabs, Tier 1 and Tier 2 only, the white card with soft rows (avatars switch to white so the initials show), the lime Add button as the one strong element, the committee as roles with people marked by stance, coverage exactly as the scoring spec weighs it (economic buyer 40, champion 30, technical buyer 20, procurement 10), the account opening in a centred modal or sheet, and loading, empty, no-results and error states (State buttons above). All three also add the Add key account picker ranked by ARR plus open pipeline, and fold the campaign card into Message a role (new, same campaigns).",
+      pick: "<b>A. Coverage list.</b> It answers what this tab is for (which key accounts are missing someone on the committee or falling behind on their plan?) in one scan, sorts and filters like All accounts next door, and needs no new data: coverage and plan progress are worked out from committees and playbooks that already exist. B suits a team with a handful of key accounts; C suits an account manager who works through the plans one by one each week.",
+    },
+    actions,
+    mounted,
+  });
+
+  // C: arrow keys move through the list
+  document.addEventListener("keydown", (ev) => {
+    if (ctx.opt !== "c" || ctx.view !== "data" || !wide()) return;
+    if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+    if (ev.target.closest && ev.target.closest("input, textarea, select, .menu, .sw, .kws, [role='dialog'], [role='radiogroup'], [role='tablist']")) return;
+    const s = ctx.state;
+    if (s.open != null || s.picker) return;
+    const list = ordered(ctx);
+    if (!list.length) return;
+    let i = list.findIndex((a) => a.id === (s.cur == null ? list[0].id : s.cur));
+    i = Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + (ev.key === "ArrowDown" ? 1 : -1)));
+    s.cur = list[i].id; s.kb = true; s.menu = null; s.add = null; s.edit = null; s.planEdit = null; s.deal = null; s.scroll.ws = 0;
+    ev.preventDefault();
+    ctx.rerender();
+  });
+  // rows and cards that open on click also open with Enter or Space
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    const t = ev.target;
+    if (!t || !t.matches || !t.matches("#stage [data-act][tabindex]") || /^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+    ev.preventDefault();
+    t.click();
+  });
+  // Enter in the new task field adds the task
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" || !ev.target.matches || !ev.target.matches(".kadd input")) return;
+    ev.preventDefault();
+    const b = ev.target.closest(".kadd").querySelector('[data-act="taskAdd"]');
+    if (b) b.click();
+  });
+  // keep keyboard focus inside an open dialog (the toast's Undo stays reachable)
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Tab") return;
+    const dlg = document.querySelector('#stage [role="dialog"]');
+    if (!dlg) return;
+    const sel = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+    const f = [...dlg.querySelectorAll(sel)].filter((el) => el.offsetParent !== null);
+    const undo = document.querySelector(".toast button");
+    if (undo) f.push(undo);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1], ae = document.activeElement;
+    if (!dlg.contains(ae) && ae !== undo) { ev.preventDefault(); first.focus(); return; }
+    if (ev.shiftKey && ae === first) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && ae === last) { ev.preventDefault(); first.focus(); }
+  });
+})();
+</script>
+</body>
+</html>

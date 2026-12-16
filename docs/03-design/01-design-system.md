@@ -547,6 +547,144 @@ Styles and markup: `contract` and `signature` in the UI kit.
 Every step records who and when; the signed PDF is stamped with the signature, name, time and IP.
 On phones the pad fills the width and the status card's button drops below the text.
 
+## Page review (decided 16 Dec 2026)
+
+The eight pages that fell short of the rest were redesigned from options pages, one per page, in
+`docs/03-design/reference/page-review/` (open `index.html`; the pages need the `shared/` and
+`current/` folders beside them). ✓ marks the chosen options; `current/` shows each page before.
+Four pages show the same records two ways. They share one `ViewSwitch`
+(`src/components/shared/view-switch.tsx`): pills at the right of the toolbar, the choice kept in
+the URL as `?layout=`, the first view the default.
+
+### Leads (decided: A Respond first and B Status board, List | Board)
+
+Reference: options A and B in `page-review/leads-options.html`.
+
+1. **List (A).** Sorted so the lead you owe a reply comes first: reply overdue, then by reply-by
+   time, then newest. Seven columns that fit the card at every width: name with company, fit
+   grade and score (grade pill), status, first reply (a reply-by countdown, red when overdue,
+   or how fast it was answered), how it came in, owner (click to reassign) and age. Hovering a
+   row shows Call, Message and Mark contacted; ticked rows get the bulk bar. A dark strip above
+   the list counts who is waiting and opens the most overdue lead.
+2. **Board (B).** Columns New, Contacted, Qualified and Nurture. New cards show the reply-by
+   time and each header the overdue count. Dragging a card changes its status (on a phone the
+   card's ⋯ menu does it); a move that needs more (a revisit date, a reason, conversion) opens
+   the same dialog as in the list. Converted, disqualified and rejected leads sit behind a
+   Closed button instead of in columns.
+3. **Phone.** The list becomes short cards: name, grade, status, reply-by and one action row.
+
+### Templates and Content studio (decided: A Tidy list, the studio's editors move into Templates)
+
+Reference: option A in `page-review/templates-options.html`.
+
+1. **List.** One list that fits the card, grouped by channel (SMS, WhatsApp, Email). A row shows
+   the name, the message in words with its merge fields as chips in the organisation's words
+   ("First name"), the stage it is offered at, its reply rate, an on/off switch and, for
+   WhatsApp, Meta's verdict. Search, filters for stage, campaign and status, and "Show them"
+   for what waits on you (approvals).
+2. **Open and edit.** A template opens as a filled-in preview. Edit opens the editor for its
+   channel with a live preview beside it: the email block designer, the SMS and WhatsApp editor
+   with the phone preview, and Meta approval for WhatsApp (these came from Content studio).
+   "Used in" lists the sequences and campaigns that send it.
+3. **Names** are unique per channel, so the channel never sits in the name.
+4. **Content studio** keeps the content plan and the brand kit, saved on the server for the
+   whole team ("Saved in this browser only" is gone).
+
+### Campaigns (decided: A By status, with a funnel and C Calendar, List | Calendar)
+
+Reference: options A and C in `page-review/campaigns-options.html`.
+
+1. **List (A).** Grouped in this order: Waiting for approval, Going out (scheduled and sending),
+   Sent and Stopped, with drafts. A sent campaign shows a small funnel (sent, delivered,
+   replied, new leads in the organisation's word) and its reply rate; one going out shows its
+   progress or when it goes.
+2. **Detail.** The full funnel, why people were held back or failed, the A/B result with its
+   rule stated (30 or more per version and a gap outside the 95% margin) and every person by
+   status. Actions: Review, Stop (with Undo), Send me a test, and a follow-up for the people
+   who did not reply.
+3. **Calendar (C).** A month of campaigns: what went (with its reply rate), what is sending,
+   what waits for approval and what is booked. The selected campaign docks on the right on wide
+   screens and opens as a modal below 1100px; a phone shows a day-by-day list.
+
+### Tasks (decided: A Agenda and B Week planner, List | Week)
+
+Reference: options A and B in `page-review/tasks-options.html`.
+
+1. **List (A).** Grouped Overdue, Today, Tomorrow, This week, Later and Done. A row shows the
+   title, the record it is for, the person, whether a rule or a sequence added it, and one
+   contact button for its kind (Call, Email, WhatsApp or Join). Ticking a task shows Undo, then
+   asks for the next step. Hover (⋯ on touch) to snooze; Reschedule all on Overdue. Kind tabs,
+   search and Mine | Everyone; the title follows the scope.
+2. **Add task** sits on the page, and its form has a record picker (a lead, deal or account).
+3. **Week (B).** Seven day columns, Monday first, with overdue tasks in a tray above. Dragging a
+   card to another day keeps its time; "+ Add" on a day starts a task on that date. A phone
+   picks a day from a strip.
+4. Titles are shown and saved without leading dashes or bullets.
+
+### Renewals (decided: A Due by when and C Renewal board, List | Board)
+
+Reference: options A and C in `page-review/renewals-options.html`.
+
+1. **List (A).** Tiles for the 90, 60 and 30 day marks with the value at stake in each, and a
+   Lapsed tile (ended without a signed renewal; kept on the list until renewed). A tile
+   filters the list. A row with nothing started has Start renewal (with Undo), open cases show
+   their severity, and a row opens the contract, its cases and the renewal draft in a modal.
+2. **Board (C).** Columns follow the renewal draft: Not started, Draft, Out for signature and
+   Signed, each with its count and value; lapsed contracts sit at the top in red. Start renewal
+   moves a card to Draft; Send and Remind act on the draft. "Ends within 30, 60 or 90 days"
+   narrows it.
+
+### Key accounts (decided: A Coverage list)
+
+Reference: option A in `page-review/key-accounts-options.html`.
+
+The key accounts in one list grouped by tier, with two columns All accounts does not have:
+committee coverage (the four roles the score weighs, each segment as wide as its weight) and
+account plan progress (overdue plan tasks in red). A committee or plan cell opens the account on
+that tab; a person can be added and a plan task ticked (with Undo) from the row; Needs attention
+filters, and the columns sort as on All accounts. Avatars in the soft rows use the card colour.
+
+### Sales kit (decided: C Kit in the deal)
+
+Reference: option C in `page-review/enablement-options.html`.
+
+1. **In the deal.** Every deal has a Sales kit tab: the battlecard of each competitor named on
+   it, the discovery questions for its stage and products (answered in place), the answers to
+   objections for its products and sector (copied in one click) and the materials to send.
+2. **Kit library.** Managers keep the kit in a Kit library tab under Pipeline: battlecards, the
+   playbook (objections and discovery questions) and materials, with a coverage grid that shows
+   what is missing. The old Competitors, Playbook and Materials pages lead there.
+3. Competitor parts follow the competitors switch; the rest of the kit works without it.
+
+### Enquiry form (decided: C WhatsApp or a call back)
+
+Reference: option C in `page-review/enquiry-options.html`.
+
+Each organisation's public form (`/enquiry?org=<slug>`) is a light card: the organisation's mark,
+its name and when it replies, then WhatsApp first (its connected number; left out when there is
+none), then Call me back (a phone number, a name and a time: it becomes a lead and a call task for
+the lead's owner) or Email us. After asking for a call the visitor can add a note for the caller,
+change the number or cancel the call (with Undo). The browser tab names the organisation, and the
+words follow its pack.
+
+### Polish from the same review
+
+- **Team dashboard:** columns that are empty for everyone are hidden, one "Set targets" prompt
+  replaces "No target" on every row, and the most stale deals lead.
+- **Insights:** lime stays on the Open now icon, not the whole block; dates read "15 Dec 2025";
+  the competitor table fits its card.
+- **Reports:** compact money on chart axes, the organisation's stage names, full saved report
+  names, and named icon buttons.
+- **Lime:** never on status pills, counts or whole KPI blocks (one small lime element per area).
+- **Products:** completeness as a small bar with "Write the rest"; Sheets and Catalogue explained.
+- **Payments and invoices:** a quiet month reads as a sentence with the next due date, not zeros.
+- **Automations:** the real number in each rule's text, an on/off switch per rule, and
+  ready-made rules for each pack.
+- **Platform console:** filters by status and plan, "Trial ends this week", test organisations
+  hidden, and row actions.
+- **Records (Sites and every other record type):** status as a pill, the linked record's avatar,
+  and columns that are empty for every row hidden.
+
 ## Charts (decided: bold pills)
 
 Reference: option B in `docs/03-design/reference/chart-options.html` (hover the charts). Styles:
