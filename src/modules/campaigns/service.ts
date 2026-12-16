@@ -1028,6 +1028,9 @@ const int = (n: number) => n.toLocaleString("en-GB");
 /** The reason a queued send gets when its campaign is stopped before it went. */
 export const STOPPED_REASON = "Campaign stopped";
 
+/** How long after a stop its Undo still puts the campaign back as it was. */
+export const UNDO_STOP_MINUTES = 15;
+
 /** Where one person a campaign picked stands now; everyone is in exactly one. */
 export type SendBucket = "REPLIED" | "OPTED" | "NOREPLY" | "FAILED" | "HELD" | "QUEUED";
 

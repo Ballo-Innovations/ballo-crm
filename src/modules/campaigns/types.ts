@@ -6,7 +6,15 @@ import { z } from "zod";
 import { BULK_MAX } from "@/modules/messages/types";
 import { isMergeField } from "@/modules/templates/service";
 
-import { CAMPAIGN_KEYS, type CampaignChannel, type CheckNote } from "./service";
+import {
+  CAMPAIGN_KEYS,
+  type AbArm,
+  type CampaignChannel,
+  type CampaignCounts,
+  type CheckNote,
+  type NextBatch,
+  type SendBucket,
+} from "./service";
 
 const id = z.string().trim().min(1).max(64);
 const text = (max: number) => z.string().trim().max(max).catch("").default("");
@@ -132,34 +140,97 @@ export type LaunchOutcome = {
   results: { id: string; name: string; status: string; reason: string | null }[];
 };
 
+/** A campaign as the Campaigns page shows it: list row, calendar entry and detail. */
 export type CampaignRow = {
   id: string;
   name: string;
   playKey: string | null;
   channel: CampaignChannel;
-  audience: string | null;
+  audience: "contacts" | "leads";
   status: CampaignStatus;
+  sendTime: SendTimeMode;
+  createdById: string;
   createdBy: string;
   createdAt: Date;
   scheduledAt: Date | null;
   sentAt: Date | null;
-  counts: {
-    total: number;
-    sent: number;
-    delivered: number;
-    failed: number;
-    skipped: number;
-    queued: number;
-    replied: number;
+  /** When it went or started going, is booked to go, or was meant to go (stopped). */
+  at: Date;
+  /** A sending campaign's next messages: when, and what they wait for. */
+  next: NextBatch | null;
+  approvedBy: string | null;
+  stoppedAt: Date | null;
+  /** Who stopped it; null when the app did (its author left the organisation). */
+  stoppedBy: string | null;
+  stoppedById: string | null;
+  testSentAt: Date | null;
+  /** The saved template it was written from, if any. */
+  template: string | null;
+  message: {
+    subject: string;
+    body: string;
+    /** An A/B test's two versions. */
+    variants: { key: string; subject: string; body: string }[] | null;
   };
-  variants: { key: string; sent: number; replied: number }[] | null;
+  counts: CampaignCounts;
+  held: [string, number][];
+  failed: [string, number][];
+  variants: AbArm[] | null;
   winner: string | null;
-  /** Deals on the recipients' accounts created or moved within 30 days of the send. */
-  dealsMoved: number;
-  /** Leads sent to a week ago or more that never replied and are still open. */
-  silentLeads: number;
-  canApprove: boolean;
+  /** Open leads that have not replied a week after the message. */
+  silent: number;
+  /** Open and won value of the deals from its new or converted leads (minor units). */
+  value: { open: number; won: number } | null;
+  can: {
+    approve: boolean;
+    stop: boolean;
+    test: boolean;
+    /** A follow-up message or sequence for the people who did not reply. */
+    followUp: boolean;
+    /** Follow-up calls: the author's own tasks. */
+    calls: boolean;
+    disqualify: boolean;
+    pickWinner: boolean;
+  };
 };
+
+/** One person a campaign picked, for its People tab. */
+export type CampaignPerson = {
+  id: string;
+  name: string;
+  /** Their company or household, or the lead's company. */
+  org: string;
+  address: string;
+  bucket: SendBucket;
+  /** A delivery receipt came back (no reply yet shows "Delivered", else "Sent"). */
+  delivered: boolean;
+  variant: string | null;
+  sentAt: Date | null;
+  repliedAt: Date | null;
+  optedOutAt: Date | null;
+  /** Why they were held back or why it failed, in words. */
+  reason: string | null;
+  href: string | null;
+};
+
+export const testSendSchema = campaignRefSchema.extend({
+  /** SMS and WhatsApp: the phone to send the test to (users have no phone on file). */
+  to: z.string().trim().max(40).catch("").default(""),
+});
+
+export const followUpMessageSchema = z.object({
+  campaignId: id,
+  subject: text(200),
+  body: z.string({ error: "Write a message." }).trim().min(1, "Write a message.").max(10_000),
+  templateId: id.nullable().catch(null).default(null),
+  sendTime: z
+    .enum([SendTimeMode.NOW, SendTimeMode.SCHEDULED])
+    .catch(SendTimeMode.NOW)
+    .default(SendTimeMode.NOW),
+  scheduledAt: z.coerce.date().nullable().catch(null).default(null),
+});
+
+export const followUpSequenceSchema = z.object({ campaignId: id, sequenceId: id });
 
 export type DraftResult = { subject: string; body: string; ai: boolean; notes: CheckNote[] };
 

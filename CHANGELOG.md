@@ -9,6 +9,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Campaigns (page review): six equal stat pills, an unexplained "Held back 2", tall cards, Stop
+  with no question or undo, Disqualify as the only follow-up, and B2B words on every
+  organisation. Follow-up calls and Disqualify leave out people who opted out.
+
 - A second reply to a campaign no longer counts as a reply to an older campaign the person got
   before it, and a STOP no longer counts as a reply.
 
@@ -18,6 +22,23 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   like 0974549983, was accepted by BalloAds but never delivered.
 
 ### Added
+
+- The Campaigns page as a list or a calendar (page review, 16 Dec 2026), behind the shared view
+  switch (`?layout=calendar`, the list is the default). The list groups campaigns by where they
+  stand (waiting for approval, drafts, going out, sent, stopped), each row with its funnel (sent,
+  delivered, replied, new leads in the organisation's words) and reply rate, its progress or when
+  it goes. The calendar shows the month (`?month=2026-12`): what went with its reply rate, what is
+  sending and carries on, what waits for approval and what is booked; the selected campaign docks
+  on the right from 1100px, and on a phone the month is a day-by-day list. A campaign opens in the
+  detail modal (`?open=`) with its full funnel, why people were held back or failed, the A/B
+  result, everyone by status and its message as a person sees it.
+
+- Campaign actions (page review): Stop is asked first and can be undone for 15 minutes (the
+  campaign goes back to the status it had, read from the audit log); Send me a test sends the
+  first person's message, marked [Test], to your email or the phone you type (`testSentAt`); the
+  people who did not reply can get a follow-up campaign (once the frequency cap allows), join a
+  sequence, or get follow-up calls. New campaign opens the composer on the page instead of going
+  to Messages, and admins reach the messaging rules from the page's gear.
 
 - Campaigns now record who opted out and which leads came from them (page review): a STOP after
   a campaign message sets `CampaignSend.optedOutAt` on the message that reached the person last
