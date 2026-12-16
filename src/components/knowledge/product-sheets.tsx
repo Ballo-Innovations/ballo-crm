@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
+import { useWord } from "@/components/industry/industry-provider";
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import {
@@ -16,7 +17,6 @@ import {
 } from "@/components/shared/docked-drawer";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
-import { Pill } from "@/components/shared/pills";
 import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
 import { saveKnowledgeAction } from "@/modules/knowledge/actions";
@@ -24,6 +24,8 @@ import {
   SHEET_SECTIONS,
   isSectionWritten,
   searchSheets,
+  sheetProgress,
+  sheetsSummary,
   type Faq,
   type SpecRow,
 } from "@/modules/knowledge/service";
@@ -32,33 +34,83 @@ import type { ProductSheet, SheetsView } from "@/modules/knowledge/types";
 const FIELD =
   "bg-soft focus:bg-card focus:border-ink rounded-[18px] border-[1.5px] border-transparent px-4 text-[15px] font-normal outline-none";
 
-function Written({ sheet }: { sheet: ProductSheet }) {
-  const { done, total } = sheet.completeness;
-  if (done === 0) return <Pill>Not written yet</Pill>;
-  return <Pill strong={done === total}>{`${done} of ${total} written`}</Pill>;
+/**
+ * How much of a sheet is written (page review): a small bar with a short label, not a black
+ * pill on every row. The bar sits on the grey row, so its track is the card colour.
+ */
+function SheetMeter({ sheet }: { sheet: ProductSheet }) {
+  const p = sheetProgress(sheet.completeness, false);
+  return (
+    <span className="flex items-center gap-2.5" data-sheet-progress={sheet.code}>
+      <span
+        aria-hidden
+        className="bg-card h-1.5 w-16 shrink-0 overflow-hidden rounded-full lg:w-20"
+      >
+        <span
+          className="bg-ink block h-full rounded-full"
+          style={{ width: `${Math.round(p.share * 100)}%` }}
+        />
+      </span>
+      <span className={cn("truncate text-[13px]", p.share === 0 && "text-mute")}>{p.label}</span>
+    </span>
+  );
 }
 
-const COLUMNS: Column<ProductSheet>[] = [
-  {
-    key: "name",
-    header: "Product",
-    cell: (s) => (
-      <span className="min-w-0 leading-tight">
-        <span data-sheet-name className="block truncate">
-          {s.name}
+function columnsFor(
+  noun: string,
+  canEdit: boolean,
+  write: (code: string) => void,
+): Column<ProductSheet>[] {
+  return [
+    {
+      key: "name",
+      header: noun,
+      cell: (s) => (
+        <span className="min-w-0 leading-tight">
+          <span data-sheet-name className="block truncate">
+            {s.name}
+          </span>
+          <span className="text-mute block truncate text-xs font-normal">{s.category}</span>
         </span>
-        <span className="text-mute block truncate text-xs font-normal">{s.category}</span>
-      </span>
-    ),
-  },
-  { key: "written", header: "Sheet", cell: (s) => <Written sheet={s} /> },
-  {
-    key: "changed",
-    header: "Last changed",
-    lowPriority: true,
-    cell: (s) => <Changed at={s.updatedAt} />,
-  },
-];
+      ),
+    },
+    { key: "written", header: "Sheet", cell: (s) => <SheetMeter sheet={s} /> },
+    {
+      key: "changed",
+      header: "Last changed",
+      lowPriority: true,
+      cell: (s) => <Changed at={s.updatedAt} />,
+    },
+    ...(canEdit
+      ? [
+          {
+            key: "next",
+            header: "",
+            // On a phone the card opens the sheet, where the same step is the first button.
+            hideOnPhone: true,
+            className: "w-px text-right",
+            cell: (s: ProductSheet) => {
+              const { action } = sheetProgress(s.completeness, true);
+              return action ? (
+                <AppButton
+                  size="sm"
+                  variant="secondary"
+                  icon={Pencil}
+                  data-write-sheet={s.code}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    write(s.code);
+                  }}
+                >
+                  {action}
+                </AppButton>
+              ) : null;
+            },
+          },
+        ]
+      : []),
+  ];
+}
 
 /** When a sheet last changed, in the organisation's time zone; "Never" when it has not. */
 function Changed({ at }: { at: Date | string | null }) {
@@ -75,6 +127,7 @@ export function ProductSheets({ view }: { view: SheetsView | "error" }) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(params.get("edit") === "1");
 
+  const w = useWord();
   const hits = useMemo(
     () => (view === "error" || !query.trim() ? null : searchSheets(view.sheets, query)),
     [view, query],
@@ -92,14 +145,19 @@ export function ProductSheets({ view }: { view: SheetsView | "error" }) {
     setEditing(false);
     setOpenId(code);
   };
+  /** "Write the rest": the sheet opens straight in the editor. */
+  const write = (code: string) => {
+    setEditing(true);
+    setOpenId(code);
+  };
 
   return (
     <DockedSplit>
       <section className="bg-card rounded-card flex min-w-0 flex-1 flex-col gap-3 p-4 md:p-[26px]">
         {view.sheets.length === 0 ? (
           <EmptyState
-            title="No products yet"
-            text="Product sheets come from the catalogue. Once products are added, each gets a sheet to fill in."
+            title={`No ${w("product", { plural: true, lower: true })} yet`}
+            text={`Sheets come from the catalogue. Once ${w("product", { plural: true, lower: true })} are added, each gets a sheet to fill in.`}
             actions={
               view.canEdit ? (
                 <Link
@@ -114,10 +172,11 @@ export function ProductSheets({ view }: { view: SheetsView | "error" }) {
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-mute text-sm">
-                {view.sheets.length} {view.sheets.length === 1 ? "product" : "products"},{" "}
-                {view.sheets.filter((s) => s.completeness.done === s.completeness.total).length}{" "}
-                fully written
+              <p className="text-mute text-sm" data-sheets-summary>
+                {sheetsSummary(view.sheets, {
+                  one: w("product", { lower: true }),
+                  many: w("product", { plural: true, lower: true }),
+                })}
               </p>
               <label className="bg-soft focus-within:border-ink flex h-11 w-full items-center gap-2 rounded-full border-[1.5px] border-transparent px-4 sm:w-[320px]">
                 <Search className="text-mute size-4 shrink-0" aria-hidden />
@@ -157,9 +216,9 @@ export function ProductSheets({ view }: { view: SheetsView | "error" }) {
               )
             ) : (
               <DataTable
-                label="Product sheets"
+                label={`${w("product")} sheets`}
                 rows={view.sheets}
-                columns={COLUMNS}
+                columns={columnsFor(w("product"), view.canEdit, write)}
                 getRowId={(s) => s.code}
                 openId={openId}
                 onRowClick={(s) => open(s.code)}
@@ -172,7 +231,7 @@ export function ProductSheets({ view }: { view: SheetsView | "error" }) {
       <DockedDrawer
         open={!!openId}
         onClose={() => open(null)}
-        title={current?.name ?? "Product sheet"}
+        title={current?.name ?? `${w("product")} sheet`}
         subtitle={
           current ? `${current.category} · ${fmt.money(current.listPrice)} a year` : undefined
         }
@@ -193,7 +252,7 @@ export function ProductSheets({ view }: { view: SheetsView | "error" }) {
         ) : (
           openId && (
             <EmptyState
-              title="Product not available"
+              title={`${w("product")} not available`}
               text="It may have been removed from the catalogue."
               actions={null}
             />
@@ -244,7 +303,7 @@ export function SheetBody({
           className="self-start"
           onClick={onEdit}
         >
-          {done === 0 ? "Write this sheet" : "Edit sheet"}
+          {sheetProgress(sheet.completeness, true).action ?? "Edit sheet"}
         </AppButton>
       )}
       {SHEET_SECTIONS.map((s) => (

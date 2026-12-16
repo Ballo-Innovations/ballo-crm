@@ -12,15 +12,18 @@ import { RecordPanel } from "@/components/recordtypes/record-panel";
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { DockedDrawer, useOpenParam } from "@/components/shared/docked-drawer";
+import { EntityAvatar } from "@/components/shared/entity-avatar";
 import { FilterBar } from "@/components/shared/filter-bar";
 import { useFormat } from "@/components/shared/organisation-locale";
 import { EmptyState, LoadingVeil, NoResults } from "@/components/shared/page-states";
 import { Pagination } from "@/components/shared/pagination";
+import { Pill } from "@/components/shared/pills";
 import { filterOptions, formatValue } from "@/modules/customfields/service";
 import {
   filterableFields,
-  listColumns,
+  hasLinks,
   recordListQuery,
+  shownListColumns,
   type RecordFilter,
 } from "@/modules/recordtypes/service";
 import type { RecordListView, RecordRow } from "@/modules/recordtypes/types";
@@ -63,7 +66,9 @@ export function RecordsList({
     ]
       .filter(Boolean)
       .join(" · ");
-  const anyLinks = type.links.length > 0 || rows.some((r) => linked(r) !== "");
+  // Page review: a column no row on the page has anything in is left out (an Address nobody
+  // typed, Linked to when nothing is linked), so every column has something to read.
+  const anyLinks = hasLinks(rows);
   const columns: Column<RecordRow>[] = [
     {
       key: "name",
@@ -86,16 +91,34 @@ export function RecordsList({
           {
             key: "linked",
             header: "Linked to",
-            cell: (r: RecordRow) => linked(r) || <span className="text-mute">Not linked</span>,
+            cell: (r: RecordRow) => {
+              const text = linked(r);
+              const first = r.account ?? r.contact ?? r.opportunity;
+              if (!text || !first) return <span className="text-mute">Not linked</span>;
+              return (
+                <span className="inline-flex max-w-full min-w-0 items-center gap-2">
+                  {/* The name follows as text, so the avatar is not read out as well. */}
+                  <span aria-hidden className="flex shrink-0">
+                    <EntityAvatar name={first.name} size={24} className="bg-card" />
+                  </span>
+                  <span className="truncate">{text}</span>
+                </span>
+              );
+            },
           },
         ]
       : []),
-    ...listColumns(type.fields).map((f): Column<RecordRow> => ({
+    ...shownListColumns(type.fields, rows).map((f): Column<RecordRow> => ({
       key: f.key,
       header: f.label,
       numeric: f.type === "NUMBER",
       lowPriority: true,
-      cell: (r) => formatValue(f, r.values[f.key]) ?? <span className="text-mute">-</span>,
+      cell: (r) => {
+        const value = formatValue(f, r.values[f.key]);
+        if (value === null) return <span className="text-mute">-</span>;
+        // A field with a fixed set of answers (a site's Status) reads as a pill.
+        return f.type === "SELECT" ? <Pill>{value}</Pill> : value;
+      },
     })),
     {
       key: "updated",

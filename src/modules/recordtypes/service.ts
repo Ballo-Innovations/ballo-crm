@@ -10,6 +10,7 @@ import {
   buildValuesSchema,
   filterOptions,
   filterParam,
+  formatValue,
   keyFromLabel,
   mergeValues,
   parseValue,
@@ -161,6 +162,29 @@ export function recordValues(
 /** The fields a record list shows as columns: the first three, in the type's order. */
 export function listColumns(fields: readonly RecordField[], count = 3): RecordField[] {
   return fields.slice(0, count);
+}
+
+/**
+ * Page review: the list's columns for the rows it shows. A field no row has filled in (an
+ * Address nobody typed) is left out and the next one is taken instead, up to `count`. With no
+ * rows to look at, the first `count`, as `listColumns`.
+ */
+export function shownListColumns(
+  fields: readonly RecordField[],
+  rows: readonly { values: CustomValues }[],
+  count = 3,
+): RecordField[] {
+  if (rows.length === 0) return listColumns(fields, count);
+  return fields
+    .filter((f) => rows.some((r) => formatValue(f, r.values[f.key]) !== null))
+    .slice(0, count);
+}
+
+/** Whether any of these records is linked to an account, a contact or a deal. */
+export function hasLinks(
+  rows: readonly { account: unknown; contact: unknown; opportunity: unknown }[],
+): boolean {
+  return rows.some((r) => !!(r.account || r.contact || r.opportunity));
 }
 
 /** The fields a record list can be filtered by: the ones with a fixed set of answers. */

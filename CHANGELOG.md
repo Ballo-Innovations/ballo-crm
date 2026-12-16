@@ -7,8 +7,43 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Changed
+
+- Products, Sheets (page review): how much of each sheet is written shows as a small bar with a
+  short label ("3 of 8 written") instead of a black pill on every row, and the people who write
+  sheets get a "Write the rest" button on each unfinished one that opens it straight in the
+  editor. One line under the tabs says what the sheets are for next to Catalogue and prices, and
+  the count reads "11 products: 8 fully written, 3 to finish", all in the organisation's words.
+- Payments and Invoices (page review): a figure with nothing to show no longer reads K0 or
+  "from 0". The figures that have data stay, and one note in the rest of the row says the others
+  in words ("Nothing else due this month, nothing overdue and nothing waiting for approval on a
+  phone.") with the next date something is due and a button to open it, or the next useful
+  step. On first use the figures make way for the empty state.
+- Automations (page review): each rule reads with its own number of days ("A subscription renews
+  within 90 days", not "N days") and in the organisation's words ("A journey has had no activity
+  for 21 days"). Every row has an on/off switch, saved at once and audited like the one in the
+  drawer. Below the list, ready-made rules for the organisation's pack (its own first, then
+  general ones in its words; contract and renewal ones only while Contracts is on) are each added
+  in one click, switched off, with Switch on in the toast, or all at once.
+- Platform console (page review): the organisations list filters by status (as the console
+  shows it, so "Trial ended" and "Payment overdue" are their own) and by plan, has a "Trial ends
+  this week" view (running trials that end within seven days, soonest first, with the days
+  left), and hides organisations that look like tests unless "Show test organisations" is on. A
+  test is an organisation with "test" as a word of its own in its name or slug ("Walk Test 390
+  Agro", "kabwe-valley-university-test-2"; never "Testimony Church" or BalloCRM's own). Each row
+  has its own menu (open, extend the trial, change the plan, suspend or reactivate), offering
+  only what applies and running the same audited commands as the drawer.
+- Record type lists such as Sites (page review), for every record type: a field with a fixed set
+  of answers (a site's Status) reads as a pill, Linked to shows the linked record's avatar next
+  to its name, and a column no row on the page has filled in (Address today, or Linked to when
+  nothing is linked) is left out, with the next field taking its place.
+
 ### Fixed
 
+- The leads table no longer runs 52px past its card (the Age column was cut off), shows each
+  lead's grade and reply-by time, and fits several leads on a phone screen instead of one and a
+  half. Changing a filter or closing a lead kept the team picked and the layout instead of
+  dropping them.
 - A call or meeting summary that had already been written for the same words is shown again
   instead of falling back to the transcript alone.
 - SMS and WhatsApp go to numbers in international form (260...). A number typed the local way,
@@ -25,6 +60,38 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   coverage grid counts and the questions nobody could answer. Two joined writes:
   `createBattlecardOnDeal` (a new battlecard named on the deal at once) and `answerGap` (an
   answer written for a question someone asked, which closes the question).
+
+- Leads, respond first (page review of 16 Dec 2026, option A): the leads list is sorted so the
+  lead owed a first reply comes first (past its reply-by time, then by reply-by time, then the
+  rest newest first, closed ones last). A lead's reply-by time is its own (E13-18) or 24 hours
+  after it came in, the rule of the managers' digest. Rows carry the fit grade and score, the
+  first-reply clock and when the first reply went. Status tabs with counts (All, New,
+  Contacted, Qualified, Nurture, Closed), an owner filter (`?owner=me|none`) and sorts (reply
+  first, best fit, newest) are in the URL. Quick changes from a row, a card or the bulk bar
+  (move, assign, mark contacted, assign to me) are audited and can be undone for 10 minutes
+  unless the lead changed since (`moveLeadAction`, `assignLeadAction`, `bulkLeadsAction`,
+  `undoLeadChangesAction`).
+
+- Leads list, "Respond first" (option A): a dark strip above the list counts the new leads
+  waiting for a first reply and the late ones, gives the month's median first reply and opens
+  the one to answer first. Each row shows the lead and contact, the fit grade ("Gold · 58" or
+  Not scored), the status, the first-reply clock (due in, overdue in red, or how fast it was
+  answered), how it came in, the owner (click to hand it on, or to take an unassigned one) and
+  its age. Hover a row to call, message or mark it as contacted; on a touch screen the row's
+  menu does the same. Tick rows to assign them to yourself, mark them contacted or add them to
+  a sequence, each with Undo. The columns follow the card's width, so the open drawer or a
+  phone turns each lead into a compact two-line card; menus open as bottom sheets on a phone.
+
+- Leads board, "Status board" (option B, `?layout=board`): New, Contacted, Qualified and
+  Nurture as columns, with the overdue count on New and the leads with no next step on
+  Contacted. Drag a card to change its status (with Undo); Nurture asks for a revisit date and
+  Disqualify for a reason, Convert opens the lead on its convert form. Converted and
+  disqualified leads, and rejected suggestions for reviewers, sit behind Closed. On a phone the
+  columns swipe one at a time and each card's menu moves it.
+
+- Demo data: the demo organisation's leads have fit scores and grades (one in six left
+  unscored), so the leads list's Fit column shows something before the lead engine scores
+  leads itself (E13-30). A rerun only fills in leads that have no score yet.
 
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on

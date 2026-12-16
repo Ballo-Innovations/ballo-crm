@@ -11,7 +11,8 @@ import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
 import {
-  addStarterRules,
+  addAllPresetRules,
+  addPresetRule,
   createRule,
   deleteRule,
   draftRuleFromWords,
@@ -56,8 +57,17 @@ export async function deleteRuleAction(id: string) {
   return run((user) => deleteRule(user, id));
 }
 
+/** The organisation's ready-made rules not there yet, all at once, switched off. */
 export async function addStarterRulesAction() {
-  return run((user) => addStarterRules(user));
+  return run((user) => addAllPresetRules(user));
+}
+
+/** Page review: one ready-made rule, by its key, switched off. */
+export async function addPresetRuleAction(key: string) {
+  return run(async (user) => {
+    const rule = await addPresetRule(user, key);
+    return { id: rule.id, name: rule.name };
+  });
 }
 
 export async function listRuleRunsAction(id: string) {

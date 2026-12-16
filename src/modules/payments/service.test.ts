@@ -2,16 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import {
   afterPayment,
+  collectedLabel,
   collectionNarration,
   collectionReference,
   dueState,
   isWholeMainUnits,
+  nextCollection,
   nextDueAfter,
+  paymentFiguresWithData,
   paymentTotals,
   paymentsCsv,
+  quietPaymentsLine,
   receiptNumber,
   scheduleWords,
   statementOf,
+  type PaymentTotals,
 } from "./service";
 
 // E21-15: recurring payments and pledges, mobile money collection with receipts.
@@ -140,6 +145,79 @@ describe("paymentTotals", () => {
 
   it("counts requests waiting on a phone", () => {
     expect(totals.pending).toEqual({ count: 1, amount: 30_000 });
+  });
+});
+
+describe("a quiet month", () => {
+  // Page review: three of the four figures read K0 or "from 0", which looks broken. A figure
+  // with nothing to show is left out and said in words instead.
+  const money = (minor: number) => `K${minor / 100}`;
+  const none = { count: 0, amount: 0 };
+  const quiet: PaymentTotals = {
+    collectedThisMonth: 0,
+    collectedLastMonth: 0,
+    dueThisMonth: none,
+    overdue: none,
+    pending: none,
+  };
+  const busy: PaymentTotals = {
+    collectedThisMonth: 450_000,
+    collectedLastMonth: 0,
+    dueThisMonth: { count: 2, amount: 90_000 },
+    overdue: { count: 1, amount: 45_000 },
+    pending: { count: 1, amount: 10_000 },
+  };
+
+  it("keeps only the figures that have something to show, in their order", () => {
+    expect(paymentFiguresWithData(quiet)).toEqual([]);
+    expect(paymentFiguresWithData({ ...quiet, collectedThisMonth: 450_000 })).toEqual([
+      "collected",
+    ]);
+    expect(paymentFiguresWithData({ ...quiet, collectedLastMonth: 500_000 })).toEqual([]);
+    expect(paymentFiguresWithData(busy)).toEqual(["collected", "due", "overdue", "pending"]);
+  });
+
+  it("says what the empty figures would have shown as zeros, in one sentence", () => {
+    expect(quietPaymentsLine({ ...quiet, collectedThisMonth: 450_000 }, money)).toBe(
+      "Nothing else due this month, nothing overdue and nothing waiting for approval on a phone.",
+    );
+    expect(quietPaymentsLine(quiet, money)).toBe(
+      "Nothing collected or due this month, nothing overdue and nothing waiting for approval on a phone.",
+    );
+    expect(quietPaymentsLine({ ...quiet, collectedLastMonth: 500_000 }, money)).toBe(
+      "Nothing collected or due this month (K5000 collected last month), nothing overdue and nothing waiting for approval on a phone.",
+    );
+    expect(
+      quietPaymentsLine({ ...busy, collectedThisMonth: 0, collectedLastMonth: 500_000 }, money),
+    ).toBe("Nothing collected yet this month (K5000 last month).");
+    expect(quietPaymentsLine({ ...busy, pending: none }, money)).toBe(
+      "Nothing waiting for approval on a phone.",
+    );
+  });
+
+  it("has nothing to say when every figure has something to show", () => {
+    expect(quietPaymentsLine(busy, money)).toBeNull();
+  });
+
+  it("names last month's takings, or says there were none", () => {
+    expect(collectedLabel(120_000, money)).toBe("Collected this month (K1200 last month)");
+    expect(collectedLabel(0, money)).toBe("Collected this month (nothing last month)");
+  });
+
+  it("finds the next payment still to fall due, the earliest first", () => {
+    const now = new Date("2026-03-15T09:00:00.000Z");
+    const pledges = [
+      { id: "paused", status: "PAUSED" as const, nextDueAt: at("2026-03-16") },
+      { id: "late", status: "ACTIVE" as const, nextDueAt: at("2026-03-01") },
+      { id: "due", status: "ACTIVE" as const, nextDueAt: at("2026-03-14") },
+      { id: "april", status: "ACTIVE" as const, nextDueAt: at("2026-04-02") },
+      { id: "soon", status: "ACTIVE" as const, nextDueAt: at("2026-03-20") },
+      { id: "undated", status: "ACTIVE" as const, nextDueAt: null },
+    ];
+    expect(nextCollection(pledges, now)?.id).toBe("soon");
+    expect(nextCollection(pledges.slice(0, 4), now)?.id).toBe("april");
+    expect(nextCollection(pledges.slice(0, 3), now)).toBeNull();
+    expect(nextCollection([], now)).toBeNull();
   });
 });
 
