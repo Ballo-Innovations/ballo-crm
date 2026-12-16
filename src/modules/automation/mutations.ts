@@ -25,9 +25,15 @@ import {
   type DraftContext,
   type DraftRule,
 } from "./draft";
-import { getRuleOptions, RULE_FIELDS, RULE_MANAGERS, type SavedRule } from "./queries";
+import {
+  getRuleOptions,
+  getRulePresets,
+  RULE_FIELDS,
+  RULE_MANAGERS,
+  type SavedRule,
+} from "./queries";
 import { STARTER_RULES, type Action, type Conditions, type StarterRule } from "./service";
-import { ruleIdSchema, ruleInputSchemaFor, ruleSentenceSchema } from "./types";
+import { presetKeySchema, ruleIdSchema, ruleInputSchemaFor, ruleSentenceSchema } from "./types";
 
 const NAME_TAKEN = "Another rule already has this name.";
 
@@ -199,6 +205,31 @@ export async function deleteRule(user: SessionUser, rawId: unknown): Promise<{ i
   return { id: before.id };
 }
 
+/** A ready-made rule saved as it is, switched off, audited. The caller checks role and name. */
+function insertStarter(user: SessionUser, starter: StarterRule): Promise<SavedRule> {
+  return withAudit<SavedRule>(
+    {
+      actor: user,
+      entity: "AutomationRule",
+      entityId: (r) => r.id,
+      action: "CREATE",
+      after: (r: SavedRule) => r,
+    },
+    () =>
+      tenantDb(user.organisationId).automationRule.create({
+        data: {
+          name: starter.name,
+          trigger: starter.trigger,
+          conditions: json(starter.conditions),
+          actions: json(starter.actions),
+          enabled: false,
+          createdById: user.id,
+        },
+        select: RULE_FIELDS,
+      }),
+  );
+}
+
 /**
  * Adds the starter rules not there yet (by name), switched off. Returns how many were added.
  * E22-06: an industry pack passes its own list.
@@ -215,30 +246,34 @@ export async function addStarterRules(
   let added = 0;
   for (const starter of rules) {
     if (have.has(starter.name.toLowerCase())) continue;
-    await withAudit<SavedRule>(
-      {
-        actor: user,
-        entity: "AutomationRule",
-        entityId: (r) => r.id,
-        action: "CREATE",
-        after: (r: SavedRule) => r,
-      },
-      () =>
-        db.automationRule.create({
-          data: {
-            name: starter.name,
-            trigger: starter.trigger,
-            conditions: json(starter.conditions),
-            actions: json(starter.actions),
-            enabled: false,
-            createdById: user.id,
-          },
-          select: RULE_FIELDS,
-        }),
-    );
+    await insertStarter(user, starter);
+    have.add(starter.name.toLowerCase());
     added += 1;
   }
   return added;
+}
+
+/**
+ * Page review: one ready-made rule in one click, named by its key and looked up in this
+ * organisation's own presets (never taken from the browser), added switched off.
+ */
+export async function addPresetRule(user: SessionUser, rawKey: unknown): Promise<SavedRule> {
+  assertRole(user, RULE_MANAGERS);
+  const key = parseInput(presetKeySchema, rawKey);
+  const preset = (await getRulePresets(user)).find((p) => p.key === key);
+  if (!preset) throw new AppError("NOT_FOUND", "That ready-made rule is not available.");
+  const taken = await tenantDb(user.organisationId).automationRule.findFirst({
+    where: { name: { equals: preset.name, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (taken) throw new AppError("CONFLICT", "That rule is already in your list.");
+  return insertStarter(user, preset);
+}
+
+/** Every ready-made rule for this organisation not there yet, switched off. */
+export async function addAllPresetRules(user: SessionUser): Promise<number> {
+  assertRole(user, RULE_MANAGERS);
+  return addStarterRules(user, await getRulePresets(user));
 }
 
 /** Brutus has this long to draft a rule; after that the admin builds it themselves. */

@@ -162,9 +162,19 @@ export const INVOICE_FILTER_LABEL: Record<InvoiceFilter, string> = {
 
 export type InvoicesParams = { q: string; filter: InvoiceFilter; page: number };
 
+/** The sent invoice due soonest that still owes, shown when the month is quiet. */
+export type NextInvoiceDue = {
+  id: string;
+  number: string;
+  account: string;
+  owing: number;
+  dueDate: Date;
+};
+
 export type InvoicesView = {
   currency: string;
   totals: InvoiceTotals;
+  next: NextInvoiceDue | null;
   rows: InvoiceRow[];
   q: string;
   filter: InvoiceFilter;

@@ -182,6 +182,55 @@ export function invoiceTotalsFor(
   };
 }
 
+/** The four figures above the invoices list, in the order they are shown. */
+export type InvoiceFigure = "owed" | "overdue" | "paid" | "drafts";
+
+/**
+ * The figures that have something to show. One that would read K0 or "on 0" is left out, and
+ * quietInvoicesLine says it in words instead (page review: rows of zeros look broken).
+ */
+export function invoiceFiguresWithData(t: InvoiceTotals): InvoiceFigure[] {
+  const has: [InvoiceFigure, boolean][] = [
+    ["owed", t.outstanding.count > 0],
+    ["overdue", t.overdue.count > 0],
+    ["paid", t.paidThisMonth > 0],
+    ["drafts", t.drafts > 0],
+  ];
+  return has.filter(([, yes]) => yes).map(([figure]) => figure);
+}
+
+/**
+ * What the figures left out would have shown, in one sentence: "Nothing overdue, nothing paid
+ * yet this month and no drafts waiting to be sent." Nothing owed already says nothing is
+ * overdue. Null when every figure has something to show.
+ */
+export function quietInvoicesLine(t: InvoiceTotals): string | null {
+  const parts: string[] = [];
+  if (t.outstanding.count === 0) parts.push("nothing owed");
+  else if (t.overdue.count === 0) parts.push("nothing overdue");
+  if (t.paidThisMonth === 0) parts.push("nothing paid yet this month");
+  if (t.drafts === 0) parts.push("no drafts waiting to be sent");
+  if (!parts.length) return null;
+  const list =
+    parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)}.`;
+}
+
+/**
+ * The sent invoice due soonest that still owes and is not overdue yet: what comes in next.
+ * Overdue ones are in the figures, not here. Null when none is waiting.
+ */
+export function nextInvoiceDue<
+  T extends { status: InvoiceStatus; dueDate: Date; total: number; amountPaid: number },
+>(invoices: readonly T[], now: Date): T | null {
+  let next: T | null = null;
+  for (const i of invoices) {
+    if (i.status !== InvoiceStatus.SENT || isOverdue(i, now) || i.total <= i.amountPaid) continue;
+    if (!next || i.dueDate.getTime() < next.dueDate.getTime()) next = i;
+  }
+  return next;
+}
+
 /** The invoices list as CSV: one row per invoice. */
 export function invoicesCsv(
   rows: readonly {

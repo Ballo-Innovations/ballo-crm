@@ -5,7 +5,7 @@
 
 import { OrganisationStatus, type Plan } from "@prisma/client";
 
-import { organisationAccess } from "@/lib/organisation-access";
+import { organisationAccess, type OrganisationAccess } from "@/lib/organisation-access";
 
 const DAY_MS = 86_400_000;
 
@@ -157,6 +157,103 @@ export function summarise(rows: readonly { status: OrganisationStatus; readOnly:
     suspended: count(OrganisationStatus.SUSPENDED),
     readOnly: rows.filter((r) => r.readOnly).length,
   };
+}
+
+// ---------- The list's filters (page review) ----------
+
+/** An organisation's status as the console shows it: its stored status and what it may do. */
+export type ConsoleStatus = "trialing" | "trialEnded" | "active" | "overdue" | "suspended";
+
+export const CONSOLE_STATUSES: readonly ConsoleStatus[] = [
+  "trialing",
+  "trialEnded",
+  "active",
+  "overdue",
+  "suspended",
+];
+
+export const CONSOLE_STATUS_LABEL: Record<ConsoleStatus, string> = {
+  trialing: "Trialing",
+  trialEnded: "Trial ended",
+  active: "Active",
+  overdue: "Payment overdue",
+  suspended: "Suspended",
+};
+
+export function consoleStatus(org: {
+  status: OrganisationStatus;
+  access: OrganisationAccess;
+}): ConsoleStatus {
+  if (org.status === OrganisationStatus.SUSPENDED) return "suspended";
+  if (org.status === OrganisationStatus.ACTIVE) {
+    return org.access === "READ_ONLY" ? "overdue" : "active";
+  }
+  return org.access === "READ_ONLY" ? "trialEnded" : "trialing";
+}
+
+/** "test" as a word of its own: "Walk Test 390 Agro", "kabwe-valley-university-test-2", "test2". */
+const TEST_WORD = /(^|[^a-z])test([^a-z]|$)/i;
+
+/**
+ * Whether an organisation looks like a test, to leave out of the list unless asked for. The safe
+ * rule: only when "test" is a word of its own in its name or slug, so "Testimony Church" and
+ * "Contest Media" stay. BalloCRM's own organisation is never one.
+ */
+export function looksLikeTest(org: { name: string; slug: string }, platformSlug?: string): boolean {
+  if (platformSlug && org.slug === platformSlug) return false;
+  return TEST_WORD.test(org.name) || TEST_WORD.test(org.slug);
+}
+
+/** Whole days to the end of a trial, rounded up: 5 hours left is 1 day. */
+export function trialDaysLeft(trialEndsAt: Date, now: Date): number {
+  return Math.ceil((trialEndsAt.getTime() - now.getTime()) / DAY_MS);
+}
+
+/** A trial still running that ends within the next seven days: "Trial ends this week". */
+export function trialEndsWithinWeek(
+  org: { status: OrganisationStatus; trialEndsAt: Date | null },
+  now: Date,
+): boolean {
+  if (org.status !== OrganisationStatus.TRIALING || !org.trialEndsAt) return false;
+  const left = org.trialEndsAt.getTime() - now.getTime();
+  return left > 0 && left <= 7 * DAY_MS;
+}
+
+export const trialLeftLabel = (days: number) => `${days} ${days === 1 ? "day" : "days"} left`;
+
+/** What the list is narrowed to. Values combine with OR within a filter and AND across them. */
+export type ConsoleListFilter = {
+  q: string;
+  statuses: readonly ConsoleStatus[];
+  plans: readonly string[];
+  /** Only running trials that end within the next seven days, the soonest first. */
+  trialWeek: boolean;
+  /** Organisations that look like tests are left out unless this is set. */
+  showTests: boolean;
+};
+
+export function filterOrganisations<
+  T extends {
+    name: string;
+    slug: string;
+    plan: string;
+    statusKey: ConsoleStatus;
+    trialEndsThisWeek: boolean;
+    trialEndsAtMs: number | null;
+    test: boolean;
+  },
+>(rows: readonly T[], f: ConsoleListFilter): T[] {
+  const q = f.q.trim().toLowerCase();
+  const kept = rows.filter(
+    (r) =>
+      (f.showTests || !r.test) &&
+      (!f.trialWeek || r.trialEndsThisWeek) &&
+      (f.statuses.length === 0 || f.statuses.includes(r.statusKey)) &&
+      (f.plans.length === 0 || f.plans.includes(r.plan)) &&
+      (!q || r.name.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q)),
+  );
+  if (!f.trialWeek) return kept;
+  return [...kept].sort((a, b) => (a.trialEndsAtMs ?? 0) - (b.trialEndsAtMs ?? 0));
 }
 
 // ---------- Promo codes (sign-up with full access) ----------
