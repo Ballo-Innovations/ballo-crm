@@ -114,6 +114,21 @@ describe("buildLeadDraft", () => {
     });
   });
 
+  it("keeps the form's own note (a call request, the grade) after the message", () => {
+    const r = buildLeadDraft(
+      {
+        channel: "WEB_FORM",
+        contactName: "Patrick Chirwa",
+        phone: "96 555 0124",
+        note: " Wants a call back by 11:40 on Tue 1 Dec.\nGrade: Form 1. ",
+      },
+      AT,
+    );
+    expect(r.ok && r.draft.notes).toBe(
+      "Website form, 1 Dec 2026, 10:30\n\nWants a call back by 11:40 on Tue 1 Dec.\nGrade: Form 1.",
+    );
+  });
+
   it("fills company, name and phone from an email alone", () => {
     const r = buildLeadDraft(
       {
