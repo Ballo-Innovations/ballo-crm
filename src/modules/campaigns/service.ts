@@ -496,6 +496,8 @@ export type DraftFacts = {
    * the people it goes to (a form's follow-up). Unset: the play's fields.
    */
   fields?: readonly MergeField[] | null;
+  /** The organisation's brand kit (Content studio): facts the draft may use, and what to avoid. */
+  brand?: { facts: readonly string[]; avoid: readonly string[] };
 };
 
 /** The placeholders a draft may use: the caller's own list, else the play's. */
@@ -532,6 +534,7 @@ export function draftFactLines(f: DraftFacts): string[] {
       : [`Goal: ${f.goal?.trim() || "A useful check-in with a customer"}`]),
     `Channel: ${f.channel}`,
     ...(f.record ?? []),
+    ...(f.brand?.facts ?? []),
   ];
 }
 
@@ -551,6 +554,12 @@ export function buildDraftPrompt(f: DraftFacts): string {
     `Use these placeholders, in double braces exactly as written, where they fit: ${fields}. Use no other placeholder.`,
     `${TONE_HINT[f.tone ?? "friendly"]} One clear question or call to action. When {{meeting_link}} is allowed and the call to action is to book, register or find out more, put {{meeting_link}} straight after it. Do not invent any number, price, date, discount or product name. Do not use quotation marks or long dashes.`,
     LANGUAGE_HINT[f.language ?? "en"],
+    ...(f.brand?.facts.length || f.brand?.avoid.length
+      ? [
+          "Write in the voice of the brand kit below, and use its products and wording where they fit.",
+          ...f.brand.avoid,
+        ]
+      : []),
     ...(f.record?.length
       ? ["It goes to one person: use what their record says where it helps."]
       : []),

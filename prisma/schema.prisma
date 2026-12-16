@@ -265,6 +265,9 @@ model Organisation {
   vocabulary             Json?
   /// The WhatsApp auto-reply bot on the organisation's own number (WhatsAppBotConfig); null = off.
   whatsappBot            Json?
+  /// Content studio's brand kit (studio/types.ts BrandKit): the voice, colours, products and
+  /// examples the team writes to, also given to Brutus drafts. Null until someone saves it.
+  brandKit               Json?
   /// Features it switched off (FeatureKey); their data stays.
   disabledFeatures       String[]                @default([])
   /// E21-03: the executive dashboard's figures, in order (KPI_KEYS); empty means the pack's default.
@@ -330,6 +333,8 @@ model Organisation {
   recordingRetentionDays Int                     @default(365)
   tasks                  Task[]
   messageTemplates       MessageTemplate[]
+  contentPlans           ContentPlan[]
+  contentPlanItems       ContentPlanItem[]
   sequences              Sequence[]
   sequenceSteps          SequenceStep[]
   sequenceEnrolments     SequenceEnrolment[]
@@ -1600,8 +1605,53 @@ model MessageTemplate {
   waReason       String?
   waSubmittedAt  DateTime?
 
+  /// Content plan messages saved as this template.
+  planItems ContentPlanItem[]
+
   /// Names are unique per channel: "First hello" may be an SMS and a WhatsApp template.
   @@unique([organisationId, channel, name])
+}
+
+/// Content studio: the messages planned for one goal over some days, shared by the whole team.
+model ContentPlan {
+  id             String            @id @default(cuid())
+  organisationId String            @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  /// What the campaign is for, in the planner's words.
+  goal           String
+  /// The first day and how many days the messages are spread over.
+  startsOn       DateTime          @db.Date
+  days           Int
+  channels       TemplateChannel[]
+  createdById    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  items          ContentPlanItem[]
+
+  @@index([organisationId, createdAt])
+}
+
+/// One message of a content plan: the day it goes, the channel, why then, and a first draft.
+model ContentPlanItem {
+  id             String           @id @default(cuid())
+  organisationId String           @default(dbgenerated("current_setting('app.organisation_id'::text)"))
+  organisation   Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  planId         String
+  plan           ContentPlan      @relation(fields: [planId], references: [id], onDelete: Cascade)
+  position       Int
+  sendOn         DateTime         @db.Date
+  channel        TemplateChannel
+  moment         String
+  rationale      String
+  /// Emails only; empty for SMS and WhatsApp.
+  subject        String           @default("")
+  body           String
+  /// The template it was saved as, when someone saved it as one.
+  templateId     String?
+  template       MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@index([planId, position])
+  @@index([organisationId])
 }
 
 /// An ordered follow-up that stops when the person replies (E14-06).

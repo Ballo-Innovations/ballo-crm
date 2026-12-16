@@ -33,6 +33,9 @@ import type {
   OwnDraft,
 } from "./types";
 
+import { brandForDrafts } from "@/modules/studio/queries";
+import { brandKey } from "@/modules/studio/service";
+
 import {
   acceptDraft,
   buildDraftPrompt,
@@ -504,6 +507,7 @@ export async function draftCampaignMessage(
     select: { name: true },
   });
   const record = input.contactId ? await recordLines(user, input.contactId) : [];
+  const brand = await brandForDrafts(user.organisationId);
   const facts: DraftFacts = {
     play,
     channel: input.channel,
@@ -513,6 +517,7 @@ export async function draftCampaignMessage(
     language: input.language,
     record,
     fields: input.fields?.filter(isMergeField) ?? null,
+    brand,
   };
   const ref = [
     input.playKey ?? `goal:${input.goal.slice(0, 60)}`,
@@ -521,6 +526,7 @@ export async function draftCampaignMessage(
     input.tone,
     input.language,
     ...(input.fields?.length ? [input.fields.join(",")] : []),
+    ...(brandKey(brand) ? [`brand-${brandKey(brand)}`] : []),
   ].join(":");
   const res = await generateNarrativeResult(
     user.organisationId,

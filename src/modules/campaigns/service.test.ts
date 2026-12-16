@@ -139,6 +139,21 @@ describe("a draft limited to the placeholders its people can fill (form follow-u
     expect(p).toContain("{{meeting_link}}");
     expect(p).not.toContain("{{company}} (");
   });
+
+  it("gives Brutus the brand kit's facts and what to avoid, only when there is a kit", () => {
+    const brand = {
+      facts: ["Tone of voice: Warm", "Product: Fibre 100, K4,500 a month"],
+      avoid: ["Never use these words: cheap"],
+    };
+    const p = buildDraftPrompt({ ...facts, brand });
+    expect(p).toContain("Write in the voice of the brand kit below");
+    expect(p).toContain("Never use these words: cheap");
+    expect(p).toContain("Product: Fibre 100, K4,500 a month");
+    expect(buildDraftPrompt(facts)).not.toContain("brand kit");
+    expect(buildDraftPrompt({ ...facts, brand: { facts: [], avoid: [] } })).not.toContain(
+      "brand kit",
+    );
+  });
 });
 
 describe("acceptDraft", () => {
@@ -167,6 +182,14 @@ describe("acceptDraft", () => {
       facts,
     );
     expect(r).toEqual({ ok: false, reason: "number not in the facts" });
+  });
+
+  it("accepts a price the brand kit gives, and not one it does not", () => {
+    const draft =
+      "Subject: Fibre 100\n\nHi {{contact_first_name}}, Fibre 100 is K4,500 a month. Shall we talk?\n\n{{sender_name}}";
+    const brand = { facts: ["Product: Fibre 100, K4,500 a month"], avoid: [] };
+    expect(acceptDraft(draft, { ...facts, brand }).ok).toBe(true);
+    expect(acceptDraft(draft, facts).ok).toBe(false);
   });
 
   it("refuses an email without a subject", () => {

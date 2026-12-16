@@ -182,13 +182,13 @@ export function CommandPalette({
             href: "/templates",
             title: "Message templates",
             icon: FileText,
-            keywords: ["templates", "sms", "email"],
+            keywords: ["templates", "sms", "email", "whatsapp", "email designer", "meta"],
           },
           {
             href: "/studio",
             title: "Content studio",
             icon: Palette,
-            keywords: ["studio", "email designer", "whatsapp", "content plan", "brand"],
+            keywords: ["studio", "content plan", "brand kit", "brand"],
           },
         ]
       : []),

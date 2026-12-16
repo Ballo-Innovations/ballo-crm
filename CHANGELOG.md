@@ -28,6 +28,16 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   channel is no longer typed into them (migration; seeded and starter names lose their
   "SMS:", "WhatsApp:" and "Email:" prefix, existing rows keep theirs).
 
+- Content studio keeps the content plan and the brand kit, now saved on the server for the whole
+  team ("Saved in this browser only" is gone; its email, SMS and WhatsApp and Meta approval
+  sections moved into Templates, and old links to them open Templates). Plans are shared, write
+  their drafts with merge fields, can be planned again or deleted (with Undo) by their maker or
+  a manager, download as calendar reminders (.ics), and a message saves as a template of its
+  channel in one click. The brand kit (voice, colours, products, examples) is changed by admins,
+  managers and marketing, and Brutus drafts follow it. A one-time "Bring over what this browser
+  kept" saves what the old studio left in a browser. Migration: `Organisation.brandKit`,
+  `ContentPlan` and `ContentPlanItem` with row-level security.
+
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on
   /kit). The choice is kept in the URL as `?layout=`.
