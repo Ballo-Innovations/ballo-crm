@@ -11,11 +11,20 @@
  * Safe to run again: without `--reset` it updates v0 in place and adds the demo only once; with
  * `--reset` it wipes every table first. Either way the result is the same.
  */
-import { Prisma, PrismaClient } from "@prisma/client";
+import {
+  CampaignStatus,
+  LeadChannel,
+  LeadKind,
+  LeadStatus,
+  Prisma,
+  PrismaClient,
+} from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+import { LOST_STAGE, WON_STAGE } from "../src/modules/pipeline/types";
 import { STARTER_TEMPLATES } from "../src/modules/templates/service";
 
+import { buildDemoCampaigns, type SeedCampaign, type SeedSend } from "./seed-campaigns";
 import { buildDemo, demoStageHistory, demoSubscriptionStart, SEED_TODAY } from "./seed-demo";
 import {
   DEMO_PASSWORD,
@@ -313,10 +322,147 @@ async function main() {
   const started = Date.now();
   const summary = await seedDemo(users, prices);
   const leadCount = (await seedDemoLeads(users)) + (await seedReviewQueue(users));
+  const campaigns = await seedDemoCampaigns(users);
   process.stdout.write(
     `Seeded ${users.size} users, ${products.length} products, ${summary}, ${leadCount} demo leads` +
+      `, ${campaigns} demo campaigns` +
       `${reset ? " (after reset)" : ""} in ${((Date.now() - started) / 1000).toFixed(1)}s.\n`,
   );
+}
+
+/**
+ * Demo campaigns, one in each state the Campaigns page shows (prisma/seed-campaigns.ts). Keyed by
+ * name: a rerun adds only the missing ones and leaves the rest as people have left them. It only
+ * reads the demo contacts and leads, never changes them; the two replies that became leads are
+ * new leads of their own.
+ */
+async function seedDemoCampaigns(users: Map<string, string>): Promise<number> {
+  const [contacts, leads, have] = await Promise.all([
+    db.contact.findMany({
+      where: { ...ORG, email: { not: null } },
+      orderBy: { email: "asc" },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        accountId: true,
+        account: { select: { name: true } },
+      },
+    }),
+    db.lead.findMany({
+      where: { ...ORG, channelRef: { startsWith: "demo-lead-" } },
+      orderBy: { channelRef: "asc" },
+      select: { id: true, phone: true, status: true },
+    }),
+    db.campaign.findMany({ where: ORG, select: { name: true } }),
+  ]);
+  const plan = buildDemoCampaigns({
+    today: SEED_TODAY,
+    now: new Date(),
+    contacts: contacts.map((c) => ({
+      id: c.id,
+      email: c.email!,
+      name: `${c.firstName} ${c.lastName}`.trim(),
+      account: c.account.name,
+      accountId: c.accountId,
+    })),
+    leads,
+  });
+  const named = new Set(have.map((c) => c.name));
+  let made = 0;
+  for (const c of plan) {
+    const author = users.get(c.author);
+    if (named.has(c.name) || !author) continue;
+    const campaign = await db.campaign.create({
+      data: {
+        ...ORG,
+        name: c.name,
+        channel: c.channel,
+        audience: c.audience,
+        status: c.status,
+        sendTime: c.sendTime,
+        scheduledAt: c.scheduledAt,
+        playKey: c.playKey,
+        subject: c.subject,
+        body: c.body,
+        variants: c.variants ?? Prisma.JsonNull,
+        splitSeed: c.variants ? `demo-${c.name}` : null,
+        createdById: author,
+        testSentAt: c.testSentAt,
+        sentAt: c.sentAt,
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt,
+      },
+      select: { id: true },
+    });
+    const sends: Prisma.CampaignSendCreateManyInput[] = [];
+    for (const { newLead, ...s } of c.sends) {
+      const createdLeadId = newLead ? await replyLead(c, { newLead, ...s }, author) : null;
+      sends.push({ ...ORG, ...s, campaignId: campaign.id, createdLeadId });
+    }
+    await db.campaignSend.createMany({ data: sends });
+    // Who stopped it, as the app records it: the page reads "Stopped by" from this row.
+    if (c.stop) {
+      await db.auditLog.create({
+        data: {
+          ...ORG,
+          actorId: users.get(c.stop.by) ?? null,
+          entity: "Campaign",
+          entityId: campaign.id,
+          action: "UPDATE",
+          before: { status: c.stop.was },
+          after: { status: CampaignStatus.CANCELLED },
+          at: c.stop.at,
+        },
+      });
+    }
+    made++;
+  }
+  return made;
+}
+
+/** A reply that became a lead: an expansion lead on the contact's account, a deal already when
+ * the plan says so and the account has an open one. Keyed by channel + ref, like the demo leads. */
+async function replyLead(c: SeedCampaign, s: SeedSend, ownerId: string): Promise<string> {
+  const lead = s.newLead!;
+  const deal = lead.converted
+    ? await db.opportunity.findFirst({
+        where: { ...ORG, accountId: lead.accountId, stage: { notIn: [WON_STAGE, LOST_STAGE] } },
+        orderBy: { amount: "desc" },
+        select: { id: true },
+      })
+    : null;
+  const saved = await db.lead.upsert({
+    where: {
+      organisationId_channel_channelRef: {
+        organisationId: DEMO_ORG.id,
+        channel: LeadChannel.EMAIL,
+        channelRef: lead.ref,
+      },
+    },
+    create: {
+      ...ORG,
+      channel: LeadChannel.EMAIL,
+      channelRef: lead.ref,
+      kind: LeadKind.EXPANSION,
+      company: lead.company,
+      contactName: lead.contactName,
+      email: s.address,
+      accountId: lead.accountId,
+      ownerId,
+      status: deal ? LeadStatus.CONVERTED : LeadStatus.QUALIFIED,
+      convertedAccountId: deal ? lead.accountId : null,
+      convertedOpportunityId: deal?.id ?? null,
+      source: `Reply to the campaign "${c.name}"`,
+      notes: lead.note,
+      createdAt: s.repliedAt ?? undefined,
+      firstTouchAt: s.repliedAt,
+    },
+    update: {},
+    select: { id: true },
+  });
+  return saved.id;
 }
 
 const POINTS: Partial<Record<string, number>> = {

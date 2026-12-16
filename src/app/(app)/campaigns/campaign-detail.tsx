@@ -244,20 +244,28 @@ function Banner({ c }: { c: CampaignRow }) {
   const tz = rules.timeZone;
   const ahead = +c.at > +now;
   switch (c.status) {
-    case CampaignStatus.PENDING_APPROVAL:
+    case CampaignStatus.PENDING_APPROVAL: {
+      // Only name the limit when this send is over it today: the limit can change after the
+      // campaign was written, and then "over 500" for 180 people would not be true.
+      const over = k.queued > rules.approvalOver;
       return c.can.approve ? (
         <BannerBox icon={Hourglass} title="Waiting for your approval">
-          {int(k.queued)} of {int(k.total)} {words.aud(c.audience, k.total)} can get it, over the{" "}
-          {int(rules.approvalOver)} that need a second person. {firstName(c.createdBy)} wrote it{" "}
-          {whenText(c.createdAt, now, tz, { lower: true })}. Once approved it goes{" "}
-          {ahead ? whenIn(c.at, now, tz) : "straight away, outside quiet hours"}.
+          {int(k.queued)} of {int(k.total)} {words.aud(c.audience, k.total)} can get it
+          {over
+            ? `, over the ${int(rules.approvalOver)} that need a second person.`
+            : ". It needs a second person to approve it."}{" "}
+          {firstName(c.createdBy)} wrote it {whenText(c.createdAt, now, tz, { lower: true })}. Once
+          approved it goes {ahead ? whenIn(c.at, now, tz) : "straight away, outside quiet hours"}.
         </BannerBox>
       ) : (
         <BannerBox icon={Hourglass} title="Waiting for a manager or admin">
-          It goes to {int(k.queued)} {words.aud(c.audience, k.queued)}, over the{" "}
-          {int(rules.approvalOver)} that need a second person to approve it.
+          It goes to {int(k.queued)} {words.aud(c.audience, k.queued)}
+          {over
+            ? `, over the ${int(rules.approvalOver)} that need a second person to approve it.`
+            : " once a second person approves it."}
         </BannerBox>
       );
+    }
     case CampaignStatus.SENDING: {
       const gone = k.reached + k.failed;
       const all = gone + k.queued;

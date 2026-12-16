@@ -40,6 +40,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   sequence, or get follow-up calls. New campaign opens the composer on the page instead of going
   to Messages, and admins reach the messaging rules from the page's gear.
 
+- Demo campaigns for Luangwa Networks (`prisma/seed-campaigns.ts`): one waiting for approval,
+  one going out, one booked, an A/B test sent with replies, opt-outs and two replies that became
+  leads, a text to new leads with silent leads to follow up, and one a manager stopped. Times
+  follow the messaging rules (weekdays, outside quiet hours, the three-day cap), relative to the
+  day the seed runs. Keyed by name, so a rerun adds only the missing ones; demo contacts and
+  leads are read, never changed.
+
 - Campaigns now record who opted out and which leads came from them (page review): a STOP after
   a campaign message sets `CampaignSend.optedOutAt` on the message that reached the person last
   (from the BalloAds webhook or the lead intake, through the do-not-contact list), and a reply

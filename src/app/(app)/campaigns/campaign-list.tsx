@@ -390,8 +390,10 @@ function Row({ c, onOpen }: { c: CampaignRow; onOpen: (id: string, tab?: DetailT
     case CampaignStatus.PENDING_APPROVAL:
       mid = (
         <Info icon={Users} title={`${int(k.queued)} ${words.aud(c.audience, k.queued)} can get it`}>
-          Over {int(rules.approvalOver)}, so a second person approves ·{" "}
-          {+c.at > +now ? `goes ${at(c.at)}` : "goes once approved"}
+          {k.queued > rules.approvalOver
+            ? `Over ${int(rules.approvalOver)}, so a second person approves`
+            : "A second person approves"}{" "}
+          · {+c.at > +now ? `goes ${at(c.at)}` : "goes once approved"}
         </Info>
       );
       key = c.can.approve ? (
