@@ -1,16 +1,24 @@
 import type { Metadata } from "next";
 import { forbidden, redirect } from "next/navigation";
 
-import { SectionHeader } from "@/components/shell/section-header";
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
-import { listRenewals } from "@/modules/contracts/queries";
+import { syncContractLifecycle } from "@/modules/contracts/mutations";
+import { listRenewalWork } from "@/modules/contracts/queries";
+import { RENEWAL_BUCKETS } from "@/modules/contracts/types";
 
-import { RenewalsList } from "./renewals-list";
+import { RenewalsView } from "./renewals-view";
 
 export const metadata: Metadata = { title: "Renewals" };
 
-/** Renewals (E7-06): signed and active contracts ending within 90 days, soonest first. */
+const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
+
+/**
+ * Renewals (E7-06, page review 16 Dec 2026): what ends within 90 days and what lapsed without a
+ * signed renewal, as a list by when it ends or a board by where the renewal has got
+ * (`?layout=board`). `?open=<id>` opens that contract's renewal over the page; `?mark=30`
+ * (the insight links) starts on that tile.
+ */
 export default async function RenewalsPage({
   searchParams,
 }: {
@@ -19,16 +27,25 @@ export default async function RenewalsPage({
   const user = await getSessionUser();
   if (!user) redirect("/login?callbackUrl=%2Fcontracts%2Frenewals");
   if (!can(user, "records.view")) forbidden();
-  // Older links opened a contract over this list; it has its own page now.
   const raw = await searchParams;
-  if (typeof raw.open === "string" && raw.open) {
-    redirect(`/contracts/${encodeURIComponent(raw.open)}`);
+  // Statuses follow the dates the moment the page is opened, so lapsed ones show today.
+  await syncContractLifecycle(user.organisationId).catch(() => null);
+  const items = await listRenewalWork(user).catch(() => null);
+  // A link to a contract that is not on this page opens the contract's own page.
+  const open = one(raw.open);
+  if (open && items && !items.some((r) => r.id === open)) {
+    redirect(`/contracts/${encodeURIComponent(open)}`);
   }
-  const rows = await listRenewals(user);
+  const mark = one(raw.mark);
   return (
-    <>
-      <SectionHeader />
-      <RenewalsList rows={rows} />
-    </>
+    <RenewalsView
+      items={items}
+      initialBucket={RENEWAL_BUCKETS.find((b) => b === mark) ?? null}
+      meId={user.id}
+      canAct={can(user, "contracts.send")}
+      canDeal={can(user, "records.edit")}
+      canCampaign={can(user, "engagement.log")}
+      canTemplates={can(user, "admin.manage")}
+    />
   );
 }

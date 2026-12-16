@@ -142,10 +142,13 @@ export function NoResults({
   title,
   text = "Check the spelling or try a company or contact name.",
   onClear,
+  clearLabel = "Clear search",
 }: {
   title: string;
   text?: string;
   onClear: () => void;
+  /** The button, when it clears filters rather than a search ("Show all renewals"). */
+  clearLabel?: string;
 }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-[30px] text-center">
@@ -153,7 +156,7 @@ export function NoResults({
       <h2 className="mb-1.5 text-lg font-semibold">{title}</h2>
       <p className="text-mute mb-4 max-w-[360px] text-sm leading-normal">{text}</p>
       <AppButton variant="secondary" onClick={onClear}>
-        Clear search
+        {clearLabel}
       </AppButton>
     </div>
   );

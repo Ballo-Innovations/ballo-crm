@@ -16,6 +16,24 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Renewals page redesign (page review, 16 Dec 2026), with List and Board views behind the view
+  switch (`?layout=board`). List ("Due by when"): tiles for Lapsed, within 30 days, 31 to 60
+  and 61 to 90 days with the value at stake, which filter the list; rows grouped by when they
+  end, open cases with their severity, and Start renewal on every row with nothing started
+  (Undo deletes the draft; with a renewal deal it opens the deal instead). Board: Not started,
+  Draft, Out for signature and Signed, each with its count and value, Ends within 30, 60 or 90
+  days, and Send and Remind on the cards. A row or card opens the contract, its open cases and
+  the renewal draft in a modal (`?open=<id>`), with a link to the contract page; Send opens the
+  draft's send form (`/contracts/<id>?send=1`). Contracts that ended without a signed renewal
+  stay on the page as lapsed until they are renewed. Export CSV, the renewal campaign and the
+  reminder email wording sit in the page's menu. Replaces the unexplained 30/60 day "Mark"
+  column and the Renewal column that read Not started on every row.
+- A voided renewal no longer blocks starting a new one, and a renewal draft keeps the renewal
+  deal made with it.
+- Kit menus open as bottom sheets on phones (`KitMenu` in `src/components/shared/kit-menu.tsx`).
+- The demo seed adds a renewals demo when it is missing (`prisma/seed-renewals.ts`): a lapsed
+  contract, renewals in draft, out for signature and signed, and open cases on renewing accounts.
+
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on
   /kit). The choice is kept in the URL as `?layout=`.
