@@ -181,24 +181,22 @@ export function NoMatch({
   where?: string;
 }) {
   const q = filters.q.trim();
-  if (q)
-    return (
-      <NoResults
-        title={`No campaigns match "${q}"${where ? ` in ${where}` : ""}`}
-        text="Search by the campaign's name, its play or who sent it."
-        onClear={onReset}
-      />
-    );
-  return (
-    <div className="flex flex-col items-center px-4 py-[30px] text-center">
-      <h2 className="mb-1.5 text-lg font-semibold">Nothing here</h2>
-      <p className="text-mute mb-4 max-w-[360px] text-sm leading-normal">
-        No campaigns match these filters{where ? ` in ${where}` : ""}.
-      </p>
-      <AppButton variant="secondary" onClick={onReset}>
-        Show all campaigns
-      </AppButton>
-    </div>
+  // The button clears everything, so it only says "Clear search" when the search is all there is.
+  const filtered = filters.channel !== "all" || filters.mine;
+  return q ? (
+    <NoResults
+      title={`No campaigns match "${q}"${where ? ` in ${where}` : ""}`}
+      text="Search by the campaign's name, its play or who sent it."
+      onClear={onReset}
+      clearLabel={filtered ? "Show all campaigns" : "Clear search"}
+    />
+  ) : (
+    <NoResults
+      title="Nothing here"
+      text={`No campaigns match these filters${where ? ` in ${where}` : ""}.`}
+      onClear={onReset}
+      clearLabel="Show all campaigns"
+    />
   );
 }
 
