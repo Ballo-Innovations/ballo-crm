@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/lib/auth";
+import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
@@ -170,6 +171,106 @@ describe("listStrategicAccounts", () => {
   it("is forbidden for REP and LEGAL", async () => {
     expect((await caught(listStrategicAccounts(rep, params()))).code).toBe("FORBIDDEN");
     expect((await caught(listStrategicAccounts(legal, params()))).code).toBe("FORBIDDEN");
+  });
+});
+
+// Page review (16 Dec 2026): each key account row carries committee coverage on its biggest
+// open deal, plan progress with overdue tasks, and why it needs attention; the list filters to
+// Mine and Needs attention, sorts by coverage and plan progress, and returns tier counts and
+// the KPIs. The plan's one task is due 2026-12-15 (Lusaka).
+describe("listStrategicAccounts: coverage, plan progress and attention", () => {
+  const NOW = new Date("2026-12-16T09:00:00Z");
+  const BEFORE_DUE = new Date("2026-12-15T09:00:00Z");
+  const named = (res: { rows: { name: string }[] }) => res.rows.map((r) => r.name);
+
+  it("returns coverage on the biggest open deal and plan progress with overdue tasks", async () => {
+    const res = await listStrategicAccounts(admin, params(), NOW);
+    expect(res.rows.find((r) => r.id === tier1Id)).toMatchObject({
+      ownerId: admin.id,
+      openDeals: 2,
+      committee: {
+        dealName: `${TAG} Racks`,
+        coverage: 40,
+        missing: ["CHAMPION", "TECHNICAL_BUYER", "PROCUREMENT"],
+      },
+      plan: { done: 0, total: 1, overdue: 1, nextDue: "2026-12-15" },
+      attention: ["late"],
+    });
+    expect(res.rows.find((r) => r.name === `${TAG} Lusaka Mills`)).toMatchObject({
+      openDeals: 0,
+      committee: null,
+      plan: null,
+      attention: ["plan"],
+    });
+  });
+
+  it("counts a task as overdue only once its due date has passed", async () => {
+    const res = await listStrategicAccounts(admin, params(), BEFORE_DUE);
+    const zambezi = res.rows.find((r) => r.id === tier1Id);
+    expect(zambezi?.plan).toMatchObject({ overdue: 0 });
+    expect(zambezi?.attention).toEqual([]);
+  });
+
+  it("filters to the accounts needing attention and to my own", async () => {
+    const needs = await listStrategicAccounts(admin, params({ needs: true }), BEFORE_DUE);
+    expect(named(needs)).toEqual([`${TAG} Lusaka Mills`]);
+    expect(needs.attentionCount).toBe(1);
+    expect(named(await listStrategicAccounts(admin, params({ who: "me" }), NOW))).toHaveLength(2);
+    expect((await listStrategicAccounts(marketing, params({ who: "me" }), NOW)).rows).toEqual([]);
+  });
+
+  it("sorts by coverage (no open deal last) and by plan progress (no plan first)", async () => {
+    const byCoverage = await listStrategicAccounts(
+      admin,
+      params({ sort: "coverage", dir: "asc" }),
+      NOW,
+    );
+    expect(named(byCoverage)).toEqual([`${TAG} Zambezi Bank`, `${TAG} Lusaka Mills`]);
+    const byPlan = await listStrategicAccounts(admin, params({ sort: "plan", dir: "asc" }), NOW);
+    expect(named(byPlan)).toEqual([`${TAG} Lusaka Mills`, `${TAG} Zambezi Bank`]);
+  });
+
+  it("counts each tier before the tier filter, and sums the KPIs over every key account", async () => {
+    const res = await listStrategicAccounts(admin, params({ tier: ["TIER2"] }), NOW);
+    expect(named(res)).toEqual([`${TAG} Lusaka Mills`]);
+    expect(res.tierCounts).toEqual({ TIER1: 1, TIER2: 1, TIER3: 0 });
+    expect(res.summary).toEqual({
+      total: 2,
+      tier1: 1,
+      tier2: 1,
+      arr: 7_000_000_00,
+      pipeline: 500_000_00,
+      openDeals: 2,
+      avgCoverage: 40,
+      fullyMapped: 0,
+      withDeals: 1,
+      plans: 1,
+      overdue: 1,
+    });
+  });
+
+  it("does not flag a missing economic buyer where buying committees are switched off", async () => {
+    const racks = await org.db.opportunity.findFirstOrThrow({ where: { name: `${TAG} Racks` } });
+    await org.db.committeeMember.updateMany({
+      where: { opportunityId: racks.id },
+      data: { role: "CHAMPION" },
+    });
+    try {
+      const on = await listStrategicAccounts(admin, params(), BEFORE_DUE);
+      expect(on.rows.find((r) => r.id === tier1Id)?.attention).toEqual(["eb"]);
+      await db.organisation.update({
+        where: { id: org.id },
+        data: { disabledFeatures: ["buyingCommittee"] },
+      });
+      const off = await listStrategicAccounts(admin, params(), BEFORE_DUE);
+      expect(off.rows.find((r) => r.id === tier1Id)?.attention).toEqual([]);
+    } finally {
+      await db.organisation.update({ where: { id: org.id }, data: { disabledFeatures: [] } });
+      await org.db.committeeMember.updateMany({
+        where: { opportunityId: racks.id },
+        data: { role: "ECONOMIC_BUYER" },
+      });
+    }
   });
 });
 

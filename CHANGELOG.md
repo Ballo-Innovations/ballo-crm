@@ -33,6 +33,19 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - Kit menus open as bottom sheets on phones (`KitMenu` in `src/components/shared/kit-menu.tsx`).
 - The demo seed adds a renewals demo when it is missing (`prisma/seed-renewals.ts`): a lapsed
   contract, renewals in draft, out for signature and signed, and open cases on renewing accounts.
+- Key accounts redesign (page review, 16 Dec 2026, "Coverage list"): the Tier 1 and Tier 2
+  accounts in one list grouped by tier, with two new columns: Buying committee (the four roles
+  the score weighs on the biggest open deal, each segment as wide as its weight) and Account
+  plan (tasks done, the next due date, overdue tasks in red). Clicking either opens the account
+  in a modal on that tab; the row menu adds a person to the committee or opens the plan.
+  Ticking a plan task offers Undo. KPIs for key accounts, open pipeline, average coverage and
+  plans; tier tabs; Everyone or Mine; a Needs attention filter (no economic buyer, no plan or
+  overdue tasks) and a sort menu (`?who=me&needs=1&sort=coverage`). The committee campaign
+  chips moved into a "Message a role" menu in the header. Where buying committees are switched
+  off, the committee column, tab, sort and menu are hidden and a missing economic buyer is not
+  flagged.
+- The demo seed adds account plans to the first four key accounts when they have none
+  (`prisma/seed-key-accounts.ts`), two of them with overdue tasks.
 
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on

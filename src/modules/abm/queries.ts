@@ -9,7 +9,10 @@ import type { Prisma } from "@prisma/client";
 
 import { OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
 
+import { toISODate } from "@/lib/dates";
+import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb } from "@/lib/tenant-db";
+import { featureEnabled } from "@/modules/industry/queries";
 import {
   accountReadFilter,
   assertCan,
@@ -21,7 +24,9 @@ import {
 
 import {
   committeeCoverage,
+  countByTier,
   filterStrategic,
+  keyAccountSummary,
   parsePlaybook,
   planText,
   sortStrategic,
@@ -43,34 +48,61 @@ function strategicScope(user: AbmUser): Prisma.AccountWhereInput {
 }
 
 /**
- * The ABM tab's strategic accounts (E3-03): Tier 1 and Tier 2 only, for the roles that run ABM
- * (ADMIN, MANAGER, MARKETING; anyone else is FORBIDDEN). Aggregates come from service.ts, and
- * search and sort run in memory: strategic accounts are a few dozen at most.
+ * The key accounts tab (E3-03, page review 16 Dec 2026): Tier 1 and Tier 2 only, for the roles
+ * that run ABM (ADMIN, MANAGER, MARKETING; anyone else is FORBIDDEN). Each row carries ARR, open
+ * pipeline, committee coverage on the biggest open deal and plan progress (overdue counted
+ * against `now` in the organisation's zone). Aggregates come from service.ts, and search, filters
+ * and sort run in memory: key accounts are a few dozen at most.
  */
 export async function listStrategicAccounts(
   user: AbmUser,
   params: AbmParams,
+  now: Date = new Date(),
 ): Promise<StrategicListResult> {
   const db = tenantDb(user.organisationId);
   assertCan(user, "abm.manage");
-  const accounts = await db.account.findMany({
-    where: strategicScope(user),
-    select: {
-      id: true,
-      name: true,
-      city: true,
-      sector: true,
-      sectorOption: { select: { name: true } },
-      tier: true,
-      engagementScore: true,
-      owner: { select: { name: true } },
-      subscriptions: { select: { annualValue: true, active: true } },
-      opportunities: { select: { amount: true, stage: true } },
-    },
-  });
-  const all = accounts.map(toStrategicRow);
-  const rows = sortStrategic(filterStrategic(all, params), params.sort, params.dir);
-  return { rows, total: rows.length, grandTotal: all.length };
+  const [accounts, { timeZone }, committeeOn] = await Promise.all([
+    db.account.findMany({
+      where: strategicScope(user),
+      select: {
+        id: true,
+        name: true,
+        city: true,
+        sector: true,
+        sectorOption: { select: { name: true } },
+        tier: true,
+        engagementScore: true,
+        ownerId: true,
+        owner: { select: { name: true } },
+        subscriptions: { select: { annualValue: true, active: true } },
+        opportunities: {
+          select: {
+            id: true,
+            name: true,
+            amount: true,
+            stage: true,
+            committee: { select: { role: true } },
+          },
+        },
+        accountPlan: { select: { playbook: true } },
+      },
+    }),
+    getOrganisationLocale(user.organisationId),
+    featureEnabled(user.organisationId, "buyingCommittee"),
+  ]);
+  const ctx = { today: toISODate(now, { timeZone }), committeeOn };
+  const all = accounts.map((a) => toStrategicRow(a, ctx));
+  // The tier tabs count what the other filters leave, before the tier itself narrows it.
+  const base = filterStrategic(all, { ...params, tier: [] }, user.id);
+  const rows = sortStrategic(filterStrategic(base, params, user.id), params.sort, params.dir);
+  return {
+    rows,
+    total: rows.length,
+    grandTotal: all.length,
+    tierCounts: countByTier(base),
+    attentionCount: all.filter((r) => r.attention.length > 0).length,
+    summary: keyAccountSummary(all),
+  };
 }
 
 const MEMBER_SELECT = {

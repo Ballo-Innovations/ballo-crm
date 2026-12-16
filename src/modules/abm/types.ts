@@ -25,16 +25,53 @@ export const ABM_SORTS = [
   "arr",
   "pipeline",
   "engagement",
+  "coverage",
+  "plan",
 ] as const;
 export type AbmSortKey = (typeof ABM_SORTS)[number];
 export type SortDir = "asc" | "desc";
 
-/** The ABM tab's URL state: `/accounts?tab=abm&q&tier&sort`. */
+/** Whose key accounts the list shows: everyone's, or only this user's. */
+export type AbmWho = "all" | "me";
+
+/** The key accounts tab's URL state: `/accounts?tab=abm&q&tier&sort&who&needs`. */
 export type AbmParams = {
   q: string;
   tier: Tier[];
   sort: AbmSortKey;
   dir: SortDir;
+  /** "me": only the accounts this user owns. Left out means everyone's. */
+  who?: AbmWho;
+  /** Only the accounts that need attention (see `AttentionReason`). */
+  needs?: boolean;
+};
+
+/**
+ * Why a key account needs attention (page review, 16 Dec 2026): no economic buyer on its biggest
+ * open deal ("eb", only where buying committees are switched on), no account plan ("plan"), or
+ * plan tasks past their due date ("late").
+ */
+export const ATTENTION_REASONS = ["eb", "plan", "late"] as const;
+export type AttentionReason = (typeof ATTENTION_REASONS)[number];
+
+/** The buying committee column: coverage on the account's biggest open deal. */
+export type CommitteeCell = {
+  dealId: string;
+  dealName: string;
+  /** 0 to 100: the weights of the scoring roles held (scoring spec `c_bc`). */
+  coverage: number;
+  /** The scoring roles nobody holds yet, heaviest first. */
+  missing: CommitteeRole[];
+};
+
+/** The account plan column: playbook progress. */
+export type PlanCell = {
+  done: number;
+  total: number;
+  /** Open tasks whose due date is before today. */
+  overdue: number;
+  /** The due date of the next open task ("2026-12-23"), null when it has none. */
+  nextDue: string | null;
 };
 
 /** One row of the strategic accounts table. Money is integer ngwee. */
@@ -46,12 +83,39 @@ export type StrategicRow = {
   /** The organisation's name for the sector (E12-15). */
   sectorName: string;
   tier: Tier;
+  ownerId: string;
   owner: string;
   engagementScore: number;
   /** Sum of active subscriptions. */
   arr: number;
   /** Sum of the amounts of deals not yet won or lost. */
   pipeline: number;
+  /** How many deals are not yet won or lost. */
+  openDeals: number;
+  /** Null when the account has no open deal. */
+  committee: CommitteeCell | null;
+  /** Null when the account has no plan. */
+  plan: PlanCell | null;
+  attention: AttentionReason[];
+};
+
+/** The key accounts KPIs, over every key account this user may see (filters do not apply). */
+export type KeyAccountSummary = {
+  total: number;
+  tier1: number;
+  tier2: number;
+  arr: number;
+  pipeline: number;
+  openDeals: number;
+  /** Mean coverage (0 to 100) of the accounts with an open deal; null when none has one. */
+  avgCoverage: number | null;
+  /** Accounts with an open deal whose committee holds all four scoring roles. */
+  fullyMapped: number;
+  withDeals: number;
+  /** Accounts with an account plan. */
+  plans: number;
+  /** Accounts with overdue plan tasks. */
+  overdue: number;
 };
 
 export type StrategicListResult = {
@@ -60,6 +124,11 @@ export type StrategicListResult = {
   total: number;
   /** Strategic accounts this user may see at all. */
   grandTotal: number;
+  /** Rows per tier after the search, owner and attention filters (the tier tabs' counts). */
+  tierCounts: Record<Tier, number>;
+  /** Key accounts that need attention, whatever the filters. */
+  attentionCount: number;
+  summary: KeyAccountSummary;
 };
 
 // ---------- Buying committee ----------

@@ -13,7 +13,7 @@
  */
 import { randomBytes } from "node:crypto";
 
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient, Tier } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 import { STARTER_TEMPLATES } from "../src/modules/templates/service";
@@ -39,6 +39,7 @@ import {
   seedUsers,
 } from "./seed-data";
 import { LEAD_SOURCE_SEED } from "./seed-lead-sources";
+import { keyAccountPlansDemo } from "./seed-key-accounts";
 import { renewalsDemoPlan } from "./seed-renewals";
 
 /** The demo organisation (ADR-005). A fixed id, so every run and every environment agree. */
@@ -317,9 +318,10 @@ async function main() {
   const summary = await seedDemo(users, prices);
   const leadCount = (await seedDemoLeads(users)) + (await seedReviewQueue(users));
   const renewals = await seedRenewalsDemo();
+  const plans = await seedKeyAccountPlansDemo();
   process.stdout.write(
     `Seeded ${users.size} users, ${products.length} products, ${summary}, ${leadCount} demo leads, ` +
-      `${renewals} renewal demo contracts` +
+      `${renewals} renewal demo contracts, ${plans} key account plans` +
       `${reset ? " (after reset)" : ""} in ${((Date.now() - started) / 1000).toFixed(1)}s.\n`,
   );
 }
@@ -585,6 +587,39 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
     `${accountId.size} accounts, ${demo.contacts.length} contacts, ${demo.opportunities.length} deals, ` +
     `${demo.events.length} events, ${demo.contracts.length} contracts, ${notifications} notifications`
   );
+}
+
+/**
+ * The key accounts page's demo (prisma/seed-key-accounts.ts): account plans on the first four
+ * Tier 1 and Tier 2 accounts by name, two with overdue tasks. Adds a plan only where the account
+ * has none, so a second run changes nothing and plans people wrote are kept.
+ */
+async function seedKeyAccountPlansDemo(): Promise<number> {
+  const accounts = await db.account.findMany({
+    where: { ...ORG, tier: { in: [Tier.TIER1, Tier.TIER2] } },
+    orderBy: { name: "asc" },
+    take: 4,
+    select: { id: true, name: true, accountPlan: { select: { id: true } } },
+  });
+  let added = 0;
+  for (const p of keyAccountPlansDemo(
+    accounts.map((a) => a.name),
+    SEED_TODAY,
+  )) {
+    const a = accounts.find((x) => x.name === p.account);
+    if (!a || a.accountPlan) continue;
+    await db.accountPlan.create({
+      data: {
+        ...ORG,
+        accountId: a.id,
+        objectives: p.objectives,
+        strategy: p.strategy,
+        playbook: p.playbook,
+      },
+    });
+    added += 1;
+  }
+  return added;
 }
 
 /**
