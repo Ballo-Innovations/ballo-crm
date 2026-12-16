@@ -76,7 +76,7 @@ export default async function ProductsPage({
       {views.length > 1 && (
         <nav
           aria-label={`${word(industry.vocabulary, "product", { plural: true })} views`}
-          className="bg-soft flex max-w-full gap-1 self-start overflow-x-auto rounded-full p-1"
+          className="bg-soft flex max-w-full shrink-0 gap-1 self-start overflow-x-auto rounded-full p-1"
         >
           {views.map(([key, label, href]) => (
             <Link

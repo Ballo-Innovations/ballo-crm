@@ -106,10 +106,10 @@ const columnsFor = (words: RuleWords): Column<RuleView>[] => [
     header: "Rule",
     cell: (r) => (
       <span className="min-w-0 leading-tight">
-        <span data-rule-name className="block truncate">
+        <span data-rule-name className="block md:truncate">
           {r.name}
         </span>
-        <span data-rule-trigger className="text-mute block truncate text-xs font-normal">
+        <span data-rule-trigger className="text-mute block text-xs font-normal md:truncate">
           {triggerText(r.trigger, words, r.conditions.days)}
         </span>
       </span>
@@ -119,10 +119,14 @@ const columnsFor = (words: RuleWords): Column<RuleView>[] => [
     key: "actions",
     header: "Does",
     lowPriority: true,
-    cell: (r) =>
-      r.actions.length === 1
-        ? (ACTIONS.find((a) => a.key === r.actions[0]!.type)?.label ?? "1 action")
-        : `${r.actions.length} actions`,
+    // whitespace-normal: the phone card's cell would cut "Create a task for the owner" short.
+    cell: (r) => (
+      <span className="whitespace-normal">
+        {r.actions.length === 1
+          ? (ACTIONS.find((a) => a.key === r.actions[0]!.type)?.label ?? "1 action")
+          : `${r.actions.length} actions`}
+      </span>
+    ),
   },
   {
     key: "last",

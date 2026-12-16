@@ -40,6 +40,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Products: the Sheets, Catalogue and prices and Unanswered questions tabs show again. On a long
+  page the tab bar was squeezed to a thin line, so the other two views could not be reached.
+- Switches that are off are visible again on grey rows (Automations): the off track now uses
+  the kit's colour for unchecked controls instead of the row's own grey.
+- Automations on a phone: a rule's name, its trigger and what it does wrap instead of being cut
+  off ("Create a ta...").
+- Leads on a phone: Call list and Import CSV are round icon buttons, named on hover and to
+  screen readers, so the buttons above the list take two rows instead of three.
 - The leads table no longer runs 52px past its card (the Age column was cut off), shows each
   lead's grade and reply-by time, and fits several leads on a phone screen instead of one and a
   half. Changing a filter or closing a lead kept the team picked and the layout instead of
