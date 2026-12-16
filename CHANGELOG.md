@@ -40,6 +40,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Leads: the managers' morning email links "waiting for review" to `/leads?view=suggested`, the
+  Suggested tab, instead of `?view=review`, which opened the plain list.
+- The default error message no longer has a long dash ("Your data is safe. Try again in a
+  moment."), and neither does the sample contract on `/kit`.
 - The leads table no longer runs 52px past its card (the Age column was cut off), shows each
   lead's grade and reply-by time, and fits several leads on a phone screen instead of one and a
   half. Changing a filter or closing a lead kept the team picked and the layout instead of
