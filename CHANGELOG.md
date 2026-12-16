@@ -185,6 +185,19 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- Every deal has a Sales kit tab (page review, 16 Dec 2026, option C "Kit in the deal";
+  `?tab=kit`). It is matched to the deal's sector, products and stage: "Up against" shows the
+  battlecard of each competitor named on it with our record against them, where a competitor is
+  named or removed (and a new battlecard written, named at once); "Ask at <stage>" lists the
+  discovery questions with an answer box each (saved on the deal and its timeline); "Answers
+  for this deal" lists the objection answers that fit, most specific first, searchable, each
+  with Copy answer; "Send next" lists the materials that fit and why, each sent by email or SMS
+  or as a tracked link. Battlecards, answers, questions and materials open in place with Back
+  (Esc goes back), and those who keep the kit edit them there. With competitors switched off
+  the tab leaves "Up against" out. The Materials, Competitors, Discovery and Objections blocks
+  left the Overview tab, and the deal's Competitors panel no longer shows while competitors
+  are switched off.
+
 - WhatsApp Business connects through BalloAds: the Connect button in Settings > Messaging >
   WhatsApp runs BalloAds' Meta Embedded Signup for the workspace, BalloAds keeps the number's
   token and sends the workspace's WhatsApp from it, and forwards replies and read receipts to the
