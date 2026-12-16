@@ -5,7 +5,8 @@
 import { pronounHint, pronounsAllowed } from "@/modules/assistant/pronouns";
 import { checkFacts, type Accepted } from "@/modules/intelligence/narrative/service";
 
-export type BriefingTone = "ink" | "signal" | "danger" | "soft";
+/** A tag's colour on today's list: never lime, which is not for status (page review). */
+export type BriefingTone = "ink" | "danger" | "soft";
 
 /** One person on today's list, with what one tap can do for them. */
 export type BriefingItem = {

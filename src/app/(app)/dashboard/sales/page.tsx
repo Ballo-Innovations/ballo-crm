@@ -393,10 +393,13 @@ const GRADE_NAME: Record<Grade, string> = {
   SILVER: "Silver",
   BRONZE: "Bronze",
 };
-/** Platinum solid, Gold on the signal colour, Silver and Bronze soft: the name is always shown. */
+/**
+ * As the grade pills: Platinum and Gold solid black, Silver and Bronze soft; the name is always
+ * shown. Lime is not a count's colour (page review).
+ */
 const GRADE_CHIP: Record<Grade, string> = {
   PLATINUM: "bg-ink text-shell",
-  GOLD: "bg-signal text-signal-fg",
+  GOLD: "bg-ink text-shell",
   SILVER: "bg-soft",
   BRONZE: "bg-soft",
 };

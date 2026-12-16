@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { TODAY_TAG } from "@/modules/campaigns/service";
+
 import {
   acceptBriefing,
   activeItems,
@@ -157,5 +159,16 @@ describe("pronouns in the briefing (George, 2026-12-08)", () => {
       acceptBriefing("Call Bwalya Phiri, his renewal is next month.", people("Bwalya Phiri")).ok,
     ).toBe(false);
     expect(templateSummary(people("Moses Sakala"))).not.toMatch(/\b(his|her|he|she)\b/);
+  });
+});
+
+// Page review: lime is never a status. A tag on today's list is solid ink, red for a risk, or
+// soft; "Closing" and "Stalled" were lime.
+describe("today's tags", () => {
+  it("are never lime", () => {
+    const tones = [...new Set(Object.values(TODAY_TAG).map((t) => t.tone))].sort();
+    expect(tones).toEqual(["danger", "ink", "soft"]);
+    expect(TODAY_TAG.closing_deals).toEqual({ label: "Closing", tone: "ink" });
+    expect(TODAY_TAG.stalled_deals).toEqual({ label: "Stalled", tone: "ink" });
   });
 });

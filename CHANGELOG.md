@@ -175,6 +175,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- Lime is no longer used for status or large areas (page review). The Closing and Stalled tags
+  on the dashboard's people to contact are solid ink, the Gold count in the Sales dashboard's
+  grade distribution is ink like the grade pills, and the highlighted figure on Accounts and
+  Contracts is a plain tile with a lime icon (as KpiCard already does). Insights is covered
+  above.
+
 - Reports (page review): a chart's money axis is compact (K60M), the tooltip stays exact. Stages
   read as the organisation names them (not DISCOVER), in the chart, the tables and the filter
   chips, and activity types, tiers and lifecycles in its words. Dates in a report read
