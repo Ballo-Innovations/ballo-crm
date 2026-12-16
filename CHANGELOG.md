@@ -16,6 +16,16 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- The sales kit put together for one deal and for the people who keep it (page review, 16 Dec
+  2026; `src/modules/saleskit`). `getDealKit` gathers, for a deal the user can see, the
+  battlecard of each competitor named on it with our record against them (none while
+  competitors are switched off), its discovery questions at its stage, the objection answers
+  that fit its products and sector, the materials that fit it (closest first, with why) and its
+  contacts, buying committee first. `getKitLibrary` gathers the whole kit, the open deals the
+  coverage grid counts and the questions nobody could answer. Two joined writes:
+  `createBattlecardOnDeal` (a new battlecard named on the deal at once) and `answerGap` (an
+  answer written for a question someone asked, which closes the question).
+
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on
   /kit). The choice is kept in the URL as `?layout=`.
