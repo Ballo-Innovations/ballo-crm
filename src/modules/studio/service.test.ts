@@ -17,9 +17,17 @@ import {
   planIcs,
   putAt,
   readBrandKit,
+  snapshotOf,
   tonesOf,
 } from "./service";
-import { EMPTY_BRAND_KIT, brandKitSchema, planInputSchema, type BrandKit } from "./types";
+import {
+  EMPTY_BRAND_KIT,
+  brandKitSchema,
+  planInputSchema,
+  planSnapshotSchema,
+  type BrandKit,
+  type PlanRow,
+} from "./types";
 
 const { SMS, EMAIL, WHATSAPP } = TemplateChannel;
 
@@ -130,6 +138,76 @@ describe("content plan", () => {
         channels: [SMS, SMS],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("a deleted plan", () => {
+  it("goes back with the same ids and its template links", () => {
+    const plan: PlanRow = {
+      id: "plan1",
+      goal: "Fibre",
+      startsOn: "2026-12-10",
+      days: 7,
+      channels: [SMS, EMAIL],
+      createdById: "u1",
+      createdBy: "Mutale Bwalya",
+      createdAt: "2026-12-01T08:00:00.000Z",
+      items: [
+        {
+          id: "i1",
+          position: 0,
+          sendOn: "2026-12-10",
+          channel: SMS,
+          moment: "Teaser",
+          rationale: "Open",
+          subject: "",
+          body: "Hi {{contact_first_name}}",
+          template: { id: "t1", name: "Teaser: Fibre" },
+        },
+        {
+          id: "i2",
+          position: 1,
+          sendOn: "2026-12-16",
+          channel: EMAIL,
+          moment: "Launch",
+          rationale: "Say it",
+          subject: "Live",
+          body: "Hi",
+          template: null,
+        },
+      ],
+    };
+    const snap = snapshotOf(plan);
+    expect(snap).toEqual({
+      id: "plan1",
+      goal: "Fibre",
+      startsOn: "2026-12-10",
+      days: 7,
+      channels: [SMS, EMAIL],
+      items: [
+        {
+          id: "i1",
+          sendOn: "2026-12-10",
+          channel: SMS,
+          moment: "Teaser",
+          rationale: "Open",
+          subject: "",
+          body: "Hi {{contact_first_name}}",
+          templateId: "t1",
+        },
+        {
+          id: "i2",
+          sendOn: "2026-12-16",
+          channel: EMAIL,
+          moment: "Launch",
+          rationale: "Say it",
+          subject: "Live",
+          body: "Hi",
+          templateId: null,
+        },
+      ],
+    });
+    expect(planSnapshotSchema.safeParse(snap).success).toBe(true);
   });
 });
 
@@ -257,6 +335,24 @@ describe("brand kit", () => {
       "Never use these words: cheap, guaranteed",
       "Do not write like this: CHEAPEST DEAL!!! (Shouting)",
     ]);
+  });
+
+  it("shortens long words for Brutus and leaves out what is blank", () => {
+    const long = "x".repeat(400);
+    const b = brandForDraft(
+      kit({
+        value: long,
+        customers: "Banks",
+        products: [{ id: "p", name: "Colocation", price: "", description: long, link: "" }],
+        good: [{ id: "g", text: "Short and kind.", why: "" }],
+        bad: [{ id: "b", text: long, why: "" }],
+      }),
+    );
+    expect(b.facts[0]).toBe(`What we offer: ${"x".repeat(299)}...`);
+    expect(b.facts[1]).toBe("Who we serve: Banks");
+    expect(b.facts[2]).toBe(`Product: Colocation. ${"x".repeat(159)}...`);
+    expect(b.facts[3]).toBe("A message that worked: Short and kind.");
+    expect(b.avoid).toEqual([`Do not write like this: ${"x".repeat(299)}...`]);
   });
 
   it("fingerprints the kit's lines so a changed kit asks Brutus again", () => {
