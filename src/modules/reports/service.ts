@@ -1,6 +1,7 @@
 // reports module - pure rules (E17-07): checking a definition against the source's fields,
 // filtering, grouping and measuring rows, paging and CSV. No database here.
 
+import { formatDate } from "@/lib/dates";
 import { AppError } from "@/lib/errors";
 import { formatCount, type GoalUnit } from "@/lib/goal-unit";
 import { DEFAULT_CURRENCY, formatMoney, toMinorUnits } from "@/lib/money";
@@ -29,6 +30,7 @@ import {
   type ReportDefinition,
   type ReportField,
   type ReportGroup,
+  type ReportLabels,
   type ReportResult,
   type ReportRow,
   type ReportSource,
@@ -212,33 +214,80 @@ export function runOnRows(
   };
 }
 
-/** A cell as people read it: money in the organisation's currency (E12-16), the date for dates. */
+/** A field to format: its kind, and its key when the organisation names its values. */
+type Shown = Pick<ReportField, "kind" | "deal"> & { key?: string };
+
+/**
+ * A cell as people read it: the organisation's name for a stored key (a stage, page review),
+ * money in the organisation's currency (E12-16), a date as "10 Jan 2031". Dates are the UTC day,
+ * the same day the filters and month groups use.
+ */
 export function formatCell(
-  field: Pick<ReportField, "kind" | "deal">,
+  field: Shown,
   v: ReportRow[string],
   money: ReportMoney = DEFAULT_CURRENCY,
+  labels?: ReportLabels,
 ): string {
   if (v === null || v === undefined || v === "") return "-";
+  const named = field.key ? labels?.[field.key]?.[String(v)] : undefined;
+  if (named) return named;
   const unit = countUnit(field, money);
   if (unit && typeof v === "number") return formatCount(v, unit);
   if (field.kind === "money" && typeof v === "number")
     return formatMoney(v, moneyOf(money).currency);
-  if (field.kind === "date") return String(v).slice(0, 10);
+  if (field.kind === "date") return formatDate(String(v), { timeZone: "UTC" });
   if (field.kind === "enum")
     return String(v).charAt(0) + String(v).slice(1).toLowerCase().replace(/_/g, " ");
   return String(v);
 }
 
-/** The measure's value as people read it. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A group's name as people read it: "Not set", a month as "Jan 2031", or the cell's words. */
+export function groupLabel(
+  field: Shown,
+  key: string,
+  money: ReportMoney = DEFAULT_CURRENCY,
+  labels?: ReportLabels,
+): string {
+  if (!key) return "Not set";
+  if (field.kind === "date") {
+    const [year, month] = key.split("-");
+    const name = MONTHS[Number(month) - 1];
+    return name ? `${name} ${year}` : key;
+  }
+  return formatCell(field, key, money, labels);
+}
+
+/** A filter's value as the report's summary reads it, in the same words as its cells. */
+export function filterValueLabel(
+  field: ReportField | undefined,
+  value: string,
+  labels?: ReportLabels,
+): string {
+  const named = field ? labels?.[field.key]?.[value] : undefined;
+  if (named) return named;
+  if (field?.kind === "date") return formatCell(field, value);
+  return value.toLowerCase().replace(/_/g, " ");
+}
+
+/**
+ * The measure's value as people read it: exact, or `compact` for a chart's axis (K60M rather
+ * than K60,000,000, page review).
+ */
 export function formatMeasure(
   def: ReportDefinition,
   value: number,
   money: ReportMoney = DEFAULT_CURRENCY,
+  opts: { compact?: boolean } = {},
 ): string {
   const m = fieldOf(def.source, def.measure.field);
   if (def.measure.fn === "count" || m?.kind !== "money") return value.toLocaleString("en-GB");
   const unit = countUnit(m, money);
-  return unit ? formatCount(Math.round(value), unit) : formatMoney(value, moneyOf(money).currency);
+  const how = { compact: opts.compact ?? false };
+  return unit
+    ? formatCount(Math.round(value), unit, how)
+    : formatMoney(value, moneyOf(money).currency, how);
 }
 
 /** The report as CSV: its groups when it groups, otherwise every row (not one page). */

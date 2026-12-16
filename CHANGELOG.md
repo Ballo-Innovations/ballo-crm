@@ -175,6 +175,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- Reports (page review): a chart's money axis is compact (K60M), the tooltip stays exact. Stages
+  read as the organisation names them (not DISCOVER), in the chart, the tables and the filter
+  chips, and activity types, tiers and lifecycles in its words. Dates in a report read
+  "10 Jan 2031" and month groups "Jan 2031". Saved report names show in full, with "On your
+  dashboard" and "Shared" on a quiet line under them. The Ask in words and Chat and refine
+  buttons show their name on hover and keyboard focus (they already had accessible names).
+
 - Insights (page review): the Open now figure and the head to head's We won are plain cards, not
   lime blocks. The date fields of the competitor win rates and of score calibration read
   "15 Dec 2025" and open a calendar (a new shared `DateField`), and the head to head's range is

@@ -13,7 +13,14 @@ import {
   shareReport,
   updateReport,
 } from "./mutations";
-import { getReport, listReports, pinnedReports, reportCsvFor, runReport } from "./queries";
+import {
+  getReport,
+  listReports,
+  pinnedReports,
+  reportCsvFor,
+  reportLabels,
+  runReport,
+} from "./queries";
 import { parseDefinition } from "./service";
 
 // E17-07: people build reports from fixed sources, see only records they may see, save them,
@@ -168,5 +175,21 @@ describe("saved reports", () => {
     for (const r of (await listReports(other)).filter((x) => x.mine)) {
       await expect(runReport(other, r.definition)).resolves.toBeTruthy();
     }
+  });
+});
+
+// Page review: a report reads stored keys in the organisation's words, not DISCOVER.
+describe("the organisation's words", () => {
+  it("names each deal stage as the organisation does, and activity types in its words", async () => {
+    await org.db.pipelineStage.updateMany({
+      where: { key: "QUALIFY" },
+      data: { name: "Sounding out" },
+    });
+    const labels = await reportLabels(rep);
+    expect(labels.deals.stage).toMatchObject({ QUALIFY: "Sounding out" });
+    expect(labels.deals.stage?.CLOSED_WON).toEqual(expect.any(String));
+    expect(labels.activities.type?.MEETING).toEqual(expect.any(String));
+    expect(labels.accounts.tier).toBeDefined();
+    expect(labels.leads).toEqual({});
   });
 });
