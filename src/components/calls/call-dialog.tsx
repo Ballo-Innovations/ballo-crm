@@ -87,10 +87,15 @@ export function CallListButton({
   source,
   params = {},
   label = "Call list",
+  count,
+  className,
 }: {
   source: CallListSource;
   params?: { q?: string; status?: string[] };
   label?: string;
+  /** How many calls are due today, shown beside the label (the label hides on a phone). */
+  count?: number;
+  className?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -137,8 +142,27 @@ export function CallListButton({
 
   return (
     <>
-      <AppButton variant="tertiary" icon={PhoneCall} onClick={start}>
-        {label}
+      <AppButton
+        variant="tertiary"
+        icon={PhoneCall}
+        onClick={start}
+        className={className}
+        aria-label={
+          count === undefined
+            ? undefined
+            : `${label}: ${count} call ${count === 1 ? "task" : "tasks"} due today`
+        }
+      >
+        {count === undefined ? (
+          label
+        ) : (
+          <>
+            <span className="max-[720px]:hidden">{label}</span>
+            <span className="bg-soft text-ink rounded-full px-1.5 text-[11.5px] font-bold tabular-nums">
+              {count}
+            </span>
+          </>
+        )}
       </AppButton>
       <Dialog open={open} onOpenChange={close}>
         <DialogContent className={CONTENT}>

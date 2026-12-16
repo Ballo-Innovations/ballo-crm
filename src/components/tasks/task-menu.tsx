@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import Link from "next/link";
 import { Check, type LucideIcon } from "lucide-react";
 import { Dialog as SheetPrimitive, DropdownMenu as MenuPrimitive } from "radix-ui";
@@ -78,16 +78,31 @@ export function TaskMenu({
 }) {
   const phone = useMediaQuery(PHONE_QUERY);
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  // What was picked runs once the menu has closed and given focus back to its button, so a
+  // dialog it opens takes the focus (and hands it back to that button when it closes).
+  const picked = useRef<(() => void) | null>(null);
+  function afterClose(e: Event) {
+    const run = picked.current;
+    picked.current = null;
+    if (!run) return;
+    e.preventDefault();
+    triggerRef.current?.focus({ preventScroll: true });
+    run();
+  }
 
   if (phone) {
     return (
       <SheetPrimitive.Root open={open} onOpenChange={setOpen}>
-        <SheetPrimitive.Trigger asChild>{trigger}</SheetPrimitive.Trigger>
+        <SheetPrimitive.Trigger asChild ref={triggerRef}>
+          {trigger}
+        </SheetPrimitive.Trigger>
         <SheetPrimitive.Portal>
           <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-black/30" />
           <SheetPrimitive.Content
             data-slot="sheet-content"
             aria-describedby={undefined}
+            onCloseAutoFocus={afterClose}
             className="bg-card text-ink fixed inset-x-2 bottom-2 z-50 max-h-[70vh] overflow-y-auto rounded-3xl p-2 shadow-[0_18px_48px_rgb(0_0_0/0.16)] outline-none"
           >
             <SheetPrimitive.Title className="sr-only">{label}</SheetPrimitive.Title>
@@ -131,8 +146,8 @@ export function TaskMenu({
                     aria-checked={entry.checked}
                     className={cls}
                     onClick={() => {
+                      picked.current = entry.onSelect ?? null;
                       setOpen(false);
-                      entry.onSelect?.();
                     }}
                   >
                     <Line entry={entry} />
@@ -148,7 +163,9 @@ export function TaskMenu({
 
   return (
     <MenuPrimitive.Root open={open} onOpenChange={setOpen}>
-      <MenuPrimitive.Trigger asChild>{trigger}</MenuPrimitive.Trigger>
+      <MenuPrimitive.Trigger asChild ref={triggerRef}>
+        {trigger}
+      </MenuPrimitive.Trigger>
       <MenuPrimitive.Portal>
         <MenuPrimitive.Content
           data-slot="dropdown-menu-content"
@@ -158,6 +175,7 @@ export function TaskMenu({
           sideOffset={6}
           collisionPadding={8}
           onClick={(e) => e.stopPropagation()}
+          onCloseAutoFocus={afterClose}
           className="bg-card text-ink z-50 max-h-(--radix-dropdown-menu-content-available-height) max-w-[min(340px,calc(100vw-16px))] min-w-[240px] overflow-y-auto rounded-3xl p-2 shadow-[0_18px_48px_rgb(0_0_0/0.16),inset_0_0_0_1px_var(--line)] outline-none"
         >
           {entries.map((entry, i) => {
@@ -195,7 +213,9 @@ export function TaskMenu({
                 role={role}
                 aria-checked={entry.checked}
                 className={cls}
-                onSelect={() => entry.onSelect?.()}
+                onSelect={() => {
+                  picked.current = entry.onSelect ?? null;
+                }}
               >
                 <Line entry={entry} />
               </MenuPrimitive.Item>

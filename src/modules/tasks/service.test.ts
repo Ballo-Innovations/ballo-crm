@@ -29,10 +29,12 @@ import {
   meetingUrlOf,
   mondayOf,
   moveToDay,
+  newTaskDue,
   nextOpenTask,
   nextStepOf,
   overdueBadge,
   plannerSlot,
+  quickDueOptions,
   reachFor,
   rescheduleAllOptions,
   resolveTaskOwner,
@@ -700,7 +702,9 @@ describe("reaching the person", () => {
     expect(reachFor({ ...task, doneAt: "2026-12-15T07:00:00Z" })).toBeNull();
     expect(reachFor({ ...task, person: null })).toBeNull();
     expect(reachFor({ ...task, person: { ...person, phone: null } })).toBeNull();
-    expect(reachFor({ ...task, kind: TaskKind.EMAIL, person: { ...person, email: null } })).toBeNull();
+    expect(
+      reachFor({ ...task, kind: TaskKind.EMAIL, person: { ...person, email: null } }),
+    ).toBeNull();
   });
 
   it("finds the video call link in a meeting's note", () => {
@@ -772,5 +776,63 @@ describe("moving tasks and searching records", () => {
     expect(subjectSearchSchema.parse("  Kafue ")).toBe("Kafue");
     expect(subjectSearchSchema.parse(undefined)).toBe("");
     expect(subjectSearchSchema.safeParse("x".repeat(81)).success).toBe(false);
+  });
+});
+
+describe("the task form's When chips", () => {
+  it("offers today at 17:00, tomorrow, three days on and next Monday, each 09:00", () => {
+    expect(quickDueOptions(NOW)).toEqual([
+      { label: "Today, 17:00", dueDate: "2026-12-15", dueTime: "17:00" },
+      { label: "Tomorrow, 09:00", dueDate: "2026-12-16", dueTime: "09:00" },
+      { label: "Fri 18 Dec, 09:00", dueDate: "2026-12-18", dueTime: "09:00" },
+      { label: "Mon 21 Dec, 09:00", dueDate: "2026-12-21", dueTime: "09:00" },
+    ]);
+  });
+
+  it("drops today once 17:00 has gone", () => {
+    const evening = new Date("2026-12-15T15:10:00Z"); // 17:10 in Lusaka
+    expect(quickDueOptions(evening).map((o) => o.label)).toEqual([
+      "Tomorrow, 09:00",
+      "Fri 18 Dec, 09:00",
+      "Mon 21 Dec, 09:00",
+    ]);
+  });
+
+  it("offers a day once when two chips land on it", () => {
+    // Friday: three days on is next Monday.
+    const friday = new Date("2026-12-18T08:00:00Z");
+    expect(quickDueOptions(friday).map((o) => o.dueDate)).toEqual([
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-21",
+    ]);
+    // Sunday: tomorrow is next Monday.
+    const sunday = new Date("2026-12-20T08:00:00Z");
+    expect(quickDueOptions(sunday).map((o) => o.dueDate)).toEqual([
+      "2026-12-20",
+      "2026-12-21",
+      "2026-12-23",
+    ]);
+  });
+
+  it("reads the clock of the organisation's zone", () => {
+    // 08:40 UTC is 08:40 in London: tomorrow there is still Wednesday.
+    expect(quickDueOptions(NOW, "Europe/London")[1]).toEqual({
+      label: "Tomorrow, 09:00",
+      dueDate: "2026-12-16",
+      dueTime: "09:00",
+    });
+  });
+});
+
+describe("adding a task on a day of the planner", () => {
+  it("starts at 09:00 on another day and 17:00 today", () => {
+    expect(newTaskDue("2026-12-17", NOW).toISOString()).toBe("2026-12-17T07:00:00.000Z");
+    expect(newTaskDue("2026-12-15", NOW).toISOString()).toBe("2026-12-15T15:00:00.000Z");
+  });
+
+  it("takes the next half hour once that time has gone today", () => {
+    const late = new Date("2026-12-15T15:10:00Z"); // 17:10 in Lusaka
+    expect(newTaskDue("2026-12-15", late).toISOString()).toBe("2026-12-15T15:30:00.000Z");
   });
 });

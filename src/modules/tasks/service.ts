@@ -22,7 +22,15 @@ const EVENING = "17:00";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const LONG_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const LONG_WEEKDAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
 
 /** An open task whose time has passed. */
 export function isOverdue(task: Timed, now: Date = new Date()): boolean {
@@ -116,13 +124,7 @@ export function whenLabel(at: Date | string, now: Date, timeZone: string = DEFAU
   const day = dayOf(at, timeZone);
   const gap = daysBetween(today, day);
   const name =
-    gap === 0
-      ? "today"
-      : gap === 1
-        ? "tomorrow"
-        : gap === -1
-          ? "yesterday"
-          : dayLabel(day, today);
+    gap === 0 ? "today" : gap === 1 ? "tomorrow" : gap === -1 ? "yesterday" : dayLabel(day, today);
   return `${name}, ${timeOf(at, timeZone)}`;
 }
 
@@ -324,10 +326,9 @@ export function kindCounts(
 }
 
 /** After a task is finished: the record's next open task, if it already has one. */
-export function nextOpenTask<T extends Timed & { id: string; subject: { type: string; id: string } }>(
-  tasks: readonly T[],
-  finished: { id: string; subject: { type: string; id: string } },
-): T | null {
+export function nextOpenTask<
+  T extends Timed & { id: string; subject: { type: string; id: string } },
+>(tasks: readonly T[], finished: { id: string; subject: { type: string; id: string } }): T | null {
   const same = tasks.filter(
     (t) =>
       !t.doneAt &&
@@ -466,6 +467,28 @@ export function moveToDay(
   return at.getTime() < now.getTime() ? roundUpTo(now, 30, timeZone) : at;
 }
 
+/**
+ * The When chips in the task form: today at 17:00 (while that is still ahead), tomorrow, three
+ * days on and next Monday, each at 09:00, a day offered once.
+ */
+export function quickDueOptions(
+  now: Date,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): { label: string; dueDate: string; dueTime: string }[] {
+  const today = dayOf(now, timeZone);
+  const out: { label: string; dueDate: string; dueTime: string }[] = [];
+  if (zonedToUtc(today, EVENING, timeZone).getTime() > now.getTime()) {
+    out.push({ label: `Today, ${EVENING}`, dueDate: today, dueTime: EVENING });
+  }
+  const tomorrow = addDays(today, 1);
+  out.push({ label: `Tomorrow, ${MORNING}`, dueDate: tomorrow, dueTime: MORNING });
+  for (const day of [addDays(today, 3), addDays(today, 7 - weekdayIndex(today))]) {
+    if (out.some((o) => o.dueDate === day)) continue;
+    out.push({ label: `${dayLabel(day, today)}, ${MORNING}`, dueDate: day, dueTime: MORNING });
+  }
+  return out;
+}
+
 // ---------- the week planner ----------
 
 /**
@@ -479,6 +502,16 @@ export function weekStart(
 ): string {
   if (requested && isRealDay(requested)) return mondayOf(requested);
   return mondayOf(dayOf(now, timeZone));
+}
+
+/**
+ * A task started from a day in the planner: 09:00 that day, or 17:00 today; once that time has
+ * gone, the next half hour.
+ */
+export function newTaskDue(day: string, now: Date, timeZone: string = DEFAULT_TIME_ZONE): Date {
+  const today = dayOf(now, timeZone);
+  const at = zonedToUtc(day, day === today ? EVENING : MORNING, timeZone);
+  return at.getTime() > now.getTime() ? at : roundUpTo(now, 30, timeZone);
 }
 
 /** Monday to Sunday. */
