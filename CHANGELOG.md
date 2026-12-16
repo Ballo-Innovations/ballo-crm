@@ -7,6 +7,14 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Changed
+
+- Products, Sheets (page review): how much of each sheet is written shows as a small bar with a
+  short label ("3 of 8 written") instead of a black pill on every row, and the people who write
+  sheets get a "Write the rest" button on each unfinished one that opens it straight in the
+  editor. One line under the tabs says what the sheets are for next to Catalogue and prices, and
+  the count reads "11 products: 8 fully written, 3 to finish", all in the organisation's words.
+
 ### Fixed
 
 - A call or meeting summary that had already been written for the same words is shown again
