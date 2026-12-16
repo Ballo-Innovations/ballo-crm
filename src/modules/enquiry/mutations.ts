@@ -21,16 +21,13 @@ import { fieldErrors } from "@/lib/validation";
 import { formatPhone, normalizePhone } from "@/modules/accounts/phone";
 import { createRateLimiter, type RateLimiter } from "@/modules/integrations/email-inbound/service";
 import { appendNote } from "@/modules/pipeline/intake/service";
-import {
-  callChangeSchema,
-  ENQUIRY_MESSAGES,
-  type IntakeOutcome,
-} from "@/modules/pipeline/intake/types";
+import type { IntakeOutcome } from "@/modules/pipeline/intake/types";
 import { createTask } from "@/modules/tasks/mutations";
 import { dueFields } from "@/modules/tasks/service";
 import type { TaskSubject } from "@/modules/tasks/types";
 
 import { enquirySettings } from "./queries";
+import { callChangeSchema, ENQUIRY_MESSAGES } from "./schema";
 import {
   AFTERNOON_GONE,
   asapSlot,

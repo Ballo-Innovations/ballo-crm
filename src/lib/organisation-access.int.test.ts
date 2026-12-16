@@ -427,7 +427,7 @@ describe("leaving read-only", () => {
         clientKey: `${TAG}-ip2`,
         organisationSlug: expired.slug,
       });
-      expect(form).toEqual({ ok: true });
+      expect(form).toMatchObject({ ok: true, receipt: { path: "email" } });
       expect(await writableOrganisationIds()).toContain(expired.id);
       expect((await getCurrentOrganisation(admin))?.access).toBe("FULL");
     } finally {

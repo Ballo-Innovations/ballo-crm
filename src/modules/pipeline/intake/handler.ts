@@ -17,6 +17,7 @@ import { assertCan } from "@/lib/rbac";
 import { fieldErrors, parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { enquirySettings } from "@/modules/enquiry/queries";
+import { enquirySchema, type EnquiryInput } from "@/modules/enquiry/schema";
 import {
   AFTERNOON_GONE,
   DEFAULT_OFFICE_HOURS,
@@ -83,8 +84,6 @@ import {
 import {
   apiLeadSchema,
   CHANNEL_LABEL,
-  enquirySchema,
-  type EnquiryInput,
   type EnquiryResult,
   type IntakeItem,
   type IntakeOutcome,
