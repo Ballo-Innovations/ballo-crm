@@ -7,9 +7,19 @@ import type { RegistryConfig } from "@/modules/integrations/registry";
 import { changeOpportunityStage, createLead, updateLead } from "@/modules/pipeline/mutations";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
+import { saveIndustrySettings } from "@/modules/industry/mutations";
+
 import { dispatchAutomation, runTimedAutomations } from "./engine";
-import { addStarterRules, createRule, deleteRule, setRuleEnabled, updateRule } from "./mutations";
-import { getRuleOptions, listRuleRuns, listRules } from "./queries";
+import {
+  addAllPresetRules,
+  addPresetRule,
+  addStarterRules,
+  createRule,
+  deleteRule,
+  setRuleEnabled,
+  updateRule,
+} from "./mutations";
+import { getRuleOptions, getRulePresets, listRuleRuns, listRules } from "./queries";
 
 // E14-05 against a real database: building rules, each trigger firing from the real change,
 // the timed triggers, the loop guard, the action cap and failures that never block the change.
@@ -179,6 +189,53 @@ describe("managing rules", () => {
       expect(rows.every((r) => !r.enabled)).toBe(true);
     } finally {
       await fresh.remove();
+    }
+  });
+});
+
+describe("ready-made rules (page review)", () => {
+  it("offers the pack's rules in the organisation's words and adds one in a click", async () => {
+    const fresh = await createTestOrg(`${TAG}p`);
+    try {
+      const boss = await fresh.user("boss", "ADMIN");
+      await saveIndustrySettings(boss, { pack: "church", disabledFeatures: ["contracts"] });
+      const presets = await getRulePresets(boss);
+      expect(presets.map((p) => p.name)).toContain("Journey quiet for 21 days: tell the owner");
+      expect(presets.find((p) => p.trigger === "MESSAGE_RECEIVED")?.actions).toEqual([
+        { type: "NOTIFY", who: "OWNER", message: "A visitor has replied. Answer today." },
+      ]);
+      // Contracts is off, so no contract or renewal rule is offered.
+      expect(presets.some((p) => ["CONTRACT_SIGNED", "RENEWAL_DUE"].includes(p.trigger))).toBe(
+        false,
+      );
+
+      const quiet = presets.find((p) => p.trigger === "DEAL_IDLE")!;
+      const added = await addPresetRule(boss, quiet.key);
+      expect(added).toMatchObject({ name: quiet.name, trigger: "DEAL_IDLE", enabled: false });
+      expect(added.conditions).toEqual({ days: 21 });
+      const audit = await fresh.db.auditLog.findMany({ where: { entityId: added.id } });
+      expect(audit.map((a) => [a.entity, a.action, a.actorId])).toEqual([
+        ["AutomationRule", "CREATE", boss.id],
+      ]);
+      expect((await caught(addPresetRule(boss, quiet.key))).code).toBe("CONFLICT");
+      expect((await caught(addPresetRule(boss, "not-a-ready-made-rule"))).code).toBe("NOT_FOUND");
+
+      // Add all: the rest, once each, switched off.
+      expect(await addAllPresetRules(boss)).toBe(presets.length - 1);
+      expect(await addAllPresetRules(boss)).toBe(0);
+      const rows = await fresh.db.automationRule.findMany();
+      expect(rows).toHaveLength(presets.length);
+      expect(rows.every((r) => !r.enabled)).toBe(true);
+    } finally {
+      await fresh.remove();
+    }
+  });
+
+  it("are for managers and admins only", async () => {
+    const key = (await getRulePresets(manager))[0]!.key;
+    for (const user of [rep, readonly]) {
+      expect((await caught(getRulePresets(user))).code).toBe("FORBIDDEN");
+      expect((await caught(addPresetRule(user, key))).code).toBe("FORBIDDEN");
     }
   });
 });

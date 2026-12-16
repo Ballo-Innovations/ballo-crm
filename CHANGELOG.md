@@ -19,6 +19,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   in words ("Nothing else due this month, nothing overdue and nothing waiting for approval on a
   phone.") with the next date something is due and a button to open it, or the next useful
   step. On first use the figures make way for the empty state.
+- Automations (page review): each rule reads with its own number of days ("A subscription renews
+  within 90 days", not "N days") and in the organisation's words ("A journey has had no activity
+  for 21 days"). Every row has an on/off switch, saved at once and audited like the one in the
+  drawer. Below the list, ready-made rules for the organisation's pack (its own first, then
+  general ones in its words; contract and renewal ones only while Contracts is on) are each added
+  in one click, switched off, with Switch on in the toast, or all at once.
 
 ### Fixed
 
