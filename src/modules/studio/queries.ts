@@ -7,13 +7,16 @@ import { Role, type Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
 import { assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
-import { TEMPLATE_MANAGERS } from "@/modules/templates/queries";
 
 import { brandForDraft, readBrandKit, type BrandForDraft } from "./service";
 import type { PlanRow, StudioData, StudioViewer } from "./types";
 
-/** Admins, managers and marketing change the kit (and save plan messages as templates). */
-export const KIT_EDITORS: readonly Role[] = TEMPLATE_MANAGERS;
+/**
+ * Admins, managers and marketing change the kit and save plan messages as templates: the same
+ * people who write templates (templates/queries.ts TEMPLATE_MANAGERS). Listed here rather than
+ * imported, so loading the campaign drafts, which read the kit, never waits on Templates.
+ */
+export const KIT_EDITORS: readonly Role[] = [Role.ADMIN, Role.MANAGER, Role.MARKETING];
 
 export const PLAN_SELECT = {
   id: true,
