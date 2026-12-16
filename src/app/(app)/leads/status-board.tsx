@@ -281,7 +281,7 @@ export function StatusBoard({
         <div
           className={cn(
             // phone: one column at a time, swiped; wider: all four side by side
-            "-mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-2 [scrollbar-width:none]",
+            "-mx-3 flex snap-x snap-mandatory scroll-px-3 gap-2.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none]",
             "md:mx-0 md:grid md:snap-none md:grid-cols-[repeat(4,minmax(210px,1fr))] md:items-start md:gap-3.5 md:px-0",
           )}
         >

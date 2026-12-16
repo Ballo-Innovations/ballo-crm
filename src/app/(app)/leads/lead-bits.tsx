@@ -35,7 +35,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { LeadStatus, type LeadChannel, type Role } from "@prisma/client";
+import { Grade, LeadChannel, LeadStatus, type Role } from "@prisma/client";
 
 import { useWord } from "@/components/industry/industry-provider";
 import { notify } from "@/components/feedback/notify";
@@ -180,15 +180,18 @@ export function ChannelGlyph({ channel, className }: { channel: LeadChannel; cla
 
 /** "By hand" reads better than "Added by hand" in a narrow cell. */
 export function channelLabel(channel: LeadChannel): string {
-  return channel === "MANUAL" ? "By hand" : CHANNEL_LABEL[channel];
+  return channel === LeadChannel.MANUAL ? "By hand" : CHANNEL_LABEL[channel];
 }
 
-/** Fit: "Gold · 58", or "Not scored" until the fit rules have run. */
+/** Fit: "Gold · 58", or "Not scored" until the fit rules have run. Sits on a soft row or card. */
 export function FitBadge({ lead }: { lead: Pick<LeadRow, "grade" | "fitScore"> }) {
   if (lead.grade && lead.fitScore !== null && lead.fitScore !== undefined) {
-    return <GradeBadge grade={lead.grade} score={lead.fitScore} />;
+    const soft = lead.grade === Grade.SILVER || lead.grade === Grade.BRONZE;
+    return (
+      <GradeBadge grade={lead.grade} score={lead.fitScore} className={soft ? "bg-card" : undefined} />
+    );
   }
-  return <Pill className="text-mute">Not scored</Pill>;
+  return <Pill className="bg-card text-mute">Not scored</Pill>;
 }
 
 const CLOSED_ICON: Partial<Record<LeadStatus, LucideIcon>> = {

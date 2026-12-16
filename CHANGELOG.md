@@ -48,6 +48,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   disqualified leads, and rejected suggestions for reviewers, sit behind Closed. On a phone the
   columns swipe one at a time and each card's menu moves it.
 
+- Demo data: the demo organisation's leads have fit scores and grades (one in six left
+  unscored), so the leads list's Fit column shows something before the lead engine scores
+  leads itself (E13-30). A rerun only fills in leads that have no score yet.
+
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on
   /kit). The choice is kept in the URL as `?layout=`.
