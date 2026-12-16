@@ -673,7 +673,12 @@ export async function disqualifySilentLeads(
       name: true,
       sends: {
         where: { leadId: { not: null } },
-        select: { sentAt: true, repliedAt: true, lead: { select: { id: true, status: true } } },
+        select: {
+          sentAt: true,
+          repliedAt: true,
+          optedOutAt: true,
+          lead: { select: { id: true, status: true } },
+        },
       },
     },
   });
@@ -681,7 +686,12 @@ export async function disqualifySilentLeads(
   const ids = c.sends
     .filter((s) =>
       isSilentLead(
-        { sentAt: s.sentAt, repliedAt: s.repliedAt, leadStatus: s.lead?.status ?? null },
+        {
+          sentAt: s.sentAt,
+          repliedAt: s.repliedAt,
+          optedOutAt: s.optedOutAt,
+          leadStatus: s.lead?.status ?? null,
+        },
         now,
       ),
     )

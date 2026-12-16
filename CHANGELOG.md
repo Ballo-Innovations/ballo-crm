@@ -9,12 +9,22 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- A second reply to a campaign no longer counts as a reply to an older campaign the person got
+  before it, and a STOP no longer counts as a reply.
+
 - A call or meeting summary that had already been written for the same words is shown again
   instead of falling back to the transcript alone.
 - SMS and WhatsApp go to numbers in international form (260...). A number typed the local way,
   like 0974549983, was accepted by BalloAds but never delivered.
 
 ### Added
+
+- Campaigns now record who opted out and which leads came from them (page review): a STOP after
+  a campaign message sets `CampaignSend.optedOutAt` on the message that reached the person last
+  (from the BalloAds webhook or the lead intake, through the do-not-contact list), and a reply
+  that creates a new lead sets `CampaignSend.createdLeadId`. Replies by the inbound email webhook
+  now count on the campaign too. Everything is credited within 14 days of the message, once
+  (`src/modules/campaigns/attribution.ts`).
 
 - Campaign results that add up (page review): every person a campaign picked is replied, opted
   out, no reply, failed, held back or queued, with the reasons in plain words ("Number not in
