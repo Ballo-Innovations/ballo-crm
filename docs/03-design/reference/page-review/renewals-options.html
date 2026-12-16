@@ -1,0 +1,943 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Renewals - options</title>
+<link rel="stylesheet" href="shared/app.css">
+<style>
+/* ---------- Renewals options: page styles (mock only, not part of the app) ---------- */
+.mi .mi__h { display: block; margin: 1px 0 0; font-size: 12px; font-weight: 500; color: var(--mute); white-space: normal; }
+.mi__grow { flex: 1; min-width: 0; }
+.mi--title { font-size: 12.5px; font-weight: 600; color: var(--mute); padding: 8px 12px 4px; cursor: default; }
+.mi--title:hover { background: none; }
+.mi .av { background: var(--soft); }
+.fpill--card { background: var(--card); }
+.fpill--card:hover { background: var(--line); }
+.search--card { background: var(--card); }
+.seg--card { background: var(--card); }
+.segn { font-size: 11.5px; font-weight: 700; background: var(--card); color: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 2px; font-variant-numeric: tabular-nums; }
+.seg--card .segn { background: var(--soft); }
+.seg button.on .segn { background: rgb(255 255 255 / .2); color: inherit; }
+:root[data-theme="dark"] .seg button.on .segn { background: rgb(0 0 0 / .15); }
+.rsearch { flex: 1 1 240px; max-width: 320px; }
+
+/* chips: time left, open cases, renewal progress */
+.left, .cs, .rp, .sev { display: inline-flex; align-items: center; gap: 5px; height: 26px; border-radius: 999px; padding: 0 10px; font-size: 12.5px; font-weight: 600; white-space: nowrap; flex: none; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
+.left svg.i, .cs svg.i, .rp svg.i, .sev svg.i { width: 13px; height: 13px; }
+.left--30 { background: var(--ink); color: var(--shell); box-shadow: none; }
+.left--60 { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.left--90, .left--done { color: var(--mute); font-weight: 500; }
+.left--late, .cs--hold, .sev--hold { color: var(--danger); box-shadow: inset 0 0 0 1.5px currentColor; }
+.cs { font-weight: 500; }
+.cs--hold { font-weight: 600; }
+.rp { font-weight: 500; }
+.rp--done { background: var(--ink); color: var(--shell); box-shadow: none; font-weight: 600; }
+.sev { height: 22px; padding: 0 8px; font-size: 11.5px; }
+
+/* ---------- A. Due by when ---------- */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.tile { display: flex; align-items: center; gap: 12px; text-align: left; background: var(--soft); border-radius: 18px; padding: 14px 16px; min-width: 0; transition: background var(--t-fast), box-shadow var(--t-fast); }
+.tile:hover { background: var(--line); }
+.tile.on { background: var(--card); box-shadow: inset 0 0 0 2px var(--ink); }
+.tile__ic { width: 40px; height: 40px; border-radius: 50%; background: var(--card); display: grid; place-items: center; flex: none; }
+.tile.on .tile__ic { background: var(--soft); }
+.tile__b { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tile__l { font-size: 13px; font-weight: 600; }
+.tile__n { font-size: 22px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.tile__s { font-size: 12.5px; color: var(--mute); line-height: 1.35; }
+.tile--late .tile__l, .tile--late .tile__ic { color: var(--danger); }
+.agrid { --acols: minmax(190px, 1.15fr) 104px minmax(170px, 1.35fr) 150px 28px 84px 34px; }
+.ahead, .arow { display: grid; grid-template-columns: var(--acols); column-gap: 14px; align-items: center; }
+.ahead { padding: 0 14px 8px 18px; font-size: 12.5px; color: var(--mute); white-space: nowrap; }
+.ahead .r { justify-self: end; }
+.grp + .grp { margin-top: 20px; }
+.grp__h { display: flex; align-items: center; gap: 8px; padding: 0 6px 10px; flex-wrap: wrap; }
+.grp__t { font-size: 15px; font-weight: 600; margin: 0; display: inline-flex; align-items: center; gap: 6px; }
+.grp__n { font-size: 12px; font-weight: 600; background: var(--soft); border-radius: 999px; padding: 1px 8px; color: var(--mute); }
+.grp__s { font-size: 13px; color: var(--mute); }
+.grp__v { margin-left: auto; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.grp--late .grp__t { color: var(--danger); }
+.arows { display: flex; flex-direction: column; gap: 8px; }
+.arow { background: var(--soft); border-radius: 16px; padding: 10px 14px 10px 18px; min-height: 64px; font-size: 14px; cursor: pointer; transition: background var(--t-fast); }
+.arow:hover { background: var(--line); }
+.arow .av { background: var(--card); }
+.a-acc { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.a-meta { display: contents; }
+.a-date { display: flex; flex-direction: column; line-height: 1.3; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.a-date small { font-size: 12.5px; color: var(--mute); }
+.a-date.soon small { color: var(--ink); font-weight: 700; }
+.a-date.late, .a-date.late small { color: var(--danger); }
+.a-date.late small { font-weight: 600; }
+.a-chip, .a-cschip { display: none; }
+.a-cases { min-width: 0; }
+.a-casetxt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.a-case { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; }
+.a-case__s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.a-case__more { font-size: 12px; color: var(--mute); padding-left: 2px; }
+.a-ren { display: flex; align-items: center; }
+.a-ren .btn { background: var(--card); }
+.a-ren .btn:hover { background: var(--shell); }
+.a-own { display: flex; }
+.a-val { justify-self: end; font-weight: 600; font-variant-numeric: tabular-nums; }
+.a-more .ib { background: var(--card); }
+.a-more .ib:hover { background: var(--shell); }
+@media (max-width: 1259px) {
+  .ahead { display: none; }
+  .arow { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "acc val more" "meta meta meta"; row-gap: 10px; padding: 12px 12px 12px 14px; }
+  .a-acc { grid-area: acc; }
+  .a-val { grid-area: val; }
+  .a-more { grid-area: more; }
+  .a-meta { display: flex; grid-area: meta; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .a-date, .a-casetxt { display: none; }
+  .a-chip, .a-cschip { display: inline-flex; }
+  .a-own { margin-left: auto; }
+}
+
+/* ---------- B. Risk first ---------- */
+.bq { display: flex; align-items: center; gap: 14px; background: #0d0d0d; color: #f4f3ee; border-radius: 22px; padding: 12px 12px 12px 14px; margin-bottom: 16px; }
+:root[data-theme="dark"] .bq { background: #050505; box-shadow: inset 0 0 0 1px #2a2a2a; }
+.bq__ic { width: 40px; height: 40px; border-radius: 50%; background: #2a2a26; color: #f4f3ee; display: grid; place-items: center; flex: none; }
+.bq__t { flex: 1; min-width: 0; font-size: 13.5px; color: #b9b6ac; }
+.bq__t b { display: block; font-size: 15.5px; font-weight: 600; color: #f4f3ee; }
+.bq .btn { background: #f4f3ee; color: #0d0d0d; }
+.bq .btn:hover { background: #fff; }
+.bsplit { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.bsplit > .card + .card { margin-top: 0; }
+.blist { padding: 18px 16px; }
+.btabs { margin-bottom: 12px; flex-wrap: wrap; overflow: visible; row-gap: 6px; }
+.blist .rsearch { max-width: none; width: 100%; }
+.bbar { display: flex; align-items: center; gap: 8px; margin: 10px 0 12px; flex-wrap: wrap; }
+.bbar .sp { flex: 1; }
+.bbulk { display: flex; align-items: center; gap: 10px; border: 1.5px dashed var(--bar2); border-radius: 16px; padding: 6px 6px 6px 14px; margin-bottom: 10px; font-size: 13px; color: var(--mute); }
+.bbulk span { flex: 1; min-width: 0; }
+.brows { display: flex; flex-direction: column; gap: 6px; }
+.brow { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; row-gap: 4px; align-items: center; background: var(--soft); border-radius: 16px; padding: 10px 12px; cursor: pointer; transition: background var(--t-fast); }
+.brow:hover { background: var(--line); }
+.brow .av { grid-row: 1 / span 2; background: var(--card); }
+.brow.sel { background: var(--card); box-shadow: inset 0 0 0 2px var(--ink); }
+.brow.sel .av { background: var(--soft); }
+.brow.sel .left--90, .brow.sel .left--done, .brow.sel .left--60 { background: var(--soft); }
+.brow__t { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brow__c { justify-self: end; }
+.brow__c .left { height: 22px; padding: 0 8px; font-size: 12px; }
+.brow__r { font-size: 12.5px; color: var(--mute); display: flex; align-items: center; gap: 5px; min-width: 0; }
+.brow__r svg.i { width: 13px; height: 13px; }
+.brow__r span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.brow__r.danger { color: var(--danger); font-weight: 600; }
+.brow__v { justify-self: end; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bhint { margin: 12px 4px 0; font-size: 12.5px; color: var(--mute); }
+.bpv { position: sticky; top: 60px; max-height: calc(100vh - 76px); overflow: auto; padding: 22px 24px; }
+@media (max-width: 1100px) {
+  .bsplit { grid-template-columns: 1fr; }
+  .bsplit .bpv { display: none; }
+}
+
+/* ---------- C. Renewal board ---------- */
+.cboard { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.ccol { background: var(--card); border-radius: 24px; padding: 14px 12px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 200px; }
+.ccol__h { padding: 2px 6px 4px; }
+.ccol__top { display: flex; align-items: center; gap: 8px; }
+.ccol__top h2 { font-size: 15px; font-weight: 600; margin: 0; }
+.ccol__n { font-size: 12px; font-weight: 600; background: var(--soft); border-radius: 999px; padding: 1px 8px; color: var(--mute); }
+.ccol__v { margin-left: auto; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ccol__hint { font-size: 12.5px; color: var(--mute); margin-top: 3px; display: flex; align-items: center; gap: 4px; min-height: 18px; }
+.ccol__hint svg.i { width: 13px; height: 13px; }
+.ccol__hint--late { color: var(--danger); font-weight: 600; }
+.ccol .bar { margin-top: 8px; height: 4px; }
+.ccol__empty { border: 1.5px dashed var(--bar2); border-radius: 16px; padding: 22px 12px; text-align: center; color: var(--mute); font-size: 13px; }
+.rcard { background: var(--soft); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; transition: background var(--t-fast); }
+.rcard:hover { background: var(--line); }
+.rcard .av { background: var(--card); }
+.rcard__top { display: flex; align-items: flex-start; gap: 8px; }
+.rcard__top .cell-main { flex: 1; }
+.rcard__top .cell-main b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+.rcard__v { font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rcard__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rcard__foot { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.rcard__foot .sp { flex: 1; }
+.rcard__foot .btn { background: var(--card); }
+.rcard__foot .btn:hover { background: var(--shell); }
+.rcard__note { font-size: 12.5px; color: var(--mute); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.rcard__note svg.i { width: 13px; height: 13px; }
+.rcard--sk { cursor: default; gap: 9px; }
+.cjump { display: none; }
+.ctb { margin-bottom: 14px; }
+.ctb .seg__l { font-size: 13px; color: var(--mute); margin-right: 2px; align-self: center; padding: 0 4px 0 8px; }
+@media (max-width: 1180px) and (min-width: 721px) {
+  .cboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- the renewal itself: preview panel (B) and modal (A, B, C) ---------- */
+.rx__head { display: flex; align-items: flex-start; gap: 14px; }
+.rx__head .av { background: var(--soft); }
+.rx__ti { flex: 1; min-width: 0; }
+.rx__ti h2 { margin: 2px 0 0; font-size: 21px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }
+.rx__ti p { margin: 3px 0 0; font-size: 13.5px; color: var(--mute); }
+.rx__tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+.rx__tags .pill .av { width: 20px; height: 20px; font-size: 8px; margin-left: -6px; background: var(--soft); }
+.rx__al { display: flex; gap: 12px; align-items: flex-start; border-radius: 18px; padding: 12px 14px; margin-top: 14px; font-size: 13.5px; background: var(--soft); color: var(--mute); line-height: 1.45; }
+.rx__al > svg.i { margin-top: 2px; color: var(--ink); }
+.rx__al b { display: block; font-size: 14.5px; color: var(--ink); font-weight: 600; }
+.rx__al--late { background: color-mix(in srgb, var(--danger) 8%, var(--card)); }
+.rx__al--late > svg.i, .rx__al--late b { color: var(--danger); }
+.rx__al--ink { background: var(--ink); color: color-mix(in srgb, var(--shell) 72%, var(--ink)); }
+.rx__al--ink b, .rx__al--ink > svg.i { color: var(--shell); }
+.rx__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.rx__box { background: var(--soft); border-radius: 18px; padding: 14px 16px; min-width: 0; }
+.rx h3 { font-size: 14px; font-weight: 600; margin: 0 0 8px; display: flex; align-items: center; gap: 6px; }
+.rx__n { font-size: 11.5px; font-weight: 700; background: var(--card); border-radius: 999px; padding: 0 7px; }
+.rx__p { margin: 0; font-size: 13.5px; color: var(--mute); line-height: 1.5; }
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; font-size: 13.5px; margin: 0; }
+.kv dt { color: var(--mute); }
+.kv dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.cl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cl li { display: flex; align-items: flex-start; gap: 8px; }
+.cl .sev { margin-top: 1px; }
+.cl__t { flex: 1; min-width: 0; font-size: 13.5px; }
+.cl__t b { display: block; font-weight: 600; }
+.cl__t small { display: block; color: var(--mute); font-size: 12.5px; }
+.cl .btn { background: var(--card); }
+.rx__sec { margin-top: 18px; }
+.nx { display: flex; align-items: center; gap: 12px; background: var(--soft); border-radius: 16px; padding: 10px 10px 10px 14px; font-size: 13.5px; }
+.nx__t { flex: 1; min-width: 0; }
+.nx__t b { display: block; font-weight: 600; }
+.nx__t small { color: var(--mute); font-size: 12.5px; line-height: 1.45; display: block; }
+.nx .btn { background: var(--card); }
+.kc2 { display: inline-flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 14px; font-weight: 500; text-align: left; border-radius: 12px; padding: 4px 6px 4px 4px; }
+.kc2:hover .check { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.kc2 .check.on { box-shadow: none; }
+.sg { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sg li { display: flex; align-items: center; gap: 10px; font-size: 13.5px; padding: 0 4px; }
+.sg__t { flex: 1; min-width: 0; }
+.sg__t b { display: block; font-weight: 600; }
+.sg__t small { display: block; color: var(--mute); font-size: 12.5px; }
+.sg .btn { background: var(--soft); }
+.rx__deal { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 13px; color: var(--mute); }
+.rx__deal svg.i { width: 15px; height: 15px; }
+.rx__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.rx__foot .sp { flex: 1; }
+.rxm { width: min(760px, 100%); }
+
+/* loading skeletons */
+.sk-tile { background: var(--soft); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 9px; }
+.sk-row { display: flex; align-items: center; gap: 16px; background: var(--soft); border-radius: 16px; padding: 0 18px; min-height: 64px; }
+.sk-col { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+.sk-gap { height: 12px; }
+
+/* phone */
+@media (max-width: 720px) {
+  .a-acc .cell-main b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+  .a-acc .cell-main small { white-space: normal; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .tile { padding: 12px 14px; border-radius: 16px; }
+  .tile__ic { display: none; }
+  .tile__n { font-size: 20px; }
+  .rsearch { flex: 1 1 100%; max-width: none; }
+  .tb .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .tb .seg::-webkit-scrollbar { display: none; }
+  .tb .count { display: none; }
+  .grp__h { padding: 0 4px 8px; }
+  .grp--late .grp__s { display: none; }
+  .a-ren { flex: 1 1 100%; order: 5; }
+  .a-ren .btn { flex: 1; }
+  .a-own { order: 3; }
+  .bq { flex-wrap: wrap; }
+  .bq .btn { flex: 1 1 100%; }
+  .blist { padding: 16px 12px; }
+  .cboard { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; margin: 0 -12px; padding: 0 12px 8px; scrollbar-width: none; }
+  .cboard::-webkit-scrollbar { display: none; }
+  .ccol { flex: 0 0 86%; scroll-snap-align: center; }
+  .cjump { display: flex; margin-bottom: 12px; }
+  .ctb .seg__l { display: none; }
+  .rx__grid { grid-template-columns: 1fr; }
+  .rx__foot .btn--primary { flex: 1 1 100%; order: -1; }
+  .rx__foot .sp { display: none; }
+  .nx { flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+<script src="shared/app.js"></script>
+<script>
+(function () {
+  "use strict";
+  const I = BR.icon, E = BR.esc, F = BR.fmt;
+  const DAY = 864e5;
+  const TODAY = Date.UTC(2026, 11, 15); // Tue 15 Dec 2026, 10:40 in Lusaka; contract dates are calendar days
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  // CaseSeverity from prisma/schema.prisma. High and Critical "hold" an account (caseHold in src/modules/cases/service.ts).
+  const SEV = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
+  const SEV_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
+  const HOLDING = new Set(["CRITICAL", "HIGH"]);
+
+  const PEOPLE = {
+    b2b: ["Natasha Mwanza", "Lewis Chanda", "Mutale Banda", "Chanda Mulenga"],
+    services: ["Bwalya Phiri", "Chipo Mulenga", "Kelvin Tembo", "Mercy Sakala"],
+  };
+
+  // One open (not resolved) SupportCase: severity, subject, openedAt, status.
+  const kase = (sev, subject, opened, status) => ({ sev, subject, opened, status: status || "OPEN" });
+  // Each row is a RenewalRow (title, account, annualValue, endDate, openCases, renewal) plus what the detail
+  // shows from the same records: the term, the template, the account owner, the customer signatory from the
+  // contract's merge data, and the renewal draft's signers (name, state, when they opened or signed it).
+  // Lapsed rows (EXPIRED, ended without a signed renewal) are new: the list does not keep them today.
+  const DATA = {
+    b2b: [
+      { id: 1, account: "Chinsali Agro Millers", title: "Chinsali Agro Millers - Managed WAN, 12 sites", template: "Managed network services", value: 1800000, end: "2026-12-12", term: 12, owner: "Lewis Chanda", sign: ["Mirriam Chisenga", "Finance director"], cases: [], renewal: null },
+      { id: 2, account: "Kapiri Freight Terminal", title: "Kapiri Freight Terminal - Managed SD-WAN, 6 depots", template: "Managed network services", value: 216000, end: "2026-12-24", term: 12, owner: "Mutale Banda", sign: ["Mwila Kabwe", "Operations director"],
+        cases: [kase("CRITICAL", "Kapiri depot offline since Sunday", "2026-12-13"), kase("MEDIUM", "Query on the November invoice", "2026-12-02", "PENDING")], renewal: null },
+      { id: 3, account: "Mwami Pharmacy Group", title: "Mwami Pharmacy Group - Store connectivity, 14 branches", template: "Master services agreement", value: 1284000, end: "2027-01-05", term: 36, owner: "Natasha Mwanza", sign: ["Ruth Chileshe", "Chief executive"], cases: [],
+        renewal: { status: "DRAFT", made: "2026-12-02" } },
+      { id: 4, account: "Kafubu Savings", title: "Kafubu Savings - Branch WAN and backup links", template: "Master services agreement", value: 1100000, end: "2027-01-17", term: 24, owner: "Lewis Chanda", sign: ["Agnes Mumba", "Finance director"],
+        cases: [kase("HIGH", "Slow links at the Masala branch", "2026-12-08")],
+        renewal: { status: "SENT", made: "2026-11-30", sent: "2026-12-10", signers: [["Agnes Mumba", "ready", "2026-12-12"], ["Lewis Chanda", "waiting"]] } },
+      { id: 5, account: "Mulungushi Credit Union", title: "Mulungushi Credit Union - Master services agreement", template: "Master services agreement", value: 862000, end: "2027-01-29", term: 36, owner: "Chanda Mulenga", sign: ["Moses Sakala", "General manager"], cases: [], renewal: null },
+      { id: 6, account: "Lukanga Trust Bank", title: "Lukanga Trust Bank - Data centre colocation, 2 racks", template: "Data centre colocation", value: 738000, end: "2027-02-10", term: 12, owner: "Natasha Mwanza", sign: ["Peter Lungu", "Head of IT"],
+        cases: [kase("MEDIUM", "Cross-connect request waiting since 2 Dec", "2026-12-02")], renewal: null },
+      { id: 7, account: "Siavonga Lakeside Lodges", title: "Siavonga Lakeside Lodges - Guest Wi-Fi and fibre, 4 lodges", template: "Managed network services", value: 318000, end: "2027-02-19", term: 24, owner: "Mutale Banda", sign: ["Thandiwe Sakala", "General manager"], cases: [],
+        renewal: { status: "SIGNED", made: "2026-11-16", sent: "2026-11-18", signed: "2026-12-08", signers: [["Thandiwe Sakala", "used", "2026-12-04"], ["Lewis Chanda", "used", "2026-12-08"]] } },
+      { id: 8, account: "Kasempa Timber Co.", title: "Kasempa Timber Co. - Radio links, 3 sawmills", template: "Managed network services", value: 264000, end: "2027-03-02", term: 12, owner: "Chanda Mulenga", sign: ["Joseph Kalaba", "Owner"],
+        cases: [kase("LOW", "Change the billing contact", "2026-12-09")], renewal: null },
+      { id: 9, account: "Mpulungu Harbour Services", title: "Mpulungu Harbour Services - Managed WAN and voice", template: "Master services agreement", value: 2150000, end: "2027-03-09", term: 36, owner: "Lewis Chanda", sign: ["Brian Simwanza", "Port manager"],
+        cases: [kase("HIGH", "Voice calls drop at the harbour office", "2026-12-11")], renewal: null },
+      { id: 10, account: "Chibombo Schools Trust", title: "Chibombo Schools Trust - School connectivity, 22 schools", template: "Master services agreement", value: 468000, end: "2027-03-13", term: 12, owner: "Natasha Mwanza", sign: ["Rhoda Mwape", "Trust secretary"], cases: [],
+        renewal: { status: "PARTIALLY_SIGNED", made: "2026-12-01", sent: "2026-12-03", signers: [["Rhoda Mwape", "used", "2026-12-11"], ["Lewis Chanda", "ready", "2026-12-11"]] } },
+    ],
+    services: [
+      { id: 1, account: "Lusaka Grain Merchants", title: "Lusaka Grain Merchants - Tax compliance retainer", template: "Engagement letter: tax", value: 420000, end: "2026-11-30", term: 12, owner: "Kelvin Tembo", sign: ["Esther Daka", "Finance manager"], cases: [],
+        renewal: { status: "DRAFT", made: "2026-11-20" } },
+      { id: 2, account: "Kitwe Motor Spares", title: "Kitwe Motor Spares - Bookkeeping and VAT returns", template: "Engagement letter: accounting", value: 96000, end: "2026-12-31", term: 12, owner: "Chipo Mulenga", sign: ["Joseph Mutale", "Owner"],
+        cases: [kase("HIGH", "October VAT return filed late", "2026-12-07")], renewal: null },
+      { id: 3, account: "Kansenshi Hardware", title: "Kansenshi Hardware - Statutory audit", template: "Engagement letter: audit", value: 704000, end: "2027-01-08", term: 12, owner: "Bwalya Phiri", sign: ["Grace Mwanza", "Managing director"], cases: [],
+        renewal: { status: "SENT", made: "2026-12-04", sent: "2026-12-09", signers: [["Grace Mwanza", "ready", "2026-12-10"], ["Bwalya Phiri", "waiting"]] } },
+      { id: 4, account: "Livingstone Tour Operators", title: "Livingstone Tour Operators - Payroll outsourcing, 140 staff", template: "Engagement letter: payroll", value: 288000, end: "2027-01-22", term: 12, owner: "Mercy Sakala", sign: ["Mutinta Hamoonga", "HR manager"],
+        cases: [kase("CRITICAL", "December payroll file rejected by the bank", "2026-12-14")], renewal: null },
+      { id: 5, account: "Chirundu Border Logistics", title: "Chirundu Border Logistics - Customs and tax advisory", template: "Engagement letter: advisory", value: 540000, end: "2027-02-03", term: 24, owner: "Kelvin Tembo", sign: ["Victor Siame", "Chief executive"], cases: [], renewal: null },
+      { id: 6, account: "Mansa Health Foundation", title: "Mansa Health Foundation - Donor grant audit", template: "Engagement letter: audit", value: 272000, end: "2027-02-12", term: 12, owner: "Chipo Mulenga", sign: ["Ireen Musonda", "Executive director"],
+        cases: [kase("MEDIUM", "Waiting for the bank confirmation letters", "2026-12-01", "PENDING")], renewal: { status: "DRAFT", made: "2026-12-10" } },
+      { id: 7, account: "Solwezi Drilling Services", title: "Solwezi Drilling Services - Internal audit co-source", template: "Engagement letter: audit", value: 1200000, end: "2027-02-26", term: 36, owner: "Bwalya Phiri", sign: ["Kennedy Chola", "Finance director"], cases: [],
+        renewal: { status: "SIGNED", made: "2026-11-12", sent: "2026-11-13", signed: "2026-12-03", signers: [["Kennedy Chola", "used", "2026-11-27"], ["Bwalya Phiri", "used", "2026-12-03"]] } },
+      { id: 8, account: "Mongu Rice Growers Co-op", title: "Mongu Rice Growers Co-op - Company secretarial services", template: "Engagement letter: secretarial", value: 72000, end: "2027-03-05", term: 12, owner: "Mercy Sakala", sign: ["Litia Mubita", "Chairperson"],
+        cases: [kase("LOW", "Update the address on the share register", "2026-12-10")], renewal: null },
+      { id: 9, account: "Kasama Coffee Estates", title: "Kasama Coffee Estates - Tax compliance retainer", template: "Engagement letter: tax", value: 328000, end: "2027-03-14", term: 12, owner: "Kelvin Tembo", sign: ["Frank Chishimba", "Estate manager"], cases: [], renewal: null },
+    ],
+  };
+
+  // ---------- dates and helpers ----------
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const first = (n) => n.split(" ")[0];
+  const ms = (iso) => { const [y, m, d] = iso.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+  const isoOf = (t) => new Date(t).toISOString().slice(0, 10);
+  const addDays = (iso, n) => isoOf(ms(iso) + n * DAY);
+  const addMonths = (iso, n) => { const d = new Date(ms(iso)); return isoOf(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, d.getUTCDate())); };
+  function day(iso, short) { const d = new Date(ms(iso)), y = d.getUTCFullYear(); return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}${short && y === 2026 ? "" : " " + y}`; }
+  function when(iso) { const n = Math.round((TODAY - ms(iso)) / DAY); return n === 0 ? "today" : n === 1 ? "yesterday" : day(iso, true); }
+  const nDays = (n) => `${n} ${n === 1 ? "day" : "days"}`;
+  const daysLeft = (r) => Math.round((ms(r.end) - TODAY) / DAY);
+  const shortTitle = (r) => (r.title.startsWith(r.account + " - ") ? r.title.slice(r.account.length + 3) : r.title);
+  const startOf = (r) => addMonths(addDays(r.end, 1), -r.term);
+  const newStart = (r) => addDays(r.end, 1);
+  const newEnd = (r) => addDays(addMonths(newStart(r), r.term), -1);
+  const renewalTitle = (r) => `${r.title.replace(/ - renewal \d{4}$/, "")} - renewal ${newStart(r).slice(0, 4)}`; // as renewalTitle() in contracts/mutations.ts
+  const termText = (m) => (m % 12 === 0 ? `${m / 12} ${m === 12 ? "year" : "years"}` : `${m} months`);
+  const sum = (rows) => rows.reduce((a, r) => a + r.value, 0);
+  const byEnd = (a, b) => ms(a.end) - ms(b.end);
+  const lower = (s) => s.toLowerCase();
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const an = (w) => (/^[aeiou]/i.test(w) ? "an " : "a ") + w;
+  function joinList(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
+
+  const stage = (r) => { const st = r.renewal && r.renewal.status; return !st ? "none" : st === "DRAFT" ? "draft" : st === "SIGNED" ? "signed" : "out"; };
+  const bucketOf = (r) => { const d = daysLeft(r); return d < 0 ? "late" : d <= 30 ? "30" : d <= 60 ? "60" : "90"; };
+  const sortCases = (cs) => cs.slice().sort((a, b) => SEV_ORDER.indexOf(a.sev) - SEV_ORDER.indexOf(b.sev) || ms(a.opened) - ms(b.opened));
+  const topCase = (r) => sortCases(r.cases)[0] || null;
+  const holds = (r) => r.cases.some((x) => HOLDING.has(x.sev));
+  const turn = (r) => (r.renewal && r.renewal.signers ? r.renewal.signers.find((x) => x[1] === "ready") || null : null);
+  const signedCount = (r) => (r.renewal && r.renewal.signers ? r.renewal.signers.filter((x) => x[1] === "used").length : 0);
+  const byId = (s, id) => s.rows.find((r) => r.id === id);
+  const isMenu = (s, kind, id) => !!s.menu && s.menu.kind === kind && (id == null || s.menu.id === id);
+  const menu = (items, style) => `<div class="menu" role="menu" style="${style || "right:0;top:calc(100% + 8px)"}">${items}</div>`;
+  const wideB = () => matchMedia("(min-width: 1101px)").matches;
+  const nounC = (n, N) => lower(n === 1 ? N.contract : N.contracts);
+
+  const BUCKETS = [
+    { key: "late", label: "Lapsed", long: "Lapsed", icon: "alert" },
+    { key: "30", label: "Within 30 days", long: "Ending within 30 days", icon: "clock" },
+    { key: "60", label: "31 to 60 days", long: "Ending in 31 to 60 days", icon: "calendar" },
+    { key: "90", label: "61 to 90 days", long: "Ending in 61 to 90 days", icon: "calendar" },
+  ];
+
+  // B: why a renewal sits where it does. First match wins; one table, not scattered ifs.
+  const RULES = [
+    { key: "lapsed", group: "now", danger: true, icon: "alert", test: (r) => daysLeft(r) < 0, text: (r) => `Ended ${nDays(-daysLeft(r))} ago, ${r.renewal ? "renewal not signed" : "no renewal"}` },
+    { key: "case", group: "now", danger: true, icon: "alert", test: (r) => holds(r) && stage(r) !== "signed", text: (r) => { const t = topCase(r); return `${SEV[t.sev]} case: ${t.subject}`; } },
+    { key: "start30", group: "now", icon: "clock", test: (r) => stage(r) === "none" && daysLeft(r) <= 30, text: (r) => `${nDays(daysLeft(r))} left, no renewal started` },
+    { key: "draft30", group: "now", icon: "pencil", test: (r) => stage(r) === "draft" && daysLeft(r) <= 30, text: (r) => `${nDays(daysLeft(r))} left, draft not sent` },
+    { key: "start", group: "soon", icon: "clock", test: (r) => stage(r) === "none", text: () => "No renewal started yet" },
+    { key: "draft", group: "soon", icon: "pencil", test: (r) => stage(r) === "draft", text: (r) => `Draft not sent, made ${when(r.renewal.made)}` },
+    { key: "out", group: "wait", icon: "send", test: (r) => stage(r) === "out", text: (r) => { const t = turn(r); return t ? `Waiting for ${t[0]} to sign` : "Out for signature"; } },
+    { key: "done", group: "done", icon: "checkCircle", test: () => true, text: (r) => `Renewal signed ${when(r.renewal.signed)}` },
+  ];
+  const rule = (r) => RULES.find((x) => x.test(r));
+  const rankOf = (r) => RULES.indexOf(rule(r));
+  const BTABS = [["now", "Needs you now"], ["soon", "Coming up"], ["wait", "Waiting to sign"], ["done", "Renewed"], ["all", "All"]];
+  const BSORTS = [["risk", "Most urgent", "Lapsed, open cases and the soonest first"], ["end", "Soonest end", "By end date"], ["value", "Highest value", "Largest annual value first"]];
+
+  // C: columns follow the renewal draft's ContractStatus.
+  const COLS = [
+    { key: "none", label: "Not started" },
+    { key: "draft", label: "Draft" },
+    { key: "out", label: "Out for signature" },
+    { key: "signed", label: "Signed" },
+  ];
+
+  // ---------- filtering ----------
+  const stageGroup = (r) => { const st = stage(r); return st === "none" ? "start" : st === "signed" ? "done" : "progress"; };
+  function filtered(ctx, skip) {
+    skip = skip || {};
+    const s = ctx.state, q = s.q.trim().toLowerCase(), me = ctx.pack.user;
+    return s.rows.filter((r) => {
+      if (q && !`${r.account} ${r.title}`.toLowerCase().includes(q)) return false;
+      if (s.owner === "me" && r.owner !== me) return false;
+      if (s.owner !== "all" && s.owner !== "me" && r.owner !== s.owner) return false;
+      if (ctx.opt === "a" && !skip.bucket && s.bucket && bucketOf(r) !== s.bucket) return false;
+      if (ctx.opt === "a" && !skip.stage && s.stage !== "all" && stageGroup(r) !== s.stage) return false;
+      if (ctx.opt === "b" && !skip.tab && s.tab !== "all" && rule(r).group !== s.tab) return false;
+      if (ctx.opt === "c" && daysLeft(r) > s.horizon) return false;
+      return true;
+    });
+  }
+  function sortB(list, by) {
+    const a = list.slice();
+    if (by === "end") return a.sort(byEnd);
+    if (by === "value") return a.sort((x, y) => y.value - x.value);
+    return a.sort((x, y) => rankOf(x) - rankOf(y) || byEnd(x, y));
+  }
+
+  // ---------- shared pieces ----------
+  function leftChip(r, long) {
+    const d = daysLeft(r);
+    if (d < 0) return `<span class="left left--late">${I("alert")}Ended ${nDays(-d)} ago</span>`;
+    const b = bucketOf(r), done = stage(r) === "signed";
+    const t = d === 0 ? "Ends today" : long ? `Ends in ${nDays(d)}` : `${nDays(d)} left`;
+    return `<span class="left left--${done ? "done" : b}" title="Ends ${day(r.end)}">${b === "30" && !done ? I("clock") : ""}${t}</span>`;
+  }
+  function caseChip(r, cls) {
+    if (!r.cases.length) return "";
+    const t = topCase(r), more = r.cases.length - 1, h = HOLDING.has(t.sev);
+    return `<span class="cs${h ? " cs--hold" : ""}${cls ? " " + cls : ""}" title="${E(t.subject)}">${I(h ? "alert" : "info")}${SEV[t.sev]} case${more ? ` +${more}` : ""}</span>`;
+  }
+  const sevPill = (sev) => `<span class="sev${HOLDING.has(sev) ? " sev--hold" : ""}">${HOLDING.has(sev) ? I("alert") : ""}${SEV[sev]}</span>`;
+  function renewalPill(r) {
+    switch (stage(r)) {
+      case "draft": return `<span class="rp">${I("pencil")}Draft</span>`;
+      case "out": { const n = signedCount(r); return `<span class="rp">${I("send")}${n ? `${n} of ${r.renewal.signers.length} signed` : "Out for signature"}</span>`; }
+      case "signed": return `<span class="rp rp--done">${I("check")}Signed</span>`;
+      default: return `<span class="rp">Not started</span>`;
+    }
+  }
+  function header(ctx) {
+    const s = ctx.state, N = ctx.N;
+    const more = isMenu(s, "more") ? menu(`
+      <button class="mi" role="menuitem" data-act="tool" data-t="export">${I("download")}Export CSV</button>
+      <button class="mi" role="menuitem" data-act="tool" data-t="campaign">${I("mail")}<span class="mi__grow">Email these ${E(lower(N.accounts))}<small class="mi__h">The renewal campaign, with this list</small></span></button>
+      <div class="msep"></div>
+      <button class="mi" role="menuitem" data-act="tool" data-t="reminders">${I("bell")}<span class="mi__grow">Reminder emails<small class="mi__h">90, 60 and 30 days before the end</small></span></button>`) : "";
+    return ctx.section("contracts", "Renewals", `<div class="rel"><button class="ib" data-act="menu" data-kind="more" aria-haspopup="menu" aria-expanded="${isMenu(s, "more")}" aria-label="More renewal tools" title="More" data-fk="more">${I("more")}</button>${more}</div>`);
+  }
+  function searchBox(ctx, onCard) {
+    const N = ctx.N;
+    return `<label class="search rsearch${onCard ? " search--card" : ""}">${I("search")}<input id="q" data-input="q" value="${E(ctx.state.q)}" placeholder="Search ${E(lower(N.account))} or ${E(lower(N.contract))}" aria-label="Search renewals" autocomplete="off"></label>`;
+  }
+  function ownerPill(ctx, onCard) {
+    const s = ctx.state, me = ctx.pack.user;
+    const label = s.owner === "all" ? "Everyone" : s.owner === "me" ? "Mine" : first(s.owner);
+    const row = (v, t, avatar) => { const on = s.owner === v; return `<button class="mi${on ? " on" : ""}" role="menuitemradio" aria-checked="${on}" data-act="owner" data-v="${E(v)}">${avatar ? BR.avatar(avatar, 24) : ""}<span class="mi__grow">${E(t)}</span>${on ? I("check") : ""}</button>`; };
+    const m = isMenu(s, "owner") ? menu(`<div class="mi mi--title">${E(ctx.N.Account)} owner</div>` + row("all", "Everyone") + row("me", "Mine") + `<div class="msep"></div>` + PEOPLE[ctx.packKey].filter((p) => p !== me).map((p) => row(p, p, p)).join(""), "left:0;top:calc(100% + 8px)") : "";
+    return `<div class="rel"><button class="fpill${onCard ? " fpill--card" : ""}" data-act="menu" data-kind="owner" aria-haspopup="menu" aria-expanded="${isMenu(s, "owner")}" aria-label="Owner: ${E(label)}" data-fk="owner">${I("users")}${E(label)}${I("chevDown")}</button>${m}</div>`;
+  }
+  function emptyState(ctx) {
+    const N = ctx.N;
+    return `<div class="state"><div class="state__ic">${I("checkCircle")}</div><h3>No ${E(lower(N.contracts))} end in the next 90 days</h3><p>Signed and active ${E(lower(N.contracts))} show here 90 days before they end, and the ${E(lower(N.account))} owner is emailed at 90, 60 and 30 days. One that ends without a signed renewal stays here until it is renewed.</p><div class="state__acts"><button class="btn btn--primary" data-act="tool" data-t="all">${I("contract")}View all ${E(lower(N.contracts))}</button></div></div>`;
+  }
+  function errorState() {
+    return `<div class="state state--error" role="alert"><div class="state__ic">${I("alert")}</div><h3>We could not load your renewals</h3><p>This is usually a dropped connection. Nothing you saved is lost.</p><div class="state__acts"><button class="btn btn--primary" data-act="retry">${I("refresh")}Try again</button></div></div>`;
+  }
+  function noResults(ctx) {
+    const s = ctx.state, N = ctx.N;
+    if (s.q.trim()) return `<div class="state"><div class="state__ic">${I("search")}</div><h3>No renewals match "${E(s.q.trim())}"</h3><p>Check the spelling, or search by the ${E(lower(N.account))} name or the ${E(lower(N.contract))} title.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="clearSearch">Clear search</button></div></div>`;
+    return `<div class="state"><div class="state__ic">${I("inbox")}</div><h3>Nothing here</h3><p>No renewals match these filters.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="resetFilters">Show all renewals</button></div></div>`;
+  }
+  const sk = (w, h, cls) => `<span class="skel${cls ? " " + cls : ""}" style="width:${w};height:${h}px"></span>`;
+  const skRows = (n) => `<div class="arows" aria-busy="true" aria-label="Loading renewals">${Array.from({ length: n }, (_, i) => `<div class="sk-row">${sk("32px", 32, "skel--on-soft")}<span class="sk-col">${sk(30 + (i % 3) * 9 + "%", 12, "skel--on-soft")}${sk(22 + (i % 2) * 10 + "%", 10, "skel--on-soft")}</span>${sk("92px", 24, "skel--on-soft hide-sm")}${sk("120px", 30, "skel--on-soft")}${sk("56px", 12, "skel--on-soft hide-sm")}</div>`).join("")}</div>`;
+
+  // ---------- the renewal itself (modal in A, B and C; docked panel in B) ----------
+  function alertBox(kind, icon, title, text) {
+    return `<div class="rx__al${kind ? " rx__al--" + kind : ""}">${I(icon)}<span><b>${title}</b>${text}</span></div>`;
+  }
+  function signerState(x) {
+    if (x[1] === "used") return `Signed ${day(x[2], true)}`;
+    if (x[1] === "ready") return x[2] ? `Their turn, opened it ${when(x[2])}` : "Their turn, not opened yet";
+    return "Signs after the first signer";
+  }
+  function detail(r, ctx, mode) {
+    const N = ctx.N, s = ctx.state, d = daysLeft(r), st = stage(r), tid = "rxt-" + mode, tc = topCase(r), deal = E(lower(N.deal));
+    const top = mode === "panel"
+      ? `<button class="ib ib--soft" data-act="full" data-id="${r.id}" aria-label="Open the full ${E(lower(N.contract))}" title="Open the full ${E(lower(N.contract))}">${I("arrowUpRight")}</button>`
+      : `<button class="ib ib--soft dlg__x" data-act="close" aria-label="Close" data-fk="close">${I("x")}</button>`;
+    // one message, the most pressing first
+    let al = "";
+    if (d < 0) {
+      al = st === "none"
+        ? alertBox("late", "alert", "Lapsed with no renewal", `It ended on ${day(r.end)}. Start the renewal now: the draft keeps the same terms, and you can change them before it goes out.`)
+        : alertBox("late", "alert", "Lapsed, and the renewal is not signed", `It ended on ${day(r.end)}. The draft made ${/day/.test(when(r.renewal.made)) ? when(r.renewal.made) : "on " + day(r.renewal.made)} has not been sent yet.`);
+    } else if (holds(r) && st !== "signed") {
+      al = alertBox("late", "alert", `A ${lower(SEV[tc.sev])} case is open`, `"${E(tc.subject)}", opened ${when(tc.opened)}. Resolve it before the renewal goes out for signature.`);
+    } else if (st === "none" && d <= 30) {
+      al = alertBox("ink", "clock", `Ends in ${nDays(d)} and no renewal is started`, `${E(r.owner)} has had the 90, 60 and 30 day reminder emails.`);
+    } else if (st === "draft" && d <= 30) {
+      al = alertBox("ink", "clock", `Ends in ${nDays(d)} and the draft is not sent`, "Check it and send it for signature.");
+    } else if (st === "none") {
+      const mark = d > 60 ? 60 : 30;
+      al = alertBox("", "bell", `Next reminder on ${day(addDays(r.end, -mark), true)}`, `The ${mark} day email goes to ${E(r.owner)}, unless a renewal is started first.`);
+    }
+    const kv = [["Annual value", F.money(r.value)], ["Term", `${day(startOf(r))} to ${day(r.end)}`], ["Length", termText(r.term)], [`${N.Account} signatory`, `${r.sign[0]}, ${r.sign[1]}`], ["Template", r.template]];
+    const cases = r.cases.length
+      ? `<ul class="cl">${sortCases(r.cases).map((x) => `<li>${sevPill(x.sev)}<span class="cl__t"><b>${E(x.subject)}</b><small>${x.status === "PENDING" ? "Pending" : "Open"}, opened ${when(x.opened)}</small></span><button class="btn btn--sm" data-act="openCase" data-s="${E(x.subject)}" aria-label="Open the case: ${E(x.subject)}">Open</button></li>`).join("")}</ul>`
+      : `<p class="rx__p">No open cases on this ${E(lower(N.account))}.</p>`;
+    let ren;
+    if (st === "none") {
+      ren = `<div class="nx">${I("refresh")}<div class="nx__t"><b>No renewal yet</b><small>The draft runs ${day(newStart(r))} to ${day(newEnd(r))} at ${F.money(r.value)} a year, on the same terms. You can edit it before sending.</small></div></div>
+        <button class="kc2" role="checkbox" aria-checked="${s.deal}" data-act="deal" data-fk="deal"><span class="check${s.deal ? " on" : ""}">${s.deal ? I("check") : ""}</span>Also add a renewal ${deal} to the ${E(lower(N.pipeline))}</button>`;
+    } else if (st === "draft") {
+      ren = `<div class="nx">${I("pencil")}<div class="nx__t"><b>${E(renewalTitle(r))}</b><small>Draft, made ${when(r.renewal.made)}. Runs ${day(newStart(r))} to ${day(newEnd(r))}. Not sent yet.</small></div><button class="btn btn--sm" data-act="draft" data-id="${r.id}">Open</button></div>${r.renewal.deal ? `<p class="rx__deal">${I("pipeline")}A renewal ${deal} is in the ${E(lower(N.pipeline))} too, closing ${day(r.end, true)}.</p>` : ""}`;
+    } else if (st === "out") {
+      ren = `<div class="nx">${I("send")}<div class="nx__t"><b>${E(renewalTitle(r))}</b><small>Sent ${when(r.renewal.sent)}. ${signedCount(r)} of ${r.renewal.signers.length} signed.</small></div><button class="btn btn--sm" data-act="draft" data-id="${r.id}">Open</button></div>
+        <ol class="sg" aria-label="Signers">${r.renewal.signers.map((x) => `<li>${BR.avatar(x[0], 24)}<span class="sg__t"><b>${E(x[0])}</b><small>${signerState(x)}</small></span>${x[1] === "ready" ? `<button class="btn btn--sm" data-act="remind" data-name="${E(x[0])}">${I("bell")}Remind</button>` : x[1] === "used" ? I("check") : ""}</li>`).join("")}</ol>`;
+    } else {
+      ren = `<div class="nx">${I("checkCircle")}<div class="nx__t"><b>Renewed: signed ${day(r.renewal.signed)}</b><small>${E(renewalTitle(r))} starts on ${day(newStart(r))}.</small></div><button class="btn btn--sm" data-act="draft" data-id="${r.id}">Open</button></div>`;
+    }
+    const t = turn(r);
+    const primary = {
+      none: `<button class="btn btn--primary" data-act="start" data-deal="ask" data-id="${r.id}" data-fk="dprim">${I("refresh")}Start renewal</button>`,
+      draft: `<button class="btn btn--primary" data-act="send" data-id="${r.id}" data-fk="dprim">${I("send")}Send for signature</button>`,
+      out: t ? `<button class="btn btn--primary" data-act="remind" data-name="${E(t[0])}" data-fk="dprim">${I("bell")}Remind ${E(first(t[0]))}</button>` : "",
+      signed: "",
+    }[st];
+    const openFull = `<button class="btn btn--ghost btn--sm" data-act="full" data-id="${r.id}">${I("arrowUpRight")}Open the full ${E(lower(N.contract))}</button>`;
+    return `<div class="rx">
+      <div class="rx__head">${BR.avatar(r.account, 48)}<div class="rx__ti"><h2 id="${tid}">${E(r.account)}</h2><p>${E(shortTitle(r))} · ${E(r.template)}</p></div>${top}</div>
+      <div class="rx__tags">${leftChip(r, true)}<span class="pill">${d < 0 ? `${I("x")}Expired` : `${I("checkCircle")}Active`}</span><span class="pill" title="${E(N.Account)} owner">${BR.avatar(r.owner, 24)}${E(r.owner)}</span></div>
+      ${al}
+      <div class="rx__grid">
+        <section class="rx__box"><h3>This ${E(lower(N.contract))}</h3><dl class="kv">${kv.map(([k, v]) => `<dt>${E(k)}</dt><dd>${E(v)}</dd>`).join("")}</dl></section>
+        <section class="rx__box"><h3>Open cases${r.cases.length ? `<span class="rx__n">${r.cases.length}</span>` : ""}</h3>${cases}</section>
+      </div>
+      <section class="rx__sec"><h3>Renewal</h3>${ren}</section>
+      ${mode === "panel" && !primary ? "" : `<div class="rx__foot">${mode === "panel" ? "" : openFull}<span class="sp"></span>${primary}</div>`}
+    </div>`;
+  }
+  function modal(ctx) {
+    const s = ctx.state;
+    if (s.open == null) return "";
+    const r = byId(s, s.open);
+    if (!r) return "";
+    return `<div class="scrim"><div class="modal rxm" role="dialog" aria-modal="true" aria-labelledby="rxt-modal">${detail(r, ctx, "modal")}</div></div>`;
+  }
+
+  // ---------- A. Due by when ----------
+  function tilesA(ctx, base) {
+    const s = ctx.state, N = ctx.N;
+    return `<div class="tiles" role="group" aria-label="Renewals by time left">${BUCKETS.map((b) => {
+      const rows = base.filter((r) => bucketOf(r) === b.key), n = rows.length, late = b.key === "late";
+      const toStart = rows.filter((r) => stage(r) === "none").length;
+      const sub = !n ? (late ? "Nothing has lapsed" : `No ${lower(N.contracts)}`) : late ? `${n} ended, not renewed` : `${n} ${nounC(n, N)}, ${toStart ? `${toStart} not started` : "all started"}`;
+      const on = s.bucket === b.key;
+      return `<button class="tile${late && n ? " tile--late" : ""}${on ? " on" : ""}" data-act="tile" data-v="${b.key}" aria-pressed="${on}" data-fk="tile-${b.key}">
+        <span class="tile__ic">${I(late && !n ? "checkCircle" : b.icon)}</span>
+        <span class="tile__b"><span class="tile__l">${b.label}</span><span class="tile__n">${n ? F.k(sum(rows)) : "None"}</span><span class="tile__s">${E(sub)}</span></span>
+      </button>`;
+    }).join("")}</div>`;
+  }
+  function stageSeg(ctx, base) {
+    const s = ctx.state;
+    const c = (k) => (k === "all" ? base.length : base.filter((r) => stageGroup(r) === k).length);
+    return `<div class="seg" role="group" aria-label="Renewal progress">${[["all", "All"], ["start", "Not started"], ["progress", "In progress"], ["done", "Renewed"]].map(([k, t]) => `<button class="${s.stage === k ? "on" : ""}" aria-pressed="${s.stage === k}" data-act="stage" data-v="${k}" data-fk="stage-${k}">${t}<span class="segn">${c(k)}</span></button>`).join("")}</div>`;
+  }
+  function rowMenuA(r, ctx) {
+    if (!isMenu(ctx.state, "row", r.id)) return "";
+    const N = ctx.N, st = stage(r), deal = E(lower(N.deal));
+    return menu(`<div class="mi mi--title">${E(r.account)}</div>
+      <button class="mi" role="menuitem" data-act="open" data-id="${r.id}">${I("eye")}Open the details</button>
+      ${st === "none"
+        ? `<button class="mi" role="menuitem" data-act="start" data-id="${r.id}">${I("refresh")}Start renewal</button><button class="mi" role="menuitem" data-act="start" data-deal="1" data-id="${r.id}">${I("pipeline")}<span class="mi__grow">Start renewal with ${an(deal)}<small class="mi__h">Adds a renewal ${deal} to the ${E(lower(N.pipeline))} too</small></span></button>`
+        : `<button class="mi" role="menuitem" data-act="draft" data-id="${r.id}">${I("file")}Open the renewal draft</button>`}
+      ${r.cases.length ? `<button class="mi" role="menuitem" data-act="open" data-id="${r.id}">${I("alert")}See open cases<small>${r.cases.length}</small></button>` : ""}
+      <div class="msep"></div>
+      <button class="mi" role="menuitem" data-act="full" data-id="${r.id}">${I("arrowUpRight")}Open the full ${E(lower(N.contract))}</button>`, "right:0;top:calc(100% + 6px)");
+  }
+  function rowA(r, ctx) {
+    const s = ctx.state, d = daysLeft(r), b = bucketOf(r), st = stage(r), tc = topCase(r);
+    const date = d < 0
+      ? `<span class="a-date late"><span>Ended ${day(r.end, true)}</span><small>${nDays(-d)} ago</small></span>`
+      : `<span class="a-date${b === "30" && st !== "signed" ? " soon" : ""}"><span>${day(r.end)}</span><small>in ${nDays(d)}</small></span>`;
+    const cases = r.cases.length
+      ? `<span class="a-casetxt"><span class="a-case">${sevPill(tc.sev)}<span class="a-case__s" title="${E(tc.subject)}">${E(tc.subject)}</span></span>${r.cases.length > 1 ? `<small class="a-case__more">and ${r.cases.length - 1} more</small>` : ""}</span>${caseChip(r, "a-cschip")}`
+      : `<span class="sr">No open cases</span>`;
+    const ren = st === "none"
+      ? `<button class="btn btn--secondary btn--sm" data-act="start" data-id="${r.id}" data-fk="st${r.id}" aria-label="Start renewal for ${E(r.account)}">${I("refresh")}Start renewal</button>`
+      : renewalPill(r);
+    return `<div class="arow" data-act="open" data-id="${r.id}" tabindex="0" data-fk="row${r.id}" aria-label="${E(r.account)}, ${E(shortTitle(r))}, ${d < 0 ? `ended ${day(r.end)}` : `ends ${day(r.end)}`}">
+      <span class="a-acc">${BR.avatar(r.account)}<span class="cell-main"><b>${E(r.account)}</b><small>${E(shortTitle(r))}</small></span></span>
+      <span class="a-meta">
+        <span class="a-ends">${date}<span class="a-chip">${leftChip(r)}</span></span>
+        <span class="a-cases">${cases}</span>
+        <span class="a-ren">${ren}</span>
+        <span class="a-own" title="${E(r.owner)}">${BR.avatar(r.owner, 24)}</span>
+      </span>
+      <span class="a-val">${F.k(r.value)}</span>
+      <span class="a-more rel"><button class="ib ib--sm" data-act="menu" data-kind="row" data-id="${r.id}" aria-haspopup="menu" aria-expanded="${isMenu(s, "row", r.id)}" aria-label="Actions for ${E(r.account)}" data-fk="more${r.id}">${I("more")}</button>${rowMenuA(r, ctx)}</span>
+    </div>`;
+  }
+  function groupsA(ctx, list) {
+    const s = ctx.state;
+    return BUCKETS.filter((b) => !s.bucket || s.bucket === b.key).map((b) => {
+      const rows = list.filter((r) => bucketOf(r) === b.key).sort(byEnd);
+      if (!rows.length) return "";
+      const toStart = rows.filter((r) => stage(r) === "none").length, late = b.key === "late";
+      const sub = late ? "ended without a signed renewal" : toStart ? `${toStart} not started` : "all started";
+      return `<section class="grp${late ? " grp--late" : ""}" aria-labelledby="grp-${b.key}">
+        <header class="grp__h"><h2 class="grp__t" id="grp-${b.key}">${late ? I("alert") : ""}${b.long}</h2><span class="grp__n">${rows.length}</span><span class="grp__s">${sub}</span><span class="grp__v">${F.k(sum(rows))}</span></header>
+        <div class="arows">${rows.map((r) => rowA(r, ctx)).join("")}</div>
+      </section>`;
+    }).join("");
+  }
+  function renderA(ctx) {
+    const s = ctx.state, N = ctx.N, v = ctx.view;
+    if (v === "loading") return header(ctx) + `<section class="card" aria-busy="true"><div class="tiles">${[0, 1, 2, 3].map(() => `<div class="sk-tile">${sk("46%", 11, "skel--on-soft")}${sk("62%", 20, "skel--on-soft")}${sk("80%", 10, "skel--on-soft")}</div>`).join("")}</div><div class="tb">${sk("300px", 40)}${sk("360px", 40, "hide-sm")}</div>${skRows(6)}</section>`;
+    if (v === "empty") return header(ctx) + `<section class="card">${emptyState(ctx)}</section>`;
+    if (v === "error") return header(ctx) + `<section class="card">${errorState(ctx)}</section>`;
+    const base = filtered(ctx, { bucket: true, stage: true });
+    const list = filtered(ctx);
+    const total = s.rows.length;
+    const toolbar = `<div class="tb">${searchBox(ctx)}${stageSeg(ctx, filtered(ctx, { stage: true }))}${ownerPill(ctx)}<span class="tb__sp"></span><span class="count" aria-live="polite">${list.length === total ? `${total} renewals` : `${list.length} of ${total} renewals`}</span></div>`;
+    const head = `<div class="ahead"><span>${E(N.Account)}</span><span>Ends</span><span>Open cases</span><span>Renewal</span><span><span class="sr">Owner</span></span><span class="r">Annual value</span><span></span></div>`;
+    return header(ctx) + `<section class="card" aria-label="Renewals">${tilesA(ctx, base)}${toolbar}${list.length ? `<div class="agrid">${head}${groupsA(ctx, list)}</div>` : noResults(ctx)}</section>` + modal(ctx);
+  }
+
+  // ---------- B. Risk first ----------
+  function stripB(ctx) {
+    const N = ctx.N, now = filtered(ctx, { tab: true }).filter((r) => rule(r).group === "now");
+    if (!now.length) return `<div class="bq" role="status"><span class="bq__ic">${I("checkCircle")}</span><div class="bq__t"><b>Nothing needs you right now</b>Every renewal ending within 30 days is moving, and no ${E(lower(N.account))} renewing has a high or critical case open.</div></div>`;
+    const by = (k) => now.filter((r) => rule(r).key === k).length;
+    const parts = [];
+    if (by("lapsed")) parts.push(`${by("lapsed")} lapsed`);
+    if (by("case")) parts.push(`${by("case")} with a high or critical case open`);
+    if (by("start30")) parts.push(`${by("start30")} ending within 30 days with no renewal`);
+    if (by("draft30")) parts.push(`${by("draft30")} with a draft still to send`);
+    return `<div class="bq" role="status"><span class="bq__ic">${I("alert")}</span><div class="bq__t"><b>${now.length} ${now.length === 1 ? "renewal needs" : "renewals need"} you now, worth ${F.k(sum(now))}</b>${E(cap(joinList(parts)))}.</div><button class="btn" data-act="urgent" data-fk="bq">Open the most urgent${I("arrowRight")}</button></div>`;
+  }
+  function rowB(r, ctx, cur, wide) {
+    const on = wide && !!cur && cur.id === r.id, ru = rule(r);
+    const role = wide ? `role="option" aria-selected="${on}" tabindex="${on ? 0 : -1}"` : `role="button" tabindex="0"`;
+    return `<div class="brow${on ? " sel" : ""}" ${role} data-act="open" data-id="${r.id}" data-fk="br${r.id}" aria-label="${E(r.account)}: ${E(ru.text(r))}">
+      ${BR.avatar(r.account)}
+      <span class="brow__t">${E(r.account)}</span>
+      <span class="brow__c">${leftChip(r)}</span>
+      <span class="brow__r${ru.danger ? " danger" : ""}">${I(ru.icon)}<span>${E(ru.text(r))}</span></span>
+      <span class="brow__v">${F.k(r.value)}</span>
+    </div>`;
+  }
+  function sortPillB(ctx) {
+    const s = ctx.state, cur = BSORTS.find((x) => x[0] === s.sort);
+    const m = isMenu(s, "sort") ? menu(BSORTS.map(([k, t, h]) => `<button class="mi${s.sort === k ? " on" : ""}" role="menuitemradio" aria-checked="${s.sort === k}" data-act="sort" data-v="${k}"><span class="mi__grow">${t}<small class="mi__h">${h}</small></span>${s.sort === k ? I("check") : ""}</button>`).join("")) : "";
+    return `<div class="rel"><button class="fpill" data-act="menu" data-kind="sort" aria-haspopup="menu" aria-expanded="${isMenu(s, "sort")}" aria-label="Sort: ${cur[1]}" data-fk="sort">${I("chevUpDown")}${cur[1]}</button>${m}</div>`;
+  }
+  function tabEmptyB(ctx) {
+    const s = ctx.state, N = ctx.N;
+    const t = { now: ["Nothing needs you right now", "No lapsed renewals, no high or critical cases, and everything ending within 30 days is moving."], soon: ["Nothing coming up", `Every ${lower(N.contract)} ending in 31 to 90 days has a renewal on the way.`], wait: ["Nothing out for signature", "Renewal drafts you send show here until everyone has signed."], done: ["No renewals signed yet", "Signed renewals show here until the old term ends."] }[s.tab];
+    return `<div class="state"><div class="state__ic">${I("checkCircle")}</div><h3>${t[0]}</h3><p>${E(t[1])}</p><div class="state__acts"><button class="btn btn--tertiary" data-act="tab" data-v="all">Show all renewals</button></div></div>`;
+  }
+  function renderB(ctx) {
+    const s = ctx.state, N = ctx.N, v = ctx.view;
+    if (v === "loading") return header(ctx) + `<div class="sk-row" style="min-height:64px;margin-bottom:16px;border-radius:22px">${sk("40px", 40, "skel--on-soft")}<span class="sk-col">${sk("40%", 13, "skel--on-soft")}${sk("60%", 10, "skel--on-soft")}</span></div><div class="bsplit"><section class="card blist" aria-busy="true"><div class="tb">${sk("100%", 36)}</div>${sk("100%", 40)}<div class="sk-gap"></div><div class="brows">${Array.from({ length: 6 }, () => `<div class="sk-row" style="min-height:58px">${sk("32px", 32, "skel--on-soft")}<span class="sk-col">${sk("64%", 12, "skel--on-soft")}${sk("82%", 10, "skel--on-soft")}</span></div>`).join("")}</div></section><section class="card bpv" aria-hidden="true"><div class="rx__head">${sk("48px", 48)}<div class="rx__ti">${sk("52%", 18)}<div style="height:8px"></div>${sk("36%", 12)}</div></div><div class="rx__grid" style="margin-top:22px">${[0, 1].map(() => `<div class="rx__box">${sk("60%", 12, "skel--on-soft")}<div style="height:10px"></div>${sk("90%", 10, "skel--on-soft")}<div style="height:8px"></div>${sk("78%", 10, "skel--on-soft")}</div>`).join("")}</div></section></div>`;
+    if (v === "empty") return header(ctx) + `<section class="card">${emptyState(ctx)}</section>`;
+    if (v === "error") return header(ctx) + `<section class="card">${errorState(ctx)}</section>`;
+    const wide = wideB();
+    const base = filtered(ctx, { tab: true });
+    const list = sortB(filtered(ctx), s.sort);
+    const cur = wide ? list.find((r) => r.id === s.cur) || list[0] || null : null;
+    const cnt = (k) => (k === "all" ? base.length : base.filter((r) => rule(r).group === k).length);
+    const tabs = `<div class="tabs tabs--soft btabs" role="tablist" aria-label="Renewals by what they need">${BTABS.map(([k, t]) => `<button class="tab${s.tab === k ? " on" : ""}" role="tab" aria-selected="${s.tab === k}" data-act="tab" data-v="${k}" data-fk="tab-${k}">${t}<span class="tab__n">${cnt(k)}</span></button>`).join("")}</div>`;
+    const notStarted = list.filter((r) => stage(r) === "none");
+    const bulk = notStarted.length > 1 ? `<div class="bbulk"><span>${notStarted.length} here have no renewal yet</span><button class="btn btn--tertiary btn--sm" data-act="startAll" data-fk="startall">${I("refresh")}Start all ${notStarted.length}</button></div>` : "";
+    const rows = list.length
+      ? `${bulk}<div class="brows"${wide ? ` role="listbox" aria-label="Renewals"` : ""}>${list.map((r) => rowB(r, ctx, cur, wide)).join("")}</div>${wide ? `<p class="bhint">Use ↑ and ↓ to move through the list.</p>` : ""}`
+      : s.q.trim() || s.owner !== "all" || s.tab === "all" ? noResults(ctx) : tabEmptyB(ctx);
+    return header(ctx) + stripB(ctx) + `<div class="bsplit">
+      <section class="card blist" aria-label="Renewals">
+        ${tabs}
+        ${searchBox(ctx)}
+        <div class="bbar">${ownerPill(ctx)}<span class="sp"></span>${sortPillB(ctx)}</div>
+        ${rows}
+      </section>
+      ${wide ? `<section class="card bpv" aria-label="Selected renewal">${cur ? detail(cur, ctx, "panel") : `<div class="state"><div class="state__ic">${I("contract")}</div><h3>Nothing selected</h3><p>Pick a renewal on the left to see it here.</p></div>`}</section>` : ""}
+    </div>` + modal(ctx);
+  }
+
+  // ---------- C. Renewal board ----------
+  function cardC(r, ctx) {
+    const st = stage(r), t = turn(r);
+    let act;
+    if (st === "none") act = `<span class="sp"></span><button class="btn btn--sm" data-act="start" data-id="${r.id}" data-fk="cs${r.id}" aria-label="Start renewal for ${E(r.account)}">${I("refresh")}Start renewal</button>`;
+    else if (st === "draft") act = `<span class="rcard__note">${I("pencil")}Made ${when(r.renewal.made)}</span><span class="sp"></span><button class="btn btn--sm" data-act="send" data-id="${r.id}" data-fk="cs${r.id}" aria-label="Send the renewal for ${E(r.account)} for signature">${I("send")}Send</button>`;
+    else if (st === "out") act = `<span class="rcard__note">${signedCount(r)} of ${r.renewal.signers.length} signed</span><span class="sp"></span>${t ? `<button class="btn btn--sm" data-act="remind" data-name="${E(t[0])}" data-fk="cs${r.id}" aria-label="Remind ${E(t[0])} to sign">${I("bell")}Remind</button>` : ""}`;
+    else act = `<span class="rcard__note">${I("check")}Signed ${when(r.renewal.signed)}</span>`;
+    return `<article class="rcard" data-act="open" data-id="${r.id}" tabindex="0" data-fk="rc${r.id}" aria-label="${E(r.account)}, ${E(shortTitle(r))}">
+      <div class="rcard__top"><div class="cell-main"><b>${E(r.account)}</b><small>${E(shortTitle(r))}</small></div><span class="rcard__v">${F.k(r.value)}</span></div>
+      <div class="rcard__chips">${leftChip(r)}${caseChip(r)}</div>
+      <div class="rcard__foot">${BR.avatar(r.owner, 24)}${act}</div>
+    </article>`;
+  }
+  function colC(col, rows, all, ctx) {
+    const N = ctx.N, items = rows.filter((r) => stage(r) === col.key).sort(byEnd), val = sum(items), whole = sum(all) || 1;
+    let hint = "";
+    if (col.key === "none") {
+      const late = items.filter((r) => daysLeft(r) < 0).length, soon = items.filter((r) => daysLeft(r) >= 0 && daysLeft(r) <= 30).length;
+      hint = late ? `<span class="ccol__hint ccol__hint--late">${I("alert")}${late} lapsed${soon ? `, ${soon} within 30 days` : ""}</span>` : soon ? `<span class="ccol__hint">${soon} within 30 days</span>` : `<span class="ccol__hint">Start each one before 30 days</span>`;
+    }
+    if (col.key === "draft") { const late = items.filter((r) => daysLeft(r) < 0).length; hint = late ? `<span class="ccol__hint ccol__hint--late">${I("alert")}${late} lapsed, not sent</span>` : `<span class="ccol__hint">Not sent yet</span>`; }
+    if (col.key === "out") hint = `<span class="ccol__hint">Waiting on the ${E(lower(N.account))}</span>`;
+    if (col.key === "signed") hint = `<span class="ccol__hint">Renewed</span>`;
+    const empty = { none: "Every renewal is started", draft: "No drafts waiting", out: "Nothing out for signature", signed: "None signed yet" }[col.key];
+    return `<section class="ccol" data-col="${col.key}" aria-labelledby="col-${col.key}">
+      <header class="ccol__h"><div class="ccol__top"><h2 id="col-${col.key}">${col.label}</h2><span class="ccol__n">${items.length}</span><span class="ccol__v">${items.length ? F.k(val) : ""}</span></div>${hint}<div class="bar" role="img" aria-label="${Math.round((val / whole) * 100)}% of the value due"><i style="width:${Math.round((val / whole) * 100)}%"></i></div></header>
+      ${items.length ? items.map((r) => cardC(r, ctx)).join("") : `<div class="ccol__empty">${empty}</div>`}
+    </section>`;
+  }
+  function renderC(ctx) {
+    const s = ctx.state, v = ctx.view;
+    if (v === "loading") return header(ctx) + `<div class="tb ctb">${sk("300px", 40)}${sk("260px", 40, "hide-sm")}</div><div class="cboard" aria-busy="true">${[3, 1, 2, 1].map((n) => `<div class="ccol"><div class="ccol__h">${sk("96px", 14)}<div style="height:8px"></div>${sk("70%", 10)}</div>${Array.from({ length: n }, () => `<div class="rcard rcard--sk">${sk("72%", 13, "skel--on-soft")}${sk("46%", 10, "skel--on-soft")}${sk("104px", 24, "skel--on-soft")}</div>`).join("")}</div>`).join("")}</div>`;
+    if (v === "empty") return header(ctx) + `<section class="card">${emptyState(ctx)}</section>`;
+    if (v === "error") return header(ctx) + `<section class="card">${errorState(ctx)}</section>`;
+    const rows = filtered(ctx);
+    const hz = `<div class="seg seg--card" role="group" aria-label="Ends within"><span class="seg__l" aria-hidden="true">Ends within</span>${[30, 60, 90].map((h) => `<button class="${s.horizon === h ? "on" : ""}" aria-pressed="${s.horizon === h}" data-act="horizon" data-v="${h}" data-fk="hz${h}">${h} days</button>`).join("")}</div>`;
+    const toolbar = `<div class="tb ctb">${searchBox(ctx, true)}${ownerPill(ctx, true)}<span class="tb__sp"></span>${hz}</div>`;
+    if (!rows.length) return header(ctx) + toolbar + `<section class="card">${noResults(ctx)}</section>` + modal(ctx);
+    const cnt = (k) => rows.filter((r) => stage(r) === k).length;
+    return header(ctx) + toolbar
+      + `<div class="tabs cjump" role="tablist" aria-label="Jump to a column">${COLS.map((c, i) => `<button class="tab${i === (s.jump || 0) ? " on" : ""}" role="tab" aria-selected="${i === (s.jump || 0)}" data-act="jump" data-v="${i}">${c.label}<span class="tab__n">${cnt(c.key)}</span></button>`).join("")}</div>`
+      + `<div class="cboard">${COLS.map((c) => colC(c, rows, rows, ctx)).join("")}</div>`
+      + modal(ctx);
+  }
+  function wireBoard(ctx, stage) {
+    const s = ctx.state, board = stage.querySelector(".cboard");
+    if (!board) return;
+    board.scrollLeft = s.bx || 0;
+    board.addEventListener("scroll", () => {
+      s.bx = board.scrollLeft;
+      const cols = [...board.querySelectorAll(".ccol")];
+      const mid = board.scrollLeft + board.clientWidth / 2;
+      const i = cols.findIndex((c) => c.offsetLeft <= mid && c.offsetLeft + c.offsetWidth >= mid);
+      if (i >= 0 && i !== s.jump) {
+        s.jump = i;
+        stage.querySelectorAll(".cjump .tab").forEach((b, k) => { b.classList.toggle("on", k === i); b.setAttribute("aria-selected", String(k === i)); });
+      }
+    }, { passive: true });
+  }
+
+  // ---------- actions ----------
+  function startRenewal(ctx, ids, withDeal) {
+    const s = ctx.state, N = ctx.N, snap = clone(s.rows);
+    const list = ids.map((id) => byId(s, id)).filter((r) => r && stage(r) === "none");
+    if (!list.length) return false;
+    list.forEach((r) => { r.renewal = { status: "DRAFT", made: isoOf(TODAY), deal: !!withDeal }; });
+    const msg = list.length > 1 ? `${list.length} renewal drafts created` : withDeal ? `Renewal draft and ${lower(N.deal)} created for ${list[0].account}` : `Renewal draft created for ${list[0].account}`;
+    ctx.toast(msg, { undo: () => { s.rows = snap; ctx.toast("Change undone"); } });
+    return true;
+  }
+  const A = {
+    tile(el, ctx) { const s = ctx.state; s.bucket = s.bucket === el.dataset.v ? null : el.dataset.v; },
+    stage(el, ctx) { ctx.state.stage = el.dataset.v; },
+    tab(el, ctx) { ctx.state.tab = el.dataset.v; ctx.state.cur = null; },
+    horizon(el, ctx) { ctx.state.horizon = +el.dataset.v; },
+    owner(el, ctx) { ctx.state.owner = el.dataset.v; },
+    sort(el, ctx) { ctx.state.sort = el.dataset.v; },
+    clearSearch(el, ctx) { ctx.state.q = ""; },
+    resetFilters(el, ctx) { Object.assign(ctx.state, { q: "", owner: "all", bucket: null, stage: "all", tab: "all", horizon: 90 }); },
+    menu(el, ctx) { const s = ctx.state, k = el.dataset.kind, id = el.dataset.id ? +el.dataset.id : null; s.menu = isMenu(s, k, id) ? null : { kind: k, id }; },
+    open(el, ctx, ev) {
+      const s = ctx.state, id = +el.dataset.id;
+      if (!el.classList.contains("mi") && ev.target.closest(".menu")) return false;
+      s.deal = false;
+      if (ctx.opt === "b" && wideB()) { s.cur = id; return; }
+      s.open = id;
+      s.ret = el.classList.contains("mi") ? `more${id}` : el.dataset.fk || null;
+    },
+    close(el, ctx) { ctx.state.open = null; },
+    deal(el, ctx) { ctx.state.deal = !ctx.state.deal; },
+    start(el, ctx) {
+      const s = ctx.state, id = +el.dataset.id;
+      const withDeal = el.dataset.deal === "1" || (el.dataset.deal === "ask" && s.deal);
+      // the button goes away once the draft exists: keep keyboard focus on the row or card it was on
+      if (s.open == null && !el.closest(".bpv")) s.ret = ctx.opt === "c" ? `rc${id}` : ctx.opt === "b" ? `br${id}` : `row${id}`;
+      return startRenewal(ctx, [id], withDeal);
+    },
+    startAll(el, ctx) { return startRenewal(ctx, sortB(filtered(ctx), ctx.state.sort).filter((r) => stage(r) === "none").map((r) => r.id), false); },
+    urgent(el, ctx) {
+      const s = ctx.state, n = sortB(filtered(ctx, { tab: true }).filter((r) => rule(r).group === "now"), "risk")[0];
+      if (!n) return false;
+      Object.assign(s, { tab: "now", sort: "risk" });
+      if (wideB()) s.cur = n.id; else { s.open = n.id; s.ret = "bq"; }
+      s.deal = false;
+    },
+    send(el, ctx) { const r = byId(ctx.state, +el.dataset.id); ctx.toast(`Opens the renewal draft for ${r.account}, to check it and add signers`); return false; },
+    remind(el, ctx) { ctx.toast(`Reminder sent to ${el.dataset.name}`); return false; },
+    draft(el, ctx) { const r = byId(ctx.state, +el.dataset.id); ctx.toast(`Opens the renewal draft for ${r.account}`); return false; },
+    full(el, ctx) { const r = byId(ctx.state, +el.dataset.id); ctx.toast(`Opens the ${lower(ctx.N.contract)} page for ${r.account}`); return false; },
+    openCase(el, ctx) { ctx.toast(`Opens the case "${el.dataset.s}"`); return false; },
+    tool(el, ctx) {
+      const N = ctx.N, n = filtered(ctx).length;
+      ctx.toast({
+        export: `Downloads the ${n} renewals in this view as a CSV file`,
+        campaign: `Opens the renewal campaign for the ${lower(N.accounts)} in this view`,
+        reminders: `The ${lower(N.account)} owner is emailed 90, 60 and 30 days before ${an(lower(N.contract))} ends, until a renewal is started`,
+        all: `Opens All ${lower(N.contracts)}`,
+      }[el.dataset.t]);
+    },
+    retry(el, ctx) { ctx.setView("data"); ctx.toast("Renewals loaded"); return false; },
+    jump(el, ctx) {
+      const i = +el.dataset.v, board = document.querySelector(".cboard"), col = board && board.querySelectorAll(".ccol")[i];
+      if (col) board.scrollTo({ left: col.offsetLeft - 12, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      ctx.state.jump = i;
+      document.querySelectorAll(".cjump .tab").forEach((b, k) => { b.classList.toggle("on", k === i); b.setAttribute("aria-selected", String(k === i)); });
+      return false;
+    },
+  };
+  const actions = {};
+  for (const [k, fn] of Object.entries(A)) {
+    actions[k] = (el, ctx, ev) => {
+      const hadMenu = !!ctx.state.menu;
+      if (k !== "menu") ctx.state.menu = null;
+      const r = fn(el, ctx, ev);
+      return r !== false || hadMenu;
+    };
+  }
+  actions.q = (el, ctx) => { ctx.state.q = el.value; return true; };
+  actions.__escape = (el, ctx) => {
+    const s = ctx.state;
+    if (s.menu) { const k = s.menu; s.menu = null; s.ret = k.kind === "row" ? `more${k.id}` : k.kind; return true; }
+    if (s.open != null) { s.open = null; return true; }
+    return false;
+  };
+  actions.__click = (el, ctx, ev) => {
+    const s = ctx.state;
+    let r = false;
+    if (s.menu && !ev.target.closest(".menu")) { s.menu = null; r = true; }
+    if (s.open != null && ev.target.classList && ev.target.classList.contains("scrim")) { s.open = null; r = true; }
+    return r;
+  };
+
+  function mounted(ctx) {
+    const s = ctx.state, stage = document.getElementById("stage");
+    const m = stage.querySelector(".rxm");
+    if (m && !m.contains(document.activeElement)) { const x = m.querySelector(".dlg__x"); if (x) x.focus({ preventScroll: true }); }
+    if (!m && s.ret) { const r = stage.querySelector(`[data-fk="${s.ret}"]`); if (r) r.focus({ preventScroll: true }); s.ret = null; }
+    if (s.kb) { const r = stage.querySelector(".brow.sel"); if (r) { r.focus({ preventScroll: true }); r.scrollIntoView({ block: "nearest" }); } s.kb = false; }
+    document.documentElement.style.overflow = s.open != null ? "hidden" : "";
+    // a menu that would run off the bottom of the window opens upwards instead (on a phone it is a bottom sheet)
+    const mn = stage.querySelector(".menu");
+    if (mn && matchMedia("(min-width: 721px)").matches) {
+      const b = mn.getBoundingClientRect(), host = mn.parentElement.getBoundingClientRect();
+      if (b.bottom > innerHeight - 8 && host.top - b.height - 8 > 60) { mn.style.top = "auto"; mn.style.bottom = "calc(100% + 6px)"; }
+    }
+    if (ctx.opt === "c" && ctx.view === "data") wireBoard(ctx, stage);
+  }
+
+  const ctx = BR.options({
+    page: "contracts",
+    title: "Renewals",
+    packs: ["b2b", "services"],
+    pick: "a",
+    chosen: ["a", "c"],
+    decision: "<b>A and C, behind a List | Board switch.</b> The list is A, Due by when; the board is C, Renewal board. The choice is kept in the URL (<code>?layout=board</code>).",
+    views: [{ key: "data", label: "With data" }, { key: "loading", label: "Loading" }, { key: "empty", label: "Empty" }, { key: "error", label: "Error" }],
+    state: (p) => ({ rows: clone(DATA[p]), q: "", owner: "all", bucket: null, stage: "all", tab: "now", sort: "risk", horizon: 90, menu: null, open: null, cur: null, ret: null, kb: false, deal: false, bx: 0, jump: 0 }),
+    options: [
+      {
+        key: "a", label: "A. Due by when", render: renderA,
+        note: (c) => `<b>A. Due by when.</b> The 90, 60 and 30 day marks become tiles with the value at stake in each, plus a Lapsed tile for ${E(lower(c.N.contracts))} that ended without a signed renewal; click a tile to show only that group. Every row with nothing started has a Start renewal button (try it, then Undo), cases show their severity, and a row opens the ${E(lower(c.N.contract))}, its cases and the renewal draft in a modal. New: lapsed ${E(lower(c.N.contracts))} stay on the list until renewed.`,
+      },
+      {
+        key: "b", label: "B. Risk first", render: renderB,
+        note: (c) => `<b>B. Risk first.</b> One list ranked by what needs doing: lapsed ${E(lower(c.N.contracts))}, open high or critical cases, then renewals with nothing started, each row saying why it is there. The selected one shows on the right with its cases and draft; use ↑ and ↓ to work down the list, or Start all on a tab. On a phone or tablet it opens as a sheet. New: the ranking rules (one table in code) and lapsed ${E(lower(c.N.contracts))}.`,
+      },
+      {
+        key: "c", label: "C. Renewal board", render: renderC,
+        note: (c) => `<b>C. Renewal board.</b> Columns follow the renewal draft: Not started, Draft, Out for signature and Signed, each with its count and value, so a stuck renewal is easy to spot. Start renewal moves a card to Draft (with Undo); Send and Remind act on the draft, and a card opens the ${E(lower(c.N.contract))}, its cases and the draft. Narrow it with Ends within 30, 60 or 90 days. New: lapsed ${E(lower(c.N.contracts))} sit at the top of their column in red.`,
+      },
+    ],
+    why: {
+      shot: "current/renewals.jpg",
+      problems: [
+        "<b>You cannot start a renewal from the list.</b> A row only opens the contract's own page, where Renew sits in the banner, so five renewals means five round trips away from the list. On dev one account already has a \"Copy of\" draft made with Duplicate, with the old dates, while this list still says Not started.",
+        "<b>\"Mark\" repeats \"Ends\", less clearly.</b> A black \"30 days\" pill sits next to \"in 9 days\", so a contract 9 days from its end looks the same as one 21 days out, and the column name means nothing to a new user.",
+        "<b>The two columns that matter look empty.</b> Open cases and Renewal print a grey \"None\" and \"Not started\" in small text on every row. A case, when there is one, is the same small text with a bold severity word, so a Critical case does not stand out.",
+        "<b>Nothing says what is at stake.</b> There is no total and no split by 30, 60 and 90 days; the only sum (\"K4.3M ending in 90 days\") is on the All contracts tab.",
+        "<b>A contract that lapses disappears.</b> The list takes only signed and active contracts whose end date is still ahead, so the day one ends it drops off, renewed or not. On dev a K1.8M agreement that ended on 12 Dec without a renewal now shows only as Expired under All contracts.",
+        "<b>The account name is printed twice.</b> Each row shows the account, then a title that starts with the same name (the account, then \"the account - Master Services Agreement\" under it).",
+        "<b>The copy ignores the industry pack, and the empty state has no action.</b> \"5 contracts end within 90 days\" and the empty state's \"Signed and active contracts\" are fixed words (a services firm calls them engagement letters), and the empty state offers no next step.",
+        "<b>The title jumps while loading.</b> The loading screen shows a bold \"Renewals\" heading with no section tabs, then the page swaps to \"Contracts\" with tabs when the data arrives.",
+        "<b>No search, owner or progress filter.</b> Fine with five rows, not with forty across several account managers.",
+      ],
+      keeps: "the Contracts section title and tabs, the white card with soft rows, soonest first inside each group, the 90, 60 and 30 day marks (shown as how close the end is, in ink for 30 days and red once it has passed, instead of a separate column), open cases with their severity, compact kwacha in lists and exact kwacha in the detail, the detail opening over the list instead of leaving it, the account owner, and loading, empty, no-results and error states (State buttons above).",
+      pick: "<b>A. Due by when.</b> It keeps the 90, 60 and 30 day language the reminder emails and the spec already use, but makes it carry meaning: what is due in each window and how much is not started. It adds the one missing group (lapsed) and a Start renewal button on every row, and needs no new data beyond keeping lapsed contracts in the query. B's ranking is worth adding later as a \"Needs you\" filter; C suits a legal team that chases signatures all day.",
+    },
+    actions,
+    mounted,
+  });
+
+  // keyboard: Enter or Space opens a focused row or card; ↑ and ↓ move through B's list; Tab stays inside the modal
+  document.addEventListener("keydown", (ev) => {
+    const t = ev.target;
+    if ((ev.key === "Enter" || ev.key === " ") && t && t.matches && t.matches("[data-act][tabindex]") && t.tagName !== "BUTTON") {
+      ev.preventDefault();
+      t.click();
+      return;
+    }
+    if (ev.key === "Tab") {
+      const m = document.querySelector("#stage .rxm");
+      if (!m) return;
+      const f = [...m.querySelectorAll("button, [href], input, [tabindex]:not([tabindex='-1'])")].filter((x) => !x.disabled && x.offsetParent !== null);
+      if (!f.length) return;
+      if (ev.shiftKey && document.activeElement === f[0]) { ev.preventDefault(); f[f.length - 1].focus(); }
+      else if (!ev.shiftKey && document.activeElement === f[f.length - 1]) { ev.preventDefault(); f[0].focus(); }
+      return;
+    }
+    if (ctx.opt !== "b" || ctx.view !== "data" || !wideB()) return;
+    if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+    if (t.closest && t.closest("input, textarea, .menu, .sw, .bpv")) return;
+    const s = ctx.state;
+    if (s.open != null) return;
+    const list = sortB(filtered(ctx), s.sort);
+    if (!list.length) return;
+    let i = list.findIndex((r) => r.id === (s.cur == null ? list[0].id : s.cur));
+    i = Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + (ev.key === "ArrowDown" ? 1 : -1)));
+    s.cur = list[i].id; s.kb = true; s.menu = null; s.deal = false;
+    ev.preventDefault();
+    ctx.rerender();
+  });
+  // B switches between the docked panel and the modal as the window crosses 1100px
+  let wasWide = wideB();
+  addEventListener("resize", () => {
+    const w = wideB();
+    if (w === wasWide) return;
+    wasWide = w;
+    if (ctx.opt === "b") { if (w && ctx.state.open != null) { ctx.state.cur = ctx.state.open; ctx.state.open = null; } ctx.rerender(); }
+  });
+})();
+</script>
+</body>
+</html>
