@@ -303,7 +303,8 @@ describe("each organisation's words", () => {
       team: "church office",
       records: "member records",
     });
-    expect(JSON.stringify(church)).not.toMatch(/compan/i);
+    // No text a visitor reads mentions a company (the field names do, the words do not).
+    expect(Object.values(church).join(" ")).not.toMatch(/compan/i);
   });
 
   it("follows the organisation's own words and who it serves", () => {
