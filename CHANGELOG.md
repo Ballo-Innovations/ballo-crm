@@ -9,6 +9,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- The leads table no longer runs 52px past its card (the Age column was cut off), shows each
+  lead's grade and reply-by time, and fits several leads on a phone screen instead of one and a
+  half. Changing a filter or closing a lead kept the team picked and the layout instead of
+  dropping them.
 - A call or meeting summary that had already been written for the same words is shown again
   instead of falling back to the transcript alone.
 - SMS and WhatsApp go to numbers in international form (260...). A number typed the local way,
@@ -30,6 +34,38 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   read-only organisation, or one that switched its website form off in Lead sources, shows a
   closed page. Plain `/enquiry` is BalloCRM's own form in the same layout. The company field is
   now optional. No schema change.
+
+- Leads, respond first (page review of 16 Dec 2026, option A): the leads list is sorted so the
+  lead owed a first reply comes first (past its reply-by time, then by reply-by time, then the
+  rest newest first, closed ones last). A lead's reply-by time is its own (E13-18) or 24 hours
+  after it came in, the rule of the managers' digest. Rows carry the fit grade and score, the
+  first-reply clock and when the first reply went. Status tabs with counts (All, New,
+  Contacted, Qualified, Nurture, Closed), an owner filter (`?owner=me|none`) and sorts (reply
+  first, best fit, newest) are in the URL. Quick changes from a row, a card or the bulk bar
+  (move, assign, mark contacted, assign to me) are audited and can be undone for 10 minutes
+  unless the lead changed since (`moveLeadAction`, `assignLeadAction`, `bulkLeadsAction`,
+  `undoLeadChangesAction`).
+
+- Leads list, "Respond first" (option A): a dark strip above the list counts the new leads
+  waiting for a first reply and the late ones, gives the month's median first reply and opens
+  the one to answer first. Each row shows the lead and contact, the fit grade ("Gold · 58" or
+  Not scored), the status, the first-reply clock (due in, overdue in red, or how fast it was
+  answered), how it came in, the owner (click to hand it on, or to take an unassigned one) and
+  its age. Hover a row to call, message or mark it as contacted; on a touch screen the row's
+  menu does the same. Tick rows to assign them to yourself, mark them contacted or add them to
+  a sequence, each with Undo. The columns follow the card's width, so the open drawer or a
+  phone turns each lead into a compact two-line card; menus open as bottom sheets on a phone.
+
+- Leads board, "Status board" (option B, `?layout=board`): New, Contacted, Qualified and
+  Nurture as columns, with the overdue count on New and the leads with no next step on
+  Contacted. Drag a card to change its status (with Undo); Nurture asks for a revisit date and
+  Disqualify for a reason, Convert opens the lead on its convert form. Converted and
+  disqualified leads, and rejected suggestions for reviewers, sit behind Closed. On a phone the
+  columns swipe one at a time and each card's menu moves it.
+
+- Demo data: the demo organisation's leads have fit scores and grades (one in six left
+  unscored), so the leads list's Fit column shows something before the lead engine scores
+  leads itself (E13-30). A rerun only fills in leads that have no score yet.
 
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on
