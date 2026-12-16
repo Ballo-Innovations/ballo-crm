@@ -1,7 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Briefcase, Download, Handshake, Plus, Target, Wallet } from "lucide-react";
+import {
+  Briefcase,
+  CalendarDays,
+  Columns3,
+  Download,
+  Handshake,
+  List,
+  Plus,
+  Target,
+  Wallet,
+} from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
 import { AppButton } from "@/components/shared/app-button";
@@ -18,6 +28,7 @@ import {
 } from "@/components/shared/page-states";
 import { GradeBadge, Pill, type Grade } from "@/components/shared/pills";
 import { useFormat } from "@/components/shared/organisation-locale";
+import { ViewSwitch, type ViewOption } from "@/components/shared/view-switch";
 import { cn } from "@/lib/utils";
 
 // Sample data: fictional companies only.
@@ -109,11 +120,18 @@ const COLUMNS: Column<Deal>[] = [
 
 const STATES = ["Loaded", "Loading", "Empty", "No results", "Error"] as const;
 
+const LAYOUTS: ViewOption<"list" | "board" | "calendar">[] = [
+  { key: "list", label: "List", icon: List },
+  { key: "board", label: "Board", icon: Columns3 },
+  { key: "calendar", label: "Calendar", icon: CalendarDays },
+];
+
 export function KitDemo() {
   const fmt = useFormat();
   const [openId, setOpenId] = useOpenParam();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [state, setState] = useState<(typeof STATES)[number]>("Loaded");
+  const [layout, setLayout] = useState<(typeof LAYOUTS)[number]["key"]>("list");
   const open = DEALS.find((d) => d.id === openId) ?? null;
   const total = DEALS.reduce((s, d) => s + d.value, 0);
 
@@ -160,6 +178,13 @@ export function KitDemo() {
           <GradeBadge grade="BRONZE" score={22} />
           <Pill>Negotiate</Pill>
           <Pill strong>Won</Pill>
+        </div>
+      </Section>
+
+      <Section title="View switch">
+        <div className="flex flex-wrap items-center gap-4">
+          <ViewSwitch options={LAYOUTS} value={layout} onChange={setLayout} />
+          <ViewSwitch options={LAYOUTS} value={layout} onChange={setLayout} compact />
         </div>
       </Section>
 

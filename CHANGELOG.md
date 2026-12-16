@@ -16,6 +16,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- One List | Board | Calendar | Week switch for every page that shows the same records more than
+  one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on
+  /kit). The choice is kept in the URL as `?layout=`.
+
 - Row-level security as a second wall between organisations (E21-18, supersedes E12-09). Every
   business table has a Postgres policy that shows and accepts only the rows of the organisation
   named in `app.organisation_id`. `tenantDb` runs each call in a transaction that steps down to
