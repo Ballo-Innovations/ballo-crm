@@ -15,6 +15,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   name when there is more than one, each funnel ending in won under that pipeline's name; lead to
   won adds them up. The funnel by date range follows one pipeline, the main one unless another is
   picked (a new Pipeline choice when there are several), and its dates read "15 Dec 2025".
+- Today's list (page review): "Lewis Chanda" no longer shows twice under People to contact. The
+  demo had two contacts with one name; every demo contact now has a name of their own and none
+  shares a user's name (a fresh seed shows it). A person entered twice, with the same name and
+  the same phone or the same name on the same account, is now one row.
 
 - A call or meeting summary that had already been written for the same words is shown again
   instead of falling back to the transcript alone.

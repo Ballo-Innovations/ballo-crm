@@ -44,6 +44,30 @@ export function sinceYesterday(c: ChangeCounts, words: { lead: Noun; deal: Noun 
   return lines;
 }
 
+const nameKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * One row per person (page review): the same name with the same phone, or the same name at the
+ * same account, is one person entered twice, so only the first (the more urgent) stays. Two
+ * people who only share a name both stay.
+ */
+export function onePerPerson<T extends Pick<BriefingItem, "name" | "phone" | "taskSubject">>(
+  items: readonly T[],
+): T[] {
+  const seen = new Set<string>();
+  return items.filter((i) => {
+    const name = nameKey(i.name);
+    const digits = i.phone?.replace(/\D/g, "") ?? "";
+    const keys = [
+      `${name}|${i.taskSubject.type}:${i.taskSubject.id}`,
+      ...(digits ? [`${name}|phone:${digits}`] : []),
+    ];
+    if (keys.some((k) => seen.has(k))) return false;
+    for (const k of keys) seen.add(k);
+    return true;
+  });
+}
+
 /** The items still on the list: not snoozed until later and not put aside for good. */
 export function activeItems<T extends { key: string }>(
   items: readonly T[],

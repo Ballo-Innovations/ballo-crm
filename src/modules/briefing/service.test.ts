@@ -7,6 +7,7 @@ import {
   activeItems,
   briefingFacts,
   briefingPrompt,
+  onePerPerson,
   sinceYesterday,
   templateSummary,
   type BriefingItem,
@@ -170,5 +171,46 @@ describe("today's tags", () => {
     expect(tones).toEqual(["danger", "ink", "soft"]);
     expect(TODAY_TAG.closing_deals).toEqual({ label: "Closing", tone: "ink" });
     expect(TODAY_TAG.stalled_deals).toEqual({ label: "Stalled", tone: "ink" });
+  });
+});
+
+// Page review: "Lewis Chanda" was on today's list twice. In the demo they were two people with
+// one name (the seed now gives every contact their own name); a person entered twice, with the
+// same name and the same phone, or the same name at the same account, is shown once.
+describe("one row per person", () => {
+  const person = (
+    id: string,
+    name: string,
+    phone: string | null,
+    account: string,
+  ): BriefingItem => ({
+    ...item(id, name, "Renewal in 30 days"),
+    phone,
+    taskSubject: { type: "account", id: account },
+  });
+
+  it("keeps the first of the same name and phone, written either way", () => {
+    const list = onePerPerson([
+      person("c1", "Lewis Chanda", "+260 97 123 4567", "acc-1"),
+      person("c2", "lewis  chanda", "+260971234567", "acc-2"),
+    ]);
+    expect(list.map((i) => i.id)).toEqual(["c1"]);
+  });
+
+  it("keeps the first of the same name at the same account", () => {
+    const list = onePerPerson([
+      person("c1", "Lewis Chanda", null, "acc-1"),
+      person("c2", "Lewis Chanda", "+260971234567", "acc-1"),
+    ]);
+    expect(list.map((i) => i.id)).toEqual(["c1"]);
+  });
+
+  it("keeps two people who only share a name", () => {
+    const list = onePerPerson([
+      person("c1", "Lewis Chanda", "+260971234567", "acc-1"),
+      person("c2", "Lewis Chanda", "+260955000111", "acc-2"),
+      person("c3", "Mary Phiri", "+260971234567", "acc-1"),
+    ]);
+    expect(list.map((i) => i.id)).toEqual(["c1", "c2", "c3"]);
   });
 });
