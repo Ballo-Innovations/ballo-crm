@@ -11,3 +11,8 @@ Which file to trust, in order:
    toasts, buttons, menus) the kit wins.
 5. **`*-options.html`**: the record of each decision. They contain **rejected** designs; never
    copy from them.
+
+6. **`page-review/`**: the page review of 16 Dec 2026 (Leads, Templates, Campaigns, Tasks,
+   Renewals, Key accounts, Sales kit, Enquiry form): a hub (`index.html`), one options page per
+   page with the chosen options marked ✓, and screenshots of each page before. Decisions are in
+   `../01-design-system.md`, "Page review".
