@@ -16,6 +16,17 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Leads, respond first (page review of 16 Dec 2026, option A): the leads list is sorted so the
+  lead owed a first reply comes first (past its reply-by time, then by reply-by time, then the
+  rest newest first, closed ones last). A lead's reply-by time is its own (E13-18) or 24 hours
+  after it came in, the rule of the managers' digest. Rows carry the fit grade and score, the
+  first-reply clock and when the first reply went. Status tabs with counts (All, New,
+  Contacted, Qualified, Nurture, Closed), an owner filter (`?owner=me|none`) and sorts (reply
+  first, best fit, newest) are in the URL. Quick changes from a row, a card or the bulk bar
+  (move, assign, mark contacted, assign to me) are audited and can be undone for 10 minutes
+  unless the lead changed since (`moveLeadAction`, `assignLeadAction`, `bulkLeadsAction`,
+  `undoLeadChangesAction`).
+
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on
   /kit). The choice is kept in the URL as `?layout=`.
