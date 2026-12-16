@@ -380,6 +380,7 @@ export default async function SalesDashboardPage({
         labels={STAGE_LABEL}
         locale={fmt}
         pipelineLabel={pipelineWord}
+        params={sp}
       />
 
       {live && (

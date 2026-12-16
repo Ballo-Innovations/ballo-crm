@@ -40,6 +40,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Insights and the Sales dashboard keep the page's other choices when one form or filter is
+  used: showing the win rates for other dates kept the calibration dates and the severity
+  filter, and the other way round, the severity pills kept both cards' dates, and the funnel's
+  filters and figures kept the team picked. Before, each dropped everything but its own. A date
+  field also shows the date the page is showing after a link changes it, instead of the one
+  picked before.
 - Products: the Sheets, Catalogue and prices and Unanswered questions tabs show again. On a long
   page the tab bar was squeezed to a thin line, so the other two views could not be reached.
 - Switches that are off are visible again on grey rows (Automations): the off track now uses

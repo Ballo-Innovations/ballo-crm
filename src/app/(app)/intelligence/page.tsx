@@ -94,7 +94,7 @@ export default async function IntelligencePage({
   const competitorCards = competitorsOn && (
     <>
       <HeadToHeadCard view={h2h} fmt={fmt} />
-      {winRates && <CompetitorWinRates view={winRates} />}
+      {winRates && <CompetitorWinRates view={winRates} params={params} />}
     </>
   );
   const winLossWords = {
@@ -160,6 +160,7 @@ export default async function IntelligencePage({
             accounts={accounts}
             severity={filter.severity}
             canDismiss={can(user, "records.edit")}
+            params={params}
           />
           {competitorCards && <div className="flex min-w-0 flex-col gap-4">{competitorCards}</div>}
         </div>
@@ -180,7 +181,7 @@ export default async function IntelligencePage({
       {feed === "error" && competitorCards}
       {risk && <RiskByRepCard view={risk} />}
       <WinLossCard view={winLoss} words={winLossWords} />
-      {calibrationView && <CalibrationReport view={calibrationView} />}
+      {calibrationView && <CalibrationReport view={calibrationView} params={params} />}
     </>
   );
 }

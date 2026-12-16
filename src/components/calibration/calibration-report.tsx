@@ -1,13 +1,26 @@
 import { DateField } from "@/components/shared/date-field";
+import { KeptParams } from "@/components/shared/kept-params";
+import type { PageParams } from "@/components/shared/page-params";
 import { pct, type CalibrationRow } from "@/modules/calibration/service";
 import type { CalibrationView } from "@/modules/calibration/types";
+
+/** The params this card's form sets; the page's others are carried through. */
+const OWN = ["calfrom", "calto"] as const;
 
 /**
  * Score calibration (E16-07), on Intelligence for managers and admins: did the grades and
  * scores match what was won and lost? It only shows the evidence; a change to the weights is a
- * change to the scoring spec, made by PR.
+ * change to the scoring spec, made by PR. Its range form carries the page's other choices (the
+ * win-rate dates, the severity filter) through.
  */
-export function CalibrationReport({ view }: { view: CalibrationView | "error" }) {
+export function CalibrationReport({
+  view,
+  params,
+}: {
+  view: CalibrationView | "error";
+  /** The page's search params, so submitting the range keeps the rest of the page. */
+  params?: PageParams;
+}) {
   return (
     <section
       aria-labelledby="calibration-h"
@@ -27,6 +40,7 @@ export function CalibrationReport({ view }: { view: CalibrationView | "error" })
         </div>
         {view !== "error" && (
           <form method="get" className="flex flex-wrap items-end gap-2 text-[13px] font-semibold">
+            <KeptParams params={params} own={OWN} />
             <DateField name="calfrom" label="From" defaultValue={view.fromIso} />
             <DateField name="calto" label="To" defaultValue={view.toIso} />
             <button type="submit" className="bg-ink text-shell h-10 rounded-full px-4">

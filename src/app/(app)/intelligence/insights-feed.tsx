@@ -9,6 +9,7 @@ import type { InsightSeverity } from "@prisma/client";
 import { notify } from "@/components/feedback/notify";
 import { SectorName } from "@/components/sectors/sectors-provider";
 import { EmptyState, ErrorState, NoResults } from "@/components/shared/page-states";
+import { hrefWith, otherParams, type PageParams } from "@/components/shared/page-params";
 import { cn } from "@/lib/utils";
 import { dismissInsightAction } from "@/modules/intelligence/actions";
 import { groupInsightsByAccount, type BoardAccount } from "@/modules/intelligence/insights/board";
@@ -27,7 +28,8 @@ export type BoardAccountView = BoardAccount & { atStakeLabel: string };
 /**
  * The insights feed (E5-06), grouped under the account each insight concerns (Insights tab,
  * design E): the severity filter in the URL, a link to the records, dismiss. Insights with no
- * account sit in "Across the business".
+ * account sit in "Across the business". The filter keeps the page's other choices (the cards'
+ * dates) in the URL.
  */
 export function InsightsFeed({
   items: all,
@@ -35,14 +37,20 @@ export function InsightsFeed({
   accounts,
   severity,
   canDismiss,
+  params = {},
 }: {
   items: InsightRow[];
   counts: Record<InsightSeverity, number>;
   accounts: BoardAccountView[];
   severity: InsightSeverity | null;
   canDismiss: boolean;
+  /** The page's search params, so the filter keeps the rest of the page. */
+  params?: PageParams;
 }) {
   const router = useRouter();
+  const keep = otherParams(params, ["severity"]);
+  const filterHref = (s: InsightSeverity | null) =>
+    hrefWith("/intelligence", keep, { severity: s?.toLowerCase() });
   const [, start] = useTransition();
   /** Dismissed here and not yet confirmed by the server: hidden at once. */
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -120,7 +128,7 @@ export function InsightsFeed({
       </div>
       <nav aria-label="Filter by severity" className="flex flex-wrap gap-1.5">
         <Link
-          href="/intelligence"
+          href={filterHref(null)}
           aria-current={severity === null ? "page" : undefined}
           className={cn(tab, severity === null ? "bg-ink text-shell" : "bg-soft hover:bg-line")}
         >
@@ -130,7 +138,7 @@ export function InsightsFeed({
         {ORDER.map((s) => (
           <Link
             key={s}
-            href={`/intelligence?severity=${s.toLowerCase()}`}
+            href={filterHref(s)}
             aria-current={severity === s ? "page" : undefined}
             className={cn(tab, severity === s ? "bg-ink text-shell" : "bg-soft hover:bg-line")}
           >
@@ -144,7 +152,7 @@ export function InsightsFeed({
         <NoResults
           title="No insights of this kind"
           text="Nothing is flagged at this severity right now."
-          onClear={() => router.push("/intelligence")}
+          onClear={() => router.push(filterHref(null))}
         />
       ) : (
         <div className="flex flex-col gap-3">

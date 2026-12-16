@@ -1,14 +1,27 @@
 import Link from "next/link";
 
 import { DateField } from "@/components/shared/date-field";
+import { KeptParams } from "@/components/shared/kept-params";
+import type { PageParams } from "@/components/shared/page-params";
 import { rateLabel } from "@/modules/competitors/service";
 import type { WinRatesView } from "@/modules/competitors/types";
 
+/** The params this card's form sets; the page's others are carried through. */
+const OWN = ["cfrom", "cto"] as const;
+
 /**
  * Intelligence (E15-07): win rate with and without each competitor, for closed deals whose
- * expected close date falls in the range. A plain GET form keeps the range in the URL.
+ * expected close date falls in the range. A plain GET form keeps the range in the URL, and
+ * carries the page's other choices (the calibration dates, the severity filter) through.
  */
-export function CompetitorWinRates({ view }: { view: WinRatesView | "error" }) {
+export function CompetitorWinRates({
+  view,
+  params,
+}: {
+  view: WinRatesView | "error";
+  /** The page's search params, so submitting the range keeps the rest of the page. */
+  params?: PageParams;
+}) {
   return (
     <section
       aria-labelledby="win-rates-h"
@@ -30,6 +43,7 @@ export function CompetitorWinRates({ view }: { view: WinRatesView | "error" }) {
         </div>
         {view !== "error" && (
           <form method="get" className="flex flex-wrap items-end gap-2 text-[13px] font-semibold">
+            <KeptParams params={params} own={OWN} />
             <DateField name="cfrom" label="From" defaultValue={view.fromIso} />
             <DateField name="cto" label="To" defaultValue={view.toIso} />
             <button type="submit" className="bg-ink text-shell h-10 rounded-full px-4">

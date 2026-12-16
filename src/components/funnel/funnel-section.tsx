@@ -4,6 +4,8 @@ import Link from "next/link";
 import { formatFor, type Formatter, type OrganisationLocale } from "@/lib/format";
 import { SectorOptions } from "@/components/sectors/sector-options";
 import { DateField } from "@/components/shared/date-field";
+import { KeptParams } from "@/components/shared/kept-params";
+import { hrefWith, otherParams, type PageParams } from "@/components/shared/page-params";
 import { formatRate } from "@/modules/dashboards/service";
 import { formatDays, formatHours } from "@/modules/funnel/service";
 import type { FunnelView } from "@/modules/funnel/types";
@@ -13,15 +15,25 @@ import { LEAD_STATUS_LABEL } from "@/modules/pipeline/types";
 const card = "bg-card rounded-card flex flex-col gap-4 p-4 md:p-[26px]";
 const field = "bg-soft h-10 rounded-full px-3 font-normal";
 
-/** The funnel's own URL params, so the rest of the dashboard's are left alone. */
-function linkTo(view: FunnelView, drill: string | null): string {
-  const q = new URLSearchParams({ ffrom: view.fromIso, fto: view.toIso });
-  if (view.ownerId) q.set("fowner", view.ownerId);
-  if (view.sector) q.set("fsector", view.sector);
-  if (view.source) q.set("fsource", view.source);
-  if (view.pipeline !== MAIN_PIPELINE) q.set("fpipeline", view.pipeline);
-  if (drill) q.set("fd", drill);
-  return `/dashboard/sales?${q.toString()}${drill ? "#funnel-records" : "#funnel-h"}`;
+/** The funnel's own URL params; the rest of the dashboard's (the team) are carried through. */
+const OWN = ["ffrom", "fto", "fowner", "fsector", "fsource", "fpipeline", "fd"] as const;
+
+/** A link to the funnel with its own params set, keeping the dashboard's others (`keep`). */
+function linkTo(view: FunnelView, drill: string | null, keep: [string, string][]): string {
+  return hrefWith(
+    "/dashboard/sales",
+    keep,
+    {
+      ffrom: view.fromIso,
+      fto: view.toIso,
+      fowner: view.ownerId,
+      fsector: view.sector,
+      fsource: view.source,
+      fpipeline: view.pipeline !== MAIN_PIPELINE ? view.pipeline : null,
+      fd: drill,
+    },
+    drill ? "#funnel-records" : "#funnel-h",
+  );
 }
 
 /**
@@ -35,6 +47,7 @@ export function FunnelSection({
   labels,
   locale,
   pipelineLabel = "Pipeline",
+  params,
 }: {
   view: FunnelView | "error";
   labels: Record<Stage, string>;
@@ -42,8 +55,11 @@ export function FunnelSection({
   locale: OrganisationLocale;
   /** The organisation's word for a pipeline. */
   pipelineLabel?: string;
+  /** The dashboard's search params: the funnel's filters and links keep the others (the team). */
+  params?: PageParams;
 }) {
   const fmt = formatFor(locale);
+  const keep = otherParams(params ?? {}, OWN);
   // The followed pipeline's names, won and lost under its own.
   const names = view === "error" ? labels : { ...labels, ...view.stageNames };
   return (
@@ -62,7 +78,9 @@ export function FunnelSection({
             between the two dates, and what has happened to them since.
           </p>
         </div>
-        {view !== "error" && <FunnelFilters view={view} pipelineLabel={pipelineLabel} />}
+        {view !== "error" && (
+          <FunnelFilters view={view} pipelineLabel={pipelineLabel} params={params} />
+        )}
       </div>
       {view === "error" ? (
         <p className="text-danger text-sm" role="alert">
@@ -78,14 +96,24 @@ export function FunnelSection({
           . Try a wider range.
         </p>
       ) : (
-        <FunnelFigures view={view} labels={names} fmt={fmt} />
+        <FunnelFigures view={view} labels={names} fmt={fmt} keep={keep} />
       )}
-      {view !== "error" && view.drill && <FunnelRecords view={view} labels={names} fmt={fmt} />}
+      {view !== "error" && view.drill && (
+        <FunnelRecords view={view} labels={names} fmt={fmt} keep={keep} />
+      )}
     </section>
   );
 }
 
-function FunnelFilters({ view, pipelineLabel }: { view: FunnelView; pipelineLabel: string }) {
+function FunnelFilters({
+  view,
+  pipelineLabel,
+  params,
+}: {
+  view: FunnelView;
+  pipelineLabel: string;
+  params: PageParams | undefined;
+}) {
   return (
     <form
       method="get"
@@ -93,6 +121,7 @@ function FunnelFilters({ view, pipelineLabel }: { view: FunnelView; pipelineLabe
       aria-label="Funnel filters"
       className="flex flex-wrap items-end gap-2 text-[13px] font-semibold"
     >
+      <KeptParams params={params} own={OWN} />
       {view.pipelines.length > 1 && (
         <label className="flex flex-col gap-1">
           {pipelineLabel}
@@ -175,10 +204,12 @@ function FunnelFigures({
   view,
   labels,
   fmt,
+  keep,
 }: {
   view: FunnelView;
   labels: Record<Stage, string>;
   fmt: Formatter;
+  keep: [string, string][];
 }) {
   const widest = Math.max(1, ...view.conversion.map((s) => s.reached));
   const longest = Math.max(1, ...view.timeInStage.map((s) => s.medianDays ?? 0));
@@ -187,28 +218,28 @@ function FunnelFigures({
     <>
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <Figure
-          href={linkTo(view, "converted")}
+          href={linkTo(view, "converted", keep)}
           testId="lead-to-deal"
           label="Lead to deal"
           value={formatRate(view.leadToDeal.rate)}
           note={`${view.leadToDeal.converted} of ${view.leadToDeal.leads} leads`}
         />
         <Figure
-          href={linkTo(view, "won")}
+          href={linkTo(view, "won", keep)}
           testId="deal-to-won"
           label="Deal to won"
           value={formatRate(view.dealToWon.rate)}
           note={`${view.dealToWon.won} of ${view.dealToWon.deals} deals, ${view.dealToWon.lost} lost`}
         />
         <Figure
-          href={linkTo(view, "touched")}
+          href={linkTo(view, "touched", keep)}
           testId="first-touch"
           label="Lead to first touch"
           value={formatHours(view.firstTouch.medianHours)}
           note={`Median of ${view.firstTouch.touched} touched, ${view.firstTouch.untouched} waiting`}
         />
         <Figure
-          href={linkTo(view, "deals")}
+          href={linkTo(view, "deals", keep)}
           testId="deals-opened"
           label="Deals opened"
           value={String(view.dealToWon.deals)}
@@ -223,7 +254,7 @@ function FunnelFigures({
             {view.conversion.map((s, i) => (
               <li key={s.stage} data-conversion={s.stage}>
                 <Link
-                  href={linkTo(view, `reach:${s.stage}`)}
+                  href={linkTo(view, `reach:${s.stage}`, keep)}
                   className="group flex items-center gap-3"
                   aria-label={`${labels[s.stage]}: ${s.reached} deals${s.rate === null ? "" : `, ${formatRate(s.rate)} from the stage before`}`}
                 >
@@ -252,7 +283,7 @@ function FunnelFigures({
             {view.timeInStage.map((s) => (
               <li key={s.stage} data-stage-time={s.stage}>
                 <Link
-                  href={linkTo(view, `days:${s.stage}`)}
+                  href={linkTo(view, `days:${s.stage}`, keep)}
                   className="group flex items-center gap-3"
                   aria-label={`${labels[s.stage]}: median ${formatDays(s.medianDays)} over ${s.deals} deals`}
                 >
@@ -354,7 +385,10 @@ function FunnelFigures({
                     className="border-line border-b last:border-0"
                   >
                     <th scope="row" className="py-2 text-left font-semibold">
-                      <Link href={linkTo(view, `reason:${r.reason}`)} className="hover:underline">
+                      <Link
+                        href={linkTo(view, `reason:${r.reason}`, keep)}
+                        className="hover:underline"
+                      >
                         {r.reason}
                       </Link>
                     </th>
@@ -375,10 +409,12 @@ function FunnelRecords({
   view,
   labels,
   fmt,
+  keep,
 }: {
   view: FunnelView;
   labels: Record<Stage, string>;
   fmt: Formatter;
+  keep: [string, string][];
 }) {
   const drill = view.drill!;
   return (
@@ -391,7 +427,7 @@ function FunnelRecords({
         <h3 className="text-sm font-semibold">
           {drill.title} <span className="text-mute font-normal">({drill.rows.length})</span>
         </h3>
-        <Link href={linkTo(view, null)} className="text-sm underline">
+        <Link href={linkTo(view, null, keep)} className="text-sm underline">
           Close list
         </Link>
       </div>
