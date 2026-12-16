@@ -175,6 +175,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- Dashboard, Team (page review): a column that is empty for everyone in view is left out (Target
+  and Attained while nobody has a target, Activity while nobody logged any, and so on). One line
+  says who has no target for the period, with Set targets for managers and admins, instead of
+  "No target" on every row. The page leads with who has the most stale deals, and the figures
+  use the organisation's word for a deal.
+
 - WhatsApp Business connects through BalloAds: the Connect button in Settings > Messaging >
   WhatsApp runs BalloAds' Meta Embedded Signup for the workspace, BalloAds keeps the number's
   token and sends the workspace's WhatsApp from it, and forwards replies and read receipts to the
