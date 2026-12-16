@@ -14,6 +14,8 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+import { addDays, buildPlan } from "../src/modules/studio/service";
+import { EMPTY_BRAND_KIT, type BrandKit } from "../src/modules/studio/types";
 import { STARTER_TEMPLATES, templateKey } from "../src/modules/templates/service";
 
 import { buildDemo, demoStageHistory, demoSubscriptionStart, SEED_TODAY } from "./seed-demo";
@@ -46,6 +48,49 @@ const DEMO_ORG = {
   industry:
     "Connectivity, data-centre and cloud services for banks, mines, government and large companies.",
 };
+/** The demo's brand kit (Content studio): fictional words for Luangwa Networks. */
+const DEMO_BRAND_KIT: BrandKit = {
+  ...EMPTY_BRAND_KIT,
+  tagline: "Business internet that stays up",
+  value:
+    "Fibre, data centre space and cloud for Zambian businesses, with local engineers on call day and night.",
+  tones: ["Friendly", "Professional", "Direct"],
+  avoidWords: ["cheap", "guaranteed", "unlimited"],
+  customers: "Banks, mines, schools and growing businesses in Lusaka and the Copperbelt",
+  headingFont: "Urbanist",
+  bodyFont: "Inter",
+  products: [
+    {
+      id: "demo-fibre",
+      name: "Dedicated Fibre Internet",
+      description: "A line of your own, the same speed up and down.",
+      price: "",
+      link: "",
+    },
+    {
+      id: "demo-colo",
+      name: "Colocation (rack)",
+      description: "Rack space in our Lusaka data centre, with power and cooling looked after.",
+      price: "",
+      link: "",
+    },
+  ],
+  good: [
+    {
+      id: "demo-good",
+      text: "Hi {{contact_first_name}}, your branch could be on fibre by month end. Reply YES and we will book a site survey.",
+      why: "Short, one clear next step",
+    },
+  ],
+  bad: [
+    {
+      id: "demo-bad",
+      text: "DON'T MISS OUT!!! Cheapest internet in town",
+      why: "Shouting, and cheapest undersells us",
+    },
+  ],
+};
+
 /** BalloCRM's own organisation: the "talk to sales" form writes its leads here (PLATFORM_ORG_SLUG). */
 const PLATFORM_ORG = { id: "org_ballo", name: "Ballo", slug: "ballo" };
 
@@ -257,6 +302,48 @@ async function main() {
       },
       update: {},
       create: template,
+    });
+  }
+
+  // Content studio: a brand kit and one content plan, so the studio is not empty in the demo.
+  // Added once: a kit or plans the team has since saved are left as they are.
+  const studio = await db.organisation.findUniqueOrThrow({
+    where: { id: DEMO_ORG.id },
+    select: { brandKit: true },
+  });
+  if (studio.brandKit === null) {
+    await db.organisation.update({
+      where: { id: DEMO_ORG.id },
+      data: { brandKit: DEMO_BRAND_KIT },
+    });
+  }
+  if (!(await db.contentPlan.count({ where: ORG }))) {
+    const plan = {
+      goal: "business fibre for market traders",
+      startsOn: addDays(SEED_TODAY.toISOString().slice(0, 10), 3),
+      days: 14,
+      count: 6,
+      channels: ["SMS", "WHATSAPP", "EMAIL"] as const,
+    };
+    await db.contentPlan.create({
+      data: {
+        goal: plan.goal,
+        startsOn: new Date(`${plan.startsOn}T00:00:00Z`),
+        days: plan.days,
+        channels: [...plan.channels],
+        createdById: users.get("admin@compass.zm") ?? null,
+        items: {
+          create: buildPlan({ ...plan, channels: [...plan.channels] }).map((i) => ({
+            position: i.position,
+            sendOn: new Date(`${i.sendOn}T00:00:00Z`),
+            channel: i.channel,
+            moment: i.moment,
+            rationale: i.rationale,
+            subject: i.subject,
+            body: i.body,
+          })),
+        },
+      },
     });
   }
 
