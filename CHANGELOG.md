@@ -33,6 +33,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   Agro", "kabwe-valley-university-test-2"; never "Testimony Church" or BalloCRM's own). Each row
   has its own menu (open, extend the trial, change the plan, suspend or reactivate), offering
   only what applies and running the same audited commands as the drawer.
+- Record type lists such as Sites (page review), for every record type: a field with a fixed set
+  of answers (a site's Status) reads as a pill, Linked to shows the linked record's avatar next
+  to its name, and a column no row on the page has filled in (Address today, or Linked to when
+  nothing is linked) is left out, with the next field taking its place.
 
 ### Fixed
 
