@@ -457,7 +457,7 @@ export function buildSalesDashboard(
   const funnel = shown.flatMap((p) => {
     const own = deals.filter((d) => pipelineOf(d) === p.key);
     const steps = funnelSteps(stagesOfPipeline(stageConfig, p.key, p));
-    const reached = steps.map(({ step }, i) =>
+    const reached = steps.map((_, i) =>
       i === 0
         ? own.length
         : own.filter((d) => steps.findIndex((f) => f.step === d.stage) >= i).length,
