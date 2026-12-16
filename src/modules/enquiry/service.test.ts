@@ -35,6 +35,7 @@ import {
   slotNote,
   slotView,
   whatsappLink,
+  withCallChange,
 } from "./service";
 import type { OfficeHours } from "./types";
 
@@ -423,6 +424,19 @@ describe("the call task and the lead's notes", () => {
     );
     expect(isCancelledByVisitor(cancelled)).toBe(true);
     expect(isCancelledByVisitor(note)).toBe(false);
+  });
+
+  it("changes the call request kept on the lead, and nothing else", () => {
+    const intake = { form: "enquiry", phone: "+260975550142", call: { when: "ASAP", status: "REQUESTED" } };
+    expect(withCallChange(intake, { status: "CANCELLED" })).toEqual({
+      form: "enquiry",
+      phone: "+260975550142",
+      call: { when: "ASAP", status: "CANCELLED" },
+    });
+    expect(intake.call.status).toBe("REQUESTED");
+    expect(withCallChange({ form: "enquiry" }, { status: "CANCELLED" })).toBeNull();
+    expect(withCallChange(null, { status: "CANCELLED" })).toBeNull();
+    expect(withCallChange([1, 2], { status: "CANCELLED" })).toBeNull();
   });
 
   it("adds the call time and the grade to the lead's notes", () => {

@@ -486,6 +486,18 @@ export function isCancelledByVisitor(note: string | null): boolean {
   return noteLine(note, NOTE_LINE.cancelled) !== null;
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The lead's intake with its call request changed; null when the lead did not come from one. */
+export function withCallChange(
+  intake: unknown,
+  change: Record<string, unknown>,
+): Record<string, unknown> | null {
+  if (!isRecord(intake) || !isRecord(intake.call)) return null;
+  return { ...intake, call: { ...intake.call, ...change } };
+}
+
 /** What a request adds to the lead's notes, besides their message: the call time, the grade. */
 export function enquiryLeadNote(input: {
   slot: Slot | null;

@@ -8,6 +8,7 @@ import { LeadChannel, Prisma } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
+import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { db as platformDb } from "@/lib/db";
 import { getOrganisationLocale } from "@/lib/organisation";
 import { FORM_CLOSED_MESSAGE, organisationAccess } from "@/lib/organisation-access";
@@ -15,6 +16,21 @@ import { tenantDb, type TenantClient } from "@/lib/tenant-db";
 import { assertCan } from "@/lib/rbac";
 import { fieldErrors, parseInput } from "@/lib/validation";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
+import { enquirySettings } from "@/modules/enquiry/queries";
+import {
+  AFTERNOON_GONE,
+  DEFAULT_OFFICE_HOURS,
+  asapSlot,
+  callSlot,
+  consentText,
+  enquiryLeadNote,
+  enquiryPhone,
+  replyBy,
+  sectionOfGrade,
+  slotView,
+} from "@/modules/enquiry/service";
+import type { EnquiryReceipt } from "@/modules/enquiry/types";
+import { DEFAULT_RESPONSE_MINUTES } from "@/modules/inbox/service";
 import { fireLeadEvent } from "@/modules/automation/engine";
 import { emitWebhookEvent } from "@/modules/webhooks/deliver";
 import { alertLeadOwner } from "@/modules/leadalerts/mutations";
@@ -68,6 +84,7 @@ import {
   apiLeadSchema,
   CHANNEL_LABEL,
   enquirySchema,
+  type EnquiryInput,
   type EnquiryResult,
   type IntakeItem,
   type IntakeOutcome,
@@ -129,6 +146,23 @@ function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
 }
 
+/**
+ * The first-reply time an item brings to the lead it joins: only when that lead has none and
+ * nobody has answered it yet, so an earlier promise is never pushed back.
+ */
+async function replyByFor(
+  db: TenantClient,
+  leadId: string,
+  item: IntakeItem,
+): Promise<{ slaDueAt?: Date }> {
+  if (!item.replyBy) return {};
+  const lead = await db.lead.findUnique({
+    where: { id: leadId },
+    select: { slaDueAt: true, firstTouchAt: true },
+  });
+  return lead && !lead.slaDueAt && !lead.firstTouchAt ? { slaDueAt: item.replyBy } : {};
+}
+
 /** Adds what a second item brings to the lead it joins: note, evidence, messages, ids. */
 async function joinLead(
   db: TenantClient,
@@ -150,6 +184,7 @@ async function joinLead(
     notes: appendNote(before.notes, add.notes),
     email: before.email ?? add.email,
     phone: before.phone ?? add.phone,
+    ...(await replyByFor(db, leadId, add.item)),
   };
   await withAudit(
     {
@@ -407,7 +442,11 @@ async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<Int
               contactId: contact.id,
               type: "NOTE",
               title: `${CHANNEL_LABEL[item.channel]} enquiry`,
-              body: item.message?.trim().slice(0, 5000) || null,
+              body:
+                [item.message?.trim(), item.note?.trim()]
+                  .filter(Boolean)
+                  .join("\n\n")
+                  .slice(0, 5000) || null,
               occurredAt: now,
               createdById: ctx.actor?.id ?? null,
               meta: { source: "lead-intake", channel: item.channel, channelRef },
@@ -471,6 +510,7 @@ async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<Int
       notes: appendNote(parked.notes, draft.notes),
       email: parked.email ?? draft.email,
       phone: parked.phone ?? draft.phone,
+      ...(await replyByFor(db, parked.id, item)),
     };
     await withAudit(
       {
@@ -527,7 +567,8 @@ async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<Int
       grade: null,
       fitFactors: null,
       enrichment: item.enrichment ? { ...item.enrichment } : {},
-      slaDueAt: null,
+      // The website form promises a reply by the team's response time (page review).
+      slaDueAt: item.replyBy ?? null,
       evidence: evidenceToAdd([], item.evidence, now),
       messages: messagesToStore(item, now),
       identities,
@@ -639,11 +680,35 @@ async function ingestLeadOnce(item: IntakeItem, ctx: IntakeContext): Promise<Int
 /** 5 enquiries per 10 minutes per caller; per process, in memory (as the webhooks). */
 const enquiryLimiter = createRateLimiter({ limit: 5, windowMs: 10 * 60_000 });
 
+/** What a bot that filled the honeypot is told: a person's kind of answer, with nothing behind it. */
+function decoyReceipt(form: EnquiryInput, now: Date): EnquiryReceipt {
+  const [minutes, hours, zone] = [DEFAULT_RESPONSE_MINUTES, DEFAULT_OFFICE_HOURS, DEFAULT_TIME_ZONE];
+  if (form.path === "email") {
+    return {
+      path: "email",
+      replyBy: replyBy(now, minutes, hours, zone).toISOString(),
+      email: form.email ?? "",
+    };
+  }
+  const slot = callSlot(form.when, now, minutes, hours, zone) ?? asapSlot(now, minutes, hours, zone);
+  return {
+    path: "call",
+    slot: slotView(slot),
+    phone: (form.phone && enquiryPhone(form.phone)) || "",
+    name: form.contactName,
+    token: null,
+  };
+}
+
 /**
  * An organisation's public website form (`/enquiry?org=<slug>`; plain `/enquiry` is BalloCRM's own
- * sales form). No sign-in, so instead of a role check it has a rate
- * limit per caller and a honeypot field; a filled honeypot gets the same "thanks" as a person,
- * so a bot learns nothing. The lead itself is written and audited by `ingestLead`.
+ * sales form), page review option C. No sign-in, so instead of a role check it has a rate limit
+ * per caller and a honeypot field; a filled honeypot gets the same kind of answer as a person,
+ * so a bot learns nothing. The lead itself is written and audited by `ingestLead`, its first
+ * reply due by the team's response time counted in opening hours (Lead.slaDueAt). "Call me back"
+ * also books a CALL task for the lead's owner at the time they picked, and answers with a token
+ * that lets them add a note, change the number or cancel (src/modules/enquiry). An organisation
+ * that switched its website form off (Settings, Lead sources) takes nothing, as a read-only one.
  */
 export async function submitWebsiteEnquiry(
   raw: unknown,
@@ -655,6 +720,8 @@ export async function submitWebsiteEnquiry(
     visitor?: string;
     now?: Date;
     limiter?: RateLimiter;
+    /** Signs a call request's token; the app's AUTH_SECRET by default. */
+    secret?: string;
   },
 ): Promise<EnquiryResult> {
   const now = opts.now ?? new Date();
@@ -677,7 +744,7 @@ export async function submitWebsiteEnquiry(
     };
   }
   const form = parsed.data;
-  if (form.website) return { ok: true };
+  if (form.website) return { ok: true, receipt: decoyReceipt(form, now) };
 
   // The slug names the organisation; this lookup is on the platform client because there is no
   // tenant until it resolves. An unknown or suspended one has no form to send to. One that is
@@ -694,21 +761,58 @@ export async function submitWebsiteEnquiry(
   if (access === "READ_ONLY") {
     return { ok: false, code: "FORBIDDEN", message: FORM_CLOSED_MESSAGE };
   }
+  const settings = await enquirySettings(organisation.id);
+  if (!settings.formOn) return { ok: false, code: "FORBIDDEN", message: FORM_CLOSED_MESSAGE };
+
+  const { timeZone, responseMinutes, hours } = settings;
+  const replyAt = replyBy(now, responseMinutes, hours, timeZone);
+  const slot = form.path === "call" ? callSlot(form.when, now, responseMinutes, hours, timeZone) : null;
+  if (form.path === "call" && !slot) {
+    return {
+      ok: false,
+      code: "VALIDATION",
+      message: "Check the highlighted fields.",
+      fields: { when: AFTERNOON_GONE },
+    };
+  }
+  // A call they asked for later than the response time is when the reply is due.
+  const due = slot && slot.dueAt > replyAt ? slot.dueAt : replyAt;
+  const phone = form.phone ? enquiryPhone(form.phone) : null;
+  const section = sectionOfGrade(form.grade)?.toLowerCase();
+  const sector = section
+    ? (settings.sectors.find((s) => !s.archived && s.name.toLowerCase() === section)?.key ?? null)
+    : null;
+  const consent = {
+    given: form.consent,
+    text: consentText(settings.words, settings.name),
+    at: now.toISOString(),
+  };
 
   const outcome = await ingestLead(
     {
       channel: "WEB_FORM",
-      company: form.company,
+      // Someone writing to a school or a church is a person: their name stands for the company.
+      company:
+        form.company ?? (settings.serves === "ORGANISATIONS" ? null : form.contactName),
       contactName: form.contactName,
-      email: form.email,
-      phone: form.phone,
-      message: form.message,
+      email: form.email ?? null,
+      phone,
+      message: form.message ?? null,
+      note: enquiryLeadNote({ slot, grade: form.grade, timeZone }),
+      replyBy: due,
+      sector,
       raw: {
-        company: form.company,
+        form: "enquiry",
+        reply: slot ? "CALL" : "EMAIL",
         contactName: form.contactName,
-        email: form.email,
-        phone: form.phone ?? null,
+        company: form.company ?? null,
+        email: form.email ?? null,
+        phone,
         message: form.message ?? null,
+        grade: form.grade ?? null,
+        consent,
+        replyBy: due.toISOString(),
+        ...(slot ? { call: { ...slotView(slot), status: "REQUESTED" } } : {}),
       },
     },
     { actor: null, organisationId: organisation.id, now },
@@ -719,7 +823,43 @@ export async function submitWebsiteEnquiry(
     const { claimFromIntake } = await import("@/modules/sitevisits/mutations");
     await claimFromIntake(organisation.id, opts.visitor, outcome, now);
   }
-  return { ok: true };
+  // A lead keeps the consent in its intake; a contact gets it on their record. Never for
+  // someone on the do-not-contact list (they get no lead and no contact change).
+  if (form.consent && outcome.kind === "EXISTING_CONTACT") {
+    await withAudit(
+      {
+        actor: null,
+        organisationId: organisation.id,
+        entity: "Contact",
+        entityId: outcome.contactId,
+        action: "UPDATE",
+        after: { consentMarketing: true, consentSource: "form:enquiry" },
+      },
+      () =>
+        tenantDb(organisation.id).contact.update({
+          where: { id: outcome.contactId },
+          data: { consentMarketing: true, consentAt: now, consentSource: "form:enquiry" },
+        }),
+    );
+  }
+  if (slot && phone) {
+    // Loaded here: booking the call goes through the tasks module, which reaches this one.
+    const { bookCallback } = await import("@/modules/enquiry/mutations");
+    const token = await bookCallback(
+      organisation.id,
+      outcome,
+      { name: form.contactName, phone, slot, timeZone },
+      { now, secret: opts.secret },
+    );
+    return {
+      ok: true,
+      receipt: { path: "call", slot: slotView(slot), phone, name: form.contactName, token },
+    };
+  }
+  return {
+    ok: true,
+    receipt: { path: "email", replyBy: due.toISOString(), email: form.email ?? "" },
+  };
 }
 
 /**
