@@ -375,16 +375,36 @@ export async function renewContract(user: SessionUser, id: string, input: unknow
     where: { id: String(id) },
     include: {
       template: { select: { body: true, version: true } },
-      renewal: { select: { id: true } },
+      renewal: { select: { id: true, status: true } },
       opportunity: { select: { productCodes: true } },
     },
   });
   if (!c) throw notFound();
   assertAction(c.status, "renew");
-  if (c.renewal) {
+  if (c.renewal && c.renewal.status !== "VOIDED") {
     throw new AppError(
       "CONFLICT",
       "This contract already has a renewal. Open it from the contract.",
+    );
+  }
+  // A voided renewal never happened: it lets go of the contract so a new one can start.
+  if (c.renewal) {
+    const voided = c.renewal.id;
+    await withAudit(
+      {
+        actor: user,
+        entity: "Contract",
+        entityId: voided,
+        action: "UPDATE",
+        before: { renews: c.id },
+        after: { renews: null },
+      },
+      () =>
+        db.contract.update({
+          where: { id: voided },
+          data: { renewedFromId: null },
+          select: { id: true },
+        }),
     );
   }
   const values = renewalValues(mergeOf(c.mergeData), c);
@@ -423,6 +443,8 @@ export async function renewContract(user: SessionUser, id: string, input: unknow
           accountId: c.accountId,
           templateId: c.templateId,
           renewedFromId: c.id,
+          // The renewal deal, when one was made, so the renewals page can point to it.
+          opportunityId,
           title: renewalTitle(c.title, start),
           status: "DRAFT",
           annualValue: c.annualValue,

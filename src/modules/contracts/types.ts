@@ -4,7 +4,7 @@
 // Types and zod schemas for this module. Enums come from Prisma - never string-literal
 // a stage, grade or role.
 
-import type { CaseSeverity } from "@prisma/client";
+import type { CaseSeverity, CaseStatus } from "@prisma/client";
 import { ContractStatus, Role } from "@prisma/client";
 import { z } from "zod";
 
@@ -219,6 +219,93 @@ export type RenewalRow = ContractRow & {
   /** E19-05: the account's open support cases, oldest first. */
   openCases?: { id: string; subject: string; severity: CaseSeverity }[];
   renewal: { id: string; status: ContractStatus } | null;
+};
+
+// ---------- The renewals page (page review, 16 Dec 2026) ----------
+
+/** Where a renewal has got, from the status of the renewal contract (`Contract.renewal`). */
+export type RenewalStage = "none" | "draft" | "out" | "signed";
+export const RENEWAL_STAGES: readonly RenewalStage[] = ["none", "draft", "out", "signed"];
+export const RENEWAL_STAGE_LABEL: Record<RenewalStage, string> = {
+  none: "Not started",
+  draft: "Draft",
+  out: "Out for signature",
+  signed: "Signed",
+};
+
+/** When a contract ends, as the list groups it: lapsed, then the 30, 60 and 90 day marks. */
+export type RenewalBucket = "late" | "30" | "60" | "90";
+export const RENEWAL_BUCKETS: readonly RenewalBucket[] = ["late", "30", "60", "90"];
+
+/** The list's progress filter: nothing started, a draft or out for signature, or signed. */
+export type RenewalProgress = "start" | "progress" | "done";
+
+/** One signer of a renewal draft, as the renewal modal shows them. */
+export type RenewalSignerView = {
+  id: string;
+  name: string;
+  order: number;
+  state: SignerView["state"];
+  sentAt: string | null;
+  viewedAt: string | null;
+  signedAt: string | null;
+};
+
+/** The renewal draft of a contract: the contract its `renewal` points at. */
+export type RenewalDraftView = {
+  id: string;
+  title: string;
+  status: ContractStatus;
+  startDate: string;
+  endDate: string;
+  createdAt: string;
+  /** The renewal deal made with it, when there was one. */
+  dealId: string | null;
+  /** When it went out for signature (the first signer's email). */
+  sentAt: string | null;
+  /** When the last signer signed. */
+  signedAt: string | null;
+  signers: RenewalSignerView[];
+};
+
+/** An open support case on the account, as the renewals page shows it. */
+export type RenewalCaseView = {
+  id: string;
+  subject: string;
+  severity: CaseSeverity;
+  status: CaseStatus;
+  openedAt: string;
+};
+
+/**
+ * One contract on the renewals page: signed or active and ending within 90 days, or ended
+ * without a signed renewal (lapsed), which stays until it is renewed.
+ */
+export type RenewalItem = {
+  id: string;
+  title: string;
+  status: ContractStatus;
+  accountId: string;
+  accountName: string;
+  templateName: string;
+  /** Minor units of the organisation's currency. */
+  annualValue: number;
+  startDate: string;
+  endDate: string;
+  /** Days until it ends: 0 on its last day, negative once it has ended. */
+  days: number;
+  bucket: RenewalBucket;
+  stage: RenewalStage;
+  /** The last 90/60/30 day reminder email the account owner had about it. */
+  notifiedMark: RenewalMark | null;
+  /** The account owner, who gets the 90, 60 and 30 day reminder emails. */
+  owner: { id: string; name: string };
+  /** The customer's signatory and their title, from the contract's own values. */
+  signatory: { name: string; title: string } | null;
+  /** The account's open support cases, the most severe first. */
+  cases: RenewalCaseView[];
+  /** The renewal draft; null when none was started or the last one was voided. */
+  renewal: RenewalDraftView | null;
 };
 
 /** What the public signing page needs: nothing about other signers' tokens. */

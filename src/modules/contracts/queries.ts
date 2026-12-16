@@ -28,9 +28,14 @@ import {
   extractMergeFields,
   prefillValues,
   renderContract,
+  onRenewalsPage,
+  renewalBucket,
   renewalMark,
+  renewalStage,
   renewalsDue,
   signingState,
+  sortCases,
+  sortRenewals,
   templateSummary,
   wordingDiffers,
   type ContractFilter,
@@ -42,6 +47,10 @@ import type {
   ContractEvent,
   ContractRow,
   MergeValues,
+  RenewalCaseView,
+  RenewalDraftView,
+  RenewalItem,
+  RenewalMark,
   RenewalRow,
   SigningView,
   TemplateDetail,
@@ -560,6 +569,149 @@ export async function listRenewals(user: SessionUser, now = new Date()): Promise
     openCases: cases.get(r.accountId) ?? [],
     renewal: r.renewal,
   }));
+}
+
+/** A renewal draft's signers as the renewals page needs them (their state needs the expiry). */
+const RENEWAL_DRAFT = {
+  id: true,
+  title: true,
+  status: true,
+  startDate: true,
+  endDate: true,
+  createdAt: true,
+  opportunityId: true,
+  signers: {
+    select: {
+      id: true,
+      name: true,
+      order: true,
+      signedAt: true,
+      sentAt: true,
+      viewedAt: true,
+      expiresAt: true,
+    },
+    orderBy: { order: "asc" },
+  },
+} satisfies Prisma.ContractSelect;
+
+/** Renewal drafts that are not signed: a contract that ended with one of these has lapsed. */
+const UNSIGNED_RENEWAL = ["DRAFT", "SENT", "PARTIALLY_SIGNED", "VOIDED"] as const;
+
+/**
+ * The renewals page (page review, 16 Dec 2026): signed and active contracts ending within 90
+ * days, and lapsed ones (ended without a signed renewal), which stay until they are renewed.
+ * Each comes with its renewal draft and signers, the account owner, the customer's signatory
+ * and the account's open support cases, the most severe first. Soonest end first.
+ */
+export async function listRenewalWork(user: SessionUser, now = new Date()): Promise<RenewalItem[]> {
+  const db = tenantDb(user.organisationId);
+  const rows = await db.contract.findMany({
+    where: {
+      AND: [
+        visible(user),
+        { status: { in: ["SIGNED", "ACTIVE", "EXPIRED"] } },
+        { endDate: { lte: new Date(now.getTime() + 91 * 86_400_000) } },
+        {
+          OR: [
+            { endDate: { gte: new Date(now.getTime() - 86_400_000) } },
+            { renewal: { is: null } },
+            { renewal: { status: { in: [...UNSIGNED_RENEWAL] } } },
+          ],
+        },
+      ],
+    },
+    select: {
+      ...ROW,
+      mergeData: true,
+      renewalNotifiedMark: true,
+      account: { select: { name: true, owner: { select: { id: true, name: true } } } },
+      renewal: { select: RENEWAL_DRAFT },
+    },
+  });
+  const items = rows.flatMap((c) => {
+    const days = daysUntil(c.endDate, now);
+    const stage = renewalStage(c.renewal?.status);
+    const bucket = renewalBucket(days);
+    if (!bucket || !onRenewalsPage({ status: c.status, days, stage })) return [];
+    return [{ c, days, stage, bucket }];
+  });
+  const cases = await openCaseDetails(db, [...new Set(items.map((i) => i.c.accountId))]);
+  return sortRenewals(
+    items.map(({ c, days, stage, bucket }): RenewalItem => {
+      const values = mergeOf(c.mergeData);
+      const signatory = values.customerSignatory?.trim();
+      const r = stage === "none" ? null : c.renewal;
+      return {
+        id: c.id,
+        title: c.title,
+        status: c.status,
+        accountId: c.accountId,
+        accountName: c.account.name,
+        templateName: c.template.name,
+        annualValue: c.annualValue,
+        startDate: c.startDate.toISOString(),
+        endDate: c.endDate.toISOString(),
+        days,
+        bucket,
+        stage,
+        notifiedMark: (c.renewalNotifiedMark as RenewalMark | null) ?? null,
+        owner: c.account.owner,
+        signatory: signatory
+          ? { name: signatory, title: values.customerTitle?.trim() ?? "" }
+          : null,
+        cases: cases.get(c.accountId) ?? [],
+        renewal: r ? renewalDraftView(r, now) : null,
+      };
+    }),
+  );
+}
+
+type RenewalDraftData = Prisma.ContractGetPayload<{ select: typeof RENEWAL_DRAFT }>;
+
+function renewalDraftView(r: RenewalDraftData, now: Date): RenewalDraftView {
+  const sent = r.signers.map((s) => s.sentAt).filter((d): d is Date => !!d);
+  const signed = r.signers.map((s) => s.signedAt).filter((d): d is Date => !!d);
+  const earliest = (ds: Date[]) => (ds.length ? new Date(Math.min(...ds.map(Number))) : null);
+  const latest = (ds: Date[]) => (ds.length ? new Date(Math.max(...ds.map(Number))) : null);
+  const iso = (d: Date | null) => d?.toISOString() ?? null;
+  return {
+    id: r.id,
+    title: r.title,
+    status: r.status,
+    startDate: r.startDate.toISOString(),
+    endDate: r.endDate.toISOString(),
+    createdAt: r.createdAt.toISOString(),
+    dealId: r.opportunityId,
+    sentAt: iso(earliest(sent)),
+    signedAt: renewalStage(r.status) === "signed" ? iso(latest(signed)) : null,
+    signers: r.signers.map((s) => ({
+      id: s.id,
+      name: s.name,
+      order: s.order,
+      state: signingState(s, r.status, r.signers, now),
+      sentAt: iso(s.sentAt),
+      viewedAt: iso(s.viewedAt),
+      signedAt: iso(s.signedAt),
+    })),
+  };
+}
+
+/** The accounts' open (not resolved) support cases, the most severe first, then the oldest. */
+async function openCaseDetails(
+  db: ReturnType<typeof tenantDb>,
+  accountIds: readonly string[],
+): Promise<Map<string, RenewalCaseView[]>> {
+  const out = new Map<string, RenewalCaseView[]>();
+  if (!accountIds.length) return out;
+  const open = await db.supportCase.findMany({
+    where: { accountId: { in: [...accountIds] }, status: { not: "RESOLVED" } },
+    select: { id: true, accountId: true, subject: true, severity: true, status: true, openedAt: true },
+  });
+  for (const { accountId, openedAt, ...c } of open) {
+    out.set(accountId, [...(out.get(accountId) ?? []), { ...c, openedAt: openedAt.toISOString() }]);
+  }
+  for (const [k, v] of out) out.set(k, sortCases(v));
+  return out;
 }
 
 /** The public signing page (no session): only this signer's own details. */

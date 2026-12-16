@@ -252,6 +252,17 @@ export function ContractPage({
     if (sending) sendBox.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [sending]);
 
+  // Send on the renewals page opens the draft here with `?send=1`: the send form opens once
+  // (after the same checks as the button), and the parameter leaves the address.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("send") !== "1") return;
+    url.searchParams.delete("send");
+    window.history.replaceState(null, "", url);
+    if (can("send")) startSend();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function act<T>(
     work: () => Promise<{ ok: true; data: T } | { ok: false; error: { message: string } }>,
     done: (data: T) => void,

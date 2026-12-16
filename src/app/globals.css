@@ -333,3 +333,29 @@
 [data-radix-popper-content-wrapper] .text-\[13px\] {
   font-size: 14px;
 }
+
+/*
+ * Menus open as bottom sheets on phones (design system, "Menus"): a kit menu
+ * (`src/components/shared/kit-menu.tsx`, `data-sheet-menu`) leaves its trigger and sits along
+ * the bottom of the screen, as wide as the screen less 8px each side.
+ */
+@media (max-width: 720px) {
+  [data-radix-popper-content-wrapper]:has(> [data-sheet-menu]) {
+    top: auto !important;
+    right: 8px !important;
+    bottom: 8px !important;
+    left: 8px !important;
+    min-width: 0 !important;
+    transform: none !important;
+  }
+  [data-sheet-menu] {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: 70dvh !important;
+    overflow-y: auto;
+    /* the rest of the screen dims behind the sheet */
+    box-shadow:
+      0 0 0 100vmax rgb(0 0 0 / 0.3),
+      0 18px 48px rgb(0 0 0 / 0.16) !important;
+  }
+}

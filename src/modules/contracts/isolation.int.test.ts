@@ -13,6 +13,7 @@ import {
   getContract,
   getSigningView,
   listContracts,
+  listRenewalWork,
   listRenewals,
   listTemplates,
   prefillFor,
@@ -228,6 +229,11 @@ describe("contract reads stay inside the organisation", () => {
   it("listRenewals shows only the organisation's own contracts", async () => {
     expect((await listRenewals(a.legal, NOW)).map((r) => r.id)).toEqual([a.renewalId]);
     expect((await listRenewals(b.legal, NOW)).map((r) => r.id)).toEqual([b.renewalId]);
+  });
+
+  it("the renewals page shows only the organisation's own contracts", async () => {
+    expect((await listRenewalWork(a.legal, NOW)).map((r) => r.id)).toEqual([a.renewalId]);
+    expect((await listRenewalWork(b.legal, NOW)).map((r) => r.id)).toEqual([b.renewalId]);
   });
 });
 
