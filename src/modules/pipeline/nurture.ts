@@ -94,14 +94,21 @@ export function statusFilter(selected: readonly LeadStatus[]): Prisma.LeadWhereI
     : { status: { not: LeadStatus.NURTURE } };
 }
 
-/** Newest first, except the nurture view (soonest revisit first) or when a sort is chosen. */
+/**
+ * Newest first, except the nurture view (soonest revisit first) or when a sort is chosen. Best
+ * fit is the highest fit score first (unscored last). Reply first is paged in groups by
+ * `listLeads`; inside a group, and anywhere else, it reads newest first.
+ */
 export function leadOrder(p: {
   status: readonly LeadStatus[];
   sort?: LeadSort;
 }): Prisma.LeadOrderByWithRelationInput[] {
   const onlyNurture = p.status.length === 1 && p.status[0] === LeadStatus.NURTURE;
   const sort = p.sort ?? (onlyNurture ? "revisit" : undefined);
-  if (!sort) return [{ createdAt: "desc" }, { id: "desc" }];
+  if (sort === "fit") {
+    return [{ fitScore: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }];
+  }
+  if (sort !== "revisit" && sort !== "-revisit") return [{ createdAt: "desc" }, { id: "desc" }];
   return [
     { revisitAt: { sort: sort === "revisit" ? "asc" : "desc", nulls: "last" } },
     { id: "desc" },

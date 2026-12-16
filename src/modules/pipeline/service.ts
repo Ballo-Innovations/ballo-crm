@@ -3,9 +3,15 @@
 //
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file.
 
+import { LeadStatus } from "@prisma/client";
 import type { CommitteeRole, LeadChannel, LeadKind, Role } from "@prisma/client";
+import { z } from "zod";
 
 import { DEFAULT_TIME_ZONE, toISODate } from "@/lib/dates";
+import { parseInput } from "@/lib/validation";
+import { FIRST_RESPONSE_HOURS } from "@/modules/leadalerts/service";
+
+import { nurtureInputSchema } from "./nurture";
 import { customParams, customParamsToQuery } from "@/modules/customfields/service";
 
 import { canEditRecord, mayAssignTo, scopeFor, type RbacUser } from "@/lib/rbac";
@@ -15,13 +21,21 @@ import {
   type BoardCard,
   type BoardColumn,
   type BoardParams,
+  CLOSED_LEAD_STATUSES,
   GRADES,
   KEY_COMMITTEE_ROLES,
   LEAD_CHANNELS,
+  LEAD_MOVE_STATUSES,
+  LEAD_OWNER_FILTERS,
   LEAD_SORTS,
   LEAD_STATUSES,
+  LEAD_TABS,
   WORKED_LEAD_STATUSES,
   type LeadListParams,
+  type LeadMoveStatus,
+  type LeadOwnerFilter,
+  type LeadSort,
+  type LeadTab,
   CLOSED_STAGES,
   DEFAULT_PIPELINES,
   DEFAULT_STAGES,
@@ -63,6 +77,7 @@ export function parseLeadListParams(
     status: list(raw.status, WORKED_LEAD_STATUSES),
     sector: list(raw.sector, sectorKeys),
     ...channelParam(list(raw.channel, LEAD_CHANNELS)),
+    ...ownerParam(first(raw.owner)),
     ...sortParam(first(raw.sort)),
     ...customParams(raw),
     page: int(first(raw.page), 1),
@@ -73,6 +88,12 @@ export function parseLeadListParams(
 /** The channel filter is left out of the params when empty, so old links stay the same. */
 function channelParam(channel: LeadChannel[]): Pick<LeadListParams, "channel"> {
   return channel.length ? { channel } : {};
+}
+
+/** The owner filter is left out unless it is one we know: `me` or `none` (the pool). */
+function ownerParam(raw: string | undefined): Pick<LeadListParams, "owner"> {
+  const owner = LEAD_OWNER_FILTERS.find((o) => o === raw);
+  return owner ? { owner } : {};
 }
 
 /** The sort is left out of the params unless it is one we know, as the channel filter is. */
@@ -87,6 +108,7 @@ export function leadListToQuery(p: LeadListParams): Record<string, string> {
   if (p.status.length) out.status = p.status.join(",");
   if (p.sector.length) out.sector = p.sector.join(",");
   if (p.channel?.length) out.channel = p.channel.join(",");
+  if (p.owner) out.owner = p.owner;
   if (p.sort) out.sort = p.sort;
   Object.assign(out, customParamsToQuery(p));
   if (p.page !== 1) out.page = String(p.page);
@@ -143,6 +165,313 @@ export function canEditLead(
   // A bounded manager edits the pool and their reporting line's leads (E18-02).
   if (scope === "all") return mayAssignTo(user, lead.ownerId);
   return scope === "own" && (lead.ownerId === null || lead.ownerId === user.id);
+}
+
+// ---------- Respond first and the status board (leads page review, 16 Dec 2026) ----------
+
+const MINUTE = 60_000;
+
+/**
+ * When a lead's first reply is due: its own time when the lead engine set one (E13-18), else
+ * FIRST_RESPONSE_HOURS after it came in, the same rule as the managers' daily digest.
+ */
+export function replyByAt(lead: { createdAt: Date; slaDueAt?: Date | null }): Date {
+  return lead.slaDueAt ?? new Date(lead.createdAt.getTime() + FIRST_RESPONSE_HOURS * 3_600_000);
+}
+
+/** A lead with no reply-by time of its own is late when it came in at or before this. */
+export function untimedLateBefore(now: Date): Date {
+  return new Date(now.getTime() - FIRST_RESPONSE_HOURS * 3_600_000);
+}
+
+/** A new lead that nobody has called, messaged or marked as contacted is owed a first reply. */
+export function owesReply(lead: { status: string; firstTouchAt?: Date | null }): boolean {
+  return lead.status === LeadStatus.NEW && !lead.firstTouchAt;
+}
+
+/** What the first-reply cell says about a lead. Minutes are whole and never negative. */
+export type ReplyState =
+  | { kind: "overdue"; minutes: number }
+  | { kind: "due"; minutes: number; soon: boolean }
+  | { kind: "revisit"; at: Date }
+  | { kind: "replied"; minutes: number }
+  | { kind: "none" };
+
+/** Within this many minutes of its reply-by time a new lead's countdown turns solid. */
+export const REPLY_SOON_MINUTES = 60;
+
+export function replyState(
+  lead: {
+    status: string;
+    createdAt: Date;
+    slaDueAt?: Date | null;
+    firstTouchAt?: Date | null;
+    revisitAt?: Date | null;
+  },
+  now: Date,
+): ReplyState {
+  if (owesReply(lead)) {
+    const ms = replyByAt(lead).getTime() - now.getTime();
+    if (ms <= 0) return { kind: "overdue", minutes: Math.max(1, Math.floor(-ms / MINUTE)) };
+    const minutes = Math.ceil(ms / MINUTE);
+    return { kind: "due", minutes, soon: minutes <= REPLY_SOON_MINUTES };
+  }
+  if (lead.status === LeadStatus.NURTURE && lead.revisitAt) {
+    return { kind: "revisit", at: lead.revisitAt };
+  }
+  if (lead.firstTouchAt) {
+    return { kind: "replied", minutes: replyMinutes(lead.createdAt, lead.firstTouchAt) };
+  }
+  return { kind: "none" };
+}
+
+/** Minutes from a lead coming in to its first reply. */
+export function replyMinutes(createdAt: Date, firstTouchAt: Date): number {
+  return Math.max(0, Math.round((firstTouchAt.getTime() - createdAt.getTime()) / MINUTE));
+}
+
+/** A length of time the short way: "45m", "2h 30m", "2h", "3d". */
+export function shortDuration(minutes: number): string {
+  const m = Math.abs(Math.round(minutes));
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  if (h < 24) return rest ? `${h}h ${rest}m` : `${h}h`;
+  return `${Math.floor(h / 24)}d`;
+}
+
+/** How long ago a lead came in, for the Age column: "5m", "3h", "12d". */
+export function compactAge(createdAt: Date, now: Date): string {
+  const m = Math.max(0, Math.floor((now.getTime() - createdAt.getTime()) / MINUTE));
+  if (m < 60) return `${m}m`;
+  if (m < 1440) return `${Math.floor(m / 60)}h`;
+  return `${Math.floor(m / 1440)}d`;
+}
+
+/** The middle value, the mean of the two middle ones for an even count; null for none. */
+export function median(values: readonly number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid]! : Math.round((sorted[mid - 1]! + sorted[mid]!) / 2);
+}
+
+/** Owed leads in reply order: the earliest reply-by first, newest first on a tie. */
+export function replyFirstOrder<T extends { id: string; createdAt: Date; slaDueAt?: Date | null }>(
+  leads: readonly T[],
+): T[] {
+  return [...leads].sort(
+    (a, b) =>
+      replyByAt(a).getTime() - replyByAt(b).getTime() ||
+      b.createdAt.getTime() - a.createdAt.getTime() ||
+      (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+  );
+}
+
+/**
+ * One page across groups shown one after another, each in its own order (owed a reply, then the
+ * rest): how many to skip and take from each group.
+ */
+export function pageAcrossGroups(
+  sizes: readonly number[],
+  skip: number,
+  take: number,
+): { skip: number; take: number }[] {
+  let start = Math.max(0, skip);
+  let left = Math.max(0, take);
+  return sizes.map((size) => {
+    const from = Math.min(start, size);
+    const count = Math.max(0, Math.min(size - from, left));
+    start = Math.max(0, start - size);
+    left -= count;
+    return { skip: from, take: count };
+  });
+}
+
+/** The sort the leads page shows: the one picked, else soonest revisit for nurture, else reply first. */
+export function leadPageSort(p: Pick<LeadListParams, "status" | "sort">): LeadSort {
+  if (p.sort) return p.sort;
+  return p.status.length === 1 && p.status[0] === LeadStatus.NURTURE ? "revisit" : "reply";
+}
+
+const TAB_STATUSES: Record<LeadTab, readonly LeadStatus[]> = {
+  ALL: [],
+  NEW: [LeadStatus.NEW],
+  CONTACTED: [LeadStatus.CONTACTED],
+  QUALIFIED: [LeadStatus.QUALIFIED],
+  NURTURE: [LeadStatus.NURTURE],
+  CLOSED: CLOSED_LEAD_STATUSES,
+};
+
+/** The statuses a tab lists; All is none (every worked status but nurture). */
+export function leadTabStatuses(tab: LeadTab): LeadStatus[] {
+  return [...TAB_STATUSES[tab]];
+}
+
+/** The tab a status filter is, or null for a mix no tab shows (an old link). */
+export function leadTabOf(status: readonly LeadStatus[]): LeadTab | null {
+  const key = (list: readonly LeadStatus[]) => [...new Set(list)].sort().join(",");
+  return LEAD_TABS.find((t) => key(TAB_STATUSES[t]) === key(status)) ?? null;
+}
+
+/** Each tab's count from the leads per status. */
+export function leadTabCounts(
+  byStatus: Partial<Record<LeadStatus, number>>,
+): Record<LeadTab, number> {
+  const n = (s: LeadStatus) => byStatus[s] ?? 0;
+  const closed = CLOSED_LEAD_STATUSES.reduce((sum, s) => sum + n(s), 0);
+  return {
+    ALL: n(LeadStatus.NEW) + n(LeadStatus.CONTACTED) + n(LeadStatus.QUALIFIED) + closed,
+    NEW: n(LeadStatus.NEW),
+    CONTACTED: n(LeadStatus.CONTACTED),
+    QUALIFIED: n(LeadStatus.QUALIFIED),
+    NURTURE: n(LeadStatus.NURTURE),
+    CLOSED: closed,
+  };
+}
+
+/** The fields a move, an owner change and their undo read and write. */
+export type LeadMoveFields = {
+  status: LeadStatus;
+  ownerId: string | null;
+  firstTouchAt: Date | null;
+  revisitAt: Date | null;
+  nurtureReason: string | null;
+  rejectedReason: string | null;
+};
+
+/** A move asked for, checked: nurture brings its date, disqualify its reason. */
+export type LeadMove =
+  | { status: typeof LeadStatus.NEW | typeof LeadStatus.CONTACTED | typeof LeadStatus.QUALIFIED }
+  | { status: typeof LeadStatus.NURTURE; revisitAt: Date; nurtureReason: string | null }
+  | { status: typeof LeadStatus.DISQUALIFIED; reason: string };
+
+const moveStatusSchema = z.object({
+  status: z.enum(LEAD_MOVE_STATUSES, {
+    error: "Pick New, Contacted, Qualified, Nurture or Disqualified.",
+  }),
+});
+
+const disqualifySchema = z.object({
+  reason: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() : ""),
+    z
+      .string()
+      .min(1, "Pick a reason, or say why in a few words.")
+      .max(300, "Keep the reason under 300 characters."),
+  ),
+});
+
+/**
+ * Reads a move from the list or the board. Nurture needs a revisit date after today (and may
+ * say why), disqualify needs a reason; the others need nothing more.
+ */
+export function parseLeadMove(raw: unknown, now: Date = new Date()): LeadMove {
+  const { status } = parseInput(moveStatusSchema, raw);
+  if (status === LeadStatus.NURTURE) {
+    return { status, ...parseInput(nurtureInputSchema(now), raw) };
+  }
+  if (status === LeadStatus.DISQUALIFIED) {
+    return { status, reason: parseInput(disqualifySchema, raw).reason };
+  }
+  return { status } as LeadMove;
+}
+
+/** Why a lead in this status cannot be moved from the list or the board; null when it can. */
+export function leadMoveBlock(status: LeadStatus): string | null {
+  if (status === LeadStatus.CONVERTED) return "This lead has been converted, so it stays closed.";
+  if (status === LeadStatus.SUGGESTED || status === LeadStatus.REJECTED) {
+    return "Review this suggestion in the review queue first.";
+  }
+  return null;
+}
+
+/**
+ * What a move writes. Contacted and Qualified mean someone has spoken to the lead, so its first
+ * reply is stamped when it has none. Leaving nurture clears the revisit date (the reason stays,
+ * as with Bring back); leaving disqualified clears the reason it was disqualified for.
+ */
+export function planLeadMove(
+  lead: Pick<LeadMoveFields, "status" | "firstTouchAt" | "rejectedReason">,
+  move: LeadMove,
+  now: Date,
+): Partial<LeadMoveFields> {
+  const data: Partial<LeadMoveFields> = { status: move.status };
+  const spokenTo = move.status === LeadStatus.CONTACTED || move.status === LeadStatus.QUALIFIED;
+  if (spokenTo && !lead.firstTouchAt) data.firstTouchAt = now;
+  if (move.status === LeadStatus.NURTURE) {
+    data.revisitAt = move.revisitAt;
+    data.nurtureReason = move.nurtureReason;
+  } else if (lead.status === LeadStatus.NURTURE) {
+    data.revisitAt = null;
+  }
+  if (move.status === LeadStatus.DISQUALIFIED) data.rejectedReason = move.reason;
+  else if (lead.status === LeadStatus.DISQUALIFIED && lead.rejectedReason) {
+    data.rejectedReason = null;
+  }
+  return data;
+}
+
+/** Marks the audit rows of quick changes from the list and the board, the ones Undo reverses. */
+export const LEAD_QUICK_CHANGE = "list";
+/** How long a quick change can be put back. */
+export const LEAD_UNDO_MINUTES = 10;
+
+const UNDO_FIELDS = [
+  "status",
+  "ownerId",
+  "firstTouchAt",
+  "revisitAt",
+  "nurtureReason",
+  "rejectedReason",
+] as const satisfies readonly (keyof LeadMoveFields)[];
+const DATE_FIELDS: ReadonlySet<string> = new Set(["firstTouchAt", "revisitAt"]);
+
+const asJson = (v: unknown) => (v instanceof Date ? v.toISOString() : (v ?? null));
+
+/**
+ * What putting a quick change back writes: the audit row's `before` values for the fields it
+ * changed. Null when the row is not a quick change, or when the lead no longer holds what the
+ * change set (someone changed it since), so a later edit is never overwritten.
+ */
+export function planLeadUndo(
+  current: LeadMoveFields,
+  before: unknown,
+  after: unknown,
+): Partial<LeadMoveFields> | null {
+  if (!isRecord(before) || !isRecord(after) || after.via !== LEAD_QUICK_CHANGE) return null;
+  const fields = UNDO_FIELDS.filter((f) => f in after);
+  if (!fields.length) return null;
+  if (fields.some((f) => asJson(current[f]) !== (after[f] ?? null))) return null;
+  const data: Record<string, unknown> = {};
+  for (const f of fields) {
+    const was = before[f] ?? null;
+    if (f === "status") {
+      if (!(LEAD_MOVE_STATUSES as readonly unknown[]).includes(was)) return null;
+      data.status = was;
+    } else if (DATE_FIELDS.has(f)) {
+      if (was !== null && (typeof was !== "string" || Number.isNaN(Date.parse(was)))) return null;
+      data[f] = was === null ? null : new Date(was);
+    } else {
+      if (was !== null && typeof was !== "string") return null;
+      data[f] = was;
+    }
+  }
+  return data as Partial<LeadMoveFields>;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** Whether a status can be a move's target (the board's columns and Disqualified). */
+export function isMoveStatus(status: string): status is LeadMoveStatus {
+  return (LEAD_MOVE_STATUSES as readonly string[]).includes(status);
+}
+
+/** The owner filter's words in a sentence: "yours", "unassigned". */
+export function ownerFilterLabel(owner: LeadOwnerFilter | undefined): string | null {
+  return owner === "me" ? "yours" : owner === "none" ? "unassigned" : null;
 }
 
 // ---------- Opportunities (E1-03) ----------

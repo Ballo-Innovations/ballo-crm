@@ -5,6 +5,7 @@
 import "server-only";
 
 import type { Prisma } from "@prisma/client";
+import { z } from "zod";
 
 import { withAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
@@ -54,6 +55,13 @@ import {
   firstOpenStage,
   hasStage,
   isOpenStage,
+  LEAD_QUICK_CHANGE,
+  LEAD_UNDO_MINUTES,
+  leadMoveBlock,
+  type LeadMoveFields,
+  parseLeadMove,
+  planLeadMove,
+  planLeadUndo,
   pipelineKeyFromName,
   pipelineOfStage,
   planStageSave,
@@ -69,6 +77,9 @@ import {
 import {
   activityInputSchema,
   convertLeadSchema,
+  leadAssignSchema,
+  leadBulkSchema,
+  leadIdsSchema,
   leadInputSchema,
   LOST_STAGE,
   MAIN_PIPELINE,
@@ -351,6 +362,199 @@ export async function returnDueNurtureLeads(
     await createNotification(organisationId, leadBackFromNurture(before, "date"), null);
   }
   return returned;
+}
+
+// ---------- Quick changes from the list and the board (leads page review) ----------
+
+const MOVE_FIELDS = {
+  id: true,
+  company: true,
+  status: true,
+  ownerId: true,
+  firstTouchAt: true,
+  revisitAt: true,
+  nurtureReason: true,
+  rejectedReason: true,
+} as const;
+
+type MovableLead = { id: string; company: string } & LeadMoveFields;
+
+/** The lead for a quick change, if the user can see it and may change it. */
+async function movableLead(user: SessionUser, leadId: string): Promise<MovableLead> {
+  const db = tenantDb(user.organisationId);
+  assertCan(user, "records.edit");
+  const lead = await db.lead.findFirst({
+    where: { AND: [await leadReadFilter(user), { id: leadId }] },
+    select: MOVE_FIELDS,
+  });
+  if (!lead) throw new AppError("NOT_FOUND", "That lead isn't available.");
+  const blocked = leadMoveBlock(lead.status);
+  if (blocked) throw new AppError("CONFLICT", blocked);
+  if (!canEditLead(user, { ownerId: lead.ownerId })) {
+    throw new AppError("FORBIDDEN", "Only the lead's owner or a manager can change it.");
+  }
+  return lead;
+}
+
+/**
+ * Saves a quick change with its audit row, marked as one so Undo can find it, and lets the
+ * automation rules and the new owner know.
+ */
+async function saveQuickChange(
+  user: SessionUser,
+  before: MovableLead,
+  data: Partial<LeadMoveFields>,
+  via: string = LEAD_QUICK_CHANGE,
+): Promise<MovableLead> {
+  const db = tenantDb(user.organisationId);
+  const after = await withAudit<MovableLead>(
+    {
+      actor: user,
+      entity: "Lead",
+      entityId: before.id,
+      action: "UPDATE",
+      before,
+      after: (l: MovableLead) => ({ ...l, via }),
+    },
+    () => db.lead.update({ where: { id: before.id }, data, select: MOVE_FIELDS }),
+  );
+  if (after.status !== before.status) {
+    await fireLeadEvent(user.organisationId, "LEAD_STATUS_CHANGED", after.id);
+  }
+  if (after.ownerId !== before.ownerId) {
+    await alertLeadOwner(user.organisationId, {
+      leadId: after.id,
+      reason: "ASSIGNED",
+      actorId: user.id,
+      bell: true,
+    });
+  }
+  return after;
+}
+
+/**
+ * Moves a lead to another status from the list or the board: New, Contacted, Qualified, Nurture
+ * (with a revisit date and, optionally, why) or Disqualified (with a reason). Contacted and
+ * Qualified stamp the first reply when there was none; an unowned lead a rep moves becomes
+ * theirs. A move to where the lead already is changes nothing.
+ */
+export async function moveLead(
+  user: SessionUser,
+  leadId: string,
+  raw: unknown,
+  now: Date = new Date(),
+): Promise<MovableLead> {
+  const before = await movableLead(user, leadId);
+  const move = parseLeadMove(raw, now);
+  if (move.status === before.status) return before;
+  const data = planLeadMove(before, move, now);
+  const ownerId = resolveLeadOwner(user, before.ownerId, undefined);
+  return saveQuickChange(
+    user,
+    before,
+    ownerId === before.ownerId ? data : { ...data, ownerId },
+  );
+}
+
+/**
+ * Gives a lead an owner, or sends it back to the pool (blank). Managers and admins may give it to
+ * anyone in their reach; a rep may only pick up an unassigned lead for themselves.
+ */
+export async function assignLead(
+  user: SessionUser,
+  leadId: string,
+  raw: unknown,
+): Promise<MovableLead> {
+  const db = tenantDb(user.organisationId);
+  const before = await movableLead(user, leadId);
+  const { ownerId: requested } = parseInput(leadAssignSchema, raw);
+  const ownerId = resolveLeadOwner(user, before.ownerId, requested);
+  if (ownerId !== requested) {
+    throw new AppError("FORBIDDEN", "Only a manager can give a lead to someone else.");
+  }
+  if (ownerId === before.ownerId) return before;
+  await assertCanOwnLead(db, ownerId);
+  return saveQuickChange(user, before, { ownerId });
+}
+
+/**
+ * The bulk bar: assign the ticked leads to the user, or mark the new ones as contacted. Each lead
+ * is checked on its own: one already that way is left as it is, and one the user cannot change
+ * (someone else's, closed, or gone since the list loaded) is skipped. Returns the ids that
+ * changed, which Undo takes back.
+ */
+export async function bulkLeads(
+  user: SessionUser,
+  raw: unknown,
+  now: Date = new Date(),
+): Promise<{ changed: string[]; unchanged: number; skipped: number }> {
+  assertCan(user, "records.edit");
+  const { ids, action } = parseInput(leadBulkSchema, raw);
+  const changed: string[] = [];
+  let unchanged = 0;
+  let skipped = 0;
+  for (const id of new Set(ids)) {
+    try {
+      const before = await movableLead(user, id);
+      const already = action === "assign_me" ? before.ownerId === user.id : before.status !== "NEW";
+      if (already) {
+        unchanged += 1;
+        continue;
+      }
+      if (action === "assign_me") await assignLead(user, id, { ownerId: user.id });
+      else await moveLead(user, id, { status: "CONTACTED" }, now);
+      changed.push(id);
+    } catch (err) {
+      if (!(err instanceof AppError) || err.code === "VALIDATION") throw err;
+      skipped += 1;
+    }
+  }
+  return { changed, unchanged, skipped };
+}
+
+/**
+ * Undo for quick changes: puts each lead back as it was before the user's last quick change to
+ * it, if that change was in the last few minutes and nothing has changed the lead since.
+ * Returns the ids put back.
+ */
+export async function undoLeadChanges(
+  user: SessionUser,
+  raw: unknown,
+  now: Date = new Date(),
+): Promise<{ undone: string[] }> {
+  const db = tenantDb(user.organisationId);
+  assertCan(user, "records.edit");
+  const ids = parseInput(z.object({ ids: leadIdsSchema }), raw).ids;
+  const since = new Date(now.getTime() - LEAD_UNDO_MINUTES * 60_000);
+  const undone: string[] = [];
+  for (const id of new Set(ids)) {
+    const last = await db.auditLog.findFirst({
+      where: { entity: "Lead", entityId: id },
+      orderBy: [{ at: "desc" }, { id: "desc" }],
+      select: { actorId: true, at: true, before: true, after: true },
+    });
+    if (!last || last.actorId !== user.id || last.at < since) continue;
+    let current: MovableLead;
+    try {
+      current = await movableLead(user, id);
+    } catch (err) {
+      if (err instanceof AppError) continue;
+      throw err;
+    }
+    const data = planLeadUndo(current, last.before, last.after);
+    if (!data) continue;
+    // The owner it had may have left the organisation since: then it stays where it is.
+    if (data.ownerId != null && data.ownerId !== current.ownerId) {
+      const stillHere = await assertCanOwnLead(db, data.ownerId).then(
+        () => true,
+        () => false,
+      );
+      if (!stillHere) continue;
+    }
+    await saveQuickChange(user, current, data, "undo");
+    undone.push(id);
+  }
+  return { undone };
 }
 
 // ---------- Opportunities (E1-03) ----------
