@@ -185,8 +185,9 @@ describe("acceptDraft", () => {
   });
 
   it("accepts a price the brand kit gives, and not one it does not", () => {
+    // Ends on a question, not a sign-off: the facts check reads only a finished text.
     const draft =
-      "Subject: Fibre 100\n\nHi {{contact_first_name}}, Fibre 100 is K4,500 a month. Shall we talk?\n\n{{sender_name}}";
+      "Subject: Fibre 100\n\nHi {{contact_first_name}}, Fibre 100 is K4,500 a month. Shall we talk?";
     const brand = { facts: ["Product: Fibre 100, K4,500 a month"], avoid: [] };
     expect(acceptDraft(draft, { ...facts, brand }).ok).toBe(true);
     expect(acceptDraft(draft, facts).ok).toBe(false);
