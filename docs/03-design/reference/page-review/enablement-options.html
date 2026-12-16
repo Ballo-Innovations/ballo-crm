@@ -1,0 +1,1506 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sales kit - options</title>
+<link rel="stylesheet" href="shared/app.css">
+<style>
+/* ---------- Sales kit options: page styles (mock only, not part of the app) ---------- */
+.small { font-size: 13px; }
+.ink { color: var(--ink); }
+.lbl { display: block; font-size: 12px; font-weight: 600; color: var(--mute); margin: 0 0 5px; letter-spacing: .01em; }
+.mi .mi__h { display: block; margin: 1px 0 0; font-size: 12px; font-weight: 500; color: var(--mute); white-space: normal; }
+.mi__grow { flex: 1; min-width: 0; }
+.mi--title { font-size: 12.5px; font-weight: 600; color: var(--mute); padding: 8px 12px 4px; cursor: default; white-space: normal; }
+.mi--title:hover { background: none; }
+.mi .av { background: var(--soft); }
+.menu--tall { max-height: 380px; overflow: auto; }
+.segn { font-size: 11.5px; font-weight: 700; background: var(--card); color: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 2px; }
+.seg button.on .segn { background: rgb(255 255 255 / .2); color: inherit; }
+:root[data-theme="dark"] .seg button.on .segn { background: rgb(0 0 0 / .15); }
+mark.hl { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.sx { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--mute); margin-right: -8px; flex: none; }
+.sx:hover { background: var(--line); color: var(--ink); }
+.sx svg.i { width: 14px; height: 14px; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill--any { color: var(--mute); }
+.fpl { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.kitq { flex: 1 1 220px; max-width: 320px; }
+.pbq { flex: 1 1 200px; max-width: 280px; }
+.kic { width: 40px; height: 40px; border-radius: 50%; background: var(--card); display: grid; place-items: center; flex: none; }
+.kic--lg { width: 48px; height: 48px; background: var(--soft); }
+.chip__x { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: inherit; margin-left: 2px; }
+.chip__x:hover { background: rgb(255 255 255 / .18); }
+.chip__x svg.i { width: 12px; height: 12px; }
+
+/* battlecard tiles (A) */
+.bcg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.bc { position: relative; background: var(--soft); border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; transition: background var(--t-fast); }
+.bc:hover { background: var(--line); }
+.bc .av { background: var(--card); }
+.bc__head { display: flex; align-items: flex-start; gap: 12px; }
+.bc__ti { flex: 1; min-width: 0; }
+.bc__name { font-size: 19px; font-weight: 600; text-align: left; letter-spacing: -.01em; line-height: 1.25; }
+.bc__name::after, .orow__q::after, .mrow__t::after, .rb__t::after, .brow__t::after, .dcard__t::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.bc__name:focus-visible, .orow__q:focus-visible, .mrow__t:focus-visible, .rb__t:focus-visible, .brow__t:focus-visible, .dcard__t:focus-visible { outline: none; }
+.bc:has(.bc__name:focus-visible), .orow:has(.orow__q:focus-visible), .mrow:has(.mrow__t:focus-visible), .rb:has(.rb__t:focus-visible), .brow:has(.brow__t:focus-visible), .dcard:has(.dcard__t:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
+.bc__meta { font-size: 13px; color: var(--mute); margin-top: 2px; }
+.bc .rel, .bc .btn, .orow__acts, .mrow__acts, .rb .btn, .rb .rel, .brow .rel, .brow .btn { position: relative; z-index: 1; }
+.bc__win { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+.bc__win .bar { flex: 1; background: var(--card); }
+.bc__how { background: var(--card); border-radius: 16px; padding: 12px 14px; font-size: 15px; line-height: 1.45; }
+.bc__cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.blist { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.45; }
+.blist li + li { margin-top: 3px; }
+.nlist { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.45; }
+.nlist li + li { margin-top: 3px; }
+.bc--sk { gap: 12px; }
+
+/* objection rows */
+.orows { display: flex; flex-direction: column; gap: 8px; }
+.orow { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; background: var(--soft); border-radius: 16px; padding: 14px 14px 14px 18px; transition: background var(--t-fast); }
+.orow:hover { background: var(--line); }
+.orow__q { font-size: 15px; font-weight: 600; text-align: left; line-height: 1.35; }
+.orow__a { margin: 4px 0 0; font-size: 13.5px; color: var(--mute); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.orow__for { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.orow__acts { display: flex; align-items: flex-start; gap: 6px; }
+
+/* discovery grid (A) */
+.gm { --gcols: minmax(180px, 1.4fr) repeat(4, minmax(0, 1fr)); }
+.gm__head, .gm__row { display: grid; grid-template-columns: var(--gcols); gap: 10px; align-items: center; }
+.gm__head { padding: 0 14px 8px 18px; font-size: 12.5px; color: var(--mute); }
+.gm__row { background: var(--soft); border-radius: 16px; padding: 10px 14px 10px 18px; min-height: 58px; }
+.gm__row + .gm__row { margin-top: 8px; }
+.gm__p { font-size: 14.5px; font-weight: 600; }
+.gcell { height: 36px; border-radius: 999px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; white-space: nowrap; }
+.gcell svg.i { width: 14px; height: 14px; }
+.gcell--on { background: var(--card); }
+.gcell--on:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.gcell--add { color: var(--mute); border: 1.5px dashed var(--bar2); }
+.gcell--add:hover { color: var(--ink); border-color: var(--ink); }
+
+/* material rows */
+.mrows { display: flex; flex-direction: column; gap: 8px; }
+.mrow { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) 230px auto; gap: 14px; align-items: center; background: var(--soft); border-radius: 16px; padding: 12px 14px 12px 16px; min-height: 66px; transition: background var(--t-fast); }
+.mrow:hover { background: var(--line); }
+.mrow__main { min-width: 0; }
+.mrow__t { display: block; font-weight: 600; font-size: 14.5px; text-align: left; line-height: 1.35; }
+.mrow__s { display: block; font-size: 12.5px; color: var(--mute); margin-top: 2px; overflow-wrap: anywhere; }
+.mrow__meta { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--mute); }
+.mrow__acts { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+
+/* dialogs */
+.kx { width: min(760px, 100%); }
+.kx--deal { width: min(820px, 100%); }
+.dlg__ti { flex: 1; min-width: 0; }
+.dlg__head h2 { line-height: 1.3; }
+.dlg__head > .av, .dlg__head > .kic { margin-top: -2px; }
+.kx__pills { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 4px; }
+.sec { margin-top: 18px; }
+.sec.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.sec__h { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.sec__h h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.box { background: var(--soft); border-radius: 18px; padding: 14px 16px; }
+.box.row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.quote { font-size: 15.5px; line-height: 1.55; }
+.ql { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ql li { display: flex; gap: 10px; align-items: center; background: var(--soft); border-radius: 14px; padding: 8px 8px 8px 14px; font-size: 14px; min-height: 48px; }
+.ql__n { font-weight: 700; color: var(--mute); width: 18px; flex: none; }
+.ql__t { flex: 1; min-width: 0; }
+.rec__r { display: grid; grid-template-columns: 150px minmax(0, 1fr) 96px; gap: 12px; align-items: center; font-size: 13.5px; padding: 4px 0; }
+.rec__r .num { text-align: right; }
+.mini { display: flex; flex-direction: column; gap: 6px; }
+.mini__r { display: flex; align-items: center; gap: 12px; background: var(--soft); border-radius: 14px; padding: 10px 14px; width: 100%; text-align: left; font-size: 14px; min-height: 54px; }
+button.mini__r:hover { background: var(--line); }
+.mini__r .av { background: var(--card); }
+.mini__r .grade--low, .orow .grade--low, .gap .grade--low { background: var(--card); }
+.mini__r .cell-main { flex: 1; }
+.kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.kv > div { background: var(--soft); border-radius: 16px; padding: 12px 14px; }
+.kv span { display: block; font-size: 12px; color: var(--mute); font-weight: 600; margin-bottom: 2px; }
+.kv b { font-weight: 600; font-size: 14px; }
+.note-box { display: flex; gap: 10px; align-items: flex-start; background: var(--soft); border-radius: 16px; padding: 12px 14px; font-size: 13.5px; color: var(--mute); margin-top: 16px; line-height: 1.45; }
+.note-box b { color: var(--ink); }
+.note-box svg.i { margin-top: 1px; color: var(--ink); }
+
+/* forms */
+.fg { display: flex; flex-direction: column; gap: 16px; }
+.fg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ff { min-width: 0; }
+.flabel { display: flex; align-items: baseline; gap: 8px; }
+.fcount { margin-left: auto; font-weight: 500; font-size: 12px; color: var(--mute); padding-right: 8px; font-variant-numeric: tabular-nums; }
+.fhint { font-size: 12.5px; color: var(--mute); margin: 6px 0 0 8px; line-height: 1.45; }
+.ferr { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--danger); margin: 6px 0 0 8px; font-weight: 500; }
+.ferr svg.i { width: 14px; height: 14px; }
+.field.bad { box-shadow: inset 0 0 0 1.5px var(--danger); }
+.selw { position: relative; display: block; }
+.selw select.field { appearance: none; -webkit-appearance: none; padding-right: 44px; cursor: pointer; }
+.selw > svg.i { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--mute); }
+.togs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tog { height: 34px; border-radius: 999px; padding: 0 13px; background: var(--soft); font-size: 13.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+.tog:hover { background: var(--line); }
+.tog.on { background: var(--ink); color: var(--shell); }
+.tog svg.i { width: 14px; height: 14px; }
+.filedrop { width: 100%; min-height: 84px; border-radius: 22px; border: 1.5px dashed var(--bar2); display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px; color: var(--mute); padding: 12px; }
+.filedrop b { color: var(--ink); }
+.filedrop:hover { background: var(--soft); }
+.filedrop.bad { border-color: var(--danger); }
+.filebox { display: flex; align-items: center; gap: 10px; background: var(--soft); border-radius: 18px; padding: 8px 8px 8px 16px; font-size: 14px; min-height: 50px; }
+.filebox .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.to { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mute); min-width: 0; overflow-wrap: anywhere; }
+
+/* ask the kit (B) */
+.ask { padding: 28px 30px 24px; }
+.ask__t { font-size: 22px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+.ask__s { margin: 4px 0 16px; color: var(--mute); font-size: 14px; }
+.bigq { height: 56px; padding: 0 14px 0 20px; }
+.bigq input { font-size: 16px; }
+.bigq > svg.i { width: 20px; height: 20px; }
+.scope { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+.scope .chip { max-width: 100%; }
+.try { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 14px; font-size: 13px; color: var(--mute); }
+.try > span { margin-right: 4px; }
+.try__b { height: 32px; border-radius: 999px; background: var(--soft); padding: 0 13px; font-size: 13.5px; color: var(--ink); font-weight: 500; }
+.try__b:hover { background: var(--line); }
+.btabs { margin-bottom: 18px; }
+.rgroup + .rgroup { margin-top: 22px; }
+.rgroup__h { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+.rgroup__h h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.rgroup__more { margin-left: auto; font-size: 13.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.rlist { display: flex; flex-direction: column; gap: 8px; }
+.rb { position: relative; background: var(--soft); border-radius: 16px; padding: 14px 16px; transition: background var(--t-fast); }
+.rb:hover { background: var(--line); }
+.rb .av, .rb .kic { background: var(--card); }
+.rb__head { display: flex; align-items: center; gap: 12px; }
+.rb__head .cell-main { flex: 1; }
+.rb__head .cell-main small { white-space: normal; }
+.rb__t { font-weight: 600; font-size: 15px; text-align: left; line-height: 1.35; }
+.rb__p { margin: 10px 0 0; font-size: 14px; line-height: 1.45; }
+.rb .nlist { margin-top: 10px; }
+.rb__m { margin: 8px 0 0; font-size: 13.5px; color: var(--mute); }
+.rb__m b { color: var(--ink); font-weight: 600; }
+.ov { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 26px; }
+.ov__sec + .ov__sec { margin-top: 22px; }
+
+/* gaps: asked but not answered (B, C) */
+.gaps { display: flex; flex-direction: column; gap: 8px; }
+.gap { background: var(--soft); border-radius: 16px; padding: 12px 14px 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.gap__t { font-size: 14px; min-width: 0; }
+.gap__t b { font-weight: 600; display: block; }
+.gap__t small { display: block; color: var(--mute); font-size: 12.5px; margin-top: 3px; }
+.gap__acts { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* pipeline board and the deal's Sales kit tab (C) */
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.bcol { background: color-mix(in srgb, var(--card) 55%, var(--main)); border-radius: 22px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.bcol__h { display: flex; align-items: center; gap: 8px; padding: 6px 6px 4px; font-size: 14.5px; }
+.bcol__h .sp { flex: 1; }
+.dcard { position: relative; background: var(--card); border-radius: 16px; padding: 12px 14px; transition: box-shadow var(--t-fast); }
+.dcard:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.dcard__t { font-weight: 600; font-size: 14.5px; text-align: left; line-height: 1.3; }
+.dcard small { display: block; color: var(--mute); font-size: 12.5px; margin-top: 2px; }
+.dcard__r { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.dcard__r .sp { flex: 1; }
+.vs { display: inline-flex; align-items: center; gap: 5px; height: 26px; border-radius: 999px; padding: 0 10px; font-size: 12.5px; font-weight: 500; background: var(--soft); margin-top: 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs svg.i { width: 13px; height: 13px; }
+.dtabs { margin: 0 0 4px; }
+.dtabs .tab svg.i { width: 15px; height: 15px; }
+.kitwhy { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; color: var(--mute); margin: 14px 0 0; }
+.kitwhy b { color: var(--ink); font-weight: 600; }
+.kitwhy svg.i { margin-top: 1px; width: 15px; height: 15px; }
+.ks { margin-top: 22px; }
+.ks__h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.ks__h h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.ks__h .sp { flex: 1; }
+.ks__sub { margin: 12px 0 6px 2px; }
+.ks__q { margin-bottom: 10px; }
+.ks__none { background: var(--soft); border-radius: 16px; padding: 12px 12px 12px 14px; font-size: 13.5px; color: var(--mute); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ks__none > span { flex: 1 1 220px; }
+.ks__none svg.i { color: var(--ink); }
+.ks__more { margin-top: 10px; font-size: 13.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.ksb { background: var(--soft); border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.ksb + .ksb { margin-top: 8px; }
+.ksb .av { background: var(--card); }
+.ksb__head { display: flex; align-items: center; gap: 12px; }
+.ksb__head .cell-main { flex: 1; }
+.ksb__head .cell-main small { white-space: normal; }
+.ksb__how { margin: 0; background: var(--card); border-radius: 14px; padding: 10px 14px; font-size: 14.5px; line-height: 1.45; }
+.ksb__cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.dq { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dq__i { display: flex; align-items: flex-start; gap: 12px; background: var(--soft); border-radius: 14px; padding: 10px 10px 10px 12px; }
+.dq__c { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--bar2); background: var(--card); font-size: 11px; font-weight: 700; color: var(--mute); flex: none; margin-top: 2px; }
+.dq__c svg.i { width: 13px; height: 13px; stroke-width: 3; }
+.dq__i.done .dq__c { background: var(--ink); color: var(--shell); box-shadow: none; }
+.dq__t { flex: 1; min-width: 0; font-size: 14px; padding-top: 4px; }
+.dq__t small { display: block; color: var(--mute); font-size: 13px; margin-top: 3px; }
+.dq__ed { margin-top: 8px; }
+.dq__ed textarea.field { min-height: 70px; background: var(--card); }
+.dq__acts { display: flex; gap: 6px; margin-top: 8px; }
+.sn { display: flex; flex-direction: column; gap: 6px; }
+.sn__r { display: flex; align-items: center; gap: 12px; background: var(--soft); border-radius: 14px; padding: 10px 10px 10px 12px; }
+.sn__r .cell-main { flex: 1; }
+.sn__r .cell-main b, .sn__r .cell-main small { white-space: normal; }
+.sn__acts { display: flex; gap: 6px; flex: none; }
+
+/* kit library (C) */
+.cov { --ccols: minmax(180px, 1.4fr) 140px 190px 140px 110px; }
+.cov--s { --ccols: minmax(180px, 1.4fr) 160px 160px 120px; }
+.cov__head, .cov__row { display: grid; grid-template-columns: var(--ccols); gap: 12px; align-items: center; }
+.cov__head { padding: 0 16px 8px 18px; font-size: 12.5px; color: var(--mute); }
+.cov__head .r, .cov__row .r { text-align: right; justify-self: end; }
+.cov__row { background: var(--soft); border-radius: 16px; padding: 10px 16px 10px 18px; min-height: 58px; }
+.cov__row + .cov__row { margin-top: 8px; }
+.cov__n { font-size: 14.5px; font-weight: 600; }
+.cov__c { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cbtn { height: 34px; border-radius: 999px; padding: 0 12px; background: var(--card); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cbtn:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.cbtn--none { background: none; color: var(--mute); border: 1.5px dashed var(--bar2); }
+.cbtn--none:hover { color: var(--ink); border-color: var(--ink); box-shadow: none; }
+.cbtn svg.i { width: 14px; height: 14px; }
+.cbtn__l { font-size: 12px; color: var(--mute); font-weight: 600; min-width: 74px; }
+.dots { display: flex; gap: 6px; align-items: center; }
+.sdot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+.sdot--on { background: var(--ink); color: var(--shell); }
+.sdot--off { border: 1.5px dashed var(--bar2); color: var(--mute); }
+.sdot:hover { outline: 2px solid var(--ink); outline-offset: 1px; }
+.cgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: start; }
+.cgrid > .card + .card { margin-top: 0; }
+.brows { display: flex; flex-direction: column; gap: 8px; }
+.brow { position: relative; display: flex; align-items: center; gap: 12px; background: var(--soft); border-radius: 16px; padding: 10px 10px 10px 14px; min-height: 60px; transition: background var(--t-fast); }
+.brow:hover { background: var(--line); }
+.brow .av { background: var(--card); }
+.brow .cell-main { flex: 1; }
+.brow__t { font-weight: 600; font-size: 14.5px; text-align: left; }
+
+/* skeletons */
+.sk-row { display: flex; align-items: center; gap: 16px; background: var(--soft); border-radius: 16px; padding: 0 18px; min-height: 66px; }
+.sk-col { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+.sk-box { background: var(--soft); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+
+@media (max-width: 1180px) {
+  .cov__head { display: none; }
+  .cov__row, .cov--s .cov__row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 8px; }
+  .cov__n { grid-column: 1 / -1; }
+  .cov__row .r { justify-self: start; text-align: left; }
+}
+@media (max-width: 1000px) {
+  .bcg { grid-template-columns: 1fr; }
+  .mrow { grid-template-columns: 40px minmax(0, 1fr); row-gap: 8px; }
+  .mrow__meta, .mrow__acts { grid-column: 2; justify-content: flex-start; }
+  .gm__head { display: none; }
+  .gm__row { grid-template-columns: 1fr 1fr; }
+  .gm__p { grid-column: 1 / -1; }
+  .gcell { width: 100%; justify-content: flex-start; }
+  .ov, .cgrid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  /* review chrome only: let the scrim cover the switcher so a bottom sheet is never hidden under it */
+  .sw { z-index: 55; }
+  .ph .btn--hero { width: 44px; padding: 0; justify-content: center; }
+  .ph .btn--hero .btn__label { display: none; }
+  .tb .search { flex: 1 1 100%; max-width: none; }
+  .tb .count { display: none; }
+  .bc { padding: 16px; }
+  .bc__cols, .ksb__cols, .sec.two, .fg2, .kv { grid-template-columns: 1fr; }
+  .orow { grid-template-columns: 1fr; padding: 14px; }
+  .orow__acts { justify-content: flex-start; }
+  .rec__r { grid-template-columns: 96px minmax(0, 1fr) 80px; }
+  .ask { padding: 20px 18px; }
+  .ask__t { font-size: 20px; }
+  .board { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; margin: 0 -12px; padding: 0 12px 8px; scrollbar-width: none; }
+  .board::-webkit-scrollbar { display: none; }
+  .bcol { flex: 0 0 84%; scroll-snap-align: start; }
+  .sn__r { flex-wrap: wrap; }
+  .sn__acts { width: 100%; justify-content: flex-end; }
+  .dlg__foot .btn--primary { flex: 1 1 100%; }
+  .dlg__foot .sp { display: none; }
+  .dq__i { flex-wrap: wrap; }
+  .ksb { padding: 14px; }
+  .cov__row, .cov--s .cov__row { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+}
+</style>
+</head>
+<body>
+<script src="shared/app.js"></script>
+<script>
+(function () {
+  "use strict";
+  const I = BR.icon, E = BR.esc, F = BR.fmt;
+
+  // ---------- sample data (fictional; fields from Competitor, Objection, DiscoveryGuide, DiscoveryAnswer, SalesAsset, KnowledgeGap) ----------
+  const STAGES = {
+    b2b: [["QUALIFY", "Qualify"], ["DISCOVER", "Discover"], ["PROPOSE", "Propose"], ["NEGOTIATE", "Negotiate"]],
+    services: [["ENQUIRY", "Enquiry"], ["SCOPING", "Scoping"], ["PROPOSAL", "Proposal"], ["NEGOTIATION", "Negotiation"]],
+  };
+  const ROLES = [["ECONOMIC_BUYER", "Economic buyer"], ["CHAMPION", "Champion"], ["TECHNICAL_BUYER", "Technical buyer"], ["PROCUREMENT", "Procurement"], ["USER", "User"], ["INFLUENCER", "Influencer"], ["BLOCKER", "Blocker"]];
+  const KINDS = [["CASE_STUDY", "Case study", "trophy"], ["DATASHEET", "Datasheet", "file"], ["PRESENTATION", "Presentation", "layers"], ["OTHER", "Other", "book"]];
+  const CHANNEL = { chat: "asked Brutus", draft: "asked while drafting a message", WHATSAPP: "asked on WhatsApp", EMAIL: "asked by email" };
+  const TODAY = "15 Dec 2026";
+  const G = (arr) => arr.map(([prod, stage, qs]) => ({ id: "g" + prod + stage, prod, stage, qs }));
+
+  const KIT = {
+    b2b: {
+      products: [["FIB", "Dedicated Fibre Internet"], ["MPLS", "MPLS / SD-WAN"], ["COLO", "Colocation (rack)"], ["CLOUD", "Cloud Compute (IaaS)"], ["DRAAS", "Disaster Recovery as a Service"], ["BACKUP", "Backup as a Service"], ["MSEC", "Managed Security / SOC"], ["VOICE", "SIP Trunking / Voice"]],
+      sectors: ["Banking", "Mining", "Telecoms", "Government", "NGO", "Retail", "Energy", "Education & health"],
+      comps: [
+        { id: "c1", name: "Kafue Wireless", active: true, won: 5, met: 9, by: [["Mining", 3, 4], ["Retail", 1, 3], ["Banking", 1, 2]], loss: ["Price", 3], upd: "8 Dec 2026",
+          strengths: "Low monthly price on wireless links.\nQuick to install outside Lusaka.",
+          weaknesses: "Shared wireless capacity slows at peak hours.\nNo on-site support after hours.",
+          positioning: "Lead with the uncontended fibre line and the four-hour fix time. Show the cost of an hour of downtime against the price gap.",
+          questions: "What happens to your branches when the link slows at month end?\nWho fixes it at 22:00 on a Saturday?" },
+        { id: "c2", name: "Zambezi Datacom", active: true, won: 2, met: 6, by: [["Banking", 1, 3], ["Government", 1, 3]], loss: ["Install date", 2], upd: "2 Dec 2026",
+          strengths: "Large footprint along the line of rail.\nBundles voice and data in one bill.",
+          weaknesses: "Long lead times for new sites.\nColocation is in a single building with no second site.",
+          positioning: "Offer the tour of both data-centre halls and the disaster recovery pairing. Quote the install date in writing.",
+          questions: "How long did your last new site take to go live?\nWhere do your backups go if the building is out?" },
+        { id: "c3", name: "Copperbelt Cloud", active: true, won: 4, met: 5, by: [["Mining", 2, 3], ["Banking", 2, 2]], loss: ["Price", 1], upd: "27 Nov 2026",
+          strengths: "Cheap storage per terabyte.\nStrong with mining companies on the Copperbelt.",
+          weaknesses: "No local support team in Lusaka.\nData is held outside Zambia.",
+          positioning: "Stress data held in-country and the local engineers. Pair backup with the dedicated line for a single support desk.",
+          questions: "Does your regulator need the data kept in Zambia?\nWho do you call when a restore fails?" },
+        { id: "c4", name: "Lusaka Linkup", active: false, won: 1, met: 3, by: [["Retail", 1, 3]], loss: ["Price", 2], upd: "2 Nov 2026",
+          strengths: "Cheap shared broadband for small offices.", weaknesses: "Stopped selling business lines in October 2026.",
+          positioning: "Offer their former customers a site survey and a fixed install date.", questions: "" },
+      ],
+      objs: [
+        { id: "o1", text: "Your price is higher than the wireless provider we use.", answer: "Our line is uncontended fibre, so the speed you buy is the speed you get at month end too. Compare the cost of one hour of downtime with the monthly difference: most customers find the line pays for itself after one outage.", prod: "FIB", sect: null, upd: "8 Dec 2026" },
+        { id: "o2", text: "We already have a contract with another provider.", answer: "Understood. When does it end? We can survey the site now and have the line ready to switch on the week your contract ends, so there is no gap and no double billing.", prod: null, sect: null, upd: "20 Nov 2026" },
+        { id: "o3", text: "We need to keep our data in Zambia.", answer: "Everything we host stays in our two Lusaka data-centre halls, and backups replicate between them, never abroad. We can put that in the contract.", prod: "CLOUD", sect: null, upd: "2 Dec 2026" },
+        { id: "o4", text: "The budget is already spent for this year.", answer: "We can sign now and start billing in your new budget year, or start with a smaller term and add sites later. Which would your finance team prefer?", prod: null, sect: null, upd: "14 Oct 2026" },
+        { id: "o5", text: "Our head office decides, not us.", answer: "Then let us help you make the case. We can prepare a one-page summary with the cost of downtime at your branch, and join a call with head office if that helps.", prod: null, sect: "Banking", upd: "30 Nov 2026" },
+        { id: "o6", text: "We tried disaster recovery before and the test failed.", answer: "Our recovery service includes two tested failovers a year, run with your team, with a written report each time. If a test fails, we fix it and test again at no charge.", prod: "DRAAS", sect: null, upd: "5 Nov 2026" },
+        { id: "o7", text: "Procurement rules mean we must run a tender.", answer: "That is fine. We can share our standard tender pack now: company documents, tax clearance and reference sites in your sector, so you can include us from the start.", prod: null, sect: "Government", upd: "18 Nov 2026" },
+        { id: "o8", text: "Mine sites are too remote for fibre.", answer: "Where fibre does not reach, we pair a licensed microwave link with satellite backup under one service level and one support desk.", prod: null, sect: "Mining", upd: "28 Oct 2026" },
+        { id: "o9", text: "Copperbelt Cloud stores a terabyte for less.", answer: "Ask what a failed restore costs them. Our backups stay in our two Lusaka halls with engineers on call, and every plan includes a test restore each quarter. Price the whole service, not the terabyte.", prod: "BACKUP", sect: null, upd: "11 Dec 2026" },
+        { id: "o10", text: "A four-hour fix time is a promise, not a guarantee.", answer: "It is written into the service level agreement, with a service credit in any month we miss it. We can show you last quarter's fix times for your area.", prod: "FIB", sect: null, upd: "1 Dec 2026" },
+      ],
+      guides: G([
+        ["FIB", "QUALIFY", ["How many sites need a line, and where are they?", "What do you use today, and what does it cost a month?", "When does your current contract end?"]],
+        ["FIB", "DISCOVER", ["What speed do you need at peak, and what for?", "What does an hour without the line cost you?", "Who signs off a connectivity change?", "Do you need a backup path if the main line fails?"]],
+        ["FIB", "PROPOSE", ["Which term suits your budget cycle: 12, 24 or 36 months?", "Is a site survey possible this month?"]],
+        ["MPLS", "DISCOVER", ["How many branches share data with head office?", "Which applications must stay up when a branch link fails?", "Who runs your network today, in house or a partner?"]],
+        ["COLO", "DISCOVER", ["How many racks, and how much power per rack?", "Do you need remote hands, and how often?", "Where is your disaster recovery site today?"]],
+        ["CLOUD", "DISCOVER", ["Which workloads are you thinking of moving first?", "Does your regulator need the data kept in Zambia?", "How do you size servers today?"]],
+        ["DRAAS", "DISCOVER", ["How long can you be down before it hurts: an hour, a day?", "How much data can you afford to lose?", "When did you last test a recovery?"]],
+        ["BACKUP", "DISCOVER", ["How much data do you back up today, and where to?", "How long must you keep backups?", "Who restores a file when someone deletes it?"]],
+        ["MSEC", "DISCOVER", ["Have you had a security incident in the last year?", "Who watches your firewall alerts after hours?", "Which standards do your auditors check against?"]],
+        ["VOICE", "DISCOVER", ["How many extensions and sites?", "Do calls need recording for compliance?", "What do you pay for calls a month today?"]],
+      ]),
+      mats: [
+        { id: "m1", title: "Copperhill Minerals: fibre and backup at four sites", kind: "CASE_STUDY", sect: "Mining", prods: ["FIB", "BACKUP"], roles: ["ECONOMIC_BUYER", "TECHNICAL_BUYER"], mime: "PDF", size: "1.8 MB", sent: 14, by: "Thandiwe Sakala", added: "12 Oct 2026", retired: false },
+        { id: "m2", title: "Dedicated Fibre Internet datasheet", kind: "DATASHEET", sect: null, prods: ["FIB"], roles: ["TECHNICAL_BUYER"], mime: "PDF", size: "420 KB", sent: 31, by: "Thandiwe Sakala", added: "3 Sep 2026", retired: false },
+        { id: "m3", title: "Branch network on MPLS: Chambeshi Credit Union", kind: "CASE_STUDY", sect: "Banking", prods: ["MPLS"], roles: ["ECONOMIC_BUYER"], mime: "PDF", size: "2.3 MB", sent: 12, by: "Thandiwe Sakala", added: "21 Sep 2026", retired: false },
+        { id: "m4", title: "How a disaster recovery test works", kind: "PRESENTATION", sect: null, prods: ["DRAAS"], roles: ["TECHNICAL_BUYER"], mime: "PowerPoint", size: "6.2 MB", sent: 9, by: "Chanda Mwila", added: "8 Oct 2026", retired: false },
+        { id: "m5", title: "Your data stays in Zambia: hosting factsheet", kind: "DATASHEET", sect: null, prods: ["CLOUD", "BACKUP"], roles: ["PROCUREMENT", "ECONOMIC_BUYER"], mime: "PDF", size: "610 KB", sent: 7, by: "Thandiwe Sakala", added: "2 Nov 2026", retired: false },
+        { id: "m6", title: "Tender pack: company documents and tax clearance", kind: "OTHER", sect: "Government", prods: [], roles: ["PROCUREMENT"], mime: "PDF", size: "3.4 MB", sent: 5, by: "Grace Chileshe", added: "16 Aug 2026", retired: false },
+        { id: "m7", title: "Managed security overview", kind: "PRESENTATION", sect: null, prods: ["MSEC"], roles: [], mime: "PowerPoint", size: "4.1 MB", sent: 2, by: "Chanda Mwila", added: "25 Nov 2026", retired: false },
+        { id: "m8", title: "2025 price list", kind: "OTHER", sect: null, prods: [], roles: [], mime: "Excel", size: "96 KB", sent: 22, by: "Natasha Mwanza", added: "6 Jan 2025", retired: true },
+      ],
+      deals: [
+        { id: "d1", acc: "Kitwe Smelting Works", name: "Fibre to 3 sites", dom: "kitwesmelting.co.zm", sect: "Mining", prods: ["FIB", "BACKUP"], stage: "DISCOVER", amt: 2400000, g: "GOLD", sc: 61, owner: "Natasha Mwanza", comps: ["c1"], next: "Site survey at the smelter, Thu 17 Dec 2026, 09:00",
+          contacts: [["Mwila Chanda", "Head of IT", "TECHNICAL_BUYER"], ["Grace Tembo", "Finance director", "ECONOMIC_BUYER"]],
+          ans: { "What speed do you need at peak, and what for?": "400 Mbps at shift change; the control room cannot drop.", "What does an hour without the line cost you?": "About K40,000 an hour in lost output, by their estimate." } },
+        { id: "d2", acc: "Zambezi Commercial Bank", name: "Branch MPLS", dom: "zambezicommercial.co.zm", sect: "Banking", prods: ["MPLS", "MSEC"], stage: "PROPOSE", amt: 3100000, g: "PLATINUM", sc: 78, owner: "Nkandu Tembo", comps: ["c2"], contacts: [["Chilufya Mumba", "Chief information officer", "ECONOMIC_BUYER"], ["Peter Sinkala", "Network manager", "TECHNICAL_BUYER"]], ans: {} },
+        { id: "d3", acc: "Kansenshi Town Board", name: "Cloud backup", dom: "kansenshiboard.co.zm", sect: "Government", prods: ["CLOUD", "BACKUP"], stage: "QUALIFY", amt: 960000, g: "SILVER", sc: 41, owner: "Mutale Banda", comps: ["c3", "c2"], contacts: [["Esther Phiri", "Town clerk", "ECONOMIC_BUYER"], ["Joseph Kunda", "Procurement officer", "PROCUREMENT"]], ans: {} },
+        { id: "d4", acc: "Mansa Grain Millers", name: "Fibre and voice", dom: "mansagrain.co.zm", sect: "Retail", prods: ["FIB", "VOICE"], stage: "NEGOTIATE", amt: 1400000, g: "GOLD", sc: 57, owner: "Natasha Mwanza", comps: ["c1"], contacts: [["Ruth Chola", "Operations manager", "CHAMPION"]], ans: {} },
+        { id: "d5", acc: "Chipata Clinics Trust", name: "Disaster recovery", dom: "chipataclinics.org.zm", sect: "Education & health", prods: ["DRAAS"], stage: "DISCOVER", amt: 1800000, g: "SILVER", sc: 44, owner: "Lombe Zulu", comps: [], contacts: [["Mary Banda", "Director", "ECONOMIC_BUYER"]], ans: {} },
+        { id: "d6", acc: "Solwezi Mine Services", name: "Site links", dom: "solwezimineservices.co.zm", sect: "Mining", prods: ["FIB", "MPLS"], stage: "PROPOSE", amt: 2900000, g: "GOLD", sc: 66, owner: "Nkandu Tembo", comps: ["c1", "c3"], contacts: [["Kelvin Mwape", "IT manager", "TECHNICAL_BUYER"]], ans: {} },
+        { id: "d7", acc: "Lusaka Print Hub", name: "Office fibre", dom: "lusakaprinthub.co.zm", sect: "Retail", prods: ["FIB"], stage: "QUALIFY", amt: 360000, g: "BRONZE", sc: 24, owner: "Mutale Banda", comps: ["c1"], contacts: [["Brian Zulu", "Owner", "ECONOMIC_BUYER"]], ans: {} },
+        { id: "d8", acc: "Kabwe Water Utility", name: "Colocation", dom: "kabwewater.co.zm", sect: "Government", prods: ["COLO"], stage: "NEGOTIATE", amt: 2100000, g: "GOLD", sc: 59, owner: "Lombe Zulu", comps: ["c2"], contacts: [["Agnes Mulenga", "ICT manager", "TECHNICAL_BUYER"]], ans: {} },
+      ],
+      gaps: [
+        { id: "k1", q: "Do you offer a 99.9% uptime guarantee on fibre?", ch: "chat", who: "Nkandu Tembo", times: 4, last: "14 Dec 2026", prod: "FIB" },
+        { id: "k2", q: "Can we pay for colocation in US dollars?", ch: "draft", who: "Mutale Banda", times: 2, last: "11 Dec 2026", prod: "COLO" },
+        { id: "k3", q: "Is there a discount for schools?", ch: "WHATSAPP", who: null, times: 3, last: "9 Dec 2026", prod: null },
+      ],
+      file: ["Kitwe-smelter-case-study.pdf", "PDF", "1.4 MB"],
+      try: [{ q: "too expensive" }, { q: "contract with another provider" }, { q: "data in Zambia" }, { q: "tender" }, { q: "Kafue Wireless", comp: true }],
+    },
+    services: {
+      products: [["AUDIT", "Statutory audit"], ["TAX", "Tax advisory"], ["PAYROLL", "Payroll outsourcing"], ["RISK", "Internal audit and risk"], ["DEAL", "Transaction advisory"], ["BOOKS", "Bookkeeping"]],
+      sectors: ["Banking", "Government", "NGO", "Retail", "Mining", "Energy"],
+      comps: [
+        { id: "s1", name: "Kabwata Chartered Accountants", active: true, won: 6, met: 10, by: [["Retail", 3, 4], ["NGO", 2, 3], ["Energy", 1, 3]], loss: ["Fees", 3], upd: "10 Dec 2026",
+          strengths: "Lowest audit fee in Lusaka for small companies.\nA partner many owners have known for years.",
+          weaknesses: "Small team, so fieldwork runs late at year end.\nNo payroll or tax advisory under one roof.",
+          positioning: "Agree a fixed fee with the scope in writing, and put the fieldwork dates in the engagement letter. Offer the tax health check in the same visit.",
+          questions: "When did your last audit sign off, and was it late?\nWho prepares your tax returns today?" },
+        { id: "s2", name: "Copperline Advisory", active: true, won: 2, met: 7, by: [["Mining", 1, 4], ["Banking", 1, 3]], loss: ["Timing", 2], upd: "4 Dec 2026",
+          strengths: "Former big-firm partners with mining experience.\nStrong in transaction work.",
+          weaknesses: "Bills by the hour, so the final invoice often grows.\nPartners pitch, then juniors do the work.",
+          positioning: "Quote a capped fee and name the team in the proposal. Show the Chongwe Sun Farms case, finished on the quoted fee.",
+          questions: "How did your last advisory invoice compare with the quote?\nWho from their side will actually do the work?" },
+        { id: "s3", name: "Kalulu Payroll Bureau", active: true, won: 3, met: 4, by: [["Energy", 2, 2], ["Retail", 1, 2]], loss: ["Fees", 1], upd: "28 Nov 2026",
+          strengths: "Cheap per payslip.\nQuick to set up.",
+          weaknesses: "Payroll only: no tax or pension returns.\nNo help when the tax office queries a return.",
+          positioning: "Show payslips, PAYE and pension returns handled by one team with a named contact. Set the price per payslip next to one late-filing penalty.",
+          questions: "Who files your PAYE and pension returns today?\nWhat happened the last time a return was queried?" },
+        { id: "s4", name: "Lusaka Ledger Partners", active: false, won: 2, met: 3, by: [["NGO", 2, 3]], loss: ["Fees", 1], upd: "3 Nov 2026",
+          strengths: "Long-standing NGO audit client list.", weaknesses: "Merged into Kabwata Chartered Accountants in October 2026.",
+          positioning: "Use the Kabwata battlecard for their former clients.", questions: "" },
+      ],
+      objs: [
+        { id: "so1", text: "Your audit fee is higher than our last auditor's.", answer: "Our fee is fixed and covers the whole scope in the engagement letter, so there are no extra bills for year-end adjustments. Ask what your last auditor charged in extras: most clients find the totals end up close.", prod: "AUDIT", sect: null, upd: "9 Dec 2026" },
+        { id: "so2", text: "Can you start with a smaller scope and add work later?", answer: "Yes. We can begin with the statutory audit and add the tax review once you have seen how we work. Each part has its own fee in the engagement letter, so nothing is bundled that you did not ask for.", prod: null, sect: null, upd: "1 Dec 2026" },
+        { id: "so3", text: "We cannot pay the whole fee up front.", answer: "We bill in three stages: planning, fieldwork and sign-off. Each invoice follows work you can see, and none falls due before that stage starts.", prod: null, sect: null, upd: "24 Nov 2026" },
+        { id: "so4", text: "Advisory firms always go over the quote.", answer: "We cap the fee in the engagement letter. If the scope grows, we agree the change with you in writing before any extra work starts, so the final invoice matches the quote.", prod: "DEAL", sect: null, upd: "19 Nov 2026" },
+        { id: "so5", text: "The donor wants an audit firm from their approved list.", answer: "We are on the approved lists of four donors and can send the letters with our proposal. We also report in the donor's own format, so your programme team does not redo the work.", prod: "AUDIT", sect: "NGO", upd: "12 Nov 2026" },
+        { id: "so6", text: "Our board wants a bigger firm.", answer: "Ask what the board needs from the firm: a clean opinion, signed on time, that lenders and donors accept. We can show last year's sign-off dates and references from boards they will know.", prod: "AUDIT", sect: null, upd: "3 Nov 2026" },
+        { id: "so7", text: "A payroll bureau is cheaper per payslip.", answer: "A bureau runs the payslips. We also file the PAYE and pension returns and answer when a return is queried, which is where the penalties come from. Compare the price with one late-filing penalty.", prod: "PAYROLL", sect: null, upd: "28 Nov 2026" },
+        { id: "so8", text: "Government rules mean we must run a tender.", answer: "That is fine. We can share our tender pack now: firm registration, tax clearance, practising certificates and references from public bodies, so you can include us from the start.", prod: null, sect: "Government", upd: "16 Oct 2026" },
+        { id: "so9", text: "We only need the books tidied before the audit.", answer: "Then bookkeeping for the last quarter is the right size. We tidy the ledgers, reconcile the bank accounts and hand a clean trial balance to your auditor.", prod: "BOOKS", sect: null, upd: "7 Dec 2026" },
+      ],
+      guides: G([
+        ["AUDIT", "ENQUIRY", ["When is your year end, and when must the accounts be signed?", "Who audited you last year, and why change?", "Who will approve our appointment?"]],
+        ["AUDIT", "SCOPING", ["How many entities and bank accounts are in scope?", "Do donors or lenders need their own reports?", "Which systems hold the ledgers?", "Were there any qualifications last year?"]],
+        ["AUDIT", "PROPOSAL", ["Which fieldwork dates suit your finance team?", "Should the fee be split into stages?"]],
+        ["TAX", "SCOPING", ["Which taxes do you file today, and who files them?", "Have you had a tax audit or query in the last three years?", "Do you trade across borders?"]],
+        ["PAYROLL", "ENQUIRY", ["How many staff are paid each month?", "Who runs payroll today?"]],
+        ["PAYROLL", "SCOPING", ["Do you pay weekly and monthly staff?", "Which allowances and loans run through payroll?", "Who approves the payroll before payment?"]],
+        ["RISK", "SCOPING", ["Who does internal audit report to?", "Which areas worry the audit committee most?", "Is there a risk register today?"]],
+        ["DEAL", "SCOPING", ["Are you buying, selling or raising money?", "What is the deadline for the deal?", "Who are the other advisers on the deal?"]],
+      ]),
+      mats: [
+        { id: "sm1", title: "Kalomo Water Trust: a donor audit signed off in six weeks", kind: "CASE_STUDY", sect: "NGO", prods: ["AUDIT"], roles: ["ECONOMIC_BUYER"], mime: "PDF", size: "1.2 MB", sent: 11, by: "Mercy Zulu", added: "14 Sep 2026", retired: false },
+        { id: "sm2", title: "Fixed-fee audit: what the fee covers", kind: "DATASHEET", sect: null, prods: ["AUDIT"], roles: ["ECONOMIC_BUYER", "PROCUREMENT"], mime: "PDF", size: "380 KB", sent: 26, by: "Bwalya Phiri", added: "2 Aug 2026", retired: false },
+        { id: "sm3", title: "Payroll for 1,200 staff: Chongwe Sun Farms", kind: "CASE_STUDY", sect: "Energy", prods: ["PAYROLL"], roles: ["ECONOMIC_BUYER"], mime: "PDF", size: "1.6 MB", sent: 8, by: "Mercy Zulu", added: "30 Oct 2026", retired: false },
+        { id: "sm4", title: "Tax health check: what we look at", kind: "DATASHEET", sect: null, prods: ["TAX"], roles: [], mime: "PDF", size: "290 KB", sent: 15, by: "Joseph Tembo", added: "9 Sep 2026", retired: false },
+        { id: "sm5", title: "Firm profile and team", kind: "PRESENTATION", sect: null, prods: [], roles: [], mime: "PowerPoint", size: "5.4 MB", sent: 19, by: "Bwalya Phiri", added: "11 Jul 2026", retired: false },
+        { id: "sm6", title: "Tender pack: registration, tax clearance and practising certificates", kind: "OTHER", sect: "Government", prods: [], roles: ["PROCUREMENT"], mime: "PDF", size: "2.9 MB", sent: 6, by: "Joseph Tembo", added: "20 Aug 2026", retired: false },
+        { id: "sm7", title: "Internal audit approach for public bodies", kind: "PRESENTATION", sect: "Government", prods: ["RISK"], roles: ["ECONOMIC_BUYER"], mime: "PowerPoint", size: "3.8 MB", sent: 3, by: "Mercy Zulu", added: "4 Dec 2026", retired: false },
+        { id: "sm8", title: "2025 fee schedule", kind: "OTHER", sect: null, prods: [], roles: [], mime: "Excel", size: "64 KB", sent: 17, by: "Bwalya Phiri", added: "8 Jan 2025", retired: true },
+      ],
+      deals: [
+        { id: "p1", acc: "Chilenje Flour Mills", name: "2026 statutory audit", dom: "chilenjeflour.co.zm", sect: "Retail", prods: ["AUDIT", "TAX"], stage: "SCOPING", amt: 480000, g: "GOLD", sc: 63, owner: "Bwalya Phiri", comps: ["s1"], next: "Scoping meeting with the finance team, Fri 18 Dec 2026, 10:00",
+          contacts: [["Natasha Lungu", "Finance manager", "ECONOMIC_BUYER"], ["Daniel Banda", "Accountant", "CHAMPION"]],
+          ans: { "How many entities and bank accounts are in scope?": "Two companies and nine bank accounts; the transport arm is new this year.", "Which systems hold the ledgers?": "An accounting package for the mill, spreadsheets for the transport arm." } },
+        { id: "p2", acc: "Masala Water Board", name: "Internal audit", dom: "masalawater.co.zm", sect: "Government", prods: ["RISK"], stage: "PROPOSAL", amt: 650000, g: "PLATINUM", sc: 76, owner: "Mercy Zulu", comps: ["s2"], contacts: [["Charles Musonda", "Board secretary", "ECONOMIC_BUYER"]], ans: {} },
+        { id: "p3", acc: "Kasempa Minerals", name: "Tax advisory", dom: "kasempaminerals.co.zm", sect: "Mining", prods: ["TAX"], stage: "ENQUIRY", amt: 320000, g: "SILVER", sc: 40, owner: "Joseph Tembo", comps: ["s2"], contacts: [["Annie Kaonga", "Chief financial officer", "ECONOMIC_BUYER"]], ans: {} },
+        { id: "p4", acc: "Chisamba Solar Farms", name: "Payroll", dom: "chisambasolar.co.zm", sect: "Energy", prods: ["PAYROLL", "TAX"], stage: "NEGOTIATION", amt: 280000, g: "GOLD", sc: 58, owner: "Bwalya Phiri", comps: ["s3"], contacts: [["Moses Chileshe", "HR manager", "CHAMPION"]], ans: {} },
+        { id: "p5", acc: "Chikondi Children's Trust", name: "Donor audit", dom: "chikondi.org.zm", sect: "NGO", prods: ["AUDIT"], stage: "SCOPING", amt: 210000, g: "SILVER", sc: 46, owner: "Mercy Zulu", comps: ["s1"], contacts: [["Faith Mwale", "Programme director", "ECONOMIC_BUYER"]], ans: {} },
+        { id: "p6", acc: "Mansa Retail Group", name: "Bookkeeping", dom: "mansaretail.co.zm", sect: "Retail", prods: ["BOOKS", "PAYROLL"], stage: "ENQUIRY", amt: 180000, g: "BRONZE", sc: 27, owner: "Joseph Tembo", comps: ["s3", "s1"], contacts: [["Victor Lungu", "Owner", "ECONOMIC_BUYER"]], ans: {} },
+        { id: "p7", acc: "Kitwe Building Society", name: "Transaction advisory", dom: "kitwebuildingsociety.co.zm", sect: "Banking", prods: ["DEAL"], stage: "PROPOSAL", amt: 950000, g: "GOLD", sc: 60, owner: "Bwalya Phiri", comps: [], contacts: [["Susan Mbewe", "Company secretary", "ECONOMIC_BUYER"]], ans: {} },
+        { id: "p8", acc: "Livingstone River Lodges", name: "Tax health check", dom: "riverlodges.co.zm", sect: "Retail", prods: ["TAX"], stage: "NEGOTIATION", amt: 150000, g: "SILVER", sc: 38, owner: "Mercy Zulu", comps: [], contacts: [["Paul Siame", "General manager", "ECONOMIC_BUYER"]], ans: {} },
+      ],
+      gaps: [
+        { id: "k1", q: "Do you charge for travel to Solwezi?", ch: "chat", who: "Mercy Zulu", times: 3, last: "14 Dec 2026", prod: "AUDIT" },
+        { id: "k2", q: "Can the fee be paid in US dollars?", ch: "draft", who: "Joseph Tembo", times: 2, last: "10 Dec 2026", prod: null },
+        { id: "k3", q: "Do you audit pension funds?", ch: "EMAIL", who: null, times: 1, last: "7 Dec 2026", prod: "AUDIT" },
+      ],
+      file: ["Chilenje-audit-plan.pdf", "PDF", "740 KB"],
+      try: [{ q: "audit fee" }, { q: "smaller scope" }, { q: "pay in stages" }, { q: "tender" }, { q: "Kabwata", comp: true }],
+    },
+  };
+
+  // ---------- helpers ----------
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const isMenu = (s, kind, id) => !!s.menu && s.menu.kind === kind && (id == null || s.menu.id === id);
+  const menu = (items, style, cls) => `<div class="menu${cls ? " " + cls : ""}" role="menu" style="${style || "right:0;top:calc(100% + 8px)"}">${items}</div>`;
+  const lines = (t) => String(t || "").split("\n").map((x) => x.trim()).filter(Boolean);
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "-");
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const lc = (x) => String(x).toLowerCase();
+  const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+  const first = (n) => n.split(" ")[0];
+  const an = (w) => (/^[aeiou]/i.test(w) ? "an " : "a ") + w;
+  const sk = (w, h, cls) => `<span class="skel${cls ? " " + cls : ""}" style="width:${w};height:${h}px"></span>`;
+  const roleName = (r) => (ROLES.find((x) => x[0] === r) || [r, r])[1];
+  const kindOf = (k) => KINDS.find((x) => x[0] === k) || KINDS[3];
+  const compsOn = (ctx) => ctx.view !== "nocomp";
+  let seq = 100;
+  const nid = (p) => p + ++seq;
+  /** The kit for this state, built on first use so the Empty state starts with nothing in it. */
+  function K(ctx) {
+    const s = ctx.state;
+    if (!s.kit) {
+      const k = clone(KIT[ctx.packKey]);
+      if (ctx.view === "empty") { k.comps = []; k.objs = []; k.guides = []; k.mats = []; }
+      s.kit = k;
+    }
+    return s.kit;
+  }
+  const pn = (k, code) => { const p = k.products.find((x) => x[0] === code); return p ? p[1] : code; };
+  const stn = (ctx, key) => { const x = STAGES[ctx.packKey].find((y) => y[0] === key); return x ? x[1] : key; };
+  const compOf = (k, id) => k.comps.find((c) => c.id === id);
+  const objOf = (k, id) => k.objs.find((o) => o.id === id);
+  const guideOf = (k, id) => k.guides.find((g) => g.id === id);
+  const matOf = (k, id) => k.mats.find((m) => m.id === id);
+  const dealOf = (k, id) => k.deals.find((d) => d.id === id);
+  const dealsWith = (k, c) => k.deals.filter((d) => d.comps.includes(c.id));
+  const dealComps = (k, d) => d.comps.map((id) => compOf(k, id)).filter((c) => c && c.active);
+  /** materialsForDeal: fits unless tied to another sector or to none of the deal's products. */
+  const fitsMat = (m, d) => (!m.sect || m.sect === d.sect) && (!m.prods.length || m.prods.some((p) => d.prods.includes(p)));
+  const OPEN = (ctx) => (ctx.state.modal ? "push" : "open");
+  function email(c, d) { return c[0].toLowerCase().replace(/[^a-z ]/g, "").trim().split(/\s+/).join(".") + "@" + d.dom; }
+  function phone(c) { let h = 7; for (const ch of c[0]) h = (h * 31 + ch.charCodeAt(0)) % 9000000; const n = String(1000000 + h); return `+260 97 ${n.slice(0, 3)} ${n.slice(3, 7)}`; }
+  const ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  function linkFor(m) { let h = 11, out = ""; const src = m.id + m.title; for (let i = 0; i < 12; i++) { h = (h * 31 + src.charCodeAt(i % src.length) + i * 7) % 100003; out += ALPH[h % ALPH.length]; } return "https://crm.balloinnovations.com/m/" + out; }
+  function copyText(t) { try { if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {}); } catch (e) { /* clipboard blocked: the toast still confirms */ } }
+  function copy(ctx, text, msg) { copyText(text); ctx.toast(msg); }
+  /** Change the kit, then toast with an Undo that puts it back as it was. */
+  function change(ctx, fn, msg) {
+    const s = ctx.state, snap = clone(K(ctx));
+    fn(s.kit);
+    ctx.toast(msg, { undo: () => { s.kit = snap; } });
+  }
+  function back(s) { s.modal = s.modal ? s.modal.prev : null; s.draft = null; s.errs = null; s.cAns = null; }
+  function closeAll(s) { s.modal = null; s.draft = null; s.errs = null; s.cAns = null; }
+  function done(s) { if (s.modal && s.modal.prev) back(s); else closeAll(s); }
+
+  // ---------- search: every word must match (as matchObjections does); new: words that mean the same ----------
+  const STOP = new Set("a an and are as at be but by can do does for from has have how i in is it its me my no not of on or our so than that the their them they this to too very was we what when with you your us just already".split(" "));
+  const SYN = [
+    ["price", "prices", "pricing", "expensive", "cost", "costs", "cheap", "cheaper", "pricey", "fee", "fees", "afford", "budget"],
+    ["tender", "tenders", "procurement", "bid"],
+    ["stages", "instalments", "installments", "split"],
+    ["slow", "slows", "speed"],
+    ["outage", "downtime", "failed", "fails"],
+  ];
+  const words = (q) => (String(q || "").toLowerCase().match(/[a-z0-9]+/g) || []).filter((w) => !STOP.has(w));
+  const alts = (w) => SYN.find((g) => g.includes(w)) || [w];
+  function hits(text, w) { const toks = String(text || "").toLowerCase().match(/[a-z0-9]+/g) || []; const a = alts(w); return toks.some((t) => a.some((x) => t.startsWith(x))); }
+  /** fields: [[text, weight]]. Returns -1 when a word matches nowhere. */
+  function score(ws, fields) {
+    let sum = 0;
+    for (const w of ws) {
+      let best = 0;
+      for (const [t, wt] of fields) if (wt > best && hits(t, w)) best = wt;
+      if (!best) return -1;
+      sum += best;
+    }
+    return sum;
+  }
+  function hl(text, ws) {
+    const safe = E(text);
+    if (!ws || !ws.length) return safe;
+    const all = [...new Set(ws.flatMap(alts))].sort((a, b) => b.length - a.length);
+    return safe.replace(new RegExp(`\\b(?<!&)(${all.join("|")})[a-z0-9]*`, "gi"), (m) => `<mark class="hl">${m}</mark>`);
+  }
+  const matFields = (k, m) => [[m.title, 2], [`${kindOf(m.kind)[1]} ${m.sect || ""} ${m.prods.map((p) => pn(k, p)).join(" ")}`, 1]];
+  const bcFields = (c) => [[c.name, 3], [c.positioning, 1], [c.strengths, 1], [c.weaknesses, 1], [c.questions, 1]];
+
+  // ---------- shared pieces ----------
+  const searchBox = (id, act, val, ph, cls) => `<label class="search${cls ? " " + cls : ""}">${I("search")}<input id="${id}" data-input="${act}" value="${E(val)}" placeholder="${E(ph)}" aria-label="${E(ph)}" autocomplete="off">${val ? `<button class="sx" data-act="clearQ" data-f="${act}" aria-label="Clear search" data-fk="clr-${id}">${I("x")}</button>` : ""}</label>`;
+  const segBtn = (act, val, label, n, cur) => `<button class="${cur === val ? "on" : ""}" aria-pressed="${cur === val}" data-act="${act}" data-v="${val}" data-fk="${act}-${val}">${label}${n != null ? `<span class="segn">${n}</span>` : ""}</button>`;
+  const heroInline = (label, k, x) => `<button class="btn btn--hero" data-act="open" data-k="${k}"${x ? ` data-x="${E(JSON.stringify(x))}"` : ""} data-fk="es-${k}"><span class="btn__ic">${I("plus")}</span><span class="btn__label">${label}</span></button>`;
+  const ul = (t, ws) => { const l = lines(t); return l.length ? `<ul class="blist">${l.map((x) => `<li>${hl(x, ws)}</li>`).join("")}</ul>` : `<p class="small mute" style="margin:0">Nothing yet</p>`; };
+  function forPills(ctx, o) {
+    const k = K(ctx), out = [];
+    if (o.prod) out.push(`<span class="pill">${I("tag")}${E(pn(k, o.prod))}</span>`);
+    if (o.sect) out.push(`<span class="pill">${I("building")}${E(o.sect)}</span>`);
+    if (!out.length) out.push(`<span class="pill pill--any">Every ${E(ctx.N.deal)}</span>`);
+    return out.join("");
+  }
+  function forText(ctx, o) {
+    const k = K(ctx), N = ctx.N;
+    if (!o.prod && !o.sect) return `Reps see it in every ${E(N.deal)}.`;
+    return `Reps see it in ${E(N.deals)}${o.prod ? ` for ${E(pn(k, o.prod))}` : ""}${o.sect ? ` in ${E(o.sect)}` : ""}.`;
+  }
+  function winLine(ctx, c) {
+    if (!c.met) return `<div class="bc__win mute">No closed ${E(ctx.N.deals)} against them yet</div>`;
+    const p = Math.round((c.won / c.met) * 100);
+    return `<div class="bc__win"><span><b>Won ${c.won} of ${c.met}</b> against them</span><span class="bar" role="img" aria-label="${p}% won"><i style="width:${p}%"></i></span><b class="num">${p}%</b></div>`;
+  }
+  function matFor(ctx, m) {
+    const k = K(ctx), N = ctx.N, parts = [m.sect || `Any ${N.sector}`, m.prods.length ? m.prods.map((p) => pn(k, p)).join(", ") : `Any ${N.product}`];
+    if (m.roles.length) parts.push("For " + m.roles.map((r) => lc(roleName(r))).join(", "));
+    return parts.join(" · ");
+  }
+  function fitWhy(ctx, m, d) {
+    const k = K(ctx), shared = m.prods.filter((p) => d.prods.includes(p)).map((p) => pn(k, p)), parts = [kindOf(m.kind)[1]];
+    if (m.sect && m.sect === d.sect) parts.push(`written for ${m.sect}`);
+    if (shared.length) parts.push(`covers ${shared.join(" and ")}`);
+    if (!m.sect && !m.prods.length) parts.push(`for every ${ctx.N.deal}`);
+    return parts.join(", ");
+  }
+  function state(icon, title, text, acts, cls) {
+    return `<div class="state${cls ? " " + cls : ""}"${cls === "state--error" ? ' role="alert"' : ""}><div class="state__ic">${I(icon)}</div><h3>${title}</h3><p>${text}</p>${acts ? `<div class="state__acts">${acts}</div>` : ""}</div>`;
+  }
+  const errorState = (what) => state("alert", `We could not load ${what}`, "This is usually a dropped connection. Nothing you saved is lost.", `<button class="btn btn--primary" data-act="retry" data-fk="retry">${I("refresh")}Try again</button>`, "state--error");
+  function noRes(ctx, q, what, reset) {
+    if (q && q.trim()) return state("search", `No ${what} match “${E(q.trim())}”`, "Check the spelling, or try fewer words.", `<button class="btn btn--tertiary" data-act="clearQ" data-f="q" data-fk="nr-clear">Clear search</button>`);
+    return state("inbox", "Nothing here", reset ? reset[1] : `No ${what} match these filters.`, reset ? `<button class="btn btn--tertiary" data-act="${reset[0]}" data-fk="nr-reset">${reset[2]}</button>` : "");
+  }
+  const skRows = (n) => `<div class="orows" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<div class="sk-row">${sk("36px", 36, "skel--on-soft")}<span class="sk-col">${sk(40 + (i % 3) * 12 + "%", 13, "skel--on-soft")}${sk(60 + (i % 2) * 20 + "%", 10, "skel--on-soft")}</span>${sk("96px", 32, "skel--on-soft hide-sm")}</div>`).join("")}</div>`;
+  const busy = (inner, label) => `<div aria-busy="true" aria-label="${label || "Loading"}">${inner}</div>`;
+
+  /** One objection and its answer, with Copy. */
+  function rowObj(ctx, o, ws) {
+    const s = ctx.state, act = OPEN(ctx);
+    const mm = isMenu(s, "obj", o.id) ? menu(`
+      <button class="mi" role="menuitem" data-act="${act}" data-k="ans" data-id="${o.id}">${I("eye")}Open</button>
+      <button class="mi" role="menuitem" data-act="${act}" data-k="ansEdit" data-id="${o.id}">${I("pencil")}Edit answer</button>
+      <div class="msep"></div>
+      <button class="mi" role="menuitem" data-act="delObj" data-id="${o.id}">${I("trash")}Delete</button>`) : "";
+    return `<article class="orow">
+      <div class="orow__main">
+        <button class="orow__q" data-act="${act}" data-k="ans" data-id="${o.id}" data-fk="oq-${o.id}">“${hl(o.text, ws)}”</button>
+        <p class="orow__a">${hl(o.answer, ws)}</p>
+        <div class="orow__for">${forPills(ctx, o)}</div>
+      </div>
+      <div class="orow__acts">
+        <button class="btn btn--card btn--sm" data-act="copyAns" data-id="${o.id}" data-fk="oc-${o.id}" aria-label="Copy the answer to “${E(o.text)}”">${I("copy")}Copy answer</button>
+        <span class="rel"><button class="ib ib--sm" data-act="menu" data-kind="obj" data-id="${o.id}" aria-haspopup="menu" aria-expanded="${isMenu(s, "obj", o.id)}" aria-label="More for this answer" data-fk="om-${o.id}">${I("more")}</button>${mm}</span>
+      </div>
+    </article>`;
+  }
+
+  /** One material: what it is, who it is for, how often it went out, Send. */
+  function rowMat(ctx, m, ws, dealId) {
+    const s = ctx.state, kd = kindOf(m.kind), act = OPEN(ctx);
+    const mm = isMenu(s, "mat", m.id) ? menu(`
+      <button class="mi" role="menuitem" data-act="${act}" data-k="mat" data-id="${m.id}">${I("eye")}Details</button>
+      <button class="mi" role="menuitem" data-act="download" data-id="${m.id}">${I("download")}Download</button>
+      <button class="mi" role="menuitem" data-act="${act}" data-k="matEdit" data-id="${m.id}">${I("pencil")}Edit details</button>
+      <div class="msep"></div>
+      ${m.retired ? `<button class="mi" role="menuitem" data-act="restoreMat" data-id="${m.id}">${I("undo")}Offer again</button>` : `<button class="mi" role="menuitem" data-act="retireMat" data-id="${m.id}">${I("x")}Retire</button>`}`) : "";
+    return `<article class="mrow">
+      <span class="kic" aria-hidden="true">${I(kd[2])}</span>
+      <div class="mrow__main"><button class="mrow__t" data-act="${act}" data-k="mat" data-id="${m.id}" data-fk="m-${m.id}">${hl(m.title, ws)}</button><small class="mrow__s">${E(matFor(ctx, m))} · ${E(m.mime)}, ${E(m.size)}</small></div>
+      <span class="mrow__meta"><span class="pill">${kd[1]}</span><span>${m.retired ? "Retired" : `Sent ${plural(m.sent, "time", "times")}`}</span></span>
+      <div class="mrow__acts">${m.retired ? "" : `<button class="btn btn--card btn--sm" data-act="${act}" data-k="send" data-id="${m.id}"${dealId ? ` data-x="${dealId}"` : ""} data-fk="snd-${m.id}">${I("send")}Send</button>`}<span class="rel"><button class="ib ib--sm" data-act="menu" data-kind="mat" data-id="${m.id}" aria-haspopup="menu" aria-expanded="${isMenu(s, "mat", m.id)}" aria-label="More for ${E(m.title)}" data-fk="mm-${m.id}">${I("more")}</button>${mm}</span></div>
+    </article>`;
+  }
+
+  /** "Asked but not answered": KnowledgeGap rows (B overview, C library). */
+  function gapRows(ctx) {
+    const k = K(ctx);
+    if (!k.gaps.length) return `<p class="small mute" style="margin:0">Nothing waiting. When someone asks a question the kit cannot answer, it shows here.</p>`;
+    return `<div class="gaps">${k.gaps.map((g) => `<div class="gap"><div class="gap__t"><b>“${E(g.q)}”</b><small>Asked ${plural(g.times, "time", "times")}, last on ${g.last} · ${E(g.who || "A buyer")} ${CHANNEL[g.ch]}</small></div>
+      <div class="gap__acts"><button class="btn btn--card btn--sm" data-act="open" data-k="ansEdit" data-x="${E(JSON.stringify({ text: g.q, prod: g.prod, gap: g.id }))}" data-fk="gw-${g.id}">${I("pencil")}Write an answer</button><button class="btn btn--ghost btn--sm" data-act="gapDone" data-id="${g.id}" data-fk="gd-${g.id}">${I("check")}Mark answered</button></div></div>`).join("")}</div>`;
+  }
+  const gapHead = (tag) => `<div class="rgroup__h"><${tag} class="${tag === "h2" ? "ch__t" : ""}">Asked but not answered</${tag}></div><p class="ch__s" style="margin:-4px 0 12px">Questions Brutus and reps could not answer from the kit. Write the answer once and everyone has it.</p>`;
+
+  /** The "Add to the kit" hero with its menu (B and C). */
+  function addMenuBtn(ctx, key, style) {
+    const s = ctx.state, on = compsOn(ctx), kind = "add" + key;
+    const m = isMenu(s, kind) ? menu(`${on ? `<button class="mi" role="menuitem" data-act="open" data-k="bcEdit">${I("swords")}<span class="mi__grow">Battlecard<small class="mi__h">How to win against a competitor</small></span></button>` : ""}
+      <button class="mi" role="menuitem" data-act="open" data-k="ansEdit">${I("book")}<span class="mi__grow">Answer<small class="mi__h">What to say when a buyer pushes back</small></span></button>
+      <button class="mi" role="menuitem" data-act="open" data-k="guideEdit">${I("list")}<span class="mi__grow">Discovery questions<small class="mi__h">What to ask at each stage</small></span></button>
+      <button class="mi" role="menuitem" data-act="open" data-k="matEdit">${I("upload")}<span class="mi__grow">Material<small class="mi__h">A case study, datasheet or presentation</small></span></button>`, style) : "";
+    return `<div class="rel"><button class="btn btn--hero" data-act="menu" data-kind="${kind}" aria-haspopup="menu" aria-expanded="${isMenu(s, kind)}" aria-label="Add to the kit" data-fk="${kind}"><span class="btn__ic">${I("plus")}</span><span class="btn__label">Add to the kit</span></button>${m}</div>`;
+  }
+  function emptyKit(ctx, key) {
+    const N = ctx.N, on = compsOn(ctx);
+    return state("book", "Your sales kit is empty", `Add the answers your best reps give${on ? ", a battlecard for the competitor you meet most" : ""} and the materials buyers ask for. The questions people already asked are a good place to start.`, addMenuBtn(ctx, key, "left:0;top:calc(100% + 8px);text-align:left"));
+  }
+
+  // ---------- form fields (drafts live in state.draft) ----------
+  const count = (v, max) => `${String(v || "").length} / ${max}`;
+  const qcount = (v) => `${plural(lines(v).length, "question", "questions")} of 20`;
+  function fieldMeta(ctx, f, opt) {
+    const er = (ctx.state.errs || {})[f];
+    return {
+      er,
+      attrs: `id="f-${f}" data-input="draft" data-f="${f}"${opt.max ? ` data-max="${opt.max}"` : ""}${opt.ph ? ` placeholder="${E(opt.ph)}"` : ""}${er ? ` aria-invalid="true" aria-describedby="e-${f}"` : ""}${opt.auto ? " data-autofocus" : ""}`,
+      tail: er ? `<p class="ferr" id="e-${f}">${I("alert")}${E(er)}</p>` : opt.hint ? `<p class="fhint">${opt.hint}</p>` : "",
+      counter: opt.counter || (opt.max ? `<span class="fcount" data-count="${f}">${count(ctx.state.draft[f], opt.max)}</span>` : ""),
+    };
+  }
+  function fInput(ctx, f, label, opt) {
+    const v = ctx.state.draft[f] == null ? "" : ctx.state.draft[f], M = fieldMeta(ctx, f, opt);
+    return `<div class="ff"><label class="flabel" for="f-${f}">${label}${M.counter}</label><input class="field${M.er ? " bad" : ""}" ${M.attrs} value="${E(v)}" autocomplete="off">${M.tail}</div>`;
+  }
+  function fArea(ctx, f, label, opt) {
+    const v = ctx.state.draft[f] == null ? "" : ctx.state.draft[f], M = fieldMeta(ctx, f, opt);
+    return `<div class="ff"><label class="flabel" for="f-${f}">${label}${M.counter}</label><textarea class="field${M.er ? " bad" : ""}" ${M.attrs} rows="${opt.rows || 3}">${E(v)}</textarea>${M.tail}</div>`;
+  }
+  function fSelect(ctx, f, label, options, act) {
+    const v = ctx.state.draft[f] == null ? "" : ctx.state.draft[f], er = (ctx.state.errs || {})[f];
+    return `<div class="ff"><label class="flabel" for="f-${f}">${label}</label><span class="selw"><select class="field${er ? " bad" : ""}" id="f-${f}" data-input="${act || "draft"}" data-f="${f}"${er ? ` aria-invalid="true" aria-describedby="e-${f}"` : ""}>${options.map(([val, t]) => `<option value="${E(val)}"${String(val) === String(v) ? " selected" : ""}>${E(t)}</option>`).join("")}</select>${I("chevDown")}</span>${er ? `<p class="ferr" id="e-${f}">${I("alert")}${E(er)}</p>` : ""}</div>`;
+  }
+  function fTogs(ctx, f, label, options, multi) {
+    const cur = ctx.state.draft[f];
+    return `<div class="ff" role="group" aria-labelledby="l-${f}"><span class="flabel" id="l-${f}">${label}</span><div class="togs">${options.map(([val, t]) => { const on = multi ? cur.includes(val) : cur === val; return `<button type="button" class="tog${on ? " on" : ""}" aria-pressed="${on}" data-act="tog" data-f="${f}" data-v="${E(val)}" data-m="${multi ? 1 : 0}" data-fk="tog-${f}-${E(val)}">${on && multi ? I("check") : ""}${E(t)}</button>`; }).join("")}</div></div>`;
+  }
+  const footSave = (act, id, label, icon) => `<div class="dlg__foot"><span class="sp"></span><button class="btn btn--tertiary" data-act="cancelEdit" data-fk="dlg-cancel">Cancel</button><button class="btn btn--primary" data-act="${act}" data-id="${id || ""}" data-fk="dlg-save">${I(icon || "check")}${label}</button></div>`;
+
+  // ---------- dialogs: centred modal on desktop, bottom sheet on a phone ----------
+  function dhead(ctx, title, sub, lead) {
+    const m = ctx.state.modal;
+    const bk = m && m.prev ? `<button class="ib ib--soft" data-act="back" aria-label="Back" title="Back" data-fk="dlg-back">${I("arrowLeft")}</button>` : "";
+    return `<div class="dlg__head">${bk}${lead || ""}<div class="dlg__ti"><h2 id="dlg-t">${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div><button class="ib ib--soft dlg__x" data-act="close" aria-label="Close" data-fk="dlg-x">${I("x")}</button></div>`;
+  }
+  const gone = (ctx) => dhead(ctx, "This was removed", "Use Undo in the message at the bottom to bring it back.");
+
+  function mBc(ctx, m) {
+    const k = K(ctx), N = ctx.N, c = compOf(k, m.id);
+    if (!c) return gone(ctx);
+    const open = dealsWith(k, c), qs = lines(c.questions), lost = c.met - c.won;
+    const rec = c.met ? `<div class="sec"><div class="sec__h"><h3>Record against them</h3><span class="small mute">Closed ${E(N.deals)}, last 12 months</span></div>
+      ${c.by.map(([sec, w, t]) => `<div class="rec__r"><span>${E(sec)}</span><span class="bar" role="img" aria-label="${pct(w, t)} won"><i style="width:${Math.round((w / t) * 100)}%"></i></span><span class="num">Won ${w} of ${t}</span></div>`).join("")}
+      ${c.loss && lost ? `<p class="small mute" style="margin:8px 0 0">Most lost on <b class="ink">${E(lc(c.loss[0]))}</b>: ${c.loss[1]} of ${lost} losses.</p>` : ""}</div>` : "";
+    const deals = open.length ? `<div class="sec"><div class="sec__h"><h3>Open ${E(N.deals)} with them</h3><span class="tab__n">${open.length}</span></div><div class="mini">${open.map((d) => {
+      const inner = `<span class="cell-main"><b>${E(d.acc)} - ${E(d.name)}</b><small>${stn(ctx, d.stage)} · ${E(d.owner)}</small></span><span class="num">${F.k(d.amt)}</span>${BR.grade(d.g, d.sc)}`;
+      return ctx.opt === "c" ? `<button class="mini__r" data-act="push" data-k="deal" data-id="${d.id}" data-fk="bd-${d.id}">${inner}</button>` : `<div class="mini__r">${inner}</div>`;
+    }).join("")}</div></div>` : "";
+    return dhead(ctx, E(c.name), `Battlecard · Updated ${c.upd}${c.active ? "" : " · Retired"}`, BR.avatar(c.name, 48))
+      + `<div class="kx__pills"><span class="pill">${I("briefcase")}In ${plural(open.length, E(N.deal), E(N.deals))}</span>${c.met ? `<span class="pill">${I("trophy")}Won ${c.won} of ${c.met} · ${pct(c.won, c.met)}</span>` : ""}</div>`
+      + (c.positioning ? `<div class="sec"><span class="lbl">How we win</span><div class="box quote">${E(c.positioning)}</div></div>` : "")
+      + `<div class="sec two"><div><span class="lbl">They win on</span>${ul(c.strengths)}</div><div><span class="lbl">They lose on</span>${ul(c.weaknesses)}</div></div>`
+      + (qs.length ? `<div class="sec"><div class="sec__h"><h3>Ask the buyer</h3><span class="tb__sp"></span><button class="btn btn--ghost btn--sm" data-act="copyQs" data-id="${c.id}" data-fk="bq-copy">${I("copy")}Copy questions</button></div><ol class="ql">${qs.map((q, i) => `<li><span class="ql__n">${i + 1}</span><span class="ql__t">${E(q)}</span></li>`).join("")}</ol></div>` : "")
+      + rec + deals
+      + `<div class="dlg__foot">${c.active ? `<button class="btn btn--ghost" data-act="retireBc" data-id="${c.id}" data-fk="bc-retire">${I("x")}Retire</button>` : `<button class="btn btn--ghost" data-act="restoreBc" data-id="${c.id}" data-fk="bc-restore">${I("undo")}Restore</button>`}<span class="sp"></span><button class="btn btn--tertiary" data-act="copyBc" data-id="${c.id}" data-fk="bc-copy">${I("copy")}Copy as text</button><button class="btn btn--primary" data-act="push" data-k="bcEdit" data-id="${c.id}" data-fk="bc-edit">${I("pencil")}Edit battlecard</button></div>`;
+  }
+
+  function mBcEdit(ctx, m) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, c = m.id ? compOf(k, m.id) : null;
+    if (!s.draft) s.draft = c ? { name: c.name, positioning: c.positioning, strengths: c.strengths, weaknesses: c.weaknesses, questions: c.questions } : { name: "", positioning: "", strengths: "", weaknesses: "", questions: "" };
+    return dhead(ctx, c ? "Edit battlecard" : "New battlecard", c ? E(c.name) : "Tell reps how to win against one competitor.")
+      + `<div class="fg">${fInput(ctx, "name", "Competitor", { max: 80, auto: true, ph: "Their trading name" })}
+        ${fArea(ctx, "positioning", "How we win", { rows: 3, hint: "Two or three sentences a rep can say out loud." })}
+        <div class="fg2">${fArea(ctx, "strengths", "They win on", { rows: 3, hint: "One point per line." })}${fArea(ctx, "weaknesses", "They lose on", { rows: 3, hint: "One point per line." })}</div>
+        ${fArea(ctx, "questions", "Questions to ask the buyer", { rows: 3, hint: `One per line. Shown in every ${E(N.deal)} where this competitor is named.` })}</div>`
+      + footSave("saveBc", c && c.id, "Save battlecard");
+  }
+
+  function mAns(ctx, m) {
+    const k = K(ctx), o = objOf(k, m.id);
+    if (!o) return gone(ctx);
+    return dhead(ctx, `“${E(o.text)}”`, `Approved answer · Updated ${o.upd}`)
+      + `<div class="box quote">${E(o.answer)}</div>
+      <div class="sec"><span class="lbl">Shows in</span><div class="pills">${forPills(ctx, o)}</div><p class="fhint" style="margin-left:0">${forText(ctx, o)}</p></div>
+      <div class="dlg__foot"><button class="btn btn--ghost" data-act="delObj" data-id="${o.id}" data-fk="ans-del">${I("trash")}Delete</button><span class="sp"></span><button class="btn btn--tertiary" data-act="push" data-k="ansEdit" data-id="${o.id}" data-fk="ans-edit">${I("pencil")}Edit</button><button class="btn btn--primary" data-act="copyAns" data-id="${o.id}" data-fk="ans-copy">${I("copy")}Copy answer</button></div>`;
+  }
+
+  function mAnsEdit(ctx, m) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, o = m.id ? objOf(k, m.id) : null;
+    if (!s.draft) { const pre = m.x ? JSON.parse(m.x) : {}; s.draft = o ? { text: o.text, answer: o.answer, prod: o.prod || "", sect: o.sect || "" } : { text: pre.text || "", answer: "", prod: pre.prod || "", sect: pre.sect || "", gap: pre.gap || "" }; }
+    const d = s.draft;
+    return dhead(ctx, o ? "Edit answer" : "New answer", o ? "Changes show to everyone straight away." : d.gap ? "Someone asked this and the kit had no answer. Write it once and everyone has it." : "Write it once; reps copy it into their messages.")
+      + `<div class="fg">${fArea(ctx, "text", "What the buyer says", { max: 300, rows: 2, auto: !o && !d.text, ph: "Write it the way a buyer says it" })}
+        ${fArea(ctx, "answer", "Approved answer", { max: 2000, rows: 6, auto: !!o || !!d.text })}
+        <div class="fg2">${fSelect(ctx, "prod", E(N.Product), [["", `Any ${N.product}`]].concat(k.products))}${fSelect(ctx, "sect", E(N.Sector), [["", `Any ${N.sector}`]].concat(k.sectors.map((x) => [x, x])))}</div>
+        <p class="fhint" style="margin-top:-8px">Leave both as Any to show it in every ${E(N.deal)}.</p></div>`
+      + footSave("saveAns", o && o.id, "Save answer");
+  }
+
+  function mGuide(ctx, m) {
+    const k = K(ctx), g = guideOf(k, m.id);
+    if (!g) return gone(ctx);
+    return dhead(ctx, `${E(pn(k, g.prod))} at ${stn(ctx, g.stage)}`, `Discovery questions · ${plural(g.qs.length, "question", "questions")}`)
+      + `<ol class="ql">${g.qs.map((q, i) => `<li><span class="ql__n">${i + 1}</span><span class="ql__t">${E(q)}</span><button class="ib ib--sm" data-act="copyQ" data-t="${E(q)}" aria-label="Copy question ${i + 1}" title="Copy" data-fk="gq-${i}">${I("copy")}</button></li>`).join("")}</ol>
+      <p class="fhint" style="margin-left:0">Reps see these in every ${E(ctx.N.deal)} for ${E(pn(k, g.prod))} while it is at ${stn(ctx, g.stage)}, and note each answer there.</p>
+      <div class="dlg__foot"><button class="btn btn--ghost" data-act="delGuide" data-id="${g.id}" data-fk="g-del">${I("trash")}Delete</button><span class="sp"></span><button class="btn btn--tertiary" data-act="copyGuide" data-id="${g.id}" data-fk="g-copy">${I("copy")}Copy all</button><button class="btn btn--primary" data-act="push" data-k="guideEdit" data-id="${g.id}" data-fk="g-edit">${I("pencil")}Edit questions</button></div>`;
+  }
+
+  function mGuideEdit(ctx, m) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, g = m.id ? guideOf(k, m.id) : null, st = STAGES[ctx.packKey];
+    if (!s.draft) { const [p, x] = (m.x || "").split("|"); s.draft = g ? { prod: g.prod, stage: g.stage, qs: g.qs.join("\n") } : { prod: p || k.products[0][0], stage: x || st[0][0], qs: "" }; }
+    const d = s.draft, fixed = !!(g || m.x);
+    return dhead(ctx, g ? "Edit discovery questions" : "New discovery questions", fixed ? `${E(pn(k, d.prod))} at ${stn(ctx, d.stage)}` : `Pick the ${E(N.product)} and the stage they are for.`)
+      + `<div class="fg">${fixed ? "" : `<div class="fg2">${fSelect(ctx, "prod", E(N.Product), k.products)}${fSelect(ctx, "stage", "Stage", st)}</div>`}
+        ${fArea(ctx, "qs", "Questions, one per line", { rows: 7, auto: true, ph: "What do you use today, and what does it cost?", counter: `<span class="fcount" data-count="qs">${qcount(d.qs)}</span>` })}</div>`
+      + footSave("saveGuide", g && g.id, "Save questions");
+  }
+
+  function mMat(ctx, m) {
+    const k = K(ctx), N = ctx.N, x = matOf(k, m.id);
+    if (!x) return gone(ctx);
+    const kd = kindOf(x.kind);
+    return dhead(ctx, E(x.title), `${kd[1]} · ${E(x.mime)}, ${E(x.size)} · Added ${x.added} by ${E(x.by)}`, `<span class="kic kic--lg" aria-hidden="true">${I(kd[2])}</span>`)
+      + (x.retired ? `<div class="note-box" style="margin-top:0">${I("info")}<span>Retired: reps no longer see it or get it suggested.</span></div>` : "")
+      + `<div class="kv"><div><span>${E(N.Sector)}</span><b>${E(x.sect || "Any")}</b></div><div><span>${E(N.Products)}</span><b>${x.prods.length ? x.prods.map((p) => E(pn(k, p))).join(", ") : "Any"}</b></div><div><span>Written for</span><b>${x.roles.length ? x.roles.map(roleName).join(", ") : "Anyone"}</b></div><div><span>Sent</span><b>${plural(x.sent, "time", "times")}</b></div></div>
+      <div class="dlg__foot">${x.retired ? `<button class="btn btn--ghost" data-act="restoreMat" data-id="${x.id}" data-fk="m-restore">${I("undo")}Offer again</button>` : `<button class="btn btn--ghost" data-act="retireMat" data-id="${x.id}" data-fk="m-retire">${I("x")}Retire</button>`}<span class="sp"></span><button class="btn btn--tertiary" data-act="download" data-id="${x.id}" data-fk="m-dl">${I("download")}Download</button><button class="btn btn--tertiary" data-act="push" data-k="matEdit" data-id="${x.id}" data-fk="m-edit">${I("pencil")}Edit</button>${x.retired ? "" : `<button class="btn btn--primary" data-act="push" data-k="send" data-id="${x.id}" data-fk="m-send">${I("send")}Send</button>`}</div>`;
+  }
+
+  function mMatEdit(ctx, m) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, x = m.id ? matOf(k, m.id) : null, er = s.errs || {};
+    if (!s.draft) { const pre = m.x ? JSON.parse(m.x) : {}; s.draft = x ? { title: x.title, kind: x.kind, sect: x.sect || "", prods: x.prods.slice(), roles: x.roles.slice(), file: "" } : { title: "", kind: "CASE_STUDY", sect: pre.sect || "", prods: pre.prod ? [pre.prod] : [], roles: [], file: "" }; }
+    const d = s.draft;
+    const file = x ? `<div class="ff"><span class="flabel">File</span><div class="filebox">${I("file")}<span class="grow">${E(x.mime)}, ${E(x.size)}</span></div></div>`
+      : `<div class="ff"><span class="flabel" id="l-file">File</span>${d.file ? `<div class="filebox">${I("file")}<span class="grow"><b>${E(d.file[0])}</b> · ${E(d.file[1])}, ${E(d.file[2])}</span><button class="btn btn--ghost btn--sm" data-act="clearFile" data-fk="file-clear">Remove</button></div>` : `<button class="filedrop${er.file ? " bad" : ""}" data-act="pickFile" data-fk="file-pick" aria-describedby="${er.file ? "e-file " : ""}h-file"${er.file ? ' aria-invalid="true"' : ""}>${I("upload")}<span><b>Choose a file</b> or drop it here</span></button>`}${er.file ? `<p class="ferr" id="e-file">${I("alert")}${E(er.file)}</p>` : ""}<p class="fhint" id="h-file">PDF, Word, Excel, PowerPoint, CSV, Text, PNG image or JPEG image, up to 10 MB.</p></div>`;
+    return dhead(ctx, x ? "Edit material" : "Add material", x ? "Reps see the new details straight away." : "Something reps can send: a case study, datasheet or presentation.")
+      + `<div class="fg">${fInput(ctx, "title", "Title", { max: 120, auto: true, ph: "What a buyer would call it" })}
+        ${fTogs(ctx, "kind", "Kind", KINDS.map((y) => [y[0], y[1]]), false)}
+        ${fSelect(ctx, "sect", `${E(N.Sector)} it is written for`, [["", `Any ${N.sector}`]].concat(k.sectors.map((y) => [y, y])))}
+        ${fTogs(ctx, "prods", E(N.Products), k.products, true)}
+        ${fTogs(ctx, "roles", "Written for", ROLES, true)}
+        ${file}</div>`
+      + footSave("saveMat", x && x.id, x ? "Save" : "Upload", x ? "check" : "upload");
+  }
+
+  function sendMsg(ctx, x, d) {
+    const k = K(ctx), deal = dealOf(k, d.deal), c = deal.contacts[+d.contact] || deal.contacts[0], f = first(c[0]), link = linkFor(x);
+    return d.ch === "SMS" ? `Hello ${f}, here is "${x.title}": ${link}` : `Hello ${f},\n\nAs promised, here is "${x.title}":\n${link}\n\nI'm happy to talk it through.`;
+  }
+  function mSend(ctx, m) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, x = matOf(k, m.id);
+    if (!x) return gone(ctx);
+    const fits = k.deals.filter((d) => fitsMat(x, d)), others = k.deals.filter((d) => !fitsMat(x, d));
+    if (!s.draft) { const d0 = (m.x && dealOf(k, m.x)) || fits[0] || k.deals[0]; s.draft = { deal: d0.id, contact: "0", ch: "EMAIL", msg: "" }; s.draft.msg = sendMsg(ctx, x, s.draft); }
+    const d = s.draft, deal = dealOf(k, d.deal), c = deal.contacts[+d.contact] || deal.contacts[0];
+    const opt = (y) => `<option value="${y.id}"${y.id === d.deal ? " selected" : ""}>${E(y.acc)} - ${E(y.name)}</option>`;
+    const CH = [["EMAIL", "Email", "mail"], ["SMS", "SMS", "sms"], ["LINK", "Copy a link", "link"]];
+    return dhead(ctx, `Send “${E(x.title)}”`, `${kindOf(x.kind)[1]} · ${E(x.mime)}, ${E(x.size)}`)
+      + `<div class="fg"><div class="fg2">
+          <div class="ff"><label class="flabel" for="f-deal">${E(N.Deal)}</label><span class="selw"><select class="field" id="f-deal" data-input="sendField" data-f="deal">${fits.length ? `<optgroup label="Fits this material">${fits.map(opt).join("")}</optgroup>` : ""}${others.length ? `<optgroup label="Other ${E(N.deals)}">${others.map(opt).join("")}</optgroup>` : ""}</select>${I("chevDown")}</span></div>
+          <div class="ff"><label class="flabel" for="f-contact">${E(N.Contact)}</label><span class="selw"><select class="field" id="f-contact" data-input="sendField" data-f="contact">${deal.contacts.map((y, i) => `<option value="${i}"${String(i) === String(d.contact) ? " selected" : ""}>${E(y[0])}, ${E(lc(roleName(y[2])))}</option>`).join("")}</select>${I("chevDown")}</span></div></div>
+        <div class="ff"><span class="flabel" id="l-ch">How</span><div class="seg" role="group" aria-labelledby="l-ch">${CH.map(([v, t, ic]) => `<button class="${d.ch === v ? "on" : ""}" aria-pressed="${d.ch === v}" data-act="sendCh" data-v="${v}" data-fk="ch-${v}">${I(ic)}${t}</button>`).join("")}</div></div>
+        ${d.ch === "LINK" ? `<div class="ff"><span class="flabel">Link</span><div class="filebox">${I("link")}<span class="grow num">${E(linkFor(x))}</span></div><p class="fhint">Paste it into WhatsApp or any message. It is logged on the ${E(N.deal)} when you copy it.</p></div>` : fArea(ctx, "msg", "Message", { rows: d.ch === "SMS" ? 3 : 6 })}</div>
+      <div class="dlg__foot"><span class="to">${I(d.ch === "SMS" ? "sms" : d.ch === "LINK" ? "user" : "mail")}${E(c[0])}${d.ch === "EMAIL" ? `, ${E(email(c, deal))}` : d.ch === "SMS" ? `, ${E(phone(c))}` : ""}</span><span class="sp"></span><button class="btn btn--tertiary" data-act="cancelEdit" data-fk="dlg-cancel">Cancel</button><button class="btn btn--primary" data-act="sendMat" data-id="${x.id}" data-fk="dlg-save">${I(d.ch === "LINK" ? "copy" : "send")}${d.ch === "EMAIL" ? "Send email" : d.ch === "SMS" ? "Send SMS" : "Copy link"}</button></div>`;
+  }
+
+  /** C: the answers or materials behind one cell of the coverage grid. */
+  function mList(ctx, m) {
+    const k = K(ctx), N = ctx.N, x = JSON.parse(m.x || "{}"), byP = "prod" in x;
+    const match = (prod, sect) => (byP ? (x.prod ? prod === x.prod : !prod) : (x.sect ? sect === x.sect : !sect));
+    const scope = byP ? (x.prod ? `for ${pn(k, x.prod)}` : `not tied to ${an(N.product)}`) : (x.sect ? `for ${x.sect}` : `for any ${N.sector}`);
+    const pre = byP ? { prod: x.prod } : { sect: x.sect };
+    if (x.what === "mat") {
+      const list = k.mats.filter((y) => !y.retired && (byP ? (x.prod ? y.prods.includes(x.prod) : !y.prods.length) : match(null, y.sect)));
+      return dhead(ctx, `Materials ${E(scope)}`, plural(list.length, "material", "materials"))
+        + (list.length ? `<div class="mrows">${list.map((y) => rowMat(ctx, y)).join("")}</div>` : `<p class="small mute">None yet.</p>`)
+        + `<div class="dlg__foot"><span class="sp"></span><button class="btn btn--primary" data-act="push" data-k="matEdit" data-x="${E(JSON.stringify(pre))}" data-fk="l-add">${I("plus")}Add material</button></div>`;
+    }
+    const list = k.objs.filter((o) => match(o.prod, o.sect));
+    return dhead(ctx, `Answers ${E(scope)}`, plural(list.length, "answer", "answers"))
+      + (list.length ? `<div class="orows">${list.map((o) => rowObj(ctx, o)).join("")}</div>` : `<p class="small mute">None yet.</p>`)
+      + `<div class="dlg__foot"><span class="sp"></span><button class="btn btn--primary" data-act="push" data-k="ansEdit" data-x="${E(JSON.stringify(pre))}" data-fk="l-add">${I("plus")}Add answer</button></div>`;
+  }
+
+  // ---------- C: the deal, with its Sales kit tab ----------
+  function mDeal(ctx, m) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, d = dealOf(k, m.id), tab = m.tab || "kit";
+    const bk = m.prev ? `<button class="ib ib--soft" data-act="back" aria-label="Back" title="Back" data-fk="dlg-back">${I("arrowLeft")}</button>` : "";
+    const T = [["overview", "Overview"], ["score", "Score"], ["kit", "Sales kit"]];
+    const head = `<div class="dlg__head">${bk}<div class="dlg__ti"><h2 id="dlg-t">${E(d.acc)} - ${E(d.name)}</h2><p>${E(d.acc)} · ${stn(ctx, d.stage)} · ${F.money(d.amt)} · ${E(d.owner)}</p><div class="kx__pills" style="margin:8px 0 0">${BR.grade(d.g, d.sc)}<span class="pill">${I("building")}${E(d.sect)}</span></div></div><button class="ib ib--soft dlg__x" data-act="close" aria-label="Close" data-fk="dlg-x">${I("x")}</button></div>
+      <div class="tabs tabs--soft dtabs" role="tablist" aria-label="${E(N.Deal)}">${T.map(([key, t]) => `<button class="tab${tab === key ? " on" : ""}" role="tab" aria-selected="${tab === key}" tabindex="${tab === key ? 0 : -1}" data-act="dTab" data-v="${key}" data-fk="dt-${key}">${key === "kit" ? I("book") : ""}${t}</button>`).join("")}</div>`;
+    const body = tab === "overview" ? dealOverview(ctx, d) : tab === "score" ? `<div class="sec"><div class="box row">${BR.grade(d.g, d.sc)}<span>Scored ${d.sc} of 100. The score breakdown stays as it is today.</span></div></div>` : dealKit(ctx, d);
+    return head + `<div role="tabpanel" aria-label="${T.find((t) => t[0] === tab)[1]}">${body}</div>`;
+  }
+  function dealOverview(ctx, d) {
+    return `<div class="sec"><span class="lbl">Next action</span><div class="box row">${I("calendar")}<span>${E(d.next || "No next step yet")}</span></div></div>
+      <div class="sec"><div class="sec__h"><h3>Buying committee</h3></div><div class="mini">${d.contacts.map((c) => `<div class="mini__r">${BR.avatar(c[0], 32, "av--card")}<span class="cell-main"><b>${E(c[0])}</b><small>${E(c[1])}</small></span><span class="pill">${E(roleName(c[2]))}</span></div>`).join("")}</div></div>
+      <div class="note-box">${I("info")}<span>Capture, conversations, tasks, files and quotes stay on Overview as today. The Competitors, Discovery, Objections and Materials blocks move to <b>Sales kit</b>.</span></div>`;
+  }
+  function dealKit(ctx, d) {
+    const k = K(ctx), N = ctx.N, v = ctx.view;
+    if (v === "loading") return busy([0, 1, 2].map((i) => `<div class="ks">${sk(110 + i * 30 + "px", 16)}<div class="sk-box">${sk("60%", 12, "skel--on-soft")}${sk("92%", 12, "skel--on-soft")}${sk("74%", 12, "skel--on-soft")}</div></div>`).join(""), "Loading the sales kit");
+    if (v === "error") return errorState(`the sales kit for this ${E(N.deal)}`);
+    const prods = d.prods.map((p) => `<b>${E(pn(k, p))}</b>`).join(" and ");
+    return `<p class="kitwhy">${I("filter")}<span>Matched to <b>${E(d.sect)}</b>, ${prods} at <b>${stn(ctx, d.stage)}</b>.</span></p>`
+      + (compsOn(ctx) ? upAgainst(ctx, d) : "") + askAt(ctx, d) + answersFor(ctx, d) + sendNext(ctx, d);
+  }
+  function upAgainst(ctx, d) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, cs = dealComps(k, d);
+    const avail = k.comps.filter((c) => c.active && !d.comps.includes(c.id));
+    const mm = isMenu(s, "addComp") ? menu((avail.length ? avail.map((c) => `<button class="mi" role="menuitem" data-act="addComp" data-id="${c.id}" data-d="${d.id}">${BR.avatar(c.name, 24)}<span class="mi__grow">${E(c.name)}</span></button>`).join("") : `<div class="mi mi--title">${k.comps.length ? "Every battlecard is already here" : "No battlecards yet"}</div>`) + `<div class="msep"></div><button class="mi" role="menuitem" data-act="push" data-k="bcEdit" data-x="${d.id}">${I("plus")}New battlecard</button>`) : "";
+    const head = `<div class="ks__h"><h3>Up against</h3>${cs.length ? `<span class="tab__n">${cs.length}</span>` : ""}<span class="sp"></span><div class="rel"><button class="btn btn--ghost btn--sm" data-act="menu" data-kind="addComp" aria-haspopup="menu" aria-expanded="${isMenu(s, "addComp")}" data-fk="addcomp">${I("plus")}Name a competitor</button>${mm}</div></div>`;
+    if (!cs.length) return `<section class="ks" aria-label="Up against">${head}<div class="ks__none">${I("swords")}<span>No competitor named yet. If the buyer mentions one, name it here to see how to win against them.</span></div></section>`;
+    return `<section class="ks" aria-label="Up against">${head}${cs.map((c) => {
+      const lost = c.met - c.won, open = isMenu(s, "kbc", c.id);
+      const cm = open ? menu(`<button class="mi" role="menuitem" data-act="push" data-k="bc" data-id="${c.id}">${I("eye")}Full battlecard</button><button class="mi" role="menuitem" data-act="copyBc" data-id="${c.id}">${I("copy")}Copy as text</button><div class="msep"></div><button class="mi" role="menuitem" data-act="rmComp" data-id="${c.id}" data-d="${d.id}">${I("x")}Remove from this ${E(N.deal)}</button>`) : "";
+      const rec = c.met ? `Won ${c.won} of ${c.met} against them${c.loss && lost ? `, most lost on ${E(lc(c.loss[0]))}` : ""}` : `No closed ${E(N.deals)} against them yet`;
+      return `<div class="ksb"><div class="ksb__head">${BR.avatar(c.name, 40, "av--card")}<div class="cell-main"><b>${E(c.name)}</b><small>${rec}</small></div><button class="btn btn--card btn--sm hide-sm" data-act="push" data-k="bc" data-id="${c.id}" data-fk="kbo-${c.id}">Full battlecard</button><span class="rel"><button class="ib ib--sm" data-act="menu" data-kind="kbc" data-id="${c.id}" aria-haspopup="menu" aria-expanded="${open}" aria-label="More for ${E(c.name)}" data-fk="kbm-${c.id}">${I("more")}</button>${cm}</span></div>
+        ${c.positioning ? `<p class="ksb__how"><span class="lbl">How we win</span>${E(c.positioning)}</p>` : ""}
+        <div class="ksb__cols"><div><span class="lbl">They win on</span>${ul(c.strengths)}</div><div><span class="lbl">They lose on</span>${ul(c.weaknesses)}</div></div>
+        ${lines(c.questions).length ? `<div><span class="lbl">Ask the buyer</span>${ul(c.questions)}</div>` : ""}</div>`;
+    }).join("")}</section>`;
+  }
+  function askAt(ctx, d) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, st = stn(ctx, d.stage);
+    const gs = d.prods.map((p) => k.guides.find((g) => g.prod === p && g.stage === d.stage)).filter(Boolean);
+    const total = gs.reduce((n, g) => n + g.qs.length, 0), answered = gs.reduce((n, g) => n + g.qs.filter((q) => d.ans[q] != null).length, 0);
+    const head = `<div class="ks__h"><h3>Ask at ${st}</h3>${total ? `<span class="pill">${answered} of ${total} answered</span>` : ""}</div>`;
+    if (!gs.length) return `<section class="ks" aria-label="Ask at ${st}">${head}<div class="ks__none">${I("list")}<span>No discovery questions for ${d.prods.map((p) => E(pn(k, p))).join(" or ")} at ${st} yet.</span><button class="btn btn--card btn--sm" data-act="push" data-k="guideEdit" data-x="${d.prods[0]}|${d.stage}" data-fk="kg-add">${I("plus")}Add questions</button></div></section>`;
+    const row = (g, q, i) => {
+      const key = g.id + ":" + i, a = d.ans[q], ed = s.cAns === key;
+      return `<li class="dq__i${a != null ? " done" : ""}"><span class="dq__c" aria-hidden="true">${a != null ? I("check") : i + 1}</span>
+        <div class="dq__t"><span>${E(q)}</span>${a != null && !ed ? `<small>“${E(a)}”</small>` : ""}
+        ${ed ? `<div class="dq__ed"><label class="sr" for="dqa">What did they say?</label><textarea class="field${s.cAnsErr ? " bad" : ""}" id="dqa" rows="2" data-input="cAnsText" placeholder="What did they say?"${s.cAnsErr ? ' aria-invalid="true" aria-describedby="dqa-e"' : ""}>${E(s.cAnsText)}</textarea>${s.cAnsErr ? `<p class="ferr" id="dqa-e">${I("alert")}${E(s.cAnsErr)}</p>` : ""}<div class="dq__acts"><button class="btn btn--primary btn--sm" data-act="cAnsSave" data-d="${d.id}" data-q="${E(q)}" data-fk="dq-save">Save answer</button><button class="btn btn--ghost btn--sm" data-act="cAnsCancel" data-fk="dq-cancel">Cancel</button></div></div>` : ""}</div>
+        ${ed ? "" : `<button class="btn btn--card btn--sm" data-act="cAnsOpen" data-k="${key}" data-d="${d.id}" data-q="${E(q)}" data-fk="dq-${key}" aria-label="${a != null ? "Edit the answer to" : "Answer"}: ${E(q)}">${a != null ? "Edit" : "Answer"}</button>`}</li>`;
+    };
+    return `<section class="ks" aria-label="Ask at ${st}">${head}${gs.map((g) => `${gs.length > 1 ? `<span class="lbl ks__sub">${E(pn(k, g.prod))}</span>` : ""}<ul class="dq">${g.qs.map((q, i) => row(g, q, i)).join("")}</ul>`).join("")}</section>`;
+  }
+  function answersFor(ctx, d) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, ws = words(s.cq);
+    const fit = k.objs.filter((o) => (!o.prod || d.prods.includes(o.prod)) && (!o.sect || o.sect === d.sect));
+    const list = fit.map((o) => ({ o, sc: ws.length ? score(ws, [[o.text, 2], [o.answer, 1]]) : 0, sp: (o.prod ? 2 : 0) + (o.sect ? 1 : 0) })).filter((x) => x.sc >= 0)
+      .sort((a, b) => b.sc - a.sc || b.sp - a.sp || a.o.text.localeCompare(b.o.text)).map((x) => x.o);
+    const shown = s.cAll || ws.length ? list : list.slice(0, 3);
+    const head = `<div class="ks__h"><h3>Answers for this ${E(N.deal)}</h3><span class="tab__n">${fit.length}</span><span class="sp"></span><span class="small mute hide-sm">Most specific first</span></div>`;
+    if (!fit.length) return `<section class="ks" aria-label="Answers">${head}<div class="ks__none">${I("book")}<span>No answers for these ${E(N.products)} or ${E(d.sect)} yet.</span><button class="btn btn--card btn--sm" data-act="push" data-k="ansEdit" data-x="${E(JSON.stringify({ prod: d.prods[0] }))}" data-fk="ka-add">${I("plus")}Add an answer</button></div></section>`;
+    return `<section class="ks" aria-label="Answers">${head}${searchBox("c-q", "cq", s.cq, "What did they say?", "ks__q")}
+      ${list.length ? `<div class="orows">${shown.map((o) => rowObj(ctx, o, ws)).join("")}</div>` : `<div class="ks__none">${I("search")}<span>No answer matches “${E(s.cq.trim())}”.</span><button class="btn btn--card btn--sm" data-act="push" data-k="ansEdit" data-x="${E(JSON.stringify({ text: cap(s.cq.trim()), prod: d.prods[0] }))}" data-fk="ka-write">${I("pencil")}Write one</button></div>`}
+      ${!ws.length && list.length > 3 ? `<button class="ks__more" data-act="cAll" data-fk="c-all">${s.cAll ? "Show fewer" : `Show all ${list.length} answers`}</button>` : ""}</section>`;
+  }
+  function sendNext(ctx, d) {
+    const k = K(ctx), N = ctx.N;
+    const list = k.mats.filter((m) => !m.retired && fitsMat(m, d)).map((m) => ({ m, sc: (m.sect === d.sect ? 2 : 0) + m.prods.filter((p) => d.prods.includes(p)).length }))
+      .sort((a, b) => b.sc - a.sc || a.m.title.localeCompare(b.m.title)).map((x) => x.m);
+    const head = `<div class="ks__h"><h3>Send next</h3>${list.length ? `<span class="tab__n">${list.length}</span>` : ""}</div>`;
+    if (!list.length) return `<section class="ks" aria-label="Send next">${head}<div class="ks__none">${I("file")}<span>No materials fit this ${E(N.deal)} yet.</span><button class="btn btn--card btn--sm" data-act="push" data-k="matEdit" data-x="${E(JSON.stringify({ prod: d.prods[0], sect: d.sect }))}" data-fk="km-add">${I("plus")}Add material</button></div></section>`;
+    return `<section class="ks" aria-label="Send next">${head}<div class="sn">${list.map((m) => `<div class="sn__r"><span class="kic" aria-hidden="true">${I(kindOf(m.kind)[2])}</span><div class="cell-main"><b>${E(m.title)}</b><small>${E(cap(fitWhy(ctx, m, d)))} · sent ${plural(m.sent, "time", "times")}</small></div>
+      <div class="sn__acts"><button class="btn btn--ghost btn--sm" data-act="kitLink" data-id="${m.id}" data-d="${d.id}" data-fk="kl-${m.id}">${I("link")}Copy link</button><button class="btn btn--card btn--sm" data-act="push" data-k="send" data-id="${m.id}" data-x="${d.id}" data-fk="ks-${m.id}">${I("send")}Send</button></div></div>`).join("")}</div></section>`;
+  }
+
+  function modal(ctx) {
+    const m = ctx.state.modal;
+    if (!m) return "";
+    const R = { bc: mBc, bcEdit: mBcEdit, ans: mAns, ansEdit: mAnsEdit, guide: mGuide, guideEdit: mGuideEdit, mat: mMat, matEdit: mMatEdit, send: mSend, deal: mDeal, list: mList };
+    return `<div class="scrim"><div class="modal kx${m.k === "deal" ? " kx--deal" : ""}" role="dialog" aria-modal="true" aria-labelledby="dlg-t">${R[m.k](ctx, m)}</div></div>`;
+  }
+
+  // ---------- A. One kit, three tabs ----------
+  function renderA(ctx) {
+    const s = ctx.state, v = ctx.view, k = K(ctx), on = compsOn(ctx);
+    const tab = !on && s.aTab === "bc" ? "pb" : s.aTab;
+    const T = [["bc", "Battlecards", k.comps.filter((c) => c.active).length], ["pb", "Playbook", k.objs.length], ["mat", "Materials", k.mats.filter((m) => !m.retired).length]].filter((t) => on || t[0] !== "bc");
+    const hero = { bc: ["Add battlecard", "bcEdit"], pb: s.pbSeg === "guides" ? ["Add questions", "guideEdit"] : ["Add answer", "ansEdit"], mat: ["Add material", "matEdit"] }[tab];
+    const more = isMenu(s, "more") ? menu(`
+      <button class="mi" role="menuitem" data-act="tool" data-t="insights">${I("chart")}<span class="mi__grow">Win rates on Insights<small class="mi__h">Head-to-head results by ${E(ctx.N.sector)}</small></span></button>
+      <button class="mi" role="menuitem" data-act="tool" data-t="who">${I("lock")}<span class="mi__grow">Who can edit the kit<small class="mi__h">Admins and managers; marketing adds materials</small></span></button>`) : "";
+    const head = `<div class="ph"><h1>Sales kit</h1><span class="ph__sp"></span>
+      <div class="rel"><button class="ib" data-act="menu" data-kind="more" aria-haspopup="menu" aria-expanded="${isMenu(s, "more")}" aria-label="More kit tools" title="More" data-fk="more">${I("more")}</button>${more}</div>
+      ${v === "empty" ? "" : `<button class="btn btn--hero" data-act="open" data-k="${hero[1]}" aria-label="${hero[0]}" data-fk="hero"><span class="btn__ic">${I("plus")}</span><span class="btn__label">${hero[0]}</span></button>`}</div>
+      <div class="tabs sect" role="tablist" aria-label="Sales kit">${T.map(([key, t, n]) => `<button class="tab${tab === key ? " on" : ""}" role="tab" aria-selected="${tab === key}" tabindex="${tab === key ? 0 : -1}" data-act="aTab" data-v="${key}" data-fk="atab-${key}">${t}${v === "loading" || v === "error" ? "" : `<span class="tab__n">${n}</span>`}</button>`).join("")}</div>`;
+    let body;
+    if (v === "loading") body = tab === "bc"
+      ? `<section class="card">${busy(`<div class="tb">${sk("280px", 40)}${sk("190px", 40)}</div><div class="bcg">${[0, 1, 2, 3].map(() => `<div class="bc bc--sk">${sk("50%", 18, "skel--on-soft")}${sk("34%", 11, "skel--on-soft")}${sk("100%", 56, "skel--on-soft")}${sk("82%", 11, "skel--on-soft")}${sk("66%", 11, "skel--on-soft")}</div>`).join("")}</div>`)}</section>`
+      : `<section class="card">${busy(`<div class="tb">${sk("280px", 40)}${sk("150px", 40)}${sk("130px", 40)}</div>${skRows(5)}`)}</section>`;
+    else if (v === "error") body = `<section class="card">${errorState("the sales kit")}</section>`;
+    else body = tab === "bc" ? bcTab(ctx) : tab === "pb" ? pbTab(ctx) : matTab(ctx);
+    return head + body + modal(ctx);
+  }
+
+  function bcTab(ctx) {
+    const s = ctx.state, k = K(ctx), ws = words(s.q);
+    if (!k.comps.length) return `<section class="card">${state("swords", "No battlecards yet", "A battlecard tells reps how to win against one competitor: where they are strong, where they are weak and what to ask the buyer. Start with the one you meet most often.", heroInline("Add battlecard", "bcEdit"))}</section>`;
+    const act = k.comps.filter((c) => c.active), off = k.comps.filter((c) => !c.active);
+    const pool = s.bcSeg === "retired" ? off : act;
+    const list = pool.filter((c) => !ws.length || score(ws, bcFields(c)) >= 0);
+    const none = !pool.length ? (s.bcSeg === "retired" ? ["bcSegActive", "No retired battlecards. Retire one when a competitor stops selling; its record stays in your win rates.", "Show active"] : ["bcSegRetired", "Every battlecard is retired.", "Show retired"]) : null;
+    return `<section class="card"><div class="tb">${searchBox("a-q", "q", s.q, "Search battlecards", "kitq")}
+      <div class="seg" role="group" aria-label="Show">${segBtn("bcSeg", "active", "Active", act.length, s.bcSeg)}${segBtn("bcSeg", "retired", "Retired", off.length, s.bcSeg)}</div>
+      <span class="tb__sp"></span><span class="count">${plural(list.length, "competitor", "competitors")}</span></div>
+      ${list.length ? `<div class="bcg">${list.map((c) => tileBc(ctx, c, ws)).join("")}</div>` : noRes(ctx, ws.length ? s.q : "", "battlecards", none)}</section>`;
+  }
+  function tileBc(ctx, c, ws) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, open = dealsWith(k, c).length, qs = lines(c.questions);
+    const mm = isMenu(s, "bc", c.id) ? menu(`
+      <button class="mi" role="menuitem" data-act="open" data-k="bc" data-id="${c.id}">${I("eye")}Open battlecard</button>
+      <button class="mi" role="menuitem" data-act="open" data-k="bcEdit" data-id="${c.id}">${I("pencil")}Edit</button>
+      <button class="mi" role="menuitem" data-act="copyBc" data-id="${c.id}">${I("copy")}Copy as text</button>
+      <div class="msep"></div>
+      ${c.active ? `<button class="mi" role="menuitem" data-act="retireBc" data-id="${c.id}">${I("x")}Retire</button>` : `<button class="mi" role="menuitem" data-act="restoreBc" data-id="${c.id}">${I("undo")}Restore</button>`}`) : "";
+    return `<article class="bc">
+      <div class="bc__head">${BR.avatar(c.name, 40, "av--card")}
+        <div class="bc__ti"><button class="bc__name" data-act="open" data-k="bc" data-id="${c.id}" data-fk="bc-${c.id}">${hl(c.name, ws)}</button>
+        <div class="bc__meta">${c.active ? `In ${plural(open, E(N.deal), E(N.deals))} now` : "Retired"} · Updated ${c.upd}</div></div>
+        <span class="rel"><button class="ib ib--sm" data-act="menu" data-kind="bc" data-id="${c.id}" aria-haspopup="menu" aria-expanded="${isMenu(s, "bc", c.id)}" aria-label="More for ${E(c.name)}" data-fk="bcm-${c.id}">${I("more")}</button>${mm}</span></div>
+      ${winLine(ctx, c)}
+      ${c.positioning ? `<div class="bc__how"><span class="lbl">How we win</span>${hl(c.positioning, ws)}</div>` : ""}
+      <div class="bc__cols"><div><span class="lbl">They win on</span>${ul(c.strengths, ws)}</div><div><span class="lbl">They lose on</span>${ul(c.weaknesses, ws)}</div></div>
+      ${qs.length ? `<div><span class="lbl">Ask the buyer</span><ol class="nlist">${qs.map((q) => `<li>${hl(q, ws)}</li>`).join("")}</ol></div>` : ""}
+    </article>`;
+  }
+
+  function pickPill(ctx, key, icon, allLabel, items, countFn) {
+    const s = ctx.state, cur = s[key];
+    const label = cur ? (items.find((x) => x[0] === cur) || [cur, cur])[1] : allLabel;
+    const m = isMenu(s, key) ? menu([[null, allLabel]].concat(items).map(([val, t]) => { const on = cur === val; return `<button class="mi${on ? " on" : ""}" role="menuitemradio" aria-checked="${on}" data-act="pick" data-f="${key}" data-v="${val == null ? "" : E(val)}"><span class="mi__grow">${E(t)}</span>${countFn ? `<small>${countFn(val)}</small>` : ""}${on ? I("check") : ""}</button>`; }).join(""), "left:0;top:calc(100% + 8px)", "menu--tall") : "";
+    return `<div class="rel"><button class="fpill${cur ? " on" : ""}" data-act="menu" data-kind="${key}" aria-haspopup="menu" aria-expanded="${isMenu(s, key)}" data-fk="pick-${key}">${I(icon)}<span class="fpl">${E(label)}</span>${I("chevDown")}</button>${m}</div>`;
+  }
+  function pbTab(ctx) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, ws = words(s.q);
+    const seg = `<div class="seg" role="group" aria-label="Playbook">${segBtn("pbSeg", "obj", "Objections", k.objs.length, s.pbSeg)}${segBtn("pbSeg", "guides", `<span>Discovery<span class="hide-sm"> questions</span></span>`, k.guides.length, s.pbSeg)}</div>`;
+    if (s.pbSeg === "guides") {
+      if (!k.guides.length) return `<section class="card"><div class="tb">${seg}</div>${state("list", "No discovery questions yet", `Add the questions to ask at each stage, for each ${E(N.product)}. Reps see them inside the ${E(N.deal)} and note the answers there.`, heroInline("Add questions", "guideEdit"))}</section>`;
+      return `<section class="card"><div class="tb">${seg}<span class="tb__sp"></span><span class="count">${k.guides.length} of ${k.products.length * 4} filled</span></div>${guideGrid(ctx)}</section>`;
+    }
+    if (!k.objs.length) return `<section class="card"><div class="tb">${seg}</div>${state("book", "No answers yet", ctx.packKey === "services" ? "Write down what your best people say when a client pushes back on fees, scope or timing. Everyone can then copy it into a message." : "Write down what your best reps say when a buyer pushes back on price, timing or the contract they already have. Everyone can then copy it into a message.", heroInline("Add answer", "ansEdit"))}</section>`;
+    const list = k.objs.filter((o) => (!s.fProd || o.prod === s.fProd) && (!s.fSect || o.sect === s.fSect))
+      .map((o) => ({ o, sc: ws.length ? score(ws, [[o.text, 2], [o.answer, 1]]) : 0 })).filter((x) => x.sc >= 0)
+      .sort((a, b) => b.sc - a.sc || a.o.text.localeCompare(b.o.text)).map((x) => x.o);
+    const filtered = s.fProd || s.fSect;
+    return `<section class="card"><div class="tb">${seg}${searchBox("a-q", "q", s.q, "Search what buyers say", "pbq")}
+      ${pickPill(ctx, "fProd", "tag", `All ${N.products}`, k.products, (val) => k.objs.filter((o) => !val || o.prod === val).length)}
+      ${pickPill(ctx, "fSect", "building", `All ${N.sectors}`, k.sectors.map((x) => [x, x]), (val) => k.objs.filter((o) => !val || o.sect === val).length)}
+      <span class="tb__sp"></span><span class="count">${plural(list.length, "answer", "answers")}</span></div>
+      ${list.length ? `<div class="orows">${list.map((o) => rowObj(ctx, o, ws)).join("")}</div>` : noRes(ctx, ws.length ? s.q : "", "answers", filtered ? ["resetF", `No answers for this ${E(N.product)} and ${E(N.sector)} yet. Answers for every ${E(N.deal)} still show inside it.`, "Show all answers"] : null)}</section>`;
+  }
+  function guideGrid(ctx) {
+    const k = K(ctx), N = ctx.N, st = STAGES[ctx.packKey];
+    const head = `<div class="gm__head" aria-hidden="true"><span>${E(N.Product)}</span>${st.map((x) => `<span>${x[1]}</span>`).join("")}</div>`;
+    return `<div class="gm">${head}${k.products.map(([code, name]) => `<div class="gm__row" role="group" aria-label="${E(name)}"><span class="gm__p">${E(name)}</span>${st.map(([key, sn]) => {
+      const g = k.guides.find((x) => x.prod === code && x.stage === key);
+      return g ? `<button class="gcell gcell--on" data-act="open" data-k="guide" data-id="${g.id}" data-fk="gc-${g.id}" aria-label="${E(name)} at ${sn}: ${plural(g.qs.length, "question", "questions")}"><span><span class="show-sm">${sn} · </span>${g.qs.length}<span class="hide-sm"> ${g.qs.length === 1 ? "question" : "questions"}</span></span></button>`
+        : `<button class="gcell gcell--add" data-act="open" data-k="guideEdit" data-x="${code}|${key}" data-fk="ga-${code}-${key}" aria-label="Add questions for ${E(name)} at ${sn}">${I("plus")}<span class="show-sm">${sn}</span><span class="hide-sm">Add</span></button>`;
+    }).join("")}</div>`).join("")}</div>`;
+  }
+  function matTab(ctx) {
+    const s = ctx.state, k = K(ctx), ws = words(s.q);
+    if (!k.mats.length) return `<section class="card">${state("file", "No materials yet", `Upload the case studies, datasheets and presentations reps send to buyers. Each send is logged on the ${E(ctx.N.deal)}.`, heroInline("Add material", "matEdit"))}</section>`;
+    const on = k.mats.filter((m) => !m.retired), off = k.mats.filter((m) => m.retired);
+    const pool = (s.matSeg === "retired" ? off : on).filter((m) => !s.matKind || m.kind === s.matKind);
+    const list = pool.filter((m) => !ws.length || score(ws, matFields(k, m)) >= 0);
+    return `<section class="card"><div class="tb">${searchBox("a-q", "q", s.q, "Search materials", "kitq")}
+      ${pickPill(ctx, "matKind", "layers", "All kinds", KINDS.map((x) => [x[0], x[1]]), null)}
+      <div class="seg" role="group" aria-label="Show">${segBtn("matSeg", "on", "Offered", on.length, s.matSeg)}${segBtn("matSeg", "retired", "Retired", off.length, s.matSeg)}</div>
+      <span class="tb__sp"></span><span class="count">${plural(list.length, "material", "materials")}</span></div>
+      ${list.length ? `<div class="mrows">${list.map((m) => rowMat(ctx, m, ws)).join("")}</div>` : noRes(ctx, ws.length ? s.q : "", "materials", s.matSeg === "retired" && !off.length ? ["matSegOn", "Nothing is retired. Retire a material when it is out of date, so reps stop sending it.", "Show offered"] : ["resetF", "No materials of this kind.", "Show all kinds"])}</section>`;
+  }
+
+  // ---------- B. Ask the kit ----------
+  function findAll(ctx, ws, deal) {
+    const s = ctx.state, k = K(ctx), on = compsOn(ctx), P = deal ? null : s.bProd, S = deal ? null : s.bSect;
+    const prodOk = (code) => !code || (deal ? deal.prods.includes(code) : !P || code === P);
+    const sectOk = (x) => !x || (deal ? x === deal.sect : !S || x === S);
+    const rank = (arr) => arr.filter((x) => x.sc >= 0).sort((a, b) => b.pin - a.pin || b.sc - a.sc || b.sp - a.sp || a.t.localeCompare(b.t)).map((x) => x.it);
+    const ans = rank(k.objs.filter((o) => prodOk(o.prod) && sectOk(o.sect)).map((o) => ({ it: o, sc: ws.length ? score(ws, [[o.text, 2], [o.answer, 1]]) : 0, sp: (o.prod ? 2 : 0) + (o.sect ? 1 : 0), pin: 0, t: o.text })));
+    const bc = on ? rank(k.comps.filter((c) => c.active && (!deal || ws.length || deal.comps.includes(c.id))).map((c) => ({ it: c, sc: ws.length ? score(ws, bcFields(c)) : 0, sp: 0, pin: deal && deal.comps.includes(c.id) ? 1 : 0, t: c.name }))) : [];
+    const qs = rank(k.guides.filter((g) => prodOk(g.prod) && (!deal || ws.length || g.stage === deal.stage)).map((g) => {
+      const hit = ws.length ? g.qs.filter((q) => score(ws, [[q + " " + pn(k, g.prod), 1]]) >= 0) : g.qs;
+      return { it: { g, qs: hit }, sc: hit.length ? hit.length : -1, sp: 0, pin: deal && g.stage === deal.stage ? 1 : 0, t: g.id };
+    }));
+    const mat = rank(k.mats.filter((m) => !m.retired && (deal ? fitsMat(m, deal) : (!P || !m.prods.length || m.prods.includes(P)) && (!S || !m.sect || m.sect === S))).map((m) => ({ it: m, sc: ws.length ? score(ws, matFields(k, m)) : 0, sp: deal ? (m.sect === deal.sect ? 2 : 0) + m.prods.filter((p) => deal.prods.includes(p)).length : 0, pin: 0, t: m.title })));
+    return { ans, bc, qs, mat };
+  }
+  function rowBcB(ctx, c, ws, deal) {
+    const k = K(ctx), N = ctx.N, open = dealsWith(k, c).length;
+    const extra = ws.length ? [["They win on", c.strengths], ["They lose on", c.weaknesses], ["Ask the buyer", c.questions]].flatMap(([l, t]) => lines(t).filter((x) => ws.some((w) => hits(x, w))).map((x) => `<p class="rb__m"><b>${l}:</b> ${hl(x, ws)}</p>`)).slice(0, 3).join("") : "";
+    return `<article class="rb"><div class="rb__head">${BR.avatar(c.name, 40, "av--card")}<div class="cell-main"><button class="rb__t" data-act="open" data-k="bc" data-id="${c.id}" data-fk="rb-${c.id}">${hl(c.name, ws)}</button><small>${deal && deal.comps.includes(c.id) ? `Named on ${E(deal.acc)} · ` : ""}In ${plural(open, E(N.deal), E(N.deals))} · won ${c.won} of ${c.met} (${pct(c.won, c.met)})</small></div><button class="btn btn--card btn--sm hide-sm" data-act="open" data-k="bc" data-id="${c.id}" data-fk="rbo-${c.id}">Open battlecard</button></div>
+      ${c.positioning ? `<p class="rb__p"><span class="lbl">How we win</span>${hl(c.positioning, ws)}</p>` : ""}${extra}</article>`;
+  }
+  function rowGuideB(ctx, it, ws) {
+    const k = K(ctx), g = it.g;
+    return `<article class="rb"><div class="rb__head"><span class="kic" aria-hidden="true">${I("list")}</span><div class="cell-main"><button class="rb__t" data-act="open" data-k="guide" data-id="${g.id}" data-fk="rg-${g.id}">${hl(pn(k, g.prod), ws)} at ${stn(ctx, g.stage)}</button><small>${plural(g.qs.length, "question", "questions")}${ws.length ? `, ${it.qs.length} match` : ""}</small></div><button class="btn btn--card btn--sm" data-act="copyGuide" data-id="${g.id}" data-fk="rgc-${g.id}" aria-label="Copy the questions for ${E(pn(k, g.prod))} at ${stn(ctx, g.stage)}">${I("copy")}Copy</button></div>
+      <ol class="nlist">${it.qs.slice(0, 4).map((q) => `<li>${hl(q, ws)}</li>`).join("")}</ol></article>`;
+  }
+  function scopeRow(ctx) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, on = compsOn(ctx), deal = s.bDeal ? dealOf(k, s.bDeal) : null;
+    if (deal) {
+      const cs = on ? dealComps(k, deal) : [];
+      return `<span class="chip">${I("briefcase")}${E(deal.acc)}<button class="chip__x" data-act="bDeal" data-v="" aria-label="Stop matching to ${E(deal.acc)}" data-fk="bdeal-x">${I("x")}</button></span><span class="small mute">Matched to ${E(deal.sect)}, ${deal.prods.map((p) => E(pn(k, p))).join(" and ")} at ${stn(ctx, deal.stage)}${cs.length ? `, up against ${cs.map((c) => E(c.name)).join(" and ")}` : ""}. This is what "Ask the kit" in ${an(E(N.deal))} opens.</span>`;
+    }
+    const dm = isMenu(s, "bDealMenu") ? menu(`<div class="mi mi--title">Match the kit to one ${E(N.deal)}</div>${k.deals.map((d) => `<button class="mi" role="menuitem" data-act="bDeal" data-v="${d.id}"><span class="mi__grow">${E(d.acc)}<small class="mi__h">${E(d.name)} · ${stn(ctx, d.stage)}</small></span></button>`).join("")}`, "left:0;top:calc(100% + 8px)", "menu--tall") : "";
+    return `<div class="rel"><button class="fpill" data-act="menu" data-kind="bDealMenu" aria-haspopup="menu" aria-expanded="${isMenu(s, "bDealMenu")}" data-fk="bdeal">${I("briefcase")}For one ${E(N.deal)}${I("chevDown")}</button>${dm}</div>`
+      + pickPill(ctx, "bProd", "tag", `Any ${N.product}`, k.products, null) + pickPill(ctx, "bSect", "building", `Any ${N.sector}`, k.sectors.map((x) => [x, x]), null);
+  }
+  function renderB(ctx) {
+    const s = ctx.state, v = ctx.view, k = K(ctx), on = compsOn(ctx), q = s.bq.trim();
+    const head = `<div class="ph"><h1>Sales kit</h1><span class="ph__sp"></span>${v === "empty" ? "" : addMenuBtn(ctx, "B")}</div>`;
+    const tries = KIT[ctx.packKey].try.filter((t) => on || !t.comp).map((t) => `<button class="try__b" data-act="bTry" data-v="${E(t.q)}">${E(t.q)}</button>`).join("");
+    const ask = `<section class="card ask"><h2 class="ask__t">What did the buyer say?</h2><p class="ask__s">Type their words. The kit looks through answers${on ? ", battlecards" : ""}, discovery questions and materials at once.</p>
+      ${searchBox("b-q", "bq", s.bq, "Type what the buyer said", "bigq")}
+      <div class="scope">${scopeRow(ctx)}</div>${q ? "" : `<div class="try"><span>Try</span>${tries}</div>`}</section>`;
+    let body;
+    if (v === "loading") body = `<section class="card">${busy(`<div class="sk-tabs" style="display:flex;gap:6px;margin-bottom:18px">${[70, 96, 112, 150, 98].map((w) => sk(w + "px", 36)).join("")}</div>${skRows(4)}`)}</section>`;
+    else if (v === "error") body = `<section class="card">${errorState("the sales kit")}</section>`;
+    else body = resultsB(ctx);
+    return head + ask + body + modal(ctx);
+  }
+  function resultsB(ctx) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, on = compsOn(ctx), ws = words(s.bq), q = s.bq.trim();
+    const deal = s.bDeal ? dealOf(k, s.bDeal) : null;
+    if (!k.objs.length && !k.mats.length && !k.guides.length && !k.comps.length && !q) return `<section class="card">${emptyKit(ctx, "B2")}</section><section class="card">${gapHead("h2")}${gapRows(ctx)}</section>`;
+    const R = findAll(ctx, q ? ws : [], deal);
+    const n = { ans: R.ans.length, bc: R.bc.length, qs: R.qs.length, mat: R.mat.length };
+    n.all = n.ans + n.bc + n.qs + n.mat;
+    const browse = !q && !deal;
+    const types = [["all", browse ? "Overview" : "All"], ["ans", "Answers"]].concat(on ? [["bc", "Battlecards"]] : [], [["qs", "Discovery questions"], ["mat", "Materials"]]);
+    const type = types.some((t) => t[0] === s.bType) ? s.bType : "all";
+    const tabs = `<div class="tabs tabs--soft btabs" role="tablist" aria-label="Show">${types.map(([key, t]) => `<button class="tab${type === key ? " on" : ""}" role="tab" aria-selected="${type === key}" tabindex="${type === key ? 0 : -1}" data-act="bType" data-v="${key}" data-fk="bt-${key}">${t}${key === "all" && browse ? "" : `<span class="tab__n">${n[key]}</span>`}</button>`).join("")}</div>`;
+    const W = q ? ws : [];
+    const R1 = { ans: (o) => rowObj(ctx, o, W), bc: (c) => rowBcB(ctx, c, W, deal), qs: (it) => rowGuideB(ctx, it, W), mat: (m) => rowMat(ctx, m, W, deal && deal.id) };
+    const listOf = (key) => `<div class="${key === "ans" ? "orows" : key === "mat" ? "mrows" : "rlist"}">${R[key].map(R1[key]).join("")}</div>`;
+    if (browse && type === "all") {
+      const top = k.mats.filter((m) => !m.retired).sort((a, b) => b.sent - a.sent).slice(0, 3);
+      const bcs = on ? k.comps.filter((c) => c.active) : [];
+      return `<section class="card">${tabs}<div class="ov"><div>${gapHead("h3")}${gapRows(ctx)}</div><div>
+        ${bcs.length ? `<div class="ov__sec"><div class="rgroup__h"><h3>Battlecards</h3><span class="tab__n">${bcs.length}</span></div><div class="mini">${bcs.map((c) => `<button class="mini__r" data-act="open" data-k="bc" data-id="${c.id}" data-fk="ob-${c.id}">${BR.avatar(c.name, 32, "av--card")}<span class="cell-main"><b>${E(c.name)}</b><small>In ${plural(dealsWith(k, c).length, E(N.deal), E(N.deals))} · won ${pct(c.won, c.met)}</small></span>${I("chevRight")}</button>`).join("")}</div></div>` : ""}
+        ${top.length ? `<div class="ov__sec"><div class="rgroup__h"><h3>Most sent materials</h3></div><div class="mini">${top.map((m) => `<button class="mini__r" data-act="open" data-k="mat" data-id="${m.id}" data-fk="om-${m.id}"><span class="kic" aria-hidden="true">${I(kindOf(m.kind)[2])}</span><span class="cell-main"><b>${E(m.title)}</b><small>${kindOf(m.kind)[1]} · sent ${plural(m.sent, "time", "times")}</small></span>${I("chevRight")}</button>`).join("")}</div></div>` : ""}</div></div></section>`;
+    }
+    if (!n.all || (type !== "all" && !n[type])) {
+      const nr = q ? state("search", `Nothing in the kit for “${E(q)}”`, "Try fewer or different words. If buyers keep saying this, write the answer now so the next rep has it.", `<button class="btn btn--primary" data-act="open" data-k="ansEdit" data-x="${E(JSON.stringify({ text: cap(q) }))}" data-fk="nr-write">${I("pencil")}Write an answer</button><button class="btn btn--tertiary" data-act="clearQ" data-f="bq" data-fk="nr-clear">Clear search</button>`)
+        : state("inbox", "Nothing here yet", `Nothing of this kind fits ${deal ? E(deal.acc) : "this scope"} yet.`, `<button class="btn btn--tertiary" data-act="bType" data-v="all" data-fk="nr-all">Show everything</button>`);
+      return `<section class="card">${tabs}${nr}</section>`;
+    }
+    if (type !== "all") return `<section class="card">${tabs}${listOf(type)}</section>`;
+    const LIM = { ans: 3, bc: 2, qs: 3, mat: 3 }, TITLE = { ans: "Answers", bc: "Battlecards", qs: "Discovery questions", mat: "Materials" };
+    const groups = ["ans", "bc", "qs", "mat"].filter((key) => n[key]).map((key) => `<div class="rgroup"><div class="rgroup__h"><h3>${TITLE[key]}</h3><span class="tab__n">${n[key]}</span>${n[key] > LIM[key] ? `<button class="rgroup__more" data-act="bType" data-v="${key}" data-fk="more-${key}">Show all ${n[key]}</button>` : ""}</div><div class="${key === "ans" ? "orows" : key === "mat" ? "mrows" : "rlist"}">${R[key].slice(0, LIM[key]).map(R1[key]).join("")}</div></div>`).join("");
+    return `<section class="card">${tabs}${groups}</section>`;
+  }
+
+  // ---------- C. Kit in the deal ----------
+  function renderC(ctx) {
+    const s = ctx.state, N = ctx.N, k = K(ctx), lib = s.cTab === "lib";
+    if (!s.cInit) { s.cInit = true; s.modal = { k: "deal", id: k.deals[0].id, tab: "kit", prev: null }; s.ret = "dc-" + k.deals[0].id; }
+    const hero = lib ? (ctx.view === "empty" ? "" : addMenuBtn(ctx, "C"))
+      : `<button class="btn btn--hero" data-act="tool" data-t="newDeal" aria-label="Add ${E(N.deal)}" data-fk="hero"><span class="btn__ic">${I("plus")}</span><span class="btn__label">Add ${E(N.deal)}</span></button>`;
+    const tabs = `<div class="tabs sect" role="tablist" aria-label="${E(N.Pipeline)}">${[["board", "Board"], ["lib", "Kit library"]].map(([key, t]) => `<button class="tab${s.cTab === key ? " on" : ""}" role="tab" aria-selected="${s.cTab === key}" tabindex="${s.cTab === key ? 0 : -1}" data-act="cTab" data-v="${key}" data-fk="ct-${key}">${t}</button>`).join("")}</div>`;
+    return `<div class="ph"><h1>${E(N.Pipeline)}</h1><span class="ph__sp"></span>${hero}</div>${tabs}${lib ? libraryC(ctx) : boardC(ctx)}${modal(ctx)}`;
+  }
+  function boardC(ctx) {
+    const k = K(ctx), N = ctx.N, on = compsOn(ctx), total = k.deals.reduce((a, d) => a + d.amt, 0);
+    const card = (d) => {
+      const cs = on ? dealComps(k, d) : [];
+      return `<article class="dcard"><button class="dcard__t" data-act="openDeal" data-id="${d.id}" data-fk="dc-${d.id}">${E(d.acc)} - ${E(d.name)}</button><small>${E(d.acc)}</small><div class="dcard__r">${BR.grade(d.g, d.sc)}<span class="sp"></span><b class="num">${F.k(d.amt)}</b></div>${cs.length ? `<span class="vs">${I("swords")}vs ${E(cs[0].name)}${cs.length > 1 ? ` +${cs.length - 1}` : ""}</span>` : ""}</article>`;
+    };
+    return `<div class="tb"><span class="count" style="display:inline">${plural(k.deals.length, E(N.deal), E(N.deals))} · ${F.k(total)}</span><span class="tb__sp"></span><span class="small mute hide-sm">Open ${an(E(N.deal))} and pick its Sales kit tab.</span></div>
+      <div class="board">${STAGES[ctx.packKey].map(([key, name]) => { const ds = k.deals.filter((d) => d.stage === key); return `<section class="bcol" aria-label="${name}"><header class="bcol__h"><b>${name}</b><span class="tab__n">${ds.length}</span><span class="sp"></span><span class="mute num small">${F.k(ds.reduce((a, d) => a + d.amt, 0))}</span></header>${ds.map(card).join("")}</section>`; }).join("")}</div>`;
+  }
+  function libraryC(ctx) {
+    const s = ctx.state, v = ctx.view, k = K(ctx), N = ctx.N, on = compsOn(ctx);
+    if (v === "loading") return `<section class="card">${busy(`<div class="tb">${sk("180px", 22)}<span class="tb__sp"></span>${sk("200px", 38)}</div>${skRows(6)}`)}</section>`;
+    if (v === "error") return `<section class="card">${errorState("the kit library")}</section>`;
+    const gapsCard = `<section class="card">${gapHead("h2")}${gapRows(ctx)}</section>`;
+    if (!k.objs.length && !k.guides.length && !k.mats.length && !k.comps.length) return `<section class="card">${emptyKit(ctx, "C2")}</section>${gapsCard}`;
+    const act = k.comps.filter((c) => c.active), off = k.comps.filter((c) => !c.active);
+    const bcCard = on ? `<section class="card"><div class="ch"><div><h2 class="ch__t">Battlecards</h2><p class="ch__s">Shown in ${an(E(N.deal))} once the competitor is named.</p></div><span class="ch__sp"></span><button class="btn btn--tertiary btn--sm" data-act="open" data-k="bcEdit" data-fk="lib-addbc">${I("plus")}Add</button></div>
+      <div class="brows">${act.map((c) => { const mo = isMenu(s, "lbc", c.id); return `<div class="brow">${BR.avatar(c.name, 40, "av--card")}<div class="cell-main"><button class="brow__t" data-act="open" data-k="bc" data-id="${c.id}" data-fk="lb-${c.id}">${E(c.name)}</button><small>In ${plural(dealsWith(k, c).length, E(N.deal), E(N.deals))} · ${c.met ? `won ${c.won} of ${c.met}` : "no record yet"} · updated ${c.upd}</small></div><span class="rel"><button class="ib ib--sm" data-act="menu" data-kind="lbc" data-id="${c.id}" aria-haspopup="menu" aria-expanded="${mo}" aria-label="More for ${E(c.name)}" data-fk="lbm-${c.id}">${I("more")}</button>${mo ? menu(`<button class="mi" role="menuitem" data-act="open" data-k="bcEdit" data-id="${c.id}">${I("pencil")}Edit</button><button class="mi" role="menuitem" data-act="copyBc" data-id="${c.id}">${I("copy")}Copy as text</button><div class="msep"></div><button class="mi" role="menuitem" data-act="retireBc" data-id="${c.id}">${I("x")}Retire</button>`) : ""}</span></div>`; }).join("")}</div>
+      ${off.length ? `<p class="small mute" style="margin:12px 0 0 4px">Retired: ${off.map((c) => `${E(c.name)} <button class="ch__link" data-act="restoreBc" data-id="${c.id}" data-fk="lr-${c.id}">Restore</button>`).join(", ")}</p>` : ""}</section>` : "";
+    return coverage(ctx) + `<div class="cgrid">${bcCard}${gapsCard}</div>`;
+  }
+  function coverage(ctx) {
+    const s = ctx.state, k = K(ctx), N = ctx.N, st = STAGES[ctx.packKey], byP = s.covBy !== "sector";
+    const seg = `<div class="seg" role="group" aria-label="Group by">${segBtn("covBy", "product", "By " + E(N.product), null, s.covBy)}${segBtn("covBy", "sector", "By " + E(N.sector), null, s.covBy)}</div>`;
+    const cell = (n, what, addK, one, many, scope, key, name) => n
+      ? `<button class="cbtn" data-act="open" data-k="list" data-x="${E(JSON.stringify(Object.assign({ what }, scope)))}" data-fk="cv-${what}-${key}" aria-label="${plural(n, one, many)} for ${E(name)}"><span class="show-sm cbtn__l">${cap(many)}</span>${plural(n, one, many)}</button>`
+      : `<button class="cbtn cbtn--none" data-act="open" data-k="${addK}" data-x="${E(JSON.stringify(scope))}" data-fk="cv-${what}-${key}" aria-label="No ${many} for ${E(name)} yet. Add one"><span class="show-sm cbtn__l">${cap(many)}</span>${I("plus")}Add</button>`;
+    let head, rows;
+    if (byP) {
+      head = `<div class="cov__head" aria-hidden="true"><span>${E(N.Product)}</span><span>Answers</span><span>Discovery questions</span><span>Materials</span><span class="r">Open ${E(N.deals)}</span></div>`;
+      rows = k.products.concat([[null, `Not tied to ${an(N.product)}`]]).map(([code, name]) => {
+        const key = code || "none", scope = { prod: code };
+        const ans = k.objs.filter((o) => (code ? o.prod === code : !o.prod)).length;
+        const mats = k.mats.filter((m) => !m.retired && (code ? m.prods.includes(code) : !m.prods.length)).length;
+        const open = k.deals.filter((d) => !code || d.prods.includes(code)).length;
+        const dots = code ? `<span class="dots">${st.map(([sk_, sn]) => { const g = k.guides.find((x) => x.prod === code && x.stage === sk_); return g
+          ? `<button class="sdot sdot--on" data-act="open" data-k="guide" data-id="${g.id}" data-fk="sd-${g.id}" title="${sn}: ${plural(g.qs.length, "question", "questions")}" aria-label="${E(name)} at ${sn}: ${plural(g.qs.length, "question", "questions")}">${sn[0]}</button>`
+          : `<button class="sdot sdot--off" data-act="open" data-k="guideEdit" data-x="${code}|${sk_}" data-fk="sd-${code}-${sk_}" title="${sn}: none yet" aria-label="No questions for ${E(name)} at ${sn} yet. Add some">${sn[0]}</button>`; }).join("")}</span>` : `<span class="small mute">Not used</span>`;
+        return `<div class="cov__row"><span class="cov__n">${E(name)}</span><span class="cov__c">${cell(ans, "ans", "ansEdit", "answer", "answers", scope, key, name)}</span><span class="cov__c"><span class="show-sm cbtn__l">Discovery</span>${dots}</span><span class="cov__c">${cell(mats, "mat", "matEdit", "material", "materials", scope, key, name)}</span><span class="cov__c r num"><span class="show-sm cbtn__l">Open</span>${open}</span></div>`;
+      }).join("");
+    } else {
+      head = `<div class="cov__head" aria-hidden="true"><span>${E(N.Sector)}</span><span>Answers</span><span>Materials</span><span class="r">Open ${E(N.deals)}</span></div>`;
+      rows = k.sectors.concat([null]).map((sec) => {
+        const key = sec ? sec.replace(/[^A-Za-z]/g, "") : "any", name = sec || `Any ${N.sector}`, scope = { sect: sec };
+        const ans = k.objs.filter((o) => (sec ? o.sect === sec : !o.sect)).length;
+        const mats = k.mats.filter((m) => !m.retired && (sec ? m.sect === sec : !m.sect)).length;
+        const open = k.deals.filter((d) => !sec || d.sect === sec).length;
+        return `<div class="cov__row"><span class="cov__n">${E(name)}</span><span class="cov__c">${cell(ans, "ans", "ansEdit", "answer", "answers", scope, key, name)}</span><span class="cov__c">${cell(mats, "mat", "matEdit", "material", "materials", scope, key, name)}</span><span class="cov__c r num"><span class="show-sm cbtn__l">Open</span>${open}</span></div>`;
+      }).join("");
+    }
+    return `<section class="card"><div class="ch"><div><h2 class="ch__t">Coverage</h2><p class="ch__s">What reps find in each ${E(N.deal)}'s Sales kit tab. A dashed cell is a gap: click it to fill it.</p></div><span class="ch__sp"></span>${seg}</div><div class="cov${byP ? "" : " cov--s"}">${head}${rows}</div></section>`;
+  }
+
+  // ---------- actions ----------
+  const A = {
+    menu(el, ctx) { const s = ctx.state, kind = el.dataset.kind, id = el.dataset.id || null, was = isMenu(s, kind, id); s.menu = was ? null : { kind, id }; s.menuRet = el.dataset.fk || null; s.menuFocus = !was; },
+    tool(el, ctx) {
+      const N = ctx.N, t = el.dataset.t;
+      ctx.toast({ insights: "Win rates by competitor stay on Dashboard, Insights.", who: "Admins and managers edit battlecards and answers; marketing can also add materials.", newDeal: `This opens the new ${N.deal} form, as today.` }[t]);
+      return false;
+    },
+    retry(el, ctx) { ctx.setView("data"); return false; },
+    // A
+    aTab(el, ctx) { const s = ctx.state; s.aTab = el.dataset.v; s.q = ""; s.fProd = null; s.fSect = null; s.matKind = null; },
+    pbSeg(el, ctx) { ctx.state.pbSeg = el.dataset.v; ctx.state.q = ""; },
+    bcSeg(el, ctx) { ctx.state.bcSeg = el.dataset.v; },
+    bcSegActive(el, ctx) { ctx.state.bcSeg = "active"; },
+    bcSegRetired(el, ctx) { ctx.state.bcSeg = "retired"; },
+    matSeg(el, ctx) { ctx.state.matSeg = el.dataset.v; },
+    matSegOn(el, ctx) { ctx.state.matSeg = "on"; ctx.state.matKind = null; },
+    pick(el, ctx) { const s = ctx.state; s[el.dataset.f] = el.dataset.v || null; s.mret = "pick-" + el.dataset.f; if (el.dataset.f === "bProd" || el.dataset.f === "bSect") s.bType = "all"; },
+    resetF(el, ctx) { const s = ctx.state; s.q = ""; s.fProd = null; s.fSect = null; s.matKind = null; },
+    clearQ(el, ctx) { const s = ctx.state, f = el.dataset.f; s[f] = ""; s.focusId = { q: "a-q", bq: "b-q", cq: "c-q" }[f]; },
+    // dialogs
+    open(el, ctx) {
+      const s = ctx.state;
+      s.ret = el.closest(".menu") ? s.menuRet : el.dataset.fk || null;
+      s.modal = { k: el.dataset.k, id: el.dataset.id || null, x: el.dataset.x || null, prev: null };
+      s.draft = null; s.errs = null; s.cAns = null;
+    },
+    push(el, ctx) { const s = ctx.state; s.modal = { k: el.dataset.k, id: el.dataset.id || null, x: el.dataset.x || null, prev: s.modal }; s.draft = null; s.errs = null; s.cAns = null; },
+    back(el, ctx) { back(ctx.state); },
+    close(el, ctx) { closeAll(ctx.state); },
+    cancelEdit(el, ctx) { done(ctx.state); },
+    openDeal(el, ctx) { const s = ctx.state; s.ret = el.dataset.fk; s.modal = { k: "deal", id: el.dataset.id, tab: s.dTab, prev: null }; s.cq = ""; s.cAll = false; s.cAns = null; },
+    dTab(el, ctx) { const s = ctx.state; s.modal.tab = el.dataset.v; s.dTab = el.dataset.v; s.cAns = null; },
+    // copying
+    copyAns(el, ctx) { const o = objOf(K(ctx), el.dataset.id); if (o) copy(ctx, o.answer, "Answer copied. Paste it into your message."); return false; },
+    copyQ(el, ctx) { copy(ctx, el.dataset.t, "Question copied"); return false; },
+    copyQs(el, ctx) { const c = compOf(K(ctx), el.dataset.id); if (c) copy(ctx, lines(c.questions).join("\n"), "Questions copied"); return false; },
+    copyGuide(el, ctx) { const k = K(ctx), g = guideOf(k, el.dataset.id); if (g) copy(ctx, g.qs.map((q, i) => `${i + 1}. ${q}`).join("\n"), `${plural(g.qs.length, "question", "questions")} copied`); return false; },
+    copyBc(el, ctx) {
+      const c = compOf(K(ctx), el.dataset.id);
+      if (!c) return false;
+      const b = (t) => lines(t).map((x) => "- " + x);
+      copy(ctx, [`${c.name}: battlecard`, "", "How we win", c.positioning, "", "They win on", ...b(c.strengths), "", "They lose on", ...b(c.weaknesses), "", "Ask the buyer", ...b(c.questions)].join("\n"), `Battlecard for ${c.name} copied as text`);
+      return false;
+    },
+    download(el, ctx) { const m = matOf(K(ctx), el.dataset.id); if (m) ctx.toast(`Downloading “${m.title}”`); return false; },
+    kitLink(el, ctx) { const k = K(ctx), m = matOf(k, el.dataset.id), d = dealOf(k, el.dataset.d); copyText(linkFor(m)); m.sent += 1; ctx.toast(`Link copied and logged on ${d.acc}`); },
+    // battlecards
+    retireBc(el, ctx) { const c = compOf(K(ctx), el.dataset.id); change(ctx, (kk) => { compOf(kk, c.id).active = false; }, `${c.name} retired. Its record stays in your win rates.`); },
+    restoreBc(el, ctx) { const c = compOf(K(ctx), el.dataset.id); change(ctx, (kk) => { compOf(kk, c.id).active = true; }, `${c.name} is active again`); },
+    saveBc(el, ctx) {
+      const s = ctx.state, d = s.draft, k = K(ctx), id = el.dataset.id, name = (d.name || "").trim(), errs = {};
+      if (!name) errs.name = "Name the competitor.";
+      else if (name.length > 80) errs.name = "Keep the name under 80 characters.";
+      else if (k.comps.some((c) => c.id !== id && lc(c.name) === lc(name))) errs.name = `There is already a battlecard for ${name}.`;
+      if (Object.keys(errs).length) { s.errs = errs; s.focusErr = true; return true; }
+      const forDeal = !id && s.modal.x ? s.modal.x : null;
+      change(ctx, (kk) => {
+        let c = id ? compOf(kk, id) : null;
+        if (!c) { c = { id: nid("c"), active: true, won: 0, met: 0, by: [], loss: null }; kk.comps.unshift(c); }
+        Object.assign(c, { name, positioning: d.positioning.trim(), strengths: d.strengths.trim(), weaknesses: d.weaknesses.trim(), questions: d.questions.trim(), upd: TODAY });
+        if (forDeal) dealOf(kk, forDeal).comps.push(c.id);
+      }, id ? `Battlecard for ${name} saved` : forDeal ? `Battlecard for ${name} added and named on this ${ctx.N.deal}` : `Battlecard for ${name} added`);
+      done(s);
+    },
+    addComp(el, ctx) { const k = K(ctx), c = compOf(k, el.dataset.id), d = dealOf(k, el.dataset.d); change(ctx, (kk) => { dealOf(kk, d.id).comps.push(c.id); }, `${c.name} named on ${d.acc}`); },
+    rmComp(el, ctx) { const k = K(ctx), c = compOf(k, el.dataset.id), d = dealOf(k, el.dataset.d); change(ctx, (kk) => { const x = dealOf(kk, d.id); x.comps = x.comps.filter((y) => y !== c.id); }, `${c.name} removed from ${d.acc}`); },
+    // answers
+    saveAns(el, ctx) {
+      const s = ctx.state, d = s.draft, id = el.dataset.id, errs = {}, text = d.text.trim(), answer = d.answer.trim();
+      if (!text) errs.text = "Write the objection as a buyer says it."; else if (text.length > 300) errs.text = "Keep it under 300 characters.";
+      if (!answer) errs.answer = "Write the approved answer."; else if (answer.length > 2000) errs.answer = "Keep it under 2,000 characters.";
+      if (Object.keys(errs).length) { s.errs = errs; s.focusErr = true; return true; }
+      const gap = d.gap;
+      change(ctx, (kk) => {
+        let o = id ? objOf(kk, id) : null;
+        if (!o) { o = { id: nid("o") }; kk.objs.unshift(o); }
+        Object.assign(o, { text, answer, prod: d.prod || null, sect: d.sect || null, upd: TODAY });
+        if (gap) kk.gaps = kk.gaps.filter((g) => g.id !== gap);
+      }, id ? "Answer saved" : gap ? "Answer added, and the question is marked answered" : "Answer added");
+      done(s);
+    },
+    delObj(el, ctx) {
+      const s = ctx.state, o = objOf(K(ctx), el.dataset.id);
+      change(ctx, (kk) => { kk.objs = kk.objs.filter((x) => x.id !== o.id); }, "Answer deleted");
+      if (s.modal && (s.modal.k === "ans" || s.modal.k === "ansEdit") && s.modal.id === o.id) done(s);
+    },
+    gapDone(el, ctx) { change(ctx, (kk) => { kk.gaps = kk.gaps.filter((g) => g.id !== el.dataset.id); }, "Marked as answered"); },
+    // discovery questions
+    saveGuide(el, ctx) {
+      const s = ctx.state, d = s.draft, k = K(ctx), id = el.dataset.id, qs = lines(d.qs), errs = {};
+      if (!qs.length) errs.qs = "Add at least one question.";
+      else if (qs.length > 20) errs.qs = "Keep it to 20 questions or fewer.";
+      else if (qs.some((q) => q.length > 300)) errs.qs = "Keep each question under 300 characters.";
+      if (!id && k.guides.some((g) => g.prod === d.prod && g.stage === d.stage)) errs.qs = `There are already questions for ${pn(k, d.prod)} at ${stn(ctx, d.stage)}. Edit those instead.`;
+      if (Object.keys(errs).length) { s.errs = errs; s.focusErr = true; return true; }
+      change(ctx, (kk) => {
+        let g = id ? guideOf(kk, id) : null;
+        if (!g) { g = { id: nid("g"), prod: d.prod, stage: d.stage }; kk.guides.push(g); }
+        g.qs = qs;
+      }, `Questions for ${pn(k, d.prod)} at ${stn(ctx, d.stage)} saved`);
+      done(s);
+    },
+    delGuide(el, ctx) {
+      const s = ctx.state, k = K(ctx), g = guideOf(k, el.dataset.id);
+      change(ctx, (kk) => { kk.guides = kk.guides.filter((x) => x.id !== g.id); }, `Questions for ${pn(k, g.prod)} at ${stn(ctx, g.stage)} deleted`);
+      done(s);
+    },
+    cAnsOpen(el, ctx) { const s = ctx.state, d = dealOf(K(ctx), el.dataset.d); s.cAns = el.dataset.k; s.cAnsText = d.ans[el.dataset.q] || ""; s.cAnsErr = null; s.cAnsRet = el.dataset.fk; s.focusDq = true; },
+    cAnsCancel(el, ctx) { const s = ctx.state; s.cAns = null; s.cAnsErr = null; s.mret = s.cAnsRet; },
+    cAnsSave(el, ctx) {
+      const s = ctx.state, text = s.cAnsText.trim(), id = el.dataset.d, q = el.dataset.q;
+      if (!text) { s.cAnsErr = "Write what they said, or press Cancel."; s.focusDq = true; return true; }
+      change(ctx, (kk) => { dealOf(kk, id).ans[q] = text; }, `Answer saved on ${dealOf(K(ctx), id).acc}`);
+      s.cAns = null; s.cAnsErr = null; s.mret = s.cAnsRet;
+    },
+    cAll(el, ctx) { ctx.state.cAll = !ctx.state.cAll; },
+    // materials
+    retireMat(el, ctx) { const m = matOf(K(ctx), el.dataset.id); change(ctx, (kk) => { matOf(kk, m.id).retired = true; }, `“${m.title}” retired`); },
+    restoreMat(el, ctx) { const m = matOf(K(ctx), el.dataset.id); change(ctx, (kk) => { matOf(kk, m.id).retired = false; }, `“${m.title}” is offered again`); },
+    tog(el, ctx) { const s = ctx.state, f = el.dataset.f, v = el.dataset.v; if (!s.draft) return false; if (el.dataset.m === "1") { const a = s.draft[f], i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); } else s.draft[f] = v; },
+    pickFile(el, ctx) { const s = ctx.state; s.draft.file = KIT[ctx.packKey].file.slice(); if (s.errs) delete s.errs.file; s.mret = "file-clear"; },
+    clearFile(el, ctx) { ctx.state.draft.file = ""; ctx.state.mret = "file-pick"; },
+    saveMat(el, ctx) {
+      const s = ctx.state, d = s.draft, id = el.dataset.id, title = d.title.trim(), errs = {};
+      if (!title) errs.title = "Give it a title buyers will understand."; else if (title.length > 120) errs.title = "Keep the title under 120 characters.";
+      if (!id && !d.file) errs.file = "Pick a file to upload.";
+      if (Object.keys(errs).length) { s.errs = errs; s.focusErr = true; return true; }
+      change(ctx, (kk) => {
+        let m = id ? matOf(kk, id) : null;
+        if (!m) { m = { id: nid("m"), mime: d.file[1], size: d.file[2], sent: 0, by: ctx.pack.user, added: TODAY, retired: false }; kk.mats.unshift(m); }
+        Object.assign(m, { title, kind: d.kind, sect: d.sect || null, prods: d.prods.slice(), roles: d.roles.slice() });
+      }, id ? `“${title}” saved` : `“${title}” uploaded`);
+      done(s);
+    },
+    sendCh(el, ctx) { const s = ctx.state, x = matOf(K(ctx), s.modal.id); s.draft.ch = el.dataset.v; s.draft.msg = sendMsg(ctx, x, s.draft); if (s.errs) delete s.errs.msg; },
+    sendMat(el, ctx) {
+      const s = ctx.state, k = K(ctx), x = matOf(k, el.dataset.id), d = s.draft, deal = dealOf(k, d.deal), c = deal.contacts[+d.contact] || deal.contacts[0];
+      if (d.ch !== "LINK" && !String(d.msg).trim()) { s.errs = { msg: "Write a message, or switch to Copy a link." }; s.focusErr = true; return true; }
+      x.sent += 1;
+      if (d.ch === "LINK") copyText(linkFor(x));
+      ctx.toast(d.ch === "LINK" ? `Link copied and logged on ${deal.acc}` : `Sent to ${c[0]} by ${d.ch === "SMS" ? "SMS" : "email"}, and logged on ${deal.acc}`);
+      done(s);
+    },
+    // B
+    bTry(el, ctx) { const s = ctx.state; s.bq = el.dataset.v; s.bType = "all"; s.focusId = "b-q"; },
+    bDeal(el, ctx) { const s = ctx.state; s.bDeal = el.dataset.v || null; s.bProd = null; s.bSect = null; s.bType = "all"; s.mret = s.bDeal ? "bdeal-x" : "bdeal"; },
+    bType(el, ctx) { ctx.state.bType = el.dataset.v; },
+    // C
+    cTab(el, ctx) { ctx.state.cTab = el.dataset.v; },
+    covBy(el, ctx) { ctx.state.covBy = el.dataset.v; },
+  };
+  const actions = {};
+  for (const [name, fn] of Object.entries(A)) {
+    actions[name] = (el, ctx, ev) => {
+      const s = ctx.state, had = !!s.menu;
+      if (name !== "menu") s.menu = null;
+      const r = fn(el, ctx, ev);
+      return r !== false || had;
+    };
+  }
+  // typing: search boxes re-render the results; form fields only update the draft
+  actions.q = (el, ctx) => { ctx.state.q = el.value; return true; };
+  actions.bq = (el, ctx) => { ctx.state.bq = el.value; return true; };
+  actions.cq = (el, ctx) => { ctx.state.cq = el.value; return true; };
+  actions.cAnsText = (el, ctx) => { const s = ctx.state; s.cAnsText = el.value; if (s.cAnsErr) { s.cAnsErr = null; return true; } return false; };
+  actions.draft = (el, ctx) => {
+    const s = ctx.state, f = el.dataset.f;
+    if (!s.draft) return false;
+    s.draft[f] = el.value;
+    const c = document.querySelector(`[data-count="${f}"]`);
+    if (c) c.textContent = f === "qs" ? qcount(el.value) : count(el.value, +el.dataset.max);
+    if (s.errs && s.errs[f]) { delete s.errs[f]; return true; }
+    return false;
+  };
+  actions.sendField = (el, ctx) => {
+    const s = ctx.state, x = matOf(K(ctx), s.modal.id);
+    s.draft[el.dataset.f] = el.value;
+    if (el.dataset.f === "deal") s.draft.contact = "0";
+    s.draft.msg = sendMsg(ctx, x, s.draft);
+    return true;
+  };
+  actions.__escape = (el, ctx) => {
+    const s = ctx.state;
+    if (s.menu) { s.menu = null; s.mret = s.menuRet; return true; }
+    if (s.cAns) { s.cAns = null; s.cAnsErr = null; s.mret = s.cAnsRet; return true; }
+    if (s.modal) { if (s.modal.prev) back(s); else closeAll(s); return true; }
+    return false;
+  };
+  actions.__click = (el, ctx, ev) => {
+    const s = ctx.state;
+    if (s.menu && !ev.target.closest(".menu")) { s.menu = null; return true; }
+    if (s.modal && ev.target.classList && ev.target.classList.contains("scrim")) { closeAll(s); return true; }
+    return false;
+  };
+
+  // ---------- after each render: nav item, focus, scroll lock ----------
+  function navKit(ctx) {
+    const nav = document.querySelector(".side nav");
+    if (!nav) return;
+    const pipe = nav.querySelectorAll("a.nav")[1];
+    let a = nav.querySelector(".nav--kit");
+    if (ctx.opt !== "c") {
+      if (!a) {
+        a = document.createElement("a");
+        a.className = "nav nav--kit"; a.href = "#";
+        a.innerHTML = `<span class="nav__ic">${I("book")}</span>Sales kit`;
+        a.addEventListener("click", (e) => e.preventDefault());
+        pipe.after(a);
+      }
+      a.classList.add("on"); a.setAttribute("aria-current", "page");
+      pipe.classList.remove("on"); pipe.setAttribute("aria-current", "false");
+    } else {
+      if (a) a.remove();
+      pipe.classList.add("on"); pipe.setAttribute("aria-current", "page");
+    }
+  }
+  const fkSel = (fk) => `[data-fk="${CSS.escape(fk)}"]`;
+  const mkey = (s) => (s.modal ? [s.modal.k, s.modal.id, s.modal.x].join(":") : "");
+  function mounted(ctx) {
+    const s = ctx.state, stage = document.getElementById("stage");
+    navKit(ctx);
+    const m = stage.querySelector(".scrim .modal");
+    if (m) {
+      if (s.focusErr) { const b = m.querySelector('[aria-invalid="true"]'); if (b) b.focus(); s.focusErr = false; }
+      else if (s.focusDq) { const t = m.querySelector("#dqa"); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } s.focusDq = false; }
+      else if (!m.contains(document.activeElement) || mkey(s) !== s.mkey) { const f = m.querySelector("[data-autofocus]") || m.querySelector(".dlg__x"); if (f) f.focus({ preventScroll: true }); m.scrollTop = 0; }
+    }
+    s.mkey = mkey(s);
+    if (!m && s.ret) { const r = stage.querySelector(fkSel(s.ret)); if (r) r.focus({ preventScroll: true }); s.ret = null; }
+    if (s.menu && s.menuFocus) { const mi = stage.querySelector(".menu .mi:not(.mi--title)"); if (mi) mi.focus({ preventScroll: true }); s.menuFocus = false; }
+    if (!s.menu && s.mret) { const r = stage.querySelector(fkSel(s.mret)); if (r) r.focus({ preventScroll: true }); s.mret = null; }
+    if (s.focusId) { const r = document.getElementById(s.focusId); if (r) { r.focus({ preventScroll: true }); r.setSelectionRange(r.value.length, r.value.length); } s.focusId = null; }
+    document.documentElement.style.overflow = m ? "hidden" : "";
+  }
+
+  // keyboard: Tab stays inside an open dialog, arrows move through menus and tabs
+  document.addEventListener("keydown", (ev) => {
+    const stage = document.getElementById("stage");
+    if (!stage) return;
+    const m = stage.querySelector(".scrim .modal");
+    if (ev.key === "Tab" && m) {
+      const f = [...m.querySelectorAll('button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null && x.tabIndex !== -1);
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (ev.shiftKey && i <= 0) { f[f.length - 1].focus(); ev.preventDefault(); }
+      else if (!ev.shiftKey && (i === -1 || i === f.length - 1)) { f[0].focus(); ev.preventDefault(); }
+      return;
+    }
+    const mn = stage.querySelector(".menu");
+    if (mn && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
+      const items = [...mn.querySelectorAll(".mi:not(.mi--title)")];
+      if (!items.length) return;
+      const i = items.indexOf(document.activeElement);
+      items[ev.key === "ArrowDown" ? (i + 1) % items.length : i <= 0 ? items.length - 1 : i - 1].focus();
+      ev.preventDefault();
+      return;
+    }
+    const tab = ev.target.closest && ev.target.closest('[role="tab"]');
+    if (tab && (ev.key === "ArrowRight" || ev.key === "ArrowLeft")) {
+      const list = [...tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]')], i = list.indexOf(tab);
+      const n = list[(i + (ev.key === "ArrowRight" ? 1 : list.length - 1)) % list.length];
+      n.focus(); n.click(); ev.preventDefault();
+    }
+  });
+
+  // ---------- the options ----------
+  const svc = (c) => (c.packKey === "services" ? " The services pack has competitors off by default; a firm that meets rivals switches them on in Settings, as here (see the Competitors off state)." : "");
+  BR.options({
+    page: "pipeline",
+    title: "Sales kit",
+    packs: ["b2b", "services"],
+    pick: "c",
+    chosen: ["c"],
+    decision: "<b>C, Kit in the deal.</b> Every deal gets a Sales kit tab; Competitors, Playbook and Materials fold into a Kit library tab under Pipeline.",
+    views: [{ key: "data", label: "With data" }, { key: "loading", label: "Loading" }, { key: "empty", label: "Empty" }, { key: "error", label: "Error" }, { key: "nocomp", label: "Competitors off" }],
+    state: () => ({
+      kit: null, aTab: "bc", pbSeg: "obj", q: "", fProd: null, fSect: null, bcSeg: "active", matSeg: "on", matKind: null,
+      bq: "", bDeal: null, bProd: null, bSect: null, bType: "all",
+      cTab: "board", covBy: "product", cq: "", cAll: false, cAns: null, cAnsText: "", cAnsErr: null, cAnsRet: null, dTab: "kit", cInit: false,
+      menu: null, menuRet: null, menuFocus: false, mret: null, modal: null, draft: null, errs: null, ret: null, focusErr: false, focusDq: false, focusId: null,
+    }),
+    options: [
+      {
+        key: "a", label: "A. One kit, three tabs", render: renderA,
+        note: (c) => `<b>A. One kit, three tabs.</b> A new Sales kit item under Pipeline in the menu holds Battlecards, Playbook and Materials as tabs: each battlecard reads in ten seconds, and answers, discovery questions and materials fit their card. From ${an(E(c.N.deal))}, its Competitors, Objections and Materials blocks link to the matching card or tab here. Try editing a battlecard, copying an answer, the discovery grid and sending a material.${svc(c)}`,
+      },
+      {
+        key: "b", label: "B. Ask the kit", render: renderB,
+        note: (c) => `<b>B. Ask the kit.</b> A Sales kit item under Pipeline opens on one search box: type what the buyer said and get the answer, the battlecard, the questions to ask and the material to send together. From ${an(E(c.N.deal))}, an "Ask the kit" button opens it already matched to that ${E(c.N.deal)} (try "For one ${E(c.N.deal)}"), and the same search runs from ⌘K. Try the suggested phrases, a search with no match and "Asked but not answered" (new: words that mean the same, such as expensive and price).${svc(c)}`,
+      },
+      {
+        key: "c", label: "C. Kit in the deal", render: renderC,
+        note: (c) => `<b>C. Kit in the deal.</b> No new menu item: every ${E(c.N.deal)} gets a Sales kit tab with the competitor's battlecard, the questions to ask at its stage, the answers for its ${E(c.N.products)} and ${E(c.N.sector)}, and the materials to send. Managers keep the kit in a Kit library tab under ${E(c.N.Pipeline)}, where a coverage grid shows the gaps. Try answering a discovery question, naming a competitor, copying an answer and sending a material, then open Kit library.${svc(c)}`,
+      },
+    ],
+    why: {
+      shot: "current/playbook.jpg",
+      problems: [
+        `<b>None of the three pages is in the menu.</b> <a href="current/competitors.jpg" target="_blank" rel="noopener">Competitors</a>, Playbook and <a href="current/materials.jpg" target="_blank" rel="noopener">Materials</a> open only from ⌘K, from links inside a deal or from Insights, so a rep on a call has to know they exist.`,
+        "<b>The Playbook table is wider than its card.</b> About 1,525px of columns sit in a 1,120px card, so the For column (product and sector) is cut off and you cannot tell which answers fit your deal.",
+        "<b>A battlecard cannot be read from the list.</b> Competitors shows a name, an open-deal count and an Active pill per row; strengths, weaknesses and how to win sit behind each row, and the win rate against them is only on Insights.",
+        "<b>The people who write answers cannot copy them.</b> Admins and managers always get the edit form, so Copy answer only appears for other roles.",
+        "<b>Materials has two Add material buttons</b> (the lime one in the header and a black one in the empty state), and the page is titled Proof material.",
+        "<b>Discovery guides are a list of repeated rows,</b> one per product and stage, so you cannot see which stages have no questions.",
+        "<b>Inside a deal the kit is scattered.</b> Materials, Competitors, Discovery and Objections are four separate blocks spread down the Overview tab, between files and the buying committee.",
+        "<b>The Playbook switches off with Key accounts.</b> An organisation without Key accounts (schools, churches, clinics and estate agents by default) loses its objection answers too.",
+      ],
+      keeps: "the app shell, white cards with soft rows, one lime hero per area, black-and-white grade pills, details in a centred modal that becomes a bottom sheet on a phone, only the fields the app already stores, editing for admins and managers (marketing also adds materials), and loading, empty, no-results and error states, plus a Competitors off state for packs that switch competitors off.",
+      pick: "<b>C. Kit in the deal.</b> The kit earns its keep while a rep works a deal, and today its four blocks are buried in a long Overview; one Sales kit tab brings them together, already matched to the deal's products, sector and stage, and the coverage grid shows managers what to write next. A is the fallback if the team wants a standalone page, and B's search is worth adding to ⌘K whichever you pick.",
+    },
+    actions,
+    mounted,
+  });
+})();
+</script>
+</body>
+</html>
