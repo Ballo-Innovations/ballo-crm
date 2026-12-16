@@ -90,7 +90,14 @@ import { waProblems } from "@/modules/templates/whatsapp";
 import { CampaignTemplatesDialog } from "./campaign-templates-dialog";
 import { CHANNEL_HINT, CHANNEL_ICON } from "./channel-icon";
 import { FieldText } from "./field-text";
-import { MetaPill, ReplyRate, SoftPill, StatusControl, nameWithChannel, usedInWords } from "./template-bits";
+import {
+  MetaPill,
+  ReplyRate,
+  SoftPill,
+  StatusControl,
+  nameWithChannel,
+  usedInWords,
+} from "./template-bits";
 import { LANGUAGE_NAME, TemplateDetail } from "./template-detail";
 import { TemplateEditor } from "./template-editor";
 import type { PreviewMode } from "./template-preview";
@@ -183,7 +190,9 @@ export function TemplatesView({
         },
       ];
   const current = editing ? null : (rows.find((t) => t.id === openId) ?? null);
-  const savedForEdit = editing?.draft.id ? (rows.find((t) => t.id === editing.draft.id) ?? null) : null;
+  const savedForEdit = editing?.draft.id
+    ? (rows.find((t) => t.id === editing.draft.id) ?? null)
+    : null;
 
   const visibleBase = useMemo(
     () => filterTemplates(rows, filter, words.labels, viewer, true),
@@ -199,7 +208,9 @@ export function TemplatesView({
 
   const patchRow = (row: TemplateRow, extra: Partial<LibraryTemplate> = {}) =>
     setRows((all) =>
-      all.map((t) => (t.id === row.id ? { ...t, ...row, stats: t.stats, changedBy: me.name, ...extra } : t)),
+      all.map((t) =>
+        t.id === row.id ? { ...t, ...row, stats: t.stats, changedBy: me.name, ...extra } : t,
+      ),
     );
 
   function toggle(t: LibraryTemplate, next = !t.active) {
@@ -207,7 +218,9 @@ export function TemplatesView({
     start(async () => {
       const res = await setTemplateActiveAction(t.id, next);
       if (!res.ok) {
-        setRows((all) => all.map((x): LibraryTemplate => (x.id === t.id ? { ...x, active: t.active } : x)));
+        setRows((all) =>
+          all.map((x): LibraryTemplate => (x.id === t.id ? { ...x, active: t.active } : x)),
+        );
         notify.error(res.error.message);
         return;
       }
@@ -246,7 +259,10 @@ export function TemplatesView({
         notify.error(res.error.message);
         return;
       }
-      setRows((all) => [...all.filter((x) => x.id !== t.id), { ...t, ...res.data, stats: t.stats }]);
+      setRows((all) => [
+        ...all.filter((x) => x.id !== t.id),
+        { ...t, ...res.data, stats: t.stats },
+      ]);
       notify.success(`${nameWithChannel(t)} is back`);
       router.refresh();
     });
@@ -266,7 +282,9 @@ export function TemplatesView({
       }
       setRows((all) =>
         all.map((x): LibraryTemplate =>
-          x.id === t.id ? { ...x, approval: approve ? "APPROVED" : "REJECTED", changedBy: me.name } : x,
+          x.id === t.id
+            ? { ...x, approval: approve ? "APPROVED" : "REJECTED", changedBy: me.name }
+            : x,
         ),
       );
       notify.success(
@@ -320,7 +338,7 @@ export function TemplatesView({
     });
   }
 
-  function useInMessage(t: LibraryTemplate) {
+  function openInMessages(t: LibraryTemplate) {
     notify.info(`New message is open. Pick who it goes to, then pick ${t.name} from the templates`);
     router.push("/messages?compose=1");
   }
@@ -376,7 +394,10 @@ export function TemplatesView({
           : first === "body"
             ? "[aria-labelledby='tpl-message'], [aria-label='Blocks of the email'] [role='textbox']"
             : first === "buttons"
-              ? `#tpl-button-${Math.max(0, d.waButtons.findIndex((b) => !b.text.trim()))}`
+              ? `#tpl-button-${Math.max(
+                  0,
+                  d.waButtons.findIndex((b) => !b.text.trim()),
+                )}`
               : null;
     if (!selector) return;
     requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
@@ -549,7 +570,11 @@ export function TemplatesView({
                         </span>
                       </span>
                     </DropdownMenuItem>
-                    <DropdownMenuItem className={itemClass} onSelect={addStarters} disabled={adding}>
+                    <DropdownMenuItem
+                      className={itemClass}
+                      onSelect={addStarters}
+                      disabled={adding}
+                    >
                       <Layers aria-hidden className="size-4" />
                       <span className="min-w-0 flex-1">
                         <span className="block font-semibold">Add starter templates</span>
@@ -557,7 +582,11 @@ export function TemplatesView({
                       </span>
                     </DropdownMenuItem>
                     {pendingMeta && (
-                      <DropdownMenuItem className={itemClass} onSelect={checkMeta} disabled={adding}>
+                      <DropdownMenuItem
+                        className={itemClass}
+                        onSelect={checkMeta}
+                        disabled={adding}
+                      >
                         <RefreshCw aria-hidden className="size-4" />
                         <span className="font-semibold">Check Meta reviews now</span>
                       </DropdownMenuItem>
@@ -635,7 +664,9 @@ export function TemplatesView({
                   </AppButton>
                 </>
               ) : (
-                <p className="text-mute text-sm">A manager adds them; they show here for you to use.</p>
+                <p className="text-mute text-sm">
+                  A manager adds them; they show here for you to use.
+                </p>
               )
             }
           />
@@ -652,7 +683,9 @@ export function TemplatesView({
               </span>
               <div className="text-mute min-w-0 flex-[1_1_calc(100%-48px)] text-xs leading-snug sm:flex-1">
                 <b className="text-ink block text-sm font-semibold">
-                  {needs.length === 1 ? "1 template needs you" : `${needs.length} templates need you`}
+                  {needs.length === 1
+                    ? "1 template needs you"
+                    : `${needs.length} templates need you`}
                 </b>
                 {needs.map((t) => `${nameWithChannel(t)}: ${needsWhy(t)}`).join(" · ")}
               </div>
@@ -662,7 +695,9 @@ export function TemplatesView({
                 aria-pressed={filter.status === "NEEDS"}
                 className="bg-card hover:bg-line max-sm:ml-12"
                 onClick={() =>
-                  setFilter(filter.status === "NEEDS" ? NO_FILTER : { ...NO_FILTER, status: "NEEDS" })
+                  setFilter(
+                    filter.status === "NEEDS" ? NO_FILTER : { ...NO_FILTER, status: "NEEDS" },
+                  )
                 }
               >
                 {filter.status === "NEEDS" ? "Show all" : "Show them"}
@@ -670,10 +705,17 @@ export function TemplatesView({
             </div>
           )}
 
-          <div role="group" aria-label="Channel" className="-mx-1 mb-3.5 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          <div
+            role="group"
+            aria-label="Channel"
+            className="-mx-1 mb-3.5 flex gap-1.5 overflow-x-auto px-1 pb-1"
+          >
             {(["ALL", ...CHANNEL_ORDER] as const).map((c) => {
               const on = filter.channel === c;
-              const n = c === "ALL" ? visibleBase.length : visibleBase.filter((t) => t.channel === c).length;
+              const n =
+                c === "ALL"
+                  ? visibleBase.length
+                  : visibleBase.filter((t) => t.channel === c).length;
               const Icon = c === "ALL" ? null : CHANNEL_ICON[c];
               return (
                 <button
@@ -703,7 +745,10 @@ export function TemplatesView({
 
           <div className="mb-3.5 flex flex-wrap items-center gap-2">
             <label className="bg-soft focus-within:ring-ink relative flex h-10 min-w-0 flex-[1_1_100%] items-center rounded-full focus-within:ring-2 sm:max-w-[300px] sm:flex-[0_1_300px]">
-              <Search aria-hidden className="text-mute pointer-events-none absolute left-3.5 size-4" />
+              <Search
+                aria-hidden
+                className="text-mute pointer-events-none absolute left-3.5 size-4"
+              />
               <input
                 ref={searchRef}
                 type="search"
@@ -756,13 +801,13 @@ export function TemplatesView({
               />
               <PillMenu
                 icon={Filter}
-                label={
-                  { ALL: "Status", ON: "On", OFF: "Off", NEEDS: "Needs you" }[filter.status]
-                }
+                label={{ ALL: "Status", ON: "On", OFF: "Off", NEEDS: "Needs you" }[filter.status]}
                 active={filter.status !== "ALL"}
                 aria={`Status: ${{ ALL: "every status", ON: "on", OFF: "off", NEEDS: "needs you" }[filter.status]}`}
                 value={filter.status}
-                onPick={(status) => setFilter({ ...filter, status: status as TemplateFilter["status"] })}
+                onPick={(status) =>
+                  setFilter({ ...filter, status: status as TemplateFilter["status"] })
+                }
                 options={[
                   { value: "ALL", text: "Every status" },
                   { value: "ON", text: "On", hint: "Reps can use them" },
@@ -805,7 +850,9 @@ export function TemplatesView({
             ) : (
               <div className="flex flex-col items-center px-4 py-[30px] text-center">
                 <h2 className="mb-1.5 text-lg font-semibold">No templates match these filters</h2>
-                <p className="text-mute mb-4 max-w-[360px] text-sm">Try another channel, stage or status.</p>
+                <p className="text-mute mb-4 max-w-[360px] text-sm">
+                  Try another channel, stage or status.
+                </p>
                 <AppButton variant="secondary" onClick={() => setFilter(NO_FILTER)}>
                   Show all templates
                 </AppButton>
@@ -846,7 +893,16 @@ export function TemplatesView({
                         viewer={viewer}
                         openId={openId}
                         onOpen={(t) => setOpenId(t.id)}
-                        actions={{ toggle, askDelete, decide, toMeta, testEmail, useInMessage, openEdit, duplicate }}
+                        actions={{
+                          toggle,
+                          askDelete,
+                          decide,
+                          toMeta,
+                          testEmail,
+                          openInMessages,
+                          openEdit,
+                          duplicate,
+                        }}
                       />
                     </section>
                   );
@@ -858,7 +914,16 @@ export function TemplatesView({
                   viewer={viewer}
                   openId={openId}
                   onOpen={(t) => setOpenId(t.id)}
-                  actions={{ toggle, askDelete, decide, toMeta, testEmail, useInMessage, openEdit, duplicate }}
+                  actions={{
+                    toggle,
+                    askDelete,
+                    decide,
+                    toMeta,
+                    testEmail,
+                    openInMessages,
+                    openEdit,
+                    duplicate,
+                  }}
                 />
               )}
               <p className="text-mute mt-3 text-xs md:hidden">
@@ -890,7 +955,9 @@ export function TemplatesView({
             : current
               ? [
                   channelFor(current),
-                  current.stageKey ? `Offered at ${words.stageName(current.stageKey)}` : "Any stage",
+                  current.stageKey
+                    ? `Offered at ${words.stageName(current.stageKey)}`
+                    : "Any stage",
                   words.playName(current.purpose),
                 ]
                   .filter(Boolean)
@@ -925,7 +992,7 @@ export function TemplatesView({
               onDelete={() => askDelete(current)}
               onDuplicate={() => duplicate(current)}
               onTest={() => testEmail(current)}
-              onUse={() => useInMessage(current)}
+              onUse={() => openInMessages(current)}
               onEdit={() => openEdit(current)}
             />
           ) : undefined
@@ -1015,7 +1082,7 @@ type RowActions = {
   decide: (t: LibraryTemplate, approve: boolean) => void;
   toMeta: (t: LibraryTemplate) => void;
   testEmail: (t: LibraryTemplate) => void;
-  useInMessage: (t: LibraryTemplate) => void;
+  openInMessages: (t: LibraryTemplate) => void;
   openEdit: (t: LibraryTemplate) => void;
   duplicate: (t: LibraryTemplate) => void;
 };
@@ -1112,12 +1179,20 @@ function TemplateRowItem({
             {t.channel === "EMAIL" && t.subject && (
               <>
                 <span className={cn("font-medium", off ? "text-mute" : "text-ink")}>
-                  <FieldText text={t.subject} labels={words.labels} chipClassName="text-[11.5px] leading-[18px]" />
+                  <FieldText
+                    text={t.subject}
+                    labels={words.labels}
+                    chipClassName="text-[11.5px] leading-[18px]"
+                  />
                 </span>
                 {" · "}
               </>
             )}
-            <FieldText text={body} labels={words.labels} chipClassName="text-[11.5px] leading-[18px]" />
+            <FieldText
+              text={body}
+              labels={words.labels}
+              chipClassName="text-[11.5px] leading-[18px]"
+            />
           </span>
         </span>
       </div>
@@ -1166,7 +1241,8 @@ function RowMenu({
   actions: RowActions;
 }) {
   const wa = t.channel === "WHATSAPP";
-  const canMeta = viewer.canManage && wa && (t.waStatus === "NOT_SUBMITTED" || t.waStatus === "REJECTED");
+  const canMeta =
+    viewer.canManage && wa && (t.waStatus === "NOT_SUBMITTED" || t.waStatus === "REJECTED");
   const item = (icon: LucideIcon, text: string, onSelect: () => void) => {
     const Icon = icon;
     return (
@@ -1190,19 +1266,25 @@ function RowMenu({
         </DropdownMenuLabel>
         {item(Eye, "Preview", onOpen)}
         {viewer.canManage && item(Pencil, "Edit", () => actions.openEdit(t))}
-        {item(MessageSquarePlus, "Use in a message", () => actions.useInMessage(t))}
+        {item(MessageSquarePlus, "Use in a message", () => actions.openInMessages(t))}
         {viewer.canManage && item(Copy, "Duplicate", () => actions.duplicate(t))}
         {canMeta &&
           item(Send, t.waStatus === "REJECTED" ? "Send to Meta again" : "Send to Meta", () =>
             actions.toMeta(t),
           )}
-        {viewer.canManage && t.channel === "EMAIL" && item(Mail, "Send me a test", () => actions.testEmail(t))}
-        {viewer.canApprove && t.approval === "PENDING" && item(Check, "Approve", () => actions.decide(t, true))}
+        {viewer.canManage &&
+          t.channel === "EMAIL" &&
+          item(Mail, "Send me a test", () => actions.testEmail(t))}
+        {viewer.canApprove &&
+          t.approval === "PENDING" &&
+          item(Check, "Approve", () => actions.decide(t, true))}
         {viewer.canManage && (
           <>
             <DropdownMenuSeparator className="bg-line mx-2" />
             {t.approval === "APPROVED" &&
-              item(t.active ? Pause : Play, t.active ? "Switch off" : "Switch on", () => actions.toggle(t))}
+              item(t.active ? Pause : Play, t.active ? "Switch off" : "Switch on", () =>
+                actions.toggle(t),
+              )}
             {item(Trash2, "Delete", () => actions.askDelete(t))}
           </>
         )}
@@ -1248,7 +1330,12 @@ function DetailFooter({
         </>
       )}
       <span className="hidden flex-1 sm:block" />
-      <AppButton variant="tertiary" icon={MessageSquarePlus} onClick={onUse} className="max-sm:flex-1">
+      <AppButton
+        variant="tertiary"
+        icon={MessageSquarePlus}
+        onClick={onUse}
+        className="max-sm:flex-1"
+      >
         Use in a message
       </AppButton>
       {viewer.canManage && (
@@ -1291,7 +1378,11 @@ function PillMenu({
         <span className="max-w-[180px] truncate">{label}</span>
         {chevron && <ChevronDown aria-hidden className="size-4" />}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={align} sideOffset={8} className={cn(menuClass, "max-h-[min(420px,70dvh)]")}>
+      <DropdownMenuContent
+        align={align}
+        sideOffset={8}
+        className={cn(menuClass, "max-h-[min(420px,70dvh)]")}
+      >
         <DropdownMenuRadioGroup value={value} onValueChange={onPick}>
           {options.map((o) => (
             <DropdownMenuRadioItem key={o.value} value={o.value} className={cn(itemClass, "pr-9")}>
@@ -1306,4 +1397,3 @@ function PillMenu({
     </DropdownMenu>
   );
 }
-

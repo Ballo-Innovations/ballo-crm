@@ -53,7 +53,13 @@ export function MetaPill({ status, className }: { status: MetaState; className?:
 }
 
 /** A small neutral pill (a language, a stage). */
-export function SoftPill({ children, className }: { children: React.ReactNode; className?: string }) {
+export function SoftPill({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   return <span className={cn(pill, "bg-soft border-line font-medium", className)}>{children}</span>;
 }
 
@@ -74,7 +80,10 @@ export function StatusControl({
 }) {
   if (t.approval === "PENDING" || t.approval === "DRAFT")
     return (
-      <span title="Reps do not see it until it is approved" className={cn(pill, "bg-soft border-line", className)}>
+      <span
+        title="Reps do not see it until it is approved"
+        className={cn(pill, "bg-soft border-line", className)}
+      >
         <Hourglass aria-hidden className="size-3.5" />
         Awaiting approval
       </span>
@@ -107,7 +116,12 @@ export function StatusControl({
   );
   if (!canManage)
     return (
-      <span className={cn("inline-flex h-8 items-center gap-2 pr-2.5 pl-1 text-xs font-semibold", className)}>
+      <span
+        className={cn(
+          "inline-flex h-8 items-center gap-2 pr-2.5 pl-1 text-xs font-semibold",
+          className,
+        )}
+      >
         {knob}
         {t.active ? "On" : "Off"}
       </span>
@@ -158,9 +172,11 @@ export function ReplyRate({ t, inline = false }: { t: LibraryTemplate; inline?: 
 export function UsedIn({ t }: { t: LibraryTemplate }) {
   const fmt = useFormat();
   const month = (iso: string) =>
-    new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: fmt.timeZone }).format(
-      new Date(iso),
-    );
+    new Intl.DateTimeFormat("en-GB", {
+      month: "short",
+      year: "numeric",
+      timeZone: fmt.timeZone,
+    }).format(new Date(iso));
   return (
     <div className="border-line mt-3 border-t pt-3 text-xs">
       <h4 className="mb-2 text-xs font-semibold">Used in</h4>
@@ -190,7 +206,9 @@ export function UsedIn({ t }: { t: LibraryTemplate }) {
 /** "the New lead welcome sequence (step 1) and the Renewals campaign (Nov 2026)". */
 export function usedInWords(t: LibraryTemplate, timeZone: string): string {
   const month = (iso: string) =>
-    new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone }).format(new Date(iso));
+    new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone }).format(
+      new Date(iso),
+    );
   const parts = t.used.map((u) =>
     u.kind === "SEQUENCE"
       ? `the ${u.name} sequence (step ${u.step})`

@@ -726,9 +726,13 @@ describe("the editor's draft", () => {
   it("drops the parts another channel does not have", () => {
     const sms = { ...draftOf(saved), channel: "SMS" as const, subject: "Ignored" };
     const input = draftInput(sms);
-    expect([input.subject, input.waName, input.waCategory, input.waHeader, input.waButtons]).toEqual(
-      ["", "", "", "", ""],
-    );
+    expect([
+      input.subject,
+      input.waName,
+      input.waCategory,
+      input.waHeader,
+      input.waButtons,
+    ]).toEqual(["", "", "", "", ""]);
   });
 
   it("sends a designed email's words as its body, and its blocks as JSON", () => {
@@ -765,7 +769,9 @@ describe("the editor's draft", () => {
     expect(metaWordsChanged({ ...d, stageKey: null }, approved)).toBe(false);
     expect(metaWordsChanged({ ...d, body: "Hello again" }, approved)).toBe(true);
     expect(metaWordsChanged({ ...d, waButtons: [] }, approved)).toBe(true);
-    expect(metaWordsChanged({ ...d, body: "Hello again" }, { ...approved, waStatus: "NOT_SUBMITTED" })).toBe(false);
+    expect(
+      metaWordsChanged({ ...d, body: "Hello again" }, { ...approved, waStatus: "NOT_SUBMITTED" }),
+    ).toBe(false);
   });
 
   it("checks a draft in the words the server uses", () => {
@@ -776,7 +782,11 @@ describe("the editor's draft", () => {
       body: "Write the message.",
     });
     expect(
-      draftErrors({ ...blankDraft("SMS"), name: "follow up", body: "x".repeat(481) }, others, "SMS"),
+      draftErrors(
+        { ...blankDraft("SMS"), name: "follow up", body: "x".repeat(481) },
+        others,
+        "SMS",
+      ),
     ).toEqual({
       name: "Another SMS template is called this.",
       body: "Keep an SMS under 480 characters.",

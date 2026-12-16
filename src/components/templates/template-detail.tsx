@@ -52,9 +52,14 @@ function Box({
         bad ? "bg-danger/10" : "bg-soft",
       )}
     >
-      <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", bad ? "text-danger" : "text-ink")} />
+      <Icon
+        aria-hidden
+        className={cn("mt-0.5 size-4 shrink-0", bad ? "text-danger" : "text-ink")}
+      />
       <div className="min-w-0 flex-[1_1_220px]">
-        <b className={cn("block text-sm font-semibold", bad ? "text-danger" : "text-ink")}>{title}</b>
+        <b className={cn("block text-sm font-semibold", bad ? "text-danger" : "text-ink")}>
+          {title}
+        </b>
         {children}
       </div>
       {actions && <div className="flex flex-wrap gap-1.5 self-center">{actions}</div>}
@@ -112,7 +117,11 @@ export function TemplateDetail({
   if (wa)
     details.push([
       "Category",
-      t.waCategory === "UTILITY" ? "Utility" : t.waCategory === "MARKETING" ? "Marketing" : "Not picked",
+      t.waCategory === "UTILITY"
+        ? "Utility"
+        : t.waCategory === "MARKETING"
+          ? "Marketing"
+          : "Not picked",
     ]);
   details.push(
     [

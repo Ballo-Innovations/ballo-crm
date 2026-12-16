@@ -83,7 +83,7 @@ export function EmailDesigner({
     <div className="flex flex-col gap-3">
       <ol
         aria-label="Blocks of the email"
-        className={cn("flex flex-col gap-2", invalid && "rounded-2xl ring-[1.5px] ring-danger")}
+        className={cn("flex flex-col gap-2", invalid && "ring-danger rounded-2xl ring-[1.5px]")}
       >
         {blocks.map((b, i) => {
           const Icon = ICON[b.type];
@@ -96,7 +96,12 @@ export function EmailDesigner({
                 </span>
                 <span className="text-sm font-semibold">{label}</span>
                 <span className="flex-1" />
-                <BlockTool label={`Move ${label} up`} icon={ArrowUp} disabled={i === 0} onClick={() => move(i, -1)} />
+                <BlockTool
+                  label={`Move ${label} up`}
+                  icon={ArrowUp}
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                />
                 <BlockTool
                   label={`Move ${label} down`}
                   icon={ArrowDown}
@@ -108,7 +113,11 @@ export function EmailDesigner({
                   icon={Copy}
                   disabled={blocks.length >= MAX_BLOCKS}
                   onClick={() =>
-                    setBlocks([...blocks.slice(0, i + 1), { ...b, id: newId() }, ...blocks.slice(i + 1)])
+                    setBlocks([
+                      ...blocks.slice(0, i + 1),
+                      { ...b, id: newId() },
+                      ...blocks.slice(i + 1),
+                    ])
                   }
                 />
                 <BlockTool
@@ -118,7 +127,12 @@ export function EmailDesigner({
                   onClick={() => setBlocks(blocks.filter((x) => x.id !== b.id))}
                 />
               </div>
-              <BlockFields block={b} onChange={(over) => patch(b.id, over)} labels={labels} onTarget={onTarget} />
+              <BlockFields
+                block={b}
+                onChange={(over) => patch(b.id, over)}
+                labels={labels}
+                onTarget={onTarget}
+              />
             </li>
           );
         })}
@@ -137,7 +151,7 @@ export function EmailDesigner({
                 type="button"
                 disabled={blocks.length >= MAX_BLOCKS}
                 onClick={() => setBlocks([...blocks, newEmailBlock(type)])}
-                className="bg-card hover:shadow-[inset_0_0_0_1.5px_var(--ink)] inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold shadow-[inset_0_0_0_1px_var(--line)] disabled:opacity-50"
+                className="bg-card inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold shadow-[inset_0_0_0_1px_var(--line)] hover:shadow-[inset_0_0_0_1.5px_var(--ink)] disabled:opacity-50"
               >
                 <Plus aria-hidden className="size-3" />
                 <Icon aria-hidden className="size-3.5" />
@@ -472,7 +486,10 @@ function StyleFields({
       <legend className="pr-2 text-sm font-semibold">Look</legend>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {COLOURS.map(([key, label]) => (
-          <label key={key} className="bg-soft flex items-center justify-between gap-2 rounded-full py-1 pr-1 pl-3">
+          <label
+            key={key}
+            className="bg-soft flex items-center justify-between gap-2 rounded-full py-1 pr-1 pl-3"
+          >
             <span className="text-xs font-semibold">{label}</span>
             <input
               type="color"

@@ -79,7 +79,7 @@ export function FilledText({
         p.kind === "text" ? (
           <Fragment key={i}>{p.text}</Fragment>
         ) : p.kind === "value" ? (
-          <span key={i} className="bg-ink/10 rounded-[5px] px-0.5 [box-decoration-break:clone]">
+          <span key={i} className="bg-ink/10 rounded-[5px] [box-decoration-break:clone] px-0.5">
             {p.text}
           </span>
         ) : (

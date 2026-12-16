@@ -38,8 +38,13 @@ export function CampaignTemplatesDialog({
   const [keys, setKeys] = useState<string[]>([]);
   const [channels, setChannels] = useState<Channel[]>([...CHANNELS]);
   const [tried, setTried] = useState(false);
-  const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const missing = !keys.length ? "Pick at least one campaign." : !channels.length ? "Pick at least one channel." : null;
+  const toggle = <T,>(list: T[], v: T) =>
+    list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+  const missing = !keys.length
+    ? "Pick at least one campaign."
+    : !channels.length
+      ? "Pick at least one channel."
+      : null;
 
   return (
     <Dialog
@@ -61,13 +66,21 @@ export function CampaignTemplatesDialog({
           {CAMPAIGN_PLAYS.map((p) => {
             const id = `play-${p.key}`;
             return (
-              <div key={p.key} className="hover:bg-soft flex items-start gap-3 rounded-2xl px-2 py-2">
+              <div
+                key={p.key}
+                className="hover:bg-soft flex items-start gap-3 rounded-2xl px-2 py-2"
+              >
                 <span className="mt-0.5">
-                  <KitCheckbox id={id} checked={keys.includes(p.key)} onChange={() => setKeys(toggle(keys, p.key))} />
+                  <KitCheckbox
+                    id={id}
+                    checked={keys.includes(p.key)}
+                    onChange={() => setKeys(toggle(keys, p.key))}
+                  />
                 </span>
                 <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
                   <span className="block text-sm font-semibold">{words.playName(p.key)}</span>
-                  <span className="text-mute block text-xs leading-snug">{playTitleIn(p.why, vocabulary)}
+                  <span className="text-mute block text-xs leading-snug">
+                    {playTitleIn(p.why, vocabulary)}
                   </span>
                 </label>
               </div>
@@ -81,7 +94,11 @@ export function CampaignTemplatesDialog({
             const id = `channel-${c}`;
             return (
               <span key={c} className="flex items-center gap-2">
-                <KitCheckbox id={id} checked={channels.includes(c)} onChange={() => setChannels(toggle(channels, c))} />
+                <KitCheckbox
+                  id={id}
+                  checked={channels.includes(c)}
+                  onChange={() => setChannels(toggle(channels, c))}
+                />
                 <label htmlFor={id} className="cursor-pointer text-sm">
                   {CHANNEL_LABEL[c]}
                 </label>

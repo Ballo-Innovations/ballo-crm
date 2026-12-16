@@ -14,11 +14,10 @@ import {
   type EmailBlock,
   type EmailDesign,
   type FieldLabels,
-  type MergeContext,
 } from "@/modules/templates/service";
 import type { PreviewPerson } from "@/modules/templates/types";
 
-import { FieldChip, FilledText } from "./field-text";
+import { FilledText } from "./field-text";
 import { CHANNEL_ICON } from "./channel-icon";
 import type { TemplateWords } from "./template-words";
 
@@ -80,11 +79,7 @@ export function MessagePreview({
             </dd>
           </dl>
           {t.design ? (
-            <DesignedEmail
-              design={t.design}
-              text={(s) => fill(s)}
-              className="rounded-none"
-            />
+            <DesignedEmail design={t.design} text={(s) => fill(s)} className="rounded-none" />
           ) : (
             <div className="px-3.5 pt-3 pb-3.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
               {empty(t.body) ? noWords : fill(t.body)}

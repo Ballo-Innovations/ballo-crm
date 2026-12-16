@@ -63,7 +63,8 @@ export default async function TemplatesPage({
 
 /** The starter set in a few words, for the empty list: the pack's own messages where it has them. */
 function starterText(pack: string): string {
-  if (pack === DEFAULT_PACK) return "a first hello, a follow up and a quote message on each channel";
+  if (pack === DEFAULT_PACK)
+    return "a first hello, a follow up and a quote message on each channel";
   const names = [...new Set(starterSetFor(pack).map((t) => withoutChannel(t.name).toLowerCase()))];
   if (names.length <= 3) return names.join(", ").replace(/, ([^,]*)$/, " and $1");
   return `${names.slice(0, 3).join(", ")} and more`;

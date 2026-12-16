@@ -25,7 +25,10 @@ export default function Loading() {
         </div>
         <div aria-hidden className="flex flex-col gap-1.5">
           {Array.from({ length: 7 }, (_, i) => (
-            <div key={i} className="bg-soft flex min-h-[66px] items-center gap-3.5 rounded-2xl px-4">
+            <div
+              key={i}
+              className="bg-soft flex min-h-[66px] items-center gap-3.5 rounded-2xl px-4"
+            >
               <span className="bg-card size-[34px] shrink-0 animate-pulse rounded-full" />
               <span className="flex min-w-0 flex-1 flex-col gap-2">
                 <span

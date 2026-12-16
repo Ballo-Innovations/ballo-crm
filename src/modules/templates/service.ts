@@ -908,7 +908,11 @@ function buttonsKey(
   buttons: readonly { type: "QUICK_REPLY" | "URL"; text: string; url?: string }[] | null,
 ): string {
   return JSON.stringify(
-    (buttons ?? []).map((b) => [b.type, b.text.trim(), b.type === "URL" ? (b.url ?? "").trim() : ""]),
+    (buttons ?? []).map((b) => [
+      b.type,
+      b.text.trim(),
+      b.type === "URL" ? (b.url ?? "").trim() : "",
+    ]),
   );
 }
 
@@ -930,7 +934,9 @@ export function draftErrors(
   else if (
     others.some(
       (t) =>
-        t.id !== d.id && t.channel === d.channel && t.name.trim().toLowerCase() === name.toLowerCase(),
+        t.id !== d.id &&
+        t.channel === d.channel &&
+        t.name.trim().toLowerCase() === name.toLowerCase(),
     )
   )
     e.name = `Another ${channelLabel} template is called this.`;

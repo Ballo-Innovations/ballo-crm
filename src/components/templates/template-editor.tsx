@@ -157,7 +157,8 @@ export function TemplateEditor({
       return;
     }
     const subject = d.channel === "EMAIL" && r.data.subject ? r.data.subject : d.subject;
-    const design = designed && d.design ? { ...designFromText(r.data.body), style: d.design.style } : null;
+    const design =
+      designed && d.design ? { ...designFromText(r.data.body), style: d.design.style } : null;
     onChange({ ...d, subject, body: r.data.body, design: d.channel === "EMAIL" ? design : null });
     onClearError("body");
     onClearError("subject");
@@ -264,7 +265,10 @@ export function TemplateEditor({
                 maxLength={150}
                 aria-labelledby="tpl-subject"
                 aria-describedby={errors.subject ? "tpl-subject-error" : undefined}
-                className={cn("min-h-[50px] rounded-full px-[18px] py-[11px]", errors.subject && invalidRing)}
+                className={cn(
+                  "min-h-[50px] rounded-full px-[18px] py-[11px]",
+                  errors.subject && invalidRing,
+                )}
               />
               {errors.subject && (
                 <p id="tpl-subject-error" className={errorText}>
@@ -301,7 +305,11 @@ export function TemplateEditor({
                 Message
               </span>
               {d.channel === "EMAIL" && (
-                <div role="radiogroup" aria-label="Email layout" className="bg-soft flex rounded-full p-1">
+                <div
+                  role="radiogroup"
+                  aria-label="Email layout"
+                  className="bg-soft flex rounded-full p-1"
+                >
                   {(
                     [
                       [false, "Plain"],
@@ -450,10 +458,16 @@ export function TemplateEditor({
                 <span id="tpl-buttons" className={label}>
                   Buttons <span className="text-mute font-medium">up to three</span>
                 </span>
-                <div role="group" aria-labelledby="tpl-buttons" className="flex flex-col items-start gap-1.5">
+                <div
+                  role="group"
+                  aria-labelledby="tpl-buttons"
+                  className="flex flex-col items-start gap-1.5"
+                >
                   {d.waButtons.map((b, i) => {
                     const edit = (over: Partial<typeof b>) =>
-                      set({ waButtons: d.waButtons.map((x, j) => (j === i ? { ...x, ...over } : x)) });
+                      set({
+                        waButtons: d.waButtons.map((x, j) => (j === i ? { ...x, ...over } : x)),
+                      });
                     return (
                       <div
                         key={i}
@@ -534,7 +548,9 @@ export function TemplateEditor({
                       variant="tertiary"
                       icon={Plus}
                       onClick={() =>
-                        set({ waButtons: [...d.waButtons, { type: "QUICK_REPLY", text: "", url: "" }] })
+                        set({
+                          waButtons: [...d.waButtons, { type: "QUICK_REPLY", text: "", url: "" }],
+                        })
                       }
                     >
                       Add a button
@@ -576,7 +592,9 @@ export function TemplateEditor({
                 <div className="bg-soft text-mute flex items-start gap-3 rounded-[18px] px-3.5 py-3 text-xs leading-snug">
                   <Info aria-hidden className="text-ink mt-0.5 size-4 shrink-0" />
                   <span>
-                    <b className="text-ink block text-sm font-semibold">Saving sends it back to Meta</b>
+                    <b className="text-ink block text-sm font-semibold">
+                      Saving sends it back to Meta
+                    </b>
                     Meta approved the old words. Until it approves the new ones, this template can
                     only reply to someone who wrote in the last 24 hours.
                   </span>
@@ -586,10 +604,7 @@ export function TemplateEditor({
           )}
         </div>
 
-        <aside
-          aria-label="Live preview"
-          className="min-w-0 @min-[860px]:sticky @min-[860px]:top-0"
-        >
+        <aside aria-label="Live preview" className="min-w-0 @min-[860px]:sticky @min-[860px]:top-0">
           <h3 className="mb-2.5 text-sm font-semibold">Preview</h3>
           <PreviewControls
             people={people}

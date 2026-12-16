@@ -23,7 +23,10 @@ export function useTemplateWords(): TemplateWords {
   const vocabulary = useVocabulary();
   const config = useStageConfig();
   return useMemo(() => {
-    const plays = CAMPAIGN_PLAYS.map((p) => ({ key: p.key, title: playTitleIn(p.title, vocabulary) }));
+    const plays = CAMPAIGN_PLAYS.map((p) => ({
+      key: p.key,
+      title: playTitleIn(p.title, vocabulary),
+    }));
     const stages = config.map((s) => ({ key: String(s.stage), name: s.name }));
     return {
       labels: mergeFieldLabels(vocabulary),
