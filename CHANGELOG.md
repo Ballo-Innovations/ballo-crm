@@ -16,6 +16,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Campaign results that add up (page review): every person a campaign picked is replied, opted
+  out, no reply, failed, held back or queued, with the reasons in plain words ("Number not in
+  service", "Has an open support case") instead of the provider's codes. A stated A/B rule: a
+  winner is only called with 30 or more people per version and a gap outside the 95% margin.
+  Pure helpers in `src/modules/campaigns/service.ts` with unit tests, for the list, the calendar
+  and when a sending campaign's next messages go (daily limit and quiet hours).
+
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on
   /kit). The choice is kept in the URL as `?layout=`.
