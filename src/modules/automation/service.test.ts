@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { PACKS } from "@/modules/industry/packs";
+import { DEFAULT_VOCABULARY, resolveVocabulary } from "@/modules/industry/service";
+import type { FeatureKey } from "@/modules/industry/types";
+
 import {
   MAX_ACTIONS_PER_EVENT,
   MAX_CHAIN,
@@ -8,9 +12,13 @@ import {
   actionFits,
   daysBetween,
   planRun,
+  rulePresets,
   ruleMatches,
+  ruleSummary,
+  ruleWords,
   timedRunDue,
   triggerOf,
+  triggerText,
   type Action,
   type AutomationEvent,
   type Conditions,
@@ -304,5 +312,127 @@ describe("the rule form", () => {
 describe("triggerOf", () => {
   it("finds every trigger by its key", () => {
     for (const t of TRIGGERS) expect(triggerOf(t.key)).toBe(t);
+  });
+});
+
+describe("a trigger in words (page review)", () => {
+  const b2b = ruleWords(DEFAULT_VOCABULARY);
+
+  it("shows the rule's own number of days, never a literal N", () => {
+    expect(triggerText("RENEWAL_DUE", b2b, 90)).toBe("A subscription renews within 90 days");
+    expect(triggerText("DEAL_IDLE", b2b, 10)).toBe("A deal has had no activity for 10 days");
+    expect(triggerText("DEAL_IDLE", b2b, 1)).toBe("A deal has had no activity for 1 day");
+    // The picker, before a number is typed, keeps the placeholder.
+    expect(triggerText("DEAL_IDLE", b2b)).toBe("A deal has had no activity for N days");
+    expect(triggerText("TASK_OVERDUE", b2b, 5)).toBe("A task is overdue");
+  });
+
+  it("uses the organisation's words for leads, deals and contracts", () => {
+    // B2B keeps the words the app always had.
+    expect(b2b).toEqual({ lead: "lead", deal: "deal", contract: "contract" });
+    const church = ruleWords(resolveVocabulary("church"));
+    expect(church).toEqual({ lead: "visitor", deal: "journey", contract: "agreement" });
+    expect(triggerText("DEAL_IDLE", church, 21)).toBe("A journey has had no activity for 21 days");
+    expect(triggerText("MESSAGE_RECEIVED", church)).toBe("A message comes in from a visitor");
+    const school = ruleWords(resolveVocabulary("school"));
+    expect(triggerText("LEAD_CREATED", school)).toBe("An enquiry is created");
+    expect(triggerText("LEAD_STATUS_CHANGED", school)).toBe("An enquiry's status changes");
+    expect(triggerText("CONTRACT_SIGNED", school)).toBe("An enrolment agreement is signed");
+  });
+
+  it("reads a rule as one line: when, then what it does", () => {
+    expect(
+      ruleSummary(
+        {
+          trigger: "LEAD_CREATED",
+          conditions: {},
+          actions: [{ type: "CREATE_TASK", title: "Call the new lead", dueInDays: 1 }],
+        },
+        b2b,
+      ),
+    ).toBe('When a lead is created, create the task "Call the new lead".');
+    expect(
+      ruleSummary(
+        {
+          trigger: "DEAL_IDLE",
+          conditions: { days: 21 },
+          actions: [
+            { type: "NOTIFY", who: "OWNER", message: "x" },
+            { type: "NOTIFY", who: "MANAGER", message: "y" },
+          ],
+        },
+        ruleWords(resolveVocabulary("church")),
+      ),
+    ).toBe(
+      "When a journey has had no activity for 21 days, tell the owner and tell their manager.",
+    );
+  });
+});
+
+describe("ready-made rules per pack (page review)", () => {
+  const org = (pack: string, disabledFeatures: FeatureKey[] = []) => ({
+    pack,
+    vocabulary: resolveVocabulary(pack),
+    disabledFeatures,
+  });
+
+  it("starts with the pack's own rules, then the general ones it lacks", () => {
+    expect(rulePresets(org("b2b")).map((p) => [p.name, p.trigger])).toEqual([
+      ["Renewal in 90 days: open the conversation", "RENEWAL_DUE"],
+      ["Deal quiet for 10 days: tell the owner", "DEAL_IDLE"],
+      ["New lead: call within a day", "LEAD_CREATED"],
+      ["A message came in: tell the owner", "MESSAGE_RECEIVED"],
+      ["Task overdue: tell the manager", "TASK_OVERDUE"],
+      ["Contract signed: plan the welcome call", "CONTRACT_SIGNED"],
+    ]);
+  });
+
+  it("writes the general ones in the organisation's words", () => {
+    const church = rulePresets(org("church", ["contracts"]));
+    expect(church.map((p) => p.name)).toEqual([
+      "New visitor: welcome within two days",
+      "Journey quiet for 21 days: tell the owner",
+      "A message came in: tell the owner",
+      "Task overdue: tell the manager",
+    ]);
+    expect(church[2]!.actions).toEqual([
+      { type: "NOTIFY", who: "OWNER", message: "A visitor has replied. Answer today." },
+    ]);
+    const school = rulePresets(org("school"));
+    expect(school.find((p) => p.trigger === "MESSAGE_RECEIVED")!.actions[0]).toMatchObject({
+      message: "An enquiry has replied. Answer today.",
+    });
+    expect(school.find((p) => p.trigger === "CONTRACT_SIGNED")!.name).toBe(
+      "Enrolment agreement signed: plan the welcome call",
+    );
+  });
+
+  it("leaves out contract and renewal rules when Contracts is switched off", () => {
+    const ngo = rulePresets(org("ngo", ["contracts"]));
+    expect(ngo.some((p) => p.trigger === "CONTRACT_SIGNED" || p.trigger === "RENEWAL_DUE")).toBe(
+      false,
+    );
+    expect(rulePresets(org("ngo")).find((p) => p.trigger === "CONTRACT_SIGNED")!.name).toBe(
+      "Agreement signed: plan the first report",
+    );
+  });
+
+  it("gives every pack's presets a unique key and a rule the form accepts", () => {
+    for (const pack of PACKS) {
+      const presets = rulePresets(org(pack.key, [...pack.disabledFeatures]));
+      expect(presets.length, pack.key).toBeGreaterThanOrEqual(3);
+      expect(new Set(presets.map((p) => p.key)).size, pack.key).toBe(presets.length);
+      for (const p of presets) {
+        expect(p.key, p.name).toMatch(/^[a-z0-9-]+$/);
+        const parsed = ruleInputSchema.safeParse({
+          name: p.name,
+          trigger: p.trigger,
+          days: p.conditions.days,
+          conditions: {},
+          actions: p.actions,
+        });
+        expect(parsed.success, `${pack.key}: ${p.name}`).toBe(true);
+      }
+    }
   });
 });

@@ -8,8 +8,16 @@ import { tenantDb } from "@/lib/tenant-db";
 import { AppError } from "@/lib/errors";
 import { assertRole, type RbacUser } from "@/lib/rbac";
 import { parseInput } from "@/lib/validation";
+import { getIndustryView } from "@/modules/industry/queries";
 
-import { RUN_LOG_SIZE, type Action, type Conditions, type TriggerKey } from "./service";
+import {
+  RUN_LOG_SIZE,
+  rulePresets,
+  type Action,
+  type Conditions,
+  type RulePreset,
+  type TriggerKey,
+} from "./service";
 import { ruleIdSchema, type RuleOptions, type RuleView, type RunView } from "./types";
 
 /** Who may build, change, switch and delete rules. */
@@ -79,6 +87,15 @@ export async function getRuleOptions(user: RbacUser): Promise<RuleOptions> {
     }),
   ]);
   return { owners, templates };
+}
+
+/**
+ * The ready-made rules for this organisation (page review): its pack's own, then the general
+ * ones it lacks, in its words; contract and renewal ones only while Contracts is on.
+ */
+export async function getRulePresets(user: RbacUser): Promise<RulePreset[]> {
+  assertRole(user, RULE_MANAGERS);
+  return rulePresets(await getIndustryView(user.organisationId));
 }
 
 /** A rule's newest runs, each with the record it ran for and a link to it. */

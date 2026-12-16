@@ -12,6 +12,7 @@ import { ExportMenu } from "@/components/shared/export-menu";
 import { AppButton } from "@/components/shared/app-button";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { DockedDrawer, useOpenParam } from "@/components/shared/docked-drawer";
+import { FiguresRow, type QuietNote } from "@/components/shared/figures-row";
 import { FilterBar } from "@/components/shared/filter-bar";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { useFormat } from "@/components/shared/organisation-locale";
@@ -19,7 +20,11 @@ import { EmptyState, LoadingVeil, NoResults } from "@/components/shared/page-sta
 import { Pagination } from "@/components/shared/pagination";
 import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
-import { INVOICE_STATE_LABEL } from "@/modules/invoices/service";
+import {
+  INVOICE_STATE_LABEL,
+  invoiceFiguresWithData,
+  quietInvoicesLine,
+} from "@/modules/invoices/service";
 import {
   INVOICE_FILTERS,
   INVOICE_FILTER_LABEL,
@@ -129,6 +134,73 @@ export function InvoicesView({
   ];
 
   const t = view.totals;
+  // Page review: a figure with nothing to show is said in words, with what comes next.
+  const figures = invoiceFiguresWithData(t);
+  const cards = {
+    owed: (
+      <KpiCard
+        icon={Receipt}
+        value={fmt.moneyCompact(t.outstanding.amount)}
+        label={`Owed on ${t.outstanding.count} sent`}
+        highlight
+      />
+    ),
+    overdue: (
+      <KpiCard
+        icon={Clock}
+        value={fmt.moneyCompact(t.overdue.amount)}
+        label={`Overdue on ${t.overdue.count}`}
+      />
+    ),
+    paid: (
+      <KpiCard
+        icon={CircleCheck}
+        value={fmt.moneyCompact(t.paidThisMonth)}
+        label="Paid this month"
+      />
+    ),
+    drafts: <KpiCard icon={FileText} value={String(t.drafts)} label="Drafts not sent yet" />,
+  };
+  const line = quietInvoicesLine(t);
+  const next = view.next;
+  const quiet: QuietNote | null = !line
+    ? null
+    : next
+      ? {
+          line,
+          detail: `Next due ${fmt.day(next.dueDate, { year: true })}: ${next.number}, ${fmt.money(next.owing)} from ${next.account}`,
+          action: (
+            <AppButton
+              variant="secondary"
+              size="sm"
+              aria-label={`Open ${next.number}`}
+              onClick={() => setOpenId(next.id)}
+            >
+              Open
+            </AppButton>
+          ),
+        }
+      : t.drafts > 0
+        ? {
+            line,
+            detail: "A draft is not owed until it is sent.",
+            action: (
+              <AppButton
+                variant="secondary"
+                size="sm"
+                onClick={() => go({ filter: "draft", q: "", page: 1 })}
+              >
+                Show drafts
+              </AppButton>
+            ),
+          }
+        : {
+            line,
+            detail:
+              view.canAdd && t.outstanding.count === 0
+                ? "Raise the next one from an accepted quote or a signed contract."
+                : undefined,
+          };
   const addButton = view.canAdd && (
     <AppButton icon={Plus} onClick={() => setOpenId("new")}>
       New invoice
@@ -141,25 +213,14 @@ export function InvoicesView({
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard
-          icon={Receipt}
-          value={fmt.moneyCompact(t.outstanding.amount)}
-          label={`Owed on ${t.outstanding.count} sent`}
-          highlight
+      {/* First use: nothing to count and nothing listed. The empty state below says what to do. */}
+      {view.grandTotal > 0 && (
+        <FiguresRow
+          label="Invoice figures"
+          cards={figures.map((key) => ({ key, card: cards[key] }))}
+          quiet={quiet}
         />
-        <KpiCard
-          icon={Clock}
-          value={fmt.moneyCompact(t.overdue.amount)}
-          label={`Overdue on ${t.overdue.count}`}
-        />
-        <KpiCard
-          icon={CircleCheck}
-          value={fmt.moneyCompact(t.paidThisMonth)}
-          label="Paid this month"
-        />
-        <KpiCard icon={FileText} value={String(t.drafts)} label="Drafts not sent yet" />
-      </div>
+      )}
       <section className="bg-card rounded-card flex flex-col gap-4 p-4 md:p-[26px]">
         {view.grandTotal === 0 ? (
           <EmptyState

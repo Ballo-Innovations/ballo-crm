@@ -18,9 +18,11 @@ import {
   LeadStatus,
   Prisma,
   PrismaClient,
+  type Grade,
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+import { GRADE_THRESHOLDS } from "../src/modules/intelligence/service";
 import { LOST_STAGE, WON_STAGE } from "../src/modules/pipeline/types";
 import { STARTER_TEMPLATES } from "../src/modules/templates/service";
 
@@ -483,6 +485,17 @@ const HEALTH: Record<string, number> = {
 const TOUCHED = new Set<string>(["CONTACTED", "QUALIFIED", "CONVERTED", "DISQUALIFIED", "NURTURE"]);
 
 /**
+ * A demo lead's fit score and grade, so the leads list's Fit column has something to show
+ * before the lead engine scores leads itself (E13-30). One in six is left unscored.
+ */
+function demoFit(i: number): { fitScore: number; grade: Grade } | null {
+  if (i % 6 === 5) return null;
+  const fitScore = 28 + ((i * 29) % 70);
+  const band = GRADE_THRESHOLDS.find((t) => fitScore >= t.min) ?? GRADE_THRESHOLDS.at(-1)!;
+  return { fitScore, grade: band.grade };
+}
+
+/**
  * Demo leads, so the Leads page is not empty in a demo. Keyed by channel + channelRef, so a
  * rerun never duplicates them and leaves any a user has since worked on as they are.
  */
@@ -495,6 +508,7 @@ async function seedDemoLeads(users: Map<string, string>): Promise<number> {
     const firstTouchAt = TOUCHED.has(l.status)
       ? new Date(createdAt.getTime() + (((i * 7) % 47) + 1) * 3_600_000)
       : null;
+    const fit = demoFit(i);
     await db.lead.upsert({
       where: {
         organisationId_channel_channelRef: {
@@ -503,9 +517,21 @@ async function seedDemoLeads(users: Map<string, string>): Promise<number> {
           channelRef: l.channelRef,
         },
       },
-      create: { ...ORG, ...fields, ownerId, createdAt, firstTouchAt },
+      create: { ...ORG, ...fields, ownerId, createdAt, firstTouchAt, ...fit },
       update: {},
     });
+    // Leads seeded before fit scores existed get theirs; a score already there is kept.
+    if (fit) {
+      await db.lead.updateMany({
+        where: {
+          organisationId: DEMO_ORG.id,
+          channel: l.channel,
+          channelRef: l.channelRef,
+          fitScore: null,
+        },
+        data: fit,
+      });
+    }
   }
   return seedLeads().length;
 }

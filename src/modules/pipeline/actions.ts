@@ -12,6 +12,8 @@ import { AppError } from "@/lib/errors";
 import { errorResponse, type ErrorBody } from "@/lib/validation";
 
 import {
+  assignLead,
+  bulkLeads,
   changeOpportunityStage,
   convertLead,
   createLead,
@@ -19,10 +21,12 @@ import {
   createPipeline,
   deletePipeline,
   logActivity,
+  moveLead,
   nurtureLead,
   renamePipeline,
   resumeLead,
   saveStageSettings,
+  undoLeadChanges,
   updateLead,
   updateOpportunity,
 } from "./mutations";
@@ -58,6 +62,35 @@ export async function nurtureLeadAction(leadId: string, input: Record<string, st
 /** Brings a nurtured lead back now (E14-08). */
 export async function resumeLeadAction(leadId: string) {
   return run(async (user) => (await resumeLead(user, leadId)).id);
+}
+
+/**
+ * Leads page review: a quick move from the list or the board (`{ status }`, plus `revisitDate`
+ * and `reason` for Nurture, `reason` for Disqualified). Undo with `undoLeadChangesAction`.
+ */
+export async function moveLeadAction(leadId: string, input: Record<string, string>) {
+  return run(async (user) => {
+    const l = await moveLead(user, leadId, input);
+    return { id: l.id, status: l.status };
+  });
+}
+
+/** Gives a lead an owner from the list or the board; blank sends it back to the pool. */
+export async function assignLeadAction(leadId: string, input: { ownerId: string }) {
+  return run(async (user) => {
+    const l = await assignLead(user, leadId, input);
+    return { id: l.id, ownerId: l.ownerId };
+  });
+}
+
+/** The bulk bar: assign the ticked leads to me, or mark the new ones as contacted. */
+export async function bulkLeadsAction(input: { ids: string[]; action: string }) {
+  return run((user) => bulkLeads(user, input));
+}
+
+/** Puts back the user's last quick change to each of these leads, if nothing changed since. */
+export async function undoLeadChangesAction(input: { ids: string[] }) {
+  return run((user) => undoLeadChanges(user, input));
 }
 
 export async function createOpportunityAction(input: Record<string, string>) {

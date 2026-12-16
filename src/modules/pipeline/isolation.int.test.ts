@@ -7,20 +7,26 @@ import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { ingestLead } from "./intake/handler";
 import {
+  assignLead,
+  bulkLeads,
   changeOpportunityStage,
   convertLead,
   createOpportunity,
   logActivity,
+  moveLead,
   saveStageSettings,
+  undoLeadChanges,
   updateLead,
   updateOpportunity,
 } from "./mutations";
 import {
   getLead,
+  getLeadListSummary,
   getOpportunity,
   getStageSettings,
   listAccountOptions,
   listBoard,
+  listLeadBoard,
   listLeads,
 } from "./queries";
 import { DEFAULT_STAGE_CONFIG, parseBoardParams, parseLeadListParams } from "./service";
@@ -168,6 +174,15 @@ describe("pipeline queries across organisations", () => {
     expect((await listAccountOptions(a.admin)).map((x) => x.id)).toEqual([a.accountId]);
   });
 
+  it("counts and shows only the caller's organisation's leads in the tabs, reply strip and status board", async () => {
+    const summary = await getLeadListSummary(a.admin, parseLeadListParams({ q: TAG }));
+    expect(summary.tabs).toMatchObject({ ALL: 1, QUALIFIED: 1 });
+    expect(summary.reply.waiting).toBe(0);
+    const board = await listLeadBoard(a.admin, parseLeadListParams({ q: TAG }), { reviews: true });
+    expect(board.columns.flatMap((c) => c.rows.map((r) => r.id))).toEqual([a.leadId]);
+    expect(board.grandTotal).toBe(1);
+  });
+
   it("answers null for another organisation's lead or deal by id", async () => {
     expect(await getLead(a.admin, b.leadId)).toBeNull();
     expect(await getOpportunity(a.admin, b.oppId)).toBeNull();
@@ -191,6 +206,17 @@ describe("pipeline writes across organisations", () => {
         }),
       ),
     ).toBe("NOT_FOUND");
+  });
+
+  it("answers NOT_FOUND for a quick change to another organisation's lead, and skips it in bulk and undo", async () => {
+    expect(await code(moveLead(a.admin, b.leadId, { status: "CONTACTED" }))).toBe("NOT_FOUND");
+    expect(await code(assignLead(a.admin, b.leadId, { ownerId: a.admin.id }))).toBe("NOT_FOUND");
+    expect(await bulkLeads(a.admin, { ids: [b.leadId], action: "assign_me" })).toEqual({
+      changed: [],
+      unchanged: 0,
+      skipped: 1,
+    });
+    expect(await undoLeadChanges(a.admin, { ids: [b.leadId] })).toEqual({ undone: [] });
   });
 
   it("answers NOT_FOUND when changing another organisation's deal", async () => {

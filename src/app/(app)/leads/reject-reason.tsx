@@ -34,13 +34,23 @@ export function useRejectReason(): RejectReasonState {
   };
 }
 
-/** Why a suggestion is turned down: one of a short list, or Other with a few words. */
-export function RejectReasonPicker({ state }: { state: RejectReasonState }) {
+/**
+ * Why a suggestion is turned down (or a lead disqualified): one of a short list, or Other with
+ * a few words.
+ */
+export function RejectReasonPicker({
+  state,
+  reasons = REJECT_REASONS,
+}: {
+  state: RejectReasonState;
+  /** The short list; the review queue's rejection reasons unless given. */
+  reasons?: readonly string[];
+}) {
   return (
     <fieldset className="mt-4 flex flex-col gap-1.5">
       <legend className="mb-1.5 text-[13px] font-semibold">Reason</legend>
       <div role="radiogroup" aria-label="Reason" className="flex flex-col gap-1.5">
-        {[...REJECT_REASONS, OTHER].map((r) => (
+        {[...reasons, OTHER].map((r) => (
           <label
             key={r}
             className={cn(

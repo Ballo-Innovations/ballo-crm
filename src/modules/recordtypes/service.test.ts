@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import type { CustomValues } from "@/modules/customfields/types";
+
 import {
   filterableFields,
+  hasLinks,
   listColumns,
+  shownListColumns,
   parseFields,
   parseRecordFilter,
   recordListQuery,
@@ -291,6 +295,43 @@ describe("listColumns", () => {
   it("shows the first three fields as list columns", () => {
     const many = [status, premium, renews, field({ key: "notes", label: "Notes" })];
     expect(listColumns(many).map((f) => f.key)).toEqual(["status", "premium", "renews"]);
+  });
+});
+
+describe("list columns with something to show (page review)", () => {
+  const address = field({ key: "address", label: "Address" });
+  const town = field({ key: "town", label: "Town" });
+  const stage = field({ key: "stage", label: "Status", type: "SELECT", options: ["Live"] });
+  const live = field({ key: "live", label: "Go-live date", type: "DATE" });
+  const fields = [address, town, stage, live];
+  const keys = (list: RecordField[]) => list.map((f) => f.key);
+
+  it("leaves out a field no row has filled in, and takes the next one instead", () => {
+    const rows: { values: CustomValues }[] = [
+      { values: { town: "Lusaka", stage: "Live" } },
+      { values: { address: "", town: "Ndola" } },
+    ];
+    expect(keys(shownListColumns(fields, rows))).toEqual(["town", "stage"]);
+    expect(keys(shownListColumns(fields, [...rows, { values: { live: "2026-12-01" } }]))).toEqual([
+      "town",
+      "stage",
+      "live",
+    ]);
+    expect(
+      keys(shownListColumns(fields, [{ values: { address: "Plot 12", town: "Kitwe" } }], 1)),
+    ).toEqual(["address"]);
+    expect(shownListColumns([address], [{ values: {} }])).toEqual([]);
+  });
+
+  it("shows the first three when there are no rows to look at", () => {
+    expect(keys(shownListColumns(fields, []))).toEqual(["address", "town", "stage"]);
+  });
+
+  it("knows when no row is linked to anything", () => {
+    const none = { account: null, contact: null, opportunity: null };
+    expect(hasLinks([none, none])).toBe(false);
+    expect(hasLinks([none, { ...none, contact: { id: "c1", name: "Ruth Phiri" } }])).toBe(true);
+    expect(hasLinks([])).toBe(false);
   });
 });
 
