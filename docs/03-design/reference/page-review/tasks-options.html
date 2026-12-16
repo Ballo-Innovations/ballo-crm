@@ -1,0 +1,1263 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tasks - options</title>
+<link rel="stylesheet" href="shared/app.css">
+<style>
+/* ---------- Tasks options: page styles (mock only, not part of the app) ---------- */
+.seg--card { background: var(--card); }
+.segn { font-size: 11.5px; font-weight: 700; background: var(--soft); color: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 2px; font-variant-numeric: tabular-nums; }
+.seg button.on .segn { background: rgb(255 255 255 / .2); color: inherit; }
+:root[data-theme="dark"] .seg button.on .segn { background: rgb(0 0 0 / .15); }
+.fpill--card { background: var(--card); }
+.fpill--card:hover { background: var(--line); }
+.fpill .av { background: var(--card); }
+.fpill--card .av { background: var(--soft); }
+.mi .mi__h { display: block; margin: 1px 0 0; font-size: 12px; font-weight: 500; color: var(--mute); white-space: normal; }
+.mi__grow { flex: 1; min-width: 0; }
+.mi--title { font-size: 12.5px; font-weight: 600; color: var(--mute); padding: 8px 12px 4px; cursor: default; white-space: normal; }
+.mi--title:hover { background: none; }
+.mi .av { background: var(--soft); }
+.mi--danger { color: var(--danger); }
+.mi small { font-variant-numeric: tabular-nums; }
+.menu { max-width: min(340px, calc(100vw - 16px)); }
+
+/* due chip, source chip, kind icon, tick */
+.due { display: inline-flex; align-items: center; gap: 5px; height: 26px; border-radius: 999px; padding: 0 10px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
+.due svg.i { width: 13px; height: 13px; }
+.due--late { color: var(--danger); box-shadow: inset 0 0 0 1.5px currentColor; }
+.due--soon { background: var(--ink); color: var(--shell); box-shadow: none; }
+.due--done { background: none; box-shadow: none; color: var(--mute); font-weight: 500; padding: 0; }
+.src { display: inline-flex; align-items: center; gap: 5px; height: 24px; border-radius: 999px; padding: 0 9px; font-size: 12px; font-weight: 600; color: var(--mute); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
+.src svg.i, .srcm svg.i { width: 12px; height: 12px; }
+.srcm { display: none; align-items: center; color: var(--mute); flex: none; margin-left: 2px; }
+.kic { width: 32px; height: 32px; border-radius: 50%; background: var(--soft); display: inline-grid; place-items: center; flex: none; color: var(--ink); }
+.kic svg.i { width: 15px; height: 15px; }
+.kic--lg { width: 48px; height: 48px; }
+.kic--lg svg.i { width: 20px; height: 20px; }
+.tick { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--card); display: inline-grid; place-items: center; flex: none; transition: background var(--t-fast); }
+.tick { position: relative; }
+.tick::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; }
+.tick:hover { background: var(--line); }
+.tick svg.i { width: 13px; height: 13px; stroke-width: 3; opacity: 0; color: var(--ink); }
+.tick:hover svg.i { opacity: .4; }
+.tick.on { background: var(--ink); box-shadow: none; }
+.tick.on svg.i { opacity: 1; color: var(--shell); }
+.own { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; min-width: 0; }
+.own-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* page header */
+.tph .tscope { flex: none; }
+.tcall .segn { background: var(--soft); }
+
+/* ---------- A. Agenda ---------- */
+.tday { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; font-size: 13.5px; color: var(--mute); }
+.tday b { color: var(--ink); font-size: 15px; font-weight: 600; }
+.tday .bar { flex: 0 1 220px; min-width: 90px; }
+.tday__late { display: inline-flex; align-items: center; gap: 5px; color: var(--danger); font-weight: 600; }
+.tday__late svg.i { width: 14px; height: 14px; }
+.ttabs { margin-bottom: 14px; }
+.tsearch { flex: 1 1 260px; max-width: 380px; }
+.grp { margin-top: 18px; }
+.grp__h { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 4px 8px; flex-wrap: wrap; }
+.grp__h h2 { margin: 0; font-size: 15px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.grp__h h2 svg.i { width: 15px; height: 15px; color: var(--danger); }
+.grp__n { font-size: 12px; font-weight: 600; background: var(--soft); border-radius: 999px; padding: 1px 8px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.grp__d { font-size: 13px; color: var(--mute); }
+.grp__sp { flex: 1; }
+.trows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tlist { --tcols: 24px 32px minmax(0, 1fr) 112px 140px 112px; }
+.tlist--team { --tcols: 24px 32px minmax(0, 1fr) 112px 140px 124px 112px; }
+.trow { display: grid; grid-template-columns: var(--tcols); align-items: center; column-gap: 12px; background: var(--soft); border-radius: 16px; padding: 10px 12px 10px 14px; min-height: 62px; cursor: pointer; transition: background var(--t-fast), box-shadow var(--t-fast); }
+.trow:hover { background: var(--line); }
+.trow.flash, .wc.flash { box-shadow: inset 0 0 0 2px var(--ink); }
+.trow .kic, .trow .av { background: var(--card); }
+.c-tick, .c-kind { display: flex; }
+.c-main { min-width: 0; }
+.c-main > b { display: block; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-done .c-main > b { text-decoration: line-through; text-decoration-thickness: 1.5px; color: var(--mute); font-weight: 500; }
+.trec { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 12.5px; color: var(--mute); min-width: 0; white-space: nowrap; }
+.trec > svg.i { width: 13px; height: 13px; flex: none; }
+.trec__n { flex: none; }
+.trec__p { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 10 auto; }
+.reclink { font-size: 12.5px; color: var(--ink); font-weight: 500; text-decoration: underline; text-decoration-color: var(--bar2); text-underline-offset: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; text-align: left; }
+.reclink:hover { text-decoration-color: currentColor; }
+.c-meta { display: contents; }
+.c-src, .c-due, .c-own { min-width: 0; display: flex; align-items: center; }
+.c-acts { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.c-acts .ib { background: var(--card); }
+.c-acts .ib:hover { background: var(--shell); }
+.hov { opacity: 0; transition: opacity var(--t-fast); }
+.trow:hover .hov, .trow:focus-within .hov, .hov[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .hov { opacity: 1; } }
+.tnext { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1.5px dashed var(--bar2); border-radius: 16px; padding: 8px 10px 8px 14px; font-size: 13.5px; color: var(--mute); }
+.tnext > svg.i { width: 16px; height: 16px; color: var(--ink); }
+.tnext b { color: var(--ink); font-weight: 600; }
+.tnext > span:not(.sp) { flex: 1 1 260px; min-width: 0; }
+.tclear { display: flex; gap: 12px; align-items: flex-start; background: var(--soft); border-radius: 16px; padding: 14px 16px; font-size: 14px; color: var(--mute); margin-top: 6px; }
+.tclear > svg.i { width: 18px; height: 18px; color: var(--ink); margin-top: 1px; }
+.tclear b { color: var(--ink); }
+.mvx { display: contents; }
+@media (min-width: 1181px) and (hover: hover) { .mvx { display: none; } }
+@media (max-width: 1180px) {
+  .tlist { --tcols: 24px 32px minmax(0, 1fr) 140px 76px; }
+  .tlist--team { --tcols: 24px 32px minmax(0, 1fr) 140px 32px 76px; }
+  .tlist .c-src { display: none; }
+  .tlist .srcm { display: inline-flex; }
+  .tlist .snz { display: none; }
+  .tlist .own-name { display: none; }
+}
+
+/* ---------- B. Week planner ---------- */
+.wtb { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.wnav { display: inline-flex; align-items: center; gap: 6px; }
+.wrange { font-size: 16px; font-weight: 600; margin: 0 6px; white-space: nowrap; }
+.wsearch { flex: 0 1 300px; }
+.wtabs { margin-bottom: 12px; }
+.wprompt { margin-bottom: 12px; }
+.lane { background: var(--card); border-radius: 24px; padding: 14px 14px 14px; margin-bottom: 12px; }
+.lane__h { display: flex; align-items: center; gap: 8px; padding: 0 4px 10px; flex-wrap: wrap; }
+.lane__h > b { font-size: 15px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.lane__h > b svg.i { color: var(--danger); width: 15px; height: 15px; }
+.lane__hint { font-size: 13px; color: var(--mute); }
+.lane__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+.day { background: var(--card); border-radius: 20px; padding: 10px 7px 8px; display: flex; flex-direction: column; gap: 6px; min-height: 320px; min-width: 0; transition: box-shadow var(--t-fast); }
+.day--today { box-shadow: inset 0 0 0 2px var(--ink); }
+.day.drop { outline: 2px dashed var(--ink); outline-offset: -2px; }
+.day__h { display: flex; align-items: center; gap: 6px; padding: 2px 5px 6px; min-height: 30px; }
+.day__h b { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.day__h small { font-size: 12px; color: var(--mute); white-space: nowrap; }
+.day__h .grp__n { margin-left: auto; }
+.day--past .day__h b { color: var(--mute); }
+.day__tag { font-size: 11px; font-weight: 700; background: var(--ink); color: var(--shell); border-radius: 999px; padding: 1px 7px; }
+.wc { background: var(--soft); border-radius: 14px; padding: 8px 8px 8px 9px; display: flex; flex-direction: column; gap: 5px; cursor: grab; transition: background var(--t-fast), box-shadow var(--t-fast); min-width: 0; }
+.wc:hover { background: var(--line); }
+.wc:active { cursor: grabbing; }
+.wc.dragging { opacity: .35; }
+.wc.is-done { cursor: pointer; }
+.wc.is-done .wc__t { text-decoration: line-through; color: var(--mute); font-weight: 500; }
+.wc__top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wc__top .tick { width: 20px; height: 20px; }
+.wc__top .tick svg.i { width: 11px; height: 11px; }
+.wc__time { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wc__time--late { color: var(--danger); }
+.wc__time--done { color: var(--mute); font-weight: 500; }
+.wc__top .sp, .wc__foot .sp { flex: 1; }
+.wc__t { font-size: 13px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.wc__r { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--mute); min-width: 0; }
+.wc__r svg.i { width: 12px; height: 12px; flex: none; }
+.wc__r span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wc__foot { display: flex; align-items: center; gap: 5px; min-height: 24px; }
+.wc .av { background: var(--card); }
+.kmini { width: 24px; height: 24px; border-radius: 50%; background: var(--card); display: inline-grid; place-items: center; flex: none; }
+.kmini svg.i { width: 12px; height: 12px; }
+.wc .srcm { display: inline-flex; }
+.ib.wc__more { width: 26px; height: 26px; background: var(--card); }
+.ib.wc__more svg.i { width: 14px; height: 14px; }
+.wc--sk { cursor: default; gap: 8px; }
+.day__empty { border: 1.5px dashed var(--bar2); border-radius: 14px; padding: 16px 8px; text-align: center; color: var(--mute); font-size: 12.5px; }
+.day__add { margin-top: auto; height: 32px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--mute); display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.day__add:hover { background: var(--soft); color: var(--ink); }
+.day__add svg.i { width: 14px; height: 14px; }
+.wstrip { display: none; }
+@media (max-width: 1240px) {
+  .wk { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 6px; }
+  .day { flex: 0 0 176px; scroll-snap-align: start; }
+}
+
+/* ---------- C. Focus ---------- */
+.fx { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.fx > .card + .card { margin-top: 0; }
+.fc { padding: 24px 28px 26px; min-width: 0; }
+.fc__top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fc__top .sp { flex: 1; }
+.fc__pos { font-size: 13px; color: var(--mute); font-weight: 600; }
+.fc__t { font-size: 24px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; margin: 16px 0 0; display: flex; gap: 14px; align-items: center; overflow-wrap: anywhere; }
+.fc__rec { display: flex; align-items: center; gap: 14px; background: var(--soft); border-radius: 20px; padding: 14px 14px 14px 16px; margin-top: 18px; }
+.fc__rec .av { background: var(--card); }
+.fc__rec .grow { flex: 1; min-width: 0; }
+.fc__noun { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--mute); font-weight: 500; }
+.fc__noun svg.i { width: 13px; height: 13px; }
+.fc__rec b { display: block; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; margin-top: 1px; }
+.fc__facts, .tdx__facts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.fc__facts .grade--low, .tdx__facts .grade--low { background: var(--card); }
+.fc__kv { margin-top: 16px; padding: 0 4px; }
+.fc__note { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 0; font-size: 14px; line-height: 1.5; color: var(--mute); }
+.fc__note svg.i { width: 15px; height: 15px; margin-top: 3px; color: var(--ink); }
+.fc__note--user { color: var(--ink); background: var(--soft); border-radius: 16px; padding: 12px 14px; }
+.fc__acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 22px; }
+.fc__acts .sp { flex: 1; }
+.wrap { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; display: flex; flex-direction: column; gap: 16px; }
+.wrap h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.wf { border: 0; margin: 0; padding: 0; min-width: 0; }
+.wf legend { font-size: 13px; font-weight: 600; padding: 0; margin: 0 0 8px 8px; }
+.ochips, .qchips { display: flex; gap: 6px; flex-wrap: wrap; }
+.ochip, .qchip { height: 36px; border-radius: 999px; padding: 0 14px; background: var(--soft); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.ochip:hover, .qchip:hover { background: var(--line); }
+.ochip.on, .qchip.on { background: var(--ink); color: var(--shell); }
+.qchip { height: 32px; font-size: 13px; padding: 0 12px; }
+.wrap__hint { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; color: var(--mute); background: var(--soft); border-radius: 16px; padding: 10px 12px; margin-top: 10px; }
+.wrap__hint > svg.i { width: 15px; height: 15px; color: var(--ink); }
+.wrap__hint .btn { margin-left: auto; }
+.chk { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
+.wlog { font-size: 13.5px; color: var(--mute); display: flex; gap: 8px; align-items: center; }
+.wlog svg.i { width: 15px; height: 15px; color: var(--ink); }
+.wnext { background: var(--soft); border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.wnext .field { background: var(--card); }
+.wnext .field:focus { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.wnext .kpick, .wnext .qchip { background: var(--card); }
+.wnext .kpick.on, .wnext .qchip.on { background: var(--ink); }
+.wnext__h { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+.wnext__p { margin: 0; font-size: 13.5px; color: var(--mute); }
+.fq { padding: 18px 16px 14px; position: sticky; top: 60px; min-width: 0; }
+.fq__h { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
+.fq__h b { font-size: 18px; font-weight: 600; }
+.fq__h .fq__n { font-size: 13px; color: var(--mute); }
+.fq__h .sp { flex: 1; }
+.fq .bar { margin: 12px 4px; }
+.fq__meet { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--soft); border-radius: 16px; padding: 10px 12px; font-size: 13px; color: var(--mute); margin-bottom: 12px; }
+.fq__meet:hover { background: var(--line); }
+.fq__meet b { color: var(--ink); font-weight: 600; }
+.fq__meet > svg.i { width: 15px; height: 15px; color: var(--ink); }
+.fq__tabs { margin-bottom: 6px; }
+.fqlist { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.fqi { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; text-align: left; border-radius: 14px; padding: 8px 10px; }
+.fqi:hover { background: var(--soft); }
+.fqi.on { background: var(--ink); color: var(--shell); }
+.fqi .kic { width: 28px; height: 28px; }
+.fqi .kic svg.i { width: 13px; height: 13px; }
+.fqi.on .kic { background: color-mix(in srgb, var(--shell) 16%, transparent); color: var(--shell); }
+.fqi__m { min-width: 0; }
+.fqi__m b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fqi__m small { display: block; font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fqi.on .fqi__m small { color: inherit; opacity: .72; }
+.fqi__t { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fqi__t.late { color: var(--danger); }
+.fqi.on .fqi__t.late { color: inherit; }
+.fqi.is-done .fqi__m b { text-decoration: line-through; color: var(--mute); font-weight: 500; }
+.fqi.is-done.on .fqi__m b { color: inherit; opacity: .8; }
+.fq__sec { font-size: 13px; font-weight: 600; color: var(--mute); margin: 12px 10px 4px; }
+.fq__none { margin: 12px 10px; font-size: 13.5px; color: var(--mute); }
+.fq__kind { height: 34px; font-size: 13px; padding: 0 12px; }
+@media (max-width: 1100px) {
+  .fx { grid-template-columns: minmax(0, 1fr); }
+  .fq { position: static; }
+}
+
+/* ---------- task detail, add or edit form, confirm ---------- */
+.tdm { width: min(660px, 100%); }
+.adm { width: min(600px, 100%); }
+.tdx__head { display: flex; align-items: flex-start; gap: 14px; }
+.tdx__ti { flex: 1; min-width: 0; }
+.tdx__ti h2 { margin: 2px 0 0; font-size: 21px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; overflow-wrap: anywhere; }
+.tdx__ti p { margin: 3px 0 0; font-size: 13.5px; color: var(--mute); }
+.tdx__tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+.pill--btn { cursor: pointer; }
+.pill--btn:hover { background: var(--soft); }
+.pill .av { width: 20px; height: 20px; font-size: 8px; margin-left: -5px; background: var(--soft); }
+.tdx__rec { background: var(--soft); border-radius: 20px; padding: 14px 16px 16px; margin-top: 16px; }
+.tdx__rh { display: flex; align-items: center; gap: 12px; }
+.tdx__rh .av { background: var(--card); }
+.tdx__rh .grow { flex: 1; min-width: 0; }
+.tdx__rh b { display: block; font-size: 15.5px; font-weight: 600; overflow-wrap: anywhere; }
+.tdx__rh small { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--mute); }
+.tdx__rh small svg.i { width: 13px; height: 13px; }
+.tdx__kv { margin-top: 12px; }
+.tdx__reach { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
+.tdx h3 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+.tdx__sec { margin-top: 18px; }
+.tdx__note { margin: 0; font-size: 14px; line-height: 1.5; background: var(--soft); border-radius: 16px; padding: 12px 14px; overflow-wrap: anywhere; }
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; font-size: 13.5px; margin: 0; }
+.kv dt { color: var(--mute); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.tl { list-style: none; margin: 0; padding: 0; }
+.tl li { position: relative; padding: 0 0 12px 22px; font-size: 13.5px; }
+.tl li::before { content: ""; position: absolute; left: 4px; top: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+.tl li::after { content: ""; position: absolute; left: 8px; top: 17px; bottom: 2px; width: 1.5px; background: var(--bar2); }
+.tl li:last-child { padding-bottom: 0; }
+.tl li:last-child::after { display: none; }
+.tl b { display: block; font-weight: 600; }
+.tl small { display: block; color: var(--mute); font-size: 12.5px; }
+.tfoot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.tfoot .sp { flex: 1; }
+.tdel { color: var(--danger); }
+.kinds { display: flex; gap: 6px; flex-wrap: wrap; }
+.kpick { height: 38px; border-radius: 999px; padding: 0 14px 0 11px; background: var(--soft); font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; }
+.kpick:hover { background: var(--line); }
+.kpick.on { background: var(--ink); color: var(--shell); }
+.kpick svg.i { width: 15px; height: 15px; }
+.frow { margin-top: 16px; }
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.flabel.err { color: var(--danger); }
+.field.err, .fsearch.err { box-shadow: inset 0 0 0 1.5px var(--danger); }
+.ferr { display: flex; align-items: center; gap: 6px; margin: 6px 0 0 18px; font-size: 12px; color: var(--danger); }
+.ferr svg.i { width: 13px; height: 13px; }
+.fsearch { height: 50px; border-radius: 999px; background: var(--soft); display: flex; align-items: center; gap: 10px; padding: 0 18px; color: var(--mute); }
+.fsearch:focus-within { background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.fsearch input { border: 0; outline: 0; background: none; flex: 1; min-width: 0; font-size: 15px; color: var(--ink); }
+.fsearch input::placeholder { color: var(--mute); }
+.rp { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+.rp__h { font-size: 12px; font-weight: 600; color: var(--mute); padding: 4px 12px 2px; }
+.rp__none { margin: 6px 12px; font-size: 13.5px; color: var(--mute); }
+.recchip { display: flex; align-items: center; gap: 12px; background: var(--soft); border-radius: 18px; padding: 8px 8px 8px 10px; }
+.recchip .av { background: var(--card); }
+.recchip .cell-main { flex: 1; }
+.recchip .ib { background: var(--card); }
+select.field { cursor: pointer; }
+.fhint { margin: 6px 0 0 18px; font-size: 12px; color: var(--mute); }
+.btn--dangerSolid { background: var(--danger); color: #fff; }
+.btn--dangerSolid:hover { opacity: .9; }
+.cfm { width: min(440px, 100%); padding: 24px; position: relative; }
+.cfm__x { position: absolute; top: 16px; right: 16px; }
+.cfm__ic { width: 48px; height: 48px; border-radius: 50%; background: color-mix(in srgb, var(--danger) 12%, var(--card)); color: var(--danger); display: grid; place-items: center; margin-bottom: 14px; }
+.cfm h2 { margin: 0; font-size: 20px; font-weight: 600; padding-right: 40px; overflow-wrap: anywhere; }
+.cfm p { margin: 6px 0 0; color: var(--mute); font-size: 14px; }
+
+/* loading skeletons */
+.sk-tabs { display: flex; gap: 6px; margin-bottom: 14px; overflow: hidden; }
+.sk-row { display: flex; align-items: center; gap: 14px; background: var(--soft); border-radius: 16px; padding: 0 16px; min-height: 62px; }
+.sk-col { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+
+/* phone */
+@media (max-width: 720px) {
+  .tph .btn--hero { width: 44px; padding: 0; justify-content: center; }
+  .tph .btn--hero .btn__label { display: none; }
+  .tph .tscope { order: 9; width: 100%; }
+  .tph .tscope button { flex: 1; justify-content: center; }
+  .tcall__l { display: none; }
+  .tcall { padding: 0 14px; }
+  .tsearch, .wsearch { flex: 1 1 100%; max-width: none; }
+  .tb .count { display: none; }
+  .trow { grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-areas: "tick main main" "tick meta acts"; column-gap: 10px; row-gap: 8px; padding: 12px 10px 10px 12px; }
+  .c-tick { grid-area: tick; align-self: start; padding-top: 1px; }
+  .c-kind { display: none; }
+  .c-main { grid-area: main; }
+  .c-main > b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+  .c-meta { display: flex; grid-area: meta; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
+  .c-acts { grid-area: acts; }
+  .tlist .c-src { display: flex; }
+  .tlist .srcm { display: none; }
+  .trec__p { display: none; }
+  .tnext .btn { flex: 1 1 auto; }
+  .wrange { font-size: 15px; margin: 0 2px; }
+  .wstrip { display: flex; margin-bottom: 12px; }
+  .wk { display: block; overflow: visible; padding: 0; }
+  .day { display: none; min-height: 0; }
+  .day.is-sel { display: flex; }
+  .day--today { box-shadow: none; }
+  .lane__cards { grid-template-columns: minmax(0, 1fr); }
+  .fc { padding: 18px; }
+  .fc__t { font-size: 20px; gap: 12px; }
+  .fc__t .kic--lg { width: 40px; height: 40px; }
+  .fc__acts .btn { flex: 1 1 auto; }
+  .fc__acts .sp { display: none; }
+  .fc__acts .btn--lg { flex-basis: 100%; }
+  .fc__rec { flex-wrap: wrap; }
+  .fgrid { grid-template-columns: minmax(0, 1fr); }
+  .tfoot .btn--primary { flex: 1 1 100%; order: 9; }
+  .tfoot .sp { display: none; }
+  .cfm .dlg__foot { flex-direction: column-reverse; align-items: stretch; }
+  .cfm .dlg__foot .sp { display: none; }
+}
+</style>
+</head>
+<body>
+<script src="shared/app.js"></script>
+<script>
+(function () {
+  "use strict";
+  const I = BR.icon, E = BR.esc, fmt = BR.fmt;
+  const NOW = Date.UTC(2026, 11, 15, 8, 40); // Tue 15 Dec 2026, 10:40 in Lusaka (UTC+2)
+  const MIN = 60e3, HOUR = 36e5, DAY = 864e5;
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const DOWL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+  // ---------- time: Africa/Lusaka is UTC+2 all year ----------
+  function at(d, t) { const [h, m] = t.split(":").map(Number); return Date.UTC(2026, 11, 15 + d, h - 2, m); }
+  function lus(ms) { const x = new Date(ms + 2 * HOUR); return { y: x.getUTCFullYear(), mo: x.getUTCMonth(), d: x.getUTCDate(), w: x.getUTCDay(), hh: String(x.getUTCHours()).padStart(2, "0"), mm: String(x.getUTCMinutes()).padStart(2, "0") }; }
+  const midnight = (ms) => { const t = lus(ms); return Date.UTC(t.y, t.mo, t.d); };
+  const dayIdx = (ms) => Math.round((midnight(ms) - midnight(NOW)) / DAY);
+  const hm = (ms) => { const t = lus(ms); return `${t.hh}:${t.mm}`; };
+  const dm = (ms) => { const t = lus(ms); return `${DOW[t.w]} ${t.d} ${MON[t.mo]}${t.y !== 2026 ? " " + t.y : ""}`; };
+  const TO_SUN = (7 - lus(NOW).w) % 7; // days from today to this Sunday
+  const MON_IDX = -((lus(NOW).w + 6) % 7); // this week's Monday, in days from today
+  function dayName(ms) { const i = dayIdx(ms); return i === 0 ? "today" : i === 1 ? "tomorrow" : i === -1 ? "yesterday" : dm(ms); }
+  const when = (ms) => `${dayName(ms)}, ${hm(ms)}`;
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  function late(ms) {
+    const m = Math.round((NOW - ms) / MIN);
+    if (m < 60) return m + "m";
+    if (m < 600) { const h = Math.floor(m / 60), r = m % 60; return r ? `${h}h ${r}m` : `${h}h`; }
+    if (m < 1440) return Math.floor(m / 60) + "h";
+    return Math.floor(m / 1440) + "d";
+  }
+  function soon(ms) { const m = Math.round((ms - NOW) / MIN); return m < 60 ? m + "m" : `${Math.floor(m / 60)}h${m % 60 ? " " + (m % 60) + "m" : ""}`; }
+  const roundUp = (ms, mins) => Math.ceil(ms / (mins * MIN)) * mins * MIN;
+  const isoDate = (ms) => { const t = lus(ms); return `${t.y}-${String(t.mo + 1).padStart(2, "0")}-${String(t.d).padStart(2, "0")}`; };
+  function fromInputs(date, time) { const [y, mo, d] = date.split("-").map(Number); const [h, m] = (time || "09:00").split(":").map(Number); return Date.UTC(y, mo - 1, d, h - 2, m); }
+
+  // ---------- the Task model (prisma/schema.prisma): kind, source, and the record it is for ----------
+  const KIND = {
+    CALL: { one: "Call", many: "Calls", ic: "phone" },
+    EMAIL: { one: "Email", many: "Emails", ic: "mail" },
+    MESSAGE: { one: "Message", many: "Messages", ic: "whatsapp" },
+    MEETING: { one: "Meeting", many: "Meetings", ic: "calendar" },
+    TODO: { one: "To-do", many: "To-dos", ic: "tasks" },
+  };
+  const KINDS = Object.keys(KIND);
+  // exactly one of lead, opportunity or account; named with the pack's nouns
+  const STYPE = { lead: { ic: "target", noun: "Lead" }, opportunity: { ic: "pipeline", noun: "Deal" }, account: { ic: "building", noun: "Account" } };
+  const nounOf = (N, r) => N[STYPE[r.type].noun];
+
+  // ---------- sample data ----------
+  const REC = {
+    b2b: {
+      kitwe: { type: "opportunity", name: "Kitwe Smelting Works - Cloud expansion", person: "Chisomo Mwila", role: "IT director", phone: "+260 97 555 0188", email: "c.mwila@kitwesmelting.co.zm", stage: "Negotiate", value: 1480000, grade: "GOLD", score: 58, last: "Pricing call with Chisomo, 9 Dec" },
+      mufulira: { type: "opportunity", name: "Mufulira Logistics Park - Fibre", person: "Mwansa Kapata", role: "Procurement officer", phone: "+260 96 555 0127", email: "m.kapata@mufulirapark.co.zm", stage: "Propose", value: 930000, grade: "SILVER", score: 41, last: "Case study sent, today 08:41" },
+      kasempa: { type: "opportunity", name: "Kasempa Gold Exploration - Managed security", person: "Joseph Sikazwe", role: "Head of IT", phone: "+260 95 555 0149", email: "jsikazwe@kasempagold.co.zm", stage: "Discover", value: 810000, grade: "BRONZE", score: 33, last: "Email from Joseph, 30 Nov" },
+      solwezi: { type: "lead", name: "Solwezi Mine Services", person: "Agnes Phiri", role: "Head of IT", phone: "+260 95 555 0114", email: "agnes.phiri@solwezims.co.zm", status: "New", grade: "GOLD", score: 77, last: "Sequence email 2 of 4 sent, 11 Dec" },
+      chongwe: { type: "lead", name: "Chongwe Cold Chain", person: "Mutale Bwalya", role: "Operations manager", phone: "+260 97 555 0142", email: "mutale@chongwecold.co.zm", status: "New", grade: "GOLD", score: 74, last: "Asked for a quote on the website, yesterday 12:30" },
+      mansa: { type: "lead", name: "Mansa Solar Co-op", person: "Peter Chanda", role: "Chairperson", phone: "+260 96 555 0158", email: "peter@mansasolar.coop", status: "Contacted", grade: "SILVER", score: 49, last: "Call with Peter, 11 Dec" },
+      haulage: { type: "lead", name: "Copperbelt Haulage", person: "Musonda Kalaba", role: "Fleet director", phone: "+260 96 555 0191", email: "m.kalaba@cbhaulage.co.zm", status: "Qualified", grade: "PLATINUM", score: 88, last: "Visit to the Kitwe depot, 10 Dec" },
+      kafue: { type: "lead", name: "Kafue Gorge Renewables", person: "Daniel Mumba", role: "Finance director", phone: "+260 97 555 0163", email: "dmumba@kgrenewables.co.zm", status: "Contacted", grade: "PLATINUM", score: 86, last: "Call with Daniel, today 09:12" },
+      kopala: { type: "lead", name: "Kopala Ledger", person: "Bupe Mulenga", role: "Chief executive", phone: "+260 95 555 0133", email: "bupe@kopalaledger.co.zm", status: "Qualified", grade: "GOLD", score: 71, last: "Call with Bupe, today 08:15" },
+      mfuwe: { type: "lead", name: "Mfuwe Microfinance", person: "Ireen Banda", role: "Head of operations", phone: "+260 97 555 0105", email: "ireen.banda@mfuwemf.co.zm", status: "Contacted", grade: "GOLD", score: 68, last: "Email from Ireen, 12 Dec" },
+      ndola: { type: "lead", name: "Ndola Fresh Produce", person: "Brian Zulu", role: "Buying manager", phone: "+260 97 555 0176", email: "brian.zulu@ndolafresh.co.zm", status: "Contacted", grade: "SILVER", score: 46, last: "Clicked a pricing ad, 13 Dec" },
+      chipata: { type: "lead", name: "Chipata Clinics Trust", person: "Esther Daka", role: "Administrator", phone: "+260 97 555 0120", email: "edaka@chipataclinics.org.zm", status: "Qualified", grade: "GOLD", score: 65, last: "Email from Esther, 8 Dec" },
+      kalulushi: { type: "account", name: "Kalulushi Data Hub", person: "Kelvin Mulenga", role: "Chief technical officer", phone: "+260 96 555 0174", email: "kelvin@kalulushidata.co.zm", info: "Customer since 2023, 3 contracts", last: "Support call, 7 Dec" },
+      mkushi: { type: "account", name: "Mkushi Emerald Co", person: "Grace Lungu", role: "Finance manager", phone: "+260 97 555 0110", email: "grace.lungu@mkushiemerald.co.zm", info: "Customer, contract renews 31 Jan 2027", last: "Invoice paid, 1 Dec" },
+    },
+    school: {
+      zulu: { type: "opportunity", name: "Zulu family - Form 1, 2027", person: "Thomas Zulu", role: "Father", phone: "+260 97 555 0168", email: "tzulu@zedmail.co.zm", stage: "Assessment", value: 42000, grade: "GOLD", score: 73, last: "Open day visit, 12 Dec" },
+      musonda: { type: "opportunity", name: "Musonda family - Grade 4, 2027", person: "Mary Musonda", role: "Mother", phone: "+260 96 555 0185", email: "mary.musonda@zedmail.co.zm", stage: "Offer made", value: 36000, grade: "GOLD", score: 70, last: "Offer letter sent, 12 Dec" },
+      kunda: { type: "opportunity", name: "Kunda family - Nursery, 2027", person: "Ivy Kunda", role: "Mother", phone: "+260 95 555 0107", email: "ivy.kunda@zedmail.co.zm", stage: "Campus tour", value: 30000, grade: "SILVER", score: 58, last: "Call with Ivy, 10 Dec" },
+      mwale: { type: "lead", name: "Mwale family", person: "Esther Mwale", role: "Mother", phone: "+260 97 555 0171", email: "esther.mwale@zedmail.co.zm", status: "New", grade: "GOLD", score: 72, info: "Primary, Grade 3", last: "WhatsApp message, yesterday 08:10" },
+      hamweemba: { type: "lead", name: "Hamweemba family", person: "Lillian Hamweemba", role: "Guardian", phone: "", email: "lhamweemba@zedmail.co.zm", status: "New", grade: null, score: null, info: "Secondary, Form 2", last: "Enquiry by email, today 07:55" },
+      nkonde: { type: "lead", name: "Nkonde family", person: "Mercy Nkonde", role: "Mother", phone: "+260 97 555 0139", email: "mercy.nkonde@zedmail.co.zm", status: "Contacted", grade: "GOLD", score: 66, info: "Early years, Reception", last: "Call with Mercy, 11 Dec" },
+      sichone: { type: "lead", name: "Sichone family", person: "Alick Sichone", role: "Father", phone: "+260 95 555 0182", email: "alick.sichone@zedmail.co.zm", status: "Contacted", grade: "PLATINUM", score: 84, info: "Primary, Grade 6", last: "Open day, 12 Dec" },
+      chirwa: { type: "lead", name: "Chirwa family", person: "Patrick Chirwa", role: "Father", phone: "+260 96 555 0124", email: "pchirwa@zedmail.co.zm", status: "Contacted", grade: "SILVER", score: 55, info: "Secondary, Form 1", last: "Call with Patrick, today 08:45" },
+      lungu: { type: "lead", name: "Lungu family", person: "Gift Lungu", role: "Father", phone: "+260 97 555 0116", email: "gift.lungu@zedmail.co.zm", status: "Contacted", grade: "GOLD", score: 69, info: "Secondary, Form 3", last: "Referred by the Daka family, 9 Dec" },
+      mbewe: { type: "lead", name: "Mbewe family", person: "Nalukui Mbewe", role: "Mother", phone: "+260 96 555 0153", email: "nalukui.mbewe@zedmail.co.zm", status: "Contacted", grade: "SILVER", score: 47, info: "Primary, Grade 1", last: "Clicked the 2027 intake ad, 11 Dec" },
+      daka: { type: "account", name: "Daka family", person: "Joyce Daka", role: "Mother", phone: "+260 97 555 0131", email: "joyce.daka@zedmail.co.zm", info: "Enrolled, 2 children", last: "Term 1 invoice sent, 1 Dec" },
+      kasonde: { type: "account", name: "Kasonde family", person: "Precious Kasonde", role: "Mother", phone: "+260 96 555 0145", email: "precious.kasonde@zedmail.co.zm", info: "Enrolled, Grade 2", last: "Joined in September" },
+    },
+  };
+  const PEOPLE = { b2b: ["Natasha Mwanza", "Lewis Chanda", "Mutale Banda", "Chanda Mulenga"], school: ["Ruth Banda", "Grace Phiri", "Joseph Tembo"] };
+  function T(id, kind, title, rec, due, o) { return Object.assign({ id, kind, title, rec, due, done: null, note: "", source: "MANUAL", rule: "", link: "", owner: "", created: null, by: null }, o || {}); }
+  const NM = "Natasha Mwanza", LC = "Lewis Chanda", MB = "Mutale Banda", CM = "Chanda Mulenga", RB = "Ruth Banda", GP = "Grace Phiri", JT = "Joseph Tembo";
+  const TASKS = {
+    b2b: [
+      T(1, "EMAIL", "Send the revised cloud pricing", "kitwe", at(-4, "16:00"), { owner: NM, note: "They asked for three-year pricing with the storage add-on.", created: at(-6, "10:20") }),
+      T(2, "CALL", "Follow-up call: Agnes Phiri", "solwezi", at(-1, "09:00"), { owner: NM, source: "SEQUENCE", created: at(-1, "09:00") }),
+      T(3, "TODO", "Check in: no activity for 14 days", "kasempa", at(0, "02:00"), { owner: NM, source: "AUTOMATION", rule: "Deal quiet for 14 days", created: at(0, "02:00") }),
+      T(4, "MEETING", "Quarterly review", "kalulushi", at(0, "11:30"), { owner: NM, link: "meet.luangwanetworks.co.zm/kalulushi", note: "Video call: meet.luangwanetworks.co.zm/kalulushi. Bring the uptime report.", created: at(-14, "15:05") }),
+      T(5, "CALL", "Call the new Gold lead", "chongwe", at(0, "12:30"), { owner: NM, source: "AUTOMATION", rule: "New Gold or Platinum lead: call within a day", created: at(-1, "12:30") }),
+      T(6, "CALL", "Call back about the site visit", "mansa", at(0, "15:00"), { owner: NM, note: "Peter wants a date for the survey in Mansa.", created: at(-4, "10:40") }),
+      T(7, "MESSAGE", "Confirm Friday's demo on WhatsApp", "haulage", at(0, "16:30"), { owner: NM, created: at(-5, "17:10") }),
+      T(8, "EMAIL", "Send the fleet tracking quote", "haulage", at(1, "09:00"), { owner: NM, created: at(-5, "17:05") }),
+      T(9, "CALL", "Chase the signed order form", "mufulira", at(1, "10:00"), { owner: NM, created: at(-2, "11:00") }),
+      T(10, "MEETING", "Renewal meeting at their office", "mkushi", at(2, "10:00"), { owner: NM, note: "At their Mkushi office, about three hours' drive. Take the new price list.", created: at(-8, "09:30") }),
+      T(11, "TODO", "Prepare the security proposal", "kasempa", at(3, "14:00"), { owner: NM, created: at(-1, "16:45") }),
+      T(12, "EMAIL", "Send the year-end thank-you note", "kalulushi", at(6, "09:00"), { owner: NM, created: at(-1, "16:50") }),
+      T(13, "CALL", "Start the renewal talk", "mkushi", at(20, "09:00"), { owner: NM, source: "AUTOMATION", rule: "Contract renews within 60 days", created: at(-12, "09:00") }),
+      T(14, "CALL", "Call Daniel about the budget", "kafue", at(0, "09:00"), { owner: NM, done: at(0, "09:12"), created: at(-3, "15:30") }),
+      T(15, "EMAIL", "Send the case study", "mufulira", at(0, "08:30"), { owner: NM, done: at(0, "08:41"), created: at(-2, "11:05") }),
+      T(16, "TODO", "Update the close date", "kitwe", at(-1, "16:00"), { owner: NM, done: at(-1, "16:20"), created: at(-6, "10:25") }),
+      T(17, "CALL", "Call Brian about the ad enquiry", "ndola", at(-1, "11:00"), { owner: LC, created: at(-2, "09:10") }),
+      T(18, "MEETING", "Demo for their IT team", "kopala", at(3, "10:00"), { owner: LC, created: at(-4, "14:00") }),
+      T(19, "EMAIL", "Send the branch connectivity proposal", "mfuwe", at(2, "09:00"), { owner: MB, created: at(-3, "11:30") }),
+      T(20, "MESSAGE", "Send the branch list template", "mfuwe", at(0, "14:00"), { owner: MB, created: at(-3, "11:35") }),
+      T(21, "MEETING", "Visit the Chipata site", "chipata", at(6, "09:00"), { owner: CM, created: at(-6, "15:00") }),
+      T(22, "TODO", "Book the survey team", "chipata", at(0, "09:30"), { owner: CM, created: at(-6, "15:05") }),
+      T(23, "CALL", "Call Bupe about the demo agenda", "kopala", at(0, "08:00"), { owner: LC, done: at(0, "08:15"), created: at(-4, "14:05") }),
+    ],
+    school: [
+      T(1, "CALL", "Call back about Grade 3 places", "mwale", at(-1, "10:00"), { owner: RB, note: "Esther asked if her son can start in January.", created: at(-1, "08:15") }),
+      T(2, "EMAIL", "Send the prospectus: Lillian Hamweemba", "hamweemba", at(0, "08:00"), { owner: RB, source: "SEQUENCE", created: at(0, "08:00") }),
+      T(3, "MEETING", "Campus tour with the Nkonde family", "nkonde", at(0, "11:00"), { owner: RB, note: "Meet at reception. Show the Reception classrooms and the play area.", created: at(-4, "14:30") }),
+      T(4, "CALL", "Confirm Saturday's assessment", "zulu", at(0, "14:30"), { owner: RB, created: at(-3, "10:00") }),
+      T(5, "MESSAGE", "Send the open day photos on WhatsApp", "sichone", at(0, "16:00"), { owner: RB, created: at(-3, "16:20") }),
+      T(6, "TODO", "Chase the acceptance deposit", "musonda", at(0, "17:00"), { owner: RB, source: "AUTOMATION", rule: "Offer made: chase the deposit after 3 days", created: at(-3, "17:00") }),
+      T(7, "EMAIL", "Send the fees schedule and bus routes", "chirwa", at(1, "09:00"), { owner: RB, created: at(0, "08:46") }),
+      T(8, "CALL", "Fee follow-up: Term 1 balance", "daka", at(1, "11:00"), { owner: RB, note: "K6,500 is still open on the Term 1 invoice.", created: at(-2, "09:00") }),
+      T(9, "TODO", "Check the transfer documents", "kunda", at(2, "10:00"), { owner: RB, created: at(-5, "11:00") }),
+      T(10, "MEETING", "Entrance assessment", "zulu", at(4, "09:00"), { owner: RB, note: "Maths and English papers in room 4. Thomas brings his last school report.", created: at(-3, "10:05") }),
+      T(11, "CALL", "Ask how the first term went", "kasonde", at(27, "09:00"), { owner: RB, created: at(-30, "12:00") }),
+      T(12, "CALL", "Return the call about bus routes", "chirwa", at(0, "08:30"), { owner: RB, done: at(0, "08:45"), created: at(-1, "17:00") }),
+      T(13, "EMAIL", "Send the Grade 6 prospectus", "sichone", at(-1, "15:00"), { owner: RB, done: at(-1, "15:10"), created: at(-3, "16:15") }),
+      T(14, "EMAIL", "Send the fees schedule", "mbewe", at(0, "14:00"), { owner: GP, created: at(-2, "10:30") }),
+      T(15, "CALL", "Book a campus tour", "lungu", at(2, "09:00"), { owner: JT, created: at(-2, "15:00") }),
+      T(16, "MEETING", "Campus tour", "kunda", at(6, "10:00"), { owner: JT, created: at(-5, "11:05") }),
+      T(17, "MESSAGE", "Send the uniform list", "kasonde", at(-1, "16:00"), { owner: GP, created: at(-6, "09:00") }),
+    ],
+  };
+
+  // ---------- helpers ----------
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const first = (n) => n.split(" ")[0];
+  const byId = (s, id) => s.tasks.find((t) => t.id === id);
+  const recOf = (ctx, t) => REC[ctx.packKey][t.rec];
+  const isMenu = (s, kind, id) => !!s.menu && s.menu.kind === kind && (id == null || s.menu.id === id);
+  const menu = (items, style, label) => `<div class="menu" role="menu"${label ? ` aria-label="${E(label)}"` : ""} style="${style || "right:0;top:calc(100% + 8px)"}">${items}</div>`;
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const isMine = (ctx, t) => t.owner === ctx.pack.user;
+  const byDue = (a, b) => a.due - b.due || a.id - b.id;
+  const byDone = (a, b) => b.done - a.done || a.id - b.id;
+  const nextId = (s) => Math.max(0, ...s.tasks.map((t) => t.id)) + 1;
+  /** What saving does to a title: no stray bullets or dashes in front, single spaces, a capital first letter. */
+  function clean(x) { const v = String(x || "").replace(/^[\s\-*•·\u2013\u2014]+/, "").replace(/\s+/g, " ").trim(); return v ? v[0].toUpperCase() + v.slice(1) : v; }
+  const sk = (w, h, cls) => `<span class="skel${cls ? " " + cls : ""}" style="width:${w};height:${h}px"></span>`;
+
+  function inScope(ctx) { const s = ctx.state; return s.tasks.filter((t) => (s.scope === "mine" ? isMine(ctx, t) : !s.who || t.owner === s.who)); }
+  function textMatch(ctx, t) { const q = ctx.state.q.trim().toLowerCase(); if (!q) return true; const r = recOf(ctx, t); return `${t.title} ${r.name} ${r.person}`.toLowerCase().includes(q); }
+  function visible(ctx, useKind) { const s = ctx.state; return inScope(ctx).filter((t) => textMatch(ctx, t) && (useKind === false || s.kind === "ALL" || t.kind === s.kind)); }
+
+  function groupOf(t) {
+    if (t.done) return "done";
+    if (t.due < NOW) return "overdue";
+    const i = dayIdx(t.due);
+    return i === 0 ? "today" : i === 1 ? "tomorrow" : i <= TO_SUN ? "week" : "later";
+  }
+  const GROUPS = [["overdue", "Overdue"], ["today", "Today"], ["tomorrow", "Tomorrow"], ["week", "This week"], ["later", "Later"], ["done", "Done"]];
+  function groupSub(g) {
+    if (g === "today") return dm(NOW);
+    if (g === "tomorrow") return dm(NOW + DAY);
+    if (g === "week") { const a = lus(at(2, "09:00")), b = lus(at(TO_SUN, "09:00")); return `${DOW[a.w]} ${a.d} to ${DOW[b.w]} ${b.d} ${MON[b.mo]}`; }
+    if (g === "later") return `From ${dm(at(TO_SUN + 1, "09:00"))}`;
+    if (g === "done") return "Last 7 days";
+    return "";
+  }
+  function dueText(t) { return t.done ? `done ${when(t.done)}` : t.due < NOW ? `overdue ${late(t.due)}` : `due ${when(t.due)}`; }
+
+  /** Change the tasks, then toast with an Undo that puts them back as they were. */
+  function change(ctx, fn, msg, after) {
+    const s = ctx.state, snap = clone(s.tasks);
+    fn(s);
+    ctx.toast(msg, { undo: (c) => { c.state.tasks = snap; c.state.justDone = null; c.state.flash = null; if (after) after(c); } });
+  }
+  function complete(ctx, id) {
+    const s = ctx.state, t = byId(s, id);
+    if (!t) return;
+    if (t.done) { change(ctx, () => { t.done = null; }, "Task reopened"); s.justDone = null; return; }
+    change(ctx, () => { t.done = NOW; }, `Done: ${t.title}`);
+    s.justDone = id;
+  }
+  function moveTask(ctx, id, ms) {
+    const t = byId(ctx.state, id);
+    if (!t || t.due === ms) return false;
+    change(ctx, () => { t.due = ms; }, `Moved to ${when(ms)}`);
+    ctx.state.flash = id;
+    return true;
+  }
+  function moveToDay(ctx, id, d) {
+    const t = byId(ctx.state, id);
+    if (!t) return false;
+    const t0 = lus(t.due);
+    let ms = at(d, `${t0.hh}:${t0.mm}`);
+    if (ms < NOW) ms = roundUp(NOW, 30); // a time that has already gone today moves to the next half hour
+    return moveTask(ctx, id, ms);
+  }
+
+  // ---------- shared pieces ----------
+  function kindAct(t, r) {
+    if (t.done) return null;
+    if (t.kind === "CALL" && r.phone) return { act: "call", ic: "phone", label: "Call", long: `Call ${first(r.person)}`, aria: `Call ${r.person} on ${r.phone}` };
+    if (t.kind === "EMAIL" && r.email) return { act: "email", ic: "mail", label: "Email", long: `Email ${first(r.person)}`, aria: `Email ${r.person}` };
+    if (t.kind === "MESSAGE" && r.phone) return { act: "whatsapp", ic: "whatsapp", label: "WhatsApp", long: `WhatsApp ${first(r.person)}`, aria: `WhatsApp ${r.person} on ${r.phone}` };
+    if (t.kind === "MEETING" && t.link) return { act: "join", ic: "arrowUpRight", label: "Join", long: "Join the video call", aria: "Join the video call" };
+    return null;
+  }
+  function srcChip(t, mini) {
+    if (t.source === "MANUAL") return "";
+    const auto = t.source === "AUTOMATION", tip = auto ? `Added by the rule "${t.rule}"` : "Added by a sequence step";
+    if (mini) return `<span class="srcm" title="${E(tip)}" role="img" aria-label="${E(tip)}">${I(auto ? "zap" : "send")}</span>`;
+    return `<span class="src" title="${E(tip)}">${I(auto ? "zap" : "send")}${auto ? "Automation" : "Sequence"}</span>`;
+  }
+  function dueChip(t) {
+    if (t.done) { const i = dayIdx(t.done); return `<span class="due due--done">${I("check")}Done ${i === 0 ? hm(t.done) : i === -1 ? "yesterday" : dm(t.done)}</span>`; }
+    if (t.due < NOW) return `<span class="due due--late">${I("alert")}Overdue ${late(t.due)}</span>`;
+    const g = groupOf(t), m = (t.due - NOW) / MIN;
+    if (g === "today") return m <= 60 ? `<span class="due due--soon">${I("clock")}${hm(t.due)}, in ${soon(t.due)}</span>` : `<span class="due">${I("clock")}${hm(t.due)}</span>`;
+    if (g === "tomorrow") return `<span class="due">${I("clock")}${hm(t.due)}</span>`;
+    if (g === "week") return `<span class="due">${DOW[lus(t.due).w]} ${hm(t.due)}</span>`;
+    return `<span class="due">${dm(t.due)}</span>`;
+  }
+  function recFacts(r) {
+    if (r.type === "opportunity") return `<span class="pill">${I("pipeline")}${E(r.stage)}</span><span class="pill num">${fmt.k(r.value)}</span>${BR.grade(r.grade, r.score)}`;
+    if (r.type === "lead") return `<span class="pill">${E(r.status)}</span>${r.info ? `<span class="pill">${E(r.info)}</span>` : ""}${BR.grade(r.grade, r.score)}`;
+    return `<span class="pill">${E(r.info)}</span>`;
+  }
+  function moveOpts(t) {
+    const o = [], inHour = roundUp(NOW + HOUR, 5);
+    o.push(["In 1 hour", hm(inHour), inHour]);
+    if (NOW < at(0, "16:00")) o.push(["Later today", "17:00", at(0, "17:00")]);
+    o.push(["Tomorrow", `${DOW[lus(NOW + DAY).w]} 09:00`, at(1, "09:00")]);
+    o.push(["Next week", `${dm(at(TO_SUN + 1, "09:00"))}, 09:00`, at(TO_SUN + 1, "09:00")]);
+    return o.filter((x) => x[2] !== t.due);
+  }
+  function moveItems(t) {
+    return `<div class="mi mi--title">Move to</div>` + moveOpts(t).map(([l, h, ms]) => `<button class="mi" role="menuitem" data-act="move" data-id="${t.id}" data-ms="${ms}">${I("clock")}<span class="mi__grow">${l}</span><small>${h}</small></button>`).join("")
+      + `<button class="mi" role="menuitem" data-act="pickDate" data-id="${t.id}">${I("calendar")}<span class="mi__grow">Pick a date and time…</span></button>`;
+  }
+  function scopeSeg(ctx) {
+    const s = ctx.state, mine = s.tasks.filter((t) => !t.done && isMine(ctx, t)).length, all = s.tasks.filter((t) => !t.done).length;
+    return `<div class="seg seg--card tscope" role="group" aria-label="Whose tasks">${[["mine", "Mine", mine], ["team", "Everyone", all]].map(([k, l, n]) => `<button class="${s.scope === k ? "on" : ""}" aria-pressed="${s.scope === k}" data-act="scope" data-v="${k}" data-fk="scope-${k}">${l}<span class="segn">${n}</span></button>`).join("")}</div>`;
+  }
+  function header(ctx, extra) {
+    return `<div class="ph tph"><h1>Tasks</h1><span class="ph__sp"></span>${scopeSeg(ctx)}${extra || ""}<button class="btn btn--hero" data-act="add" data-fk="add" aria-label="Add task"><span class="btn__ic">${I("plus")}</span><span class="btn__label">Add task</span></button></div>`;
+  }
+  function callListBtn(ctx) {
+    const n = ctx.state.tasks.filter((t) => isMine(ctx, t) && !t.done && t.kind === "CALL" && dayIdx(t.due) <= 0).length;
+    return `<button class="btn btn--card tcall" data-act="callList" data-fk="calls" aria-label="Call list: ${plural(n, "call task", "call tasks")} due today">${I("phone")}<span class="tcall__l">Call list</span><span class="segn">${n}</span></button>`;
+  }
+  function kindTabs(ctx, cls) {
+    const s = ctx.state, base = visible(ctx, false).filter((t) => !t.done);
+    const tabs = [["ALL", "All"]].concat(KINDS.map((k) => [k, KIND[k].many]));
+    return `<div class="tabs${cls === "ttabs" ? " tabs--soft" : ""} ${cls}" role="tablist" aria-label="Kind of task">${tabs.map(([k, l]) => { const n = k === "ALL" ? base.length : base.filter((t) => t.kind === k).length; return `<button class="tab${s.kind === k ? " on" : ""}" role="tab" aria-selected="${s.kind === k}" data-act="kind" data-v="${k}" data-fk="kind-${k}">${l}<span class="tab__n">${n}</span></button>`; }).join("")}</div>`;
+  }
+  function searchBox(ctx, onCard, cls) {
+    return `<label class="search ${cls || "tsearch"}${onCard ? " search--card" : ""}">${I("search")}<input id="q" data-input="q" value="${E(ctx.state.q)}" placeholder="Search tasks, records or people" aria-label="Search tasks" autocomplete="off"></label>`;
+  }
+  function ownerPill(ctx, onCard) {
+    const s = ctx.state, ppl = PEOPLE[ctx.packKey], open = isMenu(s, "who");
+    const cnt = (n) => s.tasks.filter((t) => !t.done && t.owner === n).length;
+    const m = open ? menu(`<button class="mi${!s.who ? " on" : ""}" role="menuitemradio" aria-checked="${!s.who}" data-act="who" data-v="">${I("users")}<span class="mi__grow">Everyone</span>${!s.who ? I("check") : ""}</button>`
+      + ppl.map((n) => `<button class="mi${s.who === n ? " on" : ""}" role="menuitemradio" aria-checked="${s.who === n}" data-act="who" data-v="${E(n)}">${BR.avatar(n, 24)}<span class="mi__grow">${E(n)}${n === ctx.pack.user ? " (you)" : ""}</span><small>${cnt(n)} open</small></button>`).join(""), "left:0;top:calc(100% + 8px)", "Whose tasks") : "";
+    return `<div class="rel"><button class="fpill${onCard ? " fpill--card" : ""}" data-act="menu" data-kind="who" aria-haspopup="menu" aria-expanded="${open}" data-fk="who">${s.who ? BR.avatar(s.who, 24) : I("users")}${E(s.who || "All people")}${I("chevDown")}</button>${m}</div>`;
+  }
+  function rescheduleAll(ctx, n) {
+    const s = ctx.state, open = isMenu(s, "all");
+    const opts = [["Later today", at(0, "17:00"), "17:00"], ["Tomorrow", at(1, "09:00"), `${DOW[lus(NOW + DAY).w]} 09:00`], ["Next week", at(TO_SUN + 1, "09:00"), `${dm(at(TO_SUN + 1, "09:00"))}, 09:00`]];
+    const m = open ? menu(`<div class="mi mi--title">Move all ${n} overdue to</div>` + opts.map(([l, ms, h]) => `<button class="mi" role="menuitem" data-act="moveAll" data-ms="${ms}">${I("clock")}<span class="mi__grow">${l}</span><small>${h}</small></button>`).join(""), "right:0;top:calc(100% + 6px)", "Move all overdue") : "";
+    return `<span class="rel"><button class="btn btn--ghost btn--sm" data-act="menu" data-kind="all" aria-haspopup="menu" aria-expanded="${open}" data-fk="all">${I("snooze")}Reschedule all</button>${m}</span>`;
+  }
+  /** After a tick: the drawer's "What happens next?" prompt, on this page too (E14-02). */
+  function nextPrompt(ctx, t) {
+    const s = ctx.state, r = recOf(ctx, t);
+    const other = s.tasks.filter((x) => x.rec === t.rec && !x.done && x.id !== t.id).sort(byDue)[0];
+    return `<li class="tnext" role="status">${I("checkCircle")}<span>${other ? `Done. <b>${E(r.name)}</b> still has a next step: ${E(other.title)}, ${when(other.due)}.` : `Done. What happens next for <b>${E(r.name)}</b>?`}</span>${other ? "" : `<button class="btn btn--primary btn--sm" data-act="nextStep" data-id="${t.id}" data-fk="next${t.id}">${I("plus")}Add the next step</button>`}<button class="btn btn--ghost btn--sm" data-act="dismissNext" data-fk="nextno">${other ? "OK" : "Not now"}</button></li>`;
+  }
+  function emptyState(ctx) {
+    const N = ctx.N, team = ctx.state.scope === "team";
+    return `<div class="state"><div class="state__ic">${I("tasks")}</div><h3>${team ? "No tasks in the team yet" : "No tasks yet"}</h3><p>A task is a call, email, message, meeting or to-do with a due time, on one of your ${E(N.leads)}, ${E(N.deals)} or ${E(N.accounts)}. Add one here or from any record; your rules and sequences can add them too.</p><div class="state__acts"><button class="btn btn--primary" data-act="add" data-fk="addEmpty">${I("plus")}Add task</button><button class="btn btn--tertiary" data-act="rules">${I("zap")}Set up a rule</button></div></div>`;
+  }
+  function errorState() {
+    return `<div class="state state--error" role="alert"><div class="state__ic">${I("alert")}</div><h3>Couldn't load your tasks</h3><p>Your data is safe. This is usually a dropped connection, so try again in a moment.</p><div class="state__acts"><button class="btn btn--primary" data-act="retry">${I("refresh")}Try again</button></div></div>`;
+  }
+  function noResults(ctx) {
+    const s = ctx.state;
+    if (s.q.trim()) return `<div class="state"><div class="state__ic">${I("search")}</div><h3>No tasks match "${E(s.q.trim())}"</h3><p>Search looks at task titles, record names and people. Check the spelling, or clear the search.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="clearSearch">Clear search</button></div></div>`;
+    const k = s.kind !== "ALL" ? KIND[s.kind].many.toLowerCase() : "tasks";
+    return `<div class="state"><div class="state__ic">${I("inbox")}</div><h3>No open ${k}</h3><p>Nothing open matches ${s.who ? `${E(first(s.who))}'s tasks and ` : ""}this filter.</p><div class="state__acts"><button class="btn btn--tertiary" data-act="resetFilters">Show all tasks</button></div></div>`;
+  }
+  const emptyCheck = (ctx) => { const s = ctx.state; if (ctx.view === "empty" && !s.emptied) { s.tasks = []; s.emptied = true; } return !s.tasks.length; };
+
+  // ---------- the task itself: a centred modal, a bottom sheet on a phone ----------
+  function detailModal(ctx) {
+    const s = ctx.state;
+    if (s.open == null) return "";
+    const t = byId(s, s.open);
+    if (!t) return "";
+    const N = ctx.N, r = recOf(ctx, t), st = STYPE[r.type], K = KIND[t.kind], me = ctx.pack.user, done = !!t.done;
+    const snzOpen = isMenu(s, "dsnz", t.id);
+    const by = t.by || t.owner;
+    const hist = [[t.created || t.due - 2 * DAY, t.source === "AUTOMATION" ? `Added by the rule "${t.rule}"` : t.source === "SEQUENCE" ? "Added by a sequence step" : `Added by ${by === me ? "you" : by}`]];
+    if (done) hist.push([t.done, `Done by ${t.owner === me ? "you" : t.owner}`]);
+    const reach = [
+      r.phone ? `<button class="btn btn--card btn--sm" data-act="call" data-id="${t.id}">${I("phone")}Call</button>` : "",
+      r.phone ? `<button class="btn btn--card btn--sm" data-act="whatsapp" data-id="${t.id}">${I("whatsapp")}WhatsApp</button>` : "",
+      r.email ? `<button class="btn btn--card btn--sm" data-act="email" data-id="${t.id}">${I("mail")}Email</button>` : "",
+      t.link ? `<button class="btn btn--card btn--sm" data-act="join" data-id="${t.id}">${I("arrowUpRight")}Join the video call</button>` : "",
+    ].join("");
+    return `<div class="scrim"><div class="modal tdm tdx" role="dialog" aria-modal="true" aria-labelledby="tdt">
+      <div class="tdx__head"><span class="kic kic--lg" role="img" aria-label="${K.one}">${I(K.ic)}</span><div class="tdx__ti"><h2 id="tdt">${E(t.title)}</h2><p>${K.one} · ${done ? `Done ${when(t.done)}` : `Due ${when(t.due)}`}</p></div><button class="ib ib--soft dlg__x" data-act="close" aria-label="Close" data-fk="close">${I("x")}</button></div>
+      <div class="tdx__tags">${dueChip(t)}${srcChip(t)}<button class="pill pill--btn" data-act="giveTo" data-id="${t.id}" aria-label="Owner: ${E(t.owner)}. Give it to someone else">${BR.avatar(t.owner, 24)}${E(t.owner)}</button></div>
+      <section class="tdx__rec" aria-label="${E(nounOf(N, r))}: ${E(r.name)}">
+        <div class="tdx__rh">${BR.avatar(r.name, 40)}<span class="grow"><small>${I(st.ic)}${E(nounOf(N, r))}</small><b>${E(r.name)}</b></span><button class="btn btn--card btn--sm" data-act="record" data-id="${t.id}">${I("arrowUpRight")}Open</button></div>
+        <div class="tdx__facts">${recFacts(r)}</div>
+        <dl class="kv tdx__kv"><dt>${E(N.Contact)}</dt><dd>${E(r.person)}${r.role ? ", " + E(r.role) : ""}</dd>${r.phone ? `<dt>Phone</dt><dd class="num">${E(r.phone)}</dd>` : ""}${r.email ? `<dt>Email</dt><dd>${E(r.email)}</dd>` : ""}${r.last ? `<dt>Last activity</dt><dd>${E(r.last)}</dd>` : ""}</dl>
+        ${done || !reach ? "" : `<div class="tdx__reach">${reach}</div>`}
+      </section>
+      ${t.note ? `<section class="tdx__sec"><h3>Note</h3><p class="tdx__note">${E(t.note)}</p></section>` : ""}
+      <section class="tdx__sec"><h3>History</h3><ol class="tl">${hist.map(([ms, l]) => `<li><b>${E(l)}</b><small>${cap(when(ms))}</small></li>`).join("")}</ol></section>
+      <div class="tfoot">
+        <button class="btn btn--ghost btn--sm tdel" data-act="del" data-id="${t.id}">${I("trash")}Delete</button>
+        ${done ? "" : `<button class="btn btn--tertiary btn--sm" data-act="edit" data-id="${t.id}">${I("pencil")}Edit</button><span class="rel"><button class="btn btn--tertiary btn--sm" data-act="menu" data-kind="dsnz" data-id="${t.id}" aria-haspopup="menu" aria-expanded="${snzOpen}" data-fk="dsnz">${I("snooze")}Snooze</button>${snzOpen ? menu(moveItems(t), "left:0;bottom:calc(100% + 8px)", "Move to") : ""}</span>`}
+        <span class="sp"></span>
+        <button class="btn btn--primary" data-act="done" data-id="${t.id}" data-fk="ddone">${I(done ? "undo" : "check")}${done ? "Reopen" : "Mark done"}</button>
+      </div>
+    </div></div>`;
+  }
+
+  // ---------- add or edit a task ----------
+  function newDlg(ctx, o) {
+    const ms = o.at || at(1, "09:00");
+    return { mode: o.id ? "edit" : "add", id: o.id || null, kind: o.kind || "TODO", title: o.title || "", rec: o.rec || null, recQ: "", date: isoDate(ms), time: hm(ms), owner: o.owner || ctx.pack.user, note: o.note || "", err: {}, focus: o.focus || "fTitle", from: o.from || "" };
+  }
+  const dlgFor = (ctx, t, focus) => newDlg(ctx, { id: t.id, kind: t.kind, title: t.title, rec: t.rec, at: t.due, owner: t.owner, note: t.note, focus });
+  const kindPick = (k, cur, act) => `<button class="kpick${cur === k ? " on" : ""}" role="radio" aria-checked="${cur === k}" data-act="${act}" data-v="${k}" data-fk="${act}-${k}">${I(KIND[k].ic)}${KIND[k].one}</button>`;
+  function quick() {
+    return [["Today, 17:00", at(0, "17:00")], ["Tomorrow, 09:00", at(1, "09:00")], [`${dm(at(3, "09:00"))}, 09:00`, at(3, "09:00")], [`${dm(at(TO_SUN + 1, "09:00"))}, 09:00`, at(TO_SUN + 1, "09:00")]];
+  }
+  function recPicker(ctx, d) {
+    const N = ctx.N, R = REC[ctx.packKey], err = d.err || {};
+    if (d.rec) {
+      const r = R[d.rec];
+      return `<span class="flabel">For</span><div class="recchip">${BR.avatar(r.name, 32)}<span class="cell-main"><b>${E(r.name)}</b><small>${E(nounOf(N, r))}${r.person ? " · " + E(r.person) : ""}</small></span><button class="ib ib--sm" id="fRecChange" data-act="dlgRecClear" aria-label="Change the record">${I("x")}</button></div>`;
+    }
+    const q = d.recQ.trim().toLowerCase(), all = Object.entries(R);
+    const list = (q ? all.filter(([, r]) => `${r.name} ${r.person}`.toLowerCase().includes(q)) : all.slice(0, 5)).slice(0, 6);
+    return `<label class="flabel${err.rec ? " err" : ""}" for="fRec">For</label>
+      <div class="fsearch${err.rec ? " err" : ""}">${I("search")}<input id="fRec" data-input="dlgRecQ" value="${E(d.recQ)}" placeholder="Search ${E(N.leads)}, ${E(N.deals)} or ${E(N.accounts)}" autocomplete="off" aria-controls="rpList" aria-invalid="${!!err.rec}"${err.rec ? ' aria-describedby="eRec"' : ""}></div>
+      ${err.rec ? `<p class="ferr" id="eRec">${I("info")}${E(err.rec)}</p>` : ""}
+      <div class="rp" id="rpList" role="listbox" aria-label="Records">${list.length ? (q ? "" : `<div class="rp__h">Recent</div>`) + list.map(([k, r]) => `<button class="mi" role="option" aria-selected="false" data-act="dlgRec" data-k="${k}">${I(STYPE[r.type].ic)}<span class="mi__grow">${E(r.name)}<small class="mi__h">${E(nounOf(N, r))}${r.person ? " · " + E(r.person) : ""}</small></span></button>`).join("") : `<p class="rp__none">Nothing matches "${E(d.recQ)}". Search by name or person.</p>`}</div>`;
+  }
+  function dialog(ctx) {
+    const s = ctx.state, d = s.dlg;
+    if (!d) return "";
+    const N = ctx.N, err = d.err || {}, me = ctx.pack.user, ppl = PEOPLE[ctx.packKey];
+    const cur = d.date && d.time ? fromInputs(d.date, d.time) : null;
+    const sub = d.from ? `Done: ${E(d.from)}. What happens next?` : `Every task is for one ${E(N.lead)}, ${E(N.deal)} or ${E(N.account)}, and shows there as a next step.`;
+    return `<div class="scrim"><div class="modal adm" role="dialog" aria-modal="true" aria-labelledby="dlgT" aria-describedby="dlgS">
+      <div class="dlg__head"><div><h2 id="dlgT">${d.mode === "edit" ? "Edit task" : "Add task"}</h2><p id="dlgS">${sub}</p></div><button class="ib ib--soft dlg__x" data-act="dlgCancel" aria-label="Close">${I("x")}</button></div>
+      <div class="kinds" role="radiogroup" aria-label="Kind of task">${KINDS.map((k) => kindPick(k, d.kind, "dlgKind")).join("")}</div>
+      <div class="frow"><label class="flabel${err.title ? " err" : ""}" for="fTitle">What needs doing</label><input class="field${err.title ? " err" : ""}" id="fTitle" data-input="dlgF" data-f="title" value="${E(d.title)}" maxlength="140" placeholder="e.g. Call about the site survey" autocomplete="off" aria-invalid="${!!err.title}"${err.title ? ' aria-describedby="eTitle"' : ""}>${err.title ? `<p class="ferr" id="eTitle">${I("info")}${E(err.title)}</p>` : ""}</div>
+      <div class="frow">${recPicker(ctx, d)}</div>
+      <div class="frow"><span class="flabel${err.date ? " err" : ""}" id="whenL">When</span><div class="qchips" role="group" aria-labelledby="whenL">${quick().map(([l, ms]) => `<button class="qchip${cur === ms ? " on" : ""}" aria-pressed="${cur === ms}" data-act="dlgWhen" data-ms="${ms}">${l}</button>`).join("")}</div>
+        <div class="fgrid"><div><label class="flabel" for="fDate">Date</label><input class="field${err.date ? " err" : ""}" type="date" id="fDate" data-input="dlgF" data-f="date" value="${d.date}" aria-invalid="${!!err.date}"></div><div><label class="flabel" for="fTime">Time</label><input class="field" type="time" id="fTime" data-input="dlgF" data-f="time" value="${d.time}"></div></div>
+        ${err.date ? `<p class="ferr">${I("info")}${E(err.date)}</p>` : `<p class="fhint">Lusaka time. The owner gets a reminder when it is due.</p>`}</div>
+      <div class="frow"><label class="flabel" for="fOwner">Who does it</label><select class="field" id="fOwner" data-input="dlgF" data-f="owner">${ppl.map((n) => `<option value="${E(n)}"${d.owner === n ? " selected" : ""}>${n === me ? `Me (${E(n)})` : E(n)}</option>`).join("")}</select><p class="fhint">Managers and admins see this field. Someone else gets a notification.</p></div>
+      <div class="frow"><label class="flabel" for="fNote">Note (optional)</label><textarea class="field" id="fNote" data-input="dlgF" data-f="note" rows="2" maxlength="1000">${E(d.note)}</textarea></div>
+      <div class="dlg__foot"><button class="btn btn--secondary" data-act="dlgCancel">Cancel</button><span class="sp"></span><button class="btn btn--primary" data-act="dlgSave">${I("check")}${d.mode === "edit" ? "Save task" : "Add task"}</button></div>
+    </div></div>`;
+  }
+  function confirmModal(ctx) {
+    const s = ctx.state;
+    if (s.confirm == null) return "";
+    const t = byId(s, s.confirm);
+    if (!t) return "";
+    return `<div class="scrim"><div class="modal cfm" role="alertdialog" aria-modal="true" aria-labelledby="cft" aria-describedby="cfd">
+      <button class="ib ib--soft cfm__x" data-act="delNo" aria-label="Close">${I("x")}</button>
+      <div class="cfm__ic">${I("trash")}</div>
+      <h2 id="cft">Delete "${E(t.title)}"?</h2>
+      <p id="cfd">The task is removed for everyone. This cannot be undone.</p>
+      <div class="dlg__foot"><button class="btn btn--secondary" data-act="delNo" data-autofocus>Cancel</button><span class="sp"></span><button class="btn btn--dangerSolid" data-act="delYes">Delete task</button></div>
+    </div></div>`;
+  }
+  const dialogs = (ctx) => confirmModal(ctx) || dialog(ctx) || detailModal(ctx);
+
+  // ---------- A. Agenda ----------
+  function todayLine(ctx) {
+    const all = inScope(ctx);
+    const lateN = all.filter((t) => !t.done && t.due < NOW).length;
+    const today = all.filter((t) => !t.done && t.due >= NOW && dayIdx(t.due) === 0).length;
+    const doneN = all.filter((t) => t.done && dayIdx(t.done) === 0).length;
+    const total = lateN + today + doneN, pct = total ? Math.round((doneN / total) * 100) : 100;
+    return `<div class="tday"><b>Today</b><span class="bar" role="progressbar" aria-label="Done today" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${doneN}"><i style="width:${pct}%"></i></span><span>${doneN} of ${total} done</span>${lateN ? `<span class="tday__late">${I("alert")}${lateN} overdue</span>` : ""}</div>`;
+  }
+  function rowMenuItems(ctx, t) {
+    const r = recOf(ctx, t), N = ctx.N, done = !!t.done;
+    return `<div class="mi mi--title">${E(t.title)}</div>
+      <button class="mi" role="menuitem" data-act="open" data-id="${t.id}">${I("eye")}Open</button>
+      <button class="mi" role="menuitem" data-act="done" data-id="${t.id}">${I(done ? "undo" : "check")}${done ? "Reopen" : "Mark done"}</button>
+      ${done ? "" : `<button class="mi" role="menuitem" data-act="edit" data-id="${t.id}">${I("pencil")}Edit</button>`}
+      <button class="mi" role="menuitem" data-act="record" data-id="${t.id}">${I(STYPE[r.type].ic)}Open the ${E(nounOf(N, r).toLowerCase())}</button>
+      ${done ? "" : `<span class="mvx"><div class="msep"></div>${moveItems(t)}</span><div class="msep"></div><button class="mi" role="menuitem" data-act="giveTo" data-id="${t.id}">${I("user")}Give to someone else</button>`}
+      <button class="mi mi--danger" role="menuitem" data-act="del" data-id="${t.id}">${I("trash")}Delete</button>`;
+  }
+  function rowA(ctx, t, team) {
+    const s = ctx.state, r = recOf(ctx, t), N = ctx.N, st = STYPE[r.type], ka = kindAct(t, r), done = !!t.done;
+    const moreOpen = isMenu(s, "more", t.id), snzOpen = isMenu(s, "snz", t.id);
+    return `<li class="trow${done ? " is-done" : ""}${s.flash === t.id ? " flash" : ""}" data-act="open" data-id="${t.id}" tabindex="0" data-fk="row${t.id}" aria-label="${E(t.title)}, ${KIND[t.kind].one}, ${E(dueText(t))}">
+      <span class="c-tick"><button class="tick${done ? " on" : ""}" data-act="done" data-id="${t.id}" role="checkbox" aria-checked="${done}" aria-label="${done ? "Done" : "Mark done"}: ${E(t.title)}" title="${done ? "Reopen" : "Mark done"}" data-fk="tick${t.id}">${I("check")}</button></span>
+      <span class="c-kind"><span class="kic" title="${KIND[t.kind].one}" role="img" aria-label="${KIND[t.kind].one}">${I(KIND[t.kind].ic)}</span></span>
+      <span class="c-main"><b>${E(t.title)}</b><span class="trec">${I(st.ic)}<span class="trec__n">${E(nounOf(N, r))}</span><button class="reclink" data-act="record" data-id="${t.id}" title="Open ${E(r.name)}">${E(r.name)}</button>${r.person ? `<span class="trec__p">· ${E(r.person)}</span>` : ""}${srcChip(t, true)}</span></span>
+      <span class="c-meta"><span class="c-src">${srcChip(t)}</span><span class="c-due">${dueChip(t)}</span>${team ? `<span class="c-own"><span class="own" title="${E(t.owner)}">${BR.avatar(t.owner, 24)}<span class="own-name">${E(first(t.owner))}</span></span></span>` : ""}</span>
+      <span class="c-acts">
+        ${ka ? `<button class="ib ib--sm" data-act="${ka.act}" data-id="${t.id}" aria-label="${E(ka.aria)}" title="${E(ka.label)}">${I(ka.ic)}</button>` : ""}
+        ${done ? "" : `<span class="rel snz"><button class="ib ib--sm hov" data-act="menu" data-kind="snz" data-id="${t.id}" aria-haspopup="menu" aria-expanded="${snzOpen}" aria-label="Snooze or move: ${E(t.title)}" title="Snooze or move" data-fk="snz${t.id}">${I("snooze")}</button>${snzOpen ? menu(moveItems(t), "right:0;top:calc(100% + 6px)", "Move to") : ""}</span>`}
+        <span class="rel"><button class="ib ib--sm hov" data-act="menu" data-kind="more" data-id="${t.id}" aria-haspopup="menu" aria-expanded="${moreOpen}" aria-label="More for ${E(t.title)}" title="More" data-fk="more${t.id}">${I("more")}</button>${moreOpen ? menu(rowMenuItems(ctx, t), "right:0;top:calc(100% + 6px)", "Task actions") : ""}</span>
+      </span>
+    </li>`;
+  }
+  function groupsA(ctx, list, team) {
+    const s = ctx.state, out = [], plain = s.kind === "ALL" && !s.q.trim();
+    const dueNow = list.some((t) => !t.done && (t.due < NOW || dayIdx(t.due) === 0));
+    if (plain && !dueNow) {
+      const next = list.filter((t) => !t.done).sort(byDue)[0];
+      out.push(`<div class="tclear" role="status">${I("checkCircle")}<span><b>All clear for today.</b> Nothing is overdue or due today.${next ? ` Next: ${E(next.title)}, ${when(next.due)}.` : ""}</span></div>`);
+    }
+    for (const [g, label] of GROUPS) {
+      const items = g === "done"
+        ? list.filter((t) => t.done && t.id !== s.justDone).sort(byDone)
+        : list.filter((t) => (t.done ? t.id === s.justDone && groupOf(Object.assign({}, t, { done: null })) === g : groupOf(t) === g)).sort(byDue);
+      if (!items.length) continue;
+      const isLate = g === "overdue";
+      let right = "";
+      if (isLate && items.length > 1) right = rescheduleAll(ctx, items.filter((t) => !t.done).length);
+      if (g === "done") right = `<button class="btn btn--ghost btn--sm" data-act="toggleDone" aria-expanded="${s.showDone}" aria-controls="g-done-l" data-fk="toggledone">${s.showDone ? "Hide" : "Show"}${I(s.showDone ? "chevDown" : "chevRight")}</button>`;
+      const rows = g === "done" && !s.showDone ? "" : `<ul class="trows" id="g-${g}-l">${items.map((t) => rowA(ctx, t, team) + (t.id === s.justDone ? nextPrompt(ctx, t) : "")).join("")}</ul>`;
+      out.push(`<section class="grp" aria-labelledby="g-${g}"><div class="grp__h"><h2 id="g-${g}">${isLate ? I("alert") : ""}${label}</h2><span class="grp__n">${items.length}</span><span class="grp__d">${groupSub(g)}</span><span class="grp__sp"></span>${right}</div>${rows}</section>`);
+    }
+    return out.join("");
+  }
+  function skelA() {
+    return `<section class="card" aria-busy="true" aria-label="Loading tasks">
+      <div class="tday">${sk("54px", 14)}${sk("200px", 8)}${sk("90px", 12)}</div>
+      <div class="sk-tabs">${[56, 74, 80, 98, 96, 84].map((w) => sk(w + "px", 36)).join("")}</div>
+      <div class="tb">${sk("320px", 40)}</div>
+      ${[3, 4, 2].map((n) => `<div class="grp"><div class="grp__h">${sk("96px", 14)}</div><div class="trows">${Array.from({ length: n }, (_, i) => `<div class="sk-row">${sk("24px", 24, "skel--on-soft")}${sk("32px", 32, "skel--on-soft hide-sm")}<span class="sk-col">${sk(38 + (i % 3) * 11 + "%", 12, "skel--on-soft")}${sk(22 + (i % 2) * 12 + "%", 10, "skel--on-soft")}</span>${sk("100px", 24, "skel--on-soft")}${sk("72px", 24, "skel--on-soft hide-sm")}</div>`).join("")}</div></div>`).join("")}
+    </section>`;
+  }
+  function renderA(ctx) {
+    const s = ctx.state, v = ctx.view;
+    const head = header(ctx, callListBtn(ctx));
+    if (v === "loading") return head + skelA();
+    if (v === "error") return head + `<section class="card">${errorState()}</section>`;
+    if (emptyCheck(ctx)) return header(ctx) + `<section class="card">${emptyState(ctx)}</section>` + dialogs(ctx);
+    const team = s.scope === "team";
+    const list = visible(ctx);
+    const openN = list.filter((t) => !t.done).length;
+    const filtered = s.kind !== "ALL" || !!s.q.trim() || !!s.who;
+    const toolbar = `<div class="tb">${searchBox(ctx)}${team ? ownerPill(ctx) : ""}<span class="tb__sp"></span><span class="count" aria-live="polite">${plural(openN, "open task", "open tasks")}</span></div>`;
+    const body = !list.length || (filtered && !openN && !list.some((t) => t.id === s.justDone)) ? noResults(ctx) : `<div class="tlist${team ? " tlist--team" : ""}">${groupsA(ctx, list, team)}</div>`;
+    return head + `<section class="card" aria-label="Tasks">${todayLine(ctx)}${kindTabs(ctx, "ttabs")}${toolbar}${body}</section>` + dialogs(ctx);
+  }
+
+  // ---------- B. Week planner ----------
+  const weekDays = (s) => Array.from({ length: 7 }, (_, i) => MON_IDX + 7 * s.wk + i);
+  function rangeLabel(d0, d6) {
+    const a = lus(at(d0, "09:00")), b = lus(at(d6, "09:00"));
+    if (a.y !== b.y) return `${a.d} ${MON[a.mo]} ${a.y} to ${b.d} ${MON[b.mo]} ${b.y}`;
+    if (a.mo !== b.mo) return `${a.d} ${MON[a.mo]} to ${b.d} ${MON[b.mo]} ${b.y}`;
+    return `${a.d} to ${b.d} ${MON[b.mo]} ${b.y}`;
+  }
+  function wMoveItems(t) {
+    const cur = t.due >= NOW ? dayIdx(t.due) : null, items = [];
+    for (let d = 0; d <= TO_SUN; d++) { const a = lus(at(d, "09:00")); items.push([d, d === 0 ? `Today, ${DOW[a.w]} ${a.d}` : d === 1 ? `Tomorrow, ${DOW[a.w]} ${a.d}` : `${DOWL[a.w]} ${a.d} ${MON[a.mo]}`]); }
+    items.push([TO_SUN + 1, `Next week, ${dm(at(TO_SUN + 1, "09:00"))}`]);
+    return `<div class="mi mi--title">Move to another day, same time</div>` + items.filter(([d]) => d !== cur).map(([d, l]) => `<button class="mi" role="menuitem" data-act="toDay" data-id="${t.id}" data-day="${d}">${I("calendar")}${E(l)}</button>`).join("")
+      + `<div class="msep"></div><button class="mi" role="menuitem" data-act="pickDate" data-id="${t.id}">${I("clock")}Pick a date and time…</button><button class="mi" role="menuitem" data-act="open" data-id="${t.id}">${I("eye")}Open the task</button>`;
+  }
+  function card(ctx, t, inLane) {
+    const s = ctx.state, r = recOf(ctx, t), N = ctx.N, st = STYPE[r.type], done = !!t.done, isLate = !done && t.due < NOW, open = isMenu(s, "wmove", t.id);
+    const time = done ? `Done ${hm(t.done)}` : isLate ? (inLane ? `${dm(t.due).replace(/ \w+$/, "")}, overdue ${late(t.due)}` : `Overdue ${late(t.due)}`) : hm(t.due);
+    return `<article class="wc${done ? " is-done" : ""}${s.flash === t.id ? " flash" : ""}"${done ? "" : ` draggable="true"`} data-act="open" data-id="${t.id}" tabindex="0" data-fk="wc${t.id}" aria-label="${E(t.title)}, ${E(dueText(t))}">
+      <div class="wc__top"><button class="tick${done ? " on" : ""}" data-act="done" data-id="${t.id}" role="checkbox" aria-checked="${done}" aria-label="${done ? "Done" : "Mark done"}: ${E(t.title)}" title="${done ? "Reopen" : "Mark done"}" data-fk="wtick${t.id}">${I("check")}</button><span class="wc__time${isLate ? " wc__time--late" : done ? " wc__time--done" : ""}">${time}</span><span class="sp"></span>${done ? "" : `<span class="rel"><button class="ib wc__more" data-act="menu" data-kind="wmove" data-id="${t.id}" aria-haspopup="menu" aria-expanded="${open}" aria-label="Move ${E(t.title)} to another day" title="Move to another day" data-fk="wm${t.id}">${I("more")}</button>${open ? menu(wMoveItems(t), "right:0;top:calc(100% + 6px)", "Move to") : ""}</span>`}</div>
+      <div class="wc__t">${E(t.title)}</div>
+      <div class="wc__r">${I(st.ic)}<span title="${E(nounOf(N, r))}: ${E(r.name)}">${E(r.name)}</span></div>
+      <div class="wc__foot"><span class="kmini" title="${KIND[t.kind].one}" role="img" aria-label="${KIND[t.kind].one}">${I(KIND[t.kind].ic)}</span>${srcChip(t, true)}<span class="sp"></span>${s.scope === "team" ? BR.avatar(t.owner, 24) : ""}</div>
+    </article>`;
+  }
+  function dayCol(ctx, d, list) {
+    const s = ctx.state, a = lus(at(d, "09:00")), past = d < 0, today = d === 0;
+    const open = list.filter((t) => !t.done && t.due >= NOW && dayIdx(t.due) === d).sort(byDue);
+    const done = list.filter((t) => t.done && dayIdx(t.done) === d).sort((x, y) => x.done - y.done);
+    const sel = d === s.day;
+    return `<section class="day${today ? " day--today" : ""}${past ? " day--past" : ""}${sel ? " is-sel" : ""}"${past ? "" : ` data-day="${d}"`} aria-label="${DOWL[a.w]} ${a.d} ${MON[a.mo]}: ${plural(open.length, "open task", "open tasks")}">
+      <header class="day__h"><b>${DOW[a.w]} ${a.d}</b>${today ? `<span class="day__tag">Today</span>` : past ? `<small>${done.length ? `${done.length} done` : "Past"}</small>` : ""}${past ? "" : `<span class="grp__n">${open.length}</span>`}</header>
+      ${open.map((t) => card(ctx, t)).join("")}${done.map((t) => card(ctx, t)).join("")}
+      ${!open.length && !done.length ? `<div class="day__empty">${past ? "Nothing done" : "Nothing planned"}</div>` : ""}
+      ${past ? "" : `<button class="day__add" data-act="addOn" data-day="${d}" data-fk="add${d}" aria-label="Add a task on ${DOWL[a.w]} ${a.d} ${MON[a.mo]}">${I("plus")}Add</button>`}
+    </section>`;
+  }
+  function skelB() {
+    const c = () => `<div class="wc wc--sk">${sk("40%", 10, "skel--on-soft")}${sk("90%", 12, "skel--on-soft")}${sk("66%", 10, "skel--on-soft")}</div>`;
+    return `<div class="wtb">${sk("150px", 40)}${sk("150px", 18)}</div><div class="lane" aria-hidden="true"><div class="lane__h">${sk("110px", 16)}</div><div class="lane__cards">${c()}${c()}${c()}</div></div><div class="wk" aria-busy="true" aria-label="Loading tasks">${[1, 3, 2, 2, 1, 0, 0].map((n, i) => `<div class="day${i === 1 ? " is-sel" : ""}"><div class="day__h">${sk("54px", 14)}</div>${Array.from({ length: n }, c).join("")}</div>`).join("")}</div>`;
+  }
+  function renderB(ctx) {
+    const s = ctx.state, v = ctx.view;
+    const head = header(ctx);
+    if (v === "loading") return head + skelB();
+    if (v === "error") return head + `<section class="card">${errorState()}</section>`;
+    if (emptyCheck(ctx)) return head + `<section class="card">${emptyState(ctx)}</section>` + dialogs(ctx);
+    const days = weekDays(s), team = s.scope === "team", list = visible(ctx);
+    if (!days.includes(s.day)) s.day = s.wk === 0 ? 0 : days[0];
+    const lateList = list.filter((t) => !t.done && t.due < NOW).sort(byDue);
+    const inWeek = list.filter((t) => { const i = t.done ? dayIdx(t.done) : t.due >= NOW ? dayIdx(t.due) : null; return i != null && i >= days[0] && i <= days[6]; });
+    const filtered = s.kind !== "ALL" || !!s.q.trim() || !!s.who;
+    const toolbar = `<div class="wtb">
+        <div class="wnav"><button class="ib" data-act="wk" data-v="-1" aria-label="Previous week" title="Previous week" data-fk="wkprev">${I("chevLeft")}</button><button class="btn btn--card btn--sm" data-act="wk" data-v="0" data-fk="wknow"${s.wk === 0 ? ' aria-current="date"' : ""}>This week</button><button class="ib" data-act="wk" data-v="1" aria-label="Next week" title="Next week" data-fk="wknext">${I("chevRight")}</button></div>
+        <b class="wrange" aria-live="polite">${rangeLabel(days[0], days[6])}</b>
+        <span class="tb__sp"></span>${searchBox(ctx, true, "wsearch")}${team ? ownerPill(ctx, true) : ""}
+      </div>${kindTabs(ctx, "wtabs")}`;
+    const jd = s.justDone != null ? byId(s, s.justDone) : null;
+    const prompt = jd ? `<ul class="trows wprompt">${nextPrompt(ctx, jd)}</ul>` : "";
+    if (filtered && !lateList.length && !inWeek.length) return head + toolbar + prompt + `<section class="card">${noResults(ctx)}</section>` + dialogs(ctx);
+    const lane = lateList.length ? `<section class="lane" aria-labelledby="lane-h"><div class="lane__h"><b id="lane-h">${I("alert")}Overdue</b><span class="grp__n">${lateList.length}</span><span class="lane__hint"><span class="hide-sm">Drag a card onto a day to give it a new date, or tick it off.</span><span class="show-sm">Use ⋯ on a card to move it to a day.</span></span><span class="tb__sp"></span>${lateList.length > 1 ? rescheduleAll(ctx, lateList.length) : ""}</div><div class="lane__cards">${lateList.map((t) => card(ctx, t, true)).join("")}</div></section>` : "";
+    const strip = `<div class="tabs wstrip" role="tablist" aria-label="Day">${days.map((d) => { const a = lus(at(d, "09:00")), n = list.filter((t) => !t.done && t.due >= NOW && dayIdx(t.due) === d).length; return `<button class="tab${d === s.day ? " on" : ""}" role="tab" aria-selected="${d === s.day}" data-act="pickDay" data-v="${d}" data-fk="pd${d}">${d === 0 ? "Today" : `${DOW[a.w]} ${a.d}`}${n ? `<span class="tab__n">${n}</span>` : ""}</button>`; }).join("")}</div>`;
+    return head + toolbar + prompt + lane + strip + `<div class="wk">${days.map((d) => dayCol(ctx, d, list)).join("")}</div>` + dialogs(ctx);
+  }
+  function wireWeek(ctx, stage) {
+    const s = ctx.state, wk = stage.querySelector(".wk");
+    if (!wk) return;
+    wk.scrollLeft = s.bx || 0;
+    wk.addEventListener("scroll", () => { s.bx = wk.scrollLeft; }, { passive: true });
+    stage.querySelectorAll(".wc[draggable]").forEach((el) => {
+      el.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/plain", el.dataset.id); e.dataTransfer.effectAllowed = "move"; el.classList.add("dragging"); });
+      el.addEventListener("dragend", () => { el.classList.remove("dragging"); stage.querySelectorAll(".day.drop").forEach((c) => c.classList.remove("drop")); });
+    });
+    stage.querySelectorAll(".day[data-day]").forEach((col) => {
+      col.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; col.classList.add("drop"); });
+      col.addEventListener("dragleave", (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove("drop"); });
+      col.addEventListener("drop", (e) => {
+        e.preventDefault(); col.classList.remove("drop");
+        s.menu = null; s.justDone = null; s.flash = null;
+        moveToDay(ctx, +e.dataTransfer.getData("text/plain"), +col.dataset.day);
+        ctx.rerender();
+      });
+    });
+  }
+
+  // ---------- C. Focus ----------
+  function queueOf(ctx) {
+    const s = ctx.state;
+    const open = inScope(ctx).filter((t) => !t.done && (s.kind === "ALL" || t.kind === s.kind) && (t.due < NOW || dayIdx(t.due) === 0)).sort(byDue);
+    return open.filter((t) => !s.skipped.includes(t.id)).concat(s.skipped.map((id) => open.find((t) => t.id === id)).filter(Boolean));
+  }
+  const retryAt = () => roundUp(NOW + 2 * HOUR, 30);
+  function newWrap(ctx, t, acted) {
+    const r = recOf(ctx, t), other = ctx.state.tasks.some((x) => x.rec === t.rec && !x.done && x.id !== t.id);
+    return { acted, outcome: null, note: "", log: true, next: !other, kind: "CALL", title: `Follow up with ${first(r.person)}`, at: at(1, "09:00"), err: null };
+  }
+  function kindPill(ctx) {
+    const s = ctx.state, open = isMenu(s, "ckind");
+    const opts = [["ALL", "All kinds"]].concat(KINDS.map((k) => [k, KIND[k].many]));
+    const curL = opts.find((o) => o[0] === s.kind)[1];
+    const m = open ? menu(opts.map(([k, l]) => `<button class="mi${s.kind === k ? " on" : ""}" role="menuitemradio" aria-checked="${s.kind === k}" data-act="kind" data-v="${k}">${I(k === "ALL" ? "layers" : KIND[k].ic)}<span class="mi__grow">${l}</span>${s.kind === k ? I("check") : ""}</button>`).join(""), "right:0;top:calc(100% + 8px)", "Kind of task") : "";
+    return `<span class="rel"><button class="fpill fq__kind" data-act="menu" data-kind="ckind" aria-haspopup="menu" aria-expanded="${open}" aria-label="Show: ${curL}" data-fk="ckind">${I(s.kind === "ALL" ? "filter" : KIND[s.kind].ic)}${curL}${I("chevDown")}</button>${m}</span>`;
+  }
+  function wrapForm(ctx, t, r, more) {
+    const s = ctx.state, w = s.wrap, N = ctx.N, isCall = t.kind === "CALL", isMeet = t.kind === "MEETING";
+    const other = s.tasks.filter((x) => x.rec === t.rec && !x.done && x.id !== t.id).sort(byDue)[0];
+    const outcomes = isCall ? `<fieldset class="wf"><legend>How did the call go?</legend><div class="ochips" role="radiogroup" aria-label="Call outcome">${["Answered", "No answer", "Busy", "Voicemail"].map((o) => `<button class="ochip${w.outcome === o ? " on" : ""}" role="radio" aria-checked="${w.outcome === o}" data-act="wOut" data-v="${o}" data-fk="out-${o}">${o}</button>`).join("")}</div>${w.outcome === "No answer" || w.outcome === "Busy" ? `<div class="wrap__hint">${I("info")}<span>No luck this time. Keep the task and try again later?</span><button class="btn btn--card btn--sm" data-act="cRetry" data-id="${t.id}" data-fk="cretry">${I("snooze")}Try again at ${hm(retryAt())}</button></div>` : ""}</fieldset>` : "";
+    const how = isCall || isMeet ? `<div><label class="flabel" for="wNote">${isMeet ? "How did it go?" : "Notes from the call"} (optional)</label><textarea class="field" id="wNote" data-input="wF" data-f="note" rows="2" maxlength="1000" placeholder="What was agreed">${E(w.note)}</textarea></div>` : "";
+    let log = "";
+    if (isCall && w.acted) log = `<p class="wlog">${I("checkCircle")}The call is logged on the ${E(nounOf(N, r).toLowerCase())} with its outcome and length.</p>`;
+    else if ((isCall || isMeet) && r.type === "opportunity") log = `<label class="chk"><button class="check${w.log ? " on" : ""}" role="checkbox" aria-checked="${w.log}" data-act="wLog" data-fk="wlog" aria-label="Log it on the ${E(N.deal)}'s timeline">${w.log ? I("check") : ""}</button>Log it on the ${E(N.deal)}'s timeline</label>`;
+    const nx = `<div class="wnext">
+      <div class="wnext__h"><button class="switch${w.next ? " on" : ""}" role="switch" aria-checked="${w.next}" data-act="wNext" aria-labelledby="wnl" data-fk="wnext"></button><span id="wnl">Set the next step for ${E(r.name)}</span></div>
+      ${other && !w.next ? `<p class="wnext__p">Already planned: ${E(other.title)}, ${when(other.due)}.</p>` : ""}
+      ${w.next ? `<div class="kinds" role="radiogroup" aria-label="Kind of next step">${KINDS.map((k) => kindPick(k, w.kind, "wKind")).join("")}</div>
+        <div><label class="flabel${w.err ? " err" : ""}" for="wTitle">What needs doing</label><input class="field${w.err ? " err" : ""}" id="wTitle" data-input="wF" data-f="title" value="${E(w.title)}" maxlength="140" autocomplete="off" aria-invalid="${!!w.err}"${w.err ? ' aria-describedby="wErr"' : ""}>${w.err ? `<p class="ferr" id="wErr">${I("info")}${E(w.err)}</p>` : ""}</div>
+        <div class="qchips" role="radiogroup" aria-label="When">${[["Tomorrow, 09:00", at(1, "09:00")], [`${dm(at(2, "09:00"))}, 09:00`, at(2, "09:00")], [`${dm(at(TO_SUN + 1, "09:00"))}, 09:00`, at(TO_SUN + 1, "09:00")]].map(([l, ms]) => `<button class="qchip${w.at === ms ? " on" : ""}" role="radio" aria-checked="${w.at === ms}" data-act="wWhen" data-ms="${ms}">${l}</button>`).join("")}</div>` : ""}
+    </div>`;
+    return `<div class="wrap" role="group" aria-labelledby="wrap-h"><h3 id="wrap-h">Wrap up</h3>${outcomes}${how}${log}${nx}
+      <div class="fc__acts"><button class="btn btn--ghost" data-act="cBack" data-fk="cback">${I("arrowLeft")}Back</button><span class="sp"></span><button class="btn btn--primary btn--lg" data-act="cFinish" data-id="${t.id}" data-fk="cfinish">${I("check")}${more ? "Done, next task" : "Done"}</button></div></div>`;
+  }
+  function focusCard(ctx, t, q) {
+    const s = ctx.state, N = ctx.N, r = recOf(ctx, t), st = STYPE[r.type], K = KIND[t.kind], ka = kindAct(t, r), done = !!t.done;
+    const pos = q.indexOf(t), more = q.filter((x) => x.id !== t.id).length > 0;
+    const top = done ? `<span class="fc__pos">Done ${when(t.done)}</span>` : pos >= 0 ? `<span class="fc__pos">${pos + 1} of ${q.length} left today</span>` : `<span class="fc__pos">Coming up, ${when(t.due)}</span>`;
+    const note = (t.source === "AUTOMATION" ? `<p class="fc__note">${I("zap")}<span>Added by the rule "${E(t.rule)}".</span></p>` : t.source === "SEQUENCE" ? `<p class="fc__note">${I("send")}<span>Added by a sequence step.</span></p>` : "") + (t.note ? `<p class="fc__note fc__note--user">${E(t.note)}</p>` : "");
+    const snzOpen = isMenu(s, "csnz", t.id);
+    let acts;
+    if (done) acts = `<div class="fc__acts"><button class="btn btn--secondary" data-act="cReopen" data-id="${t.id}" data-fk="creopen">${I("undo")}Reopen</button><span class="sp"></span><button class="btn btn--primary" data-act="cHome" data-fk="chome">Back to today${I("arrowRight")}</button></div>`;
+    else if (s.step === "wrap" && s.wrap) acts = wrapForm(ctx, t, r, more);
+    else acts = `<div class="fc__acts">
+        ${ka ? `<button class="btn btn--primary btn--lg" data-act="cAct" data-id="${t.id}" data-fk="cact" aria-label="${E(ka.aria)}">${I(ka.ic)}${E(ka.long)}</button>` : ""}
+        <button class="btn ${ka ? "btn--secondary" : "btn--primary"} btn--lg" data-act="cDone" data-id="${t.id}" data-fk="cdone">${I("check")}Mark done</button>
+        <span class="sp"></span>
+        <span class="rel"><button class="btn btn--tertiary" data-act="menu" data-kind="csnz" data-id="${t.id}" aria-haspopup="menu" aria-expanded="${snzOpen}" data-fk="csnz">${I("snooze")}Snooze</button>${snzOpen ? menu(moveItems(t), "right:0;top:calc(100% + 8px)", "Move to") : ""}</span>
+        ${pos >= 0 && q.length > 1 ? `<button class="btn btn--ghost" data-act="cSkip" data-id="${t.id}" data-fk="cskip">Skip${I("arrowRight")}</button>` : ""}
+      </div>`;
+    return `<section class="card fc" aria-labelledby="fct">
+      <div class="fc__top">${top}<span class="sp"></span>${dueChip(t)}${srcChip(t)}${s.scope === "team" ? `<span class="pill">${BR.avatar(t.owner, 24)}${E(t.owner)}</span>` : ""}</div>
+      <h2 class="fc__t" id="fct"><span class="kic kic--lg" role="img" aria-label="${K.one}">${I(K.ic)}</span><span>${E(t.title)}</span></h2>
+      <div class="fc__rec">${BR.avatar(r.name, 48)}<div class="grow"><span class="fc__noun">${I(st.ic)}${E(nounOf(N, r))}</span><b>${E(r.name)}</b><div class="fc__facts">${recFacts(r)}</div></div><button class="btn btn--card btn--sm" data-act="record" data-id="${t.id}">${I("arrowUpRight")}Open</button></div>
+      <dl class="kv fc__kv"><dt>${E(N.Contact)}</dt><dd>${E(r.person)}${r.role ? ", " + E(r.role) : ""}</dd>${r.phone ? `<dt>Phone</dt><dd class="num">${E(r.phone)}</dd>` : ""}${r.email ? `<dt>Email</dt><dd>${E(r.email)}</dd>` : ""}${r.last ? `<dt>Last activity</dt><dd>${E(r.last)}</dd>` : ""}</dl>
+      ${note}${acts}
+    </section>`;
+  }
+  function qItem(t, cur, ctx, mode) {
+    const r = recOf(ctx, t), on = !!cur && cur.id === t.id, done = !!t.done, isLate = !done && t.due < NOW;
+    const time = done ? hm(t.done) : isLate ? `Overdue ${late(t.due)}` : mode === "up" ? (dayIdx(t.due) === 1 ? hm(t.due) : dayIdx(t.due) <= TO_SUN ? `${DOW[lus(t.due).w]} ${hm(t.due)}` : dm(t.due).replace(/^\w+ /, "")) : hm(t.due);
+    return `<li><button class="fqi${on ? " on" : ""}${done ? " is-done" : ""}" data-act="focus" data-id="${t.id}" aria-current="${on}" data-fk="q${t.id}"><span class="kic">${I(done ? "check" : KIND[t.kind].ic)}</span><span class="fqi__m"><b>${E(t.title)}</b><small>${E(r.name)}</small></span><span class="fqi__t${isLate ? " late" : ""}">${time}</span></button></li>`;
+  }
+  function queuePanel(ctx, q, doneToday, cur) {
+    const s = ctx.state, total = q.length + doneToday.length, pct = total ? Math.round((doneToday.length / total) * 100) : 100;
+    const scoped = inScope(ctx).filter((t) => s.kind === "ALL" || t.kind === s.kind);
+    const up = scoped.filter((t) => !t.done && t.due >= NOW && dayIdx(t.due) > 0).sort(byDue);
+    const allDone = scoped.filter((t) => t.done).sort(byDone);
+    const meet = q.find((t) => t.kind === "MEETING" && t.due >= NOW && t.due - NOW <= 3 * HOUR);
+    const tabs = [["today", "Today", q.length], ["upcoming", "Upcoming", up.length], ["done", "Done", allDone.length]];
+    let body;
+    if (s.ctab === "today") {
+      body = (q.length ? `<ol class="fqlist" aria-label="Left today">${q.map((t) => qItem(t, cur, ctx)).join("")}</ol>` : `<p class="fq__none">Nothing left for today.</p>`)
+        + (doneToday.length ? `<div class="fq__sec">Done today</div><ol class="fqlist">${doneToday.map((t) => qItem(t, cur, ctx)).join("")}</ol>` : "");
+    } else if (s.ctab === "upcoming") {
+      const parts = [["Tomorrow", up.filter((t) => dayIdx(t.due) === 1)], ["This week", up.filter((t) => dayIdx(t.due) > 1 && dayIdx(t.due) <= TO_SUN)], ["Later", up.filter((t) => dayIdx(t.due) > TO_SUN)]];
+      body = up.length ? parts.filter((p) => p[1].length).map(([l, items]) => `<div class="fq__sec">${l}</div><ol class="fqlist">${items.map((t) => qItem(t, cur, ctx, "up")).join("")}</ol>`).join("") : `<p class="fq__none">Nothing planned after today.</p>`;
+    } else {
+      body = allDone.length ? `<ol class="fqlist">${allDone.map((t) => qItem(t, cur, ctx)).join("")}</ol>` : `<p class="fq__none">Nothing done yet.</p>`;
+    }
+    return `<aside class="card fq" aria-label="Your queue">
+      <div class="fq__h"><b>Today</b><span class="fq__n">${doneToday.length} of ${total} done</span><span class="sp"></span>${kindPill(ctx)}</div>
+      <div class="bar" role="progressbar" aria-label="Done today" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${doneToday.length}"><i style="width:${pct}%"></i></div>
+      ${meet ? `<button class="fq__meet" data-act="focus" data-id="${meet.id}" data-fk="meet">${I("calendar")}<span><b>${E(meet.title)}</b> at ${hm(meet.due)}, in ${soon(meet.due)}</span></button>` : ""}
+      <div class="tabs tabs--soft fq__tabs" role="tablist" aria-label="Queue">${tabs.map(([k, l, n]) => `<button class="tab${s.ctab === k ? " on" : ""}" role="tab" aria-selected="${s.ctab === k}" data-act="cTab" data-v="${k}" data-fk="ct-${k}">${l}<span class="tab__n">${n}</span></button>`).join("")}</div>
+      ${body}
+    </aside>`;
+  }
+  function skelC() {
+    return `<div class="fx" aria-busy="true" aria-label="Loading tasks"><section class="card fc">${sk("140px", 12)}<div style="display:flex;gap:14px;align-items:center;margin-top:18px">${sk("48px", 48)}${sk("60%", 22)}</div><div class="fc__rec">${sk("48px", 48, "skel--on-soft")}<span class="grow" style="display:flex;flex-direction:column;gap:8px">${sk("30%", 10, "skel--on-soft")}${sk("70%", 14, "skel--on-soft")}${sk("50%", 10, "skel--on-soft")}</span></div><div style="display:flex;flex-direction:column;gap:9px;margin-top:18px">${sk("80%", 10)}${sk("64%", 10)}${sk("72%", 10)}</div><div class="fc__acts">${sk("180px", 52)}${sk("150px", 52)}</div></section><aside class="card fq">${sk("120px", 18)}<div style="height:14px"></div>${sk("100%", 6)}<div style="height:16px"></div>${Array.from({ length: 6 }, () => `<div class="fqi">${sk("28px", 28)}<span style="display:flex;flex-direction:column;gap:6px">${sk("80%", 11)}${sk("50%", 9)}</span>${sk("36px", 10)}</div>`).join("")}</aside></div>`;
+  }
+  function renderC(ctx) {
+    const s = ctx.state, v = ctx.view;
+    const head = header(ctx);
+    if (v === "loading") return head + skelC();
+    if (v === "error") return head + `<section class="card">${errorState()}</section>`;
+    if (emptyCheck(ctx)) return head + `<section class="card">${emptyState(ctx)}</section>` + dialogs(ctx);
+    const q = queueOf(ctx);
+    const doneToday = inScope(ctx).filter((t) => t.done && dayIdx(t.done) === 0 && (s.kind === "ALL" || t.kind === s.kind)).sort(byDone);
+    let cur = s.cur != null ? byId(s, s.cur) : null;
+    if (cur && !inScope(ctx).includes(cur)) cur = null;
+    if (!cur) { cur = q[0] || null; if (s.step === "wrap" && (!cur || s.cur !== cur.id)) { s.step = "do"; s.wrap = null; } }
+    let main;
+    if (cur) main = focusCard(ctx, cur, q);
+    else if (s.kind !== "ALL") main = `<section class="card fc">${noResults(ctx)}</section>`;
+    else {
+      const next = inScope(ctx).filter((t) => !t.done).sort(byDue)[0];
+      main = `<section class="card fc"><div class="state"><div class="state__ic">${I("checkCircle")}</div><h3>All clear for today</h3><p>${doneToday.length ? `You finished ${plural(doneToday.length, "task", "tasks")} today. ` : ""}${next ? `Next up: ${E(next.title)}, ${when(next.due)}.` : "Nothing else is planned."}</p><div class="state__acts">${next ? `<button class="btn btn--primary" data-act="focus" data-id="${next.id}" data-fk="startnext">${I("arrowRight")}Start on it now</button>` : ""}<button class="btn btn--tertiary" data-act="cTab" data-v="upcoming" data-fk="seeup">See what's coming up</button></div></div></section>`;
+    }
+    return head + `<div class="fx">${main}${queuePanel(ctx, q, doneToday, cur)}</div>` + dialogs(ctx);
+  }
+
+  // ---------- actions ----------
+  const toastKind = {
+    call: (t, r, N) => `Calling ${r.person} on ${r.phone}. The call is logged on the ${nounOf(N, r).toLowerCase()} when it ends.`,
+    email: (t, r) => `A new email to ${r.email} opens, with this task as its subject`,
+    whatsapp: (t, r) => `WhatsApp opens for ${r.person} on ${r.phone}`,
+    join: (t) => `The video call opens in a new tab: ${t.link}`,
+  };
+  const A = {
+    scope(el, ctx) { const s = ctx.state; s.scope = el.dataset.v; s.who = ""; s.cur = null; s.step = "do"; s.wrap = null; s.skipped = []; },
+    who(el, ctx) { ctx.state.who = el.dataset.v; },
+    kind(el, ctx) { const s = ctx.state; s.kind = el.dataset.v; if (ctx.opt === "c") { s.cur = null; s.step = "do"; s.wrap = null; } },
+    clearSearch(el, ctx) { ctx.state.q = ""; },
+    resetFilters(el, ctx) { const s = ctx.state; Object.assign(s, { q: "", kind: "ALL", who: "" }); },
+    menu(el, ctx) {
+      const s = ctx.state, k = el.dataset.kind, id = el.dataset.id ? +el.dataset.id : null;
+      if (isMenu(s, k, id)) { s.menu = null; return; }
+      s.menu = { kind: k, id }; s.menuFocus = true; s.mret = el.dataset.fk || null;
+    },
+    done(el, ctx) {
+      const s = ctx.state, id = +el.dataset.id;
+      if (s.open === id) { s.open = null; s.ret = (ctx.opt === "b" ? "wc" : "row") + id; }
+      complete(ctx, id);
+    },
+    open(el, ctx, ev) {
+      const s = ctx.state;
+      if (!el.classList.contains("mi") && ev.target.closest(".menu")) return false;
+      if (ctx.opt === "c") { s.cur = +el.dataset.id; s.step = "do"; s.wrap = null; return; }
+      s.open = +el.dataset.id; s.ret = el.classList.contains("mi") ? s.mret : el.dataset.fk || null;
+    },
+    close(el, ctx) { ctx.state.open = null; },
+    record(el, ctx) { const t = byId(ctx.state, +el.dataset.id), r = recOf(ctx, t); ctx.toast(`Opens the ${nounOf(ctx.N, r).toLowerCase()} ${r.name} over this page`); return false; },
+    call(el, ctx) { return kindToast(el, ctx, "call"); },
+    email(el, ctx) { return kindToast(el, ctx, "email"); },
+    whatsapp(el, ctx) { return kindToast(el, ctx, "whatsapp"); },
+    join(el, ctx) { return kindToast(el, ctx, "join"); },
+    move(el, ctx) { const s = ctx.state, id = +el.dataset.id; if (s.open === id) { s.open = null; s.ret = "row" + id; } moveTask(ctx, id, +el.dataset.ms); if (ctx.opt === "c" && s.cur === id) { s.cur = null; s.step = "do"; s.wrap = null; } },
+    moveAll(el, ctx) {
+      const ms = +el.dataset.ms, ids = visible(ctx).filter((t) => !t.done && t.due < NOW).map((t) => t.id);
+      if (!ids.length) return;
+      change(ctx, (st) => { st.tasks.forEach((t) => { if (ids.includes(t.id)) t.due = ms; }); }, `Moved ${plural(ids.length, "task", "tasks")} to ${when(ms)}`);
+    },
+    toDay(el, ctx) { moveToDay(ctx, +el.dataset.id, +el.dataset.day); },
+    pickDate(el, ctx) { const s = ctx.state, id = +el.dataset.id; s.ret = s.open === id ? "row" + id : s.mret || "row" + id; s.open = null; s.dlg = dlgFor(ctx, byId(s, id), "fDate"); },
+    edit(el, ctx) { const s = ctx.state, id = +el.dataset.id; s.ret = s.open === id ? "row" + id : s.mret || "row" + id; s.open = null; s.dlg = dlgFor(ctx, byId(s, id), "fTitle"); },
+    giveTo(el, ctx) { const s = ctx.state, id = +el.dataset.id; s.ret = s.open === id ? "row" + id : s.mret || "row" + id; s.open = null; s.dlg = dlgFor(ctx, byId(s, id), "fOwner"); },
+    del(el, ctx) { const s = ctx.state, id = +el.dataset.id; if (s.open !== id) s.ret = s.mret || "row" + id; s.open = null; s.confirm = id; },
+    delNo(el, ctx) { ctx.state.confirm = null; },
+    delYes(el, ctx) { const s = ctx.state, t = byId(s, s.confirm); s.tasks = s.tasks.filter((x) => x.id !== s.confirm); s.confirm = null; s.ret = null; if (s.cur === t.id) { s.cur = null; s.step = "do"; s.wrap = null; } ctx.toast(`Task deleted: ${t.title}`); },
+    toggleDone(el, ctx) { ctx.state.showDone = !ctx.state.showDone; },
+    nextStep(el, ctx) { const s = ctx.state, t = byId(s, +el.dataset.id); s.justDone = null; s.dlg = newDlg(ctx, { rec: t.rec, kind: t.kind, owner: t.owner, from: t.title }); s.ret = (ctx.opt === "b" ? "wc" : "row") + t.id; },
+    dismissNext(el, ctx) { ctx.state.justDone = null; },
+    add(el, ctx) { const s = ctx.state; s.dlg = newDlg(ctx, {}); s.ret = el.dataset.fk || "add"; },
+    addOn(el, ctx) { const s = ctx.state, d = +el.dataset.day; s.dlg = newDlg(ctx, { at: at(d, d === 0 ? "17:00" : "09:00") }); s.ret = el.dataset.fk; },
+    dlgKind(el, ctx) { ctx.state.dlg.kind = el.dataset.v; },
+    dlgWhen(el, ctx) { const d = ctx.state.dlg, ms = +el.dataset.ms; d.date = isoDate(ms); d.time = hm(ms); if (d.err) delete d.err.date; },
+    dlgRec(el, ctx) { const d = ctx.state.dlg; d.rec = el.dataset.k; d.recQ = ""; if (d.err) delete d.err.rec; d.focus = "fRecChange"; },
+    dlgRecClear(el, ctx) { const d = ctx.state.dlg; d.rec = null; d.focus = "fRec"; },
+    dlgCancel(el, ctx) { ctx.state.dlg = null; },
+    dlgSave(el, ctx) {
+      const s = ctx.state, d = s.dlg, N = ctx.N, err = {}, me = ctx.pack.user;
+      const title = clean(d.title);
+      if (!title) err.title = "Say what needs doing.";
+      if (!d.rec) err.rec = `Pick the ${N.lead}, ${N.deal} or ${N.account} this task is for.`;
+      if (!d.date) err.date = "Pick a due date.";
+      if (Object.keys(err).length) { d.err = err; d.focus = err.title ? "fTitle" : err.rec ? "fRec" : "fDate"; return; }
+      const due = fromInputs(d.date, d.time || "09:00");
+      if (d.mode === "edit") {
+        const t = byId(s, d.id), gave = t.owner !== d.owner;
+        change(ctx, () => { Object.assign(t, { kind: d.kind, title, rec: d.rec, due, owner: d.owner, note: d.note.trim() }); }, gave ? `Task saved and given to ${d.owner}` : "Task saved");
+        s.flash = d.id;
+      } else {
+        const id = nextId(s);
+        change(ctx, (st) => { st.tasks.push(T(id, d.kind, title, d.rec, due, { owner: d.owner, note: d.note.trim(), created: NOW, by: me })); }, d.owner === me ? `Task added for ${when(due)}` : `Task added for ${first(d.owner)}, ${when(due)}`);
+        s.flash = id;
+        if (ctx.opt === "b") { const i = dayIdx(due); s.wk = Math.floor((i - MON_IDX) / 7); s.day = i; }
+      }
+      if (ctx.opt === "b") s.ret = "wc" + (d.mode === "edit" ? d.id : s.flash);
+      else if (ctx.opt === "a") s.ret = "row" + (d.mode === "edit" ? d.id : s.flash);
+      s.dlg = null;
+    },
+    callList(el, ctx) { const n = ctx.state.tasks.filter((t) => isMine(ctx, t) && !t.done && t.kind === "CALL" && dayIdx(t.due) <= 0).length; ctx.toast(n ? `Opens the call list: ${plural(n, "call task", "call tasks")} due today, oldest first` : "No call tasks are due today"); return false; },
+    retry(el, ctx) { ctx.setView("data"); ctx.toast("Tasks loaded"); return false; },
+    rules(el, ctx) { ctx.toast("Opens Automations, where a rule can add tasks for you"); return false; },
+    // B
+    wk(el, ctx) { const s = ctx.state, v = +el.dataset.v; s.wk = v === 0 ? 0 : s.wk + v; s.day = s.wk === 0 ? 0 : MON_IDX + 7 * s.wk; s.bx = 0; },
+    pickDay(el, ctx) { ctx.state.day = +el.dataset.v; },
+    // C
+    focus(el, ctx) { const s = ctx.state; s.cur = +el.dataset.id; s.step = "do"; s.wrap = null; s.jump = true; },
+    cTab(el, ctx) { ctx.state.ctab = el.dataset.v; },
+    cAct(el, ctx) { const s = ctx.state, t = byId(s, +el.dataset.id), r = recOf(ctx, t), ka = kindAct(t, r); ctx.toast(toastKind[ka.act](t, r, ctx.N)); s.cur = t.id; s.step = "wrap"; s.wrap = newWrap(ctx, t, true); s.wfocus = t.kind === "CALL" ? "out-Answered" : null; },
+    cDone(el, ctx) { const s = ctx.state, t = byId(s, +el.dataset.id); s.cur = t.id; s.step = "wrap"; s.wrap = newWrap(ctx, t, false); s.wfocus = t.kind === "CALL" ? "out-Answered" : "wnext"; },
+    cBack(el, ctx) { const s = ctx.state; s.step = "do"; s.wrap = null; s.wfocus = "cdone"; },
+    cSkip(el, ctx) { const s = ctx.state, id = +el.dataset.id; s.skipped = s.skipped.filter((x) => x !== id).concat(id); s.cur = null; s.step = "do"; s.wrap = null; ctx.toast("Skipped for now. It moves to the end of today's list."); },
+    cRetry(el, ctx) { const s = ctx.state, id = +el.dataset.id; moveTask(ctx, id, retryAt()); s.flash = null; s.cur = null; s.step = "do"; s.wrap = null; },
+    cReopen(el, ctx) { const s = ctx.state, t = byId(s, +el.dataset.id); change(ctx, () => { t.done = null; }, "Task reopened"); s.cur = t.id; s.step = "do"; },
+    cHome(el, ctx) { const s = ctx.state; s.cur = null; s.ctab = "today"; s.step = "do"; s.wrap = null; },
+    wOut(el, ctx) { const w = ctx.state.wrap, t = byId(ctx.state, ctx.state.cur), r = recOf(ctx, t); w.outcome = el.dataset.v; w.title = w.outcome === "Answered" ? `Follow up with ${first(r.person)}` : `Call ${first(r.person)} again`; },
+    wLog(el, ctx) { ctx.state.wrap.log = !ctx.state.wrap.log; },
+    wNext(el, ctx) { const w = ctx.state.wrap; w.next = !w.next; w.err = null; },
+    wKind(el, ctx) { ctx.state.wrap.kind = el.dataset.v; },
+    wWhen(el, ctx) { ctx.state.wrap.at = +el.dataset.ms; },
+    cFinish(el, ctx) {
+      const s = ctx.state, t = byId(s, +el.dataset.id), w = s.wrap, r = recOf(ctx, t), me = ctx.pack.user;
+      if (w.next && !clean(w.title)) { w.err = "Say what needs doing."; s.wfocus = "wTitle"; return; }
+      const logged = (t.kind === "CALL" && w.acted) || ((t.kind === "CALL" || t.kind === "MEETING") && r.type === "opportunity" && w.log);
+      const id = t.id, at2 = w.at, next = w.next;
+      change(ctx, (st) => {
+        t.done = NOW;
+        if (next) st.tasks.push(T(nextId(st), w.kind, clean(w.title), t.rec, at2, { owner: t.owner, created: NOW, by: me }));
+      }, `Done${logged ? " and logged" : ""}.${next ? ` Next step: ${when(at2)}` : ""}`, (c) => { c.state.cur = id; c.state.step = "do"; c.state.wrap = null; });
+      s.cur = null; s.step = "do"; s.wrap = null; s.skipped = s.skipped.filter((x) => x !== id);
+      s.wfocus = "cact";
+    },
+  };
+  function kindToast(el, ctx, k) { const t = byId(ctx.state, +el.dataset.id), r = recOf(ctx, t); ctx.toast(toastKind[k](t, r, ctx.N)); return false; }
+
+  const actions = {};
+  const KEEP = new Set(["menu", "nextStep"]);
+  for (const [k, fn] of Object.entries(A)) {
+    actions[k] = (el, ctx, ev) => {
+      const s = ctx.state, hadMenu = !!s.menu, hadMark = s.justDone != null || s.flash != null;
+      if (k !== "menu") s.menu = null;
+      if (!KEEP.has(k)) { s.justDone = null; s.flash = null; }
+      const r = fn(el, ctx, ev);
+      return r !== false || hadMenu || (hadMark && !KEEP.has(k));
+    };
+  }
+  // inputs: search re-renders the list; form fields only keep their value
+  actions.q = (el, ctx) => { ctx.state.q = el.value; return true; };
+  actions.dlgF = (el, ctx) => { const d = ctx.state.dlg; if (d) d[el.dataset.f] = el.value; return false; };
+  actions.dlgRecQ = (el, ctx) => { const d = ctx.state.dlg; if (d) d.recQ = el.value; return true; };
+  actions.wF = (el, ctx) => { const w = ctx.state.wrap; if (w) w[el.dataset.f] = el.value; return false; };
+  actions.__escape = (el, ctx) => {
+    const s = ctx.state;
+    if (s.menu) { s.menu = null; return true; }
+    if (s.confirm != null) { s.confirm = null; return true; }
+    if (s.dlg) { s.dlg = null; return true; }
+    if (s.open != null) { s.open = null; return true; }
+    if (ctx.opt === "c" && s.step === "wrap") { s.step = "do"; s.wrap = null; s.wfocus = "cdone"; return true; }
+    return false;
+  };
+  actions.__click = (el, ctx, ev) => {
+    const s = ctx.state;
+    let r = false;
+    if (s.menu && !ev.target.closest(".menu")) { s.menu = null; r = true; }
+    if (ev.target.classList && ev.target.classList.contains("scrim")) {
+      if (s.confirm != null) { s.confirm = null; r = true; }
+      else if (s.dlg) { if (!s.dlg.title.trim() && !s.dlg.note.trim()) { s.dlg = null; r = true; } }
+      else if (s.open != null) { s.open = null; r = true; }
+    }
+    return r;
+  };
+
+  function mounted(ctx) {
+    const s = ctx.state, stage = document.getElementById("stage");
+    const modal = stage.querySelector(".scrim .modal"), menuEl = stage.querySelector(".menu");
+    if (modal) {
+      const want = s.dlg && s.dlg.focus ? modal.querySelector("#" + s.dlg.focus) : null;
+      if (want) want.focus({ preventScroll: true });
+      else if (!modal.contains(document.activeElement)) { const f = modal.querySelector("[data-autofocus]") || (s.dlg ? modal.querySelector("#fTitle") : null) || modal.querySelector(".dlg__x, .cfm__x"); if (f) f.focus({ preventScroll: true }); }
+      if (s.dlg) s.dlg.focus = null;
+    } else if (s.ret) {
+      const r = stage.querySelector(`[data-fk="${s.ret}"]`);
+      if (r) r.focus({ preventScroll: true });
+      s.ret = null;
+    }
+    if (menuEl && s.menuFocus) { const m = menuEl.querySelector("button.mi"); if (m) m.focus({ preventScroll: true }); s.menuFocus = false; }
+    else if (!menuEl && s.mret) { if (!modal) { const r = stage.querySelector(`[data-fk="${s.mret}"]`); if (r && !stage.contains(document.activeElement)) r.focus({ preventScroll: true }); } s.mret = null; }
+    if (s.wfocus) { const el = stage.querySelector(`#${s.wfocus}, [data-fk="${s.wfocus}"]`); if (el) el.focus({ preventScroll: true }); s.wfocus = null; }
+    document.documentElement.style.overflow = modal ? "hidden" : "";
+    if (ctx.opt === "b" && ctx.view === "data") wireWeek(ctx, stage);
+    if (s.jump) { const c = stage.querySelector(".fc"); if (c && matchMedia("(max-width: 1100px)").matches) c.scrollIntoView({ block: "start", behavior: "smooth" }); s.jump = false; }
+  }
+
+  BR.options({
+    page: "tasks",
+    title: "Tasks",
+    packs: ["b2b", "school"],
+    pick: "a",
+    chosen: ["a", "b"],
+    decision: "<b>A and B, behind a List | Week switch.</b> The list is A, Agenda; the week is B, Week planner. The choice is kept in the URL (<code>?layout=week</code>).",
+    views: [{ key: "data", label: "With data" }, { key: "loading", label: "Loading" }, { key: "empty", label: "Empty" }, { key: "error", label: "Error" }],
+    state: (p) => ({ tasks: clone(TASKS[p]), scope: "mine", who: "", kind: "ALL", q: "", menu: null, menuFocus: false, mret: null, open: null, dlg: null, confirm: null, justDone: null, flash: null, showDone: false, ret: null, emptied: false, wk: 0, day: 0, bx: 0, cur: null, step: "do", wrap: null, ctab: "today", skipped: [], wfocus: null, jump: false }),
+    options: [
+      {
+        key: "a", label: "A. Agenda", render: renderA,
+        note: (c) => `<b>A. Agenda.</b> One list grouped Overdue, Today, Tomorrow, This week, Later and Done. Each row shows the ${E(c.N.lead)}, ${E(c.N.deal)} or ${E(c.N.account)} it is for, the person, whether a rule or a sequence added it, and a Call, Email, WhatsApp or Join button for its kind. Tick a task (Undo in the toast, then a prompt for the next step), hover a row to snooze it, use Reschedule all on Overdue, or Add task (new: a record picker in the form). Try the kind tabs, search, Everyone and a row's ⋯ menu.`,
+      },
+      {
+        key: "b", label: "B. Week planner", render: renderB,
+        note: () => `<b>B. Week planner.</b> The week as seven day columns, with overdue tasks in a tray above. Drag a card to another day to move it (it keeps its time), or use its ⋯ menu; + Add on a day starts a task on that date. The arrows go to last and next week; on a phone, pick a day from the strip.`,
+      },
+      {
+        key: "c", label: "C. Focus", render: renderC,
+        note: (c) => `<b>C. Focus.</b> Today's tasks one at a time, oldest first: the ${E(c.N.lead)} or ${E(c.N.deal)}, the person and their number, the note, and one button for the kind (Call, Email, WhatsApp, Join). Mark it done to say how it went and set the next step in the same card, then the next task comes up. The queue has Today, Upcoming and Done; click any task to work on it, Skip one, or show only calls for a call block.`,
+      },
+    ],
+    why: {
+      shot: "current/tasks.jpg",
+      problems: [
+        "<b>No way to add a task here.</b> There is no Add task button, the empty state sends you to Leads or Pipeline, and Quick add has no task either: tasks can only be added inside a record.",
+        "<b>\"My tasks\" on the team view.</b> With Everyone's selected, the heading, the browser tab and the loading and error states still say My tasks.",
+        "<b>Upcoming is one pile.</b> The groups are Overdue, Today, Upcoming and Done, so tomorrow's call sits with one three weeks out, and due times are absolute: \"Due 9 Dec 2026, 09:00\" is six days late, but you have to work that out.",
+        "<b>What a task is for is a small third line.</b> \"Deal: Mbuzi Pay\" in 12px, with fixed words: B2B calls them opportunities everywhere else, and a school sees Deal, Lead and Account instead of Admission, Enquiry and Family. The person to contact and their number are not shown.",
+        "<b>Only the tick works.</b> There is no Call, Email or WhatsApp for the task's kind, no snooze or new date, no edit or delete (the record drawer has them; this page does not pass them in), and no search or filter by kind.",
+        "<b>Finishing has no Undo and no next step.</b> The toast says \"Task done\" with no Undo, and the drawer's \"What happens next?\" prompt (part of E14-02) is missing here, so a record can be left with no next step.",
+        "<b>Rule and sequence tasks look like your own.</b> Task.source (Manual, Automation, Sequence) is in the schema, but the page never reads it.",
+        "<b>Titles are shown as typed.</b> \"- Do followup\" keeps its stray dash, and the black Overdue pill has the same weight as the Everyone's toggle beside it.",
+      ],
+      keeps: "the app shell and the top-bar tasks button that opens this page, Mine and Everyone for managers and admins, overdue first, a tick to finish a task, the record's name opening the record, the Call list, the Handover steps card under the list (not drawn here), and loading, empty, no-results and error states (State buttons above). No schema change: kind, source, owner, due time and the linked record are all on Task today. The new parts are a record picker in the Add task form and trimming stray dashes and bullets from titles when they are saved.",
+      pick: "<b>A. Agenda.</b> It keeps the list people already know and answers \"what now?\" at a glance, and each fix is small: Tomorrow and This week split out of Upcoming, the record and the person on every row, the right contact button, snooze, Undo and the next-step prompt. B is a good second view for planning a week, behind a List and Week switch later; C suits call blocks and could open from a \"Work through today\" button on A.",
+    },
+    actions,
+    mounted,
+  });
+
+  // keyboard: Enter or Space on a focused row or card opens it; Tab stays inside an open dialog
+  document.addEventListener("keydown", (ev) => {
+    const el = ev.target;
+    if ((ev.key === "Enter" || ev.key === " ") && el && el.matches && el.matches('#stage [data-act][tabindex="0"]:not(button)')) { ev.preventDefault(); el.click(); return; }
+    if (ev.key !== "Tab") return;
+    const m = document.querySelector("#stage .scrim .modal");
+    if (!m) return;
+    const f = [...m.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.offsetParent !== null);
+    if (!f.length) return;
+    const a = f[0], z = f[f.length - 1];
+    if (!m.contains(document.activeElement)) { ev.preventDefault(); a.focus(); }
+    else if (ev.shiftKey && document.activeElement === a) { ev.preventDefault(); z.focus(); }
+    else if (!ev.shiftKey && document.activeElement === z) { ev.preventDefault(); a.focus(); }
+  });
+})();
+</script>
+</body>
+</html>

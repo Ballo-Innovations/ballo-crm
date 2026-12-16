@@ -1,0 +1,1029 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enquiry form - options</title>
+<link rel="stylesheet" href="shared/app.css">
+<style>
+/* ---------- Enquiry form options: page styles (mock only, not part of the app) ---------- */
+.note .nlink { font: inherit; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.ntools { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; margin-left: 4px; }
+.mi .mi__h { display: block; margin: 1px 0 0; font-size: 12px; font-weight: 500; color: var(--mute); }
+.mi__grow { flex: 1; min-width: 0; }
+.mi--title { font-size: 12.5px; font-weight: 600; color: var(--mute); padding: 8px 12px 4px; cursor: default; }
+.mi--title:hover { background: none; }
+
+/* the public page: a --main panel for B and C, the footer, links, the honeypot, busy buttons */
+.pg--main { background: var(--main); border-radius: 32px; margin: 16px; padding: 32px 16px 14px; min-height: 680px; }
+.pby { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; color: var(--mute); margin: 26px 0 12px; }
+.pby .logo__mark { width: 18px; height: 18px; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 0; overflow: hidden; }
+.lnk { font: inherit; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.lnk:hover { text-decoration-thickness: 2px; }
+.btn.is-busy { cursor: progress; }
+.btn--dangerfill { background: var(--danger); color: #fff; }
+.btn--dangerfill:hover { opacity: .9; }
+.spin { display: block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+/* pill fields (the kit's field: label inside the pill, floats up and out on focus or with a value) */
+.pf { position: relative; display: flex; flex-direction: column; gap: 6px; padding-top: 22px; min-width: 0; }
+.pf__c { display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 18px; background: var(--soft); border: 1.5px solid transparent; border-radius: 999px; transition: background var(--t-fast), border-color var(--t-fast); }
+.pf__c:focus-within { background: var(--card); border-color: var(--ink); }
+.pf__i { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; padding: 0; font-size: 15px; color: var(--ink); }
+.pf__pre { flex: none; font-size: 14px; font-weight: 600; color: var(--mute); }
+.pf__l { position: absolute; left: 20px; top: 37px; max-width: calc(100% - 40px); font-size: 15px; line-height: 1.4; font-weight: 500; color: var(--mute); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: top 180ms ease, left 180ms ease, font-size 180ms ease, color 180ms ease; }
+.pf__i:focus ~ .pf__l, .pf__i:not(:placeholder-shown) ~ .pf__l, .pf--up .pf__l { top: 0; left: 8px; max-width: calc(100% - 16px); font-size: 13px; font-weight: 600; color: var(--ink); }
+.pf__i::placeholder { color: var(--mute); opacity: 0; transition: opacity var(--t-fast); }
+.pf__i:focus::placeholder, .pf--up .pf__i::placeholder { opacity: .8; }
+.pf--area .pf__c { height: auto; border-radius: 22px; align-items: stretch; }
+textarea.pf__i { height: auto; min-height: 92px; padding: 13px 0; line-height: 1.45; resize: vertical; }
+select.pf__i { appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 30px; }
+select.pf__i:invalid { color: var(--mute); }
+select.pf__i option, select.pf__i optgroup { color: var(--ink); background: var(--card); }
+.pf__chev { display: grid; margin-left: -32px; pointer-events: none; color: var(--mute); }
+.pf__n { display: flex; align-items: center; gap: 5px; margin: 0; padding: 0 0 0 18px; font-size: 12px; line-height: 1.4; color: var(--mute); }
+.pf__n:empty { display: none; }
+.pf__n svg.i { width: 14px; height: 14px; }
+.pf__cnt { margin-left: auto; padding-right: 14px; color: var(--mute); }
+.pf.bad .pf__c { border-color: var(--danger); background: var(--card); }
+.pf.bad .pf__c .pf__l, .pf.bad .pf__n { color: var(--danger); }
+.pf.bad .pf__cnt { color: var(--mute); }
+.pf__c:has(.pf__i:disabled) { opacity: .5; }
+
+/* tick box (kit) */
+.cbx { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.45; cursor: pointer; }
+.cbx input { appearance: none; -webkit-appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border: 1.5px solid var(--bar2); border-radius: 6px; background: var(--card); display: grid; place-items: center; cursor: pointer; }
+.cbx input:checked { background: var(--ink); border-color: var(--ink); }
+.cbx input:checked::after { content: ""; width: 10px; height: 6px; border: 2px solid var(--shell); border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+.cbx:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+
+/* single choices: real radio buttons drawn as chips or tiles (soft, ink when picked) */
+.cx { border: 0; margin: 0; padding: 0; min-width: 0; }
+.cx__lg { padding: 0; margin: 0 0 8px 8px; font-size: 13px; font-weight: 600; }
+.cx__row { display: flex; flex-wrap: wrap; gap: 8px; }
+.cx__grp + .cx__grp { margin-top: 12px; }
+.cx__gl { display: block; margin: 0 0 6px 4px; font-size: 12.5px; font-weight: 600; color: var(--mute); }
+.cx__o, .tile { position: relative; cursor: pointer; user-select: none; transition: background var(--t-fast), color var(--t-fast); }
+.cx__o { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 999px; background: var(--soft); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.cx__o input, .tile input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.cx__o:hover, .tile:hover { background: var(--line); }
+.cx__o:has(input:checked), .tile:has(input:checked) { background: var(--ink); color: var(--shell); }
+.cx__o:has(input:focus-visible), .tile:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
+.cx__o:has(input:disabled), .tile:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+.cx.bad .cx__o, .cx.bad .tile { box-shadow: inset 0 0 0 1.5px var(--danger); }
+.cx > .pf__n { margin-top: 8px; padding-left: 8px; }
+.cx.bad > .pf__n { color: var(--danger); }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tile { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; border-radius: 18px; background: var(--soft); font-size: 14.5px; font-weight: 600; line-height: 1.3; }
+.tile__ic { width: 36px; height: 36px; border-radius: 50%; background: var(--card); color: var(--ink); display: grid; place-items: center; flex: none; }
+.tile:has(input:checked) .tile__ic { background: color-mix(in srgb, var(--shell) 16%, transparent); color: var(--shell); }
+.tiles--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tiles--3 .tile { flex-direction: column; justify-content: center; gap: 8px; min-height: 92px; padding: 14px 8px; text-align: center; }
+
+/* privacy line, send failure, the count of fields to fix */
+.priv { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--mute); }
+.priv svg.i { width: 15px; height: 15px; margin-top: 2px; }
+.eb { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 18px; background: color-mix(in srgb, var(--danger) 8%, var(--card)); font-size: 14px; line-height: 1.5; }
+.eb > svg.i { margin-top: 2px; color: var(--danger); }
+.eb b { display: block; font-weight: 600; }
+.fsum { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; font-weight: 600; color: var(--danger); }
+.fsum[hidden] { display: none; }
+.fsum svg.i { width: 15px; height: 15px; }
+
+/* ---------- A. Branded split page ---------- */
+.ea { display: grid; grid-template-columns: minmax(320px, 430px) minmax(0, 1fr); grid-template-areas: "head form" "more form"; grid-template-rows: auto 1fr; column-gap: clamp(28px, 5vw, 64px); max-width: 1200px; margin: 0 auto; padding: 16px 16px 0; }
+.isl { --i-bg: #0d0d0d; --i-fg: #f4f3ee; --i-mute: #b9b6ac; --i-line: #3a3934; --i-soft: #1f1f1c; background: var(--i-bg); color: var(--i-fg); }
+:root[data-theme="dark"] .isl { --i-bg: #050505; --i-soft: #191917; }
+.isl :focus-visible { outline-color: var(--i-fg); }
+.ea__head { grid-area: head; border-radius: 28px 28px 0 0; padding: 22px 30px 4px; }
+.ea__more { grid-area: more; border-radius: 0 0 28px 28px; padding: 24px 30px 30px; display: flex; flex-direction: column; gap: 26px; }
+:root[data-theme="dark"] .ea__head { box-shadow: inset 1px 1px 0 #2a2a2a, inset -1px 0 0 #2a2a2a; }
+:root[data-theme="dark"] .ea__more { box-shadow: inset 1px -1px 0 #2a2a2a, inset -1px 0 0 #2a2a2a; }
+.isl__back { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 8px; margin: 0 0 18px -8px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--i-mute); }
+.isl__back:hover { background: var(--i-soft); color: var(--i-fg); }
+.isl__back svg.i { width: 15px; height: 15px; }
+.isl__org { display: flex; align-items: center; gap: 14px; }
+.isl .av { background: var(--i-fg); color: var(--i-bg); }
+.isl__name { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; }
+.isl__about { margin: 14px 0 0; font-size: 15px; line-height: 1.5; color: var(--i-mute); }
+.promise { display: flex; align-items: flex-start; gap: 14px; margin-top: 22px; padding: 16px; border-radius: 20px; background: var(--i-soft); }
+.promise__ic { width: 40px; height: 40px; border-radius: 50%; background: var(--i-fg); color: var(--i-bg); display: grid; place-items: center; flex: none; }
+.promise b { display: block; font-size: 16px; font-weight: 600; }
+.promise small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--i-mute); }
+.isl__h { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--i-mute); }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.steps li { display: flex; align-items: flex-start; gap: 12px; }
+.steps__n { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--i-line); display: grid; place-items: center; flex: none; font-size: 13px; font-weight: 700; }
+.steps__n svg.i { width: 14px; height: 14px; stroke-width: 3; }
+.steps li.now .steps__n { box-shadow: inset 0 0 0 2px var(--i-fg); }
+.steps li.done .steps__n { background: var(--i-fg); color: var(--i-bg); box-shadow: none; }
+.steps b { display: block; font-size: 14.5px; font-weight: 600; }
+.steps small { display: block; font-size: 13px; line-height: 1.45; color: var(--i-mute); }
+.reach { display: flex; flex-direction: column; gap: 8px; }
+.reach__r { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 9px 14px 9px 10px; border-radius: 16px; background: var(--i-soft); color: var(--i-fg); text-align: left; transition: background var(--t-fast); }
+.reach__r:hover { background: var(--i-line); }
+.reach__ic { width: 36px; height: 36px; border-radius: 50%; background: var(--i-bg); display: grid; place-items: center; flex: none; }
+.reach__t { flex: 1; min-width: 0; }
+.reach__t b { display: block; font-size: 14px; font-weight: 600; }
+.reach__t small { display: block; font-size: 13px; color: var(--i-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reach__r > svg.i:last-child { color: var(--i-mute); }
+.reach--light { --i-bg: var(--card); --i-fg: var(--ink); --i-mute: var(--mute); --i-line: var(--line); --i-soft: var(--soft); }
+.ea__form { grid-area: form; min-width: 0; max-width: 680px; padding: 26px 0 8px; }
+.ea__h1 { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; }
+.ea__h1:focus, .q__t:focus, .pc__h1:focus { outline: none; }
+.ea__intro { margin: 8px 0 0; max-width: 56ch; font-size: 15px; line-height: 1.5; color: var(--mute); }
+.fgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; row-gap: 12px; margin-top: 10px; }
+.fgrid > .full { grid-column: 1 / -1; }
+.pair { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; padding-left: 18px; font-size: 12px; color: var(--mute); }
+.pair svg.i { width: 14px; height: 14px; }
+.f-extra { display: flex; flex-direction: column; gap: 12px; margin-top: 18px; }
+.f-end { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
+.f-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.f-foot__by { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--mute); }
+.f-foot__by svg.i { width: 15px; height: 15px; }
+.sent__ic { width: 56px; height: 56px; border-radius: 50%; background: var(--ink); color: var(--shell); display: grid; place-items: center; margin-bottom: 16px; }
+.sent__ic svg.i { width: 24px; height: 24px; stroke-width: 2.5; }
+.due { display: flex; align-items: flex-start; gap: 14px; margin-top: 20px; padding: 16px 18px; border-radius: 20px; background: var(--soft); }
+.due__ic { width: 40px; height: 40px; border-radius: 50%; background: var(--card); display: grid; place-items: center; flex: none; }
+.due b { display: block; font-size: 16px; font-weight: 600; line-height: 1.35; }
+.due small { display: block; margin-top: 3px; font-size: 13.5px; line-height: 1.45; color: var(--mute); }
+.copyl { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0 4px; font-size: 13.5px; line-height: 1.45; color: var(--mute); }
+.copyl svg.i { width: 16px; height: 16px; margin-top: 1px; }
+.sum { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+.sum h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 20px; margin: 0; font-size: 14px; line-height: 1.45; }
+.kv dt { color: var(--mute); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.closed__ic { width: 56px; height: 56px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; margin-bottom: 16px; }
+.closed__ic svg.i { width: 22px; height: 22px; }
+.closed .reach { max-width: 420px; margin-top: 20px; }
+
+/* ---------- B. One question at a time ---------- */
+.cv { max-width: 640px; margin: 0 auto; }
+.cv__top { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.cv__top > .av { background: var(--card); }
+.cv__id { flex: 1; min-width: 0; }
+.cv__id h1 { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; }
+.cv__id p { display: flex; align-items: center; gap: 6px; margin: 3px 0 0; font-size: 13.5px; color: var(--mute); }
+.cv__id p svg.i { width: 14px; height: 14px; }
+.cv__card { padding: 22px 26px 26px; }
+.cv__prog { display: flex; align-items: center; gap: 12px; min-height: 34px; margin-bottom: 16px; }
+.cv__pt { font-size: 13px; font-weight: 600; color: var(--mute); white-space: nowrap; }
+.segbar { display: flex; flex: 1; gap: 6px; }
+.segbar i { flex: 1; height: 6px; border-radius: 999px; background: var(--line); }
+.segbar i.on { background: var(--ink); }
+.log { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.log__q { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--mute); }
+.log__q .av { background: var(--soft); }
+.log__a { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-bottom: 6px; }
+.bub { max-width: 80%; padding: 9px 14px; border-radius: 18px 18px 6px 18px; background: var(--ink); color: var(--shell); font-size: 14.5px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.log__chg { height: 32px; padding: 0 8px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; }
+.log__chg:hover { color: var(--ink); background: var(--soft); }
+.q--rule { border-top: 1px solid var(--line); padding-top: 20px; }
+.q--in { animation: qin var(--t-base) var(--ease); }
+@keyframes qin { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .q--in { animation: none; } }
+.q__head { display: flex; align-items: flex-start; gap: 12px; }
+.q__head > .av { background: var(--soft); }
+.q__t { margin: 3px 0 0; font-size: 22px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
+.q__help { margin: 4px 0 14px 52px; font-size: 14px; line-height: 1.45; color: var(--mute); }
+.q__body { display: flex; flex-direction: column; gap: 12px; margin-left: 52px; }
+.q__body > .fgrid { margin-top: -12px; }
+.q__foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.q__foot .sp { flex: 1; }
+.cv__done p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: var(--mute); }
+.cv__done p b { font-weight: 600; color: var(--ink); }
+.cv__alt { margin: 16px 0 0; text-align: center; font-size: 13.5px; color: var(--mute); }
+
+/* ---------- C. WhatsApp or a call back ---------- */
+.pc { max-width: 460px; margin: 0 auto; }
+.pc__card { padding: 24px 24px 22px; }
+.pc__org { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.pc__org .av { background: var(--soft); }
+.pc__org b { display: block; font-size: 15px; font-weight: 600; }
+.pc__org small { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--mute); }
+.pc__org small svg.i { width: 14px; height: 14px; }
+.pc__h1 { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; }
+.pc__sub { margin: 6px 0 18px; font-size: 15px; line-height: 1.5; color: var(--mute); }
+.pc__wa { width: 100%; }
+.pc__cap { margin: 8px 0 0; text-align: center; font-size: 12.5px; line-height: 1.5; color: var(--mute); }
+.pc__or { display: flex; align-items: center; gap: 12px; margin: 20px 0 14px; font-size: 13px; color: var(--mute); }
+.pc__or::before, .pc__or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.pc .seg { display: flex; }
+.pc .seg button { flex: 1; justify-content: center; height: 36px; }
+.pc__f { display: flex; flex-direction: column; gap: 6px; }
+.pc__f > .cx { margin-top: 16px; }
+.pc__when { display: flex; align-items: center; gap: 6px; margin: 4px 0 0 8px; font-size: 13px; color: var(--mute); }
+.pc__when svg.i { width: 14px; height: 14px; }
+.pc__f > .cbx { margin-top: 14px; }
+.pc__f > .priv { margin-top: 6px; }
+.pc__f > .eb, .pc__f > .fsum { margin-top: 12px; }
+.pc__go { width: 100%; margin-top: 14px; }
+.done__ic { width: 56px; height: 56px; border-radius: 50%; background: var(--ink); color: var(--shell); display: grid; place-items: center; margin-bottom: 14px; }
+.done__ic svg.i { width: 22px; height: 22px; }
+.done__ic--soft { background: var(--soft); color: var(--ink); }
+.done__acts { display: flex; flex-direction: column; gap: 8px; }
+.done__acts .btn { width: 100%; }
+.nbox { margin: 0 0 12px; }
+.nbox .acts { margin-top: 10px; }
+.nshow { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 12px; padding: 12px 10px 12px 14px; border-radius: 18px; background: var(--soft); font-size: 14px; line-height: 1.45; }
+.nshow__ic { width: 32px; height: 32px; border-radius: 50%; background: var(--card); display: grid; place-items: center; flex: none; }
+.nshow__ic svg.i { width: 15px; height: 15px; }
+.nshow__t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nshow__t b { display: block; font-weight: 600; }
+
+/* dialogs */
+.eqm { width: min(520px, 100%); }
+.eqm--sm { width: min(440px, 100%); }
+.dlg__ic { width: 48px; height: 48px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; flex: none; }
+.dlg__ic--danger { background: color-mix(in srgb, var(--danger) 12%, var(--card)); color: var(--danger); }
+.dlg__p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--mute); }
+.pvn { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.pvn > div { padding: 12px 14px; border-radius: 16px; background: var(--soft); }
+.pvn dt { font-size: 13px; font-weight: 600; }
+.pvn dd { margin: 3px 0 0; font-size: 14px; line-height: 1.5; }
+
+/* tablet and phone */
+@media (max-width: 900px) {
+  .ea { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "form" "more"; grid-template-rows: auto; padding: 8px 8px 0; }
+  .ea__head { border-radius: 24px; padding: 12px 16px 16px; }
+  .isl__back { margin-bottom: 10px; }
+  .isl__about { display: none; }
+  .promise { margin-top: 14px; padding: 12px; gap: 12px; }
+  .promise__ic { width: 36px; height: 36px; }
+  .ea__form { max-width: none; padding: 22px 6px 6px; }
+  .ea > .ea__more.isl { margin-top: 22px; border-radius: 24px; padding: 20px 16px; box-shadow: none; --i-bg: var(--main); --i-fg: var(--ink); --i-mute: var(--mute); --i-line: var(--line); --i-soft: var(--card); }
+  .ea--closed { grid-template-areas: "head" "form"; }
+}
+@media (min-width: 901px) {
+  .ea--closed { grid-template-areas: "head form"; }
+  .ea--closed .ea__head { align-self: start; border-radius: 28px; padding-bottom: 28px; }
+  :root[data-theme="dark"] .ea--closed .ea__head { box-shadow: inset 0 0 0 1px #2a2a2a; }
+}
+@media (max-width: 720px) {
+  .pg--main { margin: 8px; padding: 18px 8px 10px; border-radius: 26px; min-height: 0; }
+  .fgrid { grid-template-columns: minmax(0, 1fr); }
+  .ea__h1 { font-size: 24px; }
+  .f-foot .btn--hero { width: 100%; }
+  .f-foot__by { width: 100%; justify-content: center; }
+  .cv__top { gap: 12px; }
+  .cv__top > .av { width: 40px; height: 40px; font-size: 15px; }
+  .cv__id h1 { font-size: 19px; }
+  .cv__menu { width: 44px; padding: 0; }
+  .cv__menu .cv__menu-l, .cv__menu svg.i:last-child { display: none; }
+  .cv__card { padding: 18px 16px 20px; }
+  .q__t { font-size: 20px; }
+  .q__help, .q__body { margin-left: 0; }
+  .q__head > .av { width: 32px; height: 32px; font-size: 12px; }
+  .bub { max-width: 86%; }
+  .pc__card { padding: 20px 16px; }
+  .eqm .dlg__foot { flex-direction: column-reverse; align-items: stretch; }
+  .eqm .dlg__foot .btn { width: 100%; }
+  .eqm .dlg__foot .sp { display: none; }
+}
+</style>
+</head>
+<body>
+<script src="shared/app.js"></script>
+<script>
+(function () {
+  "use strict";
+  const I = BR.icon, E = BR.esc;
+  const NOW = Date.UTC(2026, 11, 15, 8, 40); // Tue 15 Dec 2026, 10:40 in Lusaka (UTC+2)
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const t = (x) => String(x == null ? "" : x).trim();
+  const first = (n) => t(n).split(/\s+/)[0] || "";
+  const surname = (n) => { const w = t(n).split(/\s+/); return w[w.length - 1] || ""; };
+  const num = (n) => n.toLocaleString("en-GB");
+  const clip = (x, n) => (x.length > n ? x.slice(0, n - 1).trimEnd() + "…" : x);
+  /** "11:40": the time in Lusaka this many minutes from now. */
+  function at(mins) { const d = new Date(NOW + mins * 60e3 + 2 * 3600e3); return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; }
+  /** The organisation's initials as a decorative mark (its name is always written next to it). */
+  const mark = (name, size) => `<span class="av${size ? " av--" + size : ""}" aria-hidden="true">${BR.initials(name)}</span>`;
+
+  // The organisation behind each pack's form; its name is ctx.pack.org.
+  // about: Organisation.industry. whatsapp: its connected WhatsApp number (ChannelConnection.displayPhoneNumber).
+  // respond: minutes to the first reply (new: set as Lead.slaDueAt at intake, from the response time in Settings).
+  // phone, email, web, hours: new, a public profile for the form. who: the lead's owner after intake.
+  const ORG = {
+    b2b: { about: "Business internet, branch links and fleet tracking for companies across Zambia.", whatsapp: "+260 97 555 0100", phone: "+260 211 555 010", email: "sales@luangwanetworks.co.zm", web: "luangwanetworks.co.zm", hours: "Monday to Friday, 08:00 to 17:00", hoursShort: "Mon to Fri", open: "08:00", close: "17:00", respond: 60, replier: "Lewis Chanda", who: "Lewis Chanda from our sales team", team: "sales team", records: "customer records" },
+    school: { about: "A day and boarding school in Kafue for children from Baby class to Form 5.", whatsapp: "+260 96 555 0177", phone: "+260 211 555 188", email: "admissions@kafuevalley.ac.zm", web: "kafuevalley.ac.zm", hours: "Monday to Friday, 07:30 to 16:30", hoursShort: "Mon to Fri", open: "07:30", close: "16:30", respond: 120, replier: "Ruth Banda", who: "Ruth Banda, our admissions lead,", team: "admissions office", records: "admissions records" },
+  };
+  const within = (o) => (o.respond === 60 ? "1 hour" : o.respond % 60 ? `${o.respond} minutes` : `${o.respond / 60} hours`);
+  // The school's sections (its SectorOption names) and the grades in each.
+  const GRADES = [["Early years", ["Baby class", "Reception"]], ["Primary", ["Grade 1", "Grade 2", "Grade 3", "Grade 4", "Grade 5", "Grade 6", "Grade 7"]], ["Secondary", ["Form 1", "Form 2", "Form 3", "Form 4", "Form 5"]]];
+  const sectionOf = (g) => (GRADES.find(([, gs]) => gs.includes(g)) || [""])[0];
+  const STARTS = ["January 2027", "May 2027", "September 2027", "2028 or later", "Not sure yet"];
+  const NEEDS = [["Business internet", "globe"], ["Connect our branches", "link"], ["Fleet tracking", "pin"], ["Something else", "message"]];
+  const REACH = [["whatsapp", "WhatsApp", "whatsapp"], ["call", "Phone call", "phone"], ["email", "Email", "mail"]];
+  const WHEN = [["asap", "As soon as you can"], ["pm", "This afternoon"], ["am", "Tomorrow morning"]];
+  const SAMPLE = {
+    b2b: { name: "Mutale Bwalya", company: "Chongwe Cold Chain", email: "mutale@chongwecold.co.zm", phone: "97 555 0142", msg: "We are opening a second cold store in Chongwe in February and need a fibre link with a backup line for both sites.", need: "Connect our branches", reach: "whatsapp", when: "asap", consent: true },
+    school: { name: "Patrick Chirwa", child: "Chanda", grade: "Form 1", start: "January 2027", email: "pchirwa@zedmail.co.zm", phone: "96 555 0124", msg: "Chanda finishes Grade 7 this term. Could we visit the school before Christmas?", reach: "whatsapp", when: "asap", consent: false },
+  };
+  function words(ctx) {
+    const p = ctx.packKey, N = ctx.N, org = ctx.pack.org, by = at(ORG[p].respond);
+    if (p === "school") return {
+      title: `${N.Pipeline} ${N.lead}`,
+      intro: `Tell us about your child and we will get back to you by ${by} today. We can book a campus tour too.`,
+      titleB: `${N.Pipeline} at ${org}`,
+      titleC: `Ask about ${N.pipeline}`,
+      subC: "Quickest on WhatsApp. Or leave your number and the admissions office calls you back.",
+      consent: "news and open day invitations",
+    };
+    return {
+      title: "Talk to our team",
+      intro: `Tell us what you need and the right person will get back to you by ${by} today.`,
+      titleB: `Talk to ${org}`,
+      titleC: "Talk to our team",
+      subC: "Quickest on WhatsApp. Or leave your number and we call you back.",
+      consent: "news and offers",
+    };
+  }
+
+  // ---------- checks (the server's own messages where it has one: src/modules/pipeline/intake/types.ts) ----------
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  /** The 9 digits after +260, or null. Takes "97 555 0142", "0975550142" and "+260 97 555 0142". */
+  function phoneDigits(x) {
+    let d = t(x).replace(/[\s().-]/g, "");
+    if (d.startsWith("+260")) d = d.slice(4);
+    else if (d.startsWith("260") && d.length === 12) d = d.slice(3);
+    else if (d.startsWith("0") && d.length === 10) d = d.slice(1);
+    return /^[279]\d{8}$/.test(d) ? d : null;
+  }
+  function phoneFmt(x) { const d = phoneDigits(x); if (!d) return t(x); return d[0] === "2" ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : `${d.slice(0, 2)} ${d.slice(2, 5)} ${d.slice(5)}`; }
+  const fullPhone = (x) => `+260 ${phoneFmt(x)}`;
+  function checkEmail(ctx, e, req) {
+    const em = t(ctx.state.v.email);
+    if (em && !EMAIL_RE.test(em)) e.email = `Enter an email like ${ctx.packKey === "school" ? "name@zedmail.co.zm" : "name@company.co.zm"}.`;
+    else if (!em && req) e.email = req;
+  }
+  function checkPhone(ctx, e, req) {
+    const ph = t(ctx.state.v.phone);
+    if (ph && !phoneDigits(ph)) e.phone = "Enter a phone number like 97 555 0142.";
+    else if (!ph && req) e.phone = req;
+  }
+  function validateA(ctx) {
+    const v = ctx.state.v, e = {};
+    if (!t(v.name)) e.name = "Enter your name.";
+    if (ctx.packKey === "school") {
+      if (!v.grade) e.grade = "Pick the grade your child would join.";
+      if (!v.start) e.start = "Pick when they would start, or Not sure yet.";
+    } else if (!t(v.company)) e.company = "Enter your company name.";
+    checkEmail(ctx, e, t(v.phone) ? "" : "Enter an email or a phone number, so we can reply.");
+    checkPhone(ctx, e, "");
+    return e;
+  }
+  function validateC(ctx) {
+    const s = ctx.state, e = {};
+    if (s.path === "email") checkEmail(ctx, e, "Enter your email, so we can reply.");
+    else checkPhone(ctx, e, "Enter your phone number, so we can call you.");
+    if (!t(s.v.name)) e.name = "Enter your name.";
+    return e;
+  }
+  function validateB(ctx) { const e = {}; qDef(ctx, steps(ctx)[Math.min(ctx.state.step, steps(ctx).length - 1)]).check(e); return e; }
+  const validate = (ctx) => (ctx.opt === "a" ? validateA(ctx) : ctx.opt === "b" ? validateB(ctx) : validateC(ctx));
+  const sumText = (n) => (n === 1 ? "Fix the highlighted field to send." : `Fix the ${n} highlighted fields to send.`);
+
+  /**
+   * Re-check one field without redrawing the page (a redraw would swallow the click that caused
+   * the blur). Before the first send, typing only clears an error and leaving a field only flags a
+   * wrong value; after a send, every error follows the answers as they change.
+   */
+  function refresh(ctx, k, blur) {
+    const s = ctx.state, all = validate(ctx);
+    const keys = k === "email" || k === "phone" ? ["email", "phone"] : [k];
+    for (const x of keys) {
+      const now = all[x], had = s.err[x];
+      if (s.submitted) { if (now) s.err[x] = now; else delete s.err[x]; }
+      else if (blur && now && x === k && t(s.v[x])) s.err[x] = now;
+      else if (!now) delete s.err[x];
+      if (had !== s.err[x]) paint(x, s.err[x]);
+    }
+    const sum = document.getElementById("fsum");
+    if (sum) { const n = Object.keys(s.err).length; sum.hidden = !(s.submitted && n); sum.lastElementChild.textContent = sumText(n); }
+  }
+  function paint(k, err) {
+    const w = document.querySelector(`#stage [data-f="${k}"]`);
+    if (!w) return;
+    w.classList.toggle("bad", !!err);
+    const inp = w.querySelector(".pf__i");
+    if (inp) { if (err) inp.setAttribute("aria-invalid", "true"); else inp.removeAttribute("aria-invalid"); }
+    const n = w.querySelector(":scope > .pf__n");
+    if (!n) return;
+    const cnt = n.querySelector(".pf__cnt");
+    n.innerHTML = err ? `${I("info")}<span>${E(err)}</span>` : w.dataset.help ? `<span>${E(w.dataset.help)}</span>` : "";
+    if (cnt) n.append(cnt);
+  }
+
+  // ---------- state ----------
+  const base = () => ({ v: {}, err: {}, touched: {}, submitted: false, step: 0, path: "call", menu: null, menuKb: false, modal: null, ret: null, focusTo: null, init: false, flow: false, timer: false, fail: false, anim: false, added: [], note: "", noteOpen: false, cancelled: false });
+  let carry = null;
+  /** Move to another state of the form (Sending, Sent...) keeping the answers, as a real send would. */
+  function go(ctx, view, patch) {
+    carry = Object.assign(clone(ctx.state), { pack: ctx.packKey, init: true, flow: true, timer: false, menu: null, modal: null }, patch || {});
+    ctx.setView(view);
+  }
+  /** A state picked from the switcher starts from sample answers, so there is something to look at. */
+  function prep(ctx) {
+    const s = ctx.state;
+    if (s.init) return s;
+    s.init = true;
+    if (ctx.view !== "form") { s.v = clone(SAMPLE[ctx.packKey]); s.step = steps(ctx).length - 1; }
+    return s;
+  }
+
+  // ---------- shared pieces ----------
+  function field(ctx, k, o) {
+    const s = ctx.state, val = s.v[k] == null ? "" : String(s.v[k]), err = s.err[k] || "", id = "f-" + k, nid = id + "-n";
+    const dis = ctx.view === "sending" ? " disabled" : "";
+    const aria = ` aria-describedby="${nid}"${err ? ' aria-invalid="true"' : ""}`;
+    let ctl;
+    if (o.area) ctl = `<textarea id="${id}" class="pf__i" data-input="f" data-k="${k}" rows="${o.rows || 4}" maxlength="${o.max || 1500}" placeholder="${E(o.hint || " ")}"${aria}${dis}>${E(val)}</textarea>`;
+    else if (o.groups || o.opts) {
+      const op = (x) => `<option${x === val ? " selected" : ""}>${E(x)}</option>`;
+      const list = o.groups ? o.groups.map(([g, xs]) => `<optgroup label="${E(g)}">${xs.map(op).join("")}</optgroup>`).join("") : o.opts.map(op).join("");
+      ctl = `<select id="${id}" class="pf__i" data-input="f" data-k="${k}" required${aria}${dis}><option value=""${val ? "" : " selected"} disabled>${E(o.hint || "Pick one")}</option>${list}</select><span class="pf__chev">${I("chevDown")}</span>`;
+    } else ctl = `${o.pre ? `<span class="pf__pre">${o.pre}</span>` : ""}<input id="${id}" class="pf__i" type="${o.type || "text"}" data-input="f" data-k="${k}" value="${E(val)}" placeholder="${E(o.hint || " ")}" autocomplete="${o.ac || "off"}"${o.im ? ` inputmode="${o.im}"` : ""}${aria}${dis}>`;
+    const note = err ? `${I("info")}<span>${E(err)}</span>` : o.help ? `<span>${E(o.help)}</span>` : "";
+    const cnt = o.area ? `<span class="pf__cnt num" data-cnt="${k}">${num(val.length)} / ${num(o.max || 1500)}</span>` : "";
+    return `<div class="pf${o.area ? " pf--area" : ""}${o.pre || o.groups || o.opts ? " pf--up" : ""}${err ? " bad" : ""}${o.full ? " full" : ""}" data-f="${k}"${o.help ? ` data-help="${E(o.help)}"` : ""}><div class="pf__c">${ctl}<label class="pf__l" for="${id}">${E(o.label)}</label></div><p class="pf__n" id="${nid}">${note}${cnt}</p></div>`;
+  }
+  /** One choice from a few, as chips or tiles. opts: [[value, label, icon?]]. */
+  function chips(ctx, k, legend, opts, o) {
+    o = o || {};
+    const s = ctx.state, err = s.err[k] || "", val = s.v[k] == null ? o.def : s.v[k], dis = ctx.view === "sending" ? " disabled" : "";
+    const item = ([v, l, ic], i) => `<label class="${o.tiles ? "tile" : "cx__o"}"><input type="radio" name="${k}" id="f-${k}-${i}" value="${E(v)}" data-input="pick" data-k="${k}"${v === val ? " checked" : ""}${dis}>${ic ? `<span class="tile__ic">${I(ic)}</span>` : ""}<span>${E(l)}</span></label>`;
+    return `<fieldset class="cx${err ? " bad" : ""}" data-f="${k}" aria-describedby="f-${k}-n"><legend class="${o.hideLegend ? "sr" : "cx__lg"}">${E(legend)}</legend><div class="${o.tiles ? `tiles${o.tiles === 3 ? " tiles--3" : ""}` : "cx__row"}">${opts.map(item).join("")}</div><p class="pf__n" id="f-${k}-n">${err ? `${I("info")}<span>${E(err)}</span>` : ""}</p></fieldset>`;
+  }
+  function gradeChips(ctx) {
+    const s = ctx.state, err = s.err.grade || "", val = s.v.grade, dis = ctx.view === "sending" ? " disabled" : "";
+    let i = 0;
+    const grp = ([g, xs], gi) => `<div class="cx__grp" role="group" aria-labelledby="gl-${gi}"><span class="cx__gl" id="gl-${gi}">${E(g)}</span><div class="cx__row">${xs.map((x) => `<label class="cx__o"><input type="radio" name="grade" id="f-grade-${i++}" value="${E(x)}" data-input="pick" data-k="grade"${x === val ? " checked" : ""}${dis}><span>${E(x)}</span></label>`).join("")}</div></div>`;
+    return `<fieldset class="cx${err ? " bad" : ""}" data-f="grade" aria-describedby="f-grade-n"><legend class="sr">Grade</legend>${GRADES.map(grp).join("")}<p class="pf__n" id="f-grade-n">${err ? `${I("info")}<span>${E(err)}</span>` : ""}</p></fieldset>`;
+  }
+  function hero(ctx, label, ic, act, cls) {
+    if (ctx.view === "sending") return `<button type="button" class="btn btn--hero btn--lg is-busy${cls ? " " + cls : ""}" aria-disabled="true" data-fk="${act}"><span class="btn__ic"><span class="spin"></span></span>Sending…</button><span class="sr" role="status">Sending</span>`;
+    return `<button type="submit" class="btn btn--hero btn--lg${cls ? " " + cls : ""}" data-act="${act}" data-fk="${act}"><span class="btn__ic">${I(ic)}</span>${E(label)}</button>`;
+  }
+  function primary(ctx, label, ic, act) {
+    if (ctx.view === "sending") return `<button type="button" class="btn btn--primary btn--lg pc__go is-busy" aria-disabled="true" data-fk="${act}"><span class="spin"></span>Sending…</button><span class="sr" role="status">Sending</span>`;
+    return `<button type="submit" class="btn btn--primary btn--lg pc__go" data-act="${act}" data-fk="${act}">${I(ic)}${E(label)}</button>`;
+  }
+  // Hidden from people and screen readers; a bot fills it in and gets the same thanks (as today).
+  const honeypot = `<div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>`;
+  const pby = `<footer class="pby">${BR.LOGO}<span>Powered by BalloCRM</span></footer>`;
+  function consentBox(ctx) {
+    const dis = ctx.view === "sending" ? " disabled" : "";
+    return `<label class="cbx"><input type="checkbox" id="f-consent" data-input="consent"${ctx.state.v.consent ? " checked" : ""}${dis}><span>Send me ${words(ctx).consent} from ${E(ctx.pack.org)}. You can stop them at any time.</span></label>`;
+  }
+  const privacyLine = () => `<p class="priv">${I("lock")}<span>We use your details only to answer this enquiry. <button type="button" class="lnk" data-act="privacy" data-fk="priv">How we use your details</button></span></p>`;
+  function failBanner(what, withAnswers) {
+    return `<div class="eb" role="alert">${I("alert")}<div><b>Your ${what} did not go through.</b>Nothing is lost: your answers are still here. Try again in a moment, or <button type="button" class="lnk" data-act="wa"${withAnswers ? ' data-with="answers"' : ""} data-fk="eb-wa">message us on WhatsApp</button>.</div></div>`;
+  }
+  function fsum(ctx) {
+    const s = ctx.state, n = Object.keys(s.err).length;
+    return `<p class="fsum" id="fsum" role="alert"${s.submitted && n ? "" : " hidden"}>${I("info")}<span>${sumText(n)}</span></p>`;
+  }
+  function reachRows(ctx) {
+    const o = ORG[ctx.packKey];
+    const row = (act, ic, b, sm) => `<button type="button" class="reach__r" data-act="${act}" data-fk="r-${act}"><span class="reach__ic">${I(ic)}</span><span class="reach__t"><b>${b}</b><small>${E(sm)}</small></span>${I("arrowUpRight")}</button>`;
+    return row("wa", "whatsapp", "WhatsApp", o.whatsapp) + row("call", "phone", "Call us", o.phone) + row("mail", "mail", "Email", o.email);
+  }
+  function privacyBody(ctx) {
+    const school = ctx.packKey === "school", o = ORG[ctx.packKey];
+    const rows = [
+      ["What we keep", school ? "Your name, your child's first name, grade and start date, your phone number, email and message." : "Your name, company, email, phone number and message."],
+      ["Why", "To answer your enquiry. You asked us to contact you, which the Data Protection Act 2021 allows."],
+      ["Who sees it", `The ${ctx.pack.org} ${o.team}, in their ${o.records} (BalloCRM). We do not sell your details or pass them on.`],
+      [school ? "News and invitations" : "News and offers", "Only if you tick the box. Reply STOP to any of them and they stop."],
+      ["Your rights", "Ask to see, correct or delete your details at any time by replying to any message from us. We answer within 30 days."],
+    ];
+    return `<dl class="pvn">${rows.map(([k, x]) => `<div><dt>${E(k)}</dt><dd>${E(x)}</dd></div>`).join("")}</dl>`;
+  }
+  function modal(ctx) {
+    const s = ctx.state;
+    if (!s.modal) return "";
+    const org = E(ctx.pack.org), o = ORG[ctx.packKey];
+    let ic = "", head, sub, body, foot, cls = "eqm";
+    if (s.modal === "privacy") {
+      head = `How ${org} uses your details`; sub = "The short version. Ask us if anything is unclear.";
+      body = privacyBody(ctx);
+      foot = `<span class="sp"></span><button type="button" class="btn btn--primary" data-act="closeModal" data-fk="dlg-ok">Close</button>`;
+    } else if (s.modal === "add") {
+      head = "Add to your enquiry"; sub = `It joins the enquiry you sent, so ${E(first(o.replier))} sees it with the rest.`;
+      body = field(ctx, "addDraft", { label: "What would you like to add?", area: true, rows: 4, hint: ctx.packKey === "school" ? "e.g. Chanda's younger brother may join Grade 2 in 2028" : "e.g. we also need a backup line at the Lusaka office" });
+      foot = `<button type="button" class="btn btn--secondary" data-act="closeModal" data-fk="dlg-cancel">Cancel</button><span class="sp"></span><button type="button" class="btn btn--primary" data-act="addSave" data-fk="addSave">${I("plus")}Add to enquiry</button>`;
+    } else {
+      cls = "eqm eqm--sm"; ic = `<span class="dlg__ic dlg__ic--danger">${I("phone")}</span>`;
+      head = "Cancel the call?"; sub = `We will not call ${E(fullPhone(s.v.phone))}.`;
+      body = `<p class="dlg__p">You can ask for a call again from this page, or chat with us on WhatsApp at any time.</p>`;
+      foot = `<button type="button" class="btn btn--secondary" data-act="closeModal" data-fk="dlg-keep">Keep the call</button><span class="sp"></span><button type="button" class="btn btn--dangerfill" data-act="cancelConfirm" data-fk="cancelConfirm">Cancel the call</button>`;
+    }
+    return `<div class="scrim"><div class="modal ${cls}" role="dialog" aria-modal="true" aria-labelledby="dlg-t" aria-describedby="dlg-s">
+      <div class="dlg__head">${ic}<div><h2 id="dlg-t">${head}</h2><p id="dlg-s">${sub}</p></div><button type="button" class="ib ib--soft dlg__x" data-act="closeModal" aria-label="Close" data-fk="dlg-x">${I("x")}</button></div>
+      ${body}
+      <div class="dlg__foot">${foot}</div>
+    </div></div>`;
+  }
+
+  // ---------- A. Branded split page ----------
+  function headA(ctx, closed) {
+    const o = ORG[ctx.packKey], org = ctx.pack.org;
+    return `<header class="ea__head isl">
+      <a class="isl__back" href="#" data-act="site" data-fk="back">${I("arrowLeft")}Back to ${E(o.web)}</a>
+      <div class="isl__org">${mark(org, 48)}<span class="isl__name">${E(org)}</span></div>
+      <p class="isl__about">${E(o.about)}</p>
+      ${closed ? "" : `<div class="promise"><span class="promise__ic">${I("clock")}</span><span><b>We reply within ${within(o)}</b><small>${E(o.hours)}. Send it now and hear from us by ${at(o.respond)} today.</small></span></div>`}
+    </header>`;
+  }
+  function stepsA(ctx, sent) {
+    const p = ctx.packKey, o = ORG[p], by = at(o.respond);
+    const S = p === "school"
+      ? [["You send this form", "It goes straight to the admissions office."], [`We reply by ${by} today`, "We answer your questions by phone, WhatsApp or email."], ["Come and see us", "We book a campus tour at a time that suits you."]]
+      : [["You send this form", "It goes straight to our sales team."], [`We reply by ${by} today`, "A person from our team, by email, phone or WhatsApp."], ["We plan it with you", "A call or a site visit to see what you need. No obligation."]];
+    if (sent) { S[0] = ["Sent at 10:40", S[0][1].replace("It goes", "It went")]; S[1][0] = `${o.replier} replies by ${by}`; }
+    return `<ol class="steps">${S.map(([b, sm], i) => {
+      const st = sent ? (i === 0 ? "done" : i === 1 ? "now" : "") : i === 0 ? "now" : "";
+      return `<li${st ? ` class="${st}"` : ""}><span class="steps__n" aria-hidden="true">${st === "done" ? I("check") : i + 1}</span><span><b>${st === "done" ? '<span class="sr">Done: </span>' : ""}${E(b)}</b><small>${E(sm)}</small></span></li>`;
+    }).join("")}</ol>`;
+  }
+  const moreA = (ctx, sent) => `<aside class="ea__more isl" aria-label="What happens next and other ways to reach us">
+      <section><h2 class="isl__h">What happens next</h2>${stepsA(ctx, sent)}</section>
+      <section><h2 class="isl__h">Other ways to reach us</h2><div class="reach">${reachRows(ctx)}</div></section>
+    </aside>`;
+  function formA(ctx) {
+    const p = ctx.packKey, w = words(ctx), o = ORG[p], fail = ctx.view === "error";
+    const phone = field(ctx, "phone", { label: "Phone or WhatsApp", type: "tel", ac: "tel-national", im: "tel", pre: "+260", hint: "97 555 0142" });
+    const pair = `<p class="pair full">${I("info")}We need at least one of these to reply.</p>`;
+    const F = p === "school" ? [
+      field(ctx, "name", { label: "Your name", ac: "name", hint: "e.g. Patrick Chirwa", help: "Parent or guardian" }),
+      field(ctx, "child", { label: "Child's first name (optional)", hint: "e.g. Chanda" }),
+      field(ctx, "grade", { label: "Grade", groups: GRADES, hint: "Pick a grade" }),
+      field(ctx, "start", { label: "Starting", opts: STARTS, hint: "Pick one" }),
+      phone,
+      field(ctx, "email", { label: "Email", type: "email", ac: "email", im: "email", hint: "name@zedmail.co.zm" }),
+      pair,
+      field(ctx, "msg", { label: "Anything you would like to ask? (optional)", area: true, full: true, hint: "e.g. transport, boarding or fees" }),
+    ] : [
+      field(ctx, "name", { label: "Your name", ac: "name", hint: "e.g. Mutale Bwalya" }),
+      field(ctx, "company", { label: "Company", ac: "organization", hint: "e.g. Chongwe Cold Chain" }),
+      field(ctx, "email", { label: "Work email", type: "email", ac: "email", im: "email", hint: "name@company.co.zm" }),
+      phone,
+      pair,
+      field(ctx, "msg", { label: "What do you need? (optional)", area: true, full: true, hint: "e.g. a fibre link for two sites, with a backup line" }),
+    ];
+    return `<h1 class="ea__h1">${E(w.title)}</h1>
+      <p class="ea__intro">${E(w.intro)}</p>
+      <form class="ea__f" novalidate onsubmit="return false" aria-label="${E(w.title)}">
+        <div class="fgrid">${F.join("")}</div>
+        <div class="f-extra">${consentBox(ctx)}${privacyLine()}</div>
+        ${honeypot}
+        <div class="f-end">
+          ${fail ? failBanner("enquiry") : ""}
+          ${fsum(ctx)}
+          <div class="f-foot">${fail ? hero(ctx, "Try again", "refresh", "retry") : hero(ctx, "Send enquiry", "send", "send")}<span class="f-foot__by">${I("clock")}Reply by ${at(o.respond)} today</span></div>
+        </div>
+      </form>`;
+  }
+  function sentA(ctx) {
+    const s = ctx.state, p = ctx.packKey, o = ORG[p], v = s.v, N = ctx.N;
+    const em = t(v.email), ph = phoneDigits(v.phone) ? fullPhone(v.phone) : "";
+    const how = em && ph ? `By email to ${em}, or on ${ph}.` : em ? `By email to ${em}.` : `By phone or WhatsApp on ${ph}.`;
+    const copyLine = em ? `${I("mail")}<span>A copy of your enquiry is on its way to ${E(em)}.</span>` : `${I("sms")}<span>A text with your enquiry is on its way to ${E(ph)}.</span>`;
+    const rows = p === "school"
+      ? [[N.Contact, v.name], [N.Account, `${surname(v.name)} family`], ["Child", t(v.child) || "Not given"], [N.Sector, sectionOf(v.grade)], ["Grade", v.grade], ["Starting", v.start], ["Phone", ph || "Not given"], ["Email", em || "Not given"], ["Message", t(v.msg) || "None"], ["News and invitations", v.consent ? "Yes, please" : "No"]]
+      : [["Name", v.name], ["Company", v.company], ["Email", em || "Not given"], ["Phone", ph || "Not given"], ["Message", t(v.msg) || "None"], ["News and offers", v.consent ? "Yes, please" : "No"]];
+    const added = s.added.map((a) => `<dt>Added at ${E(a.at)}</dt><dd>${E(a.text)}</dd>`).join("");
+    return `<span class="sent__ic">${I("check")}</span>
+      <h1 class="ea__h1" id="done-t" tabindex="-1">Thanks, ${E(first(v.name))}. We have your enquiry.</h1>
+      <p class="ea__intro">It is with the ${E(ctx.pack.org)} ${E(o.team)} now.</p>
+      <div class="due"><span class="due__ic">${I("clock")}</span><span><b>${E(o.who)} will reply by ${at(o.respond)} today</b><small>${E(how)}</small></span></div>
+      <p class="copyl">${copyLine}</p>
+      <section class="sum" aria-labelledby="sum-t"><h2 id="sum-t">What you sent</h2><dl class="kv">${rows.map(([k, x]) => `<dt>${E(k)}</dt><dd>${E(x)}</dd>`).join("")}${added}</dl></section>
+      <div class="acts"><button type="button" class="btn btn--tertiary" data-act="addOpen" data-fk="add">${I("plus")}Add something you forgot</button><button type="button" class="btn btn--ghost" data-act="again" data-fk="again">Send another enquiry</button></div>`;
+  }
+  const closedA = (ctx) => `<div class="closed">
+      <span class="closed__ic">${I("pause")}</span>
+      <h1 class="ea__h1">This form is not taking enquiries at the moment</h1>
+      <p class="ea__intro">Nothing has been sent from this page. You can still reach ${E(ctx.pack.org)} directly:</p>
+      <div class="reach reach--light">${reachRows(ctx)}</div>
+    </div>`;
+  function renderA(ctx) {
+    prep(ctx);
+    const v = ctx.view, closed = v === "closed", sent = v === "sent";
+    return `<div class="ea${closed ? " ea--closed" : ""}">
+      ${headA(ctx, closed)}
+      <div class="ea__form">${sent ? sentA(ctx) : closed ? closedA(ctx) : formA(ctx)}</div>
+      ${closed ? "" : moreA(ctx, sent)}
+    </div>${pby}${modal(ctx)}`;
+  }
+
+  // ---------- B. One question at a time ----------
+  const steps = (ctx) => (ctx.packKey === "school" ? ["grade", "start", "who", "reach", "more"] : ["need", "who", "reach", "more"]);
+  /** One question: q, help, body(), ans() for the thread, check(errors). */
+  function qDef(ctx, key) {
+    const v = ctx.state.v, p = ctx.packKey, o = ORG[p], N = ctx.N;
+    const emailHint = p === "school" ? "name@zedmail.co.zm" : "name@company.co.zm";
+    if (key === "need") return {
+      q: "What can we help you with?", help: "Pick the closest one. You can add details at the end.",
+      body: () => chips(ctx, "need", "What can we help you with?", NEEDS.map(([l, ic]) => [l, l, ic]), { tiles: 2, hideLegend: true }),
+      ans: () => v.need, check: (e) => { if (!v.need) e.need = "Pick one to continue."; },
+    };
+    if (key === "grade") return {
+      q: "Which grade would your child join?", help: `Our ${N.sectors} run from Baby class to Form 5.`,
+      body: () => gradeChips(ctx), ans: () => `${v.grade}, ${sectionOf(v.grade)}`, check: (e) => { if (!v.grade) e.grade = "Pick a grade to continue."; },
+    };
+    if (key === "start") return {
+      q: "When would they start?", help: "Terms start in January, May and September.",
+      body: () => chips(ctx, "start", "When would they start?", STARTS.map((x) => [x, x]), { hideLegend: true }),
+      ans: () => v.start, check: (e) => { if (!v.start) e.start = "Pick one to continue."; },
+    };
+    if (key === "who") return p === "school" ? {
+      q: "Who are we talking to?", help: "Your name, and your child's first name if you like.",
+      body: () => `<div class="fgrid">${field(ctx, "name", { label: "Your name", ac: "name", hint: "e.g. Patrick Chirwa", help: "Parent or guardian" })}${field(ctx, "child", { label: "Child's first name (optional)", hint: "e.g. Chanda" })}</div>`,
+      ans: () => (t(v.child) ? `${t(v.name)}, for ${t(v.child)}` : t(v.name)), check: (e) => { if (!t(v.name)) e.name = "Enter your name."; },
+    } : {
+      q: "Who are we talking to?", help: "So we know who to ask for when we reply.",
+      body: () => `<div class="fgrid">${field(ctx, "name", { label: "Your name", ac: "name", hint: "e.g. Mutale Bwalya" })}${field(ctx, "company", { label: "Company", ac: "organization", hint: "e.g. Chongwe Cold Chain" })}</div>`,
+      ans: () => `${t(v.name)}, ${t(v.company)}`, check: (e) => { if (!t(v.name)) e.name = "Enter your name."; if (!t(v.company)) e.company = "Enter your company name."; },
+    };
+    if (key === "reach") return {
+      q: "How should we reach you?", help: `We reply within ${within(o)}. ${o.hours}.`,
+      body: () => {
+        const tiles = chips(ctx, "reach", "How should we reach you?", REACH, { tiles: 3, hideLegend: true });
+        if (!v.reach) return tiles;
+        const em = (req) => field(ctx, "email", { label: req ? "Email" : "Email (optional)", type: "email", ac: "email", im: "email", hint: emailHint });
+        const ph = (label) => field(ctx, "phone", { label, type: "tel", ac: "tel-national", im: "tel", pre: "+260", hint: "97 555 0142" });
+        return tiles + `<div class="fgrid">${v.reach === "email" ? em(true) + ph("Phone (optional)") : ph(v.reach === "whatsapp" ? "WhatsApp number" : "Phone number") + em(false)}</div>`;
+      },
+      ans: () => (v.reach === "email" ? `Email to ${t(v.email)}` : `${v.reach === "whatsapp" ? "WhatsApp" : "A call"} on ${fullPhone(v.phone)}`),
+      check: (e) => {
+        if (!v.reach) { e.reach = "Pick how we should reach you."; return; }
+        if (v.reach === "email") { checkEmail(ctx, e, "Enter your email, so we can reply."); checkPhone(ctx, e, ""); }
+        else { checkPhone(ctx, e, v.reach === "whatsapp" ? "Enter your WhatsApp number." : "Enter your phone number, so we can call you."); checkEmail(ctx, e, ""); }
+      },
+    };
+    return {
+      q: "Anything else we should know?", help: "Optional. Then send it and we take it from there.",
+      body: () => field(ctx, "msg", { label: p === "school" ? "Your question (optional)" : "Your message (optional)", area: true, rows: 4, hint: p === "school" ? "e.g. transport, boarding or fees" : "e.g. the sites, the dates, the budget" }) + consentBox(ctx) + privacyLine() + honeypot,
+      ans: () => (t(v.msg) ? clip(t(v.msg), 90) : "Nothing else"), check: () => {},
+    };
+  }
+  function reachMenu(ctx) {
+    const s = ctx.state, o = ORG[ctx.packKey], open = s.menu === "reach";
+    const m = open ? `<div class="menu" role="menu" aria-label="Other ways to reach us" style="right:0;top:calc(100% + 8px)">
+      <button class="mi" role="menuitem" data-act="wa">${I("whatsapp")}<span class="mi__grow">WhatsApp<small class="mi__h">${E(o.whatsapp)}</small></span></button>
+      <button class="mi" role="menuitem" data-act="call">${I("phone")}<span class="mi__grow">Call us<small class="mi__h">${E(o.phone)}</small></span></button>
+      <button class="mi" role="menuitem" data-act="mail">${I("mail")}<span class="mi__grow">Email<small class="mi__h">${E(o.email)}</small></span></button>
+      <div class="msep"></div><div class="mi mi--title">${E(o.hours)}</div>
+    </div>` : "";
+    return `<div class="rel"><button type="button" class="btn btn--card cv__menu" data-act="menu" data-kind="reach" aria-haspopup="menu" aria-expanded="${open}" aria-label="Other ways to reach us" data-fk="reachmenu">${I("message")}<span class="cv__menu-l">Other ways to reach us</span>${I("chevDown")}</button>${m}</div>`;
+  }
+  function renderB(ctx) {
+    const s = prep(ctx), o = ORG[ctx.packKey], org = ctx.pack.org, view = ctx.view, keys = steps(ctx), w = words(ctx);
+    const done = view === "sent", busy = view === "sending", fail = view === "error";
+    const top = `<header class="cv__top">${mark(org, 48)}<div class="cv__id"><h1>${E(w.titleB)}</h1><p>${I("clock")}Replies within ${within(o)}, ${E(o.hoursShort)}</p></div>${reachMenu(ctx)}</header>`;
+    const page = (inner) => `<div class="pg--main"><div class="cv">${top}${inner}</div>${pby}</div>${modal(ctx)}`;
+    if (view === "closed") return page(`<section class="card cv__card"><div class="q__head">${mark(org, 40)}<h2 class="q__t">We are not taking enquiries here at the moment</h2></div><p class="q__help">Nothing has been sent from this page. You can still reach ${E(org)} directly.</p><div class="q__body"><div class="reach reach--light">${reachRows(ctx)}</div></div></section>`);
+    const cur = done ? keys.length : Math.min(s.step, keys.length - 1);
+    const log = keys.slice(0, cur).map((k, i) => {
+      const d = qDef(ctx, k);
+      return `<li class="log__q">${mark(org, 24)}<span>${E(d.q)}</span></li><li class="log__a">${done || busy ? "" : `<button type="button" class="log__chg" data-act="goto" data-step="${i}" data-fk="chg${i}" aria-label="Change your answer to: ${E(d.q)}">Change</button>`}<span class="bub">${E(d.ans())}</span></li>`;
+    }).join("");
+    let main;
+    if (done) {
+      const via = s.v.reach === "email" ? "by email" : s.v.reach === "call" ? "with a call" : "on WhatsApp";
+      main = `<div class="cv__done q--rule">
+        <span class="sent__ic">${I("check")}</span>
+        <h2 class="q__t" id="done-t" tabindex="-1">Sent. Thank you, ${E(first(s.v.name))}.</h2>
+        <p><b>${E(o.who)} will reply ${via} by ${at(o.respond)} today.</b> You do not need to do anything else.</p>
+        <div class="acts"><button type="button" class="btn btn--tertiary" data-act="again" data-fk="again">${I("plus")}Start a new enquiry</button></div>
+      </div>`;
+    } else {
+      const d = qDef(ctx, keys[cur]), lastStep = cur === keys.length - 1;
+      const go1 = lastStep ? (fail ? hero(ctx, "Try again", "refresh", "retry") : hero(ctx, "Send enquiry", "send", "next")) : hero(ctx, "Continue", "arrowRight", "next");
+      main = `<form class="q${s.anim ? " q--in" : ""}${cur ? " q--rule" : ""}" novalidate onsubmit="return false" aria-labelledby="q-t">
+        <div class="q__head">${mark(org, 40)}<h2 class="q__t" id="q-t" tabindex="-1">${E(d.q)}</h2></div>
+        <p class="q__help">${E(d.help)}</p>
+        <div class="q__body">
+          ${d.body()}
+          ${fail && lastStep ? failBanner("enquiry", true) : ""}
+          <div class="q__foot">${cur ? `<button type="button" class="btn btn--ghost" data-act="back" data-fk="qback"${busy ? " disabled" : ""}>${I("arrowLeft")}Back</button>` : ""}<span class="sp"></span>${go1}</div>
+        </div>
+      </form>`;
+    }
+    const restart = view === "form" && (cur > 0 || Object.keys(s.v).length) ? `<button type="button" class="btn btn--ghost btn--sm" data-act="restart" data-fk="restart">${I("undo")}Start over</button>` : "";
+    const prog = `<div class="cv__prog"><span class="cv__pt">${done ? "Sent" : `Question ${cur + 1} of ${keys.length}`}</span><span class="segbar" aria-hidden="true">${keys.map((k, i) => `<i${done || i <= cur ? ' class="on"' : ""}></i>`).join("")}</span>${restart}</div>`;
+    return page(`<section class="card cv__card" aria-label="Your enquiry">${prog}${log ? `<ol class="log" aria-label="Your answers so far">${log}</ol>` : ""}${main}</section>
+      <p class="cv__alt">Rather talk now? <button type="button" class="lnk" data-act="wa" data-fk="alt-wa">WhatsApp ${E(o.whatsapp)}</button></p>`);
+  }
+
+  // ---------- C. WhatsApp or a call back ----------
+  const waHero = () => `<button type="button" class="btn btn--hero btn--lg pc__wa" data-act="wa" data-fk="wa"><span class="btn__ic">${I("whatsapp")}</span>Chat on WhatsApp</button>`;
+  function whenText(ctx) {
+    const o = ORG[ctx.packKey], w = ctx.state.v.when || "asap";
+    if (w === "pm") return `We call between 14:00 and ${o.close} today.`;
+    if (w === "am") return `We call between ${o.open} and 12:00 on Wed 16 Dec.`;
+    return `We call by ${at(o.respond)} today.`;
+  }
+  function formC(ctx) {
+    const s = ctx.state, p = ctx.packKey, o = ORG[p], w = words(ctx), fail = ctx.view === "error", busy = ctx.view === "sending", call = s.path !== "email";
+    const nameHint = p === "school" ? "e.g. Patrick Chirwa" : "e.g. Mutale Bwalya";
+    const seg = `<div class="seg" role="group" aria-label="How we get back to you">${[["call", "Call me back", "phone"], ["email", "Email us", "mail"]].map(([k, l, ic]) => { const on = (call ? "call" : "email") === k; return `<button type="button" class="${on ? "on" : ""}" aria-pressed="${on}" data-act="path" data-v="${k}" data-fk="path-${k}"${busy ? " disabled" : ""}>${I(ic)}${l}</button>`; }).join("")}</div>`;
+    const grade = p === "school" ? field(ctx, "grade", { label: "Grade (optional)", groups: GRADES, hint: "Pick a grade" }) : "";
+    const F = call
+      ? field(ctx, "phone", { label: "Your phone number", type: "tel", ac: "tel-national", im: "tel", pre: "+260", hint: "97 555 0142" })
+        + field(ctx, "name", { label: "Your name", ac: "name", hint: nameHint })
+        + grade
+        + chips(ctx, "when", "When suits you?", WHEN, { def: "asap" })
+        + `<p class="pc__when">${I("clock")}<span>${E(whenText(ctx))}</span></p>`
+      : field(ctx, "name", { label: "Your name", ac: "name", hint: nameHint })
+        + field(ctx, "email", { label: "Email", type: "email", ac: "email", im: "email", hint: p === "school" ? "name@zedmail.co.zm" : "name@company.co.zm" })
+        + (p === "school" ? grade : field(ctx, "company", { label: "Company (optional)", ac: "organization", hint: "e.g. Chongwe Cold Chain" }))
+        + field(ctx, "msg", { label: "Your message (optional)", area: true, rows: 3, hint: p === "school" ? "e.g. transport, boarding or fees" : "e.g. what you need and where" })
+        + `<p class="pc__when">${I("clock")}<span>We reply by ${at(o.respond)} today.</span></p>`;
+    const btn = fail ? primary(ctx, "Try again", "refresh", "retry") : call ? primary(ctx, "Call me back", "phone", "callback") : primary(ctx, "Send message", "send", "sendmail");
+    return `<h1 class="pc__h1">${E(w.titleC)}</h1>
+      <p class="pc__sub">${E(w.subC)}</p>
+      ${waHero()}
+      <p class="pc__cap">Opens WhatsApp with a message to ${E(o.whatsapp)}</p>
+      <div class="pc__or"><span>or</span></div>
+      ${seg}
+      <form class="pc__f" novalidate onsubmit="return false" aria-label="${call ? "Ask for a call back" : "Send us an email"}">
+        ${F}
+        ${consentBox(ctx)}${privacyLine()}${honeypot}
+        ${fail ? failBanner(call ? "request" : "message") : ""}
+        ${fsum(ctx)}
+        ${btn}
+      </form>`;
+  }
+  const altWa = (o) => `<p class="pc__cap">Rather chat now? <button type="button" class="lnk" data-act="wa" data-fk="alt-wa">WhatsApp ${E(o.whatsapp)}</button></p>`;
+  function sentCallC(ctx) {
+    const s = ctx.state, p = ctx.packKey, o = ORG[p], ph = fullPhone(s.v.phone), w = s.v.when || "asap";
+    if (s.cancelled) return `<span class="done__ic done__ic--soft">${I("x")}</span>
+      <h1 class="pc__h1" id="done-t" tabindex="-1">Call cancelled</h1>
+      <p class="pc__sub">We will not call ${E(ph)}. Changed your mind?</p>
+      <div class="done__acts"><button type="button" class="btn btn--primary btn--lg" data-act="callAgain" data-fk="callAgain">${I("phone")}Ask for the call again</button></div>${altWa(o)}`;
+    const when = w === "pm" ? `between 14:00 and ${o.close} today` : w === "am" ? `on Wed 16 Dec, between ${o.open} and 12:00` : `by ${at(o.respond)} today`;
+    const note = s.noteOpen
+      ? `<div class="nbox">${field(ctx, "noteDraft", { label: "Note for the caller", area: true, rows: 3, max: 300, hint: p === "school" ? "e.g. please call after 16:00, I am at work until then" : "e.g. ask for Mutale, the office line is busy in the mornings" })}<div class="acts"><button type="button" class="btn btn--primary btn--sm" data-act="noteSave" data-fk="noteSave">Save note</button><button type="button" class="btn btn--ghost btn--sm" data-act="noteCancel" data-fk="noteCancel">Cancel</button></div></div>`
+      : s.note ? `<div class="nshow"><span class="nshow__ic">${I("pencil")}</span><span class="nshow__t"><b>Your note for the caller</b>${E(s.note)}</span><button type="button" class="btn btn--ghost btn--sm" data-act="noteOpen" data-fk="noteEdit" aria-label="Edit your note for the caller">Edit</button></div>` : "";
+    return `<span class="done__ic">${I("phone")}</span>
+      <h1 class="pc__h1" id="done-t" tabindex="-1">We will call you ${E(when)}</h1>
+      <p class="pc__sub">On ${E(ph)}. The call comes from ${E(o.phone)}, so you know it is us.</p>
+      ${note}
+      <div class="done__acts">
+        ${s.noteOpen || s.note ? "" : `<button type="button" class="btn btn--tertiary" data-act="noteOpen" data-fk="noteOpen">${I("pencil")}Add a note for the caller</button>`}
+        <button type="button" class="btn btn--ghost" data-act="changeNumber" data-fk="changeNumber">Change the number</button>
+        <button type="button" class="btn btn--danger" data-act="cancelOpen" data-fk="cancelOpen">Cancel the call</button>
+      </div>${altWa(o)}`;
+  }
+  function sentMailC(ctx) {
+    const o = ORG[ctx.packKey];
+    return `<span class="done__ic">${I("mail")}</span>
+      <h1 class="pc__h1" id="done-t" tabindex="-1">We will reply by ${at(o.respond)} today</h1>
+      <p class="pc__sub">To ${E(t(ctx.state.v.email))}. A copy of your message is on its way there now.</p>
+      <div class="done__acts"><button type="button" class="btn btn--ghost" data-act="again" data-fk="again">Send another message</button></div>${altWa(o)}`;
+  }
+  function closedC(ctx) {
+    const o = ORG[ctx.packKey];
+    return `<h1 class="pc__h1">Not taking requests here right now</h1>
+      <p class="pc__sub">Nothing has been sent from this page. You can still reach ${E(ctx.pack.org)} on WhatsApp or by phone.</p>
+      ${waHero()}
+      <p class="pc__cap">${E(o.hours)}</p>
+      <button type="button" class="btn btn--tertiary btn--lg pc__go" data-act="call" data-fk="r-call">${I("phone")}Call ${E(o.phone)}</button>`;
+  }
+  function renderC(ctx) {
+    const s = prep(ctx), o = ORG[ctx.packKey], org = ctx.pack.org, v = ctx.view;
+    const head = `<div class="pc__org">${mark(org, 40)}<div><b>${E(org)}</b><small>${I("clock")}Replies within ${within(o)}</small></div></div>`;
+    const body = v === "closed" ? closedC(ctx) : v === "sent" ? (s.path === "email" ? sentMailC(ctx) : sentCallC(ctx)) : formC(ctx);
+    return `<div class="pg--main"><div class="pc"><section class="card pc__card">${head}${body}</section></div>${pby}</div>${modal(ctx)}`;
+  }
+
+  // ---------- actions ----------
+  function submit(ctx) {
+    const s = ctx.state;
+    if (ctx.view === "sending") return false;
+    const e = validate(ctx);
+    s.err = e; s.submitted = true;
+    if (Object.keys(e).length) { s.focusTo = "@bad"; return true; }
+    go(ctx, "sending", { err: {}, submitted: false });
+    return false;
+  }
+  const A = {
+    send(el, ctx) { return submit(ctx); },
+    next(el, ctx) {
+      const s = ctx.state, keys = steps(ctx);
+      if (ctx.view === "sending") return false;
+      const e = validateB(ctx);
+      s.err = e;
+      if (Object.keys(e).length) { s.submitted = true; s.focusTo = "@bad"; return true; }
+      s.submitted = false; s.touched = {};
+      if (s.step < keys.length - 1) { s.step += 1; s.anim = true; s.focusTo = "q-t"; return true; }
+      go(ctx, "sending");
+      return false;
+    },
+    back(el, ctx) { const s = ctx.state; if (s.step > 0) Object.assign(s, { step: s.step - 1, err: {}, submitted: false, anim: true, focusTo: "q-t" }); },
+    goto(el, ctx) { Object.assign(ctx.state, { step: +el.dataset.step, err: {}, submitted: false, anim: true, focusTo: "q-t" }); },
+    restart(el, ctx) {
+      const s = ctx.state, snap = { v: clone(s.v), step: s.step };
+      Object.assign(s, { v: {}, step: 0, err: {}, submitted: false, anim: true, focusTo: "q-t" });
+      ctx.toast("Answers cleared", { undo: () => { s.v = snap.v; s.step = snap.step; } });
+    },
+    callback(el, ctx) { ctx.state.path = "call"; return submit(ctx); },
+    sendmail(el, ctx) { ctx.state.path = "email"; return submit(ctx); },
+    retry(el, ctx) { if (ctx.opt === "b") { go(ctx, "sending"); return false; } return submit(ctx); },
+    path(el, ctx) { Object.assign(ctx.state, { path: el.dataset.v, err: {}, submitted: false }); },
+    privacy(el, ctx) { const s = ctx.state; s.modal = "privacy"; s.ret = el.dataset.fk || null; },
+    closeModal(el, ctx) { ctx.state.modal = null; },
+    addOpen(el, ctx) { const s = ctx.state; s.modal = "add"; s.ret = "add"; s.v.addDraft = ""; delete s.err.addDraft; },
+    addSave(el, ctx) {
+      const s = ctx.state, x = t(s.v.addDraft);
+      if (!x) { s.err.addDraft = "Write what you would like to add, or cancel."; s.focusTo = "f-addDraft"; return true; }
+      s.added.push({ at: "10:42", text: x }); s.modal = null; delete s.err.addDraft;
+      ctx.toast("Added to your enquiry", { undo: () => { s.added.pop(); } });
+    },
+    noteOpen(el, ctx) { const s = ctx.state; s.noteOpen = true; s.v.noteDraft = s.note || ""; delete s.err.noteDraft; s.focusTo = "f-noteDraft"; },
+    noteCancel(el, ctx) { const s = ctx.state; s.noteOpen = false; s.focusTo = s.note ? "fk:noteEdit" : "fk:noteOpen"; },
+    noteSave(el, ctx) {
+      const s = ctx.state, x = t(s.v.noteDraft);
+      if (!x) { s.err.noteDraft = "Write a note, or cancel."; s.focusTo = "f-noteDraft"; return true; }
+      const prev = s.note;
+      Object.assign(s, { note: x, noteOpen: false, focusTo: "fk:noteEdit" });
+      ctx.toast(prev ? "Note updated" : "Note added for the caller", { undo: () => { s.note = prev; } });
+    },
+    changeNumber(el, ctx) { go(ctx, "form", { path: "call", focusTo: "f-phone" }); return false; },
+    cancelOpen(el, ctx) { const s = ctx.state; s.modal = "cancel"; s.ret = "cancelOpen"; },
+    cancelConfirm(el, ctx) {
+      const s = ctx.state;
+      Object.assign(s, { modal: null, ret: null, cancelled: true, focusTo: "done-t" });
+      ctx.toast("Call cancelled", { undo: () => { s.cancelled = false; } });
+    },
+    callAgain(el, ctx) { Object.assign(ctx.state, { cancelled: false, focusTo: "done-t" }); ctx.toast("Call booked again"); },
+    again(el, ctx) {
+      const path = ctx.state.path;
+      go(ctx, "form", { v: {}, err: {}, touched: {}, submitted: false, step: 0, added: [], note: "", noteOpen: false, cancelled: false, flow: false, focusTo: ctx.opt === "b" ? "q-t" : ctx.opt === "c" && path !== "email" ? "f-phone" : "f-name" });
+      return false;
+    },
+    menu(el, ctx) { const s = ctx.state, k = el.dataset.kind; s.menu = s.menu === k ? null : k; s.menuKb = !!s.menu; },
+    wa(el, ctx) { const o = ORG[ctx.packKey]; ctx.toast(el.dataset.with ? `Opens WhatsApp with your answers, ready to send to ${o.whatsapp}` : `Opens WhatsApp with a message to ${o.whatsapp}`); return false; },
+    call(el, ctx) { ctx.toast(`Opens your phone to call ${ORG[ctx.packKey].phone}`); return false; },
+    mail(el, ctx) { ctx.toast(`Opens a new email to ${ORG[ctx.packKey].email}`); return false; },
+    site(el, ctx) { ctx.toast(`Goes back to ${ORG[ctx.packKey].web}`); return false; },
+    sample(el, ctx) {
+      const s = ctx.state, v = clone(SAMPLE[ctx.packKey]), lastStep = steps(ctx).length - 1;
+      if (ctx.view !== "form") { go(ctx, "form", { v, err: {}, touched: {}, submitted: false, step: lastStep, added: [], cancelled: false, flow: false }); ctx.toast("Sample answers filled in"); return false; }
+      const snap = { v: clone(s.v), step: s.step };
+      Object.assign(s, { v, err: {}, touched: {}, submitted: false });
+      if (ctx.opt === "b") Object.assign(s, { step: lastStep, anim: true });
+      ctx.toast("Sample answers filled in", { undo: () => { s.v = snap.v; s.step = snap.step; } });
+    },
+  };
+  const actions = {};
+  for (const [k, fn] of Object.entries(A)) {
+    actions[k] = (el, ctx, ev) => {
+      const hadMenu = !!ctx.state.menu;
+      if (k !== "menu") ctx.state.menu = null;
+      const r = fn(el, ctx, ev);
+      return r !== false || hadMenu;
+    };
+  }
+  // typing: keep the answer, update the counter and the field's own error in place (no redraw)
+  actions.f = (el, ctx) => {
+    const k = el.dataset.k;
+    ctx.state.v[k] = el.value;
+    const c = document.querySelector(`#stage [data-cnt="${k}"]`);
+    if (c) c.textContent = `${num(el.value.length)} / ${num(+el.getAttribute("maxlength") || 1500)}`;
+    refresh(ctx, k, el.tagName === "SELECT");
+    return false;
+  };
+  actions.pick = (el, ctx) => { const s = ctx.state; s.v[el.dataset.k] = el.value; delete s.err[el.dataset.k]; return true; };
+  actions.consent = (el, ctx) => { ctx.state.v.consent = el.checked; return false; };
+  actions.__escape = (el, ctx) => {
+    const s = ctx.state;
+    if (s.menu) { s.menu = null; s.focusTo = "fk:reachmenu"; return true; }
+    if (s.modal) { s.modal = null; return true; }
+    return false;
+  };
+  actions.__click = (el, ctx, ev) => {
+    const s = ctx.state;
+    let r = false;
+    if (s.menu && !ev.target.closest(".menu")) { s.menu = null; r = true; }
+    if (s.modal && ev.target.classList && ev.target.classList.contains("scrim")) { s.modal = null; r = true; }
+    return r;
+  };
+
+  function mounted(ctx) {
+    const s = ctx.state, stage = document.getElementById("stage"), m = stage.querySelector(".eqm");
+    s.anim = false;
+    let target = null;
+    if (s.focusTo) {
+      const f = s.focusTo;
+      s.focusTo = null;
+      target = f === "@bad" ? stage.querySelector(".pf.bad .pf__i, .cx.bad input") : f.startsWith("fk:") ? stage.querySelector(`[data-fk="${f.slice(3)}"]`) : document.getElementById(f);
+    } else if (m && !m.contains(document.activeElement)) {
+      target = m.querySelector(".pf__i") || m.querySelector('[data-fk="dlg-keep"]') || m.querySelector(".dlg__x");
+    } else if (!m && s.ret) {
+      target = stage.querySelector(`[data-fk="${s.ret}"]`);
+      s.ret = null;
+    }
+    if (target) {
+      target.focus({ preventScroll: true });
+      const r = target.getBoundingClientRect();
+      if (r.top < 70 || r.bottom > innerHeight - 20) target.scrollIntoView({ block: "center" });
+    }
+    if (s.menu && s.menuKb) { s.menuKb = false; const it = stage.querySelector('.menu [role="menuitem"]'); if (it) it.focus({ preventScroll: true }); }
+    document.documentElement.style.overflow = s.modal ? "hidden" : "";
+    // a real send: Sending for a moment, then Sent
+    if (ctx.view === "sending" && s.flow && !s.timer) {
+      s.timer = true;
+      const mine = s;
+      setTimeout(() => { if (ctx.state === mine && ctx.view === "sending") go(ctx, mine.fail ? "error" : "sent", { focusTo: "done-t", timer: false }); }, 1200);
+    }
+  }
+
+  const tools = `<span class="ntools"><button class="nlink" data-act="sample">Fill in sample answers</button><button class="nlink" data-act="__theme">Switch light or dark</button></span>`;
+  const ctx = BR.options({
+    title: "Enquiry form",
+    shell: false,
+    packs: ["b2b", "school"],
+    pick: "a",
+    chosen: ["c"],
+    decision: "<b>C, WhatsApp or a call back</b>, as the public enquiry form of every organisation.",
+    views: [{ key: "form", label: "Form" }, { key: "sending", label: "Sending" }, { key: "sent", label: "Sent" }, { key: "error", label: "Error" }, { key: "closed", label: "Closed" }],
+    state: (p) => { const c = carry; carry = null; return c && c.pack === p ? c : base(); },
+    options: [
+      {
+        key: "a", label: "A. Branded split page", render: renderA,
+        note: (c) => `<b>A. Branded split page.</b> The organisation on the left: who they are, when they reply (a time, not "one working day"), what happens next and other ways to reach them. The form on the right needs an email or a phone number, not both; on a phone the left side becomes a short header and the rest moves under the form. Try Send with empty fields, then fill in sample answers, send, and add something you forgot. New: the reply-by time on the ${E(c.N.lead)} (from the team's response time in Settings), a public profile for the form (phone, email, website, hours), a copy of the ${c.packKey === "school" ? E(c.N.lead) : "enquiry"} by email or SMS${c.packKey === "school" ? `, and the grade and start date in the notes with "Chirwa family" as the ${E(c.N.account)}` : ""}. ${tools}`,
+      },
+      {
+        key: "b", label: "B. One question at a time", render: renderB,
+        note: (c) => `<b>B. One question at a time.</b> A short conversation for a phone: ${c.packKey === "school" ? "the grade, the start date, who you are" : "what you need, who you are"}, how to reach you (WhatsApp, a call or email), then anything else. Each answer drops into the thread as a reply you can change, and most answers are a tap, not typing. Try Continue without picking, change an earlier answer, Start over (with Undo), and the "Other ways to reach us" menu. New: ${c.packKey === "school" ? `the grade and start date in the notes` : `the choices come from the organisation's ${E(c.N.products)}`}, and the way they want a reply is kept on the ${E(c.N.lead)}. ${tools}`,
+      },
+      {
+        key: "c", label: "C. WhatsApp or a call back", render: renderC,
+        note: (c) => `<b>C. WhatsApp or a call back.</b> A light card for someone who scanned a QR code: WhatsApp first (the organisation's connected number), then "call me back" with only a number, a name and a time, or a short email form. After asking for a call you can add a note for the caller, change the number or cancel the call (with Undo). New: phone without email, the call time as a call task for the ${E(c.N.lead)}'s owner, and changing or cancelling from the confirmation. ${tools}`,
+      },
+    ],
+    why: {
+      shot: "current/enquiry.jpg",
+      problems: [
+        "<b>Nobody can tell whose form it is.</b> The organisation's name is a 12px grey line above the title, with no initials or logo, no header and no footer. The browser tab says \"Get in touch\" for every organisation (the page title is fixed), so a shared link or a scanned QR code never names who you are writing to.",
+        "<b>No way back and no other way in.</b> There is no link to the organisation's website and no WhatsApp or phone number, even when a WhatsApp number is connected. The closed notice says \"Please contact them directly\" without saying how.",
+        "<b>The reply promise is typed into the page.</b> \"Within one working day\" is the same for every organisation and tied to nothing: intake never sets the lead's reply-by time (it stays empty, and the assign step says the first-response timer \"fills in later\"), while the team's own response time in Settings defaults to 60 minutes.",
+        "<b>Business words for every organisation.</b> Company is required and the email is a \"Work email\", so a parent writing to a school has to invent a company, and a school cannot ask for the grade or the start date.",
+        "<b>Email is required, phone is optional.</b> A visitor on a phone who would rather be called or answered on WhatsApp cannot send without an email, although intake accepts a lead with only a phone number.",
+        "<b>No consent or privacy wording.</b> Nothing says how the details are used or offers news, unlike the /f forms, which have a consent question and send a thank-you by SMS and email.",
+        "<b>The thank-you is a dead end.</b> \"Thanks, we have your message\" with no name, no reply time, no copy of what was sent and nothing to do next, and keyboard focus is lost when the form disappears.",
+        "<b>It looks unfinished.</b> A white card on a white page has no edge and floats mid-screen; Send is a lime pill without its black icon circle; the message box has a fixed label while the other fields float, and its error is not tied to it (no aria-invalid or aria-describedby); the phone field has no +260 prefix.",
+      ],
+      keeps: "the organisation's own address (/enquiry?org=&lt;slug&gt;), the same intake (a Website form lead on /leads, merged into an open one from the same email or phone), the hidden honeypot field and the limit of 5 sends per 10 minutes, the server's field messages, pill fields with floating labels, one lime hero button, the closed notice in place of the form, and the Form, Sending, Sent, Error and Closed states (State buttons above).",
+      pick: "<b>A. Branded split page.</b> It answers what a visitor wants to know before typing (whose form this is, when they will hear back, how else to reach them), works for every organisation whether or not WhatsApp is connected, and on a phone it is still a short header and the form. C is the better page behind a poster or QR code at an event, and B suits a longer admissions form.",
+    },
+    actions,
+    mounted,
+  });
+
+  // leaving a field: tidy a phone number, and flag a wrong value (in place, no redraw)
+  document.addEventListener("focusout", (ev) => {
+    const el = ev.target;
+    if (!el.matches || !el.matches("#stage input.pf__i[data-k], #stage textarea.pf__i[data-k]")) return;
+    const s = ctx.state, k = el.dataset.k;
+    if (k === "phone" && phoneDigits(el.value)) { const f = phoneFmt(el.value); if (f !== el.value) { el.value = f; s.v.phone = f; } }
+    s.touched[k] = true;
+    refresh(ctx, k, true);
+  });
+  document.addEventListener("keydown", (ev) => {
+    // a dialog keeps Tab inside it
+    if (ev.key === "Tab") {
+      const m = document.querySelector("#stage .eqm");
+      if (!m) return;
+      const f = [...m.querySelectorAll("button, [href], input, select, textarea")].filter((x) => !x.disabled && x.offsetParent !== null);
+      if (!f.length) return;
+      const a = f[0], z = f[f.length - 1];
+      if (!m.contains(document.activeElement)) { ev.preventDefault(); a.focus(); }
+      else if (ev.shiftKey && document.activeElement === a) { ev.preventDefault(); z.focus(); }
+      else if (!ev.shiftKey && document.activeElement === z) { ev.preventDefault(); a.focus(); }
+      return;
+    }
+    // arrow keys move through an open menu
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      const menu = document.querySelector("#stage .menu");
+      if (!menu) return;
+      const items = [...menu.querySelectorAll('[role="menuitem"]')];
+      const i = items.indexOf(document.activeElement);
+      if (i < 0 && !(ev.target.closest && ev.target.closest('[data-act="menu"]'))) return;
+      ev.preventDefault();
+      items[i < 0 ? 0 : (i + (ev.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+    }
+  });
+})();
+</script>
+</body>
+</html>
