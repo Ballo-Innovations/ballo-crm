@@ -35,6 +35,10 @@ export const PAGE_SETTINGS: Record<string, PageSettingsTab[]> = {
     { key: "comms", label: "Messaging rules" },
     { key: "dnc", label: "Do not contact" },
   ],
+  "/templates": [
+    { key: "comms", label: "Messaging rules" },
+    { key: "whatsapp", label: "WhatsApp" },
+  ],
   "/intelligence": [
     { key: "rules", label: "Recommendations" },
     { key: "sectors", label: "Sectors" },
@@ -52,6 +56,7 @@ export const PAGE_SETTINGS_TITLE: Record<string, string> = {
   "/accounts": "Accounts",
   "/engagement": "Communications",
   "/messages": "Messages",
+  "/templates": "Templates",
   "/intelligence": "Intelligence",
   "/records": "Record",
 };

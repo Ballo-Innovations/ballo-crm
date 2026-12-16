@@ -731,3 +731,218 @@ export function testEmailFor(
     ...(t.design ? { html: emailHtml(mergeDesign(t.design, context).blocks, t.design.style) } : {}),
   };
 }
+
+/** A new block for the designer. Text starts in plain words the writer changes. */
+export function newEmailBlock(type: EmailBlockType): EmailBlock {
+  const id = newId();
+  switch (type) {
+    case "heading":
+      return { id, type, text: "Hello {{contact_first_name}}", level: 2, align: "left" };
+    case "text":
+      return { id, type, text: "Write something worth reading.", align: "left" };
+    case "button":
+      return { id, type, text: "Book a time", href: "{{meeting_link}}", align: "left" };
+    case "image":
+      return { id, type, src: "", text: "", align: "center" };
+    case "columns":
+      return { id, type, left: "Left column", right: "Right column" };
+    case "divider":
+      return { id, type };
+    case "spacer":
+      return { id, type, height: 24 };
+    case "social":
+      return { id, type, text: "Facebook, LinkedIn", align: "center" };
+  }
+}
+
+// ---------- The editor's draft ----------
+
+export type DraftButton = { type: "QUICK_REPLY" | "URL"; text: string; url: string };
+
+/** A template as the editor holds it while it is written: every part as text. */
+export type TemplateDraft = {
+  /** null for a new template (or a copy not added yet). */
+  id: string | null;
+  name: string;
+  channel: TemplateChannel;
+  subject: string;
+  body: string;
+  stageKey: string | null;
+  purpose: string | null;
+  language: string;
+  /** A designed email's blocks; null writes a plain email. */
+  design: EmailDesign | null;
+  /** Meta's name for it, kept as it was. */
+  waName: string | null;
+  waCategory: "" | "UTILITY" | "MARKETING";
+  waHeader: string;
+  waFooter: string;
+  waButtons: DraftButton[];
+};
+
+type DraftSource = {
+  id: string;
+  name: string;
+  channel: TemplateChannel;
+  subject: string | null;
+  body: string;
+  stageKey: string | null;
+  purpose: string | null;
+  language: string;
+  design: EmailDesign | null;
+  waName: string | null;
+  waCategory: string | null;
+  waHeader: string | null;
+  waFooter: string | null;
+  waButtons: readonly { type: "QUICK_REPLY" | "URL"; text: string; url?: string }[] | null;
+};
+
+/** A new template's draft on a channel, optionally offered at a stage. */
+export function blankDraft(
+  channel: TemplateChannel,
+  over: Partial<Omit<TemplateDraft, "id">> = {},
+): TemplateDraft {
+  return {
+    id: null,
+    name: "",
+    channel,
+    subject: "",
+    body: "",
+    stageKey: null,
+    purpose: null,
+    language: "en",
+    design: null,
+    waName: null,
+    waCategory: "",
+    waHeader: "",
+    waFooter: "",
+    waButtons: [],
+    ...over,
+  };
+}
+
+const category = (c: string | null): TemplateDraft["waCategory"] =>
+  c === "UTILITY" || c === "MARKETING" ? c : "";
+
+/** A saved template as a draft to edit. */
+export function draftOf(t: DraftSource): TemplateDraft {
+  return {
+    id: t.id,
+    name: t.name,
+    channel: t.channel,
+    subject: t.subject ?? "",
+    body: t.body,
+    stageKey: t.stageKey,
+    purpose: t.purpose,
+    language: t.language,
+    design: t.design ? structuredClone(t.design) : null,
+    waName: t.waName,
+    waCategory: category(t.waCategory),
+    waHeader: t.waHeader ?? "",
+    waFooter: t.waFooter ?? "",
+    waButtons: (t.waButtons ?? []).map((b) => ({ type: b.type, text: b.text, url: b.url ?? "" })),
+  };
+}
+
+/** Duplicate: the same template as a new draft, named "(copy)" so it is free on its channel. */
+export function copyDraft(t: DraftSource, takenOnChannel: readonly string[]): TemplateDraft {
+  return { ...draftOf(t), id: null, name: copyName(t.name, takenOnChannel), waName: null };
+}
+
+/** What Save sends: the fields as text, the design and the buttons as JSON. */
+export function draftInput(d: TemplateDraft): Record<string, string> {
+  const wa = d.channel === TemplateChannel.WHATSAPP;
+  const design = d.channel === TemplateChannel.EMAIL ? d.design : null;
+  return {
+    name: d.name.trim(),
+    channel: d.channel,
+    subject: d.channel === TemplateChannel.SMS ? "" : d.subject.trim(),
+    body: design ? designText(design) : d.body.trim(),
+    stageKey: d.stageKey ?? "",
+    purpose: d.purpose ?? "",
+    language: d.language,
+    design: design ? JSON.stringify(design) : "",
+    waName: wa ? (d.waName ?? "") : "",
+    waCategory: wa ? d.waCategory : "",
+    waHeader: wa ? d.waHeader.trim() : "",
+    waFooter: wa ? d.waFooter.trim() : "",
+    waButtons: wa
+      ? JSON.stringify(
+          d.waButtons.map((b) =>
+            b.type === "URL"
+              ? { type: b.type, text: b.text.trim(), url: b.url.trim() }
+              : { type: b.type, text: b.text.trim() },
+          ),
+        )
+      : "",
+  };
+}
+
+/** True when saving would change nothing: what the editor asks before it closes. */
+export function sameDraft(a: TemplateDraft, b: TemplateDraft): boolean {
+  return JSON.stringify(draftInput(a)) === JSON.stringify(draftInput(b));
+}
+
+/**
+ * Meta approved the words it reviewed: changing them sends a WhatsApp template back for review
+ * (updateTemplate does this). The editor says so before the save.
+ */
+export function metaWordsChanged(
+  d: TemplateDraft,
+  t: Pick<DraftSource, "channel" | "body" | "waHeader" | "waFooter" | "waButtons"> & {
+    waStatus: MetaState;
+  },
+): boolean {
+  if (t.channel !== TemplateChannel.WHATSAPP || d.channel !== TemplateChannel.WHATSAPP)
+    return false;
+  if (t.waStatus === "NOT_SUBMITTED") return false;
+  return (
+    d.body.trim() !== t.body.trim() ||
+    d.waHeader.trim() !== (t.waHeader ?? "").trim() ||
+    d.waFooter.trim() !== (t.waFooter ?? "").trim() ||
+    buttonsKey(d.waButtons) !== buttonsKey(t.waButtons)
+  );
+}
+
+function buttonsKey(
+  buttons: readonly { type: "QUICK_REPLY" | "URL"; text: string; url?: string }[] | null,
+): string {
+  return JSON.stringify(
+    (buttons ?? []).map((b) => [b.type, b.text.trim(), b.type === "URL" ? (b.url ?? "").trim() : ""]),
+  );
+}
+
+export type DraftErrors = Partial<Record<"name" | "subject" | "body" | "buttons", string>>;
+
+/**
+ * The editor's checks before it saves, in the server's words (templateInputSchema checks
+ * again). `others` are the organisation's other templates, for the name.
+ */
+export function draftErrors(
+  d: TemplateDraft,
+  others: readonly { id: string; channel: TemplateChannel; name: string }[],
+  channelLabel: string,
+): DraftErrors {
+  const e: DraftErrors = {};
+  const name = d.name.trim();
+  if (!name) e.name = "Give the template a name.";
+  else if (name.length > NAME_MAX) e.name = "Keep the name under 80 characters.";
+  else if (
+    others.some(
+      (t) =>
+        t.id !== d.id && t.channel === d.channel && t.name.trim().toLowerCase() === name.toLowerCase(),
+    )
+  )
+    e.name = `Another ${channelLabel} template is called this.`;
+  if (d.channel === TemplateChannel.EMAIL && !d.subject.trim())
+    e.subject = "Give the email a subject.";
+  const body = d.channel === TemplateChannel.EMAIL && d.design ? designText(d.design) : d.body;
+  if (!body.trim()) e.body = "Write the message.";
+  else if (d.channel === TemplateChannel.SMS && body.trim().length > 480)
+    e.body = "Keep an SMS under 480 characters.";
+  else if (d.channel === TemplateChannel.WHATSAPP && body.trim().length > 1024)
+    e.body = "Keep the message under 1,024 characters.";
+  if (d.channel === TemplateChannel.WHATSAPP && d.waButtons.some((b) => !b.text.trim()))
+    e.buttons = "Name every button, or remove the empty one.";
+  return e;
+}

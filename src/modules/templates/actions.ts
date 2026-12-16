@@ -25,7 +25,12 @@ import {
   sendTestEmail,
   submitWhatsAppTemplate,
 } from "./library";
-import { listComposerTemplates, resolveTemplate, TEMPLATE_MANAGERS } from "./queries";
+import {
+  listComposerTemplates,
+  resolveTemplate,
+  TEMPLATE_MANAGERS,
+  toTemplateRow,
+} from "./queries";
 
 export type ActionResult<T> = { ok: true; data: T } | ({ ok: false } & ErrorBody);
 
@@ -47,16 +52,17 @@ async function run<T>(
   }
 }
 
+/** Adds a template; returns it as saved (its approval depends on the writer and the rules). */
 export async function createTemplateAction(input: Record<string, string>) {
-  return run(async (user) => (await createTemplate(user, input)).id);
+  return run(async (user) => toTemplateRow(await createTemplate(user, input)));
 }
 
 export async function updateTemplateAction(id: string, input: Record<string, string>) {
-  return run(async (user) => (await updateTemplate(user, id, input)).id);
+  return run(async (user) => toTemplateRow(await updateTemplate(user, id, input)));
 }
 
 export async function setTemplateActiveAction(id: string, active: boolean) {
-  return run(async (user) => (await setTemplateActive(user, id, active)).active);
+  return run(async (user) => toTemplateRow(await setTemplateActive(user, id, active)));
 }
 
 export async function deleteTemplateAction(id: string) {
@@ -65,7 +71,7 @@ export async function deleteTemplateAction(id: string) {
 
 /** Undo after Delete: the template comes back as it was. */
 export async function restoreTemplateAction(id: string) {
-  return run(async (user) => (await restoreTemplate(user, id)).id);
+  return run(async (user) => toTemplateRow(await restoreTemplate(user, id)));
 }
 
 /** The starter set in the organisation's words (its pack's templates, or the general ones). */

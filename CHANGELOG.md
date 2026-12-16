@@ -16,6 +16,18 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- Templates as one tidy list (option A): grouped by channel, it fits the card at every width.
+  Each row reads the message in words, with its personal fields as chips in the organisation's
+  words ("First name", never `{{first_name}}`), where it is offered, its reply rate, the on/off
+  switch and, for WhatsApp, Meta's verdict. Search names and words; filter by channel, stage,
+  campaign and status; "Show them" lists what waits on you (approvals, Meta). Opening a template
+  shows it filled in for a real record ("Preview as"), its details and the sequences and
+  campaigns that use it; Edit opens the editor with a live preview beside it. The email block
+  designer, SMS and WhatsApp editors and Meta checks from Content studio are the editors now.
+  Undo after switching, deleting or adding. Template names are unique per channel, so the
+  channel is no longer typed into them (migration; seeded and starter names lose their
+  "SMS:", "WhatsApp:" and "Email:" prefix, existing rows keep theirs).
+
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on
   /kit). The choice is kept in the URL as `?layout=`.

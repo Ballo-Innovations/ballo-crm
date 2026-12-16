@@ -4,13 +4,19 @@ import { resolveVocabulary } from "@/modules/industry/service";
 import { DEFAULT_STYLE } from "@/modules/studio/service";
 
 import {
+  EMAIL_BLOCK_TYPES,
   MERGE_FIELDS,
   NO_FILTER,
   STARTER_TEMPLATES,
+  blankDraft,
+  copyDraft,
   copyName,
   designFromLegacy,
   designFromText,
   designText,
+  draftErrors,
+  draftInput,
+  draftOf,
   fillText,
   filledParts,
   filterTemplates,
@@ -19,12 +25,15 @@ import {
   mergeDesign,
   mergeFieldLabels,
   mergeTemplate,
+  metaWordsChanged,
   missingFields,
   needsWhy,
   needsYou,
+  newEmailBlock,
   placeholdersIn,
   playTitleIn,
   replyRate,
+  sameDraft,
   smsSize,
   smsSizeLabel,
   sortTemplates,
@@ -41,7 +50,7 @@ import {
   withoutChannel,
   type EmailDesign,
 } from "./service";
-import { templateInputSchema } from "./types";
+import { emailBlockSchema, templateInputSchema } from "./types";
 
 // E14-04: the merge function and the rules around it.
 const FULL = {
@@ -649,5 +658,146 @@ describe("a test email to yourself", () => {
     expect(mail.subject).toBe("[Test] For Your company");
     expect(mail.html).toContain("&lt;b&gt;Hi&lt;/b&gt; Natasha");
     expect(mail.html).toContain('href="https://example.com/book"');
+  });
+});
+
+describe("the editor's draft", () => {
+  const saved = {
+    id: "t1",
+    name: "First hello",
+    channel: "WHATSAPP" as const,
+    subject: null,
+    body: "Hello {{contact_first_name}}, how can we help?",
+    stageKey: "QUALIFY",
+    purpose: "new_leads",
+    language: "en",
+    design: null,
+    waName: "first_hello",
+    waCategory: "MARKETING",
+    waHeader: "Welcome",
+    waFooter: null,
+    waButtons: [
+      { type: "QUICK_REPLY" as const, text: "Call me" },
+      { type: "URL" as const, text: "Book", url: "https://example.com/book" },
+    ],
+  };
+
+  it("starts a new template empty on the channel picked, with a stage when given", () => {
+    expect(blankDraft("SMS", { stageKey: "PROPOSE" })).toEqual({
+      id: null,
+      name: "",
+      channel: "SMS",
+      subject: "",
+      body: "",
+      stageKey: "PROPOSE",
+      purpose: null,
+      language: "en",
+      design: null,
+      waName: null,
+      waCategory: "",
+      waHeader: "",
+      waFooter: "",
+      waButtons: [],
+    });
+  });
+
+  it("sends a saved template back unchanged, keeping Meta's name", () => {
+    expect(draftInput(draftOf(saved))).toEqual({
+      name: "First hello",
+      channel: "WHATSAPP",
+      subject: "",
+      body: "Hello {{contact_first_name}}, how can we help?",
+      stageKey: "QUALIFY",
+      purpose: "new_leads",
+      language: "en",
+      design: "",
+      waName: "first_hello",
+      waCategory: "MARKETING",
+      waHeader: "Welcome",
+      waFooter: "",
+      waButtons: JSON.stringify([
+        { type: "QUICK_REPLY", text: "Call me" },
+        { type: "URL", text: "Book", url: "https://example.com/book" },
+      ]),
+    });
+    expect(templateInputSchema.safeParse(draftInput(draftOf(saved))).success).toBe(true);
+  });
+
+  it("drops the parts another channel does not have", () => {
+    const sms = { ...draftOf(saved), channel: "SMS" as const, subject: "Ignored" };
+    const input = draftInput(sms);
+    expect([input.subject, input.waName, input.waCategory, input.waHeader, input.waButtons]).toEqual(
+      ["", "", "", "", ""],
+    );
+  });
+
+  it("sends a designed email's words as its body, and its blocks as JSON", () => {
+    const design: EmailDesign = {
+      style: { ...DEFAULT_STYLE },
+      blocks: [{ id: "a", type: "text", text: "Hello {{contact_first_name}}" }],
+    };
+    const input = draftInput({ ...blankDraft("EMAIL"), name: "Hi", subject: "Hi", design });
+    expect(input.body).toBe("Hello {{contact_first_name}}");
+    expect(JSON.parse(input.design)).toEqual(design);
+    expect(templateInputSchema.parse(input).design).toEqual(design);
+  });
+
+  it("names a copy so it is free on its channel, as a new template", () => {
+    const copy = copyDraft(saved, ["First hello", "First hello (copy)"]);
+    expect([copy.id, copy.name, copy.waName, copy.body]).toEqual([
+      null,
+      "First hello (copy 2)",
+      null,
+      saved.body,
+    ]);
+  });
+
+  it("knows when nothing changed, ignoring spaces at the ends", () => {
+    const a = draftOf(saved);
+    expect(sameDraft(a, { ...a, name: " First hello " })).toBe(true);
+    expect(sameDraft(a, { ...a, stageKey: null })).toBe(false);
+  });
+
+  it("says when saving sends a WhatsApp template back to Meta", () => {
+    const d = draftOf(saved);
+    const approved = { ...saved, waStatus: "APPROVED" as const };
+    expect(metaWordsChanged(d, approved)).toBe(false);
+    expect(metaWordsChanged({ ...d, stageKey: null }, approved)).toBe(false);
+    expect(metaWordsChanged({ ...d, body: "Hello again" }, approved)).toBe(true);
+    expect(metaWordsChanged({ ...d, waButtons: [] }, approved)).toBe(true);
+    expect(metaWordsChanged({ ...d, body: "Hello again" }, { ...approved, waStatus: "NOT_SUBMITTED" })).toBe(false);
+  });
+
+  it("checks a draft in the words the server uses", () => {
+    const others = [{ id: "t9", channel: "SMS" as const, name: "Follow up" }];
+    expect(draftErrors(blankDraft("EMAIL"), others, "Email")).toEqual({
+      name: "Give the template a name.",
+      subject: "Give the email a subject.",
+      body: "Write the message.",
+    });
+    expect(
+      draftErrors({ ...blankDraft("SMS"), name: "follow up", body: "x".repeat(481) }, others, "SMS"),
+    ).toEqual({
+      name: "Another SMS template is called this.",
+      body: "Keep an SMS under 480 characters.",
+    });
+    expect(
+      draftErrors({ ...blankDraft("WHATSAPP"), name: "Follow up", body: "Hi" }, others, "WhatsApp"),
+    ).toEqual({});
+    expect(
+      draftErrors(
+        { ...draftOf(saved), waButtons: [{ type: "QUICK_REPLY", text: " ", url: "" }] },
+        others,
+        "WhatsApp",
+      ),
+    ).toEqual({ buttons: "Name every button, or remove the empty one." });
+  });
+
+  it("gives every new block content the design schema accepts, fields in braces", () => {
+    for (const type of EMAIL_BLOCK_TYPES) {
+      expect(emailBlockSchema.safeParse(newEmailBlock(type)).success).toBe(true);
+    }
+    expect(newEmailBlock("heading").text).toBe("Hello {{contact_first_name}}");
+    expect(newEmailBlock("button").href).toBe("{{meeting_link}}");
   });
 });

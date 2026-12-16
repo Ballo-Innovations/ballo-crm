@@ -251,6 +251,8 @@ export type TemplateRow = {
   waButtons: WaButton[] | null;
   waStatus: "NOT_SUBMITTED" | "PENDING" | "APPROVED" | "REJECTED";
   waReason: string | null;
+  /** When it was last sent to Meta for review. */
+  waSubmittedAt: string | null;
   /** Campaign sends that used it, and how many got a reply. */
   stats?: { sent: number; replied: number };
 };

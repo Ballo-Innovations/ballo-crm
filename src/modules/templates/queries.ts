@@ -50,6 +50,7 @@ export const TEMPLATE_FIELDS = {
   waButtons: true,
   waStatus: true,
   waReason: true,
+  waSubmittedAt: true,
 } as const;
 
 export type SavedTemplate = Prisma.MessageTemplateGetPayload<{ select: typeof TEMPLATE_FIELDS }>;
@@ -59,6 +60,7 @@ export function toTemplateRow(t: SavedTemplate): TemplateRow {
     ...t,
     stageKey: t.stageKey as TemplateRow["stageKey"],
     updatedAt: t.updatedAt.toISOString(),
+    waSubmittedAt: t.waSubmittedAt?.toISOString() ?? null,
     design: readDesign(t.design),
     waButtons: Array.isArray(t.waButtons) ? (t.waButtons as TemplateRow["waButtons"]) : null,
   };
