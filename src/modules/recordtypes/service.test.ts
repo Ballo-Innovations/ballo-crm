@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import type { CustomValues } from "@/modules/customfields/types";
+
 import {
   filterableFields,
   hasLinks,
@@ -305,7 +307,7 @@ describe("list columns with something to show (page review)", () => {
   const keys = (list: RecordField[]) => list.map((f) => f.key);
 
   it("leaves out a field no row has filled in, and takes the next one instead", () => {
-    const rows = [
+    const rows: { values: CustomValues }[] = [
       { values: { town: "Lusaka", stage: "Live" } },
       { values: { address: "", town: "Ndola" } },
     ];
