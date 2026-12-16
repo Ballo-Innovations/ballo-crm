@@ -33,6 +33,7 @@ import {
   seedRecommendationRules,
   seedsDemoPlatformAdmin,
   seedSheets,
+  seedTasks,
   seedTeams,
   seedUsers,
 } from "./seed-data";
@@ -313,9 +314,10 @@ async function main() {
   const started = Date.now();
   const summary = await seedDemo(users, prices);
   const leadCount = (await seedDemoLeads(users)) + (await seedReviewQueue(users));
+  const taskCount = await seedDemoTasks(users);
   process.stdout.write(
     `Seeded ${users.size} users, ${products.length} products, ${summary}, ${leadCount} demo leads` +
-      `${reset ? " (after reset)" : ""} in ${((Date.now() - started) / 1000).toFixed(1)}s.\n`,
+      `, ${taskCount} tasks${reset ? " (after reset)" : ""} in ${((Date.now() - started) / 1000).toFixed(1)}s.\n`,
   );
 }
 
@@ -415,6 +417,75 @@ async function seedReviewQueue(users: Map<string, string>): Promise<number> {
     });
   }
   return seedSuggestedLeads().length;
+}
+
+/**
+ * Demo tasks for the Tasks page (E14-02), due around the seed date on Lusaka's clock. Fixed ids:
+ * a rerun adds only the missing ones and leaves a task someone has since ticked off or moved as
+ * it is. A rep's task goes on one of their own records; the admin's and a manager's on any.
+ */
+async function seedDemoTasks(users: Map<string, string>): Promise<number> {
+  const [deals, leads, accounts] = await Promise.all([
+    db.opportunity.findMany({
+      where: { ...ORG, stage: { notIn: ["CLOSED_WON", "CLOSED_LOST"] } },
+      select: { id: true, ownerId: true },
+      orderBy: { name: "asc" },
+    }),
+    db.lead.findMany({
+      where: { ...ORG, status: { in: ["NEW", "CONTACTED", "QUALIFIED", "NURTURE"] } },
+      select: { id: true, ownerId: true },
+      orderBy: { company: "asc" },
+    }),
+    db.account.findMany({
+      where: ORG,
+      select: { id: true, ownerId: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+  const records = { deal: deals, lead: leads, account: accounts };
+  const roles = new Map(seedUsers().map((u) => [u.email, u.role]));
+  // Lusaka is two hours ahead of UTC all year.
+  const lusaka = (day: number, time: string) => {
+    const [h, m] = time.split(":").map(Number);
+    return new Date(SEED_TODAY.getTime() + day * 86_400_000 + (h! - 2) * 3_600_000 + m! * 60_000);
+  };
+  const now = new Date();
+  let added = 0;
+  for (const t of seedTasks()) {
+    const ownerId = users.get(t.ownerEmail);
+    if (!ownerId) throw new Error(`No seeded user ${t.ownerEmail}`);
+    const own = records[t.on].filter((r) => r.ownerId === ownerId);
+    const pool = own.length || roles.get(t.ownerEmail) === "REP" ? own : records[t.on];
+    const record = pool[t.pick % Math.max(pool.length, 1)];
+    if (!record) continue;
+    const dueAt = lusaka(t.day, t.time);
+    const id = `seed_task_${t.key}`;
+    await db.task.upsert({
+      where: { id },
+      update: {},
+      create: {
+        id,
+        kind: t.kind,
+        title: t.title,
+        note: t.note ?? null,
+        dueAt,
+        doneAt: t.done ? lusaka(t.done.day, t.done.time) : null,
+        // A reminder that has already gone off is not sent again.
+        dueNotifiedAt: dueAt < now ? now : null,
+        ownerId,
+        createdById: t.source ? null : ownerId,
+        source: t.source ?? "MANUAL",
+        createdAt: new Date(Math.min(dueAt.getTime(), now.getTime()) - 2 * 86_400_000),
+        ...(t.on === "deal"
+          ? { opportunityId: record.id }
+          : t.on === "lead"
+            ? { leadId: record.id }
+            : { accountId: record.id }),
+      },
+    });
+    added += 1;
+  }
+  return added;
 }
 
 /** Seed v1 (E10-01). Adds the demo once; a second run without --reset leaves it as it is. */

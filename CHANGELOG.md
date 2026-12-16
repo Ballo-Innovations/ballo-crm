@@ -16,6 +16,21 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- The Tasks page as an agenda: one list grouped Overdue, Today, Tomorrow, This week, Later and
+  Done in the organisation's time zone, with today's progress, kind tabs, search and (for
+  managers and admins) a person filter. Each row names the record and the person, says when a
+  rule or a sequence added it, and calls, emails, messages on WhatsApp or joins the meeting in
+  one tap. Ticking a task off has Undo and asks for the record's next step; a row snoozes to
+  later today, tomorrow or next week, and Reschedule all moves every overdue task at once.
+  Delete has Undo too. A task opens in a detail with its record, the person and its history.
+- A week planner on the Tasks page (List | Week, `?layout=week`): Monday to Sunday with the
+  overdue tray above, drag a card to another day (it keeps its time) or move it from its menu,
+  "+ Add" on a day, last and next week, and one day at a time on a phone.
+- Add task on the Tasks page, with a record picker: search your leads, deals and accounts by
+  name or person, since every task belongs to exactly one record. Quick When choices (today
+  17:00, tomorrow, three days on, next Monday) in every task form.
+- Demo tasks for Luangwa Networks in the seed, so the Tasks page shows a real day.
+
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on
   /kit). The choice is kept in the URL as `?layout=`.
@@ -175,6 +190,10 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Changed
 
+- The Tasks page heading, browser tab, loading and error say "Everyone's tasks" when
+  everyone's are shown, and "My tasks" otherwise.
+- Task titles show as typed: a stray dash or bullet in front is dropped when a task is saved
+  and when it is shown, and the task form reads dates on the organisation's own clock.
 - WhatsApp Business connects through BalloAds: the Connect button in Settings > Messaging >
   WhatsApp runs BalloAds' Meta Embedded Signup for the workspace, BalloAds keeps the number's
   token and sends the workspace's WhatsApp from it, and forwards replies and read receipts to the
