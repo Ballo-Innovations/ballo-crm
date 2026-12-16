@@ -5,6 +5,10 @@
 
 import { Grade, LeadChannel, LeadStatus } from "@prisma/client";
 
+import { kitFor } from "@/modules/industry/kits";
+import { B2B_NOUNS } from "@/modules/industry/packs";
+import { withArticle, word } from "@/modules/industry/service";
+import type { FeatureKey, Vocabulary } from "@/modules/industry/types";
 import { DEFAULT_STAGES, type StageKey } from "@/modules/pipeline/types";
 import { DEFAULT_SECTOR_KEYS, type SectorKey } from "@/modules/sectors/types";
 
@@ -319,3 +323,152 @@ export const STARTER_RULES: readonly StarterRule[] = [
     actions: [{ type: "CREATE_TASK", title: "Plan the renewal call", dueInDays: 7 }],
   },
 ];
+
+// ---------- Rules in the organisation's words, and the ready-made ones (page review) ----------
+
+/** What the organisation calls a lead, a deal and a contract, lower case: "visitor". */
+export type RuleWords = { lead: string; deal: string; contract: string };
+
+/**
+ * The rule words for an organisation. Only words it names differently from B2B are swapped, so
+ * a B2B organisation reads "lead", "deal" and "contract" as it always has.
+ */
+export function ruleWords(v: Vocabulary): RuleWords {
+  const own = (noun: keyof RuleWords) =>
+    v.nouns[noun].one === B2B_NOUNS[noun].one ? noun : word(v, noun, { lower: true });
+  return { lead: own("lead"), deal: own("deal"), contract: own("contract") };
+}
+
+const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * A trigger in words: the rule's own number of days in place of N, and the organisation's words
+ * ("A journey has had no activity for 21 days"). Without a number, as in the picker before one
+ * is typed, the N stays.
+ */
+export function triggerText(key: TriggerKey, words: RuleWords, days?: number | null): string {
+  const label = triggerOf(key).label;
+  const counted =
+    typeof days === "number"
+      ? label.replace("N days", `${days} ${days === 1 ? "day" : "days"}`)
+      : label;
+  return counted.replace(/\b(a|A) (lead|deal|contract)\b/g, (_, article: string, noun: string) => {
+    const phrase = withArticle(words[noun as keyof RuleWords]);
+    return article === "A" ? cap(phrase) : phrase;
+  });
+}
+
+/** What one action does, as a phrase after "then". */
+function actionPhrase(a: Action): string {
+  switch (a.type) {
+    case "CREATE_TASK":
+      return `create the task "${a.title}"`;
+    case "NOTIFY":
+      return a.who === "OWNER" ? "tell the owner" : "tell their manager";
+    case "ASSIGN_OWNER":
+      return "assign an owner";
+    case "SET_LEAD_STATUS":
+      return "change the status";
+    case "SEND_TEMPLATE":
+      return "send an SMS template";
+  }
+}
+
+/** A rule as one line: "When a lead is created, create the task "Call the new lead"." */
+export function ruleSummary(
+  rule: Pick<StarterRule, "trigger" | "conditions" | "actions">,
+  words: RuleWords,
+): string {
+  const when = triggerText(rule.trigger, words, rule.conditions.days);
+  return `When ${when.charAt(0).toLowerCase()}${when.slice(1)}, ${rule.actions.map(actionPhrase).join(" and ")}.`;
+}
+
+/** Triggers about contracts and renewals: offered only while Contracts is switched on. */
+const CONTRACT_TRIGGERS: readonly TriggerKey[] = ["CONTRACT_SIGNED", "RENEWAL_DUE"];
+
+/** The general ready-made rules, one per trigger, in the organisation's words. */
+function generalPresets(w: RuleWords): StarterRule[] {
+  const notify = (message: string): Action[] => [{ type: "NOTIFY", who: "OWNER", message }];
+  return [
+    {
+      name: `New ${w.lead}: call within a day`,
+      trigger: "LEAD_CREATED",
+      conditions: {},
+      actions: [{ type: "CREATE_TASK", title: `Call the new ${w.lead}`, dueInDays: 1 }],
+    },
+    {
+      name: "A message came in: tell the owner",
+      trigger: "MESSAGE_RECEIVED",
+      conditions: {},
+      actions: notify(`${cap(withArticle(w.lead))} has replied. Answer today.`),
+    },
+    {
+      name: `${cap(w.deal)} quiet for 14 days: tell the owner`,
+      trigger: "DEAL_IDLE",
+      conditions: { days: 14 },
+      actions: notify(`This ${w.deal} has had no activity for two weeks. Plan the next step.`),
+    },
+    {
+      name: "Task overdue: tell the manager",
+      trigger: "TASK_OVERDUE",
+      conditions: {},
+      actions: [
+        {
+          type: "NOTIFY",
+          who: "MANAGER",
+          message: "A task is overdue. Check whether it needs help or a new date.",
+        },
+      ],
+    },
+    {
+      name: `${cap(w.contract)} signed: plan the welcome call`,
+      trigger: "CONTRACT_SIGNED",
+      conditions: {},
+      actions: [{ type: "CREATE_TASK", title: "Plan the welcome call", dueInDays: 3 }],
+    },
+    {
+      name: "Renewal in 60 days: plan the call",
+      trigger: "RENEWAL_DUE",
+      conditions: { days: 60 },
+      actions: [{ type: "CREATE_TASK", title: "Plan the renewal call", dueInDays: 7 }],
+    },
+  ];
+}
+
+/** A ready-made rule, with the key its one-click add names it by. */
+export type RulePreset = StarterRule & { key: string };
+
+/** "Journey quiet for 21 days: tell the owner" -> "journey-quiet-for-21-days-tell-the-owner". */
+export const presetKey = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/**
+ * The ready-made rules an organisation is offered, each added in one click (switched off): its
+ * pack's own first, then a general one for every trigger the pack has none for, in its words.
+ * Contract and renewal rules need Contracts switched on.
+ */
+export function rulePresets(org: {
+  pack: string;
+  vocabulary: Vocabulary;
+  disabledFeatures: readonly FeatureKey[];
+}): RulePreset[] {
+  const allowed = (r: StarterRule) =>
+    !CONTRACT_TRIGGERS.includes(r.trigger) || !org.disabledFeatures.includes("contracts");
+  const own = kitFor(org.pack).rules.filter(allowed);
+  const covered = new Set(own.map((r) => r.trigger));
+  const general = generalPresets(ruleWords(org.vocabulary)).filter(
+    (r) => allowed(r) && !covered.has(r.trigger),
+  );
+  const seen = new Set<string>();
+  const out: RulePreset[] = [];
+  for (const r of [...own, ...general]) {
+    const key = presetKey(r.name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ ...r, key });
+  }
+  return out;
+}

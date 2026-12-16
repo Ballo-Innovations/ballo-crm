@@ -7,16 +7,20 @@ import {
   invoiceNumber,
   invoiceState,
   invoiceTotals,
+  invoiceFiguresWithData,
   invoiceTotalsFor,
   invoicesCsv,
   isEditable,
   isOverdue,
   linesFromContract,
   linesFromQuote,
+  nextInvoiceDue,
   parseTaxRate,
+  quietInvoicesLine,
   reminderDue,
   statusAfterPayments,
   taxRateLabel,
+  type InvoiceTotals,
 } from "./service";
 
 // E21-16: invoices raised from quotes and contracts, with payment status and reminders.
@@ -182,6 +186,59 @@ describe("numbers, dates, totals and CSV", () => {
     expect(t.overdue).toEqual({ count: 1, amount: 500 });
     expect(t.paidThisMonth).toBe(700);
     expect(t.drafts).toBe(1);
+  });
+
+  it("keeps only the figures that have something to show, in their order", () => {
+    // Page review: "K0" and "Overdue on 0" look broken; an empty figure is said in words.
+    const none = { count: 0, amount: 0 };
+    const quiet: InvoiceTotals = { outstanding: none, overdue: none, paidThisMonth: 0, drafts: 0 };
+    expect(invoiceFiguresWithData(quiet)).toEqual([]);
+    expect(
+      invoiceFiguresWithData({ ...quiet, outstanding: { count: 1, amount: 86_420_000 } }),
+    ).toEqual(["owed"]);
+    expect(
+      invoiceFiguresWithData({
+        outstanding: { count: 2, amount: 900 },
+        overdue: { count: 1, amount: 500 },
+        paidThisMonth: 700,
+        drafts: 3,
+      }),
+    ).toEqual(["owed", "overdue", "paid", "drafts"]);
+  });
+
+  it("says what the empty figures would have shown as zeros, in one sentence", () => {
+    const none = { count: 0, amount: 0 };
+    const quiet: InvoiceTotals = { outstanding: none, overdue: none, paidThisMonth: 0, drafts: 0 };
+    const owed = { count: 1, amount: 86_420_000 };
+    expect(quietInvoicesLine({ ...quiet, outstanding: owed })).toBe(
+      "Nothing overdue, nothing paid yet this month and no drafts waiting to be sent.",
+    );
+    // Nothing owed means nothing overdue: it is said once.
+    expect(quietInvoicesLine(quiet)).toBe(
+      "Nothing owed, nothing paid yet this month and no drafts waiting to be sent.",
+    );
+    expect(quietInvoicesLine({ ...quiet, paidThisMonth: 700, drafts: 2 })).toBe("Nothing owed.");
+    expect(
+      quietInvoicesLine({ outstanding: owed, overdue: owed, paidThisMonth: 0, drafts: 1 }),
+    ).toBe("Nothing paid yet this month.");
+    expect(
+      quietInvoicesLine({ outstanding: owed, overdue: owed, paidThisMonth: 10, drafts: 1 }),
+    ).toBeNull();
+  });
+
+  it("finds the sent invoice due soonest that is not overdue and still owes", () => {
+    const now = at("2026-03-15");
+    const base = { total: 1000, amountPaid: 0 };
+    const rows = [
+      { ...base, id: "draft", status: "DRAFT" as const, dueDate: at("2026-03-16") },
+      { ...base, id: "late", status: "SENT" as const, dueDate: at("2026-03-10") },
+      { ...base, id: "paid", status: "PAID" as const, dueDate: at("2026-03-17"), amountPaid: 1000 },
+      { ...base, id: "april", status: "SENT" as const, dueDate: at("2026-04-02") },
+      { ...base, id: "today", status: "SENT" as const, dueDate: at("2026-03-15"), amountPaid: 400 },
+    ];
+    expect(nextInvoiceDue(rows, now)?.id).toBe("today");
+    expect(nextInvoiceDue(rows.slice(0, 4), now)?.id).toBe("april");
+    expect(nextInvoiceDue(rows.slice(0, 3), now)).toBeNull();
   });
 
   it("writes one row per invoice with what is still owing", () => {

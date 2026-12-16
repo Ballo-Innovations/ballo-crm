@@ -273,6 +273,39 @@ describe("the list, the totals and the overdue reminder", () => {
     expect(seen.canAdd).toBe(false);
   });
 
+  it("names the sent invoice due soonest, from what the person may see", async () => {
+    // Page review: a quiet month says what comes in next instead of showing zeros.
+    const issued = new Date(NOW.getTime() - 40 * DAY);
+    const late = await createInvoice(rep, input({ dueDate: "2026-02-20", taxRate: "0" }), issued);
+    await sendInvoice(rep, late.id, issued);
+    const later = await createInvoice(rep, input({ dueDate: "2026-05-01", taxRate: "0" }), NOW);
+    await sendInvoice(rep, later.id, NOW);
+    const sooner = await createInvoice(rep, input({ taxRate: "0" }), NOW);
+    await sendInvoice(rep, sooner.id, NOW);
+    // A draft is not owed yet, however soon it falls due.
+    await createInvoice(rep, input({ dueDate: "2026-03-20" }), NOW);
+
+    expect((await getInvoicesView(rep, list, NOW)).next).toEqual({
+      id: sooner.id,
+      number: sooner.number,
+      account: `${TAG} Kafue Traders`,
+      owing: 58_050,
+      dueDate: new Date("2026-04-09T00:00:00.000Z"),
+    });
+    // Part paid, it still owes the rest.
+    await recordPayment(
+      rep,
+      { invoiceId: sooner.id, amount: "80.50", method: "CASH", paidOn: "2026-03-10" },
+      { now: NOW },
+    );
+    expect((await getInvoicesView(rep, list, NOW)).next).toMatchObject({
+      id: sooner.id,
+      owing: 50_000,
+    });
+    expect((await getInvoicesView(farRep, list, NOW)).next).toBeNull();
+    expect((await getInvoicesView(otherAdmin, list, NOW)).next).toBeNull();
+  });
+
   it("tells the account's owner about an overdue invoice, at most once a week", async () => {
     const issued = new Date(NOW.getTime() - 40 * DAY);
     const late = await createInvoice(rep, input({ dueDate: "2026-02-20" }), issued);

@@ -6,8 +6,10 @@ import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { AiButton } from "@/components/assist/input-views";
+import { useVocabulary } from "@/components/industry/industry-provider";
 import { CompassMark } from "@/components/shared/compass-mark";
 import { notify } from "@/components/feedback/notify";
+import { Switch } from "@/components/ui/switch";
 import type { DraftRule } from "@/modules/automation/draft";
 import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -23,9 +25,11 @@ import { PillField } from "@/components/shared/pill-field";
 import { Pill } from "@/components/shared/pills";
 import { useFormat } from "@/components/shared/organisation-locale";
 import { cn } from "@/lib/utils";
+import { withArticle } from "@/modules/industry/service";
 import { sectorName, sectorNames } from "@/modules/sectors/service";
 import { DEFAULT_SECTORS } from "@/modules/sectors/types";
 import {
+  addPresetRuleAction,
   addStarterRulesAction,
   createRuleAction,
   deleteRuleAction,
@@ -42,8 +46,12 @@ import {
   TARGET_LABEL,
   TRIGGERS,
   TRIGGERS_WITH_DAYS,
-  triggerOf,
+  ruleSummary,
+  ruleWords,
+  triggerText,
   type ActionKey,
+  type RulePreset,
+  type RuleWords,
   type TriggerKey,
 } from "@/modules/automation/service";
 import {
@@ -91,7 +99,8 @@ function optionLabel(
   }
 }
 
-const COLUMNS: Column<RuleView>[] = [
+/** The rules list: the trigger reads with the rule's own days, in the organisation's words. */
+const columnsFor = (words: RuleWords): Column<RuleView>[] => [
   {
     key: "name",
     header: "Rule",
@@ -100,8 +109,8 @@ const COLUMNS: Column<RuleView>[] = [
         <span data-rule-name className="block truncate">
           {r.name}
         </span>
-        <span className="text-mute block truncate text-xs font-normal">
-          {triggerOf(r.trigger)?.label ?? r.trigger}
+        <span data-rule-trigger className="text-mute block truncate text-xs font-normal">
+          {triggerText(r.trigger, words, r.conditions.days)}
         </span>
       </span>
     ),
@@ -124,9 +133,49 @@ const COLUMNS: Column<RuleView>[] = [
   {
     key: "status",
     header: "Status",
-    cell: (r) => (r.enabled ? <Pill strong>On</Pill> : <Pill>Off</Pill>),
+    cell: (r) => <RowSwitch key={`${r.id}-${r.enabled}`} rule={r} />,
   },
 ];
+
+/**
+ * Page review: each rule switches on and off from the list, saved at once and audited like the
+ * switch in its drawer. A click here never opens the row.
+ */
+function RowSwitch({ rule }: { rule: RuleView }) {
+  const router = useRouter();
+  const [on, setOn] = useState(rule.enabled);
+  const [busy, start] = useTransition();
+  const toggle = (next: boolean) => {
+    setOn(next);
+    start(async () => {
+      const res = await setRuleEnabledAction(rule.id, next);
+      if (!res.ok) {
+        setOn(!next);
+        notify.error(res.error.message);
+        return;
+      }
+      notify.success(res.data ? `${rule.name} switched on` : `${rule.name} switched off`);
+      router.refresh();
+    });
+  };
+  return (
+    <span
+      data-rule-switch
+      className="inline-flex items-center gap-2"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <Switch
+        checked={on}
+        disabled={busy}
+        onCheckedChange={toggle}
+        aria-label={`Run ${rule.name}`}
+      />
+      <span aria-hidden className="text-[13px]">
+        {on ? "On" : "Off"}
+      </span>
+    </span>
+  );
+}
 
 /**
  * Workflow automation (E14-05): managers and admins build "when this happens, do that" rules
@@ -136,11 +185,15 @@ const COLUMNS: Column<RuleView>[] = [
 export function AutomationsManager({
   rules,
   options,
+  presets = [],
 }: {
   rules: RuleView[] | "error";
   options: RuleOptions;
+  /** Page review: the organisation's ready-made rules, each added in one click. */
+  presets?: RulePreset[];
 }) {
   const router = useRouter();
+  const words = ruleWords(useVocabulary());
   const [openId, setOpenId] = useOpenParam();
   const [adding, startAdding] = useTransition();
   // E21-07: a rule Brutus drafted from the admin's words, waiting in the form for review.
@@ -154,8 +207,10 @@ export function AutomationsManager({
     );
   }
   const current = rules.find((r) => r.id === openId) ?? null;
+  const have = new Set(rules.map((r) => r.name.toLowerCase()));
+  const offered = presets.filter((p) => !have.has(p.name.toLowerCase()));
 
-  function addStarters() {
+  function addAll() {
     startAdding(async () => {
       const res = await addStarterRulesAction();
       if (!res.ok) {
@@ -164,8 +219,8 @@ export function AutomationsManager({
       }
       notify.success(
         res.data === 0
-          ? "The starter rules are already here"
-          : `${res.data} starter rules added, switched off`,
+          ? "The ready-made rules are already here"
+          : `${res.data} ready-made ${res.data === 1 ? "rule" : "rules"} added, switched off`,
       );
       router.refresh();
     });
@@ -173,44 +228,44 @@ export function AutomationsManager({
 
   return (
     <DockedSplit>
-      <section className="bg-card rounded-card min-w-0 flex-1 p-4 md:p-[26px]">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-mute text-sm">
-            {rules.length} {rules.length === 1 ? "rule" : "rules"},{" "}
-            {rules.filter((r) => r.enabled).length} on. A rule runs after the change it reacts to
-            and never blocks it.
-          </p>
-          <AppButton variant="hero" icon={Plus} onClick={() => setOpenId("new")}>
-            New rule
-          </AppButton>
-        </div>
-        {rules.length === 0 ? (
-          <EmptyState
-            title="No rules yet"
-            text="A rule does routine follow-up for you: a task when a lead arrives, a nudge when a deal goes quiet. Start from three ready-made ones (added switched off) or build your own."
-            actions={
-              <>
-                <AppButton onClick={addStarters} loading={adding}>
-                  Add starter rules
-                </AppButton>
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <section className="bg-card rounded-card min-w-0 p-4 md:p-[26px]">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-mute text-sm">
+              {rules.length} {rules.length === 1 ? "rule" : "rules"},{" "}
+              {rules.filter((r) => r.enabled).length} on. A rule runs after the change it reacts to
+              and never blocks it.
+            </p>
+            <AppButton variant="hero" icon={Plus} onClick={() => setOpenId("new")}>
+              New rule
+            </AppButton>
+          </div>
+          {rules.length === 0 ? (
+            <EmptyState
+              title="No rules yet"
+              text={`A rule does routine follow-up for you: a task when ${withArticle(words.lead)} arrives, a nudge when ${withArticle(words.deal)} goes quiet. ${offered.length > 0 ? "Add a ready-made one below (added switched off) or build your own." : "Build your own: it starts switched off."}`}
+              actions={
                 <AppButton variant="secondary" onClick={() => setOpenId("new")}>
                   Build my own
                 </AppButton>
-              </>
-            }
-          />
-        ) : (
-          <DataTable
-            label="Rules"
-            rows={rules}
-            columns={COLUMNS}
-            getRowId={(r) => r.id}
-            openId={openId}
-            onRowClick={(r) => setOpenId(r.id)}
-            compact={!!openId}
-          />
+              }
+            />
+          ) : (
+            <DataTable
+              label="Rules"
+              rows={rules}
+              columns={columnsFor(words)}
+              getRowId={(r) => r.id}
+              openId={openId}
+              onRowClick={(r) => setOpenId(r.id)}
+              compact={!!openId}
+            />
+          )}
+        </section>
+        {offered.length > 0 && (
+          <ReadyMade presets={offered} words={words} onAddAll={addAll} addingAll={adding} />
         )}
-      </section>
+      </div>
       <DockedDrawer
         open={!!openId}
         onClose={() => {
@@ -276,6 +331,102 @@ function RuleSwitch({ rule }: { rule: RuleView }) {
         {rule.enabled ? "Switch off" : "Switch on"}
       </AppButton>
     </div>
+  );
+}
+
+/**
+ * Page review: the organisation's ready-made rules that are not in its list yet, each added in
+ * one click, switched off, with Switch on in the toast that confirms it.
+ */
+function ReadyMade({
+  presets,
+  words,
+  onAddAll,
+  addingAll,
+}: {
+  presets: RulePreset[];
+  words: RuleWords;
+  onAddAll: () => void;
+  addingAll: boolean;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [, start] = useTransition();
+
+  function switchOn(id: string, name: string) {
+    void setRuleEnabledAction(id, true).then((res) => {
+      if (!res.ok) {
+        notify.error(res.error.message);
+        return;
+      }
+      notify.success(`${name} switched on`);
+      router.refresh();
+    });
+  }
+
+  function add(preset: RulePreset) {
+    setBusy(preset.key);
+    start(async () => {
+      const res = await addPresetRuleAction(preset.key);
+      setBusy(null);
+      if (!res.ok) {
+        notify.error(res.error.message);
+        return;
+      }
+      const { id, name } = res.data;
+      notify.success(`${name} added, switched off`, {
+        action: { label: "Switch on", onClick: () => switchOn(id, name) },
+      });
+      router.refresh();
+    });
+  }
+
+  return (
+    <section
+      aria-labelledby="ready-made-rules"
+      className="bg-card rounded-card min-w-0 p-4 md:p-[26px]"
+    >
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="ready-made-rules" className="text-base font-semibold">
+            Ready-made rules
+          </h2>
+          <p className="text-mute text-sm">
+            Each is added switched off, so nothing runs until you switch it on.
+          </p>
+        </div>
+        {presets.length > 1 && (
+          <AppButton variant="tertiary" size="sm" onClick={onAddAll} loading={addingAll}>
+            {`Add all ${presets.length}`}
+          </AppButton>
+        )}
+      </div>
+      <ul className="grid gap-2 md:grid-cols-2">
+        {presets.map((p) => (
+          <li
+            key={p.key}
+            data-preset={p.key}
+            className="bg-soft flex items-start justify-between gap-3 rounded-[18px] px-4 py-3.5"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">{p.name}</p>
+              <p className="text-mute mt-0.5 text-[13px] leading-snug">{ruleSummary(p, words)}</p>
+            </div>
+            <AppButton
+              variant="secondary"
+              size="sm"
+              icon={Plus}
+              loading={busy === p.key}
+              disabled={busy !== null && busy !== p.key}
+              onClick={() => add(p)}
+              aria-label={`Add ${p.name}`}
+            >
+              Add
+            </AppButton>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -349,6 +500,7 @@ function RuleForm({
 }) {
   const router = useRouter();
   const fmt = useFormat();
+  const words = ruleWords(useVocabulary());
   // E12-17: the organisation's own stages are what a rule can filter on.
   const stages = useStageConfig();
   const form = useRef<HTMLFormElement>(null);
@@ -500,7 +652,7 @@ function RuleForm({
         >
           {TRIGGERS.map((t) => (
             <option key={t.key} value={t.key}>
-              {t.label}
+              {triggerText(t.key, words)}
             </option>
           ))}
         </select>

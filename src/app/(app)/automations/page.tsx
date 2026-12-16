@@ -3,7 +3,12 @@ import { forbidden, redirect } from "next/navigation";
 
 import { AutomationsManager } from "@/components/automation/automations-manager";
 import { getSessionUser } from "@/lib/auth";
-import { getRuleOptions, listRules, RULE_MANAGERS } from "@/modules/automation/queries";
+import {
+  getRuleOptions,
+  getRulePresets,
+  listRules,
+  RULE_MANAGERS,
+} from "@/modules/automation/queries";
 
 export const metadata = { title: "Automations" };
 
@@ -15,9 +20,11 @@ export default async function AutomationsPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login?callbackUrl=%2Fautomations");
   if (!RULE_MANAGERS.includes(user.role)) forbidden();
-  const [rules, options] = await Promise.all([
+  const [rules, options, presets] = await Promise.all([
     listRules(user).catch(() => "error" as const),
     getRuleOptions(user).catch(() => ({ owners: [], templates: [] })),
+    // Page review: ready-made rules for the organisation's pack, in its words.
+    getRulePresets(user).catch(() => []),
   ]);
 
   return (
@@ -28,7 +35,7 @@ export default async function AutomationsPage() {
           Message templates
         </Link>
       </div>
-      <AutomationsManager rules={rules} options={options} />
+      <AutomationsManager rules={rules} options={options} presets={presets} />
     </>
   );
 }

@@ -7,6 +7,37 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ## [Unreleased]
 
+### Changed
+
+- Products, Sheets (page review): how much of each sheet is written shows as a small bar with a
+  short label ("3 of 8 written") instead of a black pill on every row, and the people who write
+  sheets get a "Write the rest" button on each unfinished one that opens it straight in the
+  editor. One line under the tabs says what the sheets are for next to Catalogue and prices, and
+  the count reads "11 products: 8 fully written, 3 to finish", all in the organisation's words.
+- Payments and Invoices (page review): a figure with nothing to show no longer reads K0 or
+  "from 0". The figures that have data stay, and one note in the rest of the row says the others
+  in words ("Nothing else due this month, nothing overdue and nothing waiting for approval on a
+  phone.") with the next date something is due and a button to open it, or the next useful
+  step. On first use the figures make way for the empty state.
+- Automations (page review): each rule reads with its own number of days ("A subscription renews
+  within 90 days", not "N days") and in the organisation's words ("A journey has had no activity
+  for 21 days"). Every row has an on/off switch, saved at once and audited like the one in the
+  drawer. Below the list, ready-made rules for the organisation's pack (its own first, then
+  general ones in its words; contract and renewal ones only while Contracts is on) are each added
+  in one click, switched off, with Switch on in the toast, or all at once.
+- Platform console (page review): the organisations list filters by status (as the console
+  shows it, so "Trial ended" and "Payment overdue" are their own) and by plan, has a "Trial ends
+  this week" view (running trials that end within seven days, soonest first, with the days
+  left), and hides organisations that look like tests unless "Show test organisations" is on. A
+  test is an organisation with "test" as a word of its own in its name or slug ("Walk Test 390
+  Agro", "kabwe-valley-university-test-2"; never "Testimony Church" or BalloCRM's own). Each row
+  has its own menu (open, extend the trial, change the plan, suspend or reactivate), offering
+  only what applies and running the same audited commands as the drawer.
+- Record type lists such as Sites (page review), for every record type: a field with a fixed set
+  of answers (a site's Status) reads as a pill, Linked to shows the linked record's avatar next
+  to its name, and a column no row on the page has filled in (Address today, or Linked to when
+  nothing is linked) is left out, with the next field taking its place.
+
 ### Fixed
 
 - The leads table no longer runs 52px past its card (the Age column was cut off), shows each
