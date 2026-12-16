@@ -439,6 +439,32 @@ describe("the payments page and isolation", () => {
     expect((await getPaymentsView(viewer, params, NOW)).canAdd).toBe(false);
   });
 
+  it("names the next payment still to fall due, from what the person may see", async () => {
+    // Page review: a quiet month says what comes next instead of showing zeros.
+    const later = await createPledge(
+      rep,
+      pledgeInput({ purpose: "Roof appeal", startDate: "2026-04-15" }),
+    );
+    const sooner = await createPledge(rep, pledgeInput({ startDate: "2026-03-20" }));
+    const params = { tab: "pledges" as const, q: "", page: 1, account: null };
+    expect((await getPaymentsView(rep, params, NOW)).next).toEqual({
+      id: sooner.id,
+      purpose: "Building fund",
+      account: `${TAG} Banda household`,
+      amount: 50_000,
+      dueAt: new Date("2026-03-20T00:00:00.000Z"),
+    });
+    // A paused one is not coming in; the one after it is next.
+    await setPledgeStatus(rep, sooner.id, "PAUSED");
+    expect((await getPaymentsView(rep, params, NOW)).next?.id).toBe(later.id);
+    expect((await getPaymentsView(rep, { ...params, account: household }, NOW)).next?.id).toBe(
+      later.id,
+    );
+    // Another team's rep may not open the account, so nothing is named.
+    expect((await getPaymentsView(farRep, params, NOW)).next).toBeNull();
+    expect((await getPaymentsView(otherAdmin, params, NOW)).next).toBeNull();
+  });
+
   it("keeps one organisation's pledges and payments out of another's", async () => {
     const pledge = await createPledge(rep, pledgeInput());
     const paid = await recordPayment(

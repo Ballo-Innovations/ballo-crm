@@ -147,7 +147,7 @@ export function NoResults({
   title: string;
   text?: string;
   onClear: () => void;
-  /** The button, when it clears filters rather than a search ("Show all renewals"). */
+  /** The button's words, e.g. "Show all leads" when filters, not a search, matched nothing. */
   clearLabel?: string;
 }) {
   return (

@@ -170,6 +170,13 @@ export type RuleInput = z.input<typeof ruleInputSchema>;
 
 export const ruleIdSchema = z.string().min(1).max(40);
 
+/** A ready-made rule, named by its key ("journey-quiet-for-21-days-tell-the-owner"). */
+export const presetKeySchema = z
+  .string({ error: "Pick a ready-made rule." })
+  .trim()
+  .min(1, "Pick a ready-made rule.")
+  .max(120, "Pick a ready-made rule.");
+
 export type RunView = {
   id: string;
   at: string;
