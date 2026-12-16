@@ -198,6 +198,18 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   left the Overview tab, and the deal's Competitors panel no longer shows while competitors
   are switched off.
 
+- The sales kit is kept in one place: a Kit library tab under Pipeline (`/pipeline/kit`, page
+  review 16 Dec 2026), shown to admins, managers and marketing. Its Coverage section sets each
+  product (or sector) against what the kit holds for it: objection answers, discovery questions
+  at each open stage, materials and the open deals that will draw on them, every gap a dashed
+  Add; beside it sit the battlecards and the questions nobody could answer, each with Write an
+  answer. Battlecards, Playbook (answers and discovery questions) and Materials are its other
+  sections, each searchable and filtered, opened and edited in a side panel with Back (Esc goes
+  back). /competitors, /playbook and /materials now send people to the matching section, with
+  `?open=` kept, so old links and the command menu still work. The playbook no longer switches
+  off with key accounts, Materials has one Add material button instead of two, the playbook
+  list no longer runs off the side of the page, and the kit is reachable from the menu.
+
 - WhatsApp Business connects through BalloAds: the Connect button in Settings > Messaging >
   WhatsApp runs BalloAds' Meta Embedded Signup for the workspace, BalloAds keeps the number's
   token and sends the workspace's WhatsApp from it, and forwards replies and read receipts to the

@@ -36,7 +36,7 @@ async function run<T>(work: (user: SessionUser) => Promise<T>): Promise<ActionRe
 export async function createObjectionAction(input: ObjectionInput) {
   return run(async (user) => {
     const saved = await createObjection(user, input);
-    revalidatePath("/playbook");
+    revalidatePath("/pipeline/kit");
     return saved;
   });
 }
@@ -44,7 +44,7 @@ export async function createObjectionAction(input: ObjectionInput) {
 export async function updateObjectionAction(id: string, input: ObjectionInput) {
   return run(async (user) => {
     const saved = await updateObjection(user, id, input);
-    revalidatePath("/playbook");
+    revalidatePath("/pipeline/kit");
     return saved;
   });
 }
@@ -52,7 +52,7 @@ export async function updateObjectionAction(id: string, input: ObjectionInput) {
 export async function deleteObjectionAction(id: string) {
   return run(async (user) => {
     const done = await deleteObjection(user, id);
-    revalidatePath("/playbook");
+    revalidatePath("/pipeline/kit");
     return done;
   });
 }
@@ -60,7 +60,7 @@ export async function deleteObjectionAction(id: string) {
 export async function saveGuideAction(input: GuideInput) {
   return run(async (user) => {
     const saved = await saveGuide(user, input);
-    revalidatePath("/playbook");
+    revalidatePath("/pipeline/kit");
     return saved;
   });
 }

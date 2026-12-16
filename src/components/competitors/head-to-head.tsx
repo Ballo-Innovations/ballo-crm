@@ -35,7 +35,7 @@ export function HeadToHeadCard({ view }: { view: HeadToHeadView | null | "error"
         <p className="text-mute text-sm">
           No closed deal in the range named a competitor. Name competitors on deals and this shows
           how you do against the one you meet most.{" "}
-          <Link href="/competitors" className="text-ink underline">
+          <Link href="/pipeline/kit?section=battlecards" className="text-ink underline">
             Competitors
           </Link>
         </p>
@@ -87,7 +87,7 @@ export function HeadToHeadCard({ view }: { view: HeadToHeadView | null | "error"
             </dl>
           )}
           <Link
-            href={`/competitors?open=${view.id}`}
+            href={`/pipeline/kit?section=battlecards&open=bc:${encodeURIComponent(view.id)}`}
             className="bg-soft hover:bg-line w-fit rounded-full px-3.5 py-2 text-[13px] font-semibold"
           >
             Open the battlecard

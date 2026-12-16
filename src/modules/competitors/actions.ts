@@ -37,15 +37,15 @@ async function run<T>(
 }
 
 export async function createCompetitorAction(input: CompetitorInput) {
-  return run((user) => createCompetitor(user, input), ["/competitors"]);
+  return run((user) => createCompetitor(user, input), ["/pipeline/kit"]);
 }
 
 export async function updateCompetitorAction(id: string, input: CompetitorInput) {
-  return run((user) => updateCompetitor(user, id, input), ["/competitors"]);
+  return run((user) => updateCompetitor(user, id, input), ["/pipeline/kit"]);
 }
 
 export async function setCompetitorActiveAction(id: string, active: boolean) {
-  return run((user) => setCompetitorActive(user, id, active), ["/competitors"]);
+  return run((user) => setCompetitorActive(user, id, active), ["/pipeline/kit"]);
 }
 
 export async function getDealCompetitorsAction(opportunityId: string) {

@@ -1,25 +1,15 @@
-import { forbidden, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
-import { PlaybookManager } from "@/components/playbook/playbook-manager";
-import { getSessionUser } from "@/lib/auth";
-import { can } from "@/lib/rbac";
-import { getPlaybook } from "@/modules/playbook/queries";
-
-export const metadata = { title: "Playbook" };
+import { legacyKitHref } from "@/modules/saleskit/service";
 
 /**
- * /playbook (E15-08): approved answers to objections and the discovery questions for each
- * product at each stage. Everyone reads; admins and managers keep them.
+ * /playbook moved into the Kit library under Pipeline (page review, 16 Dec 2026): old links and
+ * saved bookmarks land on the matching section, with the item they named open.
  */
-export default async function PlaybookPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/login?callbackUrl=%2Fplaybook");
-  if (!can(user, "records.view")) forbidden();
-  const view = await getPlaybook(user).catch(() => "error" as const);
-  return (
-    <>
-      <h1 className="text-[26px] font-bold tracking-tight">Playbook</h1>
-      <PlaybookManager view={view} />
-    </>
-  );
+export default async function PlaybookPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  redirect(legacyKitHref("playbook", await searchParams));
 }

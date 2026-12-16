@@ -53,7 +53,12 @@ export const primaryNav: NavItem[] = [
     href: "/pipeline",
     epic: "E4",
     spec: "docs/03-design/02-wireframes.md",
-    summary: "Opportunity Kanban with weighted totals, score drawer and Focus List.",
+    summary:
+      "Opportunity Kanban with weighted totals, score drawer and Focus List, and the Kit library (battlecards, playbook and materials) each deal's Sales kit tab draws on.",
+    tabs: [
+      { title: "All opportunities", href: "/pipeline" },
+      { title: "Kit library", href: "/pipeline/kit", capability: "abm.manage" },
+    ],
   },
   {
     title: "Leads",

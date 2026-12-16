@@ -18,6 +18,7 @@ const ITEM_NOUN: Record<string, { noun: NounKey; plural: boolean }> = {
 };
 
 function tabTitle(tab: NavTab, v: Vocabulary): string {
+  if (tab.href === "/pipeline") return `All ${word(v, "deal", { plural: true, lower: true })}`;
   if (tab.href === "/accounts") return `All ${word(v, "account", { plural: true, lower: true })}`;
   if (tab.href === "/accounts?tab=abm")
     return `Key ${word(v, "account", { plural: true, lower: true })}`;
