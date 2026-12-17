@@ -80,6 +80,16 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Added
 
+- The sales kit put together for one deal and for the people who keep it (page review, 16 Dec
+  2026; `src/modules/saleskit`). `getDealKit` gathers, for a deal the user can see, the
+  battlecard of each competitor named on it with our record against them (none while
+  competitors are switched off), its discovery questions at its stage, the objection answers
+  that fit its products and sector, the materials that fit it (closest first, with why) and its
+  contacts, buying committee first. `getKitLibrary` gathers the whole kit, the open deals the
+  coverage grid counts and the questions nobody could answer. Two joined writes:
+  `createBattlecardOnDeal` (a new battlecard named on the deal at once) and `answerGap` (an
+  answer written for a question someone asked, which closes the question).
+
 - The Campaigns page as a list or a calendar (page review, 16 Dec 2026), behind the shared view
   switch (`?layout=calendar`, the list is the default). The list groups campaigns by where they
   stand (waiting for approval, drafts, going out, sent, stopped), each row with its funnel (sent,
@@ -308,6 +318,31 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - A new lead nobody owns goes to the least-loaded rep of the team working its territory.
 
 ### Changed
+
+- Every deal has a Sales kit tab (page review, 16 Dec 2026, option C "Kit in the deal";
+  `?tab=kit`). It is matched to the deal's sector, products and stage: "Up against" shows the
+  battlecard of each competitor named on it with our record against them, where a competitor is
+  named or removed (and a new battlecard written, named at once); "Ask at <stage>" lists the
+  discovery questions with an answer box each (saved on the deal and its timeline); "Answers
+  for this deal" lists the objection answers that fit, most specific first, searchable, each
+  with Copy answer; "Send next" lists the materials that fit and why, each sent by email or SMS
+  or as a tracked link. Battlecards, answers, questions and materials open in place with Back
+  (Esc goes back), and those who keep the kit edit them there. With competitors switched off
+  the tab leaves "Up against" out. The Materials, Competitors, Discovery and Objections blocks
+  left the Overview tab, and the deal's Competitors panel no longer shows while competitors
+  are switched off.
+
+- The sales kit is kept in one place: a Kit library tab under Pipeline (`/pipeline/kit`, page
+  review 16 Dec 2026), shown to admins, managers and marketing. Its Coverage section sets each
+  product (or sector) against what the kit holds for it: objection answers, discovery questions
+  at each open stage, materials and the open deals that will draw on them, every gap a dashed
+  Add; beside it sit the battlecards and the questions nobody could answer, each with Write an
+  answer. Battlecards, Playbook (answers and discovery questions) and Materials are its other
+  sections, each searchable and filtered, opened and edited in a side panel with Back (Esc goes
+  back). /competitors, /playbook and /materials now send people to the matching section, with
+  `?open=` kept, so old links and the command menu still work. The playbook no longer switches
+  off with key accounts, Materials has one Add material button instead of two, the playbook
+  list no longer runs off the side of the page, and the kit is reachable from the menu.
 
 - Lime is no longer used for status or large areas (page review). The Closing and Stalled tags
   on the dashboard's people to contact are solid ink, the Gold count in the Sales dashboard's

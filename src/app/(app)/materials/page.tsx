@@ -1,22 +1,15 @@
-import { forbidden, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
-import { MaterialsLibrary } from "@/components/materials/materials-library";
-import { getSessionUser } from "@/lib/auth";
-import { can } from "@/lib/rbac";
-import { listMaterials } from "@/modules/materials/queries";
+import { legacyKitHref } from "@/modules/saleskit/service";
 
-export const metadata = { title: "Proof material" };
-
-/** /materials (E15-09): case studies, datasheets and presentations to send to buyers. */
-export default async function MaterialsPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/login?callbackUrl=%2Fmaterials");
-  if (!can(user, "records.view")) forbidden();
-  const view = await listMaterials(user).catch(() => "error" as const);
-  return (
-    <>
-      <h1 className="text-[26px] font-bold tracking-tight">Proof material</h1>
-      <MaterialsLibrary view={view} />
-    </>
-  );
+/**
+ * /materials moved into the Kit library under Pipeline (page review, 16 Dec 2026): old links and
+ * saved bookmarks land on the matching section, with the item they named open.
+ */
+export default async function MaterialsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  redirect(legacyKitHref("materials", await searchParams));
 }

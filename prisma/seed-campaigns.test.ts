@@ -184,6 +184,6 @@ describe("demo campaigns", () => {
 
   it("writes no long dashes in names or messages", () => {
     const text = JSON.stringify(plan);
-    expect(text).not.toMatch(/[–—]/);
+    expect(text).not.toMatch(/[\u2013\u2014]/);
   });
 });
