@@ -237,6 +237,25 @@ const SURNAMES = [
   "Sakala",
 ];
 const TITLES = ["CIO", "CFO", "Head of IT", "Procurement Manager", "Operations Director"] as const;
+
+/**
+ * The name at these places in the lists, or the next one nobody has yet: the other surnames
+ * first, then the next first name. Page review: two people called Lewis Chanda read as one
+ * person on today's list twice, so every demo contact gets a name of their own.
+ */
+function freeName(first: number, last: number, taken: Set<string>): [string, string] {
+  for (let step = 0; step < FIRST_NAMES.length * SURNAMES.length; step++) {
+    const firstName =
+      FIRST_NAMES[(first + Math.floor(step / SURNAMES.length)) % FIRST_NAMES.length]!;
+    const lastName = SURNAMES[(last + step) % SURNAMES.length]!;
+    if (!taken.has(`${firstName} ${lastName}`)) {
+      taken.add(`${firstName} ${lastName}`);
+      return [firstName, lastName];
+    }
+  }
+  throw new Error("The demo has more contacts than names");
+}
+
 const SUBSCRIPTION_TOTAL = 110;
 /** Two-product bundles, cycled. They leave the whitespace the recommender rules look for. */
 const PAIRS = [
@@ -578,16 +597,16 @@ export function buildDemo(): Demo {
       .slice(0, platinumHosts.length),
   );
 
-  // Contacts: three an account on average.
+  // Contacts: three an account on average, each with a name of their own and never a user's.
   const contacts: DemoContact[] = [];
   const contactsOf = new Map<string, number>();
+  const taken = new Set(seedUsers().map((u) => u.name));
   everyAccount.forEach((a, i) => {
     const domain = `${a.name.toLowerCase().replace(/[^a-z]+/g, "")}.example.zm`;
     const n = platinumHosts.includes(a.name) ? 4 : smallAccounts.has(a.name) ? 2 : 3;
     contactsOf.set(a.name, n);
     for (let k = 0; k < n; k++) {
-      const firstName = FIRST_NAMES[(i * 3 + k) % FIRST_NAMES.length]!;
-      const lastName = SURNAMES[(i * 5 + k * 7) % SURNAMES.length]!;
+      const [firstName, lastName] = freeName(i * 3 + k, i * 5 + k * 7, taken);
       contacts.push({
         account: a.name,
         firstName,

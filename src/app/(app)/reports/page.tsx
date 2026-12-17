@@ -2,7 +2,7 @@ import { forbidden, redirect } from "next/navigation";
 
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
-import { listReports, runReport } from "@/modules/reports/queries";
+import { listReports, reportLabels, runReport } from "@/modules/reports/queries";
 import { STARTER_REPORTS } from "@/modules/reports/service";
 import type { ReportResult } from "@/modules/reports/types";
 
@@ -24,7 +24,11 @@ export default async function ReportsPage({
   if (!can(user, "records.view")) forbidden();
 
   const raw = (await searchParams).r;
-  const reports = await listReports(user);
+  // Stage names and the organisation's words for stored keys; without them keys show as stored.
+  const [reports, labels] = await Promise.all([
+    listReports(user),
+    reportLabels(user).catch(() => undefined),
+  ]);
   const open = reports.find((r) => r.id === raw) ?? null;
   const definition = open?.definition ?? STARTER_REPORTS[0]!.definition;
   let result: ReportResult | "error";
@@ -44,6 +48,7 @@ export default async function ReportsPage({
         initialDefinition={definition}
         initialResult={result}
         canShare={user.role === "ADMIN" || user.role === "MANAGER"}
+        labels={labels}
       />
     </>
   );

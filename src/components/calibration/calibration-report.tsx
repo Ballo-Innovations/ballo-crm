@@ -1,3 +1,4 @@
+import { DateField } from "@/components/shared/date-field";
 import { pct, type CalibrationRow } from "@/modules/calibration/service";
 import type { CalibrationView } from "@/modules/calibration/types";
 
@@ -26,24 +27,8 @@ export function CalibrationReport({ view }: { view: CalibrationView | "error" })
         </div>
         {view !== "error" && (
           <form method="get" className="flex flex-wrap items-end gap-2 text-[13px] font-semibold">
-            <label className="flex flex-col gap-1">
-              From
-              <input
-                type="date"
-                name="calfrom"
-                defaultValue={view.fromIso}
-                className="bg-soft h-10 rounded-full px-3 font-normal"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              To
-              <input
-                type="date"
-                name="calto"
-                defaultValue={view.toIso}
-                className="bg-soft h-10 rounded-full px-3 font-normal"
-              />
-            </label>
+            <DateField name="calfrom" label="From" defaultValue={view.fromIso} />
+            <DateField name="calto" label="To" defaultValue={view.toIso} />
             <button type="submit" className="bg-ink text-shell h-10 rounded-full px-4">
               Show
             </button>

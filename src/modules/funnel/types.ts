@@ -78,6 +78,8 @@ export type FunnelFilter = {
   ownerId?: string;
   sector?: string;
   source?: string;
+  /** E22-05, page review: the pipeline to follow; the main one when absent or unknown. */
+  pipeline?: string;
   drill?: string;
 };
 
@@ -91,4 +93,10 @@ export type FunnelView = FunnelFigures & {
   owners: { id: string; name: string }[];
   scope: "own" | "team" | "all";
   drill: FunnelDrill | null;
+  /** The pipeline the figures follow (page review): one at a time, the main one by default. */
+  pipeline: string;
+  /** The organisation's pipelines, to pick from when it has more than one. */
+  pipelines: { key: string; name: string }[];
+  /** That pipeline's stage names, won and lost under its own names. */
+  stageNames: Record<Stage, string>;
 };

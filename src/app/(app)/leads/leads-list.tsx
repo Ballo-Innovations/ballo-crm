@@ -329,8 +329,12 @@ export function LeadsList({
           compact={phone}
         />
         <ExportCsvButton entity="leads" query={leadListToQuery(view)} iconOnly />
-        <CallListButton source="leads" params={{ q: view.q, status: view.status }} />
-        {canCreate && <ImportLeadsDialog />}
+        <CallListButton
+          source="leads"
+          params={{ q: view.q, status: view.status }}
+          iconOnly={phone}
+        />
+        {canCreate && <ImportLeadsDialog iconOnly={phone} />}
         {canCreate && (
           <AppButton variant="hero" icon={Plus} onClick={() => router.push("/leads?view=capture")}>
             {`Add ${one}`}

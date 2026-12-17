@@ -9,12 +9,13 @@ import { MessagesSquare, Sparkles, X } from "lucide-react";
 
 import { AiButton, InputViews } from "@/components/assist/input-views";
 import { reportFromWordsAction } from "@/modules/assist/actions";
-import { fieldOf } from "@/modules/reports/service";
+import { fieldOf, filterValueLabel } from "@/modules/reports/service";
 import {
   FILTER_OP_LABEL,
   MEASURE_LABEL,
   SOURCE_LABEL,
   type ReportDefinition,
+  type ReportLabels,
 } from "@/modules/reports/types";
 
 const INPUT =
@@ -200,13 +201,16 @@ export function ReportWords({
   );
 }
 
-/** What the report is, in words, with each filter removable. */
+/** What the report is, in words, with each filter removable. Values read as the cells do. */
 export function ReportSummary({
   def,
   onRemoveFilter,
+  labels,
 }: {
   def: ReportDefinition;
   onRemoveFilter: (index: number) => void;
+  /** The organisation's names for stored keys, its stage names (page review). */
+  labels?: ReportLabels;
 }) {
   const group = def.groupBy ? fieldOf(def.source, def.groupBy) : undefined;
   const measure = def.measure.field ? fieldOf(def.source, def.measure.field) : undefined;
@@ -231,7 +235,7 @@ export function ReportSummary({
         <ul className="flex flex-wrap gap-1.5" aria-label="Filters">
           {def.filters.map((f, i) => {
             const field = fieldOf(def.source, f.field);
-            const label = `${field?.label ?? f.field} ${FILTER_OP_LABEL[f.op]} ${f.value.toLowerCase().replace(/_/g, " ")}`;
+            const label = `${field?.label ?? f.field} ${FILTER_OP_LABEL[f.op]} ${filterValueLabel(field, f.value, labels)}`;
             return (
               <li
                 key={i}
