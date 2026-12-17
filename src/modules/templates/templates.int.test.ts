@@ -233,7 +233,12 @@ describe("managing templates", () => {
         orderBy: { name: "asc" },
       });
       expect(sms.map((t) => t.name)).toEqual(["Follow up", "Quote sent", "SMS: first hello"]);
-      expect(await mine.db.messageTemplate.count({ where: { name: "First hello" } })).toBe(2);
+      // The SMS one is kept under its old name; WhatsApp gets its own (email has no first hello).
+      const hellos = await mine.db.messageTemplate.findMany({
+        where: { name: "First hello" },
+        select: { channel: true },
+      });
+      expect(hellos.map((t) => t.channel)).toEqual(["WHATSAPP"]);
     } finally {
       await mine.remove();
     }
@@ -312,7 +317,8 @@ describe("the library page", () => {
   it("deletes a template and brings it back with Undo, its sequence step relinked", async () => {
     const t = await createTemplate(
       manager,
-      input({ name: `${TAG} Undo me`, stageKey: "NEGOTIATE" }),
+      // PROPOSE, so it is not offered with the NEGOTIATE templates the composer test counts.
+      input({ name: `${TAG} Undo me`, stageKey: "PROPOSE" }),
     );
     const sequence = await org.db.sequence.create({ data: { name: `${TAG} Undo seq` } });
     const step = await org.db.sequenceStep.create({
@@ -324,7 +330,7 @@ describe("the library page", () => {
     ).toBeNull();
     expect((await caught(restoreTemplate(rep, t.id))).code).toBe("FORBIDDEN");
     const back = await restoreTemplate(manager, t.id);
-    expect(back).toMatchObject({ id: t.id, name: `${TAG} Undo me`, stageKey: "NEGOTIATE" });
+    expect(back).toMatchObject({ id: t.id, name: `${TAG} Undo me`, stageKey: "PROPOSE" });
     expect(
       (await org.db.sequenceStep.findUniqueOrThrow({ where: { id: step.id } })).templateId,
     ).toBe(t.id);
