@@ -143,6 +143,28 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   closed page. Plain `/enquiry` is BalloCRM's own form in the same layout. The company field is
   now optional. No schema change.
 
+- Templates as one tidy list (option A): grouped by channel, it fits the card at every width.
+  Each row reads the message in words, with its personal fields as chips in the organisation's
+  words ("First name", never `{{first_name}}`), where it is offered, its reply rate, the on/off
+  switch and, for WhatsApp, Meta's verdict. Search names and words; filter by channel, stage,
+  campaign and status; "Show them" lists what waits on you (approvals, Meta). Opening a template
+  shows it filled in for a real record ("Preview as"), its details and the sequences and
+  campaigns that use it; Edit opens the editor with a live preview beside it. The email block
+  designer, SMS and WhatsApp editors and Meta checks from Content studio are the editors now.
+  Undo after switching, deleting or adding. Template names are unique per channel, so the
+  channel is no longer typed into them (migration; seeded and starter names lose their
+  "SMS:", "WhatsApp:" and "Email:" prefix, existing rows keep theirs).
+
+- Content studio keeps the content plan and the brand kit, now saved on the server for the whole
+  team ("Saved in this browser only" is gone; its email, SMS and WhatsApp and Meta approval
+  sections moved into Templates, and old links to them open Templates). Plans are shared, write
+  their drafts with merge fields, can be planned again or deleted (with Undo) by their maker or
+  a manager, download as calendar reminders (.ics), and a message saves as a template of its
+  channel in one click. The brand kit (voice, colours, products, examples) is changed by admins,
+  managers and marketing, and Brutus drafts follow it. A one-time "Bring over what this browser
+  kept" saves what the old studio left in a browser. Migration: `Organisation.brandKit`,
+  `ContentPlan` and `ContentPlanItem` with row-level security.
+
 - Leads, respond first (page review of 16 Dec 2026, option A): the leads list is sorted so the
   lead owed a first reply comes first (past its reply-by time, then by reply-by time, then the
   rest newest first, closed ones last). A lead's reply-by time is its own (E13-18) or 24 hours

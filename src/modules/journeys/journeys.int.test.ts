@@ -457,7 +457,7 @@ describe("leaving", () => {
 describe("a journey from a sentence", () => {
   it("drafts it from the organisation's own templates and saves nothing", async () => {
     const template = await org.db.messageTemplate.create({
-      data: { name: `${TAG} Welcome SMS`, channel: "SMS", body: "Hi" },
+      data: { name: `${TAG} Welcome`, channel: "SMS", body: "Hi" },
     });
     const before = await org.db.sequence.count();
     const out = await draftJourneyFromWords(
@@ -481,7 +481,7 @@ describe("a journey from a sentence", () => {
     if (out.kind !== "journey") return;
     expect(out.lines).toEqual([
       "A lead enters when it arrives",
-      `1. Straight away: send ${TAG} Welcome SMS`,
+      `1. Straight away: send ${TAG} Welcome (SMS)`,
       "2. After 3 working days: if they have replied, end the journey; otherwise carry on",
       '3. Straight away: create a task, "Call them"',
       "People leave when they opt out",

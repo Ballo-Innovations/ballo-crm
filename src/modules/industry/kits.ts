@@ -255,12 +255,12 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       email(
-        "Email: renewal review",
+        "Renewal review",
         "Your {{product}} renewal on {{renewal_date}}",
         `Hello {{contact_first_name}},\n\nThe {{product}} service for {{company}} renews on {{renewal_date}}. I would like to review how it has served you and what should change before then.\n\nCould we speak for 20 minutes this week?\n\nKind regards,\n${SIGN_OFF}`,
       ),
       sms(
-        "SMS: site visit confirmed",
+        "Site visit confirmed",
         `Hi {{contact_first_name}}, confirming our site visit for {{company}}. Details here: {{meeting_link}}. ${SIGN_OFF}`,
       ),
     ],
@@ -318,11 +318,11 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       sms(
-        "SMS: thank you for visiting",
+        "Thank you for visiting",
         `Hi {{contact_first_name}}, thank you for joining us on Sunday. It was good to have you. If you have any questions, reply to this message. ${SIGN_OFF}`,
       ),
       sms(
-        "SMS: small group invitation",
+        "Small group invitation",
         `Hi {{contact_first_name}}, we have a small group meeting near you this week and you would be very welcome. Shall I send the details? ${SIGN_OFF}`,
       ),
     ],
@@ -377,11 +377,11 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       sms(
-        "SMS: campus tour invitation",
+        "Campus tour invitation",
         `Hello {{contact_first_name}}, thank you for your enquiry. We would be glad to show you the school. Pick a time for a tour here: {{meeting_link}}. ${SIGN_OFF}`,
       ),
       email(
-        "Email: application received",
+        "Application received",
         "We have received your application",
         `Dear {{contact_first_name}},\n\nThank you for applying. We have everything we need for now and will write to you about the assessment date.\n\nIf anything changes, reply to this email.\n\nKind regards,\n${SIGN_OFF}`,
       ),
@@ -436,12 +436,12 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       email(
-        "Email: thank you for your support",
+        "Thank you for your support",
         "Thank you from all of us",
         `Dear {{contact_first_name}},\n\nThank you for the support {{company}} has given. It makes the work possible, and I will keep you updated on what it achieves.\n\nWith gratitude,\n${SIGN_OFF}`,
       ),
       email(
-        "Email: programme update",
+        "Programme update",
         "An update on the programme",
         `Dear {{contact_first_name}},\n\nHere is a short update on the programme {{company}} supports. I would be glad to walk you through it on a call.\n\nKind regards,\n${SIGN_OFF}`,
       ),
@@ -490,11 +490,11 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       sms(
-        "SMS: appointment reminder",
+        "Appointment reminder",
         `Hello {{contact_first_name}}, a reminder of your appointment with us. If you need another time, pick one here: {{meeting_link}}. ${SIGN_OFF}`,
       ),
       sms(
-        "SMS: time for a check-up",
+        "Time for a check-up",
         `Hello {{contact_first_name}}, it has been a while since your last visit. Would you like to book a check-up? {{meeting_link}} ${SIGN_OFF}`,
       ),
     ],
@@ -556,11 +556,11 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       sms(
-        "SMS: viewing confirmed",
+        "Viewing confirmed",
         `Hi {{contact_first_name}}, your viewing is confirmed. Details and directions: {{meeting_link}}. ${SIGN_OFF}`,
       ),
       sms(
-        "SMS: after the viewing",
+        "After the viewing",
         `Hi {{contact_first_name}}, thank you for viewing the property today. What did you think? Happy to show you others like it. ${SIGN_OFF}`,
       ),
     ],
@@ -608,12 +608,12 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       email(
-        "Email: proposal sent",
+        "Proposal sent",
         "Your proposal from us",
         `Hello {{contact_first_name}},\n\nI have sent the proposal for {{company}}: {{deal_name}}, at {{deal_amount}}.\n\nI can walk you through it whenever suits you: {{meeting_link}}\n\nKind regards,\n${SIGN_OFF}`,
       ),
       email(
-        "Email: kick-off",
+        "Kick-off",
         "Getting started",
         `Hello {{contact_first_name}},\n\nThank you for choosing us. To get started, please pick a time for the kick-off meeting: {{meeting_link}}\n\nKind regards,\n${SIGN_OFF}`,
       ),
@@ -710,15 +710,15 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       sms(
-        "SMS: documents needed",
+        "Documents needed",
         `Hello {{contact_first_name}}, thank you for applying. To continue we need your ID, proof of address and three months of statements. Reply here if you need help. ${SIGN_OFF}`,
       ),
       sms(
-        "SMS: application approved",
+        "Application approved",
         `Hello {{contact_first_name}}, good news: your application for {{deal_amount}} is approved. I will call you to sign the agreement. ${SIGN_OFF}`,
       ),
       email(
-        "Email: annual review",
+        "Annual review",
         "Your annual review",
         `Dear {{contact_first_name}},\n\nIt is time for the annual review of the facilities {{company}} holds with us. Please pick a time that suits you: {{meeting_link}}\n\nKind regards,\n${SIGN_OFF}`,
       ),
@@ -801,15 +801,15 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       sms(
-        "SMS: your quote",
+        "Your quote",
         `Hello {{contact_first_name}}, your {{product}} quote is ready: {{deal_amount}} a year. Shall I go ahead and place you on cover? ${SIGN_OFF}`,
       ),
       sms(
-        "SMS: renewal reminder",
+        "Renewal reminder",
         `Hello {{contact_first_name}}, your {{product}} cover renews on {{renewal_date}}. Reply YES to renew on the same terms, or call me to review it. ${SIGN_OFF}`,
       ),
       email(
-        "Email: claim received",
+        "Claim received",
         "We have received your claim",
         `Dear {{contact_first_name}},\n\nWe have received your claim and passed it to the assessor. I will keep you updated at each step and tell you if any document is missing.\n\nKind regards,\n${SIGN_OFF}`,
       ),
@@ -863,11 +863,11 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       sms(
-        "SMS: order confirmed",
+        "Order confirmed",
         `Hi {{contact_first_name}}, your order {{deal_name}} for {{deal_amount}} is confirmed. We will tell you when it leaves. ${SIGN_OFF}`,
       ),
       sms(
-        "SMS: time to restock",
+        "Time to restock",
         `Hi {{contact_first_name}}, it has been a while since your last order for {{company}}. Shall I send the same again? ${SIGN_OFF}`,
       ),
     ],
@@ -932,12 +932,12 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       email(
-        "Email: tender submitted",
+        "Tender submitted",
         "Our submission for {{deal_name}}",
         `Hello {{contact_first_name}},\n\nWe have submitted our response for {{deal_name}}. Please tell me if the evaluation team needs anything clarified.\n\nKind regards,\n${SIGN_OFF}`,
       ),
       email(
-        "Email: site visit request",
+        "Site visit request",
         "Request for a site visit",
         `Hello {{contact_first_name}},\n\nTo price this accurately we would like to visit the site. Could you suggest a date and tell us what inductions are needed?\n\nKind regards,\n${SIGN_OFF}`,
       ),
@@ -1012,11 +1012,11 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       sms(
-        "SMS: farm visit",
+        "Farm visit",
         `Hello {{contact_first_name}}, I would like to visit your farm this week to see how we can help. Which day suits you? ${SIGN_OFF}`,
       ),
       sms(
-        "SMS: inputs ready",
+        "Inputs ready",
         `Hello {{contact_first_name}}, your inputs are ready for collection. Reply to this message to arrange a day. ${SIGN_OFF}`,
       ),
     ],
@@ -1072,12 +1072,12 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       email(
-        "Email: bid submitted",
+        "Bid submitted",
         "Our bid for {{deal_name}}",
         `Hello {{contact_first_name}},\n\nWe have submitted our bid for {{deal_name}} at {{deal_amount}}. I am available to clarify any item in it.\n\nKind regards,\n${SIGN_OFF}`,
       ),
       email(
-        "Email: site visit",
+        "Site visit",
         "Arranging a site visit",
         `Hello {{contact_first_name}},\n\nBefore we price the works we would like to see the site. Please pick a time: {{meeting_link}}\n\nKind regards,\n${SIGN_OFF}`,
       ),
@@ -1131,11 +1131,11 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       sms(
-        "SMS: rate quoted",
+        "Rate quoted",
         `Hi {{contact_first_name}}, our rate for {{deal_name}} is {{deal_amount}}. Shall I book it? ${SIGN_OFF}`,
       ),
       sms(
-        "SMS: shipment update",
+        "Shipment update",
         `Hi {{contact_first_name}}, an update on your shipment for {{company}}: it is on schedule. I will message you again when it is cleared. ${SIGN_OFF}`,
       ),
     ],
@@ -1190,12 +1190,12 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       email(
-        "Email: proposal",
+        "Proposal",
         "Your campaign proposal",
         `Hello {{contact_first_name}},\n\nHere is our proposal for {{company}}: {{deal_name}}, at {{deal_amount}}.\n\nThe dates are held for a week. I can walk you through it: {{meeting_link}}\n\nKind regards,\n${SIGN_OFF}`,
       ),
       email(
-        "Email: campaign report",
+        "Campaign report",
         "How your campaign performed",
         `Hello {{contact_first_name}},\n\nYour campaign has finished. I would like to share what ran and what it reached, and plan the next one.\n\nKind regards,\n${SIGN_OFF}`,
       ),
@@ -1264,11 +1264,11 @@ export const KITS: Readonly<Record<string, PackKit>> = {
     ],
     templates: [
       sms(
-        "SMS: booking confirmed",
+        "Booking confirmed",
         `Hello {{contact_first_name}}, your booking is confirmed. We look forward to welcoming you. If your plans change, reply to this message. ${SIGN_OFF}`,
       ),
       sms(
-        "SMS: thank you for staying",
+        "Thank you for staying",
         `Hello {{contact_first_name}}, thank you for staying with us. We would love to hear how it was, and to welcome you back. ${SIGN_OFF}`,
       ),
     ],

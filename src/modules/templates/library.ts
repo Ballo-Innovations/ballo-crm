@@ -13,6 +13,7 @@ import { assertRole } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 import { CAMPAIGN_PLAYS } from "@/modules/campaigns/service";
+import { getIndustryView } from "@/modules/industry/queries";
 import { createFetchHttpClient } from "@/modules/integrations/http";
 import { prismaLogWriter } from "@/modules/integrations/log";
 import { configFromEnv, getAdapter } from "@/modules/integrations/registry";
@@ -25,8 +26,8 @@ import {
   TEMPLATE_MANAGERS,
   type SavedTemplate,
 } from "./queries";
-import { mergeTemplate } from "./service";
-import { templateIdSchema } from "./types";
+import { playTitleIn, templateKey, testContext, testEmailFor } from "./service";
+import { campaignTemplatesSchema, readDesign, templateIdSchema } from "./types";
 import {
   parseTemplateList,
   toMetaTemplate,
@@ -225,35 +226,36 @@ export async function sendTestEmail(user: SessionUser, rawId: unknown): Promise<
   const t = await find(user, rawId);
   if (t.channel !== TemplateChannel.EMAIL)
     throw new AppError("VALIDATION", "Only an email template can be test-sent.");
-  const ctx = {
-    contactFirstName: user.name.split(" ")[0] || "there",
-    company: "Your company",
-    ownerName: user.name,
-    senderName: user.name,
-    product: "Example product",
-    dealName: "Example deal",
-    renewalDate: "30 Jan 2027",
-    meetingLink: "https://example.com/book",
-  };
+  // A designed email goes as HTML too, its blocks filled in first; the text part stays.
+  const mail = testEmailFor({ ...t, design: readDesign(t.design) }, testContext(user.name));
   const res = await getAdapter("email", { organisationId: user.organisationId }).send({
     to: user.email,
-    subject: `[Test] ${mergeTemplate(t.subject ?? t.name, ctx).text}`,
-    text: mergeTemplate(t.body, ctx).text,
+    ...mail,
   });
   if (!res.ok) throw new AppError("INTERNAL", res.error.message || "The test email did not send.");
   return { to: user.email };
 }
 
 /**
- * The campaign starter library: every campaign play's message on each channel, as templates
- * tagged with the play, added once (matched by name). Returns how many were added.
+ * The campaign starter library: the picked campaign plays' messages on the picked channels, as
+ * templates tagged with the play and named after it in the organisation's words. Each is added
+ * once (matched by channel and name, older "Title (SMS)" names included). Returns how many were
+ * added.
  */
-export async function addCampaignTemplates(user: SessionUser): Promise<number> {
+export async function addCampaignTemplates(user: SessionUser, raw: unknown): Promise<number> {
   assertRole(user, TEMPLATE_MANAGERS);
+  const want = parseInput(campaignTemplatesSchema, raw);
+  const plays = CAMPAIGN_PLAYS.filter((p) => want.keys.includes(p.key));
+  if (!plays.length) {
+    throw new AppError("VALIDATION", "Pick at least one campaign.", {
+      keys: "Pick at least one campaign.",
+    });
+  }
   const db = tenantDb(user.organisationId);
+  const { vocabulary } = await getIndustryView(user.organisationId);
   const have = new Set(
-    (await db.messageTemplate.findMany({ select: { name: true } })).map((t) =>
-      t.name.toLowerCase(),
+    (await db.messageTemplate.findMany({ select: { name: true, channel: true } })).map((t) =>
+      templateKey(t.channel, t.name),
     ),
   );
   const CH = {
@@ -261,12 +263,14 @@ export async function addCampaignTemplates(user: SessionUser): Promise<number> {
     email: TemplateChannel.EMAIL,
     whatsapp: TemplateChannel.WHATSAPP,
   } as const;
-  const LABEL = { sms: "SMS", email: "Email", whatsapp: "WhatsApp" } as const;
   let added = 0;
-  for (const play of CAMPAIGN_PLAYS) {
+  for (const play of plays) {
     for (const ch of ["sms", "email", "whatsapp"] as const) {
-      const name = `${play.title} (${LABEL[ch]})`.slice(0, 80);
-      if (have.has(name.toLowerCase())) continue;
+      if (!want.channels.includes(CH[ch])) continue;
+      const name = playTitleIn(play.title, vocabulary).slice(0, 80);
+      const keys = [templateKey(CH[ch], name), templateKey(CH[ch], play.title)];
+      if (keys.some((k) => have.has(k))) continue;
+      keys.forEach((k) => have.add(k));
       const m = play.messages[ch];
       await withAudit(
         {
