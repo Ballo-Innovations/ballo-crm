@@ -484,8 +484,12 @@ describe("the renewals page: filters, totals and the modal's message (page revie
   it("leads the modal with the most pressing message", () => {
     const high = [{ severity: "HIGH" as const }];
     const low = [{ severity: "LOW" as const }];
-    const alert = (days: number, stage: "none" | "draft" | "out" | "signed", cases = low) =>
-      renewalAlert({ days, stage, cases });
+    type Cases = Parameters<typeof renewalAlert>[0]["cases"];
+    const alert = (
+      days: number,
+      stage: "none" | "draft" | "out" | "signed",
+      cases: Cases = low,
+    ) => renewalAlert({ days, stage, cases });
     expect(alert(-2, "none", high)).toBe("lapsed");
     expect(alert(-2, "out")).toBe("lapsed");
     expect(alert(10, "none", high)).toBe("case");
