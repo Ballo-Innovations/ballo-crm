@@ -120,6 +120,37 @@ export default async function PipelinePage({
   // Managers and admins may hand an open deal to someone else; reps get an empty list.
   const owners = canEditDeal ? await listLeadOwnerOptions(user).catch(() => []) : [];
 
+  // Main | Renewals sits at the start of the board's toolbar row, so the board keeps its height.
+  const pipelineSwitch =
+    pipelines.length > 1 ? (
+      <nav
+        aria-label="Pipelines"
+        className="-mx-1 flex max-w-full shrink-0 gap-1.5 overflow-x-auto px-1 pb-0.5 lg:mx-0 lg:px-0 lg:pb-0"
+      >
+        {pipelines.map((p) => {
+          const current = p.key === pipeline.key;
+          const query = new URLSearchParams();
+          if (p.key !== MAIN_PIPELINE) query.set("pipeline", p.key);
+          if (raw.view === "list") query.set("view", "list");
+          const qs = query.toString();
+          return (
+            <Link
+              key={p.key}
+              href={qs ? `/pipeline?${qs}` : "/pipeline"}
+              aria-current={current ? "page" : undefined}
+              className={
+                current
+                  ? "bg-ink text-shell inline-flex h-10 shrink-0 items-center rounded-full px-4 text-sm font-semibold"
+                  : "bg-soft hover:bg-line inline-flex h-10 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors"
+              }
+            >
+              {p.name}
+            </Link>
+          );
+        })}
+      </nav>
+    ) : null;
+
   return (
     <>
       <SectionHeader
@@ -137,33 +168,9 @@ export default async function PipelinePage({
           </>
         }
       />
-      {pipelines.length > 1 && (
-        <nav aria-label="Pipelines" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-          {pipelines.map((p) => {
-            const current = p.key === pipeline.key;
-            const query = new URLSearchParams();
-            if (p.key !== MAIN_PIPELINE) query.set("pipeline", p.key);
-            if (raw.view === "list") query.set("view", "list");
-            const qs = query.toString();
-            return (
-              <Link
-                key={p.key}
-                href={qs ? `/pipeline?${qs}` : "/pipeline"}
-                aria-current={current ? "page" : undefined}
-                className={
-                  current
-                    ? "bg-ink text-shell inline-flex h-9 shrink-0 items-center rounded-full px-4 text-sm font-semibold"
-                    : "bg-card hover:bg-line inline-flex h-9 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors"
-                }
-              >
-                {p.name}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
       <StageSettingsProvider config={stages}>
         <PipelineBoard
+          pipelines={pipelineSwitch}
           params={params}
           result={result}
           userId={user.id}
