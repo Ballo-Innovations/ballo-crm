@@ -928,14 +928,14 @@ export function bestChannel(
 
 /* ---------------------------------------------------------------- dashboard briefing ---- */
 
-/** How a person on today's list is tagged on the dashboard, by the play that put them there. */
-export const TODAY_TAG: Record<
-  CampaignKey,
-  { label: string; tone: "ink" | "signal" | "danger" | "soft" }
-> = {
+/**
+ * How a person on today's list is tagged on the dashboard, by the play that put them there.
+ * Lime is never a status (page review): the money plays are solid ink, a risk is red.
+ */
+export const TODAY_TAG: Record<CampaignKey, { label: string; tone: "ink" | "danger" | "soft" }> = {
   renewals: { label: "Renewal", tone: "ink" },
-  closing_deals: { label: "Closing", tone: "signal" },
-  stalled_deals: { label: "Stalled", tone: "signal" },
+  closing_deals: { label: "Closing", tone: "ink" },
+  stalled_deals: { label: "Stalled", tone: "ink" },
   at_risk: { label: "At risk", tone: "danger" },
   new_leads: { label: "New lead", tone: "soft" },
   lead_follow_up: { label: "Follow up", tone: "soft" },

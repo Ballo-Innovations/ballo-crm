@@ -30,7 +30,12 @@ export const IMPORT_PARAM = "import";
  * Import leads from a CSV: pick a file, check every row against the lead form's rules, then
  * import the valid rows. Rows with errors are listed with their line and skipped.
  */
-export function ImportLeadsDialog() {
+export function ImportLeadsDialog({
+  iconOnly = false,
+}: {
+  /** Just the icon, named on hover and to screen readers (phone toolbars). */
+  iconOnly?: boolean;
+} = {}) {
   const router = useRouter();
   const w = useWord();
   // The organisation's word for a lead ("enquiry" for a school), in the dialog's copy.
@@ -95,9 +100,20 @@ export function ImportLeadsDialog() {
   return (
     <Dialog.Root open={open} onOpenChange={change}>
       <Dialog.Trigger asChild>
-        <AppButton variant="tertiary" icon={Upload} className="h-10">
-          Import CSV
-        </AppButton>
+        {iconOnly ? (
+          <button
+            type="button"
+            aria-label="Import CSV"
+            title="Import CSV"
+            className="bg-soft hover:bg-line inline-flex size-10 shrink-0 items-center justify-center rounded-full transition-colors"
+          >
+            <Upload aria-hidden className="size-4" />
+          </button>
+        ) : (
+          <AppButton variant="tertiary" icon={Upload} className="h-10">
+            Import CSV
+          </AppButton>
+        )}
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/30" />

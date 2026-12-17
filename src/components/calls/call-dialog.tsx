@@ -87,10 +87,13 @@ export function CallListButton({
   source,
   params = {},
   label = "Call list",
+  iconOnly = false,
 }: {
   source: CallListSource;
   params?: { q?: string; status?: string[] };
   label?: string;
+  /** Just the icon, named on hover and to screen readers (phone toolbars). */
+  iconOnly?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -137,9 +140,21 @@ export function CallListButton({
 
   return (
     <>
-      <AppButton variant="tertiary" icon={PhoneCall} onClick={start}>
-        {label}
-      </AppButton>
+      {iconOnly ? (
+        <button
+          type="button"
+          onClick={start}
+          aria-label={label}
+          title={label}
+          className="bg-soft hover:bg-line inline-flex size-10 shrink-0 items-center justify-center rounded-full transition-colors"
+        >
+          <PhoneCall aria-hidden className="size-4" />
+        </button>
+      ) : (
+        <AppButton variant="tertiary" icon={PhoneCall} onClick={start}>
+          {label}
+        </AppButton>
+      )}
       <Dialog open={open} onOpenChange={close}>
         <DialogContent className={CONTENT}>
           <DialogTitle className="text-xl font-semibold">

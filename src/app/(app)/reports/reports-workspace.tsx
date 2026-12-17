@@ -10,7 +10,6 @@ import { AppButton } from "@/components/shared/app-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ResultView } from "@/components/reports/report-result";
 import { ReportSummary, ReportWords } from "@/components/assist/report-words";
-import { Pill } from "@/components/shared/pills";
 import { cn } from "@/lib/utils";
 import {
   addStarterReportsAction,
@@ -23,7 +22,9 @@ import {
 } from "@/modules/reports/actions";
 import {
   type ReportDefinition,
+  type ReportLabels,
   type ReportResult,
+  type ReportSource,
   type SavedReportRow,
 } from "@/modules/reports/types";
 
@@ -41,12 +42,15 @@ export function ReportsWorkspace({
   initialDefinition,
   initialResult,
   canShare,
+  labels,
 }: {
   reports: SavedReportRow[];
   open: SavedReportRow | null;
   initialDefinition: ReportDefinition;
   initialResult: ReportResult | "error";
   canShare: boolean;
+  /** The organisation's names for stored keys, by source (page review). */
+  labels?: Record<ReportSource, ReportLabels>;
 }) {
   const router = useRouter();
   const [def, setDef] = useState<ReportDefinition>(initialDefinition);
@@ -149,6 +153,7 @@ export function ReportsWorkspace({
           />
           <ReportSummary
             def={def}
+            labels={labels?.[def.source]}
             onRemoveFilter={(i) => {
               const d = { ...def, filters: def.filters.filter((_, j) => j !== i) };
               setDef(d);
@@ -261,6 +266,7 @@ export function ReportsWorkspace({
         <ResultView
           def={def}
           result={result}
+          labels={labels?.[def.source]}
           running={running}
           onPage={(p) => run(p)}
           onRetry={() => run(1)}
@@ -316,17 +322,26 @@ function ReportList({
       <ul className="flex flex-col">
         {reports.map((r) => (
           <li key={r.id}>
+            {/* Page review: the whole name shows, with what is true of it on a quiet line. */}
             <Link
               href={`/reports?r=${r.id}`}
               aria-current={r.id === openId ? "page" : undefined}
               className={cn(
-                "flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm",
+                "flex flex-col rounded-xl px-2.5 py-2 text-sm",
                 r.id === openId ? "bg-ink text-shell" : "hover:bg-soft",
               )}
             >
-              <span className="min-w-0 flex-1 truncate">{r.name}</span>
-              {r.definition.pinned && <Pin aria-label="Pinned" className="size-3.5 shrink-0" />}
-              {r.shared && r.mine && <Pill>Shared</Pill>}
+              <span className="break-words">{r.name}</span>
+              {(r.definition.pinned || (r.shared && r.mine)) && (
+                <span
+                  className={cn("text-xs", r.id === openId ? "text-shell/70" : "text-mute")}
+                  data-report-status
+                >
+                  {[r.definition.pinned && "On your dashboard", r.shared && r.mine && "Shared"]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              )}
             </Link>
           </li>
         ))}

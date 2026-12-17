@@ -5,8 +5,11 @@ import {
   aggregate,
   applyFilters,
   checkDefinition,
+  fieldOf,
+  filterValueLabel,
   formatCell,
   formatMeasure,
+  groupLabel,
   opsFor,
   parseDefinition,
   reportCsv,
@@ -186,7 +189,7 @@ describe("filters by kind", () => {
 describe("display and paging", () => {
   it("formats cells and measures for people", () => {
     expect(formatCell({ kind: "money" }, 123456)).toBe("K1,235");
-    expect(formatCell({ kind: "date" }, "2031-01-10T00:00:00.000Z")).toBe("2031-01-10");
+    expect(formatCell({ kind: "date" }, "2031-01-10T00:00:00.000Z")).toBe("10 Jan 2031");
     expect(formatCell({ kind: "enum" }, "CLOSED_WON")).toBe("Closed won");
     expect(formatCell({ kind: "text" }, null)).toBe("-");
     expect(formatCell({ kind: "number" }, 7)).toBe("7");
@@ -250,5 +253,48 @@ describe("deal values that are counts (E21-02)", () => {
     };
     expect(applyFilters(rows, def, money)).toEqual([{ amount: 12 }]);
     expect(formatMeasure(def, 15, money)).toBe("15 members");
+  });
+});
+
+// Page review: the chart's axis is compact (K60M, not K60,000,000), a stored key reads in the
+// organisation's words (its stage names, not DISCOVER), and dates read "10 Jan 2031".
+describe("reading a report in the organisation's words", () => {
+  const sumByStage = def({ groupBy: "stage", measure: { fn: "sum", field: "amount" }, view: "bar" });
+  const labels = { stage: { QUALIFY: "Sounding out", CLOSED_WON: "Signed" } };
+  const stage = { key: "stage", kind: "text" as const };
+
+  it("shows money on a chart's axis compact, and exact everywhere else", () => {
+    expect(formatMeasure(sumByStage, 6_000_000_000, "ZMW", { compact: true })).toBe("K60M");
+    expect(formatMeasure(sumByStage, 1_500_000_000, "ZMW", { compact: true })).toBe("K15M");
+    expect(formatMeasure(sumByStage, 6_000_000_000, "ZMW")).toBe("K60,000,000");
+    const members = { currency: "ZMW", unit: { one: "Member", many: "Members" } };
+    expect(formatMeasure(sumByStage, 1_500, members, { compact: true })).toBe("1.5k members");
+    expect(formatMeasure(def({ groupBy: "stage" }), 1200, "ZMW", { compact: true })).toBe("1,200");
+  });
+
+  it("names a stage as the organisation does, in cells and groups", () => {
+    expect(formatCell(stage, "QUALIFY", "ZMW", labels)).toBe("Sounding out");
+    expect(groupLabel(stage, "CLOSED_WON", "ZMW", labels)).toBe("Signed");
+    expect(groupLabel(stage, "", "ZMW", labels)).toBe("Not set");
+    // A key with no name is shown as stored; other text is never touched.
+    expect(groupLabel(stage, "PROPOSE", "ZMW", labels)).toBe("PROPOSE");
+    expect(formatCell({ key: "account", kind: "text" }, "QUALIFY Ltd", "ZMW", labels)).toBe(
+      "QUALIFY Ltd",
+    );
+    expect(groupLabel({ key: "grade", kind: "enum" }, "GOLD")).toBe("Gold");
+  });
+
+  it("writes a date as 10 Jan 2031 and a month group as Jan 2031", () => {
+    expect(formatCell({ kind: "date" }, "2031-01-10")).toBe("10 Jan 2031");
+    expect(groupLabel({ kind: "date" }, "2031-01")).toBe("Jan 2031");
+    expect(groupLabel({ kind: "date" }, "2030-12")).toBe("Dec 2030");
+  });
+
+  it("reads a filter in the same words", () => {
+    expect(filterValueLabel(fieldOf("deals", "stage"), "CLOSED_WON", labels)).toBe("Signed");
+    expect(filterValueLabel(fieldOf("deals", "stage"), "CLOSED_LOST", labels)).toBe("closed lost");
+    expect(filterValueLabel(fieldOf("deals", "grade"), "GOLD")).toBe("gold");
+    expect(filterValueLabel(fieldOf("deals", "closeDate"), "2031-01-10")).toBe("10 Jan 2031");
+    expect(filterValueLabel(undefined, "Kafue")).toBe("kafue");
   });
 });

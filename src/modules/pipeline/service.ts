@@ -124,10 +124,6 @@ export function leadAge(createdAt: Date, now: Date = new Date()): string {
 }
 
 /**
- * Reps edit their own leads and the unassigned pool; managers and admins edit any; other roles
- * none. A converted lead is closed (edit its opportunity instead).
- */
-/**
  * The lead's owner after a save. A rep's new lead is theirs and a rep picking up a pool lead owns
  * it; a rep cannot hand a lead to someone else. Managers and admins (edit scope "all") may set
  * the owner or send it back to the pool; when they say nothing, a new lead goes to the pool and
@@ -156,6 +152,10 @@ export function resolveDealOwner(
   return mayAssignTo(user, requested) ? requested : current;
 }
 
+/**
+ * Reps edit their own leads and the unassigned pool; managers and admins edit any; other roles
+ * none. A converted lead is closed (edit its opportunity instead).
+ */
 export function canEditLead(
   user: { id: string; role: Role; reportIds?: readonly string[] | null },
   lead: { ownerId: string | null; status?: string },
