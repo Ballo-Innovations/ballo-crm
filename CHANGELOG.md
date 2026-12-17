@@ -55,6 +55,9 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   the cards stay ink whatever the score (they turned lime from 75), and an onboarding account's
   lifecycle dot is an ink ring (live accounts keep the solid dot) instead of a lime dot, on the
   list cards and the account page, in light and dark.
+- Contracts and Accounts: one lime element per card. The highlighted total's icon (Live annual
+  value, Total ARR) is ink, so the lime New button below it is the card's one strong element;
+  before, both were lime side by side.
 - Products: the Sheets, Catalogue and prices and Unanswered questions tabs show again. On a long
   page the tab bar was squeezed to a thin line, so the other two views could not be reached.
 - Switches that are off are visible again on grey rows (Automations): the off track now uses

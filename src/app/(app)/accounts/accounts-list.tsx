@@ -443,12 +443,15 @@ export function AccountsList({
                   key={k.label}
                   className="bg-soft flex min-w-0 flex-col gap-1 rounded-[18px] p-3 md:flex-row md:items-center md:gap-3 md:p-4"
                 >
-                  {/* Page review: lime marks the highlighted figure's icon, never the whole tile. */}
+                  {/*
+                    Page review: the highlighted figure's icon is ink, since the hero New button
+                    in the same card is its one lime element.
+                  */}
                   <span
                     aria-hidden
                     className={cn(
                       "hidden size-9 shrink-0 place-items-center rounded-full md:grid",
-                      k.highlight ? "bg-signal text-signal-fg" : "bg-card",
+                      k.highlight ? "bg-ink text-shell" : "bg-card",
                     )}
                   >
                     <k.icon className="size-[18px]" />
