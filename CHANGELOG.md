@@ -46,6 +46,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   filters and figures kept the team picked. Before, each dropped everything but its own. A date
   field also shows the date the page is showing after a link changes it, instead of the one
   picked before.
+- Sales dashboard funnel: the sector filter filters by the organisation's own sectors. Only the
+  standard keys were accepted, so picking a sector an organisation added (or any of a school's,
+  church's or NGO's) showed every record and the filter jumped back to "Any sector". It now
+  offers the organisation's whole list in its order, archived ones marked as on the other list
+  filters, under the organisation's word ("Section" for a school, "Any section").
 - Products: the Sheets, Catalogue and prices and Unanswered questions tabs show again. On a long
   page the tab bar was squeezed to a thin line, so the other two views could not be reached.
 - Switches that are off are visible again on grey rows (Automations): the off track now uses

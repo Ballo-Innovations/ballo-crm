@@ -27,7 +27,6 @@ import { getFunnel } from "@/modules/funnel/queries";
 import { formatDays } from "@/modules/funnel/service";
 import { wonToLive } from "@/modules/handover/queries";
 import { getIndustryView } from "@/modules/industry/queries";
-import { word } from "@/modules/industry/service";
 import { getStageLabels } from "@/modules/pipeline/queries";
 import { MAIN_PIPELINE } from "@/modules/pipeline/types";
 import { formatAttainment } from "@/modules/targets/service";
@@ -73,7 +72,7 @@ export default async function SalesDashboardPage({
     }).catch(() => "error" as const),
   ]);
   const STAGE_LABEL = await getStageLabels(user);
-  const pipelineWord = word((await getIndustryView(user.organisationId)).vocabulary, "pipeline");
+  const { vocabulary } = await getIndustryView(user.organisationId);
   const heading = (
     <div className="flex flex-col gap-3">
       <SectionHeader
@@ -379,7 +378,7 @@ export default async function SalesDashboardPage({
         view={funnel}
         labels={STAGE_LABEL}
         locale={fmt}
-        pipelineLabel={pipelineWord}
+        vocabulary={vocabulary}
         params={sp}
       />
 

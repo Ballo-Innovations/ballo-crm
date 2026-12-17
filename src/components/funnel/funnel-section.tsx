@@ -2,13 +2,15 @@ import { MAIN_PIPELINE, type StageKey as Stage } from "@/modules/pipeline/types"
 import Link from "next/link";
 
 import { formatFor, type Formatter, type OrganisationLocale } from "@/lib/format";
-import { SectorOptions } from "@/components/sectors/sector-options";
 import { DateField } from "@/components/shared/date-field";
 import { KeptParams } from "@/components/shared/kept-params";
 import { hrefWith, otherParams, type PageParams } from "@/components/shared/page-params";
 import { formatRate } from "@/modules/dashboards/service";
 import { formatDays, formatHours } from "@/modules/funnel/service";
 import type { FunnelView } from "@/modules/funnel/types";
+import { DEFAULT_VOCABULARY, word } from "@/modules/industry/service";
+import type { Vocabulary } from "@/modules/industry/types";
+import { sectorFilterOptions } from "@/modules/sectors/service";
 import { CHANNEL_LABEL } from "@/modules/pipeline/intake/types";
 import { LEAD_STATUS_LABEL } from "@/modules/pipeline/types";
 
@@ -46,15 +48,15 @@ export function FunnelSection({
   view,
   labels,
   locale,
-  pipelineLabel = "Pipeline",
+  vocabulary = DEFAULT_VOCABULARY,
   params,
 }: {
   view: FunnelView | "error";
   labels: Record<Stage, string>;
   /** The organisation's currency and time zone (E12-16). */
   locale: OrganisationLocale;
-  /** The organisation's word for a pipeline. */
-  pipelineLabel?: string;
+  /** The organisation's words (a pipeline, a sector), E20. */
+  vocabulary?: Vocabulary;
   /** The dashboard's search params: the funnel's filters and links keep the others (the team). */
   params?: PageParams;
 }) {
@@ -78,9 +80,7 @@ export function FunnelSection({
             between the two dates, and what has happened to them since.
           </p>
         </div>
-        {view !== "error" && (
-          <FunnelFilters view={view} pipelineLabel={pipelineLabel} params={params} />
-        )}
+        {view !== "error" && <FunnelFilters view={view} vocabulary={vocabulary} params={params} />}
       </div>
       {view === "error" ? (
         <p className="text-danger text-sm" role="alert">
@@ -105,13 +105,17 @@ export function FunnelSection({
   );
 }
 
+/**
+ * The funnel's filters. The sector list is the organisation's own, archived sectors marked, as
+ * every list filter offers it (page review), under the organisation's word for a sector.
+ */
 function FunnelFilters({
   view,
-  pipelineLabel,
+  vocabulary,
   params,
 }: {
   view: FunnelView;
-  pipelineLabel: string;
+  vocabulary: Vocabulary;
   params: PageParams | undefined;
 }) {
   return (
@@ -124,7 +128,7 @@ function FunnelFilters({
       <KeptParams params={params} own={OWN} />
       {view.pipelines.length > 1 && (
         <label className="flex flex-col gap-1">
-          {pipelineLabel}
+          {word(vocabulary, "pipeline")}
           <select name="fpipeline" defaultValue={view.pipeline} className={field}>
             {view.pipelines.map((p) => (
               <option key={p.key} value={p.key}>
@@ -150,10 +154,14 @@ function FunnelFilters({
         </label>
       )}
       <label className="flex flex-col gap-1">
-        Sector
+        {word(vocabulary, "sector")}
         <select name="fsector" defaultValue={view.sector ?? ""} className={field}>
-          <option value="">Any sector</option>
-          <SectorOptions current={view.sector} />
+          <option value="">Any {word(vocabulary, "sector", { lower: true })}</option>
+          {sectorFilterOptions(view.sectors).map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
         </select>
       </label>
       <label className="flex flex-col gap-1">
