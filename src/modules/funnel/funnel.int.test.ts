@@ -299,3 +299,56 @@ describe("the figures equal SQL", () => {
     expect(v.firstTouch.medianHours).toBe(Number(touch!.h));
   });
 });
+
+// Page review (E22-05): the funnel follows one pipeline, the main one unless another is picked,
+// so a second pipeline's stages never sit in the main funnel.
+describe("one pipeline at a time", () => {
+  beforeAll(async () => {
+    await org.db.pipeline.create({
+      data: { key: "RENEWALS", name: "Renewals", order: 1, wonName: "Renewed" },
+    });
+    await org.db.pipelineStage.create({
+      data: {
+        key: "RENEWAL_DUE",
+        name: "Renewal due",
+        probability: 0.5,
+        order: 1,
+        pipelineKey: "RENEWALS",
+      },
+    });
+    await org.db.opportunity.create({
+      data: {
+        name: `${TAG} renewal`,
+        accountId: retailId,
+        ownerId: rep.id,
+        amount: 1_000,
+        stage: "RENEWAL_DUE",
+        pipelineKey: "RENEWALS",
+        closeDate: new Date("2031-06-30"),
+        createdAt: at(5),
+        stageChanges: { create: [{ fromStage: null, toStage: "RENEWAL_DUE", at: at(5) }] },
+      },
+    });
+  });
+
+  it("counts the main pipeline's deals under its own stages by default", async () => {
+    const v = await getFunnel(admin, RANGE, NOW);
+    expect(v.pipeline).toBe("MAIN");
+    expect(v.pipelines.map((p) => p.key)).toEqual(["MAIN", "RENEWALS"]);
+    expect(v.conversion.map((s) => s.stage)).not.toContain("RENEWAL_DUE");
+    expect(v.dealToWon.deals).toBe(4);
+  });
+
+  it("follows another pipeline when it is picked, won under that pipeline's name", async () => {
+    const v = await getFunnel(admin, { ...RANGE, pipeline: "RENEWALS" }, NOW);
+    expect(v.pipeline).toBe("RENEWALS");
+    expect(v.conversion.map((s) => [s.stage, s.reached])).toEqual([
+      ["RENEWAL_DUE", 1],
+      ["CLOSED_WON", 0],
+    ]);
+    expect(v.dealToWon.deals).toBe(1);
+    expect(v.stageNames.CLOSED_WON).toBe("Renewed");
+    // A pipeline the organisation does not have is its main one.
+    expect((await getFunnel(admin, { ...RANGE, pipeline: "NOPE" }, NOW)).pipeline).toBe("MAIN");
+  });
+});

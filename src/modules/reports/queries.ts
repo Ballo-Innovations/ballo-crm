@@ -8,7 +8,9 @@ import type { SessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { getOrganisationLocale } from "@/lib/organisation";
 import { tenantDb, type TenantClient } from "@/lib/tenant-db";
-import { leadReadFilter } from "@/modules/pipeline/queries";
+import { getIndustryView } from "@/modules/industry/queries";
+import { getStageConfig, leadReadFilter } from "@/modules/pipeline/queries";
+import { stageLabels } from "@/modules/pipeline/service";
 import { listSectorOptions } from "@/modules/sectors/queries";
 import { sectorName, sectorNames } from "@/modules/sectors/service";
 
@@ -17,6 +19,7 @@ import {
   ROW_CAP,
   definitionSchema,
   type ReportDefinition,
+  type ReportLabels,
   type ReportResult,
   type ReportRow,
   type ReportSource,
@@ -187,6 +190,29 @@ export async function loadRows(user: RbacUser, source: ReportSource): Promise<Re
       }));
     }
   }
+}
+
+/**
+ * Page review: the organisation's names for the keys each source stores, so a report reads
+ * "Sounding out" where the stage is QUALIFY, and an activity type, tier or lifecycle in the
+ * organisation's own words.
+ */
+export async function reportLabels(
+  user: Pick<RbacUser, "organisationId">,
+): Promise<Record<ReportSource, ReportLabels>> {
+  const [stages, industry] = await Promise.all([
+    getStageConfig(tenantDb(user.organisationId)),
+    getIndustryView(user.organisationId),
+  ]);
+  const words = industry.vocabulary.labels;
+  return {
+    leads: {},
+    deals: { stage: stageLabels(stages) },
+    accounts: { tier: words.tier, lifecycle: words.lifecycle },
+    activities: { type: words.engagementType },
+    contracts: {},
+    quotes: {},
+  };
 }
 
 /** Runs a definition for the user: one page of rows and the groups. */

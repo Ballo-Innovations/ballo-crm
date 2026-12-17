@@ -5,7 +5,8 @@
 import { pronounHint, pronounsAllowed } from "@/modules/assistant/pronouns";
 import { checkFacts, type Accepted } from "@/modules/intelligence/narrative/service";
 
-export type BriefingTone = "ink" | "signal" | "danger" | "soft";
+/** A tag's colour on today's list: never lime, which is not for status (page review). */
+export type BriefingTone = "ink" | "danger" | "soft";
 
 /** One person on today's list, with what one tap can do for them. */
 export type BriefingItem = {
@@ -41,6 +42,30 @@ export function sinceYesterday(c: ChangeCounts, words: { lead: Noun; deal: Noun 
   if (c.checkIns) lines.push(`${c.checkIns} ${c.checkIns === 1 ? "check-in" : "check-ins"}`);
   if (c.messagesIn) lines.push(`${c.messagesIn} ${c.messagesIn === 1 ? "message" : "messages"} in`);
   return lines;
+}
+
+const nameKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * One row per person (page review): the same name with the same phone, or the same name at the
+ * same account, is one person entered twice, so only the first (the more urgent) stays. Two
+ * people who only share a name both stay.
+ */
+export function onePerPerson<T extends Pick<BriefingItem, "name" | "phone" | "taskSubject">>(
+  items: readonly T[],
+): T[] {
+  const seen = new Set<string>();
+  return items.filter((i) => {
+    const name = nameKey(i.name);
+    const digits = i.phone?.replace(/\D/g, "") ?? "";
+    const keys = [
+      `${name}|${i.taskSubject.type}:${i.taskSubject.id}`,
+      ...(digits ? [`${name}|phone:${digits}`] : []),
+    ];
+    if (keys.some((k) => seen.has(k))) return false;
+    for (const k of keys) seen.add(k);
+    return true;
+  });
 }
 
 /** The items still on the list: not snoozed until later and not put aside for good. */

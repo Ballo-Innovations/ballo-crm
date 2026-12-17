@@ -187,7 +187,7 @@ export function digestEmail(
   const lines: string[] = [`Good morning ${input.firstName},`, ""];
   lines.push(
     facts.suggested
-      ? `${count(facts.suggested, "suggested lead is", "suggested leads are")} waiting for review: ${baseUrl}/leads?view=review`
+      ? `${count(facts.suggested, "suggested lead is", "suggested leads are")} waiting for review: ${baseUrl}/leads?view=suggested`
       : "No suggested leads are waiting for review.",
   );
   lines.push("");

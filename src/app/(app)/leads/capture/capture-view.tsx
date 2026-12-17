@@ -44,7 +44,7 @@ export async function CaptureView({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <nav
           aria-label="Lead capture"
-          className="bg-soft flex max-w-full gap-1 self-start overflow-x-auto rounded-full p-1"
+          className="bg-soft flex max-w-full shrink-0 gap-1 self-start overflow-x-auto rounded-full p-1"
         >
           {sections.map((s) => {
             const [label, Icon] = LABEL[s];

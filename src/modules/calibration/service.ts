@@ -130,6 +130,14 @@ export function byFactor(deals: readonly ClosedDeal[]): FactorRow[] {
   }));
 }
 
+/**
+ * Page review: only the factors the organisation scores. A factor its pack leaves out, or one
+ * fed by a feature it switched off (competitors, buying committee), has no row in the report.
+ */
+export function scoredFactors(rows: readonly FactorRow[], off: readonly string[]): FactorRow[] {
+  return rows.filter((r) => !off.includes(r.key));
+}
+
 /** "42%", or a dash when there is nothing to show. */
 export function pct(v: number | null): string {
   return v === null ? "-" : `${Math.round(v * 100)}%`;
