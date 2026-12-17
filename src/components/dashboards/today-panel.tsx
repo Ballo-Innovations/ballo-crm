@@ -67,7 +67,6 @@ export async function TodayBriefing({ user }: { user: SessionUser }) {
 
 const TONE = {
   ink: "bg-ink text-shell",
-  signal: "bg-signal text-signal-fg",
   danger: "bg-danger/10 text-danger",
   soft: "bg-soft",
 } as const;

@@ -65,7 +65,7 @@ const DEALS: Deal[] = [
   },
   {
     id: "d3",
-    name: "Tower lease — 40 sites",
+    name: "Tower lease, 40 sites",
     account: "Nyali Mobile",
     stage: "Propose",
     value: 315_000_000,

@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { DateField } from "@/components/shared/date-field";
 import { rateLabel } from "@/modules/competitors/service";
 import type { WinRatesView } from "@/modules/competitors/types";
 
@@ -29,24 +30,8 @@ export function CompetitorWinRates({ view }: { view: WinRatesView | "error" }) {
         </div>
         {view !== "error" && (
           <form method="get" className="flex flex-wrap items-end gap-2 text-[13px] font-semibold">
-            <label className="flex flex-col gap-1">
-              From
-              <input
-                type="date"
-                name="cfrom"
-                defaultValue={view.fromIso}
-                className="bg-soft h-10 rounded-full px-3 font-normal"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              To
-              <input
-                type="date"
-                name="cto"
-                defaultValue={view.toIso}
-                className="bg-soft h-10 rounded-full px-3 font-normal"
-              />
-            </label>
+            <DateField name="cfrom" label="From" defaultValue={view.fromIso} />
+            <DateField name="cto" label="To" defaultValue={view.toIso} />
             <button type="submit" className="bg-ink text-shell h-10 rounded-full px-4">
               Show
             </button>
@@ -64,18 +49,20 @@ export function CompetitorWinRates({ view }: { view: WinRatesView | "error" }) {
       ) : view.closed === 0 ? (
         <p className="text-mute text-sm">No deals closed in this range.</p>
       ) : (
+        // Page review: the table fits the narrow column (it lost its last column before), with
+        // the counts under each rate rather than beside it.
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[420px] text-sm">
+          <table className="w-full text-sm">
             <caption className="sr-only">Win rate with and without each competitor</caption>
             <thead>
               <tr className="text-mute border-line border-b text-left text-xs">
                 <th scope="col" className="py-2 font-semibold">
                   Competitor
                 </th>
-                <th scope="col" className="py-2 text-right font-semibold">
+                <th scope="col" className="py-2 pl-2 text-right font-semibold">
                   With them
                 </th>
-                <th scope="col" className="py-2 text-right font-semibold">
+                <th scope="col" className="py-2 pl-2 text-right font-semibold">
                   Without them
                 </th>
               </tr>
@@ -87,19 +74,19 @@ export function CompetitorWinRates({ view }: { view: WinRatesView | "error" }) {
                   className="border-line border-b last:border-b-0"
                   data-win-rate={r.name}
                 >
-                  <th scope="row" className="py-2 text-left font-medium">
+                  <th scope="row" className="py-2 pr-2 text-left font-medium break-words">
                     {r.name}
                   </th>
-                  <td className="py-2 text-right tabular-nums">
-                    <span data-with>{rateLabel(r.with)}</span>{" "}
-                    <span className="text-mute text-xs">
-                      ({r.with.won} of {r.with.closed})
+                  <td className="py-2 pl-2 text-right whitespace-nowrap tabular-nums">
+                    <span data-with>{rateLabel(r.with)}</span>
+                    <span className="text-mute block text-xs">
+                      {r.with.won} of {r.with.closed}
                     </span>
                   </td>
-                  <td className="py-2 text-right tabular-nums">
-                    <span data-without>{rateLabel(r.without)}</span>{" "}
-                    <span className="text-mute text-xs">
-                      ({r.without.won} of {r.without.closed})
+                  <td className="py-2 pl-2 text-right whitespace-nowrap tabular-nums">
+                    <span data-without>{rateLabel(r.without)}</span>
+                    <span className="text-mute block text-xs">
+                      {r.without.won} of {r.without.closed}
                     </span>
                   </td>
                 </tr>

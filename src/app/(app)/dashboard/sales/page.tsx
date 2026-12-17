@@ -26,7 +26,10 @@ import {
 import { getFunnel } from "@/modules/funnel/queries";
 import { formatDays } from "@/modules/funnel/service";
 import { wonToLive } from "@/modules/handover/queries";
+import { getIndustryView } from "@/modules/industry/queries";
+import { word } from "@/modules/industry/service";
 import { getStageLabels } from "@/modules/pipeline/queries";
+import { MAIN_PIPELINE } from "@/modules/pipeline/types";
 import { formatAttainment } from "@/modules/targets/service";
 import { canSetTargets } from "@/modules/targets/queries";
 
@@ -65,10 +68,12 @@ export default async function SalesDashboardPage({
       ownerId: one("fowner"),
       sector: one("fsector"),
       source: one("fsource"),
+      pipeline: one("fpipeline"),
       drill: one("fd"),
     }).catch(() => "error" as const),
   ]);
   const STAGE_LABEL = await getStageLabels(user);
+  const pipelineWord = word((await getIndustryView(user.organisationId)).vocabulary, "pipeline");
   const heading = (
     <div className="flex flex-col gap-3">
       <SectionHeader
@@ -85,6 +90,15 @@ export default async function SalesDashboardPage({
     );
   }
   const widest = Math.max(1, ...data.funnel.map((f) => f.count));
+  // Page review (E22-05): with more than one pipeline in view, each pipeline's stages and funnel
+  // steps sit under its name; with one, nothing is added.
+  const pipelineName = new Map(data.pipelines.map((p) => [p.key, p.name]));
+  const pipelineHeading = (key: string | undefined, before: string | undefined, i: number) =>
+    data.pipelines.length > 1 && (i === 0 || key !== before) ? (
+      <span className="text-mute mt-1 mb-1.5 block text-xs font-semibold" data-pipeline-heading>
+        {pipelineName.get(key ?? MAIN_PIPELINE) ?? key}
+      </span>
+    ) : null;
   const widestStage = Math.max(1, ...data.stages.map((s) => s.total));
   const board = quarterLeaderboard(data.leaderboard, data.quarterTargets?.byOwner);
   const quarterLabel = data.quarterTargets?.label ?? "this quarter";
@@ -170,10 +184,11 @@ export default async function SalesDashboardPage({
               hint="Open deals in each stage. The same totals as the columns on Pipeline."
             />
             <ul aria-label="Pipeline by stage" className="flex flex-col gap-2.5">
-              {data.stages.map((s) => (
+              {data.stages.map((s, i) => (
                 <li key={s.stage} data-testid="stage-row" data-stage={s.stage}>
+                  {pipelineHeading(s.pipeline, data.stages[i - 1]?.pipeline, i)}
                   <Link
-                    href="/pipeline"
+                    href={s.pipeline ? `/pipeline?pipeline=${s.pipeline}` : "/pipeline"}
                     className="hover:bg-soft -mx-2 grid grid-cols-[6.5rem_1fr_auto] items-center gap-3 rounded-xl px-2 py-1 sm:grid-cols-[8rem_1fr_auto]"
                   >
                     <span className="truncate text-sm">{STAGE_LABEL[s.stage]}</span>
@@ -211,17 +226,16 @@ export default async function SalesDashboardPage({
               hint="Deals that reached each stage, and the share that moved on from the stage before. A lost deal counts at the first stage only."
             />
             <ol aria-label="Conversion funnel" className="flex flex-col gap-2.5">
-              {data.funnel.map((f) => (
-                <li
-                  key={f.step}
-                  data-testid="funnel-step"
-                  className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-3 sm:grid-cols-[8rem_1fr_auto]"
-                >
-                  <span className="truncate text-sm">{f.label}</span>
-                  <Meter value={f.count / widest} />
-                  <span className="text-right text-sm font-bold tabular-nums">
-                    {f.count}
-                    {f.fromPrevious !== null && ` · ${formatRate(f.fromPrevious)}`}
+              {data.funnel.map((f, i) => (
+                <li key={`${f.pipeline ?? ""}:${f.step}`} data-testid="funnel-step">
+                  {pipelineHeading(f.pipeline, data.funnel[i - 1]?.pipeline, i)}
+                  <span className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-3 sm:grid-cols-[8rem_1fr_auto]">
+                    <span className="truncate text-sm">{f.label}</span>
+                    <Meter value={f.count / widest} />
+                    <span className="text-right text-sm font-bold tabular-nums">
+                      {f.count}
+                      {f.fromPrevious !== null && ` · ${formatRate(f.fromPrevious)}`}
+                    </span>
                   </span>
                 </li>
               ))}
@@ -361,7 +375,12 @@ export default async function SalesDashboardPage({
         </div>
       </div>
 
-      <FunnelSection view={funnel} labels={STAGE_LABEL} locale={fmt} />
+      <FunnelSection
+        view={funnel}
+        labels={STAGE_LABEL}
+        locale={fmt}
+        pipelineLabel={pipelineWord}
+      />
 
       {live && (
         <section
@@ -393,10 +412,13 @@ const GRADE_NAME: Record<Grade, string> = {
   SILVER: "Silver",
   BRONZE: "Bronze",
 };
-/** Platinum solid, Gold on the signal colour, Silver and Bronze soft: the name is always shown. */
+/**
+ * As the grade pills: Platinum and Gold solid black, Silver and Bronze soft; the name is always
+ * shown. Lime is not a count's colour (page review).
+ */
 const GRADE_CHIP: Record<Grade, string> = {
   PLATINUM: "bg-ink text-shell",
-  GOLD: "bg-signal text-signal-fg",
+  GOLD: "bg-ink text-shell",
   SILVER: "bg-soft",
   BRONZE: "bg-soft",
 };
