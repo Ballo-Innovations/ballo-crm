@@ -11,7 +11,7 @@ import type { HttpClient, OutboundEmail } from "@/modules/integrations/types";
 import { createTestOrg, type TestOrg } from "@/test/tenant";
 
 import { createContract, generateContractPdf, sendContract, signContract } from "./mutations";
-import { getContract, getSigningView, listRenewals, prefillFor } from "./queries";
+import { getContract, getSigningView, listRenewalWork, listRenewals, prefillFor } from "./queries";
 import type { ObjectStore } from "./storage";
 
 // E7-02..E7-07 against a real database. The object store is in memory (S3 is I/O, not Prisma);
@@ -465,5 +465,130 @@ describe("E7-06 renewals and their insights (TC-64)", () => {
         `/contracts/renewals?open=${b.id}&mark=90`,
       ].sort(),
     );
+  });
+});
+
+describe("the renewals page (page review): due, lapsed until renewed, drafts, signers and cases", () => {
+  const now = new Date();
+  const at = (days: number) => new Date(now.getTime() + days * DAY);
+  let acct: string;
+  const contract = (
+    title: string,
+    status: "ACTIVE" | "SIGNED" | "EXPIRED" | "TERMINATED" | "DRAFT" | "SENT" | "PARTIALLY_SIGNED" | "VOIDED",
+    endsIn: number,
+    renewedFromId: string | null = null,
+  ) =>
+    org.db.contract.create({
+      data: {
+        accountId: acct,
+        templateId,
+        title: `${TAG} Ndola Grain - ${title}`,
+        status,
+        annualValue: 50_000_000,
+        startDate: at(endsIn - 365),
+        endDate: at(endsIn),
+        mergeData: { customerSignatory: "Ruth Phiri", customerTitle: "Finance director" },
+        renewedFromId,
+      },
+    });
+
+  beforeAll(async () => {
+    acct = (
+      await org.db.account.create({
+        data: { name: `${TAG} Ndola Grain`, sector: "MINING", city: "Ndola", ownerId: rep.id },
+      })
+    ).id;
+  });
+
+  it("lists due and lapsed contracts, soonest first, and drops renewed, far and closed ones", async () => {
+    const due = await contract("due", "ACTIVE", 20);
+    const drafted = await contract("drafted", "ACTIVE", 75);
+    const lapsed = await contract("lapsed", "EXPIRED", -10);
+    const longAgo = await contract("long ago", "EXPIRED", -400);
+    const renewed = await contract("renewed", "EXPIRED", -5);
+    const voided = await contract("voided", "SIGNED", 40);
+    await contract("far", "ACTIVE", 120);
+    await contract("terminated", "TERMINATED", 10);
+    // The renewal contracts themselves start after the old ones and end a year later.
+    await contract("drafted renewal", "DRAFT", 440, drafted.id);
+    await contract("renewed renewal", "ACTIVE", 360, renewed.id);
+    await contract("voided renewal", "VOIDED", 405, voided.id);
+
+    const rows = (await listRenewalWork(legal, now)).filter((r) => r.accountId === acct);
+    expect(rows.map((r) => [r.id, r.bucket, r.stage])).toEqual([
+      [longAgo.id, "late", "none"],
+      [lapsed.id, "late", "none"],
+      [due.id, "30", "none"],
+      [voided.id, "60", "none"],
+      [drafted.id, "90", "draft"],
+    ]);
+    expect(rows.find((r) => r.id === voided.id)?.renewal).toBeNull();
+    expect(rows.find((r) => r.id === lapsed.id)?.days).toBe(-10);
+    expect(rows.find((r) => r.id === drafted.id)?.renewal?.title).toMatch(/drafted renewal$/);
+  });
+
+  it("carries the draft's signers, the owner, the customer's signatory and the open cases", async () => {
+    const c = await contract("out", "ACTIVE", 50);
+    const out = await contract("out renewal", "PARTIALLY_SIGNED", 415, c.id);
+    await org.db.signer.createMany({
+      data: [
+        {
+          contractId: out.id,
+          name: "Ruth Phiri",
+          email: "ruth@ndola.example",
+          order: 1,
+          token: `${TAG}-renewal-1`,
+          sentAt: at(-6),
+          viewedAt: at(-5),
+          signedAt: at(-4),
+        },
+        {
+          contractId: out.id,
+          name: "Lewis Chanda",
+          email: "lewis@ndola.example",
+          order: 2,
+          token: `${TAG}-renewal-2`,
+          sentAt: at(-4),
+          expiresAt: at(26),
+        },
+      ],
+    });
+    await org.db.supportCase.createMany({
+      data: [
+        { accountId: acct, subject: "Change the billing contact", severity: "LOW", status: "PENDING", openedAt: at(-20) },
+        { accountId: acct, subject: "Depot offline", severity: "HIGH", openedAt: at(-2) },
+        { accountId: acct, subject: "Old outage", severity: "CRITICAL", status: "RESOLVED", openedAt: at(-30) },
+      ],
+    });
+
+    const row = (await listRenewalWork(legal, now)).find((r) => r.id === c.id)!;
+    expect(row).toMatchObject({
+      stage: "out",
+      bucket: "60",
+      owner: { id: rep.id },
+      signatory: { name: "Ruth Phiri", title: "Finance director" },
+      templateName: `${TAG} MSA`,
+    });
+    expect(row.renewal).toMatchObject({
+      id: out.id,
+      status: "PARTIALLY_SIGNED",
+      sentAt: at(-6).toISOString(),
+      signedAt: null,
+    });
+    expect(row.renewal?.signers.map((s) => [s.name, s.state])).toEqual([
+      ["Ruth Phiri", "used"],
+      ["Lewis Chanda", "ready"],
+    ]);
+    expect(row.cases.map((x) => [x.subject, x.status])).toEqual([
+      ["Depot offline", "OPEN"],
+      ["Change the billing contact", "PENDING"],
+    ]);
+  });
+
+  it("is limited to the accounts a person may see", async () => {
+    const other = await org.user("rep-b", "REP", "team-b");
+    const mine = await listRenewalWork(rep, now);
+    expect(mine.some((r) => r.accountId === acct)).toBe(true);
+    expect((await listRenewalWork(other, now)).some((r) => r.accountId === acct)).toBe(false);
   });
 });

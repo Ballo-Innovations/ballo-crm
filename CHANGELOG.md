@@ -212,6 +212,37 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   unscored), so the leads list's Fit column shows something before the lead engine scores
   leads itself (E13-30). A rerun only fills in leads that have no score yet.
 
+- Renewals page redesign (page review, 16 Dec 2026), with List and Board views behind the view
+  switch (`?layout=board`). List ("Due by when"): tiles for Lapsed, within 30 days, 31 to 60
+  and 61 to 90 days with the value at stake, which filter the list; rows grouped by when they
+  end, open cases with their severity, and Start renewal on every row with nothing started
+  (Undo deletes the draft; with a renewal deal it opens the deal instead). Board: Not started,
+  Draft, Out for signature and Signed, each with its count and value, Ends within 30, 60 or 90
+  days, and Send and Remind on the cards. A row or card opens the contract, its open cases and
+  the renewal draft in a modal (`?open=<id>`), with a link to the contract page; Send opens the
+  draft's send form (`/contracts/<id>?send=1`). Contracts that ended without a signed renewal
+  stay on the page as lapsed until they are renewed. Export CSV, the renewal campaign and the
+  reminder email wording sit in the page's menu. Replaces the unexplained 30/60 day "Mark"
+  column and the Renewal column that read Not started on every row.
+- A voided renewal no longer blocks starting a new one, and a renewal draft keeps the renewal
+  deal made with it.
+- Kit menus open as bottom sheets on phones (`KitMenu` in `src/components/shared/kit-menu.tsx`).
+- The demo seed adds a renewals demo when it is missing (`prisma/seed-renewals.ts`): a lapsed
+  contract, renewals in draft, out for signature and signed, and open cases on renewing accounts.
+- Key accounts redesign (page review, 16 Dec 2026, "Coverage list"): the Tier 1 and Tier 2
+  accounts in one list grouped by tier, with two new columns: Buying committee (the four roles
+  the score weighs on the biggest open deal, each segment as wide as its weight) and Account
+  plan (tasks done, the next due date, overdue tasks in red). Clicking either opens the account
+  in a modal on that tab; the row menu adds a person to the committee or opens the plan.
+  Ticking a plan task offers Undo. KPIs for key accounts, open pipeline, average coverage and
+  plans; tier tabs; Everyone or Mine; a Needs attention filter (no economic buyer, no plan or
+  overdue tasks) and a sort menu (`?who=me&needs=1&sort=coverage`). The committee campaign
+  chips moved into a "Message a role" menu in the header. Where buying committees are switched
+  off, the committee column, tab, sort and menu are hidden and a missing economic buyer is not
+  flagged.
+- The demo seed adds account plans to the first four key accounts when they have none
+  (`prisma/seed-key-accounts.ts`), two of them with overdue tasks.
+
 - One List | Board | Calendar | Week switch for every page that shows the same records more than
   one way (`ViewSwitch` and `useViewParam` in `src/components/shared/view-switch.tsx`, shown on
   /kit). The choice is kept in the URL as `?layout=`.

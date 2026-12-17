@@ -11,6 +11,8 @@
  * Safe to run again: without `--reset` it updates v0 in place and adds the demo only once; with
  * `--reset` it wipes every table first. Either way the result is the same.
  */
+import { randomBytes } from "node:crypto";
+
 import {
   CampaignStatus,
   LeadChannel,
@@ -18,6 +20,7 @@ import {
   LeadStatus,
   Prisma,
   PrismaClient,
+  Tier,
   type Grade,
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
@@ -51,6 +54,8 @@ import {
   seedUsers,
 } from "./seed-data";
 import { LEAD_SOURCE_SEED } from "./seed-lead-sources";
+import { keyAccountPlansDemo } from "./seed-key-accounts";
+import { renewalsDemoPlan } from "./seed-renewals";
 
 /** The demo organisation (ADR-005). A fixed id, so every run and every environment agree. */
 const DEMO_ORG = {
@@ -424,9 +429,12 @@ async function main() {
   const leadCount = (await seedDemoLeads(users)) + (await seedReviewQueue(users));
   const taskCount = await seedDemoTasks(users);
   const campaigns = await seedDemoCampaigns(users);
+  const renewals = await seedRenewalsDemo();
+  const plans = await seedKeyAccountPlansDemo();
   process.stdout.write(
     `Seeded ${users.size} users, ${products.length} products, ${summary}, ${leadCount} demo leads` +
-      `, ${taskCount} tasks, ${campaigns} demo campaigns` +
+      `, ${taskCount} tasks, ${campaigns} demo campaigns, ${renewals} renewal demo contracts` +
+      `, ${plans} key account plans` +
       `${reset ? " (after reset)" : ""} in ${((Date.now() - started) / 1000).toFixed(1)}s.\n`,
   );
 }
@@ -920,6 +928,149 @@ async function seedDemo(users: Map<string, string>, prices: Map<string, number>)
     `${accountId.size} accounts, ${demo.contacts.length} contacts, ${demo.opportunities.length} deals, ` +
     `${demo.events.length} events, ${demo.contracts.length} contracts, ${notifications} notifications`
   );
+}
+
+/**
+ * The key accounts page's demo (prisma/seed-key-accounts.ts): account plans on the first four
+ * Tier 1 and Tier 2 accounts by name, two with overdue tasks. Adds a plan only where the account
+ * has none, so a second run changes nothing and plans people wrote are kept.
+ */
+async function seedKeyAccountPlansDemo(): Promise<number> {
+  const accounts = await db.account.findMany({
+    where: { ...ORG, tier: { in: [Tier.TIER1, Tier.TIER2] } },
+    orderBy: { name: "asc" },
+    take: 4,
+    select: { id: true, name: true, accountPlan: { select: { id: true } } },
+  });
+  let added = 0;
+  for (const p of keyAccountPlansDemo(
+    accounts.map((a) => a.name),
+    SEED_TODAY,
+  )) {
+    const a = accounts.find((x) => x.name === p.account);
+    if (!a || a.accountPlan) continue;
+    await db.accountPlan.create({
+      data: {
+        ...ORG,
+        accountId: a.id,
+        objectives: p.objectives,
+        strategy: p.strategy,
+        playbook: p.playbook,
+      },
+    });
+    added += 1;
+  }
+  return added;
+}
+
+/**
+ * The renewals page's demo (prisma/seed-renewals.ts): a lapsed contract, renewals in draft, out
+ * for signature and signed, and open cases on renewing accounts. Runs on every seed and adds
+ * only what is missing (contracts by title, cases by their seed reference), so a demo made
+ * before it gets it too and a second run changes nothing.
+ */
+async function seedRenewalsDemo(): Promise<number> {
+  const accounts = await db.account.findMany({
+    where: { ...ORG, lifecycle: "ACTIVE" },
+    orderBy: { name: "asc" },
+    take: 5,
+    select: { id: true, name: true },
+  });
+  const template = await db.contractTemplate.findFirst({
+    where: { ...ORG, name: MSA_TEMPLATE },
+    select: { id: true },
+  });
+  if (!template || !accounts.length) return 0;
+  const accountId = new Map(accounts.map((a) => [a.name, a.id]));
+  const today = SEED_TODAY;
+  const ago = (days: number) => new Date(today.getTime() - days * 86_400_000);
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const plan = renewalsDemoPlan(
+    accounts.map((a) => a.name),
+    today,
+  );
+
+  let added = 0;
+  for (const c of plan.contracts) {
+    if (await db.contract.findFirst({ where: { ...ORG, title: c.title }, select: { id: true } })) {
+      continue;
+    }
+    const values = (start: Date, end: Date) => ({
+      accountName: c.account,
+      accountCity: "Lusaka",
+      services: c.title.slice(c.account.length + 3),
+      annualValue: String(c.annualValue / 100),
+      startDate: iso(start),
+      endDate: iso(end),
+      termMonths: "12",
+      paymentTerms: "30 days from invoice",
+      customerSignatory: c.signatory.name,
+      customerTitle: c.signatory.title,
+    });
+    const saved = await db.contract.create({
+      data: {
+        accountId: accountId.get(c.account)!,
+        templateId: template.id,
+        title: c.title,
+        status: c.status,
+        annualValue: c.annualValue,
+        startDate: c.startDate,
+        endDate: c.endDate,
+        renewalNotifiedMark: c.notifiedMark,
+        mergeData: values(c.startDate, c.endDate),
+      },
+      select: { id: true },
+    });
+    if (c.renewal) {
+      const r = c.renewal;
+      await db.contract.create({
+        data: {
+          accountId: accountId.get(c.account)!,
+          templateId: template.id,
+          renewedFromId: saved.id,
+          title: r.title,
+          status: r.status,
+          annualValue: c.annualValue,
+          startDate: r.startDate,
+          endDate: r.endDate,
+          createdAt: ago(r.madeDaysAgo),
+          mergeData: values(r.startDate, r.endDate),
+          signers: {
+            create: r.signers.map((s, i) => ({
+              name: s.name,
+              email: s.email,
+              order: i + 1,
+              token: randomBytes(24).toString("base64url"),
+              sentAt: ago(s.sentDaysAgo),
+              viewedAt: s.viewedDaysAgo === null ? null : ago(s.viewedDaysAgo),
+              signedAt: s.signedDaysAgo === null ? null : ago(s.signedDaysAgo),
+              expiresAt: new Date(today.getTime() + 14 * 86_400_000),
+            })),
+          },
+        },
+      });
+    }
+    added += 1;
+  }
+
+  for (const k of plan.cases) {
+    await db.supportCase.upsert({
+      where: {
+        organisationId_source_externalRef: { ...ORG, source: "seed", externalRef: k.ref },
+      },
+      update: {},
+      create: {
+        accountId: accountId.get(k.account)!,
+        subject: k.subject,
+        severity: k.severity,
+        status: k.status,
+        openedAt: ago(k.openedDaysAgo),
+        source: "seed",
+        externalRef: k.ref,
+      },
+    });
+  }
+  return added;
 }
 
 /** Bell notifications (the in-app feed): what other people did to the demo users' records. */

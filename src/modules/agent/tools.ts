@@ -1559,7 +1559,7 @@ const WRITES: ToolDef[] = [
           {
             label: "Account plan",
             detail: "Open the ABM plan",
-            href: `/accounts/abm?open=${need(a, "accountId")}`,
+            href: `/accounts/abm?open=${need(a, "accountId")}&panel=plan`,
           },
         ],
       };
@@ -1610,7 +1610,9 @@ const WRITES: ToolDef[] = [
       });
       return {
         summary: "Saved the account plan.",
-        links: [{ label: d!.name, detail: "Open the ABM plan", href: `/accounts/abm?open=${id}` }],
+        links: [
+          { label: d!.name, detail: "Open the ABM plan", href: `/accounts/abm?open=${id}&panel=plan` },
+        ],
       };
     },
   },

@@ -4,12 +4,24 @@
 // Pure business logic - no DB access, no I/O. Unit tests live next to this file
 // (`service.test.ts`).
 
-import type { ContractStatus } from "@prisma/client";
+import type { CaseSeverity, ContractStatus } from "@prisma/client";
 
 import { formatDate } from "@/lib/dates";
 import { DEFAULT_CURRENCY, formatMoney, fromMinorUnits, parseMoney } from "@/lib/money";
+import { HOLDING } from "@/modules/cases/service";
+import { SEVERITIES } from "@/modules/cases/types";
 
-import { MERGE_FIELD_DEFS, type MergeFieldDef, type MergeValues, type RenewalMark } from "./types";
+import {
+  MERGE_FIELD_DEFS,
+  RENEWAL_BUCKETS,
+  RENEWAL_STAGES,
+  type MergeFieldDef,
+  type MergeValues,
+  type RenewalBucket,
+  type RenewalMark,
+  type RenewalProgress,
+  type RenewalStage,
+} from "./types";
 
 const DAY_MS = 86_400_000;
 
@@ -466,6 +478,14 @@ export function reminderDue(
 
 // ---------- Renewals ----------
 
+/** A contract's length in whole months, at least one: 1 Jan to 31 Dec is 12. */
+export function termMonths(c: { startDate: Date; endDate: Date }): number {
+  return Math.max(
+    1,
+    Math.round((c.endDate.getTime() - c.startDate.getTime() + DAY_MS) / (30.4375 * DAY_MS)),
+  );
+}
+
 /**
  * The form values for a renewal: the same terms, starting the day after the old contract ends
  * and running for the same length.
@@ -475,10 +495,7 @@ export function renewalValues(
   old: { startDate: Date; endDate: Date },
 ): MergeValues {
   const start = new Date(old.endDate.getTime() + DAY_MS);
-  const term = Math.max(
-    1,
-    Math.round((old.endDate.getTime() - old.startDate.getTime() + DAY_MS) / (30.4375 * DAY_MS)),
-  );
+  const term = termMonths(old);
   const end = new Date(
     Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + term, start.getUTCDate()),
   );
@@ -630,4 +647,216 @@ export function contractRisks(
     const text = r.test(values, c);
     return text ? [{ key: r.key, level: r.level, text }] : [];
   });
+}
+
+// ---------- The renewals page (page review, 16 Dec 2026) ----------
+
+/**
+ * The renewal's stage for each status of the renewal contract. A voided renewal never happened,
+ * so the contract can be renewed again; one that was ever signed counts as signed.
+ */
+export const RENEWAL_STAGE_OF: Readonly<Record<ContractStatus, RenewalStage>> = {
+  DRAFT: "draft",
+  SENT: "out",
+  PARTIALLY_SIGNED: "out",
+  SIGNED: "signed",
+  ACTIVE: "signed",
+  EXPIRED: "signed",
+  TERMINATED: "signed",
+  VOIDED: "none",
+};
+
+/** Where a contract's renewal has got; no renewal contract at all is "none". */
+export function renewalStage(status: ContractStatus | null | undefined): RenewalStage {
+  return status ? RENEWAL_STAGE_OF[status] : "none";
+}
+
+/** Lapsed once it has ended, else the 30, 60 or 90 day mark it is under; null beyond 90 days. */
+export function renewalBucket(days: number): RenewalBucket | null {
+  if (days < 0) return "late";
+  const mark = renewalMark(days);
+  return mark === null ? null : (String(mark) as RenewalBucket);
+}
+
+/** The contracts a renewal can start from: in force, or ended (EXPIRED). */
+const RENEWS_FROM = new Set<ContractStatus>(["SIGNED", "ACTIVE", "EXPIRED"]);
+
+/**
+ * Whether a contract belongs on the renewals page: signed, active or expired, and either ending
+ * within 90 days or ended without a signed renewal (lapsed), which stays until it is renewed. A
+ * renewal signed in time keeps it on the page until the old term ends.
+ */
+export function onRenewalsPage(c: {
+  status: ContractStatus;
+  days: number;
+  stage: RenewalStage;
+}): boolean {
+  if (!RENEWS_FROM.has(c.status) || c.days > 90) return false;
+  return c.days >= 0 || c.stage !== "signed";
+}
+
+/** The list's progress filter for a stage: not started, in progress (draft or out) or renewed. */
+export function renewalProgress(stage: RenewalStage): RenewalProgress {
+  return stage === "none" ? "start" : stage === "signed" ? "done" : "progress";
+}
+
+/** The most severe case first, then the oldest. */
+export function sortCases<T extends { severity: CaseSeverity; openedAt: string | Date }>(
+  cases: readonly T[],
+): T[] {
+  const at = (d: string | Date) => new Date(d).getTime();
+  return [...cases].sort(
+    (a, b) =>
+      SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) ||
+      at(a.openedAt) - at(b.openedAt),
+  );
+}
+
+/** Whether an open case should hold the renewal back: high or critical (cases, `HOLDING`). */
+export const holdsRenewal = (severity: CaseSeverity) => HOLDING.has(severity);
+
+/** The title without the account's name in front: "Acme - Managed WAN" is "Managed WAN". */
+export function shortTitle(title: string, accountName: string): string {
+  const prefix = `${accountName} - `;
+  return title.startsWith(prefix) && title.length > prefix.length
+    ? title.slice(prefix.length)
+    : title;
+}
+
+/** Ends soonest first, so lapsed ones lead; then by account name. */
+export function sortRenewals<T extends { endDate: string | Date; accountName: string }>(
+  items: readonly T[],
+): T[] {
+  const at = (d: string | Date) => new Date(d).getTime();
+  return [...items].sort(
+    (a, b) => at(a.endDate) - at(b.endDate) || a.accountName.localeCompare(b.accountName),
+  );
+}
+
+type Filterable = {
+  title: string;
+  accountName: string;
+  days: number;
+  bucket: RenewalBucket;
+  stage: RenewalStage;
+  owner: { id: string };
+};
+
+/** The list and board filters; a filter left out (undefined or null) is not applied. */
+export type RenewalFilter = {
+  /** Every word must appear in the account name or the contract title. */
+  q?: string;
+  /** The account owner. */
+  ownerId?: string | null;
+  bucket?: RenewalBucket | null;
+  progress?: RenewalProgress | null;
+  /** The board's "Ends within": at most this many days left (lapsed ones always pass). */
+  within?: number | null;
+};
+
+export function filterRenewals<T extends Filterable>(items: readonly T[], f: RenewalFilter): T[] {
+  const words = (f.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  return items.filter((r) => {
+    if (f.ownerId && r.owner.id !== f.ownerId) return false;
+    if (f.bucket && r.bucket !== f.bucket) return false;
+    if (f.progress && renewalProgress(r.stage) !== f.progress) return false;
+    if (f.within != null && r.days > f.within) return false;
+    const hay = `${r.accountName} ${r.title}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+export type RenewalSum = { count: number; value: number };
+type Summable = { annualValue: number; days: number; bucket: RenewalBucket; stage: RenewalStage };
+
+/** Per time bucket (the tiles and groups): how many, what they are worth, how many not started. */
+export function bucketTotals(
+  items: readonly Summable[],
+): Record<RenewalBucket, RenewalSum & { notStarted: number }> {
+  const out = Object.fromEntries(
+    RENEWAL_BUCKETS.map((b) => [b, { count: 0, value: 0, notStarted: 0 }]),
+  ) as Record<RenewalBucket, RenewalSum & { notStarted: number }>;
+  for (const r of items) {
+    const t = out[r.bucket];
+    t.count += 1;
+    t.value += r.annualValue;
+    if (r.stage === "none") t.notStarted += 1;
+  }
+  return out;
+}
+
+/** Per board column: how many, what they are worth, how many lapsed and how many due in 30 days. */
+export function stageTotals(
+  items: readonly Summable[],
+): Record<RenewalStage, RenewalSum & { lapsed: number; within30: number }> {
+  const out = Object.fromEntries(
+    RENEWAL_STAGES.map((s) => [s, { count: 0, value: 0, lapsed: 0, within30: 0 }]),
+  ) as Record<RenewalStage, RenewalSum & { lapsed: number; within30: number }>;
+  for (const r of items) {
+    const t = out[r.stage];
+    t.count += 1;
+    t.value += r.annualValue;
+    if (r.days < 0) t.lapsed += 1;
+    else if (r.days <= 30) t.within30 += 1;
+  }
+  return out;
+}
+
+/** The one message the renewal modal leads with, the most pressing first. */
+export type RenewalAlertKind = "lapsed" | "case" | "start" | "send" | "reminder";
+
+type Alertable = { days: number; stage: RenewalStage; cases: readonly { severity: CaseSeverity }[] };
+
+/** First match wins: a table, not scattered ifs. */
+export const RENEWAL_ALERT_RULES: readonly {
+  kind: RenewalAlertKind;
+  test: (r: Alertable) => boolean;
+}[] = [
+  { kind: "lapsed", test: (r) => r.days < 0 },
+  {
+    kind: "case",
+    test: (r) => r.stage !== "signed" && r.cases.some((c) => holdsRenewal(c.severity)),
+  },
+  { kind: "start", test: (r) => r.stage === "none" && r.days <= 30 },
+  { kind: "send", test: (r) => r.stage === "draft" && r.days <= 30 },
+  { kind: "reminder", test: (r) => r.stage === "none" },
+];
+
+export function renewalAlert(r: Alertable): RenewalAlertKind | null {
+  return RENEWAL_ALERT_RULES.find((x) => x.test(r))?.kind ?? null;
+}
+
+/**
+ * The next 90/60/30 day reminder email to the account owner (`sendRenewalEmails`): the 60 day
+ * one while more than 60 days are left, then the 30 day one; none from 30 days on.
+ */
+export function nextReminder(
+  days: number,
+  endDate: Date,
+): { mark: Exclude<RenewalMark, 90>; on: Date } | null {
+  if (days <= 30) return null;
+  const mark = days > 60 ? 60 : 30;
+  return { mark, on: new Date(endDate.getTime() - mark * DAY_MS) };
+}
+
+/** How many of a renewal's signers have signed. */
+export function signedCount(signers: readonly { signedAt: string | Date | null }[]): number {
+  return signers.filter((s) => s.signedAt).length;
+}
+
+/**
+ * The signer a reminder goes to: the one whose turn it is, when their link can be sent again
+ * (`resendSigningLink` takes "ready" and "expired" only).
+ */
+export function signerToRemind<T extends { order: number; signedAt: string | Date | null; state: string }>(
+  signers: readonly T[],
+): T | null {
+  const turn = [...signers].sort((a, b) => a.order - b.order).find((s) => !s.signedAt) ?? null;
+  return turn && (turn.state === "ready" || turn.state === "expired") ? turn : null;
+}
+
+/** "1 year", "2 years", "18 months". */
+export function termText(months: number): string {
+  if (months % 12 === 0) return months === 12 ? "1 year" : `${months / 12} years`;
+  return months === 1 ? "1 month" : `${months} months`;
 }

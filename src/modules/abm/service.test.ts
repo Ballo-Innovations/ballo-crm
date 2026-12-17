@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   abmParamsToQuery,
+  attentionReasons,
+  committeeCell,
+  countByTier,
+  keyAccountSummary,
+  mainDeal,
+  missingKeyRoles,
+  naturalSortDir,
+  planProgress,
   EMPTY_PLAN_TEXT,
   planText,
   annualRecurringRevenue,
@@ -37,12 +45,19 @@ const row = (over: Partial<StrategicRow>): StrategicRow => ({
   sector: "BANKING",
   sectorName: STANDARD.get(over.sector ?? "BANKING") ?? "",
   tier: "TIER1",
+  ownerId: "u1",
   owner: "Mutale Banda",
   engagementScore: 50,
   arr: 0,
   pipeline: 0,
+  openDeals: 0,
+  committee: null,
+  plan: null,
+  attention: [],
   ...over,
 });
+
+const CTX = { today: "2026-12-16", committeeOn: true };
 
 describe("isStrategicTier", () => {
   it("is true for Tier 1 and Tier 2 only", () => {
@@ -82,26 +97,44 @@ describe("openPipeline", () => {
 });
 
 describe("toStrategicRow", () => {
-  it("maps the account with ARR and open pipeline", () => {
+  // Page review (16 Dec 2026): the row also carries committee coverage, plan progress and why
+  // the account needs attention, so the expected row grew those fields.
+  it("maps the account with ARR, open pipeline, committee coverage and plan progress", () => {
     expect(
-      toStrategicRow({
-        id: "a1",
-        name: "ZedMobile",
-        city: null,
-        sector: "TELECOMS",
-        sectorOption: { name: "Telecoms" },
-        tier: "TIER2",
-        engagementScore: 61,
-        owner: { name: "Chanda Mwila" },
-        subscriptions: [
-          { annualValue: 5_000_00, active: true },
-          { annualValue: 1_000_00, active: false },
-        ],
-        opportunities: [
-          { amount: 2_000_00, stage: "PROPOSE" },
-          { amount: 9_000_00, stage: "CLOSED_WON" },
-        ],
-      }),
+      toStrategicRow(
+        {
+          id: "a1",
+          name: "ZedMobile",
+          city: null,
+          sector: "TELECOMS",
+          sectorOption: { name: "Telecoms" },
+          tier: "TIER2",
+          engagementScore: 61,
+          ownerId: "u2",
+          owner: { name: "Chanda Mwila" },
+          subscriptions: [
+            { annualValue: 5_000_00, active: true },
+            { annualValue: 1_000_00, active: false },
+          ],
+          opportunities: [
+            { id: "o1", name: "Core", amount: 2_000_00, stage: "PROPOSE", committee: [] },
+            {
+              id: "o2",
+              name: "Won",
+              amount: 9_000_00,
+              stage: "CLOSED_WON",
+              committee: [{ role: "ECONOMIC_BUYER" }],
+            },
+          ],
+          accountPlan: {
+            playbook: [
+              { task: "Meet the CFO", done: true, dueDate: "2026-12-01" },
+              { task: "Site visit", done: false, dueDate: "2026-12-10" },
+            ],
+          },
+        },
+        CTX,
+      ),
     ).toEqual({
       id: "a1",
       name: "ZedMobile",
@@ -109,11 +142,211 @@ describe("toStrategicRow", () => {
       sector: "TELECOMS",
       sectorName: "Telecoms",
       tier: "TIER2",
+      ownerId: "u2",
       owner: "Chanda Mwila",
       engagementScore: 61,
       arr: 5_000_00,
       pipeline: 2_000_00,
+      openDeals: 1,
+      committee: {
+        dealId: "o1",
+        dealName: "Core",
+        coverage: 0,
+        missing: ["ECONOMIC_BUYER", "CHAMPION", "TECHNICAL_BUYER", "PROCUREMENT"],
+      },
+      plan: { done: 1, total: 2, overdue: 1, nextDue: "2026-12-10" },
+      attention: ["eb", "late"],
     });
+  });
+
+  it("has no committee or plan cell without an open deal or a plan", () => {
+    const r = toStrategicRow(
+      {
+        id: "a2",
+        name: "Kafue Mills",
+        city: "Kafue",
+        sector: "MANUFACTURING",
+        sectorOption: { name: "Manufacturing" },
+        tier: "TIER1",
+        engagementScore: 20,
+        ownerId: "u1",
+        owner: { name: "Mutale Banda" },
+        subscriptions: [],
+        opportunities: [],
+        accountPlan: null,
+      },
+      { today: "2026-12-16", committeeOn: false },
+    );
+    expect(r).toMatchObject({ openDeals: 0, committee: null, plan: null, attention: ["plan"] });
+  });
+});
+
+describe("mainDeal", () => {
+  const deal = (name: string, amount: number, stage: "QUALIFY" | "CLOSED_WON" | "CLOSED_LOST") => ({
+    name,
+    amount,
+    stage,
+  });
+
+  it("is the biggest deal not yet won or lost, ties by name", () => {
+    expect(
+      mainDeal([deal("Small", 10, "QUALIFY"), deal("Won", 99, "CLOSED_WON"), deal("Big", 50, "QUALIFY")])
+        ?.name,
+    ).toBe("Big");
+    expect(mainDeal([deal("Beta", 50, "QUALIFY"), deal("alpha", 50, "QUALIFY")])?.name).toBe("alpha");
+  });
+
+  it("is null with no open deal", () => {
+    expect(mainDeal([deal("Lost", 5, "CLOSED_LOST")])).toBeNull();
+    expect(mainDeal([])).toBeNull();
+  });
+});
+
+describe("committeeCell", () => {
+  it("weighs the four scoring roles on the biggest open deal: 40, 30, 20 and 10", () => {
+    const cell = committeeCell([
+      {
+        id: "o1",
+        name: "Racks",
+        amount: 300,
+        stage: "NEGOTIATE",
+        committee: [{ role: "ECONOMIC_BUYER" }, { role: "PROCUREMENT" }, { role: "USER" }],
+      },
+      {
+        id: "o2",
+        name: "Fibre",
+        amount: 200,
+        stage: "QUALIFY",
+        committee: [{ role: "CHAMPION" }, { role: "TECHNICAL_BUYER" }],
+      },
+    ]);
+    expect(cell).toEqual({
+      dealId: "o1",
+      dealName: "Racks",
+      coverage: 50,
+      missing: ["CHAMPION", "TECHNICAL_BUYER"],
+    });
+  });
+
+  it("is 100 with all four roles, a role counted once, and null with no open deal", () => {
+    const all = (["ECONOMIC_BUYER", "CHAMPION", "TECHNICAL_BUYER", "PROCUREMENT", "CHAMPION"] as const).map(
+      (role) => ({ role }),
+    );
+    expect(
+      committeeCell([{ id: "o", name: "D", amount: 1, stage: "PROPOSE", committee: all }]),
+    ).toMatchObject({ coverage: 100, missing: [] });
+    expect(committeeCell([])).toBeNull();
+  });
+
+  it("lists missing roles heaviest first", () => {
+    expect(missingKeyRoles([{ role: "CHAMPION" }, { role: "BLOCKER" }])).toEqual([
+      "ECONOMIC_BUYER",
+      "TECHNICAL_BUYER",
+      "PROCUREMENT",
+    ]);
+  });
+});
+
+describe("planProgress", () => {
+  const t = (task: string, done: boolean, dueDate: string | null) => ({ task, done, dueDate });
+
+  it("counts done, total and open tasks due before today; today itself is not overdue", () => {
+    expect(
+      planProgress(
+        [
+          t("a", true, "2026-12-01"),
+          t("b", false, "2026-12-15"),
+          t("c", false, "2026-12-16"),
+          t("d", false, null),
+          t("e", false, "2026-12-30"),
+        ],
+        "2026-12-16",
+      ),
+    ).toEqual({ done: 1, total: 5, overdue: 1, nextDue: "2026-12-15" });
+  });
+
+  it("has no next date when no open task has one, and none when all are done", () => {
+    expect(planProgress([t("a", false, null), t("b", true, "2026-12-01")], "2026-12-16")).toEqual({
+      done: 1,
+      total: 2,
+      overdue: 0,
+      nextDue: null,
+    });
+    expect(planProgress([t("a", true, "2026-12-01")], "2026-12-16")).toMatchObject({
+      overdue: 0,
+      nextDue: null,
+    });
+    expect(planProgress([], "2026-12-16")).toEqual({ done: 0, total: 0, overdue: 0, nextDue: null });
+  });
+});
+
+describe("attentionReasons", () => {
+  const cell = (missing: ("ECONOMIC_BUYER" | "CHAMPION")[]) => ({
+    dealId: "o",
+    dealName: "D",
+    coverage: 0,
+    missing,
+  });
+  const plan = (overdue: number) => ({ done: 0, total: 2, overdue, nextDue: null });
+
+  it("flags no economic buyer, no plan and overdue tasks, in that order", () => {
+    expect(attentionReasons({ committee: cell(["ECONOMIC_BUYER"]), plan: null }, true)).toEqual([
+      "eb",
+      "plan",
+    ]);
+    expect(attentionReasons({ committee: cell(["CHAMPION"]), plan: plan(2) }, true)).toEqual([
+      "late",
+    ]);
+    expect(attentionReasons({ committee: null, plan: plan(0) }, true)).toEqual([]);
+  });
+
+  it("ignores the economic buyer where buying committees are switched off", () => {
+    expect(attentionReasons({ committee: cell(["ECONOMIC_BUYER"]), plan: plan(0) }, false)).toEqual(
+      [],
+    );
+  });
+});
+
+describe("keyAccountSummary / countByTier", () => {
+  const rows = [
+    row({
+      id: "1",
+      tier: "TIER1",
+      arr: 100,
+      pipeline: 50,
+      openDeals: 2,
+      committee: { dealId: "o", dealName: "D", coverage: 100, missing: [] },
+      plan: { done: 1, total: 2, overdue: 1, nextDue: null },
+    }),
+    row({
+      id: "2",
+      tier: "TIER2",
+      arr: 30,
+      pipeline: 0,
+      committee: { dealId: "p", dealName: "E", coverage: 45, missing: ["CHAMPION"] },
+    }),
+    row({ id: "3", tier: "TIER2", plan: { done: 0, total: 0, overdue: 0, nextDue: null } }),
+  ];
+
+  it("sums value and deals, averages coverage over accounts with an open deal", () => {
+    expect(keyAccountSummary(rows)).toEqual({
+      total: 3,
+      tier1: 1,
+      tier2: 2,
+      arr: 130,
+      pipeline: 50,
+      openDeals: 2,
+      avgCoverage: 73,
+      fullyMapped: 1,
+      withDeals: 2,
+      plans: 2,
+      overdue: 1,
+    });
+    expect(keyAccountSummary([])).toMatchObject({ total: 0, avgCoverage: null, withDeals: 0 });
+  });
+
+  it("counts rows per tier", () => {
+    expect(countByTier(rows)).toEqual({ TIER1: 1, TIER2: 2, TIER3: 0 });
   });
 });
 
@@ -139,6 +372,20 @@ describe("filterStrategic", () => {
 
   it("narrows to the picked tier", () => {
     expect(filterStrategic(rows, { q: "", tier: ["TIER2"] }).map((r) => r.id)).toEqual(["2"]);
+  });
+
+  it("keeps my accounts with Mine, and the ones needing attention with Needs attention", () => {
+    const mixed = [
+      row({ id: "m", ownerId: "me", attention: ["plan"] }),
+      row({ id: "o", ownerId: "other", attention: ["late"] }),
+      row({ id: "ok", ownerId: "me", attention: [] }),
+    ];
+    const ids = (p: Parameters<typeof filterStrategic>[1]) =>
+      filterStrategic(mixed, p, "me").map((r) => r.id);
+    expect(ids({ q: "", tier: [], who: "me" })).toEqual(["m", "ok"]);
+    expect(ids({ q: "", tier: [], needs: true })).toEqual(["m", "o"]);
+    expect(ids({ q: "", tier: [], who: "me", needs: true })).toEqual(["m"]);
+    expect(ids({ q: "", tier: [], who: "all" })).toEqual(["m", "o", "ok"]);
   });
 });
 
@@ -166,6 +413,27 @@ describe("sortStrategic", () => {
     sortStrategic(rows, "name", "desc");
     expect(rows).toEqual(copy);
   });
+
+  it("sorts by committee coverage least first, accounts with no open deal last", () => {
+    const cov = (coverage: number) => ({ dealId: "d", dealName: "D", coverage, missing: [] });
+    const list = [
+      row({ id: "none", name: "A none" }),
+      row({ id: "full", name: "B full", committee: cov(100) }),
+      row({ id: "low", name: "C low", committee: cov(10) }),
+    ];
+    expect(ids(sortStrategic(list, "coverage", "asc"))).toEqual(["low", "full", "none"]);
+  });
+
+  it("sorts by plan progress least done first, accounts with no plan first", () => {
+    const plan = (done: number, total: number) => ({ done, total, overdue: 0, nextDue: null });
+    const list = [
+      row({ id: "half", name: "A", plan: plan(1, 2) }),
+      row({ id: "none", name: "B" }),
+      row({ id: "empty", name: "C", plan: plan(0, 0) }),
+      row({ id: "all", name: "D", plan: plan(3, 3) }),
+    ];
+    expect(ids(sortStrategic(list, "plan", "asc"))).toEqual(["none", "empty", "half", "all"]);
+  });
 });
 
 describe("parseAbmParams / abmParamsToQuery", () => {
@@ -186,6 +454,18 @@ describe("parseAbmParams / abmParamsToQuery", () => {
     const q = abmParamsToQuery({ q: "", tier: [], sort: "engagement", dir: "desc" });
     expect(q.sort).toBe("-engagement");
   });
+
+  it("reads and writes Mine, Needs attention and the coverage and plan sorts", () => {
+    const p = parseAbmParams({ who: "me", needs: "1", sort: "coverage" });
+    expect(p).toMatchObject({ who: "me", needs: true, sort: "coverage", dir: "asc" });
+    expect(abmParamsToQuery(p)).toEqual({ tab: "abm", who: "me", needs: "1", sort: "coverage" });
+    expect(parseAbmParams({ who: "everyone", needs: "yes", sort: "plan" })).toEqual({
+      q: "",
+      tier: [],
+      sort: "plan",
+      dir: "asc",
+    });
+  });
 });
 
 describe("toggleAbmSort", () => {
@@ -199,6 +479,16 @@ describe("toggleAbmSort", () => {
     expect(toggleAbmSort({ sort: "name", dir: "asc" }, "pipeline")).toEqual({
       sort: "pipeline",
       dir: "desc",
+    });
+  });
+
+  it("starts coverage and plan progress least first", () => {
+    expect(naturalSortDir("coverage")).toBe("asc");
+    expect(naturalSortDir("plan")).toBe("asc");
+    expect(naturalSortDir("arr")).toBe("desc");
+    expect(toggleAbmSort({ sort: "arr", dir: "desc" }, "coverage")).toEqual({
+      sort: "coverage",
+      dir: "asc",
     });
   });
 });
