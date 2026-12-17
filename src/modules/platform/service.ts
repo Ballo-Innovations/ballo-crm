@@ -159,6 +159,11 @@ export function summarise(rows: readonly { status: OrganisationStatus; readOnly:
   };
 }
 
+/** The line above the table, in UK spelling (page review): "4 on the platform: 2 trialling, ...". */
+export function summaryLine(s: ReturnType<typeof summarise>): string {
+  return `${s.total} on the platform: ${s.trialing} trialling, ${s.active} active, ${s.suspended} suspended; ${s.readOnly} read-only (trial ended or payment overdue).`;
+}
+
 // ---------- The list's filters (page review) ----------
 
 /** An organisation's status as the console shows it: its stored status and what it may do. */
@@ -173,7 +178,7 @@ export const CONSOLE_STATUSES: readonly ConsoleStatus[] = [
 ];
 
 export const CONSOLE_STATUS_LABEL: Record<ConsoleStatus, string> = {
-  trialing: "Trialing",
+  trialing: "Trialling",
   trialEnded: "Trial ended",
   active: "Active",
   overdue: "Payment overdue",
