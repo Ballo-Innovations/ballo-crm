@@ -128,6 +128,21 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   Pure helpers in `src/modules/campaigns/service.ts` with unit tests, for the list, the calendar
   and when a sending campaign's next messages go (daily limit and quiet hours).
 
+- The public enquiry page (`/enquiry?org=<slug>`) is page review option C, "WhatsApp or a call
+  back". WhatsApp comes first when the organisation has a connected number (a wa.me link with a
+  message ready to send), then "Call me back" (a phone number, a name and when suits: as soon as
+  we can, this afternoon or the next morning, in the organisation's opening hours) or "Email us".
+  A call request makes a lead with a phone and no email, its reply due by the call
+  (`Lead.slaDueAt`), and a CALL task for the lead's owner (else the longest-standing manager)
+  through the tasks module. From the confirmation the visitor can add a note for the caller,
+  change the number (the same lead and task are updated) or cancel the call with Undo, with a
+  signed seven-day token and no sign-in. The header shows the organisation, its mark and
+  "Replies within" its response time; the tab says "Get in touch with <organisation>"; a school
+  is asked for the grade (filed under its section) and nobody for a "work email". A suspended or
+  read-only organisation, or one that switched its website form off in Lead sources, shows a
+  closed page. Plain `/enquiry` is BalloCRM's own form in the same layout. The company field is
+  now optional. No schema change.
+
 - Leads, respond first (page review of 16 Dec 2026, option A): the leads list is sorted so the
   lead owed a first reply comes first (past its reply-by time, then by reply-by time, then the
   rest newest first, closed ones last). A lead's reply-by time is its own (E13-18) or 24 hours

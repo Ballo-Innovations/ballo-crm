@@ -223,7 +223,10 @@ describe("submitWebsiteEnquiry", () => {
       organisationSlug: org.slug,
       now: AT,
     });
-    expect(r).toEqual({ ok: true });
+    expect(r).toMatchObject({
+      ok: true,
+      receipt: { path: "email", email: `grace@${TAG}-hardware.zm` },
+    });
     const lead = await org.db.lead.findFirstOrThrow({
       where: { email: `grace@${TAG}-hardware.zm` },
     });
@@ -243,20 +246,25 @@ describe("submitWebsiteEnquiry", () => {
         now: AT,
       },
     );
-    expect(r).toEqual({ ok: true });
+    expect(r).toMatchObject({ ok: true, receipt: { path: "email" } });
     expect(await leadsByEmail(`bot@${TAG}-spam.zm`)).toHaveLength(0);
   });
 
   it("gives one plain message per bad field", async () => {
-    const r = await submitWebsiteEnquiry(form({ company: "", email: "nope", phone: "" }), {
-      clientKey: `${TAG}-ip3`,
-      organisationSlug: org.slug,
-      now: AT,
-    });
+    // The company is optional since the page review (option C): only what is wrong is named.
+    const r = await submitWebsiteEnquiry(
+      form({ company: "", contactName: "", email: "nope", phone: "12" }),
+      {
+        clientKey: `${TAG}-ip3`,
+        organisationSlug: org.slug,
+        now: AT,
+      },
+    );
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.fields).toMatchObject({
-      company: expect.any(String),
-      email: expect.any(String),
+    expect(!r.ok && r.fields).toEqual({
+      contactName: "Enter your name.",
+      email: "Enter an email like name@company.co.zm.",
+      phone: "Enter a phone number like 97 555 0142.",
     });
   });
 

@@ -5,6 +5,7 @@ import { LeadChannel, type LeadKind, type LeadStatus } from "@prisma/client";
 import { z } from "zod";
 
 import { normalizePhone } from "@/modules/accounts/phone";
+import type { EnquiryReceipt } from "@/modules/enquiry/types";
 import type {
   Enrichment,
   EvidenceInput,
@@ -26,6 +27,13 @@ export type IntakeItem = {
   phone?: string | null;
   /** What the person wrote. Kept on the lead's notes. */
   message?: string | null;
+  /**
+   * A line for the lead's notes that is not the person's own words (the website form's call
+   * request and grade). Kept after the message; never stored as a message from them.
+   */
+  note?: string | null;
+  /** When the first reply is due (Lead.slaDueAt): the website form sets it from the response time. */
+  replyBy?: Date | null;
   sector?: SectorKey | null;
   /** The rep's own note on where the lead came from (the existing `source` field). */
   source?: string | null;
@@ -121,37 +129,10 @@ const blankToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === 
 const optionalText = (max: number, message: string) =>
   z.preprocess(blankToUndefined, z.string().trim().max(max, message).optional());
 
-/**
- * The public website form (`/enquiry`). `website` is a honeypot: people never see it, so a
- * filled one means a bot.
- */
-export const enquirySchema = z.object({
-  // Same order as the form, so the first error focused is the first field on screen.
-  contactName: z
-    .string()
-    .trim()
-    .min(1, "Enter your name.")
-    .max(120, "Keep it under 120 characters."),
-  company: z
-    .string()
-    .trim()
-    .min(1, "Enter your company name.")
-    .max(120, "Keep it under 120 characters."),
-  email: z.string().trim().email("Enter a valid email address.").max(320),
-  phone: z.preprocess(
-    blankToUndefined,
-    z
-      .string()
-      .optional()
-      .refine((v) => v === undefined || normalizePhone(v) !== null, "Enter a valid phone number."),
-  ),
-  message: optionalText(1500, "Keep your message under 1,500 characters."),
-  website: z.string().optional(),
-});
-export type EnquiryInput = z.output<typeof enquirySchema>;
-
+/** The answer to a sent form: what to tell the visitor, or what went wrong. */
 export type EnquiryResult =
-  { ok: true } | { ok: false; code: string; message: string; fields?: Record<string, string> };
+  | { ok: true; receipt: EnquiryReceipt }
+  | { ok: false; code: string; message: string; fields?: Record<string, string> };
 
 /** POST /api/v1/leads: a website backend or another system sending a lead with an API key. */
 export const apiLeadSchema = z
