@@ -274,8 +274,9 @@ describe("titles", () => {
     expect(cleanTaskTitle("• Call Mutale")).toBe("Call Mutale");
     expect(cleanTaskTitle("  *  Send   the brochure ")).toBe("Send the brochure");
     expect(cleanTaskTitle("-> Chase the order")).toBe("Chase the order");
-    expect(cleanTaskTitle("– Book the survey")).toBe("Book the survey");
-    expect(cleanTaskTitle("—· Book the survey")).toBe("Book the survey");
+    // A pasted en dash, and an em dash with a middle dot, written as escapes.
+    expect(cleanTaskTitle("\u2013 Book the survey")).toBe("Book the survey");
+    expect(cleanTaskTitle("\u2014\u00b7 Book the survey")).toBe("Book the survey");
   });
 
   it("keeps everything after the first word as typed", () => {
