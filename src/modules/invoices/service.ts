@@ -200,6 +200,18 @@ export function invoiceFiguresWithData(t: InvoiceTotals): InvoiceFigure[] {
 }
 
 /**
+ * The owed and overdue figures' labels, naming what they count (page review: "Owed on 1 sent"
+ * left the reader to guess): "Owed on 1 sent invoice", "Overdue on 3 invoices".
+ */
+export function invoiceFigureLabels(t: InvoiceTotals): { owed: string; overdue: string } {
+  const invoices = (n: number) => (n === 1 ? "invoice" : "invoices");
+  return {
+    owed: `Owed on ${t.outstanding.count} sent ${invoices(t.outstanding.count)}`,
+    overdue: `Overdue on ${t.overdue.count} ${invoices(t.overdue.count)}`,
+  };
+}
+
+/**
  * What the figures left out would have shown, in one sentence: "Nothing overdue, nothing paid
  * yet this month and no drafts waiting to be sent." Nothing owed already says nothing is
  * overdue. Null when every figure has something to show.

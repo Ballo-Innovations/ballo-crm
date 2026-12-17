@@ -74,6 +74,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   rows, and on the board "21 of 21" floated mid-toolbar. On a phone the board's jump pills (New,
   Contacted, Qualified, Nurture) wrap instead of scrolling out of sight under Closed, which now
   has its own line.
+- Invoices: the figures say what they count, "Owed on 1 sent invoice" and "Overdue on 3
+  invoices", instead of "Owed on 1 sent" and "Overdue on 3".
 - Products: the Sheets, Catalogue and prices and Unanswered questions tabs show again. On a long
   page the tab bar was squeezed to a thin line, so the other two views could not be reached.
 - Switches that are off are visible again on grey rows (Automations): the off track now uses
