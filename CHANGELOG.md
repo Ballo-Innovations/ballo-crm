@@ -165,6 +165,21 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   kept" saves what the old studio left in a browser. Migration: `Organisation.brandKit`,
   `ContentPlan` and `ContentPlanItem` with row-level security.
 
+- The Tasks page as an agenda: one list grouped Overdue, Today, Tomorrow, This week, Later and
+  Done in the organisation's time zone, with today's progress, kind tabs, search and (for
+  managers and admins) a person filter. Each row names the record and the person, says when a
+  rule or a sequence added it, and calls, emails, messages on WhatsApp or joins the meeting in
+  one tap. Ticking a task off has Undo and asks for the record's next step; a row snoozes to
+  later today, tomorrow or next week, and Reschedule all moves every overdue task at once.
+  Delete has Undo too. A task opens in a detail with its record, the person and its history.
+- A week planner on the Tasks page (List | Week, `?layout=week`): Monday to Sunday with the
+  overdue tray above, drag a card to another day (it keeps its time) or move it from its menu,
+  "+ Add" on a day, last and next week, and one day at a time on a phone.
+- Add task on the Tasks page, with a record picker: search your leads, deals and accounts by
+  name or person, since every task belongs to exactly one record. Quick When choices (today
+  17:00, tomorrow, three days on, next Monday) in every task form.
+- Demo tasks for Luangwa Networks in the seed, so the Tasks page shows a real day.
+
 - Leads, respond first (page review of 16 Dec 2026, option A): the leads list is sorted so the
   lead owed a first reply comes first (past its reply-by time, then by reply-by time, then the
   rest newest first, closed ones last). A lead's reply-by time is its own (E13-18) or 24 hours
@@ -380,6 +395,11 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   `?open=` kept, so old links and the command menu still work. The playbook no longer switches
   off with key accounts, Materials has one Add material button instead of two, the playbook
   list no longer runs off the side of the page, and the kit is reachable from the menu.
+
+- The Tasks page heading, browser tab, loading and error say "Everyone's tasks" when
+  everyone's are shown, and "My tasks" otherwise.
+- Task titles show as typed: a stray dash or bullet in front is dropped when a task is saved
+  and when it is shown, and the task form reads dates on the organisation's own clock.
 
 - Lime is no longer used for status or large areas (page review). The Closing and Stalled tags
   on the dashboard's people to contact are solid ink, the Gold count in the Sales dashboard's
