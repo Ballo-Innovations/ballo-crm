@@ -15,8 +15,12 @@ import {
   cancelCampaign,
   createFollowUpTasks,
   disqualifySilentLeads,
+  followUpCampaign,
+  followUpSequence,
   launchCampaign,
   pickWinner,
+  resumeCampaign,
+  sendCampaignTest,
 } from "./mutations";
 import {
   campaignAudience,
@@ -25,6 +29,7 @@ import {
   draftCampaignMessage,
   draftForAudience,
   draftOwnMessages,
+  campaignPeople,
   listCampaigns,
   previewFor,
   type CampaignMember,
@@ -42,6 +47,7 @@ import {
   draftSchema,
   previewSchema,
   CAMPAIGN_CHANNELS,
+  type CampaignPerson,
   type CampaignRow,
   type AudienceDraft,
   type OwnDraft,
@@ -72,6 +78,7 @@ async function run<T>(work: () => Promise<T>): Promise<ActionResult<T>> {
 }
 
 function revalidateComms() {
+  revalidatePath("/campaigns");
   revalidatePath("/messages");
   revalidatePath("/communications");
   revalidatePath("/leads");
@@ -187,7 +194,58 @@ export async function pickWinnerAction(input: unknown) {
 }
 
 export async function listCampaignsAction(): Promise<ActionResult<CampaignRow[]>> {
-  return run(async () => listCampaigns(await sessionUser()));
+  return run(async () => {
+    const user = await sessionUser();
+    assertCan(user, "engagement.log");
+    return listCampaigns(user);
+  });
+}
+
+/** Everyone a campaign picked and where they stand (its People tab). */
+export async function campaignPeopleAction(
+  campaignId: string,
+): Promise<ActionResult<CampaignPerson[]>> {
+  return run(async () => {
+    const user = await sessionUser();
+    assertCan(user, "engagement.log");
+    return campaignPeople(user, String(campaignId).slice(0, 64));
+  });
+}
+
+/** Undo for Stop: puts a campaign stopped a moment ago back as it was. */
+export async function resumeCampaignAction(input: unknown) {
+  return run(async () => {
+    const out = await resumeCampaign(await sessionUser(), input);
+    revalidateComms();
+    return out;
+  });
+}
+
+/** Send me a test, before it goes. */
+export async function sendTestAction(input: unknown) {
+  return run(async () => {
+    const out = await sendCampaignTest(await sessionUser(), input);
+    revalidatePath("/campaigns");
+    return out;
+  });
+}
+
+/** A follow-up campaign to the people who did not reply. */
+export async function followUpCampaignAction(input: unknown): Promise<ActionResult<LaunchOutcome>> {
+  return run(async () => {
+    const out = await followUpCampaign(await sessionUser(), input);
+    revalidateComms();
+    return out;
+  });
+}
+
+/** The people who did not reply go on a follow-up sequence. */
+export async function followUpSequenceAction(input: unknown) {
+  return run(async () => {
+    const out = await followUpSequence(await sessionUser(), input);
+    revalidateComms();
+    return out;
+  });
 }
 
 /** A play's own message on a channel, to start the message step from. */
@@ -272,10 +330,11 @@ export async function disqualifySilentAction(
 export async function followUpTasksAction(
   campaignId: string,
   days: number,
-): Promise<ActionResult<{ created: number }>> {
+): Promise<ActionResult<{ created: number; due: string }>> {
   return run(async () => {
     const r = await createFollowUpTasks(await sessionUser(), campaignId, days);
     revalidatePath("/tasks");
+    revalidatePath("/campaigns");
     return r;
   });
 }

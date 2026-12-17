@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 
@@ -82,11 +82,14 @@ export function SequencesTab({
   templates,
   stages,
   manager,
+  newRequest,
 }: {
   sequences: SequenceRow[];
   templates: { id: string; name: string; channel: string }[];
   stages: { key: string; name: string }[];
   manager: boolean;
+  /** Bumped by the page's New sequence button: opens a blank sequence (the card's own button goes). */
+  newRequest?: number;
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -101,6 +104,16 @@ export function SequencesTab({
     kind === "LEAD_STATUS"
       ? JOURNEY_LEAD_STATUSES.map((s) => ({ key: s as string, name: plain(s) }))
       : stages;
+
+  // Only a click while the tab is open: coming back to the tab does not open a blank one.
+  const handled = useRef(newRequest);
+  useEffect(() => {
+    if (!manager || newRequest === handled.current) return;
+    handled.current = newRequest;
+    setError(null);
+    setDraftNote(null);
+    setDraft(blank());
+  }, [newRequest, manager]);
 
   const patch = (p: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...p } : d));
   const setStep = (i: number, p: Partial<StepDraft>) =>
@@ -225,7 +238,7 @@ export function SequencesTab({
               by themselves when a lead arrives or a deal reaches a stage.
             </p>
           </div>
-          {manager && !draft && (
+          {manager && !draft && newRequest === undefined && (
             <AppButton
               icon={Plus}
               onClick={() => {

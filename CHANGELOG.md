@@ -40,6 +40,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Campaigns (page review): six equal stat pills, an unexplained "Held back 2", tall cards, Stop
+  with no question or undo, Disqualify as the only follow-up, and B2B words on every
+  organisation. Follow-up calls and Disqualify leave out people who opted out.
+
+- A second reply to a campaign no longer counts as a reply to an older campaign the person got
+  before it, and a STOP no longer counts as a reply.
+
 - Products: the Sheets, Catalogue and prices and Unanswered questions tabs show again. On a long
   page the tab bar was squeezed to a thin line, so the other two views could not be reached.
 - Switches that are off are visible again on grey rows (Automations): the off track now uses
@@ -82,6 +89,44 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   coverage grid counts and the questions nobody could answer. Two joined writes:
   `createBattlecardOnDeal` (a new battlecard named on the deal at once) and `answerGap` (an
   answer written for a question someone asked, which closes the question).
+
+- The Campaigns page as a list or a calendar (page review, 16 Dec 2026), behind the shared view
+  switch (`?layout=calendar`, the list is the default). The list groups campaigns by where they
+  stand (waiting for approval, drafts, going out, sent, stopped), each row with its funnel (sent,
+  delivered, replied, new leads in the organisation's words) and reply rate, its progress or when
+  it goes. The calendar shows the month (`?month=2026-12`): what went with its reply rate, what is
+  sending and carries on, what waits for approval and what is booked; the selected campaign docks
+  on the right from 1100px, and on a phone the month is a day-by-day list. A campaign opens in the
+  detail modal (`?open=`) with its full funnel, why people were held back or failed, the A/B
+  result, everyone by status and its message as a person sees it.
+
+- Campaign actions (page review): Stop is asked first and can be undone for 15 minutes (the
+  campaign goes back to the status it had, read from the audit log); Send me a test sends the
+  first person's message, marked [Test], to your email or the phone you type (`testSentAt`); the
+  people who did not reply can get a follow-up campaign (once the frequency cap allows), join a
+  sequence, or get follow-up calls. New campaign opens the composer on the page instead of going
+  to Messages, and admins reach the messaging rules from the page's gear.
+
+- Demo campaigns for Luangwa Networks (`prisma/seed-campaigns.ts`): one waiting for approval,
+  one going out, one booked, an A/B test sent with replies, opt-outs and two replies that became
+  leads, a text to new leads with silent leads to follow up, and one a manager stopped. Times
+  follow the messaging rules (weekdays, outside quiet hours, the three-day cap), relative to the
+  day the seed runs. Keyed by name, so a rerun adds only the missing ones; demo contacts and
+  leads are read, never changed.
+
+- Campaigns now record who opted out and which leads came from them (page review): a STOP after
+  a campaign message sets `CampaignSend.optedOutAt` on the message that reached the person last
+  (from the BalloAds webhook or the lead intake, through the do-not-contact list), and a reply
+  that creates a new lead sets `CampaignSend.createdLeadId`. Replies by the inbound email webhook
+  now count on the campaign too. Everything is credited within 14 days of the message, once
+  (`src/modules/campaigns/attribution.ts`).
+
+- Campaign results that add up (page review): every person a campaign picked is replied, opted
+  out, no reply, failed, held back or queued, with the reasons in plain words ("Number not in
+  service", "Has an open support case") instead of the provider's codes. A stated A/B rule: a
+  winner is only called with 30 or more people per version and a gap outside the 95% margin.
+  Pure helpers in `src/modules/campaigns/service.ts` with unit tests, for the list, the calendar
+  and when a sending campaign's next messages go (daily limit and quiet hours).
 
 - Leads, respond first (page review of 16 Dec 2026, option A): the leads list is sorted so the
   lead owed a first reply comes first (past its reply-by time, then by reply-by time, then the

@@ -1,311 +1,339 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Megaphone, Trophy } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { CalendarDays, Clock, List, Plus, Zap } from "lucide-react";
 
-import { notify } from "@/components/feedback/notify";
+import { SectionHeader } from "@/components/shell/section-header";
 import { AppButton } from "@/components/shared/app-button";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { EmptyState } from "@/components/shared/page-states";
-import { Pill } from "@/components/shared/pills";
+import { useOpenParam } from "@/components/shared/docked-drawer";
+import { EmptyState, LoaderPill } from "@/components/shared/page-states";
+import { useViewParam, ViewSwitch } from "@/components/shared/view-switch";
 import { cn } from "@/lib/utils";
-import {
-  approveCampaignAction,
-  cancelCampaignAction,
-  disqualifySilentAction,
-  pickWinnerAction,
-} from "@/modules/campaigns/actions";
 import type { TeamStat, TemplateStat } from "@/modules/campaigns/queries";
 import type { SequenceRow } from "@/modules/campaigns/sequences";
+import {
+  ratePct,
+  rulesLine,
+  type CampaignFilters,
+  type CommsSettings,
+  type MonthRef,
+} from "@/modules/campaigns/service";
 import type { CampaignRow } from "@/modules/campaigns/types";
 
+import { ComposeFlow } from "../messages/compose-flow";
+import { CampaignActions } from "./campaign-actions";
+import { CampaignCalendar } from "./campaign-calendar";
+import { CampaignModal, type DetailTab } from "./campaign-detail";
+import { CampaignList } from "./campaign-list";
+import { CampaignsProvider, int, useCampaignWords } from "./campaign-bits";
 import { SequencesTab } from "./sequences-tab";
 
 const card = "bg-card rounded-card flex flex-col gap-3 p-4 md:p-[26px]";
+const VIEWS = ["list", "calendar"] as const;
+const VIEW_OPTIONS = [
+  { key: "list" as const, label: "List", icon: List },
+  { key: "calendar" as const, label: "Calendar", icon: CalendarDays },
+];
 
-const STATUS_LABEL: Record<CampaignRow["status"], string> = {
-  DRAFT: "Draft",
-  PENDING_APPROVAL: "Waiting for approval",
-  SCHEDULED: "Scheduled",
-  SENDING: "Sending",
-  SENT: "Sent",
-  CANCELLED: "Stopped",
-};
-const CHANNEL = { sms: "SMS", email: "Email", whatsapp: "WhatsApp" } as const;
-const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "-");
-const when = (d: Date | string | null) =>
-  d
-    ? new Date(d).toLocaleString("en-GB", {
-        day: "numeric",
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "";
+type Sub = "campaigns" | "sequences" | "team";
 
-type Tab = "campaigns" | "sequences" | "team";
-
+/**
+ * Campaigns (Communications): every campaign by where it stands, as a list grouped by status
+ * (option A) or a month calendar (option C), behind the shared view switch (`?layout=calendar`).
+ * A campaign opens in the detail modal (`?open=`) with its results, its people and its message.
+ * The Sequences and Team results tabs are kept; New campaign opens the composer here.
+ */
 export function CampaignsView({
   campaigns,
+  month,
+  now,
+  rules,
+  userId,
+  manager,
+  admin,
   team,
   sequences,
   templates,
   stages,
-  manager,
+  settings,
 }: {
   campaigns: CampaignRow[];
+  month: MonthRef;
+  now: Date;
+  rules: CommsSettings;
+  userId: string;
+  manager: boolean;
+  /** Admins change the messaging rules from the page's gear. */
+  admin: boolean;
   team: { people: TeamStat[]; plays: TemplateStat[] };
   sequences: SequenceRow[];
   templates: { id: string; name: string; channel: string }[];
   /** E21-14: the pipeline's stages, for a sequence's trigger and branches. */
   stages: { key: string; name: string }[];
-  manager: boolean;
+  /** The page settings gear (admins), rendered on the server. */
+  settings: React.ReactNode;
 }) {
-  const [tab, setTab] = useState<Tab>("campaigns");
+  return (
+    <CampaignsProvider value={{ now, rules, userId, manager }}>
+      <CampaignActions sequences={sequences}>
+        <Page
+          campaigns={campaigns}
+          month={month}
+          rules={rules}
+          manager={manager}
+          admin={admin}
+          team={team}
+          sequences={sequences}
+          templates={templates}
+          stages={stages}
+          settings={settings}
+        />
+      </CampaignActions>
+    </CampaignsProvider>
+  );
+}
+
+function Page({
+  campaigns,
+  month,
+  rules,
+  manager,
+  admin,
+  team,
+  sequences,
+  templates,
+  stages,
+  settings,
+}: {
+  campaigns: CampaignRow[];
+  month: MonthRef;
+  rules: CommsSettings;
+  manager: boolean;
+  admin: boolean;
+  team: { people: TeamStat[]; plays: TemplateStat[] };
+  sequences: SequenceRow[];
+  templates: { id: string; name: string; channel: string }[];
+  stages: { key: string; name: string }[];
+  settings: React.ReactNode;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const words = useCampaignWords();
+  const [sub, setSub] = useState<Sub>("campaigns");
+  const [view, setView] = useViewParam(VIEWS);
+  const [switching, startSwitch] = useTransition();
+  const [openParam, setOpenParam] = useOpenParam();
+  // The modal opens at once; the URL follows (a shared link or a reload lands on it).
+  const [opened, setOpened] = useState<string | null>(openParam);
+  const [detailTab, setDetailTab] = useState<DetailTab>("results");
+  const [filters, setFilters] = useState<CampaignFilters>({ q: "", channel: "all", mine: false });
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [newSequence, setNewSequence] = useState(0);
+
+  useEffect(() => setOpened(openParam), [openParam]);
+
+  const open = (id: string | null, tab?: DetailTab) => {
+    setOpened(id);
+    if (id) setDetailTab(tab ?? "results");
+    setOpenParam(id);
+  };
+  const openRow = opened ? (campaigns.find((c) => c.id === opened) ?? null) : null;
+
+  const settingsHref = (() => {
+    const q = new URLSearchParams(params.toString());
+    q.set("settings", "comms");
+    return `${pathname}?${q.toString()}`;
+  })();
+  const rulesText = rulesLine(rules);
+
+  const hero =
+    sub === "sequences" && manager ? (
+      <AppButton variant="hero" icon={Plus} onClick={() => setNewSequence((n) => n + 1)}>
+        New sequence
+      </AppButton>
+    ) : (
+      <AppButton variant="hero" icon={Plus} onClick={() => setComposeOpen(true)}>
+        New campaign
+      </AppButton>
+    );
+
+  const subTabs: { key: Sub; label: string; n: number | null }[] = [
+    { key: "campaigns", label: "Campaigns", n: view === "list" ? campaigns.length : null },
+    { key: "sequences", label: "Sequences", n: sequences.length },
+    { key: "team", label: "Team results", n: null },
+  ];
+
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="Campaigns" className="bg-card flex gap-1 rounded-full p-1">
-          {(
-            [
-              ["campaigns", "Campaigns"],
-              ["sequences", "Sequences"],
-              ["team", "Team results"],
-            ] as const
-          ).map(([k, label]) => (
+      <SectionHeader
+        actions={
+          <div className="flex items-center gap-2">
+            {hero}
+            {settings}
+          </div>
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div
+          role="tablist"
+          aria-label="Campaign views"
+          className="bg-card flex gap-1 rounded-full p-1"
+        >
+          {subTabs.map((t) => (
             <button
-              key={k}
+              key={t.key}
+              type="button"
               role="tab"
-              aria-selected={tab === k}
-              onClick={() => setTab(k)}
+              aria-selected={sub === t.key}
+              onClick={() => setSub(t.key)}
               className={cn(
-                "h-9 rounded-full px-4 text-sm font-semibold",
-                tab === k ? "bg-ink text-shell" : "text-mute hover:text-ink",
+                "flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap sm:px-4",
+                sub === t.key ? "bg-ink text-shell" : "text-mute hover:text-ink",
               )}
             >
-              {label}
+              {t.label}
+              {t.n !== null && (
+                <span
+                  className={cn("text-xs tabular-nums", sub === t.key ? "opacity-70" : "text-mute")}
+                >
+                  {int(t.n)}
+                </span>
+              )}
             </button>
           ))}
         </div>
-        <Link
-          href="/messages?compose=1"
-          className="bg-ink text-shell inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold"
-        >
-          <Megaphone aria-hidden className="size-4" />
-          New campaign
-        </Link>
+        <span className="flex-1" />
+        {admin ? (
+          <Link
+            href={settingsHref}
+            scroll={false}
+            title="Messaging rules"
+            className="text-mute hover:text-ink hover:bg-card hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] whitespace-nowrap transition-colors md:inline-flex"
+          >
+            <Clock aria-hidden className="size-[15px]" />
+            {rulesText}
+          </Link>
+        ) : (
+          <span className="text-mute hidden items-center gap-1.5 px-2.5 text-[13px] md:inline-flex">
+            <Clock aria-hidden className="size-[15px]" />
+            {rulesText}
+          </span>
+        )}
+        {sub === "campaigns" && (
+          <>
+            <ViewSwitch
+              options={VIEW_OPTIONS}
+              value={view}
+              onChange={(v) => startSwitch(() => setView(v))}
+              label="Show campaigns as"
+              className="max-md:hidden"
+            />
+            <ViewSwitch
+              options={VIEW_OPTIONS}
+              value={view}
+              onChange={(v) => startSwitch(() => setView(v))}
+              label="Show campaigns as"
+              compact
+              className="md:hidden"
+            />
+          </>
+        )}
       </div>
-      {tab === "campaigns" && <CampaignList campaigns={campaigns} />}
-      {tab === "sequences" && (
+
+      {sub === "campaigns" && (
+        <div
+          className={cn("relative flex flex-col gap-3", switching && "opacity-60")}
+          aria-busy={switching}
+        >
+          {switching && (
+            <div className="absolute inset-x-0 top-6 z-10 flex justify-center">
+              <LoaderPill label={view === "list" ? "Loading the calendar" : "Loading the list"} />
+            </div>
+          )}
+          {view === "calendar" ? (
+            <CampaignCalendar
+              rows={campaigns}
+              month={month}
+              sequences={sequences}
+              filters={filters}
+              onFilters={setFilters}
+              onOpen={open}
+              onSequences={() => setSub("sequences")}
+            />
+          ) : campaigns.length === 0 ? (
+            <section className={card}>
+              <EmptyState
+                title="No campaigns yet"
+                text={`Send one message to many ${words.aud("contacts", 2)} or ${words.leads} at once, by SMS, email or WhatsApp. Start from a suggested play and Brutus helps you write it.`}
+                actions={
+                  <AppButton icon={Zap} onClick={() => setComposeOpen(true)}>
+                    Start a campaign
+                  </AppButton>
+                }
+              />
+            </section>
+          ) : (
+            <CampaignList rows={campaigns} filters={filters} onFilters={setFilters} onOpen={open} />
+          )}
+        </div>
+      )}
+      {sub === "sequences" && (
         <SequencesTab
           sequences={sequences}
           templates={templates}
           stages={stages}
           manager={manager}
+          newRequest={newSequence}
         />
       )}
-      {tab === "team" && <Team team={team} />}
-    </>
-  );
-}
+      {sub === "team" && <Team team={team} onStart={() => setComposeOpen(true)} />}
 
-function CampaignList({ campaigns }: { campaigns: CampaignRow[] }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const [silent, setSilent] = useState<CampaignRow | null>(null);
-  const act = (fn: () => Promise<{ ok: boolean; error?: { message: string } }>, done: string) =>
-    start(async () => {
-      const r = await fn();
-      if (!r.ok) {
-        notify.error(r.error?.message ?? "That did not work.");
-        return;
-      }
-      notify.success(done);
-      router.refresh();
-    });
-
-  if (campaigns.length === 0)
-    return (
-      <section className={card}>
-        <EmptyState
-          title="No campaigns yet"
-          text="Start one from New message: pick a suggested campaign such as upcoming renewals or new leads, and Brutus helps you write it."
-          actions={
-            <Link href="/messages?compose=1" className="text-sm font-semibold underline">
-              Start a campaign
-            </Link>
-          }
-        />
-      </section>
-    );
-
-  return (
-    <>
-      <ConfirmDialog
-        open={!!silent}
-        onOpenChange={(o) => !o && setSilent(null)}
-        title={`Disqualify ${silent?.silentLeads ?? 0} silent leads?`}
-        description={`They were sent "${silent?.name ?? ""}" over a week ago and never replied. They leave the open lead list, with the campaign as the reason; you can reopen any of them from Leads.`}
-        actionLabel="Disqualify"
-        busy={pending}
-        onConfirm={() => {
-          const c = silent;
-          if (!c) return;
-          start(async () => {
-            const r = await disqualifySilentAction(c.id);
-            setSilent(null);
-            if (!r.ok) {
-              notify.error(r.error.message);
-              return;
-            }
-            notify.success(
-              `${r.data.disqualified} ${r.data.disqualified === 1 ? "lead" : "leads"} disqualified`,
-            );
-            router.refresh();
-          });
-        }}
+      <CampaignModal
+        c={openRow}
+        open={!!openRow}
+        tab={detailTab}
+        onTab={setDetailTab}
+        onClose={() => open(null)}
       />
-      <ul aria-label="Campaigns" className="flex flex-col gap-3">
-        {campaigns.map((c) => {
-          const k = c.counts;
-          return (
-            <li key={c.id} className={card} data-testid="campaign-row">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h2 className="truncate text-base font-semibold">{c.name}</h2>
-                  <p className="text-mute text-xs">
-                    {CHANNEL[c.channel]} to {k.total} {c.audience ?? "people"} · {c.createdBy} ·{" "}
-                    {c.sentAt
-                      ? `sent ${when(c.sentAt)}`
-                      : c.scheduledAt
-                        ? `goes ${when(c.scheduledAt)}`
-                        : `created ${when(c.createdAt)}`}
-                  </p>
-                </div>
-                <Pill strong={c.status === "PENDING_APPROVAL"}>{STATUS_LABEL[c.status]}</Pill>
-              </div>
-              <dl className="grid grid-cols-3 gap-2 text-center sm:grid-cols-6">
-                {(
-                  [
-                    ["Sent", k.sent],
-                    ["Delivered", k.delivered],
-                    ["Replied", k.replied],
-                    ["Reply rate", pct(k.replied, k.sent)],
-                    ["Failed", k.failed],
-                    ["Held back", k.skipped],
-                  ] as const
-                ).map(([label, v]) => (
-                  <div key={label} className="bg-soft rounded-2xl px-2 py-2">
-                    <dt className="text-mute text-xs">{label}</dt>
-                    <dd className="text-sm font-bold tabular-nums">{v}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p className="text-mute text-xs">
-                {c.dealsMoved > 0
-                  ? `${c.dealsMoved} deal${c.dealsMoved === 1 ? "" : "s"} on these accounts created or moved within 30 days.`
-                  : c.audience === "contacts"
-                    ? "No deal on these accounts has moved since."
-                    : `${k.queued ? `${k.queued} still queued. ` : ""}Replies show on each lead.`}
-              </p>
-              {c.variants && (
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  {c.variants.map((v) => (
-                    <span
-                      key={v.key}
-                      className={cn(
-                        "rounded-full px-3 py-1",
-                        c.winner === v.key ? "bg-ink text-shell" : "bg-soft",
-                      )}
-                    >
-                      Version {v.key}: {v.replied}/{v.sent} replied ({pct(v.replied, v.sent)})
-                    </span>
-                  ))}
-                  {!c.winner &&
-                    c.variants.map((v) => (
-                      <AppButton
-                        key={v.key}
-                        size="sm"
-                        variant="secondary"
-                        icon={Trophy}
-                        disabled={pending}
-                        onClick={() =>
-                          act(
-                            () => pickWinnerAction({ campaignId: c.id, winner: v.key }),
-                            `Version ${v.key} marked as the winner`,
-                          )
-                        }
-                      >
-                        {v.key} won
-                      </AppButton>
-                    ))}
-                </div>
-              )}
-              {c.silentLeads > 0 && (
-                <div className="bg-soft flex flex-wrap items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm">
-                  <span className="mr-auto">
-                    <strong>{c.silentLeads}</strong>{" "}
-                    {c.silentLeads === 1 ? "lead has" : "leads have"} not replied in a week.
-                  </span>
-                  <AppButton
-                    size="sm"
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() => setSilent(c)}
-                  >
-                    Disqualify them
-                  </AppButton>
-                </div>
-              )}
-              {(c.canApprove ||
-                ["PENDING_APPROVAL", "SCHEDULED", "SENDING"].includes(c.status)) && (
-                <div className="flex flex-wrap justify-end gap-2">
-                  {["PENDING_APPROVAL", "SCHEDULED", "SENDING"].includes(c.status) && (
-                    <AppButton
-                      size="sm"
-                      variant="secondary"
-                      disabled={pending}
-                      onClick={() =>
-                        act(() => cancelCampaignAction({ campaignId: c.id }), "Campaign stopped")
-                      }
-                    >
-                      Stop
-                    </AppButton>
-                  )}
-                  {c.canApprove && (
-                    <AppButton
-                      size="sm"
-                      disabled={pending}
-                      onClick={() =>
-                        act(
-                          () => approveCampaignAction({ campaignId: c.id }),
-                          "Approved and sending",
-                        )
-                      }
-                    >
-                      Approve and send
-                    </AppButton>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+
+      <ComposeFlow
+        open={composeOpen}
+        canAddContact={false}
+        onClose={() => setComposeOpen(false)}
+        onAddContact={() => setComposeOpen(false)}
+        onOpenConversation={(id) => {
+          setComposeOpen(false);
+          router.push(`/messages?c=${encodeURIComponent(id)}`);
+        }}
+        onSent={() => router.refresh()}
+      />
     </>
   );
 }
 
-function Team({ team }: { team: { people: TeamStat[]; plays: TemplateStat[] } }) {
+function Team({
+  team,
+  onStart,
+}: {
+  team: { people: TeamStat[]; plays: TemplateStat[] };
+  onStart: () => void;
+}) {
+  const words = useCampaignWords();
   if (team.people.length === 0)
     return (
       <section className={card}>
         <EmptyState
           title="No results yet"
-          text="Once campaigns go out, reply rates by person and by campaign show here for the last 90 days."
-          actions={null}
+          text="Once campaigns go out, reply rates by person and by play show here for the last 90 days."
+          actions={
+            <AppButton icon={Plus} onClick={onStart}>
+              New campaign
+            </AppButton>
+          }
         />
       </section>
     );
@@ -317,16 +345,21 @@ function Team({ team }: { team: { people: TeamStat[]; plays: TemplateStat[] } })
         </h2>
         <Table
           head={["Person", "Campaigns", "Sent", "Reply rate"]}
-          rows={team.people.map((p) => [p.name, p.campaigns, p.sent, pct(p.replied, p.sent)])}
+          rows={team.people.map((p) => [p.name, p.campaigns, p.sent, ratePct(p.replied, p.sent)])}
         />
       </section>
       <section className={card} aria-labelledby="plays-h">
         <h2 id="plays-h" className="text-lg font-semibold">
-          By campaign type
+          By play
         </h2>
         <Table
-          head={["Campaign", "Sent", "Replied", "Reply rate"]}
-          rows={team.plays.map((p) => [p.name, p.sent, p.replied, pct(p.replied, p.sent)])}
+          head={["Play", "Sent", "Replied", "Reply rate"]}
+          rows={team.plays.map((p) => [
+            p.key ? words.play(p.key) : p.name,
+            p.sent,
+            p.replied,
+            ratePct(p.replied, p.sent),
+          ])}
         />
       </section>
     </div>
@@ -351,7 +384,7 @@ function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) 
             <tr key={String(r[0])} className="border-line border-t">
               {r.map((c, i) => (
                 <td key={i} className={cn("py-2", i > 0 && "text-right tabular-nums")}>
-                  {c}
+                  {typeof c === "number" ? int(c) : c}
                 </td>
               ))}
             </tr>

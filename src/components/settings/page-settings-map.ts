@@ -35,13 +35,15 @@ export const PAGE_SETTINGS: Record<string, PageSettingsTab[]> = {
     { key: "comms", label: "Messaging rules" },
     { key: "dnc", label: "Do not contact" },
   ],
+  "/campaigns": [
+    { key: "comms", label: "Messaging rules" },
+    { key: "dnc", label: "Do not contact" },
+  ],
   "/intelligence": [
     { key: "rules", label: "Recommendations" },
     { key: "sectors", label: "Sectors" },
   ],
-  "/records": [
-    { key: "record-types", label: "Record types" },
-  ],
+  "/records": [{ key: "record-types", label: "Record types" }],
 };
 
 /** The page's name in the dialog's title ("Communications settings"), as the menu calls it. */
@@ -52,6 +54,7 @@ export const PAGE_SETTINGS_TITLE: Record<string, string> = {
   "/accounts": "Accounts",
   "/engagement": "Communications",
   "/messages": "Messages",
+  "/campaigns": "Campaigns",
   "/intelligence": "Intelligence",
   "/records": "Record",
 };

@@ -3,8 +3,9 @@
 // one person, the Brutus prompt for a draft and the check on its reply. The queries find the
 // people; nothing here touches the database.
 
-import type { CommitteeRole } from "@prisma/client";
+import { CampaignSendStatus, CampaignStatus, LeadStatus, type CommitteeRole } from "@prisma/client";
 
+import { dayStartIn, formatDate, formatTime, formatWeekday, toISODate } from "@/lib/dates";
 import type { DraftTask } from "@/lib/narrative-client";
 import { fieldLabel, isMergeField, type MergeFieldKey } from "@/modules/templates/service";
 import {
@@ -870,14 +871,20 @@ export function checkMessage(
 /** Days with no reply after a lead campaign before its silent leads are offered for disqualifying. */
 export const SILENT_AFTER_DAYS = 7;
 
-/** A lead still open, sent to over SILENT_AFTER_DAYS ago, that never replied. */
+/** A lead still open, sent to over SILENT_AFTER_DAYS ago, that never replied nor opted out. */
 export function isSilentLead(
-  s: { sentAt: Date | null; repliedAt: Date | null; leadStatus: string | null },
+  s: {
+    sentAt: Date | null;
+    repliedAt: Date | null;
+    leadStatus: string | null;
+    optedOutAt?: Date | null;
+  },
   now: Date,
 ): boolean {
   return (
     !!s.sentAt &&
     !s.repliedAt &&
+    !s.optedOutAt &&
     (s.leadStatus === "NEW" || s.leadStatus === "CONTACTED") &&
     +now - +s.sentAt >= SILENT_AFTER_DAYS * 86_400_000
   );
@@ -1011,4 +1018,625 @@ export function initialsOf(name: string): string {
     .slice(0, 2)
     .map((w) => w[0]!.toUpperCase())
     .join("");
+}
+
+// ---- Results, timing and the month view (Campaigns page, page review 16 Dec 2026) ----
+
+const DAY_MS = 86_400_000;
+const int = (n: number) => n.toLocaleString("en-GB");
+
+/** The reason a queued send gets when its campaign is stopped before it went. */
+export const STOPPED_REASON = "Campaign stopped";
+
+/** How long after a stop its Undo still puts the campaign back as it was. */
+export const UNDO_STOP_MINUTES = 15;
+
+/** Where one person a campaign picked stands now; everyone is in exactly one. */
+export type SendBucket = "REPLIED" | "OPTED" | "NOREPLY" | "FAILED" | "HELD" | "QUEUED";
+
+export const SEND_BUCKETS: readonly { key: SendBucket; label: string }[] = [
+  { key: "REPLIED", label: "Replied" },
+  { key: "OPTED", label: "Opted out" },
+  { key: "NOREPLY", label: "No reply" },
+  { key: "FAILED", label: "Failed" },
+  { key: "HELD", label: "Held back" },
+  { key: "QUEUED", label: "Queued" },
+];
+
+/** One CampaignSend as the results read it. */
+export type SendFacts = {
+  status: CampaignSendStatus;
+  reason: string | null;
+  variant: string | null;
+  sentAt: Date | null;
+  repliedAt: Date | null;
+  optedOutAt: Date | null;
+  createdLeadId: string | null;
+  /** For a lead campaign, the lead's status now (converted, still open...). */
+  leadStatus: string | null;
+};
+
+/**
+ * A message that went (sent or delivered) ends in one of three: opted out (a STOP after it,
+ * which wins over the reply it was), replied, or no reply yet. Held back, failed and queued are
+ * the ones that did not go.
+ */
+export function bucketOf(s: Pick<SendFacts, "status" | "repliedAt" | "optedOutAt">): SendBucket {
+  switch (s.status) {
+    case CampaignSendStatus.QUEUED:
+      return "QUEUED";
+    case CampaignSendStatus.FAILED:
+      return "FAILED";
+    case CampaignSendStatus.SKIPPED:
+      return "HELD";
+    default:
+      return s.optedOutAt ? "OPTED" : s.repliedAt ? "REPLIED" : "NOREPLY";
+  }
+}
+
+/**
+ * The counts the page shows, from the sends, so they add up: total = queued + reached + failed
+ * + held + stopped, and reached (sent or delivered) = replied + opted out + no reply.
+ */
+export type CampaignCounts = {
+  total: number;
+  queued: number;
+  /** Went, with no delivery receipt yet. */
+  sent: number;
+  delivered: number;
+  /** Went: sent or delivered. */
+  reached: number;
+  failed: number;
+  /** Held back by a guardrail (consent, open case, sequence, frequency cap, no address). */
+  held: number;
+  /** Still queued when the campaign was stopped. */
+  stopped: number;
+  replied: number;
+  optedOut: number;
+  noReply: number;
+  /** Leads created from a reply to this campaign. */
+  newLeads: number;
+  /** For a lead campaign: leads it reached that have since been converted. */
+  converted: number;
+};
+
+export type AbArm = { key: string; sent: number; replied: number };
+
+export type SendSummary = {
+  counts: CampaignCounts;
+  /** Why people were held back, in words, most first (a stopped campaign's are in `stopped`). */
+  held: [string, number][];
+  /** Why messages failed, in words, most first. */
+  failed: [string, number][];
+  /** Reply rate by version for an A/B test: replies among the messages that went. */
+  variants: AbArm[] | null;
+  /** Open leads that have not replied a week after the message. */
+  silent: number;
+};
+
+function bump(m: Map<string, number>, key: string) {
+  m.set(key, (m.get(key) ?? 0) + 1);
+}
+
+/** Reasons with their counts, the most common first. */
+export function reasonCounts(m: ReadonlyMap<string, number>): [string, number][] {
+  return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
+export function summariseSends(
+  sends: readonly SendFacts[],
+  opts: { variants: boolean; now: Date },
+): SendSummary {
+  const c: CampaignCounts = {
+    total: sends.length,
+    queued: 0,
+    sent: 0,
+    delivered: 0,
+    reached: 0,
+    failed: 0,
+    held: 0,
+    stopped: 0,
+    replied: 0,
+    optedOut: 0,
+    noReply: 0,
+    newLeads: 0,
+    converted: 0,
+  };
+  const held = new Map<string, number>();
+  const failed = new Map<string, number>();
+  const arms = new Map<string, AbArm>(
+    opts.variants
+      ? [
+          ["A", { key: "A", sent: 0, replied: 0 }],
+          ["B", { key: "B", sent: 0, replied: 0 }],
+        ]
+      : [],
+  );
+  let silent = 0;
+  for (const s of sends) {
+    const b = bucketOf(s);
+    if (b === "QUEUED") c.queued++;
+    else if (b === "FAILED") {
+      c.failed++;
+      bump(failed, failureInWords(s.reason));
+    } else if (b === "HELD") {
+      if (s.reason === STOPPED_REASON) c.stopped++;
+      else {
+        c.held++;
+        bump(held, heldInWords(s.reason));
+      }
+    } else {
+      c.reached++;
+      if (s.status === CampaignSendStatus.DELIVERED) c.delivered++;
+      else c.sent++;
+      if (b === "OPTED") c.optedOut++;
+      else if (b === "REPLIED") c.replied++;
+      else c.noReply++;
+      if (s.createdLeadId) c.newLeads++;
+      if (s.leadStatus === LeadStatus.CONVERTED) c.converted++;
+      const arm = s.variant ? arms.get(s.variant) : undefined;
+      if (arm) {
+        arm.sent++;
+        if (b === "REPLIED") arm.replied++;
+      }
+      if (isSilentLead(s, opts.now)) silent++;
+    }
+  }
+  return {
+    counts: c,
+    held: reasonCounts(held),
+    failed: reasonCounts(failed),
+    variants: opts.variants ? [...arms.values()] : null,
+    silent,
+  };
+}
+
+const HELD_WORDS: readonly [RegExp, string][] = [
+  [/do-not-contact|opted out|unsubscribed/i, "On the do-not-contact list"],
+  [/email/i, "No email on file"],
+  [/phone/i, "No phone on file"],
+  [/not available|no longer available/i, "No longer available"],
+];
+
+/** Why a person was held back, in plain words. The guardrails already write most of them so. */
+export function heldInWords(reason: string | null): string {
+  const r = (reason ?? "").trim();
+  if (!r) return "Not sent";
+  if (/^(no (email|phone) on file|messaged by a campaign)/i.test(r)) return r;
+  const hit = HELD_WORDS.find(([re]) => re.test(r));
+  return hit ? hit[1] : r.replace(/\.$/, "").slice(0, 80);
+}
+
+const FAILURE_WORDS: readonly [RegExp, string][] = [
+  [
+    /not in service|invalid (number|phone|msisdn|destination)|(unknown|absent) subscriber|unreachable/i,
+    "Number not in service",
+  ],
+  [/mailbox (is )?full|over quota|quota exceeded/i, "Mailbox full"],
+  [
+    /address not found|no such user|user unknown|does not exist|invalid (email|recipient|address)|bounce/i,
+    "Address not found",
+  ],
+  [/refused|rejected|blocked|spam/i, "The provider refused it"],
+  [
+    /did not answer|timed? ?out|unavailable|econn|network|\b5\d\d\b/i,
+    "The messaging service did not answer",
+  ],
+  [/not delivered|undeliver|expired/i, "Not delivered"],
+];
+
+/** Why a message failed, in plain words instead of the provider's code. */
+export function failureInWords(reason: string | null): string {
+  const r = (reason ?? "").trim();
+  if (!r) return "Not delivered";
+  const hit = FAILURE_WORDS.find(([re]) => re.test(r));
+  return hit ? hit[1] : r.replace(/\.$/, "").slice(0, 80);
+}
+
+/** A rate as the page shows it: "31%", "2.5%" under ten, "-" when nothing went. */
+export function ratePct(n: number, d: number): string {
+  if (!d) return "-";
+  const v = (n / d) * 100;
+  return `${v > 0 && v < 10 ? Math.round(v * 10) / 10 : Math.round(v)}%`;
+}
+
+// ---- A/B: a stated rule for calling a winner (E19-03) ----
+
+/** At least this many people per version before a winner can be called. */
+export const AB_MIN_PER_VERSION = 30;
+/** A gap outside the 95% margin: a two-proportion z of 1.96 or more. */
+export const AB_Z = 1.96;
+
+export type AbVerdict =
+  | { kind: "not_sent" }
+  | { kind: "tie" }
+  | { kind: "too_few"; lead: string; gap: number; min: number; even: boolean }
+  | { kind: "inside_margin"; lead: string; gap: number }
+  | { kind: "clear"; lead: string; gap: number };
+
+/**
+ * Which version is ahead and whether the gap can be called: 30 or more people got each, and
+ * the gap is outside the 95% margin (pooled two-proportion z-test). The gap is in percentage
+ * points. Nothing switches by itself; a person picks the winner.
+ */
+export function abVerdict(a: AbArm, b: AbArm): AbVerdict {
+  if (!a.sent && !b.sent) return { kind: "not_sent" };
+  const ra = a.sent ? a.replied / a.sent : 0;
+  const rb = b.sent ? b.replied / b.sent : 0;
+  if (ra === rb) return { kind: "tie" };
+  const lead = ra > rb ? a.key : b.key;
+  const gap = Math.round(Math.abs(ra - rb) * 100);
+  const min = Math.min(a.sent, b.sent);
+  if (min < AB_MIN_PER_VERSION) return { kind: "too_few", lead, gap, min, even: a.sent === b.sent };
+  const p = (a.replied + b.replied) / (a.sent + b.sent);
+  const se = Math.sqrt(p * (1 - p) * (1 / a.sent + 1 / b.sent));
+  const z = se ? Math.abs(ra - rb) / se : 0;
+  return z >= AB_Z ? { kind: "clear", lead, gap } : { kind: "inside_margin", lead, gap };
+}
+
+/** The verdict in a sentence; `queued` says how many are still to be split before it goes. */
+export function abVerdictText(v: AbVerdict, queued = 0): string {
+  const pts = (gap: number) => (gap < 1 ? "less than 1 pt" : `${gap} ${gap === 1 ? "pt" : "pts"}`);
+  switch (v.kind) {
+    case "not_sent":
+      return `Not sent yet. People are split evenly between the two versions${
+        queued ? `, about ${int(Math.round(queued / 2))} each` : ""
+      }, and the split is kept so it can be checked later.`;
+    case "tie":
+      return "Both versions have the same reply rate so far.";
+    case "too_few":
+      return `Too close to call: ${
+        v.even
+          ? `${int(v.min)} ${v.min === 1 ? "person" : "people"} got each version`
+          : `the smaller version went to ${int(v.min)} ${v.min === 1 ? "person" : "people"}`
+      } and the rule needs ${AB_MIN_PER_VERSION}. ${v.lead} is ahead by ${pts(v.gap)} so far.`;
+    case "inside_margin":
+      return `Too close to call: ${v.lead} is ahead by ${pts(v.gap)}, inside the margin of error.`;
+    case "clear":
+      return `Version ${v.lead} is ahead by ${pts(v.gap)}, a big enough gap to call it.`;
+  }
+}
+
+// ---- Groups and order on the list ----
+
+export type CampaignGroup = "WAIT" | "DRAFT" | "GOING" | "SENT" | "STOPPED";
+
+export const CAMPAIGN_GROUPS: readonly { key: CampaignGroup; label: string; tab: string }[] = [
+  { key: "WAIT", label: "Waiting for approval", tab: "Waiting" },
+  { key: "DRAFT", label: "Drafts", tab: "Drafts" },
+  { key: "GOING", label: "Going out", tab: "Going out" },
+  { key: "SENT", label: "Sent", tab: "Sent" },
+  { key: "STOPPED", label: "Stopped", tab: "Stopped" },
+];
+
+export function groupOf(status: CampaignStatus): CampaignGroup {
+  switch (status) {
+    case CampaignStatus.PENDING_APPROVAL:
+      return "WAIT";
+    case CampaignStatus.DRAFT:
+      return "DRAFT";
+    case CampaignStatus.SCHEDULED:
+    case CampaignStatus.SENDING:
+      return "GOING";
+    case CampaignStatus.SENT:
+      return "SENT";
+    default:
+      return "STOPPED";
+  }
+}
+
+/**
+ * The moment a campaign is placed at, on the list and the calendar: when it went or started
+ * going, when it is booked to go, or (stopped) when it was meant to go.
+ */
+export function campaignAt(c: {
+  status: CampaignStatus;
+  createdAt: Date;
+  scheduledAt: Date | null;
+  sentAt: Date | null;
+  /** The first message that went. */
+  startedAt: Date | null;
+}): Date {
+  switch (c.status) {
+    case CampaignStatus.SENT:
+      return c.startedAt ?? c.sentAt ?? c.createdAt;
+    case CampaignStatus.SENDING:
+    case CampaignStatus.CANCELLED:
+      return c.startedAt ?? c.scheduledAt ?? c.createdAt;
+    case CampaignStatus.SCHEDULED:
+    case CampaignStatus.PENDING_APPROVAL:
+      return c.scheduledAt ?? c.createdAt;
+    default:
+      return c.createdAt;
+  }
+}
+
+/**
+ * Each group's order: going out has the sending ones first, then the soonest; waiting is
+ * soonest first; stopped is the latest stop first; sent and drafts are newest first.
+ */
+export function sortForGroup<
+  T extends { status: CampaignStatus; at: Date; stoppedAt: Date | null },
+>(items: readonly T[], group: CampaignGroup): T[] {
+  const a = [...items];
+  if (group === "GOING")
+    return a.sort(
+      (x, y) =>
+        Number(y.status === CampaignStatus.SENDING) - Number(x.status === CampaignStatus.SENDING) ||
+        +x.at - +y.at,
+    );
+  if (group === "WAIT") return a.sort((x, y) => +x.at - +y.at);
+  if (group === "STOPPED") return a.sort((x, y) => +(y.stoppedAt ?? y.at) - +(x.stoppedAt ?? x.at));
+  return a.sort((x, y) => +y.at - +x.at);
+}
+
+export type CampaignFilters = { q: string; channel: CampaignChannel | "all"; mine: boolean };
+
+/** Search (name, play, sender), channel and "mine" on the list and the calendar. */
+export function campaignMatches(
+  c: {
+    name: string;
+    play: string | null;
+    createdBy: string;
+    createdById: string;
+    channel: CampaignChannel;
+  },
+  f: CampaignFilters,
+  userId: string,
+): boolean {
+  if (f.channel !== "all" && c.channel !== f.channel) return false;
+  if (f.mine && c.createdById !== userId) return false;
+  const q = f.q.trim().toLowerCase();
+  return !q || `${c.name} ${c.play ?? ""} ${c.createdBy}`.toLowerCase().includes(q);
+}
+
+type PlayWords = (noun: "lead" | "deal" | "account" | "product", plural: boolean) => string;
+
+/** Play titles that name a record type, so they read in the organisation's words. */
+const PLAY_TITLE_WORDS: Partial<Record<CampaignKey, (w: PlayWords) => string>> = {
+  new_leads: (w) => `Introduce yourself to new ${w("lead", true)}`,
+  lead_follow_up: (w) => `Follow up contacted ${w("lead", true)}`,
+  lead_close_out: (w) => `Last check-in with silent ${w("lead", true)}`,
+  closing_deals: (w) => `Push ${w("deal", true)} closing this month`,
+  stalled_deals: (w) => `Restart stalled ${w("deal", true)}`,
+  upsell: (w) => `Offer the next best ${w("product", false)}`,
+  quiet_key_accounts: (w) => `Stay close to key ${w("account", true)}`,
+};
+
+/** A play's title in the organisation's words (`w` gives lower-case nouns); B2B reads as before. */
+export function playTitleIn(key: string, w: PlayWords): string {
+  if (!(CAMPAIGN_KEYS as readonly string[]).includes(key)) return key;
+  const k = key as CampaignKey;
+  return PLAY_TITLE_WORDS[k]?.(w) ?? playOf(k).title;
+}
+
+// ---- Timing: when the next messages go, and the rules in a line ----
+
+/** The first moment at or after `from` outside the quiet hours (whole hours after the first). */
+export function outsideQuietHours(
+  from: Date,
+  s: Pick<CommsSettings, "quietStart" | "quietEnd" | "timeZone">,
+): Date {
+  const HOUR = 3_600_000;
+  const quiet = (d: Date) => inQuietHours(localClock(d, s.timeZone).hour, s.quietStart, s.quietEnd);
+  if (!quiet(from)) return from;
+  let t = new Date(Math.ceil(+from / HOUR) * HOUR);
+  for (let i = 0; i < 48 && quiet(t); i++) t = new Date(+t + HOUR);
+  return t;
+}
+
+export type NextBatch = { at: Date; why: "limit" | "quiet" | "soon" };
+
+/**
+ * When a sending campaign's next messages go. The comms tick (every few minutes) sends what the
+ * daily limit allows, outside quiet hours. The limit counts the last 24 hours, so a full window
+ * frees a place when its oldest send turns a day old. `recent`: when the organisation's
+ * campaign messages went, at least the last day's.
+ */
+export function nextBatch(
+  now: Date,
+  s: Pick<CommsSettings, "quietStart" | "quietEnd" | "timeZone" | "dailyLimit">,
+  recent: readonly Date[],
+): NextBatch {
+  const limit = Math.max(1, s.dailyLimit);
+  const inDay = recent.filter((d) => +d >= +now - DAY_MS && +d <= +now).sort((a, b) => +a - +b);
+  let at = now;
+  let why: NextBatch["why"] = "soon";
+  if (inDay.length >= limit) {
+    at = new Date(+inDay[inDay.length - limit]! + DAY_MS);
+    why = "limit";
+  }
+  const open = outsideQuietHours(at, s);
+  if (+open !== +at) {
+    if (why === "soon") why = "quiet";
+    at = open;
+  }
+  return { at, why };
+}
+
+/**
+ * The messaging rules as the app enforces them: a campaign starts only Monday to Friday
+ * (nextSendSlot), messages go outside the quiet hours and up to the daily limit (dispatch).
+ */
+export function rulesLine(
+  s: Pick<CommsSettings, "quietStart" | "quietEnd" | "dailyLimit">,
+): string {
+  const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
+  const hours =
+    s.quietStart === s.quietEnd ? "at any hour" : `${hh(s.quietEnd)} to ${hh(s.quietStart)}`;
+  return `Campaigns start Monday to Friday and send ${hours}, up to ${int(s.dailyLimit)} a day`;
+}
+
+/** When the frequency cap lets a follow-up campaign reach people messaged at `lastSentAt`. */
+export function capEndsAt(lastSentAt: Date, capDays: number): Date {
+  return new Date(+lastSentAt + Math.max(0, capDays) * DAY_MS);
+}
+
+// ---- Dates in words, in the organisation's zone ----
+
+function dayNumber(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  return Date.UTC(y!, m! - 1, d!) / DAY_MS;
+}
+
+function zoned(at: Date, timeZone: string) {
+  const iso = toISODate(at, { timeZone });
+  return {
+    iso,
+    year: Number(iso.slice(0, 4)),
+    time: formatTime(at, { timeZone, homeZone: timeZone }),
+  };
+}
+
+/** "Today 08:05", "Yesterday 14:39", "Tomorrow 09:00", "Thu 17 Dec, 10:00" this week, else "4 Dec, 14:39". */
+export function whenText(
+  at: Date,
+  now: Date,
+  timeZone: string,
+  opts: { lower?: boolean } = {},
+): string {
+  const a = zoned(at, timeZone);
+  const n = zoned(now, timeZone);
+  const diff = dayNumber(a.iso) - dayNumber(n.iso);
+  const rel = diff === 0 ? "Today" : diff === -1 ? "Yesterday" : diff === 1 ? "Tomorrow" : null;
+  if (rel) return `${opts.lower ? rel.toLowerCase() : rel} ${a.time}`;
+  if (diff > 1 && diff < 7) return `${formatWeekday(at, { timeZone })}, ${a.time}`;
+  return `${formatDate(at, { timeZone, year: a.year !== n.year })}, ${a.time}`;
+}
+
+/** For sentences: "today at 08:05", "tomorrow at 09:00", "on Thu 17 Dec at 10:00". */
+export function whenIn(at: Date, now: Date, timeZone: string): string {
+  const a = zoned(at, timeZone);
+  const n = zoned(now, timeZone);
+  const diff = dayNumber(a.iso) - dayNumber(n.iso);
+  if (diff === 0) return `today at ${a.time}`;
+  if (diff === -1) return `yesterday at ${a.time}`;
+  if (diff === 1) return `tomorrow at ${a.time}`;
+  return `on ${formatWeekday(at, { timeZone })}${a.year !== n.year ? ` ${a.year}` : ""} at ${a.time}`;
+}
+
+/** "Wed 16 Dec 2026, 09:00". */
+export function whenFull(at: Date, timeZone: string): string {
+  const a = zoned(at, timeZone);
+  return `${formatWeekday(at, { timeZone })} ${a.year}, ${a.time}`;
+}
+
+// ---- The month view ----
+
+export type MonthRef = { year: number; month: number };
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "2026-12" from the URL, or null when it is not a month. */
+export function parseMonth(raw: unknown): MonthRef | null {
+  if (typeof raw !== "string") return null;
+  const m = /^(\d{4})-(\d{2})$/.exec(raw);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  return month >= 1 && month <= 12 && year >= 2000 && year <= 2100 ? { year, month } : null;
+}
+
+/** The month an instant falls in, in the organisation's zone. */
+export function monthOf(at: Date, timeZone: string): MonthRef {
+  const iso = toISODate(at, { timeZone });
+  return { year: Number(iso.slice(0, 4)), month: Number(iso.slice(5, 7)) };
+}
+
+export function addMonths(m: MonthRef, n: number): MonthRef {
+  const i = m.year * 12 + (m.month - 1) + n;
+  return { year: Math.floor(i / 12), month: (i % 12) + 1 };
+}
+
+/** "2026-12", the URL's `?month=`. */
+export function monthKey(m: MonthRef): string {
+  return `${m.year}-${String(m.month).padStart(2, "0")}`;
+}
+
+/** "December 2026". */
+export function monthTitle(m: MonthRef): string {
+  return `${MONTH_NAMES[m.month - 1]} ${m.year}`;
+}
+
+/** The month from its first midnight to the next month's, in the organisation's zone. */
+export function monthRange(m: MonthRef, timeZone: string): { from: Date; to: Date } {
+  return {
+    from: dayStartIn(`${monthKey(m)}-01`, timeZone),
+    to: dayStartIn(`${monthKey(addMonths(m, 1))}-01`, timeZone),
+  };
+}
+
+export type GridDay = { key: string; day: number; inMonth: boolean; weekend: boolean };
+
+/** The month's days in whole weeks, Monday first, with the days before and after it. */
+export function monthGrid(m: MonthRef): GridDay[] {
+  const first = Date.UTC(m.year, m.month - 1, 1);
+  const last = Date.UTC(m.year, m.month, 0);
+  const before = (new Date(first).getUTCDay() + 6) % 7;
+  const after = 6 - ((new Date(last).getUTCDay() + 6) % 7);
+  const out: GridDay[] = [];
+  for (let t = first - before * DAY_MS; t <= last + after * DAY_MS; t += DAY_MS) {
+    const d = new Date(t);
+    out.push({
+      key: d.toISOString().slice(0, 10),
+      day: d.getUTCDate(),
+      inMonth: d.getUTCMonth() === m.month - 1,
+      weekend: (d.getUTCDay() + 6) % 7 >= 5,
+    });
+  }
+  return out;
+}
+
+export type DayEntry<T> = { item: T; continues: boolean; at: Date };
+
+/**
+ * What each day shows: a campaign on its day, and a "continues" entry on the day a sending one's
+ * next messages go, when that is another day. Keyed by the day in the organisation's zone.
+ */
+export function placeOnDays<T extends { at: Date; next: Date | null; status: CampaignStatus }>(
+  rows: readonly T[],
+  timeZone: string,
+): Map<string, DayEntry<T>[]> {
+  const map = new Map<string, DayEntry<T>[]>();
+  const put = (e: DayEntry<T>) => {
+    const key = toISODate(e.at, { timeZone });
+    map.set(key, [...(map.get(key) ?? []), e]);
+  };
+  for (const r of rows) {
+    put({ item: r, continues: false, at: r.at });
+    if (
+      r.status === CampaignStatus.SENDING &&
+      r.next &&
+      toISODate(r.next, { timeZone }) !== toISODate(r.at, { timeZone })
+    )
+      put({ item: r, continues: true, at: r.next });
+  }
+  for (const list of map.values()) list.sort((a, b) => +a.at - +b.at);
+  return map;
+}
+
+/** The campaign the month opens on: waiting, then sending, then the next booked, then the latest. */
+export function defaultPick<T extends { at: Date; status: CampaignStatus }>(
+  rows: readonly T[],
+): T | null {
+  return (
+    rows.find((r) => r.status === CampaignStatus.PENDING_APPROVAL) ??
+    rows.find((r) => r.status === CampaignStatus.SENDING) ??
+    rows.filter((r) => r.status === CampaignStatus.SCHEDULED).sort((a, b) => +a.at - +b.at)[0] ??
+    [...rows].sort((a, b) => +b.at - +a.at)[0] ??
+    null
+  );
 }

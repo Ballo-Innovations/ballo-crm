@@ -8,6 +8,7 @@ import { Prisma, type IdentityKind, type LeadChannel } from "@prisma/client";
 
 import { withAudit } from "@/lib/audit";
 import type { TenantClient } from "@/lib/tenant-db";
+import { creditOptOut } from "@/modules/campaigns/attribution";
 import { getAdapter, type RegistryDeps } from "@/modules/integrations/registry";
 
 import {
@@ -66,6 +67,8 @@ export async function recordOptOut(
 ): Promise<OptOutResult> {
   const keys = optOutKeys(input);
   if (!keys.length) return { added: 0, confirmed: false };
+  // The campaign message that reached them last counts the opt-out (once; best effort).
+  await creditOptOut(db, { email: input.email, phone: input.phone });
   const existing = await db.doNotContact.findMany({
     where: { OR: keys.map((k) => ({ kind: k.kind, value: k.value })) },
     select: { kind: true, value: true, origin: true },

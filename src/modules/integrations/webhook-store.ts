@@ -8,6 +8,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
 import { recordOptOut } from "@/modules/privacy/store";
+import { creditNewLead, creditReply } from "@/modules/campaigns/attribution";
 import { stopSequencesOnReply } from "@/modules/campaigns/sequences";
 
 import { toJson } from "./log";
@@ -174,6 +175,14 @@ export const prismaWebhookStore = (
         },
         { actor: null, organisationId, now: input.at },
       );
+      // A reply that made a new lead counts on the campaign that reached that address last.
+      if (out.kind === "CREATED" && out.status !== "REJECTED")
+        await creditNewLead(
+          organisationId,
+          input.channel === "email" ? { email: input.from } : { phone: input.from },
+          out.leadId,
+          input.at,
+        );
       if ("leadId" in out && out.leadId)
         await afterReply(organisationId, { leadId: out.leadId }, input.at);
       return { outcome: out.kind, ...("leadId" in out ? { leadId: out.leadId } : {}) };
@@ -183,7 +192,8 @@ export const prismaWebhookStore = (
 
 /**
  * What a reply changes beyond the timeline: the person's follow-up sequences stop, and the
- * campaign that last messaged them (within 14 days) counts the reply. Best effort.
+ * campaign that last messaged them (within 14 days) counts the reply, unless that one already
+ * has it or they opted out on it. Best effort.
  */
 async function afterReply(
   organisationId: string,
@@ -192,18 +202,8 @@ async function afterReply(
 ): Promise<void> {
   try {
     await stopSequencesOnReply(organisationId, who, at);
-    const db = tenantDb(organisationId);
-    const last = await db.campaignSend.findFirst({
-      where: {
-        ...(who.contactId ? { contactId: who.contactId } : { leadId: who.leadId }),
-        sentAt: { gte: new Date(+at - 14 * 86_400_000), lte: at },
-        repliedAt: null,
-      },
-      orderBy: { sentAt: "desc" },
-      select: { id: true },
-    });
-    if (last) await db.campaignSend.update({ where: { id: last.id }, data: { repliedAt: at } });
   } catch {
-    // The reply itself is stored; these counts never fail the webhook.
+    // The reply itself is stored; these never fail the webhook.
   }
+  await creditReply(organisationId, who, at);
 }

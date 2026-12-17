@@ -13,6 +13,8 @@ import { assertRole } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
 
+import type { CommsSettings } from "./service";
+
 export type CommsRules = {
   quietStart: number;
   quietEnd: number;
@@ -91,4 +93,27 @@ export async function saveCommsRules(user: SessionUser, raw: unknown): Promise<C
       }),
   );
   return r;
+}
+
+/** The rules as the send path applies them, with the defaults for an organisation that never set them. */
+export async function commsSettings(organisationId: string): Promise<CommsSettings> {
+  const org = await tenantDb(organisationId).organisation.findFirst({
+    where: { id: organisationId },
+    select: {
+      commsQuietStart: true,
+      commsQuietEnd: true,
+      commsDailyLimit: true,
+      commsCapDays: true,
+      campaignApprovalOver: true,
+      timeZone: true,
+    },
+  });
+  return {
+    quietStart: org?.commsQuietStart ?? 19,
+    quietEnd: org?.commsQuietEnd ?? 7,
+    dailyLimit: org?.commsDailyLimit ?? 1000,
+    capDays: org?.commsCapDays ?? 3,
+    approvalOver: org?.campaignApprovalOver ?? 500,
+    timeZone: org?.timeZone ?? "Africa/Lusaka",
+  };
 }
