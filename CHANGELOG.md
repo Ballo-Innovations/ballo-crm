@@ -58,6 +58,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - Contracts and Accounts: one lime element per card. The highlighted total's icon (Live annual
   value, Total ARR) is ink, so the lime New button below it is the card's one strong element;
   before, both were lime side by side.
+- Reports, Insights and the Sales dashboard speak the organisation's words. Report sources,
+  columns, the summary under a question, the examples and the CSV headers use its own nouns
+  ("Admissions", "Family"), and asking in those words ("enquiries by status", "admissions by
+  family") reads the right source and field. The Insights description, briefing and feed name
+  its records ("by the family it concerns", "in open admissions") and leave contracts out while
+  they are switched off, and the Sales key figures read "Enquiry to won, 11 of 120 admissions"
+  instead of "deals".
 - Products: the Sheets, Catalogue and prices and Unanswered questions tabs show again. On a long
   page the tab bar was squeezed to a thin line, so the other two views could not be reached.
 - Switches that are off are visible again on grey rows (Automations): the off track now uses

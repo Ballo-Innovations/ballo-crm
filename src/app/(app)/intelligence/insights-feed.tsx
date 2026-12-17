@@ -12,7 +12,12 @@ import { EmptyState, ErrorState, NoResults } from "@/components/shared/page-stat
 import { hrefWith, otherParams, type PageParams } from "@/components/shared/page-params";
 import { cn } from "@/lib/utils";
 import { dismissInsightAction } from "@/modules/intelligence/actions";
-import { groupInsightsByAccount, type BoardAccount } from "@/modules/intelligence/insights/board";
+import {
+  BOARD_WORDS,
+  groupInsightsByAccount,
+  type BoardAccount,
+  type BoardWords,
+} from "@/modules/intelligence/insights/board";
 import type { InsightRow } from "@/modules/intelligence/insights/types";
 
 const SEVERITY: Record<InsightSeverity, { label: string; plural: string; icon: LucideIcon }> = {
@@ -29,7 +34,7 @@ export type BoardAccountView = BoardAccount & { atStakeLabel: string };
  * The insights feed (E5-06), grouped under the account each insight concerns (Insights tab,
  * design E): the severity filter in the URL, a link to the records, dismiss. Insights with no
  * account sit in "Across the business". The filter keeps the page's other choices (the cards'
- * dates) in the URL.
+ * dates) in the URL, and the feed speaks the organisation's words ("By family").
  */
 export function InsightsFeed({
   items: all,
@@ -38,6 +43,7 @@ export function InsightsFeed({
   severity,
   canDismiss,
   params = {},
+  words = BOARD_WORDS,
 }: {
   items: InsightRow[];
   counts: Record<InsightSeverity, number>;
@@ -46,6 +52,8 @@ export function InsightsFeed({
   canDismiss: boolean;
   /** The page's search params, so the filter keeps the rest of the page. */
   params?: PageParams;
+  /** The organisation's words, in lower case. */
+  words?: BoardWords;
 }) {
   const router = useRouter();
   const keep = otherParams(params, ["severity"]);
@@ -98,7 +106,7 @@ export function InsightsFeed({
       <section className="bg-card rounded-card p-4 md:p-[26px]">
         <EmptyState
           title="Nothing to flag"
-          text="When the rules notice something in the pipeline, accounts or contracts, it shows up here."
+          text={`When the rules notice something in ${words.scope}, it shows up here.`}
           actions={null}
         />
       </section>
@@ -122,7 +130,7 @@ export function InsightsFeed({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
         <h2 id="by-account-h" className="text-[17px] font-semibold">
-          By account
+          By {words.account.one}
         </h2>
         <p className="text-mute text-[13px]">Most money at stake first</p>
       </div>
@@ -176,7 +184,7 @@ export function InsightsFeed({
                         <span className="text-ink font-semibold tabular-nums">
                           {byId.get(g.account.id)?.atStakeLabel}
                         </span>{" "}
-                        in open deals
+                        in open {words.deals}
                       </>
                     )}
                   </p>
@@ -204,7 +212,7 @@ export function InsightsFeed({
                 <h3 id="across-h" className="text-[15px] font-semibold">
                   Across the business
                 </h3>
-                <p className="text-mute text-[13px]">Not about a single account</p>
+                <p className="text-mute text-[13px]">Not about a single {words.account.one}</p>
               </header>
               <ul aria-label="Insights across the business" className="flex flex-col gap-2">
                 {across.map(row)}

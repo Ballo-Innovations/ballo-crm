@@ -11,6 +11,7 @@ import { z } from "zod";
 import type { ExtractionDeps } from "@/lib/extraction-client";
 import { extractStructured } from "@/lib/llm";
 import type { RbacUser } from "@/lib/rbac";
+import { getIndustryView } from "@/modules/industry/queries";
 import { checkDefinition } from "@/modules/reports/service";
 import { REPORT_SOURCES, type ReportDefinition } from "@/modules/reports/types";
 
@@ -60,7 +61,9 @@ export async function reportFromWordsWithBrutus(
   base: ReportDefinition | null,
   deps: Partial<ExtractionDeps> = {},
 ): Promise<WordsResult & { source: "brutus" | "rules" }> {
-  const rules = reportFromWords(text, base);
+  // Page review: the organisation's own words for its records are read and answered in.
+  const { vocabulary } = await getIndustryView(user.organisationId);
+  const rules = reportFromWords(text, base, vocabulary);
   const refId = `assist:report:${createHash("sha256").update(text).digest("hex").slice(0, 16)}`;
   const out = await extractStructured(
     user.organisationId,
@@ -70,7 +73,7 @@ export async function reportFromWordsWithBrutus(
   // E21-08: the future is never a report, whatever Brutus reads into it.
   if (rules.cannot === FUTURE_ANSWER) return { ...rules, source: "rules" };
   if (out && Object.keys(out.values).length > 0) {
-    const merged = applyReportAi(rules, out.values as ReportAi, base);
+    const merged = applyReportAi(rules, out.values as ReportAi, base, vocabulary);
     if (checkDefinition(merged.definition).length === 0) {
       return { ...merged, cannot: undefined, source: "brutus" };
     }

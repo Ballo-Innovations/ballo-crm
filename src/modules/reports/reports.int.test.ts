@@ -110,8 +110,9 @@ describe("running a report", () => {
       rep,
       parseDefinition({ source: "deals", columns: ["name", "amount"], filters: byStage.filters }),
     );
+    // Page review: the headers are in the organisation's words, a B2B deal is an Opportunity.
     expect(csv.split("\r\n").filter(Boolean).sort()).toEqual(
-      ["Deal,Amount", "Fibre,100000", "Tower,300000"].sort(),
+      ["Opportunity,Amount", "Fibre,100000", "Tower,300000"].sort(),
     );
   });
 });

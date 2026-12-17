@@ -1,21 +1,26 @@
 import { describe, expect, it } from "vitest";
 
+import { resolveVocabulary } from "@/modules/industry/service";
+
 import {
   STARTER_REPORTS,
   aggregate,
   applyFilters,
   checkDefinition,
+  fieldLabel,
   fieldOf,
   filterValueLabel,
   formatCell,
   formatMeasure,
   groupLabel,
+  measureLabel,
   opsFor,
   parseDefinition,
   reportCsv,
   runOnRows,
+  sourceLabel,
 } from "./service";
-import { definitionSchema, type ReportRow } from "./types";
+import { definitionSchema, type ReportRow, type ReportSource } from "./types";
 
 // E17-07: a report is a source, columns, filters, a group and a measure, checked against fixed fields.
 const deals: ReportRow[] = [
@@ -259,7 +264,11 @@ describe("deal values that are counts (E21-02)", () => {
 // Page review: the chart's axis is compact (K60M, not K60,000,000), a stored key reads in the
 // organisation's words (its stage names, not DISCOVER), and dates read "10 Jan 2031".
 describe("reading a report in the organisation's words", () => {
-  const sumByStage = def({ groupBy: "stage", measure: { fn: "sum", field: "amount" }, view: "bar" });
+  const sumByStage = def({
+    groupBy: "stage",
+    measure: { fn: "sum", field: "amount" },
+    view: "bar",
+  });
   const labels = { stage: { QUALIFY: "Sounding out", CLOSED_WON: "Signed" } };
   const stage = { key: "stage", kind: "text" as const };
 
@@ -296,5 +305,56 @@ describe("reading a report in the organisation's words", () => {
     expect(filterValueLabel(fieldOf("deals", "grade"), "GOLD")).toBe("gold");
     expect(filterValueLabel(fieldOf("deals", "closeDate"), "2031-01-10")).toBe("10 Jan 2031");
     expect(filterValueLabel(undefined, "Kafue")).toBe("kafue");
+  });
+});
+
+// Page review: a report's sources and fields read in the organisation's words, checked as two
+// unlike packs; with no organisation the table keeps its own words.
+describe("sources and fields in the organisation's words", () => {
+  const school = resolveVocabulary("school");
+  const b2b = resolveVocabulary("b2b");
+  const label = (source: ReportSource, key: string, v?: typeof school) =>
+    fieldLabel(source, fieldOf(source, key)!, v);
+
+  it("names each source after the organisation's record", () => {
+    expect(sourceLabel("leads", school)).toBe("Enquiries");
+    expect(sourceLabel("deals", school)).toBe("Admissions");
+    expect(sourceLabel("accounts", school)).toBe("Families");
+    expect(sourceLabel("activities", school)).toBe("Activities");
+    expect(sourceLabel("contracts", school)).toBe("Enrolment agreements");
+    expect(sourceLabel("deals", b2b)).toBe("Opportunities");
+    expect(sourceLabel("activities", b2b)).toBe("Engagements");
+    expect(sourceLabel("quotes", school)).toBe("Quotes");
+    expect(sourceLabel("deals")).toBe("Deals");
+  });
+
+  it("names the fields that are records in its words and leaves the others", () => {
+    expect(label("deals", "name", school)).toBe("Admission");
+    expect(label("deals", "account", school)).toBe("Family");
+    expect(label("deals", "sector", school)).toBe("Section");
+    expect(label("leads", "company", school)).toBe("Family");
+    expect(label("leads", "contactName", school)).toBe("Parent");
+    expect(label("activities", "title", school)).toBe("Activity");
+    expect(label("contracts", "title", school)).toBe("Enrolment agreement");
+    expect(label("quotes", "deal", school)).toBe("Admission");
+    expect(label("leads", "company", b2b)).toBe("Company");
+    expect(label("deals", "name", b2b)).toBe("Opportunity");
+    expect(label("deals", "amount", school)).toBe("Amount");
+    expect(label("deals", "name")).toBe("Deal");
+  });
+
+  it("says what a report measures in the same words", () => {
+    const sum = def({ groupBy: "account", measure: { fn: "sum", field: "amount" } });
+    expect(measureLabel(sum, school)).toBe("Sum of amount");
+    expect(measureLabel(def({ groupBy: "account" }), school)).toBe("Count");
+  });
+
+  it("writes the CSV headers in the organisation's words", () => {
+    const header = (d: ReturnType<typeof def>) =>
+      reportCsv(deals, d, "ZMW", school).split("\r\n")[0];
+    expect(header(def({ columns: ["name", "account"] }))).toBe("Admission,Family");
+    expect(header(def({ groupBy: "account", measure: { fn: "sum", field: "amount" } }))).toMatch(
+      /^Family,/,
+    );
   });
 });

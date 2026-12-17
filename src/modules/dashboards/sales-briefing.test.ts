@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { leadToWon, quarterTotals, salesBriefing, type SalesBriefingInput } from "./service";
+import { resolveVocabulary } from "@/modules/industry/service";
+
+import {
+  leadToWon,
+  quarterTotals,
+  salesBriefing,
+  salesKpiLabels,
+  type SalesBriefingInput,
+} from "./service";
 
 // Sales A: the Brutus card on the Sales tab names the deals that have gone quiet. It is a
 // template, built only from the dashboard's data: every number and name in it is in the input.
@@ -148,5 +156,37 @@ describe("leadToWon", () => {
         { step: "WON", label: "Won", count: 0, fromPrevious: null },
       ]).rate,
     ).toBeNull();
+  });
+});
+
+// Page review: the key figures on the Sales tab name the organisation's own records, not "deals".
+describe("salesKpiLabels", () => {
+  const figures = { open: 4, won: 11, entered: 120, staleDays: 30 };
+
+  it("a B2B organisation reads its own words", () => {
+    expect(salesKpiLabels(resolveVocabulary("b2b"), figures)).toEqual({
+      open: "Open pipeline, 4 open opportunities",
+      conversion: "Lead to won, 11 of 120 opportunities",
+      stale: "Stale opportunities, no activity for 30+ days",
+    });
+  });
+
+  it("a school reads enquiries and admissions", () => {
+    expect(salesKpiLabels(resolveVocabulary("school"), figures)).toEqual({
+      open: "Open pipeline, 4 open admissions",
+      conversion: "Enquiry to won, 11 of 120 admissions",
+      stale: "Stale admissions, no activity for 30+ days",
+    });
+  });
+
+  it("counts one record in the singular", () => {
+    const one = salesKpiLabels(resolveVocabulary("school"), {
+      ...figures,
+      open: 1,
+      won: 1,
+      entered: 1,
+    });
+    expect(one.open).toBe("Open pipeline, 1 open admission");
+    expect(one.conversion).toBe("Enquiry to won, 1 of 1 admission");
   });
 });

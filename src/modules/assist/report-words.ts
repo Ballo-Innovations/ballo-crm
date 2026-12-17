@@ -2,7 +2,10 @@
 // words and Chat and refine). Pure: a sentence -> a report definition, or a change to the one on
 // screen. Rules are tables, not scattered ifs; anything not understood is left as it was.
 
+import type { Vocabulary } from "@/modules/industry/types";
+import { SOURCE_NOUN, fieldLabel, sourceLabel } from "@/modules/reports/service";
 import {
+  REPORT_SOURCES,
   SOURCE_FIELDS,
   SOURCE_LABEL,
   type ReportDefinition,
@@ -19,6 +22,34 @@ const SOURCE_WORDS: [ReportSource, RegExp][] = [
   ["deals", /\b(deals?|opportunit(y|ies)|pipeline|won|lost)\b/i],
   ["accounts", /\b(accounts?|customers?|clients?|companies)\b/i],
 ];
+
+const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The organisation's own nouns for a source, many first ("enquiries|enquiry"), or null. */
+function ownNouns(source: ReportSource, v: Vocabulary | undefined): string | null {
+  const noun = SOURCE_NOUN[source];
+  if (!v || !noun) return null;
+  return [v.nouns[noun].many, v.nouns[noun].one].map((w) => escape(w.trim())).join("|");
+}
+
+/**
+ * The words that name each source, in the same order: the standard ones and, with the
+ * organisation's vocabulary, its own nouns too, so a school asks about "enquiries" and
+ * "admissions" (page review).
+ */
+function sourceWords(v: Vocabulary | undefined): [ReportSource, RegExp][] {
+  return SOURCE_WORDS.map(([source, re]) => {
+    const own = ownNouns(source, v);
+    return [source, own ? new RegExp(`${re.source}|\\b(?:${own})\\b`, "i") : re];
+  });
+}
+
+/** A request that starts by naming a source ("show leads", "now enquiries"): it switches to it. */
+const SWITCH_START = String.raw`^\s*(show|now|switch|instead|make it|what about)?\s*\w*\s*`;
+const SWITCH_WORDS = new RegExp(
+  `${SWITCH_START}(leads?|deals?|accounts?|activit|contracts?|quot|opportunit|customers?|prospects?)`,
+  "i",
+);
 
 /** Other words for a field, by key. */
 const FIELD_ALIASES: Record<string, RegExp> = {
@@ -69,13 +100,23 @@ export type WordsResult = {
 const FUTURE = /\b(will|going to|predict|forecast|next (year|month|quarter|week)|expect)\b/i;
 export const CANNOT_ANSWER =
   'I can\'t answer that from your records. Ask about leads, deals, accounts, activities, contracts or quotes, like "won deals by owner".';
+
+/** CANNOT_ANSWER in the organisation's words, when they are known. */
+function cannotAnswer(v: Vocabulary | undefined): string {
+  if (!v) return CANNOT_ANSWER;
+  const many = (s: ReportSource) => sourceLabel(s, v).toLowerCase();
+  return `I can't answer that from your records. Ask about your ${many("leads")}, ${many("deals")}, ${many("accounts")} or ${many("activities")}, like "won ${many("deals")} by owner".`;
+}
 export const FUTURE_ANSWER =
   "Reports show what is already in your records. For what is likely to happen, see the Forecast tab.";
 
-function fieldMatches(f: ReportField, text: string): boolean {
+/** Whether the text names a field: an alias, its label, or `also`, its label in the organisation's words. */
+function fieldMatches(f: ReportField, text: string, also?: string): boolean {
   const alias = FIELD_ALIASES[f.key];
   if (alias?.test(text)) return true;
-  return new RegExp(`\\b${f.label.toLowerCase()}s?\\b`, "i").test(text);
+  return [f.label, also].some(
+    (l) => !!l && new RegExp(`\\b${escape(l.toLowerCase())}s?\\b`, "i").test(text),
+  );
 }
 
 /** "2.1m", "500k", "1,200,000" -> the number, in main units. */
@@ -95,23 +136,34 @@ const label = (v: string) => v.toLowerCase().replace(/_/g, " ");
 /**
  * Reads a request into a report definition. With `base`, the text refines it (Chat and refine):
  * only what the text mentions changes. Without, it starts a fresh report on the source it names.
+ * With the organisation's vocabulary (`v`) it also reads the organisation's own nouns ("how many
+ * enquiries per month", "admissions by family") and says what it read in them (page review).
  */
-export function reportFromWords(text: string, base: ReportDefinition | null): WordsResult {
+export function reportFromWords(
+  text: string,
+  base: ReportDefinition | null,
+  v?: Vocabulary,
+): WordsResult {
   const t = ` ${text.trim()} `;
   const understood: string[] = [];
+  const words = sourceWords(v);
 
-  const named = SOURCE_WORDS.find(([, re]) => re.test(t))?.[0];
+  const named = words.find(([, re]) => re.test(t))?.[0];
   // "accounts by owner" names deals' account field too; a refinement keeps its source unless the
   // text names a different one at the start.
+  const own = REPORT_SOURCES.map((s) => ownNouns(s, v))
+    .filter(Boolean)
+    .join("|");
   const switching =
     named &&
     (!base ||
       (named !== base.source &&
-        /^\s*(show|now|switch|instead|make it|what about)?\s*\w*\s*(leads?|deals?|accounts?|activit|contracts?|quot|opportunit|customers?|prospects?)/i.test(
-          t,
-        )));
+        (SWITCH_WORDS.test(t) ||
+          (!!own && new RegExp(`${SWITCH_START}(?:${own})\\b`, "i").test(t)))));
   const source: ReportSource = switching ? named! : (base?.source ?? named ?? "deals");
   const fields = SOURCE_FIELDS[source];
+  /** A field's name in the organisation's words, for what was read. */
+  const name = (f: ReportField) => fieldLabel(source, f, v).toLowerCase();
   const fresh = !base || source !== base.source;
 
   const def: ReportDefinition = fresh
@@ -125,7 +177,7 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
         pinned: base?.pinned ?? false,
       }
     : { ...base!, filters: [...base!.filters], columns: [...base!.columns] };
-  if (fresh) understood.push(`about ${SOURCE_LABEL[source].toLowerCase()}`);
+  if (fresh) understood.push(`about ${sourceLabel(source, v).toLowerCase()}`);
 
   // Remove words.
   if (/\b(clear|remove|drop|no)\b.*\bfilters?\b|\ball of them\b|\beverything\b/i.test(t)) {
@@ -144,10 +196,10 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
     t,
   )?.[1];
   if (byText) {
-    const g = groupable.find((f) => fieldMatches(f, ` ${byText} `));
+    const g = groupable.find((f) => fieldMatches(f, ` ${byText} `, fieldLabel(source, f, v)));
     if (g) {
       def.groupBy = g.key;
-      understood.push(`grouped by ${g.label.toLowerCase()}${g.kind === "date" ? " (month)" : ""}`);
+      understood.push(`grouped by ${name(g)}${g.kind === "date" ? " (month)" : ""}`);
     }
   }
 
@@ -166,11 +218,11 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
       measurable.find((f) => f.kind === "money") ??
       measurable[0]!;
     def.measure = { fn, field: field.key };
-    understood.push(`${fn === "avg" ? "average" : "total"} ${field.label.toLowerCase()}`);
+    understood.push(`${fn === "avg" ? "average" : "total"} ${name(field)}`);
   }
 
   // Filters on choices: "qualified leads", "gold deals", "strategic accounts".
-  const sourceWord = SOURCE_WORDS.find(([s]) => s === source)?.[1];
+  const sourceWord = words.find(([s]) => s === source)?.[1];
   const forChoices = sourceWord ? t.replace(new RegExp(sourceWord.source, "gi"), " ") : t;
   for (const f of fields) {
     if (f.kind !== "enum" || !f.values) continue;
@@ -181,7 +233,7 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
     const op = negate(hit) ? "not" : "is";
     def.filters = def.filters.filter((x) => x.field !== f.key);
     def.filters.push({ field: f.key, op, value: hit });
-    understood.push(`${f.label.toLowerCase()} ${op === "not" ? "is not" : "is"} ${label(hit)}`);
+    understood.push(`${name(f)} ${op === "not" ? "is not" : "is"} ${label(hit)}`);
   }
 
   // Filters on money or numbers: "over 1m", "under 500k", "at least 50".
@@ -200,7 +252,7 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
       def.filters = def.filters.filter((x) => !(x.field === field.key && x.op === op));
       def.filters.push({ field: field.key, op, value: String(n) });
       understood.push(
-        `${field.label.toLowerCase()} ${op === "gte" ? "at least" : "at most"} ${n.toLocaleString("en-ZM")}`,
+        `${name(field)} ${op === "gte" ? "at least" : "at most"} ${n.toLocaleString("en-ZM")}`,
       );
     }
   }
@@ -236,7 +288,7 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
       def.columns.length > 1
     ) {
       def.columns = def.columns.filter((c) => c !== f.key);
-      understood.push(`without the ${f.label.toLowerCase()} column`);
+      understood.push(`without the ${name(f)} column`);
     } else if (
       new RegExp(
         `\\b(add|include|with|show)\\b[^.]*?\\b${f.label.toLowerCase()}\\b\\s*(column)?`,
@@ -250,7 +302,7 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
         .map((x) => x.key)
         .filter((k) => k === f.key || def.columns.includes(k))
         .slice(0, 12);
-      understood.push(`with the ${f.label.toLowerCase()} column`);
+      understood.push(`with the ${name(f)} column`);
     }
   }
 
@@ -270,7 +322,7 @@ export function reportFromWords(text: string, base: ReportDefinition | null): Wo
     if (FUTURE.test(t)) return { definition: def, understood, unchanged, cannot: FUTURE_ANSWER };
     // Only the default "about deals" was read: nothing in the question is in the records.
     if (!named && understood.length <= 1) {
-      return { definition: def, understood, unchanged, cannot: CANNOT_ANSWER };
+      return { definition: def, understood, unchanged, cannot: cannotAnswer(v) };
     }
   }
   return { definition: def, understood, unchanged };
@@ -291,12 +343,14 @@ export type ReportAi = {
 
 /**
  * Brutus's reading laid over the rules' result: what Brutus read wins where it fits the source,
- * the rest stays as the rules (or the report on screen) had it. Pure; the caller checks the result.
+ * the rest stays as the rules (or the report on screen) had it, said in the organisation's words
+ * (`v`). Pure; the caller checks the result.
  */
 export function applyReportAi(
   rules: WordsResult,
   ai: ReportAi,
   base: ReportDefinition | null,
+  vocabulary?: Vocabulary,
 ): WordsResult {
   const understood = [...rules.understood];
   let def: ReportDefinition = { ...rules.definition, filters: [...rules.definition.filters] };
@@ -307,14 +361,14 @@ export function applyReportAi(
   ) {
     const fresh = reportFromWords(SOURCE_LABEL[ai.source], null).definition;
     def = { ...fresh, pinned: def.pinned };
-    understood.unshift(`about ${SOURCE_LABEL[ai.source].toLowerCase()}`);
+    understood.unshift(`about ${sourceLabel(ai.source, vocabulary).toLowerCase()}`);
   }
   const fields = SOURCE_FIELDS[def.source];
   const field = (k?: string) => (k ? fields.find((f) => f.key === k) : undefined);
   const g = field(ai.groupBy);
   if (g && g.kind !== "number" && g.kind !== "money" && def.groupBy !== g.key) {
     def.groupBy = g.key;
-    understood.push(`grouped by ${g.label.toLowerCase()}`);
+    understood.push(`grouped by ${fieldLabel(def.source, g, vocabulary).toLowerCase()}`);
     if (def.view === "table") def.view = g.kind === "date" ? "line" : "bar";
   }
   if (ai.measure === "count") def.measure = { fn: "count", field: null };
@@ -335,7 +389,9 @@ export function applyReportAi(
       ...def.filters.filter((x) => x.field !== f.key),
       { field: f.key, op: "is", value: v },
     ];
-    understood.push(`${f.label.toLowerCase()} is ${v.toLowerCase().replace(/_/g, " ")}`);
+    understood.push(
+      `${fieldLabel(def.source, f, vocabulary).toLowerCase()} is ${v.toLowerCase().replace(/_/g, " ")}`,
+    );
   }
   const money =
     fields.find((f) => f.key === def.measure.field) ?? fields.find((f) => f.kind === "money");
