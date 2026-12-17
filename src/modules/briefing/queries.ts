@@ -14,7 +14,13 @@ import { lapsedPeople } from "@/modules/events/queries";
 import { getIndustryView } from "@/modules/industry/queries";
 import { leadReadFilter } from "@/modules/pipeline/queries";
 
-import { activeItems, sinceYesterday, type BriefingItem, type ChangeCounts } from "./service";
+import {
+  activeItems,
+  onePerPerson,
+  sinceYesterday,
+  type BriefingItem,
+  type ChangeCounts,
+} from "./service";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** At most this many people on the briefing. */
@@ -123,7 +129,10 @@ export const getBriefing = cache(
     ];
     const seen = new Set<string>();
     const unique = base.filter((i) => !seen.has(i.key) && seen.add(i.key));
-    const items = activeItems(await enrich(user, unique), dismissed, now).slice(0, MAX_ITEMS);
+    const items = activeItems(onePerPerson(await enrich(user, unique)), dismissed, now).slice(
+      0,
+      MAX_ITEMS,
+    );
     const changes = sinceYesterday(counts, {
       lead: view.vocabulary.nouns.lead,
       deal: view.vocabulary.nouns.deal,

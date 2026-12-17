@@ -9,6 +9,7 @@ import {
   byGrade,
   pct,
   scoreAtClose,
+  scoredFactors,
   type ClosedDeal,
 } from "./service";
 
@@ -115,5 +116,21 @@ describe("win rate with and without each factor", () => {
   it("shows rates as whole percentages, or a dash", () => {
     expect(pct(0.756)).toBe("76%");
     expect(pct(null)).toBe("-");
+  });
+});
+
+// Page review: the report shows only the factors the organisation scores, so a competitor row
+// is gone while competitors are switched off (E20-06, E22-07).
+describe("factors the organisation scores", () => {
+  const rows = byFactor([deal(true, 70, "GOLD", { competitor: true })]);
+  const keys = (r: readonly { key: string }[]) => r.map((f) => f.key);
+
+  it("leaves out a factor the pack or a switched-off feature takes out of the score", () => {
+    expect(keys(scoredFactors(rows, ["competitor"]))).toEqual(["budget", "committee"]);
+    expect(keys(scoredFactors(rows, ["committee", "size", "competitor"]))).toEqual(["budget"]);
+  });
+
+  it("keeps every factor when the score uses them all", () => {
+    expect(keys(scoredFactors(rows, []))).toEqual(["budget", "competitor", "committee"]);
   });
 });

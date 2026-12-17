@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildDemo, demoStageHistory, SEED_TODAY } from "./seed-demo";
-import { seedAccounts } from "./seed-data";
+import { seedAccounts, seedUsers } from "./seed-data";
 
 // E10-01: seed v1, from docs/05-qa/03-demo-data-seed-spec.md. The v0 accounts stay as they are and
 // the demo builds around them, so `allAccounts` counts both.
@@ -78,6 +78,14 @@ describe("contacts", () => {
     expect(demo.contacts.every((c) => surnames.includes(c.lastName))).toBe(true);
     const titles = ["CIO", "CFO", "Head of IT", "Procurement Manager", "Operations Director"];
     expect(demo.contacts.every((c) => titles.includes(c.title))).toBe(true);
+  });
+
+  // Page review: "Lewis Chanda" was on today's list twice, two contacts with one name.
+  it("gives every contact a name of their own, never a user's", () => {
+    const names = demo.contacts.map((c) => `${c.firstName} ${c.lastName}`);
+    expect(new Set(names).size).toBe(names.length);
+    const users = new Set(seedUsers().map((u) => u.name));
+    expect(names.filter((n) => users.has(n))).toEqual([]);
   });
 });
 

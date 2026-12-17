@@ -7,11 +7,13 @@ import { BriefingCard } from "@/components/dashboards/briefing-card";
 import { getSessionUser } from "@/lib/auth";
 import { formatterFor } from "@/lib/organisation";
 import { can } from "@/lib/rbac";
+import { cn } from "@/lib/utils";
 import { CalibrationReport } from "@/components/calibration/calibration-report";
 import { HeadToHeadCard } from "@/components/competitors/head-to-head";
 import { CompetitorWinRates } from "@/components/competitors/win-rates";
 import { RiskByRepCard } from "@/components/dealrisk/risk-by-rep-card";
 import { getCalibration } from "@/modules/calibration/queries";
+import { scoredFactors } from "@/modules/calibration/service";
 import { CALIBRATION_ROLES } from "@/modules/calibration/types";
 import { getCompetitorWinRates, getHeadToHead } from "@/modules/competitors/queries";
 import { riskFlagsByRep } from "@/modules/dealrisk/queries";
@@ -25,6 +27,7 @@ import { getInsightBoard, listInsights, parseInsightFilter } from "@/modules/int
 
 import { WinLossCard } from "@/components/winloss/win-loss-card";
 import { getIndustryView } from "@/modules/industry/queries";
+import { scoringProfileFor } from "@/modules/industry/service";
 import { getWinLoss } from "@/modules/winloss/queries";
 
 import { InsightsFeed, InsightsLoadError } from "./insights-feed";
@@ -35,7 +38,9 @@ export const metadata: Metadata = { title: "Intelligence" };
  * Intelligence (E5-06), laid out as the Insights tab (design E): a Brutus briefing on the open
  * insights, this week against last week, the insights grouped under the account they concern
  * (filter by severity in the URL, follow an insight to its records, dismiss it), a head to head
- * on the competitor met most, the competitor win rates and, for managers, calibration.
+ * on the competitor met most, the competitor win rates and, for managers, calibration. The
+ * competitor cards, and the competitor row of calibration, are left out while the organisation
+ * has competitors switched off (page review).
  */
 export default async function IntelligencePage({
   searchParams,
@@ -52,7 +57,9 @@ export default async function IntelligencePage({
   const range = { from: one(params.cfrom), to: one(params.cto) };
   const calibrates = CALIBRATION_ROLES.includes(user.role);
   const now = new Date();
-  const [fmt, feed, winRates, h2h, calibration, winLoss, industry, risk] = await Promise.all([
+  const industry = await getIndustryView(user.organisationId);
+  const competitorsOn = !industry.disabledFeatures.includes("competitors");
+  const [fmt, feed, winRates, h2h, calibration, winLoss, risk] = await Promise.all([
     formatterFor(user.organisationId),
     // Every open insight: the briefing and the week count them all; the board filters.
     listInsights(user, { severity: null }, now)
@@ -65,8 +72,8 @@ export default async function IntelligencePage({
         ),
       }))
       .catch(() => "error" as const),
-    getCompetitorWinRates(user, range).catch(() => "error" as const),
-    getHeadToHead(user, range).catch(() => "error" as const),
+    competitorsOn ? getCompetitorWinRates(user, range).catch(() => "error" as const) : null,
+    competitorsOn ? getHeadToHead(user, range).catch(() => "error" as const) : null,
     // E16-07: managers and admins only.
     calibrates
       ? getCalibration(user, { from: one(params.calfrom), to: one(params.calto) }).catch(
@@ -75,10 +82,21 @@ export default async function IntelligencePage({
       : null,
     // E21-10: why deals are won and lost.
     getWinLoss(user, now).catch(() => "error" as const),
-    getIndustryView(user.organisationId),
     // E16-06: deal risk flags by rep, for managers and admins.
     calibrates ? riskFlagsByRep(user).catch(() => "error" as const) : null,
   ]);
+  // The calibration report shows only the factors this organisation scores.
+  const scoring = scoringProfileFor(industry.pack, industry.disabledFeatures);
+  const calibrationView =
+    calibration && calibration !== "error"
+      ? { ...calibration, factors: scoredFactors(calibration.factors, scoring.off) }
+      : calibration;
+  const competitorCards = competitorsOn && (
+    <>
+      <HeadToHeadCard view={h2h} fmt={fmt} />
+      {winRates && <CompetitorWinRates view={winRates} />}
+    </>
+  );
   const winLossWords = {
     deals: industry.vocabulary.nouns.deal.many.toLowerCase(),
     groups: industry.vocabulary.nouns.sector.many.toLowerCase(),
@@ -128,8 +146,14 @@ export default async function IntelligencePage({
           since={fmt.date(week.since, { year: false })}
           flagged={groups.length}
           accountsTotal={feed.board.accountsTotal}
+          accountsWord={industry.vocabulary.nouns.account.many}
         />
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <div
+          className={cn(
+            "grid grid-cols-1 items-start gap-4",
+            competitorsOn && "lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]",
+          )}
+        >
           <InsightsFeed
             items={feed.items}
             counts={feed.counts}
@@ -137,10 +161,7 @@ export default async function IntelligencePage({
             severity={filter.severity}
             canDismiss={can(user, "records.edit")}
           />
-          <div className="flex min-w-0 flex-col gap-4">
-            <HeadToHeadCard view={h2h} />
-            <CompetitorWinRates view={winRates} />
-          </div>
+          {competitorCards && <div className="flex min-w-0 flex-col gap-4">{competitorCards}</div>}
         </div>
       </>
     );
@@ -156,30 +177,31 @@ export default async function IntelligencePage({
         </p>
       </div>
       {top}
-      {feed === "error" && (
-        <>
-          <HeadToHeadCard view={h2h} />
-          <CompetitorWinRates view={winRates} />
-        </>
-      )}
+      {feed === "error" && competitorCards}
       {risk && <RiskByRepCard view={risk} />}
       <WinLossCard view={winLoss} words={winLossWords} />
-      {calibration && <CalibrationReport view={calibration} />}
+      {calibrationView && <CalibrationReport view={calibrationView} />}
     </>
   );
 }
 
-/** This week against last week: open now, new this week, accounts flagged, dismissed. */
+/**
+ * This week against last week: open now, new this week, accounts flagged, dismissed. Four plain
+ * cards: the briefing above holds the page's one lime element (page review).
+ */
 function WeekStrip({
   week,
   since,
   flagged,
   accountsTotal,
+  accountsWord,
 }: {
   week: WeekSummary;
   since: string;
   flagged: number;
   accountsTotal: number;
+  /** The organisation's word, "Accounts", "Households". */
+  accountsWord: string;
 }) {
   const tiles: { key: string; label: string; value: number; caption: string }[] = [
     {
@@ -196,7 +218,7 @@ function WeekStrip({
     },
     {
       key: "accounts",
-      label: "Accounts flagged",
+      label: `${accountsWord} flagged`,
       value: flagged,
       caption: `of ${accountsTotal} you can see`,
     },
@@ -212,29 +234,11 @@ function WeekStrip({
       aria-label="This week against last week"
       className="grid grid-cols-2 gap-3 md:grid-cols-4"
     >
-      {tiles.map((t, i) => (
-        <div
-          key={t.key}
-          data-testid={`week-${t.key}`}
-          className={
-            i === 0
-              ? "bg-signal text-signal-fg rounded-card p-4 md:p-5"
-              : "bg-card rounded-card p-4 md:p-5"
-          }
-        >
-          <p
-            className={
-              i === 0
-                ? "text-xs font-semibold tracking-[0.06em] uppercase opacity-70"
-                : "text-mute text-xs font-semibold tracking-[0.06em] uppercase"
-            }
-          >
-            {t.label}
-          </p>
+      {tiles.map((t) => (
+        <div key={t.key} data-testid={`week-${t.key}`} className="bg-card rounded-card p-4 md:p-5">
+          <p className="text-mute text-xs font-semibold tracking-[0.06em] uppercase">{t.label}</p>
           <p className="mt-1 text-[28px] leading-none font-bold tabular-nums">{t.value}</p>
-          <p className={i === 0 ? "mt-1.5 text-xs opacity-70" : "text-mute mt-1.5 text-xs"}>
-            {t.caption}
-          </p>
+          <p className="text-mute mt-1.5 text-xs">{t.caption}</p>
         </div>
       ))}
     </section>
