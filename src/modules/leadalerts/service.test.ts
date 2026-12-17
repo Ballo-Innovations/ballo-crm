@@ -278,7 +278,7 @@ describe("the digest", () => {
     expect(mail.subject).toBe("Leads this morning: 3 to review, 2 overdue");
     expect(mail.text).toContain("Good morning Mwila,");
     expect(mail.text).toContain(
-      `3 suggested leads are waiting for review: ${BASE}/leads?view=review`,
+      `3 suggested leads are waiting for review: ${BASE}/leads?view=suggested`,
     );
     expect(mail.text).toContain("2 leads have had no first response in 24 hours:");
     expect(mail.text).toContain("- Kafue Mills, Chanda Phiri, waiting 30 hours");

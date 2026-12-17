@@ -118,3 +118,60 @@ describe("getSalesDashboard", () => {
     expect(d.open).toMatchObject({ count: 1, total: 777_000_00 });
   });
 });
+
+// Page review (E22-05): a second pipeline's stages show only to someone with a deal in it, and
+// its funnel runs on its own, ending in won under its own name.
+describe("pipelines in view", () => {
+  beforeAll(async () => {
+    await org.db.pipeline.create({
+      data: { key: "RENEWALS", name: "Renewals", order: 1, wonName: "Renewed" },
+    });
+    await org.db.pipelineStage.create({
+      data: {
+        key: "RENEWAL_DUE",
+        name: "Renewal due",
+        probability: 0.5,
+        order: 1,
+        pipelineKey: "RENEWALS",
+      },
+    });
+    const account = await org.db.account.create({
+      data: { name: `${TAG} renewing`, sector: "RETAIL", ownerId: teammate.id },
+    });
+    await org.db.opportunity.create({
+      data: {
+        accountId: account.id,
+        ownerId: teammate.id,
+        name: `${TAG} renewal`,
+        stage: "RENEWAL_DUE",
+        pipelineKey: "RENEWALS",
+        amount: 200_000_00,
+        weightedValue: 100_000_00,
+        closeDate: new Date(NOW.getTime() + 30 * DAY),
+        lastActivityAt: NOW,
+      },
+    });
+  });
+
+  it("leaves another pipeline's stages out for someone with no deal in it", async () => {
+    const d = await getSalesDashboard(outsider, NOW);
+    expect(d.pipelines.map((p) => p.key)).toEqual(["MAIN"]);
+    expect(d.stages.map((s) => s.stage)).not.toContain("RENEWAL_DUE");
+    expect(d.funnel.some((f) => f.pipeline)).toBe(false);
+  });
+
+  it("shows it, with its own funnel, to someone who has a deal in it", async () => {
+    const d = await getSalesDashboard(manager, NOW);
+    expect(d.pipelines.map((p) => p.key)).toEqual(["MAIN", "RENEWALS"]);
+    expect(d.stages.find((s) => s.stage === "RENEWAL_DUE")).toMatchObject({
+      count: 1,
+      pipeline: "RENEWALS",
+    });
+    expect(
+      d.funnel.filter((f) => f.pipeline === "RENEWALS").map((f) => [f.step, f.label, f.count]),
+    ).toEqual([
+      ["RENEWAL_DUE", "Renewal due", 1],
+      ["CLOSED_WON", "Renewed", 0],
+    ]);
+  });
+});

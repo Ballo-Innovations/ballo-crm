@@ -435,12 +435,18 @@ export function AccountsList({
               ].map((k) => (
                 <div
                   key={k.label}
-                  className={cn(
-                    "flex min-w-0 flex-col gap-1 rounded-[18px] p-3 md:flex-row md:items-center md:gap-3 md:p-4",
-                    k.highlight ? "bg-signal text-signal-fg" : "bg-soft",
-                  )}
+                  className="bg-soft flex min-w-0 flex-col gap-1 rounded-[18px] p-3 md:flex-row md:items-center md:gap-3 md:p-4"
                 >
-                  <k.icon className="hidden size-5 shrink-0 md:block" aria-hidden />
+                  {/* Page review: lime marks the highlighted figure's icon, never the whole tile. */}
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "hidden size-9 shrink-0 place-items-center rounded-full md:grid",
+                      k.highlight ? "bg-signal text-signal-fg" : "bg-card",
+                    )}
+                  >
+                    <k.icon className="size-[18px]" />
+                  </span>
                   <div className="min-w-0">
                     <p className="text-lg font-bold tabular-nums md:text-[22px]">
                       {k.lifecycle ? (

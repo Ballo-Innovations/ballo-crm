@@ -89,6 +89,7 @@ export function CallListButton({
   label = "Call list",
   count,
   className,
+  iconOnly = false,
 }: {
   source: CallListSource;
   params?: { q?: string; status?: string[] };
@@ -96,6 +97,8 @@ export function CallListButton({
   /** How many calls are due today, shown beside the label (the label hides on a phone). */
   count?: number;
   className?: string;
+  /** Just the icon, named on hover and to screen readers (phone toolbars). */
+  iconOnly?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -142,28 +145,40 @@ export function CallListButton({
 
   return (
     <>
-      <AppButton
-        variant="tertiary"
-        icon={PhoneCall}
-        onClick={start}
-        className={className}
-        aria-label={
-          count === undefined
-            ? undefined
-            : `${label}: ${count} call ${count === 1 ? "task" : "tasks"} due today`
-        }
-      >
-        {count === undefined ? (
-          label
-        ) : (
-          <>
-            <span className="max-[720px]:hidden">{label}</span>
-            <span className="bg-soft text-ink rounded-full px-1.5 text-[11.5px] font-bold tabular-nums">
-              {count}
-            </span>
-          </>
-        )}
-      </AppButton>
+      {iconOnly ? (
+        <button
+          type="button"
+          onClick={start}
+          aria-label={label}
+          title={label}
+          className="bg-soft hover:bg-line inline-flex size-10 shrink-0 items-center justify-center rounded-full transition-colors"
+        >
+          <PhoneCall aria-hidden className="size-4" />
+        </button>
+      ) : (
+        <AppButton
+          variant="tertiary"
+          icon={PhoneCall}
+          onClick={start}
+          className={className}
+          aria-label={
+            count === undefined
+              ? undefined
+              : `${label}: ${count} call ${count === 1 ? "task" : "tasks"} due today`
+          }
+        >
+          {count === undefined ? (
+            label
+          ) : (
+            <>
+              <span className="max-[720px]:hidden">{label}</span>
+              <span className="bg-soft text-ink rounded-full px-1.5 text-[11.5px] font-bold tabular-nums">
+                {count}
+              </span>
+            </>
+          )}
+        </AppButton>
+      )}
       <Dialog open={open} onOpenChange={close}>
         <DialogContent className={CONTENT}>
           <DialogTitle className="text-xl font-semibold">
