@@ -65,6 +65,8 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   its records ("by the family it concerns", "in open admissions") and leave contracts out while
   they are switched off, and the Sales key figures read "Enquiry to won, 11 of 120 admissions"
   instead of "deals".
+- Lint runs clean again: the dashboards queries no longer import `accountReadFilter`, which
+  they stopped using.
 - Products: the Sheets, Catalogue and prices and Unanswered questions tabs show again. On a long
   page the tab bar was squeezed to a thin line, so the other two views could not be reached.
 - Switches that are off are visible again on grey rows (Automations): the off track now uses
