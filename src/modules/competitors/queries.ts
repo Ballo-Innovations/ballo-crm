@@ -50,6 +50,17 @@ export async function listCompetitors(user: SessionUser): Promise<Battlecard[]> 
   return rows.map(card);
 }
 
+/** One competitor's battlecard (the Kit library's full battlecard). Everyone reads it. */
+export async function getCompetitor(user: SessionUser, id: string): Promise<Battlecard> {
+  assertCan(user, "records.view");
+  const row = await tenantDb(user.organisationId).competitor.findUnique({
+    where: { id: String(id) },
+    select: CARD_SELECT,
+  });
+  if (!row) throw new AppError("NOT_FOUND", "That competitor isn't available.");
+  return card(row);
+}
+
 /** Active competitors, for naming one on a deal or as the one a lost deal went to. */
 export async function competitorOptions(user: SessionUser) {
   assertCan(user, "records.view");

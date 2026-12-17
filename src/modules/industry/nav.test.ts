@@ -29,6 +29,7 @@ describe("localiseNav (E20-04, E20-06)", () => {
     expect(tabs(nav, "/accounts")).toEqual(["All households", "Key households", "Ministries"]);
     expect(tabs(nav, "/contracts")).toEqual(["All agreements", "Renewals", "Templates"]);
     expect(tabs(nav, "/engagement")?.[0]).toBe("Touchpoints");
+    expect(tabs(nav, "/pipeline")).toEqual(["All journeys", "Kit library"]);
   });
 
   it("leaves out switched-off features and their tabs", () => {

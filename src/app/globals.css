@@ -333,3 +333,27 @@
 [data-radix-popper-content-wrapper] .text-\[13px\] {
   font-size: 14px;
 }
+
+/*
+ * Menus marked `data-phone-sheet` (the sales kit's) open as a bottom sheet on a phone, over a
+ * dimmed page, instead of a popover that could run off the screen (design system, "Menus").
+ */
+@media (max-width: 720px) {
+  [data-radix-popper-content-wrapper]:has(> [data-phone-sheet]) {
+    position: fixed !important;
+    inset: auto 8px max(8px, env(safe-area-inset-bottom)) 8px !important;
+    transform: none !important;
+    min-width: 0 !important;
+  }
+  [data-radix-popper-content-wrapper]:has(> [data-phone-sheet])::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: rgb(0 0 0 / 0.3);
+  }
+  [data-radix-popper-content-wrapper] > [data-phone-sheet] {
+    width: 100%;
+    max-height: 70dvh;
+  }
+}

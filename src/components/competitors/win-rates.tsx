@@ -23,7 +23,7 @@ export function CompetitorWinRates({ view }: { view: WinRatesView | "error" }) {
           <p className="text-mute text-sm">
             Closed deals with an expected close date in the range, with and without each competitor
             named.{" "}
-            <Link href="/competitors" className="underline">
+            <Link href="/pipeline/kit?section=battlecards" className="underline">
               Competitors
             </Link>
           </p>

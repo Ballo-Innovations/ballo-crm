@@ -85,7 +85,9 @@ export const FEATURES: Record<FeatureKey, FeatureInfo> = {
     name: "Key accounts (ABM)",
     plain: "Special plans for your most important relationships",
     description: "Tiered target lists, account plans and playbooks.",
-    paths: ["/abm", "/accounts/abm", "/playbook"],
+    // The playbook (objection answers and discovery questions) is part of the sales kit, which
+    // every organisation has: it no longer switches off with key accounts.
+    paths: ["/abm", "/accounts/abm"],
   },
   buyingCommittee: {
     name: "Buying committee",

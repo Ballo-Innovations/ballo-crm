@@ -11,7 +11,15 @@ import {
 } from "@/modules/pipeline/service";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ClipboardPaste, FileSignature, Plus, Sparkles, Trophy, XCircle } from "lucide-react";
+import {
+  BookOpen,
+  ClipboardPaste,
+  FileSignature,
+  Plus,
+  Sparkles,
+  Trophy,
+  XCircle,
+} from "lucide-react";
 
 import { BrutusAsksMissing, DealSentence } from "@/components/assist/deal-views";
 import { FORM_VIEW, InputViews, PasteView, useAssistFill } from "@/components/assist/input-views";
@@ -36,10 +44,8 @@ import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { PillField } from "@/components/shared/pill-field";
 import { GradeBadge, Pill } from "@/components/shared/pills";
-import { CompetitorsPanel } from "@/components/competitors/deal-competitors";
-import { MaterialsPanel } from "@/components/materials/deal-materials";
-import { DiscoveryPanel, ObjectionsPanel } from "@/components/playbook/deal-playbook";
 import { QuotesPanel } from "@/components/quotes/quotes-panel";
+import { DealSalesKit } from "@/components/saleskit/deal-sales-kit";
 import { FilesPanel } from "@/components/files/files-panel";
 import { LinkedRecordsPanel } from "@/components/recordtypes/linked-records-panel";
 import { CapturePanel } from "@/components/capture/capture-panel";
@@ -187,6 +193,9 @@ export function OpportunityDrawerBody({
 export const DEAL_TABS = [
   { key: "overview", label: "Overview" },
   { key: "score", label: "Score" },
+  // Page review 16 Dec 2026 (option C): the deal's competitors, discovery questions, answers
+  // and materials, matched to it, in one tab.
+  { key: "kit", label: "Sales kit" },
 ] as const;
 export type DealTab = (typeof DEAL_TABS)[number]["key"];
 
@@ -310,7 +319,7 @@ function DealSummary({
         )}
       </div>
 
-      <div role="tablist" aria-label="Deal sections" className="flex gap-1.5">
+      <div role="tablist" aria-label="Sections" className="flex gap-1.5">
         {DEAL_TABS.map((t, i) => (
           <button
             key={t.key}
@@ -339,10 +348,11 @@ function DealSummary({
               pickTab(to.key, true);
             }}
             className={cn(
-              "h-9 rounded-full px-4 text-sm font-semibold transition-colors",
+              "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors",
               tab === t.key ? "bg-ink text-shell" : "bg-soft hover:bg-line",
             )}
           >
+            {t.key === "kit" && <BookOpen aria-hidden className="size-4" />}
             {t.label}
           </button>
         ))}
@@ -351,6 +361,13 @@ function DealSummary({
       {tab === "score" ? (
         <div role="tabpanel" id="deal-panel-score" aria-labelledby="deal-tab-score">
           <ScorePanel score={score} onAction={canEdit ? act : null} actionHref={actionHref} />
+        </div>
+      ) : tab === "kit" ? (
+        <div role="tabpanel" id="deal-panel-kit" aria-labelledby="deal-tab-kit">
+          <DealSalesKit
+            key={`kit-${deal.id}-${deal.stage}-${deal.productCodes.join(",")}`}
+            dealId={deal.id}
+          />
         </div>
       ) : (
         <OverviewPanel>
@@ -462,24 +479,7 @@ function DealSummary({
 
           <FilesPanel key={`files-${deal.id}`} type="opportunity" id={deal.id} />
 
-          <MaterialsPanel
-            key={`materials-${deal.id}-${deal.productCodes.join(",")}`}
-            dealId={deal.id}
-          />
-
           <QuotesPanel key={`quotes-${deal.id}`} dealId={deal.id} />
-
-          <CompetitorsPanel key={`competitors-${deal.id}`} dealId={deal.id} />
-
-          <DiscoveryPanel
-            key={`discovery-${deal.id}-${deal.stage}-${deal.productCodes.join(",")}`}
-            dealId={deal.id}
-          />
-
-          <ObjectionsPanel
-            key={`objections-${deal.id}-${deal.productCodes.join(",")}`}
-            dealId={deal.id}
-          />
 
           {/* E20-06: hidden while the organisation has the buying committee switched off. */}
           {showCommittee && (
