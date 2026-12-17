@@ -16,7 +16,8 @@ describe("matchTab", () => {
     expect(at("/dashboard/sales")).toBe("Dashboard/Sales");
     expect(at("/forecast")).toBe("Dashboard/Forecast");
     expect(at("/intelligence")).toBe("Dashboard/Insights");
-    expect(at("/pipeline")).toBe("Pipeline/-");
+    expect(at("/pipeline")).toBe("Pipeline/All opportunities");
+    expect(at("/pipeline/kit?section=playbook")).toBe("Pipeline/Kit library");
     expect(at("/leads?open=new")).toBe("Leads/-");
     expect(at("/accounts")).toBe("Accounts/All accounts");
     expect(at("/accounts?tab=abm&q=x")).toBe("Accounts/Key accounts");
@@ -27,7 +28,8 @@ describe("matchTab", () => {
 
   it("keeps a deeper page on its tab", () => {
     expect(at("/forecast/vsi/mining")).toBe("Dashboard/Forecast");
-    expect(at("/pipeline/focus")).toBe("Pipeline/-");
+    expect(at("/pipeline/focus")).toBe("Pipeline/All opportunities");
+    expect(at("/pipeline/kit")).toBe("Pipeline/Kit library");
     expect(at("/contracts/renewals")).toBe("Contracts/Renewals");
   });
 
@@ -68,6 +70,19 @@ describe("tabsFor", () => {
       "Insights",
     ]);
     expect(tabsFor(accounts, "REP").map((t) => t.title)).toEqual(["All accounts", "Products"]);
+  });
+
+  it("shows the Kit library to the roles that keep the kit", () => {
+    const pipeline = primaryNav.find((i) => i.href === "/pipeline")!;
+    for (const role of ["ADMIN", "MANAGER", "MARKETING"] as const) {
+      expect(tabsFor(pipeline, role).map((t) => t.title)).toEqual([
+        "All opportunities",
+        "Kit library",
+      ]);
+    }
+    for (const role of ["REP", "LEGAL", "READONLY"] as const) {
+      expect(tabsFor(pipeline, role).map((t) => t.title)).toEqual(["All opportunities"]);
+    }
   });
 
   it("shows contract templates to admins only", () => {

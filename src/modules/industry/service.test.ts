@@ -137,6 +137,13 @@ describe("feature switches (E20-06)", () => {
     expect(featureForPath("/accounts")).toBeNull();
     expect(featureForPath("/contractsx")).toBeNull();
     expect(featureForPath("/pipeline")).toBeNull();
+    expect(featureForPath("/competitors")).toBe("competitors");
+  });
+  it("keeps the sales kit open without key accounts (page review, 16 Dec 2026)", () => {
+    expect(featureForPath("/playbook")).toBeNull();
+    expect(featureForPath("/pipeline/kit")).toBeNull();
+    expect(pathEnabled("/playbook", ["keyAccounts"])).toBe(true);
+    expect(pathEnabled("/pipeline/kit", ["keyAccounts", "competitors"])).toBe(true);
   });
   it("says whether a path is open", () => {
     expect(pathEnabled("/contracts", ["contracts"])).toBe(false);

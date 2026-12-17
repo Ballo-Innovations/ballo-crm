@@ -35,7 +35,7 @@ async function run<T>(work: (user: SessionUser) => Promise<T>): Promise<ActionRe
 export async function updateMaterialAction(id: string, meta: MaterialMeta) {
   return run(async (user) => {
     const saved = await updateMaterial(user, id, meta);
-    revalidatePath("/materials");
+    revalidatePath("/pipeline/kit");
     return saved;
   });
 }
@@ -43,7 +43,7 @@ export async function updateMaterialAction(id: string, meta: MaterialMeta) {
 export async function setMaterialRetiredAction(id: string, retired: boolean) {
   return run(async (user) => {
     const saved = await setMaterialRetired(user, id, retired);
-    revalidatePath("/materials");
+    revalidatePath("/pipeline/kit");
     return saved;
   });
 }

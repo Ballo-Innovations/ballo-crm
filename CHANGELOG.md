@@ -78,6 +78,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   invoices", instead of "Owed on 1 sent" and "Overdue on 3".
 - Platform console: an organisation on a trial reads "Trialling", in UK spelling like the rest
   of the app, in its status pill, the status filter and the line above the table.
+- Campaigns (page review): six equal stat pills, an unexplained "Held back 2", tall cards, Stop
+  with no question or undo, Disqualify as the only follow-up, and B2B words on every
+  organisation. Follow-up calls and Disqualify leave out people who opted out.
+
+- A second reply to a campaign no longer counts as a reply to an older campaign the person got
+  before it, and a STOP no longer counts as a reply.
+
 - Products: the Sheets, Catalogue and prices and Unanswered questions tabs show again. On a long
   page the tab bar was squeezed to a thin line, so the other two views could not be reached.
 - Switches that are off are visible again on grey rows (Automations): the off track now uses
@@ -110,6 +117,54 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   like 0974549983, was accepted by BalloAds but never delivered.
 
 ### Added
+
+- The sales kit put together for one deal and for the people who keep it (page review, 16 Dec
+  2026; `src/modules/saleskit`). `getDealKit` gathers, for a deal the user can see, the
+  battlecard of each competitor named on it with our record against them (none while
+  competitors are switched off), its discovery questions at its stage, the objection answers
+  that fit its products and sector, the materials that fit it (closest first, with why) and its
+  contacts, buying committee first. `getKitLibrary` gathers the whole kit, the open deals the
+  coverage grid counts and the questions nobody could answer. Two joined writes:
+  `createBattlecardOnDeal` (a new battlecard named on the deal at once) and `answerGap` (an
+  answer written for a question someone asked, which closes the question).
+
+- The Campaigns page as a list or a calendar (page review, 16 Dec 2026), behind the shared view
+  switch (`?layout=calendar`, the list is the default). The list groups campaigns by where they
+  stand (waiting for approval, drafts, going out, sent, stopped), each row with its funnel (sent,
+  delivered, replied, new leads in the organisation's words) and reply rate, its progress or when
+  it goes. The calendar shows the month (`?month=2026-12`): what went with its reply rate, what is
+  sending and carries on, what waits for approval and what is booked; the selected campaign docks
+  on the right from 1100px, and on a phone the month is a day-by-day list. A campaign opens in the
+  detail modal (`?open=`) with its full funnel, why people were held back or failed, the A/B
+  result, everyone by status and its message as a person sees it.
+
+- Campaign actions (page review): Stop is asked first and can be undone for 15 minutes (the
+  campaign goes back to the status it had, read from the audit log); Send me a test sends the
+  first person's message, marked [Test], to your email or the phone you type (`testSentAt`); the
+  people who did not reply can get a follow-up campaign (once the frequency cap allows), join a
+  sequence, or get follow-up calls. New campaign opens the composer on the page instead of going
+  to Messages, and admins reach the messaging rules from the page's gear.
+
+- Demo campaigns for Luangwa Networks (`prisma/seed-campaigns.ts`): one waiting for approval,
+  one going out, one booked, an A/B test sent with replies, opt-outs and two replies that became
+  leads, a text to new leads with silent leads to follow up, and one a manager stopped. Times
+  follow the messaging rules (weekdays, outside quiet hours, the three-day cap), relative to the
+  day the seed runs. Keyed by name, so a rerun adds only the missing ones; demo contacts and
+  leads are read, never changed.
+
+- Campaigns now record who opted out and which leads came from them (page review): a STOP after
+  a campaign message sets `CampaignSend.optedOutAt` on the message that reached the person last
+  (from the BalloAds webhook or the lead intake, through the do-not-contact list), and a reply
+  that creates a new lead sets `CampaignSend.createdLeadId`. Replies by the inbound email webhook
+  now count on the campaign too. Everything is credited within 14 days of the message, once
+  (`src/modules/campaigns/attribution.ts`).
+
+- Campaign results that add up (page review): every person a campaign picked is replied, opted
+  out, no reply, failed, held back or queued, with the reasons in plain words ("Number not in
+  service", "Has an open support case") instead of the provider's codes. A stated A/B rule: a
+  winner is only called with 30 or more people per version and a gap outside the 95% margin.
+  Pure helpers in `src/modules/campaigns/service.ts` with unit tests, for the list, the calendar
+  and when a sending campaign's next messages go (daily limit and quiet hours).
 
 - Leads, respond first (page review of 16 Dec 2026, option A): the leads list is sorted so the
   lead owed a first reply comes first (past its reply-by time, then by reply-by time, then the
@@ -301,6 +356,31 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - A new lead nobody owns goes to the least-loaded rep of the team working its territory.
 
 ### Changed
+
+- Every deal has a Sales kit tab (page review, 16 Dec 2026, option C "Kit in the deal";
+  `?tab=kit`). It is matched to the deal's sector, products and stage: "Up against" shows the
+  battlecard of each competitor named on it with our record against them, where a competitor is
+  named or removed (and a new battlecard written, named at once); "Ask at <stage>" lists the
+  discovery questions with an answer box each (saved on the deal and its timeline); "Answers
+  for this deal" lists the objection answers that fit, most specific first, searchable, each
+  with Copy answer; "Send next" lists the materials that fit and why, each sent by email or SMS
+  or as a tracked link. Battlecards, answers, questions and materials open in place with Back
+  (Esc goes back), and those who keep the kit edit them there. With competitors switched off
+  the tab leaves "Up against" out. The Materials, Competitors, Discovery and Objections blocks
+  left the Overview tab, and the deal's Competitors panel no longer shows while competitors
+  are switched off.
+
+- The sales kit is kept in one place: a Kit library tab under Pipeline (`/pipeline/kit`, page
+  review 16 Dec 2026), shown to admins, managers and marketing. Its Coverage section sets each
+  product (or sector) against what the kit holds for it: objection answers, discovery questions
+  at each open stage, materials and the open deals that will draw on them, every gap a dashed
+  Add; beside it sit the battlecards and the questions nobody could answer, each with Write an
+  answer. Battlecards, Playbook (answers and discovery questions) and Materials are its other
+  sections, each searchable and filtered, opened and edited in a side panel with Back (Esc goes
+  back). /competitors, /playbook and /materials now send people to the matching section, with
+  `?open=` kept, so old links and the command menu still work. The playbook no longer switches
+  off with key accounts, Materials has one Add material button instead of two, the playbook
+  list no longer runs off the side of the page, and the kit is reachable from the menu.
 
 - Lime is no longer used for status or large areas (page review). The Closing and Stalled tags
   on the dashboard's people to contact are solid ink, the Gold count in the Sales dashboard's

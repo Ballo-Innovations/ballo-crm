@@ -10,6 +10,7 @@ import { withAudit } from "@/lib/audit";
 import { organisationAccessFor } from "@/lib/organisation";
 import { webhookRefusal } from "@/lib/organisation-access";
 import { tenantDb } from "@/lib/tenant-db";
+import { creditNewLead, creditReply } from "@/modules/campaigns/attribution";
 import { recomputeAccountEngagementScore } from "@/modules/engagement/mutations";
 import { ingestLead } from "@/modules/pipeline/intake/handler";
 import { emitWebhookEvent } from "@/modules/webhooks/deliver";
@@ -60,6 +61,10 @@ async function intakeUnknownSender(
       },
       { actor: null, organisationId, now },
     );
+    // The campaign that reached this address last counts the new lead, or the lead's reply.
+    if (out.kind === "CREATED" && out.status !== "REJECTED")
+      await creditNewLead(organisationId, { email: senderEmail(email.from) }, out.leadId, now);
+    else if (out.kind === "MERGED") await creditReply(organisationId, { leadId: out.leadId }, now);
     return { outcome: out.kind, ...("leadId" in out ? { leadId: out.leadId } : {}) };
   } catch (err) {
     return { outcome: "FAILED", error: err instanceof Error ? err.message : String(err) };
@@ -183,6 +188,8 @@ export async function handleInboundEmail({
         }),
     );
     eventIds.push(event.id);
+    // A reply to a campaign email counts on that campaign.
+    await creditReply(organisationId, { contactId: contact.id }, occurredAt);
     await emitWebhookEvent(organisationId, "message.received", { kind: "message", id: event.id });
   }
   await logInbound(INBOUND_STATUS.processed, { ...logged, eventIds });

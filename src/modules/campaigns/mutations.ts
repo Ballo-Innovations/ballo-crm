@@ -27,14 +27,18 @@ import { assertOrganisationWritable } from "@/lib/organisation";
 import { accountReadFilter, assertCan } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseInput } from "@/lib/validation";
+import { normalizePhone } from "@/modules/accounts/phone";
+import { getAdapter } from "@/modules/integrations/registry";
 import { sendMessage, sendToLead, type MessageDeps } from "@/modules/messages/mutations";
+import { BULK_MAX } from "@/modules/messages/types";
 import { materialLinkForContact } from "@/modules/materials/mutations";
 import { leadReadFilter } from "@/modules/pipeline/queries";
 
 import { createTask } from "@/modules/tasks/mutations";
 
 import { campaignAudience } from "./queries";
-import { addWorkingDays } from "./sequences";
+import { commsSettings } from "./settings";
+import { addWorkingDays, enrolInSequence } from "./sequences";
 import {
   aggregateSendTimes,
   bestHour,
@@ -47,13 +51,24 @@ import {
   nextSendSlot,
   personalise,
   playOf,
+  STOPPED_REASON,
+  UNDO_STOP_MINUTES,
   variantFor,
   type CampaignChannel,
   type CampaignKey,
   type CommsSettings,
   type MergeValues,
 } from "./service";
-import { campaignRefSchema, launchSchema, type LaunchOutcome } from "./types";
+import {
+  campaignRefSchema,
+  followUpMessageSchema,
+  followUpSequenceSchema,
+  launchSchema,
+  testSendSchema,
+  type LaunchOutcome,
+} from "./types";
+
+export { commsSettings };
 
 const DAY = 86_400_000;
 const APPROVERS: readonly Role[] = [Role.ADMIN, Role.MANAGER];
@@ -68,28 +83,6 @@ export const CHANNEL_OF: Record<TemplateChannel, CampaignChannel> = {
   EMAIL: "email",
   WHATSAPP: "whatsapp",
 };
-
-export async function commsSettings(organisationId: string): Promise<CommsSettings> {
-  const org = await tenantDb(organisationId).organisation.findFirst({
-    where: { id: organisationId },
-    select: {
-      commsQuietStart: true,
-      commsQuietEnd: true,
-      commsDailyLimit: true,
-      commsCapDays: true,
-      campaignApprovalOver: true,
-      timeZone: true,
-    },
-  });
-  return {
-    quietStart: org?.commsQuietStart ?? 19,
-    quietEnd: org?.commsQuietEnd ?? 7,
-    dailyLimit: org?.commsDailyLimit ?? 1000,
-    capDays: org?.commsCapDays ?? 3,
-    approvalOver: org?.campaignApprovalOver ?? 500,
-    timeZone: org?.timeZone ?? "Africa/Lusaka",
-  };
-}
 
 type Person = {
   id: string;
@@ -574,7 +567,7 @@ export async function cancelCampaign(user: SessionUser, raw: unknown): Promise<{
         db.campaign.update({ where: { id: c.id }, data: { status: CampaignStatus.CANCELLED } }),
         db.campaignSend.updateMany({
           where: { campaignId: c.id, status: CampaignSendStatus.QUEUED },
-          data: { status: CampaignSendStatus.SKIPPED, reason: "Campaign stopped" },
+          data: { status: CampaignSendStatus.SKIPPED, reason: STOPPED_REASON },
         }),
       ]),
   );
@@ -599,6 +592,286 @@ export async function pickWinner(
     () => db.campaign.update({ where: { id: c.id }, data: { winner }, select: { id: true } }),
   );
   return { id: c.id, winner };
+}
+
+/**
+ * Undo for Stop: within a few minutes of the stop, the campaign goes back to the status it had
+ * (waiting for approval, scheduled or sending, read from the stop's audit row, never from the
+ * caller) and the messages the stop held back are queued again.
+ */
+export async function resumeCampaign(
+  user: SessionUser,
+  raw: unknown,
+  now: Date = new Date(),
+): Promise<{ id: string; status: CampaignStatus }> {
+  assertCan(user, "engagement.log");
+  const { campaignId } = parseInput(campaignRefSchema, raw);
+  await assertOrganisationWritable(user.organisationId);
+  const db = tenantDb(user.organisationId);
+  const c = await db.campaign.findFirst({
+    where: { id: campaignId },
+    select: { id: true, status: true, createdById: true },
+  });
+  if (!c) throw new AppError("NOT_FOUND", "That campaign is not available.");
+  if (c.createdById !== user.id && !APPROVERS.includes(user.role))
+    throw new AppError("FORBIDDEN", "Only its author, a manager or an admin can restart it.");
+  if (c.status !== CampaignStatus.CANCELLED)
+    throw new AppError("CONFLICT", "That campaign is not stopped.");
+  const stop = await db.auditLog.findFirst({
+    where: {
+      entity: "Campaign",
+      entityId: c.id,
+      action: "UPDATE",
+      after: { path: ["status"], equals: CampaignStatus.CANCELLED },
+    },
+    orderBy: { at: "desc" },
+    select: { at: true, before: true },
+  });
+  const before =
+    stop?.before && typeof stop.before === "object" && !Array.isArray(stop.before)
+      ? (stop.before as Record<string, unknown>).status
+      : null;
+  const back = (
+    [CampaignStatus.PENDING_APPROVAL, CampaignStatus.SCHEDULED, CampaignStatus.SENDING] as const
+  ).find((st) => st === before);
+  if (!stop || !back || +now - +stop.at > UNDO_STOP_MINUTES * 60_000)
+    throw new AppError(
+      "CONFLICT",
+      "It was stopped too long ago to undo. Start a new campaign to send it.",
+    );
+  await withAudit(
+    {
+      actor: user,
+      entity: "Campaign",
+      entityId: c.id,
+      action: "UPDATE",
+      before: { status: CampaignStatus.CANCELLED },
+      after: { status: back, undo: "stop" },
+    },
+    () =>
+      db.$transaction([
+        db.campaign.update({ where: { id: c.id }, data: { status: back } }),
+        db.campaignSend.updateMany({
+          where: {
+            campaignId: c.id,
+            status: CampaignSendStatus.SKIPPED,
+            reason: STOPPED_REASON,
+          },
+          data: { status: CampaignSendStatus.QUEUED, reason: null },
+        }),
+      ]),
+  );
+  return { id: c.id, status: back };
+}
+
+/** A minute between tests of one campaign, so a double click sends one. */
+const TEST_GAP_MS = 60_000;
+
+/**
+ * "Send me a test": the message as the first person in it would get it, marked [Test], to the
+ * user's own email, or for SMS and WhatsApp to the phone they type (users have no phone on
+ * file). Only before it goes; the campaign records when.
+ */
+export async function sendCampaignTest(
+  user: SessionUser,
+  raw: unknown,
+  deps: MessageDeps = {},
+  now: Date = new Date(),
+): Promise<{ to: string; at: Date }> {
+  assertCan(user, "engagement.log");
+  const { campaignId, to } = parseInput(testSendSchema, raw);
+  await assertOrganisationWritable(user.organisationId);
+  const db = tenantDb(user.organisationId);
+  const c = await db.campaign.findFirst({
+    where: { id: campaignId },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      channel: true,
+      audience: true,
+      playKey: true,
+      createdById: true,
+      subject: true,
+      body: true,
+      variants: true,
+      testSentAt: true,
+      sends: {
+        where: { status: CampaignSendStatus.QUEUED },
+        orderBy: { id: "asc" },
+        take: 1,
+        select: { contactId: true, leadId: true, variant: true, subject: true, body: true },
+      },
+    },
+  });
+  if (!c) throw new AppError("NOT_FOUND", "That campaign is not available.");
+  if (c.createdById !== user.id && !APPROVERS.includes(user.role))
+    throw new AppError("FORBIDDEN", "Only its author, a manager or an admin can send a test.");
+  if (c.status !== CampaignStatus.PENDING_APPROVAL && c.status !== CampaignStatus.SCHEDULED)
+    throw new AppError("CONFLICT", "A test goes before the campaign does, and this one has gone.");
+  if (c.testSentAt && +now - +c.testSentAt < TEST_GAP_MS)
+    throw new AppError(
+      "CONFLICT",
+      "A test went a moment ago. Check for it before sending another.",
+    );
+  const channel = CHANNEL_OF[c.channel];
+  let address = user.email;
+  if (channel !== "email") {
+    const phone = normalizePhone(to);
+    if (!phone)
+      throw new AppError("VALIDATION", "Type the phone number to send the test to.", {
+        to: "Type a phone number, for example 097 123 4567.",
+      });
+    address = phone;
+  }
+
+  const first = c.sends[0];
+  const versions = Array.isArray(c.variants)
+    ? (c.variants as { key: string; subject: string; body: string }[])
+    : null;
+  const content = first?.body
+    ? { subject: first.subject ?? c.subject ?? "", body: first.body }
+    : (versions?.find((v) => v.key === (first?.variant ?? "A")) ?? {
+        subject: c.subject ?? "",
+        body: c.body ?? "",
+      });
+  const settings = await commsSettings(user.organisationId);
+  const [person] = first
+    ? await loadPeople(
+        user,
+        {
+          audience: c.audience ?? "contacts",
+          channel,
+          ids: [first.contactId ?? first.leadId ?? ""],
+          playKey: (c.playKey as CampaignKey | null) ?? null,
+        },
+        { ...settings, capDays: 0 },
+        now,
+      )
+    : [];
+  const fields = person?.fields ?? {};
+  const subject = `[Test] ${personalise(content.subject, fields) || c.name}`;
+  const body = personalise(content.body, fields);
+  const opts = { ...deps, organisationId: user.organisationId };
+  const res =
+    channel === "sms"
+      ? await getAdapter("sms", opts).send(address, body)
+      : channel === "whatsapp"
+        ? await getAdapter("whatsapp", opts).send({ to: address, title: subject, body })
+        : await getAdapter("email", opts).send({ to: address, subject, text: body });
+  if (!res.ok)
+    throw new AppError(
+      "INTERNAL",
+      "The test did not go: the messaging service did not answer. Try again in a moment.",
+    );
+  await withAudit(
+    {
+      actor: user,
+      entity: "Campaign",
+      entityId: c.id,
+      action: "UPDATE",
+      after: { testSentAt: now, testChannel: channel },
+    },
+    () =>
+      db.campaign.update({ where: { id: c.id }, data: { testSentAt: now }, select: { id: true } }),
+  );
+  return { to: address, at: now };
+}
+
+/** Lead statuses a follow-up still goes to: not closed, converted or parked. */
+const FOLLOW_UP_LEADS: readonly string[] = [
+  LeadStatus.NEW,
+  LeadStatus.CONTACTED,
+  LeadStatus.QUALIFIED,
+];
+
+/**
+ * The people a sent campaign reached who neither replied nor opted out, as the follow-ups take
+ * them: open leads only, at most a bulk send's worth. Its author, a manager or an admin.
+ */
+async function noReplyPeople(user: SessionUser, campaignId: string) {
+  const db = tenantDb(user.organisationId);
+  const c = await db.campaign.findFirst({
+    where: { id: campaignId, ...(APPROVERS.includes(user.role) ? {} : { createdById: user.id }) },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      channel: true,
+      audience: true,
+      sends: {
+        where: {
+          status: { in: [CampaignSendStatus.SENT, CampaignSendStatus.DELIVERED] },
+          repliedAt: null,
+          optedOutAt: null,
+        },
+        select: { contactId: true, leadId: true, lead: { select: { status: true } } },
+      },
+    },
+  });
+  if (!c) throw new AppError("NOT_FOUND", "That campaign is not available.");
+  if (c.status !== CampaignStatus.SENT)
+    throw new AppError("CONFLICT", "Follow up once it has finished sending.");
+  const audience: "contacts" | "leads" = c.audience === "leads" ? "leads" : "contacts";
+  const ids = c.sends
+    .filter((x) =>
+      audience === "leads"
+        ? !!x.leadId && FOLLOW_UP_LEADS.includes(x.lead?.status ?? "")
+        : !!x.contactId,
+    )
+    .map((x) => (x.contactId ?? x.leadId)!)
+    .slice(0, BULK_MAX);
+  if (!ids.length)
+    throw new AppError("CONFLICT", "Everyone it reached has replied, opted out or been closed.");
+  return { name: c.name, channel: CHANNEL_OF[c.channel], audience, ids };
+}
+
+/**
+ * A follow-up campaign to the people who did not reply: a new campaign named after this one,
+ * through the same guardrails (the frequency cap, quiet hours, approval).
+ */
+export async function followUpCampaign(
+  user: SessionUser,
+  raw: unknown,
+  deps: MessageDeps = {},
+  now: Date = new Date(),
+): Promise<LaunchOutcome> {
+  assertCan(user, "engagement.log");
+  const input = parseInput(followUpMessageSchema, raw);
+  const from = await noReplyPeople(user, input.campaignId);
+  return launchCampaign(
+    user,
+    {
+      name: `Follow-up: ${from.name}`.slice(0, 120),
+      playKey: null,
+      audience: from.audience,
+      channel: from.channel,
+      ids: from.ids,
+      subject: input.subject,
+      body: input.body,
+      templateId: input.templateId,
+      sendTime: input.sendTime,
+      scheduledAt: input.scheduledAt,
+    },
+    deps,
+    now,
+  );
+}
+
+/** The people who did not reply go on a follow-up sequence (anyone already on one is skipped). */
+export async function followUpSequence(
+  user: SessionUser,
+  raw: unknown,
+  now: Date = new Date(),
+): Promise<{ enrolled: number; skipped: number }> {
+  assertCan(user, "engagement.log");
+  const input = parseInput(followUpSequenceSchema, raw);
+  const from = await noReplyPeople(user, input.campaignId);
+  return enrolInSequence(
+    user,
+    { sequenceId: input.sequenceId, audience: from.audience, ids: from.ids },
+    now,
+  );
 }
 
 /** The member a scheduled send acts as: its author, with their role in the organisation. */
@@ -673,7 +946,12 @@ export async function disqualifySilentLeads(
       name: true,
       sends: {
         where: { leadId: { not: null } },
-        select: { sentAt: true, repliedAt: true, lead: { select: { id: true, status: true } } },
+        select: {
+          sentAt: true,
+          repliedAt: true,
+          optedOutAt: true,
+          lead: { select: { id: true, status: true } },
+        },
       },
     },
   });
@@ -681,7 +959,12 @@ export async function disqualifySilentLeads(
   const ids = c.sends
     .filter((s) =>
       isSilentLead(
-        { sentAt: s.sentAt, repliedAt: s.repliedAt, leadStatus: s.lead?.status ?? null },
+        {
+          sentAt: s.sentAt,
+          repliedAt: s.repliedAt,
+          optedOutAt: s.optedOutAt,
+          leadStatus: s.lead?.status ?? null,
+        },
         now,
       ),
     )
@@ -717,10 +1000,11 @@ export async function createFollowUpTasks(
   user: SessionUser,
   rawId: unknown,
   rawDays: unknown,
-): Promise<{ created: number }> {
+): Promise<{ created: number; due: string }> {
   assertCan(user, "engagement.log");
   const { campaignId: id } = parseInput(campaignRefSchema, { campaignId: rawId });
   const days = parseInput(z.coerce.number().int().min(1).max(30), rawDays);
+  await assertOrganisationWritable(user.organisationId);
   const db = tenantDb(user.organisationId);
   const c = await db.campaign.findFirst({
     where: { id, createdById: user.id },
@@ -728,10 +1012,12 @@ export async function createFollowUpTasks(
       name: true,
       sends: {
         where: {
+          // Queued too: the compose step offers the reminder as soon as a campaign is booked.
           status: {
             in: [CampaignSendStatus.SENT, CampaignSendStatus.DELIVERED, CampaignSendStatus.QUEUED],
           },
           repliedAt: null,
+          optedOutAt: null,
         },
         select: {
           leadId: true,
@@ -767,7 +1053,7 @@ export async function createFollowUpTasks(
     );
     created++;
   }
-  return { created };
+  return { created, due };
 }
 
 export const FOLLOW_UP_MAX = 50;

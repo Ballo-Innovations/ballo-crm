@@ -35,6 +35,7 @@ import { getUnfinishedDraft } from "@/modules/onboarding/chat-mutations";
 import { draftStageConfig } from "@/modules/onboarding/chat-service";
 import { isStandardStageList } from "@/modules/pipeline/service";
 import { sectorKeys } from "@/modules/sectors/queries";
+import { dealTabFrom } from "@/modules/saleskit/service";
 
 import { PipelineBoard } from "./pipeline-board";
 
@@ -179,7 +180,7 @@ export default async function PipelinePage({
           score={score}
           prefill={prefill}
           fill={fill}
-          dealTab={raw.tab === "score" ? "score" : "overview"}
+          dealTab={dealTabFrom(raw.tab)}
           layout={raw.view === "list" ? "list" : "board"}
           draftStages={draftStages}
         />

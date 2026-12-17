@@ -5,6 +5,8 @@
 import "server-only";
 
 import {
+  CampaignSendStatus,
+  CampaignStatus,
   LeadStatus,
   Lifecycle,
   MessageDirection,
@@ -14,19 +16,22 @@ import {
 } from "@prisma/client";
 
 import { formatDate } from "@/lib/dates";
+import { AppError } from "@/lib/errors";
 import { generateNarrativeResult } from "@/lib/llm";
 import { getOrganisationLocale } from "@/lib/organisation";
 import { accountReadFilter, opportunityReadFilter, type RbacUser } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { BULK_MAX, CHANNEL_LABEL, type AudienceMember } from "@/modules/messages/types";
 import { leadReadFilter, REVIEWED_ONLY } from "@/modules/pipeline/queries";
-import { LOST_STAGE, OPEN_STAGE_FILTER } from "@/modules/pipeline/types";
+import { LOST_STAGE, OPEN_STAGE_FILTER, WON_STAGE } from "@/modules/pipeline/types";
 import { blockedBy, dncKeysFor } from "@/modules/privacy/service";
 import { isMergeField, smsSize } from "@/modules/templates/service";
 
+import { commsSettings } from "./settings";
 import type {
   AudienceDraft,
   AudienceDraftInput,
+  CampaignPerson,
   CampaignRow,
   DraftInput,
   DraftResult,
@@ -44,9 +49,16 @@ import {
   draftTask,
   draftToText,
   bestChannel,
+  bucketOf,
+  campaignAt,
+  failureInWords,
   firstNameOf,
-  isSilentLead,
+  heldInWords,
+  nextBatch,
   parseDraft,
+  SEND_BUCKETS,
+  STOPPED_REASON,
+  summariseSends,
   pickOwn,
   playOf,
   type AccountSignals,
@@ -800,115 +812,363 @@ export async function previewFor(
   };
 }
 
+const OPEN_CAMPAIGN: CampaignStatus[] = [
+  CampaignStatus.DRAFT,
+  CampaignStatus.PENDING_APPROVAL,
+  CampaignStatus.SCHEDULED,
+  CampaignStatus.SENDING,
+];
+/** Finished campaigns on the list: the most recent ones; the month view reaches further back. */
+const FINISHED_ON_LIST = 50;
+const APPROVER_ROLES: readonly string[] = ["ADMIN", "MANAGER"];
+
+/** Which campaigns: the list (all open ones and the latest finished), or a month for the calendar. */
+export type CampaignScope = { month?: { from: Date; to: Date } };
+
+const CAMPAIGN_SELECT = {
+  id: true,
+  name: true,
+  playKey: true,
+  channel: true,
+  audience: true,
+  status: true,
+  sendTime: true,
+  templateId: true,
+  createdById: true,
+  approvedById: true,
+  createdAt: true,
+  updatedAt: true,
+  scheduledAt: true,
+  sentAt: true,
+  testSentAt: true,
+  subject: true,
+  body: true,
+  variants: true,
+  winner: true,
+  sends: {
+    select: {
+      status: true,
+      reason: true,
+      variant: true,
+      sentAt: true,
+      repliedAt: true,
+      optedOutAt: true,
+      createdLeadId: true,
+      lead: { select: { status: true, convertedOpportunityId: true } },
+    },
+  },
+} satisfies Prisma.CampaignSelect;
+
+/** The two versions of an A/B test as stored on the campaign, or null. */
+function versionsOf(
+  raw: Prisma.JsonValue | null,
+): { key: string; subject: string; body: string }[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out = raw.flatMap((v) => {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return [];
+    const o = v as Record<string, unknown>;
+    return typeof o.key === "string"
+      ? [{ key: o.key, subject: String(o.subject ?? ""), body: String(o.body ?? "") }]
+      : [];
+  });
+  return out.length ? out : null;
+}
+
 /**
- * Campaigns, newest first, with what happened: sent, delivered, failed, skipped, still queued,
- * replied, the A/B split, and deals on the recipients' accounts created or moved within 30 days
- * of the send. Reps see their own; managers and admins see everyone's.
+ * The Campaigns page: every campaign with what happened to it, counts that add up (sent,
+ * delivered, replied, opted out, no reply, failed, held back, queued), reasons in words, the A/B
+ * split, new or converted leads and their deals' value, who stopped it, and when a sending one's
+ * next messages go. Reps see their own campaigns; managers and admins see everyone's.
  */
-export async function listCampaigns(user: RbacUser & { id: string }): Promise<CampaignRow[]> {
+export async function listCampaigns(
+  user: RbacUser & { id: string },
+  scope: CampaignScope = {},
+  now: Date = new Date(),
+): Promise<CampaignRow[]> {
   const db = tenantDb(user.organisationId);
-  const manager = user.role === "ADMIN" || user.role === "MANAGER";
-  const rows = await db.campaign.findMany({
-    where: manager ? {} : { createdById: user.id },
-    orderBy: { createdAt: "desc" },
-    take: 50,
+  const manager = APPROVER_ROLES.includes(user.role);
+  const own: Prisma.CampaignWhereInput = manager ? {} : { createdById: user.id };
+  const finished: Prisma.CampaignWhereInput = {
+    ...own,
+    status: { in: [CampaignStatus.SENT, CampaignStatus.CANCELLED] },
+  };
+  const month = scope.month;
+  const [open, done] = await Promise.all([
+    db.campaign.findMany({
+      where: { ...own, status: { in: OPEN_CAMPAIGN } },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+      select: CAMPAIGN_SELECT,
+    }),
+    db.campaign.findMany({
+      where: month
+        ? {
+            AND: [
+              finished,
+              {
+                OR: [
+                  {
+                    sentAt: {
+                      gte: new Date(+month.from - 7 * DAY),
+                      lt: new Date(+month.to + 7 * DAY),
+                    },
+                  },
+                  { scheduledAt: { gte: month.from, lt: month.to } },
+                  { createdAt: { gte: month.from, lt: month.to } },
+                  { updatedAt: { gte: month.from, lt: month.to } },
+                ],
+              },
+            ],
+          }
+        : finished,
+      orderBy: { updatedAt: "desc" },
+      take: month ? 300 : FINISHED_ON_LIST,
+      select: CAMPAIGN_SELECT,
+    }),
+  ]);
+  const rows = [...open, ...done];
+  if (!rows.length) return [];
+
+  const stoppedIds = rows.filter((r) => r.status === CampaignStatus.CANCELLED).map((r) => r.id);
+  const stops = stoppedIds.length
+    ? await db.auditLog.findMany({
+        where: {
+          entity: "Campaign",
+          entityId: { in: stoppedIds },
+          action: "UPDATE",
+          after: { path: ["status"], equals: CampaignStatus.CANCELLED },
+        },
+        orderBy: { at: "desc" },
+        select: { entityId: true, actorId: true, at: true },
+      })
+    : [];
+  const stopOf = new Map<string, { at: Date; actorId: string | null }>();
+  for (const a of stops) if (!stopOf.has(a.entityId)) stopOf.set(a.entityId, a);
+
+  const userIds = new Set<string>();
+  for (const r of rows) {
+    userIds.add(r.createdById);
+    if (r.approvedById) userIds.add(r.approvedById);
+  }
+  for (const a of stopOf.values()) if (a.actorId) userIds.add(a.actorId);
+  const templateIds = [...new Set(rows.map((r) => r.templateId).filter((x): x is string => !!x))];
+  const createdLeadIds = [
+    ...new Set(
+      rows.flatMap((r) => r.sends.map((x) => x.createdLeadId)).filter((x): x is string => !!x),
+    ),
+  ];
+  const [users, templates, createdLeads, settings] = await Promise.all([
+    db.user.findMany({ where: { id: { in: [...userIds] } }, select: { id: true, name: true } }),
+    templateIds.length
+      ? db.messageTemplate.findMany({
+          where: { id: { in: templateIds } },
+          select: { id: true, name: true },
+        })
+      : [],
+    createdLeadIds.length
+      ? db.lead.findMany({
+          where: { id: { in: createdLeadIds } },
+          select: { id: true, convertedOpportunityId: true },
+        })
+      : [],
+    commsSettings(user.organisationId),
+  ]);
+  const nameOf = new Map(users.map((u) => [u.id, u.name ?? ""]));
+  const templateOf = new Map(templates.map((t) => [t.id, t.name]));
+  const dealOfLead = new Map(createdLeads.map((l) => [l.id, l.convertedOpportunityId]));
+
+  // The deals that came from each campaign: from leads its replies created, or (a lead
+  // campaign) from the leads it reached that were converted. Only deals the user may see count.
+  const dealsOf = new Map<string, string[]>();
+  for (const r of rows) {
+    const ids = r.sends.flatMap((x) => {
+      const fromNew = x.createdLeadId ? dealOfLead.get(x.createdLeadId) : null;
+      const converted =
+        r.audience === "leads" && x.lead?.status === LeadStatus.CONVERTED
+          ? x.lead.convertedOpportunityId
+          : null;
+      return [fromNew, converted].filter((d): d is string => !!d);
+    });
+    if (ids.length) dealsOf.set(r.id, ids);
+  }
+  const dealIds = [...new Set([...dealsOf.values()].flat())];
+  const deals = dealIds.length
+    ? await db.opportunity.findMany({
+        where: { AND: [opportunityReadFilter(user), { id: { in: dealIds } }] },
+        select: { id: true, amount: true, stage: true },
+      })
+    : [];
+  const dealById = new Map(deals.map((d) => [d.id, d]));
+
+  // Sending ones wait for the daily limit or quiet hours: when the next messages go.
+  const sending = rows.some((r) => r.status === CampaignStatus.SENDING);
+  const recent = sending
+    ? (
+        await db.campaignSend.findMany({
+          where: { sentAt: { gte: new Date(+now - DAY), lte: now } },
+          select: { sentAt: true },
+        })
+      ).map((x) => x.sentAt!)
+    : [];
+  const next = sending ? nextBatch(now, settings, recent) : null;
+
+  return rows.map((r): CampaignRow => {
+    const audience = r.audience === "leads" ? "leads" : "contacts";
+    const summary = summariseSends(
+      r.sends.map((x) => ({ ...x, leadStatus: x.lead?.status ?? null })),
+      { variants: Array.isArray(r.variants), now },
+    );
+    const startedAt = r.sends.reduce<Date | null>(
+      (min, x) => (x.sentAt && (!min || +x.sentAt < +min) ? x.sentAt : min),
+      null,
+    );
+    const stop = stopOf.get(r.id);
+    const stoppedAt = r.status === CampaignStatus.CANCELLED ? (stop?.at ?? r.updatedAt) : null;
+    const mine = r.createdById === user.id;
+    const steward = mine || manager;
+    const c = summary.counts;
+    const out = c.newLeads + c.converted;
+    let value: CampaignRow["value"] = null;
+    if (out) {
+      value = { open: 0, won: 0 };
+      for (const id of new Set(dealsOf.get(r.id) ?? [])) {
+        const d = dealById.get(id);
+        if (!d) continue;
+        if (d.stage === WON_STAGE) value.won += d.amount;
+        else if (d.stage !== LOST_STAGE) value.open += d.amount;
+      }
+    }
+    const versions = versionsOf(r.variants);
+    const sent = r.status === CampaignStatus.SENT;
+    return {
+      id: r.id,
+      name: r.name,
+      playKey: r.playKey,
+      channel: CHANNEL_OF_TEMPLATE[r.channel],
+      audience,
+      status: r.status,
+      sendTime: r.sendTime,
+      createdById: r.createdById,
+      createdBy: nameOf.get(r.createdById) ?? "",
+      createdAt: r.createdAt,
+      scheduledAt: r.scheduledAt,
+      sentAt: r.sentAt,
+      at: campaignAt({ ...r, startedAt }),
+      next: r.status === CampaignStatus.SENDING ? next : null,
+      approvedBy: r.approvedById ? (nameOf.get(r.approvedById) ?? "") : null,
+      stoppedAt,
+      stoppedBy: stop?.actorId ? (nameOf.get(stop.actorId) ?? "") : null,
+      stoppedById: stop?.actorId ?? null,
+      testSentAt: r.testSentAt,
+      template: r.templateId ? (templateOf.get(r.templateId) ?? null) : null,
+      message: { subject: r.subject ?? "", body: r.body ?? "", variants: versions },
+      counts: c,
+      held: summary.held,
+      failed: summary.failed,
+      variants: summary.variants,
+      winner: r.winner,
+      silent: sent && audience === "leads" ? summary.silent : 0,
+      value,
+      can: {
+        approve: manager && r.status === CampaignStatus.PENDING_APPROVAL && !mine,
+        stop:
+          steward &&
+          (r.status === CampaignStatus.PENDING_APPROVAL ||
+            r.status === CampaignStatus.SCHEDULED ||
+            r.status === CampaignStatus.SENDING),
+        test:
+          steward &&
+          (r.status === CampaignStatus.PENDING_APPROVAL || r.status === CampaignStatus.SCHEDULED),
+        followUp: steward && sent && c.noReply > 0,
+        calls: mine && sent && c.noReply > 0,
+        disqualify: steward && sent && audience === "leads" && summary.silent > 0,
+        pickWinner: steward && sent && !!versions && !r.winner && c.reached > 0,
+      },
+    };
+  });
+}
+
+/** Everyone a campaign picked and where they stand, for its People tab. */
+export async function campaignPeople(
+  user: RbacUser & { id: string },
+  campaignId: string,
+): Promise<CampaignPerson[]> {
+  const db = tenantDb(user.organisationId);
+  const manager = APPROVER_ROLES.includes(user.role);
+  const c = await db.campaign.findFirst({
+    where: { id: campaignId, ...(manager ? {} : { createdById: user.id }) },
+    select: { id: true },
+  });
+  if (!c) throw new AppError("NOT_FOUND", "That campaign is not available.");
+  const sends = await db.campaignSend.findMany({
+    where: { campaignId: c.id },
+    take: 1000,
     select: {
       id: true,
-      name: true,
-      playKey: true,
-      channel: true,
-      audience: true,
       status: true,
-      createdById: true,
-      createdAt: true,
-      scheduledAt: true,
+      reason: true,
+      variant: true,
+      address: true,
       sentAt: true,
-      variants: true,
-      winner: true,
-      sends: {
+      repliedAt: true,
+      optedOutAt: true,
+      contact: {
         select: {
-          status: true,
-          variant: true,
-          repliedAt: true,
-          sentAt: true,
-          lead: { select: { status: true } },
-          contact: { select: { accountId: true } },
+          firstName: true,
+          lastName: true,
+          accountId: true,
+          account: { select: { name: true } },
         },
       },
+      lead: { select: { id: true, contactName: true, company: true } },
     },
   });
-  const authors = new Map(
-    (
-      await db.user.findMany({
-        where: { id: { in: [...new Set(rows.map((r) => r.createdById))] } },
-        select: { id: true, name: true },
-      })
-    ).map((u) => [u.id, u.name ?? ""]),
-  );
-  return Promise.all(
-    rows.map(async (r): Promise<CampaignRow> => {
-      const n = (s: string) => r.sends.filter((x) => x.status === s).length;
-      const accountIds = [
-        ...new Set(r.sends.map((x) => x.contact?.accountId).filter((x): x is string => !!x)),
-      ];
-      const from = r.sentAt ?? r.createdAt;
-      const dealsMoved = accountIds.length
-        ? await db.opportunity.count({
-            where: {
-              accountId: { in: accountIds },
-              updatedAt: { gte: from, lte: new Date(+from + 30 * DAY) },
-            },
-          })
-        : 0;
-      const variants = Array.isArray(r.variants)
-        ? ["A", "B"].map((key) => {
-            const mine = r.sends.filter((x) => x.variant === key);
-            return {
-              key,
-              sent: mine.filter((x) => x.status === "SENT" || x.status === "DELIVERED").length,
-              replied: mine.filter((x) => x.repliedAt).length,
-            };
-          })
-        : null;
+  const order = new Map(SEND_BUCKETS.map((b, i) => [b.key, i]));
+  return sends
+    .map((s): CampaignPerson => {
+      const bucket = bucketOf(s);
+      const name = s.contact
+        ? `${s.contact.firstName} ${s.contact.lastName}`.trim()
+        : (s.lead?.contactName ?? "");
       return {
-        id: r.id,
-        name: r.name,
-        playKey: r.playKey,
-        channel: CHANNEL_OF_TEMPLATE[r.channel],
-        audience: r.audience,
-        status: r.status,
-        createdBy: authors.get(r.createdById) ?? "",
-        createdAt: r.createdAt,
-        scheduledAt: r.scheduledAt,
-        sentAt: r.sentAt,
-        counts: {
-          total: r.sends.length,
-          sent: n("SENT") + n("DELIVERED"),
-          delivered: n("DELIVERED"),
-          failed: n("FAILED"),
-          skipped: n("SKIPPED"),
-          queued: n("QUEUED"),
-          replied: r.sends.filter((x) => x.repliedAt).length,
-        },
-        variants,
-        winner: r.winner,
-        dealsMoved,
-        silentLeads: r.sends.filter((x) =>
-          isSilentLead(
-            { sentAt: x.sentAt, repliedAt: x.repliedAt, leadStatus: x.lead?.status ?? null },
-            new Date(),
-          ),
-        ).length,
-        canApprove: manager && r.status === "PENDING_APPROVAL" && r.createdById !== user.id,
+        id: s.id,
+        name: name || s.address || "Unknown",
+        org: s.contact?.account.name ?? s.lead?.company ?? "",
+        address: s.address,
+        bucket,
+        delivered: s.status === CampaignSendStatus.DELIVERED,
+        variant: s.variant,
+        sentAt: s.sentAt,
+        repliedAt: s.repliedAt,
+        optedOutAt: s.optedOutAt,
+        reason:
+          bucket === "FAILED"
+            ? failureInWords(s.reason)
+            : bucket === "HELD"
+              ? s.reason === STOPPED_REASON
+                ? STOPPED_REASON
+                : heldInWords(s.reason)
+              : null,
+        href: s.contact
+          ? `/accounts?open=${s.contact.accountId}&section=contacts`
+          : s.lead
+            ? `/leads?open=${s.lead.id}`
+            : null,
       };
-    }),
-  );
+    })
+    .sort(
+      (a, b) =>
+        order.get(a.bucket)! - order.get(b.bucket)! ||
+        +(b.repliedAt ?? b.optedOutAt ?? 0) - +(a.repliedAt ?? a.optedOutAt ?? 0) ||
+        a.name.localeCompare(b.name),
+    );
 }
 
 const CHANNEL_OF_TEMPLATE = { SMS: "sms", EMAIL: "email", WHATSAPP: "whatsapp" } as const;
 
 export type TeamStat = { name: string; campaigns: number; sent: number; replied: number };
-export type TemplateStat = { name: string; sent: number; replied: number };
+/** One play's results; `key` lets the page name it in the organisation's words (null: own message). */
+export type TemplateStat = { name: string; key: string | null; sent: number; replied: number };
 
 /** Reply rates by person and by template over the last 90 days, for the team view. */
 export async function teamStats(
@@ -950,7 +1210,7 @@ export async function teamStats(
     p.replied += replied;
     people.set(r.createdById, p);
     const label = r.playKey ? playOf(r.playKey as CampaignKey).title : "Own message";
-    const t = plays.get(label) ?? { name: label, sent: 0, replied: 0 };
+    const t = plays.get(label) ?? { name: label, key: r.playKey ?? null, sent: 0, replied: 0 };
     t.sent += sent;
     t.replied += replied;
     plays.set(label, t);
