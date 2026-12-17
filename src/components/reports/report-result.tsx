@@ -16,10 +16,18 @@ import {
 import { AppButton } from "@/components/shared/app-button";
 import { EmptyState, ErrorState } from "@/components/shared/page-states";
 import { cn } from "@/lib/utils";
-import { fieldOf, formatCell, formatMeasure } from "@/modules/reports/service";
-import { MEASURE_LABEL, type ReportDefinition, type ReportResult } from "@/modules/reports/types";
+import { fieldOf, formatCell, formatMeasure, groupLabel } from "@/modules/reports/service";
+import {
+  MEASURE_LABEL,
+  type ReportDefinition,
+  type ReportLabels,
+  type ReportResult,
+} from "@/modules/reports/types";
 
-/** A report's result (E17-07): a chart, a table of groups or a page of rows. */
+/**
+ * A report's result (E17-07): a chart, a table of groups or a page of rows. Stored keys read in
+ * the organisation's words (`labels`: its stage names), and a chart's money axis is compact.
+ */
 export function ResultView({
   def,
   result,
@@ -27,6 +35,7 @@ export function ResultView({
   onPage,
   onRetry,
   compact = false,
+  labels,
 }: {
   def: ReportDefinition;
   result: ReportResult | "error";
@@ -34,6 +43,7 @@ export function ResultView({
   onPage?: (page: number) => void;
   onRetry?: () => void;
   compact?: boolean;
+  labels?: ReportLabels;
 }) {
   if (result === "error") {
     return (
@@ -54,11 +64,11 @@ export function ResultView({
         actions={null}
       />
     ) : result.groups && def.view !== "table" ? (
-      <ReportChart def={def} result={result} compact={compact} />
+      <ReportChart def={def} result={result} compact={compact} labels={labels} />
     ) : result.groups ? (
-      <GroupTable def={def} result={result} />
+      <GroupTable def={def} result={result} labels={labels} />
     ) : (
-      <RowTable result={result} running={running} onPage={onPage} />
+      <RowTable result={result} running={running} onPage={onPage} labels={labels} />
     );
   return (
     <section
@@ -80,7 +90,15 @@ export function ResultView({
   );
 }
 
-function GroupTable({ def, result }: { def: ReportDefinition; result: ReportResult }) {
+function GroupTable({
+  def,
+  result,
+  labels,
+}: {
+  def: ReportDefinition;
+  result: ReportResult;
+  labels?: ReportLabels;
+}) {
   const { currency: code, unit } = useFormat();
   const currency = { currency: code, unit };
   const g = fieldOf(def.source, def.groupBy)!;
@@ -103,7 +121,7 @@ function GroupTable({ def, result }: { def: ReportDefinition; result: ReportResu
         <tbody>
           {result.groups!.map((x) => (
             <tr key={x.key} className="border-line border-t">
-              <td className="py-2 pr-4">{x.key ? formatCell(g, x.key, currency) : "Not set"}</td>
+              <td className="py-2 pr-4">{groupLabel(g, x.key, currency, labels)}</td>
               <td className="py-2 pr-4 text-right tabular-nums">
                 {formatMeasure(def, x.value, currency)}
               </td>
@@ -122,10 +140,12 @@ function RowTable({
   result,
   running,
   onPage,
+  labels,
 }: {
   result: ReportResult;
   running?: boolean;
   onPage?: (page: number) => void;
+  labels?: ReportLabels;
 }) {
   const { currency: code, unit } = useFormat();
   const currency = { currency: code, unit };
@@ -159,7 +179,7 @@ function RowTable({
                       (c.kind === "money" || c.kind === "number") && "text-right tabular-nums",
                     )}
                   >
-                    {formatCell(c, r[c.key] ?? null, currency)}
+                    {formatCell(c, r[c.key] ?? null, currency, labels)}
                   </td>
                 ))}
               </tr>
@@ -198,19 +218,23 @@ function ReportChart({
   def,
   result,
   compact,
+  labels,
 }: {
   def: ReportDefinition;
   result: ReportResult;
   compact: boolean;
+  labels?: ReportLabels;
 }) {
   const { currency: code, unit } = useFormat();
   const currency = { currency: code, unit };
   const g = fieldOf(def.source, def.groupBy)!;
   const data = result.groups!.map((x) => ({
-    label: x.key ? formatCell(g, x.key, currency) : "Not set",
+    label: groupLabel(g, x.key, currency, labels),
     value: x.value,
   }));
+  // Exact in the tooltip (detail), compact on the axis (K60M).
   const fmt = (v: number) => formatMeasure(def, v, currency);
+  const tick = (v: number) => formatMeasure(def, v, currency, { compact: true });
   const axis = { fontSize: 12, fill: "var(--mute)" };
   return (
     <div
@@ -223,7 +247,7 @@ function ReportChart({
           <LineChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
             <CartesianGrid stroke="var(--line)" vertical={false} />
             <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={false} />
-            <YAxis tick={axis} tickLine={false} axisLine={false} width={80} tickFormatter={fmt} />
+            <YAxis tick={axis} tickLine={false} axisLine={false} width={64} tickFormatter={tick} />
             <Tooltip formatter={(v) => fmt(Number(v))} />
             <Line
               type="monotone"
@@ -237,7 +261,7 @@ function ReportChart({
           <BarChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
             <CartesianGrid stroke="var(--line)" vertical={false} />
             <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={false} />
-            <YAxis tick={axis} tickLine={false} axisLine={false} width={80} tickFormatter={fmt} />
+            <YAxis tick={axis} tickLine={false} axisLine={false} width={64} tickFormatter={tick} />
             <Tooltip formatter={(v) => fmt(Number(v))} cursor={{ fill: "var(--soft)" }} />
             <Bar dataKey="value" fill="var(--ink)" radius={[8, 8, 8, 8]} maxBarSize={36} />
           </BarChart>

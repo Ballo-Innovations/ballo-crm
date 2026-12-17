@@ -4,9 +4,8 @@ import { ArrowUpRight, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * KPI card: icon circle, big number, two-line label. One per row may be `highlight`ed (lime
- * signal icon circle)
- * (black icon) and link through with a ↗.
+ * KPI card: icon circle, big number, two-line label. One per row may be `highlight`ed: only its
+ * icon circle turns lime, never the card. With `href` it links through, with a ↗.
  */
 export function KpiCard({
   icon: Icon,

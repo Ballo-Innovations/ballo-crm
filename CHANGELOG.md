@@ -40,10 +40,32 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Products: the Sheets, Catalogue and prices and Unanswered questions tabs show again. On a long
+  page the tab bar was squeezed to a thin line, so the other two views could not be reached.
+- Switches that are off are visible again on grey rows (Automations): the off track now uses
+  the kit's colour for unchecked controls instead of the row's own grey.
+- Automations on a phone: a rule's name, its trigger and what it does wrap instead of being cut
+  off ("Create a ta...").
+- Leads on a phone: Call list and Import CSV are round icon buttons, named on hover and to
+  screen readers, so the buttons above the list take two rows instead of three.
+- Leads: the managers' morning email links "waiting for review" to `/leads?view=suggested`, the
+  Suggested tab, instead of `?view=review`, which opened the plain list.
+- The default error message no longer has a long dash ("Your data is safe. Try again in a
+  moment."), and neither does the sample contract on `/kit`.
 - The leads table no longer runs 52px past its card (the Age column was cut off), shows each
   lead's grade and reply-by time, and fits several leads on a phone screen instead of one and a
   half. Changing a filter or closing a lead kept the team picked and the layout instead of
   dropping them.
+- Sales dashboard (page review): a second pipeline's stages no longer sit at K0 for people with
+  no deal in it, and its stages no longer run on from Negotiate in the conversion funnel. Pipeline
+  by stage and the conversion funnel show the pipelines with deals in view, each under its own
+  name when there is more than one, each funnel ending in won under that pipeline's name; lead to
+  won adds them up. The funnel by date range follows one pipeline, the main one unless another is
+  picked (a new Pipeline choice when there are several), and its dates read "15 Dec 2025".
+- Today's list (page review): "Lewis Chanda" no longer shows twice under People to contact. The
+  demo had two contacts with one name; every demo contact now has a name of their own and none
+  shares a user's name (a fresh seed shows it). A person entered twice, with the same name and
+  the same phone or the same name on the same account, is now one row.
 - A call or meeting summary that had already been written for the same words is shown again
   instead of falling back to the transcript alone.
 - SMS and WhatsApp go to numbers in international form (260...). A number typed the local way,
@@ -263,6 +285,32 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 - A new lead nobody owns goes to the least-loaded rep of the team working its territory.
 
 ### Changed
+
+- Lime is no longer used for status or large areas (page review). The Closing and Stalled tags
+  on the dashboard's people to contact are solid ink, the Gold count in the Sales dashboard's
+  grade distribution is ink like the grade pills, and the highlighted figure on Accounts and
+  Contracts is a plain tile with a lime icon (as KpiCard already does). Insights is covered
+  above.
+
+- Reports (page review): a chart's money axis is compact (K60M), the tooltip stays exact. Stages
+  read as the organisation names them (not DISCOVER), in the chart, the tables and the filter
+  chips, and activity types, tiers and lifecycles in its words. Dates in a report read
+  "10 Jan 2031" and month groups "Jan 2031". Saved report names show in full, with "On your
+  dashboard" and "Shared" on a quiet line under them. The Ask in words and Chat and refine
+  buttons show their name on hover and keyboard focus (they already had accessible names).
+
+- Insights (page review): the Open now figure and the head to head's We won are plain cards, not
+  lime blocks. The date fields of the competitor win rates and of score calibration read
+  "15 Dec 2025" and open a calendar (a new shared `DateField`), and the head to head's range is
+  written the same way. The win-rate table fits its column instead of losing its last column.
+  While competitors are switched off, the head to head, the win rates and calibration's
+  competitor row are left out and the insights take the full width.
+
+- Dashboard, Team (page review): a column that is empty for everyone in view is left out (Target
+  and Attained while nobody has a target, Activity while nobody logged any, and so on). One line
+  says who has no target for the period, with Set targets for managers and admins, instead of
+  "No target" on every row. The page leads with who has the most stale deals, and the figures
+  use the organisation's word for a deal.
 
 - WhatsApp Business connects through BalloAds: the Connect button in Settings > Messaging >
   WhatsApp runs BalloAds' Meta Embedded Signup for the workspace, BalloAds keeps the number's

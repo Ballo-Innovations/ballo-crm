@@ -165,7 +165,7 @@ export function NoResults({
 /** Couldn't load: reassuring copy, Retry, and a way to get help. */
 export function ErrorState({
   title,
-  text = "The server didn’t respond. Your data is safe — try again in a moment.",
+  text = "The server didn’t respond. Your data is safe. Try again in a moment.",
   onRetry,
   onSupport,
 }: {

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildBoard, buildStageConfig } from "@/modules/pipeline/service";
 
-import { buildSalesDashboard, STALE_AFTER_DAYS, type SalesDeal } from "./service";
+import { buildSalesDashboard, leadToWon, STALE_AFTER_DAYS, type SalesDeal } from "./service";
 
 // E6-05: the sales dashboard. Dashboards spec: "Pipeline by stage (count, value, weighted),
 // conversion funnel, stale deals (>14d), grade distribution, rep leaderboard." Goal G1: "Stage
@@ -209,5 +209,85 @@ describe("rep leaderboard", () => {
 
   it("has no win rate for a rep with nothing closed", () => {
     expect(buildSalesDashboard([deal({})], NOW).leaderboard[0]!.winRate).toBeNull();
+  });
+});
+
+// Page review (E22-05): with a second pipeline, the Sales dashboard showed its stages at K0 to
+// people with no deal in it, and one funnel ran on from Negotiate into Renewal due. It shows the
+// stages of the pipelines that have deals in view, and each pipeline's funnel on its own.
+describe("pipelines in view", () => {
+  const PIPELINES = [
+    { key: "MAIN", name: "Main", order: 0, wonName: null, lostName: null },
+    { key: "RENEWALS", name: "Renewals", order: 1, wonName: "Renewed", lostName: "Not renewed" },
+  ];
+  const config = buildStageConfig(
+    [
+      { key: "QUALIFY", name: "Qualify", probability: 0.1, order: 1 },
+      { key: "NEGOTIATE", name: "Negotiate", probability: 0.6, order: 2 },
+      { key: "RENEWAL_DUE", name: "Renewal due", probability: 0.5, order: 1, pipelineKey: "RENEWALS" },
+      { key: "TERMS_AGREED", name: "Terms agreed", probability: 0.9, order: 2, pipelineKey: "RENEWALS" },
+      { key: "CLOSED_WON", name: "Won", probability: 1, order: 9 },
+      { key: "CLOSED_LOST", name: "Lost", probability: 0, order: 10 },
+    ],
+    PIPELINES,
+  );
+  const main = [
+    deal({ stage: "QUALIFY" }),
+    deal({ stage: "NEGOTIATE" }),
+    deal({ stage: "CLOSED_WON" }),
+  ];
+
+  it("leaves out the stages of a pipeline nobody in view has a deal in", () => {
+    const view = buildSalesDashboard(main, NOW, config, PIPELINES);
+    expect(view.pipelines).toEqual([{ key: "MAIN", name: "Main" }]);
+    expect(view.stages.map((s) => s.stage)).toEqual(["QUALIFY", "NEGOTIATE"]);
+    expect(view.funnel.map((f) => [f.step, f.label, f.count])).toEqual([
+      ["QUALIFY", "Qualify", 3],
+      ["NEGOTIATE", "Negotiate", 2],
+      ["CLOSED_WON", "Won", 1],
+    ]);
+  });
+
+  it("shows each pipeline in view with its own stages and funnel, won under its own name", () => {
+    const view = buildSalesDashboard(
+      [
+        ...main,
+        deal({ stage: "RENEWAL_DUE", pipelineKey: "RENEWALS" }),
+        deal({ stage: "CLOSED_WON", pipelineKey: "RENEWALS" }),
+      ],
+      NOW,
+      config,
+      PIPELINES,
+    );
+    expect(view.pipelines).toEqual([
+      { key: "MAIN", name: "Main" },
+      { key: "RENEWALS", name: "Renewals" },
+    ]);
+    expect(view.stages.map((s) => [s.stage, s.count, s.pipeline ?? "MAIN"])).toEqual([
+      ["QUALIFY", 1, "MAIN"],
+      ["NEGOTIATE", 1, "MAIN"],
+      ["RENEWAL_DUE", 1, "RENEWALS"],
+      ["TERMS_AGREED", 0, "RENEWALS"],
+    ]);
+    expect(view.funnel.map((f) => [f.pipeline ?? "MAIN", f.step, f.label, f.count])).toEqual([
+      ["MAIN", "QUALIFY", "Qualify", 3],
+      ["MAIN", "NEGOTIATE", "Negotiate", 2],
+      ["MAIN", "CLOSED_WON", "Won", 1],
+      ["RENEWALS", "RENEWAL_DUE", "Renewal due", 2],
+      ["RENEWALS", "TERMS_AGREED", "Terms agreed", 1],
+      ["RENEWALS", "CLOSED_WON", "Renewed", 1],
+    ]);
+    // Lead to won adds the pipelines up: 2 won of the 5 that entered.
+    expect(leadToWon(view.funnel)).toEqual({ won: 2, entered: 5, rate: 0.4 });
+  });
+
+  it("shows the main pipeline when nobody in view has a deal", () => {
+    expect(buildSalesDashboard([], NOW, config, PIPELINES).pipelines).toEqual([
+      { key: "MAIN", name: "Main" },
+    ]);
+  });
+
+  it("keeps lead to won as the first step over won for one pipeline", () => {
+    expect(leadToWon(d.funnel)).toEqual({ won: 2, entered: 10, rate: 0.2 });
   });
 });
