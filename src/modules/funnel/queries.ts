@@ -5,8 +5,13 @@ import { LeadChannel, type Prisma } from "@prisma/client";
 import { assertCan, reportingLine, type RbacUser } from "@/lib/rbac";
 import { tenantDb } from "@/lib/tenant-db";
 import { winRateRange } from "@/modules/competitors/service";
-import { getStageConfig } from "@/modules/pipeline/queries";
-import { openStages as openStagesOf, stageLabels } from "@/modules/pipeline/service";
+import { getPipelines, getStageConfig } from "@/modules/pipeline/queries";
+import {
+  openStages as openStagesOf,
+  pickPipeline,
+  stageLabels,
+  stagesOfPipeline,
+} from "@/modules/pipeline/service";
 
 import { buildFunnel, drillDown } from "./service";
 import type { FunnelDeal, FunnelFilter, FunnelLead, FunnelView } from "./types";
@@ -40,6 +45,8 @@ const pick = <T extends string>(values: readonly T[], raw: string | undefined): 
  * The funnel for deals opened and leads that came in between two dates, with the figures and,
  * when asked, the records behind one of them. Filters by owner (within the user's scope),
  * account sector and lead source; a deal's source is the channel of the lead it came from.
+ * It follows one pipeline's deals under that pipeline's stages, the main one unless another is
+ * picked (E22-05, page review).
  */
 export async function getFunnel(
   user: RbacUser,
@@ -50,6 +57,8 @@ export async function getFunnel(
   const db = tenantDb(user.organisationId);
   const range = winRateRange({ from: filter.from, to: filter.to }, now);
   const { scope, ownerIds } = funnelScope(user);
+  const pipelines = await getPipelines(db);
+  const pipeline = pickPipeline(pipelines, filter.pipeline);
 
   const owners =
     scope === "own"
@@ -79,6 +88,7 @@ export async function getFunnel(
     : null;
 
   const dealWhere: Prisma.OpportunityWhereInput = {
+    pipelineKey: pipeline.key,
     ...created,
     ...owned,
     ...(sector ? { account: { sector } } : {}),
@@ -119,7 +129,7 @@ export async function getFunnel(
         convertedOpportunityId: true,
       },
     }),
-    getStageConfig(db),
+    getStageConfig(db, pipelines).then((all) => stagesOfPipeline(all, pipeline.key, pipeline)),
   ]);
 
   const deals: FunnelDeal[] = dealRows.map(({ account, owner, stageChanges, ...d }) => ({
@@ -143,5 +153,8 @@ export async function getFunnel(
     drill: filter.drill
       ? drillDown(filter.drill, deals, leads, openStages, now, (s) => labels[s])
       : null,
+    pipeline: pipeline.key,
+    pipelines: pipelines.map((p) => ({ key: p.key, name: p.name })),
+    stageNames: labels,
   };
 }

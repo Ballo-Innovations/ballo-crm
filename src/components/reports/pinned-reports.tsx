@@ -2,14 +2,17 @@ import Link from "next/link";
 
 import { ResultView } from "@/components/reports/report-result";
 import type { SessionUser } from "@/lib/auth";
-import { pinnedReports } from "@/modules/reports/queries";
+import { pinnedReports, reportLabels } from "@/modules/reports/queries";
 
 /**
  * The reports the user pinned (E17-07), up to four, each run fresh, under the dashboard.
  * Nothing shows when none are pinned; a failed load says so without breaking the dashboard.
  */
 export async function PinnedReports({ user }: { user: SessionUser }) {
-  const pinned = await pinnedReports(user).catch(() => "error" as const);
+  const [pinned, labels] = await Promise.all([
+    pinnedReports(user).catch(() => "error" as const),
+    reportLabels(user).catch(() => undefined),
+  ]);
   if (pinned !== "error" && pinned.length === 0) return null;
   return (
     <section aria-labelledby="pinned-reports-h" className="flex flex-col gap-3">
@@ -35,7 +38,12 @@ export async function PinnedReports({ user }: { user: SessionUser }) {
               <Link href={`/reports?r=${report.id}`} className="font-semibold hover:underline">
                 {report.name}
               </Link>
-              <ResultView def={report.definition} result={result} compact />
+              <ResultView
+                def={report.definition}
+                result={result}
+                labels={labels?.[report.definition.source]}
+                compact
+              />
             </article>
           ))}
         </div>

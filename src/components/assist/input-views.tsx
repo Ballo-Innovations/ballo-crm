@@ -17,6 +17,7 @@ import {
 import { Mic, PencilLine, Square, type LucideIcon } from "lucide-react";
 
 import { notify } from "@/components/feedback/notify";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { fillFormAction } from "@/modules/assist/actions";
 import type { FillableForm } from "@/modules/assist/types";
@@ -89,34 +90,42 @@ export function InputViews({
             <span id={`${id}-label`} className="text-mute mr-auto text-[13px]" aria-live="polite">
               {current?.label}
             </span>
-            <div role="tablist" aria-labelledby={`${id}-label`} className="flex gap-1.5">
-              {all.map((v) => {
-                const Icon = v.icon;
-                const on = v.key === current?.key;
-                return (
-                  <button
-                    key={v.key}
-                    type="button"
-                    role="tab"
-                    id={`${id}-tab-${v.key}`}
-                    aria-selected={on}
-                    aria-controls={`${id}-panel`}
-                    aria-label={v.label}
-                    title={v.label}
-                    data-view={v.key}
-                    onClick={() => setView(v.key)}
-                    className={cn(
-                      "focus-visible:ring-ink grid size-9 shrink-0 place-items-center rounded-full border outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
-                      on
-                        ? "bg-ink text-shell border-ink"
-                        : "bg-card border-line text-ink hover:bg-soft",
-                    )}
-                  >
-                    <Icon aria-hidden className="size-[17px]" strokeWidth={2} />
-                  </button>
-                );
-              })}
-            </div>
+            {/* Each icon button says what it is on hover and on keyboard focus (page review). */}
+            <TooltipProvider delayDuration={200}>
+              <div role="tablist" aria-labelledby={`${id}-label`} className="flex gap-1.5">
+                {all.map((v) => {
+                  const Icon = v.icon;
+                  const on = v.key === current?.key;
+                  return (
+                    <Tooltip key={v.key}>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          role="tab"
+                          id={`${id}-tab-${v.key}`}
+                          aria-selected={on}
+                          aria-controls={`${id}-panel`}
+                          aria-label={v.label}
+                          data-view={v.key}
+                          onClick={() => setView(v.key)}
+                          className={cn(
+                            "focus-visible:ring-ink grid size-9 shrink-0 place-items-center rounded-full border outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+                            on
+                              ? "bg-ink text-shell border-ink"
+                              : "bg-card border-line text-ink hover:bg-soft",
+                          )}
+                        >
+                          <Icon aria-hidden className="size-[17px]" strokeWidth={2} />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" sideOffset={6}>
+                        {v.label}
+                      </TooltipContent>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+            </TooltipProvider>
           </div>
         )}
         <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${current?.key}`}>

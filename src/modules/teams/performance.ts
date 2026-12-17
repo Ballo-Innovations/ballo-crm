@@ -118,3 +118,60 @@ export function rollUp(rows: readonly Scorecard[], target: number | null): Score
   };
   return { ...base, ...rates(base) };
 }
+
+// ---------- What the Team page shows (page review) ----------
+
+/** The Team page's figures, in the order of its columns. */
+export const SCORE_COLUMNS = [
+  "won",
+  "target",
+  "attained",
+  "winRate",
+  "avgDeal",
+  "daysToWin",
+  "open",
+  "stale",
+  "activity",
+  "overdue",
+] as const;
+export type ScoreColumn = (typeof SCORE_COLUMNS)[number];
+
+/** Whether a row has a figure in a column, rather than "-", 0 or no target. */
+const HAS_FIGURE: Record<ScoreColumn, (c: Scorecard) => boolean> = {
+  won: (c) => c.wonCount > 0,
+  target: (c) => c.target !== null,
+  attained: (c) => c.attainment !== null,
+  winRate: (c) => c.winRate !== null,
+  avgDeal: (c) => c.avgDeal !== null,
+  daysToWin: (c) => c.avgCycleDays !== null,
+  open: (c) => c.openCount > 0,
+  stale: (c) => c.stale > 0,
+  activity: (c) => c.activities30 > 0,
+  overdue: (c) => c.overdue > 0,
+};
+
+/**
+ * The columns worth showing: those with a figure in at least one row. A column that is empty
+ * for everyone (nobody has a target, nobody logged activity) is left out, so the rest read.
+ */
+export function shownColumns(rows: readonly Scorecard[]): ScoreColumn[] {
+  return SCORE_COLUMNS.filter((col) => rows.some(HAS_FIGURE[col]));
+}
+
+/** Who has the most stale deals (ties by name), and how many are stale in all; null if none. */
+export function mostStale(
+  people: readonly PersonScorecard[],
+): { userId: string; name: string; stale: number; total: number } | null {
+  const total = people.reduce((n, p) => n + p.stale, 0);
+  if (!total) return null;
+  const top = [...people].sort((a, b) => b.stale - a.stale || a.name.localeCompare(b.name))[0]!;
+  return { userId: top.userId, name: top.name, stale: top.stale, total };
+}
+
+/** One line for the people without a target in the period, instead of a "No target" per row. */
+export function targetsNote(people: readonly PersonScorecard[], period: string): string | null {
+  const missing = people.filter((p) => p.target === null).length;
+  if (!missing) return null;
+  if (missing === people.length) return `Nobody has a target for ${period} yet.`;
+  return `${missing} of ${people.length} people ${missing === 1 ? "has" : "have"} no target for ${period}.`;
+}

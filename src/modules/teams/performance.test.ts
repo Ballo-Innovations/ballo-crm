@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { rollUp, scorecards, type PerfInput } from "./performance";
+import {
+  mostStale,
+  rollUp,
+  scorecards,
+  shownColumns,
+  targetsNote,
+  type PerfInput,
+  type PersonScorecard,
+  type Scorecard,
+} from "./performance";
 
 const NOW = new Date("2031-02-20T10:00:00Z");
 const PERIOD = { start: new Date("2031-01-01T00:00:00Z"), end: new Date("2031-04-01T00:00:00Z") };
@@ -137,5 +146,100 @@ describe("rollUp (a team's line)", () => {
       winRate: null,
       avgDeal: null,
     });
+  });
+});
+
+// Page review (Team dashboard): columns that are empty for everyone are left out, one line says
+// who has no target instead of "No target" on every row, and the page leads with who has the
+// most stale deals.
+describe("shownColumns (which figures the Team page shows)", () => {
+  const card = (over: Partial<Scorecard> = {}): Scorecard => ({ ...rollUp([], null), ...over });
+
+  it("leaves out every column that reads -, 0 or no target for everyone", () => {
+    expect(shownColumns([card({ stale: 2, openCount: 3 }), card({ overdue: 1 })])).toEqual([
+      "open",
+      "stale",
+      "overdue",
+    ]);
+  });
+
+  it("shows Target and Attained once anyone has a target, Activity once anyone logged some", () => {
+    const cols = shownColumns([
+      card({ target: 500, attainment: 0 }),
+      card({ activities30: 4 }),
+      card(),
+    ]);
+    expect(cols).toEqual(["target", "attained", "activity"]);
+  });
+
+  it("keeps the figures of the period's closes when anyone closed a deal", () => {
+    const [a, b] = scorecards(input, PERIOD, NOW);
+    expect(shownColumns([a!, b!])).toEqual([
+      "won",
+      "target",
+      "attained",
+      "winRate",
+      "avgDeal",
+      "daysToWin",
+      "open",
+      "stale",
+      "activity",
+      "overdue",
+    ]);
+    expect(shownColumns([b!])).toEqual(["activity"]);
+  });
+
+  it("shows no column when nobody has anything yet", () => {
+    expect(shownColumns([card(), card()])).toEqual([]);
+    expect(shownColumns([])).toEqual([]);
+  });
+});
+
+describe("mostStale (who leads the Team page)", () => {
+  const person = (userId: string, name: string, stale: number): PersonScorecard => ({
+    ...rollUp([], null),
+    userId,
+    name,
+    stale,
+  });
+
+  it("names who has the most stale deals, of how many in all", () => {
+    expect(
+      mostStale([person("a", "Ama", 3), person("b", "Bwalya", 7), person("c", "Chola", 1)]),
+    ).toEqual({ userId: "b", name: "Bwalya", stale: 7, total: 11 });
+  });
+
+  it("breaks a tie by name, and is null when nothing is stale", () => {
+    expect(mostStale([person("b", "Bwalya", 2), person("a", "Ama", 2)])?.name).toBe("Ama");
+    expect(mostStale([person("a", "Ama", 0)])).toBeNull();
+    expect(mostStale([])).toBeNull();
+  });
+});
+
+describe("targetsNote (one line instead of No target on every row)", () => {
+  const person = (target: number | null): PersonScorecard => ({
+    ...rollUp([], target),
+    userId: "x",
+    name: "X",
+  });
+
+  it("says nobody has a target when nobody has one", () => {
+    expect(targetsNote([person(null), person(null)], "Q4 2026")).toBe(
+      "Nobody has a target for Q4 2026 yet.",
+    );
+  });
+
+  it("counts the people without one when some have one", () => {
+    expect(targetsNote([person(500), person(null), person(null)], "Dec 2026")).toBe(
+      "2 of 3 people have no target for Dec 2026.",
+    );
+    expect(targetsNote([person(500), person(null)], "Dec 2026")).toBe(
+      "1 of 2 people has no target for Dec 2026.",
+    );
+  });
+
+  it("says nothing when everyone has a target, or there is nobody", () => {
+    expect(targetsNote([person(500)], "Q4 2026")).toBeNull();
+    expect(targetsNote([], "Q4 2026")).toBeNull();
   });
 });

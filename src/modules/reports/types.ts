@@ -175,6 +175,12 @@ export type ReportRow = Record<string, ReportCell>;
 
 export type ReportGroup = { key: string; label: string; value: number; count: number };
 
+/**
+ * Page review: the organisation's names for the keys a source stores, by field: a deal's stage
+ * key to its stage name, an activity type to the organisation's word for it.
+ */
+export type ReportLabels = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
 export type ReportResult = {
   columns: ReportField[];
   /** One page of rows (table view without a group). */
