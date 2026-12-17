@@ -22,10 +22,7 @@ import {
   nextCustomFilter,
 } from "@/components/customfields/custom-list";
 import { useCustomFields } from "@/components/customfields/custom-fields-provider";
-import {
-  useOrganisationFieldWord,
-  useWord,
-} from "@/components/industry/industry-provider";
+import { useOrganisationFieldWord, useWord } from "@/components/industry/industry-provider";
 import { useSectors } from "@/components/sectors/sectors-provider";
 import { AppButton } from "@/components/shared/app-button";
 import { DockedSplit } from "@/components/shared/docked-drawer";
@@ -184,7 +181,10 @@ export function LeadsList({
     seen.current = { params, openId, layout };
     latest.current = { view: params, open: openId, layout };
   }
-  function go(next: Partial<LeadListParams>, opts: { keepPage?: boolean; layout?: LeadsLayout } = {}) {
+  function go(
+    next: Partial<LeadListParams>,
+    opts: { keepPage?: boolean; layout?: LeadsLayout } = {},
+  ) {
     const base = latest.current.view;
     const to = opts.layout ?? latest.current.layout;
     const merged = { ...base, ...next, page: opts.keepPage ? (next.page ?? base.page) : 1 };
@@ -224,7 +224,15 @@ export function LeadsList({
   const clearFilters = () =>
     go({ q: "", sector: [], channel: [], owner: undefined, cf: undefined, sort: undefined });
   const showAll = () =>
-    go({ q: "", status: [], sector: [], channel: [], owner: undefined, cf: undefined, sort: undefined });
+    go({
+      q: "",
+      status: [],
+      sector: [],
+      channel: [],
+      owner: undefined,
+      cf: undefined,
+      sort: undefined,
+    });
 
   // Old links may filter on a mix of statuses no tab shows: then the status filter stays a chip.
   const groups: FilterGroup[] = [
@@ -261,8 +269,10 @@ export function LeadsList({
 
   const toolbar = (
     <div className="flex flex-wrap items-start gap-2">
-      {/* basis 320px: on a phone the filters take the row and the buttons wrap below */}
-      <div className="min-w-0 flex-[1_1_320px]">
+      {/* Two deliberate rows (page review): the filters take the first row whole, so search,
+          Filters and the owner pills stay together and the count ends the row; the sort,
+          layout and actions follow on the second, at the right from a tablet up. */}
+      <div className="min-w-0 basis-full">
         <FilterBar
           searchLabel={`Search ${many}`}
           searchPlaceholder={`Search ${orgWord.toLowerCase()}, contact or email`}
@@ -297,7 +307,7 @@ export function LeadsList({
           )}
         </FilterBar>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
         {layout === "list" && (
           <ActionMenu
             title="Sort"
@@ -375,21 +385,20 @@ export function LeadsList({
       />
     );
   } else {
-    const nothing =
-      view.q ? (
-        <NoResults
-          title={`No ${many} match "${view.q}"`}
-          text="Check the spelling, or search by a contact's name or email."
-          onClear={() => go({ q: "" })}
-        />
-      ) : (
-        <NoResults
-          title="Nothing here"
-          text={filtered || tab === null ? `No ${many} match these filters.` : tabEmpty(tab, many)}
-          clearLabel={`Show all ${many}`}
-          onClear={showAll}
-        />
-      );
+    const nothing = view.q ? (
+      <NoResults
+        title={`No ${many} match "${view.q}"`}
+        text="Check the spelling, or search by a contact's name or email."
+        onClear={() => go({ q: "" })}
+      />
+    ) : (
+      <NoResults
+        title="Nothing here"
+        text={filtered || tab === null ? `No ${many} match these filters.` : tabEmpty(tab, many)}
+        clearLabel={`Show all ${many}`}
+        onClear={showAll}
+      />
+    );
     body = (
       <div className="flex flex-col gap-4">
         {layout === "list" && (
@@ -519,7 +528,7 @@ function StatusTabs({
     <div
       role="group"
       aria-label="Status"
-      className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]"
+      className="-mx-1 flex [scrollbar-width:none] gap-1.5 overflow-x-auto px-1 pb-0.5"
     >
       {LEAD_TABS.map((t) => {
         const on = value === t;
@@ -563,7 +572,11 @@ function OwnerSegment({
     ["none", "Unassigned"],
   ];
   return (
-    <div role="group" aria-label="Owner" className="bg-soft flex items-center gap-0.5 rounded-full p-1">
+    <div
+      role="group"
+      aria-label="Owner"
+      className="bg-soft flex items-center gap-0.5 rounded-full p-1"
+    >
       {options.map(([key, label]) => {
         const on = value === key;
         return (
@@ -574,7 +587,9 @@ function OwnerSegment({
             onClick={() => !on && onChange(key)}
             className={cn(
               "flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium whitespace-nowrap transition-colors",
-              on ? "bg-card font-semibold shadow-[0_1px_3px_rgb(0_0_0/0.08)]" : "text-mute hover:text-ink",
+              on
+                ? "bg-card font-semibold shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
+                : "text-mute hover:text-ink",
             )}
           >
             {label}
@@ -616,7 +631,10 @@ function ReplyStrip({
       role="status"
       className="flex flex-wrap items-center gap-3.5 rounded-[22px] bg-[#0d0d0d] py-3 pr-3 pl-3.5 text-[#f4f3ee] sm:flex-nowrap dark:bg-[#050505] dark:shadow-[inset_0_0_0_1px_#2a2a2a]"
     >
-      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-[#2a2a26]">
+      <span
+        aria-hidden
+        className="grid size-10 shrink-0 place-items-center rounded-full bg-[#2a2a26]"
+      >
         <Icon className="size-[18px]" />
       </span>
       <p className="min-w-0 flex-1 text-[13.5px] text-[#b9b6ac]">
@@ -625,7 +643,8 @@ function ReplyStrip({
             ? `Every new ${one} has had a first reply`
             : `${reply.waiting} new ${reply.waiting === 1 ? one : many} waiting for a first reply`}
         </b>
-        {reply.late > 0 && `${reply.late} ${reply.late === 1 ? "is" : "are"} past the reply-by time. `}
+        {reply.late > 0 &&
+          `${reply.late} ${reply.late === 1 ? "is" : "are"} past the reply-by time. `}
         {median}
       </p>
       {reply.waiting > 0 && nextId && (

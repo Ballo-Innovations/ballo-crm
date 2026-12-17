@@ -67,6 +67,13 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
   instead of "deals".
 - Lint runs clean again: the dashboards queries no longer import `accountReadFilter`, which
   they stopped using.
+- Leads toolbar in two deliberate rows. The filters take the first row whole (search, Filters
+  and Everyone, Mine, Unassigned together, the count at its end) and the sort, List | Board,
+  Export, Call list, Import CSV and Add lead follow on the second, at the right. Before, at
+  1440 with the sidebar open the buttons sat beside the filters and squeezed them onto three
+  rows, and on the board "21 of 21" floated mid-toolbar. On a phone the board's jump pills (New,
+  Contacted, Qualified, Nurture) wrap instead of scrolling out of sight under Closed, which now
+  has its own line.
 - Products: the Sheets, Catalogue and prices and Unanswered questions tabs show again. On a long
   page the tab bar was squeezed to a thin line, so the other two views could not be reached.
 - Switches that are off are visible again on grey rows (Automations): the off track now uses
