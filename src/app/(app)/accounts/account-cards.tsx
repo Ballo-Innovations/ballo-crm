@@ -11,9 +11,6 @@ import type { AccountRow } from "@/modules/accounts/types";
 
 import { LifecycleStatus } from "./lifecycle-status";
 
-/** Engagement at or above this shows the ring in lime. */
-const HIGH_ENGAGEMENT = 75;
-
 /** The card's suggested next step: the top recommendation, else a nudge from the account's state. */
 function nextStep(r: AccountRow): string | null {
   if (r.nextBest) return `Offer ${r.nextBest}`;
@@ -23,6 +20,7 @@ function nextStep(r: AccountRow): string | null {
   return null;
 }
 
+/** Engagement as a ring in ink whatever the score: lime is never a status (page review). */
 function Ring({ value }: { value: number }) {
   const v = Math.max(0, Math.min(100, value));
   return (
@@ -30,9 +28,7 @@ function Ring({ value }: { value: number }) {
       role="img"
       aria-label={`Engagement ${v} of 100`}
       className="grid size-12 shrink-0 place-items-center rounded-full"
-      style={{
-        background: `conic-gradient(var(${v >= HIGH_ENGAGEMENT ? "--signal" : "--ink"}) ${v}%, var(--soft) 0)`,
-      }}
+      style={{ background: `conic-gradient(var(--ink) ${v}%, var(--soft) 0)` }}
     >
       <span className="bg-card grid size-[38px] place-items-center rounded-full text-xs font-bold tabular-nums">
         {v}
@@ -62,7 +58,10 @@ export function AccountCards({
 }) {
   const fmt = useFormat();
   return (
-    <ul aria-label="Accounts" className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-3.5">
+    <ul
+      aria-label="Accounts"
+      className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-3.5"
+    >
       {rows.map((r) => {
         const sel = selected.has(r.id);
         const step = nextStep(r);
