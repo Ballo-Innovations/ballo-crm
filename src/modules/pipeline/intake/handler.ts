@@ -26,6 +26,7 @@ import {
   consentText,
   enquiryLeadNote,
   enquiryPhone,
+  nameStandsForCompany,
   replyBy,
   sectionOfGrade,
   slotView,
@@ -681,7 +682,11 @@ const enquiryLimiter = createRateLimiter({ limit: 5, windowMs: 10 * 60_000 });
 
 /** What a bot that filled the honeypot is told: a person's kind of answer, with nothing behind it. */
 function decoyReceipt(form: EnquiryInput, now: Date): EnquiryReceipt {
-  const [minutes, hours, zone] = [DEFAULT_RESPONSE_MINUTES, DEFAULT_OFFICE_HOURS, DEFAULT_TIME_ZONE];
+  const [minutes, hours, zone] = [
+    DEFAULT_RESPONSE_MINUTES,
+    DEFAULT_OFFICE_HOURS,
+    DEFAULT_TIME_ZONE,
+  ];
   if (form.path === "email") {
     return {
       path: "email",
@@ -689,7 +694,8 @@ function decoyReceipt(form: EnquiryInput, now: Date): EnquiryReceipt {
       email: form.email ?? "",
     };
   }
-  const slot = callSlot(form.when, now, minutes, hours, zone) ?? asapSlot(now, minutes, hours, zone);
+  const slot =
+    callSlot(form.when, now, minutes, hours, zone) ?? asapSlot(now, minutes, hours, zone);
   return {
     path: "call",
     slot: slotView(slot),
@@ -765,7 +771,8 @@ export async function submitWebsiteEnquiry(
 
   const { timeZone, responseMinutes, hours } = settings;
   const replyAt = replyBy(now, responseMinutes, hours, timeZone);
-  const slot = form.path === "call" ? callSlot(form.when, now, responseMinutes, hours, timeZone) : null;
+  const slot =
+    form.path === "call" ? callSlot(form.when, now, responseMinutes, hours, timeZone) : null;
   if (form.path === "call" && !slot) {
     return {
       ok: false,
@@ -790,9 +797,11 @@ export async function submitWebsiteEnquiry(
   const outcome = await ingestLead(
     {
       channel: "WEB_FORM",
-      // Someone writing to a school or a church is a person: their name stands for the company.
+      // A parent writing to a school, or anyone the page asks for no company, writes for
+      // themselves: their name stands for the company, by the page's own rule for its words.
       company:
-        form.company ?? (settings.serves === "ORGANISATIONS" ? null : form.contactName),
+        form.company ??
+        (nameStandsForCompany(settings.words, settings.serves) ? form.contactName : null),
       contactName: form.contactName,
       email: form.email ?? null,
       phone,

@@ -19,6 +19,7 @@ import {
   hoursText,
   isCallbackNote,
   isCancelledByVisitor,
+  nameStandsForCompany,
   nationalPhone,
   NOTE_LINE,
   noteLine,
@@ -49,19 +50,21 @@ const EVERY_DAY: OfficeHours = { openHour: 8, closeHour: 17, weekends: true };
 
 describe("office hours", () => {
   it("uses the WhatsApp bot's office hours when the organisation set them", () => {
-    expect(
-      officeHoursOf({ enabled: true, openHour: 7, closeHour: 16, weekends: true }),
-    ).toEqual({ hours: { openHour: 7, closeHour: 16, weekends: true }, set: true });
+    expect(officeHoursOf({ enabled: true, openHour: 7, closeHour: 16, weekends: true })).toEqual({
+      hours: { openHour: 7, closeHour: 16, weekends: true },
+      set: true,
+    });
   });
 
   it("falls back to Monday to Friday, 08:00 to 17:00", () => {
     expect(officeHoursOf(null)).toEqual({ hours: HOURS, set: false });
-    expect(
-      officeHoursOf({ enabled: false, openHour: 7, closeHour: 16, weekends: true }).set,
-    ).toBe(false);
-    expect(officeHoursOf({ enabled: true, openHour: 17, closeHour: 8, weekends: false })).toEqual(
-      { hours: HOURS, set: false },
+    expect(officeHoursOf({ enabled: false, openHour: 7, closeHour: 16, weekends: true }).set).toBe(
+      false,
     );
+    expect(officeHoursOf({ enabled: true, openHour: 17, closeHour: 8, weekends: false })).toEqual({
+      hours: HOURS,
+      set: false,
+    });
   });
 
   it("says the hours in words", () => {
@@ -101,9 +104,7 @@ describe("replyBy: the response time counted in opening hours", () => {
   });
 
   it("counts Saturday for an organisation open every day", () => {
-    expect(replyBy(at("2026-12-19T10:00"), 60, EVERY_DAY, LUSAKA)).toEqual(
-      at("2026-12-19T11:00"),
-    );
+    expect(replyBy(at("2026-12-19T10:00"), 60, EVERY_DAY, LUSAKA)).toEqual(at("2026-12-19T11:00"));
   });
 
   it("gives whole days as working days at the same time, within that day's hours", () => {
@@ -170,8 +171,9 @@ describe("call times", () => {
   });
 
   it("keeps the whole day as the morning for an organisation that opens after noon", () => {
-    expect(callSlot("MORNING", NOW, 60, { openHour: 13, closeHour: 20, weekends: false }, LUSAKA))
-      .toEqual({ when: "MORNING", dueAt: at("2026-12-16T13:00"), until: at("2026-12-16T20:00") });
+    expect(
+      callSlot("MORNING", NOW, 60, { openHour: 13, closeHour: 20, weekends: false }, LUSAKA),
+    ).toEqual({ when: "MORNING", dueAt: at("2026-12-16T13:00"), until: at("2026-12-16T20:00") });
   });
 
   it("offers only the times still open", () => {
@@ -259,9 +261,24 @@ describe("what the visitor is told", () => {
 });
 
 describe("each organisation's words", () => {
-  const b2b = enquiryWords({ pack: "b2b", serves: "ORGANISATIONS", pipeline: "Pipeline", contact: "Contact" });
-  const school = enquiryWords({ pack: "school", serves: "BOTH", pipeline: "Admissions", contact: "Parent" });
-  const church = enquiryWords({ pack: "church", serves: "BOTH", pipeline: "Follow-up", contact: "Member" });
+  const b2b = enquiryWords({
+    pack: "b2b",
+    serves: "ORGANISATIONS",
+    pipeline: "Pipeline",
+    contact: "Contact",
+  });
+  const school = enquiryWords({
+    pack: "school",
+    serves: "BOTH",
+    pipeline: "Admissions",
+    contact: "Parent",
+  });
+  const church = enquiryWords({
+    pack: "church",
+    serves: "BOTH",
+    pipeline: "Follow-up",
+    contact: "Member",
+  });
 
   it("asks a business for its company, never for a work email", () => {
     expect(b2b).toMatchObject({
@@ -308,20 +325,52 @@ describe("each organisation's words", () => {
   });
 
   it("follows the organisation's own words and who it serves", () => {
-    expect(
-      enquiryWords({ pack: "school", serves: "BOTH", pipeline: "", contact: "" }).title,
-    ).toBe("Ask about admissions");
+    expect(enquiryWords({ pack: "school", serves: "BOTH", pipeline: "", contact: "" }).title).toBe(
+      "Ask about admissions",
+    );
     expect(
       enquiryWords({ pack: "church", serves: "BOTH", pipeline: "", contact: "" }).records,
     ).toBe("member records");
-    expect(enquiryWords({ pack: "ngo", serves: "ORGANISATIONS", pipeline: "Funding", contact: "Contact" }))
-      .toMatchObject({ company: "Organisation (optional)", consent: "news and updates" });
     expect(
-      enquiryWords({ pack: "clinic", serves: "PEOPLE", pipeline: "Care", contact: "Family contact" }),
+      enquiryWords({
+        pack: "ngo",
+        serves: "ORGANISATIONS",
+        pipeline: "Funding",
+        contact: "Contact",
+      }),
+    ).toMatchObject({ company: "Organisation (optional)", consent: "news and updates" });
+    expect(
+      enquiryWords({
+        pack: "clinic",
+        serves: "PEOPLE",
+        pipeline: "Care",
+        contact: "Family contact",
+      }),
     ).toMatchObject({ company: null, emailHint: "name@zedmail.co.zm" });
     expect(
-      enquiryWords({ pack: "services", serves: "ORGANISATIONS", pipeline: "Pipeline", contact: "Contact" }),
+      enquiryWords({
+        pack: "services",
+        serves: "ORGANISATIONS",
+        pipeline: "Pipeline",
+        contact: "Contact",
+      }),
     ).toMatchObject({ company: "Company (optional)", team: "team", records: "records" });
+  });
+
+  it("lets the visitor's name stand for the company where none is asked for, or people are served", () => {
+    // A school asks for no company whoever it serves (here the default): the parent is the lead.
+    const schoolOnDefault = enquiryWords({
+      pack: "school",
+      serves: "ORGANISATIONS",
+      pipeline: "",
+      contact: "",
+    });
+    expect(nameStandsForCompany(schoolOnDefault, "ORGANISATIONS")).toBe(true);
+    expect(nameStandsForCompany(church, "BOTH")).toBe(true);
+    // A business that serves people too: leaving the company empty means writing for themselves.
+    expect(nameStandsForCompany(b2b, "BOTH")).toBe(true);
+    // One that serves only organisations: the intake guesses the company from the email instead.
+    expect(nameStandsForCompany(b2b, "ORGANISATIONS")).toBe(false);
   });
 
   it("words the consent box with the organisation's name", () => {
@@ -413,13 +462,17 @@ describe("the call task and the lead's notes", () => {
     expect(setNoteLine(null, NOTE_LINE.phone, "Phone: +260 97 555 0142")).toBe(
       "Phone: +260 97 555 0142",
     );
-    expect(setNoteLine("x".repeat(990), NOTE_LINE.visitor, `${NOTE_LINE.visitor}more`)).toHaveLength(
-      1000,
-    );
+    expect(
+      setNoteLine("x".repeat(990), NOTE_LINE.visitor, `${NOTE_LINE.visitor}more`),
+    ).toHaveLength(1000);
   });
 
   it("tells a call they cancelled from one a rep finished", () => {
-    const cancelled = setNoteLine(note, NOTE_LINE.cancelled, cancelledLine(at("2026-12-15T10:52"), LUSAKA));
+    const cancelled = setNoteLine(
+      note,
+      NOTE_LINE.cancelled,
+      cancelledLine(at("2026-12-15T10:52"), LUSAKA),
+    );
     expect(cancelled.split("\n").at(-1)).toBe(
       "Cancelled by them on the website form, 15 Dec 2026, 10:52.",
     );
@@ -428,7 +481,11 @@ describe("the call task and the lead's notes", () => {
   });
 
   it("changes the call request kept on the lead, and nothing else", () => {
-    const intake = { form: "enquiry", phone: "+260975550142", call: { when: "ASAP", status: "REQUESTED" } };
+    const intake = {
+      form: "enquiry",
+      phone: "+260975550142",
+      call: { when: "ASAP", status: "REQUESTED" },
+    };
     expect(withCallChange(intake, { status: "CANCELLED" })).toEqual({
       form: "enquiry",
       phone: "+260975550142",

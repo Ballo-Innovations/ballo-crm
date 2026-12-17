@@ -133,7 +133,7 @@ export function replyBy(now: Date, minutes: number, hours: OfficeHours, timeZone
     const wall = wallOf(now, timeZone);
     const minute = wall.minute;
     let date = wall.date;
-    for (let n = minutes / DAY; n > 0; ) {
+    for (let n = minutes / DAY; n > 0;) {
       date = nextDate(date);
       if (isOpenDay(date, hours)) n -= 1;
     }
@@ -335,7 +335,9 @@ export function enquiryWords(input: {
     nameHint: "e.g. Mutale Bwalya",
     emailHint: serves === "ORGANISATIONS" ? "name@company.co.zm" : "name@zedmail.co.zm",
     company,
-    companyHint: ORGANISATION_LABEL.has(pack) ? "e.g. Kafue Community Trust" : "e.g. Chongwe Cold Chain",
+    companyHint: ORGANISATION_LABEL.has(pack)
+      ? "e.g. Kafue Community Trust"
+      : "e.g. Chongwe Cold Chain",
     grades: school,
     messageHint: "e.g. what you need and where",
     noteHint: "e.g. please call after 16:00",
@@ -372,6 +374,19 @@ export function enquiryWords(input: {
 /** The tick box: "Send me news and offers from Luangwa Networks. You can stop them at any time." */
 export function consentText(words: EnquiryWords, name: string): string {
   return `Send me ${words.consent} from ${name}. You can stop them at any time.`;
+}
+
+/**
+ * Whether a visitor who names no company writes for themselves, so their name stands for the
+ * company on the lead: where the page asks for none (a school or a church, whoever it serves, or
+ * an organisation that serves people) and where the organisation serves people as well. Elsewhere
+ * the intake guesses the company from the email, as for any website lead.
+ */
+export function nameStandsForCompany(
+  words: Pick<EnquiryWords, "company">,
+  serves: string,
+): boolean {
+  return words.company === null || serves !== "ORGANISATIONS";
 }
 
 // ---------- School grades ----------
