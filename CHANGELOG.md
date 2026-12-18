@@ -40,6 +40,12 @@ under `[Unreleased]` in the relevant section (Added / Changed / Fixed / Removed)
 
 ### Fixed
 
+- Pipeline (page review walk, 17 Dec 2026): the board keeps its height under the new Kit
+  library tab. Main | Renewals starts the board's search row, with Export CSV (as an icon) and
+  Board | List at its end, as on Accounts; the empty board and the error state still show the
+  switch. A battlecard named on no open deal reads "Not named on an open opportunity" (in the
+  organisation's word) instead of "In 0 opportunities now".
+
 - Campaigns (page review): six equal stat pills, an unexplained "Held back 2", tall cards, Stop
   with no question or undo, Disqualify as the only follow-up, and B2B words on every
   organisation. Follow-up calls and Disqualify leave out people who opted out.
